@@ -127,4 +127,40 @@ class RadioScheduleLoaderTest {
             scope.cancel()
         }
     }
+
+    @Test fun stationWithEpgConfigUsesGenericScheduleInsteadOfUnsupported() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val cool = RadioStation(
+                id = "cooltv:cnr1",
+                name = "中国之声",
+                url = "https://example.com/live",
+                epgConfig = """{"url":"https://ytapi.radio.cn/list","time_zone":"Asia/Shanghai"}""",
+            )
+            val generic = RadioSchedule(
+                providerId = "epg:cooltv:cnr1",
+                providerLabel = "中国之声",
+                zoneId = "Asia/Shanghai",
+                day = "2026-12-21",
+                programs = listOf(RadioProgram(0, 60, "节目")),
+                fetchedAt = 123L,
+            )
+            var called = 0
+            val loader = RadioScheduleLoader(
+                scope = scope,
+                fetch = { _, _, _ ->
+                    called++
+                    RadioScheduleResult(generic, fromCache = false)
+                },
+                now = { fixedNow },
+            )
+            loader.load(cool)
+            assertEquals(1, called)
+            assertFalse(loader.state.unsupported)
+            assertEquals(generic, loader.state.schedule)
+            assertFalse(loader.state.loading)
+        } finally {
+            scope.cancel()
+        }
+    }
 }

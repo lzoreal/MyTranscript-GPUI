@@ -43,14 +43,13 @@ class RadioScheduleLoader(
     }
 
     fun load(station: RadioStation, force: Boolean = false) {
-        val provider = RadioScheduleRules.providerFor(station)
-        if (provider == RadioScheduleProvider.NONE) {
+        if (!RadioScheduleRules.supports(station)) {
             cancel()
             state = RadioScheduleState(stationId = station.id, unsupported = true)
             return
         }
         val nowMs = now()
-        val today = RadioScheduleRules.dayKey(nowMs, RadioScheduleRules.zone(provider))
+        val today = RadioScheduleRules.dayKeyFor(station, nowMs)
         val current = state
         val sameStation = current.stationId == station.id
         if (!force && sameStation && !current.loading &&

@@ -5,6 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.security.MessageDigest
 import java.time.Instant
 import java.time.ZoneId
 
@@ -82,10 +83,23 @@ object RadioScheduleRules {
         }
     }
 
+    /** 是否有可用节目单来源：内置 11 个官方源，或目录元数据带 epg_config。 */
+    fun supports(station: RadioStation): Boolean =
+        providerFor(station) != RadioScheduleProvider.NONE || station.epgConfig.isNotBlank()
+
+    fun zoneIdFor(station: RadioStation): ZoneId {
+        RadioEpgRules.zoneIdFor(station)?.let { return it }
+        val provider = providerFor(station)
+        return if (provider != RadioScheduleProvider.NONE) zone(provider) else ZoneId.of("UTC")
+    }
+
     fun zone(provider: RadioScheduleProvider): ZoneId = ZoneId.of(provider.zoneId)
 
     fun dayKey(nowMs: Long, zone: ZoneId): String =
         Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate().toString()
+
+    fun dayKeyFor(station: RadioStation, nowMs: Long): String =
+        dayKey(nowMs, zoneIdFor(station))
 
     fun minutesOfDay(nowMs: Long, zone: ZoneId): Int {
         val t = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalTime()
@@ -324,7 +338,18 @@ object RadioScheduleRules {
         "Europe/Amsterdam" -> "荷兰时间"
         "Europe/Berlin" -> "德国时间"
         "Europe/Stockholm" -> "瑞典时间"
+        "Europe/London" -> "英国时间"
         "America/Los_Angeles" -> "太平洋时间"
+        "America/New_York" -> "纽约时间"
+        "America/Vancouver" -> "温哥华时间"
+        "Asia/Shanghai" -> "北京时间"
+        "Asia/Hong_Kong" -> "香港时间"
+        "Asia/Macau" -> "澳门时间"
+        "Asia/Taipei" -> "台北时间"
+        "Asia/Seoul" -> "首尔时间"
+        "Asia/Singapore" -> "新加坡时间"
+        "Asia/Kuala_Lumpur" -> "吉隆坡时间"
+        "Australia/Sydney" -> "悉尼时间"
         else -> zoneId
     }
 
@@ -427,18 +452,58 @@ object RadioScheduleRules {
 class RadioScheduleRepository(private val cacheRoot: File?) {
 
     fun fetch(station: RadioStation, nowMs: Long = System.currentTimeMillis(), force: Boolean = false): RadioScheduleResult {
+        if (station.epgConfig.isNotBlank()) {
+            val config = RadioEpgRules.parseConfig(station.epgConfig)
+            if (config != null) return fetchGeneric(station, config, nowMs, force)
+        }
         val provider = RadioScheduleRules.providerFor(station)
         if (provider == RadioScheduleProvider.NONE) throw IOException("该电台没有已适配的公开节目单")
         val zone = RadioScheduleRules.zone(provider)
         val today = RadioScheduleRules.dayKey(nowMs, zone)
-        val cached = readCache(provider)?.takeIf { it.day == today && it.providerId == provider.name }
+        val key = "provider_${provider.name.lowercase()}"
+        val cached = readCache(key, provider.name)?.takeIf { it.day == today }
         if (!force && cached != null && nowMs - cached.fetchedAt in 0..CACHE_TTL_MS) {
             return RadioScheduleResult(cached, fromCache = true)
         }
         return try {
-            val raw = get(provider.url.replace("{date}", today))
+            val raw = execute(
+                RadioEpgRequest(
+                    method = "GET",
+                    url = provider.url.replace("{date}", today),
+                    headers = emptyMap(),
+                    body = null,
+                )
+            )
             val schedule = RadioScheduleRules.parse(provider, raw, nowMs)
-            writeCache(provider, schedule)
+            writeCache(key, schedule)
+            RadioScheduleResult(schedule, fromCache = false)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (cached != null) return RadioScheduleResult(cached, fromCache = true)
+            throw IOException(readableError(e))
+        }
+    }
+
+    private fun fetchGeneric(
+        station: RadioStation,
+        config: JSONObject,
+        nowMs: Long,
+        force: Boolean,
+    ): RadioScheduleResult {
+        val zone = RadioEpgRules.zoneId(config)
+        val today = RadioScheduleRules.dayKey(nowMs, zone)
+        val providerId = "epg:${station.id}"
+        val key = "epg_${hashKey(station.id)}"
+        val cached = readCache(key, providerId)?.takeIf { it.day == today }
+        if (!force && cached != null && nowMs - cached.fetchedAt in 0..CACHE_TTL_MS) {
+            return RadioScheduleResult(cached, fromCache = true)
+        }
+        return try {
+            val request = RadioEpgRules.buildRequest(config, nowMs)
+            val raw = execute(request)
+            val schedule = RadioEpgRules.parse(config, raw, nowMs, station.id, station.name)
+            writeCache(key, schedule)
             RadioScheduleResult(schedule, fromCache = false)
         } catch (e: CancellationException) {
             throw e
@@ -459,19 +524,25 @@ class RadioScheduleRepository(private val cacheRoot: File?) {
         }
     }
 
-    private fun cacheFile(provider: RadioScheduleProvider): File? {
+    private fun hashKey(raw: String): String = runCatching {
+        MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }.take(24)
+    }.getOrElse { Integer.toHexString(raw.hashCode()) }
+
+    private fun cacheFile(key: String): File? {
         val dir = cacheRoot ?: return null
         runCatching { dir.mkdirs() }
-        return File(dir, "${provider.name.lowercase()}.json")
+        return File(dir, "$key.json")
     }
 
-    private fun readCache(provider: RadioScheduleProvider): RadioSchedule? {
-        val f = cacheFile(provider) ?: return null
-        return runCatching { if (f.isFile) RadioScheduleRules.decodeSchedule(f.readText(Charsets.UTF_8)) else null }.getOrNull()
+    private fun readCache(key: String, expectedProviderId: String): RadioSchedule? {
+        val f = cacheFile(key) ?: return null
+        val decoded = runCatching { if (f.isFile) RadioScheduleRules.decodeSchedule(f.readText(Charsets.UTF_8)) else null }.getOrNull()
+        return decoded?.takeIf { it.providerId == expectedProviderId }
     }
 
-    private fun writeCache(provider: RadioScheduleProvider, schedule: RadioSchedule) {
-        val f = cacheFile(provider) ?: return
+    private fun writeCache(key: String, schedule: RadioSchedule) {
+        val f = cacheFile(key) ?: return
         runCatching {
             val tmp = File(f.parentFile, "${f.name}.tmp")
             tmp.writeText(RadioScheduleRules.encodeSchedule(schedule), Charsets.UTF_8)
@@ -480,16 +551,30 @@ class RadioScheduleRepository(private val cacheRoot: File?) {
         }
     }
 
-    private fun get(url: String): String {
-        val conn = NetRoute.open(url, NetKind.CATALOG).apply {
+    private fun execute(request: RadioEpgRequest): String {
+        val bytes = request.body?.toByteArray(Charsets.UTF_8)
+        val conn = NetRoute.open(request.url, NetKind.CATALOG).apply {
             connectTimeout = 12_000
             readTimeout = 18_000
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) MyTranscript-Android/0.1")
-            setRequestProperty("Accept", "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8")
-            setRequestProperty("Accept-Language", "en,de,nl;q=0.8,zh-CN;q=0.6")
+            setRequestProperty("Accept", "application/json,text/xml,text/html;q=0.9,*/*;q=0.8")
+            setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9,en,de,nl;q=0.7")
+            for ((key, value) in request.headers) {
+                val lower = key.lowercase()
+                if (lower == "content-length" || lower == "host") continue
+                setRequestProperty(key, value)
+            }
         }
+        val method = request.method.ifBlank { "GET" }.uppercase()
         try {
+            if (method == "POST") {
+                conn.requestMethod = "POST"
+                conn.doOutput = true
+                conn.outputStream.use { it.write(bytes ?: ByteArray(0)) }
+            } else {
+                conn.requestMethod = method
+            }
             val code = conn.responseCode
             if (code !in 200..299) throw IOException("HTTP $code")
             return BoundedHttp.readText(conn, BoundedHttp.MAX_API_BYTES)
