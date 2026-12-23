@@ -46,12 +46,12 @@ fun QueueScreen(vm: AppViewModel) {
     val playingCurrent by remember(vm, currentEp?.id) {
         derivedStateOf { currentEp != null && vm.isEpisodePlaying(currentEp.id) }
     }
-    TintBackground(show = show) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    InkCanvas {
+        Column(Modifier.fillMaxSize()) {
             CrumbBar(title = "队列", onBack = { vm.handleBack() })
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 36.dp),
+                contentPadding = PaddingValues(top = 4.dp, bottom = 108.dp),
             ) {
                 item(key = "now-label") { QueueGroupLabel("正在播放") }
                 item(key = "now") {
@@ -62,8 +62,8 @@ fun QueueScreen(vm: AppViewModel) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 4.dp)
-                                .surfaceCard()
+                                .padding(horizontal = 18.dp, vertical = 4.dp)
+                                .surfaceCard(RoundedCornerShape(14.dp))
                                 .padding(horizontal = 12.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -84,9 +84,9 @@ fun QueueScreen(vm: AppViewModel) {
                                 Text(
                                     text = currentEp.title,
                                     color = Tokens.T1,
-                                    fontSize = 14.sp,
+                                    fontSize = 15.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    lineHeight = 19.sp,
+                                    lineHeight = 20.sp,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(top = 2.dp),
@@ -174,11 +174,11 @@ fun QueueScreen(vm: AppViewModel) {
 private fun QueueGroupLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
-        color = Tokens.T3,
-        fontSize = 11.sp,
+        color = Color(0xFF8FA3B4),
+        fontSize = 10.5.sp,
         fontWeight = FontWeight.Bold,
-        letterSpacing = 1.2.sp,
-        modifier = modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp),
+        letterSpacing = 1.5.sp,
+        modifier = modifier.padding(start = 24.dp, end = 18.dp, top = 14.dp, bottom = 8.dp),
     )
 }
 
@@ -199,8 +199,8 @@ private fun QueueRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .surfaceCard()
+            .padding(horizontal = 18.dp, vertical = 4.dp)
+            .surfaceCard(RoundedCornerShape(14.dp))
             .padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -246,19 +246,19 @@ private fun QueueRow(
             Text(
                 text = title,
                 color = Tokens.T1,
-                fontSize = 14.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
-                lineHeight = 19.sp,
+                lineHeight = 20.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = if (meta.isBlank()) showName else "$showName · $meta",
                 color = Tokens.T3,
-                fontSize = 12.sp,
+                fontSize = 11.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp),
+                modifier = Modifier.padding(top = 3.dp),
             )
         }
         Text(
