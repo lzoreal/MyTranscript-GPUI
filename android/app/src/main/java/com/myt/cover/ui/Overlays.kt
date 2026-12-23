@@ -1742,7 +1742,6 @@ fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) 
                             onClick = onOpenSettings,
                             size = 38.dp,
                             iconSize = 19.dp,
-                            glass = true,
                         )
                     }
                 }

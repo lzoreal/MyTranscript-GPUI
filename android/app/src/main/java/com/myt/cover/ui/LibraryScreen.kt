@@ -118,7 +118,6 @@ fun LibraryScreen(vm: AppViewModel) {
                     onClick = vm::toggleLibraryView,
                     size = 38.dp,
                     iconSize = 19.dp,
-                    glass = true,
                 )
                 Spacer(Modifier.width(8.dp))
                 CircleButton(
@@ -127,7 +126,6 @@ fun LibraryScreen(vm: AppViewModel) {
                     onClick = vm::openLibraryAddSheet,
                     size = 38.dp,
                     iconSize = 19.dp,
-                    glass = true,
                 )
             }
 
