@@ -11,6 +11,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import com.myt.cover.data.RadioStreamRules
 import com.myt.cover.model.Episode
 import com.myt.cover.model.Show
 
@@ -38,6 +39,9 @@ private data class PendingPlay(
     val speed: Float,
     val isStream: Boolean = false,
     val artworkUri: String? = null,
+    /** 可切换直播线路（主线路在前）；仅电台流使用，失败时按顺序自动切换。 */
+    val urls: List<String> = listOf(url),
+    val urlIndex: Int = 0,
 )
 
 /** 连接 PlaybackService 的 MediaController 封装；所有方法都在主线程调用。 */
@@ -56,6 +60,8 @@ class PlaybackController(
 
     /** 明确的进度跳转（拖动进度条 / 跳句 / 广告跳过 / 循环回到开头）回调：新位置（毫秒）。 */
     var onSeek: ((Long) -> Unit)? = null
+    /** 直播流线路自动切换回调：参数为切到的备用线路序号（0 基）与线路总数。 */
+    var onStreamFallback: ((Int, Int) -> Unit)? = null
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
@@ -82,6 +88,8 @@ class PlaybackController(
 
         override fun onPlayerError(error: PlaybackException) {
             val request = currentRequest
+            // 直播流优先切下一条备用线路；全部线路都失败后才展示错误。
+            if (request != null && request.isStream && switchToNextStreamRoute(request)) return
             val code = error.errorCodeName
             val raw = code + (error.message?.let { " · $it" } ?: "")
             lastError = PlaybackErrors.describe(code, isStream = request?.isStream == true) ?: raw
@@ -149,6 +157,7 @@ class PlaybackController(
             album = show?.name,
             startMs = startMs,
             speed = speed,
+            urls = listOf(url),
         )
         preferredSpeed = speed
         lastError = null
@@ -162,11 +171,19 @@ class PlaybackController(
     }
 
     /** 直播电台：只给流地址与元数据，没有固定时长（直播流不可拖动到未缓冲位置）。 */
-    fun playStream(id: String, url: String, title: String, subtitle: String, artworkUri: String? = null) {
+    fun playStream(
+        id: String,
+        url: String,
+        title: String,
+        subtitle: String,
+        artworkUri: String? = null,
+        altUrls: List<String> = emptyList(),
+    ) {
         IcyMetadataBus.clear()
+        val routes = RadioStreamRules.candidateUrls(url, altUrls).ifEmpty { listOf(url) }
         val request = PendingPlay(
             mediaId = id,
-            url = url,
+            url = routes.first(),
             title = title,
             artist = subtitle,
             album = subtitle.ifBlank { null },
@@ -174,6 +191,8 @@ class PlaybackController(
             speed = 1f,
             isStream = true,
             artworkUri = artworkUri?.takeIf { it.isNotBlank() },
+            urls = routes,
+            urlIndex = 0,
         )
         preferredSpeed = 1f
         lastError = null
@@ -184,6 +203,14 @@ class PlaybackController(
             return
         }
         startInternal(request)
+    }
+
+    private fun switchToNextStreamRoute(request: PendingPlay): Boolean {
+        val nextIndex = RadioStreamRules.nextRouteIndex(request.urlIndex, request.urls.size) ?: return false
+        val next = request.copy(url = request.urls[nextIndex], urlIndex = nextIndex)
+        onStreamFallback?.invoke(nextIndex, request.urls.size)
+        startInternal(next)
+        return true
     }
 
     private fun startInternal(request: PendingPlay) {

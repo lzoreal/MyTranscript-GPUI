@@ -1550,7 +1550,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val subtitle = listOf(station.country, station.tags).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "网络电台 · 直播" }
         // 流地址可能带重定向；Media3 会跟随 HTTP 重定向。
         lastRadioMetadataKey = null
-        playback.playStream(radioMediaId(station), station.url, station.name, subtitle)
+        playback.onStreamFallback = { index, total -> toast("已切换备用线路 ${index + 1}/$total") }
+        playback.playStream(
+            radioMediaId(station), station.url, station.name, subtitle,
+            altUrls = station.playableUrls.drop(1),
+        )
         syncRadioPlaybackMetadata()
         isPlayerOpen = true
     }

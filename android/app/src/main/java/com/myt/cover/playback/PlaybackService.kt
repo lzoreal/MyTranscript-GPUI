@@ -8,12 +8,16 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Metadata
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.extractor.metadata.icy.IcyInfo
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import com.myt.cover.data.RadioStreamRules
 
 /**
  * 原生 Media3 播放服务：ExoPlayer 走平台 MediaCodec 解码，MediaSession 接系统媒体键/通知，
@@ -40,7 +44,18 @@ class PlaybackService : MediaSessionService() {
                 return if (sink == null) null else TapAudioSink(sink)
             }
         }
+        // 流请求按主机路由请求头：cooltv.top 的中转流必须带网页 Referer + 浏览器 UA，其余源保持默认头。
+        val httpFactory = DefaultHttpDataSource.Factory()
+            .setConnectTimeoutMs(8_000)
+            .setReadTimeoutMs(15_000)
+            .setAllowCrossProtocolRedirects(true)
+        val routingFactory = ResolvingDataSource.Factory(httpFactory) { dataSpec ->
+            val headers = RadioStreamRules.requestHeaders(dataSpec.uri.toString())
+            if (headers.isEmpty()) dataSpec else dataSpec.withRequestHeaders(headers)
+        }
+        val mediaSourceFactory = DefaultMediaSourceFactory(routingFactory)
         val player = ExoPlayer.Builder(this, renderersFactory)
+            .setMediaSourceFactory(mediaSourceFactory)
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .build()

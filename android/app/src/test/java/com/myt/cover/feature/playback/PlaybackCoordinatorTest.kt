@@ -21,7 +21,7 @@ class PlaybackCoordinatorTest {
         var toggles = 0
         var pauses = 0
         override fun playEpisode(episode: Episode, show: Show?, startMs: Long, speed: Float, url: String?) { episodes += Call(episode, show, startMs, speed, url) }
-        override fun playStream(id: String, url: String, title: String, subtitle: String) { streams += Triple(id, url, title) }
+        override fun playStream(id: String, url: String, title: String, subtitle: String, altUrls: List<String>) { streams += Triple(id, url, title) }
         override fun toggle() { toggles++ }
         override fun pause() { pauses++ }
     }

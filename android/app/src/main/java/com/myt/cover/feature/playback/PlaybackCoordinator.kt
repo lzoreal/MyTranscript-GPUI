@@ -10,7 +10,7 @@ import com.myt.cover.playback.PlaybackUiState
 /** 播放器命令面：Coordinator 只依赖该接口，Android 实现由 AndroidPlaybackCommands 适配。 */
 interface PlaybackCommands {
     fun playEpisode(episode: Episode, show: Show?, startMs: Long, speed: Float, url: String?)
-    fun playStream(id: String, url: String, title: String, subtitle: String)
+    fun playStream(id: String, url: String, title: String, subtitle: String, altUrls: List<String> = emptyList())
     fun toggle()
     fun pause()
 }
@@ -18,8 +18,8 @@ interface PlaybackCommands {
 class AndroidPlaybackCommands(private val playback: PlaybackController) : PlaybackCommands {
     override fun playEpisode(episode: Episode, show: Show?, startMs: Long, speed: Float, url: String?) =
         playback.playEpisode(episode, show, startMs, speed, url)
-    override fun playStream(id: String, url: String, title: String, subtitle: String) =
-        playback.playStream(id, url, title, subtitle)
+    override fun playStream(id: String, url: String, title: String, subtitle: String, altUrls: List<String>) =
+        playback.playStream(id, url, title, subtitle, altUrls = altUrls)
     override fun toggle() = playback.toggle()
     override fun pause() = playback.pause()
 }
@@ -113,7 +113,7 @@ class PlaybackCoordinator(
         if (live != null) {
             clearError()
             val subtitle = listOf(live.country, live.tags).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "网络电台 · 直播" }
-            playback.playStream(radioMediaId(live), live.url, live.name, subtitle)
+            playback.playStream(radioMediaId(live), live.url, live.name, subtitle, altUrls = live.playableUrls.drop(1))
             return
         }
         val ep = currentEpisode() ?: return

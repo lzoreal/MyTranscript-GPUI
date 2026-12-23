@@ -20,7 +20,7 @@ class VideoControllerTest {
         val calls = mutableListOf<Triple<String, Long, String?>>()
         var toggles = 0
         override fun playEpisode(episode: Episode, show: Show?, startMs: Long, speed: Float, url: String?) { calls += Triple(episode.id, startMs, url) }
-        override fun playStream(id: String, url: String, title: String, subtitle: String) {}
+        override fun playStream(id: String, url: String, title: String, subtitle: String, altUrls: List<String>) {}
         override fun toggle() { toggles++ }
         override fun pause() {}
     }
