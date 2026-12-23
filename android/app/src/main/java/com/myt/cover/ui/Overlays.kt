@@ -119,7 +119,7 @@ private val DOCK_TABS = listOf(
 )
 
 // 底栏与浮层材质统一走 feature.ui.liquidGlassSurface（白 10% + 上沿 bevel），不再保留深色实底笔刷。
-private val SearchInputTextStyle = TextStyle(color = Tokens.T1, fontSize = 15.sp)
+private val SearchInputTextStyle = TextStyle(color = Tokens.T1, fontSize = 14.sp)
 
 @Composable
 fun AppDock(
@@ -1294,7 +1294,6 @@ private data class SearchHits(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
-    val show = vm.currentShow()
     var query by remember { mutableStateOf("") }
     var scope by remember { mutableStateOf("all") }
     val focusRequester = remember { FocusRequester() }
@@ -1368,12 +1367,14 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
         vm.recordSearch(t)
     }
 
-    TintBackground(show = show, modifier = Modifier.fillMaxSize()) {
+    // 对齐桌面海报墙版检索台（pages/search/search_console.rs）：暗房/墨色底上直接落输入框、扁平文字 tab（2dp 激活下划线）、
+    // 56dp 无卡片命中行（36dp 封面 + 13sp 标题 + 右侧 10.5sp 类型标签），不再用玻璃输入框 + chip 条 + 分组标题。
+    InkCanvas {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 10.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                    .padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -1381,43 +1382,31 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                     icon = MpIconKind.Back,
                     contentDescription = "关闭搜索",
                     onClick = onClose,
-                    size = 38.dp,
-                    iconSize = 20.dp,
-                    glass = true,
+                    size = 36.dp,
+                    iconSize = 18.dp,
                 )
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .height(44.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        // 对齐原型 .mp-field：白 10% 玻璃底 + bevel，不再用深色 15% 底 + 边框。
-                        .then(
-                            if (resolveGlassQuality(LocalGlassQuality.current) == GlassQuality.OFF) {
-                                Modifier.background(Color(0xB8121418))
-                            } else {
-                                Modifier.liquidGlassSurface(
-                                    cornerRadius = 14.dp,
-                                    fill = Color.White.copy(alpha = 0.10f),
-                                    bevelAlpha = 0.22f,
-                                    quality = LocalGlassQuality.current,
-                                )
-                            }
-                        )
-                        .padding(horizontal = 14.dp),
+                        .height(45.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(Color.White.copy(alpha = 0.045f))
+                        .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(11.dp))
+                        .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    MpIcon(MpIconKind.Search, Modifier.size(17.dp), Tokens.T2)
-                    Spacer(Modifier.width(8.dp))
+                    MpIcon(MpIconKind.Search, Modifier.size(15.dp), Tokens.T3)
+                    Spacer(Modifier.width(9.dp))
                     Box(Modifier.weight(1f)) {
                         if (query.isEmpty()) {
-                            Text("搜索节目、单集、电台", color = Tokens.T3, fontSize = 15.sp)
+                            Text("搜索节目、单集、电台", color = Tokens.T3, fontSize = 14.sp)
                         }
                         BasicTextField(
                             value = query,
                             onValueChange = { query = it },
                             singleLine = true,
                             textStyle = SearchInputTextStyle,
-                            cursorBrush = SolidColor(Tokens.Accent),
+                            cursorBrush = if (query.isEmpty()) SolidColor(Color.Transparent) else SolidColor(Tokens.Accent),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .focusRequester(focusRequester)
@@ -1427,7 +1416,7 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                     if (query.isNotEmpty()) {
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(32.dp)
                                 .iconDescription("清除搜索")
                                 .cleanClick { query = "" }
                                 .clip(CircleShape),
@@ -1437,34 +1426,55 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                         }
                     }
                 }
-                Text(
-                    text = "取消",
-                    color = Tokens.T2,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .cleanClick(onClick = onClose)
-                        .padding(horizontal = 8.dp, vertical = 12.dp),
+                PrimaryPill(
+                    text = "搜索",
+                    onClick = {
+                        if (q.isNotEmpty()) {
+                            scope = "all"
+                            vm.recordSearch(q)
+                        }
+                    },
+                    enabled = q.isNotEmpty(),
+                    height = 36.dp,
+                    fontSize = 13.sp,
                 )
             }
-            // M1/L1：5 个范围 chips 改 FlowRow 自动折行，完整可读、命中区 ≥48dp 高。
-            FlowRow(
+            // 扁平文字 tab + 2dp 激活下划线（桌面 poster 版同款），替代 chip 条。
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.Top,
+                    .horizontalScroll(rememberScrollState())
+                    .padding(start = 18.dp, end = 18.dp, top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 searchTabs.forEach { (key, label) ->
-                    FilterChip(text = label, selected = scope == key, onClick = { scope = key })
+                    val on = scope == key
+                    Column(
+                        modifier = Modifier
+                            .width(androidx.compose.foundation.layout.IntrinsicSize.Max)
+                            .cleanClick { scope = key }
+                            .padding(end = 22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (on) Tokens.Accent else Tokens.T3,
+                            fontSize = 13.sp,
+                            fontWeight = if (on) FontWeight.ExtraBold else FontWeight.Medium,
+                            modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
+                        )
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(2.dp)
+                                .background(if (on) Tokens.Accent else Color.Transparent)
+                        )
+                    }
                 }
             }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    bottom = if (vm.dockExpanded) 188.dp else 120.dp,
-                ),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 108.dp),
             ) {
                 if (q.isEmpty()) {
                     item(key = "recent-label") { SearchSectionLabel("最近搜索") }
@@ -1474,64 +1484,71 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                                 text = "还没有搜索记录",
                                 color = Tokens.T3,
                                 fontSize = 13.sp,
-                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
                             )
                         }
                     } else {
                         items(vm.recentSearches, key = { "recent:$it" }) { term ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    .padding(horizontal = 12.dp)
-                                    .cleanClick { runSearch(term) }
-                                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                MpIcon(MpIconKind.Clock, Modifier.size(16.dp), Tokens.T3)
-                                Text(
-                                    text = term,
-                                    color = Tokens.T1,
-                                    fontSize = 15.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Box(
+                            Box {
+                                Row(
                                     modifier = Modifier
-                                        .size(30.dp)
-                                        .iconDescription("删除搜索记录")
-                                        .cleanClick { vm.removeRecentSearch(term) }
-                                        .clip(CircleShape),
-                                    contentAlignment = Alignment.Center,
+                                        .fillMaxWidth()
+                                        .heightIn(min = 50.dp)
+                                        .cleanClick { runSearch(term) }
+                                        .padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
-                                    MpIcon(MpIconKind.Close, Modifier.size(14.dp), Tokens.T3)
+                                    MpIcon(MpIconKind.Clock, Modifier.size(16.dp), Tokens.T3)
+                                    Text(
+                                        text = term,
+                                        color = Tokens.T1,
+                                        fontSize = 14.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(30.dp)
+                                            .iconDescription("删除搜索记录")
+                                            .cleanClick { vm.removeRecentSearch(term) }
+                                            .clip(CircleShape),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        MpIcon(MpIconKind.Close, Modifier.size(14.dp), Tokens.T3)
+                                    }
                                 }
+                                Box(
+                                    Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .fillMaxWidth()
+                                        .padding(start = 44.dp, end = 18.dp)
+                                        .height(0.75.dp)
+                                        .background(Tokens.A06)
+                                )
                             }
                         }
                     }
                     if (tries.isNotEmpty()) {
                         item(key = "tries-label") { SearchSectionLabel("试试搜索") }
                         item(key = "tries-chips") {
-                            // M1：试试搜索 chips 同样改 FlowRow，避免末项贴边被切。
                             FlowRow(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 20.dp)
+                                    .padding(horizontal = 18.dp)
                                     .padding(top = 2.dp, bottom = 2.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.Top,
                             ) {
                                 tries.forEach { term ->
-                                    FilterChip(text = term, selected = false, onClick = { runSearch(term) })
+                                    FilterChip(text = term, selected = false, height = 32.dp, onClick = { runSearch(term) })
                                 }
                             }
                         }
                     }
                 } else {
                     if (showsVisible.isNotEmpty()) {
-                        item(key = "shows-label") { SearchSectionLabel("节目 · ${showsVisible.size}") }
                         items(showsVisible, key = { "show:${it.id}" }) { s ->
                             SearchShowRow(s) {
                                 onClose()
@@ -1540,7 +1557,6 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                         }
                     }
                     if (episodesVisible.isNotEmpty()) {
-                        item(key = "eps-label") { SearchSectionLabel("单集 · ${episodesVisible.size}") }
                         items(episodesVisible, key = { "ep:${it.id}" }) { ep ->
                             SearchEpisodeRow(vm, ep) {
                                 onClose()
@@ -1549,7 +1565,6 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                         }
                     }
                     if (stationsVisible.isNotEmpty()) {
-                        item(key = "radio-label") { SearchSectionLabel("电台 · ${stationsVisible.size}") }
                         items(stationsVisible, key = { "radio:${it.id}" }) { s ->
                             SearchStationRow(s) {
                                 onClose()
@@ -1570,117 +1585,106 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
 private fun SearchSectionLabel(text: String) {
     Text(
         text = text,
-        color = Tokens.T3,
-        fontSize = 12.sp,
+        color = Color(0xFF8FA3B4),
+        fontSize = 10.5.sp,
         fontWeight = FontWeight.Bold,
-        letterSpacing = 0.4.sp,
-        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 6.dp),
+        letterSpacing = 1.5.sp,
+        modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 8.dp),
     )
+}
+
+/** 桌面 poster 检索台同款命中行：56dp 平铺、36dp 封面、13sp 标题、10.5sp 右侧类型标签、白 6% 细分割线。 */
+@Composable
+private fun SearchFlatRow(
+    onClick: () -> Unit,
+    tag: String,
+    leading: @Composable () -> Unit,
+    title: String,
+    meta: String? = null,
+    titleMaxLines: Int = 1,
+) {
+    Box {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .cleanClick(onClick = onClick)
+                .padding(horizontal = 18.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            leading()
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = Tokens.T1,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    lineHeight = 18.sp,
+                    maxLines = titleMaxLines,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!meta.isNullOrBlank()) {
+                    Text(
+                        text = meta,
+                        color = Tokens.T3,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+            }
+            Text(text = tag, color = Tokens.T3, fontSize = 10.5.sp)
+        }
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(start = 66.dp, end = 18.dp)
+                .height(0.75.dp)
+                .background(Tokens.A06)
+        )
+    }
 }
 
 @Composable
 private fun SearchShowRow(show: Show, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .cleanClick(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        CoverImage(show, Modifier.size(48.dp), RoundedCornerShape(10.dp), 17.sp)
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = show.name,
-                color = Tokens.T1,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = "${show.host} · ${show.cat}",
-                color = Tokens.T3,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp),
-            )
-        }
-        MpIcon(MpIconKind.Back, Modifier.size(16.dp).rotateChevron(), Tokens.T3)
-    }
+    SearchFlatRow(
+        onClick = onClick,
+        tag = "节目",
+        leading = { CoverImage(show, Modifier.size(36.dp), RoundedCornerShape(6.dp), 13.sp) },
+        title = show.name,
+        meta = "${show.host} · ${show.cat}",
+    )
 }
 
 @Composable
 private fun SearchEpisodeRow(vm: AppViewModel, ep: Episode, onClick: () -> Unit) {
     val show = vm.show(ep.showId) ?: return
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .cleanClick(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        CoverImage(show, Modifier.size(48.dp), RoundedCornerShape(10.dp), 17.sp)
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = ep.title,
-                color = Tokens.T1,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                lineHeight = 19.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = "${show.name} · ${ep.dateLabel} · ${formatDurationLabel(ep.durationSec)}",
-                color = Tokens.T3,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 3.dp),
-            )
-        }
-    }
+    SearchFlatRow(
+        onClick = onClick,
+        tag = "单集",
+        leading = { CoverImage(show, Modifier.size(36.dp), RoundedCornerShape(6.dp), 13.sp) },
+        title = ep.title,
+        meta = "${show.name} · ${ep.dateLabel} · ${formatDurationLabel(ep.durationSec)}",
+        titleMaxLines = 2,
+    )
 }
 
 @Composable
 private fun SearchStationRow(station: RadioStation, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 60.dp)
-            .cleanClick(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        StationArt(station, 48)
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = station.name,
-                color = Tokens.T1,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val meta = listOf(station.country, station.city, station.tags)
-                .filter { it.isNotBlank() }
-                .joinToString(" · ")
-                .ifBlank { "网络电台" }
-            Text(
-                text = meta,
-                color = Tokens.T3,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp),
-            )
-        }
-        MpIcon(MpIconKind.Play, Modifier.size(18.dp), Tokens.T2)
-    }
+    val meta = listOf(station.country, station.city, station.tags)
+        .filter { it.isNotBlank() }
+        .joinToString(" · ")
+        .ifBlank { "网络电台" }
+    SearchFlatRow(
+        onClick = onClick,
+        tag = "电台",
+        leading = { StationArt(station, 36) },
+        title = station.name,
+        meta = meta,
+    )
 }
 
 /** 复用返回箭头图标并旋转成右侧 ›。 */
