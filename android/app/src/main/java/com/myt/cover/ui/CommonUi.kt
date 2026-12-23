@@ -51,6 +51,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -82,6 +83,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -330,6 +332,7 @@ fun FilterChip(
     }
 }
 
+/** 二级页统一顶栏（Cover-Tint 2.0 样张 05/07）：36dp 返回圆钮 + 22sp 标题 + 52dp 高，自带状态栏 inset。 */
 @Composable
 fun CrumbBar(
     title: String,
@@ -341,30 +344,97 @@ fun CrumbBar(
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 10.dp),
+            .height(52.dp)
+            .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CircleButton(
             icon = MpIconKind.Back,
             contentDescription = "返回",
             onClick = onBack,
-            size = 38.dp,
-            iconSize = 20.dp,
+            size = 36.dp,
+            iconSize = 18.dp,
             glass = true,
         )
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(12.dp))
         Text(
             text = title,
             color = Tokens.T1,
-            fontSize = TypeScale.PageTitleSize,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = (-0.2).sp,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.ExtraBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
         if (trailing != null) trailing()
     }
+}
+
+/** 工具/库页中性墨色画布（对齐样张 07/08）：不再继承当前封面的高饱和染色，整页稳定、低干扰。 */
+@Composable
+fun InkCanvas(content: @Composable BoxScope.() -> Unit) {
+    val ink = remember {
+        Brush.verticalGradient(
+            0f to Color(0xFF0D2131),
+            0.48f to Color(0xFF0A1824),
+            1f to Color(0xFF07111A),
+        )
+    }
+    val glow = remember {
+        Brush.verticalGradient(
+            listOf(Color(0x246096C8), Color.Transparent),
+            startY = 0f,
+            endY = 420f,
+        )
+    }
+    Box(Modifier.fillMaxSize().background(ink)) {
+        Box(Modifier.fillMaxWidth().height(420.dp).background(glow))
+        content()
+    }
+}
+
+/** 二级页分组卡（样张 07 口径）：组标题在卡外，14dp 圆角 + 0.75dp 细边。 */
+@Composable
+fun MpGroupCard(
+    title: String,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 18.dp, end = 18.dp, top = 14.dp),
+    ) {
+        Text(
+            text = title,
+            color = Color(0xFF8FA3B4),
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.5.sp,
+            modifier = Modifier.padding(start = 6.dp, bottom = 8.dp),
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(Color.White.copy(alpha = 0.06f))
+                .border(0.75.dp, Color.White.copy(alpha = 0.08f), shape),
+            content = content,
+        )
+    }
+}
+
+/** 分组卡内分割线：缩进 46dp（对齐行内 icon 列右侧），0.75dp 白 9%。 */
+@Composable
+fun MpGroupDivider(startIndent: Dp = 46.dp) {
+    Box(
+        Modifier
+            .padding(start = startIndent)
+            .fillMaxWidth()
+            .height(0.75.dp)
+            .background(Color.White.copy(alpha = 0.09f))
+    )
 }
 
 @Composable
