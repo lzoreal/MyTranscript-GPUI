@@ -74,7 +74,7 @@ impl AppState {
             p,
             crate::form::Field::AiKey,
             "API Key",
-            "只保存在本机，已用当前 Windows 用户加密（DPAPI），界面掩码不可查看",
+            "",
             "sk-...",
             174.,
             cx,
@@ -101,7 +101,7 @@ impl AppState {
         out = out.child(row(
             p,
             "模型",
-            "建议用支持中文的通用模型，如 gpt-4o-mini",
+            "",
             div()
                 .flex()
                 .items_center()
@@ -226,10 +226,7 @@ impl AppState {
                 })),
         ));
 
-        out.child(note(
-            p,
-            "输入即保存，无需额外提交；改完可点「测试连接」确认接口可用。按需调用，不分析就不消耗 token；API Key 在界面只显示掩码、以当前 Windows 用户 DPAPI 加密存进本机 state.json（换用户/换机无法解密），不进日志、不随主题导出；接口地址仍为明文。",
-        ))
+        out.child(note(p, ""))
     }
 
     pub(crate) fn pane_models(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
@@ -249,12 +246,7 @@ impl AppState {
         )
         .id("mdl-import")
         .on_click(cx.listener(|this, _, _, cx| this.model_import(cx)));
-        out = out.child(row(
-            p,
-            "本机识别模型",
-            "实时字幕用流式 zipformer；整集预转写用离线 Whisper，两套模型分开选。迷你最快、标准更准，大模型最吃 CPU。",
-            import,
-        ));
+        out = out.child(row(p, "本机识别模型", "", import));
 
         let mut list = div().flex().flex_col().gap(px(8.));
         if let Some(txt) = free_line {
@@ -496,7 +488,7 @@ impl AppState {
             row(
                 p,
                 "整集预转写（离线）",
-                "独立于实时字幕模型；首次使用会下载，之后整集离线跑，支持断点续转。",
+                "",
                 div()
                     .text_size(px(11.))
                     .line_height(px(17.6))
@@ -511,9 +503,7 @@ impl AppState {
                 .text_size(px(11.))
                 .line_height(px(17.6))
                 .text_color(p.muted)
-                .child(
-                    "模型存在 C:\\ProgramData\\MyTranscript\\models，删掉也能在这里重新下载。识别不准时优先换「Whisper Small」，人名和术语的改善比调参数明显。",
-                ),
+                .child(""),
         )
     }
 
@@ -546,8 +536,13 @@ impl AppState {
         out = out.child(row(
             p,
             "本机插件",
-            "桌面版随应用内置若干官方插件，可在这里逐个开关。桌面版不加载、不执行第三方插件包或 JS 脚本，目录入口只用于查看与清理本机文件（%LOCALAPPDATA%\\myt-gpui\\plugins）；网页版不加载本地插件。",
-            div().flex().items_center().gap(px(8.)).flex_shrink_0().child(open_dir),
+            "",
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .flex_shrink_0()
+                .child(open_dir),
         ));
         out = out.child(
             div()
@@ -555,7 +550,7 @@ impl AppState {
                 .text_size(px(11.))
                 .line_height(px(17.6))
                 .text_color(p.muted)
-                .child("开关即时生效，启用状态随本机设置一起保存；第三方插件的导入与脚本执行未在桌面版实现。"),
+                .child(""),
         );
 
         let plugins: [(&str, &str, &str, &str); 8] = [

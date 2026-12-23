@@ -269,47 +269,16 @@ impl AppState {
             .mt(px(12.))
             .flex()
             .flex_col()
-            .child(section(p, "自定义主题", "桌面读「CSS 覆盖」＋「手机 CSS」；手机只读「手机 CSS」。"))
-            .child(self.input_row(
+            .child(section(
                 p,
-                crate::form::Field::ThemeName,
-                "主题名称",
-                "存成网格卡片时用这个名字；留空自动编号",
-                300.,
-                cx,
+                "自定义主题",
+                "桌面读「CSS 覆盖」＋「手机 CSS」；手机只读「手机 CSS」。",
             ))
-            .child(self.input_row(
-                p,
-                crate::form::Field::Css,
-                "CSS 覆盖",
-                "桌面与手机共用；手机版式是独立骨架，建议把手机专用的写进下一格",
-                800.,
-                cx,
-            ))
-            .child(self.input_row(
-                p,
-                crate::form::Field::ThemeMobile,
-                "手机 CSS",
-                "只作用于手机版；留空则沿用来源主题的手机层",
-                800.,
-                cx,
-            ))
-            .child(self.input_row(
-                p,
-                crate::form::Field::Html,
-                "HTML 区块",
-                "显示在首页顶部；给顶层元素加 data-zone=\"reader\" / \"player\" 可分别投到阅读页、手机播放页，不加标记仍进首页",
-                800.,
-                cx,
-            ))
-            .child(self.input_row(
-                p,
-                crate::form::Field::Region,
-                "区域覆盖 JSON",
-                "可空：如 {\"catalog.order\": [\"slug\", …]} 调整播客库顺序；HTML 壳层区域覆盖本应用不支持",
-                800.,
-                cx,
-            ))
+            .child(self.input_row(p, crate::form::Field::ThemeName, "主题名称", "", 300., cx))
+            .child(self.input_row(p, crate::form::Field::Css, "CSS 覆盖", "", 800., cx))
+            .child(self.input_row(p, crate::form::Field::ThemeMobile, "手机 CSS", "", 800., cx))
+            .child(self.input_row(p, crate::form::Field::Html, "HTML 区块", "", 800., cx))
+            .child(self.input_row(p, crate::form::Field::Region, "区域覆盖 JSON", "", 800., cx))
             .child(
                 div()
                     .flex()
@@ -322,111 +291,124 @@ impl AppState {
                             this.toast("已保存并应用自定义主题", cx);
                         },
                     )))
-                    .child(btn("停用", "thb-off", false).on_click(cx.listener(|this, _, _, cx| {
-                        this.prefs.css_override_mut().clear();
-                        this.prefs.theme_mobile_mut().clear();
-                        this.prefs.html_override_mut().clear();
-                        this.prefs.region_json_mut().clear();
-                        this.save();
-                        this.toast("已停用自定义主题，回到内置主题", cx);
-                        cx.notify();
-                    })))
-                    .child(btn("插入模板", "thb-tpl", false).on_click(cx.listener(|this, _, _, cx| {
-                        *this.prefs.css_override_mut() =
-                            ":root{\n  --accent:#8fb3ff;\n  --surface-1:#141821;\n}".to_string();
-                        cx.notify();
-                    })))
-                    .child(btn("导入主题", "thb-in", false).on_click(cx.listener(|this, _, _, cx| {
-                        let Some(path) = pick_file(&["json"], "导入主题（theme.json）") else {
-                            return;
-                        };
-                        match crate::store::read_text_file(&path) {
-                            Ok(text) => match serde_json::from_str::<serde_json::Value>(&text) {
-                                Ok(v) => {
-                                    let get = |k: &str| {
-                                        v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string()
-                                    };
-                                    *this.prefs.theme_name_mut() = get("name");
-                                    *this.prefs.css_override_mut() = v
-                                        .get("css")
-                                        .and_then(|x| x.as_str())
-                                        .unwrap_or("")
-                                        .to_string();
-                                    *this.prefs.theme_mobile_mut() = v
-                                        .get("mobileCss")
-                                        .and_then(|x| x.as_str())
-                                        .unwrap_or("")
-                                        .to_string();
-                                    *this.prefs.html_override_mut() = get("html");
-                                    *this.prefs.region_json_mut() = get("region");
-                                    this.save();
-                                    this.toast("已导入主题并应用", cx);
+                    .child(
+                        btn("停用", "thb-off", false).on_click(cx.listener(|this, _, _, cx| {
+                            this.prefs.css_override_mut().clear();
+                            this.prefs.theme_mobile_mut().clear();
+                            this.prefs.html_override_mut().clear();
+                            this.prefs.region_json_mut().clear();
+                            this.save();
+                            this.toast("已停用自定义主题，回到内置主题", cx);
+                            cx.notify();
+                        })),
+                    )
+                    .child(btn("插入模板", "thb-tpl", false).on_click(cx.listener(
+                        |this, _, _, cx| {
+                            *this.prefs.css_override_mut() =
+                                ":root{\n  --accent:#8fb3ff;\n  --surface-1:#141821;\n}"
+                                    .to_string();
+                            cx.notify();
+                        },
+                    )))
+                    .child(btn("导入主题", "thb-in", false).on_click(cx.listener(
+                        |this, _, _, cx| {
+                            let Some(path) = pick_file(&["json"], "导入主题（theme.json）")
+                            else {
+                                return;
+                            };
+                            match crate::store::read_text_file(&path) {
+                                Ok(text) => {
+                                    match serde_json::from_str::<serde_json::Value>(&text) {
+                                        Ok(v) => {
+                                            let get = |k: &str| {
+                                                v.get(k)
+                                                    .and_then(|x| x.as_str())
+                                                    .unwrap_or("")
+                                                    .to_string()
+                                            };
+                                            *this.prefs.theme_name_mut() = get("name");
+                                            *this.prefs.css_override_mut() = v
+                                                .get("css")
+                                                .and_then(|x| x.as_str())
+                                                .unwrap_or("")
+                                                .to_string();
+                                            *this.prefs.theme_mobile_mut() = v
+                                                .get("mobileCss")
+                                                .and_then(|x| x.as_str())
+                                                .unwrap_or("")
+                                                .to_string();
+                                            *this.prefs.html_override_mut() = get("html");
+                                            *this.prefs.region_json_mut() = get("region");
+                                            this.save();
+                                            this.toast("已导入主题并应用", cx);
+                                        }
+                                        Err(e) => {
+                                            this.toast(format!("主题文件解析失败：{e}"), cx);
+                                        }
+                                    }
                                 }
-                                Err(e) => {
-                                    this.toast(format!("主题文件解析失败：{e}"), cx);
-                                }
-                            },
-                            Err(e) => this.toast(format!("主题文件读取失败：{e}"), cx),
-                        }
-                        cx.notify();
-                    })))
-                    .child(btn("导出主题", "thb-out", false).on_click(cx.listener(|this, _, _, cx| {
-                        let payload = serde_json::json!({
-                            "name": this.prefs.theme_name(),
-                            "css": this.prefs.css_override(),
-                            "mobileCss": this.prefs.theme_mobile(),
-                            "html": this.prefs.html_override(),
-                            "region": this.prefs.region_json(),
-                        });
-                        let name = if this.prefs.theme_name().is_empty() {
-                            "my-theme.json".to_string()
-                        } else {
-                            format!("{}.json", this.prefs.theme_name())
-                        };
-                        if let Some(path) = save_file("json", &name, "导出主题") {
-                            let body = serde_json::to_string_pretty(&payload).unwrap_or_default();
-                            match crate::store::write_text_file(&path, &body) {
-                                Ok(()) => this.toast("主题已导出", cx),
-                                Err(e) => this.toast(format!("主题导出失败：{e}"), cx),
+                                Err(e) => this.toast(format!("主题文件读取失败：{e}"), cx),
                             }
-                        }
-                    })))
-                    .child(btn("复制配置", "thb-copy", false).on_click(cx.listener(|this, _, _, cx| {
-                        let payload = serde_json::json!({
-                            "name": this.prefs.theme_name(),
-                            "css": this.prefs.css_override(),
-                            "mobileCss": this.prefs.theme_mobile(),
-                            "html": this.prefs.html_override(),
-                            "region": this.prefs.region_json(),
-                        });
-                        crate::app::copy_to_clipboard(&payload.to_string());
-                        this.toast("配置 JSON 已复制", cx);
-                    })))
-                    .child(btn("恢复默认", "thb-reset", false).on_click(cx.listener(|this, _, _, cx| {
-                        this.prefs.theme_name_mut().clear();
-                        this.prefs.css_override_mut().clear();
-                        this.prefs.theme_mobile_mut().clear();
-                        this.prefs.html_override_mut().clear();
-                        this.prefs.region_json_mut().clear();
-                        this.save();
-                        this.toast("已恢复默认主题配置", cx);
-                        cx.notify();
-                    }))),
+                            cx.notify();
+                        },
+                    )))
+                    .child(btn("导出主题", "thb-out", false).on_click(cx.listener(
+                        |this, _, _, cx| {
+                            let payload = serde_json::json!({
+                                "name": this.prefs.theme_name(),
+                                "css": this.prefs.css_override(),
+                                "mobileCss": this.prefs.theme_mobile(),
+                                "html": this.prefs.html_override(),
+                                "region": this.prefs.region_json(),
+                            });
+                            let name = if this.prefs.theme_name().is_empty() {
+                                "my-theme.json".to_string()
+                            } else {
+                                format!("{}.json", this.prefs.theme_name())
+                            };
+                            if let Some(path) = save_file("json", &name, "导出主题") {
+                                let body =
+                                    serde_json::to_string_pretty(&payload).unwrap_or_default();
+                                match crate::store::write_text_file(&path, &body) {
+                                    Ok(()) => this.toast("主题已导出", cx),
+                                    Err(e) => this.toast(format!("主题导出失败：{e}"), cx),
+                                }
+                            }
+                        },
+                    )))
+                    .child(btn("复制配置", "thb-copy", false).on_click(cx.listener(
+                        |this, _, _, cx| {
+                            let payload = serde_json::json!({
+                                "name": this.prefs.theme_name(),
+                                "css": this.prefs.css_override(),
+                                "mobileCss": this.prefs.theme_mobile(),
+                                "html": this.prefs.html_override(),
+                                "region": this.prefs.region_json(),
+                            });
+                            crate::app::copy_to_clipboard(&payload.to_string());
+                            this.toast("配置 JSON 已复制", cx);
+                        },
+                    )))
+                    .child(btn("恢复默认", "thb-reset", false).on_click(cx.listener(
+                        |this, _, _, cx| {
+                            this.prefs.theme_name_mut().clear();
+                            this.prefs.css_override_mut().clear();
+                            this.prefs.theme_mobile_mut().clear();
+                            this.prefs.html_override_mut().clear();
+                            this.prefs.region_json_mut().clear();
+                            this.save();
+                            this.toast("已恢复默认主题配置", cx);
+                            cx.notify();
+                        },
+                    ))),
             )
-            .child(note(
-                p,
-                "桌面读「CSS 覆盖」＋「手机 CSS」，手机只读「手机 CSS」（留空则用来源主题的手机层）。HTML 只接受静态标记：script / iframe / 内联事件会被移除。CSS 写坏导致界面不可读时，点「停用」即可立刻回到当前主题。",
-            ));
+            .child(note(p, ""));
 
         let motion_row = div()
             .mt(px(12.))
             .flex()
             .flex_col()
-            .child(section(
-                p,
-                "动效",
-                "等价 prefers-reduced-motion；环境变量 MYT_REDUCED_MOTION=1 仍可强制开启",
-            ))
+            .child(section(p, "动效", ""))
             .child(self.toggle_row(p, Togg::ReducedMotion, self.prefs.reduced_motion(), cx));
 
         div()

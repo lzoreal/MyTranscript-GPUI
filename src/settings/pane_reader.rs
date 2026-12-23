@@ -55,7 +55,7 @@ impl AppState {
         out = out.child(row(
             p,
             "识别模型",
-            "实时字幕与整集预转写使用的模型，可下载、导入、删除",
+            "",
             div()
                 .id("go-models")
                 .px(px(10.))
@@ -91,25 +91,18 @@ impl AppState {
                 p,
                 crate::form::Field::TrEndpoint,
                 "接口地址",
-                "OpenAI 填 .../v1；LibreTranslate 填服务根地址；微软填 .../translate；留空用官方默认",
+                "",
                 260.,
                 cx,
             ));
-            out = out.child(self.input_row(
-                p,
-                crate::form::Field::TrKey,
-                "API Key",
-                "只保存在本机，不会写进日志",
-                260.,
-                cx,
-            ));
+            out = out.child(self.input_row(p, crate::form::Field::TrKey, "API Key", "", 260., cx));
         }
         if engine == "microsoft" {
             out = out.child(self.input_row(
                 p,
                 crate::form::Field::TrRegion,
                 "微软区域",
-                "Azure 资源的 Region（如 eastasia）；单区域资源可留空",
+                "",
                 260.,
                 cx,
             ));

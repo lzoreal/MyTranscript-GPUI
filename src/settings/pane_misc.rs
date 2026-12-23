@@ -86,10 +86,7 @@ impl AppState {
                     })),
             );
         out = out.child(row(p, "立即刷新", "手动检查所有订阅的新单集", refresh_ctl));
-        out.child(note(
-            p,
-            "新单集先进入「收件箱」；自动清理不会动正在播放的单集。",
-        ))
+        out.child(note(p, ""))
     }
 
     pub(crate) fn pane_rss(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
@@ -338,7 +335,7 @@ impl AppState {
                 p,
                 crate::form::Field::Proxy,
                 "CORS 代理",
-                "仅用于站外 feed / 音频源 / 封面镜像（AI、翻译、模型下载等 API 仍直连）；用 {url} 代表编码后的地址",
+                "",
                 "https://proxy.example/?url={url}",
                 230.,
                 cx,
@@ -396,7 +393,7 @@ impl AppState {
         out = out.child(row(
             p,
             "导出知识库（Markdown）",
-            "书签、摘录、笔记、生词本按节目 / 单集写成 .md，带音频时间戳回链与双链；可直接放进 Obsidian Vault",
+            "",
             div()
                 .id("data-kb-export")
                 .flex_none()
@@ -408,18 +405,14 @@ impl AppState {
                 .text_size(px(11.5))
                 .cursor_pointer()
                 .relative()
-                .child(
-                    self.rt
-                        .motion()
-                        .hover_probe("set-导出 KB", "set-导出 KB"),
-                )
+                .child(self.rt.motion().hover_probe("set-导出 KB", "set-导出 KB"))
                 .child("选择文件夹")
                 .on_click(cx.listener(|this, _, _, cx| this.kb_export(cx))),
         ));
         out = out.child(row(
             p,
             "导出生词本（Anki）",
-            "Tab 分隔 TSV：单词 / 音标 / 释义 / 例句 / 译文 / 状态 / 出处；Anki「导入文件」选它即可",
+            "",
             div()
                 .id("data-anki-export")
                 .flex_none()
@@ -443,7 +436,7 @@ impl AppState {
             row(
                 p,
                 "从文件同步",
-                "导入另一台设备导出的 JSON；合并订阅、进度、收藏和已听记录",
+                "",
                 // 真壳 `.setting-row>div{flex:1 1 0}`：包在 flex:1 的 div 里，按钮从右半栏左缘起排
                 div().flex_1().flex().child(
                     div()
@@ -489,19 +482,10 @@ impl AppState {
             )
             .items_start(),
         );
-        let mcp_ready = std::env::current_exe()
-            .ok()
-            .and_then(|p| p.parent().map(|d| d.join("mcp.exe").exists()))
-            .unwrap_or(false);
-        let mcp_sub = if mcp_ready {
-            "一键复制 stdio 配置（指向同目录 mcp.exe）；外部 AI 客户端可检索文字稿与笔记，并投递摘录 / 点播单集（应用需保持运行）".to_string()
-        } else {
-            "同目录未找到 mcp.exe（请先 cargo build --bin mcp）；外部 AI 客户端可检索文字稿与笔记，并投递摘录 / 点播单集".to_string()
-        };
         out = out.child(row(
             p,
             "本地 MCP · AI 客户端接入",
-            &mcp_sub,
+            "",
             div()
                 .id("data-mcp-config")
                 .flex_none()
@@ -538,7 +522,7 @@ impl AppState {
         out = out.child(row(
             p,
             "清除本地数据",
-            "只影响本机这份数据，不会动站点上的内容",
+            "",
             div()
                 .id("data-clear")
                 .px(px(12.))
@@ -620,13 +604,7 @@ impl AppState {
             .child(kv("界面引擎", "GPUI 0.3"))
             .child(kv("数据来源", "非官方 transcript 增强 RSS"))
             .child(kv("播放与订阅", "全部保存在本机"))
-            .child(note(
-                p,
-                "当前为本地构建，不自动联网检查更新；需要更新时拉取仓库后重新构建即可。",
-            ))
-            .child(note(
-                p,
-                "站外播客的 feed 需要允许跨域；不允许时可在 RSS 设置里配置代理，或导入时粘贴 feed 内容。",
-            ))
+            .child(note(p, ""))
+            .child(note(p, ""))
     }
 }

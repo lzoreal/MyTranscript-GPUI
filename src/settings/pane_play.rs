@@ -95,11 +95,7 @@ impl AppState {
             ));
         }
         out = out
-            .child(div().mt(px(24.)).child(section(
-                p,
-                "快捷键",
-                "窗口内直接控播（输入框聚焦时不抢键）；Ctrl+Alt+… 为系统级全局热键，应用不在前台也生效",
-            )))
+            .child(div().mt(px(24.)).child(section(p, "快捷键", "")))
             .child(keys);
         out
     }
@@ -124,10 +120,7 @@ impl AppState {
             .filter(|(id, name, sub, _)| hit(name, sub, id))
             .collect();
         if pages.is_empty() && players.is_empty() {
-            out = out.child(note(
-                p,
-                "没有匹配的模块。换个关键词，或点右侧按钮清空搜索。",
-            ));
+            out = out.child(note(p, ""));
         }
         if !pages.is_empty() {
             out = out.child(section(p, "页面模块", "关闭后侧边栏入口和整页一起隐藏"));
@@ -206,11 +199,8 @@ impl AppState {
             .flex()
             .flex_col()
             .child(section(p, "底栏", "固定布局，无需配置"))
-            .child(div().mt(px(4.)).child(note(
-                p,
-                "底栏保留 4 个主槽，最右固定「更多」；其他入口都在「更多」弹出的面板里。",
-            )))
-            .child(note(p, "桌面版的入口显隐与顺序请在「侧边栏」面板中调整。"))
+            .child(div().mt(px(4.)).child(note(p, "")))
+            .child(note(p, ""))
     }
     pub(crate) fn pane_sidebar(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
         // 真壳 `#pane-sidebar`：工作台（top 7）+ 你的收听（bottom 9）两组，各自排序/显隐
@@ -389,10 +379,7 @@ impl AppState {
                     })),
             ),
         );
-        out.child(div().mt(px(10.)).child(note(
-            p,
-            "模块开关关闭时，入口仍会隐藏；这里只控制侧边栏顺序和显示。移动端底栏会跟随显示/隐藏。",
-        )))
+        out.child(div().mt(px(10.)).child(note(p, "")))
     }
 }
 

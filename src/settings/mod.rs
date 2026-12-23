@@ -266,14 +266,16 @@ pub fn row(p: &Palette, title: &str, sub: &str, control: impl IntoElement) -> Di
                         .text_color(p.ink)
                         .child(title.to_string()),
                 )
-                .child(
-                    div()
-                        .mt(px(4.))
-                        .text_size(px(11.5))
-                        .text_color(p.muted)
-                        .line_height(px(if p.kind == Kind::Console { 17.5 } else { 18.4 }))
-                        .child(sub.to_string()),
-                ),
+                .when(!sub.is_empty(), |d| {
+                    d.child(
+                        div()
+                            .mt(px(4.))
+                            .text_size(px(11.5))
+                            .text_color(p.muted)
+                            .line_height(px(if p.kind == Kind::Console { 17.5 } else { 18.4 }))
+                            .child(sub.to_string()),
+                    )
+                }),
         )
         .child(control)
 }
