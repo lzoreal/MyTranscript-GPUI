@@ -78,19 +78,19 @@ fun VideoScreen(vm: AppViewModel, episodeId: String) {
     }
 
     TintBackground(show = show) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Column(Modifier.fillMaxSize()) {
             CrumbBar(title = "视频播放", onBack = { vm.handleBack() })
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
-                    .padding(bottom = 36.dp),
+                    .padding(bottom = 108.dp),
             ) {
                 // 16:9 舞台：仅当 RSS 提供真实视频流时渲染视频，否则明确标注无视频流。
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
+                        .padding(horizontal = 18.dp)
                         .aspectRatio(16f / 9f)
                         .clip(RoundedCornerShape(Radius.Card))
                         .background(Color.Black)
