@@ -78,7 +78,7 @@ private data class SettingRow(
 
 /** 设置页中性墨色画布（对齐样张 07）：不再继承当前封面的高饱和染色，整页稳定、低干扰。 */
 @Composable
-private fun InkSettingsCanvas(content: @Composable BoxScope.() -> Unit) {
+internal fun InkSettingsCanvas(content: @Composable BoxScope.() -> Unit) {
     val ink = remember {
         Brush.verticalGradient(
             0f to Color(0xFF0D2131),
