@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -28,6 +29,8 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.input.pointer.pointerInput
@@ -64,14 +67,21 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -93,6 +103,7 @@ import com.myt.cover.reader.TranscriptExport
 import com.myt.cover.reader.TranscriptSearch
 import com.myt.cover.reader.WordHighlight
 import com.myt.cover.reader.WordPlaybackState
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -177,52 +188,87 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
         }
     }
 
+    val liveHereTop = vm.liveOn && vm.liveEpisodeId == ep.id
     TintBackground(show = show) {
+        Box(Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding(),
         ) {
+            // 3 层 chrome → 2 层：原独立状态行并进顶栏副题（等宽小字 + 薄荷点），圆钮收 36dp。
+            val note = when (state) {
+                is TranscriptUiState.Ready -> state.result.note
+                is TranscriptUiState.Error -> state.message
+                TranscriptUiState.Loading -> "文字稿 · 加载中"
+                TranscriptUiState.Idle -> ""
+            }
+            val sample = state is TranscriptUiState.Ready && state.result.note.contains("示例")
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 8.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
+                    .padding(start = 10.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 CircleButton(
                     icon = MpIconKind.Back,
                     contentDescription = "返回",
                     onClick = { vm.handleBack() },
-                    size = 38.dp,
-                    iconSize = 19.dp,
+                    size = 36.dp,
+                    iconSize = 18.dp,
                     glass = true,
                 )
-                Text(
-                    text = ep.title,
-                    color = Tokens.T1,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.2).sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                )
-                Spacer(Modifier.width(2.dp))
+                Column(modifier = Modifier.weight(1f).padding(start = 2.dp)) {
+                    Text(
+                        text = ep.title,
+                        color = Tokens.T1,
+                        fontSize = 15.sp,
+                        lineHeight = 19.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.2).sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(
+                        modifier = Modifier.padding(top = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(if (sample) Tokens.T3 else Tokens.Accent)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = buildString {
+                                if (show != null) append(show.name).append(" · ")
+                                append(note)
+                            },
+                            color = Tokens.T3,
+                            fontSize = 11.sp,
+                            lineHeight = 13.sp,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
                 CircleButton(
                     icon = MpIconKind.Search,
                     contentDescription = "在本集里查找",
                     onClick = { searchOpen = true },
-                    size = 38.dp,
+                    size = 36.dp,
                     iconSize = 18.dp,
                     glass = true,
                 )
-                Spacer(Modifier.width(4.dp))
                 CircleButton(
                     icon = MpIconKind.More,
                     contentDescription = "更多文字稿操作",
                     onClick = { moreSheet = true },
-                    size = 38.dp,
+                    size = 36.dp,
                     iconSize = 18.dp,
                     glass = true,
                 )
@@ -333,46 +379,6 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                     )
                 }
             }
-            val note = when (state) {
-                is TranscriptUiState.Ready -> state.result.note
-                is TranscriptUiState.Error -> state.message
-                // L2：顶部只标来源与加载态，不再与中央文案重复。
-                TranscriptUiState.Loading -> "文字稿 · 加载中"
-                TranscriptUiState.Idle -> ""
-            }
-            val sample = state is TranscriptUiState.Ready && state.result.note.contains("示例")
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier
-                        .size(5.dp)
-                        .clip(CircleShape)
-                        .background(if (sample) Tokens.T3 else Tokens.Accent)
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = buildString {
-                        if (show != null) append(show.name).append(" · ")
-                        append(note)
-                    },
-                    color = Tokens.T3,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(Color.White.copy(alpha = 0.06f))
-            )
             // M11：查词模式改为可关闭的顶部模式条，不再用 Toast 压在正文上。
             if (wordLookupMode) {
                 Row(
@@ -507,7 +513,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                             },
                             wordLookupMode = wordLookupMode,
                             onWordTap = { target -> wordTarget = target },
-                            bottomPadding = 32.dp,
+                            bottomPadding = 104.dp,
                             modifier = Modifier.weight(1f).then(
                                 if (vm.intensiveBlind) Modifier.alpha(0.16f) else Modifier
                             ),
@@ -534,6 +540,11 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
             }
+        }
+        // 底部只留一条时间条（当前时间 · 进度 · 剩余时间），不挂播放器/tab，正文 104dp 底边距让开。
+        if (rdTab == "text" && !liveHereTop) {
+            ReaderTimeBar(vm, ep, Modifier.align(Alignment.BottomCenter))
+        }
         }
         if (readerSheet) {
             GlassSheet(title = "阅读设置", onDismiss = { readerSheet = false }) {
@@ -748,40 +759,43 @@ private fun SearchStepButton(forward: Boolean, enabled: Boolean, onClick: () -> 
     }
 }
 
-/** 字幕页一级分段：等宽文字标签 + 底部细指示线，替代一排胶囊按钮，减少视觉噪音。 */
+/** 字幕页一级分段：左对齐下划线 tab（对齐样张 03），激活 14 ExtraBold + 2px 薄荷满宽下划线。 */
 @Composable
 private fun ReaderTabBar(
     selected: String,
     onSelect: (String) -> Unit,
     tabs: List<Pair<String, String>>,
 ) {
-    Column(Modifier.fillMaxWidth()) {
+    Box(Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 24.dp, end = 24.dp, top = 6.dp),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(26.dp),
         ) {
             tabs.forEach { (key, label) ->
                 val active = selected == key
                 Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
+                        .width(IntrinsicSize.Max)
+                        .height(36.dp)
                         .cleanClick(pressScale = 0.98f, onClick = { onSelect(key) }),
-                    contentAlignment = Alignment.Center,
+                    contentAlignment = Alignment.BottomCenter,
                 ) {
                     Text(
                         text = label,
                         color = if (active) Tokens.T1 else Tokens.T3,
-                        fontSize = 13.sp,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                        fontSize = if (active) 14.sp else 13.sp,
+                        fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
                         maxLines = 1,
+                        modifier = Modifier.padding(bottom = 11.dp),
                     )
                     if (active) {
                         Box(
                             Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(bottom = 3.dp)
-                                .size(width = 16.dp, height = 2.dp)
+                                .fillMaxWidth()
+                                .height(2.dp)
                                 .clip(RoundedCornerShape(1.dp))
                                 .background(Tokens.Accent)
                         )
@@ -789,7 +803,142 @@ private fun ReaderTabBar(
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.06f)))
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(Color.White.copy(alpha = 0.12f))
+        )
+    }
+}
+
+private fun fmtClockMs(ms: Long): String {
+    val total = (ms.coerceAtLeast(0L) / 1000L).toInt()
+    return String.format(java.util.Locale.US, "%d:%02d", total / 60, total % 60)
+}
+
+/**
+ * 字幕页底部时间条：当前时间（等宽 T2）· 3dp 轨道（12% 薄荷填充 + 10dp 白色拇指）· 剩余时间（等宽 T3）。
+ * 拖拽/点击轨道即 seek；只在有音频的集上显示拇指与手势。进度读取放进 derivedStateOf，不重组正文。
+ */
+@Composable
+private fun ReaderTimeBar(vm: AppViewModel, ep: Episode, modifier: Modifier = Modifier) {
+    val posMs by remember(vm, ep.id) {
+        derivedStateOf {
+            if (vm.playbackState.currentMediaId == ep.id) vm.progressMs(ep).coerceAtLeast(0L) else 0L
+        }
+    }
+    val durationMs = (ep.durationSec * 1000L).coerceAtLeast(1L)
+    val fraction = (posMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    var widthPx by remember { mutableIntStateOf(0) }
+    var dragFraction by remember { mutableStateOf<Float?>(null) }
+    val shown = dragFraction ?: fraction
+    val canSeek = ep.hasAudio
+    val thumbOffsetPx = with(LocalDensity.current) { 5.dp.roundToPx() }
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    0f to Color.Transparent,
+                    0.5f to Color(0xE00A0F18),
+                    1f to Color(0xF70A0F18),
+                )
+            )
+            .navigationBarsPadding()
+            .padding(start = 22.dp, end = 22.dp, top = 34.dp, bottom = 20.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = fmtClockMs((shown * durationMs).toLong()),
+                color = Tokens.T2,
+                fontSize = 11.sp,
+                lineHeight = 11.sp,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(28.dp)
+                    .onSizeChanged { widthPx = it.width }
+                    .then(
+                        if (canSeek) {
+                            Modifier.pointerInput(ep.id, widthPx) {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown()
+                                    fun fracAt(x: Float): Float =
+                                        (x / widthPx.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                    dragFraction = fracAt(down.position.x)
+                                    var last = down.position.x
+                                    while (true) {
+                                        val ev = awaitPointerEvent()
+                                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                        if (ch.pressed) {
+                                            last = ch.position.x
+                                            dragFraction = fracAt(last)
+                                            ch.consume()
+                                        } else {
+                                            break
+                                        }
+                                    }
+                                    val target = dragFraction ?: fracAt(last)
+                                    dragFraction = null
+                                    val targetMs = (target * durationMs).toLong()
+                                    if (vm.playbackState.currentMediaId == ep.id) {
+                                        vm.seekTo(targetMs)
+                                    } else {
+                                        vm.playAndSeek(ep, targetMs)
+                                    }
+                                }
+                            }
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .semantics {
+                        contentDescription = "播放进度"
+                        progressBarRangeInfo = ProgressBarRangeInfo(shown, 0f..1f)
+                    },
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(Color.White.copy(alpha = 0.18f))
+                )
+                Box(
+                    Modifier
+                        .fillMaxWidth(shown.coerceIn(0f, 1f))
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(Tokens.Accent)
+                )
+                if (canSeek) {
+                    Box(
+                        Modifier
+                            .offset { IntOffset((shown * widthPx - thumbOffsetPx).roundToInt(), 0) }
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(Color.White)
+                    )
+                }
+            }
+            Text(
+                text = "−" + fmtClockMs((durationMs - (shown * durationMs).toLong()).coerceAtLeast(0L)),
+                color = Tokens.T3,
+                fontSize = 11.sp,
+                lineHeight = 11.sp,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+            )
+        }
     }
 }
 
