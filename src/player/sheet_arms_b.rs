@@ -31,14 +31,7 @@ impl AppState {
             .flex_col()
             .id("bi-list")
             .max_h(px(420.))
-            .overflow_y_scroll()
-            .child(
-                div()
-                    .text_size(px(10.5))
-                    .text_color(p.muted)
-                    .pb(px(6.))
-                    .child("内置目录 14 档：勾选后并入「我的播客」，与 OPML 导入同一套订阅表。"),
-            );
+            .overflow_y_scroll();
         for show in shows.iter() {
             let slug = show.slug.clone();
             let feed = show.feed.clone();
@@ -119,12 +112,6 @@ impl AppState {
             .justify_between()
             .pt(px(10.))
             .child(
-                div()
-                    .text_size(px(10.5))
-                    .text_color(p.muted)
-                    .child("导入是本地动作，不重新下载音频。"),
-            )
-            .child(
                 ui::pill_button(self.rt.motion(), p, "全部导入", true)
                     .id("bi-all")
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -151,7 +138,7 @@ impl AppState {
                             .text_size(px(12.5))
                             .line_height(px(20.))
                             .text_color(p.muted)
-                            .child("所有内置源都已订阅。可以直接去播客库开始听，或去发现页搜站外节目。"),
+                            .child("所有内置源都已订阅。"),
                     )
                     .child(
                         div()
@@ -320,15 +307,7 @@ impl AppState {
                     .text_color(p.ink)
                     .child(status),
             )
-            .child(picker)
-            .child(
-                div()
-                    .pt(px(4.))
-                    .text_size(px(11.))
-                    .line_height(px(17.))
-                    .text_color(p.dim)
-                    .child("到点会暂停播放并在最后 30 秒渐弱；计时在应用运行期间保持，可随时回来改档或关闭。"),
-            );
+            .child(picker);
         body
     }
 }

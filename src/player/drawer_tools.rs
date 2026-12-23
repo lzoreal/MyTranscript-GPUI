@@ -68,13 +68,7 @@ impl AppState {
                         .flex()
                         .flex_col()
                         .gap(px(2.))
-                        .child(div().text_size(px(13.)).text_color(p.ink).child("播放工具"))
-                        .child(
-                            div()
-                                .text_size(px(9.5))
-                                .text_color(p.muted)
-                                .child("点击启用 · Esc 关闭"),
-                        ),
+                        .child(div().text_size(px(13.)).text_color(p.ink).child("播放工具")),
                 )
                 .child(
                     div()
@@ -499,17 +493,7 @@ impl AppState {
                             .child(
                                 // 600 逻辑高视口里面板通常装不下全部工具；给常驻滚动提示，避免底部章节标题
                                 // 像被裁掉一样悄悄漏一截。
-                                div()
-                                    .flex_none()
-                                    .mt(px(6.))
-                                    .pt(px(6.))
-                                    .border_t_1()
-                                    .border_color(p.hair())
-                                    .flex()
-                                    .justify_center()
-                                    .text_size(px(10.))
-                                    .text_color(p.dim)
-                                    .child("上下滚动查看全部工具"),
+                                div().flex_none(),
                             )
                             .on_mouse_down(
                                 MouseButton::Left,

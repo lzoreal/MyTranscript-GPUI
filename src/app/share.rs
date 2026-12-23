@@ -115,7 +115,7 @@ impl AppState {
     /// 导出格式选择弹层主体：说明 + SRT / VTT / 纯文本 / 取消（真壳 openModal 版式）。
     pub(crate) fn sheet_arm_export_sub(
         &mut self,
-        mut body: gpui::Div,
+        body: gpui::Div,
         p: &crate::theme::Palette,
         cx: &mut gpui::Context<Self>,
     ) -> gpui::Div {
@@ -154,13 +154,7 @@ impl AppState {
             *this.ui.sheet_mut() = None;
             cx.notify();
         }));
-        body = body.child(
-            div()
-                .text_size(px(12.))
-                .text_color(p.muted)
-                .line_height(px(18.))
-                .child("导出当前单集的文字稿；双语会同时写入两种语言。"),
-        );
+
         body.child(
             div()
                 .flex()

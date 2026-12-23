@@ -170,15 +170,6 @@ impl AppState {
             )
             .child(
                 div()
-                    .max_w(px(340.))
-                    .text_center()
-                    .text_size(px(12.))
-                    .line_height(px(19.))
-                    .text_color(p.muted)
-                    .child("从播客库或发现页挑一集开始播放，阅读页会自动打开这一集的文字稿。"),
-            )
-            .child(
-                div()
                     .mt(px(4.))
                     .flex()
                     .items_center()

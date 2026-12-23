@@ -28,11 +28,7 @@ impl AppState {
         if self.current_episode().is_none() {
             return body.child(Self::study_empty("先选择一集。"));
         }
-        body = body.child(
-            div()
-                .py(px(4.))
-                .child("问这一集的内容。答案只依据本集文字稿，引用按钮直接跳到原句；文字稿里没有的内容它会直说不知道。"),
-        );
+        body = body.child(div().py(px(4.)).child(""));
 
         let turns = self.ui.study_ai().ask.turns.clone();
         let busy = turns.iter().any(|t| t.busy);

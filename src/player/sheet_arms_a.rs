@@ -19,7 +19,7 @@ impl AppState {
                 div()
                     .text_size(px(11.))
                     .text_color(p.muted)
-                    .child("还没有列表：下面填个名字就是第一个。"),
+                    .child("还没有播放列表。"),
             );
         }
         for (i, l) in lists.iter().enumerate() {
@@ -227,13 +227,7 @@ impl AppState {
                     })),
             );
         }
-        body = body.child(row).child(
-            div()
-                .mt(px(8.))
-                .text_size(px(10.))
-                .text_color(p.muted)
-                .child("0.5×–3× 共 9 档（保音高），同时作用在进度推进与剩余时间上。"),
-        );
+        body = body.child(row);
         body
     }
     pub(crate) fn sheet_arm_downloads(
@@ -371,12 +365,6 @@ impl AppState {
                 .items_center()
                 .justify_between()
                 .mt(px(6.))
-                .child(
-                    div()
-                        .text_size(px(10.5))
-                        .text_color(p.muted)
-                        .child("检索的是 radio-browser 的公开目录，不需要 key。"),
-                )
                 .child(go),
         );
         body

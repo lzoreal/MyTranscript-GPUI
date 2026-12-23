@@ -235,9 +235,7 @@ impl AppState {
 
         let Some(d) = self.ui.study_ai().ep.at(&key).cloned() else {
             if !busy && !failed {
-                body = body.child(Self::study_empty(
-                    "整集会按文字稿分成 3 块分析；每块单独请求，并生成主题时间戳。中途失败只重试失败的块。",
-                ));
+                body = body.child(Self::study_empty("还没有分析结果。"));
             }
             return body;
         };

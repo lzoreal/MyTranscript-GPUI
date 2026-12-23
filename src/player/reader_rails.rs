@@ -530,7 +530,7 @@ impl AppState {
                         .text_size(px(13.))
                         .line_height(px(22.))
                         .text_color(muted)
-                        .child("还没有这集的笔记。点上面的“记笔记”或在下方正文里选中一句。"),
+                        .child("还没有笔记。"),
                 );
             }
             for (i, n) in notes.iter().enumerate() {
@@ -579,7 +579,7 @@ impl AppState {
                     .text_size(px(13.))
                     .line_height(px(22.))
                     .text_color(muted)
-                    .child("打开一集后，这里会显示封面、笔记和快捷阅读操作。"),
+                    .child(""),
             );
         }
         let rail = div()

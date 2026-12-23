@@ -69,7 +69,7 @@ impl AppState {
                         .child(if gen_busy {
                             "AI 正在按文字稿划分章节，稍等…"
                         } else {
-                            "带章节的节目会从 feed 自动读取；没有时可让 AI 按文字稿生成。"
+                            ""
                         }),
                 )
                 .child(gen_btn);

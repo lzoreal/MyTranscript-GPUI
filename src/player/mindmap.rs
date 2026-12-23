@@ -18,23 +18,13 @@ impl AppState {
             .gap(px(10.))
             .mb(px(8.))
             .child(
-                div()
-                    .flex()
-                    .items_baseline()
-                    .gap(px(10.))
-                    .child(
-                        div()
-                            .text_size(px(13.))
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .text_color(p.ink)
-                            .child("单集思维导图"),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(11.))
-                            .text_color(p.muted)
-                            .child("章节/段落 → 关键句，点节点跳转"),
-                    ),
+                div().flex().items_baseline().gap(px(10.)).child(
+                    div()
+                        .text_size(px(13.))
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .text_color(p.ink)
+                        .child("单集思维导图"),
+                ),
             )
             .child(
                 div()

@@ -260,10 +260,7 @@ impl AppState {
                 });
             }
             if self.rt.live_err() {
-                let msg = format!(
-                    "{}（点实时识别条上的「关闭」结束本次识别；模型未就绪请去 设置 → 模型管理）",
-                    self.rt.live_text()
-                );
+                let msg = self.rt.live_text().to_string();
                 column = column.child(
                     div()
                         .w_full()
@@ -296,20 +293,7 @@ impl AppState {
                         .flex()
                         .flex_col()
                         .gap(px(6.))
-                        .child(
-                            div()
-                                .text_size(px(cue_size))
-                                .text_color(p.muted)
-                                .child(msg),
-                        )
-                        .when(!self.rt.live_err(), |d| {
-                            d.child(
-                                div()
-                                    .text_size(px(11.5))
-                                    .text_color(p.dim)
-                                    .child("每约 5 秒识别一批，第一行出来需要几秒；结果只保留在本次会话，不写回文字稿。"),
-                            )
-                        }),
+                        .child(div().text_size(px(cue_size)).text_color(p.muted).child(msg)),
                 );
             } else {
                 let n = lines.len();

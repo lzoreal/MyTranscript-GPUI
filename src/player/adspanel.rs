@@ -30,12 +30,12 @@ impl AppState {
             "没找到明显的广告段".to_string()
         } else if has_ai {
             if h_count > 0 {
-                format!("疑似 {} 段 · 文本 + AI", ranges.len())
+                format!("疑似 {} 段", ranges.len())
             } else {
                 format!("AI 识别到 {} 段", ranges.len())
             }
         } else {
-            format!("疑似 {} 段 · 文本启发式", ranges.len())
+            format!("疑似 {} 段", ranges.len())
         };
         let ai_btn = ui::btn_ghost(
             self.rt.motion(),
@@ -144,11 +144,7 @@ impl AppState {
             .child(auto_row);
 
         let body = if ranges.is_empty() {
-            let msg = if has_ai {
-                "文字启发式与 AI 都没有找到明显的广告口播。宁可漏，不误杀。"
-            } else {
-                "文字稿里没有出现「sponsored by / 本节目由…赞助」这类句子。可以点「✦ AI 识别」找主持人软广、品牌口播。宁可漏，不误杀。"
-            };
+            let msg = "没有找到明显的广告口播。";
             div()
                 .text_size(px(12.))
                 .line_height(px(19.))
@@ -280,13 +276,6 @@ impl AppState {
             )
         };
 
-        let note = div()
-            .mt(px(8.))
-            .text_size(px(11.))
-            .line_height(px(17.))
-            .text_color(p.dim)
-            .child("文本启发式只认字幕里明说的赞助句式；「✦ AI 识别」可补出主持人软广、品牌口播。手动标记 / ✕ 忽略的区间按单集保存，自动跳过与进度条红段都会跟着变。");
-
         let mut panel = div().flex().flex_col().my(px(14.));
         // AES-01：海报墙「去容器」——广告面板不留底/描边/圆角/内距，直接落在暗房底上。
         if !poster {
@@ -311,6 +300,6 @@ impl AppState {
                     .child(format!("AI 识别失败：{err}")),
             );
         }
-        Some(panel.child(note))
+        Some(panel)
     }
 }

@@ -65,36 +65,21 @@ impl AppState {
         let error = self.ui.ask().error.clone();
         let busy = self.ui.ask().busy;
 
-        let head = div()
-            .flex()
-            .items_baseline()
-            .gap(px(10.))
-            .mb(px(8.))
-            .child(
-                div()
-                    .text_size(px(if poster { 15. } else { 13. }))
-                    .font_weight(if poster {
-                        FontWeight::BOLD
-                    } else {
-                        FontWeight::SEMIBOLD
-                    })
-                    .text_color(p.ink)
-                    .child(match scope {
-                        0 => "本集问答",
-                        1 => "本节目问答",
-                        _ => "跨集问答",
-                    }),
-            )
-            .child(
-                div()
-                    .text_size(px(11.))
-                    .text_color(p.muted)
-                    .child(match scope {
-                        0 => "检索 + AI 作答 · 复用「设置 → AI 接口」的 Key",
-                        1 => "在本节目所有已加载文字稿的单集里检索 + AI 作答",
-                        _ => "在全部已索引文字稿里检索 + AI 作答",
-                    }),
-            );
+        let head = div().flex().items_baseline().gap(px(10.)).mb(px(8.)).child(
+            div()
+                .text_size(px(if poster { 15. } else { 13. }))
+                .font_weight(if poster {
+                    FontWeight::BOLD
+                } else {
+                    FontWeight::SEMIBOLD
+                })
+                .text_color(p.ink)
+                .child(match scope {
+                    0 => "本集问答",
+                    1 => "本节目问答",
+                    _ => "跨集问答",
+                }),
+        );
 
         let search_btn = ui::btn_ghost(self.rt.motion(), p, "ask-search", "检索原话")
             .id("ask-search")
@@ -488,11 +473,7 @@ impl AppState {
         // —— 空态（逐字对齐真壳）——
         // 没有文字稿时真壳只给「还没加载文字稿」，不再叠一句「没有找到相关原话」
         if searched && scope == 0 && hits.is_empty() && !q.is_empty() && has_doc {
-            let msg = if ask::has_cjk(&q) {
-                "没有找到相关原话。中文检索只覆盖带中文译文的集；也可以换英文关键词试试。"
-            } else {
-                "没有找到相关原话。换个更短的说法试试。"
-            };
+            let msg = "没有找到相关原话。";
             panel = panel.child(
                 div()
                     .mt(px(10.))
@@ -502,11 +483,7 @@ impl AppState {
             );
         }
         if searched && scope != 0 && lib_hits.is_empty() && !q.is_empty() {
-            let msg = if ask::has_cjk(&q) {
-                "这些单集里没有找到相关原话。中文检索只覆盖带中文译文的集；也可以换英文关键词试试。"
-            } else {
-                "这些单集里没有找到相关原话。换个更短的说法试试。"
-            };
+            let msg = "这些单集里没有找到相关原话。";
             panel = panel.child(
                 div()
                     .mt(px(10.))
@@ -521,20 +498,10 @@ impl AppState {
                     .mt(px(10.))
                     .text_size(px(12.))
                     .text_color(p.muted)
-                    .child("这一集还没有加载文字稿。先点「▶ 播放单集」，等字幕出来再问。"),
+                    .child("这一集还没有加载文字稿。"),
             );
         }
 
-        panel.child(
-            div()
-                .mt(px(8.))
-                .text_size(px(11.))
-                .text_color(p.dim)
-                .child(if scope == 0 {
-                    "回答只基于本集文字稿里的 8 段原话，时间点可点跳；没有依据时会直接说没有。"
-                } else {
-                    "回答只基于所选范围内的 8 段原话，引用 [节目名 m:ss] 与命中行都可点跳到对应单集；没有依据时会直接说没有。"
-                }),
-        )
+        panel
     }
 }

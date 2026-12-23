@@ -67,9 +67,7 @@ impl AppState {
         );
 
         if words.is_empty() {
-            body = body.child(Self::study_empty(
-                "生词本还是空的。在句子卡片里点「＋ 生词本」就会收进来。",
-            ));
+            body = body.child(Self::study_empty("生词本还是空的。"));
             return body;
         }
 

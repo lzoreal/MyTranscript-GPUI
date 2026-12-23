@@ -193,9 +193,7 @@ impl AppState {
                             })),
                     ),
             );
-            return body.child(Self::study_empty(
-                "填空：挖掉原句里最有信息量的词。听写：先听原句，再写下你听到的内容。两者都不调用 LLM。",
-            ));
+            return body.child(Self::study_empty(""));
         }
 
         // 显示答案：整屏换成答案页（真壳 `studyCheckExercise(true)`）
@@ -270,9 +268,7 @@ impl AppState {
                     .child(self.ui.practice().sentence.clone()),
             );
         } else {
-            body = body.child(Self::study_empty(
-                "听原句，然后写下你听到的完整句子。可以重复听。",
-            ));
+            body = body.child(Self::study_empty(""));
         }
 
         let ph = if cloze_on {

@@ -41,9 +41,7 @@ impl AppState {
             .text_color(p.muted);
 
         if self.library.study().vocab.is_empty() {
-            return body.child(Self::study_empty(
-                "生词本还是空的。先在句子卡片里收几个词，再回来复习。",
-            ));
+            return body.child(Self::study_empty("生词本还是空的。"));
         }
 
         body = body.child(
@@ -191,13 +189,9 @@ impl AppState {
                         .on_click(cx.listener(move |this, _, _, cx| this.study_grade(g, cx))),
                 );
             }
-            body = body.child(grade).child(Self::study_empty(
-                "忘记：10 分钟后；模糊/记得/很简单：按记忆曲线往后排。",
-            ));
+            body = body.child(grade).child(Self::study_empty(""));
         } else {
-            body = body.child(Self::study_empty(
-                "先在心里回想，再显示答案。上下文已保存。",
-            ));
+            body = body.child(Self::study_empty(""));
         }
         body
     }

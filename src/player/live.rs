@@ -177,12 +177,6 @@ impl AppState {
                                         cx.notify();
                                     })),
                             ),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(10.5))
-                            .text_color(p.muted)
-                            .child("直播流没有进度；音量、睡眠定时与播客共用一套。"),
                     ),
             )
     }

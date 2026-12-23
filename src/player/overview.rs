@@ -24,24 +24,14 @@ impl AppState {
                 .gap(px(10.))
                 .mb(px(8.))
                 .child(
-                    div()
-                        .flex()
-                        .items_baseline()
-                        .gap(px(10.))
-                        .child(
-                            div()
-                                .id("ov-panel")
-                                .text_size(px(13.))
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .text_color(p.ink)
-                                .child("AI 概览卡"),
-                        )
-                        .child(
-                            div()
-                                .text_size(px(11.))
-                                .text_color(p.muted)
-                                .child("一句话 · 带时间戳要点 · 提及"),
-                        ),
+                    div().flex().items_baseline().gap(px(10.)).child(
+                        div()
+                            .id("ov-panel")
+                            .text_size(px(13.))
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .text_color(p.ink)
+                            .child("AI 概览卡"),
+                    ),
                 )
                 .child(
                     div()
@@ -128,17 +118,22 @@ impl AppState {
                         div()
                             .text_size(px(11.5))
                             .text_color(p.muted)
-                            .child("还没配置模型：请先在「设置 → AI 接口」填写 API 地址、Key 和模型，再回来生成概览。"),
+                            .child("还没配置模型。"),
                     )
                     .child(
                         div().flex().child(
-                            ui::btn_ghost(self.rt.motion(), p, "ov-goto-settings", "去「AI 接口」设置")
-                                .id("ov-goto-settings")
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    *this.ui.page_mut() = crate::app::Page::Settings;
-                                    *this.ui.set_sec_mut() = 4;
-                                    cx.notify();
-                                })),
+                            ui::btn_ghost(
+                                self.rt.motion(),
+                                p,
+                                "ov-goto-settings",
+                                "去「AI 接口」设置",
+                            )
+                            .id("ov-goto-settings")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                *this.ui.page_mut() = crate::app::Page::Settings;
+                                *this.ui.set_sec_mut() = 4;
+                                cx.notify();
+                            })),
                         ),
                     );
             } else {
