@@ -602,20 +602,31 @@ internal fun StationArt(station: RadioStation, size: Int) {
     val c1 = stationColor1(station.id)
     val c2 = stationColor2(station.id)
     val artBrush = remember(c1, c2) { Brush.linearGradient(listOf(c1, c2)) }
+    val logo = rememberRadioArtwork(station.favicon)
+    val shape = RoundedCornerShape((size * 0.22f).dp)
     Box(
         modifier = Modifier
             .size(size.dp)
-            .clip(RoundedCornerShape((size * 0.22f).dp))
+            .clip(shape)
             .background(artBrush)
-            .border(0.8.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape((size * 0.22f).dp)),
+            .border(0.8.dp, Color.White.copy(alpha = 0.14f), shape),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = stationMono(station.name),
-            color = Color.White.copy(alpha = 0.92f),
-            fontSize = (size * 0.30f).sp,
-            fontWeight = FontWeight.ExtraBold,
-        )
+        if (logo != null) {
+            Image(
+                bitmap = logo,
+                contentDescription = station.name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Text(
+                text = stationMono(station.name),
+                color = Color.White.copy(alpha = 0.92f),
+                fontSize = (size * 0.30f).sp,
+                fontWeight = FontWeight.ExtraBold,
+            )
+        }
     }
 }
 
@@ -709,7 +720,7 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
     val scheduleUnsupported = vm.radioScheduleStationId == station.id && vm.radioScheduleUnsupported
     val scheduleFromCache = vm.radioScheduleStationId == station.id && vm.radioScheduleFromCache
     val nowPlaying = if (isLive) vm.radioNowPlayingFor(station) else null
-    val artwork = rememberRadioArtwork(nowPlaying?.coverUrl)
+    val artwork = rememberRadioArtwork(nowPlaying?.coverUrl?.takeIf { it.isNotBlank() } ?: station.favicon)
     LaunchedEffect(station.id) { vm.loadRadioSchedule(station) }
     var clockMs by remember(station.id) { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(station.id) {

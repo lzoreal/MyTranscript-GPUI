@@ -534,6 +534,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** 正在播放的回听标题；非空时播放页显示回听而不是直播态。 */
     var radioReplayTitle by mutableStateOf<String?>(null)
         private set
+    var radioReplayArtwork by mutableStateOf<String?>(null)
+        private set
     var radioReplayLoading by mutableStateOf(false)
         private set
     // ---------- 学习卡片插件（委托 PluginController） ----------
@@ -1528,6 +1530,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (next.activeStation == null) {
             lastRadioMetadataKey = null
             radioReplayTitle = null
+            radioReplayArtwork = null
             return
         }
         if (previous.activeStation?.id != next.activeStation.id || previous.apiNowPlaying != next.apiNowPlaying || previous.icyNowPlaying != next.icyNowPlaying) {
@@ -1549,7 +1552,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             np.secondary.isNotBlank() -> np.secondary
             else -> station.name
         }
-        playback.updateStreamMetadata(radioMediaId(station), title, artist, np?.coverUrl?.takeIf { it.isNotBlank() })
+        playback.updateStreamMetadata(radioMediaId(station), title, artist, np?.coverUrl?.takeIf { it.isNotBlank() } ?: station.favicon)
     }
 
     fun playStation(station: RadioStation) {
@@ -1559,6 +1562,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         radioController.activate(station)
         radioReplayTitle = null
+        radioReplayArtwork = null
         videoController.clearMode()
         clearRepeat()
         playbackEventHandler.clearError()
@@ -1603,6 +1607,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             radioController.activate(station)
             radioReplayTitle = program.title.ifBlank { station.name }
+            radioReplayArtwork = track.coverUrl.ifBlank { station.favicon }.takeIf { it.isNotBlank() }
             videoController.clearMode()
             clearRepeat()
             playbackEventHandler.clearError()

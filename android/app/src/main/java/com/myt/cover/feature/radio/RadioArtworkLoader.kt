@@ -10,6 +10,8 @@ import com.myt.cover.data.NetKind
 import com.myt.cover.data.NetRoute
 import com.myt.cover.data.RadioNowPlayingRules
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.security.MessageDigest
@@ -18,6 +20,8 @@ import java.security.MessageDigest
 internal object RadioArtworkLoader {
     private const val MAX_DISK_FILES = 240
     private const val DISK_FILE_PREFIX = "radio-art-"
+    /** 电台宫格滚动时会同时请求多张台标；限制并发避免挤占在播/回听封面与接口请求。 */
+    private val networkGate = Semaphore(6)
 
     private val cache = object : LruCache<String, ImageBitmap>(RadioArtworkSizing.MAX_CACHE_BYTES) {
         override fun sizeOf(key: String, value: ImageBitmap): Int =
@@ -46,26 +50,28 @@ internal object RadioArtworkLoader {
         cache.get(safe)?.let { return it }
         val bitmap = runCatching {
             withContext(Dispatchers.IO) {
-                val cached = readDisk(safe)
-                if (cached != null) return@withContext cached
-                val conn = NetRoute.open(safe, NetKind.COVER).apply {
-                    connectTimeout = 8_000
-                    readTimeout = 12_000
-                    instanceFollowRedirects = true
-                    setRequestProperty("User-Agent", "MyTranscript-Android/0.1")
-                    setRequestProperty("Accept", "image/*,*/*;q=0.8")
-                    if (safe.contains("cooltv.top")) {
-                        setRequestProperty("Referer", "https://cooltv.top/")
+                networkGate.withPermit {
+                    val cached = readDisk(safe)
+                    if (cached != null) return@withPermit cached
+                    val conn = NetRoute.open(safe, NetKind.COVER).apply {
+                        connectTimeout = 8_000
+                        readTimeout = 12_000
+                        instanceFollowRedirects = true
+                        setRequestProperty("User-Agent", "MyTranscript-Android/0.1")
+                        setRequestProperty("Accept", "image/*,*/*;q=0.8")
+                        if (safe.contains("cooltv.top")) {
+                            setRequestProperty("Referer", "https://cooltv.top/")
+                        }
                     }
-                }
-                try {
-                    if (conn.responseCode !in 200..299) return@withContext null
-                    // 有界读取 + 先读 bounds 再按最长边 256 下采样，避免 3000px 原图 36MB 的 ARGB_8888 峰值。
-                    val bytes = BoundedHttp.readBytes(conn, RadioArtworkSizing.MAX_INPUT_BYTES)
-                    writeDisk(safe, bytes)
-                    decodeBounded(bytes)
-                } finally {
-                    conn.disconnect()
+                    try {
+                        if (conn.responseCode !in 200..299) return@withPermit null
+                        // 有界读取 + 先读 bounds 再按最长边 256 下采样，避免 3000px 原图 36MB 的 ARGB_8888 峰值。
+                        val bytes = BoundedHttp.readBytes(conn, RadioArtworkSizing.MAX_INPUT_BYTES)
+                        writeDisk(safe, bytes)
+                        decodeBounded(bytes)
+                    } finally {
+                        conn.disconnect()
+                    }
                 }
             }
         }.getOrNull() ?: return null

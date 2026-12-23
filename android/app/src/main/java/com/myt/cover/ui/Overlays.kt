@@ -409,6 +409,8 @@ fun MiniPlayerBar(vm: AppViewModel, modifier: Modifier = Modifier) {
                     shape = CircleShape,
                     monoSize = 15.sp,
                 )
+            } else if (live != null) {
+                StationArt(live, 40)
             } else {
                 Box(
                     modifier = Modifier
@@ -551,7 +553,7 @@ private fun DockPill(
     val live = vm.liveStation()
     val show = ep?.let { vm.show(it.showId) }
     val radioNow = live?.let { vm.radioNowPlayingFor(it) }
-    val radioArt = rememberRadioArtwork(radioNow?.coverUrl)
+    val radioArt = rememberRadioArtwork(radioNow?.coverUrl?.takeIf { it.isNotBlank() } ?: live?.favicon)
     // 只把播放/暂停布尔派生给底栏主体；进度分数每 tick 变化，交给 DockProgressBar 单独订阅。
     val playing by remember(vm, live?.id, ep?.id) {
         derivedStateOf {

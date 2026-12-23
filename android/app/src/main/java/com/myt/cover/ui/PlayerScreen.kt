@@ -865,7 +865,12 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
     val schedule = if (vm.radioScheduleStationId == station.id) vm.radioSchedule else null
     val scheduleLoading = vm.radioScheduleStationId == station.id && vm.radioScheduleLoading
     val nowPlaying = if (isReplay) null else vm.radioNowPlayingFor(station)
-    val artwork = rememberRadioArtwork(nowPlaying?.coverUrl)
+    val artworkUrl = if (isReplay) {
+        vm.radioReplayArtwork ?: station.favicon
+    } else {
+        nowPlaying?.coverUrl?.takeIf { it.isNotBlank() } ?: station.favicon
+    }
+    val artwork = rememberRadioArtwork(artworkUrl)
     val artworkTint by produceState<TintPair?>(initialValue = null, key1 = artwork) {
         value = if (artwork == null) null else withContext(Dispatchers.Default) { tintRadioArtwork(artwork) }
     }
@@ -1282,7 +1287,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                         val start = if (lyricsSynced) (active - 2).coerceAtLeast(0) else 0
                         val shown = if (lyricsSynced) lyricLines.drop(start).take(7) else lyricLines.take(14)
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             shown.forEachIndexed { i, line ->
