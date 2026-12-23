@@ -67,6 +67,7 @@ import com.myt.cover.feature.ui.GlassBackdropHost
 import com.myt.cover.feature.ui.LocalBackdropPause
 import com.myt.cover.feature.ui.LocalGlassBackdrop
 import com.myt.cover.feature.ui.LocalGlassQuality
+import com.myt.cover.feature.ui.LocalGlassSheetHost
 import com.myt.cover.feature.ui.RefreshRateController
 import com.myt.cover.feature.ui.shouldShowAppDock
 import com.myt.cover.ui.AddFeedSheet
@@ -269,6 +270,7 @@ private fun AppRoot(
         LocalCoverLoader provides remember { AndroidCoverLoader(vm.coverRepository) },
         LocalWallStyle provides WallStyle(vm.wallpaper, vm.tintStrength),
         LocalGlassBackdrop provides backdropHost,
+        LocalGlassSheetHost provides backdropHost,
         LocalGlassQuality provides vm.glassQualityMode,
         LocalBackdropPause provides backdropPaused,
     ) {
@@ -297,21 +299,20 @@ private fun AppRoot(
                     }
 
                     val screen = vm.screen
-                    // 打开模态浮层或离开可采样页面时立刻失活，避免底栏继续采样上一帧墙面录制层。
+                    // 模态浮层打开或玻璃关闭时立刻失活并丢弃快照，避免底栏/Sheet 采样旧帧。
                     LaunchedEffect(
                         searchOpen, vm.isMeOpen, vm.isPlayerOpen, screen, vm.glassQualityMode,
-                        vm.currentEpisode()?.id, vm.liveStation()?.id,
                     ) {
-                        val live = (screen == Screen.Wall || screen == Screen.Radio) &&
-                            (vm.currentEpisode() != null || vm.liveStation() != null)
                         if (searchOpen || vm.isMeOpen || vm.isPlayerOpen ||
-                            vm.glassQualityMode == GlassQuality.OFF || !live
+                            vm.glassQualityMode == GlassQuality.OFF
                         ) {
                             backdropHost.active = false
+                            backdropHost.hasSnapshot = false
                         }
                     }
-                    // 页面子树内的玻璃不能采样自身捕获层（会递归），改用前景材质；
-                    // 浮层与底栏位于捕获层之外，可通过 LocalGlassBackdrop 真实采样页面背景。
+                    // 页面子树内的控件不能采样自身捕获层（会递归），改用前景材质；
+                    // 底栏位于捕获层之外，通过 LocalGlassBackdrop 真实采样页面背景；
+                    // 页面内 GlassSheet 通过 LocalGlassSheetHost 采样冻结快照（打开期间停止录制）。
                     CompositionLocalProvider(LocalGlassBackdrop provides null) {
                     // 模态覆盖层（搜索 / 我的 / 播放器）打开时，底层页面视觉仍保留但必须退出无障碍树，
                     // 否则 TalkBack 与自动化仍能聚焦被遮住的页头、筛选项和列表。
@@ -321,16 +322,19 @@ private fun AppRoot(
                             .fillMaxSize()
                             .then(if (coverModal) Modifier.clearAndSetSemantics {} else Modifier)
                             .drawWithContent {
-                                val recordBackdrop = !backdropPaused.value &&
-                                    !searchOpen && !vm.isMeOpen && !vm.isPlayerOpen &&
-                                    vm.glassQualityMode != GlassQuality.OFF &&
-                                    (vm.screen == Screen.Wall || vm.screen == Screen.Radio) &&
-                                    (vm.currentEpisode() != null || vm.liveStation() != null)
-                                backdropHost.active = recordBackdrop
+                                val glassOn = vm.glassQualityMode != GlassQuality.OFF
+                                val modalOverlay = searchOpen || vm.isMeOpen || vm.isPlayerOpen
+                                val sheetOpen = backdropHost.openSheetCount > 0
+                                val recordBackdrop = !backdropPaused.value && !modalOverlay && !sheetOpen && glassOn
                                 if (recordBackdrop) {
+                                    backdropHost.hasSnapshot = true
+                                    backdropHost.active = true
                                     backdropLayer.record { this@drawWithContent.drawContent() }
                                     drawLayer(backdropLayer)
                                 } else {
+                                    // Sheet 打开期间页面照常绘制，但根层冻结为打开前一帧供 Sheet 采样。
+                                    backdropHost.active = sheetOpen && !modalOverlay && glassOn &&
+                                        !backdropPaused.value && backdropHost.hasSnapshot
                                     drawContent()
                                 }
                             },

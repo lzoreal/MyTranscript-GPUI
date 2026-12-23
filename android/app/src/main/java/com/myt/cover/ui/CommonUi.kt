@@ -1,9 +1,11 @@
 package com.myt.cover.ui
 
 import com.myt.cover.feature.ui.GlassQuality
+import com.myt.cover.feature.ui.glassSheetBackdrop
 import com.myt.cover.feature.ui.liquidGlassSurface
 import com.myt.cover.feature.ui.resolveGlassQuality
 import com.myt.cover.feature.ui.LocalGlassQuality
+import com.myt.cover.feature.ui.LocalGlassSheetHost
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -69,13 +71,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -384,6 +391,33 @@ fun GlassSheet(
         }
     }
     BackHandler(onBack = dismiss)
+    val sheetHost = LocalGlassSheetHost.current
+    // 打开期间通知根捕获层冻结上一帧页面，关闭（动画结束卸载）后恢复实时录制。
+    // 在首次组合时同步 +1，确保当帧绘制前捕获层已停止录制，避免 Sheet 采样到包含自身的捕获层形成图元环。
+    remember(sheetHost) {
+        if (sheetHost != null) sheetHost.openSheetCount += 1
+        true
+    }
+    DisposableEffect(sheetHost) {
+        onDispose {
+            if (sheetHost != null) sheetHost.openSheetCount = (sheetHost.openSheetCount - 1).coerceAtLeast(0)
+        }
+    }
+    var sheetRootPos by remember { mutableStateOf(Offset.Zero) }
+    val glassQuality = resolveGlassQuality(LocalGlassQuality.current)
+    // 把主捕获层冻结的页面快照栅格化成位图，Sheet 只采样位图而不引用页面的 RenderNode，
+    // 避免 Sheet 自身仍在同一绘制树中时形成 host.layer → 页面层 → Sheet → host.layer 的环。
+    var sheetSnapshot by remember { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(sheetHost, glassQuality) {
+        val layer = sheetHost?.layer
+        sheetSnapshot = if (glassQuality != GlassQuality.OFF &&
+            sheetHost?.hasSnapshot == true && layer != null
+        ) {
+            runCatching { layer.toImageBitmap() }.getOrNull()
+        } else {
+            null
+        }
+    }
     val enter by animateFloatAsState(
         targetValue = if (shown) 1f else 0f,
         animationSpec = tween(
@@ -402,18 +436,16 @@ fun GlassSheet(
                 .pointerInput(Unit) { detectTapGestures { dismiss() } }
         )
         val topShape = RoundedCornerShape(topStart = Radius.Sheet, topEnd = Radius.Sheet)
-        // 对齐原型 .msheet-panel：深纱 linear-gradient(180deg, rgba(4,8,12,.50) 0, rgba(4,8,12,.66) 100%)。
-        // Android 页面内部的 Sheet 无法采样根页面后景做 backdrop blur，若直接用 .50/.66
-        // 底层文字会原样透出；这里提高到 .97→.99，视觉上等价于原型 blur 后的深纱，不再出现底层文字叠影。
-        val glassQuality = resolveGlassQuality(LocalGlassQuality.current)
+        // 对齐原型 .msheet-panel：blur(26px→13/9dp) saturate(180/140%) + 深纱
+        // linear-gradient(180deg, rgba(4,8,12,.50) 0, rgba(4,8,12,.66) 100%) + 50% scrim。
+        // 根捕获层在 Sheet 打开期间冻结上一帧页面，Sheet 采样该快照做真实模糊；
+        // 无快照 / OFF / API<31 时由 glassSheetBackdrop 绘制不透明兜底，文字不会穿透。
         val sheetOff = glassQuality == GlassQuality.OFF
-        val sheetFillBrush = remember(sheetOff) {
-            if (sheetOff) {
-                Brush.verticalGradient(listOf(Color(0xFF131A21), Color(0xFF0A0F14)))
-            } else {
-                Brush.verticalGradient(listOf(Color(0xF704080C), Color(0xFC04080C)))
-            }
+        val sheetFillBrush = remember {
+            Brush.verticalGradient(listOf(Color(0x8004080C), Color(0xA804080C)))
         }
+        val sheetBlurRadius = if (glassQuality == GlassQuality.HIGH) 13.dp else 9.dp
+        val sheetSaturation = if (glassQuality == GlassQuality.HIGH) 1.8f else 1.4f
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -423,7 +455,18 @@ fun GlassSheet(
                     translationY = size.height * (1f - enter)
                     alpha = enter
                 }
+                .onGloballyPositioned { sheetRootPos = it.positionInRoot() }
                 .clip(topShape)
+                .then(
+                    Modifier.glassSheetBackdrop(
+                        snapshot = sheetSnapshot,
+                        positionInRoot = { sheetRootPos },
+                        blurRadius = sheetBlurRadius,
+                        saturation = sheetSaturation,
+                        quality = glassQuality,
+                        fallback = if (sheetOff) Color(0xFF10161C) else Color(0xFF0E141A),
+                    )
+                )
                 .background(sheetFillBrush)
                 .then(
                     if (sheetOff) {

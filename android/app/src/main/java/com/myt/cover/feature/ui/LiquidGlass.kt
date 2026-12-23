@@ -7,10 +7,15 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -163,11 +168,21 @@ half4 main(float2 coord) {
 /** 根页面捕获层句柄：由 MainActivity 提供，底栏玻璃可采样页面区域做真实背景模糊与折射。 */
 class GlassBackdropHost {
     var layer: androidx.compose.ui.graphics.layer.GraphicsLayer? = null
-    /** 当前帧是否真的录入了页面背景；未录制时不采样，避免露出上一屏的陈旧像素。 */
+    /** 当前帧是否真的录入了页面背景（或正供 GlassSheet 采样冻结快照）；否则不采样，避免露出陈旧像素。 */
     var active: Boolean = false
+    /** 是否已有至少一帧可用的页面快照。 */
+    var hasSnapshot: Boolean = false
+    /** 当前打开的 GlassSheet 数量：>0 时主捕获层冻结上一帧页面，供 Sheet 真实后景采样。 */
+    var openSheetCount by mutableIntStateOf(0)
 }
 
 val LocalGlassBackdrop = androidx.compose.runtime.staticCompositionLocalOf<GlassBackdropHost?> { null }
+
+/**
+ * 页面子树内部的 GlassSheet 专用句柄：页面记录的根捕获层对页面内玻璃不可见（避免递归），
+ * Sheet 打开时主捕获层停止录制并冻结上一帧作为背景快照，Sheet 通过本句柄安全采样。
+ */
+val LocalGlassSheetHost = androidx.compose.runtime.staticCompositionLocalOf<GlassBackdropHost?> { null }
 
 /**
  * 封面墙拖动/惯性期间置 true：暂停底栏的后景整层录制与模糊采样，
@@ -240,6 +255,62 @@ fun Modifier.liquidGlassBackdrop(
             }
             backdropLayer.renderEffect = backdropEffect
             drawLayer(backdropLayer)
+        }
+    }
+}
+
+/**
+ * GlassSheet 真实后景采样：Sheet 打开时把冻结的页面快照栅格化为 [ImageBitmap]（纯像素，无 RenderNode 引用，
+ * 不会与仍在树中的页面层形成图元环），这里按 Sheet 位置绘制该位图并做 blur(26px→13/9dp) + saturate(180/140%)，
+ * 再叠 50% 黑纱（等价于 CSS 中 Sheet 下方 scrim）。
+ * 无快照 / 玻璃关闭 / API<31 时绘制不透明兜底底色，保证底层文字不会穿透。
+ */
+@Composable
+fun Modifier.glassSheetBackdrop(
+    snapshot: ImageBitmap?,
+    positionInRoot: () -> androidx.compose.ui.geometry.Offset,
+    blurRadius: Dp = 13.dp,
+    saturation: Float = 1.8f,
+    quality: GlassQuality = GlassQuality.AUTO,
+    fallback: Color = Color(0xFF11171E),
+): Modifier {
+    val effective = resolveGlassQuality(quality)
+    val backdropLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+    val pausedState = LocalBackdropPause.current
+    return this.drawWithCache {
+        val blurPx = blurRadius.toPx().coerceAtLeast(0.1f)
+        val backdropEffect = if (Build.VERSION.SDK_INT >= 31) {
+            createBackdropEffect(null, blurPx, saturation)
+        } else {
+            null
+        }
+        onDrawBehind {
+            val pos = positionInRoot()
+            val canSample = effective != GlassQuality.OFF &&
+                Build.VERSION.SDK_INT >= 31 &&
+                snapshot != null && !pausedState.value &&
+                pos != androidx.compose.ui.geometry.Offset.Zero &&
+                size.width > 0f && size.height > 0f
+            if (!canSample) {
+                drawRect(fallback)
+                return@onDrawBehind
+            }
+            val w = size.width
+            val h = size.height
+            val bmp = snapshot!!.asAndroidBitmap()
+            backdropLayer.record(
+                density = this,
+                layoutDirection = layoutDirection,
+                size = androidx.compose.ui.unit.IntSize(w.roundToInt(), h.roundToInt()),
+            ) {
+                drawIntoCanvas { canvas ->
+                    canvas.nativeCanvas.drawBitmap(bmp, -pos.x, -pos.y, null)
+                }
+            }
+            backdropLayer.renderEffect = backdropEffect
+            drawLayer(backdropLayer)
+            // 原型 .msheet-scrim 在 Sheet 后方：backdrop-filter 采样到的是叠了 50% 黑纱的页面。
+            drawRect(Color.Black.copy(alpha = 0.50f))
         }
     }
 }
