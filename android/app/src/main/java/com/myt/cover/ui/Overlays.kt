@@ -16,7 +16,10 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -730,7 +733,16 @@ private fun DockPill(
 /** 底栏进度条单独订阅 tick，避免封面/标题/按钮随 500ms 重组。 */
 @Composable
 private fun DockProgressBar(vm: AppViewModel, ep: Episode?) {
-    val fraction = ep?.let { vm.progressFraction(it) } ?: 0f
+    val fraction = (ep?.let { vm.progressFraction(it) } ?: 0f).coerceIn(0f, 1f)
+    val progress = remember(ep?.id) { Animatable(fraction) }
+    val motionOn = Motion.enabled()
+    LaunchedEffect(ep?.id, fraction) {
+        if (motionOn) {
+            progress.animateTo(fraction, tween(durationMillis = 480, easing = LinearEasing))
+        } else {
+            progress.snapTo(fraction)
+        }
+    }
     Box(
         modifier = Modifier
             .padding(top = 6.dp, start = 4.dp, end = 4.dp)
@@ -739,10 +751,14 @@ private fun DockProgressBar(vm: AppViewModel, ep: Episode?) {
             .clip(RoundedCornerShape(2.dp))
             .background(Tokens.A22),
     ) {
+        // 进度值在绘制层读取，只重绘这条 3dp 填充，不重组底栏。
         Box(
             Modifier
-                .fillMaxWidth(fraction.coerceIn(0f, 1f))
-                .fillMaxHeight()
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = progress.value
+                    transformOrigin = TransformOrigin(0f, 0.5f)
+                }
                 .background(Tokens.T1)
         )
     }
@@ -800,7 +816,11 @@ private fun DockTabBar(
             Row(Modifier.fillMaxSize()) {
                 DOCK_TABS.forEach { tab ->
                     val on = tab.id == active
-                    val tint = if (on) Tokens.Accent else Tokens.T2
+                    val tint by animateColorAsState(
+                        targetValue = if (on) Tokens.Accent else Tokens.T2,
+                        animationSpec = tween(Motion.FAST, easing = Motion.Std),
+                        label = "dockTabTint",
+                    )
                     Column(
                         modifier = Modifier
                             .weight(1f)

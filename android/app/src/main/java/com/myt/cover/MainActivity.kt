@@ -345,8 +345,9 @@ private fun AppRoot(
                             val fromDepth = initialState.motionDepth()
                             val toDepth = targetState.motionDepth()
                             if (fromDepth == 0 && toDepth == 0) {
-                                // tab 切换：平级目的地无方向感，直接换页，避免左右横跳。
-                                EnterTransition.None togetherWith ExitTransition.None
+                                // 平级 tab 不横向滑动，改用短淡入淡出给切换一个柔和反馈。
+                                fadeIn(tween(Motion.BASE, easing = Motion.Decel)) togetherWith
+                                    fadeOut(tween(160, easing = Motion.Accel))
                             } else {
                                 pageTransition(forward = toDepth >= fromDepth)
                             }

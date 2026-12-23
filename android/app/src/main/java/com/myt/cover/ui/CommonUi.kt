@@ -27,7 +27,9 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.StartOffset
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -545,6 +547,31 @@ fun SheetRow(
     divider: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val labelColor by animateColorAsState(
+        targetValue = if (selected) Tokens.Accent else Tokens.T1,
+        animationSpec = tween(Motion.FAST, easing = Motion.Std),
+        label = "sheetRowLabel",
+    )
+    val leadingColor by animateColorAsState(
+        targetValue = if (selected) Tokens.Accent else Tokens.T2,
+        animationSpec = tween(Motion.FAST, easing = Motion.Std),
+        label = "sheetRowLeading",
+    )
+    val valueColor by animateColorAsState(
+        targetValue = if (selected) Tokens.Accent else Tokens.T3,
+        animationSpec = tween(Motion.FAST, easing = Motion.Std),
+        label = "sheetRowValue",
+    )
+    val checkScale by animateFloatAsState(
+        targetValue = if (selected) 1f else 0.45f,
+        animationSpec = tween(Motion.BASE, easing = Motion.Pop),
+        label = "sheetRowCheckScale",
+    )
+    val checkAlpha by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = tween(Motion.FAST, easing = Motion.Std),
+        label = "sheetRowCheckAlpha",
+    )
     Column(Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -560,14 +587,14 @@ fun SheetRow(
                 MpIcon(
                     leadingIcon,
                     Modifier.size(18.dp),
-                    if (selected) Tokens.Accent else Tokens.T2,
+                    leadingColor,
                 )
                 Spacer(Modifier.width(12.dp))
             }
             Column(Modifier.weight(1f)) {
                 Text(
                     text = label,
-                    color = if (selected) Tokens.Accent else Tokens.T1,
+                    color = labelColor,
                     fontSize = 15.sp,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 2,
@@ -586,7 +613,7 @@ fun SheetRow(
             if (value != null) {
                 Text(
                     text = value,
-                    color = if (selected) Tokens.Accent else Tokens.T3,
+                    color = valueColor,
                     fontSize = 12.sp,
                     maxLines = 1,
                     modifier = Modifier.padding(start = 8.dp),
@@ -594,7 +621,17 @@ fun SheetRow(
             }
             if (selected) {
                 Spacer(Modifier.width(8.dp))
-                MpIcon(MpIconKind.Check, Modifier.size(18.dp), Tokens.Accent)
+                MpIcon(
+                    MpIconKind.Check,
+                    Modifier
+                        .size(18.dp)
+                        .graphicsLayer {
+                            scaleX = checkScale
+                            scaleY = checkScale
+                            alpha = checkAlpha
+                        },
+                    Tokens.Accent,
+                )
             } else if (trailingChevron) {
                 Spacer(Modifier.width(6.dp))
                 MpIcon(MpIconKind.Back, Modifier.size(16.dp).rotate(180f), Tokens.T3)
@@ -620,14 +657,33 @@ fun ToggleRow(
     supporting: String? = null,
     outerPadding: Dp = 8.dp,
 ) {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val rowScale by animateFloatAsState(
+        targetValue = if (pressed) 0.985f else 1f,
+        animationSpec = tween(durationMillis = 90),
+        label = "toggleRowScale",
+    )
+    val bright = rememberPressBrightnessEffect(pressed)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .padding(horizontal = outerPadding)
+            .then(
+                if (pressed || rowScale != 1f || bright != null) {
+                    Modifier.graphicsLayer {
+                        scaleX = rowScale
+                        scaleY = rowScale
+                        renderEffect = bright
+                    }
+                } else Modifier
+            )
             .clip(RoundedCornerShape(14.dp))
             .toggleable(
                 value = checked,
+                interactionSource = source,
+                indication = null,
                 role = Role.Switch,
                 onValueChange = onCheckedChange,
             )
@@ -665,9 +721,21 @@ fun ToggleRow(
             animationSpec = tween(durationMillis = 160, easing = toggleEase),
             label = "toggleThumb",
         )
+        // 按住时滑块横向拉长（18→22dp），松手带回弹滑向新位置，给开关一个即时按压反馈。
+        val thumbWidth by animateDpAsState(
+            targetValue = if (pressed) 22.dp else 18.dp,
+            animationSpec = spring(
+                dampingRatio = 0.72f,
+                stiffness = Spring.StiffnessMedium,
+            ),
+            label = "toggleThumbWidth",
+        )
         val thumbX by animateDpAsState(
-            targetValue = if (checked) 18.dp else 0.dp,
-            animationSpec = tween(durationMillis = 160, easing = toggleEase),
+            targetValue = if (checked) 36.dp - thumbWidth else 0.dp,
+            animationSpec = spring(
+                dampingRatio = 0.68f,
+                stiffness = Spring.StiffnessMediumLow,
+            ),
             label = "toggleThumbX",
         )
         Box(
@@ -680,7 +748,7 @@ fun ToggleRow(
             Box(
                 Modifier
                     .offset(x = thumbX)
-                    .size(18.dp)
+                    .size(width = thumbWidth, height = 18.dp)
                     .clip(CircleShape)
                     .background(thumbColor)
             )

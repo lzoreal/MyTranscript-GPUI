@@ -1,5 +1,13 @@
 package com.myt.cover.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -181,7 +189,7 @@ fun PlayerScreen(vm: AppViewModel) {
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .padding(top = 8.dp)
-                        .cleanClick(pressScale = 1f) {
+                        .cleanClick(pressScale = 0.985f) {
                             vm.closePlayer()
                             vm.openReader(ep.id)
                         }
@@ -564,26 +572,37 @@ private fun PlayerChip(
     onClick: () -> Unit,
 ) {
     val shape = RoundedCornerShape(14.dp)
+    val chipBg by animateColorAsState(
+        targetValue = if (active) Color.White.copy(alpha = 0.14f) else Tokens.Card,
+        animationSpec = tween(Motion.FAST, easing = Motion.Std),
+        label = "playerChipBg",
+    )
+    val chipBorder by animateColorAsState(
+        targetValue = if (active) Color.White.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.07f),
+        animationSpec = tween(Motion.FAST, easing = Motion.Std),
+        label = "playerChipBorder",
+    )
+    val chipTint by animateColorAsState(
+        targetValue = if (active) Tokens.Accent else Tokens.T1,
+        animationSpec = tween(Motion.FAST, easing = Motion.Std),
+        label = "playerChipTint",
+    )
     Column(
         modifier = modifier
             .height(46.dp)
             .cleanClick(onClick = onClick)
             .clip(shape)
-            .background(if (active) Color.White.copy(alpha = 0.14f) else Tokens.Card)
-            .border(
-                0.75.dp,
-                if (active) Color.White.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.07f),
-                shape,
-            )
+            .background(chipBg)
+            .border(0.75.dp, chipBorder, shape)
             .padding(horizontal = 4.dp, vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        MpIcon(icon, Modifier.size(19.dp), if (active) Tokens.Accent else Tokens.T1)
+        MpIcon(icon, Modifier.size(19.dp), chipTint)
         Spacer(Modifier.height(3.dp))
         Text(
             text = label,
-            color = if (active) Tokens.Accent else Tokens.T1,
+            color = chipTint,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
@@ -734,6 +753,21 @@ private fun SeekBar(
     onCommit: (Float) -> Unit,
 ) {
     val density = LocalDensity.current
+    val smoothFraction = animateFloatAsState(
+        targetValue = fraction.coerceIn(0f, 1f),
+        animationSpec = if (scrubbing) snap() else tween(480, easing = LinearEasing),
+        label = "seekFraction",
+    )
+    val knobDp = animateDpAsState(
+        targetValue = if (scrubbing) 8.dp else 6.5.dp,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMedium),
+        label = "seekKnob",
+    )
+    val halo = animateFloatAsState(
+        targetValue = if (scrubbing) 1f else 0f,
+        animationSpec = tween(Motion.FAST, easing = Motion.Std),
+        label = "seekHalo",
+    )
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
@@ -767,9 +801,11 @@ private fun SeekBar(
     ) {
         val cy = size.height / 2f
         val trackH = 5.dp.toPx()
-        val knobR = (if (scrubbing) 8.dp else 6.5.dp).toPx()
+        val knobR = with(density) { knobDp.value.toPx() }
+        val haloAlpha = halo.value
         val trackW = (size.width - knobR * 2f).coerceAtLeast(1f)
-        val f = fraction.coerceIn(0f, 1f)
+        val f = smoothFraction.value.coerceIn(0f, 1f)
+        val knobCenter = Offset(knobR + trackW * f, cy)
         drawRoundRect(
             color = Color.White.copy(alpha = 0.22f),
             topLeft = Offset(knobR, cy - trackH / 2f),
@@ -784,10 +820,17 @@ private fun SeekBar(
                 cornerRadius = CornerRadius(trackH / 2f),
             )
         }
+        if (haloAlpha > 0.01f) {
+            drawCircle(
+                color = Color.White.copy(alpha = 0.14f * haloAlpha),
+                radius = knobR * 2.1f,
+                center = knobCenter,
+            )
+        }
         drawCircle(
             color = Color.White,
             radius = knobR,
-            center = Offset(knobR + trackW * f, cy),
+            center = knobCenter,
         )
     }
 }

@@ -992,7 +992,7 @@ private fun ReaderPanelRow(
     }
 }
 
-private fun wordAt(text: String, offset: Int): String? {
+private fun wordRangeAt(text: String, offset: Int): IntRange? {
     if (text.isEmpty()) return null
     var i = offset.coerceIn(0, text.length - 1)
     if (!text[i].isLetter() && i > 0 && text[i - 1].isLetter()) i--
@@ -1002,7 +1002,12 @@ private fun wordAt(text: String, offset: Int): String? {
     while (l > 0 && (text[l - 1].isLetter() || text[l - 1] == '\'' || text[l - 1] == '’')) l--
     var r = i
     while (r < text.length - 1 && (text[r + 1].isLetter() || text[r + 1] == '\'' || text[r + 1] == '’')) r++
-    return text.substring(l, r + 1).trim('\'', '’').takeIf { it.any { ch -> ch.isLetter() } }
+    return if (text.substring(l, r + 1).any { it.isLetter() }) l..r else null
+}
+
+private fun wordAt(text: String, offset: Int): String? {
+    val range = wordRangeAt(text, offset) ?: return null
+    return text.substring(range.first, range.last + 1).trim('\'', '’').takeIf { it.any { ch -> ch.isLetter() } }
 }
 
 private fun findLineIndex(lines: List<TranscriptLine>, tSec: Double): Int {
@@ -1207,6 +1212,16 @@ private fun TranscriptRow(
         animationSpec = tween(durationMillis = 140),
         label = "wordHighlightAlpha",
     )
+    // 查词模式按下时给手指下的词铺一层淡强调色高亮，松手淡出；同时保留点击/长按手势。
+    var lookupRect by remember(line.index) { mutableStateOf<Rect?>(null) }
+    var lookupPressed by remember(line.index) { mutableStateOf(false) }
+    val lookupAlpha = animateFloatAsState(
+        targetValue = if (lookupPressed) 1f else 0f,
+        animationSpec = tween(durationMillis = Motion.FAST, easing = Motion.Std),
+        label = "wordLookupPress",
+    )
+    val lookupPadH = with(density) { 3.dp.toPx() }
+    val lookupPadV = with(density) { 2.dp.toPx() }
     LaunchedEffect(targetRect) {
         val target = targetRect ?: return@LaunchedEffect
         if (highlightRect.value.width <= 0f) {
@@ -1231,6 +1246,33 @@ private fun TranscriptRow(
             .fillMaxWidth()
             .pointerInput(line.index, wordLookupMode) {
                 detectTapGestures(
+                    onPress = { down ->
+                        val l = layout
+                        val range = if (l != null) {
+                            wordRangeAt(text.text, l.getOffsetForPosition(down))
+                        } else {
+                            null
+                        }
+                        val pathRect = if (l != null && range != null) {
+                            runCatching { l.getPathForRange(range.first, range.last + 1).getBounds() }.getOrNull()
+                        } else {
+                            null
+                        }
+                        lookupRect = pathRect?.takeIf { it.width > 0f }?.let {
+                            Rect(
+                                it.left - lookupPadH,
+                                it.top - lookupPadV,
+                                it.right + lookupPadH,
+                                it.bottom + lookupPadV,
+                            )
+                        }
+                        lookupPressed = lookupRect != null
+                        try {
+                            tryAwaitRelease()
+                        } finally {
+                            lookupPressed = false
+                        }
+                    },
                     onTap = { pos ->
                         val idx = layout?.getOffsetForPosition(pos)
                         val word = idx?.let { wordAt(text.text, it) }
@@ -1266,17 +1308,29 @@ private fun TranscriptRow(
     Column(
         modifier = baseModifier.then(blurModifier).padding(vertical = 7.dp),
     ) {
-        val highlightModifier = if (activeWords) {
+        val highlightModifier = if (activeWords || lookupRect != null) {
             Modifier.drawBehind {
-                val r = highlightRect.value
-                val alpha = highlightAlpha.value
-                if (alpha > 0.01f && r.width > 0f) {
+                val lk = lookupAlpha.value
+                val lr = lookupRect
+                if (lk > 0.01f && lr != null && lr.width > 0f) {
                     drawRoundRect(
-                        color = Color.White.copy(alpha = 0.20f * alpha),
-                        topLeft = r.topLeft,
-                        size = r.size,
+                        color = Tokens.Accent.copy(alpha = 0.24f * lk),
+                        topLeft = lr.topLeft,
+                        size = lr.size,
                         cornerRadius = CornerRadius(highlightRadius, highlightRadius),
                     )
+                }
+                if (activeWords) {
+                    val r = highlightRect.value
+                    val alpha = highlightAlpha.value
+                    if (alpha > 0.01f && r.width > 0f) {
+                        drawRoundRect(
+                            color = Color.White.copy(alpha = 0.20f * alpha),
+                            topLeft = r.topLeft,
+                            size = r.size,
+                            cornerRadius = CornerRadius(highlightRadius, highlightRadius),
+                        )
+                    }
                 }
             }
         } else {
