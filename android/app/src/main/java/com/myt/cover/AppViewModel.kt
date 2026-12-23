@@ -147,6 +147,7 @@ import com.myt.cover.data.RadioNowPlayingProvider
 import com.myt.cover.data.RadioNowPlayingRepository
 import com.myt.cover.data.RadioNowPlayingRules
 import com.myt.cover.data.RadioLyrics
+import com.myt.cover.data.RadioLyricsVersion
 import com.myt.cover.data.RadioLyricsRepository
 import com.myt.cover.data.RadioParsing
 import com.myt.cover.data.RadioRepository
@@ -1605,6 +1606,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** 查在播歌曲的同步歌词（LRCLIB），供电台播放页歌词面板使用。 */
     suspend fun radioLyricsFor(artist: String, title: String): RadioLyrics? =
         withContext(Dispatchers.IO) { runCatching { radioLyricsRepo.fetch(artist, title) }.getOrNull() }
+
+    /** 自动匹配在播歌曲的全部歌词版本（供「换一版」）。 */
+    suspend fun radioLyricVersions(artist: String, title: String): List<RadioLyricsVersion> =
+        withContext(Dispatchers.IO) { runCatching { radioLyricsRepo.fetchVersions(artist, title) }.getOrNull().orEmpty() }
+
+    /** 手动搜索歌词版本。 */
+    suspend fun searchRadioLyrics(query: String): List<RadioLyricsVersion> =
+        withContext(Dispatchers.IO) { runCatching { radioLyricsRepo.searchVersions(query) }.getOrNull().orEmpty() }
 
     // ---------- 收听统计 ----------
     fun listeningSummary(): ListeningSummary =

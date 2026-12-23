@@ -6,6 +6,22 @@ import java.net.URLEncoder
 data class RadioLyricLine(val timeMs: Long, val text: String)
 data class RadioLyrics(val synced: Boolean, val lines: List<RadioLyricLine>)
 
+/** LRCLIB 返回的一条歌词版本（同名歌曲可能有多版：现场/专辑/翻唱/纯文本）。 */
+data class RadioLyricsVersion(
+    val id: String,
+    val trackName: String,
+    val artistName: String,
+    val albumName: String,
+    val durationSec: Long,
+    val lyrics: RadioLyrics,
+) {
+    val title: String
+        get() = listOf(trackName, artistName, albumName)
+            .filter { it.isNotBlank() }
+            .joinToString(" · ")
+            .ifBlank { "歌词版本" }
+}
+
 /**
  * 在播歌曲歌词：COOL Radio 服务端会为当前曲目附带歌词，客户端用公开 LRCLIB 搜索接口补齐，
  * 只取与「艺人 + 歌名」匹配的同步歌词（LRC），解析为时间轴。
@@ -28,30 +44,63 @@ object RadioLyricsRules {
     private fun cleanArtist(raw: String): String =
         raw.substringBefore(" · ").substringBefore(" - ").trim()
 
-    fun parseSearch(raw: String): RadioLyrics? {
-        val root = runCatching { JSONTokener(raw.trim()).nextValue() }.getOrNull() as? org.json.JSONArray ?: return null
-        // 优先同步歌词；同分时取时长更接近（不强制），保持接口返回顺序。
-        var best: RadioLyrics? = null
+    /** 手动搜索歌词：按用户输入的自由关键词检索（歌名/艺人/片段均可）。 */
+    fun querySearchUrl(query: String): String? {
+        val q = query.trim()
+        if (q.isBlank()) return null
+        return "https://lrclib.net/api/search?q=" + enc(q)
+    }
+
+    /** 把 LRCLIB 搜索响应解析成完整版本列表（保留同步/纯文本与版本元信息）。 */
+    fun parseVersions(raw: String): List<RadioLyricsVersion> {
+        val root = runCatching { JSONTokener(raw.trim()).nextValue() }.getOrNull() as? org.json.JSONArray
+            ?: return emptyList()
+        val out = ArrayList<RadioLyricsVersion>(root.length())
+        val seen = HashSet<String>()
         for (i in 0 until root.length()) {
             val obj = root.optJSONObject(i) ?: continue
-            val synced = obj.optString("syncedLyrics").trim()
-            if (synced.isNotBlank()) {
-                val lines = parseLrc(synced)
-                if (lines.size >= 2) {
-                    best = RadioLyrics(synced = true, lines = lines)
-                    break
-                }
+            val track = obj.optString("trackName").trim()
+            val artist = obj.optString("artistName").trim()
+            val album = obj.optString("albumName").trim()
+            val duration = obj.optLong("duration", 0L).coerceAtLeast(0L)
+            val syncedRaw = obj.optString("syncedLyrics").trim()
+            val plainRaw = obj.optString("plainLyrics").trim()
+            val syncedLines = if (syncedRaw.isNotBlank()) parseLrc(syncedRaw) else emptyList()
+            val lyrics = when {
+                syncedLines.isNotEmpty() -> RadioLyrics(synced = true, lines = syncedLines)
+                plainRaw.isNotBlank() -> RadioLyrics(
+                    synced = false,
+                    lines = plainRaw.lines().map { it.trim() }.filter { it.isNotBlank() }
+                        .map { RadioLyricLine(0L, it) },
+                )
+                else -> continue
             }
-            if (best == null) {
-                val plain = obj.optString("plainLyrics").trim()
-                if (plain.isNotBlank()) {
-                    val lines = plain.lines().map { it.trim() }.filter { it.isNotBlank() }
-                        .map { RadioLyricLine(0L, it) }
-                    if (lines.isNotEmpty()) best = RadioLyrics(synced = false, lines = lines)
-                }
-            }
+            if (lyrics.lines.isEmpty()) continue
+            val rawId = obj.opt("id")?.toString().orEmpty().trim()
+            val id = rawId.ifBlank { "$track|$artist|$album|$duration|$i" }
+            if (!seen.add(id)) continue
+            out.add(RadioLyricsVersion(id, track, artist, album, duration, lyrics))
         }
-        return best
+        return out
+    }
+
+    fun parseSearch(raw: String): RadioLyrics? {
+        val versions = parseVersions(raw)
+        // 优先同步歌词；同分时保留接口返回顺序。
+        return versions.firstOrNull { it.lyrics.synced }?.lyrics ?: versions.firstOrNull()?.lyrics
+    }
+
+    /** 默认选中第一条同步歌词版本；没有同步版则选第一条可用版本。 */
+    fun preferredVersionIndex(versions: List<RadioLyricsVersion>): Int {
+        if (versions.isEmpty()) return -1
+        val synced = versions.indexOfFirst { it.lyrics.synced }
+        return if (synced >= 0) synced else 0
+    }
+
+    /** 「换一版」：在所有版本间循环（1 条版本时仍返回 0，由 UI 决定是否提示）。 */
+    fun nextVersionIndex(current: Int, size: Int): Int {
+        if (size <= 0) return -1
+        return ((current.coerceAtLeast(0)) + 1) % size
     }
 
     fun parseLrc(lrc: String): List<RadioLyricLine> {
@@ -102,23 +151,39 @@ object RadioLyricsRules {
 }
 
 class RadioLyricsRepository {
+    private fun getJson(url: String): String? = runCatching {
+        val conn = NetRoute.open(url, NetKind.API).apply {
+            connectTimeout = 8_000
+            readTimeout = 12_000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "MyTranscript-Android/0.1 (radio lyrics client)")
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            if (conn.responseCode !in 200..299) return@runCatching null
+            BoundedHttp.readText(conn, BoundedHttp.MAX_API_BYTES)
+        } finally {
+            conn.disconnect()
+        }
+    }.getOrNull()
+
+    /** 自动匹配：按「艺人 + 歌名」搜索并返回全部可用版本。 */
+    fun fetchVersions(artist: String, title: String): List<RadioLyricsVersion> {
+        val url = RadioLyricsRules.searchUrl(artist, title) ?: return emptyList()
+        val raw = getJson(url) ?: return emptyList()
+        return RadioLyricsRules.parseVersions(raw)
+    }
+
+    /** 手动搜索：用户输入关键词换一版歌词。 */
+    fun searchVersions(query: String): List<RadioLyricsVersion> {
+        val url = RadioLyricsRules.querySearchUrl(query) ?: return emptyList()
+        val raw = getJson(url) ?: return emptyList()
+        return RadioLyricsRules.parseVersions(raw)
+    }
+
+    /** 兼容旧调用：优先同步歌词，否则第一条可用版本。 */
     fun fetch(artist: String, title: String): RadioLyrics? {
-        val url = RadioLyricsRules.searchUrl(artist, title) ?: return null
-        return runCatching {
-            val conn = NetRoute.open(url, NetKind.API).apply {
-                connectTimeout = 8_000
-                readTimeout = 12_000
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "MyTranscript-Android/0.1 (radio lyrics client)")
-                setRequestProperty("Accept", "application/json")
-            }
-            try {
-                if (conn.responseCode !in 200..299) return null
-                val raw = BoundedHttp.readText(conn, BoundedHttp.MAX_API_BYTES)
-                RadioLyricsRules.parseSearch(raw)
-            } finally {
-                conn.disconnect()
-            }
-        }.getOrNull()
+        val versions = fetchVersions(artist, title)
+        return versions.firstOrNull { it.lyrics.synced }?.lyrics ?: versions.firstOrNull()?.lyrics
     }
 }

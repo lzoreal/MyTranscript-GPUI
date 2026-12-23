@@ -42,6 +42,30 @@ class RadioLyricsTest {
         assertEquals(2, lyrics.lines.size)
     }
 
+    @Test fun versionsKeepSyncedAndPlainWithMetadata() {
+        val raw = """[
+            {"id":11,"trackName":"Song","artistName":"Artist","albumName":"Live","duration":210,"syncedLyrics":null,"plainLyrics":"plain a\nplain b"},
+            {"id":22,"trackName":"Song","artistName":"Artist","albumName":"Album","duration":200,"syncedLyrics":"[00:01.00]A\n[00:02.00]B","plainLyrics":"A\nB"},
+            {"id":24,"trackName":"Song","artistName":"Artist","albumName":"Acoustic","duration":200,"syncedLyrics":"[00:01.00]A\n[00:02.00]B","plainLyrics":"A\nB"}
+        ]""".trimIndent()
+        val versions = RadioLyricsRules.parseVersions(raw)
+        assertEquals(3, versions.size)
+        assertEquals("Album", versions[1].albumName)
+        assertEquals(200L, versions[1].durationSec)
+        assertTrue(versions[1].lyrics.synced)
+        assertTrue(!versions[0].lyrics.synced)
+        assertEquals(1, RadioLyricsRules.preferredVersionIndex(versions))
+        assertEquals(2, RadioLyricsRules.nextVersionIndex(1, versions.size))
+        assertEquals(0, RadioLyricsRules.nextVersionIndex(2, versions.size))
+    }
+
+    @Test fun querySearchUrlEncodesKeywordAndRejectsBlank() {
+        assertEquals(null, RadioLyricsRules.querySearchUrl("   "))
+        val url = RadioLyricsRules.querySearchUrl("周杰伦 晴天")!!
+        assertTrue(url.startsWith("https://lrclib.net/api/search?q="))
+        assertTrue(url.contains("%20"))
+    }
+
     @Test fun searchFallsBackToPlainLyrics() {
         val raw = """[{"trackName":"x","syncedLyrics":null,"plainLyrics":"line one\nline two"}]"""
         val lyrics = RadioLyricsRules.parseSearch(raw)!!

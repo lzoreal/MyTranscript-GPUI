@@ -46,7 +46,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,6 +81,7 @@ import com.myt.cover.AppViewModel
 import com.myt.cover.SLEEP_OPTIONS
 import com.myt.cover.data.RadioLyricLine
 import com.myt.cover.data.RadioLyricsRules
+import com.myt.cover.data.RadioLyricsVersion
 import com.myt.cover.data.RadioScheduleRules
 import com.myt.cover.data.RadioStation
 import com.myt.cover.data.TintPair
@@ -869,17 +875,36 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
         value = if (artwork == null) null else withContext(Dispatchers.Default) { tintRadioArtwork(artwork) }
     }
     val lyricKey = nowPlaying?.let { "${it.artist}|${it.title}" }
+    val lyricScope = rememberCoroutineScope()
     var lyricLines by remember(lyricKey) { mutableStateOf<List<RadioLyricLine>>(emptyList()) }
     var lyricsSynced by remember(lyricKey) { mutableStateOf(true) }
     var lyricsLoading by remember(lyricKey) { mutableStateOf(false) }
     var lyricsFetched by remember(lyricKey) { mutableStateOf(false) }
+    var lyricVersions by remember(lyricKey) { mutableStateOf<List<RadioLyricsVersion>>(emptyList()) }
+    var lyricVersionIndex by remember(lyricKey) { mutableStateOf(0) }
+    var lyricSearchOpen by remember(lyricKey) { mutableStateOf(false) }
+    var lyricQuery by remember(lyricKey) { mutableStateOf("") }
+    var lyricSearching by remember { mutableStateOf(false) }
+    var lyricSearchMiss by remember { mutableStateOf(false) }
+    val applyLyricVersion: (List<RadioLyricsVersion>, Int) -> Unit = { versions, idx ->
+        lyricVersions = versions
+        lyricVersionIndex = idx
+        val picked = versions.getOrNull(idx)
+        lyricLines = picked?.lyrics?.lines.orEmpty()
+        lyricsSynced = picked?.lyrics?.synced ?: true
+        lyricsFetched = true
+    }
     LaunchedEffect(lyricKey) {
+        lyricVersions = emptyList()
+        lyricVersionIndex = 0
+        lyricSearchOpen = false
+        lyricQuery = ""
+        lyricSearchMiss = false
         val np = nowPlaying ?: return@LaunchedEffect
         if (np.title.isBlank()) return@LaunchedEffect
         lyricsLoading = true
-        val result = vm.radioLyricsFor(np.artist, np.title)
-        lyricLines = result?.lines.orEmpty()
-        lyricsSynced = result?.synced ?: true
+        val versions = vm.radioLyricVersions(np.artist, np.title)
+        applyLyricVersion(versions, RadioLyricsRules.preferredVersionIndex(versions))
         lyricsLoading = false
         lyricsFetched = true
     }
@@ -1263,37 +1288,169 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                     val np = nowPlaying
                     if (np == null || np.title.isBlank()) {
                         Text("暂无在播歌曲", color = Tokens.T3, fontSize = 13.sp, modifier = Modifier.padding(vertical = 10.dp))
-                    } else if (lyricsLoading) {
-                        Text("正在匹配歌词…", color = Tokens.T3, fontSize = 13.sp, modifier = Modifier.padding(vertical = 10.dp))
-                    } else if (lyricLines.isEmpty()) {
-                        Text(if (lyricsFetched) "暂无歌词" else "未匹配到歌词", color = Tokens.T3, fontSize = 13.sp, modifier = Modifier.padding(vertical = 10.dp))
                     } else {
-                        var tickMs by remember { mutableStateOf(System.currentTimeMillis()) }
-                        LaunchedEffect(lyricLines) {
-                            while (true) {
-                                kotlinx.coroutines.delay(400)
-                                tickMs = System.currentTimeMillis()
+                        val picked = lyricVersions.getOrNull(lyricVersionIndex)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = picked?.title ?: "未匹配到歌词",
+                                    color = Tokens.T2,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (lyricVersions.size > 1) {
+                                    Text(
+                                        text = "版本 ${lyricVersionIndex + 1}/${lyricVersions.size}",
+                                        color = Tokens.T3,
+                                        fontSize = 11.sp,
+                                        modifier = Modifier.padding(top = 1.dp),
+                                    )
+                                }
+                            }
+                            if (lyricVersions.size > 1) {
+                                PrimaryPill(
+                                    text = "换一版",
+                                    icon = MpIconKind.Refresh,
+                                    primary = false,
+                                    height = 34.dp,
+                                    fontSize = 12.sp,
+                                    onClick = {
+                                        applyLyricVersion(
+                                            lyricVersions,
+                                            RadioLyricsRules.nextVersionIndex(lyricVersionIndex, lyricVersions.size),
+                                        )
+                                        lyricSearchMiss = false
+                                    },
+                                )
+                            }
+                            PrimaryPill(
+                                text = "搜歌词",
+                                icon = MpIconKind.Search,
+                                primary = false,
+                                height = 34.dp,
+                                fontSize = 12.sp,
+                                onClick = {
+                                    lyricSearchOpen = !lyricSearchOpen
+                                    lyricSearchMiss = false
+                                },
+                            )
+                        }
+                        if (lyricSearchOpen) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(42.dp)
+                                        .clip(RoundedCornerShape(13.dp))
+                                        .background(Tokens.A10)
+                                        .padding(horizontal = 12.dp),
+                                    contentAlignment = Alignment.CenterStart,
+                                ) {
+                                    if (lyricQuery.isEmpty()) {
+                                        Text("输入歌名、艺人或歌词", color = Tokens.T3, fontSize = 13.sp)
+                                    }
+                                    BasicTextField(
+                                        value = lyricQuery,
+                                        onValueChange = {
+                                            lyricQuery = it
+                                            lyricSearchMiss = false
+                                        },
+                                        singleLine = true,
+                                        textStyle = TextStyle(color = Tokens.T1, fontSize = 14.sp),
+                                        cursorBrush = SolidColor(Tokens.Accent),
+                                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "搜索歌词" },
+                                    )
+                                }
+                                PrimaryPill(
+                                    text = if (lyricSearching) "搜索中" else "搜索",
+                                    enabled = !lyricSearching && lyricQuery.isNotBlank(),
+                                    height = 42.dp,
+                                    fontSize = 13.sp,
+                                    onClick = {
+                                        val query = lyricQuery.trim()
+                                        if (query.isEmpty()) return@PrimaryPill
+                                        lyricScope.launch {
+                                            lyricSearching = true
+                                            lyricSearchMiss = false
+                                            val found = vm.searchRadioLyrics(query)
+                                            lyricSearching = false
+                                            if (found.isNotEmpty()) {
+                                                applyLyricVersion(
+                                                    found,
+                                                    RadioLyricsRules.preferredVersionIndex(found),
+                                                )
+                                                lyricSearchOpen = false
+                                            } else {
+                                                lyricSearchMiss = true
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                            if (lyricSearchMiss) {
+                                Text(
+                                    text = "没有找到匹配的歌词",
+                                    color = Tokens.T3,
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
+                                )
                             }
                         }
-                        val base = np.fetchedAt.takeIf { it > 0 } ?: tickMs
-                        val posMs = (tickMs - base).coerceAtLeast(0L) + station.lyricsOffsetMs
-                        val active = if (lyricsSynced) RadioLyricsRules.activeIndex(lyricLines, posMs) else -1
-                        val start = if (lyricsSynced) (active - 2).coerceAtLeast(0) else 0
-                        val shown = if (lyricsSynced) lyricLines.drop(start).take(7) else lyricLines.take(14)
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            shown.forEachIndexed { i, line ->
-                                val isActive = lyricsSynced && start + i == active
-                                Text(
-                                    text = line.text,
-                                    color = if (isActive) Tokens.T1 else if (lyricsSynced && start + i < active) Tokens.T4 else Tokens.T3,
-                                    fontSize = if (isActive) 18.sp else 15.sp,
-                                    fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Medium,
-                                    lineHeight = if (isActive) 24.sp else 21.sp,
-                                    modifier = Modifier.fillMaxWidth().animateContentSize(),
-                                )
+                        if (lyricsLoading) {
+                            Text(
+                                text = "正在匹配歌词…",
+                                color = Tokens.T3,
+                                fontSize = 13.sp,
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                            )
+                        } else if (lyricLines.isEmpty()) {
+                            Text(
+                                text = when {
+                                    lyricSearchMiss -> "没有找到匹配的歌词，可换个关键词再搜"
+                                    lyricsFetched -> "暂无歌词"
+                                    else -> "未匹配到歌词"
+                                },
+                                color = Tokens.T3,
+                                fontSize = 13.sp,
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                            )
+                        } else {
+                            var tickMs by remember { mutableStateOf(System.currentTimeMillis()) }
+                            LaunchedEffect(lyricLines) {
+                                while (true) {
+                                    kotlinx.coroutines.delay(400)
+                                    tickMs = System.currentTimeMillis()
+                                }
+                            }
+                            val base = np.fetchedAt.takeIf { it > 0 } ?: tickMs
+                            val posMs = (tickMs - base).coerceAtLeast(0L) + station.lyricsOffsetMs
+                            val active = if (lyricsSynced) RadioLyricsRules.activeIndex(lyricLines, posMs) else -1
+                            val start = if (lyricsSynced) (active - 2).coerceAtLeast(0) else 0
+                            val shown = if (lyricsSynced) lyricLines.drop(start).take(7) else lyricLines.take(14)
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                shown.forEachIndexed { i, line ->
+                                    val isActive = lyricsSynced && start + i == active
+                                    Text(
+                                        text = line.text,
+                                        color = if (isActive) Tokens.T1 else if (lyricsSynced && start + i < active) Tokens.T4 else Tokens.T3,
+                                        fontSize = if (isActive) 18.sp else 15.sp,
+                                        fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Medium,
+                                        lineHeight = if (isActive) 24.sp else 21.sp,
+                                        modifier = Modifier.fillMaxWidth().animateContentSize(),
+                                    )
+                                }
                             }
                         }
                     }
