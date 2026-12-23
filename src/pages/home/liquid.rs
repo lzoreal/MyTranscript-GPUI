@@ -19,11 +19,6 @@ impl AppState {
         let subscribed = self.library.subscribed().clone();
         let n_subs = subscribed.len();
         let first = episodes.first().cloned();
-        let has_progress = episodes.iter().any(|e| self.ratio(e) > 0.001);
-        let step1 = n_subs > 0;
-        let step2 = has_progress;
-        let step3 = self.ui.page_last() == Page::Reader || self.ui.page() == Page::Reader;
-        let done_n = [step1, step2, step3].iter().filter(|x| **x).count();
 
         let play_id = first.as_ref().map(|e| e.id.clone()).unwrap_or_default();
 
@@ -152,16 +147,6 @@ impl AppState {
                     .text_color(if light { p.accent } else { p.accent2 })
                     .child("Read."),
             )
-            .child(
-                div()
-                    .mt(px(16.))
-                    .when(light, |d| {
-                        d.max_w(px(460.)).text_size(px(15.)).line_height(px(26.))
-                    })
-                    .when(!light, |d| d.text_size(px(13.5)))
-                    .text_color(p.soft)
-                    .child("把订阅、进度排成一张可以扫读的版面。今天该听什么，一眼就能看到。"),
-            )
             .child(hero_search);
 
         // ---- hero 右列：今日编辑选择（内嵌玻璃卡，整卡可点继续听）----
@@ -215,13 +200,6 @@ impl AppState {
                     .font_weight(FontWeight::BOLD)
                     .text_color(p.accent)
                     .child("今日编辑选择"),
-            )
-            .child(
-                div()
-                    .mt(px(12.))
-                    .text_size(px(14.))
-                    .text_color(p.ink)
-                    .child("从上次停下的地方继续。"),
             )
             .child(
                 div()
@@ -305,224 +283,6 @@ impl AppState {
             })
             .child(hero_left)
             .child(pick);
-
-        // ---- 三步引导卡 ----
-        let step_box = |n: u8,
-                        label: &'static str,
-                        done: bool,
-                        cx: &mut gpui::Context<Self>,
-                        play_id: String| {
-            let id = format!("lg-step-{n}");
-            let mut b = div()
-                .id(id)
-                .flex()
-                .items_center()
-                .gap(px(10.))
-                .flex_1()
-                .min_w(px(0.))
-                .h(px(42.))
-                .px(px(12.))
-                .rounded(px(12.))
-                .border_1()
-                .border_color(if done {
-                    if light {
-                        crate::theme::tokens::fixed_rgba_3356ff40()
-                    } else {
-                        crate::theme::tokens::fixed_rgba_8fe3ff4d()
-                    }
-                } else {
-                    if light {
-                        crate::theme::tokens::fixed_rgba_16223a1f()
-                    } else {
-                        crate::theme::tokens::fixed_rgba_ffffff1f()
-                    }
-                })
-                .bg(if done {
-                    if light {
-                        crate::theme::tokens::fixed_rgba_3356ff12()
-                    } else {
-                        crate::theme::tokens::fixed_rgba_8fe3ff17()
-                    }
-                } else {
-                    if light {
-                        crate::theme::tokens::fixed_rgba_ffffff40()
-                    } else {
-                        crate::theme::tokens::white_03()
-                    }
-                })
-                .cursor_pointer()
-                .child(
-                    div()
-                        .size(px(20.))
-                        .rounded_full()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .when(done, |d| d.bg(p.accent))
-                        .when(!done, |d| {
-                            d.border_1()
-                                .border_color(crate::theme::tokens::fixed_rgba_ffffff40())
-                        })
-                        .when(done, |d| {
-                            d.child(icons::icon(
-                                "check",
-                                11.,
-                                if light {
-                                    crate::theme::tokens::fixed_rgb_ffffffff()
-                                } else {
-                                    crate::theme::tokens::fixed_rgba_06101cff()
-                                },
-                            ))
-                        })
-                        .when(!done, |d| {
-                            d.text_size(px(10.5))
-                                .text_color(p.muted)
-                                .child(format!("{n}"))
-                        }),
-                )
-                .child(
-                    div()
-                        .text_size(px(12.5))
-                        .text_color(if done { p.ink } else { p.soft })
-                        .child(label),
-                );
-            b = b.on_click(cx.listener(move |this, _, _, cx| {
-                match n {
-                    1 => {
-                        this.go(Page::Library, cx);
-                    }
-                    2 => {
-                        if let Some(ep) = this
-                            .library
-                            .episodes()
-                            .iter()
-                            .find(|e| e.id == play_id)
-                            .cloned()
-                        {
-                            this.play_episode(ep, cx);
-                        }
-                    }
-                    _ => {
-                        if let Some(ep) = this
-                            .library
-                            .episodes()
-                            .iter()
-                            .find(|e| e.id == play_id)
-                            .cloned()
-                        {
-                            this.play_episode(ep, cx);
-                        }
-                    }
-                }
-            }));
-            b
-        };
-
-        let guide = div()
-            .mt(px(14.))
-            .p(px(18.))
-            .rounded(px(18.))
-            .border_1()
-            .border_color(crate::theme::tokens::fixed_rgba_ffffff1a())
-            .bg(crate::theme::tokens::fixed_rgba_ffffff0d())
-            .flex()
-            .flex_col()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        div()
-                            .text_size(px(14.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(p.ink)
-                            .child("三步开始用 MyTranscript"),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(11.5))
-                            .text_color(p.muted)
-                            .child(format!("{done_n} / 3 完成")),
-                    ),
-            )
-            .child(
-                div()
-                    .mt(px(14.))
-                    .flex()
-                    .items_center()
-                    .gap(px(12.))
-                    .child(step_box(1, "订阅一档节目", step1, cx, play_id.clone()))
-                    .child(step_box(2, "播放任意一集", step2, cx, play_id.clone()))
-                    .child(step_box(3, "打开一集文字稿", step3, cx, play_id.clone())),
-            )
-            .child(
-                div()
-                    .mt(px(14.))
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        div()
-                            .text_size(px(11.5))
-                            .text_color(p.muted)
-                            .child("不用配置也能离线听；AI 功能之后在设置里再开。"),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(8.))
-                            .child(
-                                div()
-                                    .id("lg-guide-skip")
-                                    .h(px(32.))
-                                    .px(px(14.))
-                                    .flex()
-                                    .items_center()
-                                    .rounded_full()
-                                    .border_1()
-                                    .border_color(crate::theme::tokens::fixed_rgba_ffffff29())
-                                    .text_size(px(12.))
-                                    .text_color(p.soft)
-                                    .cursor_pointer()
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        *this.ui.guide_hidden_mut() = true;
-                                        cx.notify();
-                                    }))
-                                    .child("跳过引导"),
-                            )
-                            .child(
-                                div()
-                                    .id("lg-guide-resume")
-                                    .h(px(32.))
-                                    .px(px(14.))
-                                    .flex()
-                                    .items_center()
-                                    .rounded_full()
-                                    .bg(crate::theme::tokens::fixed_rgba_9fe8ffff())
-                                    .text_size(px(12.))
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(crate::theme::tokens::fixed_rgba_06101cff())
-                                    .cursor_pointer()
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        *this.ui.guide_hidden_mut() = true;
-                                        if let Some(ep) = this
-                                            .library
-                                            .episodes()
-                                            .iter()
-                                            .find(|e| e.id == play_id)
-                                            .cloned()
-                                        {
-                                            this.play_episode(ep, cx);
-                                        } else {
-                                            cx.notify();
-                                        }
-                                    }))
-                                    .child("回去继续听"),
-                            ),
-                    ),
-            );
 
         // ---- 继续收听大卡 ----
         let cont = if let Some(ep) = first {
@@ -645,7 +405,7 @@ impl AppState {
                 .border_color(p.line2)
                 .text_size(px(12.5))
                 .text_color(p.muted)
-                .child("还没有收听记录；订阅后新单集会出现这里。")
+                .child("还没有收听记录。")
         };
 
         div()
@@ -659,7 +419,6 @@ impl AppState {
             .when(light, |d| d.mt(px(20.)).pt(px(34.)))
             .when(!light, |d| d.mt(px(0.)).pt(px(30.)))
             .child(hero)
-            .when(!light && !self.ui.guide_hidden(), |d| d.child(guide))
             .child(
                 div()
                     .mt(px(26.))

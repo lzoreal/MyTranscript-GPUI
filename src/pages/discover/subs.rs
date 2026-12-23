@@ -347,9 +347,7 @@ impl AppState {
                             .text_size(px(12.5))
                             .line_height(px(20.))
                             .text_color(p.muted)
-                            .child(format!(
-                                "当前文字稿：{cues} 句 · {highlight}高亮 · {lang}"
-                            )),
+                            .child(format!("当前文字稿：{cues} 句 · {highlight}高亮 · {lang}")),
                     )
                     .child(
                         div()
@@ -375,7 +373,6 @@ impl AppState {
             .child(
                 div()
                     .mt(px(16.))
-                    .mb(px(16.))
                     .text_size(px(12.5))
                     .line_height(px(21.))
                     .text_color(if caption_err.is_empty() {
@@ -389,16 +386,6 @@ impl AppState {
                         }
                     })
                     .child(caption_line),
-            )
-            .child(
-                div()
-                    .pt(px(12.))
-                    .border_t_1()
-                    .border_color(p.line)
-                    .text_size(px(11.5))
-                    .line_height(px(19.5))
-                    .text_color(p.muted)
-                    .child("插件停用后，播放器不再加载文字稿、不再显示任何字幕或学习入口，只保留音频和节目信息。"),
             );
 
         div()
@@ -419,13 +406,7 @@ impl AppState {
                 },
             ))
             .pb(px(46.))
-            .child(ui::page_head(
-                p,
-                "PLUGIN",
-                "字幕中心",
-                "字幕插件 · 播放器与桌面字幕统一入口",
-                div(),
-            ))
+            .child(ui::page_head(p, "PLUGIN", "字幕中心", "", div()))
             .child({
                 // 真壳 `#pluginPageBody` 本身就是 `.card.card-pad`，内部再放插件自己的 `.subsx-card`。
                 let host = if p.pack.poster() {

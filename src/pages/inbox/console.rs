@@ -16,9 +16,9 @@ impl AppState {
     ) -> Div {
         let items = self.inbox_items();
         let hint = if items.is_empty() {
-            "新单集先放这里，决定入队、收藏或标记已听。".to_string()
+            String::new()
         } else {
-            format!("{} 集待处理 · 新单集先放这里", items.len())
+            format!("{} 集待处理", items.len())
         };
         let clear_btn: gpui::AnyElement = if items.is_empty() {
             div().into_any_element()
@@ -46,7 +46,7 @@ impl AppState {
         if items.is_empty() {
             let empty = Self::con_empty(
                 p,
-                "收件箱是空的。开启「订阅自动化」并定时刷新后，新单集会自动进来。",
+                "收件箱是空的。",
                 Some(
                     ui::pill_button(self.rt.motion(), p, "去设置", false)
                         .id("inbox-go-set")
@@ -289,17 +289,7 @@ impl AppState {
         p: &Palette,
         cx: &mut gpui::Context<Self>,
     ) -> Div {
-        let head = ui::page_head(
-            p,
-            "FAVORITES",
-            "收藏",
-            if p.pack.island() {
-                "单集级收藏。"
-            } else {
-                "单集级收藏；书签收藏的是文字稿里的句子。"
-            },
-            div(),
-        );
+        let head = ui::page_head(p, "FAVORITES", "收藏", "", div());
         let mut favs: Vec<Episode> = self
             .library
             .episodes()
@@ -363,7 +353,7 @@ impl AppState {
         let body = if !has_any_fav {
             Self::con_empty(
                 p,
-                "还没有收藏的单集。在单集页点「☆ 收藏」，或在播客库挑一集。",
+                "还没有收藏的单集。",
                 Some(
                     ui::pill_button(self.rt.motion(), p, "去播客库", false)
                         .id("fav-go-lib")
@@ -376,7 +366,7 @@ impl AppState {
         } else if favs.is_empty() {
             Self::con_empty(
                 p,
-                "没有匹配的收藏单集。换个标题或节目名试试。",
+                "没有匹配的收藏单集。",
                 Some(
                     ui::pill_button(self.rt.motion(), p, "清除搜索", false)
                         .id("fav-clear-q")
@@ -520,13 +510,7 @@ impl AppState {
         let _active = self.ui.note_field();
         let _title = self.ui.note_title().clone();
         let _body = self.ui.note_body().clone();
-        let head = ui::page_head(
-            p,
-            "NOTES",
-            "笔记",
-            "记录一条摘录或想法，保存在本机。",
-            div(),
-        );
+        let head = ui::page_head(p, "NOTES", "笔记", "", div());
 
         let label = |t: &str| {
             div()
@@ -814,7 +798,7 @@ impl AppState {
             } else {
                 recent.child(Self::con_empty(
                     p,
-                    "还没有笔记。在左侧写一条，或从播放器里随手记下想法。",
+                    "还没有笔记。",
                     Some(
                         ui::pill_button(self.rt.motion(), p, "开始写笔记", false)
                             .id("note-empty-start")
@@ -856,7 +840,7 @@ impl AppState {
                             *this.ui.note_title_mut() = load.title.clone();
                             *this.ui.note_body_mut() = load.body.clone();
                             *this.ui.note_show_mut() = load.show.clone();
-                            this.toast("已带入左侧编辑框，改完点「保存笔记」", cx);
+                            this.toast("已带入编辑框", cx);
                         }))
                         .child(
                             div()

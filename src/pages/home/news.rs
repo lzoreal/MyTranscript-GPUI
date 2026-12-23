@@ -75,13 +75,6 @@ impl AppState {
                     .child(
                         div()
                             .mt(px(6.))
-                            .text_size(px(11.))
-                            .text_color(p.muted)
-                            .child("从上次停下的地方继续。"),
-                    )
-                    .child(
-                        div()
-                            .mt(px(6.))
                             .flex()
                             .items_end()
                             .gap(px(6.))
@@ -206,7 +199,7 @@ impl AppState {
                     .child(div().mt(px(10.)).child(ui::meter(p, ratio, 2.))),
             );
         } else {
-            lead = lead.child(empty_card(p, "还没有收听记录；订阅后新单集会出现这里。"));
+            lead = lead.child(empty_card(p, "还没有收听记录。"));
         }
 
         // 中栏：最近更新（纯文字条目）

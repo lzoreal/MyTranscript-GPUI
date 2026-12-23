@@ -132,27 +132,14 @@ impl AppState {
     }
 
     fn disc_search_empty(p: &Palette, term: &str) -> Div {
-        div()
-            .py(px(36.))
-            .flex()
-            .flex_col()
-            .items_center()
-            .gap(px(8.))
-            .child(
-                div()
-                    .text_size(px(12.))
-                    .text_color(p.muted)
-                    .child(if term.is_empty() {
-                        "输入关键词，在 Apple Podcasts 目录里搜节目。".to_string()
-                    } else {
-                        format!("「{}」没有搜到节目，换个词试试。", term)
-                    }),
-            )
-            .child(
-                div()
-                    .text_size(px(11.))
-                    .text_color(p.dim)
-                    .child("搜到后可直接订阅，会真去拉 feed 并解析出最近单集。"),
-            )
+        if term.is_empty() {
+            return div().py(px(36.));
+        }
+        div().py(px(36.)).flex().flex_col().items_center().child(
+            div()
+                .text_size(px(12.))
+                .text_color(p.muted)
+                .child(format!("「{}」没有搜到节目。", term)),
+        )
     }
 }

@@ -74,15 +74,6 @@ impl AppState {
             )
             .child(
                 div()
-                    .mb(px(16.))
-                    .max_w(px(360.))
-                    .text_size(px(15.))
-                    .line_height(px(22.5))
-                    .text_color(dim)
-                    .child("把订阅、进度排成一张可以扫读的版面。今天该听什么，一眼就能看到。"),
-            )
-            .child(
-                div()
                     .id("maxi-home-search")
                     .w(px(520.))
                     .py(px(8.))
@@ -135,15 +126,6 @@ impl AppState {
                     .font_weight(gpui::FontWeight::BOLD)
                     .text_color(p.accent)
                     .child(ui::tracked("今日编辑选择")),
-            )
-            .child(
-                div()
-                    .mt(px(14.))
-                    .mb(px(20.))
-                    .text_size(px(15.))
-                    .line_height(px(27.))
-                    .text_color(dim)
-                    .child("从上次停下的地方继续。"),
             )
             .child(
                 div()

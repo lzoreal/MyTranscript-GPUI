@@ -117,7 +117,7 @@ impl AppState {
                         .text_size(px(13.))
                         .line_height(px(20.))
                         .text_color(p.muted)
-                        .child("根据本机播放位置和已听记录估算，换设备不会自动合并。"),
+                        .child(""),
                 )
         } else if g2 {
             // 真壳 glass2 `#page-stats .page-head`：整块白玻璃页头（圆角 28、p32），
@@ -160,7 +160,7 @@ impl AppState {
                         .text_size(px(13.))
                         .line_height(px(20.))
                         .text_color(p.muted)
-                        .child("根据本机播放位置和已听记录估算，换设备不会自动合并。"),
+                        .child(""),
                 )
         } else if lg {
             // 真壳 liquid-glass `#page-stats .page-head`：深色玻璃块（圆角 30、p26/28），
@@ -218,34 +218,28 @@ impl AppState {
                         .text_size(px(12.5))
                         .line_height(px(20.))
                         .text_color(crate::theme::tokens::fixed_rgb_a3b8d5())
-                        .child("根据本机播放位置和已听记录估算，换设备不会自动合并。"),
+                        .child(""),
                 )
         } else {
-            ui::page_head(
-                p,
-                "LISTENING STATS",
-                "统计与年度回顾",
-                "根据本机播放位置和已听记录估算，换设备不会自动合并。",
-                div(),
-            )
-            .when(mt, |d| {
-                d.mt(px(14.))
-                    .mb(px(16.))
-                    .px(px(20.))
-                    .py(px(4.))
-                    .border_1()
-                    .border_color(p.line)
-                    .bg(p.nav)
-            })
-            .when(surv, |d| {
-                d.mt(px(14.))
-                    .mb(px(16.))
-                    .px(px(20.))
-                    .py(px(18.))
-                    .border_1()
-                    .border_color(crate::theme::tokens::fixed_rgba_334039ff())
-                    .bg(crate::theme::tokens::fixed_rgba_0b100eff())
-            })
+            ui::page_head(p, "LISTENING STATS", "统计与年度回顾", "", div())
+                .when(mt, |d| {
+                    d.mt(px(14.))
+                        .mb(px(16.))
+                        .px(px(20.))
+                        .py(px(4.))
+                        .border_1()
+                        .border_color(p.line)
+                        .bg(p.nav)
+                })
+                .when(surv, |d| {
+                    d.mt(px(14.))
+                        .mb(px(16.))
+                        .px(px(20.))
+                        .py(px(18.))
+                        .border_1()
+                        .border_color(crate::theme::tokens::fixed_rgba_334039ff())
+                        .bg(crate::theme::tokens::fixed_rgba_0b100eff())
+                })
         };
         let mut range_bar = div().flex().items_center().gap(px(8.)).mb(px(14.));
         for (v, label) in [(0u8, "全部时间"), (1, "近 7 天"), (2, "近 30 天")] {
@@ -260,13 +254,6 @@ impl AppState {
                     })),
             );
         }
-        range_bar = range_bar.child(div().text_size(px(11.)).text_color(p.muted).child(
-            match stats_range {
-                1 => "累计 / 听最多的节目按最近 7 天统计",
-                2 => "累计 / 听最多的节目按最近 30 天统计",
-                _ => "累计 / 听最多的节目按全部时间统计",
-            },
-        ));
 
         let v_total = format!("{:.1} 小时", total_sec as f32 / 3600.);
         let v_eps = listened_eps.to_string();
@@ -842,11 +829,7 @@ impl AppState {
                 );
             }
             let max_month = months.iter().copied().max().unwrap_or(0).max(1);
-            echo_body = echo_body.child(div().mt(px(22.)).child(sub_title(
-                p,
-                "每月收听",
-                "按最后播放时间归属",
-            )));
+            echo_body = echo_body.child(div().mt(px(22.)).child(sub_title(p, "每月收听", "")));
             for (i, sec) in months.iter().enumerate() {
                 echo_body = echo_body.child(
                     div()
@@ -924,7 +907,7 @@ impl AppState {
                             .text_size(px(12.5))
                             .line_height(px(20.))
                             .text_color(p.muted)
-                            .child("按最后播放时间归属年份；没有记录的月份显示为 —。"),
+                            .child(""),
                     ),
             )
             .child(

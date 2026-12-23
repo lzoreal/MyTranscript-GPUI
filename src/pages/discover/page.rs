@@ -67,7 +67,7 @@ impl AppState {
             p,
             "FIND YOUR NEXT LISTEN",
             "发现好节目",
-            "搜索本站增强目录，或在线检索全网播客并订阅。",
+            "",
             div()
                 .flex()
                 .items_center()
@@ -119,9 +119,8 @@ impl AppState {
                             d.rounded(px(2.)).border_color(p.line).text_color(p.ink)
                         })
                         .id("disc-rss")
-                        .on_click(cx.listener(|this, _, _, cx| {
+                        .on_click(cx.listener(|this, _, _, _cx| {
                             *this.ui.sheet_mut() = Some(Sheet::AddRss);
-                            this.toast("粘贴 RSS 地址即可订阅新节目", cx);
                         })),
                 ),
         );
@@ -557,44 +556,29 @@ impl AppState {
                     .child(format!("正在检索「{}」…", term)),
             );
         } else if hits.is_empty() {
-            online_body = online_body.child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(4.))
-                    .when(pstyle, |d| d.px(px(18.)).pb(px(18.)))
-                    .child(
-                        div()
-                            .when(pstyle, |d| {
-                                d.line_height(px(17.6))
-                                    .text_size(px(11.))
-                                    .text_color(if light {
-                                        p.muted
-                                    } else {
-                                        crate::theme::tokens::fixed_rgba_f7f4ee9e()
-                                    })
-                            })
-                            .when(!pstyle, |d| d.text_size(px(11.5)).text_color(p.dim))
-                            .child(if term.is_empty() {
-                                if pstyle {
-                                    "这里用于搜索全网并订阅新节目；查找已订阅内容请用顶部搜索。"
-                                        .to_string()
-                                } else {
-                                    "输入关键词，在 Apple Podcasts 目录里搜节目。".to_string()
-                                }
-                            } else {
-                                format!("「{}」没有搜到节目，换个词试试。", term)
-                            }),
-                    )
-                    .when(!pstyle || !term.is_empty(), |d| {
-                        d.child(
+            if !term.is_empty() {
+                online_body = online_body.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(4.))
+                        .when(pstyle, |d| d.px(px(18.)).pb(px(18.)))
+                        .child(
                             div()
-                                .text_size(px(11.))
-                                .text_color(p.dim)
-                                .child("搜到后可直接订阅，会真去拉 feed 并解析出最近单集。"),
-                        )
-                    }),
-            );
+                                .when(pstyle, |d| {
+                                    d.line_height(px(17.6)).text_size(px(11.)).text_color(
+                                        if light {
+                                            p.muted
+                                        } else {
+                                            crate::theme::tokens::fixed_rgba_f7f4ee9e()
+                                        },
+                                    )
+                                })
+                                .when(!pstyle, |d| d.text_size(px(11.5)).text_color(p.dim))
+                                .child(format!("「{}」没有搜到节目。", term)),
+                        ),
+                );
+            }
         } else {
             online_body =
                 online_body.child(div().text_size(px(11.)).text_color(p.dim).child(format!(
@@ -1001,9 +985,8 @@ impl AppState {
                         Some(
                             ui::pill_button(self.rt.motion(), p, "＋ 添加 RSS", false)
                                 .id("disc-ext-add")
-                                .on_click(cx.listener(|this, _, _, cx| {
+                                .on_click(cx.listener(|this, _, _, _cx| {
                                     *this.ui.sheet_mut() = Some(Sheet::AddRss);
-                                    this.toast("粘贴 RSS 地址即可订阅新节目", cx);
                                 }))
                                 .into_any_element(),
                         ),

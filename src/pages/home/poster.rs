@@ -1056,13 +1056,25 @@ impl AppState {
                                 .flex()
                                 .gap(px(4.))
                                 .child(div().size(px(13.)).rounded(px(3.)).bg(p.accent))
-                                .child(div().size(px(13.)).rounded(px(3.)).bg(p.accent).opacity(0.45)),
+                                .child(
+                                    div()
+                                        .size(px(13.))
+                                        .rounded(px(3.))
+                                        .bg(p.accent)
+                                        .opacity(0.45),
+                                ),
                         )
                         .child(
                             div()
                                 .flex()
                                 .gap(px(4.))
-                                .child(div().size(px(13.)).rounded(px(3.)).bg(p.accent).opacity(0.45))
+                                .child(
+                                    div()
+                                        .size(px(13.))
+                                        .rounded(px(3.))
+                                        .bg(p.accent)
+                                        .opacity(0.45),
+                                )
                                 .child(div().size(px(13.)).rounded(px(3.)).bg(p.accent)),
                         ),
                 )
@@ -1071,16 +1083,7 @@ impl AppState {
                         .text_size(px(18.))
                         .font_weight(FontWeight::EXTRA_BOLD)
                         .text_color(p.ink)
-                        .child("海报墙上还没有节目"),
-                )
-                .child(
-                    div()
-                        .max_w(px(360.))
-                        .text_center()
-                        .text_size(px(12.))
-                        .line_height(px(19.))
-                        .text_color(crate::theme::tokens::fixed_rgba_f7f4ee8c())
-                        .child("节目目录为空，或节目还没有可用的 RSS 订阅源。去发现页挑一档，或在播客库里添加 RSS 后再回来。"),
+                        .child("还没有节目"),
                 )
                 .child(
                     div()
@@ -1088,12 +1091,15 @@ impl AppState {
                         .flex()
                         .items_center()
                         .gap(px(10.))
-                        .child(btn("poster-empty-discover", "去发现页", true).on_click(
-                            cx.listener(|this, _, _, cx| this.go(Page::Discover, cx)),
-                        ))
-                        .child(btn("poster-empty-library", "去播客库", false).on_click(
-                            cx.listener(|this, _, _, cx| this.go(Page::Library, cx)),
-                        )),
+                        .child(
+                            btn("poster-empty-discover", "去发现页", true).on_click(
+                                cx.listener(|this, _, _, cx| this.go(Page::Discover, cx)),
+                            ),
+                        )
+                        .child(
+                            btn("poster-empty-library", "去播客库", false)
+                                .on_click(cx.listener(|this, _, _, cx| this.go(Page::Library, cx))),
+                        ),
                 );
         }
         // 窗口缩放（最大化/还原/拖拽边框）后，按新视口宽高把原本居中的封面重新摆回中心

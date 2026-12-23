@@ -24,38 +24,19 @@ impl AppState {
         //   播完行为（3 张卡：播完即停 / 连续播放 / 节目电台）
         //   睡眠定时（6 枚 chip + 当前状态）
         //   队列（行内 ▶ / ✕）+ 底部「去播客库」
-        let head = ui::page_head(
-            p,
-            "LISTEN YOUR WAY",
-            "收听模式",
-            "切换只影响播放体验，不改变订阅或收听记录。",
-            div(),
-        );
+        let head = ui::page_head(p, "LISTEN YOUR WAY", "收听模式", "", div());
 
         // 真壳 #page-listening：一张大卡包住「界面 / 播完之后」，下面依次是
         // 「睡眠定时」「播放列表」「离线单集」三张独立卡；卡宽 1068、内距 19。
 
         // 预览块（真壳 listen-ico：476×483，圆角 17）：默认界面画「封面 + 芯片 + 进度」的小播放器，简洁驾驶画一颗大播放键
 
-        let appearance = [
-            (
-                "默认界面",
-                false,
-                "正文与底栏都在，适合边听边读。",
-                "日常使用",
-            ),
-            (
-                "简洁驾驶",
-                true,
-                "隐藏正文，放大核心播放按钮。",
-                "驾驶或走路时用",
-            ),
-        ];
+        let appearance = [("默认界面", false), ("简洁驾驶", true)];
         let mut cards = div().flex().gap(px(12.));
         // 真壳 `.listen-grid{grid-template-columns:repeat(2,minmax(0,1fr))}`：
         // 「播完之后」3 张卡也按两列铺（不足一行留空），不能硬编码 509 导致右侧空一截。
         let col_w = ((self.ui.content_w() - card_pad_x(p) * 2. - 12.) / 2.).max(160.);
-        for (i, (label, car, desc, scene)) in appearance.into_iter().enumerate() {
+        for (i, (label, car)) in appearance.into_iter().enumerate() {
             let on = (self.prefs.mode() == 1) == car;
             if poster {
                 let hk = format!("l-app-h-{i}");
@@ -93,25 +74,14 @@ impl AppState {
                                 .justify_between()
                                 .gap(px(10.))
                                 .child(
-                                    div()
-                                        .flex()
-                                        .flex_col()
-                                        .gap(px(3.))
-                                        .child(
-                                            div()
-                                                .text_size(px(14.5))
-                                                .line_height(px(20.))
-                                                .font_weight(FontWeight::BOLD)
-                                                .text_color(p.ink)
-                                                .child(label),
-                                        )
-                                        .child(
-                                            div()
-                                                .text_size(px(11.5))
-                                                .line_height(px(18.))
-                                                .text_color(p.muted)
-                                                .child(desc),
-                                        ),
+                                    div().flex().flex_col().gap(px(3.)).child(
+                                        div()
+                                            .text_size(px(14.5))
+                                            .line_height(px(20.))
+                                            .font_weight(FontWeight::BOLD)
+                                            .text_color(p.ink)
+                                            .child(label),
+                                    ),
                                 )
                                 .child(if on {
                                     div()
@@ -137,21 +107,6 @@ impl AppState {
                                 } else {
                                     poster_radio_dot(p, false).into_any_element()
                                 }),
-                        )
-                        .child(
-                            div()
-                                .mt(px(9.))
-                                .flex()
-                                .items_center()
-                                .gap(px(6.))
-                                .child(div().size(px(5.)).rounded_full().bg(p.accent_ink))
-                                .child(
-                                    div()
-                                        .text_size(px(11.))
-                                        .line_height(px(15.4))
-                                        .text_color(p.accent_ink)
-                                        .child(scene),
-                                ),
                         )
                         .on_click(cx.listener(move |this, _, _, cx| {
                             *this.prefs.mode_mut() = if car { 1 } else { 0 };
@@ -200,20 +155,6 @@ impl AppState {
                             .text_color(p.ink)
                             .child(label),
                     )
-                    .child(
-                        div()
-                            .text_size(px(11.))
-                            .line_height(px(17.6))
-                            .text_color(p.muted)
-                            .child(desc),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(11.))
-                            .line_height(px(15.4))
-                            .text_color(p.accent_ink)
-                            .child(scene),
-                    )
                     .on_click(cx.listener(move |this, _, _, cx| {
                         *this.prefs.mode_mut() = if car { 1 } else { 0 };
                         this.save();
@@ -230,27 +171,12 @@ impl AppState {
         }
 
         let behaviors = [
-            (
-                "播完即停",
-                "这一集播完就停下，不自动往下走。",
-                "适合精听一集",
-                "stop",
-            ),
-            (
-                "连续播放",
-                "播完接着放队列里的下一集。",
-                "适合长时间收听",
-                "loop",
-            ),
-            (
-                "节目电台",
-                "围绕当前节目连续往下播。",
-                "适合连听一档节目",
-                "radio",
-            ),
+            ("播完即停", "stop"),
+            ("连续播放", "loop"),
+            ("节目电台", "radio"),
         ];
         let mut bc = div().flex().flex_wrap().gap(px(12.));
-        for (i, (label, desc, scene, icon)) in behaviors.into_iter().enumerate() {
+        for (i, (label, icon)) in behaviors.into_iter().enumerate() {
             let on = self.prefs.cont_mode() == crate::store::ContMode::from_index(i);
             if poster {
                 let hk = format!("l-cont-h-{i}");
@@ -310,21 +236,6 @@ impl AppState {
                                                     .child("使用中"),
                                             )
                                         }),
-                                )
-                                .child(
-                                    div()
-                                        .text_size(px(11.5))
-                                        .line_height(px(17.6))
-                                        .text_color(p.muted)
-                                        .child(desc),
-                                )
-                                .child(
-                                    div()
-                                        .mt(px(2.))
-                                        .text_size(px(10.5))
-                                        .line_height(px(15.4))
-                                        .text_color(p.accent_ink)
-                                        .child(scene),
                                 ),
                         )
                         .child(poster_radio_dot(p, on))
@@ -360,20 +271,6 @@ impl AppState {
                             .font_weight(FontWeight::BOLD)
                             .text_color(p.ink)
                             .child(label),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(11.))
-                            .line_height(px(17.6))
-                            .text_color(p.muted)
-                            .child(desc),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(11.))
-                            .line_height(px(15.4))
-                            .text_color(p.accent_ink)
-                            .child(scene),
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {
                         *this.prefs.cont_mode_mut() = crate::store::ContMode::from_index(i);
@@ -454,14 +351,9 @@ impl AppState {
                 .on_click(cx.listener(|this, _, _, cx| this.go(Page::Library, cx)));
             if poster {
                 pl_rows = pl_rows.child(
-                    poster_empty(
-                        p,
-                        "list",
-                        "还没有播放列表",
-                        "在单集页点「＋ 列表」，把想连着听的一组节目收进来。",
-                    )
-                    .pb(px(26.))
-                    .child(div().mt(px(6.)).child(go)),
+                    poster_empty(p, "list", "还没有播放列表", "")
+                        .pb(px(26.))
+                        .child(div().mt(px(6.)).child(go)),
                 );
             } else {
                 pl_rows = pl_rows.child(
@@ -477,7 +369,7 @@ impl AppState {
                             div()
                                 .text_size(px(12.))
                                 .text_color(p.muted)
-                                .child("还没有播放列表。在单集页点「＋ 列表」建一个。"),
+                                .child("还没有播放列表。"),
                         )
                         .child(go),
                 );
@@ -488,7 +380,7 @@ impl AppState {
                 .items
                 .first()
                 .map(|it| it.title.clone())
-                .unwrap_or_else(|| "还是空的：单集页点「＋ 列表」加入。".into());
+                .unwrap_or_else(|| "空列表".into());
             let preview: Vec<String> = l.items.iter().take(3).map(|it| it.title.clone()).collect();
             let more = l.items.len().saturating_sub(3);
             pl_rows = pl_rows.child(
@@ -656,12 +548,7 @@ impl AppState {
             // 都读真实元数据；✕ 走 dl_remove，真的删本机文件与派生文字稿。
             let files: Vec<crate::data::DlFile> = self.library.dl_files().clone();
             if files.is_empty() {
-                off_rows = off_rows.child(poster_empty(
-                    p,
-                    "download",
-                    "还没有离线单集",
-                    "在单集页点「⤓」下载，通勤、飞行也能接着听。",
-                ));
+                off_rows = off_rows.child(poster_empty(p, "download", "还没有离线单集", ""));
             }
             for (i, f) in files.iter().take(6).enumerate() {
                 let id = f.id.clone();
@@ -792,10 +679,7 @@ impl AppState {
                                     if let Some(ep) = ep {
                                         this.play_episode(ep, cx);
                                     } else {
-                                        this.toast(
-                                            "找不到这一集的目录条目，可在下载管理页查看文件",
-                                            cx,
-                                        );
+                                        this.toast("找不到这一集的目录条目", cx);
                                     }
                                 })),
                         )
@@ -844,7 +728,7 @@ impl AppState {
                         .h(px(54.))
                         .text_size(px(12.))
                         .text_color(p.muted)
-                        .child("还没有下载的单集：在单集页点「⤓ 下载」。"),
+                        .child("还没有下载的单集。"),
                 );
             }
             for (i, ep) in off.iter().take(6).enumerate() {

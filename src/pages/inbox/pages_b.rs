@@ -33,28 +33,16 @@ impl AppState {
             .text_color(p.muted)
             .child(format!("{} 条", items.len()));
         let head = if con {
-            ui::page_head(
-                p,
-                "BOOKMARKS",
-                "书签",
-                "播放器里点 ☆ 收藏当前句，随时跳回。",
-                div(),
-            )
+            ui::page_head(p, "BOOKMARKS", "书签", "", div())
         } else {
-            ui::page_head(
-                p,
-                "BOOKMARKS",
-                "书签",
-                "播放器里点 ☆ 收藏当前句，随时跳回。",
-                count,
-            )
+            ui::page_head(p, "BOOKMARKS", "书签", "", count)
         };
         let pad = if con && !p.pack.poster() { 26. } else { 0. };
         if items.is_empty() {
             let empty = if con {
                 Self::con_empty(
                     p,
-                    "还没有书签。播放时在字幕里点 ☆ 收藏当前句，或在播客库挑一集开始听。",
+                    "还没有书签。",
                     Some(
                         ui::pill_button(self.rt.motion(), p, "去播客库", false)
                             .id("bm-go-lib")
@@ -65,7 +53,7 @@ impl AppState {
                     20.,
                 )
             } else {
-                empty_card(p, "还没有书签。播放时点 ☆ 收藏当前句。")
+                empty_card(p, "还没有书签。")
             };
             return div()
                 .flex()

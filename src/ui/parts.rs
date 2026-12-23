@@ -118,7 +118,7 @@ pub fn kv_card_hist(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
                     .text_size(px(11.))
                     .line_height(px(15.4))
                     .text_color(p.muted)
-                    .child(sub.to_string()),
+                    .when(!sub.is_empty(), |d| d.child(sub.to_string())),
             );
     }
     kv_card(p, label, value, sub)
@@ -172,7 +172,7 @@ pub fn kv_card(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
                     .mt(px(2.))
                     .text_size(px(11.))
                     .text_color(p.dim)
-                    .child(sub.to_string()),
+                    .when(!sub.is_empty(), |d| d.child(sub.to_string())),
             );
     }
     if p.pack == crate::theme::Pack::Glass2 {
@@ -230,7 +230,7 @@ pub fn kv_card(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
                     .text_size(px(11.))
                     .line_height(px(15.4))
                     .text_color(p.muted)
-                    .child(sub.to_string()),
+                    .when(!sub.is_empty(), |d| d.child(sub.to_string())),
             );
     }
     if p.pack == crate::theme::Pack::LiquidGlass {
@@ -287,7 +287,7 @@ pub fn kv_card(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
                     .text_size(px(11.))
                     .line_height(px(15.4))
                     .text_color(crate::theme::tokens::fixed_rgb_8ea6c6())
-                    .child(sub.to_string()),
+                    .when(!sub.is_empty(), |d| d.child(sub.to_string())),
             );
     }
     let mut card = div().flex().flex_col().flex_1().min_w_0();
@@ -337,7 +337,7 @@ pub fn kv_card(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
             .text_size(px(11.))
             .line_height(px(15.4))
             .text_color(p.muted)
-            .child(sub.to_string()),
+            .when(!sub.is_empty(), |d| d.child(sub.to_string())),
     )
 }
 

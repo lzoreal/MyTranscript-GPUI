@@ -198,9 +198,9 @@ impl AppState {
     pub fn bites_subtitle(&self) -> String {
         let n = self.library.bites().len();
         if n == 0 {
-            "还没有片段。在单集页点「✂ 片段」。".to_string()
+            String::new()
         } else {
-            format!("{n} 个片段 · 文件在应用数据目录 clips/ 下")
+            format!("{n} 个片段")
         }
     }
 }
@@ -219,6 +219,3 @@ fn base36(mut n: u64) -> String {
     out.reverse();
     String::from_utf8(out).unwrap_or_default()
 }
-
-/// 片段库空态文案（真壳）：只对已下载到本机的单集生效。
-pub const BITES_EMPTY_HINT: &str = "片段只对已下载到本机的单集生效：远程单集先点「⤓ 整集下载」。";

@@ -13,7 +13,7 @@ impl AppState {
         let current = self.library.current();
         let _total: u32 = queue.iter().map(|e| e.seconds).sum();
         let sub = if queue.is_empty() {
-            "按加入顺序依次播放。".to_string()
+            String::new()
         } else {
             format!("{} 集待播", queue.len())
         };
@@ -31,7 +31,7 @@ impl AppState {
 
         let mut list = div().flex().flex_col();
         if queue.is_empty() && p.kind != crate::theme::Kind::Console && !p.pack.poster() {
-            list = list.child(empty_card(p, "队列是空的：在单集页点「加入队列」。"));
+            list = list.child(empty_card(p, "队列是空的。"));
         }
         for (i, ep) in queue.iter().enumerate() {
             let id = ep.id.clone();
@@ -371,7 +371,7 @@ impl AppState {
                     .py(px(14.))
                     .text_size(px(11.5))
                     .text_color(p.muted)
-                    .child("还没有智能规则。新建后可按未听/时长/时间/排序自动挑单集入队，开启「自动续播」还会在队列播完后自动接上。"),
+                    .child("还没有智能规则。"),
             );
         }
         let rules_box = div().mt(px(14.)).child(
@@ -392,9 +392,7 @@ impl AppState {
         );
 
         // —— 个人电台：从近 24 小时 / 7 天摘录挑 6–10 段拼一期，点条目直跳台 ——
-        let radio_box = div()
-            .when(p.pack.island(), |d| d.mt(px(14.)))
-            .child({
+        let radio_box = div().when(p.pack.island(), |d| d.mt(px(14.))).child({
             let segs = self.ui.radio_segs().clone();
             let label = self.ui.radio_label().clone();
             let mut rr = div().flex().flex_col();
@@ -404,7 +402,7 @@ impl AppState {
                         .py(px(12.))
                         .text_size(px(11.5))
                         .text_color(p.muted)
-                        .child("从近 24 小时 / 7 天的摘录里挑 6–10 段拼成一期个人电台：先摘几句金句，再点下面按钮生成。"),
+                        .child("还没有个人电台。"),
                 );
             }
             for (i, s) in segs.iter().enumerate() {
@@ -499,14 +497,14 @@ impl AppState {
                             .on_click(cx.listener(|this, _, _, cx| this.radio_clear(cx)))
                     })),
             )
-            });
+        });
 
         // 真壳空队列走 `emptyLine(..., 去播客库)`，且 `.card:has(.empty-line)` 会撤掉
         // 外层卡片；所有主题统一为独立的 `.empty-line`（上下 14px 外距），不再套双框。
         let list = if queue.is_empty() {
             div().my(px(14.)).child(Self::con_empty(
                 p,
-                "队列是空的。在播客或单集页点“＋ 队列”。",
+                "队列是空的。",
                 Some(
                     ui::pill_button(self.rt.motion(), p, "去播客库", false)
                         .id("q-go-lib")
@@ -525,27 +523,16 @@ impl AppState {
             }
         };
 
-        let footer = div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .mt(px(14.))
-            .child(
-                div()
-                    .text_size(px(10.5))
-                    .text_color(p.muted)
-                    .child("按住行拖到目标位置即可重排；右键或末尾 × 移除。右侧可点「播放全部」。"),
-            )
-            .child(
-                ui::pill_button(self.rt.motion(), p, "播放全部", true)
-                    .id("play-all")
-                    .when(self.library.queue().is_empty(), |d| d.opacity(0.45))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        if !this.library.queue().is_empty() {
-                            this.play_index(0, cx);
-                        }
-                    })),
-            );
+        let footer = div().flex().items_center().justify_end().mt(px(14.)).child(
+            ui::pill_button(self.rt.motion(), p, "播放全部", true)
+                .id("play-all")
+                .when(self.library.queue().is_empty(), |d| d.opacity(0.45))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    if !this.library.queue().is_empty() {
+                        this.play_index(0, cx);
+                    }
+                })),
+        );
 
         // 真壳队列页没有底部提示条与「播放全部」，只有一张卡
         let page = div()

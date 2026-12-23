@@ -172,12 +172,6 @@ impl AppState {
         if !updated.is_empty() {
             status.push_str(&format!(" · 更新于 {updated}"));
         }
-        let unresolved = self.rt.feed().top_unresolved();
-        if unresolved > 0 {
-            status.push_str(&format!(
-                " · {unresolved} 条订阅地址未解析，暂时只能查看榜单"
-            ));
-        }
 
         let mut col = div().flex().flex_col().pt(px(10.)).child(
             div()
@@ -291,10 +285,7 @@ impl AppState {
                                     if feed.starts_with("http") {
                                         this.subscribe_feed(feed.clone(), cx);
                                     } else {
-                                        this.toast(
-                                            "这条榜单的订阅地址未解析，暂时只能查看榜单",
-                                            cx,
-                                        );
+                                        this.toast("这条榜单暂时无法订阅", cx);
                                     }
                                     cx.notify();
                                 })),
@@ -337,13 +328,7 @@ impl AppState {
                 div()
                     .text_size(px(12.))
                     .text_color(p.muted)
-                    .child("榜单暂时取不回来（网络或地区限制）"),
-            )
-            .child(
-                div()
-                    .text_size(px(11.))
-                    .text_color(p.dim)
-                    .child("点右上「刷新」重试；也可以切到「本站目录」用内置源。"),
+                    .child("榜单暂时取不回来。"),
             )
     }
 }

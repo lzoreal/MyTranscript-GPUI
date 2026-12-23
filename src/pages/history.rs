@@ -13,7 +13,7 @@ impl AppState {
             p,
             "HISTORY",
             "收听历史",
-            "记录来自本机的播放位置。",
+            "",
             ui::pill_button(self.rt.motion(), p, "清除历史", false)
                 .id("clear-history")
                 .on_click(cx.listener(|this, _, _, cx| {
@@ -244,7 +244,7 @@ impl AppState {
                 if console {
                     Self::con_empty(
                         p,
-                        "还没有收听记录。去播客库挑一集开始听，进度会自动存在这里。",
+                        "还没有收听记录。",
                         Some(
                             ui::pill_button(self.rt.motion(), p, "去播客库", false)
                                 .id("hist-go-lib")
@@ -264,7 +264,7 @@ impl AppState {
             } else if entries.is_empty() {
                 Self::con_empty(
                     p,
-                    "没有匹配的历史记录。换个标题或节目名试试。",
+                    "没有匹配的历史记录。",
                     Some(
                         ui::pill_button(self.rt.motion(), p, "清除搜索", false)
                             .id("hist-clear-q")
@@ -306,18 +306,8 @@ impl AppState {
             // AES-01：海报墙下三列读数没有卡片边框，靠 32px 留白分开。
             .gap(px(if p.pack.poster() { 32. } else { 0. }))
             .mb(px(16.))
-            .child(ui::kv_card_hist(
-                p,
-                "收听记录",
-                &format!("{}", n),
-                "有播放位置的单集",
-            ))
-            .child(ui::kv_card_hist(
-                p,
-                "听完",
-                &format!("{}", finished),
-                "接近结尾",
-            ))
+            .child(ui::kv_card_hist(p, "收听记录", &format!("{}", n), ""))
+            .child(ui::kv_card_hist(p, "听完", &format!("{}", finished), ""))
             .child(ui::kv_card_hist(p, "最近一次", &last, ""));
         let mut root = div()
             .flex()

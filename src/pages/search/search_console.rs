@@ -15,17 +15,7 @@ impl AppState {
         let q = query.to_lowercase();
         let tab = self.ui.search_tab();
         let poster = p.pack.poster();
-        let head = ui::page_head(
-            p,
-            "MY LIBRARY",
-            "搜索我的播客",
-            if poster {
-                "只查已订阅的节目、单集；添加新播客请去发现页。"
-            } else {
-                "只查已订阅的节目、单集和当前文字稿；添加新播客请去发现页。"
-            },
-            div(),
-        );
+        let head = ui::page_head(p, "MY LIBRARY", "搜索我的播客", "", div());
 
         let field = div()
             .id("sq-input")
@@ -216,7 +206,7 @@ impl AppState {
             .mt(px(12.))
             .text_size(px(11.))
             .text_color(p.dim)
-            .child("索引保存在本机 IndexedDB，不上传；打开过的单集也会自动索引。");
+            .child("");
 
         // 结果：全部/单集/文字稿库查单集，全部/我的播客/当前文字稿查节目
         let mut body = div().flex().flex_col();
@@ -280,7 +270,7 @@ impl AppState {
                     .when(poster, |d| d.mb(px(14.)))
                     .child(Self::con_empty(
                         p,
-                        "输入关键词，在我的播客中搜索。",
+                        "",
                         Some(
                             ui::pill_button(self.rt.motion(), p, "去发现页添加新播客", false)
                                 .id("sq-discover")
@@ -297,7 +287,7 @@ impl AppState {
             body = body.child(
                 div().mt(px(14.)).child(Self::con_empty(
                     p,
-                    "没有匹配结果，换个关键词试试；也可以去发现页找新播客。",
+                    "没有匹配结果。",
                     Some(
                         ui::pill_button(self.rt.motion(), p, "去发现页", false)
                             .id("sq-noresult-discover")

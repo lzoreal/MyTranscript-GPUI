@@ -138,13 +138,7 @@ impl AppState {
                 cx.notify();
             }));
 
-        let head = ui::page_head(
-            p,
-            "LIVE RADIO",
-            "电台",
-            "全球直播电台，点一下就开始；播放走底栏，迷你窗和媒体键一起跟。",
-            search,
-        );
+        let head = ui::page_head(p, "LIVE RADIO", "电台", "", search);
 
         let mut chips = div()
             .flex()
@@ -335,13 +329,11 @@ impl AppState {
                 grid = grid.child(err_box);
             } else {
                 let hint = match tab {
-                    3 => "还没有收藏电台：在卡片右侧点 ☆，收藏会跟着账号存在本机。",
-                    4 => "还没有自建电台：在上面填台名和 mp3/aac 直播地址，点「加进我的电台」。",
-                    5 if self.library.radio_q().trim().is_empty() => {
-                        "在右上角输入台名、城市或风格，按回车搜索电台。"
-                    }
-                    5 => "这个关键词没有搜到电台，换个台名或城市再试。",
-                    _ => "目录暂时没有返回可播的电台，点重试再拉一次。",
+                    3 => "还没有收藏电台。",
+                    4 => "还没有自建电台。",
+                    5 if self.library.radio_q().trim().is_empty() => "",
+                    5 => "没有搜到电台。",
+                    _ => "暂时没有可播的电台。",
                 };
                 let mut box_row = div()
                     .flex()
@@ -350,11 +342,13 @@ impl AppState {
                     .gap(px(12.))
                     .p(px(24.))
                     .w_full()
-                    .border_1()
-                    .border_color(p.line2)
-                    .text_size(px(12.))
-                    .text_color(p.muted)
-                    .child(hint);
+                    .when(!hint.is_empty(), |d| {
+                        d.border_1()
+                            .border_color(p.line2)
+                            .text_size(px(12.))
+                            .text_color(p.muted)
+                            .child(hint)
+                    });
                 if directory_tab
                     && tab != 5
                     && let Some((key, url)) = retry_target.clone()

@@ -265,7 +265,7 @@ pub fn page_head(
                             .line_height(px(20.))
                             .text_size(px(12.5))
                             .text_color(p.muted)
-                            .child(sub.to_string()),
+                            .when(!sub.is_empty(), |d| d.child(sub.to_string())),
                     ),
             )
             .child(right);
@@ -310,7 +310,7 @@ pub fn page_head(
                             .font_family("Consolas")
                             .text_size(px(11.5))
                             .text_color(p.muted)
-                            .child(sub.to_string()),
+                            .when(!sub.is_empty(), |d| d.child(sub.to_string())),
                     ),
             )
             .child(right);
@@ -356,7 +356,7 @@ pub fn page_head(
                             .mt(px(6.))
                             .text_size(px(12.5))
                             .text_color(p.muted)
-                            .child(sub.to_string()),
+                            .when(!sub.is_empty(), |d| d.child(sub.to_string())),
                     ),
             )
             .child(right);
@@ -402,7 +402,7 @@ pub fn page_head(
                             .font_family("Consolas")
                             .text_size(px(11.5))
                             .text_color(p.muted)
-                            .child(sub.to_string()),
+                            .when(!sub.is_empty(), |d| d.child(sub.to_string())),
                     ),
             )
             .child(right);
@@ -456,7 +456,7 @@ pub fn page_head(
                             .text_size(px(12.5))
                             .line_height(px(20.))
                             .text_color(p.muted)
-                            .child(sub.to_string()),
+                            .when(!sub.is_empty(), |d| d.child(sub.to_string())),
                     ),
             )
             .child(right);
@@ -504,7 +504,7 @@ pub fn page_head(
                             .h(px(20.))
                             .text_size(px(12.5))
                             .text_color(p.muted)
-                            .child(sub.to_string()),
+                            .when(!sub.is_empty(), |d| d.child(sub.to_string())),
                     ),
             )
             .child(right);
@@ -538,7 +538,7 @@ pub fn page_head(
                         .mt(px(8.))
                         .text_size(px(12.))
                         .text_color(p.muted)
-                        .child(sub.to_string()),
+                        .when(!sub.is_empty(), |d| d.child(sub.to_string())),
                 ),
         )
         .child(right)

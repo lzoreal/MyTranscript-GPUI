@@ -58,20 +58,8 @@ impl AppState {
                 Some(right_note.into_any_element()),
             ));
         card = card
-            .child(setting_row(
-                p,
-                "播放速度",
-                "进入本节目时使用；播放器里改速度只影响本次",
-                speed_ctl,
-                poster,
-            ))
-            .child(setting_row(
-                p,
-                "音效预设",
-                "点一下循环切换：人声增强提亮 2.8kHz 并切掉低频轰鸣，护耳压刺耳齿音",
-                eq_ctl,
-                poster,
-            ))
+            .child(setting_row(p, "播放速度", "", speed_ctl, poster))
+            .child(setting_row(p, "音效预设", "", eq_ctl, poster))
             .child(setting_row(
                 p,
                 "自动下载新集",
@@ -86,20 +74,8 @@ impl AppState {
                 notify_ctl,
                 poster,
             ))
-            .child(setting_row(
-                p,
-                "跳过开头",
-                "从第几秒开始播放，0 表示关闭",
-                intro_ctl,
-                poster,
-            ))
-            .child(setting_row(
-                p,
-                "跳过结尾",
-                "剩余多少秒时结束或续播，0 表示关闭",
-                outro_ctl,
-                poster,
-            ));
+            .child(setting_row(p, "跳过开头", "", intro_ctl, poster))
+            .child(setting_row(p, "跳过结尾", "", outro_ctl, poster));
         card
     }
 
@@ -444,14 +420,16 @@ fn setting_row(p: &Palette, title: &str, desc: &str, ctl: impl IntoElement, post
                         .text_color(p.ink)
                         .child(title.to_string()),
                 )
-                .child(
-                    div()
-                        .font_family("Segoe UI")
-                        .text_size(px(11.5))
-                        .line_height(px(18.4))
-                        .text_color(p.muted)
-                        .child(desc.to_string()),
-                ),
+                .when(!desc.is_empty(), |d| {
+                    d.child(
+                        div()
+                            .font_family("Segoe UI")
+                            .text_size(px(11.5))
+                            .line_height(px(18.4))
+                            .text_color(p.muted)
+                            .child(desc.to_string()),
+                    )
+                }),
         )
         .child(div().flex_none().child(ctl))
 }

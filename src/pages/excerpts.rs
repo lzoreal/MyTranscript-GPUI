@@ -16,9 +16,9 @@ impl AppState {
         let items = self.library.excerpts().clone();
         let n = items.len();
         let sub = if n > 0 {
-            format!("{n} 条摘录 · 点标题回到那一集")
+            format!("{n} 条摘录")
         } else {
-            "还没有摘录。在播放器底部点「✂ 摘录」。".to_string()
+            String::new()
         };
         let mut acts = div().flex().items_center().gap(px(8.));
         if n > 0 {
@@ -66,13 +66,7 @@ impl AppState {
                         })),
                 );
             }
-            card = Self::con_empty(
-                p,
-                "还没有摘录。在播放器底部点「✂ 摘录」，摘录会按节目收在这里。",
-                Some(cta.into_any_element()),
-                210.,
-                14.,
-            );
+            card = Self::con_empty(p, "还没有摘录。", Some(cta.into_any_element()), 210., 14.);
         } else {
             for (i, c) in items.iter().enumerate() {
                 let ep = c.ep.clone();

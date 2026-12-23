@@ -26,10 +26,9 @@ impl AppState {
         };
 
         if items.is_empty() {
-            let empty_text = format!("还没有片段。{}", crate::app::soundbite::BITES_EMPTY_HINT);
             card = Self::con_empty(
                 p,
-                &empty_text,
+                "还没有片段。",
                 Some(
                     div()
                         .flex()

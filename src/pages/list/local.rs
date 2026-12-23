@@ -15,9 +15,9 @@ impl AppState {
     ) -> Div {
         let local_n = self.library.local_files().len();
         let sub = if local_n > 0 {
-            format!("{local_n} 个本地音频 · 只读本机文件")
+            format!("{local_n} 个本地音频")
         } else {
-            "从本机文件夹导入音频；不会上传，也不占离线目录。".to_string()
+            String::new()
         };
         let acts = div().flex().items_center().flex_none().gap(px(8.)).child(
             ui::pill_button(self.rt.motion(), p, "＋ 导入文件夹", true)
@@ -50,13 +50,7 @@ impl AppState {
         let body = if self.library.local_files().is_empty() {
             // 真壳 `renderLocal()` → `emptyLine(...)`：空态只有圆点 + 说明，
             // 导入入口固定在页头右上角，不在框里再放一颗重复按钮。
-            let empty = Self::con_empty(
-                p,
-                "还没有本地音频，导入文件夹会递归扫描 3 层内的音频文件。",
-                None,
-                140.,
-                0.,
-            );
+            let empty = Self::con_empty(p, "还没有本地音频。", None, 140., 0.);
             if p.pack.poster() {
                 // 真壳 `html[data-theme] .card:has(.empty-line)`：外层卡透明无边框，
                 // 空态本身就是唯一面板，别再套一层卡片形成双框。

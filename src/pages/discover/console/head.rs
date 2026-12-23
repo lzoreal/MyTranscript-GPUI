@@ -10,7 +10,7 @@ impl AppState {
             p,
             "FIND YOUR NEXT LISTEN",
             "发现好节目",
-            "搜索本站增强目录，或在线检索全网播客并订阅。",
+            "",
             div()
                 .flex()
                 .items_center()
@@ -27,9 +27,8 @@ impl AppState {
                 .child(
                     ui::pill_button(self.rt.motion(), p, "＋ 通过 RSS 添加", false)
                         .id("dc-rss")
-                        .on_click(cx.listener(|this, _, _, cx| {
+                        .on_click(cx.listener(|this, _, _, _cx| {
                             *this.ui.sheet_mut() = Some(Sheet::AddRss);
-                            this.toast("粘贴 RSS 地址即可订阅新节目", cx);
                         })),
                 ),
         )

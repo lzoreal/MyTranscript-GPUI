@@ -78,15 +78,6 @@ impl AppState {
             )
             .child(
                 div()
-                    .mt(px(12.))
-                    .font_family(mono)
-                    .text_size(px(11.5))
-                    .line_height(px(19.5))
-                    .text_color(muted)
-                    .child("把订阅、进度排成一张可以扫读的版面。今天该听什么，一眼就能看到。"),
-            )
-            .child(
-                div()
                     .id("mono-home-search")
                     .mt(px(30.))
                     .w_full()
@@ -142,15 +133,6 @@ impl AppState {
                     .font_weight(gpui::FontWeight::BOLD)
                     .text_color(lime)
                     .child(ui::tracked("今日编辑选择")),
-            )
-            .child(
-                div()
-                    .mt(px(12.))
-                    .font_family(mono)
-                    .text_size(px(12.5))
-                    .line_height(px(22.))
-                    .text_color(muted)
-                    .child("从上次停下的地方继续。"),
             )
             .child(
                 div()

@@ -179,9 +179,7 @@ impl AppState {
                         .text_size(px(12.5))
                         .line_height(px(19.))
                         .text_color(p.muted)
-                        .child(
-                            "重新打开后这里的内容会立即恢复；也可以在「设置 → 模块开关」里启用。",
-                        ),
+                        .child("可在「设置 → 模块开关」中重新启用。"),
                 )
                 .child(
                     div()

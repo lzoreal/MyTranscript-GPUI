@@ -218,12 +218,6 @@ impl AppState {
         if !updated.is_empty() {
             status.push_str(&format!(" · 更新于 {updated}"));
         }
-        let unresolved = self.rt.feed().top_unresolved();
-        if unresolved > 0 {
-            status.push_str(&format!(
-                " · {unresolved} 条订阅地址未解析，暂时只能查看榜单"
-            ));
-        }
         let meta = div()
             .mt(px(9.))
             .text_size(px(11.))
@@ -291,7 +285,7 @@ impl AppState {
                     div()
                         .text_size(px(12.5))
                         .text_color(p.muted)
-                        .child("还没有榜单数据，点重试重新拉取 Apple Podcasts 榜单。"),
+                        .child("还没有榜单数据。"),
                 );
             empty = empty.child(
                 ui::pill_button(self.rt.motion(), p, "重试", false)
@@ -404,7 +398,7 @@ impl AppState {
                                 if feed.starts_with("http") {
                                     this.subscribe_feed(feed.clone(), cx);
                                 } else {
-                                    this.toast("这个榜单条目没有解析到 RSS 地址", cx);
+                                    this.toast("这个榜单条目暂时无法订阅", cx);
                                 }
                             })),
                     );

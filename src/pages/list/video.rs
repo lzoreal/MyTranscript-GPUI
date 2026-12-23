@@ -61,12 +61,7 @@ impl AppState {
                         .text_color(p.ink)
                         .child("还没有可播放的视频"),
                 )
-                .child(
-                    div()
-                        .text_size(px(12.))
-                        .text_color(p.muted)
-                        .child("从本机选择视频导入，或先在「本地文件」里放入视频文件。"),
-                )
+                .child(div().text_size(px(12.)).text_color(p.muted).child(""))
                 .child(
                     ui::pill_button(self.rt.motion(), p, "＋ 导入视频", true)
                         .id("video-import")
@@ -114,7 +109,7 @@ impl AppState {
                     div()
                         .text_size(px(12.))
                         .text_color(crate::theme::tokens::fixed_rgba_ffffff8c())
-                        .child("从本机选择视频导入，或先在「本地文件」里放入视频文件。"),
+                        .child(""),
                 )
                 .child(
                     ui::pill_button(self.rt.motion(), p, "＋ 导入视频", true)
@@ -189,7 +184,7 @@ impl AppState {
                             .child(if self.rt.vid_loading() {
                                 "正在准备视频…"
                             } else if self.video_current().is_some() {
-                                "点播放键开始；画面走 ffmpeg 抽帧，声音走本机音轨"
+                                "点播放键开始"
                             } else {
                                 "还没有导入视频"
                             }),
@@ -347,18 +342,7 @@ impl AppState {
                     .child(text),
             );
         }
-        if self.video_current().is_some() {
-            body = body.child(
-                div()
-                    .mt(px(10.))
-                    .text_size(px(11.5))
-                    .line_height(px(18.))
-                    .text_color(p.muted)
-                    .child(
-                        "画面走本进程的 ffmpeg 抽帧 + 本机音轨，边看边用本机模型转写：字幕晚一两句出现，拖动后从新位置重来。关掉再打开也能从上次的位置继续。",
-                    ),
-            );
-        }
+
         // 真壳页头只有「← 返回」；导入入口放在页尾（无视频时露出，避免和参考页头错位）。
         if self.video_current().is_none() {
             body = body.child(

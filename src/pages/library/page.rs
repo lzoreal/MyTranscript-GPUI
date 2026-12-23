@@ -351,9 +351,12 @@ impl AppState {
                                         .text_size(px(13.5))
                                         .child(show.name.clone()),
                                 )
-                                .child(div().text_size(px(9.5)).text_color(p.muted).child(
-                                    format!("{} 篇 · 词级时间轴 · 中英对照", show.transcripts),
-                                )),
+                                .child(
+                                    div()
+                                        .text_size(px(9.5))
+                                        .text_color(p.muted)
+                                        .child(format!("{} 篇文字稿", show.transcripts)),
+                                ),
                         )
                         .child(
                             div()

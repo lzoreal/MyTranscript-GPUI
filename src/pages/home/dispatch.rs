@@ -135,13 +135,6 @@ impl AppState {
                     )
                     .child(
                         div()
-                            .mt(px(6.))
-                            .text_size(px(11.))
-                            .text_color(p.muted)
-                            .child("从上次停下的地方继续。"),
-                    )
-                    .child(
-                        div()
                             .mt(px(4.))
                             .flex()
                             .items_end()
@@ -165,8 +158,7 @@ impl AppState {
 
         let mut continue_col = div().flex().flex_col();
         if episodes.is_empty() {
-            continue_col =
-                continue_col.child(empty_card(p, "还没有收听记录；订阅后新单集会出现这里。"));
+            continue_col = continue_col.child(empty_card(p, "还没有收听记录。"));
         }
         for ep in episodes.iter().take(2) {
             let ratio = self.ratio(ep);
@@ -459,13 +451,6 @@ impl AppState {
                     .text_color(p.accent)
                     .child("今日编辑选择"),
             )
-            .child(
-                div()
-                    .mt(px(8.))
-                    .text_size(px(11.5))
-                    .text_color(p.muted)
-                    .child("从上次停下的地方继续。"),
-            )
             .child(div().my(px(14.)).w_full().h(px(1.)).bg(p.line))
             .child(
                 div()
@@ -536,18 +521,6 @@ impl AppState {
                             .child(kicker),
                     )
                     .child(div().mt(px(8.)).child(title_col))
-                    .child(
-                        div()
-                            .mt(px(12.))
-                            .max_w(px(520.))
-                            .font_family("Consolas")
-                            .text_size(px(11.))
-                            .line_height(px(18.))
-                            .text_color(p.muted)
-                            .child(
-                                "把订阅、进度排成一张可以扫读的版面。今天该听什么，一眼就能看到。",
-                            ),
-                    )
                     .child(
                         div()
                             .mt(px(18.))
@@ -723,7 +696,7 @@ impl AppState {
             .mb(px(22.))
             .child(cont_title)
             .when(cont.is_none(), |d| {
-                d.child(empty_card(p, "还没有收听记录；订阅后新单集会出现这里。"))
+                d.child(empty_card(p, "还没有收听记录。"))
             })
             .when(cont.is_some(), |d| d.child(cont.unwrap()));
 
@@ -835,7 +808,7 @@ impl AppState {
             );
         }
         if episodes.is_empty() {
-            recent = recent.child(empty_card(p, "订阅节目后，最新单集会出现在这里。"));
+            recent = recent.child(empty_card(p, "还没有单集。"));
         }
 
         // —— 推荐播客：方卡网格 ——

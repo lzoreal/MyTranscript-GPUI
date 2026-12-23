@@ -120,7 +120,7 @@ impl AppState {
                 parts.push("1 个失败".into());
             }
             if parts.is_empty() {
-                "离线下载的单集会按节目分组列在这里。".to_string()
+                String::new()
             } else {
                 parts.join(" · ")
             }
@@ -250,7 +250,7 @@ impl AppState {
                     cur_title.unwrap_or_else(|| "本机音频".into())
                 )
             } else {
-                format!("{missing_n} 集已下载但没有文字稿，可用本机模型整集转写")
+                format!("{missing_n} 集缺文字稿")
             };
             let mut bar = div()
                 .flex()
@@ -474,11 +474,7 @@ impl AppState {
                         })),
                 );
             }
-            let empty_text = if p.pack.island() {
-                "还没有下载到本机的单集。在单集页点「⤓ 整集下载」。"
-            } else {
-                "还没有下载到本机的单集。在单集页点「⤓ 整集下载」，离线后可在没有网络时播放。"
-            };
+            let empty_text = "还没有下载到本机的单集。";
             if p.pack.island() {
                 card = card.child(
                     div()
@@ -519,7 +515,7 @@ impl AppState {
                         .h(px(140.))
                         .text_size(px(11.5))
                         .text_color(p.muted)
-                        .child("没有匹配的下载。换个关键词试试。"),
+                        .child("没有匹配的下载。"),
                 );
             }
             // 按节目分组（真壳：组名 localeCompare(zh) 排序，组内按集标题排序）
@@ -584,11 +580,6 @@ impl AppState {
                             "{} · 文字稿 {}",
                             crate::app::soundbite::bytes_label(r.bytes),
                             crate::app::soundbite::bytes_label(r.tr_bytes)
-                        )
-                    } else if subtitle_on {
-                        format!(
-                            "{} · 仅音频 · 可补字幕",
-                            crate::app::soundbite::bytes_label(r.bytes)
                         )
                     } else {
                         format!("{} · 仅音频", crate::app::soundbite::bytes_label(r.bytes))
