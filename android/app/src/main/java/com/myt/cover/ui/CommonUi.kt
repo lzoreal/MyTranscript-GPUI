@@ -4,6 +4,7 @@ import com.myt.cover.feature.ui.GlassQuality
 import com.myt.cover.feature.ui.glassSheetBackdrop
 import com.myt.cover.feature.ui.resolveGlassQuality
 import com.myt.cover.feature.ui.LocalGlassQuality
+import com.myt.cover.feature.ui.trackRootPosition
 import com.myt.cover.feature.ui.LocalGlassSheetHost
 import com.myt.cover.ui.motion.LocalAmbientMotion
 import com.myt.cover.ui.motion.rememberAmbientMotionUser
@@ -201,8 +202,8 @@ fun PrimaryPill(
     Row(
         modifier = modifier
             .height(height)
-            .cleanClick(enabled = enabled, onClick = onClick)
             .clip(shape)
+            .cleanClick(enabled = enabled, onClick = onClick)
             .background(bg)
             .then(
                 if (!primary && enabled) {
@@ -522,7 +523,7 @@ fun GlassSheet(
                     scaleY = s
                     transformOrigin = TransformOrigin(0.5f, 1f)
                 }
-                .onGloballyPositioned { sheetRootPos = it.positionInRoot() }
+                .trackRootPosition { sheetRootPos = it }
                 .clip(topShape)
                 .then(
                     Modifier.glassSheetBackdrop(

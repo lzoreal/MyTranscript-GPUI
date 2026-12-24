@@ -314,8 +314,8 @@ private fun BoxScope.VideoStagePlayOverlay(vm: AppViewModel, ep: com.myt.cover.m
                 .align(Alignment.Center)
                 .size(58.dp)
                 .iconDescription("播放视频")
-                .cleanClick { vm.toggleVideo(ep) }
                 .clip(CircleShape)
+                .cleanClick { vm.toggleVideo(ep) }
                 .background(Color.White.copy(alpha = 0.90f)),
             contentAlignment = Alignment.Center,
         ) {

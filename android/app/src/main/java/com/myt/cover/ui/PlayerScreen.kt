@@ -263,8 +263,8 @@ fun PlayerScreen(
                     Box(
                         modifier = Modifier
                             .size(44.dp)
-                            .cleanClick { vm.skipEpisode(-1) }
                             .clip(CircleShape)
+                            .cleanClick { vm.skipEpisode(-1) }
                             .semantics { contentDescription = "上一集" },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -274,8 +274,8 @@ fun PlayerScreen(
                         modifier = Modifier
                             .height(44.dp)
                             .defaultMinSize(minWidth = 52.dp)
-                            .cleanClick { vm.seekBy(-vm.seekBackSec * 1000L) }
                             .clip(RoundedCornerShape(Radius.Control))
+                            .cleanClick { vm.seekBy(-vm.seekBackSec * 1000L) }
                             .semantics { contentDescription = "后退 ${vm.seekBackSec} 秒" },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -286,8 +286,8 @@ fun PlayerScreen(
                         modifier = Modifier
                             .height(44.dp)
                             .defaultMinSize(minWidth = 52.dp)
-                            .cleanClick { vm.seekBy(vm.seekForwardSec * 1000L) }
                             .clip(RoundedCornerShape(Radius.Control))
+                            .cleanClick { vm.seekBy(vm.seekForwardSec * 1000L) }
                             .semantics { contentDescription = "前进 ${vm.seekForwardSec} 秒" },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -296,8 +296,8 @@ fun PlayerScreen(
                     Box(
                         modifier = Modifier
                             .size(44.dp)
-                            .cleanClick { vm.skipEpisode(1) }
                             .clip(CircleShape)
+                            .cleanClick { vm.skipEpisode(1) }
                             .semantics { contentDescription = "下一集" },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -630,8 +630,8 @@ private fun PlayerChip(
         Row(
             modifier = modifier
                 .height(40.dp)
-                .cleanClick(onClick = onClick)
-                .clip(RoundedCornerShape(Radius.Tile)),
+                .clip(RoundedCornerShape(Radius.Tile))
+                .cleanClick(onClick = onClick),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -651,8 +651,8 @@ private fun PlayerChip(
         Column(
             modifier = modifier
                 .height(48.dp)
-                .cleanClick(onClick = onClick)
-                .clip(RoundedCornerShape(Radius.Tile)),
+                .clip(RoundedCornerShape(Radius.Tile))
+                .cleanClick(onClick = onClick),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -760,8 +760,8 @@ private fun PlayerPlayButton(vm: AppViewModel, episodeId: String) {
     Box(
         modifier = Modifier
             .size(60.dp)
-            .cleanClick { vm.togglePlay() }
             .clip(CircleShape)
+            .cleanClick { vm.togglePlay() }
             .background(Tokens.T1)
             .semantics { contentDescription = if (playing) "暂停" else "播放" },
         contentAlignment = Alignment.Center,
@@ -1260,8 +1260,8 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                     Box(
                         modifier = Modifier
                             .size(70.dp)
-                            .cleanClick { vm.togglePlay() }
                             .clip(CircleShape)
+                            .cleanClick { vm.togglePlay() }
                             .background(Tokens.T1)
                             .semantics { contentDescription = if (playing) "暂停直播" else "播放直播" },
                         contentAlignment = Alignment.Center,

@@ -411,11 +411,11 @@ fun AddFeedSheet(vm: AppViewModel, onDismiss: () -> Unit) {
                         .fillMaxWidth()
                         .heightIn(min = 56.dp)
                         .padding(horizontal = 8.dp)
+                        .clip(RoundedCornerShape(Radius.Control))
                         .cleanClick {
                             onDismiss()
                             vm.openShow(show.id)
                         }
-                        .clip(RoundedCornerShape(Radius.Control))
                         .padding(horizontal = Space.S, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Space.S),

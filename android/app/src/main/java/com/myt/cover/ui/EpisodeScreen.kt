@@ -233,8 +233,8 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                                     fontSize = TypeScale.Caption,
                                     fontWeight = FontWeight.Medium,
                                     modifier = Modifier
-                                        .cleanClick { vm.refreshChapters(ep.id) }
                                         .clip(RoundedCornerShape(Radius.Tiny))
+                                        .cleanClick { vm.refreshChapters(ep.id) }
                                         .padding(horizontal = 8.dp, vertical = 6.dp),
                                 )
                             }
@@ -506,8 +506,8 @@ private fun EpisodeGhostAction(
     val tint = if (active) Tokens.Accent else Tokens.T2
     Column(
         modifier = Modifier
-            .cleanClick { onClick() }
             .clip(RoundedCornerShape(Radius.Chip))
+            .cleanClick { onClick() }
             .padding(horizontal = 4.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

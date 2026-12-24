@@ -266,8 +266,8 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                             modifier = Modifier
                                 .size(32.dp)
                                 .iconDescription("清除搜索")
-                                .cleanClick { query = "" }
-                                .clip(CircleShape),
+                                .clip(CircleShape)
+                                .cleanClick { query = "" },
                             contentAlignment = Alignment.Center,
                         ) {
                             MpIcon(MpIconKind.Close, Modifier.size(14.dp), Tokens.T2)
@@ -355,8 +355,8 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                                         modifier = Modifier
                                             .size(30.dp)
                                             .iconDescription("删除搜索记录")
-                                            .cleanClick { vm.removeRecentSearch(term) }
-                                            .clip(CircleShape),
+                                            .clip(CircleShape)
+                                            .cleanClick { vm.removeRecentSearch(term) },
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         MpIcon(MpIconKind.Close, Modifier.size(14.dp), Tokens.T3)

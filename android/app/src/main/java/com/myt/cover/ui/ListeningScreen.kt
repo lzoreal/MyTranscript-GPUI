@@ -140,8 +140,8 @@ private fun ListeningTransport(vm: AppViewModel, ep: com.myt.cover.model.Episode
     Box(
         modifier = Modifier
             .size(76.dp)
-            .cleanClick { vm.togglePlay() }
             .clip(CircleShape)
+            .cleanClick { vm.togglePlay() }
             .background(Tokens.T1)
             .semantics { contentDescription = if (playing) "暂停" else "播放" },
         contentAlignment = Alignment.Center,

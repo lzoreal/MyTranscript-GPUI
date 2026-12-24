@@ -84,8 +84,8 @@ fun LocalFilesScreen(vm: AppViewModel) {
                     modifier = Modifier
                         .weight(1f)
                         .height(44.dp)
-                        .cleanClick { importSheet = true }
                         .clip(RoundedCornerShape(Radius.Tile))
+                        .cleanClick { importSheet = true }
                         .background(Tokens.Accent),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
@@ -99,10 +99,10 @@ fun LocalFilesScreen(vm: AppViewModel) {
                         .weight(1f)
                         .height(44.dp)
                         .alpha(if (canBatch) 1f else 0.4f)
+                        .clip(RoundedCornerShape(Radius.Pill))
                         .cleanClick(enabled = canBatch) {
                             if (vm.localBatchRunning) vm.cancelLocalTranscribe() else vm.transcribeLocalFiles()
                         }
-                        .clip(RoundedCornerShape(Radius.Pill))
                         .background(Color.White.copy(alpha = 0.06f)),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,

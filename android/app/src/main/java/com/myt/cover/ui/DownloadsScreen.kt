@@ -233,10 +233,10 @@ private fun DownloadRow(vm: AppViewModel, id: String, showDivider: Boolean) {
                 modifier = Modifier
                     .size(36.dp)
                     .iconDescription(if (downloading) "取消下载" else "删除下载")
+                    .clip(CircleShape)
                     .cleanClick {
                         if (downloading) vm.cancelDownload(id) else vm.deleteDownload(id)
-                    }
-                    .clip(CircleShape),
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 MpIcon(MpIconKind.Close, Modifier.size(15.dp), Tokens.T3)

@@ -270,8 +270,8 @@ private fun AdRangeRow(
                 modifier = Modifier
                     .size(26.dp)
                     .iconDescription("移除区间")
-                    .cleanClick(onClick = onRemove)
                     .clip(CircleShape)
+                    .cleanClick(onClick = onRemove)
                     .background(Tokens.A10),
                 contentAlignment = Alignment.Center,
             ) {
