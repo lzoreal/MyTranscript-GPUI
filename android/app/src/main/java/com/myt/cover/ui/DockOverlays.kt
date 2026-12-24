@@ -106,7 +106,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import com.myt.cover.AppViewModel
-import com.myt.cover.feature.ui.liquidGlassSurface
 import com.myt.cover.SLEEP_OPTIONS
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -402,17 +401,11 @@ fun MiniPlayerBar(vm: AppViewModel, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .clip(shape)
-            .then(
-                if (glassQuality == GlassQuality.OFF) {
-                    Modifier.background(Tokens.GlassFallback)
-                } else {
-                    Modifier.liquidGlassSurface(
-                        cornerRadius = 20.dp,
-                        fill = Color.White.copy(alpha = 0.10f),
-                        bevelAlpha = 0.22f,
-                        quality = glassQuality,
-                    )
-                }
+            .mtGlassSurface(
+                quality = glassQuality,
+                cornerRadius = Radius.Card,
+                fill = Tokens.Glass,
+                bevelAlpha = 0.22f,
             )
             .semantics { contentDescription = "迷你播放条" }
             .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 9.dp),
@@ -633,18 +626,13 @@ private fun DockPill(
                     Modifier
                 }
             )
-            .then(
-                if (effectiveGlass == GlassQuality.OFF) {
-                    Modifier.background(Tokens.GlassFallback)
-                } else {
-                    Modifier.liquidGlassSurface(
-                        circle = true,
-                        fill = Color.White.copy(alpha = 0.10f),
-                        bevelAlpha = 0.22f,
-                        press = dockPress,
-                        quality = glassQuality,
-                    )
-                }
+            .mtGlassSurface(
+                quality = glassQuality,
+                cornerRadius = Radius.Pill,
+                circle = true,
+                fill = Tokens.Glass,
+                bevelAlpha = 0.22f,
+                press = dockPress,
             )
             .semantics { contentDescription = "展开播放控制" },
     ) {
@@ -864,17 +852,11 @@ private fun DockTabBar(
             .shadow(16.dp, barShape, ambientColor = Color.Black, spotColor = Color.Black)
             .clip(barShape)
             // 对齐原型 .mobile-bottom：rgba(0,0,0,.36) + blur26 sat180 + radius 20；关闭档用实底兜底。
-            .then(
-                if (resolveGlassQuality(LocalGlassQuality.current) == GlassQuality.OFF) {
-                    Modifier.background(Tokens.GlassFallback)
-                } else {
-                    Modifier.liquidGlassSurface(
-                        cornerRadius = 20.dp,
-                        fill = Color(0x5C000000),
-                        bevelAlpha = 0.0f,
-                        quality = LocalGlassQuality.current,
-                    )
-                }
+            .mtGlassSurface(
+                quality = LocalGlassQuality.current,
+                cornerRadius = Radius.Card,
+                fill = Color(0x5C000000),
+                bevelAlpha = 0.0f,
             )
             .padding(4.dp),
     ) {

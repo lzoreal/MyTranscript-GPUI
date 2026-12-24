@@ -730,9 +730,14 @@ fun CircleButton(
         )
     }
     val fillModifier = if (glass) {
-        val glassActive = effectiveGlass != GlassQuality.OFF
-        // 原型 .mt-ib：白 10% 底 + 上沿 inset 白 22%，无深色 scrim、无额外 0.75dp 描边。
-        if (glassActive) Modifier else Modifier.background(Tokens.GlassFallback)
+        Modifier.mtGlassSurface(
+            quality = glassQuality,
+            cornerRadius = size / 2f,
+            circle = true,
+            fill = Tokens.Glass,
+            bevelAlpha = 0.22f,
+            press = glassPress,
+        )
     } else {
         Modifier
             .background(background)
@@ -771,19 +776,6 @@ fun CircleButton(
                 }
             )
             .then(fillModifier)
-            .then(
-                if (glass) {
-                    Modifier.liquidGlassSurface(
-                        circle = true,
-                        fill = Color.White.copy(alpha = 0.10f),
-                        bevelAlpha = 0.22f,
-                        press = glassPress,
-                        quality = glassQuality,
-                    )
-                } else {
-                    Modifier
-                }
-            )
             .semantics {
                 this.contentDescription = contentDescription
                 role = Role.Button
@@ -794,21 +786,40 @@ fun CircleButton(
     }
 }
 
+/**
+ * 语义玻璃面唯一入口：内部按当前档位收敛（OFF / API<33 落 [fallback] 实底，否则叠 AGSL 高光面）。
+ * 调用方不再各自判断 `GlassQuality.OFF`，避免兜底底/高光壳在某一屏漏接或叠两层底。
+ */
 @Composable
-fun Modifier.glass(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(Radius.Control)): Modifier {
-    val quality = resolveGlassQuality(LocalGlassQuality.current)
-    val base = this.clip(shape)
-    return if (quality == GlassQuality.OFF) {
-        base.background(Tokens.GlassFallback)
+fun Modifier.mtGlassSurface(
+    quality: GlassQuality = LocalGlassQuality.current,
+    cornerRadius: Dp = Radius.Control,
+    circle: Boolean = false,
+    fill: Color = Tokens.Glass,
+    bevelAlpha: Float = 0.22f,
+    fallback: Color = Tokens.GlassFallback,
+    press: androidx.compose.runtime.State<Float>? = null,
+): Modifier {
+    val effective = resolveGlassQuality(quality)
+    return if (effective == GlassQuality.OFF) {
+        this.background(fallback)
     } else {
-        base.liquidGlassSurface(
-            cornerRadius = 14.dp,
-            fill = Color.White.copy(alpha = 0.10f),
-            bevelAlpha = 0.22f,
-            quality = quality,
+        this.liquidGlassSurface(
+            cornerRadius = cornerRadius,
+            circle = circle,
+            fill = fill,
+            bevelAlpha = bevelAlpha,
+            press = press,
+            quality = effective,
         )
     }
 }
+
+@Composable
+fun Modifier.glass(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(Radius.Control)): Modifier =
+    this
+        .clip(shape)
+        .mtGlassSurface(cornerRadius = Radius.Control)
 
 fun Modifier.surfaceCard(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(Radius.Card)): Modifier =
     this

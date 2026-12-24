@@ -2,10 +2,8 @@ package com.myt.cover.ui
 
 import com.myt.cover.*
 
-import com.myt.cover.feature.ui.GlassQuality
 import com.myt.cover.feature.ui.LocalBackdropPause
 import com.myt.cover.feature.ui.LocalGlassQuality
-import com.myt.cover.feature.ui.liquidGlassSurface
 import com.myt.cover.feature.ui.resolveGlassQuality
 
 import androidx.compose.foundation.background
@@ -544,17 +542,11 @@ private fun WallContent(vm: AppViewModel) {
                             offsetYState.value = homeY
                         }
                         .clip(RoundedCornerShape(Radius.Pill))
-                        .then(
-                            if (glassQuality == GlassQuality.OFF) {
-                                Modifier.background(Tokens.GlassFallback)
-                            } else {
-                                Modifier.liquidGlassSurface(
-                                    cornerRadius = 999.dp,
-                                    fill = Color.White.copy(alpha = 0.10f),
-                                    bevelAlpha = 0.22f,
-                                    quality = glassQuality,
-                                )
-                            }
+                        .mtGlassSurface(
+                            quality = glassQuality,
+                            cornerRadius = Radius.Pill,
+                            fill = Tokens.Glass,
+                            bevelAlpha = 0.22f,
                         )
                         .padding(horizontal = 13.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,

@@ -2,7 +2,6 @@ package com.myt.cover.ui
 
 import com.myt.cover.feature.ui.GlassQuality
 import com.myt.cover.feature.ui.glassSheetBackdrop
-import com.myt.cover.feature.ui.liquidGlassSurface
 import com.myt.cover.feature.ui.resolveGlassQuality
 import com.myt.cover.feature.ui.LocalGlassQuality
 import com.myt.cover.feature.ui.LocalGlassSheetHost
@@ -543,16 +542,18 @@ fun GlassSheet(
                     )
                 )
                 .background(sheetFillBrush)
+                .mtGlassSurface(
+                    quality = glassQuality,
+                    cornerRadius = Radius.Sheet,
+                    fill = Color.Transparent,
+                    bevelAlpha = 0.22f,
+                    fallback = Color.Transparent,
+                )
                 .then(
                     if (sheetOff) {
                         Modifier.border(0.75.dp, Color.White.copy(alpha = 0.10f), topShape)
                     } else {
-                        Modifier.liquidGlassSurface(
-                            cornerRadius = Radius.Sheet,
-                            fill = Color.Transparent,
-                            bevelAlpha = 0.22f,
-                            quality = glassQuality,
-                        )
+                        Modifier
                     }
                 )
                 .cleanClick(role = null, pressScale = 1f, onClick = {})
