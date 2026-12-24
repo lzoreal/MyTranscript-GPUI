@@ -225,11 +225,21 @@ fun RadioScreen(vm: AppViewModel) {
                         )
                     }
                 }
-                if (category == "mine") {
-                    RadioTextAction("添加电台", MpIconKind.Plus) { adding = true }
-                }
-                if (category != "fav" && category != "mine" && vm.radioFallback && !vm.radioLoading) {
-                    RadioTextAction("刷新", MpIconKind.Refresh) { vm.loadRadio(category, force = true) }
+            }
+            // 分类操作不放进可横向滚动的 tab 行：7 个分类撑满后「添加电台 / 刷新」会被挤出屏幕外。
+            val fallbackRefresh = category != "fav" && category != "mine" && vm.radioFallback && !vm.radioLoading
+            if (category == "mine" || fallbackRefresh) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = Space.M),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (category == "mine") {
+                        RadioTextAction("添加电台", MpIconKind.Plus) { adding = true }
+                    }
+                    if (fallbackRefresh) {
+                        RadioTextAction("刷新", MpIconKind.Refresh) { vm.loadRadio(category, force = true) }
+                    }
                 }
             }
             if (stations.isEmpty()) {
@@ -253,7 +263,7 @@ fun RadioScreen(vm: AppViewModel) {
                         }
                         category == "fav" -> EmptyHint("还没有收藏电台。", icon = MpIconKind.Radio)
                         category == "mine" -> EmptyHint(
-                            text = "还没有自建电台。点上方「添加电台」输入名称和直播流地址。",
+                            text = "还没有自建电台。",
                             icon = MpIconKind.Radio,
                         )
                         else -> EmptyHint(
@@ -288,7 +298,6 @@ fun RadioScreen(vm: AppViewModel) {
 private fun RadioTextAction(label: String, icon: MpIconKind, onClick: () -> Unit) {
     Row(
         modifier = Modifier
-            .padding(end = 16.dp)
             .cleanClick(onClick = onClick)
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
