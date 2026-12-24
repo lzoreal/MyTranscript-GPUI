@@ -5,7 +5,6 @@ import com.myt.cover.*
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -1375,7 +1374,7 @@ private fun TranscriptRow(
         } else {
             highlightRect.animateTo(
                 targetValue = target,
-                animationSpec = tween(durationMillis = Motion.PRESS, easing = FastOutSlowInEasing),
+                animationSpec = tween(durationMillis = Motion.PRESS, easing = Motion.Decel),
             )
         }
     }

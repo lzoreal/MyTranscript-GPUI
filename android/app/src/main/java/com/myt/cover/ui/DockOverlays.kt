@@ -20,8 +20,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -149,7 +147,6 @@ fun AppDock(
     if (menu != null) {
         BackHandler { menu = null }
     }
-    val tabEase = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
     val menuKey = menu
     val haptic = LocalHapticFeedback.current
 
@@ -316,15 +313,11 @@ fun AppDock(
                                 }
                             },
                         )
-                        AnimatedVisibility(
-                            visible = true,
-                            enter = fadeIn(tween(Motion.BASE, easing = tabEase)) +
-                                slideInVertically(tween(Motion.BASE, easing = tabEase)) { it / 2 } +
-                                scaleIn(tween(Motion.BASE, easing = tabEase), initialScale = 0.97f),
-                        ) {
-                            Column {
-                                Spacer(Modifier.height(8.dp))
-                                DockTabBar(
+                        // 展开态 tab 条：死动效（AnimatedVisibility(visible = true) 永不播放）已移除，
+                        // 真实进出场动画在 P1-1 单容器改造里随 dock 容器一起接入。
+                        Column {
+                            Spacer(Modifier.height(8.dp))
+                            DockTabBar(
                                     active = activeTab,
                                     onTab = { id ->
                                         if (menu != null) {
@@ -376,7 +369,6 @@ fun AppDock(
                                     },
                                 )
                             }
-                        }
                     }
                 }
             }
@@ -807,7 +799,7 @@ private fun DockProgressBar(vm: AppViewModel, ep: Episode?, modifier: Modifier =
     val motionOn = Motion.enabled()
     LaunchedEffect(ep?.id, fraction) {
         if (motionOn) {
-            progress.animateTo(fraction, tween(durationMillis = Motion.SEEK, easing = LinearEasing))
+            progress.animateTo(fraction, tween(durationMillis = Motion.SEEK, easing = Motion.Linear))
         } else {
             progress.snapTo(fraction)
         }
@@ -938,7 +930,7 @@ private fun DockMenu(
         "search" -> Alignment.CenterEnd
         else -> Alignment.Center
     }
-    val menuEase = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+    val menuEase = Motion.Emphasized
     var entered by remember(key) { mutableStateOf(false) }
     LaunchedEffect(key) { entered = true }
     val enter by animateFloatAsState(
@@ -1237,24 +1229,25 @@ private fun DockMenuRow(
     active: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val rowEase = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
-    var shown by remember { mutableStateOf(false) }
+    val rowEnter = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        if (index > 0) kotlinx.coroutines.delay(index * 22L)
-        shown = true
+        // 错峰交给 tween.delayMillis，去掉手写 delay 协程与 shown 状态写入。
+        rowEnter.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(
+                durationMillis = Motion.BASE,
+                delayMillis = index.coerceAtMost(6) * 22,
+                easing = Motion.Emphasized,
+            ),
+        )
     }
-    val rowAlpha by animateFloatAsState(
-        targetValue = if (shown) 1f else 0f,
-        animationSpec = tween(durationMillis = Motion.BASE, easing = rowEase),
-        label = "dockRowEnter",
-    )
     val rowLift = with(LocalDensity.current) { 8.dp.toPx() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .graphicsLayer {
-                alpha = rowAlpha
-                translationY = rowLift * (1f - rowAlpha)
+                alpha = rowEnter.value
+                translationY = rowLift * (1f - rowEnter.value)
             }
             .cleanClick(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 10.dp),

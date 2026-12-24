@@ -4,7 +4,6 @@ import android.provider.Settings as AndroidSettings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
@@ -21,7 +20,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.myt.cover.model.Screen
-import kotlinx.coroutines.delay
 
 /**
  * 动效 token（2026-12-24 收紧：以「点按到新页可读」≤260ms 为目标）。
@@ -58,7 +56,6 @@ object Motion {
     val Std = CubicBezierEasing(0.2f, 0f, 0f, 1f)
     val Decel = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
     val Accel = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
-    val Pop = CubicBezierEasing(0.34f, 1.4f, 0.5f, 1f)
     /** 菜单/气泡类容器进场（吸收 DockOverlays 里两处重复定义）。 */
     val Emphasized = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
     /** 进度追帧（LinearEasing 的命名别名，仅 DockProgressBar / SeekBar 使用）。 */
@@ -103,7 +100,11 @@ fun Screen.motionDepth(): Int = when (this) {
     else -> 1
 }
 
-/** 列表前 8 项逐项进场：26ms 错峰 + 360ms decel 淡入上移 12dp；第 9 项起直接呈现。 */
+/**
+ * 列表前 4 项逐项进场（Motion 3.0 S9）：14ms 错峰 + 320ms decel 淡入上移 12dp；第 5 项起直接呈现。
+ * 错峰交给 tween 的 delayMillis，动画本身由 Animatable 驱动、只在 graphicsLayer 里读值 → 0 重组；
+ * 旧实现每次还要跑一个 delay 协程并写一次 started 状态。
+ */
 fun Modifier.fadeUpEnter(
     index: Int = 0,
     key: Any? = Unit,
@@ -111,32 +112,29 @@ fun Modifier.fadeUpEnter(
 ): Modifier = composed {
     val motionOn = Motion.enabled()
     val active = motionOn && index in 0 until Motion.MAX_STAGGER
-    var started by remember(key) { mutableStateOf(!active) }
+    val progress = remember(key, active) { Animatable(if (active) 0f else 1f) }
     LaunchedEffect(key, active) {
-        if (active && !started) {
-            val delayMs = index * Motion.STEP
-            if (delayMs > 0) delay(delayMs.toLong())
-            started = true
-        } else if (!active) {
-            started = true
+        if (active) {
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(
+                    durationMillis = Motion.SLOW,
+                    delayMillis = index * Motion.STEP,
+                    easing = Motion.Decel,
+                ),
+            )
+        } else {
+            progress.snapTo(1f)
         }
     }
-    val progress by animateFloatAsState(
-        targetValue = if (started) 1f else 0f,
-        animationSpec = tween(
-            durationMillis = if (active) Motion.SLOW else 0,
-            easing = Motion.Decel,
-        ),
-        label = "fadeUpEnter",
-    )
     val liftPx = with(LocalDensity.current) { lift.toPx() }
     graphicsLayer {
-        alpha = progress
-        translationY = liftPx * (1f - progress)
+        alpha = progress.value
+        translationY = liftPx * (1f - progress.value)
     }
 }
 
-/** 选中瞬间回弹（scale .88 → 1，240ms spring），替代颜色硬切；首帧默认选中不触发。 */
+/** 选中瞬间回弹（scale .88 → 1，Motion.Spring.Bouncy ζ0.60/500 ≈300ms），替代颜色硬切；首帧默认选中不触发。 */
 fun Modifier.popWhenSelected(selected: Boolean): Modifier = composed {
     val motionOn = Motion.enabled()
     val scale = remember { Animatable(1f) }
@@ -147,9 +145,9 @@ fun Modifier.popWhenSelected(selected: Boolean): Modifier = composed {
         } else if (motionOn) {
             if (selected) {
                 scale.snapTo(0.88f)
-                scale.animateTo(1f, tween(Motion.BASE, easing = Motion.Pop))
+                scale.animateTo(1f, Motion.Spring.Bouncy)
             } else if (scale.value != 1f) {
-                scale.animateTo(1f, tween(Motion.FAST, easing = Motion.Std))
+                scale.animateTo(1f, Motion.Spring.Snappy)
             }
         }
     }

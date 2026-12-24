@@ -8,17 +8,13 @@ import com.myt.cover.feature.ui.LocalGlassSheetHost
 import com.myt.cover.ui.motion.LocalAmbientMotion
 import com.myt.cover.ui.motion.rememberAmbientMotionUser
 import com.myt.cover.ui.motion.predictiveDismiss
+import com.myt.cover.ui.motion.motionPress
+import com.myt.cover.ui.motion.motionPressCombined
 
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.graphics.ColorMatrix
-import android.graphics.ColorMatrixColorFilter
-import android.graphics.RenderEffect as AndroidRenderEffect
-import android.os.Build
-import androidx.compose.ui.graphics.RenderEffect as ComposeRenderEffect
-import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -29,10 +25,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.LaunchedEffect
@@ -51,8 +43,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -85,7 +75,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.draw.rotate
@@ -107,100 +99,62 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** 按压提亮（对齐原型 `.is-press { filter: brightness(1.14) }`，Android 12+ 走 RenderEffect 颜色矩阵）。 */
-@Composable
-private fun rememberPressBrightnessEffect(pressed: Boolean): ComposeRenderEffect? {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
-    val brightness by animateFloatAsState(
-        targetValue = if (pressed) 1.10f else 1f,
-        animationSpec = tween(durationMillis = Motion.PRESS),
-        label = "pressBrightness",
-    )
-    if (brightness <= 1.001f) return null
-    return remember(brightness) {
-        val matrix = ColorMatrix().apply { setScale(brightness, brightness, brightness, 1f) }
-        AndroidRenderEffect
-            .createColorFilterEffect(ColorMatrixColorFilter(matrix))
-            .asComposeRenderEffect()
-    }
-}
-
 /** 给仅图标按钮补读屏标签：Canvas 图标本身不会产生无障碍节点，标签必须挂在可点击容器上。 */
 @Composable
 fun Modifier.iconDescription(label: String): Modifier = semantics { contentDescription = label }
 
-/** 无涟漪点击（玻璃界面上系统 ripple 会破坏质感，同时保留无障碍 role）。 */
+/**
+ * 无涟漪点击（玻璃界面上系统 ripple 会破坏质感，同时保留无障碍 role）。
+ * Motion 3.0 S1：按压反馈改走 [motionPress]（流驱动 Animatable + draw 期读值），
+ * 按压过程 0 重组、0 RenderEffect/RenderNode 增删；触摸目标仍兜底 48dp。
+ */
 @Composable
 fun Modifier.cleanClick(
     enabled: Boolean = true,
     role: Role? = Role.Button,
     pressScale: Float = 0.98f,
     interactionSource: MutableInteractionSource? = null,
+    highlight: Float = 0.08f,
     onClick: () -> Unit,
 ): Modifier {
     val fallbackSource = remember { MutableInteractionSource() }
     val source = interactionSource ?: fallbackSource
-    val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) pressScale else 1f,
-        animationSpec = tween(durationMillis = Motion.PRESS, easing = Motion.Std),
-        label = "pressScale",
-    )
-    val bright = rememberPressBrightnessEffect(pressed)
-    // 未按下且缩放已回到 1 时不挂 graphicsLayer：封面墙一屏十几块瓦片，
-    // 每块常驻一个 RenderNode 会明显拖慢平移绘制；按下瞬间再挂层，缩放/提亮照常生效。
-    // 触摸目标兜底 48dp：视觉尺寸不变（内容居中），只扩大可点热区。
-    val base = if (pressed || scale != 1f || bright != null) {
-        this.minimumInteractiveComponentSize().graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-            renderEffect = bright
-        }
-    } else this.minimumInteractiveComponentSize()
-    return base.clickable(
-        interactionSource = source,
-        indication = null,
-        enabled = enabled,
-        role = role,
-        onClick = onClick,
-    )
+    return this
+        .minimumInteractiveComponentSize()
+        .motionPress(
+            source = source,
+            enabled = enabled,
+            role = role,
+            pressScale = pressScale,
+            highlight = highlight,
+            onClick = onClick,
+        )
 }
 
-/** 同时支持点击与长按的无涟漪交互（底栏长按二级菜单）。 */
-@OptIn(ExperimentalFoundationApi::class)
+/** 同时支持点击与长按的无涟漪交互（底栏长按二级菜单）；按压反馈同 [cleanClick]。 */
 @Composable
 fun Modifier.cleanCombinedClick(
     enabled: Boolean = true,
     role: Role? = Role.Button,
     pressScale: Float = 0.98f,
     interactionSource: MutableInteractionSource? = null,
+    highlight: Float = 0.08f,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ): Modifier {
     val fallbackSource = remember { MutableInteractionSource() }
     val source = interactionSource ?: fallbackSource
-    val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) pressScale else 1f,
-        animationSpec = tween(durationMillis = Motion.PRESS, easing = Motion.Std),
-        label = "pressScale",
-    )
-    val bright = rememberPressBrightnessEffect(pressed)
-    val base = if (pressed || scale != 1f || bright != null) {
-        this.minimumInteractiveComponentSize().graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-            renderEffect = bright
-        }
-    } else this.minimumInteractiveComponentSize()
-    return base.combinedClickable(
-        interactionSource = source,
-        indication = null,
-        enabled = enabled,
-        role = role,
-        onClick = onClick,
-        onLongClick = onLongClick,
-    )
+    return this
+        .minimumInteractiveComponentSize()
+        .motionPressCombined(
+            source = source,
+            enabled = enabled,
+            role = role,
+            pressScale = pressScale,
+            highlight = highlight,
+            onClick = onClick,
+            onLongClick = onLongClick,
+        )
 }
 
 /** 下载体积文案：MB 一位小数，达到 1 GB 显示两位小数。 */
@@ -296,11 +250,6 @@ fun FilterChip(
         animationSpec = tween(durationMillis = Motion.FAST, easing = Motion.Std),
         label = "chipBg",
     )
-    val stroke by animateColorAsState(
-        targetValue = Color.Transparent,
-        animationSpec = tween(durationMillis = Motion.FAST, easing = Motion.Std),
-        label = "chipStroke",
-    )
     val padH = horizontalPadding ?: if (compact) 11.dp else 14.dp
     // L1：显式 48dp 布局命中槽（水平滚动容器里 M3 minimumInteractiveComponentSize 会失效），
     // 视觉胶囊仍保持 34/36dp 高居中绘制；pop 动效放到内层，缩放不改变可点/读屏边界。
@@ -320,7 +269,6 @@ fun FilterChip(
                 .height(height)
                 .clip(shape)
                 .background(bg)
-                .border(0.75.dp, stroke, shape)
                 .padding(horizontal = padH),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
@@ -739,7 +687,7 @@ fun SheetRow(
     )
     val checkScale by animateFloatAsState(
         targetValue = if (selected) 1f else 0.45f,
-        animationSpec = tween(Motion.BASE, easing = Motion.Pop),
+        animationSpec = Motion.Spring.Bouncy,
         label = "sheetRowCheckScale",
     )
     val checkAlpha by animateFloatAsState(
@@ -833,27 +781,53 @@ fun ToggleRow(
     outerPadding: Dp = 8.dp,
 ) {
     val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    val rowScale by animateFloatAsState(
-        targetValue = if (pressed) 0.985f else 1f,
-        animationSpec = tween(durationMillis = Motion.PRESS),
-        label = "toggleRowScale",
-    )
-    val bright = rememberPressBrightnessEffect(pressed)
+    val scope = rememberCoroutineScope()
+    val motionOn = Motion.enabled()
+    // Motion 3.0 S1：按压进度流驱动（0 重组、0 RenderEffect），行缩放与 8% 高亮都在 draw 期读值；
+    // 开关滑块宽度/位移改走 Motion.Spring.Snappy（ζ0.78/700），吸收旧的临时 easing 与常系数弹簧。
+    val press = remember { Animatable(0f) }
+    val thumbW = remember { Animatable(18f) }
+    LaunchedEffect(source, motionOn) {
+        if (!motionOn) {
+            press.snapTo(0f)
+            thumbW.snapTo(18f)
+            return@LaunchedEffect
+        }
+        source.interactions.collect { interaction ->
+            when (interaction) {
+                is androidx.compose.foundation.interaction.PressInteraction.Press -> {
+                    launch { press.animateTo(1f, Motion.Spring.Snappy) }
+                    launch { thumbW.animateTo(22f, Motion.Spring.Snappy) }
+                }
+                is androidx.compose.foundation.interaction.PressInteraction.Release,
+                is androidx.compose.foundation.interaction.PressInteraction.Cancel -> {
+                    launch { press.animateTo(0f, Motion.Spring.Snappy) }
+                    launch { thumbW.animateTo(18f, Motion.Spring.Snappy) }
+                }
+            }
+        }
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .padding(horizontal = outerPadding)
-            .then(
-                if (pressed || rowScale != 1f || bright != null) {
-                    Modifier.graphicsLayer {
-                        scaleX = rowScale
-                        scaleY = rowScale
-                        renderEffect = bright
+            .drawWithContent {
+                val p = press.value
+                if (p <= 0.0001f) {
+                    this@drawWithContent.drawContent()
+                } else {
+                    val s = 1f - 0.015f * p
+                    scale(s, s, pivot = center) {
+                        this@drawWithContent.drawContent()
                     }
-                } else Modifier
-            )
+                    val r = 12.dp.toPx().coerceAtMost(size.minDimension / 2f)
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = 0.08f * p),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
+                    )
+                }
+            }
             .clip(RoundedCornerShape(Radius.Control))
             .toggleable(
                 value = checked,
@@ -885,34 +859,25 @@ fun ToggleRow(
             }
         }
         Spacer(Modifier.width(12.dp))
-        val toggleEase = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
         val trackColor by animateColorAsState(
             targetValue = if (checked) Tokens.Accent else Tokens.A22,
-            animationSpec = tween(durationMillis = Motion.CONTROL, easing = toggleEase),
+            animationSpec = tween(durationMillis = Motion.CONTROL, easing = Motion.Std),
             label = "toggleTrack",
         )
         val thumbColor by animateColorAsState(
             targetValue = if (checked) Tokens.Ink else Tokens.T2,
-            animationSpec = tween(durationMillis = Motion.CONTROL, easing = toggleEase),
+            animationSpec = tween(durationMillis = Motion.CONTROL, easing = Motion.Std),
             label = "toggleThumb",
         )
-        // 按住时滑块横向拉长（18→22dp），松手带回弹滑向新位置，给开关一个即时按压反馈。
-        val thumbWidth by animateDpAsState(
-            targetValue = if (pressed) 22.dp else 18.dp,
-            animationSpec = spring(
-                dampingRatio = 0.72f,
-                stiffness = Spring.StiffnessMedium,
-            ),
-            label = "toggleThumbWidth",
-        )
-        val thumbX by animateDpAsState(
-            targetValue = if (checked) 36.dp - thumbWidth else 0.dp,
-            animationSpec = spring(
-                dampingRatio = 0.68f,
-                stiffness = Spring.StiffnessMediumLow,
-            ),
-            label = "toggleThumbX",
-        )
+        // 按住时滑块横向拉长（18→22dp，见上），松手带回弹滑向新位置。
+        val thumbX = remember { Animatable(if (checked) 36f else 0f) }
+        LaunchedEffect(checked, motionOn) {
+            if (!motionOn) {
+                thumbX.snapTo(if (checked) 36f else 0f)
+            } else {
+                thumbX.animateTo(if (checked) 36f else 0f, Motion.Spring.Snappy)
+            }
+        }
         Box(
             modifier = Modifier
                 .size(width = 42.dp, height = 24.dp)
@@ -922,8 +887,13 @@ fun ToggleRow(
         ) {
             Box(
                 Modifier
-                    .offset(x = thumbX)
-                    .size(width = thumbWidth, height = 18.dp)
+                    .offset {
+                        // 开态右缘贴住轨道右端：滑块变宽时向左长；关态左缘贴住轨道左端。
+                        val w = thumbW.value
+                        val x = if (checked) thumbX.value - (w - 18f) else thumbX.value
+                        androidx.compose.ui.unit.IntOffset(x.dp.roundToPx(), 0)
+                    }
+                    .size(width = thumbW.value.dp, height = 18.dp)
                     .clip(CircleShape)
                     .background(thumbColor)
             )

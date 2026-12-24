@@ -4,9 +4,10 @@ package com.myt.cover.ui
 
 
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.PressInteraction
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -32,6 +33,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -779,19 +782,37 @@ fun CircleButton(
     onLongClick: (() -> Unit)? = null,
 ) {
     val pressSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val pressed by pressSource.collectIsPressedAsState()
     val glassQuality = LocalGlassQuality.current
     val effectiveGlass = resolveGlassQuality(glassQuality)
     val backdropHost = LocalGlassBackdrop.current
     var rootPos by remember { mutableStateOf(Offset.Zero) }
-    val glassPress = animateFloatAsState(
-        targetValue = if (pressed) 1f else 0f,
-        animationSpec = tween(durationMillis = Motion.FAST),
-        label = "glassPress",
-    )
+    // Motion 3.0 S1：按压进度仅通过 interactions 流驱动 Animatable，并直接把 State 交给玻璃表面 AGSL press uniform；
+    // 组合期不读动画值 → 按压 0 重组（旧实现 pressed/glassPress 都在组合期读值，按压期间逐帧重组）。
+    val glassPress = remember { Animatable(0f) }
+    // 把 Animatable 暴露成 State 交给 AGSL press uniform：消费方在绘制阶段读值，按压期间 0 重组。
+    val glassPressState = remember(glassPress) {
+        object : State<Float> {
+            override val value: Float get() = glassPress.value
+        }
+    }
+    val motionOn = Motion.enabled()
+    LaunchedEffect(pressSource, motionOn) {
+        if (!motionOn) {
+            glassPress.snapTo(0f)
+            return@LaunchedEffect
+        }
+        pressSource.interactions.collect { interaction ->
+            when (interaction) {
+                is PressInteraction.Press -> glassPress.animateTo(1f, tween(Motion.FAST, easing = Motion.Std))
+                is PressInteraction.Release, is PressInteraction.Cancel ->
+                    glassPress.animateTo(0f, tween(Motion.FAST, easing = Motion.Std))
+            }
+        }
+    }
     val clickModifier = if (onLongClick != null) {
         Modifier.cleanCombinedClick(
             role = Role.Button,
+            highlight = 0f,
             onClick = onClick,
             onLongClick = onLongClick,
             interactionSource = pressSource,
@@ -799,6 +820,7 @@ fun CircleButton(
     } else {
         Modifier.cleanClick(
             role = Role.Button,
+            highlight = 0f,
             onClick = onClick,
             interactionSource = pressSource,
         )
@@ -810,7 +832,7 @@ fun CircleButton(
             circle = true,
             fill = Tokens.Glass,
             bevelAlpha = 0.22f,
-            press = glassPress,
+            press = glassPressState,
         )
     } else {
         Modifier

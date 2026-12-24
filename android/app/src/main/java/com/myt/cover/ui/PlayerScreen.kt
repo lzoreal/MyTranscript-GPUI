@@ -808,7 +808,7 @@ private fun SeekBar(
     val density = LocalDensity.current
     val smoothFraction = animateFloatAsState(
         targetValue = fraction.coerceIn(0f, 1f),
-        animationSpec = if (scrubbing) snap() else tween(Motion.SEEK, easing = LinearEasing),
+        animationSpec = if (scrubbing) snap() else tween(Motion.SEEK, easing = Motion.Linear),
         label = "seekFraction",
     )
     val knobDp = animateDpAsState(
