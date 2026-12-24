@@ -74,6 +74,8 @@ object Motion {
         val Drag = spring<Float>(dampingRatio = 1f, stiffness = 380f)
         /** ζ0.60 / 500：选中回弹、成功正反馈（≈300ms，过冲约 9%）。 */
         val Bouncy = spring<Float>(dampingRatio = 0.60f, stiffness = 500f)
+        /** 容器尺寸生长（animateContentSize 用 IntSize 版本，参数同 [Settle]）。 */
+        val SettleSize = spring<androidx.compose.ui.unit.IntSize>(dampingRatio = 0.86f, stiffness = 380f)
     }
 
     /** 系统关闭动画（开发者选项动画缩放 0 / 无障碍减弱动效）时保留状态变化、去掉位移与回弹。 */

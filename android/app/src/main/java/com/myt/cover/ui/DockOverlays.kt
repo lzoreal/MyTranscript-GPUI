@@ -13,13 +13,16 @@ import com.myt.cover.feature.ui.LocalGlassBackdrop
 import com.myt.cover.feature.ui.LocalGlassQuality
 import com.myt.cover.feature.ui.resolveGlassQuality
 
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.PressInteraction
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -65,6 +68,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -75,10 +79,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -87,6 +94,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -99,6 +107,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -144,11 +153,36 @@ fun AppDock(
         else -> "wall"
     }
     var menu by remember { mutableStateOf<String?>(null) }
+    // 菜单进出场由 MutableTransitionState 驱动：退场期间 currentState 仍为 true，外屏障继续拦截点击。
+    val menuState = remember { MutableTransitionState(false) }
+    menuState.targetState = menu != null
     if (menu != null) {
         BackHandler { menu = null }
     }
     val menuKey = menu
     val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    // Motion 3.0 S6：折叠态与展开态共用同一个 DockPill 实例（同屏玻璃胶囊 shader ≤1）。
+    // 两侧圆钮的宽度、缩放、透明度与承托暗纱高度都在 layout / 绘制阶段读进度 → 变形期间 0 重组。
+    val expand = animateFloatAsState(
+        targetValue = if (expanded) 1f else 0f,
+        animationSpec = tween(durationMillis = Motion.BASE, easing = Motion.Decel),
+        label = "dockExpand",
+    )
+    val scrimTop = animateDpAsState(
+        targetValue = if (expanded) 230.dp else 150.dp,
+        animationSpec = tween(durationMillis = Motion.BASE, easing = Motion.Decel),
+        label = "dockScrimTop",
+    )
+    var lastMenuKey by remember { mutableStateOf("library") }
+    LaunchedEffect(menuKey) { if (menuKey != null) lastMenuKey = menuKey }
+    val menuOriginX = when (menuKey ?: lastMenuKey) {
+        "library" -> 0.12f
+        "search" -> 0.88f
+        else -> 0.5f
+    }
+    val menuLiftPx = with(density) { 12.dp.roundToPx() }
+    val menuExitLiftPx = with(density) { 8.dp.roundToPx() }
 
     Box(Modifier.fillMaxSize()) {
         // 底部承托暗纱：底栏/展开菜单下方的高亮封面与壁纸先压暗，
@@ -157,17 +191,24 @@ fun AppDock(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(if (expanded) 230.dp else 150.dp)
-                .background(
-                    Brush.verticalGradient(
-                        0.00f to Color.Transparent,
-                        0.45f to Tokens.Ink.copy(alpha = 0.58f),
-                        1.00f to Tokens.Ink.copy(alpha = 0.88f),
+                .height(230.dp)
+                .drawBehind {
+                    val h = scrimTop.value.toPx().coerceAtMost(size.height)
+                    if (h <= 0f) return@drawBehind
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0.00f to Color.Transparent,
+                            0.45f to Tokens.Ink.copy(alpha = 0.58f),
+                            1.00f to Tokens.Ink.copy(alpha = 0.88f),
+                        ),
+                        topLeft = Offset(0f, size.height - h),
+                        size = Size(size.width, h),
                     )
-                )
+                }
         )
-        // 菜单外任意点击：只收起菜单并吞掉这一下（对齐原型 document capture 弹层语义）。
-        if (menuKey != null) {
+        // 菜单外任意点击：只收起菜单并吞掉这一下（对齐原型 document capture 弹层语义）；
+        // 退场动画期间屏障仍在，避免点进正在退场的菜单下方内容。
+        if (!menuState.isIdle || menuState.targetState) {
             Box(
                 Modifier
                     .matchParentSize()
@@ -179,202 +220,238 @@ fun AppDock(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(start = 14.dp, end = 14.dp, bottom = 16.dp, top = 8.dp),
+                .padding(start = 14.dp, end = 14.dp, bottom = 16.dp, top = 8.dp)
+                // 展开/收起时高度（胶囊生长 + tab 条出现）由弹簧平滑过渡；锚点贴底，向上生长。
+                .animateContentSize(animationSpec = Motion.Spring.SettleSize),
         ) {
-            if (menuKey != null) {
-                DockMenu(
+            AnimatedVisibility(
+                visibleState = menuState,
+                enter = fadeIn(tween(Motion.CONTROL, easing = Motion.Emphasized)) +
+                    scaleIn(
+                        animationSpec = tween(Motion.BASE, easing = Motion.Emphasized),
+                        initialScale = 0.92f,
+                        transformOrigin = TransformOrigin(menuOriginX, 1f),
+                    ) +
+                    slideInVertically(tween(Motion.BASE, easing = Motion.Emphasized)) { menuLiftPx },
+                exit = fadeOut(tween(Motion.EXIT, easing = Motion.Accel)) +
+                    scaleOut(
+                        animationSpec = tween(Motion.EXIT, easing = Motion.Accel),
+                        targetScale = 0.94f,
+                        transformOrigin = TransformOrigin(menuOriginX, 1f),
+                    ) +
+                    slideOutVertically(tween(Motion.EXIT, easing = Motion.Accel)) { menuExitLiftPx },
+            ) {
+                Column(Modifier.fillMaxWidth()) {
+                    AnimatedContent(
+                        targetState = menuKey ?: lastMenuKey,
+                        transitionSpec = {
+                            fadeIn(tween(Motion.CONTROL, easing = Motion.Emphasized)) togetherWith
+                                fadeOut(tween(Motion.EXIT, easing = Motion.Accel))
+                        },
+                        label = "dockMenuKey",
+                    ) { k ->
+                        DockMenu(
+                            vm = vm,
+                            key = k,
+                            liveStationId = live?.id,
+                            onClose = { menu = null },
+                            onOpenSearch = {
+                                menu = null
+                                onOpenSearch()
+                            },
+                            onCloseSearch = {
+                                menu = null
+                                onCloseSearch()
+                            },
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .collapseWidth(50.dp, expand)
+                        .graphicsLayer {
+                            val p = expand.value.coerceIn(0f, 1f)
+                            alpha = 1f - p
+                            val s = 0.7f + 0.3f * (1f - p)
+                            scaleX = s
+                            scaleY = s
+                        }
+                ) {
+                    CircleButton(
+                        icon = MpIconKind.Grid,
+                        contentDescription = "展开底栏",
+                        onClick = {
+                            if (menu != null) {
+                                menu = null
+                            } else {
+                                vm.toggleDock()
+                            }
+                        },
+                        onLongClick = {
+                            if (menu != null) {
+                                menu = null
+                            } else {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                menu = "library"
+                            }
+                        },
+                        size = 50.dp,
+                        iconSize = 22.dp,
+                        tint = Tokens.Accent,
+                        glass = true,
+                        heavyGlass = true,
+                        sampleBackdrop = !searchOpen,
+                    )
+                }
+                Box(Modifier.collapseWidth(10.dp, expand))
+                DockPill(
                     vm = vm,
-                    key = menuKey,
-                    liveStationId = live?.id,
-                    onClose = { menu = null },
-                    onOpenSearch = {
-                        menu = null
-                        onOpenSearch()
+                    expanded = expanded,
+                    sampleBackdrop = !searchOpen,
+                    modifier = Modifier.weight(1f),
+                    onOpenPlayer = {
+                        if (menu != null) {
+                            menu = null
+                        } else {
+                            vm.openPlayer()
+                        }
                     },
-                    onCloseSearch = {
-                        menu = null
-                        onCloseSearch()
+                    onLongClick = {
+                        if (menu != null) {
+                            menu = null
+                        } else {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            menu = "player"
+                        }
                     },
                 )
-                Spacer(Modifier.height(12.dp))
-            }
-            AnimatedContent(
-                targetState = expanded,
-                transitionSpec = {
-                    (
-                        fadeIn(tween(Motion.BASE, easing = Motion.Decel)) +
-                            slideInVertically(tween(Motion.BASE, easing = Motion.Decel)) { it / 3 } +
-                            scaleIn(tween(Motion.BASE, easing = Motion.Decel), initialScale = 0.97f)
-                        ) togetherWith (
-                        fadeOut(tween(Motion.EXIT, easing = Motion.Accel)) +
-                            slideOutVertically(tween(Motion.EXIT, easing = Motion.Accel)) { it / 4 } +
-                            scaleOut(tween(Motion.EXIT, easing = Motion.Accel), targetScale = 0.97f)
-                        )
-                },
-                label = "dockForm",
-            ) { open ->
-                if (!open) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        CircleButton(
-                            icon = MpIconKind.Grid,
-                            contentDescription = "展开底栏",
-                            onClick = {
-                                if (menu != null) {
-                                    menu = null
-                                } else {
-                                    vm.toggleDock()
-                                }
-                            },
-                            onLongClick = {
-                                if (menu != null) {
-                                    menu = null
-                                } else {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    menu = "library"
-                                }
-                            },
-                            size = 50.dp,
-                            iconSize = 22.dp,
-                            tint = Tokens.Accent,
-                            glass = true,
-                            heavyGlass = true,
-                            sampleBackdrop = !searchOpen,
-                        )
-                        DockPill(
-                            vm = vm,
-                            expanded = false,
-                            sampleBackdrop = !searchOpen,
-                            modifier = Modifier.weight(1f),
-                            onOpenPlayer = {
-                                if (menu != null) {
-                                    menu = null
-                                } else {
-                                    vm.openPlayer()
-                                }
-                            },
-                            onLongClick = {
-                                if (menu != null) {
-                                    menu = null
-                                } else {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    menu = "player"
-                                }
-                            },
-                        )
-                        CircleButton(
-                            icon = MpIconKind.Search,
-                            contentDescription = "搜索（长按更多）",
-                            onClick = {
-                                if (menu != null) {
-                                    menu = null
-                                } else {
-                                    onOpenSearch()
-                                }
-                            },
-                            onLongClick = {
-                                if (menu != null) {
-                                    menu = null
-                                } else {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    menu = "search"
-                                }
-                            },
-                            size = 50.dp,
-                            iconSize = 22.dp,
-                            glass = true,
-                            heavyGlass = true,
-                            sampleBackdrop = !searchOpen,
-                        )
-                    }
-                } else {
-                    Column(Modifier.fillMaxWidth()) {
-                        DockPill(
-                            vm = vm,
-                            expanded = true,
-                            sampleBackdrop = !searchOpen,
-                            modifier = Modifier.fillMaxWidth(),
-                            onOpenPlayer = {
-                                if (menu != null) {
-                                    menu = null
-                                } else {
-                                    vm.openPlayer()
-                                }
-                            },
-                            onLongClick = {
-                                if (menu != null) {
-                                    menu = null
-                                } else {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    menu = "player"
-                                }
-                            },
-                        )
-                        // 展开态 tab 条：死动效（AnimatedVisibility(visible = true) 永不播放）已移除，
-                        // 真实进出场动画在 P1-1 单容器改造里随 dock 容器一起接入。
-                        Column {
-                            Spacer(Modifier.height(8.dp))
-                            DockTabBar(
-                                    active = activeTab,
-                                    onTab = { id ->
-                                        if (menu != null) {
-                                            menu = null
-                                        } else {
-                                            when (id) {
-                                                "wall" -> {
-                                                    if (searchOpen) {
-                                                        onCloseSearch()
-                                                        vm.goHome()
-                                                    } else if (vm.screen == Screen.Wall) {
-                                                        vm.collapseDock()
-                                                    } else {
-                                                        vm.goHome()
-                                                    }
-                                                }
-                                                "radio" -> {
-                                                    if (searchOpen) {
-                                                        onCloseSearch()
-                                                        vm.openRadioTab()
-                                                    } else if (vm.screen == Screen.Radio) {
-                                                        vm.collapseDock()
-                                                    } else {
-                                                        vm.openRadioTab()
-                                                    }
-                                                }
-                                                else -> {
-                                                    if (searchOpen) {
-                                                        vm.collapseDock()
-                                                    } else {
-                                                        onOpenSearch()
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    },
-                                    onLongTab = { id ->
-                                        if (menu != null) {
-                                            menu = null
-                                        } else {
-                                            val key = when (id) {
-                                                "wall" -> "library"
-                                                "radio" -> "radio"
-                                                else -> "search"
-                                            }
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            menu = key
-                                        }
-                                    },
-                                )
+                Box(Modifier.collapseWidth(10.dp, expand))
+                Box(
+                    modifier = Modifier
+                        .collapseWidth(50.dp, expand)
+                        .graphicsLayer {
+                            val p = expand.value.coerceIn(0f, 1f)
+                            alpha = 1f - p
+                            val s = 0.7f + 0.3f * (1f - p)
+                            scaleX = s
+                            scaleY = s
+                        }
+                ) {
+                    CircleButton(
+                        icon = MpIconKind.Search,
+                        contentDescription = "搜索（长按更多）",
+                        onClick = {
+                            if (menu != null) {
+                                menu = null
+                            } else {
+                                onOpenSearch()
                             }
-                    }
+                        },
+                        onLongClick = {
+                            if (menu != null) {
+                                menu = null
+                            } else {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                menu = "search"
+                            }
+                        },
+                        size = 50.dp,
+                        iconSize = 22.dp,
+                        glass = true,
+                        heavyGlass = true,
+                        sampleBackdrop = !searchOpen,
+                    )
+                }
+            }
+            // 展开态 tab 条：真实 AnimatedVisibility（旧实现 visible = true 永不播放）。
+            AnimatedVisibility(
+                visible = expanded,
+                enter = fadeIn(tween(Motion.BASE, easing = Motion.Decel)) +
+                    slideInVertically(tween(Motion.BASE, easing = Motion.Decel)) { it / 3 } +
+                    scaleIn(tween(Motion.BASE, easing = Motion.Decel), initialScale = 0.97f),
+                exit = fadeOut(tween(Motion.EXIT, easing = Motion.Accel)) +
+                    slideOutVertically(tween(Motion.EXIT, easing = Motion.Accel)) { it / 4 } +
+                    scaleOut(tween(Motion.EXIT, easing = Motion.Accel), targetScale = 0.97f),
+            ) {
+                Column {
+                    Spacer(Modifier.height(8.dp))
+                    DockTabBar(
+                        active = activeTab,
+                        onTab = { id ->
+                            if (menu != null) {
+                                menu = null
+                            } else {
+                                haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
+                                when (id) {
+                                    "wall" -> {
+                                        if (searchOpen) {
+                                            onCloseSearch()
+                                            vm.goHome()
+                                        } else if (vm.screen == Screen.Wall) {
+                                            vm.collapseDock()
+                                        } else {
+                                            vm.goHome()
+                                        }
+                                    }
+                                    "radio" -> {
+                                        if (searchOpen) {
+                                            onCloseSearch()
+                                            vm.openRadioTab()
+                                        } else if (vm.screen == Screen.Radio) {
+                                            vm.collapseDock()
+                                        } else {
+                                            vm.openRadioTab()
+                                        }
+                                    }
+                                    else -> {
+                                        if (searchOpen) {
+                                            vm.collapseDock()
+                                        } else {
+                                            onOpenSearch()
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        onLongTab = { id ->
+                            if (menu != null) {
+                                menu = null
+                            } else {
+                                val key = when (id) {
+                                    "wall" -> "library"
+                                    "radio" -> "radio"
+                                    else -> "search"
+                                }
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                menu = key
+                            }
+                        },
+                    )
                 }
             }
         }
     }
 }
+
+/**
+ * 宽度随展开进度收缩的槽位：进度在 layout 阶段读取（只失效布局，不重组），
+ * 让底栏收起/展开时两侧圆钮与间距连续收放，DockPill 宽度连续生长。
+ */
+private fun Modifier.collapseWidth(width: Dp, progress: State<Float>): Modifier = this.then(
+    Modifier.layout { measurable, constraints ->
+        val w = (width.toPx() * (1f - progress.value.coerceIn(0f, 1f)))
+            .roundToInt()
+            .coerceIn(0, constraints.maxWidth)
+        val placeable = measurable.measure(constraints.copy(minWidth = w, maxWidth = w))
+        layout(w, placeable.height) { placeable.place(0, 0) }
+    }
+)
 
 /** 阅读页底部迷你播放条（对齐原型 #miniPlayer）：40dp 封面 + 标题 + 上一集/回退15秒/播放/下一集 + 62dp 进度与时间轨道。 */
 @Composable
@@ -577,12 +654,27 @@ private fun DockPill(
     val backdropHost = LocalGlassBackdrop.current
     var rootPos by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     val dockPressSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val dockPressed by dockPressSource.collectIsPressedAsState()
-    val dockPress = animateFloatAsState(
-        targetValue = if (dockPressed) 1f else 0f,
-        animationSpec = tween(durationMillis = Motion.FAST),
-        label = "dockGlassPress",
-    )
+    // 按压进度走 interactions 流 + Animatable，直接以 State 交给 AGSL press uniform（按压 0 重组）。
+    val dockPressAnim = remember { Animatable(0f) }
+    val motionOn = Motion.enabled()
+    LaunchedEffect(dockPressSource, motionOn) {
+        if (!motionOn) {
+            dockPressAnim.snapTo(0f)
+            return@LaunchedEffect
+        }
+        dockPressSource.interactions.collect { interaction ->
+            when (interaction) {
+                is PressInteraction.Press -> dockPressAnim.animateTo(1f, tween(Motion.FAST, easing = Motion.Std))
+                is PressInteraction.Release, is PressInteraction.Cancel ->
+                    dockPressAnim.animateTo(0f, tween(Motion.FAST, easing = Motion.Std))
+            }
+        }
+    }
+    val dockPress = remember(dockPressAnim) {
+        object : State<Float> {
+            override val value: Float get() = dockPressAnim.value
+        }
+    }
     Column(
         modifier = modifier
             .cleanCombinedClick(
@@ -831,11 +923,14 @@ private fun DockTabBar(
 ) {
     var widthPx by remember { mutableIntStateOf(0) }
     val index = DOCK_TABS.indexOfFirst { it.id == active }.coerceAtLeast(0)
-    val indicatorOffset by animateFloatAsState(
-        targetValue = widthPx * index / DOCK_TABS.size.toFloat(),
-        animationSpec = tween(Motion.BASE),
-        label = "dockTabPill",
-    )
+    // 激活指示器用 Motion.Spring.Snappy（ζ0.78/700）滑动，offset lambda 里读值 → 0 重组。
+    val indicator = remember { Animatable(0f) }
+    val motionOn = Motion.enabled()
+    LaunchedEffect(index, widthPx, motionOn) {
+        if (widthPx <= 0) return@LaunchedEffect
+        val target = widthPx * index / DOCK_TABS.size.toFloat()
+        if (motionOn) indicator.animateTo(target, Motion.Spring.Snappy) else indicator.snapTo(target)
+    }
     val barShape = RoundedCornerShape(Radius.Card)
     Box(
         modifier = Modifier
@@ -861,7 +956,7 @@ private fun DockTabBar(
                 modifier = Modifier
                     .fillMaxHeight()
                     .fillMaxWidth(1f / DOCK_TABS.size)
-                    .offset { IntOffset(indicatorOffset.roundToInt(), 0) }
+                    .offset { IntOffset(indicator.value.roundToInt(), 0) }
                     .clip(RoundedCornerShape(Radius.Control))
                     // 对齐原型 .tab-pill：rgba(0,0,0,.38)，选中文字用 accent 薄荷绿。
                     .background(Tokens.DockTabPill),
@@ -930,31 +1025,10 @@ private fun DockMenu(
         "search" -> Alignment.CenterEnd
         else -> Alignment.Center
     }
-    val menuEase = Motion.Emphasized
-    var entered by remember(key) { mutableStateOf(false) }
-    LaunchedEffect(key) { entered = true }
-    val enter by animateFloatAsState(
-        targetValue = if (entered) 1f else 0f,
-        animationSpec = tween(durationMillis = Motion.BASE, easing = menuEase),
-        label = "dockMenuEnter",
-    )
-    val density = LocalDensity.current
-    val lift = with(density) { 26.dp.toPx() }
-    val originX = when (key) {
-        "library" -> 0.12f
-        "search" -> 0.88f
-        else -> 0.5f
-    }
+    // 进出场动画（淡入 + 由触发按钮向上的缩放原点 + 上浮）由 AppDock 的 AnimatedVisibility 统一驱动，
+    // 退场与进场对称，不再用"仅进场"的 entered 状态。
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .graphicsLayer {
-                alpha = enter
-                translationY = lift * (1f - enter)
-                scaleX = 0.9f + 0.1f * enter
-                scaleY = 0.9f + 0.1f * enter
-                transformOrigin = TransformOrigin(originX, 1f)
-            },
+        modifier = Modifier.fillMaxWidth(),
         contentAlignment = alignment,
     ) {
         Column(
