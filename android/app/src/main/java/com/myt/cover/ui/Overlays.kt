@@ -59,6 +59,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -67,6 +69,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -78,6 +81,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -93,6 +97,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -108,6 +113,7 @@ import com.myt.cover.model.Episode
 import com.myt.cover.model.Screen
 import com.myt.cover.model.Show
 import com.myt.cover.playback.ListenOverview
+import com.myt.cover.data.OnlinePodcastHit
 import com.myt.cover.data.RadioStation
 
 private data class DockTab(val id: String, val label: String, val icon: MpIconKind)
@@ -1279,7 +1285,9 @@ private val SEARCH_TABS = listOf(
     "podcasts" to "节目",
     "episodes" to "单集",
     "radio" to "电台",
+    "online" to "在线",
 )
+private const val SEARCH_ONLINE_DEBOUNCE_MS = 420L
 private val SEARCH_TRIES = listOf("剧本", "排练", "地铁图", "记忆", "算法")
 private const val SEARCH_DEBOUNCE_MS = 120L
 private const val SEARCH_EPISODE_LIMIT = 40
@@ -1296,6 +1304,9 @@ private data class SearchHits(
 fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
     var query by remember { mutableStateOf("") }
     var scope by remember { mutableStateOf("all") }
+    // 在线目录检索与本地检索合并：输入停顿 420ms 自动请求，点「搜索」/回车/最近词立即请求。
+    var onlineImmediate by remember { mutableStateOf(false) }
+    var onlineTrigger by remember { mutableIntStateOf(0) }
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         runCatching { focusRequester.requestFocus() }
@@ -1314,9 +1325,14 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
     }
     val radioSnapshot = vm.radioStations
     val customRadioSnapshot = vm.radioCustomStations
-    LaunchedEffect(q) {
-        // 搜索电台前确保 38k 共享目录已加载；已加载/加载中时 loadRadio 直接返回。
-        if (q.isNotEmpty()) vm.loadRadio("all")
+    LaunchedEffect(q, onlineTrigger) {
+        if (q.isNotEmpty()) {
+            // 搜索电台前确保 38k 共享目录已加载；已加载/加载中时 loadRadio 直接返回。
+            vm.loadRadio("all")
+            if (!onlineImmediate) delay(SEARCH_ONLINE_DEBOUNCE_MS)
+            onlineImmediate = false
+            vm.searchOnline(q)
+        }
     }
     var hits by remember { mutableStateOf(SearchHits()) }
     LaunchedEffect(
@@ -1360,11 +1376,21 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
     val showsVisible = if (scope == "all" || scope == "podcasts") showHits else emptyList()
     val episodesVisible = if (scope == "all" || scope == "episodes") episodeHits else emptyList()
     val stationsVisible = if (scope == "all" || scope == "radio") stationHits else emptyList()
+    val onlineMatch = q.isNotEmpty() && vm.onlineQuery.equals(q, ignoreCase = true)
+    val onlineHits = if (onlineMatch) vm.onlineHits else emptyList()
+    val onlineLoading = onlineMatch && vm.onlineLoading
+    val onlineError = if (onlineMatch) vm.onlineError else null
+    val onlinePending = q.isNotEmpty() && !onlineMatch
+    val onlineWaiting = onlinePending || onlineLoading
+    val onlineVisible = if (scope == "all" || scope == "online") onlineHits else emptyList()
     fun runSearch(term: String) {
         val t = term.trim()
         if (t.isEmpty()) return
+        scope = "all"
         query = t
         vm.recordSearch(t)
+        onlineImmediate = true
+        onlineTrigger++
     }
 
     // 对齐桌面海报墙版检索台（pages/search/search_console.rs）：暗房/墨色底上直接落输入框、扁平文字 tab（2dp 激活下划线）、
@@ -1403,9 +1429,14 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                         }
                         BasicTextField(
                             value = query,
-                            onValueChange = { query = it },
+                            onValueChange = {
+                                query = it
+                                onlineImmediate = false
+                            },
                             singleLine = true,
                             textStyle = SearchInputTextStyle,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = { if (q.isNotEmpty()) runSearch(q) }),
                             cursorBrush = if (query.isEmpty()) SolidColor(Color.Transparent) else SolidColor(Tokens.Accent),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1428,12 +1459,7 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                 }
                 PrimaryPill(
                     text = "搜索",
-                    onClick = {
-                        if (q.isNotEmpty()) {
-                            scope = "all"
-                            vm.recordSearch(q)
-                        }
-                    },
+                    onClick = { if (q.isNotEmpty()) runSearch(q) },
                     enabled = q.isNotEmpty(),
                     height = 36.dp,
                     fontSize = 13.sp,
@@ -1548,6 +1574,7 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                         }
                     }
                 } else {
+                    val localEmpty = showsVisible.isEmpty() && episodesVisible.isEmpty() && stationsVisible.isEmpty()
                     if (showsVisible.isNotEmpty()) {
                         items(showsVisible, key = { "show:${it.id}" }) { s ->
                             SearchShowRow(s) {
@@ -1572,7 +1599,24 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                             }
                         }
                     }
-                    if (showsVisible.isEmpty() && episodesVisible.isEmpty() && stationsVisible.isEmpty()) {
+                    if (scope == "all" && onlineVisible.isNotEmpty()) {
+                        item(key = "online-label") { SearchSectionLabel("在线节目") }
+                    }
+                    if (onlineWaiting && (scope == "online" || localEmpty)) {
+                        item(key = "online-loading") { SearchStatusRow("正在检索在线目录「$q」…") }
+                    } else if (onlineError != null && (scope == "online" || localEmpty)) {
+                        item(key = "online-error") { SearchStatusRow("在线检索失败：$onlineError") }
+                    }
+                    items(onlineVisible, key = { "online:${it.feedUrl}" }) { hit ->
+                        SearchOnlineRow(vm, hit)
+                    }
+                    val emptyLocalAndOnline = localEmpty && onlineVisible.isEmpty() && !onlineWaiting && onlineError == null
+                    val emptyInScope = when (scope) {
+                        "online" -> onlineVisible.isEmpty() && !onlineWaiting && onlineError == null
+                        "all" -> emptyLocalAndOnline
+                        else -> localEmpty
+                    }
+                    if (emptyInScope) {
                         item(key = "empty") { EmptyHint("没有匹配「$q」的结果") }
                     }
                 }
@@ -1602,6 +1646,7 @@ private fun SearchFlatRow(
     title: String,
     meta: String? = null,
     titleMaxLines: Int = 1,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     Box {
         Row(
@@ -1635,7 +1680,11 @@ private fun SearchFlatRow(
                     )
                 }
             }
-            Text(text = tag, color = Tokens.T3, fontSize = 10.5.sp)
+            if (trailing != null) {
+                trailing()
+            } else {
+                Text(text = tag, color = Tokens.T3, fontSize = 10.5.sp)
+            }
         }
         Box(
             Modifier
@@ -1646,6 +1695,75 @@ private fun SearchFlatRow(
                 .background(Tokens.A06)
         )
     }
+}
+
+@Composable
+private fun SearchStatusRow(text: String) {
+    Text(
+        text = text,
+        color = Tokens.T3,
+        fontSize = 12.sp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+    )
+}
+
+@Composable
+private fun SearchOnlineArt(vm: AppViewModel, hit: OnlinePodcastHit) {
+    val art by produceState<ImageBitmap?>(initialValue = null, key1 = hit.artworkUrl) {
+        value = vm.chartArtwork(hit.artworkUrl)
+    }
+    Box(
+        modifier = Modifier.size(36.dp).clip(RoundedCornerShape(6.dp)).background(Tokens.A10),
+        contentAlignment = Alignment.Center,
+    ) {
+        val image = art
+        if (image != null) {
+            Image(
+                bitmap = image,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Text(
+                text = hit.name.take(2).uppercase(),
+                color = Tokens.T2,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+}
+
+/** 在线目录命中：与本地命中同规格 56dp 行，右侧操作改为订阅按钮。 */
+@Composable
+private fun SearchOnlineRow(vm: AppViewModel, hit: OnlinePodcastHit) {
+    val subscribed = vm.isOnlineHitSubscribed(hit)
+    val busy = vm.onlineSubscribingKey == hit.feedUrl
+    SearchFlatRow(
+        onClick = { if (!subscribed && !busy) vm.subscribeOnlineHit(hit) },
+        tag = "在线",
+        leading = { SearchOnlineArt(vm, hit) },
+        title = hit.name,
+        meta = hit.artist.takeIf { it.isNotBlank() }?.uppercase(),
+        titleMaxLines = 2,
+        trailing = {
+            if (subscribed) {
+                Text("已订阅", color = Tokens.T3, fontSize = 11.sp)
+            } else {
+                PrimaryPill(
+                    text = if (busy) "订阅中" else "订阅",
+                    onClick = { if (!busy) vm.subscribeOnlineHit(hit) },
+                    enabled = !busy,
+                    primary = false,
+                    height = 30.dp,
+                    fontSize = 11.5.sp,
+                )
+            }
+        },
+    )
 }
 
 @Composable

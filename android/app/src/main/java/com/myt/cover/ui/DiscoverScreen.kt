@@ -4,7 +4,6 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,7 +25,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,8 +41,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,14 +48,11 @@ import androidx.compose.ui.unit.sp
 import com.myt.cover.AppViewModel
 import com.myt.cover.data.ChartCatalog
 import com.myt.cover.data.ChartEntry
-import com.myt.cover.data.OnlinePodcastHit
 import com.myt.cover.model.Show
 
 /** 发现页分类 chips，逐字对齐 cover-tint-2026 data.js 的 DISC_CHIPS。 */
 private val DISC_CHIPS = listOf("科技", "设计", "心理", "历史", "犯罪", "商业", "科学", "音乐")
 
-/** 在线搜索主题推荐词，对齐桌面海报墙发现页的五个英文检索词。 */
-private val ONLINE_CHIPS = listOf("technology", "design", "psychology", "history", "true crime")
 
 /**
  * 发现页（对照原型 discoverScreen）：
@@ -70,10 +63,6 @@ private val ONLINE_CHIPS = listOf("technology", "design", "psychology", "history
 fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
     val currentShow = vm.currentShow()
     var chip by remember { mutableStateOf<String?>(null) }
-    var onlineInput by remember { mutableStateOf(vm.onlineQuery) }
-    LaunchedEffect(vm.onlineQuery) {
-        if (vm.onlineQuery.isNotBlank() && onlineInput.isBlank()) onlineInput = vm.onlineQuery
-    }
     val dataKey = vm.data
     val feedKey = vm.externalFeedStates
     val all = remember(dataKey, feedKey) {
@@ -190,97 +179,6 @@ fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
                     }
                     item {
                         Text(
-                            "在线搜索",
-                            color = Tokens.T1,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 8.dp),
-                        )
-                    }
-                    item(key = "online-field") {
-                        // 对齐桌面海报墙发现页在线搜索：扁平 45dp 输入行内嵌主按钮「搜索」+ 英文主题 chips。
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 18.dp)
-                                .height(45.dp)
-                                .clip(RoundedCornerShape(11.dp))
-                                .background(Color.White.copy(alpha = 0.045f))
-                                .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(11.dp))
-                                .padding(start = 12.dp, end = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            MpIcon(MpIconKind.Search, Modifier.size(15.dp), Tokens.T3)
-                            Box(Modifier.weight(1f)) {
-                                if (onlineInput.isEmpty()) {
-                                    Text("搜索节目或作者", color = Tokens.T3, fontSize = 14.sp, maxLines = 1)
-                                }
-                                BasicTextField(
-                                    value = onlineInput,
-                                    onValueChange = { onlineInput = it },
-                                    singleLine = true,
-                                    textStyle = androidx.compose.ui.text.TextStyle(color = Tokens.T1, fontSize = 14.sp),
-                                    cursorBrush = if (onlineInput.isEmpty()) androidx.compose.ui.graphics.SolidColor(Color.Transparent)
-                                    else androidx.compose.ui.graphics.SolidColor(Tokens.Accent),
-                                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "在线搜索节目" },
-                                )
-                            }
-                            PrimaryPill(
-                                text = "搜索",
-                                onClick = { vm.searchOnline(onlineInput) },
-                                enabled = onlineInput.isNotBlank(),
-                                height = 33.dp,
-                                fontSize = 11.5.sp,
-                            )
-                        }
-                    }
-                    item(key = "online-chips") {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .padding(start = 18.dp, end = 18.dp, top = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ONLINE_CHIPS.forEach { label ->
-                                FilterChip(
-                                    text = label,
-                                    selected = false,
-                                    height = 30.dp,
-                                    compact = true,
-                                    onClick = {
-                                        onlineInput = label
-                                        vm.searchOnline(label)
-                                    },
-                                )
-                            }
-                        }
-                    }
-                    item(key = "online-status") {
-                        val q = vm.onlineQuery
-                        val status = when {
-                            vm.onlineLoading -> "正在检索「$q」…"
-                            !vm.onlineError.isNullOrBlank() -> "查询失败：${vm.onlineError}"
-                            q.isNotEmpty() && vm.onlineHits.isEmpty() -> "「$q」没有搜到节目。"
-                            vm.onlineHits.isNotEmpty() -> "「$q」· ${vm.onlineHits.size} 个结果"
-                            else -> ""
-                        }
-                        if (status.isNotEmpty()) {
-                            Text(
-                                text = status,
-                                color = Tokens.T3,
-                                fontSize = 11.5.sp,
-                                modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 2.dp),
-                            )
-                        }
-                    }
-                    itemsIndexed(vm.onlineHits, key = { _, hit -> "online:${hit.feedUrl}" }) { _, hit ->
-                        OnlineSearchRow(vm, hit)
-                    }
-                    item {
-                        Text(
                             "精选合集",
                             color = Tokens.T1,
                             fontSize = 17.sp,
@@ -327,89 +225,6 @@ fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
                 onDismiss = { vm.discoverChartOpen = false },
             )
         }
-    }
-}
-
-@Composable
-private fun OnlineSearchRow(vm: AppViewModel, hit: OnlinePodcastHit) {
-    val subscribed = vm.isOnlineHitSubscribed(hit)
-    val busy = vm.onlineSubscribingKey == hit.feedUrl
-    val art by produceState<ImageBitmap?>(initialValue = null, key1 = hit.artworkUrl) {
-        value = vm.chartArtwork(hit.artworkUrl)
-    }
-    Box {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .padding(horizontal = 18.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                modifier = Modifier.size(36.dp).clip(RoundedCornerShape(6.dp)).background(Tokens.A10),
-                contentAlignment = Alignment.Center,
-            ) {
-                val image = art
-                if (image != null) {
-                    Image(
-                        bitmap = image,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    Text(
-                        text = hit.name.take(2).uppercase(),
-                        color = Tokens.T2,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = hit.name,
-                    color = Tokens.T1,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    lineHeight = 18.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (hit.artist.isNotBlank()) {
-                    Text(
-                        text = hit.artist.uppercase(),
-                        color = Tokens.T3,
-                        fontSize = 10.5.sp,
-                        letterSpacing = 0.6.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                }
-            }
-            if (subscribed) {
-                Text("已订阅", color = Tokens.T3, fontSize = 11.sp)
-            } else {
-                PrimaryPill(
-                    text = if (busy) "订阅中" else "订阅",
-                    onClick = { if (!busy) vm.subscribeOnlineHit(hit) },
-                    enabled = !busy,
-                    primary = false,
-                    height = 30.dp,
-                    fontSize = 11.5.sp,
-                )
-            }
-        }
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(start = 66.dp, end = 18.dp)
-                .height(0.75.dp)
-                .background(Tokens.A06)
-        )
     }
 }
 
