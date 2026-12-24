@@ -360,25 +360,31 @@ private fun AppRoot(
                         // 浮层（搜索/播放器/我的）由各自内容的 predictiveDismiss 先行接管，根只兜底其余场景。
                         PredictiveBackHandler(enabled = rootBackEnabled) { flow ->
                             var pagePop = false
+                            var maxProgress = 0f
                             try {
                                 flow.collect { event ->
                                     if (!searchOpen && !vm.isPlayerOpen && !vm.isMeOpen &&
                                         vm.screen != Screen.Wall
                                     ) {
                                         pagePop = true
-                                        pageBack.floatValue = event.progress.coerceIn(0f, 1f)
+                                        val p = event.progress.coerceIn(0f, 1f)
+                                        maxProgress = maxOf(maxProgress, p)
+                                        pageBack.floatValue = p
                                     }
                                 }
-                                if (pagePop) {
+                                if (pagePop && maxProgress > 0.01f) {
+                                    // 跟手松手提交：旧页退场动画立即启动，同时把位移平滑收回，不再空等 150ms 再跳回。
+                                    performRootBack()
                                     idleScope.launch {
                                         Animatable(pageBack.floatValue).animateTo(
-                                            1f,
+                                            0f,
                                             tween(Motion.EXIT, easing = Motion.Accel),
                                         ) { pageBack.floatValue = value }
-                                        performRootBack()
                                         pageBack.floatValue = 0f
                                     }
                                 } else {
+                                    // 返回键 / 无跟手进度：立即返回，零延迟。
+                                    pageBack.floatValue = 0f
                                     performRootBack()
                                 }
                             } catch (e: CancellationException) {
@@ -387,6 +393,7 @@ private fun AppRoot(
                                         Animatable(pageBack.floatValue).animateTo(0f, Motion.Spring.Settle) {
                                             pageBack.floatValue = value
                                         }
+                                        pageBack.floatValue = 0f
                                     }
                                 }
                                 throw e
@@ -482,15 +489,12 @@ private fun AppRoot(
                                 val s = 1f - amount * overlayShrink.value * (1f - follow)
                                 scaleX = s
                                 scaleY = s
-                                // S3 页面返回跟手：当前页 0.10×宽右移 + 淡到 0.65，取消回位。
-                                val pb = pageBack.floatValue.coerceIn(0f, 1f)
-                                translationX = pb * size.width * 0.10f
-                                alpha = 1f - 0.35f * pb
                             },
                         transitionSpec = {
                             val fromDepth = initialState.motionDepth()
                             val toDepth = targetState.motionDepth()
                             when {
+                                toDepth == 0 && fromDepth > 0 && targetState == Screen.Wall -> homeReturnTransition()
                                 fromDepth == 0 && toDepth == 0 -> {
                                     // 平级 tab 不横向滑动，改用短淡入淡出给切换一个柔和反馈。
                                     fadeIn(tween(Motion.BASE, easing = Motion.Decel)) togetherWith
@@ -502,12 +506,20 @@ private fun AppRoot(
                         },
                         label = "screenRoute",
                     ) { target ->
+                        // S3 页面返回跟手只作用在当前页（非 Wall）：返回提交时旧页平滑收尾，首页不被连带位移。
+                        val pageBackLayer = if (target == Screen.Wall) {
+                            Modifier
+                        } else {
+                            Modifier.fillMaxSize().graphicsLayer {
+                                val pb = pageBack.floatValue.coerceIn(0f, 1f)
+                                translationX = pb * size.width * 0.10f
+                                alpha = 1f - 0.35f * pb
+                            }
+                        }
+                        Box(pageBackLayer) {
                         when (target) {
-                            Screen.Wall -> WallScreen(vm, shared = shared, animatedScope = this)
-                            is Screen.ShowDetail -> ShowScreen(
-                                vm, target.showId, onSearch = { searchOpen = true },
-                                shared = shared, animatedScope = this,
-                            )
+                            Screen.Wall -> WallScreen(vm)
+                            is Screen.ShowDetail -> ShowScreen(vm, target.showId, onSearch = { searchOpen = true })
                             is Screen.EpisodeDetail -> EpisodeScreen(vm, target.episodeId)
                             is Screen.Reader -> ReaderScreen(vm, target.episodeId)
                             Screen.Settings -> SettingsScreen(vm)
@@ -526,6 +538,7 @@ private fun AppRoot(
                             Screen.LocalFiles -> LocalFilesScreen(vm)
                             Screen.Listening -> ListeningScreen(vm)
                             Screen.Discover -> DiscoverScreen(vm, onSearch = { searchOpen = true })
+                        }
                         }
                     }
                     }
@@ -652,6 +665,19 @@ private fun AnimatedContentTransitionScope<Screen>.pageTransition(forward: Boole
 }
 
 /** 深度跳跃（|Δdepth| ≥ 2，如封面墙 → 文字稿）：横向位移没有方向语义，改用淡入 + 0.98→1 放大。 */
+/**
+ * 返回首页（节目详情/单集/阅读器 → 封面墙）：首页不再整页横移，避免与壁纸/瓦片网格叠加成乱动；
+ * 仅轻淡入 + 0.985→1 落定，旧页 150ms 向右淡出收尾。
+ */
+private fun AnimatedContentTransitionScope<Screen>.homeReturnTransition(): ContentTransform {
+    val enter = fadeIn(tween(Motion.BASE, easing = Motion.Decel)) +
+        scaleIn(tween(Motion.BASE, easing = Motion.Decel), initialScale = 0.985f)
+    val exit = fadeOut(tween(Motion.EXIT, easing = Motion.Accel)) +
+        slideOutHorizontally(tween(Motion.EXIT, easing = Motion.Accel)) { (it * 0.06f).toInt() } +
+        scaleOut(tween(Motion.EXIT, easing = Motion.Accel), targetScale = 0.985f)
+    return (enter togetherWith exit).using(SizeTransform(clip = false))
+}
+
 private fun AnimatedContentTransitionScope<Screen>.depthJumpTransition(): ContentTransform {
     val enter = fadeIn(tween(Motion.PAGE, easing = Motion.Decel)) +
         scaleIn(tween(Motion.PAGE, easing = Motion.Decel), initialScale = 0.98f)
