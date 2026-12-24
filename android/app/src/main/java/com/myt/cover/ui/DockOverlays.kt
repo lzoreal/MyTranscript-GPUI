@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
+
 package com.myt.cover.ui
 
 import com.myt.cover.*
@@ -7,6 +9,10 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 
 import com.myt.cover.feature.ui.liquidGlassBackdrop
+import com.myt.cover.ui.motion.SHARED_COVER_PLAYER
+import com.myt.cover.ui.motion.rememberSharedCoverBounds
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.SharedTransitionScope
 
 import com.myt.cover.feature.ui.GlassQuality
 import com.myt.cover.feature.ui.LocalGlassBackdrop
@@ -142,6 +148,8 @@ fun AppDock(
     searchOpen: Boolean,
     onOpenSearch: () -> Unit,
     onCloseSearch: () -> Unit,
+    shared: SharedTransitionScope? = null,
+    animatedScope: AnimatedVisibilityScope? = null,
 ) {
     val ep = vm.currentEpisode()
     val live = vm.liveStation()
@@ -315,6 +323,8 @@ fun AppDock(
                     expanded = expanded,
                     sampleBackdrop = !searchOpen,
                     modifier = Modifier.weight(1f),
+                    shared = shared,
+                    animatedScope = animatedScope,
                     onOpenPlayer = {
                         if (menu != null) {
                             menu = null
@@ -633,12 +643,19 @@ private fun DockPill(
     expanded: Boolean,
     sampleBackdrop: Boolean = true,
     modifier: Modifier = Modifier,
+    shared: SharedTransitionScope? = null,
+    animatedScope: AnimatedVisibilityScope? = null,
     onOpenPlayer: () -> Unit,
     onLongClick: () -> Unit,
 ) {
     val ep = vm.currentEpisode()
     val live = vm.liveStation()
     val show = ep?.let { vm.show(it.showId) }
+    val coverBounds = if (show != null && live == null) {
+        rememberSharedCoverBounds(shared, animatedScope, SHARED_COVER_PLAYER, show)
+    } else {
+        Modifier
+    }
     val radioNow = live?.let { vm.radioNowPlayingFor(it) }
     val radioArt = rememberRadioArtwork(radioNow?.coverUrl?.takeIf { it.isNotBlank() } ?: live?.favicon)
     // 只把播放/暂停布尔派生给底栏主体；进度分数每 tick 变化，交给 DockProgressBar 单独订阅。
@@ -740,7 +757,7 @@ private fun DockPill(
                         if (show != null && live == null) {
                             CoverImage(
                                 show = show,
-                                modifier = Modifier.size(artSize),
+                                modifier = Modifier.size(artSize).then(coverBounds),
                                 shape = CircleShape,
                                 monoSize = if (expanded) 16.sp else TypeScale.Caption,
                             )

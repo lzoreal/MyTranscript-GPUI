@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
+
 package com.myt.cover
 
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -13,6 +15,7 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -23,6 +26,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateTo
 import androidx.compose.animation.core.tween
@@ -84,6 +90,8 @@ import com.myt.cover.feature.ui.shouldShowAppDock
 import com.myt.cover.ui.motion.AmbientMotionHost
 import com.myt.cover.ui.motion.DismissAxis
 import com.myt.cover.ui.motion.DismissFollowBox
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import com.myt.cover.ui.AddFeedSheet
 import com.myt.cover.ui.AppDock
 import com.myt.cover.ui.BookmarksScreen
@@ -299,6 +307,8 @@ private fun AppRoot(
     val overlayShrink = remember { Animatable(0f) }
     val overlayOpen = vm.isPlayerOpen || vm.isMeOpen
     val overlayPlayer = vm.isPlayerOpen
+    // Motion 3.0 S3：根级页面预测性返回进度（0..1），只在绘制层读取 → 跟手 0 重组。
+    val pageBack = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(overlayOpen, overlayPlayer) {
         if (overlayOpen) {
             overlayShrink.snapTo(0f)
@@ -318,16 +328,16 @@ private fun AppRoot(
         LocalGlassQuality provides vm.glassQualityMode,
         LocalBackdropPause provides backdropPaused,
     ) {
+        // Motion 3.0 S4：共享元素作用域包住页面、底栏与播放器浮层；壁纸/加载态不参与，开销只在有 sharedBounds 时产生。
+        SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
+        val shared = this
         Box(Modifier.fillMaxSize().background(Tokens.Ink)) {
             when {
                 vm.isLoading -> LoadingScreen()
                 vm.loadError != null -> ErrorScreen(vm.loadError ?: "") { vm.reload() }
                 else -> {
-                    // 先注册根返回处理，页面/浮层内部再注册自己的 BackHandler 时后注册者优先。
-                    BackHandler(
-                        enabled = searchOpen || vm.isMeOpen || vm.isPlayerOpen || vm.screen != Screen.Wall ||
-                            vm.libraryView != "wall",
-                    ) {
+                    // 先注册根返回处理，页面/浮层内部再注册自己的 BackHandler / PredictiveBackHandler 时后注册者优先。
+                    val performRootBack: () -> Unit = back@{
                         when {
                             searchOpen -> searchOpen = false
                             vm.isPlayerOpen -> vm.closePlayer()
@@ -340,6 +350,50 @@ private fun AppRoot(
                                 }
                             }
                         }
+                    }
+                    val rootBackEnabled = searchOpen || vm.isMeOpen || vm.isPlayerOpen ||
+                        vm.screen != Screen.Wall || vm.libraryView != "wall"
+                    val rootMotionOn = Motion.enabled()
+                    if (Build.VERSION.SDK_INT >= 33 && rootMotionOn) {
+                        // Motion 3.0 S3：根级预测性返回。页面级返回跟手把当前页按 0.10×宽右移并淡到 0.65
+                        // （松手取消 → Spring.Settle 回位；确认 → 150ms accel 收尾后执行返回动作）。
+                        // 浮层（搜索/播放器/我的）由各自内容的 predictiveDismiss 先行接管，根只兜底其余场景。
+                        PredictiveBackHandler(enabled = rootBackEnabled) { flow ->
+                            var pagePop = false
+                            try {
+                                flow.collect { event ->
+                                    if (!searchOpen && !vm.isPlayerOpen && !vm.isMeOpen &&
+                                        vm.screen != Screen.Wall
+                                    ) {
+                                        pagePop = true
+                                        pageBack.floatValue = event.progress.coerceIn(0f, 1f)
+                                    }
+                                }
+                                if (pagePop) {
+                                    idleScope.launch {
+                                        Animatable(pageBack.floatValue).animateTo(
+                                            1f,
+                                            tween(Motion.EXIT, easing = Motion.Accel),
+                                        ) { pageBack.floatValue = value }
+                                        performRootBack()
+                                        pageBack.floatValue = 0f
+                                    }
+                                } else {
+                                    performRootBack()
+                                }
+                            } catch (e: CancellationException) {
+                                if (pagePop) {
+                                    idleScope.launch {
+                                        Animatable(pageBack.floatValue).animateTo(0f, Motion.Spring.Settle) {
+                                            pageBack.floatValue = value
+                                        }
+                                    }
+                                }
+                                throw e
+                            }
+                        }
+                    } else {
+                        BackHandler(enabled = rootBackEnabled) { performRootBack() }
                     }
 
                     val screen = vm.screen
@@ -428,23 +482,32 @@ private fun AppRoot(
                                 val s = 1f - amount * overlayShrink.value * (1f - follow)
                                 scaleX = s
                                 scaleY = s
+                                // S3 页面返回跟手：当前页 0.10×宽右移 + 淡到 0.65，取消回位。
+                                val pb = pageBack.floatValue.coerceIn(0f, 1f)
+                                translationX = pb * size.width * 0.10f
+                                alpha = 1f - 0.35f * pb
                             },
                         transitionSpec = {
                             val fromDepth = initialState.motionDepth()
                             val toDepth = targetState.motionDepth()
-                            if (fromDepth == 0 && toDepth == 0) {
-                                // 平级 tab 不横向滑动，改用短淡入淡出给切换一个柔和反馈。
-                                fadeIn(tween(Motion.BASE, easing = Motion.Decel)) togetherWith
-                                    fadeOut(tween(Motion.EXIT, easing = Motion.Accel))
-                            } else {
-                                pageTransition(forward = toDepth >= fromDepth)
+                            when {
+                                fromDepth == 0 && toDepth == 0 -> {
+                                    // 平级 tab 不横向滑动，改用短淡入淡出给切换一个柔和反馈。
+                                    fadeIn(tween(Motion.BASE, easing = Motion.Decel)) togetherWith
+                                        fadeOut(tween(Motion.EXIT, easing = Motion.Accel))
+                                }
+                                kotlin.math.abs(toDepth - fromDepth) >= 2 -> depthJumpTransition()
+                                else -> pageTransition(forward = toDepth >= fromDepth)
                             }
                         },
                         label = "screenRoute",
                     ) { target ->
                         when (target) {
-                            Screen.Wall -> WallScreen(vm)
-                            is Screen.ShowDetail -> ShowScreen(vm, target.showId, onSearch = { searchOpen = true })
+                            Screen.Wall -> WallScreen(vm, shared = shared, animatedScope = this)
+                            is Screen.ShowDetail -> ShowScreen(
+                                vm, target.showId, onSearch = { searchOpen = true },
+                                shared = shared, animatedScope = this,
+                            )
                             is Screen.EpisodeDetail -> EpisodeScreen(vm, target.episodeId)
                             is Screen.Reader -> ReaderScreen(vm, target.episodeId)
                             Screen.Settings -> SettingsScreen(vm)
@@ -513,6 +576,8 @@ private fun AppRoot(
                                 searchOpen = searchOpen,
                                 onOpenSearch = { searchOpen = true },
                                 onCloseSearch = { searchOpen = false },
+                                shared = shared,
+                                animatedScope = this,
                             )
                         }
                     }
@@ -542,12 +607,14 @@ private fun AppRoot(
                         exit = fadeOut(tween(Motion.EXIT, easing = Motion.Accel)) +
                             slideOutVertically(tween(Motion.EXIT, easing = Motion.Accel)) { (it * 0.16f).toInt() },
                     ) {
+                        // DismissFollowBox 的内容是 BoxScope，先在 AnimatedVisibility 作用域捕获再传入。
+                        val playerScope = this
                         DismissFollowBox(
                             axis = DismissAxis.Down,
                             onDismiss = { vm.closePlayer() },
                             onProgress = { p -> overlayFollow.floatValue = p },
                         ) {
-                            PlayerScreen(vm)
+                            PlayerScreen(vm, shared = shared, animatedScope = playerScope)
                         }
                     }
                     if (vm.libraryAddSheetOpen && !vm.isPlayerOpen) {
@@ -559,6 +626,7 @@ private fun AppRoot(
                 }
             }
         }
+        }
     }
     }
 }
@@ -567,17 +635,29 @@ private fun AppRoot(
  * 页面 push / pop：旧页 150ms accel 先退场，新页同帧起 220ms decel 进场（重叠并行，无额外延迟），
  * 点按到新页可读约 220–260ms。
  */
-private fun pageTransition(forward: Boolean): ContentTransform {
+private fun AnimatedContentTransitionScope<Screen>.pageTransition(forward: Boolean): ContentTransform {
     val dir = if (forward) 1f else -1f
     val enter = fadeIn(tween(Motion.PAGE, easing = Motion.Decel)) +
         slideInHorizontally(tween(Motion.PAGE, easing = Motion.Decel)) {
-            (it * 0.14f * dir).toInt()
+            (it * 0.10f * dir).toInt()
         }
+    // 旧页退场：150ms accel 淡出 + 0.10×宽横移 + 缩到 0.985「让位」（scaleOut 声明式，读在绘制层）。
     val exit = fadeOut(tween(Motion.EXIT, easing = Motion.Accel)) +
         slideOutHorizontally(tween(Motion.EXIT, easing = Motion.Accel)) {
-            (-it * 0.14f * dir).toInt()
-        }
-    return enter togetherWith exit
+            (-it * 0.10f * dir).toInt()
+        } +
+        scaleOut(tween(Motion.EXIT, easing = Motion.Accel), targetScale = 0.985f)
+    // SizeTransform(clip = false)：不裁剪退场页边缘，也不做无意义的尺寸动画。
+    return (enter togetherWith exit).using(SizeTransform(clip = false))
+}
+
+/** 深度跳跃（|Δdepth| ≥ 2，如封面墙 → 文字稿）：横向位移没有方向语义，改用淡入 + 0.98→1 放大。 */
+private fun AnimatedContentTransitionScope<Screen>.depthJumpTransition(): ContentTransform {
+    val enter = fadeIn(tween(Motion.PAGE, easing = Motion.Decel)) +
+        scaleIn(tween(Motion.PAGE, easing = Motion.Decel), initialScale = 0.98f)
+    val exit = fadeOut(tween(Motion.EXIT, easing = Motion.Accel)) +
+        scaleOut(tween(Motion.EXIT, easing = Motion.Accel), targetScale = 0.985f)
+    return (enter togetherWith exit).using(SizeTransform(clip = false))
 }
 
 @Composable

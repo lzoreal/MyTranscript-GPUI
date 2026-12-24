@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
+
 package com.myt.cover.ui
 
 import com.myt.cover.*
@@ -5,6 +7,10 @@ import com.myt.cover.*
 import com.myt.cover.feature.ui.LocalBackdropPause
 import com.myt.cover.feature.ui.LocalGlassQuality
 import com.myt.cover.feature.ui.resolveGlassQuality
+import com.myt.cover.ui.motion.SHARED_COVER_SHOW
+import com.myt.cover.ui.motion.rememberSharedCoverBounds
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.SharedTransitionScope
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.snap
@@ -146,7 +152,11 @@ private fun contentAt(deck: List<Show>, r: Int, b: Int, k: Int, rowLen: Int): Sh
 private fun cardOf(r: Int, b: Int, k: Int): Boolean = mod(r * 3 + b * 7 + k * 11, 5) == 0
 
 @Composable
-fun WallScreen(vm: AppViewModel) {
+fun WallScreen(
+    vm: AppViewModel,
+    shared: SharedTransitionScope? = null,
+    animatedScope: AnimatedVisibilityScope? = null,
+) {
     if (vm.libraryView != "wall") {
         LibraryScreen(vm)
         return
@@ -156,7 +166,7 @@ fun WallScreen(vm: AppViewModel) {
     TintBackground(show = currentShow) {
         if (segment == WallSegment.Shows) {
             Box(Modifier.fillMaxSize()) {
-                WallContent(vm)
+                WallContent(vm, shared = shared, animatedScope = animatedScope)
                 WallHeader(vm = vm, overlay = true, modifier = Modifier.align(Alignment.TopCenter))
             }
         } else {
@@ -265,7 +275,11 @@ private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = 
 }
 
 @Composable
-private fun WallContent(vm: AppViewModel) {
+private fun WallContent(
+    vm: AppViewModel,
+    shared: SharedTransitionScope? = null,
+    animatedScope: AnimatedVisibilityScope? = null,
+) {
     val glassQuality = resolveGlassQuality(LocalGlassQuality.current)
     val shows = vm.shows
     val unreadMap = remember(
@@ -607,6 +621,8 @@ private fun WallContent(vm: AppViewModel) {
                                             density = wallDensity,
                                             playing = playingShowId == show.id,
                                             unread = unreadMap[show.id] ?: 0,
+                                            shared = shared,
+                                            animatedScope = animatedScope,
                                         ) { vm.openShow(show.id) }
                                     }
                                 }
@@ -855,9 +871,12 @@ private fun WallCoverCell(
     density: WallRules.Density,
     playing: Boolean,
     unread: Int,
+    shared: SharedTransitionScope? = null,
+    animatedScope: AnimatedVisibilityScope? = null,
     onClick: () -> Unit,
 ) {
     val shape = RoundedCornerShape(Radius.Tiny)
+    val coverBounds = rememberSharedCoverBounds(shared, animatedScope, SHARED_COVER_SHOW, show)
     val big = density == WallRules.Density.Big
     val monoSize = when (density) {
         WallRules.Density.Tiny -> if (span == 2) 24.sp else 20.sp
@@ -872,7 +891,7 @@ private fun WallCoverCell(
     ) {
         CoverImage(
             show = show,
-            modifier = Modifier.matchParentSize(),
+            modifier = Modifier.matchParentSize().then(coverBounds),
             shape = shape,
             monoSize = monoSize,
         )

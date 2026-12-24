@@ -1,6 +1,12 @@
+@file:OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
+
 package com.myt.cover.ui
 
 import com.myt.cover.*
+import com.myt.cover.ui.motion.SHARED_COVER_PLAYER
+import com.myt.cover.ui.motion.rememberSharedCoverBounds
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.SharedTransitionScope
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -98,7 +104,11 @@ private val PlayerTopFadeBrush = Brush.verticalGradient(
 )
 
 @Composable
-fun PlayerScreen(vm: AppViewModel) {
+fun PlayerScreen(
+    vm: AppViewModel,
+    shared: SharedTransitionScope? = null,
+    animatedScope: AnimatedVisibilityScope? = null,
+) {
     val liveStation = vm.liveStation()
     if (liveStation != null) {
         RadioPlayerScreen(vm, liveStation)
@@ -106,6 +116,7 @@ fun PlayerScreen(vm: AppViewModel) {
     }
     val ep = vm.currentEpisode() ?: return
     val show = vm.show(ep.showId) ?: return
+    val coverBounds = rememberSharedCoverBounds(shared, animatedScope, SHARED_COVER_PLAYER, show)
     val context = LocalContext.current
     var sheet by remember(ep.id) { mutableStateOf<String?>(null) }
     val fav = vm.isFavorite(ep.id)
@@ -184,6 +195,7 @@ fun PlayerScreen(vm: AppViewModel) {
                         modifier = Modifier
                             .size(artSize)
                             .shadow(28.dp, RoundedCornerShape(Radius.Sheet), ambientColor = Color.Black, spotColor = Color.Black)
+                            .then(coverBounds)
                             .cleanClick(pressScale = 0.98f) {
                                 vm.closePlayer()
                                 vm.openReader(ep.id)

@@ -1,6 +1,12 @@
+@file:OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
+
 package com.myt.cover.ui
 
 import com.myt.cover.*
+import com.myt.cover.ui.motion.SHARED_COVER_SHOW
+import com.myt.cover.ui.motion.rememberSharedCoverBounds
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.SharedTransitionScope
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,8 +62,15 @@ import com.myt.cover.model.Episode
 import com.myt.cover.model.Show
 
 @Composable
-fun ShowScreen(vm: AppViewModel, showId: String, onSearch: () -> Unit = {}) {
+fun ShowScreen(
+    vm: AppViewModel,
+    showId: String,
+    onSearch: () -> Unit = {},
+    shared: SharedTransitionScope? = null,
+    animatedScope: AnimatedVisibilityScope? = null,
+) {
     val show = vm.show(showId) ?: return
+    val coverBounds = rememberSharedCoverBounds(shared, animatedScope, SHARED_COVER_SHOW, show)
     val context = LocalContext.current
     var tab by rememberSaveable(showId) { mutableStateOf("new") }
 
@@ -165,6 +178,7 @@ fun ShowScreen(vm: AppViewModel, showId: String, onSearch: () -> Unit = {}) {
                                     show = show,
                                     modifier = Modifier
                                         .size(112.dp)
+                                        .then(coverBounds)
                                         .cleanClick {
                                             val latest = vm.episodesOf(show.id).firstOrNull()
                                             if (latest != null) vm.openEpisode(latest.id)

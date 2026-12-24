@@ -140,6 +140,28 @@ fun Modifier.fadeUpEnter(
     }
 }
 
+/**
+ * 页面预测性返回跟手的位移/透明度映射（Motion 3.0 S3，纯函数便于单测）。
+ * outgoing：当前页右移 0.10×宽、淡到 0.65（不淡没，保留底层可见）；
+ * incoming：下层页从 -0.04×宽滑入、透明度 0.85→1。
+ */
+data class PageBackFrame(
+    val outgoingTx: Float,
+    val outgoingAlpha: Float,
+    val incomingTx: Float,
+    val incomingAlpha: Float,
+)
+
+fun pageBackFrame(progress: Float, widthPx: Float): PageBackFrame {
+    val p = progress.coerceIn(0f, 1f)
+    return PageBackFrame(
+        outgoingTx = widthPx * 0.10f * p,
+        outgoingAlpha = 1f - 0.35f * p,
+        incomingTx = -widthPx * 0.04f * (1f - p),
+        incomingAlpha = 0.85f + 0.15f * p,
+    )
+}
+
 /** 选中瞬间回弹（scale .88 → 1，Motion.Spring.Bouncy ζ0.60/500 ≈300ms），替代颜色硬切；首帧默认选中不触发。 */
 fun Modifier.popWhenSelected(selected: Boolean): Modifier = composed {
     val motionOn = Motion.enabled()
