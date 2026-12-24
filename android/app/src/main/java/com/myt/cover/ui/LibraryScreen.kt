@@ -136,7 +136,7 @@ fun LibraryScreen(vm: AppViewModel) {
                     .fillMaxWidth()
                     .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 4.dp)
                     .height(42.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(Radius.Tile))
                     .background(Color.White.copy(alpha = 0.06f))
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -145,13 +145,13 @@ fun LibraryScreen(vm: AppViewModel) {
                 Spacer(Modifier.width(9.dp))
                 Box(Modifier.weight(1f)) {
                     if (vm.libraryQuery.isEmpty()) {
-                        Text("在我的播客中搜索", color = Tokens.T3, fontSize = 14.sp, maxLines = 1)
+                        Text("在我的播客中搜索", color = Tokens.T3, fontSize = TypeScale.Label, maxLines = 1)
                     }
                     BasicTextField(
                         value = vm.libraryQuery,
                         onValueChange = vm::updateLibraryQuery,
                         singleLine = true,
-                        textStyle = TextStyle(color = Tokens.T1, fontSize = 14.sp),
+                        textStyle = TextStyle(color = Tokens.T1, fontSize = TypeScale.Label),
                         cursorBrush = if (vm.libraryQuery.isEmpty()) SolidColor(Color.Transparent) else SolidColor(Tokens.Accent),
                         modifier = Modifier.fillMaxWidth().semantics { contentDescription = "在我的播客中搜索" },
                     )
@@ -186,7 +186,7 @@ fun LibraryScreen(vm: AppViewModel) {
                         Text(
                             text = label,
                             color = if (on) Tokens.Accent else Tokens.T3,
-                            fontSize = 13.sp,
+                            fontSize = TypeScale.Caption,
                             fontWeight = if (on) FontWeight.ExtraBold else FontWeight.Medium,
                             modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
                         )
@@ -243,7 +243,7 @@ private fun LibraryGridCell(vm: AppViewModel, show: Show, unread: Int) {
             CoverImage(
                 show = show,
                 modifier = Modifier.matchParentSize(),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(Radius.Control),
                 monoSize = 30.sp,
             )
             if (unread > 0) {
@@ -252,16 +252,16 @@ private fun LibraryGridCell(vm: AppViewModel, show: Show, unread: Int) {
                         .align(Alignment.TopEnd)
                         .padding(7.dp)
                         .defaultMinSize(minWidth = 20.dp, minHeight = 20.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(Radius.Tiny))
                         .background(Color(0xCC0B1016))
-                        .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(8.dp))
+                        .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(Radius.Tiny))
                         .padding(horizontal = 5.dp, vertical = 1.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = unread.toString(),
                         color = Tokens.T1,
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.Meta,
                         fontWeight = FontWeight.Bold,
                     )
                 }
@@ -270,7 +270,7 @@ private fun LibraryGridCell(vm: AppViewModel, show: Show, unread: Int) {
         Text(
             text = show.name,
             color = Tokens.T1,
-            fontSize = 13.sp,
+            fontSize = TypeScale.Caption,
             fontWeight = FontWeight.SemiBold,
             lineHeight = 17.sp,
             maxLines = 2,
@@ -280,7 +280,7 @@ private fun LibraryGridCell(vm: AppViewModel, show: Show, unread: Int) {
         Text(
             text = "$episodeCount 集 · ${show.freq}",
             color = Tokens.T2,
-            fontSize = 12.sp,
+            fontSize = TypeScale.Meta,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 2.dp),
@@ -315,13 +315,13 @@ private fun LibraryListRow(vm: AppViewModel, show: Show) {
                 Text(
                     text = "$episodeCount 集 · ${show.freq}",
                     color = Tokens.T3,
-                    fontSize = 12.sp,
+                    fontSize = TypeScale.Meta,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
-            Text(text = "节目", color = Tokens.T3, fontSize = 12.sp)
+            Text(text = "节目", color = Tokens.T3, fontSize = TypeScale.Meta)
         }
         Box(
             Modifier
@@ -359,13 +359,13 @@ fun AddFeedSheet(vm: AppViewModel, onDismiss: () -> Unit) {
             ) {
                 Box(Modifier.weight(1f)) {
                     if (input.isEmpty()) {
-                        Text("粘贴 RSS 地址或节目链接", color = Tokens.T3, fontSize = 14.sp, maxLines = 1)
+                        Text("粘贴 RSS 地址或节目链接", color = Tokens.T3, fontSize = TypeScale.Label, maxLines = 1)
                     }
                     BasicTextField(
                         value = input,
                         onValueChange = { input = it },
                         singleLine = true,
-                        textStyle = TextStyle(color = Tokens.T1, fontSize = 14.sp),
+                        textStyle = TextStyle(color = Tokens.T1, fontSize = TypeScale.Label),
                         cursorBrush = SolidColor(Tokens.Accent),
                         modifier = Modifier.fillMaxWidth().semantics { contentDescription = "粘贴 RSS 地址或节目链接" },
                     )
@@ -415,17 +415,17 @@ fun AddFeedSheet(vm: AppViewModel, onDismiss: () -> Unit) {
                             onDismiss()
                             vm.openShow(show.id)
                         }
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(Radius.Control))
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    CoverImage(show, Modifier.size(36.dp), RoundedCornerShape(8.dp), 13.sp)
+                    CoverImage(show, Modifier.size(36.dp), RoundedCornerShape(Radius.Tiny), 13.sp)
                     Column(Modifier.weight(1f)) {
                         Text(
                             text = show.name,
                             color = Tokens.T1,
-                            fontSize = 14.sp,
+                            fontSize = TypeScale.Label,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -433,7 +433,7 @@ fun AddFeedSheet(vm: AppViewModel, onDismiss: () -> Unit) {
                         Text(
                             text = "${show.host} · ${show.cat}",
                             color = Tokens.T3,
-                            fontSize = 12.sp,
+                            fontSize = TypeScale.Meta,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(top = 2.dp),

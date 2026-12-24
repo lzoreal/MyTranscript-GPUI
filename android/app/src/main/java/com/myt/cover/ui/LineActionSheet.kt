@@ -75,14 +75,14 @@ fun LineActionSheet(vm: AppViewModel, target: LineTarget, onDismiss: () -> Unit)
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(Radius.Control))
                 .background(Tokens.Accent.copy(alpha = 0.08f))
                 .padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
         ) {
             Text(
                 text = target.en,
                 color = Tokens.T1,
-                fontSize = 15.sp,
+                fontSize = TypeScale.Body,
                 lineHeight = 22.sp,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -90,7 +90,7 @@ fun LineActionSheet(vm: AppViewModel, target: LineTarget, onDismiss: () -> Unit)
                 Text(
                     text = target.zh,
                     color = Tokens.T2,
-                    fontSize = 13.sp,
+                    fontSize = TypeScale.Caption,
                     lineHeight = 19.sp,
                     modifier = Modifier.padding(top = 6.dp),
                 )
@@ -156,14 +156,14 @@ private fun LineActRow(
             .fillMaxWidth()
             .cleanClick(onClick = onClick)
             .padding(horizontal = 8.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(Radius.Control))
             .padding(horizontal = 10.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
                 .size(32.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(Radius.Chip))
                 .background(Tokens.A06),
             contentAlignment = Alignment.Center,
         ) {
@@ -172,7 +172,7 @@ private fun LineActRow(
         Text(
             text = label,
             color = tint,
-            fontSize = 15.sp,
+            fontSize = TypeScale.Body,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -183,7 +183,7 @@ private fun LineActRow(
         Text(
             text = "›",
             color = Tokens.T3,
-            fontSize = 18.sp,
+            fontSize = TypeScale.SectionTitle,
         )
     }
 }

@@ -47,7 +47,7 @@ fun InboxScreen(vm: AppViewModel) {
                 Text(
                     text = if (unreadCount > 0) "未读 $unreadCount" else "${items.size} 集",
                     color = Tokens.T3,
-                    fontSize = 12.sp,
+                    fontSize = TypeScale.Meta,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.4.sp,
                     modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 10.dp),
@@ -88,7 +88,7 @@ fun InboxScreen(vm: AppViewModel) {
                                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     ) {
                                         Box {
-                                            CoverImage(show, Modifier.size(48.dp), RoundedCornerShape(12.dp), 17.sp)
+                                            CoverImage(show, Modifier.size(48.dp), RoundedCornerShape(Radius.Tile), 17.sp)
                                             if (unread) {
                                                 Box(
                                                     Modifier
@@ -103,7 +103,7 @@ fun InboxScreen(vm: AppViewModel) {
                                             Text(
                                                 text = ep.title,
                                                 color = Tokens.T1,
-                                                fontSize = 16.sp,
+                                                fontSize = TypeScale.Subtitle,
                                                 fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Normal,
                                                 lineHeight = 21.sp,
                                                 letterSpacing = (-0.15).sp,
@@ -113,7 +113,7 @@ fun InboxScreen(vm: AppViewModel) {
                                             Text(
                                                 text = "${show.name} · ${ep.dateLabel}",
                                                 color = Tokens.T3,
-                                                fontSize = 12.sp,
+                                                fontSize = TypeScale.Meta,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.padding(top = 4.dp),
@@ -124,7 +124,7 @@ fun InboxScreen(vm: AppViewModel) {
                                         Text(
                                             text = if (unread) "标已读" else "已读",
                                             color = if (unread) Tokens.Accent else Tokens.T3,
-                                            fontSize = 12.sp,
+                                            fontSize = TypeScale.Meta,
                                             fontWeight = FontWeight.SemiBold,
                                             modifier = Modifier
                                                 .cleanClick {

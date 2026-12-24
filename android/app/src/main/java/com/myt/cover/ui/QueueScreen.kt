@@ -70,13 +70,13 @@ fun QueueScreen(vm: AppViewModel) {
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             if (curShow != null) {
-                                CoverImage(curShow, Modifier.size(52.dp), RoundedCornerShape(12.dp), 18.sp)
+                                CoverImage(curShow, Modifier.size(52.dp), RoundedCornerShape(Radius.Tile), 18.sp)
                             }
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     text = curShow?.name.orEmpty(),
                                     color = Tokens.Accent,
-                                    fontSize = 12.sp,
+                                    fontSize = TypeScale.Meta,
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 1.2.sp,
                                     maxLines = 1,
@@ -85,7 +85,7 @@ fun QueueScreen(vm: AppViewModel) {
                                 Text(
                                     text = currentEp.title,
                                     color = Tokens.T1,
-                                    fontSize = 16.sp,
+                                    fontSize = TypeScale.Subtitle,
                                     fontWeight = FontWeight.SemiBold,
                                     lineHeight = 21.sp,
                                     letterSpacing = (-0.15).sp,
@@ -123,7 +123,7 @@ fun QueueScreen(vm: AppViewModel) {
                             Text(
                                 text = "清空",
                                 color = Tokens.T3,
-                                fontSize = 12.sp,
+                                fontSize = TypeScale.Meta,
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
                                     .cleanClick { vm.clearQueue() }
@@ -150,7 +150,7 @@ fun QueueScreen(vm: AppViewModel) {
                             showDivider = index < queued.lastIndex,
                             cover = {
                                 if (epShow != null) {
-                                    CoverImage(epShow, Modifier.size(48.dp), RoundedCornerShape(12.dp), 17.sp)
+                                    CoverImage(epShow, Modifier.size(48.dp), RoundedCornerShape(Radius.Tile), 17.sp)
                                 }
                             },
                             onPlay = {
@@ -178,7 +178,7 @@ private fun QueueGroupLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         color = Tokens.T3,
-        fontSize = 12.sp,
+        fontSize = TypeScale.Meta,
         fontWeight = FontWeight.Bold,
         letterSpacing = 1.5.sp,
         modifier = modifier.padding(start = 20.dp, end = 18.dp, top = 20.dp, bottom = 8.dp),
@@ -214,7 +214,7 @@ private fun QueueRow(
                     Text(
                         text = "↑",
                         color = dim,
-                        fontSize = 13.sp,
+                        fontSize = TypeScale.Caption,
                         modifier = Modifier
                             .iconDescription("上移")
                             .cleanClick(enabled = index > 0) { onMoveUp() }
@@ -223,7 +223,7 @@ private fun QueueRow(
                     Text(
                         text = "↓",
                         color = if (index == total - 1) Tokens.T4 else Tokens.T2,
-                        fontSize = 13.sp,
+                        fontSize = TypeScale.Caption,
                         modifier = Modifier
                             .iconDescription("下移")
                             .cleanClick(enabled = index < total - 1) { onMoveDown() }
@@ -233,7 +233,7 @@ private fun QueueRow(
                 Text(
                     text = (index + 1).toString(),
                     color = Tokens.T3,
-                    fontSize = 12.sp,
+                    fontSize = TypeScale.Meta,
                     fontWeight = FontWeight.Bold,
                     style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
                 )
@@ -248,7 +248,7 @@ private fun QueueRow(
                 Text(
                     text = title,
                     color = Tokens.T1,
-                    fontSize = 16.sp,
+                    fontSize = TypeScale.Subtitle,
                     fontWeight = FontWeight.SemiBold,
                     lineHeight = 21.sp,
                     letterSpacing = (-0.15).sp,
@@ -258,7 +258,7 @@ private fun QueueRow(
                 Text(
                     text = if (meta.isBlank()) showName else "$showName · $meta",
                     color = Tokens.T3,
-                    fontSize = 12.sp,
+                    fontSize = TypeScale.Meta,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 4.dp),
@@ -267,7 +267,7 @@ private fun QueueRow(
             Text(
                 text = "✕",
                 color = Tokens.T3,
-                fontSize = 14.sp,
+                fontSize = TypeScale.Label,
                 modifier = Modifier
                     .iconDescription("移出队列：$title")
                     .cleanClick(onClick = onRemove)

@@ -226,7 +226,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                     Text(
                         text = ep.title,
                         color = Tokens.T1,
-                        fontSize = 15.sp,
+                        fontSize = TypeScale.Body,
                         lineHeight = 19.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = (-0.2).sp,
@@ -250,7 +250,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                                 append(note)
                             },
                             color = Tokens.T3,
-                            fontSize = 12.sp,
+                            fontSize = TypeScale.Meta,
                             lineHeight = 16.sp,
                             fontFamily = FontFamily.Monospace,
                             maxLines = 1,
@@ -305,7 +305,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                         modifier = Modifier
                             .weight(1f)
                             .height(44.dp)
-                            .glass(RoundedCornerShape(14.dp))
+                            .glass(RoundedCornerShape(Radius.Control))
                             .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -313,13 +313,13 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                         Spacer(Modifier.width(8.dp))
                         Box(Modifier.weight(1f)) {
                             if (searchQuery.isEmpty()) {
-                                Text("在这一集里查找", color = Tokens.T3, fontSize = 15.sp, maxLines = 1)
+                                Text("在这一集里查找", color = Tokens.T3, fontSize = TypeScale.Body, maxLines = 1)
                             }
                             BasicTextField(
                                 value = searchQuery,
                                 onValueChange = { searchQuery = it },
                                 singleLine = true,
-                                textStyle = remember { TextStyle(color = Tokens.T1, fontSize = 15.sp) },
+                                textStyle = remember { TextStyle(color = Tokens.T1, fontSize = TypeScale.Body) },
                                 cursorBrush = SolidColor(Tokens.Accent),
                                 modifier = Modifier.fillMaxWidth().focusRequester(searchFocus).semantics { contentDescription = "在本集里查找" },
                             )
@@ -345,7 +345,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                             .padding(horizontal = 8.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("取消", color = Tokens.T2, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text("取消", color = Tokens.T2, fontSize = TypeScale.Label, fontWeight = FontWeight.Medium)
                     }
                 }
                 Row(
@@ -363,7 +363,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                     Text(
                         text = status,
                         color = if (searchQuery.isNotBlank() && hits.isEmpty()) Tokens.T3 else Tokens.T2,
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.Meta,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -388,7 +388,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
                         .padding(top = 8.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(Radius.Tile))
                         .background(Tokens.A10)
                         .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -398,17 +398,17 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                     Text(
                         text = "点单词查词",
                         color = Tokens.T1,
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.Meta,
                         modifier = Modifier.weight(1f),
                     )
                     Text(
                         text = "退出",
                         color = Tokens.Accent,
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.Meta,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier
                             .cleanClick { wordLookupMode = false }
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(RoundedCornerShape(Radius.Pill))
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                     )
                 }
@@ -424,7 +424,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                     Text(
                         text = "盲听中",
                         color = Tokens.Accent,
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.Meta,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
@@ -465,7 +465,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                         Text(
                             text = "正在加载文字稿…",
                             color = Tokens.T3,
-                            fontSize = 12.sp,
+                            fontSize = TypeScale.Meta,
                             modifier = Modifier.padding(top = 14.dp),
                         )
                     }
@@ -479,7 +479,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                         Text(
                             text = state.message,
                             color = Tokens.T2,
-                            fontSize = 14.sp,
+                            fontSize = TypeScale.Label,
                             lineHeight = 21.sp,
                             textAlign = TextAlign.Center,
                         )
@@ -488,7 +488,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                             text = "重试",
                             onClick = { vm.loadTranscript(episodeId, force = true) },
                             height = 36.dp,
-                            fontSize = 14.sp,
+                            fontSize = TypeScale.Label,
                         )
                     }
                 }
@@ -788,7 +788,7 @@ private fun ReaderTabBar(
                     Text(
                         text = label,
                         color = if (active) Tokens.T1 else Tokens.T3,
-                        fontSize = if (active) 14.sp else 13.sp,
+                        fontSize = if (active) TypeScale.Label else TypeScale.Caption,
                         fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
                         maxLines = 1,
                         modifier = Modifier.padding(bottom = 11.dp),
@@ -858,7 +858,7 @@ private fun ReaderTimeBar(vm: AppViewModel, ep: Episode, modifier: Modifier = Mo
             Text(
                 text = fmtClockMs((shown * durationMs).toLong()),
                 color = Tokens.T2,
-                fontSize = 12.sp,
+                fontSize = TypeScale.Meta,
                 lineHeight = 16.sp,
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1,
@@ -935,7 +935,7 @@ private fun ReaderTimeBar(vm: AppViewModel, ep: Episode, modifier: Modifier = Mo
             Text(
                 text = "−" + fmtClockMs((durationMs - (shown * durationMs).toLong()).coerceAtLeast(0L)),
                 color = Tokens.T3,
-                fontSize = 12.sp,
+                fontSize = TypeScale.Meta,
                 lineHeight = 16.sp,
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1,
@@ -1094,7 +1094,7 @@ private fun ReaderPanelRow(
                 Text(
                     text = title,
                     color = Tokens.T1,
-                    fontSize = 16.sp,
+                    fontSize = TypeScale.Subtitle,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = (-0.15).sp,
                     lineHeight = 21.sp,
@@ -1105,7 +1105,7 @@ private fun ReaderPanelRow(
                     Text(
                         text = subtitle,
                         color = Tokens.T2,
-                        fontSize = 13.sp,
+                        fontSize = TypeScale.Caption,
                         lineHeight = 19.sp,
                         maxLines = 4,
                         overflow = TextOverflow.Ellipsis,
@@ -1115,7 +1115,7 @@ private fun ReaderPanelRow(
                 Text(
                     text = detail,
                     color = Tokens.T3,
-                    fontSize = 12.sp,
+                    fontSize = TypeScale.Meta,
                     lineHeight = 17.sp,
                     modifier = Modifier.padding(top = 4.dp),
                 )
@@ -1124,7 +1124,7 @@ private fun ReaderPanelRow(
                 Text(
                     text = "✕",
                     color = Tokens.T3,
-                    fontSize = 13.sp,
+                    fontSize = TypeScale.Caption,
                     modifier = Modifier
                         .cleanClick(onClick = onRemove)
                         .padding(horizontal = 6.dp, vertical = 6.dp),

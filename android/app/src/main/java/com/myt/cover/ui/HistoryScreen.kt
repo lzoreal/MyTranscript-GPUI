@@ -78,24 +78,24 @@ private fun HistoryRow(vm: AppViewModel, entry: LastPlayed, showDivider: Boolean
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (show != null) {
-                CoverImage(show, Modifier.size(48.dp), RoundedCornerShape(12.dp), 17.sp)
+                CoverImage(show, Modifier.size(48.dp), RoundedCornerShape(Radius.Tile), 17.sp)
             } else {
                 Column(
                     modifier = Modifier
                         .size(48.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(Radius.Tile))
                         .background(Tokens.A10),
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text("集", color = Tokens.T2, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text("集", color = Tokens.T2, fontSize = TypeScale.Label, fontWeight = FontWeight.Bold)
                 }
             }
             Column(Modifier.weight(1f)) {
                 Text(
                     text = ep.title,
                     color = Tokens.T1,
-                    fontSize = 16.sp,
+                    fontSize = TypeScale.Subtitle,
                     fontWeight = FontWeight.SemiBold,
                     lineHeight = 21.sp,
                     letterSpacing = (-0.15).sp,
@@ -110,7 +110,7 @@ private fun HistoryRow(vm: AppViewModel, entry: LastPlayed, showDivider: Boolean
                 Text(
                     text = sub,
                     color = Tokens.T3,
-                    fontSize = 12.sp,
+                    fontSize = TypeScale.Meta,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 4.dp),

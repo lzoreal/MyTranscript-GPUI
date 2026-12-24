@@ -64,7 +64,7 @@ fun PluginCardsScreen(vm: AppViewModel) {
                         PrimaryPill(
                             text = "重新启用学习卡片",
                             height = 40.dp,
-                            fontSize = 13.sp,
+                            fontSize = TypeScale.Caption,
                             onClick = { vm.applyPluginCards(true) },
                         )
                     }
@@ -75,7 +75,7 @@ fun PluginCardsScreen(vm: AppViewModel) {
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 10.dp),
                     ) {
-                        CoverImage(show, Modifier.size(56.dp), RoundedCornerShape(12.dp), 12.sp)
+                        CoverImage(show, Modifier.size(56.dp), RoundedCornerShape(Radius.Tile), 12.sp)
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
@@ -91,7 +91,7 @@ fun PluginCardsScreen(vm: AppViewModel) {
                             Text(
                                 text = show.name,
                                 color = Tokens.T3,
-                                fontSize = 12.sp,
+                                fontSize = TypeScale.Meta,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(top = 4.dp),
@@ -110,19 +110,19 @@ fun PluginCardsScreen(vm: AppViewModel) {
                             Text(
                                 text = "正在加载当前单集的文字稿…",
                                 color = Tokens.T3,
-                                fontSize = 13.sp,
+                                fontSize = TypeScale.Caption,
                                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
                             )
                         }
                         is TranscriptUiState.Error -> {
                             Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
-                                Text(transcriptState.message, color = Tokens.T2, fontSize = 13.sp)
+                                Text(transcriptState.message, color = Tokens.T2, fontSize = TypeScale.Caption)
                                 Spacer(Modifier.height(8.dp))
                                 PrimaryPill(
                                     text = "重试加载文字稿",
                                     primary = false,
                                     height = 36.dp,
-                                    fontSize = 13.sp,
+                                    fontSize = TypeScale.Caption,
                                     onClick = { vm.loadTranscript(ep.id, force = true) },
                                 )
                             }
@@ -150,7 +150,7 @@ fun PluginCardsScreen(vm: AppViewModel) {
                                             Text(
                                                 text = line.zh,
                                                 color = Tokens.T2,
-                                                fontSize = 13.sp,
+                                                fontSize = TypeScale.Caption,
                                                 lineHeight = 20.sp,
                                                 modifier = Modifier.padding(top = 6.dp),
                                             )
@@ -161,7 +161,7 @@ fun PluginCardsScreen(vm: AppViewModel) {
                                                 Text(
                                                     text = "${show.name} · ${formatClock(line.startSec.toLong())}",
                                                     color = Tokens.T3,
-                                                    fontSize = 12.sp,
+                                                    fontSize = TypeScale.Meta,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
                                                     modifier = Modifier.weight(1f),
@@ -169,7 +169,7 @@ fun PluginCardsScreen(vm: AppViewModel) {
                                                 Text(
                                                     text = "去听",
                                                     color = Tokens.Accent,
-                                                    fontSize = 13.sp,
+                                                    fontSize = TypeScale.Caption,
                                                     fontWeight = FontWeight.SemiBold,
                                                     modifier = Modifier
                                                         .cleanClick {

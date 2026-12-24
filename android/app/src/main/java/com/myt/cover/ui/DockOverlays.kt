@@ -397,14 +397,14 @@ fun MiniPlayerBar(vm: AppViewModel, modifier: Modifier = Modifier) {
             if (live != null) state.isPlaying else state.currentMediaId == ep.id && state.isPlaying
         }
     }
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(Radius.Card)
     val glassQuality = resolveGlassQuality(LocalGlassQuality.current)
     Row(
         modifier = modifier
             .clip(shape)
             .then(
                 if (glassQuality == GlassQuality.OFF) {
-                    Modifier.background(Color(0xB8121418))
+                    Modifier.background(Tokens.GlassFallback)
                 } else {
                     Modifier.liquidGlassSurface(
                         cornerRadius = 20.dp,
@@ -457,7 +457,7 @@ fun MiniPlayerBar(vm: AppViewModel, modifier: Modifier = Modifier) {
             Text(
                 text = if (live != null) live.name else ep.title,
                 color = Tokens.T1,
-                fontSize = 14.sp,
+                fontSize = TypeScale.Label,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -469,7 +469,7 @@ fun MiniPlayerBar(vm: AppViewModel, modifier: Modifier = Modifier) {
                     show?.name.orEmpty()
                 },
                 color = if (live != null) Tokens.Accent else Tokens.T2,
-                fontSize = 12.sp,
+                fontSize = TypeScale.Meta,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -557,7 +557,7 @@ private fun MiniPlayerTrack(vm: AppViewModel, ep: Episode) {
         Text(
             text = "${formatClock(positionMs / 1000L)} / ${formatClock(ep.durationSec.toLong())}",
             color = Tokens.T3,
-            fontSize = 12.sp,
+            fontSize = TypeScale.Meta,
             maxLines = 1,
             modifier = Modifier.fillMaxWidth(),
             textAlign = androidx.compose.ui.text.style.TextAlign.End,
@@ -586,7 +586,7 @@ private fun DockPill(
             if (live != null) state.isPlaying else state.currentMediaId == ep?.id && state.isPlaying
         }
     }
-    val shape = RoundedCornerShape(999.dp)
+    val shape = RoundedCornerShape(Radius.Pill)
     val glassQuality = LocalGlassQuality.current
     val effectiveGlass = resolveGlassQuality(glassQuality)
     val backdropHost = LocalGlassBackdrop.current
@@ -635,7 +635,7 @@ private fun DockPill(
             )
             .then(
                 if (effectiveGlass == GlassQuality.OFF) {
-                    Modifier.background(Color(0xB8121418))
+                    Modifier.background(Tokens.GlassFallback)
                 } else {
                     Modifier.liquidGlassSurface(
                         circle = true,
@@ -670,7 +670,7 @@ private fun DockPill(
                                 show = show,
                                 modifier = Modifier.size(artSize),
                                 shape = CircleShape,
-                                monoSize = if (expanded) 16.sp else 13.sp,
+                                monoSize = if (expanded) 16.sp else TypeScale.Caption,
                             )
                         } else if (radioArt != null) {
                             Image(
@@ -711,8 +711,8 @@ private fun DockPill(
                         Text(
                             text = if (live != null) live.name else ep?.title.orEmpty(),
                             color = Tokens.T1,
-                            fontSize = if (expanded) 14.sp else 13.sp,
-                            lineHeight = if (expanded) 17.sp else 16.sp,
+                            fontSize = if (expanded) TypeScale.Label else TypeScale.Caption,
+                            lineHeight = if (expanded) 17.sp else TypeScale.Subtitle,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -732,7 +732,7 @@ private fun DockPill(
                             Text(
                                 text = subtitle,
                                 color = if (live != null) Tokens.Accent else Tokens.T3,
-                                fontSize = 12.sp,
+                                fontSize = TypeScale.Meta,
                                 lineHeight = 15.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -785,7 +785,7 @@ private fun DockPill(
                                     .clip(CircleShape)
                                     .background(Tokens.Live)
                             )
-                            Text("LIVE", color = Tokens.T1, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
+                            Text("LIVE", color = Tokens.T1, fontSize = TypeScale.Meta, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
                             if (playing) EqualizerBars(tint = Tokens.Accent, barHeight = 10.dp)
                         }
                     } else {
@@ -856,7 +856,7 @@ private fun DockTabBar(
         animationSpec = tween(200),
         label = "dockTabPill",
     )
-    val barShape = RoundedCornerShape(20.dp)
+    val barShape = RoundedCornerShape(Radius.Card)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -866,7 +866,7 @@ private fun DockTabBar(
             // 对齐原型 .mobile-bottom：rgba(0,0,0,.36) + blur26 sat180 + radius 20；关闭档用实底兜底。
             .then(
                 if (resolveGlassQuality(LocalGlassQuality.current) == GlassQuality.OFF) {
-                    Modifier.background(Color(0xB8121418))
+                    Modifier.background(Tokens.GlassFallback)
                 } else {
                     Modifier.liquidGlassSurface(
                         cornerRadius = 20.dp,
@@ -909,7 +909,7 @@ private fun DockTabBar(
                                 onClick = { onTab(tab.id) },
                                 onLongClick = { onLongTab(tab.id) },
                             )
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(Radius.Control))
                             .semantics { selected = on },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
@@ -919,7 +919,7 @@ private fun DockTabBar(
                         Text(
                             text = tab.label,
                             color = tint,
-                            fontSize = 12.sp,
+                            fontSize = TypeScale.Meta,
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
@@ -1002,7 +1002,7 @@ private fun DockMenu(
                 Text(
                     text = title,
                     color = Tokens.T3,
-                    fontSize = 12.sp,
+                    fontSize = TypeScale.Meta,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 0.5.sp,
                     modifier = Modifier.weight(1f),
@@ -1283,7 +1283,7 @@ private fun DockMenuRow(
         Text(
             text = label,
             color = if (active) Tokens.Accent else Tokens.T1,
-            fontSize = 14.sp,
+            fontSize = TypeScale.Label,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -1293,7 +1293,7 @@ private fun DockMenuRow(
             Text(
                 text = value,
                 color = if (active) Tokens.Accent else Tokens.T3,
-                fontSize = 12.sp,
+                fontSize = TypeScale.Meta,
                 maxLines = 1,
             )
         }

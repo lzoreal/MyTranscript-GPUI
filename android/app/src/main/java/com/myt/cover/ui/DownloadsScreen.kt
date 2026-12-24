@@ -73,7 +73,7 @@ fun DownloadsScreen(vm: AppViewModel) {
                     Text(
                         text = "${vm.downloadedIds.size} 集",
                         color = Tokens.T3,
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.Meta,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.2.sp,
                         modifier = Modifier.padding(top = 4.dp),
@@ -91,7 +91,7 @@ fun DownloadsScreen(vm: AppViewModel) {
                     },
                     enabled = currentEp?.hasAudio == true,
                     height = 40.dp,
-                    fontSize = 13.sp,
+                    fontSize = TypeScale.Caption,
                 )
             }
             Column(Modifier.fillMaxWidth()) {
@@ -146,7 +146,7 @@ fun DownloadsScreen(vm: AppViewModel) {
                                 primary = false,
                                 enabled = ids.isNotEmpty(),
                                 height = 40.dp,
-                                fontSize = 13.sp,
+                                fontSize = TypeScale.Caption,
                                 onClick = { vm.clearDownloads() },
                             )
                         }
@@ -183,12 +183,12 @@ private fun DownloadRow(vm: AppViewModel, id: String, showDivider: Boolean) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            CoverImage(showOfEp, Modifier.size(48.dp), RoundedCornerShape(12.dp), 17.sp)
+            CoverImage(showOfEp, Modifier.size(48.dp), RoundedCornerShape(Radius.Tile), 17.sp)
             Column(Modifier.weight(1f)) {
                 Text(
                     text = ep.title,
                     color = Tokens.T1,
-                    fontSize = 16.sp,
+                    fontSize = TypeScale.Subtitle,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = (-0.15).sp,
                     maxLines = 1,
@@ -201,7 +201,7 @@ private fun DownloadRow(vm: AppViewModel, id: String, showDivider: Boolean) {
                         else -> "未完成 · ${showOfEp.name}"
                     },
                     color = if (downloading) Tokens.Accent else Tokens.T3,
-                    fontSize = 12.sp,
+                    fontSize = TypeScale.Meta,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 4.dp),

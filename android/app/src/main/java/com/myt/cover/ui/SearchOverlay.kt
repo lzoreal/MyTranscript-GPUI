@@ -120,7 +120,7 @@ import com.myt.cover.data.RadioStation
 import com.myt.cover.feature.search.LocalSearchResult
 import com.myt.cover.feature.search.SearchMatcher
 
-private val SearchInputTextStyle = TextStyle(color = Tokens.T1, fontSize = 14.sp)
+private val SearchInputTextStyle = TextStyle(color = Tokens.T1, fontSize = TypeScale.Label)
 
 // 只保留真实可过滤的范围；此前「文字稿 / 文字稿库」没有对应索引，选中必然空结果，已移除假范围。
 private val SEARCH_TABS = listOf(
@@ -243,7 +243,7 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                     Spacer(Modifier.width(9.dp))
                     Box(Modifier.weight(1f)) {
                         if (query.isEmpty()) {
-                            Text("搜索节目、单集、电台", color = Tokens.T3, fontSize = 14.sp)
+                            Text("搜索节目、单集、电台", color = Tokens.T3, fontSize = TypeScale.Label)
                         }
                         BasicTextField(
                             value = query,
@@ -280,7 +280,7 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                     onClick = { if (q.isNotEmpty()) runSearch(q) },
                     enabled = q.isNotEmpty(),
                     height = 36.dp,
-                    fontSize = 13.sp,
+                    fontSize = TypeScale.Caption,
                 )
             }
             // 扁平文字 tab + 2dp 激活下划线（桌面 poster 版同款），替代 chip 条。
@@ -303,7 +303,7 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                         Text(
                             text = label,
                             color = if (on) Tokens.Accent else Tokens.T3,
-                            fontSize = 13.sp,
+                            fontSize = TypeScale.Caption,
                             fontWeight = if (on) FontWeight.ExtraBold else FontWeight.Medium,
                             modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
                         )
@@ -327,7 +327,7 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                             Text(
                                 text = "还没有搜索记录",
                                 color = Tokens.T3,
-                                fontSize = 13.sp,
+                                fontSize = TypeScale.Caption,
                                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
                             )
                         }
@@ -347,7 +347,7 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                                     Text(
                                         text = term,
                                         color = Tokens.T1,
-                                        fontSize = 14.sp,
+                                        fontSize = TypeScale.Label,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f),
@@ -448,7 +448,7 @@ private fun SearchSectionLabel(text: String) {
     Text(
         text = text,
         color = Color(0xFF8FA3B4),
-        fontSize = 12.sp,
+        fontSize = TypeScale.Meta,
         fontWeight = FontWeight.Bold,
         letterSpacing = 1.5.sp,
         modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 8.dp),
@@ -491,7 +491,7 @@ private fun SearchFlatRow(
                     Text(
                         text = meta,
                         color = Tokens.T3,
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.Meta,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 2.dp),
@@ -501,7 +501,7 @@ private fun SearchFlatRow(
             if (trailing != null) {
                 trailing()
             } else {
-                Text(text = tag, color = Tokens.T3, fontSize = 12.sp)
+                Text(text = tag, color = Tokens.T3, fontSize = TypeScale.Meta)
             }
         }
         Box(
@@ -520,7 +520,7 @@ private fun SearchStatusRow(text: String) {
     Text(
         text = text,
         color = Tokens.T3,
-        fontSize = 12.sp,
+        fontSize = TypeScale.Meta,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 18.dp, vertical = 12.dp),
@@ -548,7 +548,7 @@ private fun SearchOnlineArt(vm: AppViewModel, hit: OnlinePodcastHit) {
             Text(
                 text = hit.name.take(2).uppercase(),
                 color = Tokens.T2,
-                fontSize = 12.sp,
+                fontSize = TypeScale.Meta,
                 fontWeight = FontWeight.Bold,
             )
         }
@@ -569,7 +569,7 @@ private fun SearchOnlineRow(vm: AppViewModel, hit: OnlinePodcastHit) {
         titleMaxLines = 2,
         trailing = {
             if (subscribed) {
-                Text("已订阅", color = Tokens.T3, fontSize = 12.sp)
+                Text("已订阅", color = Tokens.T3, fontSize = TypeScale.Meta)
             } else {
                 PrimaryPill(
                     text = if (busy) "订阅中" else "订阅",
@@ -577,7 +577,7 @@ private fun SearchOnlineRow(vm: AppViewModel, hit: OnlinePodcastHit) {
                     enabled = !busy,
                     primary = false,
                     height = 30.dp,
-                    fontSize = 12.sp,
+                    fontSize = TypeScale.Meta,
                 )
             }
         },

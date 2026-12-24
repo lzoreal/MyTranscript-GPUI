@@ -65,8 +65,8 @@ import com.myt.cover.reader.ReaderStyle
 import com.myt.cover.reader.SkipLevel
 import kotlin.math.abs
 
-private val SettingsSearchTextStyle = TextStyle(color = Tokens.T1, fontSize = 15.sp)
-private val SettingsFieldTextStyle = TextStyle(color = Tokens.T1, fontSize = 13.sp)
+private val SettingsSearchTextStyle = TextStyle(color = Tokens.T1, fontSize = TypeScale.Body)
+private val SettingsFieldTextStyle = TextStyle(color = Tokens.T1, fontSize = TypeScale.Caption)
 
 private data class SettingRow(
     val key: String,
@@ -93,7 +93,7 @@ private fun SettingGroupCard(
         Text(
             text = title,
             color = Tokens.T3,
-            fontSize = 12.sp,
+            fontSize = TypeScale.Meta,
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.5.sp,
             modifier = Modifier.padding(start = 20.dp, bottom = 6.dp),
@@ -121,7 +121,7 @@ private fun SettingGroupCard(
                 Text(
                     text = row.name,
                     color = Tokens.T1,
-                    fontSize = 16.sp,
+                    fontSize = TypeScale.Subtitle,
                     fontWeight = FontWeight.Medium,
                     letterSpacing = (-0.15).sp,
                     maxLines = 1,
@@ -131,7 +131,7 @@ private fun SettingGroupCard(
                 Text(
                     text = row.summary,
                     color = Tokens.T3,
-                    fontSize = 13.sp,
+                    fontSize = TypeScale.Caption,
                     fontWeight = FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -326,7 +326,7 @@ fun SettingsScreen(vm: AppViewModel) {
                 Text(
                     text = "设置",
                     color = Tokens.T1,
-                    fontSize = 32.sp,
+                    fontSize = TypeScale.DisplaySize,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = (-1.1).sp,
                     lineHeight = 36.sp,
@@ -337,7 +337,7 @@ fun SettingsScreen(vm: AppViewModel) {
                 contentPadding = PaddingValues(bottom = 108.dp),
             ) {
                 item(key = "search") {
-                    val searchShape = RoundedCornerShape(12.dp)
+                    val searchShape = RoundedCornerShape(Radius.Tile)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -353,7 +353,7 @@ fun SettingsScreen(vm: AppViewModel) {
                         Spacer(Modifier.width(8.dp))
                         Box(Modifier.weight(1f)) {
                             if (query.isEmpty()) {
-                                Text("搜索设置项", color = Tokens.T3, fontSize = 14.sp)
+                                Text("搜索设置项", color = Tokens.T3, fontSize = TypeScale.Label)
                             }
                             BasicTextField(
                                 value = query,
@@ -622,15 +622,15 @@ fun SettingsScreen(vm: AppViewModel) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 18.dp, vertical = 6.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(Radius.Control))
                         .background(Tokens.A10)
-                        .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                        .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(Radius.Control))
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.weight(1f)) {
                         if (keyInput.isEmpty()) {
-                            Text("粘贴 Gemini API Key（输入时掩码）", color = Tokens.T3, fontSize = 13.sp, maxLines = 1)
+                            Text("粘贴 Gemini API Key（输入时掩码）", color = Tokens.T3, fontSize = TypeScale.Caption, maxLines = 1)
                         }
                         BasicTextField(
                             value = keyInput,
@@ -647,7 +647,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     PrimaryPill(
                         text = if (vm.aiKeySaving) "保存中…" else "保存",
                         height = 32.dp,
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.Meta,
                         onClick = {
                             if (!vm.aiKeySaving && vm.saveAiKey(keyInput)) keyInput = ""
                         },
@@ -657,7 +657,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     Text(
                         text = if (vm.aiConfigured) "${vm.aiKeyMask} · ${vm.aiModel}" else "未配置在线模型",
                         color = if (vm.aiConfigured) Tokens.Accent else Tokens.T2,
-                        fontSize = 13.sp,
+                        fontSize = TypeScale.Caption,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
@@ -696,7 +696,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     Text(
                         text = message,
                         color = if (message.startsWith("连接成功")) Tokens.Accent else Tokens.T2,
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.Meta,
                         lineHeight = 18.sp,
                         modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp),
                     )
@@ -791,15 +791,15 @@ fun SettingsScreen(vm: AppViewModel) {
                         .fillMaxWidth()
                         .padding(horizontal = 18.dp, vertical = 6.dp)
                         .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(Radius.Control))
                         .background(Tokens.A10)
-                        .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                        .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(Radius.Control))
                         .padding(start = 12.dp, end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.weight(1f)) {
                         if (feedInput.isEmpty()) {
-                            Text("https://example.com/feed.xml", color = Tokens.T3, fontSize = 13.sp, maxLines = 1)
+                            Text("https://example.com/feed.xml", color = Tokens.T3, fontSize = TypeScale.Caption, maxLines = 1)
                         }
                         BasicTextField(
                             value = feedInput,
@@ -814,7 +814,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     PrimaryPill(
                         text = "添加",
                         height = 36.dp,
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.Meta,
                         enabled = feedInput.isNotBlank(),
                         onClick = {
                             if (vm.addExternalFeed(feedInput)) feedInput = ""
@@ -854,7 +854,7 @@ fun SettingsScreen(vm: AppViewModel) {
                                 text = "刷新",
                                 primary = false,
                                 height = 30.dp,
-                                fontSize = 12.sp,
+                                fontSize = TypeScale.Meta,
                                 onClick = { vm.refreshExternalFeed(url) },
                             )
                             Spacer(Modifier.width(6.dp))
@@ -862,7 +862,7 @@ fun SettingsScreen(vm: AppViewModel) {
                                 text = "移除源",
                                 primary = false,
                                 height = 30.dp,
-                                fontSize = 12.sp,
+                                fontSize = TypeScale.Meta,
                                 onClick = { vm.removeExternalFeed(url) },
                             )
                             Spacer(Modifier.width(8.dp))
@@ -948,7 +948,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     Text(
                         text = vm.syncMessage ?: "",
                         color = if (vm.syncMessage!!.startsWith("同步失败")) Tokens.Live else Tokens.T2,
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.Meta,
                         lineHeight = 18.sp,
                         modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp),
                     )
@@ -1035,9 +1035,9 @@ fun SettingsScreen(vm: AppViewModel) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 18.dp, vertical = 6.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(Radius.Control))
                         .background(Tokens.A10)
-                        .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                        .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(Radius.Control))
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1046,7 +1046,7 @@ fun SettingsScreen(vm: AppViewModel) {
                             Text(
                                 if (vm.webDavHasPassword) "已保存密码（留空则保持不变）" else "WebDAV 应用密码（输入时掩码）",
                                 color = Tokens.T3,
-                                fontSize = 13.sp,
+                                fontSize = TypeScale.Caption,
                                 maxLines = 1,
                             )
                         }
@@ -1065,7 +1065,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     PrimaryPill(
                         text = if (vm.webDavSaving) "保存中…" else "保存",
                         height = 32.dp,
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.Meta,
                         onClick = {
                             if (!vm.webDavSaving && vm.saveWebDavConfig(urlInput, userInput, passInput)) passInput = ""
                         },
@@ -1092,14 +1092,14 @@ fun SettingsScreen(vm: AppViewModel) {
                         text = if (vm.syncBusy) "同步中…" else "立即同步",
                         enabled = vm.webDavConfigured && !vm.syncBusy,
                         height = 38.dp,
-                        fontSize = 13.sp,
+                        fontSize = TypeScale.Caption,
                         onClick = { vm.syncNow() },
                     )
                 }
                 Text(
                     text = vm.syncMessage ?: if (vm.lastSyncAt > 0L) "上次同步：${formatDateTime(vm.lastSyncAt)}" else "尚未同步",
                     color = if (vm.syncMessage?.startsWith("同步失败") == true) Tokens.Live else Tokens.T3,
-                    fontSize = 12.sp,
+                    fontSize = TypeScale.Meta,
                     lineHeight = 18.sp,
                     modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp),
                 )
@@ -1132,7 +1132,7 @@ fun SettingsScreen(vm: AppViewModel) {
                             text = if (all) "确认清除全部数据" else "确认清除收听记录",
                             primary = true,
                             height = 38.dp,
-                            fontSize = 13.sp,
+                            fontSize = TypeScale.Caption,
                             onClick = {
                                 sheet = null
                                 if (all) vm.wipeAllLocalData() else vm.clearListenRecords()
@@ -1143,7 +1143,7 @@ fun SettingsScreen(vm: AppViewModel) {
                             text = "取消",
                             primary = false,
                             height = 38.dp,
-                            fontSize = 13.sp,
+                            fontSize = TypeScale.Caption,
                             onClick = { confirm = null },
                         )
                     }
@@ -1174,15 +1174,15 @@ fun SettingsScreen(vm: AppViewModel) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 18.dp, vertical = 6.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(Radius.Control))
                         .background(Tokens.A10)
-                        .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                        .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(Radius.Control))
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.weight(1f)) {
                         if (mirrorInput.isEmpty()) {
-                            Text("https://mirror.example.com/{url}", color = Tokens.T3, fontSize = 13.sp, maxLines = 1)
+                            Text("https://mirror.example.com/{url}", color = Tokens.T3, fontSize = TypeScale.Caption, maxLines = 1)
                         }
                         BasicTextField(
                             value = mirrorInput,
@@ -1197,7 +1197,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     PrimaryPill(
                         text = "保存",
                         height = 32.dp,
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.Meta,
                         onClick = { vm.applyMirrorBase(mirrorInput) },
                     )
                 }
@@ -1267,7 +1267,7 @@ fun SettingsScreen(vm: AppViewModel) {
                                 text = "移除",
                                 primary = false,
                                 height = 28.dp,
-                                fontSize = 12.sp,
+                                fontSize = TypeScale.Meta,
                                 onClick = { vm.removeInstalledPlugin(plugin.id) },
                             )
                         }
@@ -1297,7 +1297,7 @@ fun SettingsScreen(vm: AppViewModel) {
                 Text(
                     text = "MIT License\n\nCopyright (c) 2026 MyTranscript\n\n特此授予任何获得本软件及相关文档文件副本的人免费使用、复制、修改、合并、发布、分发、再许可和/或销售本软件的权利，不受限制，包括但不限于使用、复制、修改、合并、发布、分发、再许可和/或销售本软件的权利，但须遵守以下条件：上述版权声明和本许可声明应包含在本软件的所有副本或实质部分中。\n\n本软件按“原样”提供，不附带任何明示或暗示的担保，包括但不限于适销性、特定用途适用性和非侵权性的担保。",
                     color = Tokens.T2,
-                    fontSize = 13.sp,
+                    fontSize = TypeScale.Caption,
                     lineHeight = 20.sp,
                     modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp),
                 )
@@ -1310,7 +1310,7 @@ fun SettingsScreen(vm: AppViewModel) {
                         "· org.json（JSON-java 许可）\n\n" +
                         "各组件版权归其作者所有；完整许可文本见对应依赖仓库与打包元数据。",
                     color = Tokens.T2,
-                    fontSize = 13.sp,
+                    fontSize = TypeScale.Caption,
                     lineHeight = 21.sp,
                     modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp),
                 )
@@ -1332,13 +1332,13 @@ fun SettingsScreen(vm: AppViewModel) {
                     Text(
                         text = "MyTranscript Cover MVP",
                         color = Tokens.T1,
-                        fontSize = 18.sp,
+                        fontSize = TypeScale.SectionTitle,
                         fontWeight = FontWeight.ExtraBold,
                     )
                     Text(
                         text = "0.1.0",
                         color = Tokens.T3,
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.Meta,
                         modifier = Modifier.padding(top = 2.dp),
                     )
                 }
@@ -1352,7 +1352,7 @@ internal fun SheetSectionLabel(text: String) {
     Text(
         text = text,
         color = Tokens.T3,
-        fontSize = 12.sp,
+        fontSize = TypeScale.Meta,
         fontWeight = FontWeight.Bold,
         letterSpacing = 0.4.sp,
         modifier = Modifier.padding(start = 22.dp, top = 12.dp, bottom = 2.dp),
@@ -1369,12 +1369,12 @@ private fun SettingsInputBox(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(Radius.Tile))
             .background(Tokens.A06)
             .padding(horizontal = 12.dp, vertical = 11.dp),
     ) {
         if (value.isEmpty()) {
-            Text(placeholder, color = Tokens.T3, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(placeholder, color = Tokens.T3, fontSize = TypeScale.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         BasicTextField(
             value = value,

@@ -103,7 +103,7 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                             Text(
                                 text = show.name.uppercase(),
                                 color = Tokens.T3,
-                                fontSize = 12.sp,
+                                fontSize = TypeScale.Meta,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.5.sp,
                                 maxLines = 1,
@@ -123,7 +123,7 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                             Text(
                                 text = sub,
                                 color = Tokens.T2,
-                                fontSize = 12.sp,
+                                fontSize = TypeScale.Meta,
                                 lineHeight = 17.sp,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
@@ -214,14 +214,14 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                                     text = "重试",
                                     primary = false,
                                     height = 32.dp,
-                                    fontSize = 12.sp,
+                                    fontSize = TypeScale.Meta,
                                     onClick = { vm.refreshChapters(ep.id) },
                                 )
                                 PrimaryPill(
                                     text = "AI 生成章节",
                                     primary = false,
                                     height = 32.dp,
-                                    fontSize = 12.sp,
+                                    fontSize = TypeScale.Meta,
                                     onClick = { vm.generateAiChapters(ep.id) },
                                 )
                             }
@@ -230,11 +230,11 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                                 Text(
                                     text = "重新检查",
                                     color = Tokens.T2,
-                                    fontSize = 13.sp,
+                                    fontSize = TypeScale.Caption,
                                     fontWeight = FontWeight.Medium,
                                     modifier = Modifier
                                         .cleanClick { vm.refreshChapters(ep.id) }
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(RoundedCornerShape(Radius.Tiny))
                                         .padding(horizontal = 8.dp, vertical = 6.dp),
                                 )
                             }
@@ -243,14 +243,14 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                                     text = if (aiOrigin) "恢复 RSS" else "刷新",
                                     primary = false,
                                     height = 30.dp,
-                                    fontSize = 12.sp,
+                                    fontSize = TypeScale.Meta,
                                     onClick = { vm.refreshChapters(ep.id) },
                                 )
                                 PrimaryPill(
                                     text = if (aiOrigin) "AI 重新生成" else "AI 生成",
                                     primary = false,
                                     height = 30.dp,
-                                    fontSize = 12.sp,
+                                    fontSize = TypeScale.Meta,
                                     onClick = { vm.generateAiChapters(ep.id) },
                                 )
                             }
@@ -268,13 +268,13 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                                 Text(
                                     text = "这一集没有章节",
                                     color = Tokens.T1,
-                                    fontSize = 14.sp,
+                                    fontSize = TypeScale.Label,
                                     fontWeight = FontWeight.Medium,
                                 )
                                 Text(
                                     text = "可以从音频自动生成章节",
                                     color = Tokens.T3,
-                                    fontSize = 12.sp,
+                                    fontSize = TypeScale.Meta,
                                     modifier = Modifier.padding(top = 2.dp),
                                 )
                             }
@@ -297,7 +297,7 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                                 else -> "尚未加载章节"
                             },
                             color = Tokens.T3,
-                            fontSize = 12.sp,
+                            fontSize = TypeScale.Meta,
                             lineHeight = 18.sp,
                             modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp),
                         )
@@ -332,7 +332,7 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                             Text(
                                 text = "读全文",
                                 color = Tokens.Accent,
-                                fontSize = 13.sp,
+                                fontSize = TypeScale.Caption,
                                 fontWeight = FontWeight.Normal,
                                 modifier = Modifier
                                     .cleanClick { vm.openReader(ep.id) }
@@ -354,14 +354,14 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                                     Text(
                                         text = line.en,
                                         color = Tokens.T1,
-                                        fontSize = 15.sp,
+                                        fontSize = TypeScale.Body,
                                         lineHeight = 22.5.sp,
                                     )
                                     if (vm.bilingual && line.zh.isNotBlank()) {
                                         Text(
                                             text = line.zh,
                                             color = Tokens.T2,
-                                            fontSize = 13.sp,
+                                            fontSize = TypeScale.Caption,
                                             lineHeight = 19.5.sp,
                                             modifier = Modifier.padding(top = 3.dp),
                                         )
@@ -388,7 +388,7 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                         Text(
                             text = ep.description,
                             color = Tokens.T2,
-                            fontSize = 14.sp,
+                            fontSize = TypeScale.Label,
                             lineHeight = 23.1.sp,
                             modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp),
                         )
@@ -469,7 +469,7 @@ private fun EpisodeChapterList(vm: AppViewModel, ep: com.myt.cover.model.Episode
                 Text(
                     text = (index + 1).toString(),
                     color = Tokens.T3,
-                    fontSize = 13.sp,
+                    fontSize = TypeScale.Caption,
                     fontWeight = FontWeight.Bold,
                     style = TextStyle(fontFeatureSettings = "tnum"),
                     modifier = Modifier.width(24.dp),
@@ -477,7 +477,7 @@ private fun EpisodeChapterList(vm: AppViewModel, ep: com.myt.cover.model.Episode
                 Text(
                     text = ch.title,
                     color = Tokens.T1,
-                    fontSize = 15.sp,
+                    fontSize = TypeScale.Body,
                     fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -486,7 +486,7 @@ private fun EpisodeChapterList(vm: AppViewModel, ep: com.myt.cover.model.Episode
                 Text(
                     text = formatClock(ch.startSec.toLong()),
                     color = Tokens.T3,
-                    fontSize = 12.sp,
+                    fontSize = TypeScale.Meta,
                     fontWeight = FontWeight.Normal,
                     style = TextStyle(fontFeatureSettings = "tnum"),
                 )
@@ -507,7 +507,7 @@ private fun EpisodeGhostAction(
     Column(
         modifier = Modifier
             .cleanClick { onClick() }
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(Radius.Chip))
             .padding(horizontal = 4.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -515,7 +515,7 @@ private fun EpisodeGhostAction(
         Text(
             text = label,
             color = tint,
-            fontSize = 12.sp,
+            fontSize = TypeScale.Meta,
             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1,
             modifier = Modifier.padding(top = 4.dp),

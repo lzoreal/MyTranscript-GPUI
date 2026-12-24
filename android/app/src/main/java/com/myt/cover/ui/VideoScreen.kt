@@ -116,14 +116,14 @@ fun VideoScreen(vm: AppViewModel, episodeId: String) {
                             modifier = Modifier
                                 .align(Alignment.TopStart)
                                 .padding(12.dp)
-                                .clip(RoundedCornerShape(999.dp))
+                                .clip(RoundedCornerShape(Radius.Pill))
                                 .background(Color.Black.copy(alpha = 0.52f))
                                 .padding(horizontal = 9.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             MpIcon(MpIconKind.Play, Modifier.size(11.dp), Tokens.T1)
-                            Text("视频", color = Tokens.T1, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("视频", color = Tokens.T1, fontSize = TypeScale.Meta, fontWeight = FontWeight.Bold)
                         }
                         VideoStagePlayOverlay(vm, ep)
                         VideoStageStatus(vm, ep)
@@ -154,14 +154,14 @@ fun VideoScreen(vm: AppViewModel, episodeId: String) {
                                 modifier = Modifier
                                     .align(Alignment.TopStart)
                                     .padding(12.dp)
-                                    .clip(RoundedCornerShape(999.dp))
+                                    .clip(RoundedCornerShape(Radius.Pill))
                                     .background(Color.Black.copy(alpha = 0.52f))
                                     .padding(horizontal = 9.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                             ) {
                                 MpIcon(MpIconKind.Info, Modifier.size(11.dp), Tokens.T1)
-                                Text("无视频", color = Tokens.T1, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text("无视频", color = Tokens.T1, fontSize = TypeScale.Meta, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -179,7 +179,7 @@ fun VideoScreen(vm: AppViewModel, episodeId: String) {
                 Text(
                     text = "${show.name} · ${ep.dateLabel} · ${formatDurationLabel(ep.durationSec)}",
                     color = Tokens.T2,
-                    fontSize = 13.sp,
+                    fontSize = TypeScale.Caption,
                     modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp),
                 )
 
@@ -235,7 +235,7 @@ fun VideoScreen(vm: AppViewModel, episodeId: String) {
                         Text(
                             text = "正在加载字幕…",
                             color = Tokens.T3,
-                            fontSize = 13.sp,
+                            fontSize = TypeScale.Caption,
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
                         )
                     }
@@ -244,14 +244,14 @@ fun VideoScreen(vm: AppViewModel, episodeId: String) {
                             Text(
                                 text = transcriptState.message,
                                 color = Tokens.T2,
-                                fontSize = 13.sp,
+                                fontSize = TypeScale.Caption,
                             )
                             Spacer(Modifier.height(8.dp))
                             PrimaryPill(
                                 text = "重新加载字幕",
                                 primary = false,
                                 height = 36.dp,
-                                fontSize = 13.sp,
+                                fontSize = TypeScale.Caption,
                                 onClick = { vm.loadTranscript(ep.id, force = true) },
                             )
                         }
@@ -294,7 +294,7 @@ private fun VideoActionText(
     Text(
         text = text,
         color = tint,
-        fontSize = 13.sp,
+        fontSize = TypeScale.Caption,
         fontWeight = FontWeight.Medium,
         modifier = Modifier
             .cleanClick(onClick = onClick)
@@ -332,7 +332,7 @@ private fun BoxScope.VideoStageStatus(vm: AppViewModel, ep: com.myt.cover.model.
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(Radius.Tile))
                 .background(Color.Black.copy(alpha = 0.72f))
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -340,13 +340,13 @@ private fun BoxScope.VideoStageStatus(vm: AppViewModel, ep: com.myt.cover.model.
             Text(
                 text = "视频播放失败：${state.error.take(70)}",
                 color = Tokens.T1,
-                fontSize = 12.sp,
+                fontSize = TypeScale.Meta,
             )
             Spacer(Modifier.height(6.dp))
             PrimaryPill(
                 text = "重试视频",
                 height = 32.dp,
-                fontSize = 12.sp,
+                fontSize = TypeScale.Meta,
                 onClick = { vm.playVideo(ep) },
             )
         }
@@ -354,11 +354,11 @@ private fun BoxScope.VideoStageStatus(vm: AppViewModel, ep: com.myt.cover.model.
         Text(
             text = "视频缓冲中…",
             color = Tokens.T1,
-            fontSize = 12.sp,
+            fontSize = TypeScale.Meta,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 42.dp)
-                .clip(RoundedCornerShape(999.dp))
+                .clip(RoundedCornerShape(Radius.Pill))
                 .padding(horizontal = 10.dp, vertical = 4.dp),
         )
     }
@@ -401,12 +401,12 @@ private fun BoxScope.VideoStageProgress(vm: AppViewModel, ep: com.myt.cover.mode
             Text(
                 text = formatClock(posMs / 1000L),
                 color = Color.White.copy(alpha = 0.86f),
-                fontSize = 12.sp,
+                fontSize = TypeScale.Meta,
             )
             Text(
                 text = formatClock(durationMs / 1000L),
                 color = Color.White.copy(alpha = 0.86f),
-                fontSize = 12.sp,
+                fontSize = TypeScale.Meta,
             )
         }
     }
@@ -457,7 +457,7 @@ private fun VideoSubtitleList(
                 Text(
                     text = line.en,
                     color = if (active) Tokens.T1 else Tokens.T2,
-                    fontSize = if (active) 16.sp else 14.sp,
+                    fontSize = if (active) TypeScale.Subtitle else TypeScale.Label,
                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                     lineHeight = if (active) 22.sp else 20.sp,
                 )
@@ -465,7 +465,7 @@ private fun VideoSubtitleList(
                     Text(
                         text = line.zh,
                         color = if (active) Tokens.T2 else Tokens.T3,
-                        fontSize = if (active) 13.sp else 12.sp,
+                        fontSize = if (active) TypeScale.Caption else TypeScale.Meta,
                         lineHeight = 18.sp,
                         modifier = Modifier.padding(top = 3.dp),
                     )

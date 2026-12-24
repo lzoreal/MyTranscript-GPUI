@@ -69,12 +69,12 @@ fun FavoritesScreen(vm: AppViewModel) {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
-                            CoverImage(show, Modifier.size(48.dp), RoundedCornerShape(12.dp), 17.sp)
+                            CoverImage(show, Modifier.size(48.dp), RoundedCornerShape(Radius.Tile), 17.sp)
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     text = ep.title,
                                     color = Tokens.T1,
-                                    fontSize = 16.sp,
+                                    fontSize = TypeScale.Subtitle,
                                     fontWeight = FontWeight.SemiBold,
                                     letterSpacing = (-0.15).sp,
                                     lineHeight = 21.sp,
@@ -84,7 +84,7 @@ fun FavoritesScreen(vm: AppViewModel) {
                                 Text(
                                     text = show.name,
                                     color = Tokens.T3,
-                                    fontSize = 12.sp,
+                                    fontSize = TypeScale.Meta,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(top = 4.dp),
@@ -238,7 +238,7 @@ private fun QuoteCard(
                 Text(
                     text = quote,
                     color = Tokens.T1,
-                    fontSize = 16.sp,
+                    fontSize = TypeScale.Subtitle,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = (-0.15).sp,
                     lineHeight = 23.sp,
@@ -249,7 +249,7 @@ private fun QuoteCard(
                     Text(
                         text = line,
                         color = Tokens.T2,
-                        fontSize = 13.sp,
+                        fontSize = TypeScale.Caption,
                         lineHeight = 20.sp,
                         maxLines = lineLines,
                         overflow = TextOverflow.Ellipsis,
@@ -265,7 +265,7 @@ private fun QuoteCard(
                     Text(
                         text = foot,
                         color = Tokens.T3,
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.Meta,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

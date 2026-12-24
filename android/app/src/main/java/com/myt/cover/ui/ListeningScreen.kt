@@ -68,7 +68,7 @@ fun ListeningScreen(vm: AppViewModel) {
                     Text(
                         text = vm.show(ep.showId)?.name ?: "",
                         color = Tokens.T2,
-                        fontSize = 13.sp,
+                        fontSize = TypeScale.Caption,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 6.dp),
@@ -119,14 +119,14 @@ private fun ListeningTransport(vm: AppViewModel, ep: com.myt.cover.model.Episode
         Text(
             formatListeningClock(pos),
             color = Tokens.T2,
-            fontSize = 12.sp,
+            fontSize = TypeScale.Meta,
             fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
             style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
         )
         Text(
             "-${formatListeningClock((duration - pos).coerceAtLeast(0L))}",
             color = Tokens.T2,
-            fontSize = 12.sp,
+            fontSize = TypeScale.Meta,
             fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
             style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
         )

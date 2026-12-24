@@ -219,7 +219,7 @@ private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = 
                     glass = false,
                 )
             }
-            val segShape = RoundedCornerShape(14.dp)
+            val segShape = RoundedCornerShape(Radius.Control)
             Row(
                 modifier = Modifier
                     .padding(horizontal = 16.dp)
@@ -241,7 +241,7 @@ private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = 
                             .fillMaxHeight()
                             .popWhenSelected(on)
                             .cleanClick { vm.selectWallSegment(seg) }
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(Radius.Chip))
                             // 选中：纯白胶囊 + Ink 字（对比 >15:1）；未选：透明 + T2 字。
                             .background(if (on) Tokens.T1 else Color.Transparent),
                         contentAlignment = Alignment.Center,
@@ -249,7 +249,7 @@ private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = 
                         Text(
                             text = label,
                             color = if (on) Tokens.Ink else Tokens.T2,
-                            fontSize = 14.sp,
+                            fontSize = TypeScale.Label,
                             fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 1,
                         )
@@ -543,10 +543,10 @@ private fun WallContent(vm: AppViewModel) {
                             offsetXState.floatValue = 0f
                             offsetYState.value = homeY
                         }
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(RoundedCornerShape(Radius.Pill))
                         .then(
                             if (glassQuality == GlassQuality.OFF) {
-                                Modifier.background(Color(0xB8121418))
+                                Modifier.background(Tokens.GlassFallback)
                             } else {
                                 Modifier.liquidGlassSurface(
                                     cornerRadius = 999.dp,
@@ -561,7 +561,7 @@ private fun WallContent(vm: AppViewModel) {
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     MpIcon(MpIconKind.Refresh, Modifier.size(14.dp), Tokens.T1)
-                    Text("继续收听", color = Tokens.T1, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("继续收听", color = Tokens.T1, fontSize = TypeScale.Meta, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -623,7 +623,7 @@ private fun HeroCell(
                 Text(
                     text = "继续收听",
                     color = Color.White,
-                    fontSize = 12.sp,
+                    fontSize = TypeScale.Meta,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = 0.3.sp,
                     maxLines = 1,
@@ -631,13 +631,13 @@ private fun HeroCell(
                 )
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(RoundedCornerShape(Radius.Pill))
                         // 亮黄封面上 0.18 白底只有 4.03:1，改半透明黑底承托白字。
                         .background(Color.Black.copy(alpha = 0.62f))
-                        .border(0.6.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(999.dp))
+                        .border(0.6.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(Radius.Pill))
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 ) {
-                    Text("全部 ›", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("全部 ›", color = Color.White, fontSize = TypeScale.Meta, fontWeight = FontWeight.Bold)
                 }
             }
             if (compact) {
@@ -647,7 +647,7 @@ private fun HeroCell(
                 Text(
                     text = episode.title,
                     color = Color.White,
-                    fontSize = 12.sp,
+                    fontSize = TypeScale.Meta,
                     fontWeight = FontWeight.ExtraBold,
                     lineHeight = 14.sp,
                     letterSpacing = (-0.2).sp,
@@ -732,7 +732,7 @@ private fun ProgressRow(fraction: Float, remainText: String) {
         Text(
             text = remainText,
             color = Color.White.copy(alpha = 0.88f),
-            fontSize = 12.sp,
+            fontSize = TypeScale.Meta,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
         )
@@ -774,15 +774,15 @@ private fun WallCoverCell(
                     .align(Alignment.TopEnd)
                     .padding(if (big) 7.dp else 5.dp)
                     .defaultMinSize(minWidth = if (big) 24.dp else 20.dp, minHeight = if (big) 24.dp else 20.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xB3000000))
+                    .clip(RoundedCornerShape(Radius.Chip))
+                    .background(Tokens.BadgeScrim)
                     .padding(horizontal = if (big) 5.dp else 4.dp, vertical = 1.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = unread.toString(),
                     color = Color.White,
-                    fontSize = 12.sp,
+                    fontSize = TypeScale.Meta,
                     fontWeight = FontWeight.Bold,
                 )
             }
@@ -831,7 +831,7 @@ private fun WallCardCell(
             Text(
                 text = show.cat,
                 color = Tokens.T2,
-                fontSize = 12.sp,
+                fontSize = TypeScale.Meta,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.4.sp,
                 maxLines = 1,
@@ -851,7 +851,7 @@ private fun WallCardCell(
                 Text(
                     text = latestTitle,
                     color = Tokens.T2,
-                    fontSize = 12.sp,
+                    fontSize = TypeScale.Meta,
                     lineHeight = 16.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -863,7 +863,7 @@ private fun WallCardCell(
                 Text(
                     text = latest,
                     color = Tokens.T2,
-                    fontSize = 12.sp,
+                    fontSize = TypeScale.Meta,
                     maxLines = 1,
                 )
             }
@@ -874,15 +874,15 @@ private fun WallCardCell(
                     .align(Alignment.TopEnd)
                     .padding(if (big) 7.dp else 5.dp)
                     .defaultMinSize(minWidth = if (big) 24.dp else 20.dp, minHeight = if (big) 24.dp else 20.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xB3000000))
+                    .clip(RoundedCornerShape(Radius.Chip))
+                    .background(Tokens.BadgeScrim)
                     .padding(horizontal = if (big) 5.dp else 4.dp, vertical = 1.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = unread.toString(),
                     color = Color.White,
-                    fontSize = 12.sp,
+                    fontSize = TypeScale.Meta,
                     fontWeight = FontWeight.Bold,
                 )
             }
@@ -977,12 +977,12 @@ private fun ContinueSheet(vm: AppViewModel, onDismiss: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    CoverImage(show, Modifier.size(46.dp), RoundedCornerShape(10.dp), 16.sp)
+                    CoverImage(show, Modifier.size(46.dp), RoundedCornerShape(Radius.Chip), 16.sp)
                     Column(Modifier.weight(1f)) {
                         Text(
                             text = ep.title,
                             color = Tokens.T1,
-                            fontSize = 14.sp,
+                            fontSize = TypeScale.Label,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -990,7 +990,7 @@ private fun ContinueSheet(vm: AppViewModel, onDismiss: () -> Unit) {
                         Text(
                             text = "${show.name} · 已听 ${formatClock(pos / 1000L)}",
                             color = Tokens.T2,
-                            fontSize = 12.sp,
+                            fontSize = TypeScale.Meta,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(top = 2.dp),
@@ -1070,7 +1070,7 @@ private fun ListHeader(text: String) {
     Text(
         text = text,
         color = Tokens.T3,
-        fontSize = 12.sp,
+        fontSize = TypeScale.Meta,
         fontWeight = FontWeight.Bold,
         letterSpacing = 0.3.sp,
         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp),
@@ -1091,7 +1091,7 @@ private fun EpisodeRow(vm: AppViewModel, ep: Episode, showMintDot: Boolean = fal
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        CoverImage(show, Modifier.size(48.dp), RoundedCornerShape(10.dp), 17.sp)
+        CoverImage(show, Modifier.size(48.dp), RoundedCornerShape(Radius.Chip), 17.sp)
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.Top) {
                 if (showMintDot) {
@@ -1106,7 +1106,7 @@ private fun EpisodeRow(vm: AppViewModel, ep: Episode, showMintDot: Boolean = fal
                 Text(
                     text = ep.title,
                     color = Tokens.T1,
-                    fontSize = 15.sp,
+                    fontSize = TypeScale.Body,
                     fontWeight = FontWeight.SemiBold,
                     lineHeight = 20.sp,
                     maxLines = 2,
@@ -1117,7 +1117,7 @@ private fun EpisodeRow(vm: AppViewModel, ep: Episode, showMintDot: Boolean = fal
             Text(
                 text = "${show.name} · ${ep.dateLabel} · ${formatDurationLabel(ep.durationSec)}",
                 color = Tokens.T3,
-                fontSize = 12.sp,
+                fontSize = TypeScale.Meta,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 3.dp),
@@ -1158,12 +1158,12 @@ private fun HostRow(vm: AppViewModel, show: Show, unread: Int) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        CoverImage(show, Modifier.size(48.dp), RoundedCornerShape(10.dp), 17.sp)
+        CoverImage(show, Modifier.size(48.dp), RoundedCornerShape(Radius.Chip), 17.sp)
         Column(Modifier.weight(1f)) {
             Text(
                 text = show.name,
                 color = Tokens.T1,
-                fontSize = 15.sp,
+                fontSize = TypeScale.Body,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1171,7 +1171,7 @@ private fun HostRow(vm: AppViewModel, show: Show, unread: Int) {
             Text(
                 text = "${show.host} · ${show.freq} · ${show.cat}",
                 color = Tokens.T3,
-                fontSize = 12.sp,
+                fontSize = TypeScale.Meta,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp),
@@ -1186,7 +1186,7 @@ private fun HostRow(vm: AppViewModel, show: Show, unread: Int) {
                     .padding(horizontal = 6.dp, vertical = 1.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(unread.toString(), color = Tokens.T1, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(unread.toString(), color = Tokens.T1, fontSize = TypeScale.Meta, fontWeight = FontWeight.Bold)
             }
         }
         MpIcon(MpIconKind.Back, Modifier.size(16.dp).rotate(180f), Tokens.T3)

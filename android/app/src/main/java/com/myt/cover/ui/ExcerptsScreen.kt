@@ -66,7 +66,7 @@ fun ExcerptsScreen(vm: AppViewModel) {
                         Text(
                             text = "导出",
                             color = if (items.isEmpty()) Tokens.T4 else Tokens.T2,
-                            fontSize = 13.sp,
+                            fontSize = TypeScale.Caption,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier
                                 .cleanClick(enabled = items.isNotEmpty()) {
@@ -81,7 +81,7 @@ fun ExcerptsScreen(vm: AppViewModel) {
                         Text(
                             text = "清空",
                             color = if (items.isEmpty()) Tokens.T4 else Tokens.T2,
-                            fontSize = 13.sp,
+                            fontSize = TypeScale.Caption,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier
                                 .cleanClick(enabled = items.isNotEmpty()) { confirmClear = true }
@@ -93,7 +93,7 @@ fun ExcerptsScreen(vm: AppViewModel) {
                     Text(
                         text = "${items.size} / ${Excerpts.EXCERPT_MAX}",
                         color = Tokens.T3,
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.Meta,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.4.sp,
                         modifier = Modifier.padding(start = 20.dp, top = 2.dp, bottom = 8.dp),
@@ -137,13 +137,13 @@ fun ExcerptsScreen(vm: AppViewModel) {
                         Text(
                             text = "清空 ${items.size} 条摘录？",
                             color = Tokens.T1,
-                            fontSize = 16.sp,
+                            fontSize = TypeScale.Subtitle,
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
                             text = "清空后不可恢复。",
                             color = Tokens.T2,
-                            fontSize = 13.sp,
+                            fontSize = TypeScale.Caption,
                             lineHeight = 19.sp,
                             modifier = Modifier.padding(top = 6.dp, bottom = 14.dp),
                         )
@@ -152,14 +152,14 @@ fun ExcerptsScreen(vm: AppViewModel) {
                                 text = "取消",
                                 primary = false,
                                 height = 38.dp,
-                                fontSize = 13.sp,
+                                fontSize = TypeScale.Caption,
                                 onClick = { confirmClear = false },
                                 modifier = Modifier.weight(1f),
                             )
                             PrimaryPill(
                                 text = "清空",
                                 height = 38.dp,
-                                fontSize = 13.sp,
+                                fontSize = TypeScale.Caption,
                                 onClick = {
                                     confirmClear = false
                                     vm.clearExcerpts()
@@ -186,7 +186,7 @@ private fun ExcerptRow(item: Excerpt, onJump: () -> Unit, onDelete: () -> Unit) 
             Text(
                 text = formatClock(item.start.toLong()),
                 color = Tokens.Accent,
-                fontSize = 12.sp,
+                fontSize = TypeScale.Meta,
                 fontWeight = FontWeight.Bold,
                 fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                 style = TextStyle(fontFeatureSettings = "tnum"),
@@ -194,7 +194,7 @@ private fun ExcerptRow(item: Excerpt, onJump: () -> Unit, onDelete: () -> Unit) 
             Text(
                 text = "–${formatClock(item.end.toLong())}",
                 color = Tokens.T3,
-                fontSize = 12.sp,
+                fontSize = TypeScale.Meta,
                 fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                 modifier = Modifier.padding(start = 4.dp),
             )
@@ -212,7 +212,7 @@ private fun ExcerptRow(item: Excerpt, onJump: () -> Unit, onDelete: () -> Unit) 
         Text(
             text = item.text,
             color = Tokens.T1,
-            fontSize = 16.sp,
+            fontSize = TypeScale.Subtitle,
             lineHeight = 24.sp,
             letterSpacing = (-0.1).sp,
             maxLines = 4,
@@ -225,7 +225,7 @@ private fun ExcerptRow(item: Excerpt, onJump: () -> Unit, onDelete: () -> Unit) 
         Text(
             text = sourceMeta,
             color = Tokens.T3,
-            fontSize = 12.sp,
+            fontSize = TypeScale.Meta,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 8.dp),

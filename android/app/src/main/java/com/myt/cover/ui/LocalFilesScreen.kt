@@ -85,14 +85,14 @@ fun LocalFilesScreen(vm: AppViewModel) {
                         .weight(1f)
                         .height(44.dp)
                         .cleanClick { importSheet = true }
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(Radius.Tile))
                         .background(Tokens.Accent),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
                 ) {
                     MpIcon(MpIconKind.Folder, Modifier.size(16.dp), Tokens.Ink)
                     Spacer(Modifier.size(6.dp))
-                    Text("导入音频", color = Tokens.Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text("导入音频", color = Tokens.Ink, fontSize = TypeScale.Label, fontWeight = FontWeight.Bold)
                 }
                 Row(
                     modifier = Modifier
@@ -112,7 +112,7 @@ fun LocalFilesScreen(vm: AppViewModel) {
                     Text(
                         if (vm.localBatchRunning) "取消转写" else "批量转写",
                         color = Tokens.T1,
-                        fontSize = 14.sp,
+                        fontSize = TypeScale.Label,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
@@ -127,19 +127,19 @@ fun LocalFilesScreen(vm: AppViewModel) {
                         Text(
                             text = "离线转写",
                             color = Tokens.T1,
-                            fontSize = 13.sp,
+                            fontSize = TypeScale.Caption,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.weight(1f),
                         )
                         val f = vm.localBatchFraction
                         if (f != null) {
-                            Text("${(f * 100).toInt()}%", color = Tokens.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("${(f * 100).toInt()}%", color = Tokens.Accent, fontSize = TypeScale.Meta, fontWeight = FontWeight.Bold)
                         }
                     }
                     Text(
                         text = vm.localBatchStage.ifBlank { "准备本地转写…" },
                         color = Tokens.T2,
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.Meta,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 4.dp),
@@ -220,13 +220,13 @@ fun LocalFilesScreen(vm: AppViewModel) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 22.dp, vertical = 8.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(Radius.Control))
                     .background(Tokens.A10)
-                    .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                    .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(Radius.Control))
                     .padding(horizontal = 14.dp, vertical = 13.dp),
             ) {
                 if (linkInput.isEmpty()) {
-                    Text("粘贴音频直链（https://…）", color = Tokens.T3, fontSize = 13.sp, maxLines = 1)
+                    Text("粘贴音频直链（https://…）", color = Tokens.T3, fontSize = TypeScale.Caption, maxLines = 1)
                 }
                 BasicTextField(
                     value = linkInput,
@@ -235,7 +235,7 @@ fun LocalFilesScreen(vm: AppViewModel) {
                         vm.clearLocalLinkError()
                     },
                     singleLine = true,
-                    textStyle = TextStyle(color = Tokens.T1, fontSize = 13.sp),
+                    textStyle = TextStyle(color = Tokens.T1, fontSize = TypeScale.Caption),
                     cursorBrush = SolidColor(Tokens.Accent),
                     modifier = Modifier.fillMaxWidth().semantics { contentDescription = "粘贴音频直链" },
                 )
@@ -245,7 +245,7 @@ fun LocalFilesScreen(vm: AppViewModel) {
                 Text(
                     text = "导入失败：$err",
                     color = Tokens.Danger,
-                    fontSize = 12.sp,
+                    fontSize = TypeScale.Meta,
                     lineHeight = 18.sp,
                     modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp),
                 )
@@ -286,7 +286,7 @@ fun LocalFilesScreen(vm: AppViewModel) {
                         else -> "仅录音"
                     },
                     color = if (vm.localRecordLiveActive) Tokens.Accent else Tokens.T2,
-                    fontSize = 13.sp,
+                    fontSize = TypeScale.Caption,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(top = 6.dp),
                 )
@@ -295,14 +295,14 @@ fun LocalFilesScreen(vm: AppViewModel) {
                         Modifier
                             .fillMaxWidth()
                             .padding(top = 10.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(Radius.Tile))
                             .background(Tokens.A06)
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                     ) {
                         Text(
                             text = vm.localRecordLiveText.ifBlank { "等待语音…" },
                             color = if (vm.localRecordLiveText.isBlank()) Tokens.T3 else Tokens.T1,
-                            fontSize = 14.sp,
+                            fontSize = TypeScale.Label,
                             lineHeight = 21.sp,
                             maxLines = 6,
                             overflow = TextOverflow.Ellipsis,
@@ -359,14 +359,14 @@ private fun LocalAudioRow(vm: AppViewModel, item: LocalAudio, showDivider: Boole
             Box(
                 modifier = Modifier
                     .size(48.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(Radius.Tile))
                     .background(if (item.done) Tokens.Accent.copy(alpha = 0.14f) else Tokens.A10),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = initials,
                     color = if (item.done) Tokens.Accent else Tokens.T2,
-                    fontSize = 15.sp,
+                    fontSize = TypeScale.Body,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = 0.4.sp,
                     maxLines = 1,
@@ -376,7 +376,7 @@ private fun LocalAudioRow(vm: AppViewModel, item: LocalAudio, showDivider: Boole
                 Text(
                     text = item.name,
                     color = Tokens.T1,
-                    fontSize = 16.sp,
+                    fontSize = TypeScale.Subtitle,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = (-0.15).sp,
                     maxLines = 2,
@@ -386,7 +386,7 @@ private fun LocalAudioRow(vm: AppViewModel, item: LocalAudio, showDivider: Boole
                 Text(
                     text = "${StatsRules.formatListened(item.durationMs)} · $state",
                     color = if (active || item.done) Tokens.Accent else Tokens.T3,
-                    fontSize = 12.sp,
+                    fontSize = TypeScale.Meta,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 4.dp),

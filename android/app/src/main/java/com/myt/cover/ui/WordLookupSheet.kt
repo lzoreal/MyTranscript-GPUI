@@ -67,7 +67,7 @@ fun WordLookupSheet(vm: AppViewModel, target: WordTarget, onDismiss: () -> Unit)
                     Text(
                         text = if (existing.known) "已掌握" else "学习中",
                         color = if (existing.known) Tokens.Accent else Tokens.T3,
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.Meta,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(start = 10.dp, bottom = 4.dp),
                     )
@@ -77,7 +77,7 @@ fun WordLookupSheet(vm: AppViewModel, target: WordTarget, onDismiss: () -> Unit)
                 Text(
                     text = "词形提示：$hint",
                     color = Tokens.T3,
-                    fontSize = 12.sp,
+                    fontSize = TypeScale.Meta,
                     modifier = Modifier.padding(top = 4.dp),
                 )
             }
@@ -85,21 +85,21 @@ fun WordLookupSheet(vm: AppViewModel, target: WordTarget, onDismiss: () -> Unit)
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 12.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(Radius.Control))
                     .background(Tokens.A06)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
             ) {
                 Text(
                     text = target.sentenceEn,
                     color = Tokens.T1,
-                    fontSize = 14.sp,
+                    fontSize = TypeScale.Label,
                     lineHeight = 20.sp,
                 )
                 if (target.sentenceZh.isNotBlank()) {
                     Text(
                         text = target.sentenceZh,
                         color = Tokens.T3,
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.Meta,
                         lineHeight = 18.sp,
                         modifier = Modifier.padding(top = 4.dp),
                     )
@@ -113,7 +113,7 @@ fun WordLookupSheet(vm: AppViewModel, target: WordTarget, onDismiss: () -> Unit)
                     text = if (aiLoading) "AI 释义中…" else "用 Gemini 释义",
                     primary = false,
                     height = 34.dp,
-                    fontSize = 12.sp,
+                    fontSize = TypeScale.Meta,
                     enabled = !aiLoading,
                     onClick = {
                         if (!aiLoading) {
@@ -137,7 +137,7 @@ fun WordLookupSheet(vm: AppViewModel, target: WordTarget, onDismiss: () -> Unit)
                     Text(
                         text = "需先在 设置 → AI 接口 配置 Gemini",
                         color = Tokens.T3,
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.Meta,
                         lineHeight = 17.sp,
                         modifier = Modifier.weight(1f),
                     )
@@ -147,7 +147,7 @@ fun WordLookupSheet(vm: AppViewModel, target: WordTarget, onDismiss: () -> Unit)
                 Text(
                     text = "AI 释义失败：$aiError",
                     color = Tokens.T2,
-                    fontSize = 12.sp,
+                    fontSize = TypeScale.Meta,
                     lineHeight = 18.sp,
                     modifier = Modifier.padding(top = 6.dp),
                 )
@@ -155,7 +155,7 @@ fun WordLookupSheet(vm: AppViewModel, target: WordTarget, onDismiss: () -> Unit)
             Text(
                 text = "释义 / 笔记",
                 color = Tokens.T2,
-                fontSize = 12.sp,
+                fontSize = TypeScale.Meta,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(top = 14.dp, bottom = 6.dp),
             )
@@ -163,17 +163,17 @@ fun WordLookupSheet(vm: AppViewModel, target: WordTarget, onDismiss: () -> Unit)
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(76.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(Radius.Control))
                     .background(Tokens.A10)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
             ) {
                 if (meaning.isEmpty()) {
-                    Text("写一句自己的释义", color = Tokens.T3, fontSize = 13.sp)
+                    Text("写一句自己的释义", color = Tokens.T3, fontSize = TypeScale.Caption)
                 }
                 BasicTextField(
                     value = meaning,
                     onValueChange = { meaning = it },
-                    textStyle = TextStyle(color = Tokens.T1, fontSize = 14.sp, lineHeight = 20.sp),
+                    textStyle = TextStyle(color = Tokens.T1, fontSize = TypeScale.Label, lineHeight = 20.sp),
                     cursorBrush = SolidColor(Tokens.Accent),
                     modifier = Modifier.fillMaxWidth().semantics { contentDescription = "写一句自己的释义" },
                 )
@@ -183,7 +183,7 @@ fun WordLookupSheet(vm: AppViewModel, target: WordTarget, onDismiss: () -> Unit)
                 text = if (existing != null) "更新释义" else "加入生词本",
                 icon = MpIconKind.Plus,
                 height = 44.dp,
-                fontSize = 14.sp,
+                fontSize = TypeScale.Label,
                 modifier = Modifier.fillMaxWidth(),
                 onClick = {
                     vm.addOrUpdateVocab(
@@ -203,7 +203,7 @@ fun WordLookupSheet(vm: AppViewModel, target: WordTarget, onDismiss: () -> Unit)
                         text = if (existing.known) "改回学习中" else "标为已掌握",
                         primary = false,
                         height = 38.dp,
-                        fontSize = 13.sp,
+                        fontSize = TypeScale.Caption,
                         modifier = Modifier.weight(1f),
                         onClick = {
                             vm.toggleVocabKnown(target.word)
@@ -215,7 +215,7 @@ fun WordLookupSheet(vm: AppViewModel, target: WordTarget, onDismiss: () -> Unit)
                         text = "移出生词本",
                         primary = false,
                         height = 38.dp,
-                        fontSize = 13.sp,
+                        fontSize = TypeScale.Caption,
                         modifier = Modifier.weight(1f),
                         onClick = {
                             vm.removeVocab(target.word)

@@ -105,7 +105,7 @@ fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
                                 .padding(horizontal = 20.dp, vertical = 4.dp)
                                 .fillMaxWidth()
                                 .height(42.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(Radius.Tile))
                                 .background(Color.White.copy(alpha = 0.06f))
                                 .cleanClick(onClick = onSearch)
                                 .padding(horizontal = 12.dp),
@@ -113,7 +113,7 @@ fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             MpIcon(MpIconKind.Search, Modifier.size(16.dp), Tokens.T3)
-                            Text("搜索节目、单集、主题", color = Tokens.T3, fontSize = 15.sp)
+                            Text("搜索节目、单集、主题", color = Tokens.T3, fontSize = TypeScale.Body)
                         }
                     }
                     item {
@@ -143,13 +143,13 @@ fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
                             Row(
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .clip(RoundedCornerShape(Radius.Control))
                                     .cleanClick { vm.discoverChartOpen = true }
                                     .padding(horizontal = 8.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
-                                Text("${vm.chartRegion} · ${vm.chartTab}", color = Tokens.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text("${vm.chartRegion} · ${vm.chartTab}", color = Tokens.Accent, fontSize = TypeScale.Meta, fontWeight = FontWeight.SemiBold)
                                 MpIcon(MpIconKind.Back, Modifier.size(13.dp).rotateChevron(), Tokens.Accent)
                             }
                         }
@@ -245,7 +245,7 @@ private fun DiscoverRankCard(
                 .fillMaxWidth()
                 .height(136.dp)
                 .cleanClick(onClick = onOpen),
-            RoundedCornerShape(14.dp),
+            RoundedCornerShape(Radius.Control),
             30.sp,
         )
         Row(
@@ -253,11 +253,11 @@ private fun DiscoverRankCard(
             verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text("$rank", color = Tokens.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 1.dp))
+            Text("$rank", color = Tokens.Accent, fontSize = TypeScale.Meta, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 1.dp))
             Text(
                 show.name,
                 color = Tokens.T1,
-                fontSize = 12.sp,
+                fontSize = TypeScale.Meta,
                 lineHeight = 16.sp,
                 fontWeight = FontWeight.SemiBold,
                 // M2：固定两行占位，1 行标题的卡片不再把分类与订阅按钮顶高一截。
@@ -272,7 +272,7 @@ private fun DiscoverRankCard(
         Text(
             show.cat,
             color = Tokens.T3,
-            fontSize = 12.sp,
+            fontSize = TypeScale.Meta,
             maxLines = 1,
             modifier = Modifier.padding(top = 2.dp),
         )
@@ -281,7 +281,7 @@ private fun DiscoverRankCard(
             onClick = onToggleSub,
             primary = false,
             height = 30.dp,
-            fontSize = 12.sp,
+            fontSize = TypeScale.Meta,
             modifier = Modifier.padding(top = 6.dp),
         )
     }
@@ -300,10 +300,10 @@ private fun DiscoverCollectionCard(
             .padding(horizontal = 20.dp, vertical = 14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            shows.firstOrNull()?.let { CoverImage(it, Modifier.size(42.dp), RoundedCornerShape(10.dp), 15.sp) }
+            shows.firstOrNull()?.let { CoverImage(it, Modifier.size(42.dp), RoundedCornerShape(Radius.Chip), 15.sp) }
             Column(Modifier.weight(1f)) {
-                Text("${category}精选", color = Tokens.T1, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                Text("$count 个节目", color = Tokens.T3, fontSize = 12.sp)
+                Text("${category}精选", color = Tokens.T1, fontSize = TypeScale.Label, fontWeight = FontWeight.Bold)
+                Text("$count 个节目", color = Tokens.T3, fontSize = TypeScale.Meta)
             }
         }
         Row(
@@ -317,7 +317,7 @@ private fun DiscoverCollectionCard(
                         .size(56.dp)
                         .iconDescription("打开节目：${show.name}")
                         .cleanClick { onOpen(show) },
-                    RoundedCornerShape(12.dp),
+                    RoundedCornerShape(Radius.Tile),
                     17.sp,
                 )
             }
@@ -343,7 +343,7 @@ private fun DiscoverCatalogRow(
             Modifier
                 .size(48.dp)
                 .cleanClick(onClick = onOpen),
-            RoundedCornerShape(10.dp),
+            RoundedCornerShape(Radius.Chip),
             17.sp,
         )
         Column(
@@ -354,7 +354,7 @@ private fun DiscoverCatalogRow(
             Text(
                 show.name,
                 color = Tokens.T1,
-                fontSize = 15.sp,
+                fontSize = TypeScale.Body,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -362,7 +362,7 @@ private fun DiscoverCatalogRow(
             Text(
                 "${show.host} · ${show.cat}",
                 color = Tokens.T3,
-                fontSize = 12.sp,
+                fontSize = TypeScale.Meta,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp),
@@ -373,7 +373,7 @@ private fun DiscoverCatalogRow(
             onClick = onToggleSub,
             primary = false,
             height = 30.dp,
-            fontSize = 12.sp,
+            fontSize = TypeScale.Meta,
         )
     }
 }
@@ -418,17 +418,17 @@ private fun ChartSheet(
             Text(
                 "Apple Podcasts · ${vm.chartRegion} · ${vm.chartTab}",
                 color = Tokens.T3,
-                fontSize = 12.sp,
+                fontSize = TypeScale.Meta,
                 lineHeight = 16.sp,
                 modifier = Modifier.weight(1f),
             )
             Text(
                 "刷新",
                 color = Tokens.Accent,
-                fontSize = 12.sp,
+                fontSize = TypeScale.Meta,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(Radius.Tile))
                     .cleanClick { vm.loadChart(force = true) }
                     .padding(horizontal = 8.dp, vertical = 6.dp),
             )
@@ -442,7 +442,7 @@ private fun ChartSheet(
                 ) {
                     CircularProgressIndicator(color = Tokens.Accent, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(10.dp))
-                    Text("正在加载 ${vm.chartRegion} · ${vm.chartTab} 榜单…", color = Tokens.T2, fontSize = 13.sp)
+                    Text("正在加载 ${vm.chartRegion} · ${vm.chartTab} 榜单…", color = Tokens.T2, fontSize = TypeScale.Caption)
                 }
             }
             vm.chartError != null -> {
@@ -453,7 +453,7 @@ private fun ChartSheet(
                     Text(
                         "榜单加载失败：${vm.chartError}",
                         color = Tokens.T2,
-                        fontSize = 13.sp,
+                        fontSize = TypeScale.Caption,
                         lineHeight = 19.sp,
                     )
                     Spacer(Modifier.height(12.dp))
@@ -461,7 +461,7 @@ private fun ChartSheet(
                         text = "重试",
                         onClick = { vm.loadChart(force = true) },
                         height = 36.dp,
-                        fontSize = 13.sp,
+                        fontSize = TypeScale.Caption,
                     )
                 }
             }
@@ -512,7 +512,7 @@ private fun ChartRow(
         Text(
             "$rank",
             color = if (rank <= 3) Tokens.Accent else Tokens.T3,
-            fontSize = 13.sp,
+            fontSize = TypeScale.Caption,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.width(22.dp),
         )
@@ -531,7 +531,7 @@ private fun ChartRow(
             Text(
                 entry.name,
                 color = Tokens.T1,
-                fontSize = 14.sp,
+                fontSize = TypeScale.Label,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -539,7 +539,7 @@ private fun ChartRow(
             Text(
                 listOf(entry.genre, entry.artist).filter { it.isNotBlank() }.joinToString(" · "),
                 color = Tokens.T3,
-                fontSize = 12.sp,
+                fontSize = TypeScale.Meta,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -554,7 +554,7 @@ private fun ChartRow(
             enabled = !busy,
             primary = false,
             height = 30.dp,
-            fontSize = 12.sp,
+            fontSize = TypeScale.Meta,
         )
     }
 }
@@ -564,7 +564,7 @@ private fun ChartArtwork(vm: AppViewModel, entry: ChartEntry, modifier: Modifier
     val art by produceState<ImageBitmap?>(initialValue = null, key1 = entry.artworkUrl) {
         value = vm.chartArtwork(entry.artworkUrl)
     }
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(Radius.Chip)
     Box(
         modifier = modifier.clip(shape).background(Tokens.A10),
         contentAlignment = Alignment.Center,
@@ -581,7 +581,7 @@ private fun ChartArtwork(vm: AppViewModel, entry: ChartEntry, modifier: Modifier
             Text(
                 text = entry.name.take(2).uppercase(),
                 color = Tokens.T2,
-                fontSize = 13.sp,
+                fontSize = TypeScale.Caption,
                 fontWeight = FontWeight.Bold,
             )
         }

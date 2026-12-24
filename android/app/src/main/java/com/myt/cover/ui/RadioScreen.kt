@@ -156,7 +156,7 @@ fun RadioScreen(vm: AppViewModel) {
                     Text(
                         text = "电台",
                         color = Tokens.T1,
-                        fontSize = 32.sp,
+                        fontSize = TypeScale.DisplaySize,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = (-1.1).sp,
                         lineHeight = 36.sp,
@@ -165,7 +165,7 @@ fun RadioScreen(vm: AppViewModel) {
                         Text(
                             text = "正在加载电台目录…",
                             color = Tokens.T2,
-                            fontSize = 13.sp,
+                            fontSize = TypeScale.Caption,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(top = 2.dp),
@@ -211,7 +211,7 @@ fun RadioScreen(vm: AppViewModel) {
                         Text(
                             text = label,
                             color = if (on) Tokens.Accent else Tokens.T3,
-                            fontSize = 13.sp,
+                            fontSize = TypeScale.Caption,
                             fontWeight = if (on) FontWeight.ExtraBold else FontWeight.Medium,
                             maxLines = 1,
                             modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
@@ -246,7 +246,7 @@ fun RadioScreen(vm: AppViewModel) {
                             Text(
                                 text = "正在加载电台目录…",
                                 color = Tokens.T2,
-                                fontSize = 13.sp,
+                                fontSize = TypeScale.Caption,
                                 modifier = Modifier.padding(top = 12.dp),
                             )
                         }
@@ -288,7 +288,7 @@ private fun RadioTextAction(label: String, icon: MpIconKind, onClick: () -> Unit
         Text(
             text = label,
             color = Tokens.Accent,
-            fontSize = 12.sp,
+            fontSize = TypeScale.Meta,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
         )
@@ -612,7 +612,7 @@ private fun RadioWallCell(
                         Text(
                             text = "正在播",
                             color = Tokens.Accent,
-                            fontSize = 12.sp,
+                            fontSize = TypeScale.Meta,
                             lineHeight = 16.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.4.sp,
@@ -630,7 +630,7 @@ private fun RadioWallCell(
                                 // 最小字号保持 12sp 可读下沿；密排 1 格仍单行省略，不挤成叠字。
                                 else -> 12.sp
                             },
-                            lineHeight = if (density == WallRules.Density.Big) 19.sp else 15.sp,
+                            lineHeight = if (density == WallRules.Density.Big) 19.sp else TypeScale.Body,
                             fontWeight = FontWeight.Bold,
                             // 单格不换行，避免 "Deutschlandf/unk" 这种断词；双格和 Big 才允许两行。
                             maxLines = if (wide || density == WallRules.Density.Big) 2 else 1,
@@ -651,7 +651,7 @@ private fun RadioWallCell(
                         Text(
                             text = stationNowLabel(station, isLive),
                             color = if (isLive) Tokens.Accent else Tokens.T2,
-                            fontSize = 12.sp,
+                            fontSize = TypeScale.Meta,
                             lineHeight = 16.sp,
                             fontWeight = if (isLive) FontWeight.SemiBold else FontWeight.Normal,
                             maxLines = if (density == WallRules.Density.Big) 2 else 1,
@@ -728,7 +728,7 @@ private fun RadioStationRow(
                 Text(
                     text = station.name,
                     color = if (isLive) Tokens.Accent else Tokens.T1,
-                    fontSize = 15.sp,
+                    fontSize = TypeScale.Body,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -745,7 +745,7 @@ private fun RadioStationRow(
             Text(
                 text = meta.ifBlank { "网络电台" },
                 color = Tokens.T3,
-                fontSize = 12.sp,
+                fontSize = TypeScale.Meta,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp),
@@ -823,7 +823,7 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                 Text(
                     text = listOf(station.country, station.city).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "网络电台" },
                     color = Tokens.T1,
-                    fontSize = 14.sp,
+                    fontSize = TypeScale.Label,
                     fontWeight = FontWeight.SemiBold,
                 )
                 val meta = buildList {
@@ -835,7 +835,7 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                     Text(
                         text = meta,
                         color = Tokens.T3,
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.Meta,
                         lineHeight = 17.sp,
                         modifier = Modifier.padding(top = 3.dp),
                     )
@@ -863,7 +863,7 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                 },
                 modifier = Modifier.weight(1f),
                 height = 44.dp,
-                fontSize = 14.sp,
+                fontSize = TypeScale.Label,
             )
             PrimaryPill(
                 text = if (fav) "已收藏" else "收藏",
@@ -872,7 +872,7 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                 onClick = { vm.toggleRadioFavorite(station) },
                 modifier = Modifier.weight(1f),
                 height = 44.dp,
-                fontSize = 14.sp,
+                fontSize = TypeScale.Label,
             )
         }
         if (station.id.startsWith("custom:")) {
@@ -884,7 +884,7 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                     icon = MpIconKind.Close,
                     primary = false,
                     height = 38.dp,
-                    fontSize = 13.sp,
+                    fontSize = TypeScale.Caption,
                     modifier = Modifier.weight(1f),
                     onClick = {
                         vm.removeCustomStation(station.id)
@@ -902,7 +902,7 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                     icon = MpIconKind.Share,
                     primary = false,
                     height = 38.dp,
-                    fontSize = 13.sp,
+                    fontSize = TypeScale.Caption,
                     modifier = Modifier.weight(1f),
                     onClick = {
                         val opened = runCatching {
@@ -939,7 +939,7 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                     Text(
                         text = "正在播放",
                         color = Tokens.Accent,
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.Meta,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.4.sp,
                     )
@@ -947,7 +947,7 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                         Text(
                             text = "· ${nowPlaying.source}",
                             color = Tokens.T3,
-                            fontSize = 12.sp,
+                            fontSize = TypeScale.Meta,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
@@ -957,7 +957,7 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                 Text(
                     text = nowPlaying.title,
                     color = Tokens.T1,
-                    fontSize = 15.sp,
+                    fontSize = TypeScale.Body,
                     fontWeight = FontWeight.Bold,
                     lineHeight = 20.sp,
                     maxLines = 2,
@@ -968,7 +968,7 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                     Text(
                         text = secondary,
                         color = Tokens.T2,
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.Meta,
                         lineHeight = 17.sp,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -980,7 +980,7 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
         Text(
             text = "今天节目单",
             color = Tokens.T1,
-            fontSize = 14.sp,
+            fontSize = TypeScale.Label,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 10.dp, bottom = 4.dp),
         )
@@ -989,7 +989,7 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                 Text(
                     text = "暂无节目单",
                     color = Tokens.T3,
-                    fontSize = 12.sp,
+                    fontSize = TypeScale.Meta,
                     modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp),
                 )
             }
@@ -997,7 +997,7 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                 Text(
                     text = "正在加载节目单…",
                     color = Tokens.T3,
-                    fontSize = 12.sp,
+                    fontSize = TypeScale.Meta,
                     modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp),
                 )
             }
@@ -1006,7 +1006,7 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                     Text(
                         text = "节目单获取失败：$scheduleError",
                         color = Tokens.Danger,
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.Meta,
                         lineHeight = 18.sp,
                     )
                     PrimaryPill(
@@ -1014,7 +1014,7 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                         icon = MpIconKind.Refresh,
                         primary = false,
                         height = 36.dp,
-                        fontSize = 13.sp,
+                        fontSize = TypeScale.Caption,
                         onClick = { vm.loadRadioSchedule(station, force = true) },
                         modifier = Modifier.padding(top = 6.dp),
                     )
@@ -1031,7 +1031,7 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                         if (scheduleLoading) append(" · 刷新中…")
                     },
                     color = Tokens.T3,
-                    fontSize = 12.sp,
+                    fontSize = TypeScale.Meta,
                     modifier = Modifier.padding(horizontal = 22.dp, vertical = 2.dp),
                 )
                 if (current != null) {
@@ -1039,17 +1039,17 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 5.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(Radius.Control))
                             .background(Tokens.Accent.copy(alpha = 0.14f))
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Box(Modifier.size(6.dp).clip(CircleShape).background(Tokens.Accent))
-                            Text("正在播出", color = Tokens.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp)
+                            Text("正在播出", color = Tokens.Accent, fontSize = TypeScale.Meta, fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp)
                             Text(
                                 text = "还有 ${RadioScheduleRules.remainingMinutes(schedule, current, nowMin)} 分钟",
                                 color = Tokens.T3,
-                                fontSize = 12.sp,
+                                fontSize = TypeScale.Meta,
                                 modifier = Modifier.weight(1f),
                                 textAlign = TextAlign.End,
                             )
@@ -1057,20 +1057,20 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                         Text(
                             text = current.title,
                             color = Tokens.T1,
-                            fontSize = 15.sp,
+                            fontSize = TypeScale.Body,
                             fontWeight = FontWeight.Bold,
                             lineHeight = 20.sp,
                             modifier = Modifier.padding(top = 3.dp),
                         )
                         if (current.presenter.isNotBlank()) {
-                            Text(current.presenter, color = Tokens.T2, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                            Text(current.presenter, color = Tokens.T2, fontSize = TypeScale.Meta, modifier = Modifier.padding(top = 2.dp))
                         }
                     }
                 } else if (next != null) {
                     Text(
                         text = "即将播出 · ${RadioScheduleRules.formatClock(next.startMin)} · ${next.title}",
                         color = Tokens.T2,
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.Meta,
                         modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp),
                     )
                 }
@@ -1082,7 +1082,7 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 1.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(Radius.Tile))
                                 .background(if (isNow) Tokens.Accent.copy(alpha = 0.10f) else Color.Transparent)
                                 .padding(horizontal = 8.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1090,7 +1090,7 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                             Text(
                                 text = RadioScheduleRules.formatClock(program.startMin),
                                 color = if (isNow) Tokens.Accent else Tokens.T3,
-                                fontSize = 12.sp,
+                                fontSize = TypeScale.Meta,
                                 fontWeight = if (isNow) FontWeight.Bold else FontWeight.SemiBold,
                                 modifier = Modifier.width(46.dp),
                             )
@@ -1098,7 +1098,7 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                                 Text(
                                     text = program.title,
                                     color = if (timing == ProgramTiming.PAST) Tokens.T3 else Tokens.T1,
-                                    fontSize = 14.sp,
+                                    fontSize = TypeScale.Label,
                                     fontWeight = if (isNow) FontWeight.Bold else FontWeight.Medium,
                                     lineHeight = 19.sp,
                                     maxLines = 2,
@@ -1108,7 +1108,7 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                                     Text(
                                         text = program.presenter,
                                         color = Tokens.T3,
-                                        fontSize = 12.sp,
+                                        fontSize = TypeScale.Meta,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.padding(top = 1.dp),
@@ -1122,7 +1122,7 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                                     ProgramTiming.PAST -> Tokens.T4
                                     ProgramTiming.UPCOMING -> Tokens.T3
                                 },
-                                fontSize = 12.sp,
+                                fontSize = TypeScale.Meta,
                                 fontWeight = if (isNow) FontWeight.Bold else FontWeight.Normal,
                                 modifier = Modifier.padding(start = 8.dp),
                             )
@@ -1165,7 +1165,7 @@ private fun AddStationSheet(vm: AppViewModel, onDismiss: () -> Unit) {
                     onClick = onDismiss,
                     modifier = Modifier.weight(1f),
                     height = 44.dp,
-                    fontSize = 14.sp,
+                    fontSize = TypeScale.Label,
                 )
                 PrimaryPill(
                     text = "添加",
@@ -1176,7 +1176,7 @@ private fun AddStationSheet(vm: AppViewModel, onDismiss: () -> Unit) {
                     },
                     modifier = Modifier.weight(1f),
                     height = 44.dp,
-                    fontSize = 14.sp,
+                    fontSize = TypeScale.Label,
                 )
             }
         }
@@ -1189,7 +1189,7 @@ private fun AddStationField(value: String, onValueChange: (String) -> Unit, plac
         value = value,
         onValueChange = onValueChange,
         singleLine = true,
-        textStyle = TextStyle(color = Tokens.T1, fontSize = 15.sp),
+        textStyle = TextStyle(color = Tokens.T1, fontSize = TypeScale.Body),
         cursorBrush = SolidColor(Tokens.Accent),
         modifier = Modifier.fillMaxWidth().semantics { contentDescription = placeholder },
         decorationBox = { inner ->
@@ -1197,13 +1197,13 @@ private fun AddStationField(value: String, onValueChange: (String) -> Unit, plac
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(46.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(Radius.Control))
                     .background(Tokens.A10)
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 if (value.isEmpty()) {
-                    Text(text = placeholder, color = Tokens.T3, fontSize = 14.sp, maxLines = 1)
+                    Text(text = placeholder, color = Tokens.T3, fontSize = TypeScale.Label, maxLines = 1)
                 }
                 inner()
             }

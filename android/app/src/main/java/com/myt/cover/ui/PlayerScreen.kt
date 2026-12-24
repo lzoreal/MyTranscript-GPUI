@@ -146,7 +146,7 @@ fun PlayerScreen(vm: AppViewModel) {
                     Text(
                         text = "正在播放",
                         color = Tokens.T3,
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.Meta,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.4.sp,
                         modifier = Modifier.align(Alignment.Center),
@@ -183,13 +183,13 @@ fun PlayerScreen(vm: AppViewModel) {
                         show = show,
                         modifier = Modifier
                             .size(artSize)
-                            .shadow(28.dp, RoundedCornerShape(24.dp), ambientColor = Color.Black, spotColor = Color.Black)
+                            .shadow(28.dp, RoundedCornerShape(Radius.Sheet), ambientColor = Color.Black, spotColor = Color.Black)
                             .cleanClick(pressScale = 0.98f) {
                                 vm.closePlayer()
                                 vm.openReader(ep.id)
                             }
                             .semantics { contentDescription = "看文字稿" },
-                        shape = RoundedCornerShape(24.dp),
+                        shape = RoundedCornerShape(Radius.Sheet),
                         monoSize = 64.sp,
                     )
                 }
@@ -218,7 +218,7 @@ fun PlayerScreen(vm: AppViewModel) {
                     Text(
                         text = show.name,
                         color = Tokens.T2,
-                        fontSize = 13.sp,
+                        fontSize = TypeScale.Caption,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -227,14 +227,14 @@ fun PlayerScreen(vm: AppViewModel) {
                         Text(
                             text = "示例 · 无在线音频",
                             color = Tokens.T3,
-                            fontSize = 12.sp,
+                            fontSize = TypeScale.Meta,
                             modifier = Modifier.padding(start = 8.dp),
                         )
                     } else if (ep.durationSec > 0) {
                         Text(
                             text = formatDurationLabel(ep.durationSec),
                             color = Tokens.T3,
-                            fontSize = 12.sp,
+                            fontSize = TypeScale.Meta,
                             fontFamily = FontFamily.Monospace,
                             maxLines = 1,
                             modifier = Modifier.padding(start = 8.dp),
@@ -265,11 +265,11 @@ fun PlayerScreen(vm: AppViewModel) {
                             .height(44.dp)
                             .defaultMinSize(minWidth = 52.dp)
                             .cleanClick { vm.seekBy(-vm.seekBackSec * 1000L) }
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(Radius.Control))
                             .semantics { contentDescription = "后退 ${vm.seekBackSec} 秒" },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("−${vm.seekBackSec}″", color = Tokens.T1, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text("−${vm.seekBackSec}″", color = Tokens.T1, fontSize = TypeScale.Caption, fontWeight = FontWeight.Bold)
                     }
                     PlayerPlayButton(vm, ep.id)
                     Box(
@@ -277,11 +277,11 @@ fun PlayerScreen(vm: AppViewModel) {
                             .height(44.dp)
                             .defaultMinSize(minWidth = 52.dp)
                             .cleanClick { vm.seekBy(vm.seekForwardSec * 1000L) }
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(Radius.Control))
                             .semantics { contentDescription = "前进 ${vm.seekForwardSec} 秒" },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("+${vm.seekForwardSec}″", color = Tokens.T1, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text("+${vm.seekForwardSec}″", color = Tokens.T1, fontSize = TypeScale.Caption, fontWeight = FontWeight.Bold)
                     }
                     Box(
                         modifier = Modifier
@@ -423,7 +423,7 @@ fun PlayerScreen(vm: AppViewModel) {
                             Text(
                                 text = "正在加载章节…",
                                 color = Tokens.T2,
-                                fontSize = 13.sp,
+                                fontSize = TypeScale.Caption,
                                 lineHeight = 20.sp,
                                 modifier = Modifier.padding(horizontal = 22.dp, vertical = 14.dp),
                             )
@@ -432,7 +432,7 @@ fun PlayerScreen(vm: AppViewModel) {
                             Text(
                                 text = "章节加载失败：$chapterError",
                                 color = Tokens.T2,
-                                fontSize = 13.sp,
+                                fontSize = TypeScale.Caption,
                                 lineHeight = 20.sp,
                                 modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
                             )
@@ -441,7 +441,7 @@ fun PlayerScreen(vm: AppViewModel) {
                                     text = "重试加载章节",
                                     primary = false,
                                     height = 36.dp,
-                                    fontSize = 13.sp,
+                                    fontSize = TypeScale.Caption,
                                     onClick = { vm.refreshChapters(ep.id) },
                                 )
                             }
@@ -453,7 +453,7 @@ fun PlayerScreen(vm: AppViewModel) {
                                     text = "重新检查章节",
                                     primary = false,
                                     height = 36.dp,
-                                    fontSize = 13.sp,
+                                    fontSize = TypeScale.Caption,
                                     onClick = { vm.refreshChapters(ep.id) },
                                 )
                             }
@@ -471,7 +471,7 @@ fun PlayerScreen(vm: AppViewModel) {
                                     text = "刷新",
                                     primary = false,
                                     height = 32.dp,
-                                    fontSize = 12.sp,
+                                    fontSize = TypeScale.Meta,
                                     onClick = { vm.refreshChapters(ep.id) },
                                 )
                             }
@@ -483,7 +483,7 @@ fun PlayerScreen(vm: AppViewModel) {
                         text = "管理队列",
                         primary = false,
                         height = 40.dp,
-                        fontSize = 13.sp,
+                        fontSize = TypeScale.Caption,
                         onClick = {
                             sheet = null
                             vm.openQueue()
@@ -621,7 +621,7 @@ private fun PlayerChip(
             modifier = modifier
                 .height(40.dp)
                 .cleanClick(onClick = onClick)
-                .clip(RoundedCornerShape(12.dp)),
+                .clip(RoundedCornerShape(Radius.Tile)),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -630,7 +630,7 @@ private fun PlayerChip(
             Text(
                 text = label,
                 color = chipTint,
-                fontSize = 12.sp,
+                fontSize = TypeScale.Meta,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -642,7 +642,7 @@ private fun PlayerChip(
             modifier = modifier
                 .height(48.dp)
                 .cleanClick(onClick = onClick)
-                .clip(RoundedCornerShape(12.dp)),
+                .clip(RoundedCornerShape(Radius.Tile)),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -651,7 +651,7 @@ private fun PlayerChip(
             Text(
                 text = label,
                 color = chipTint,
-                fontSize = 12.sp,
+                fontSize = TypeScale.Meta,
                 lineHeight = 16.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 0.1.sp,
@@ -679,7 +679,7 @@ private fun PlayerTransport(vm: AppViewModel, ep: Episode) {
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 10.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(Radius.Tile))
                 .background(Color.Black.copy(alpha = 0.32f))
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -687,7 +687,7 @@ private fun PlayerTransport(vm: AppViewModel, ep: Episode) {
             Text(
                 text = "播放失败：${state.error.take(72)}",
                 color = Tokens.T1,
-                fontSize = 12.sp,
+                fontSize = TypeScale.Meta,
                 lineHeight = 17.sp,
                 modifier = Modifier.weight(1f),
             )
@@ -697,7 +697,7 @@ private fun PlayerTransport(vm: AppViewModel, ep: Episode) {
                 onClick = { vm.retryPlayback() },
                 primary = false,
                 height = 28.dp,
-                fontSize = 12.sp,
+                fontSize = TypeScale.Meta,
             )
         }
     }
@@ -728,14 +728,14 @@ private fun PlayerTransport(vm: AppViewModel, ep: Episode) {
         Text(
             text = if (loading && scrub == null) "缓冲中…" else formatClock(posMs / 1000L),
             color = Tokens.T3,
-            fontSize = 12.sp,
+            fontSize = TypeScale.Meta,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
         )
         Text(
             text = formatRemaining(posMs, duration),
             color = Tokens.T3,
-            fontSize = 12.sp,
+            fontSize = TypeScale.Meta,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
         )
@@ -989,7 +989,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                     Text(
                         text = "正在直播",
                         color = Tokens.T2,
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.Meta,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.5.sp,
                         modifier = Modifier.align(Alignment.Center),
@@ -1029,7 +1029,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Box(Modifier.size(7.dp).clip(CircleShape).background(if (playing) Tokens.Live else Tokens.T3))
-                    Text("LIVE", color = Tokens.T1, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                    Text("LIVE", color = Tokens.T1, fontSize = TypeScale.Meta, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
                     Text(
                         text = when {
                             loading -> "缓冲中…"
@@ -1038,7 +1038,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                             else -> "已暂停"
                         },
                         color = Tokens.T3,
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.Meta,
                     )
                     if (playing) {
                         Spacer(Modifier.width(4.dp))
@@ -1059,7 +1059,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                 Text(
                     text = subtitle,
                     color = Tokens.T2,
-                    fontSize = 14.sp,
+                    fontSize = TypeScale.Label,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 4.dp),
@@ -1075,13 +1075,13 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                         Text(
                             text = "实时识别",
                             color = Tokens.T1,
-                            fontSize = 14.sp,
+                            fontSize = TypeScale.Label,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(bottom = 8.dp),
                         )
                         LiveAsrBar(vm)
                         Spacer(Modifier.height(8.dp))
-                        val liveShape = RoundedCornerShape(14.dp)
+                        val liveShape = RoundedCornerShape(Radius.Control)
                         Box(
                             Modifier
                                 .fillMaxWidth()
@@ -1117,7 +1117,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                             Text(
                                 text = "正在播放",
                                 color = Tokens.Accent,
-                                fontSize = 12.sp,
+                                fontSize = TypeScale.Meta,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.4.sp,
                             )
@@ -1125,7 +1125,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                                 Text(
                                     text = "· ${nowPlaying.source}",
                                     color = Tokens.T3,
-                                    fontSize = 12.sp,
+                                    fontSize = TypeScale.Meta,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f),
@@ -1135,7 +1135,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                         Text(
                             text = nowPlaying.title,
                             color = Tokens.T1,
-                            fontSize = 16.sp,
+                            fontSize = TypeScale.Subtitle,
                             fontWeight = FontWeight.Bold,
                             lineHeight = 21.sp,
                             maxLines = 2,
@@ -1146,7 +1146,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                             Text(
                                 text = secondary,
                                 color = Tokens.T2,
-                                fontSize = 13.sp,
+                                fontSize = TypeScale.Caption,
                                 lineHeight = 18.sp,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
@@ -1162,7 +1162,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                         Text(
                             text = "正在播出 · ${currentProgram.title}",
                             color = Tokens.T1,
-                            fontSize = 14.sp,
+                            fontSize = TypeScale.Label,
                             fontWeight = FontWeight.SemiBold,
                             lineHeight = 19.sp,
                             maxLines = 2,
@@ -1177,7 +1177,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                                 }
                             },
                             color = Tokens.T3,
-                            fontSize = 12.sp,
+                            fontSize = TypeScale.Meta,
                             lineHeight = 17.sp,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
@@ -1187,7 +1187,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                         Text(
                             text = "即将播出 · ${RadioScheduleRules.formatClock(nextProgram.startMin)} · ${nextProgram.title}",
                             color = Tokens.T2,
-                            fontSize = 13.sp,
+                            fontSize = TypeScale.Caption,
                             lineHeight = 18.sp,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
@@ -1198,7 +1198,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                     Text(
                         text = "正在获取今天节目单…",
                         color = Tokens.T3,
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.Meta,
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
@@ -1208,7 +1208,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 10.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(Radius.Tile))
                             .background(Color.Black.copy(alpha = 0.32f))
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1216,7 +1216,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                         Text(
                             text = "播放失败：${state.error.take(72)}",
                             color = Tokens.T1,
-                            fontSize = 12.sp,
+                            fontSize = TypeScale.Meta,
                             lineHeight = 17.sp,
                             modifier = Modifier.weight(1f),
                         )
@@ -1226,7 +1226,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                             onClick = { vm.retryPlayback() },
                             primary = false,
                             height = 28.dp,
-                            fontSize = 12.sp,
+                            fontSize = TypeScale.Meta,
                         )
                     }
                 }
@@ -1326,7 +1326,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                 "lyrics" -> GlassSheet(title = "歌词", onDismiss = { sheet = null }) {
                     val np = nowPlaying
                     if (np == null || np.title.isBlank()) {
-                        Text("暂无在播歌曲", color = Tokens.T3, fontSize = 13.sp, modifier = Modifier.padding(vertical = 10.dp))
+                        Text("暂无在播歌曲", color = Tokens.T3, fontSize = TypeScale.Caption, modifier = Modifier.padding(vertical = 10.dp))
                     } else {
                         val picked = lyricVersions.getOrNull(lyricVersionIndex)
                         Row(
@@ -1338,7 +1338,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                                 Text(
                                     text = picked?.title ?: "未匹配到歌词",
                                     color = Tokens.T2,
-                                    fontSize = 12.sp,
+                                    fontSize = TypeScale.Meta,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -1346,7 +1346,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                                     Text(
                                         text = "版本 ${lyricVersionIndex + 1}/${lyricVersions.size}",
                                         color = Tokens.T3,
-                                        fontSize = 12.sp,
+                                        fontSize = TypeScale.Meta,
                                         modifier = Modifier.padding(top = 1.dp),
                                     )
                                 }
@@ -1357,7 +1357,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                                     icon = MpIconKind.Refresh,
                                     primary = false,
                                     height = 34.dp,
-                                    fontSize = 12.sp,
+                                    fontSize = TypeScale.Meta,
                                     onClick = {
                                         applyLyricVersion(
                                             lyricVersions,
@@ -1372,7 +1372,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                                 icon = MpIconKind.Search,
                                 primary = false,
                                 height = 34.dp,
-                                fontSize = 12.sp,
+                                fontSize = TypeScale.Meta,
                                 onClick = {
                                     lyricSearchOpen = !lyricSearchOpen
                                     lyricSearchMiss = false
@@ -1395,7 +1395,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                                     contentAlignment = Alignment.CenterStart,
                                 ) {
                                     if (lyricQuery.isEmpty()) {
-                                        Text("输入歌名、艺人或歌词", color = Tokens.T3, fontSize = 13.sp)
+                                        Text("输入歌名、艺人或歌词", color = Tokens.T3, fontSize = TypeScale.Caption)
                                     }
                                     BasicTextField(
                                         value = lyricQuery,
@@ -1404,7 +1404,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                                             lyricSearchMiss = false
                                         },
                                         singleLine = true,
-                                        textStyle = TextStyle(color = Tokens.T1, fontSize = 14.sp),
+                                        textStyle = TextStyle(color = Tokens.T1, fontSize = TypeScale.Label),
                                         cursorBrush = SolidColor(Tokens.Accent),
                                         modifier = Modifier.fillMaxWidth().semantics { contentDescription = "搜索歌词" },
                                     )
@@ -1413,7 +1413,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                                     text = if (lyricSearching) "搜索中" else "搜索",
                                     enabled = !lyricSearching && lyricQuery.isNotBlank(),
                                     height = 42.dp,
-                                    fontSize = 13.sp,
+                                    fontSize = TypeScale.Caption,
                                     onClick = {
                                         val query = lyricQuery.trim()
                                         if (query.isEmpty()) return@PrimaryPill
@@ -1439,7 +1439,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                                 Text(
                                     text = "没有找到匹配的歌词",
                                     color = Tokens.T3,
-                                    fontSize = 12.sp,
+                                    fontSize = TypeScale.Meta,
                                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
                                 )
                             }
@@ -1448,7 +1448,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                             Text(
                                 text = "正在匹配歌词…",
                                 color = Tokens.T3,
-                                fontSize = 13.sp,
+                                fontSize = TypeScale.Caption,
                                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
                             )
                         } else if (lyricLines.isEmpty()) {
@@ -1459,7 +1459,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                                     else -> "未匹配到歌词"
                                 },
                                 color = Tokens.T3,
-                                fontSize = 13.sp,
+                                fontSize = TypeScale.Caption,
                                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
                             )
                         } else {
@@ -1484,7 +1484,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                                     Text(
                                         text = line.text,
                                         color = if (isActive) Tokens.T1 else if (lyricsSynced && start + i < active) Tokens.T4 else Tokens.T3,
-                                        fontSize = if (isActive) 18.sp else 15.sp,
+                                        fontSize = if (isActive) TypeScale.SectionTitle else TypeScale.Body,
                                         fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Medium,
                                         lineHeight = if (isActive) 24.sp else 21.sp,
                                         modifier = Modifier.fillMaxWidth().animateContentSize(),

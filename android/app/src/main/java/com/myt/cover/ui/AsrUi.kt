@@ -72,7 +72,7 @@ fun AsrPanel(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(Radius.Tile))
             .background(Tokens.A06)
             .padding(horizontal = 14.dp, vertical = 14.dp),
     ) {
@@ -82,7 +82,7 @@ fun AsrPanel(
             Text(
                 text = "离线语音转写",
                 color = Tokens.T1,
-                fontSize = 15.sp,
+                fontSize = TypeScale.Body,
                 fontWeight = FontWeight.Bold,
             )
         }
@@ -96,7 +96,7 @@ fun AsrPanel(
                     Text(
                         text = "上次下载失败：$modelError",
                         color = Tokens.T2,
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.Meta,
                         lineHeight = 18.sp,
                     )
                     Spacer(Modifier.height(6.dp))
@@ -106,10 +106,10 @@ fun AsrPanel(
                         text = if (modelError != null) "重试下载模型" else "下载离线模型",
                         icon = MpIconKind.Download,
                         height = 36.dp,
-                        fontSize = 13.sp,
+                        fontSize = TypeScale.Caption,
                         onClick = { vm.downloadAsrModel() },
                     )
-                    Text("约 42 MB", color = Tokens.T3, fontSize = 12.sp)
+                    Text("约 42 MB", color = Tokens.T3, fontSize = TypeScale.Meta)
                 }
             }
         } else {
@@ -124,7 +124,7 @@ fun AsrPanel(
                 Text(
                     text = "已就绪 · ${formatBytes(vm.asrModelSize)}",
                     color = Tokens.T2,
-                    fontSize = 12.sp,
+                    fontSize = TypeScale.Meta,
                     modifier = Modifier.weight(1f),
                 )
                 if (showDeleteModel) {
@@ -133,7 +133,7 @@ fun AsrPanel(
                         primary = false,
                         enabled = !deletingModel,
                         height = 32.dp,
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.Meta,
                         onClick = { vm.deleteAsrModel() },
                     )
                 }
@@ -141,7 +141,7 @@ fun AsrPanel(
 
             if (ep == null) {
                 Spacer(Modifier.height(8.dp))
-                Text("当前没有选中的单集。", color = Tokens.T3, fontSize = 12.sp)
+                Text("当前没有选中的单集。", color = Tokens.T3, fontSize = TypeScale.Meta)
             } else {
                 Spacer(Modifier.height(10.dp))
                 val local = vm.hasLocalAudio(ep.id)
@@ -158,7 +158,7 @@ fun AsrPanel(
                             text = "取消转写",
                             primary = false,
                             height = 34.dp,
-                            fontSize = 12.sp,
+                            fontSize = TypeScale.Meta,
                             onClick = { vm.cancelTranscribe() },
                         )
                     }
@@ -167,21 +167,21 @@ fun AsrPanel(
                             Text(
                                 text = "已生成 · ${result.lines.size} 句",
                                 color = Tokens.T2,
-                                fontSize = 12.sp,
+                                fontSize = TypeScale.Meta,
                                 lineHeight = 18.sp,
                             )
                         } else if (vm.hasAsrCache(ep.id)) {
                             Text(
                                 text = "已有离线文字稿。",
                                 color = Tokens.T2,
-                                fontSize = 12.sp,
+                                fontSize = TypeScale.Meta,
                                 lineHeight = 18.sp,
                             )
                         } else {
                             Text(
                                 text = "已下载 · ${formatBytes(vm.downloadedBytes(ep.id))}",
                                 color = Tokens.T2,
-                                fontSize = 12.sp,
+                                fontSize = TypeScale.Meta,
                                 lineHeight = 18.sp,
                             )
                         }
@@ -189,7 +189,7 @@ fun AsrPanel(
                             Text(
                                 text = "上次转写失败：${vm.asrError}",
                                 color = Tokens.T2,
-                                fontSize = 12.sp,
+                                fontSize = TypeScale.Meta,
                                 lineHeight = 18.sp,
                                 modifier = Modifier.padding(top = 4.dp),
                             )
@@ -200,7 +200,7 @@ fun AsrPanel(
                                 text = if (result != null || vm.hasAsrCache(ep.id)) "重新转写" else "离线转写本集",
                                 icon = MpIconKind.Mic,
                                 height = 36.dp,
-                                fontSize = 13.sp,
+                                fontSize = TypeScale.Caption,
                                 onClick = { vm.transcribeOffline(ep) },
                             )
                             if (result != null && onDone != null) {
@@ -208,7 +208,7 @@ fun AsrPanel(
                                     text = "查看文字稿",
                                     primary = false,
                                     height = 36.dp,
-                                    fontSize = 13.sp,
+                                    fontSize = TypeScale.Caption,
                                     onClick = onDone,
                                 )
                             }
@@ -227,7 +227,7 @@ private fun AsrModelDownloading(vm: AppViewModel) {
     Text(
         text = "${vm.asrModelStage.ifBlank { "正在下载模型" }} · ${(fraction * 100).toInt()}%",
         color = Tokens.T2,
-        fontSize = 12.sp,
+        fontSize = TypeScale.Meta,
     )
     AsrBar(fraction)
     Spacer(Modifier.height(8.dp))
@@ -236,10 +236,10 @@ private fun AsrModelDownloading(vm: AppViewModel) {
             text = "暂停下载",
             primary = false,
             height = 34.dp,
-            fontSize = 12.sp,
+            fontSize = TypeScale.Meta,
             onClick = { vm.cancelAsrModelDownload() },
         )
-        Text("约 42 MB", color = Tokens.T3, fontSize = 12.sp)
+        Text("约 42 MB", color = Tokens.T3, fontSize = TypeScale.Meta)
     }
 }
 
@@ -250,7 +250,7 @@ private fun AsrTranscribingProgress(vm: AppViewModel) {
     Text(
         text = "${vm.asrStage.ifBlank { "离线转写中" }} · ${(fraction * 100).toInt()}%",
         color = Tokens.T2,
-        fontSize = 12.sp,
+        fontSize = TypeScale.Meta,
     )
     AsrBar(fraction)
 }
@@ -266,7 +266,7 @@ private fun AsrNotLocalContent(vm: AppViewModel, ep: Episode) {
             "需先下载本集音频。"
         },
         color = Tokens.T2,
-        fontSize = 12.sp,
+        fontSize = TypeScale.Meta,
         lineHeight = 18.sp,
     )
     if (fracDownload != null) {
@@ -278,7 +278,7 @@ private fun AsrNotLocalContent(vm: AppViewModel, ep: Episode) {
             primary = false,
             enabled = ep.hasAudio,
             height = 36.dp,
-            fontSize = 13.sp,
+            fontSize = TypeScale.Caption,
             onClick = { vm.startDownload(ep) },
         )
     }

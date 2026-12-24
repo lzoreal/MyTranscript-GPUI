@@ -65,7 +65,7 @@ fun LiveAsrBar(vm: AppViewModel, modifier: Modifier = Modifier) {
     val streamPaused = stream && vm.liveOn && vm.playbackState.let { st ->
         !st.isPlaying && !st.isBuffering && !st.ended && st.error == null && !st.idle
     }
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(Radius.Tile)
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -90,7 +90,7 @@ fun LiveAsrBar(vm: AppViewModel, modifier: Modifier = Modifier) {
             Text(
                 text = vm.liveText.ifBlank { "实时识别中…" },
                 color = if (err) LiveErrorColor else Tokens.T2,
-                fontSize = 12.sp,
+                fontSize = TypeScale.Meta,
                 lineHeight = 14.sp,
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1,
@@ -118,7 +118,7 @@ fun LiveAsrBar(vm: AppViewModel, modifier: Modifier = Modifier) {
                             else -> "已提前 ${ahead.roundToInt()} 秒"
                         },
                         color = if (streamPaused) Tokens.T2 else Tokens.Accent,
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.Meta,
                         fontFamily = FontFamily.Monospace,
                         maxLines = 1,
                     )
@@ -171,7 +171,7 @@ private fun LiveBarAction(
         modifier = Modifier
             .height(48.dp)
             .widthIn(min = 48.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(Radius.Chip))
             .cleanClick(onClick = onClick, pressScale = 0.94f)
             .iconDescription(description)
             .padding(horizontal = 6.dp),
@@ -180,7 +180,7 @@ private fun LiveBarAction(
         Text(
             text = text,
             color = color,
-            fontSize = 12.sp,
+            fontSize = TypeScale.Meta,
             fontWeight = weight,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
@@ -209,7 +209,7 @@ fun LiveAsrTranscript(vm: AppViewModel, modifier: Modifier = Modifier) {
             Text(
                 text = text,
                 color = LiveErrorColor,
-                fontSize = 12.sp,
+                fontSize = TypeScale.Meta,
                 lineHeight = 19.sp,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -246,7 +246,7 @@ fun LiveAsrTranscript(vm: AppViewModel, modifier: Modifier = Modifier) {
 
 @Composable
 private fun LiveTranscriptRow(line: LiveLine, active: Boolean) {
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(Radius.Chip)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -275,7 +275,7 @@ private fun LiveTranscriptRow(line: LiveLine, active: Boolean) {
         Text(
             text = LiveAsrRules.formatClock(line.atSec),
             color = if (active) Tokens.Accent else Tokens.T3,
-            fontSize = 12.sp,
+            fontSize = TypeScale.Meta,
             lineHeight = 16.sp,
             fontFamily = FontFamily.Monospace,
             modifier = Modifier
@@ -291,7 +291,7 @@ private fun LiveTranscriptRow(line: LiveLine, active: Boolean) {
         Text(
             text = display,
             color = if (active) Tokens.T1 else Tokens.T2,
-            fontSize = 16.sp,
+            fontSize = TypeScale.Subtitle,
             lineHeight = 24.sp,
             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
             modifier = Modifier.weight(1f),

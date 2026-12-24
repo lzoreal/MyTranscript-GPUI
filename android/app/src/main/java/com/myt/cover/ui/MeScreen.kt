@@ -161,7 +161,7 @@ fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) 
                             Text(
                                 text = "我的",
                                 color = Tokens.T1,
-                                fontSize = 32.sp,
+                                fontSize = TypeScale.DisplaySize,
                                 fontWeight = FontWeight.ExtraBold,
                                 letterSpacing = (-1.1).sp,
                                 lineHeight = 36.sp,
@@ -348,7 +348,7 @@ private fun AllFuncRow(item: AllFuncItem, showDivider: Boolean) {
             Text(
                 text = item.label,
                 color = Tokens.T1,
-                fontSize = 15.sp,
+                fontSize = TypeScale.Body,
                 fontWeight = FontWeight.Medium,
                 letterSpacing = (-0.1).sp,
                 maxLines = 1,
@@ -384,7 +384,7 @@ private fun AllFuncPill(label: String, icon: MpIconKind, modifier: Modifier = Mo
         Text(
             text = label,
             color = Tokens.T1,
-            fontSize = 12.sp,
+            fontSize = TypeScale.Meta,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -403,7 +403,7 @@ private fun MeSection(title: String, content: @Composable () -> Unit) {
         Text(
             text = title,
             color = Tokens.T3,
-            fontSize = 12.sp,
+            fontSize = TypeScale.Meta,
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.5.sp,
             modifier = Modifier.padding(start = 20.dp, bottom = 6.dp),
@@ -443,7 +443,7 @@ private fun MeLibraryRow(
             Text(
                 text = label,
                 color = Tokens.T1,
-                fontSize = 16.sp,
+                fontSize = TypeScale.Subtitle,
                 fontWeight = FontWeight.Medium,
                 letterSpacing = (-0.15).sp,
                 maxLines = 1,
@@ -454,7 +454,7 @@ private fun MeLibraryRow(
                 Text(
                     text = "$count",
                     color = Tokens.T3,
-                    fontSize = 14.sp,
+                    fontSize = TypeScale.Label,
                     fontWeight = FontWeight.Medium,
                     style = TextStyle(fontFeatureSettings = "tnum"),
                 )
@@ -483,7 +483,7 @@ private fun MeStatShortcut(
         Text(
             text = value,
             color = if (highlight) Tokens.Accent else Tokens.T1,
-            fontSize = 24.sp,
+            fontSize = TypeScale.Headline,
             fontWeight = FontWeight.ExtraBold,
             letterSpacing = (-0.6).sp,
             lineHeight = 26.sp,
@@ -492,7 +492,7 @@ private fun MeStatShortcut(
         Text(
             text = label,
             color = Tokens.T3,
-            fontSize = 12.sp,
+            fontSize = TypeScale.Meta,
             fontWeight = FontWeight.Medium,
             modifier = Modifier.padding(top = 3.dp),
         )
@@ -528,7 +528,7 @@ private fun MeMonthHero(overview: ListenOverview) {
         Text(
             text = "本月收听",
             color = Tokens.T3,
-            fontSize = 12.sp,
+            fontSize = TypeScale.Meta,
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.5.sp,
         )
@@ -548,7 +548,7 @@ private fun MeMonthHero(overview: ListenOverview) {
             Text(
                 text = "小时",
                 color = Tokens.T3,
-                fontSize = 13.sp,
+                fontSize = TypeScale.Caption,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.padding(start = 5.dp, end = 16.dp, bottom = 9.dp),
             )
@@ -564,7 +564,7 @@ private fun MeMonthHero(overview: ListenOverview) {
             Text(
                 text = "分钟",
                 color = Tokens.T3,
-                fontSize = 13.sp,
+                fontSize = TypeScale.Caption,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.padding(start = 5.dp, bottom = 9.dp),
             )
@@ -594,7 +594,7 @@ private fun MeMonthHero(overview: ListenOverview) {
                     Text(
                         text = bar.label,
                         color = if (hot) Tokens.Accent else Tokens.T4,
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.Meta,
                         lineHeight = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
@@ -630,7 +630,7 @@ private fun MeMonthHero(overview: ListenOverview) {
                     Text(
                         text = label,
                         color = Tokens.T3,
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.Meta,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(top = 2.dp),
                     )
@@ -645,7 +645,7 @@ private fun SectionLabel(text: String) {
     Text(
         text = text,
         color = Tokens.T3,
-        fontSize = 12.sp,
+        fontSize = TypeScale.Meta,
         fontWeight = FontWeight.Bold,
         letterSpacing = 0.4.sp,
         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp),

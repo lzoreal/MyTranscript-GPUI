@@ -219,7 +219,7 @@ fun PrimaryPill(
     height: Dp = 46.dp,
     fontSize: TextUnit = 15.sp,
 ) {
-    val shape = RoundedCornerShape(999.dp)
+    val shape = RoundedCornerShape(Radius.Pill)
     val bg by animateColorAsState(
         targetValue = when {
             !enabled -> Tokens.A10
@@ -326,7 +326,7 @@ fun FilterChip(
             Text(
                 text = text,
                 color = fg,
-                fontSize = if (compact) 12.sp else 13.sp,
+                fontSize = if (compact) TypeScale.Meta else TypeScale.Caption,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
             )
@@ -381,7 +381,7 @@ fun InkCanvas(content: @Composable BoxScope.() -> Unit) {
         Brush.verticalGradient(
             0f to Color(0xFF10151B),
             0.5f to Color(0xFF0B0F14),
-            1f to Color(0xFF07090C),
+            1f to Tokens.ScrimBackdrop,
         )
     }
     val glow = remember {
@@ -413,7 +413,7 @@ fun MpGroupCard(
         Text(
             text = title,
             color = Tokens.T3,
-            fontSize = 12.sp,
+            fontSize = TypeScale.Meta,
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.3.sp,
             modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
@@ -575,7 +575,7 @@ fun GlassSheet(
                 Text(
                     text = title,
                     color = Tokens.T1,
-                    fontSize = 15.sp,
+                    fontSize = TypeScale.Body,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
                 )
@@ -652,7 +652,7 @@ fun SheetRow(
                 .heightIn(min = 48.dp)
                 .cleanClick(onClick = onClick)
                 .padding(horizontal = 8.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(Radius.Control))
                 .padding(horizontal = 14.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -668,7 +668,7 @@ fun SheetRow(
                 Text(
                     text = label,
                     color = labelColor,
-                    fontSize = 15.sp,
+                    fontSize = TypeScale.Body,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -677,7 +677,7 @@ fun SheetRow(
                     Text(
                         text = supporting,
                         color = Tokens.T3,
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.Meta,
                         lineHeight = 17.sp,
                         modifier = Modifier.padding(top = 2.dp),
                     )
@@ -687,7 +687,7 @@ fun SheetRow(
                 Text(
                     text = value,
                     color = valueColor,
-                    fontSize = 12.sp,
+                    fontSize = TypeScale.Meta,
                     maxLines = 1,
                     modifier = Modifier.padding(start = 8.dp),
                 )
@@ -752,7 +752,7 @@ fun ToggleRow(
                     }
                 } else Modifier
             )
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(Radius.Control))
             .toggleable(
                 value = checked,
                 interactionSource = source,
@@ -767,7 +767,7 @@ fun ToggleRow(
             Text(
                 text = label,
                 color = Tokens.T1,
-                fontSize = 15.sp,
+                fontSize = TypeScale.Body,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -776,7 +776,7 @@ fun ToggleRow(
                 Text(
                     text = supporting,
                     color = Tokens.T3,
-                    fontSize = 12.sp,
+                    fontSize = TypeScale.Meta,
                     lineHeight = 17.sp,
                     modifier = Modifier.padding(top = 2.dp),
                 )
@@ -814,7 +814,7 @@ fun ToggleRow(
         Box(
             modifier = Modifier
                 .size(width = 42.dp, height = 24.dp)
-                .clip(RoundedCornerShape(999.dp))
+                .clip(RoundedCornerShape(Radius.Pill))
                 .background(trackColor)
                 .padding(3.dp),
         ) {
@@ -840,7 +840,7 @@ fun EmptyHint(text: String, modifier: Modifier = Modifier) {
         Text(
             text = text,
             color = Tokens.T3,
-            fontSize = 14.sp,
+            fontSize = TypeScale.Label,
             lineHeight = 21.sp,
         )
     }
@@ -852,14 +852,14 @@ fun GlassNote(text: String, modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(Radius.Tile))
             .background(Tokens.A06)
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Text(
             text = text,
             color = Tokens.T2,
-            fontSize = 13.sp,
+            fontSize = TypeScale.Caption,
             lineHeight = 20.sp,
         )
     }

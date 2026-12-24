@@ -177,7 +177,7 @@ fun ShowScreen(vm: AppViewModel, showId: String, onSearch: () -> Unit = {}) {
                                     Text(
                                         text = show.cat.uppercase(),
                                         color = Tokens.T3,
-                                        fontSize = 12.sp,
+                                        fontSize = TypeScale.Meta,
                                         fontWeight = FontWeight.Bold,
                                         letterSpacing = 1.5.sp,
                                         maxLines = 1,
@@ -197,7 +197,7 @@ fun ShowScreen(vm: AppViewModel, showId: String, onSearch: () -> Unit = {}) {
                                     Text(
                                         text = "${show.host} · ${show.freq}",
                                         color = Tokens.T2,
-                                        fontSize = 13.sp,
+                                        fontSize = TypeScale.Caption,
                                         lineHeight = 18.sp,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
@@ -343,7 +343,7 @@ private fun EpisodeCard(vm: AppViewModel, show: Show, episode: Episode, showDivi
                         Text(
                             text = "${episode.dateLabel} · ${formatDurationLabel(episode.durationSec)}",
                             color = Tokens.T3,
-                            fontSize = 12.sp,
+                            fontSize = TypeScale.Meta,
                             fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                             maxLines = 1,
                         )
@@ -441,7 +441,7 @@ private fun MetaFlag(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         color = Tokens.T3,
-        fontSize = 12.sp,
+        fontSize = TypeScale.Meta,
         fontWeight = FontWeight.Medium,
         maxLines = 1,
         modifier = modifier,

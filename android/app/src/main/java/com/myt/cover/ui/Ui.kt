@@ -110,26 +110,43 @@ object Tokens {
 
     val DefaultTint = Color(0xFF1E3E59)
     val DefaultDeep = Color(0xFF0B1F2E)
+
+    /** 玻璃关闭 / 无后景可采样时的实色底（原 0xB8121418 散落值）。 */
+    val GlassFallback = Color(0xB8121418)
+    /** 页面/浮层最深底与刘海遮罩色（原 0xFF07090C）。 */
+    val ScrimBackdrop = Color(0xFF07090C)
+    /** 封面/彩色卡片上小徽标的黑底（白字对比度 ≥ 10:1）。 */
+    val BadgeScrim = Color(0xB3000000)
 }
 
-/** 统一圆角节奏：卡片 20 / 控件 14 / 胶囊全圆，避免同层级容器圆角各不相同。 */
+/** 统一圆角节奏：微件 8 / 标签 10 / 瓦片 12 / 控件 14 / 卡片 20 / 面板 24 / 胶囊全圆。 */
 object Radius {
+    val Tiny = 8.dp
+    val Chip = 10.dp
+    val Tile = 12.dp
     val Control = 14.dp
     val Card = 20.dp
     val Sheet = 24.dp
     val Pill = 999.dp
 }
 
-/** 统一字阶：大标题 28 ExtraBold，页面标题 18 Bold，正文 15，辅助文字 13。 */
+/** 统一字阶：大标题 32 / 页面块 24 / 小节 18 / 副标题 16 / 正文 15 / 标签 14 / 说明 13 / 元信息 12。 */
 object TypeScale {
     val DisplaySize = 32.sp
     val DisplayTracking = (-1.1).sp
     val PageTitleSize = 32.sp
     val PageTitleTracking = (-1.1).sp
+    val Headline = 24.sp
+    val SectionTitle = 18.sp
     val SectionTitleSize = 18.sp
     val SectionTitleTracking = (-0.3).sp
+    val Subtitle = 16.sp
+    val Body = 15.sp
     val BodySize = 15.sp
+    val Label = 14.sp
+    val Caption = 13.sp
     val CaptionSize = 13.sp
+    val Meta = 12.sp
 }
 
 /**
@@ -562,7 +579,7 @@ fun TintBackground(
                 1f to tintDeep,
             )
             "noir" -> Brush.verticalGradient(
-                0f to lerp(tintTop, Color(0xFF07090C), 0.62f),
+                0f to lerp(tintTop, Tokens.ScrimBackdrop, 0.62f),
                 0.55f to lerp(tintDeep, Color(0xFF05070A), 0.58f),
                 1f to Color(0xFF040608),
             )
@@ -625,7 +642,7 @@ fun UtilityTintBackground(
 fun CoverImage(
     show: Show,
     modifier: Modifier = Modifier,
-    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(10.dp),
+    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(Radius.Chip),
     monoSize: TextUnit = 18.sp,
 ) {
     val repo = LocalCoverLoader.current
@@ -715,7 +732,7 @@ fun CircleButton(
     val fillModifier = if (glass) {
         val glassActive = effectiveGlass != GlassQuality.OFF
         // 原型 .mt-ib：白 10% 底 + 上沿 inset 白 22%，无深色 scrim、无额外 0.75dp 描边。
-        if (glassActive) Modifier else Modifier.background(Color(0xB8121418))
+        if (glassActive) Modifier else Modifier.background(Tokens.GlassFallback)
     } else {
         Modifier
             .background(background)
@@ -778,11 +795,11 @@ fun CircleButton(
 }
 
 @Composable
-fun Modifier.glass(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(14.dp)): Modifier {
+fun Modifier.glass(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(Radius.Control)): Modifier {
     val quality = resolveGlassQuality(LocalGlassQuality.current)
     val base = this.clip(shape)
     return if (quality == GlassQuality.OFF) {
-        base.background(Color(0xB8121418))
+        base.background(Tokens.GlassFallback)
     } else {
         base.liquidGlassSurface(
             cornerRadius = 14.dp,
