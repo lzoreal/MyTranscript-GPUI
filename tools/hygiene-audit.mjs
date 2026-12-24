@@ -28,7 +28,7 @@ const ALLOWED_DIRS = new Set([
   "target",
   "tools",
 ]);
-// 文件白名单（工程入口/配置；README/AGENTS 是根文档）
+// 文件白名单（工程入口/配置；AGENTS.md 是唯一根文档）
 const ALLOWED_FILES = new Set([
   ".editorconfig",
   ".gitattributes",
@@ -37,7 +37,6 @@ const ALLOWED_FILES = new Set([
   "build.rs",
   "Cargo.lock",
   "Cargo.toml",
-  "README.md",
   "rust-toolchain.toml",
   "rustfmt.toml",
 ]);
