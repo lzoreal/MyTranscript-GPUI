@@ -23,6 +23,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateTo
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -48,6 +50,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +59,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -77,6 +82,8 @@ import com.myt.cover.feature.ui.MotionBackdrop
 import com.myt.cover.feature.ui.RefreshRateController
 import com.myt.cover.feature.ui.shouldShowAppDock
 import com.myt.cover.ui.motion.AmbientMotionHost
+import com.myt.cover.ui.motion.DismissAxis
+import com.myt.cover.ui.motion.DismissFollowBox
 import com.myt.cover.ui.AddFeedSheet
 import com.myt.cover.ui.AppDock
 import com.myt.cover.ui.BookmarksScreen
@@ -286,6 +293,22 @@ private fun AppRoot(
     val backdropIdleTick = remember { mutableIntStateOf(0) }
     val backdropScheduler = remember { BackdropRefreshScheduler() }
     val idleScope = rememberCoroutineScope()
+    // Motion 3.0 S8：模态浮层（播放器下拉 / 我的右滑）打开时底层页面收缩让位，
+    // overlayFollow 为跟手进度 0..1（拖近关闭时让底层平滑回到 1.0），只在 graphicsLayer 读取。
+    val overlayFollow = remember { mutableFloatStateOf(0f) }
+    val overlayShrink = remember { Animatable(0f) }
+    val overlayOpen = vm.isPlayerOpen || vm.isMeOpen
+    val overlayPlayer = vm.isPlayerOpen
+    LaunchedEffect(overlayOpen, overlayPlayer) {
+        if (overlayOpen) {
+            overlayShrink.snapTo(0f)
+            overlayShrink.animateTo(1f, tween(Motion.BASE, easing = Motion.Decel))
+        } else {
+            // 先让背层从收缩回弹到 1.0（跟手阶段 follow 已把让位吃掉），再清跟手进度避免跳变。
+            overlayShrink.animateTo(0f, tween(Motion.EXIT, easing = Motion.Accel))
+            overlayFollow.floatValue = 0f
+        }
+    }
     AmbientMotionHost {
     CompositionLocalProvider(
         LocalCoverLoader provides remember { AndroidCoverLoader(vm.coverRepository) },
@@ -395,6 +418,17 @@ private fun AppRoot(
                     ) {
                     AnimatedContent(
                         targetState = screen,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                // 模态浮层打开/跟手时底层页面收缩让位（播放器 6%、我的页 3%），
+                                // 只读动画值 → 仅失效绘制层，不触发页面重组。
+                                val amount = if (overlayPlayer) 0.06f else 0.03f
+                                val follow = overlayFollow.floatValue.coerceIn(0f, 1f)
+                                val s = 1f - amount * overlayShrink.value * (1f - follow)
+                                scaleX = s
+                                scaleY = s
+                            },
                         transitionSpec = {
                             val fromDepth = initialState.motionDepth()
                             val toDepth = targetState.motionDepth()
@@ -436,12 +470,27 @@ private fun AppRoot(
 
                     AnimatedVisibility(
                         visible = searchOpen,
-                        enter = fadeIn(tween(Motion.BASE, easing = Motion.Decel)) +
-                            scaleIn(tween(Motion.BASE, easing = Motion.Decel), initialScale = 0.98f),
+                        enter = fadeIn(tween(Motion.BASE, easing = Motion.Emphasized)) +
+                            scaleIn(
+                                animationSpec = tween(Motion.BASE, easing = Motion.Emphasized),
+                                initialScale = 0.92f,
+                                // 从底栏搜索圆钮（右下）位置展开。
+                                transformOrigin = TransformOrigin(0.88f, 0.94f),
+                            ),
                         exit = fadeOut(tween(Motion.EXIT, easing = Motion.Accel)) +
-                            scaleOut(tween(Motion.EXIT, easing = Motion.Accel), targetScale = 0.98f),
+                            scaleOut(
+                                animationSpec = tween(Motion.EXIT, easing = Motion.Accel),
+                                targetScale = 0.96f,
+                                transformOrigin = TransformOrigin(0.88f, 0.94f),
+                            ),
                     ) {
-                        SearchOverlay(vm = vm, onClose = { searchOpen = false })
+                        DismissFollowBox(
+                            axis = DismissAxis.Down,
+                            onDismiss = { searchOpen = false },
+                            onProgress = { p -> overlayFollow.floatValue = p },
+                        ) {
+                            SearchOverlay(vm = vm, onClose = { searchOpen = false })
+                        }
                     }
                     val dockVisible = shouldShowAppDock(
                         screen = screen, isMeOpen = vm.isMeOpen, isPlayerOpen = vm.isPlayerOpen,
@@ -474,11 +523,17 @@ private fun AppRoot(
                         exit = fadeOut(tween(Motion.EXIT, easing = Motion.Accel)) +
                             slideOutHorizontally(tween(Motion.EXIT, easing = Motion.Accel)) { (it * 0.16f).toInt() },
                     ) {
-                        MeScreen(
-                            vm = vm,
-                            onClose = { vm.closeMe() },
-                            onOpenSettings = { vm.openSettings() },
-                        )
+                        DismissFollowBox(
+                            axis = DismissAxis.Right,
+                            onDismiss = { vm.closeMe() },
+                            onProgress = { p -> overlayFollow.floatValue = p },
+                        ) {
+                            MeScreen(
+                                vm = vm,
+                                onClose = { vm.closeMe() },
+                                onOpenSettings = { vm.openSettings() },
+                            )
+                        }
                     }
                     AnimatedVisibility(
                         visible = vm.isPlayerOpen,
@@ -487,7 +542,13 @@ private fun AppRoot(
                         exit = fadeOut(tween(Motion.EXIT, easing = Motion.Accel)) +
                             slideOutVertically(tween(Motion.EXIT, easing = Motion.Accel)) { (it * 0.16f).toInt() },
                     ) {
-                        PlayerScreen(vm)
+                        DismissFollowBox(
+                            axis = DismissAxis.Down,
+                            onDismiss = { vm.closePlayer() },
+                            onProgress = { p -> overlayFollow.floatValue = p },
+                        ) {
+                            PlayerScreen(vm)
+                        }
                     }
                     if (vm.libraryAddSheetOpen && !vm.isPlayerOpen) {
                         AddFeedSheet(vm = vm, onDismiss = vm::closeLibraryAddSheet)
