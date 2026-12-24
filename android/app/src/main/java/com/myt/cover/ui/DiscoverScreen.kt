@@ -81,7 +81,7 @@ fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
         TintBackground(show = currentShow) {
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(start = Space.M, end = Space.M, top = 10.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
@@ -102,13 +102,13 @@ fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
                     item {
                         Row(
                             modifier = Modifier
-                                .padding(horizontal = 20.dp, vertical = 4.dp)
+                                .padding(horizontal = Space.M, vertical = 4.dp)
                                 .fillMaxWidth()
                                 .height(42.dp)
                                 .clip(RoundedCornerShape(Radius.Tile))
                                 .background(Color.White.copy(alpha = 0.06f))
                                 .cleanClick(onClick = onSearch)
-                                .padding(horizontal = 12.dp),
+                                .padding(horizontal = Space.S),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
@@ -136,7 +136,7 @@ fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
+                                .padding(start = Space.M, end = 16.dp, top = Space.S, bottom = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text("排行榜", color = Tokens.T1, fontSize = TypeScale.Subtitle, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -178,7 +178,7 @@ fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
                             color = Tokens.T1,
                             fontSize = TypeScale.Subtitle,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp),
+                            modifier = Modifier.padding(start = Space.M, end = Space.M, top = Space.S, bottom = 8.dp),
                         )
                     }
                     itemsIndexed(topCats, key = { _, entry -> "collect:${entry.key}" }) { index, entry ->
@@ -198,7 +198,7 @@ fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
                             color = Tokens.T1,
                             fontSize = TypeScale.Subtitle,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp),
+                            modifier = Modifier.padding(start = Space.M, end = Space.M, top = 16.dp, bottom = 6.dp),
                         )
                     }
                     itemsIndexed(chipPool.take(4), key = { _, show -> "cat:${show.id}" }) { index, show ->
@@ -297,7 +297,7 @@ private fun DiscoverCollectionCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(horizontal = Space.M, vertical = 14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             shows.firstOrNull()?.let { CoverImage(it, Modifier.size(42.dp), RoundedCornerShape(Radius.Chip), 15.sp) }
@@ -334,9 +334,9 @@ private fun DiscoverCatalogRow(
 ) {
     Row(
         // M12：右侧给底栏搜索圆钮让位（圆钮中心距右缘约 30dp、半径 28dp），订阅按钮不再被压住。
-        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 76.dp, top = 7.dp, bottom = 7.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = Space.M, end = 76.dp, top = 7.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(Space.S),
     ) {
         CoverImage(
             show,
@@ -412,7 +412,7 @@ private fun ChartSheet(
             }
         }
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = Space.M, end = 16.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -447,7 +447,7 @@ private fun ChartSheet(
             }
             vm.chartError != null -> {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = Space.M, vertical = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(

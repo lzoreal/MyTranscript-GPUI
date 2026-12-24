@@ -67,7 +67,7 @@ fun StatsScreen(vm: AppViewModel) {
                 if (overview.monthTotalMs > 0L) {
                     item(key = "month-tiles") {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 10.dp),
+                            modifier = Modifier.fillMaxWidth().padding(start = Space.M, end = Space.M, top = 10.dp, bottom = 10.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             val minutes = (overview.monthTotalMs / 60_000.0).roundToInt()
@@ -88,7 +88,7 @@ fun StatsScreen(vm: AppViewModel) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 20.dp, end = 20.dp, top = 20.dp),
+                                .padding(start = Space.M, end = Space.M, top = Space.M),
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
@@ -114,7 +114,7 @@ fun StatsScreen(vm: AppViewModel) {
                                 bars = overview.weekBars,
                                 selected = activeDay,
                                 onSelect = { selectedDay = if (selectedDay == it) -1 else it },
-                                modifier = Modifier.padding(top = 12.dp),
+                                modifier = Modifier.padding(top = Space.S),
                             )
                             val sel = overview.weekBars.getOrNull(selectedDay)
                             if (sel != null) {
@@ -135,7 +135,7 @@ fun StatsScreen(vm: AppViewModel) {
                             fontSize = TypeScale.Meta,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.5.sp,
-                            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 6.dp),
+                            modifier = Modifier.padding(start = Space.M, end = Space.M, top = 24.dp, bottom = 6.dp),
                         )
                     }
                     if (overview.topShows.isEmpty()) {
@@ -154,7 +154,7 @@ fun StatsScreen(vm: AppViewModel) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 8.dp),
+                            .padding(start = Space.M, end = Space.M, top = 24.dp, bottom = 8.dp),
                     ) {
                         Text(
                             text = "累计收听",
@@ -190,7 +190,7 @@ fun StatsScreen(vm: AppViewModel) {
                         fontSize = TypeScale.Meta,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.5.sp,
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 6.dp),
+                        modifier = Modifier.padding(start = Space.M, end = Space.M, top = 24.dp, bottom = 6.dp),
                     )
                 }
                 val top = summary.topShows
@@ -208,7 +208,7 @@ fun StatsScreen(vm: AppViewModel) {
                 }
                 item(key = "year-title") {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(start = Space.M, end = Space.M, top = 24.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
@@ -231,7 +231,7 @@ fun StatsScreen(vm: AppViewModel) {
                     Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 20.dp, end = 20.dp)
+                                .padding(start = Space.M, end = Space.M)
                                 .horizontalScroll(rememberScrollState()),
                         ) {
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -336,7 +336,7 @@ private fun YearMonthCard(card: ListenMonthCard) {
             fontSize = TypeScale.Meta,
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.2.sp,
-            modifier = Modifier.padding(top = 12.dp),
+            modifier = Modifier.padding(top = Space.S),
         )
         Row(
             modifier = Modifier.padding(top = 5.dp),
@@ -483,9 +483,9 @@ private fun TopShowRow(show: Show, item: ShowListening, showDivider: Boolean, on
             modifier = Modifier
                 .fillMaxWidth()
                 .cleanClick(pressScale = 0.99f, onClick = onClick)
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(horizontal = Space.M, vertical = Space.S),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(Space.S),
         ) {
             CoverImage(show, Modifier.size(48.dp), RoundedCornerShape(Radius.Tile), 17.sp)
             Column(Modifier.weight(1f)) {
@@ -519,7 +519,7 @@ private fun TopShowRow(show: Show, item: ShowListening, showDivider: Boolean, on
         if (showDivider) {
             Box(
                 Modifier
-                    .padding(start = 80.dp, end = 20.dp)
+                    .padding(start = 80.dp, end = Space.M)
                     .fillMaxWidth()
                     .height(0.75.dp)
                     .background(Tokens.Hairline)

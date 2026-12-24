@@ -65,9 +65,9 @@ fun QueueScreen(vm: AppViewModel) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 12.dp),
+                                .padding(horizontal = Space.M, vertical = Space.S),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(Space.S),
                         ) {
                             if (curShow != null) {
                                 CoverImage(curShow, Modifier.size(52.dp), RoundedCornerShape(Radius.Tile), 18.sp)
@@ -181,7 +181,7 @@ private fun QueueGroupLabel(text: String, modifier: Modifier = Modifier) {
         fontSize = TypeScale.Meta,
         fontWeight = FontWeight.Bold,
         letterSpacing = 1.5.sp,
-        modifier = modifier.padding(start = 20.dp, end = 18.dp, top = 20.dp, bottom = 8.dp),
+        modifier = modifier.padding(start = Space.M, end = 18.dp, top = Space.M, bottom = 8.dp),
     )
 }
 
@@ -204,7 +204,7 @@ private fun QueueRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+                .padding(start = Space.M, end = Space.S, top = Space.S, bottom = Space.S),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -271,13 +271,13 @@ private fun QueueRow(
                 modifier = Modifier
                     .iconDescription("移出队列：$title")
                     .cleanClick(onClick = onRemove)
-                    .padding(horizontal = 10.dp, vertical = 12.dp),
+                    .padding(horizontal = 10.dp, vertical = Space.S),
             )
         }
         if (showDivider) {
             Box(
                 Modifier
-                    .padding(start = 116.dp, end = 20.dp)
+                    .padding(start = 116.dp, end = Space.M)
                     .fillMaxWidth()
                     .height(0.75.dp)
                     .background(Tokens.Hairline)

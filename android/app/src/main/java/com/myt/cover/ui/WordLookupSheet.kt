@@ -55,7 +55,7 @@ fun WordLookupSheet(vm: AppViewModel, target: WordTarget, onDismiss: () -> Unit)
     val hint = remember(target.word) { VocabStore.fallbackMeaning(target.word) }
 
     GlassSheet(title = "查词", onDismiss = onDismiss) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = Space.M, vertical = 4.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
                     text = target.word,
@@ -84,10 +84,10 @@ fun WordLookupSheet(vm: AppViewModel, target: WordTarget, onDismiss: () -> Unit)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 12.dp)
+                    .padding(top = Space.S)
                     .clip(RoundedCornerShape(Radius.Control))
                     .background(Tokens.A06)
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = Space.S, vertical = 10.dp),
             ) {
                 Text(
                     text = target.sentenceEn,
@@ -165,7 +165,7 @@ fun WordLookupSheet(vm: AppViewModel, target: WordTarget, onDismiss: () -> Unit)
                     .height(76.dp)
                     .clip(RoundedCornerShape(Radius.Control))
                     .background(Tokens.A10)
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = Space.S, vertical = 10.dp),
             ) {
                 if (meaning.isEmpty()) {
                     Text("写一句自己的释义", color = Tokens.T3, fontSize = TypeScale.Caption)

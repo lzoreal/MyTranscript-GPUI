@@ -87,7 +87,7 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                     // 首屏改为编辑式左对齐：封面作为节目锚点，标题与元信息承接，避免居中大封面挤压首屏。
                     Spacer(Modifier.height(10.dp))
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = Space.M),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         CoverImage(
@@ -132,7 +132,7 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                         }
                     }
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp),
+                        modifier = Modifier.fillMaxWidth().padding(start = Space.M, end = Space.M, top = 18.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         EpisodePlayPill(vm, ep, Modifier.weight(1f))
@@ -195,7 +195,7 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                     val chaptersEmptyChecked = !chaptersLoading && !aiChaptersBusy && chaptersChecked && ep.chapters.isEmpty()
                     // 章节标题行右侧放次要操作，避免空态/错误态下方再多一整行胶囊把「文字稿」推到浮动底栏之下。
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 20.dp),
+                        modifier = Modifier.fillMaxWidth().padding(start = Space.M, end = Space.M, top = Space.M),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -261,7 +261,7 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp),
+                                .padding(start = Space.M, end = Space.M, top = Space.S, bottom = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f)) {
@@ -299,7 +299,7 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                             color = Tokens.T3,
                             fontSize = TypeScale.Meta,
                             lineHeight = 18.sp,
-                            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp),
+                            modifier = Modifier.padding(start = Space.M, end = Space.M, top = 2.dp),
                         )
                     }
                     if (aiChapterError != null) {
@@ -318,7 +318,7 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 20.dp, end = 10.dp, top = 20.dp),
+                                .padding(start = Space.M, end = 10.dp, top = Space.M),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
@@ -340,8 +340,8 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                             )
                         }
                         Column(
-                            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.padding(start = Space.M, end = Space.M, top = 2.dp),
+                            verticalArrangement = Arrangement.spacedBy(Space.S),
                         ) {
                             lines.take(3).forEach { line ->
                                 Column(
@@ -383,14 +383,14 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                             fontSize = TypeScale.Title,
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = (-0.6).sp,
-                            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp),
+                            modifier = Modifier.padding(start = Space.M, end = Space.M, top = Space.M),
                         )
                         Text(
                             text = ep.description,
                             color = Tokens.T2,
                             fontSize = TypeScale.Label,
                             lineHeight = 23.1.sp,
-                            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp),
+                            modifier = Modifier.padding(start = Space.M, end = Space.M, top = 10.dp),
                         )
                     }
                 }
@@ -435,7 +435,7 @@ private fun EpisodeChapterList(vm: AppViewModel, ep: com.myt.cover.model.Episode
             }
         }
     }
-    Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
+    Column(Modifier.padding(horizontal = Space.M, vertical = 6.dp)) {
         ep.chapters.forEachIndexed { index, ch ->
             if (index > 0) {
                 Box(
@@ -464,7 +464,7 @@ private fun EpisodeChapterList(vm: AppViewModel, ep: com.myt.cover.model.Episode
                     }
                     .padding(vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(Space.S),
             ) {
                 Text(
                     text = (index + 1).toString(),

@@ -236,7 +236,7 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                         .height(42.dp)
                         .clip(RoundedCornerShape(Radius.Tile))
                         .background(Color.White.copy(alpha = 0.06f))
-                        .padding(horizontal = 12.dp),
+                        .padding(horizontal = Space.S),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     MpIcon(MpIconKind.Search, Modifier.size(15.dp), Tokens.T3)
@@ -474,7 +474,7 @@ private fun SearchFlatRow(
                 .cleanClick(onClick = onClick)
                 .padding(horizontal = 18.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(Space.S),
         ) {
             leading()
             Column(Modifier.weight(1f)) {
@@ -523,7 +523,7 @@ private fun SearchStatusRow(text: String) {
         fontSize = TypeScale.Meta,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 12.dp),
+            .padding(horizontal = 18.dp, vertical = Space.S),
     )
 }
 

@@ -74,10 +74,10 @@ fun LineActionSheet(vm: AppViewModel, target: LineTarget, onDismiss: () -> Unit)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = Space.M)
                 .clip(RoundedCornerShape(Radius.Control))
                 .background(Tokens.Accent.copy(alpha = 0.08f))
-                .padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+                .padding(start = 14.dp, end = Space.S, top = Space.S, bottom = Space.S),
         ) {
             Text(
                 text = target.en,
@@ -178,7 +178,7 @@ private fun LineActRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .weight(1f)
-                .padding(start = 12.dp),
+                .padding(start = Space.S),
         )
         Text(
             text = "›",

@@ -681,7 +681,7 @@ private fun PlayerTransport(vm: AppViewModel, ep: Episode) {
                 .padding(top = 10.dp)
                 .clip(RoundedCornerShape(Radius.Tile))
                 .background(Color.Black.copy(alpha = 0.32f))
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = Space.S, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -1099,7 +1099,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 12.dp)
+                            .padding(top = Space.S)
                             .semantics {
                                 contentDescription = buildString {
                                     append("正在播放 ").append(nowPlaying.title)
@@ -1107,7 +1107,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                                     if (nowPlaying.source.isNotBlank()) append(" · ").append(nowPlaying.source)
                                 }
                             }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                            .padding(horizontal = 14.dp, vertical = Space.S),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -1210,7 +1210,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                             .padding(top = 10.dp)
                             .clip(RoundedCornerShape(Radius.Tile))
                             .background(Color.Black.copy(alpha = 0.32f))
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(horizontal = Space.S, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
@@ -1330,7 +1330,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                     } else {
                         val picked = lyricVersions.getOrNull(lyricVersionIndex)
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = Space.M, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
@@ -1381,7 +1381,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                         }
                         if (lyricSearchOpen) {
                             Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = Space.M, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
@@ -1391,7 +1391,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                                         .height(42.dp)
                                         .clip(RoundedCornerShape(Radius.Control))
                                         .background(Tokens.A10)
-                                        .padding(horizontal = 12.dp),
+                                        .padding(horizontal = Space.S),
                                     contentAlignment = Alignment.CenterStart,
                                 ) {
                                     if (lyricQuery.isEmpty()) {
@@ -1440,7 +1440,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                                     text = "没有找到匹配的歌词",
                                     color = Tokens.T3,
                                     fontSize = TypeScale.Meta,
-                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
+                                    modifier = Modifier.padding(horizontal = Space.M, vertical = 2.dp),
                                 )
                             }
                         }
@@ -1449,7 +1449,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                                 text = "正在匹配歌词…",
                                 color = Tokens.T3,
                                 fontSize = TypeScale.Caption,
-                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                                modifier = Modifier.padding(horizontal = Space.M, vertical = 10.dp),
                             )
                         } else if (lyricLines.isEmpty()) {
                             Text(
@@ -1460,7 +1460,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                                 },
                                 color = Tokens.T3,
                                 fontSize = TypeScale.Caption,
-                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                                modifier = Modifier.padding(horizontal = Space.M, vertical = 10.dp),
                             )
                         } else {
                             var tickMs by remember { mutableStateOf(System.currentTimeMillis()) }
@@ -1476,7 +1476,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                             val start = if (lyricsSynced) (active - 2).coerceAtLeast(0) else 0
                             val shown = if (lyricsSynced) lyricLines.drop(start).take(7) else lyricLines.take(14)
                             Column(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = Space.M, vertical = 4.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 shown.forEachIndexed { i, line ->

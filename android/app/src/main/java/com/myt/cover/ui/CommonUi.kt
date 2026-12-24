@@ -346,7 +346,7 @@ fun CrumbBar(
             .fillMaxWidth()
             .statusBarsPadding()
             .height(60.dp)
-            .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 6.dp),
+            .padding(start = Space.M, end = Space.M, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CircleButton(
@@ -558,7 +558,7 @@ fun GlassSheet(
                 )
                 .cleanClick(role = null, pressScale = 1f, onClick = {})
                 .navigationBarsPadding()
-                .padding(top = 8.dp, bottom = 20.dp),
+                .padding(top = 8.dp, bottom = Space.M),
         ) {
             Box(
                 Modifier
@@ -570,7 +570,7 @@ fun GlassSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 2.dp),
+                    .padding(start = Space.M, end = 8.dp, top = 6.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -835,7 +835,7 @@ fun EmptyHint(text: String, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 28.dp),
+            .padding(horizontal = Space.M, vertical = Space.L),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -852,10 +852,10 @@ fun GlassNote(text: String, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = Space.M)
             .clip(RoundedCornerShape(Radius.Tile))
             .background(Tokens.A06)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = Space.S),
     ) {
         Text(
             text = text,

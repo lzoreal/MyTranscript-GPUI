@@ -73,9 +73,9 @@ private fun HistoryRow(vm: AppViewModel, entry: LastPlayed, showDivider: Boolean
             modifier = Modifier
                 .fillMaxWidth()
                 .cleanClick(pressScale = 0.99f, onClick = onClick)
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+                .padding(horizontal = Space.M, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(Space.S),
         ) {
             if (show != null) {
                 CoverImage(show, Modifier.size(48.dp), RoundedCornerShape(Radius.Tile), 17.sp)
@@ -121,7 +121,7 @@ private fun HistoryRow(vm: AppViewModel, entry: LastPlayed, showDivider: Boolean
         if (showDivider) {
             Box(
                 Modifier
-                    .padding(start = 80.dp, end = 20.dp)
+                    .padding(start = 80.dp, end = Space.M)
                     .fillMaxWidth()
                     .height(0.75.dp)
                     .background(Tokens.Hairline)

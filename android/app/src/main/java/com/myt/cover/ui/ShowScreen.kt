@@ -156,7 +156,7 @@ fun ShowScreen(vm: AppViewModel, showId: String, onSearch: () -> Unit = {}) {
                     contentPadding = PaddingValues(top = 6.dp, bottom = dockBottomInset(vm.dockExpanded)),
                 ) {
                     item(key = "head") {
-                        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = Space.M)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -242,7 +242,7 @@ fun ShowScreen(vm: AppViewModel, showId: String, onSearch: () -> Unit = {}) {
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .horizontalScroll(rememberScrollState())
-                                    .padding(start = 20.dp, end = 20.dp, bottom = 2.dp),
+                                    .padding(start = Space.M, end = Space.M, bottom = 2.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -290,7 +290,7 @@ fun ShowScreen(vm: AppViewModel, showId: String, onSearch: () -> Unit = {}) {
                         Box(
                             Modifier
                                 .fadeUpEnter(index, key = "show:$showId:$tab")
-                                .padding(horizontal = 20.dp)
+                                .padding(horizontal = Space.M)
                         ) {
                             EpisodeCard(
                                 vm = vm,

@@ -154,7 +154,7 @@ fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) 
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(64.dp)
-                            .padding(start = 20.dp, end = 18.dp, top = 10.dp, bottom = 8.dp),
+                            .padding(start = Space.M, end = 18.dp, top = 10.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
@@ -181,7 +181,7 @@ fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) 
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp)
+                            .padding(horizontal = Space.M)
                             .padding(top = 18.dp)
                             .height(78.dp)
                             .clip(RoundedCornerShape(Radius.Card))
@@ -265,7 +265,7 @@ private fun AllFunctionsSheet(
         // L5：只保留「我的」没有的不常用入口（电台/摘录/卡片/插件/关于），不再重复收藏/书签/笔记/下载/统计/设置。
         SectionLabel("快捷")
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Space.M),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             AllFuncPill("播放速度 ${formatSpeed(vm.speed)}", MpIconKind.Speed, Modifier.weight(1f)) {
@@ -314,7 +314,7 @@ private fun AllFunctionsSheet(
 
         SectionLabel("正在播放")
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Space.M),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             nowPlaying.forEach { item ->
@@ -322,7 +322,7 @@ private fun AllFunctionsSheet(
             }
         }
         SectionLabel("更多")
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = Space.M)) {
             more.forEachIndexed { index, item ->
                 AllFuncRow(item, showDivider = index < more.lastIndex)
             }
@@ -398,7 +398,7 @@ private fun MeSection(title: String, content: @Composable () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 28.dp),
+            .padding(top = Space.L),
     ) {
         Text(
             text = title,
@@ -406,7 +406,7 @@ private fun MeSection(title: String, content: @Composable () -> Unit) {
             fontSize = TypeScale.Meta,
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.5.sp,
-            modifier = Modifier.padding(start = 20.dp, bottom = 6.dp),
+            modifier = Modifier.padding(start = Space.M, bottom = 6.dp),
         )
         Column(Modifier.fillMaxWidth(), content = { content() })
     }
@@ -424,7 +424,7 @@ private fun MeLibraryRow(
         if (divider) {
             Box(
                 Modifier
-                    .padding(start = 52.dp, end = 20.dp)
+                    .padding(start = 52.dp, end = Space.M)
                     .fillMaxWidth()
                     .height(0.75.dp)
                     .background(Tokens.Hairline)
@@ -435,7 +435,7 @@ private fun MeLibraryRow(
                 .fillMaxWidth()
                 .height(58.dp)
                 .cleanClick(pressScale = 0.985f, onClick = onClick)
-                .padding(start = 20.dp, end = 20.dp),
+                .padding(start = Space.M, end = Space.M),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -523,7 +523,7 @@ private fun MeMonthHero(overview: ListenOverview) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 20.dp, end = 20.dp, top = 20.dp),
+            .padding(start = Space.M, end = Space.M, top = Space.M),
     ) {
         Text(
             text = "本月收听",
@@ -648,7 +648,7 @@ private fun SectionLabel(text: String) {
         fontSize = TypeScale.Meta,
         fontWeight = FontWeight.Bold,
         letterSpacing = 0.4.sp,
-        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp),
+        modifier = Modifier.padding(start = Space.M, end = Space.M, top = 18.dp, bottom = 6.dp),
     )
 }
 

@@ -149,7 +149,7 @@ fun RadioScreen(vm: AppViewModel) {
     TintBackground(show = vm.currentShow()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 10.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = Space.M, end = 16.dp, top = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
@@ -196,7 +196,7 @@ fun RadioScreen(vm: AppViewModel) {
                     .fillMaxWidth()
                     .endEdgeFade(28.dp)
                     .horizontalScroll(rememberScrollState())
-                    .padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 2.dp),
+                    .padding(start = Space.M, end = Space.M, top = 2.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RADIO_CATS.forEach { (key, label) ->
@@ -247,7 +247,7 @@ fun RadioScreen(vm: AppViewModel) {
                                 text = "正在加载电台目录…",
                                 color = Tokens.T2,
                                 fontSize = TypeScale.Caption,
-                                modifier = Modifier.padding(top = 12.dp),
+                                modifier = Modifier.padding(top = Space.S),
                             )
                         }
                         category == "fav" -> EmptyHint("还没有收藏电台。")
@@ -709,9 +709,9 @@ private fun RadioStationRow(
         modifier = Modifier
             .fillMaxWidth()
             .cleanClick(onClick = onOpen)
-            .padding(horizontal = 20.dp, vertical = 8.dp),
+            .padding(horizontal = Space.M, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(Space.S),
     ) {
         StationArt(station, 52)
         Column(Modifier.weight(1f)) {
@@ -929,7 +929,7 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                             if (nowPlaying.source.isNotBlank()) append(" · ").append(nowPlaying.source)
                         }
                     }
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = Space.S, vertical = 10.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1041,7 +1041,7 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                             .padding(horizontal = 16.dp, vertical = 5.dp)
                             .clip(RoundedCornerShape(Radius.Control))
                             .background(Tokens.Accent.copy(alpha = 0.14f))
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .padding(horizontal = Space.S, vertical = 10.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Box(Modifier.size(6.dp).clip(CircleShape).background(Tokens.Accent))
@@ -1084,7 +1084,7 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                                 .padding(vertical = 1.dp)
                                 .clip(RoundedCornerShape(Radius.Tile))
                                 .background(if (isNow) Tokens.Accent.copy(alpha = 0.10f) else Color.Transparent)
-                                .padding(horizontal = 8.dp, vertical = 12.dp),
+                                .padding(horizontal = 8.dp, vertical = Space.S),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(

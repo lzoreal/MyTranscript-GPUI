@@ -38,7 +38,7 @@ fun ListeningScreen(vm: AppViewModel) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(bottom = 28.dp),
+                .padding(bottom = Space.L),
         ) {
             CrumbBar(title = "收听模式", onBack = { vm.handleBack() })
             if (ep == null) {
@@ -50,7 +50,7 @@ fun ListeningScreen(vm: AppViewModel) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .padding(horizontal = 28.dp),
+                        .padding(horizontal = Space.L),
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
@@ -77,7 +77,7 @@ fun ListeningScreen(vm: AppViewModel) {
                 }
             }
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Space.M),
                 horizontalArrangement = Arrangement.Center,
             ) {
                 PrimaryPill(

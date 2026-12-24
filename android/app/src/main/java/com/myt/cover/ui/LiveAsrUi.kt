@@ -213,7 +213,7 @@ fun LiveAsrTranscript(vm: AppViewModel, modifier: Modifier = Modifier) {
                 lineHeight = 19.sp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
+                    .padding(horizontal = Space.M)
                     .padding(bottom = 8.dp),
             )
         }
@@ -221,7 +221,7 @@ fun LiveAsrTranscript(vm: AppViewModel, modifier: Modifier = Modifier) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(start = 24.dp, end = 20.dp, top = 30.dp),
+                    .padding(start = 24.dp, end = Space.M, top = 30.dp),
             ) {
                 Text(
                     text = if (err) "本次会话没有识别出文字" else "实时识别中…",

@@ -96,13 +96,13 @@ private fun SettingGroupCard(
             fontSize = TypeScale.Meta,
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.5.sp,
-            modifier = Modifier.padding(start = 20.dp, bottom = 6.dp),
+            modifier = Modifier.padding(start = Space.M, bottom = 6.dp),
         )
         rows.forEachIndexed { index, row ->
             if (index > 0) {
                 Box(
                     Modifier
-                        .padding(start = 52.dp, end = 20.dp)
+                        .padding(start = 52.dp, end = Space.M)
                         .fillMaxWidth()
                         .height(0.75.dp)
                         .background(Tokens.Hairline)
@@ -113,7 +113,7 @@ private fun SettingGroupCard(
                     .fillMaxWidth()
                     .height(58.dp)
                     .cleanClick(pressScale = 0.985f) { onClick(row) }
-                    .padding(start = 20.dp, end = 20.dp),
+                    .padding(start = Space.M, end = Space.M),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
@@ -311,7 +311,7 @@ fun SettingsScreen(vm: AppViewModel) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(62.dp)
-                    .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 6.dp),
+                    .padding(start = Space.M, end = Space.M, top = 4.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 CircleButton(
@@ -341,12 +341,12 @@ fun SettingsScreen(vm: AppViewModel) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp)
+                            .padding(horizontal = Space.M)
                             .padding(top = 8.dp, bottom = 2.dp)
                             .height(42.dp)
                             .clip(searchShape)
                             .background(Color.White.copy(alpha = 0.06f))
-                            .padding(horizontal = 12.dp),
+                            .padding(horizontal = Space.S),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         MpIcon(MpIconKind.Search, Modifier.size(16.dp), Tokens.T3)
@@ -625,7 +625,7 @@ fun SettingsScreen(vm: AppViewModel) {
                         .clip(RoundedCornerShape(Radius.Control))
                         .background(Tokens.A10)
                         .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(Radius.Control))
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = Space.S, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.weight(1f)) {
@@ -794,7 +794,7 @@ fun SettingsScreen(vm: AppViewModel) {
                         .clip(RoundedCornerShape(Radius.Control))
                         .background(Tokens.A10)
                         .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(Radius.Control))
-                        .padding(start = 12.dp, end = 8.dp),
+                        .padding(start = Space.S, end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.weight(1f)) {
@@ -1038,7 +1038,7 @@ fun SettingsScreen(vm: AppViewModel) {
                         .clip(RoundedCornerShape(Radius.Control))
                         .background(Tokens.A10)
                         .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(Radius.Control))
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = Space.S, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.weight(1f)) {
@@ -1177,7 +1177,7 @@ fun SettingsScreen(vm: AppViewModel) {
                         .clip(RoundedCornerShape(Radius.Control))
                         .background(Tokens.A10)
                         .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(Radius.Control))
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = Space.S, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.weight(1f)) {
@@ -1355,7 +1355,7 @@ internal fun SheetSectionLabel(text: String) {
         fontSize = TypeScale.Meta,
         fontWeight = FontWeight.Bold,
         letterSpacing = 0.4.sp,
-        modifier = Modifier.padding(start = 22.dp, top = 12.dp, bottom = 2.dp),
+        modifier = Modifier.padding(start = 22.dp, top = Space.S, bottom = 2.dp),
     )
 }
 
@@ -1368,10 +1368,10 @@ private fun SettingsInputBox(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 6.dp)
+            .padding(horizontal = Space.M, vertical = 6.dp)
             .clip(RoundedCornerShape(Radius.Tile))
             .background(Tokens.A06)
-            .padding(horizontal = 12.dp, vertical = 11.dp),
+            .padding(horizontal = Space.S, vertical = 11.dp),
     ) {
         if (value.isEmpty()) {
             Text(placeholder, color = Tokens.T3, fontSize = TypeScale.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)

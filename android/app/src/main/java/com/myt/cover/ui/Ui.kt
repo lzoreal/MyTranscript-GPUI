@@ -162,6 +162,16 @@ object Tokens {
     val WallSegScrim = Color(0xD90E1116)
 }
 
+/**
+ * 统一间距节奏：行内 12 / 页面边距与卡片内 20 / 区块间 28。
+ * 只收口反复出现的三档主间距；2–10dp 的视觉微调（图标与文字基线、细缝）仍保留字面量，避免把微调抬成主间距。
+ */
+object Space {
+    val S = 12.dp
+    val M = 20.dp
+    val L = 28.dp
+}
+
 /** 统一圆角节奏：微标 4 / 微件 8 / 标签 10 / 瓦片 12 / 控件 14 / 卡片 20 / 面板 24 / 胶囊全圆。 */
 object Radius {
     val Micro = 4.dp

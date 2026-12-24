@@ -59,8 +59,8 @@ private fun PanelCard(modifier: Modifier = Modifier, content: @Composable () -> 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp)
-            .padding(top = 12.dp),
+            .padding(horizontal = Space.M)
+            .padding(top = Space.S),
     ) {
         Box(
             Modifier
@@ -68,7 +68,7 @@ private fun PanelCard(modifier: Modifier = Modifier, content: @Composable () -> 
                 .height(0.75.dp)
                 .background(Tokens.Hairline)
         )
-        Column(modifier = Modifier.padding(top = 12.dp, bottom = 6.dp)) {
+        Column(modifier = Modifier.padding(top = Space.S, bottom = 6.dp)) {
             content()
         }
     }
@@ -694,7 +694,7 @@ fun IntensivePanel(vm: AppViewModel, episodeId: String, lines: List<TranscriptLi
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 10.dp),
+            .padding(horizontal = Space.M, vertical = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(

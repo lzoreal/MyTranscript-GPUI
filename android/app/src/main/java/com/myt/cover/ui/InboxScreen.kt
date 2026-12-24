@@ -50,7 +50,7 @@ fun InboxScreen(vm: AppViewModel) {
                     fontSize = TypeScale.Meta,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.4.sp,
-                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 10.dp),
+                    modifier = Modifier.padding(start = Space.M, end = Space.M, top = 2.dp, bottom = 10.dp),
                 )
             }
             LazyColumn(
@@ -73,9 +73,9 @@ fun InboxScreen(vm: AppViewModel) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                                        .padding(horizontal = Space.M, vertical = 14.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(Space.S),
                                 ) {
                                     Row(
                                         modifier = Modifier
@@ -85,7 +85,7 @@ fun InboxScreen(vm: AppViewModel) {
                                                 vm.openEpisode(ep.id)
                                             },
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(Space.S),
                                     ) {
                                         Box {
                                             CoverImage(show, Modifier.size(48.dp), RoundedCornerShape(Radius.Tile), 17.sp)
@@ -146,7 +146,7 @@ fun InboxScreen(vm: AppViewModel) {
                                 if (index < items.lastIndex) {
                                     Box(
                                         Modifier
-                                            .padding(start = 80.dp, end = 20.dp)
+                                            .padding(start = 80.dp, end = Space.M)
                                             .fillMaxWidth()
                                             .height(0.75.dp)
                                             .background(Tokens.Hairline)

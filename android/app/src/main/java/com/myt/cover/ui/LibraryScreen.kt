@@ -101,7 +101,7 @@ fun LibraryScreen(vm: AppViewModel) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 20.dp, end = 16.dp, top = 10.dp, bottom = 4.dp),
+                    .padding(start = Space.M, end = 16.dp, top = 10.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
@@ -134,11 +134,11 @@ fun LibraryScreen(vm: AppViewModel) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 4.dp)
+                    .padding(start = Space.M, end = Space.M, top = 8.dp, bottom = 4.dp)
                     .height(42.dp)
                     .clip(RoundedCornerShape(Radius.Tile))
                     .background(Color.White.copy(alpha = 0.06f))
-                    .padding(horizontal = 12.dp),
+                    .padding(horizontal = Space.S),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 MpIcon(MpIconKind.Search, Modifier.size(15.dp), Tokens.T3)
@@ -208,7 +208,7 @@ fun LibraryScreen(vm: AppViewModel) {
                     state = gridState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = bottomPad),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(Space.S),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     items(list, key = { it.id }) { show ->
@@ -299,7 +299,7 @@ private fun LibraryListRow(vm: AppViewModel, show: Show) {
                 .cleanClick { vm.openShow(show.id) }
                 .padding(horizontal = 18.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(Space.S),
         ) {
             CoverImage(show, Modifier.size(36.dp), RoundedCornerShape(Radius.Tiny), 13.sp)
             Column(Modifier.weight(1f)) {
@@ -344,7 +344,7 @@ fun AddFeedSheet(vm: AppViewModel, onDismiss: () -> Unit) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = Space.M)
                 .padding(top = 10.dp),
         ) {
             Row(
@@ -416,9 +416,9 @@ fun AddFeedSheet(vm: AppViewModel, onDismiss: () -> Unit) {
                             vm.openShow(show.id)
                         }
                         .clip(RoundedCornerShape(Radius.Control))
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = Space.S, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(Space.S),
                 ) {
                     CoverImage(show, Modifier.size(36.dp), RoundedCornerShape(Radius.Tiny), 13.sp)
                     Column(Modifier.weight(1f)) {
@@ -445,7 +445,7 @@ fun AddFeedSheet(vm: AppViewModel, onDismiss: () -> Unit) {
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp)
+                            .padding(horizontal = Space.M)
                             .height(0.75.dp)
                             .background(Color.White.copy(alpha = 0.07f))
                     )

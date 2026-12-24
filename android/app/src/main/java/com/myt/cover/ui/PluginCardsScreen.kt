@@ -60,7 +60,7 @@ fun PluginCardsScreen(vm: AppViewModel) {
                     Spacer(Modifier.height(12.dp))
                     GlassNote("学习卡片已在 设置 → 插件 中停用。")
                     Spacer(Modifier.height(8.dp))
-                    Box(Modifier.padding(horizontal = 20.dp)) {
+                    Box(Modifier.padding(horizontal = Space.M)) {
                         PrimaryPill(
                             text = "重新启用学习卡片",
                             height = 40.dp,
@@ -73,7 +73,7 @@ fun PluginCardsScreen(vm: AppViewModel) {
                 } else {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 10.dp),
+                        modifier = Modifier.padding(start = Space.M, end = Space.M, top = Space.S, bottom = 10.dp),
                     ) {
                         CoverImage(show, Modifier.size(56.dp), RoundedCornerShape(Radius.Tile), 12.sp)
                         Spacer(Modifier.width(14.dp))
@@ -101,7 +101,7 @@ fun PluginCardsScreen(vm: AppViewModel) {
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp)
+                            .padding(horizontal = Space.M)
                             .height(0.75.dp)
                             .background(Tokens.Hairline)
                     )
@@ -111,11 +111,11 @@ fun PluginCardsScreen(vm: AppViewModel) {
                                 text = "正在加载当前单集的文字稿…",
                                 color = Tokens.T3,
                                 fontSize = TypeScale.Caption,
-                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                                modifier = Modifier.padding(horizontal = Space.M, vertical = 16.dp),
                             )
                         }
                         is TranscriptUiState.Error -> {
-                            Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
+                            Column(Modifier.padding(horizontal = Space.M, vertical = 14.dp)) {
                                 Text(transcriptState.message, color = Tokens.T2, fontSize = TypeScale.Caption)
                                 Spacer(Modifier.height(8.dp))
                                 PrimaryPill(
@@ -136,7 +136,7 @@ fun PluginCardsScreen(vm: AppViewModel) {
                                         Column(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(horizontal = 20.dp, vertical = 16.dp),
+                                                .padding(horizontal = Space.M, vertical = 16.dp),
                                         ) {
                                             Text(
                                                 text = "“${line.en}”",

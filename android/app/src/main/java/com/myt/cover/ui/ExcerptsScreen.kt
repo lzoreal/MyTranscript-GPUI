@@ -96,7 +96,7 @@ fun ExcerptsScreen(vm: AppViewModel) {
                         fontSize = TypeScale.Meta,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.4.sp,
-                        modifier = Modifier.padding(start = 20.dp, top = 2.dp, bottom = 8.dp),
+                        modifier = Modifier.padding(start = Space.M, top = 2.dp, bottom = 8.dp),
                     )
                 }
                 if (items.isEmpty()) {
@@ -126,13 +126,13 @@ fun ExcerptsScreen(vm: AppViewModel) {
                 ) {
                     Column(
                         modifier = Modifier
-                            .padding(horizontal = 28.dp)
+                            .padding(horizontal = Space.L)
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(Radius.Sheet))
                             .background(Tokens.CardRaised)
                             .border(0.75.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(Radius.Sheet))
                             .cleanClick(role = null, pressScale = 1f) {}
-                            .padding(horizontal = 20.dp, vertical = 18.dp),
+                            .padding(horizontal = Space.M, vertical = 18.dp),
                     ) {
                         Text(
                             text = "清空 ${items.size} 条摘录？",
@@ -180,7 +180,7 @@ private fun ExcerptRow(item: Excerpt, onJump: () -> Unit, onDelete: () -> Unit) 
         modifier = Modifier
             .fillMaxWidth()
             .cleanClick(pressScale = 0.99f, onClick = onJump)
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+            .padding(horizontal = Space.M, vertical = 16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(

@@ -71,7 +71,7 @@ fun AsrPanel(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 6.dp)
+            .padding(horizontal = Space.M, vertical = 6.dp)
             .clip(RoundedCornerShape(Radius.Tile))
             .background(Tokens.A06)
             .padding(horizontal = 14.dp, vertical = 14.dp),

@@ -187,7 +187,7 @@ private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = 
         }
         Column(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 2.dp)) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = Space.M, end = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -967,7 +967,7 @@ private fun ContinueSheet(vm: AppViewModel, onDismiss: () -> Unit) {
                         }
                         .padding(horizontal = 14.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(Space.S),
                 ) {
                     CoverImage(show, Modifier.size(46.dp), RoundedCornerShape(Radius.Chip), 16.sp)
                     Column(Modifier.weight(1f)) {
@@ -1065,7 +1065,7 @@ private fun ListHeader(text: String) {
         fontSize = TypeScale.Meta,
         fontWeight = FontWeight.Bold,
         letterSpacing = 0.3.sp,
-        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp),
+        modifier = Modifier.padding(start = Space.M, end = Space.M, top = Space.S, bottom = 4.dp),
     )
 }
 
@@ -1079,9 +1079,9 @@ private fun EpisodeRow(vm: AppViewModel, ep: Episode, showMintDot: Boolean = fal
                 if (showMintDot) vm.markInboxRead(ep.id)
                 vm.openEpisode(ep.id)
             }
-            .padding(horizontal = 20.dp, vertical = 8.dp),
+            .padding(horizontal = Space.M, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(Space.S),
     ) {
         CoverImage(show, Modifier.size(48.dp), RoundedCornerShape(Radius.Chip), 17.sp)
         Column(Modifier.weight(1f)) {
@@ -1146,9 +1146,9 @@ private fun HostRow(vm: AppViewModel, show: Show, unread: Int) {
         modifier = Modifier
             .fillMaxWidth()
             .cleanClick { vm.openShow(show.id) }
-            .padding(horizontal = 20.dp, vertical = 8.dp),
+            .padding(horizontal = Space.M, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(Space.S),
     ) {
         CoverImage(show, Modifier.size(48.dp), RoundedCornerShape(Radius.Chip), 17.sp)
         Column(Modifier.weight(1f)) {

@@ -56,9 +56,9 @@ fun DownloadsScreen(vm: AppViewModel) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 10.dp),
+                    .padding(start = Space.M, end = Space.M, top = 8.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(Space.S),
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -104,7 +104,7 @@ fun DownloadsScreen(vm: AppViewModel) {
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .padding(start = 20.dp, end = 20.dp)
+                        .padding(start = Space.M, end = Space.M)
                         .height(0.75.dp)
                         .background(Tokens.Hairline)
                 )
@@ -179,9 +179,9 @@ private fun DownloadRow(vm: AppViewModel, id: String, showDivider: Boolean) {
                         vm.toast("正在下载中，完成后可打开单集")
                     }
                 }
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+                .padding(horizontal = Space.M, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(Space.S),
         ) {
             CoverImage(showOfEp, Modifier.size(48.dp), RoundedCornerShape(Radius.Tile), 17.sp)
             Column(Modifier.weight(1f)) {
@@ -240,7 +240,7 @@ private fun DownloadRow(vm: AppViewModel, id: String, showDivider: Boolean) {
         if (showDivider) {
             Box(
                 Modifier
-                    .padding(start = 80.dp, end = 20.dp)
+                    .padding(start = 80.dp, end = Space.M)
                     .fillMaxWidth()
                     .height(0.75.dp)
                     .background(Tokens.Hairline)

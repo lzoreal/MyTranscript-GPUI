@@ -210,7 +210,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 10.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+                    .padding(start = 10.dp, end = Space.S, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -351,7 +351,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 20.dp, end = 10.dp)
+                        .padding(start = Space.M, end = 10.dp)
                         .padding(bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -390,7 +390,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                         .padding(top = 8.dp)
                         .clip(RoundedCornerShape(Radius.Tile))
                         .background(Tokens.A10)
-                        .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                        .padding(start = Space.S, end = 4.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -418,7 +418,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
             }
             if (vm.intensiveBlind) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = Space.M).padding(bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
@@ -432,7 +432,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
             if (vm.repeatLoop != null) {
                 RepeatStatusRow(
                     vm = vm,
-                    modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 4.dp),
+                    modifier = Modifier.padding(horizontal = Space.M).padding(bottom = 4.dp),
                 )
             }
             when (state) {
@@ -849,11 +849,11 @@ private fun ReaderTimeBar(vm: AppViewModel, ep: Episode, modifier: Modifier = Mo
                 )
             )
             .navigationBarsPadding()
-            .padding(start = 22.dp, end = 22.dp, top = 34.dp, bottom = 20.dp),
+            .padding(start = 22.dp, end = 22.dp, top = 34.dp, bottom = Space.M),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(Space.S),
         ) {
             Text(
                 text = fmtClockMs((shown * durationMs).toLong()),
@@ -1034,7 +1034,7 @@ private fun ReaderExtraPanel(
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 4.dp),
+            .padding(horizontal = Space.M, vertical = 4.dp),
     ) {
         if (tab == "notes") {
             episodeNotes.forEach { note ->
@@ -1087,7 +1087,7 @@ private fun ReaderPanelRow(
                 .cleanClick(onClick = onClick)
                 .padding(vertical = 14.dp),
             verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(Space.S),
         ) {
             MpIcon(icon, Modifier.size(18.dp), Tokens.T3)
             Column(Modifier.weight(1f)) {

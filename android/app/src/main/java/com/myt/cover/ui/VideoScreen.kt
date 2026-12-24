@@ -92,7 +92,7 @@ fun VideoScreen(vm: AppViewModel, episodeId: String) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
+                        .padding(horizontal = Space.M)
                         .aspectRatio(16f / 9f)
                         .clip(RoundedCornerShape(Radius.Card))
                         .background(Color.Black),
@@ -115,7 +115,7 @@ fun VideoScreen(vm: AppViewModel, episodeId: String) {
                         Row(
                             modifier = Modifier
                                 .align(Alignment.TopStart)
-                                .padding(12.dp)
+                                .padding(Space.S)
                                 .clip(RoundedCornerShape(Radius.Pill))
                                 .background(Color.Black.copy(alpha = 0.52f))
                                 .padding(horizontal = 9.dp, vertical = 5.dp),
@@ -153,7 +153,7 @@ fun VideoScreen(vm: AppViewModel, episodeId: String) {
                             Row(
                                 modifier = Modifier
                                     .align(Alignment.TopStart)
-                                    .padding(12.dp)
+                                    .padding(Space.S)
                                     .clip(RoundedCornerShape(Radius.Pill))
                                     .background(Color.Black.copy(alpha = 0.52f))
                                     .padding(horizontal = 9.dp, vertical = 5.dp),
@@ -174,20 +174,20 @@ fun VideoScreen(vm: AppViewModel, episodeId: String) {
                     fontWeight = FontWeight.ExtraBold,
                     lineHeight = 25.sp,
                     letterSpacing = (-0.4).sp,
-                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp),
+                    modifier = Modifier.padding(start = Space.M, end = Space.M, top = 16.dp),
                 )
                 Text(
                     text = "${show.name} · ${ep.dateLabel} · ${formatDurationLabel(ep.durationSec)}",
                     color = Tokens.T2,
                     fontSize = TypeScale.Caption,
-                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp),
+                    modifier = Modifier.padding(start = Space.M, end = Space.M, top = 6.dp),
                 )
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
-                        .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+                        .padding(start = Space.S, end = Space.S, top = 6.dp, bottom = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -218,7 +218,7 @@ fun VideoScreen(vm: AppViewModel, episodeId: String) {
                 }
 
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(start = Space.M, end = Space.M, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
@@ -236,11 +236,11 @@ fun VideoScreen(vm: AppViewModel, episodeId: String) {
                             text = "正在加载字幕…",
                             color = Tokens.T3,
                             fontSize = TypeScale.Caption,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                            modifier = Modifier.padding(horizontal = Space.M, vertical = 14.dp),
                         )
                     }
                     is TranscriptUiState.Error -> {
-                        Column(Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) {
+                        Column(Modifier.padding(horizontal = Space.M, vertical = 10.dp)) {
                             Text(
                                 text = transcriptState.message,
                                 color = Tokens.T2,
@@ -378,7 +378,7 @@ private fun BoxScope.VideoStageProgress(vm: AppViewModel, ep: com.myt.cover.mode
             .align(Alignment.BottomCenter)
             .fillMaxWidth()
             .background(VideoProgressScrim)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = Space.S, vertical = 10.dp),
     ) {
         Box(
             Modifier

@@ -76,7 +76,7 @@ fun LocalFilesScreen(vm: AppViewModel) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
+                    .padding(horizontal = Space.M)
                     .padding(top = 6.dp, bottom = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -121,7 +121,7 @@ fun LocalFilesScreen(vm: AppViewModel) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 8.dp),
+                        .padding(horizontal = Space.M, vertical = 8.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -297,7 +297,7 @@ fun LocalFilesScreen(vm: AppViewModel) {
                             .padding(top = 10.dp)
                             .clip(RoundedCornerShape(Radius.Tile))
                             .background(Tokens.A06)
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                            .padding(horizontal = 14.dp, vertical = Space.S),
                     ) {
                         Text(
                             text = vm.localRecordLiveText.ifBlank { "等待语音…" },
@@ -352,9 +352,9 @@ private fun LocalAudioRow(vm: AppViewModel, item: LocalAudio, showDivider: Boole
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+                .padding(horizontal = Space.M, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(Space.S),
         ) {
             Box(
                 modifier = Modifier
@@ -405,7 +405,7 @@ private fun LocalAudioRow(vm: AppViewModel, item: LocalAudio, showDivider: Boole
         if (showDivider) {
             Box(
                 Modifier
-                    .padding(start = 80.dp, end = 20.dp)
+                    .padding(start = 80.dp, end = Space.M)
                     .fillMaxWidth()
                     .height(0.75.dp)
                     .background(Tokens.Hairline)
