@@ -147,7 +147,8 @@ fun RadioScreen(vm: AppViewModel) {
     val live = vm.liveStation()
     
     TintBackground(show = vm.currentShow()) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        // P0-c：电台墙底部瓦片会被悬浮底栏压住台名（实测重叠 ~36dp），底部统一让出底栏实高 + 12dp 呼吸。
+        Column(Modifier.fillMaxSize().statusBarsPadding().padding(bottom = dockBottomInset(vm.dockExpanded))) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(start = Space.M, end = 16.dp, top = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
