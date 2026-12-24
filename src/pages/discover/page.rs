@@ -323,31 +323,15 @@ impl AppState {
             None
         };
         let year_end_card = if dtab == 3 {
-            let summary = format!(
-                "{} 份原榜 · {} 档节目",
-                crate::data::year_end().lists.len(),
-                crate::data::year_end().shows.len()
-            );
-            let surv = p.pack == crate::theme::Pack::Surveillance;
-            if surv {
-                // 监控美学的年度档案是整页版面（自带宽幅报头 + 年份条 + 舞台），不再套通用卡片框。
-                Some(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .mb(px(12.))
-                        .child(self.year_end_body(p, cx)),
-                )
-            } else {
-                Some(card(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .child(card_head("年度榜单", summary))
-                        .child(self.year_end_body(p, cx)),
-                    14.,
-                ))
-            }
+            // 年度档案是整页版面（自带宽幅报头 + 年份条 + 舞台），所有主题统一，
+            // 不再套通用卡片框，避免出现「年度榜单」与「年度档案」双标题。
+            Some(
+                div()
+                    .flex()
+                    .flex_col()
+                    .mb(px(12.))
+                    .child(self.year_end_body(p, cx)),
+            )
         } else {
             None
         };

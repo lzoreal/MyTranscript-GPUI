@@ -17,11 +17,22 @@ impl AppState {
 
         let head = self.disc_head(p, cx);
         let tabs = self.disc_tabs(p, tab, cx);
+        if tab == 3 {
+            // 年度档案自带报头、年份条与舞台，不再套「年度榜单」卡头，避免双标题。
+            return div()
+                .flex()
+                .flex_col()
+                .px(px(26.))
+                .pt(px(18.))
+                .pb(px(46.))
+                .child(head)
+                .child(tabs)
+                .child(div().mt(px(16.)).child(self.year_end_body(p, cx)));
+        }
         let body = match tab {
             0 => self.disc_rank(p, cx),
             1 => self.disc_search(p, cx),
-            2 => self.disc_catalog(p, cx),
-            _ => self.year_end_body(p, cx),
+            _ => self.disc_catalog(p, cx),
         };
 
         let mut card = div().flex().flex_col().mt(px(16.));
@@ -35,14 +46,12 @@ impl AppState {
                 match tab {
                     0 => "排行榜",
                     1 => "在线搜索",
-                    2 => "本站目录",
-                    _ => "年度榜单",
+                    _ => "本站目录",
                 },
                 match tab {
                     0 => "APPLE PODCASTS · 总榜 / 分类榜",
                     1 => "APPLE PODCASTS · 目录检索",
-                    2 => "LOCAL CATALOG · 增强源",
-                    _ => "ORIGINAL LISTS · 原文榜单档案",
+                    _ => "LOCAL CATALOG · 增强源",
                 },
             ))
             .child(body);
