@@ -40,6 +40,12 @@ object WallRules {
         return (anchor + offset) * (newPitch / oldPitch) - anchor
     }
 
+    /**
+     * 手指速度 → 墙面偏移速度。墙面绘制为 translation = base - offset，offset 与内容位移方向相反，
+     * 因此惯性初速度必须取反，否则抬手后内容会朝滑动反方向跑。
+     */
+    fun offsetFlingVelocity(fingerVelocity: Float): Float = -fingerVelocity
+
     /** 松手后是否启动惯性滑行：抬手速度向量模长超过阈值（阈值由调用方按 dp/s 换算成 px/s）。 */
     fun shouldFling(velocityX: Float, velocityY: Float, minVelocityPx: Float): Boolean =
         velocityX * velocityX + velocityY * velocityY > minVelocityPx * minVelocityPx

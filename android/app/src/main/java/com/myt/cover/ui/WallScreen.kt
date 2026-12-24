@@ -254,8 +254,8 @@ private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = 
                             .weight(1f)
                             .fillMaxHeight()
                             .popWhenSelected(on)
-                            .cleanClick { vm.selectWallSegment(seg) }
                             .clip(RoundedCornerShape(Radius.Chip))
+                            .cleanClick { vm.selectWallSegment(seg) }
                             // 选中：纯白胶囊 + Ink 字（对比 >15:1）；未选：透明 + T2 字。
                             .background(if (on) Tokens.T1 else Color.Transparent),
                         contentAlignment = Alignment.Center,
@@ -337,8 +337,9 @@ private fun WallContent(
         // 偏移必须是 State 对象而不是 `by` 解包变量：解包后在组合阶段读取，拖动每一帧
         // 都会让整个 WallContent 重组；而 graphicsLayer / offset lambda 只需要在绘制/
         // 布局阶段读 .value，才能保证平移时只有绘制层失效。
-        val offsetXState = remember { mutableFloatStateOf(0f) }
-        val offsetYState = remember { mutableStateOf<Float?>(null) }
+        // 偏移存进 ViewModel：从节目详情返回封面墙时保持原滚动位置（不再跳回顶部）。
+        val offsetXState = vm.wallOffsetXState
+        val offsetYState = vm.wallOffsetYState
         // 拖动/惯性期间挂起高成本的后景高斯模糊：玻璃片退化为静态半透明底，抬手静止后
         // 再恢复真实模糊。该状态只在 pointerInput 写入、在 graphicsLayer 里按绘制阶段读取，
         // 不参与 WallContent 组合，避免手势起止引发整面墙重组。
@@ -378,7 +379,7 @@ private fun WallContent(
                 zoomJob.value = null
                 zoomSettle.snapTo(1f)
                 offsetXState.floatValue = 0f
-                offsetYState.value = homeY
+                offsetYState.floatValue = homeY
             }
         }
 
@@ -388,14 +389,14 @@ private fun WallContent(
             derivedStateOf { floor(offsetXState.floatValue / (pitch * WINDOW_CELLS)).toInt() * WINDOW_CELLS }
         }
         val bucketY by remember(pitch, homeY) {
-            derivedStateOf { floor((offsetYState.value ?: homeY) / (pitch * WINDOW_CELLS)).toInt() * WINDOW_CELLS }
+            derivedStateOf { floor((wallOffsetY(offsetYState.floatValue, homeY)) / (pitch * WINDOW_CELLS)).toInt() * WINDOW_CELLS }
         }
         val heroW = 2 * cellPx + gapPx
         val heroH = cellPx
         val heroVisible by remember(pitch, cellPx, gapPx, widthPx, heightPx, currentEp, currentShow?.id, homeY) {
             derivedStateOf {
                 val oxNow = offsetXState.floatValue
-                val oyNow = offsetYState.value ?: homeY
+                val oyNow = wallOffsetY(offsetYState.floatValue, homeY)
                 val hx = 1 * pitch - oxNow
                 val hy = HERO_R * pitch - oyNow
                 val vw = minOf(hx + heroW, widthPx) - maxOf(hx, 0f)
@@ -421,12 +422,14 @@ private fun WallContent(
                                 zoomSettle.animateTo(1f, tween(Motion.FAST, easing = Motion.Decel))
                             }
                         }
-                        if (offsetYState.value == null) offsetYState.value = homeYState.value
                         val startCols = colsState.value
                         val tracker = VelocityTracker()
                         var zoom = 1f
-                        var anchor = Offset(widthState.value / 2f, offsetYState.value ?: homeYState.value)
+                        var anchor = Offset(widthState.value / 2f, wallOffsetY(offsetYState.floatValue, homeYState.value))
                         var moved = false
+                        val touchSlop = viewConfiguration.touchSlop
+                        var panSlopPassed = false
+                        var panAccum = Offset.Zero
                         do {
                             val event = awaitPointerEvent()
                             val zoomChange = event.calculateZoom()
@@ -466,17 +469,32 @@ private fun WallContent(
                                 }
                             }
                             if (pan != Offset.Zero) {
-                                if (!scrolling.value) {
-                                    scrolling.value = true
-                                    // 拖动期间同时暂停底栏的真实背景采样与根层离屏录制。
-                                    backdropPaused.value = true
-                                    scrollSeq.intValue += 1
+                                val apply: Offset = if (panSlopPassed || zoomChange != 1f) {
+                                    pan
+                                } else {
+                                    panAccum += pan
+                                    if (panAccum.getDistance() > touchSlop) {
+                                        panSlopPassed = true
+                                        panAccum
+                                    } else {
+                                        Offset.Zero
+                                    }
                                 }
-                                offsetXState.floatValue -= pan.x
-                                offsetYState.value = (offsetYState.value ?: homeYState.value) - pan.y
-                                moved = true
+                                if (apply != Offset.Zero) {
+                                    if (!scrolling.value) {
+                                        scrolling.value = true
+                                        // 拖动期间同时暂停底栏的真实背景采样与根层离屏录制。
+                                        backdropPaused.value = true
+                                        scrollSeq.intValue += 1
+                                    }
+                                    offsetXState.floatValue -= apply.x
+                                    val curY = wallOffsetY(offsetYState.floatValue, homeYState.value)
+                                    offsetYState.floatValue = curY - apply.y
+                                    moved = true
+                                }
                             }
-                            if (zoomChange != 1f || pan != Offset.Zero) {
+                            // 触摸容差内不消费事件，保证瓦片按压/点击不被手指微抖打断；捏合缩放立即接管。
+                            if (zoomChange != 1f || panSlopPassed) {
                                 event.changes.forEach { it.consume() }
                             }
                         } while (event.changes.any { it.pressed })
@@ -492,16 +510,17 @@ private fun WallContent(
                             // 抬手惯性：splineBasedDecay 按真实抬手速度滑行，期间继续暂停玻璃后景采样。
                             val seq = scrollSeq.intValue
                             val startX = offsetXState.floatValue
-                            val startY = offsetYState.value ?: homeYState.value
+                            val startY = wallOffsetY(offsetYState.floatValue, homeYState.value)
                             scrolling.value = true
                             backdropPaused.value = true
                             flingJob.value = gestureScope.launch {
                                 flingWallOffsets(
                                     decay = flingDecay,
                                     startX = startX, startY = startY,
-                                    velocityX = velocity.x, velocityY = velocity.y,
+                                    velocityX = WallRules.offsetFlingVelocity(velocity.x),
+                                    velocityY = WallRules.offsetFlingVelocity(velocity.y),
                                     writeX = { offsetXState.floatValue = it },
-                                    writeY = { offsetYState.value = it },
+                                    writeY = { offsetYState.floatValue = it },
                                 )
                                 delay(Motion.REST_DELAY.toLong())
                                 if (scrollSeq.intValue == seq) {
@@ -527,7 +546,7 @@ private fun WallContent(
                             val ax = anchor.x.coerceIn(0f, width)
                             val ay = anchor.y.coerceAtLeast(0f)
                             offsetXState.floatValue = WallRules.anchoredOffset(offsetXState.floatValue, oldPitch, newPitch, ax)
-                            offsetYState.value = WallRules.anchoredOffset(offsetYState.value ?: homeYState.value, oldPitch, newPitch, ay)
+                            offsetYState.floatValue = WallRules.anchoredOffset(wallOffsetY(offsetYState.floatValue, homeYState.value), oldPitch, newPitch, ay)
                             vm.applyWallCols(chosen)
                         }
                     }
@@ -549,7 +568,7 @@ private fun WallContent(
                     .fillMaxSize()
                     .graphicsLayer {
                         translationX = baseX - offsetXState.floatValue
-                        translationY = baseY - (offsetYState.value ?: homeY)
+                        translationY = baseY - (wallOffsetY(offsetYState.floatValue, homeY))
                         // 缩放档位落位（S7）：栏位切换后从旧比例（或 1.025 轻弹）收敛回 1。
                         scaleX = zoomSettle.value
                         scaleY = zoomSettle.value
@@ -583,7 +602,7 @@ private fun WallContent(
                         ) {
                             derivedStateOf {
                                 val ox = offsetXState.floatValue
-                                val oy = offsetYState.value ?: homeY
+                                val oy = wallOffsetY(offsetYState.floatValue, homeY)
                                 val margin = pitch
                                 val left = col * pitch
                                 val top = r * pitch
@@ -648,10 +667,10 @@ private fun WallContent(
                             zoomJob.value?.cancel()
                             zoomJob.value = null
                             val fromX = offsetXState.floatValue
-                            val fromY = offsetYState.value ?: homeY
+                            val fromY = wallOffsetY(offsetYState.floatValue, homeY)
                             if (!motionOn) {
                                 offsetXState.floatValue = 0f
-                                offsetYState.value = homeY
+                                offsetYState.floatValue = homeY
                             } else {
                                 // 复位钮弹簧回位（Motion.Spring.Settle ζ0.86/380），回位期间同样暂停后景采样。
                                 scrollSeq.intValue += 1
@@ -664,7 +683,7 @@ private fun WallContent(
                                         toX = 0f, toY = homeY,
                                         spec = Motion.Spring.Settle,
                                         writeX = { offsetXState.floatValue = it },
-                                        writeY = { offsetYState.value = it },
+                                        writeY = { offsetYState.floatValue = it },
                                     )
                                     delay(Motion.REST_DELAY.toLong())
                                     if (scrollSeq.intValue == seq) {
@@ -886,8 +905,8 @@ private fun WallCoverCell(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .clip(shape)
             .cleanClick(pressScale = 0.985f, onClick = onClick)
-            .clip(shape),
     ) {
         CoverImage(
             show = show,
@@ -939,8 +958,8 @@ private fun WallCardCell(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .cleanClick(pressScale = 0.985f, onClick = onClick)
             .clip(shape)
+            .cleanClick(pressScale = 0.985f, onClick = onClick)
             .background(remember(show.c1Color, show.c2Color) { Brush.linearGradient(listOf(show.c1Color, show.c2Color)) })
             .border(0.8.dp, Color.White.copy(alpha = 0.08f), shape),
     ) {
@@ -1263,8 +1282,8 @@ private fun EpisodeRow(vm: AppViewModel, ep: Episode, showMintDot: Boolean = fal
             modifier = Modifier
                 .size(34.dp)
                 .iconDescription("播放或暂停单集")
-                .cleanClick { vm.onEpisodePlayClicked(ep) }
                 .clip(CircleShape)
+                .cleanClick { vm.onEpisodePlayClicked(ep) }
                 .background(Tokens.A10),
             contentAlignment = Alignment.Center,
         ) {
@@ -1330,3 +1349,5 @@ private fun HostRow(vm: AppViewModel, show: Show, unread: Int) {
 }
 
 
+
+private fun wallOffsetY(raw: Float, homeY: Float): Float = if (raw.isNaN()) homeY else raw

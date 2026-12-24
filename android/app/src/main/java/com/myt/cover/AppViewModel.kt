@@ -15,6 +15,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.widget.Toast
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -300,6 +301,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var homeSignal by mutableIntStateOf(0)
         private set
+    // 封面墙平移偏移跨页面保留：进入节目详情再返回时回到原位置（而不是弹回顶部）。
+    // 用 Float.NaN 表示「尚未定位」，由 WallScreen 按当前 homeY 落位。
+    val wallOffsetXState = mutableFloatStateOf(0f)
+    val wallOffsetYState = mutableFloatStateOf(Float.NaN)
 
     var selectedEpisodeId by mutableStateOf<String?>(null)
         private set

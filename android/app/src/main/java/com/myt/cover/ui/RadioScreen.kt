@@ -423,6 +423,9 @@ private fun RadioWall(
                         var zoom = 1f
                         var anchor = Offset(widthState.value / 2f, 0f)
                         var moved = false
+                        val touchSlop = viewConfiguration.touchSlop
+                        var panSlopPassed = false
+                        var panAccum = Offset.Zero
                         do {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
                             val zoomChange = event.calculateZoom()
@@ -461,28 +464,54 @@ private fun RadioWall(
                                     }
                                 }
                                 if (pan != Offset.Zero) {
+                                    val apply: Offset = if (panSlopPassed || zoomChange != 1f) {
+                                        pan
+                                    } else {
+                                        panAccum += pan
+                                        if (panAccum.getDistance() > touchSlop) {
+                                            panSlopPassed = true
+                                            panAccum
+                                        } else {
+                                            Offset.Zero
+                                        }
+                                    }
+                                    if (apply != Offset.Zero) {
+                                        if (!scrolling.value) {
+                                            scrolling.value = true
+                                            backdropPaused.value = true
+                                            scrollSeq.intValue += 1
+                                        }
+                                        offsetXState.floatValue -= apply.x
+                                        offsetYState.floatValue -= apply.y
+                                        moved = true
+                                    }
+                                }
+                                if (zoomChange != 1f || panSlopPassed) {
+                                    event.changes.forEach { it.consume() }
+                                }
+                            } else if (pan != Offset.Zero) {
+                                val apply: Offset = if (panSlopPassed) {
+                                    pan
+                                } else {
+                                    panAccum += pan
+                                    if (panAccum.getDistance() > touchSlop) {
+                                        panSlopPassed = true
+                                        panAccum
+                                    } else {
+                                        Offset.Zero
+                                    }
+                                }
+                                if (apply != Offset.Zero) {
                                     if (!scrolling.value) {
                                         scrolling.value = true
                                         backdropPaused.value = true
                                         scrollSeq.intValue += 1
                                     }
-                                    offsetXState.floatValue -= pan.x
-                                    offsetYState.floatValue -= pan.y
+                                    offsetXState.floatValue -= apply.x
+                                    offsetYState.floatValue -= apply.y
                                     moved = true
-                                }
-                                if (zoomChange != 1f || pan != Offset.Zero) {
                                     event.changes.forEach { it.consume() }
                                 }
-                            } else if (pan != Offset.Zero) {
-                                if (!scrolling.value) {
-                                    scrolling.value = true
-                                    backdropPaused.value = true
-                                    scrollSeq.intValue += 1
-                                }
-                                offsetXState.floatValue -= pan.x
-                                offsetYState.floatValue -= pan.y
-                                moved = true
-                                event.changes.forEach { it.consume() }
                             }
                         } while (event.changes.any { it.pressed })
                         val chosen = previewCols
@@ -503,7 +532,8 @@ private fun RadioWall(
                                 flingWallOffsets(
                                     decay = flingDecay,
                                     startX = startX, startY = startY,
-                                    velocityX = velocity.x, velocityY = velocity.y,
+                                    velocityX = WallRules.offsetFlingVelocity(velocity.x),
+                                    velocityY = WallRules.offsetFlingVelocity(velocity.y),
                                     writeX = { offsetXState.floatValue = it },
                                     writeY = { offsetYState.floatValue = it },
                                 )
@@ -654,8 +684,8 @@ private fun RadioWallCell(
         modifier = Modifier
             .fillMaxSize()
             .semantics { contentDescription = if (isLive) "${station.name}，正在播" else station.name }
-            .cleanClick(pressScale = 0.985f, onClick = onOpen)
             .clip(shape)
+            .cleanClick(pressScale = 0.985f, onClick = onOpen)
             .background(stBrush)
             .drawBehind {
                 val base = size.minDimension
@@ -898,8 +928,8 @@ private fun RadioStationRow(
             modifier = Modifier
                 .size(38.dp)
                 .iconDescription(if (isLive && playing) "暂停 ${station.name}" else "播放 ${station.name}")
-                .cleanClick { vm.onStationPlayClicked(station) }
                 .clip(CircleShape)
+                .cleanClick { vm.onStationPlayClicked(station) }
                 .background(if (isLive) Tokens.A22 else Tokens.A10),
             contentAlignment = Alignment.Center,
         ) {

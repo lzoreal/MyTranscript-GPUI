@@ -103,6 +103,15 @@ class WallRulesTest {
     }
 
     @Test
+    fun offsetFlingVelocityIsOppositeToFingerVelocity() {
+        // 墙面绘制为 translation = base - offset：手指右滑（vx>0）→ offset 应减小，内容才会继续向右；
+        // 手指上滑（vy<0）→ offset 应增大，内容才会继续向上。取反后惯性才跟手。
+        assertEquals(-800f, WallRules.offsetFlingVelocity(800f), 0f)
+        assertEquals(800f, WallRules.offsetFlingVelocity(-800f), 0f)
+        assertEquals(0f, WallRules.offsetFlingVelocity(0f), 0f)
+    }
+
+    @Test
     fun radioUniformIndexFillsDenseFourColumnRowsInOrder() {
         // 电台墙密排：每行恒 4 个 1 格瓦片，按行优先顺序铺排，负坐标同样落回池内。
         assertEquals(0, WallRules.radioUniformIndex(0, 2, 1, 3))
