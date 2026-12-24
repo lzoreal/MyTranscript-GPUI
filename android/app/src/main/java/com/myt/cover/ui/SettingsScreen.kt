@@ -76,79 +76,66 @@ private data class SettingRow(
     val keywords: String = "",
 )
 
-/** 样张 07 分组卡：组标题在卡外（等宽大写感），卡 14dp 圆角 + 0.75dp 细边，行高 54dp、icon 无底框、分割线缩进 46dp。 */
+/** 设置分组：去卡片、去描边、去底框，纯排版 + 发丝线；图标退为低对比索引。 */
 @Composable
 private fun SettingGroupCard(
     title: String,
     rows: List<SettingRow>,
     onClick: (SettingRow) -> Unit,
 ) {
-    val shape = RoundedCornerShape(16.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 18.dp, end = 18.dp, top = 16.dp),
+            .padding(top = 26.dp),
     ) {
         Text(
             text = title,
             color = Tokens.T3,
-            fontSize = 10.5.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
-            letterSpacing = 1.3.sp,
-            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+            letterSpacing = 1.5.sp,
+            modifier = Modifier.padding(start = 20.dp, bottom = 6.dp),
         )
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(shape)
-                .background(Tokens.Surface),
-        ) {
-            rows.forEachIndexed { index, row ->
-                if (index > 0) {
-                    Box(
-                        Modifier
-                            .padding(start = 46.dp)
-                            .fillMaxWidth()
-                            .height(0.75.dp)
-                            .background(Tokens.Hairline)
-                    )
-                }
-                Row(
-                    modifier = Modifier
+        rows.forEachIndexed { index, row ->
+            if (index > 0) {
+                Box(
+                    Modifier
+                        .padding(start = 52.dp, end = 20.dp)
                         .fillMaxWidth()
-                        .height(58.dp)
-                        .cleanClick(pressScale = 0.99f) { onClick(row) }
-                        .padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Box(
-                        modifier = Modifier.width(22.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        MpIcon(row.icon, Modifier.size(19.dp), Tokens.T2)
-                    }
-                    Text(
-                        text = row.name,
-                        color = Tokens.T1,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium,
-                        letterSpacing = (-0.1).sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = row.summary,
-                        color = Tokens.T3,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 150.dp),
-                    )
-                    MpIcon(MpIconKind.Back, Modifier.size(14.dp).rotate(180f), Tokens.T4)
-                }
+                        .height(0.75.dp)
+                        .background(Tokens.Hairline)
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(58.dp)
+                    .cleanClick(pressScale = 0.985f) { onClick(row) }
+                    .padding(start = 20.dp, end = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                MpIcon(row.icon, Modifier.size(18.dp), Tokens.T3)
+                Text(
+                    text = row.name,
+                    color = Tokens.T1,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = (-0.15).sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = row.summary,
+                    color = Tokens.T3,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 158.dp),
+                )
+                MpIcon(MpIconKind.Back, Modifier.size(13.dp).rotate(180f), Tokens.T4)
             }
         }
     }
@@ -321,15 +308,15 @@ fun SettingsScreen(vm: AppViewModel) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp)
-                    .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 6.dp),
+                    .height(62.dp)
+                    .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 CircleButton(
                     icon = MpIconKind.Back,
                     contentDescription = "返回",
                     onClick = { vm.handleBack() },
-                    size = 36.dp,
+                    size = 38.dp,
                     iconSize = 18.dp,
                     glass = false,
                 )
@@ -337,9 +324,10 @@ fun SettingsScreen(vm: AppViewModel) {
                 Text(
                     text = "设置",
                     color = Tokens.T1,
-                    fontSize = TypeScale.PageTitleSize,
+                    fontSize = 32.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = TypeScale.PageTitleTracking,
+                    letterSpacing = (-1.1).sp,
+                    lineHeight = 36.sp,
                 )
             }
             LazyColumn(
@@ -347,16 +335,15 @@ fun SettingsScreen(vm: AppViewModel) {
                 contentPadding = PaddingValues(bottom = 108.dp),
             ) {
                 item(key = "search") {
-                    val searchShape = RoundedCornerShape(11.dp)
+                    val searchShape = RoundedCornerShape(12.dp)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 18.dp)
-                            .padding(top = 8.dp, bottom = 4.dp)
-                            .height(45.dp)
+                            .padding(horizontal = 20.dp)
+                            .padding(top = 8.dp, bottom = 2.dp)
+                            .height(42.dp)
                             .clip(searchShape)
-                            .background(Color.White.copy(alpha = 0.045f))
-                            .border(1.dp, Color.White.copy(alpha = 0.10f), searchShape)
+                            .background(Color.White.copy(alpha = 0.06f))
                             .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

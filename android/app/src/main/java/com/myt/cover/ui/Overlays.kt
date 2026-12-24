@@ -1807,8 +1807,7 @@ fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) 
     DisposableEffect(Unit) {
         onDispose { vm.saveMeScroll(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) }
     }
-    fun badge(n: Int): String? = if (n > 0) (if (n > 99) "99+" else "$n") else null
-    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize()) {
         InkCanvas {
             LazyColumn(
                 state = listState,
@@ -1819,89 +1818,59 @@ fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) 
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(52.dp)
-                            .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 8.dp),
+                            .height(64.dp)
+                            .padding(start = 20.dp, end = 18.dp, top = 10.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(
                                 text = "我的",
                                 color = Tokens.T1,
-                                fontSize = TypeScale.PageTitleSize,
+                                fontSize = 32.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = TypeScale.PageTitleTracking,
+                                letterSpacing = (-1.1).sp,
+                                lineHeight = 36.sp,
                             )
                         }
                         CircleButton(
                             icon = MpIconKind.Gear,
                             contentDescription = "设置",
                             onClick = onOpenSettings,
-                            size = 38.dp,
+                            size = 40.dp,
                             iconSize = 19.dp,
                         )
                     }
                 }
-                item(key = "me-month") { MeMonthCard(overview) }
+                item(key = "me-month") { MeMonthHero(overview) }
                 item(key = "me-grid") {
-                    val inboxSub = if (inboxUnread > 0) "$inboxUnread 条新动态" else "没有新动态"
-                    val queueSub = if (vm.queueIds.isEmpty()) "队列为空" else "${vm.queueIds.size} 集待听"
-                    val historySub = if (historyCount > 0) "共 $historyCount 条" else "暂无记录"
-                    val downloadSub = if (vm.downloadedIds.isEmpty()) "暂无离线" else "${vm.downloadedIds.size} 集 · 已离线"
-                    Column(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 18.dp, end = 18.dp, top = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                            .padding(horizontal = 20.dp)
+                            .padding(top = 18.dp)
+                            .height(78.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Tokens.Surface),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            MeQuickLink(
-                                label = "收件箱",
-                                sub = inboxSub,
-                                icon = MpIconKind.Inbox,
-                                badge = badge(inboxUnread),
-                                modifier = Modifier.weight(1f),
-                            ) { vm.openInbox() }
-                            MeQuickLink(
-                                label = "队列",
-                                sub = queueSub,
-                                icon = MpIconKind.List,
-                                badge = badge(vm.queueIds.size),
-                                modifier = Modifier.weight(1f),
-                            ) { vm.openQueue() }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            MeQuickLink(
-                                label = "历史",
-                                sub = historySub,
-                                icon = MpIconKind.Clock,
-                                badge = badge(historyCount),
-                                modifier = Modifier.weight(1f),
-                            ) { vm.openHistory() }
-                            MeQuickLink(
-                                label = "下载",
-                                sub = downloadSub,
-                                icon = MpIconKind.Download,
-                                badge = badge(vm.downloadedIds.size),
-                                modifier = Modifier.weight(1f),
-                            ) { vm.openDownloads() }
-                        }
+                        MeStatShortcut("$inboxUnread", "收件箱", inboxUnread > 0, Modifier.weight(1f)) { vm.openInbox() }
+                        MeStatDivider()
+                        MeStatShortcut("${vm.queueIds.size}", "队列", false, Modifier.weight(1f)) { vm.openQueue() }
+                        MeStatDivider()
+                        MeStatShortcut("$historyCount", "历史", false, Modifier.weight(1f)) { vm.openHistory() }
+                        MeStatDivider()
+                        MeStatShortcut("${vm.downloadedIds.size}", "下载", false, Modifier.weight(1f)) { vm.openDownloads() }
                     }
                 }
                 item(key = "me-browse") {
-                    MeSectionCard("浏览") {
+                    MeSection("浏览") {
                         MeLibraryRow(MpIconKind.Grid, "首页", divider = false) { vm.showCoverWall() }
                         MeLibraryRow(MpIconKind.List, "播客库") { vm.selectLibraryView("grid") }
                         MeLibraryRow(MpIconKind.Chart, "发现") { vm.openDiscover() }
                     }
                 }
                 item(key = "me-library") {
-                    MeSectionCard("资料") {
+                    MeSection("资料") {
                         MeLibraryRow(MpIconKind.Star, "收藏", vm.favorites.size, divider = false) {
                             vm.openFavorites()
                         }
@@ -1914,20 +1883,20 @@ fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) 
                     }
                 }
                 item(key = "me-stats") {
-                    MeSectionCard("数据") {
+                    MeSection("数据") {
                         MeLibraryRow(MpIconKind.Chart, "统计与回顾", divider = false) {
                             vm.openStats()
                         }
                     }
                 }
                 item(key = "me-tools") {
-                    MeSectionCard("工具") {
+                    MeSection("工具") {
                         MeLibraryRow(MpIconKind.Folder, "本地文件", divider = false) { vm.openLocalFiles() }
                         MeLibraryRow(MpIconKind.Speed, "收听模式") { vm.openListening() }
                     }
                 }
                 item(key = "me-app") {
-                    MeSectionCard("应用") {
+                    MeSection("应用") {
                         MeLibraryRow(MpIconKind.Palette, "主题外观", divider = false) {
                             vm.openSettingsPane("theme")
                         }
@@ -2079,30 +2048,23 @@ private fun AllFuncPill(label: String, icon: MpIconKind, modifier: Modifier = Mo
     }
 }
 
-/** 样张 08：组标题在卡外（等宽大写感），14dp 圆角中性卡 + 0.75dp 细边；行高 54dp、icon 19 无底框、分割线缩进 46dp。 */
+/** 无卡片化分组：仅用留白 + 发丝线分隔，内容本身建立层级。 */
 @Composable
-private fun MeSectionCard(title: String, content: @Composable () -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
+private fun MeSection(title: String, content: @Composable () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 18.dp, end = 18.dp, top = 16.dp),
+            .padding(top = 28.dp),
     ) {
         Text(
             text = title,
             color = Tokens.T3,
-            fontSize = 10.5.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
-            letterSpacing = 1.3.sp,
-            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+            letterSpacing = 1.5.sp,
+            modifier = Modifier.padding(start = 20.dp, bottom = 6.dp),
         )
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(shape)
-                .background(Tokens.Surface),
-            content = { content() },
-        )
+        Column(Modifier.fillMaxWidth(), content = { content() })
     }
 }
 
@@ -2118,7 +2080,7 @@ private fun MeLibraryRow(
         if (divider) {
             Box(
                 Modifier
-                    .padding(start = 46.dp)
+                    .padding(start = 52.dp, end = 20.dp)
                     .fillMaxWidth()
                     .height(0.75.dp)
                     .background(Tokens.Hairline)
@@ -2128,19 +2090,18 @@ private fun MeLibraryRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(58.dp)
-                .cleanClick(pressScale = 0.99f, onClick = onClick)
-                .padding(horizontal = 14.dp),
+                .cleanClick(pressScale = 0.985f, onClick = onClick)
+                .padding(start = 20.dp, end = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Box(Modifier.width(22.dp), contentAlignment = Alignment.Center) {
-                MpIcon(icon, Modifier.size(19.dp), Tokens.T2)
-            }
+            MpIcon(icon, Modifier.size(18.dp), Tokens.T3)
             Text(
                 text = label,
                 color = Tokens.T1,
-                fontSize = 15.sp,
+                fontSize = 16.sp,
                 fontWeight = FontWeight.Medium,
+                letterSpacing = (-0.15).sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -2149,93 +2110,64 @@ private fun MeLibraryRow(
                 Text(
                     text = "$count",
                     color = Tokens.T3,
-                    fontSize = 13.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                     style = TextStyle(fontFeatureSettings = "tnum"),
                 )
             }
-            MpIcon(MpIconKind.Back, Modifier.size(14.dp).rotateChevron(), Tokens.T4)
+            MpIcon(MpIconKind.Back, Modifier.size(13.dp).rotateChevron(), Tokens.T4)
         }
     }
 }
 
-/** 样张 08 额度卡：2×2 网格，38dp 熏染图标 + 标题/副题，右上角薄荷角标。 */
+/** 四等分捷径：大数字 + 功能标签，单块表面，不再拆成四张描边卡。 */
 @Composable
-private fun MeQuickLink(
+private fun MeStatShortcut(
+    value: String,
     label: String,
-    sub: String,
-    icon: MpIconKind,
+    highlight: Boolean,
     modifier: Modifier = Modifier,
-    badge: String? = null,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(16.dp)
-    Box(modifier = modifier) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(shape)
-                .background(Tokens.Surface)
-                .cleanClick(pressScale = 0.98f, onClick = onClick)
-                .padding(horizontal = 12.dp, vertical = 13.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(11.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Tokens.Accent.copy(alpha = 0.13f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                MpIcon(icon, Modifier.size(20.dp), Tokens.Accent)
-            }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = label,
-                    color = Tokens.T1,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                )
-                Text(
-                    text = sub,
-                    color = Tokens.T3,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 3.dp, end = 12.dp),
-                )
-            }
-        }
-        if (!badge.isNullOrBlank()) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 9.dp, end = 9.dp)
-                    .defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(Tokens.Accent)
-                    .padding(horizontal = 4.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = badge,
-                    color = Color(0xFF05231C),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                    style = TextStyle(fontFeatureSettings = "tnum"),
-                )
-            }
-        }
+    Column(
+        modifier = modifier
+            .fillMaxHeight()
+            .cleanClick(pressScale = 0.96f, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            text = value,
+            color = if (highlight) Tokens.Accent else Tokens.T1,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = (-0.6).sp,
+            lineHeight = 26.sp,
+            style = TextStyle(fontFeatureSettings = "tnum"),
+        )
+        Text(
+            text = label,
+            color = Tokens.T3,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(top = 3.dp),
+        )
     }
 }
 
-/** 样张 08 月卡：Display 32 等宽数字 + 单位基线对齐 + 7 柱带基线/今天标 + 底部一行等宽摘要。 */
 @Composable
-private fun MeMonthCard(overview: ListenOverview) {
+private fun MeStatDivider() {
+    Box(
+        Modifier
+            .width(0.75.dp)
+            .height(28.dp)
+            .background(Tokens.Hairline)
+    )
+}
+
+/** 我的页主视觉：去卡片化的大号等宽数字 + 极细 7 日脉冲 + 四列摘要。 */
+@Composable
+private fun MeMonthHero(overview: ListenOverview) {
     val totalMinutes = (overview.monthTotalMs / 60_000.0).roundToInt().toLong().coerceAtLeast(0L)
     val hours = totalMinutes / 60L
     val minutes = totalMinutes % 60L
@@ -2243,61 +2175,58 @@ private fun MeMonthCard(overview: ListenOverview) {
     val weekTotalMs = overview.weekBars.sumOf { it.totalMs }
     val weekHours = weekTotalMs / 3_600_000L
     val weekMinutes = ((weekTotalMs % 3_600_000L) / 60_000L).toInt()
-    val weekText = if (weekHours > 0) "本周 ${weekHours} 时 ${weekMinutes} 分" else "本周 ${weekMinutes} 分"
-    val shape = RoundedCornerShape(16.dp)
+    val weekValue = if (weekHours > 0) "${weekHours}时${weekMinutes}分" else "${weekMinutes} 分"
     Column(
         modifier = Modifier
-            .padding(start = 18.dp, end = 18.dp, top = 6.dp)
             .fillMaxWidth()
-            .clip(shape)
-            .background(Tokens.Surface)
-            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 14.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 20.dp),
     ) {
-        Row(verticalAlignment = Alignment.Bottom) {
+        Text(
+            text = "本月收听",
+            color = Tokens.T3,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.5.sp,
+        )
+        Row(
+            modifier = Modifier.padding(top = 8.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
             Text(
-                text = "本月收听",
-                color = Tokens.T3,
-                fontSize = 10.sp,
-                lineHeight = 13.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.9.sp,
-                modifier = Modifier.padding(end = 6.dp, bottom = 2.dp),
-            )
-            Text(
-                "$hours",
+                text = "$hours",
                 color = Tokens.T1,
-                fontSize = 32.sp,
+                fontSize = 54.sp,
                 fontWeight = FontWeight.ExtraBold,
-                letterSpacing = (-0.5).sp,
-                lineHeight = 32.sp,
+                letterSpacing = (-2f).sp,
+                lineHeight = 54.sp,
                 style = TextStyle(fontFeatureSettings = "tnum"),
             )
             Text(
-                "小时",
+                text = "小时",
                 color = Tokens.T3,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(start = 3.dp, end = 6.dp, bottom = 1.dp),
+                modifier = Modifier.padding(start = 5.dp, end = 16.dp, bottom = 9.dp),
             )
             Text(
-                "$minutes",
+                text = "$minutes",
                 color = Tokens.T1,
-                fontSize = 32.sp,
+                fontSize = 54.sp,
                 fontWeight = FontWeight.ExtraBold,
-                letterSpacing = (-0.5).sp,
-                lineHeight = 32.sp,
+                letterSpacing = (-2f).sp,
+                lineHeight = 54.sp,
                 style = TextStyle(fontFeatureSettings = "tnum"),
             )
             Text(
-                "分钟",
+                text = "分钟",
                 color = Tokens.T3,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(start = 3.dp, bottom = 1.dp),
+                modifier = Modifier.padding(start = 5.dp, bottom = 9.dp),
             )
         }
         Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 22.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
             overview.weekBars.forEach { bar ->
@@ -2305,17 +2234,17 @@ private fun MeMonthCard(overview: ListenOverview) {
                 Column(
                     modifier = Modifier.weight(1f),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Box(Modifier.height(44.dp), contentAlignment = Alignment.BottomCenter) {
+                    Box(Modifier.height(38.dp), contentAlignment = Alignment.BottomCenter) {
                         val frac = (bar.totalMs.toFloat() / maxMs).coerceIn(0f, 1f)
-                        val h = if (bar.totalMs <= 0L) 4.dp else (8f + frac * 36f).dp
+                        val h = if (bar.totalMs <= 0L) 4.dp else (8f + frac * 30f).dp
                         Box(
                             Modifier
-                                .width(7.dp)
+                                .width(4.dp)
                                 .height(h)
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(if (hot) Tokens.Accent else Color.White.copy(alpha = 0.22f))
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(if (hot) Tokens.Accent else Color.White.copy(alpha = 0.20f))
                         )
                     }
                     Text(
@@ -2332,30 +2261,36 @@ private fun MeMonthCard(overview: ListenOverview) {
         Box(
             Modifier
                 .fillMaxWidth()
-                .padding(top = 8.dp)
+                .padding(top = 18.dp)
                 .height(0.75.dp)
-                .background(Color.White.copy(alpha = 0.12f))
+                .background(Tokens.Hairline)
         )
         Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp),
         ) {
             listOf(
-                weekText,
-                "听完 ${overview.monthFinished} 集",
-                "连续 ${overview.streakDays} 天",
-                "读过 ${overview.monthRead}",
-            ).forEach { item ->
-                Text(
-                    text = item,
-                    color = Tokens.T3,
-                    fontSize = 10.5.sp,
-                    lineHeight = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                    maxLines = 1,
-                    style = TextStyle(fontFeatureSettings = "tnum"),
-                )
+                weekValue to "本周",
+                "${overview.monthFinished} 集" to "听完",
+                "${overview.streakDays} 天" to "连续",
+                "${overview.monthRead}" to "读过",
+            ).forEach { (value, label) ->
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = value,
+                        color = Tokens.T1,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        lineHeight = 20.sp,
+                        style = TextStyle(fontFeatureSettings = "tnum"),
+                    )
+                    Text(
+                        text = label,
+                        color = Tokens.T3,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
             }
         }
     }
