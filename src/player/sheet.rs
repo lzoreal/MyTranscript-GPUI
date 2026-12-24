@@ -134,6 +134,13 @@ impl AppState {
                     .unwrap_or_default();
                 ("电台", name)
             }
+            Sheet::PodcastDetail => (
+                "播客详情",
+                self.ui
+                    .podcast_detail()
+                    .map(|p| p.name.clone())
+                    .unwrap_or_default(),
+            ),
             Sheet::Type => ("阅读排版", String::new()),
             Sheet::Builtin => {
                 let n = self.library.catalog().shows.len();
@@ -181,6 +188,7 @@ impl AppState {
             Sheet::RadioQ => self.sheet_arm_radio_q(body, p, cx),
             Sheet::AddStation => self.sheet_arm_add_station(body, p, cx),
             Sheet::StationDetail => self.sheet_arm_station_detail(body, p, cx),
+            Sheet::PodcastDetail => self.sheet_arm_podcast_detail(body, p, cx),
             Sheet::NoteShow => self.sheet_arm_note_show(body, p, cx),
             Sheet::Tools => self.sheet_arm_tools(body, p, cx),
             Sheet::Sleep => self.sheet_arm_sleep(body, p, cx),
@@ -258,7 +266,12 @@ impl AppState {
         // 浮层入场：面板淡入 + 上浮 14px，背景同时淡入。
         // id 里带 sheet_gen：同一浮层开着时不会反复播；换浮层才会重来一次。
         let ghost = self.ui.sheet_ghost();
-        let panel = panel.on_mouse_down(MouseButton::Left, cx.listener(|_this, _, _, _cx| {}));
+        let panel = panel.on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|_this, _, _, cx| {
+                cx.stop_propagation();
+            }),
+        );
         let panel = panel.with_animation(
             ("sheet-panel", self.ui.sheet_gen()),
             gpui::Animation::new(crate::motion::anim_dur(if ghost { 1 } else { 200 }))
