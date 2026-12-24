@@ -318,7 +318,7 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
             }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 108.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = dockBottomInset(vm.dockExpanded)),
             ) {
                 if (q.isEmpty()) {
                     item(key = "recent-label") { SearchSectionLabel("最近搜索") }

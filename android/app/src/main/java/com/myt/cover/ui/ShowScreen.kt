@@ -153,7 +153,7 @@ fun ShowScreen(vm: AppViewModel, showId: String, onSearch: () -> Unit = {}) {
 
                 LazyColumn(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(top = 6.dp, bottom = 116.dp),
+                    contentPadding = PaddingValues(top = 6.dp, bottom = dockBottomInset(vm.dockExpanded)),
                 ) {
                     item(key = "head") {
                         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {

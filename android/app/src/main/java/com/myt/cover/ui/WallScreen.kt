@@ -538,7 +538,7 @@ private fun WallContent(vm: AppViewModel) {
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
-                        .padding(bottom = if (vm.dockExpanded) 164.dp else 96.dp)
+                        .padding(bottom = if (vm.dockExpanded) 162.dp else 90.dp)
                         .cleanClick {
                             offsetXState.floatValue = 0f
                             offsetYState.value = homeY
@@ -1024,7 +1024,7 @@ private fun SegmentedContent(vm: AppViewModel, segment: WallSegment, modifier: M
             }
             LazyColumn(
                 modifier = modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = if (vm.dockExpanded) 176.dp else 112.dp),
+                contentPadding = PaddingValues(bottom = dockBottomInset(vm.dockExpanded)),
             ) {
                 item {
                     ListHeader("今日新单集")
@@ -1038,7 +1038,7 @@ private fun SegmentedContent(vm: AppViewModel, segment: WallSegment, modifier: M
             val episodes = remember(shows) { shows.flatMap { show -> vm.episodesOf(show.id).take(4) } }
             LazyColumn(
                 modifier = modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = if (vm.dockExpanded) 176.dp else 112.dp),
+                contentPadding = PaddingValues(bottom = dockBottomInset(vm.dockExpanded)),
             ) {
                 item {
                     ListHeader("最近单集")
@@ -1051,7 +1051,7 @@ private fun SegmentedContent(vm: AppViewModel, segment: WallSegment, modifier: M
         WallSegment.Hosts -> {
             LazyColumn(
                 modifier = modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = if (vm.dockExpanded) 176.dp else 112.dp),
+                contentPadding = PaddingValues(bottom = dockBottomInset(vm.dockExpanded)),
             ) {
                 item {
                     ListHeader("全部节目")

@@ -94,7 +94,7 @@ fun LibraryScreen(vm: AppViewModel) {
             unreadIds = unreadMap.keys,
         )
     }
-    val bottomPad = if (vm.dockExpanded) 176.dp else 120.dp
+    val bottomPad = dockBottomInset(vm.dockExpanded)
 
     TintBackground(show = currentShow) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {

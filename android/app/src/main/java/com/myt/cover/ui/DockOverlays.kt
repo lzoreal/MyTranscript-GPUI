@@ -155,6 +155,21 @@ fun AppDock(
     val haptic = LocalHapticFeedback.current
 
     Box(Modifier.fillMaxSize()) {
+        // 底部承托暗纱：底栏/展开菜单下方的高亮封面与壁纸先压暗，
+        // 白字/浅灰字在任意底色上都保持可读，同时让悬浮胶囊有落脚面。
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(if (expanded) 230.dp else 150.dp)
+                .background(
+                    Brush.verticalGradient(
+                        0.00f to Color.Transparent,
+                        0.45f to Tokens.Ink.copy(alpha = 0.58f),
+                        1.00f to Tokens.Ink.copy(alpha = 0.88f),
+                    )
+                )
+        )
         // 菜单外任意点击：只收起菜单并吞掉这一下（对齐原型 document capture 弹层语义）。
         if (menuKey != null) {
             Box(
@@ -702,25 +717,27 @@ private fun DockPill(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        // 收起态也保留副题：节目名（或电台正在播的曲目），层级交给 10.5sp T3。
-                        val subtitle = if (live != null) {
-                            val now = radioNow
-                            if (now != null) {
-                                now.title + if (now.artist.isNotBlank()) " - ${now.artist}" else ""
+                        // 收起态信息收敛：胶囊只留单行标题 + 进度细线；节目名/电台副标题放到展开三段或玩家页。
+                        if (expanded) {
+                            val subtitle = if (live != null) {
+                                val now = radioNow
+                                if (now != null) {
+                                    now.title + if (now.artist.isNotBlank()) " - ${now.artist}" else ""
+                                } else {
+                                    "正在直播 · " + listOf(live.country, live.tags).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "网络电台" }
+                                }
                             } else {
-                                "正在直播 · " + listOf(live.country, live.tags).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "网络电台" }
+                                show?.name.orEmpty()
                             }
-                        } else {
-                            show?.name.orEmpty()
+                            Text(
+                                text = subtitle,
+                                color = if (live != null) Tokens.Accent else Tokens.T3,
+                                fontSize = 12.sp,
+                                lineHeight = 15.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
-                        Text(
-                            text = subtitle,
-                            color = if (live != null) Tokens.Accent else Tokens.T3,
-                            fontSize = 12.sp,
-                            lineHeight = if (expanded) 15.sp else 13.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
                     }
                     Box(
                         modifier = Modifier

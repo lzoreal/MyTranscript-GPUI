@@ -20,8 +20,11 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -127,6 +130,16 @@ object TypeScale {
     val SectionTitleTracking = (-0.3).sp
     val BodySize = 15.sp
     val CaptionSize = 13.sp
+}
+
+/**
+ * 浮层底栏避让：滚动内容底部统一用「导航栏 inset + 底栏实高（收起 74dp / 展开 146dp）+ 12dp 呼吸」。
+ * 避免固定 108dp 在展开三段或三键导航机型上把最后一项压在底栏下面。
+ */
+@Composable
+fun dockBottomInset(expanded: Boolean, extra: Dp = 12.dp): Dp {
+    val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    return nav + (if (expanded) 146.dp else 74.dp) + extra
 }
 
 val LocalCoverLoader = staticCompositionLocalOf<CoverLoader> {

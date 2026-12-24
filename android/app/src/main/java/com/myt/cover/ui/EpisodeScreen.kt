@@ -82,7 +82,7 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                         .weight(1f)
                         .verticalScroll(rememberScrollState())
                         // M12：底部给悬浮底栏（约 76dp）+ 手势区留足空间，末项不被压住。
-                        .padding(bottom = 156.dp),
+                        .padding(bottom = dockBottomInset(vm.dockExpanded)),
                 ) {
                     // 首屏改为编辑式左对齐：封面作为节目锚点，标题与元信息承接，避免居中大封面挤压首屏。
                     Spacer(Modifier.height(10.dp))
