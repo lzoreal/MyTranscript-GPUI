@@ -57,7 +57,7 @@ impl AppState {
             _ => {
                 let (title, tail) = self.sheet_title(kind);
                 let body = self.sheet_body(kind, p, cx);
-                self.sheet_frame(title, &tail, body, p, cx)
+                self.sheet_frame(kind, title, &tail, body, p, cx)
             }
         }
     }
@@ -134,13 +134,8 @@ impl AppState {
                     .unwrap_or_default();
                 ("电台", name)
             }
-            Sheet::PodcastDetail => (
-                "播客详情",
-                self.ui
-                    .podcast_detail()
-                    .map(|p| p.name.clone())
-                    .unwrap_or_default(),
-            ),
+            // 节目名在 hero 里已经是大标题，浮层头不再重复。
+            Sheet::PodcastDetail => ("播客详情", String::new()),
             Sheet::Type => ("阅读排版", String::new()),
             Sheet::Builtin => {
                 let n = self.library.catalog().shows.len();
@@ -169,12 +164,13 @@ impl AppState {
         }
     }
     pub(crate) fn sheet_body(&mut self, kind: Sheet, p: &Palette, cx: &mut Context<Self>) -> Div {
+        let detail = kind == Sheet::PodcastDetail;
         let body = div()
             .flex()
             .flex_col()
-            .gap(px(6.))
-            .mt(px(10.))
-            .min_h(px(120.));
+            .gap(px(if detail { 0. } else { 6. }))
+            .mt(px(if detail { 0. } else { 10. }))
+            .min_h(px(if detail { 0. } else { 120. }));
         match kind {
             Sheet::AddPlaylist => self.sheet_arm_add_playlist(body, p, cx),
             Sheet::Chapters => self.sheet_arm_chapters(body, p, cx),
@@ -195,24 +191,36 @@ impl AppState {
         }
     }
     /// 真壳 `.modal-card`：width min(600px,100%) / padding 20 / radius 8（播控台覆盖成 0）。
+    /// 播客详情例外：加宽到 640、面板不带内边距，让 hero 底色铺满整张卡。
     pub(crate) fn sheet_frame(
         &self,
+        kind: Sheet,
         title: &str,
         tail: &str,
         body: Div,
         p: &Palette,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let detail = kind == Sheet::PodcastDetail;
+        let mut shadows = vec![
+            BoxShadow::new(px(0.), px(18.), p.shadow().into()).blur_radius(px(48.)),
+        ];
+        if detail && p.dark {
+            // 详情浮层：在常规投影下再垫一层主题强调色的极淡辉光，把暗红 hero 从背景里托起来。
+            shadows.push(
+                BoxShadow::new(px(0.), px(10.), p.accent.opacity(0.16).into())
+                    .blur_radius(px(42.)),
+            );
+        }
         let panel = div()
-            .w(px(600.))
-            .p(px(20.))
+            .w(px(if detail { 640. } else { 600. }))
+            .when(detail, |d| d.overflow_hidden())
+            .when(!detail, |d| d.p(px(20.)))
             .rounded(p.r(8.))
             .bg(p.overlay_bg())
             .border_1()
             .border_color(p.hair())
-            .shadow(vec![
-                BoxShadow::new(px(0.), px(18.), p.shadow().into()).blur_radius(px(48.)),
-            ])
+            .shadow(shadows)
             .flex()
             .flex_col()
             .child(
@@ -220,11 +228,17 @@ impl AppState {
                     .flex()
                     .items_center()
                     .justify_between()
+                    .when(detail, |d| d.px(px(22.)).py(px(14.)))
                     .child(
                         div()
                             .flex()
-                            .items_end()
                             .gap(px(8.))
+                            .when(detail, |d| d.items_center())
+                            .when(!detail, |d| d.items_end())
+                            // 详情浮层标题前加一枚主题强调色小方块，对应监控美学的 REC 标识。
+                            .when(detail && p.dark, |d| {
+                                d.child(div().size(px(6.)).rounded(px(1.)).bg(p.accent))
+                            })
                             .child(
                                 div()
                                     .font_family(p.font())

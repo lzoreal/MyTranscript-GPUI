@@ -840,16 +840,18 @@ impl AppState {
         body.child(sched_box)
     }
 
-    /// 发现页「播客详情」：节目资料 + 上榜记录 + 最近单集；未订阅时只读预览。
+/// 发现页「播客详情」：hero 资料区 + 上榜记录 + 最近单集；未订阅时只读预览。
     pub(crate) fn sheet_arm_podcast_detail(
         &mut self,
         mut body: Div,
         p: &Palette,
         cx: &mut Context<Self>,
     ) -> Div {
+        use crate::theme::tokens::{black_58, white_04, white_08, white_17};
         let Some(pv) = self.ui.podcast_detail().cloned() else {
             return body.child(
                 div()
+                    .px(px(22.))
                     .py(px(18.))
                     .text_size(px(12.))
                     .text_color(p.muted)
@@ -870,61 +872,149 @@ impl AppState {
             && (self.rt.pending_feeds().iter().any(|u| u == &pv.feed)
                 || self.rt.feed_waiting().as_deref() == Some(pv.feed.as_str()));
 
-        let mut meta_parts: Vec<String> = Vec::new();
-        if !pv.author.trim().is_empty() {
-            meta_parts.push(pv.author.clone());
-        }
+        let surv = p.pack == crate::theme::Pack::Surveillance;
+        let mt = p.pack == crate::theme::Pack::MonoTech;
+        let mx = p.pack == crate::theme::Pack::MinimalMaxi;
+        let g2 = p.pack == crate::theme::Pack::Glass2;
+        let lg = p.pack == crate::theme::Pack::LiquidGlass;
+        let mono = surv || mt || p.pack.mono();
+
+        // —— Hero：大封面 + 类型/集数标签 + 标题 + 作者 + 榜单徽章 + 主操作 ——
+        let cover = div()
+            .flex_none()
+            .rounded(if p.sharp { px(0.) } else { px(9.) })
+            .border_1()
+            .border_color(if p.dark { white_17() } else { p.line })
+            .overflow_hidden()
+            .shadow(vec![
+                gpui::BoxShadow::new(px(0.), px(18.), black_58().into()).blur_radius(px(36.)),
+            ])
+            .child(ui::cover(
+                self.rt.art(),
+                ui::initial_of(&pv.name),
+                136.,
+                &pv.art_key,
+                if p.sharp { 0. } else { 8. },
+            ));
+
+        let mut info = div().flex_1().min_w(px(0.)).flex().flex_col();
+
+        let mut tags = div()
+            .flex()
+            .items_center()
+            .flex_wrap()
+            .gap_x(px(7.))
+            .gap_y(px(6.));
+        let mut has_tags = false;
         if !pv.genre.trim().is_empty() {
-            meta_parts.push(pv.genre.clone());
+            has_tags = true;
+            tags = tags.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .h(px(21.))
+                    .px(px(8.))
+                    .rounded(if p.sharp { px(0.) } else { px(3.) })
+                    .bg(p.accent)
+                    .when(mono, |d| d.font_family("Consolas"))
+                    .text_size(px(10.))
+                    .font_weight(gpui::FontWeight::BOLD)
+                    .text_color(p.on_accent)
+                    .child(pv.genre.trim().to_uppercase()),
+            );
         }
         if pv.episode_count > 0 {
-            meta_parts.push(format!("{} 集", pv.episode_count));
+            has_tags = true;
+            tags = tags.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .h(px(21.))
+                    .px(px(8.))
+                    .rounded(if p.sharp { px(0.) } else { px(3.) })
+                    .bg(if p.dark { white_08() } else { p.panel2 })
+                    .border_1()
+                    .border_color(if p.dark { white_17() } else { p.line })
+                    .when(mono, |d| d.font_family("Consolas"))
+                    .text_size(px(10.))
+                    .text_color(p.soft)
+                    .child(format!("{} 集", pv.episode_count)),
+            );
+        }
+        if has_tags {
+            info = info.child(tags.mb(px(10.)));
         }
 
-        let mut info = div()
-            .flex_1()
-            .min_w(px(0.))
-            .flex()
-            .flex_col()
-            .gap(px(5.))
-            .child(
-                div()
-                    .text_size(px(19.))
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .text_color(p.ink)
-                    .whitespace_nowrap()
-                    .overflow_hidden()
-                    .text_ellipsis()
-                    .child(pv.name.clone()),
-            );
-        if !meta_parts.is_empty() {
+        info = info.child(
+            div()
+                .font_family(p.font())
+                .text_size(px(27.))
+                .line_height(px(31.))
+                .font_weight(gpui::FontWeight::BOLD)
+                .text_color(p.bright)
+                .line_clamp(2)
+                .mb(px(7.))
+                .child(pv.name.clone()),
+        );
+
+        if !pv.author.trim().is_empty() {
             info = info.child(
                 div()
-                    .text_size(px(11.5))
-                    .text_color(p.muted)
+                    .text_size(px(12.5))
+                    .line_height(px(18.))
+                    .text_color(p.soft)
                     .whitespace_nowrap()
                     .overflow_hidden()
                     .text_ellipsis()
-                    .child(meta_parts.join(" · ")),
+                    .mb(px(11.))
+                    .child(pv.author.trim().to_string()),
             );
         }
+
         if !pv.ranks.is_empty() {
-            info = info.child(
-                div()
-                    .text_size(px(10.5))
-                    .text_color(p.dim)
-                    .whitespace_nowrap()
-                    .overflow_hidden()
-                    .text_ellipsis()
-                    .child(pv.ranks.join(" · ")),
-            );
+            let mut ranks = div()
+                .flex()
+                .flex_wrap()
+                .gap_x(px(6.))
+                .gap_y(px(6.))
+                .mb(px(14.));
+            for r in &pv.ranks {
+                ranks = ranks.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(5.))
+                        .h(px(24.))
+                        .px(px(8.))
+                        .rounded(if p.sharp { px(0.) } else { px(4.) })
+                        .bg(if p.dark {
+                            crate::theme::tokens::fixed_rgba_ffffff0f()
+                        } else {
+                            crate::theme::tokens::fixed_rgba_0000000d()
+                        })
+                        .border_1()
+                        .border_color(if p.dark { white_17() } else { p.line })
+                        .child(icons::icon("star", 11., p.accent))
+                        .child(
+                            div()
+                                .when(mono, |d| d.font_family("Consolas"))
+                                .text_size(px(10.5))
+                                .text_color(if p.dark { p.ink } else { p.soft })
+                                .child(r.clone()),
+                        ),
+                );
+            }
+            info = info.child(ranks);
         }
 
-        let mut actions = div().flex().items_center().gap(px(8.)).mt(px(4.));
+        let mut actions = div().flex().items_center().gap(px(10.));
         if let Some(slug) = subscribed_slug {
             actions = actions.child(
                 ui::pill_button(self.rt.motion(), p, "查看节目", true)
                     .id("pd-open")
+                    .h(px(38.))
+                    .px(px(16.))
+                    .child(icons::icon("chevron_right", 13., p.on_accent))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         *this.ui.sheet_mut() = None;
                         this.open_show(&slug, cx);
@@ -933,15 +1023,25 @@ impl AppState {
         } else if pending {
             actions = actions.child(
                 div()
-                    .text_size(px(11.))
-                    .text_color(p.muted)
-                    .child("正在读取 feed…"),
+                    .flex()
+                    .items_center()
+                    .gap(px(7.))
+                    .h(px(38.))
+                    .child(icons::icon("spin", 14., p.accent))
+                    .child(
+                        div()
+                            .text_size(px(11.5))
+                            .text_color(p.soft)
+                            .child("正在订阅…"),
+                    ),
             );
         } else if has_feed {
             let feed = pv.feed.clone();
             actions = actions.child(
-                ui::pill_button(self.rt.motion(), p, "订阅", true)
+                ui::pill_button(self.rt.motion(), p, "订阅节目", true)
                     .id("pd-sub")
+                    .h(px(38.))
+                    .px(px(17.))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.subscribe_feed(feed.clone(), cx);
                         cx.notify();
@@ -950,75 +1050,255 @@ impl AppState {
         } else {
             actions = actions.child(
                 div()
-                    .text_size(px(11.))
-                    .text_color(p.muted)
+                    .flex()
+                    .items_center()
+                    .h(px(38.))
+                    .px(px(12.))
+                    .rounded(if p.sharp { px(0.) } else { px(4.) })
+                    .border_1()
+                    .border_color(if p.dark { white_17() } else { p.line })
+                    .text_size(px(11.5))
+                    .text_color(p.soft)
                     .child("暂无订阅源"),
             );
         }
         info = info.child(actions);
-        body = body.child(
-            div()
-                .flex()
-                .items_start()
-                .gap(px(14.))
-                .child(ui::cover(
-                    self.rt.art(),
-                    ui::initial_of(&pv.name),
-                    84.,
-                    &pv.art_key,
-                    8.,
-                ))
-                .child(info),
-        );
 
-        let mut eps_box = div()
+        let hero = div()
+            .relative()
+            .w_full()
             .flex()
-            .flex_col()
-            .mt(px(4.))
-            .pt(px(10.))
+            .items_start()
+            .gap(px(22.))
+            .px(px(24.))
+            .pt(px(22.))
+            .pb(px(24.))
             .border_t_1()
-            .border_color(p.line)
-            .child(
+            .border_b_1()
+            .when(surv, |el| {
+                // 与节目页 hero 同一套暗红渐变 + 细红描边。
+                el.bg(gpui::linear_gradient(
+                    115.,
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_3e1613ff(), 0.),
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_28100eff(), 1.),
+                ))
+                .border_color(crate::theme::tokens::fixed_rgba_5c2a24ff())
+            })
+            .when(mt, |el| {
+                el.bg(gpui::linear_gradient(
+                    115.,
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_435123ff(), 0.),
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_2c351aff(), 1.),
+                ))
+                .border_color(crate::theme::tokens::fixed_rgba_c6ff3d4d())
+            })
+            .when(mx, |el| {
+                el.bg(gpui::linear_gradient(
+                    135.,
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_f8cbc6ff(), 0.),
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_f3b5b0ff(), 1.),
+                ))
+                .border_color(crate::theme::tokens::fixed_rgba_e4938d80())
+            })
+            .when(g2, |el| {
+                el.bg(gpui::linear_gradient(
+                    115.,
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_d0d8ff84(), 0.),
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_adbbfce9(), 1.),
+                ))
+                .border_color(p.line)
+            })
+            .when(lg, |el| {
+                el.bg(gpui::linear_gradient(
+                    115.,
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_afebff2b(), 0.),
+                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_a3e8ff57(), 1.),
+                ))
+                .border_color(p.line)
+            })
+            .when(!surv && !mt && !mx && !g2 && !lg, |el| {
+                el.bg(p.panel2).border_color(p.line)
+            })
+            .child(cover)
+            .child(info);
+
+        body = body.child(hero);
+
+        // —— 最近单集 ——
+        let tail = match &pv.status {
+            crate::state::ui::PodcastPreviewStatus::Loading => {
+                if has_feed { "读取中".to_string() } else { String::new() }
+            }
+            crate::state::ui::PodcastPreviewStatus::Failed(_) => String::new(),
+            crate::state::ui::PodcastPreviewStatus::Ready(eps) => {
+                if eps.is_empty() { String::new() } else { format!("{} 集", eps.len()) }
+            }
+        };
+        let mut eps_area = div()
+            .w_full()
+            .px(px(22.))
+            .pt(px(16.))
+            .pb(px(18.))
+            .child(ui::section_head(p, "最近单集", &tail, false));
+
+        if !has_feed {
+            eps_area = eps_area.child(
                 div()
-                    .text_size(px(11.5))
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .text_color(p.soft)
-                    .child("最近单集"),
+                    .flex()
+                    .items_center()
+                    .gap(px(12.))
+                    .px(px(14.))
+                    .py(px(15.))
+                    .rounded(p.r(4.))
+                    .bg(if p.dark { white_04() } else { p.panel2 })
+                    .border_1()
+                    .border_color(p.line2)
+                    .child(
+                        div()
+                            .flex_none()
+                            .size(px(32.))
+                            .rounded(p.r(3.))
+                            .bg(p.accent_soft())
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(icons::icon("headphones", 15., p.accent)),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .text_color(p.soft)
+                            .child("暂无公开 RSS"),
+                    ),
             );
+            return body.child(eps_area);
+        }
+
         match &pv.status {
             crate::state::ui::PodcastPreviewStatus::Loading => {
-                eps_box = eps_box.child(
-                    div()
-                        .py(px(12.))
-                        .text_size(px(11.5))
-                        .text_color(p.muted)
-                        .child("正在读取单集…"),
-                );
+                let mut sk = div().flex().flex_col().pt(px(2.));
+                for (i, (w1, w2)) in [
+                    (0.62, 0.28),
+                    (0.48, 0.24),
+                    (0.70, 0.32),
+                    (0.40, 0.22),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    sk = sk.child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(8.))
+                            .py(px(11.))
+                            .when(i > 0, |d| d.border_t_1().border_color(p.line2))
+                            .child(
+                                div()
+                                    .h(px(10.))
+                                    .w(gpui::relative(w1))
+                                    .rounded(px(2.))
+                                    .bg(p.line),
+                            )
+                            .child(
+                                div()
+                                    .h(px(8.))
+                                    .w(gpui::relative(w2))
+                                    .rounded(px(2.))
+                                    .bg(p.line2),
+                            ),
+                    );
+                }
+                eps_area = eps_area.child(sk);
             }
             crate::state::ui::PodcastPreviewStatus::Failed(msg) => {
-                eps_box = eps_box.child(
+                eps_area = eps_area.child(
                     div()
-                        .py(px(12.))
-                        .text_size(px(11.5))
-                        .text_color(p.muted)
-                        .child(if has_feed {
-                            format!("读取 RSS 失败：{}", short(msg, 72))
-                        } else {
-                            "暂无公开 RSS，无法读取单集。".to_string()
-                        }),
+                        .flex()
+                        .items_center()
+                        .gap(px(12.))
+                        .px(px(14.))
+                        .py(px(14.))
+                        .rounded(p.r(4.))
+                        .bg(if p.dark { white_04() } else { p.panel2 })
+                        .border_1()
+                        .border_color(p.line2)
+                        .child(
+                            div()
+                                .flex_none()
+                                .size(px(32.))
+                                .rounded(p.r(3.))
+                                .bg(p.accent_soft())
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .child(icons::icon("refresh", 15., p.accent)),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(3.))
+                                .min_w(px(0.))
+                                .child(
+                                    div()
+                                        .text_size(px(12.))
+                                        .font_weight(gpui::FontWeight::MEDIUM)
+                                        .text_color(p.soft)
+                                        .child("读取 RSS 失败"),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(10.5))
+                                        .text_color(p.muted)
+                                        .whitespace_nowrap()
+                                        .overflow_hidden()
+                                        .text_ellipsis()
+                                        .child(short(msg, 72)),
+                                ),
+                        ),
                 );
             }
             crate::state::ui::PodcastPreviewStatus::Ready(eps) => {
                 if eps.is_empty() {
-                    eps_box = eps_box.child(
+                    eps_area = eps_area.child(
                         div()
-                            .py(px(12.))
-                            .text_size(px(11.5))
-                            .text_color(p.muted)
-                            .child("这档节目暂无单集"),
+                            .flex()
+                            .items_center()
+                            .gap(px(12.))
+                            .px(px(14.))
+                            .py(px(15.))
+                            .rounded(p.r(4.))
+                            .bg(if p.dark { white_04() } else { p.panel2 })
+                            .border_1()
+                            .border_color(p.line2)
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .size(px(32.))
+                                    .rounded(p.r(3.))
+                                    .bg(p.accent_soft())
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .child(icons::icon("headphones", 15., p.accent)),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(12.))
+                                    .font_weight(gpui::FontWeight::MEDIUM)
+                                    .text_color(p.soft)
+                                    .child("这档节目暂无单集"),
+                            ),
                     );
                 } else {
-                    let mut list = div().flex().flex_col().mt(px(4.));
+                    let mut list = div()
+                        .id("pd-eps")
+                        .max_h(px(304.))
+                        .overflow_y_scroll()
+                        .flex()
+                        .flex_col();
                     for (i, ep) in eps.iter().enumerate() {
                         let mut tail = Vec::new();
                         if !ep.date.trim().is_empty() {
@@ -1027,42 +1307,53 @@ impl AppState {
                         if ep.seconds > 0 {
                             tail.push(duration_label(ep.seconds));
                         }
-                        let mut row = div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(2.))
-                            .py(px(7.))
-                            .when(i > 0, |d| d.border_t_1().border_color(p.line2))
-                            .child(
-                                div()
-                                    .text_size(px(12.5))
-                                    .text_color(p.ink)
-                                    .whitespace_nowrap()
-                                    .overflow_hidden()
-                                    .text_ellipsis()
-                                    .child(ep.title.clone()),
-                            );
+                        let mut col = div().flex_1().min_w(px(0.)).flex().flex_col().gap(px(3.)).child(
+                            div()
+                                .font_family(p.font())
+                                .text_size(px(13.))
+                                .line_height(px(18.))
+                                .when(i == 0, |d| d.font_weight(gpui::FontWeight::MEDIUM))
+                                .text_color(if i == 0 { p.bright } else { p.ink })
+                                .whitespace_nowrap()
+                                .overflow_hidden()
+                                .text_ellipsis()
+                                .child(ep.title.clone()),
+                        );
                         if !tail.is_empty() {
-                            row = row.child(
+                            col = col.child(
                                 div()
+                                    .when(mono, |d| d.font_family("Consolas"))
                                     .text_size(px(10.5))
-                                    .text_color(p.dim)
-                                    .child(tail.join(" · ")),
+                                    .text_color(p.muted)
+                                    .child(tail.join("  ·  ")),
                             );
                         }
-                        list = list.child(row);
+                        list = list.child(
+                            div()
+                                .flex()
+                                .items_start()
+                                .gap(px(12.))
+                                .px(px(2.))
+                                .py(px(11.))
+                                .when(i > 0, |d| d.border_t_1().border_color(p.line2))
+                                .child(
+                                    div()
+                                        .flex_none()
+                                        .w(px(20.))
+                                        .pt(px(2.))
+                                        .font_family("Consolas")
+                                        .text_size(px(10.5))
+                                        .text_color(if i == 0 { p.accent } else { p.dim })
+                                        .child(format!("{:02}", i + 1)),
+                                )
+                                .child(col),
+                        );
                     }
-                    eps_box = eps_box.child(
-                        div()
-                            .id("pd-eps")
-                            .max_h(px(300.))
-                            .overflow_y_scroll()
-                            .child(list),
-                    );
+                    eps_area = eps_area.child(list);
                 }
             }
         }
-        body.child(eps_box)
+        body.child(eps_area)
     }
 
     pub(crate) fn sheet_arm_note_show(
