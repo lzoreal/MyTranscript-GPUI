@@ -484,11 +484,17 @@ private fun RadioWall(
                                 ) {
                                     androidx.compose.runtime.key(cellKey) {
                                         val cellOpen = remember(station.id) { { openState.value(station) } }
+                                        // P0-1：等化器只在"该台正在真正播放"时运行（暂停/缓冲中静态回退），
+                                        // 与 StationSheet / 底部行同一判据，避免暂停后瓦片仍装"正在播"。
+                                        val playing = live?.id == station.id &&
+                                            vm.playbackState.isPlaying &&
+                                            vm.playbackState.currentMediaId == vm.radioMediaId(station)
                                         RadioWallCell(
                                             station = station,
                                             span = sp,
                                             density = tier,
                                             isLive = live?.id == station.id,
+                                            playing = playing,
                                             onOpen = cellOpen,
                                         )
                                     }
@@ -509,6 +515,7 @@ private fun RadioWallCell(
     span: Int,
     density: WallRules.Density,
     isLive: Boolean,
+    playing: Boolean,
     onOpen: () -> Unit,
 ) {
     val shape = RoundedCornerShape(if (density == WallRules.Density.Tiny) Radius.Tiny else Radius.Chip)
@@ -601,7 +608,7 @@ private fun RadioWallCell(
                     .background(stFade)
             )
         }
-        if (isLive) {
+        if (isLive && playing) {
             EqualizerBars(
                 tint = Tokens.Accent,
                 barHeight = if (density == WallRules.Density.Big) 14.dp else 10.dp,

@@ -5,6 +5,8 @@ import com.myt.cover.feature.ui.glassSheetBackdrop
 import com.myt.cover.feature.ui.resolveGlassQuality
 import com.myt.cover.feature.ui.LocalGlassQuality
 import com.myt.cover.feature.ui.LocalGlassSheetHost
+import com.myt.cover.ui.motion.LocalAmbientMotion
+import com.myt.cover.ui.motion.rememberAmbientMotionUser
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -25,15 +27,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.StartOffset
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -879,20 +876,11 @@ fun EmptyHint(
  */
 @Composable
 fun SkeletonBlock(modifier: Modifier = Modifier, animated: Boolean = true, radius: Dp = Radius.Chip) {
-    val pulse = if (animated && Motion.enabled()) {
-        val transition = rememberInfiniteTransition(label = "skeleton")
-        transition.animateFloat(
-            initialValue = 0.4f,
-            targetValue = 0.8f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = Motion.BREATH, easing = Motion.Std),
-                repeatMode = RepeatMode.Reverse,
-            ),
-            label = "skeletonAlpha",
-        )
-    } else {
-        null
-    }
+    val motion = LocalAmbientMotion.current
+    val motionOn = animated && Motion.enabled()
+    // 共享氛围时钟（P0-1）：全应用只有一组阻塞/等化器无限动画，无人使用时宿主自动停表。
+    rememberAmbientMotionUser(motion, motionOn)
+    val pulse = if (motionOn) motion?.skeleton else null
     Box(
         modifier
             .clip(RoundedCornerShape(radius))
@@ -925,12 +913,16 @@ private val EqualizerHeights = floatArrayOf(0.45f, 1f, 0.65f)
 @Composable
 fun EqualizerBars(modifier: Modifier = Modifier, tint: Color = Tokens.Accent, barHeight: Dp = 12.dp) {
     val motionOn = Motion.enabled()
+    val motion = LocalAmbientMotion.current
+    // 共享氛围时钟（P0-1）：所有等化器共用同一组 3 条动画；宿主未接入（预览/单测）时退回静态三段。
+    rememberAmbientMotionUser(motion, motionOn)
+    val pulses = if (motionOn) motion?.equalizer else null
     Row(
         modifier = modifier.height(barHeight),
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp),
     ) {
-        if (!motionOn) {
+        if (pulses == null) {
             EqualizerHeights.forEach { f ->
                 Box(
                     Modifier
@@ -941,20 +933,8 @@ fun EqualizerBars(modifier: Modifier = Modifier, tint: Color = Tokens.Accent, ba
                 )
             }
         } else {
-            val transition = rememberInfiniteTransition(label = "equalizer")
-            val pulses = EqualizerHeights.indices.map { i ->
-                transition.animateFloat(
-                    initialValue = 0.42f,
-                    targetValue = 1f,
-                    animationSpec = infiniteRepeatable(
-                        animation = tween(durationMillis = Motion.BREATH + i * Motion.BREATH_STEP, easing = Motion.Std),
-                        repeatMode = RepeatMode.Reverse,
-                        initialStartOffset = StartOffset(i * 110),
-                    ),
-                    label = "equalizerBar$i",
-                )
-            }
-            pulses.forEach { pulse ->
+            EqualizerHeights.indices.forEach { i ->
+                val pulse = pulses[i]
                 Box(
                     Modifier
                         .width(2.5.dp)

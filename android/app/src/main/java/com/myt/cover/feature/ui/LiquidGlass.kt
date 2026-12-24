@@ -22,6 +22,10 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -166,30 +170,125 @@ half4 main(float2 coord) {
 """
 
 /**
- * 根页面后景捕获节流闸门：连续快速重绘（页面动画、列表滚动）期间跳过整页离屏录制，
- * 让底栏玻璃退回半透明填充；静止后补录一帧静态快照供底栏/Sheet 采样。
+ * 根页面后景捕获闸门（Motion 3.0 P0-1 修订）：
+ * - [shouldRecord]：空闲检测（FROZEN 默认策略）。连续快速重绘（动画/滚动）期间不录整页离屏层，
+ *   只有"两次绘制之间出现 ≥idleGapNanos 的空档"才视为已静止并录制；尝试时间戳每帧刷新，这是空闲检测的必要条件。
+ * - [shouldRecordThrottled]：节流策略（THROTTLED）。连续运动中仍按 minGapNanos 节拍录制，"上次成功录制"时间戳只在成功时推进。
+ * - [noteAttempt] / [isDrawing]：记录与查询最近一次绘制时间，用于暂停期间维持空闲计时和运动结束后的单次补录判定。
  * 纯时间判定，不依赖 Android 类，便于单测。
  */
 class BackdropFrameGate(
-    private val minFrameGapNanos: Long = 56_000_000L,
+    private val idleGapNanos: Long = IDLE_GAP_NANOS,
 ) {
     private var lastAttemptNanos: Long? = null
+    private var lastRecordNanos: Long? = null
 
-    /** 传入当前单调时间（纳秒）：距上次尝试足够久（视为已静止）才允许录制；每帧都会刷新时间戳。 */
+    /** 记录"当前帧发生了绘制"。被暂停或被模态遮挡而不录制的帧也必须调用，以维持空闲计时。 */
+    fun noteAttempt(nowNanos: Long) {
+        lastAttemptNanos = nowNanos
+    }
+
+    /** 空闲检测：距上次绘制 ≥ idleGapNanos 才允许录制。每帧都会刷新"尝试时间戳"（原始语义保留）。 */
     fun shouldRecord(nowNanos: Long): Boolean {
         val last = lastAttemptNanos
         lastAttemptNanos = nowNanos
-        return last == null || nowNanos - last >= minFrameGapNanos
+        if (last != null && nowNanos - last < idleGapNanos) return false
+        lastRecordNanos = nowNanos
+        return true
+    }
+
+    /** 节流录制：连续运动中按 minGapNanos 节拍录制；距上次成功录制不足一节拍时跳过。 */
+    fun shouldRecordThrottled(nowNanos: Long, minGapNanos: Long): Boolean {
+        lastAttemptNanos = nowNanos
+        val last = lastRecordNanos
+        if (last != null && nowNanos - last < minGapNanos) return false
+        lastRecordNanos = nowNanos
+        return true
+    }
+
+    /** 距最近一次绘制是否在 withinNanos 之内（判定"仍在连续绘制"）。 */
+    fun isDrawing(nowNanos: Long, withinNanos: Long = idleGapNanos): Boolean {
+        val last = lastAttemptNanos ?: return false
+        return nowNanos - last < withinNanos
+    }
+
+    /** 模态遮挡 / 玻璃关闭后重置，确保恢复时首帧必定重新录制。 */
+    fun reset() {
+        lastAttemptNanos = null
+        lastRecordNanos = null
+    }
+
+    companion object {
+        /** 空闲阈值：相邻两次绘制间隔 ≥56ms 视为"已静止"。 */
+        const val IDLE_GAP_NANOS = 56_000_000L
+    }
+}
+
+/**
+ * 运动中玻璃后景策略（用户 2026-12-25 决策：FROZEN / THROTTLED 两档都实现，按实测定默认）。
+ * - [BackdropMotionMode.FROZEN]（默认）：连续重绘期间不录制，玻璃沿用上一张真实快照——运动开始瞬间材质不再从玻璃硬切成纯色；
+ *   新增帧成本为 0。
+ * - [BackdropMotionMode.THROTTLED]：连续重绘期间每 [MotionBackdrop.throttleMs] 毫秒录制一次，背景跟随运动；
+ *   必须先通过帧预算实测（录制帧总耗时 ≤10ms@60Hz）才可设为默认。
+ * Debug 包可用 `adb shell am start -n com.myt.cover/.MainActivity --es myt_backdrop_mode throttled` 做 A/B 实测。
+ */
+enum class BackdropMotionMode { FROZEN, THROTTLED }
+
+object MotionBackdrop {
+    @Volatile
+    var mode: BackdropMotionMode = BackdropMotionMode.FROZEN
+
+    @Volatile
+    var throttleMs: Int = 48
+
+    val throttleGapNanos: Long get() = throttleMs.coerceAtLeast(1) * 1_000_000L
+}
+
+/**
+ * 运动结束后的"单次补录"调度器：短延迟轮询只做时间判定（不触发绘制）；确认页面已静止后才回调一次 onIdle 失效绘制，
+ * 让下一帧重新录制。替代旧实现"每跳一帧就 delay(80)+tick++"的永久重绘循环：运动期间不再产生任何额外帧。
+ * 纯时间判定，不依赖 Android 类，便于单测。
+ */
+class BackdropRefreshScheduler(
+    private val delayMs: Long = 80L,
+    private val idleGapNanos: Long = BackdropFrameGate.IDLE_GAP_NANOS,
+) {
+    private var job: Job? = null
+
+    fun schedule(scope: CoroutineScope, gate: BackdropFrameGate, onIdle: () -> Unit) {
+        if (job?.isActive == true) return
+        job = scope.launch {
+            while (true) {
+                delay(delayMs)
+                if (!gate.isDrawing(System.nanoTime(), idleGapNanos)) break
+            }
+            onIdle()
+        }
+    }
+
+    fun cancel() {
+        job?.cancel()
+        job = null
     }
 }
 
 /** 根页面捕获层句柄：由 MainActivity 提供，底栏玻璃可采样页面区域做真实背景模糊与折射。 */
 class GlassBackdropHost {
     var layer: androidx.compose.ui.graphics.layer.GraphicsLayer? = null
-    /** 当前帧是否真的录入了页面背景（或正供 GlassSheet 采样冻结快照）；否则不采样，避免露出陈旧像素。 */
+
+    /**
+     * 是否存在可供玻璃采样的真实页面快照。
+     * Motion 3.0 P0-1 起语义变更：运动中的连续帧不再把 active 置 false（旧快照继续用于模糊），
+     * 仅在模态浮层打开 / 玻璃关闭 / 首帧尚未录制时为 false。
+     */
     var active: Boolean = false
+
+    /** 当前显示的是否为运动中沿用的旧快照（诊断用，不影响采样）。 */
+    var frozen: Boolean = false
+
     /** 是否已有至少一帧可用的页面快照。 */
     var hasSnapshot: Boolean = false
+
     /** 当前打开的 GlassSheet 数量：>0 时主捕获层冻结上一帧页面，供 Sheet 真实后景采样。 */
     var openSheetCount by mutableIntStateOf(0)
 }
@@ -203,8 +302,8 @@ val LocalGlassBackdrop = androidx.compose.runtime.staticCompositionLocalOf<Glass
 val LocalGlassSheetHost = androidx.compose.runtime.staticCompositionLocalOf<GlassBackdropHost?> { null }
 
 /**
- * 封面墙拖动/惯性期间置 true：暂停底栏的后景整层录制与模糊采样，
- * 抬手静止约 260ms 后恢复，避免滚动时每帧多做一次全屏离屏录制 + 高斯模糊。
+ * 封面墙拖动期间置 true：本帧不录制新的页面快照（避免拖动时每帧做全屏离屏录制），
+ * 玻璃沿用上一张快照继续模糊（FROZEN）；抬手静止后由 [BackdropRefreshScheduler] 触发一次补录。
  */
 val LocalBackdropPause = androidx.compose.runtime.compositionLocalOf { androidx.compose.runtime.mutableStateOf(false) }
 
@@ -228,7 +327,6 @@ fun Modifier.liquidGlassBackdrop(
     val effective = resolveGlassQuality(quality)
     if (effective == GlassQuality.OFF || Build.VERSION.SDK_INT < 31 || host == null) return this
     val backdropLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
-    val pausedState = LocalBackdropPause.current
     return this.drawWithCache {
         val blurPx = blurRadius.toPx().coerceAtLeast(0.1f)
         val refractPx = refraction.toPx().coerceAtLeast(0f)
@@ -241,7 +339,8 @@ fun Modifier.liquidGlassBackdrop(
         // 原型玻璃：blur(26px) saturate(180%)；标准档仅保留模糊 + 增饱和，不做折射色散。
         val backdropEffect = createBackdropEffect(shader, blurPx, saturation)
         onDrawBehind {
-            if (pausedState.value || !host.active) return@onDrawBehind
+            // Motion 3.0 P0-1：只要存在真实快照就采样（含运动中的 FROZEN 旧快照），不再因连续重绘退回纯色填充。
+            if (!host.active || !host.hasSnapshot) return@onDrawBehind
             val layer = host.layer ?: return@onDrawBehind
             val pos = positionInRoot()
             if (pos == androidx.compose.ui.geometry.Offset.Zero) return@onDrawBehind
@@ -294,7 +393,6 @@ fun Modifier.glassSheetBackdrop(
 ): Modifier {
     val effective = resolveGlassQuality(quality)
     val backdropLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
-    val pausedState = LocalBackdropPause.current
     return this.drawWithCache {
         val blurPx = blurRadius.toPx().coerceAtLeast(0.1f)
         val backdropEffect = if (Build.VERSION.SDK_INT >= 31) {
@@ -304,9 +402,10 @@ fun Modifier.glassSheetBackdrop(
         }
         onDrawBehind {
             val pos = positionInRoot()
+            // 快照是打开时冻结的纯像素位图，与当前帧是否在运动无关，无需再受 LocalBackdropPause 影响。
             val canSample = effective != GlassQuality.OFF &&
                 Build.VERSION.SDK_INT >= 31 &&
-                snapshot != null && !pausedState.value &&
+                snapshot != null &&
                 pos != androidx.compose.ui.geometry.Offset.Zero &&
                 size.width > 0f && size.height > 0f
             if (!canSample) {

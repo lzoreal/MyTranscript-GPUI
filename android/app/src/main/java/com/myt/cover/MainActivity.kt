@@ -54,8 +54,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -67,14 +65,18 @@ import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.myt.cover.model.Screen
 import com.myt.cover.feature.ui.BackdropFrameGate
+import com.myt.cover.feature.ui.BackdropMotionMode
+import com.myt.cover.feature.ui.BackdropRefreshScheduler
 import com.myt.cover.feature.ui.GlassQuality
 import com.myt.cover.feature.ui.GlassBackdropHost
 import com.myt.cover.feature.ui.LocalBackdropPause
 import com.myt.cover.feature.ui.LocalGlassBackdrop
 import com.myt.cover.feature.ui.LocalGlassQuality
 import com.myt.cover.feature.ui.LocalGlassSheetHost
+import com.myt.cover.feature.ui.MotionBackdrop
 import com.myt.cover.feature.ui.RefreshRateController
 import com.myt.cover.feature.ui.shouldShowAppDock
+import com.myt.cover.ui.motion.AmbientMotionHost
 import com.myt.cover.ui.AddFeedSheet
 import com.myt.cover.ui.AppDock
 import com.myt.cover.ui.BookmarksScreen
@@ -140,6 +142,13 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         val debugError = if (BuildConfig.DEBUG) intent?.getStringExtra("myt_error") else null
+        // Debug 包限定：运动中玻璃策略 A/B 实测开关（默认 FROZEN；`--es myt_backdrop_mode throttled` 切节流录制）。
+        if (BuildConfig.DEBUG) {
+            when (intent?.getStringExtra("myt_backdrop_mode")) {
+                "throttled" -> MotionBackdrop.mode = BackdropMotionMode.THROTTLED
+                "frozen" -> MotionBackdrop.mode = BackdropMotionMode.FROZEN
+            }
+        }
         if (intent?.getBooleanExtra("myt_wiped", false) == true) {
             android.widget.Toast.makeText(this, "已清除全部本地数据，应用已重置", android.widget.Toast.LENGTH_SHORT).show()
         }
@@ -271,12 +280,13 @@ private fun AppRoot(
     val backdropHost = remember { GlassBackdropHost() }
     backdropHost.layer = backdropLayer
     val backdropPaused = remember { mutableStateOf(false) }
-    // 原子录制闸门：仅静止帧把页面整层录进 backdropLayer；连续帧（动画/滚动）直接 drawContent。
+    // 原子录制闸门（Motion 3.0 P0-1）：静止帧录制整页离屏层；连续帧按 MotionBackdrop.mode（FROZEN/THROTTLED）处理，
+    // 其中 FROZEN 沿用上一张真实快照继续供玻璃模糊，不再把材质硬切回纯色填充。
     val backdropGate = remember { BackdropFrameGate() }
     val backdropIdleTick = remember { mutableIntStateOf(0) }
-    val idleRefreshPending = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+    val backdropScheduler = remember { BackdropRefreshScheduler() }
     val idleScope = rememberCoroutineScope()
-    val idleRefreshDelayMs = 80L
+    AmbientMotionHost {
     CompositionLocalProvider(
         LocalCoverLoader provides remember { AndroidCoverLoader(vm.coverRepository) },
         LocalWallStyle provides WallStyle(vm.wallpaper, vm.tintStrength),
@@ -310,7 +320,7 @@ private fun AppRoot(
                     }
 
                     val screen = vm.screen
-                    // 模态浮层打开或玻璃关闭时立刻失活并丢弃快照，避免底栏/Sheet 采样旧帧。
+                    // 模态浮层打开或玻璃关闭时立刻失活并丢弃快照，避免底栏/Sheet 采样旧帧；恢复时首帧必定重新录制。
                     LaunchedEffect(
                         searchOpen, vm.isMeOpen, vm.isPlayerOpen, screen, vm.glassQualityMode,
                     ) {
@@ -318,7 +328,10 @@ private fun AppRoot(
                             vm.glassQualityMode == GlassQuality.OFF
                         ) {
                             backdropHost.active = false
+                            backdropHost.frozen = false
                             backdropHost.hasSnapshot = false
+                            backdropGate.reset()
+                            backdropScheduler.cancel()
                         }
                     }
                     // 页面子树内的控件不能采样自身捕获层（会递归），改用前景材质；
@@ -338,27 +351,43 @@ private fun AppRoot(
                                 val sheetOpen = backdropHost.openSheetCount > 0
                                 // 读取 idleTick 让「静止后补录」的一次性重绘只失效绘制阶段，不重组页面。
                                 val idleTick = backdropIdleTick.intValue
-                                val canRecord = !backdropPaused.value && !modalOverlay && !sheetOpen && glassOn
-                                if (canRecord && idleTick >= 0 && backdropGate.shouldRecord(System.nanoTime())) {
-                                    backdropHost.hasSnapshot = true
-                                    backdropHost.active = true
-                                    backdropLayer.record { this@drawWithContent.drawContent() }
-                                    drawLayer(backdropLayer)
-                                } else {
-                                    if (canRecord) {
-                                        // 连续帧（动画/列表滚动）：跳过整页离屏录制，底栏玻璃退回半透明填充。
-                                        backdropHost.active = false
-                                        if (idleRefreshPending.compareAndSet(false, true)) {
-                                            idleScope.launch {
-                                                delay(idleRefreshDelayMs)
-                                                idleRefreshPending.set(false)
-                                                backdropIdleTick.intValue += 1
-                                            }
-                                        }
+                                val now = System.nanoTime()
+                                if (glassOn && !modalOverlay && !sheetOpen && !backdropPaused.value) {
+                                    val allow = if (MotionBackdrop.mode == BackdropMotionMode.THROTTLED) {
+                                        backdropGate.shouldRecordThrottled(now, MotionBackdrop.throttleGapNanos)
                                     } else {
-                                        // Sheet 打开期间页面照常绘制，但根层冻结为打开前一帧供 Sheet 采样。
-                                        backdropHost.active = sheetOpen && !modalOverlay && glassOn &&
-                                            !backdropPaused.value && backdropHost.hasSnapshot
+                                        backdropGate.shouldRecord(now)
+                                    }
+                                    if (allow && idleTick >= 0) {
+                                        backdropScheduler.cancel()
+                                        backdropHost.hasSnapshot = true
+                                        backdropHost.active = true
+                                        backdropHost.frozen = false
+                                        backdropLayer.record { this@drawWithContent.drawContent() }
+                                        drawLayer(backdropLayer)
+                                    } else {
+                                        // 连续帧（动画/滚动）：不录新帧，沿用上一张真实快照（FROZEN）或按节拍跳过（THROTTLED）；
+                                        // 底栏玻璃继续真实模糊，且运动期间不产生额外重绘帧，静止后仅补录一次。
+                                        if (backdropHost.hasSnapshot) {
+                                            backdropHost.active = true
+                                            backdropHost.frozen = true
+                                        }
+                                        backdropScheduler.schedule(idleScope, backdropGate) {
+                                            backdropIdleTick.intValue += 1
+                                        }
+                                        drawContent()
+                                    }
+                                } else {
+                                    // 玻璃关闭 / 模态遮挡 / Sheet 打开 / 墙面拖拽暂停：本帧不录制，只维持空闲计时。
+                                    // Sheet 打开期间主捕获层冻结为打开前一帧供 Sheet 采样（active 语义不变）。
+                                    backdropGate.noteAttempt(now)
+                                    backdropScheduler.cancel()
+                                    backdropHost.active = sheetOpen && !modalOverlay && glassOn &&
+                                        !backdropPaused.value && backdropHost.hasSnapshot
+                                    if (backdropPaused.value && glassOn && !modalOverlay && !sheetOpen) {
+                                        backdropScheduler.schedule(idleScope, backdropGate) {
+                                            backdropIdleTick.intValue += 1
+                                        }
                                     }
                                     drawContent()
                                 }
@@ -469,6 +498,7 @@ private fun AppRoot(
                 }
             }
         }
+    }
     }
 }
 
