@@ -1,6 +1,26 @@
 //! 存档形状与迁移的单测：直接用老档 JSON 断言，不需要写盘。
 
 use super::*;
+
+/// 给 `Saved` 新增字段时，用它**同时**验证 v1（无 `v`）与 v2 两代老档缺省，避免只测了单一版本：
+/// `assert_old_docs_default("your_new_field", |s| s.your_new_field.is_empty());`
+/// `tools/schema-audit.mjs` 会检查 `LEGACY_FIELDS` 之外的新字段在测试里出现这条调用（键名对齐）。
+fn assert_old_docs_default(key: &str, is_default: impl Fn(&Saved) -> bool) {
+    let v1 = parse(r#"{"favorites":["a"],"speed":1.75,"queue":["x"]}"#).expect("v1 老档必须能读");
+    let v2 = parse(
+        r#"{"v":2,"videos":[["p","n"]],"progress":[["ep",1.0]],"listen_log":[[1,2,"s","e"]]}"#,
+    )
+    .expect("v2 老档必须能读");
+    assert!(is_default(&v1), "v1 老档缺 `{key}` 时应取默认值");
+    assert!(is_default(&v2), "v2 老档缺 `{key}` 时应取默认值");
+}
+
+/// 夹具自检：助手对两代老档都生效（也作为新字段测试的写法示例）。
+#[test]
+fn old_doc_default_helper_covers_v1_and_v2() {
+    assert_old_docs_default("off_modules", |s| s.off_modules.is_empty());
+}
+
 /// 裁片段窗口：正常位置往前 20 秒起 60 秒；靠尾部时整体前移，至少 5 秒。
 #[test]
 fn bite_window_matches_shell() {
