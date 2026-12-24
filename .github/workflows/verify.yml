@@ -47,6 +47,6 @@ jobs:
         run: bash ./gradlew :app:testDebugUnitTest :app:lintDebug --no-daemon --stacktrace
       - name: Submit Gradle dependency graph
         if: github.event_name == 'push'
-        uses: gradle/actions/dependency-submission@v4
+        uses: gradle/actions/dependency-submission@v6
         with:
           build-root-directory: android
