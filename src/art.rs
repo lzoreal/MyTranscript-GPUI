@@ -18,7 +18,9 @@ use std::sync::{Arc, Mutex};
 const ART_PREFETCH_WORKERS: usize = 6;
 
 /// 各内存位图缓存的字节预算：超出后按 LRU 淘汰最久未用的条目，避免长期运行内存单调上涨。
-const DECODED_CACHE_BYTES: usize = 64 * 1024 * 1024;
+/// 320px 缩略图一张约 0.4MB（BGRA）；年度榜单「全部」一页最多 266 个不同节目（约 109MB），
+/// 预算低于这个数时会在同一帧里把前面的图挤掉、下一帧再全部重新解码，UI 线程直接卡死。
+const DECODED_CACHE_BYTES: usize = 160 * 1024 * 1024;
 const HERO_CACHE_BYTES: usize = 96 * 1024 * 1024;
 const BLURRED_CACHE_BYTES: usize = 8 * 1024 * 1024;
 
@@ -115,6 +117,8 @@ pub struct Art {
     hero_attempted: Arc<Mutex<HashSet<String>>>,
     /// 正在后台压缩的 key，避免同一个文件反复排队。
     shrinking: Arc<Mutex<HashSet<String>>>,
+    /// 已经压缩过的 key：320px PNG 仍可能 >200KB，只看文件大小会无限重压 + 重绘。
+    shrunk: Arc<Mutex<HashSet<String>>>,
     /// 已尝试过远端抓取的 key（电台台标等），避免每帧重复排队。
     attempted: Arc<Mutex<HashSet<String>>>,
     version: Arc<AtomicUsize>,
@@ -141,10 +145,28 @@ impl Art {
             hero: Arc::new(Mutex::new(ByteLru::new(HERO_CACHE_BYTES))),
             hero_attempted: Arc::new(Mutex::new(HashSet::new())),
             shrinking: Arc::new(Mutex::new(HashSet::new())),
+            shrunk: Arc::new(Mutex::new(HashSet::new())),
             attempted: Arc::new(Mutex::new(HashSet::new())),
             version: Arc::new(AtomicUsize::new(0)),
             proxy,
         }
+    }
+
+    /// 是否已经压过一次（进程内）。只看文件大小会把「压完仍 >200KB 的 320px PNG」
+    /// 当成原图，每次渲染都重压并 bump version，造成永久重绘循环。
+    fn is_shrunk(&self, key: &str) -> bool {
+        self.shrunk.lock().map(|s| s.contains(key)).unwrap_or(true)
+    }
+
+    fn mark_shrunk(&self, key: &str) {
+        if let Ok(mut s) = self.shrunk.lock() {
+            s.insert(key.to_string());
+        }
+    }
+
+    /// 文件 >200KB 才视为可能未压缩的原图；已压过的 key 不再重复排队。
+    fn should_shrink(&self, key: &str, path: &std::path::Path) -> bool {
+        std::fs::metadata(path).map(|m| m.len()).unwrap_or(0) > 200_000 && !self.is_shrunk(key)
     }
 
     /// 原图多是 3000×3000（36MB 解码 / 一张要 60–100ms），库页一次几十张会把首帧拖死。
@@ -163,7 +185,7 @@ impl Art {
         let this = self.clone();
         let key_bg = key.clone();
         let ok = crate::task::spawn("art-fetch", move || {
-            let key = key_bg;
+            let key = key_bg.clone();
             if let Ok(bytes) = std::fs::read(&path)
                 && let Ok(img) = image::load_from_memory(&bytes)
             {
@@ -188,6 +210,8 @@ impl Art {
                 let _ = img.save_with_format(&path, image::ImageFormat::Png);
                 this.version.fetch_add(1, Ordering::Relaxed);
             }
+            // 压完的 320px PNG 仍可能 >200KB：记下来，下次直接同步解码，别再反复排队 + bump。
+            this.mark_shrunk(&key_bg);
             if let Ok(mut s) = this.shrinking.lock() {
                 s.remove(&key);
             }
@@ -208,7 +232,7 @@ impl Art {
         }
         let path = self.path_of(key)?;
         // 大图先甩给后台缩，这一帧不画（避免 UI 线程卡在 3000px 解码上）
-        if std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0) > 200_000 {
+        if self.should_shrink(key, &path) {
             self.shrink_in_background(key, path);
             return None;
         }
@@ -248,7 +272,7 @@ impl Art {
             return Some(img.clone());
         }
         let path = self.path_of(key)?;
-        if std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0) > 200_000 {
+        if self.should_shrink(key, &path) {
             self.shrink_in_background(key, path);
             return None;
         }
@@ -289,7 +313,7 @@ impl Art {
             return Some(render);
         }
         let path = self.path_of(key)?;
-        if std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0) > 200_000 {
+        if self.should_shrink(key, &path) {
             self.shrink_in_background(key, path);
             return None;
         }
@@ -780,5 +804,20 @@ mod tests {
         cache.put("small".into(), test_render(4, 8));
         assert_eq!(cache.used_bytes, 128);
         assert_eq!(cache.len(), 1);
+    }
+
+    #[test]
+    fn shrunk_key_is_not_queued_again_even_if_file_stays_large() {
+        // 320px PNG 仍可能 >200KB：压过一次后再看文件大小会无限重压 + 重绘。
+        let path = std::env::temp_dir().join(format!(
+            "myt-art-shrink-test-{}.bin",
+            std::process::id()
+        ));
+        std::fs::write(&path, vec![0u8; 200_001]).unwrap();
+        let art = Art::new();
+        assert!(art.should_shrink("k", &path));
+        art.mark_shrunk("k");
+        assert!(!art.should_shrink("k", &path));
+        let _ = std::fs::remove_file(&path);
     }
 }
