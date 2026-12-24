@@ -13,7 +13,6 @@ import com.myt.cover.feature.ui.LocalGlassBackdrop
 import com.myt.cover.feature.ui.LocalGlassQuality
 import com.myt.cover.feature.ui.resolveGlassQuality
 
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent

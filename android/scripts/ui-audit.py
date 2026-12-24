@@ -12,6 +12,10 @@
 4. 视觉 token：`ui/*.kt` 里的 `Color(0x...)`（除 `Ui.kt` token 定义）与
    `RoundedCornerShape(<数字>.dp)` 字面量必须为 0 处。
 5. 动效：`tween` 必须全部走 `Motion.*` 角色（字面量 0 处），且任何时长不得超过 560ms。
+6. Motion 3.0（v2）：字面量缓动/spring 仅允许 `Motion.kt`；`rememberInfiniteTransition` 仅允许
+   `ui/motion/AmbientMotion.kt`；恒真 `AnimatedVisibility` 死动画 = 0；`ui/*.kt` `delay(` ≤10（输出台账）；
+   `collectIsPressedAsState` = 0；`positionInRoot(` ≤3；`cleanClick` 必经 `motionPress`，`GlassSheet` 与
+   `DismissFollowBox` 必经 `predictiveDismiss`。
 
 用法：python android/scripts/ui-audit.py [--json out/ui-audit.json]
 退出码 0 = 全部门禁通过；1 = 有违规项。
@@ -29,6 +33,15 @@ MAX_HEX_OUTSIDE_TOKENS = 0
 MAX_RADIUS_LITERALS = 0
 MAX_LITERAL_TWEEN_MS = 560
 MAX_LITERAL_TWEENS = 0
+# ---- v2（Motion 3.0）预算 ----
+MOTION_TOKEN_FILE = "Motion.kt"
+AMBIENT_FILE = "AmbientMotion.kt"
+MAX_LITERAL_EASINGS = 0
+MAX_LITERAL_SPRINGS = 0
+MAX_INFINITE_TRANSITIONS = 0
+MAX_DEAD_ANIMATIONS = 0
+MAX_DELAY_CALLS = 10
+MAX_POSITION_IN_ROOT = 3
 
 
 def read(p: Path) -> str:
@@ -189,6 +202,106 @@ def check_motion(ui_files: list[Path], main: Path) -> tuple[list[str], int]:
     return errs, literal_count
 
 
+def check_motion_v2(ui_files: list[Path], main: Path, motion_files: list[Path]) -> dict:
+    """Motion 3.0 静态门禁：字面量缓动/弹簧、无限动画、死动画、delay 台账、按压/预测退场接线。"""
+    errs: list[str] = []
+    literal_easings: list[str] = []
+    literal_springs: list[str] = []
+    infinite: list[str] = []
+    dead: list[str] = []
+    delays: list[str] = []
+    collect_pressed: list[str] = []
+    position_root: list[str] = []
+
+    page_sources = list(ui_files) + [main]
+    for f in page_sources:
+        lines = read(f).splitlines()
+        for i, raw in enumerate(lines, 1):
+            code = strip_line_comment(raw)
+            if f.name != MOTION_TOKEN_FILE:
+                if re.search(r"CubicBezierEasing\s*\(", code) or re.search(
+                    r"\b(FastOutSlowInEasing|LinearOutSlowInEasing|EaseInOut)\b", code
+                ):
+                    literal_easings.append(f"{f.name}:{i}: {code.strip()}")
+                if re.search(r"(?<![\w.])spring\s*\(", code):
+                    literal_springs.append(f"{f.name}:{i}: {code.strip()}")
+            if f.name != AMBIENT_FILE and "rememberInfiniteTransition(" in code:
+                infinite.append(f"{f.name}:{i}")
+            if re.search(r"\bdelay\s*\(", code):
+                delays.append(f"{f.name}:{i}")
+            if re.search(r"collectIsPressedAsState\s*\(\)", code) and not code.lstrip().startswith("import "):
+                collect_pressed.append(f"{f.name}:{i}")
+            if "positionInRoot(" in code:
+                position_root.append(f"{f.name}:{i}")
+        whole = "\n".join(strip_line_comment(l) for l in lines)
+        for m in re.finditer(r"AnimatedVisibility\s*\(\s*visible\s*=\s*true", whole):
+            dead.append(f"{f.name}:{whole.count(chr(10), 0, m.start()) + 1}")
+    for f in motion_files:
+        if f.name == AMBIENT_FILE:
+            continue
+        for i, raw in enumerate(read(f).splitlines(), 1):
+            code = strip_line_comment(raw)
+            if "rememberInfiniteTransition(" in code:
+                infinite.append(f"{f.name}:{i}")
+
+    if len(literal_easings) > MAX_LITERAL_EASINGS:
+        errs.append(f"Motion 3.0: 字面量缓动 {len(literal_easings)} 处（预算 {MAX_LITERAL_EASINGS}），必须改用 Motion.Std/Decel/Accel/Emphasized/Linear")
+    if len(literal_springs) > MAX_LITERAL_SPRINGS:
+        errs.append(f"Motion 3.0: 字面量 spring() {len(literal_springs)} 处（预算 {MAX_LITERAL_SPRINGS}），必须改用 Motion.Spring.*")
+    if len(infinite) > MAX_INFINITE_TRANSITIONS:
+        errs.append(f"Motion 3.0: rememberInfiniteTransition {len(infinite)} 处（预算 {MAX_INFINITE_TRANSITIONS}），统一走 ui/motion/AmbientMotion.kt 单钟")
+    if len(dead) > MAX_DEAD_ANIMATIONS:
+        errs.append(f"Motion 3.0: 恒真 AnimatedVisibility 死动画 {len(dead)} 处")
+    if len(delays) > MAX_DELAY_CALLS:
+        errs.append(f"Motion 3.0: ui/*.kt delay() 共 {len(delays)} 处，超过台账上限 {MAX_DELAY_CALLS}")
+    if collect_pressed:
+        errs.append(f"Motion 3.0: collectIsPressedAsState 仍被 {len(collect_pressed)} 处使用，按压改走 Modifier.motionPress")
+    if len(position_root) > MAX_POSITION_IN_ROOT:
+        errs.append(f"Motion 3.0: positionInRoot() 共 {len(position_root)} 处，超过预算 {MAX_POSITION_IN_ROOT}")
+
+    common = read(next(f for f in ui_files if f.name == "CommonUi.kt"))
+    for fn in ("fun Modifier.cleanClick(", "fun Modifier.cleanCombinedClick("):
+        start = common.find(fn)
+        if start < 0:
+            continue
+        body = common[start:start + 2600]
+        if "motionPress(" not in body and "motionPressCombined(" not in body:
+            errs.append(f"CommonUi.kt: {fn} 未经过 motionPress 原语")
+    if "predictiveDismiss(" not in common:
+        errs.append("CommonUi.kt: GlassSheet 未接 predictiveDismiss 跟手/预测返回")
+    if not any("fun Modifier.motionPress(" in read(f) for f in motion_files):
+        errs.append("ui/motion: 缺少 Modifier.motionPress 原语")
+    dismiss_follow = next((f for f in motion_files if f.name == "DismissFollow.kt"), None)
+    if dismiss_follow is None or "predictiveDismiss(" not in read(dismiss_follow):
+        errs.append("ui/motion/DismissFollow.kt: 浮层跟手未接 predictiveDismiss")
+
+    return {
+        "errors": errs,
+        "metrics": {
+            "literalEasingCount": len(literal_easings),
+            "literalEasingBudget": MAX_LITERAL_EASINGS,
+            "literalSpringCount": len(literal_springs),
+            "literalSpringBudget": MAX_LITERAL_SPRINGS,
+            "infiniteTransitionCount": len(infinite),
+            "infiniteTransitionBudget": MAX_INFINITE_TRANSITIONS,
+            "deadAnimationCount": len(dead),
+            "deadAnimationBudget": MAX_DEAD_ANIMATIONS,
+            "delayCallCount": len(delays),
+            "delayCallBudget": MAX_DELAY_CALLS,
+            "collectIsPressedCount": len(collect_pressed),
+            "positionInRootCount": len(position_root),
+            "positionInRootBudget": MAX_POSITION_IN_ROOT,
+        },
+        "literalEasings": literal_easings,
+        "literalSprings": literal_springs,
+        "infiniteTransitions": infinite,
+        "deadAnimations": dead,
+        "delayLedger": delays,
+        "collectIsPressed": collect_pressed,
+        "positionInRoot": position_root,
+    }
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--json", help="把审计结果另存为 JSON")
@@ -209,6 +322,9 @@ def main() -> int:
     glass_errs = check_glass_boundary(ui_files, main_kt)
     touch_errs = check_touch_targets(ui_files)
     motion_errs, literal_tweens = check_motion(ui_files, main_kt)
+    motion_dir = ui_dir / "motion"
+    motion_files = sorted(motion_dir.glob("*.kt")) if motion_dir.is_dir() else []
+    v2 = check_motion_v2(ui_files, main_kt, motion_files)
 
     errors: list[str] = []
     errors += font_bad
@@ -223,6 +339,7 @@ def main() -> int:
     errors += glass_errs
     errors += touch_errs
     errors += motion_errs
+    errors += v2["errors"]
     if literal_tweens > MAX_LITERAL_TWEENS:
         errors.append(
             f"存在 {literal_tweens} 处 tween 数字字面量，超过基线 {MAX_LITERAL_TWEENS}；请改用 Motion.* 角色"
@@ -241,10 +358,12 @@ def main() -> int:
             "literalTweenCount": literal_tweens,
             "literalTweenBudget": MAX_LITERAL_TWEENS,
             "literalTweenMaxMs": MAX_LITERAL_TWEEN_MS,
+            **v2["metrics"],
         },
         "errors": errors,
         "hexOutsideTokens": hex_locs,
         "radiusLiterals": radius_locs,
+        "motionV2": {k: v for k, v in v2.items() if k not in ("errors", "metrics")},
     }
 
     print("UI audit")

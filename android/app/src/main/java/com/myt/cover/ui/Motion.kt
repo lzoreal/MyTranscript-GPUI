@@ -80,6 +80,8 @@ object Motion {
         val Bouncy = spring<Float>(dampingRatio = 0.60f, stiffness = 500f)
         /** 容器尺寸生长（animateContentSize 用 IntSize 版本，参数同 [Settle]）。 */
         val SettleSize = spring<androidx.compose.ui.unit.IntSize>(dampingRatio = 0.86f, stiffness = 380f)
+        /** Dp 属性（滑块拇指尺寸等 animateDpAsState 场景）版本，参数同 [Snappy]。 */
+        val SnappyDp = spring<Dp>(dampingRatio = 0.78f, stiffness = 700f)
     }
 
     /** 系统关闭动画（开发者选项动画缩放 0 / 无障碍减弱动效）时保留状态变化、去掉位移与回弹。 */

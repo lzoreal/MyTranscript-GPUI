@@ -242,6 +242,126 @@ class PerfBenchmark {
         }
     }
 
+    /** Motion 3.0：节目页 push/pop（含共享封面启动/回归）连续往返，量转场帧。 */
+    @Test
+    fun pushPopFrames() {
+        rule.measureRepeated(
+            packageName = target,
+            metrics = listOf(FrameTimingMetric()),
+            compilationMode = baselineProfile,
+            startupMode = StartupMode.WARM,
+            iterations = 5,
+            setupBlock = { launchWall() },
+        ) {
+            val h = device.displayHeight
+            repeat(2) {
+                val show = waitForPoster("The Daily", minTop = h / 5)
+                assertNotNull("海报墙 The Daily 不可见", show)
+                show!!.click()
+                assertTrue("节目详情 push 未完成", device.wait(Until.hasObject(By.text("最新一集")), 3_000L))
+                device.waitForIdle()
+                Thread.sleep(350L)
+                device.pressBack()
+                assertTrue("节目详情 pop 未回到海报墙", device.wait(Until.hasObject(By.desc("搜索（长按更多）")), 3_000L))
+                device.waitForIdle()
+                Thread.sleep(350L)
+            }
+        }
+    }
+
+    /** Motion 3.0：播放器「更多」GlassSheet 打开/预测返回关闭，量跟手与 spring 进出帧。 */
+    @Test
+    fun sheetOpenCloseFrames() {
+        rule.measureRepeated(
+            packageName = target,
+            metrics = listOf(FrameTimingMetric()),
+            compilationMode = baselineProfile,
+            startupMode = StartupMode.WARM,
+            iterations = 5,
+            setupBlock = { launchWall() },
+        ) {
+            repeat(2) {
+                val pill = device.wait(Until.findObject(By.desc("展开播放控制")), 2_000L)
+                assertNotNull("底栏播放胶囊未找到", pill)
+                pill!!.click()
+                assertTrue("播放器未打开", device.wait(Until.hasObject(By.desc("收起播放器")), 2_500L))
+                device.waitForIdle()
+                Thread.sleep(350L)
+                val more = device.wait(Until.findObject(By.desc("更多")), 1_500L)
+                assertNotNull("播放器更多按钮未找到", more)
+                more!!.click()
+                assertTrue("更多面板未打开", device.wait(Until.hasObject(By.text("查看节目")), 2_000L))
+                device.waitForIdle()
+                Thread.sleep(300L)
+                device.pressBack()
+                assertTrue("更多面板未关闭", device.wait(Until.gone(By.text("查看节目")), 2_000L))
+                device.waitForIdle()
+                Thread.sleep(250L)
+                device.pressBack()
+                assertTrue("播放器未关闭", device.wait(Until.gone(By.desc("收起播放器")), 2_500L))
+                device.waitForIdle()
+                Thread.sleep(250L)
+            }
+        }
+    }
+
+    /** Motion 3.0：底栏胶囊 → 播放器整页浮层打开/关闭，量浮层转场与背层让位帧。 */
+    @Test
+    fun playerOpenCloseFrames() {
+        rule.measureRepeated(
+            packageName = target,
+            metrics = listOf(FrameTimingMetric()),
+            compilationMode = baselineProfile,
+            startupMode = StartupMode.WARM,
+            iterations = 5,
+            setupBlock = { launchWall() },
+        ) {
+            repeat(2) {
+                val pill = device.wait(Until.findObject(By.desc("展开播放控制")), 2_000L)
+                assertNotNull("底栏播放胶囊未找到", pill)
+                pill!!.click()
+                assertTrue("播放器未打开", device.wait(Until.hasObject(By.desc("收起播放器")), 2_500L))
+                device.waitForIdle()
+                Thread.sleep(380L)
+                device.pressBack()
+                assertTrue("播放器未关闭", device.wait(Until.gone(By.desc("收起播放器")), 2_500L))
+                device.waitForIdle()
+                Thread.sleep(300L)
+            }
+        }
+    }
+
+    /** Motion 3.0：底栏单容器变形（折叠 50dp 胶囊 ↔ 展开 tab 条），量展开/收起帧。 */
+    @Test
+    fun dockMorphFrames() {
+        rule.measureRepeated(
+            packageName = target,
+            metrics = listOf(FrameTimingMetric()),
+            compilationMode = baselineProfile,
+            startupMode = StartupMode.WARM,
+            iterations = 5,
+            setupBlock = { launchWall() },
+        ) {
+            val h = device.displayHeight
+            repeat(2) {
+                val expand = device.wait(Until.findObject(By.desc("展开底栏")), 2_000L)
+                assertNotNull("底栏展开钮未找到", expand)
+                expand!!.click()
+                assertTrue("底栏未展开", device.wait(Until.hasObject(By.text("电台")), 2_000L))
+                device.waitForIdle()
+                Thread.sleep(300L)
+                // 展开态 tab 位于屏幕底部；过滤掉可能同名但位于顶栏的节点。
+                val podcastTab = device.findObjects(By.text("播客"))
+                    .firstOrNull { it.visibleBounds.top > h * 0.7f }
+                assertNotNull("底栏播客 tab 未找到", podcastTab)
+                podcastTab!!.click()
+                assertTrue("底栏未收起", device.wait(Until.hasObject(By.desc("展开底栏")), 2_000L))
+                device.waitForIdle()
+                Thread.sleep(250L)
+            }
+        }
+    }
+
     /** 电台墙滑动：覆盖 37k 目录自绘虚拟墙平移/4 格桶窗口/可见性门控（修复 PERF-RECOMP-001 后回归）。 */
     @Test
     fun radioWallScrollFrames() {
