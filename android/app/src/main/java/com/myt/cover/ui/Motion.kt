@@ -52,6 +52,10 @@ object Motion {
     const val REST_DELAY = 260
     /** 运动中玻璃节流录制间隔（THROTTLED 策略）。 */
     const val THROTTLE_MS = 48
+    /** 墙面缩放档位落位（缩小方向旧比例 → 1，220ms decel）。 */
+    const val SETTLE = 200
+    /** 墙面惯性滑行的最小抬手速度（dp/s），低于此视为原地松手不启动惯性。 */
+    const val FLING_MIN_VELOCITY_DP = 160f
 
     val Std = CubicBezierEasing(0.2f, 0f, 0f, 1f)
     val Decel = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)

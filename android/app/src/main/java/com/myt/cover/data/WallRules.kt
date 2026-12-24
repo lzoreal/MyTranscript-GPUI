@@ -40,6 +40,20 @@ object WallRules {
         return (anchor + offset) * (newPitch / oldPitch) - anchor
     }
 
+    /** 松手后是否启动惯性滑行：抬手速度向量模长超过阈值（阈值由调用方按 dp/s 换算成 px/s）。 */
+    fun shouldFling(velocityX: Float, velocityY: Float, minVelocityPx: Float): Boolean =
+        velocityX * velocityX + velocityY * velocityY > minVelocityPx * minVelocityPx
+
+    /**
+     * 缩放档位切换的落位初值：新布局按 newPitch 排版，先用 oldPitch/newPitch 缩回旧观感再收敛到 1。
+     * 结果 >1 表示缩小（栏数变多，格子变小，放大画不露边）；<1 表示放大（栏数变少）。
+     */
+    fun zoomSettleStartScale(oldPitch: Float, newPitch: Float): Float =
+        if (oldPitch <= 0f || newPitch <= 0f) 1f else (oldPitch / newPitch).coerceIn(0.25f, 4f)
+
+    /** 缩放落位方向：缩放 <1 时直接以图形放大旧→新会在四周露出背景，需改用轻弹吸附。 */
+    fun zoomSettleNeedsPop(s0: Float): Boolean = s0 < 0.999f
+
     /** 每行实际格子数（把 2 格宽的块算作 1 格）：一行行累计铺排，负行号也能连续轮转。 */
     val ROW_CELL_COUNTS = intArrayOf(4, 3, 3, 3, 4, 2, 3, 3, 4, 3)
     private val ROW_CELL_PREFIX = IntArray(ROW_CELL_COUNTS.size + 1).also { prefix ->

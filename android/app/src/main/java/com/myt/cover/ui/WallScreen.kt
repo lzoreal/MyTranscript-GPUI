@@ -6,6 +6,10 @@ import com.myt.cover.feature.ui.LocalBackdropPause
 import com.myt.cover.feature.ui.LocalGlassQuality
 import com.myt.cover.feature.ui.resolveGlassQuality
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.splineBasedDecay
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -67,6 +71,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -88,6 +93,7 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -331,6 +337,13 @@ private fun WallContent(vm: AppViewModel) {
         }
         val scrollSeq = remember { mutableIntStateOf(0) }
         val gestureScope = rememberCoroutineScope()
+        // Motion 3.0 S7：抬手惯性（splineBasedDecay 逐帧写偏移）、缩放档位落位（旧比例 → 1 或轻弹）、
+        // 复位钮弹簧回位。三者共用串行取消：新触摸/复位/回顶会取消在跑的惯性。
+        val motionOn = Motion.enabled()
+        val flingDecay = remember(density) { splineBasedDecay<Float>(density) }
+        val zoomSettle = remember { Animatable(1f) }
+        val flingJob = remember { mutableStateOf<Job?>(null) }
+        val zoomJob = remember { mutableStateOf<Job?>(null) }
         // 顶栏磨砂已移除：不再复制一层封面做离屏 RenderEffect 模糊（真机 P50 CPU 10→29ms+），
         // 改由 WallOverlayFadeBrush 的纯色深纱承托白字。
         // 底栏玻璃改由 AppDock 通过 LocalGlassBackdrop 直接采样根页面录制层做真实后景模糊，
@@ -345,6 +358,11 @@ private fun WallContent(vm: AppViewModel) {
         LaunchedEffect(vm.homeSignal) {
             if (vm.homeSignal != seenSignal) {
                 seenSignal = vm.homeSignal
+                flingJob.value?.cancel()
+                flingJob.value = null
+                zoomJob.value?.cancel()
+                zoomJob.value = null
+                zoomSettle.snapTo(1f)
                 offsetXState.floatValue = 0f
                 offsetYState.value = homeY
             }
@@ -375,23 +393,63 @@ private fun WallContent(vm: AppViewModel) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(Unit) {
+                .pointerInput(motionOn) {
                     awaitEachGesture {
+                        // 注意：取消在跑惯性必须放在 awaitFirstDown 之后 —— 放在块首会让块在每次手势
+                        // 结束回到循环顶部时立刻取消刚刚在抬手/点击里启动的惯性或复位动画。
                         awaitFirstDown(requireUnconsumed = false)
+                        flingJob.value?.cancel()
+                        flingJob.value = null
+                        zoomJob.value?.cancel()
+                        zoomJob.value = null
+                        if (zoomSettle.value != 1f) {
+                            zoomJob.value = gestureScope.launch {
+                                zoomSettle.animateTo(1f, tween(Motion.FAST, easing = Motion.Decel))
+                            }
+                        }
                         if (offsetYState.value == null) offsetYState.value = homeYState.value
                         val startCols = colsState.value
+                        val tracker = VelocityTracker()
                         var zoom = 1f
                         var anchor = Offset(widthState.value / 2f, offsetYState.value ?: homeYState.value)
+                        var moved = false
                         do {
                             val event = awaitPointerEvent()
                             val zoomChange = event.calculateZoom()
                             val pan = event.calculatePan()
                             val centroid = event.calculateCentroid(useCurrent = true)
-                            if (centroid.x.isFinite() && centroid.y.isFinite()) anchor = centroid
+                            if (centroid.x.isFinite() && centroid.y.isFinite()) {
+                                anchor = centroid
+                                tracker.addPosition(event.changes.first().uptimeMillis, centroid)
+                            }
                             if (zoomChange != 1f) {
                                 zoom = (zoom * zoomChange).coerceIn(0.3f, 3.5f)
                                 val next = WallRules.nearestCols(startCols / zoom)
-                                if (previewCols != next) previewCols = next
+                                val prev = previewCols ?: colsState.value
+                                if (next != prev) {
+                                    previewCols = next
+                                    if (motionOn) {
+                                        // 缩放落位（S7）：栏位切换后新布局立即排版，用一次 200ms 的比例过渡
+                                        // 吸收跳变。缩小方向 s0>1 放大绘制绝不露底；放大方向 s0<1 会露背景边，
+                                        // 改为轻弹 1.025→1 的吸附强调。均不改变锚点换算（仍在抬手时做）。
+                                        val width = widthState.value.coerceAtLeast(1f)
+                                        val gap = gapState.value
+                                        val s0 = WallRules.zoomSettleStartScale(
+                                            WallRules.pitchPx(width, gap, prev),
+                                            WallRules.pitchPx(width, gap, next),
+                                        )
+                                        zoomJob.value?.cancel()
+                                        zoomJob.value = gestureScope.launch {
+                                            if (WallRules.zoomSettleNeedsPop(s0)) {
+                                                zoomSettle.snapTo(1.025f)
+                                                zoomSettle.animateTo(1f, Motion.Spring.Snappy)
+                                            } else if (s0 > 1.001f) {
+                                                zoomSettle.snapTo(s0)
+                                                zoomSettle.animateTo(1f, tween(Motion.SETTLE, easing = Motion.Decel))
+                                            }
+                                        }
+                                    }
+                                }
                             }
                             if (pan != Offset.Zero) {
                                 if (!scrolling.value) {
@@ -402,6 +460,7 @@ private fun WallContent(vm: AppViewModel) {
                                 }
                                 offsetXState.floatValue -= pan.x
                                 offsetYState.value = (offsetYState.value ?: homeYState.value) - pan.y
+                                moved = true
                             }
                             if (zoomChange != 1f || pan != Offset.Zero) {
                                 event.changes.forEach { it.consume() }
@@ -409,10 +468,37 @@ private fun WallContent(vm: AppViewModel) {
                         } while (event.changes.any { it.pressed })
                         val chosen = previewCols
                         previewCols = null
-                        if (scrolling.value) {
+                        val velocity = if (moved && chosen == null && motionOn) {
+                            tracker.calculateVelocity()
+                        } else {
+                            androidx.compose.ui.unit.Velocity.Zero
+                        }
+                        val minFlingPx = with(density) { Motion.FLING_MIN_VELOCITY_DP.dp.toPx() }
+                        if (chosen == null && WallRules.shouldFling(velocity.x, velocity.y, minFlingPx)) {
+                            // 抬手惯性：splineBasedDecay 按真实抬手速度滑行，期间继续暂停玻璃后景采样。
+                            val seq = scrollSeq.intValue
+                            val startX = offsetXState.floatValue
+                            val startY = offsetYState.value ?: homeYState.value
+                            scrolling.value = true
+                            backdropPaused.value = true
+                            flingJob.value = gestureScope.launch {
+                                flingWallOffsets(
+                                    decay = flingDecay,
+                                    startX = startX, startY = startY,
+                                    velocityX = velocity.x, velocityY = velocity.y,
+                                    writeX = { offsetXState.floatValue = it },
+                                    writeY = { offsetYState.value = it },
+                                )
+                                delay(Motion.REST_DELAY.toLong())
+                                if (scrollSeq.intValue == seq) {
+                                    scrolling.value = false
+                                    backdropPaused.value = false
+                                }
+                            }
+                        } else if (scrolling.value) {
                             val seq = scrollSeq.intValue
                             gestureScope.launch {
-                                delay(260)
+                                delay(Motion.REST_DELAY.toLong())
                                 if (scrollSeq.intValue == seq) {
                                     scrolling.value = false
                                     backdropPaused.value = false
@@ -450,6 +536,9 @@ private fun WallContent(vm: AppViewModel) {
                     .graphicsLayer {
                         translationX = baseX - offsetXState.floatValue
                         translationY = baseY - (offsetYState.value ?: homeY)
+                        // 缩放档位落位（S7）：栏位切换后从旧比例（或 1.025 轻弹）收敛回 1。
+                        scaleX = zoomSettle.value
+                        scaleY = zoomSettle.value
                     },
             ) {
             for (r in r0..r1) {
@@ -538,8 +627,36 @@ private fun WallContent(vm: AppViewModel) {
                         .navigationBarsPadding()
                         .padding(bottom = if (vm.dockExpanded) 162.dp else 90.dp)
                         .cleanClick {
-                            offsetXState.floatValue = 0f
-                            offsetYState.value = homeY
+                            flingJob.value?.cancel()
+                            flingJob.value = null
+                            zoomJob.value?.cancel()
+                            zoomJob.value = null
+                            val fromX = offsetXState.floatValue
+                            val fromY = offsetYState.value ?: homeY
+                            if (!motionOn) {
+                                offsetXState.floatValue = 0f
+                                offsetYState.value = homeY
+                            } else {
+                                // 复位钮弹簧回位（Motion.Spring.Settle ζ0.86/380），回位期间同样暂停后景采样。
+                                scrollSeq.intValue += 1
+                                val seq = scrollSeq.intValue
+                                scrolling.value = true
+                                backdropPaused.value = true
+                                flingJob.value = gestureScope.launch {
+                                    animateWallOffsets(
+                                        fromX = fromX, fromY = fromY,
+                                        toX = 0f, toY = homeY,
+                                        spec = Motion.Spring.Settle,
+                                        writeX = { offsetXState.floatValue = it },
+                                        writeY = { offsetYState.value = it },
+                                    )
+                                    delay(Motion.REST_DELAY.toLong())
+                                    if (scrollSeq.intValue == seq) {
+                                        scrolling.value = false
+                                        backdropPaused.value = false
+                                    }
+                                }
+                            }
                         }
                         .clip(RoundedCornerShape(Radius.Pill))
                         .mtGlassSurface(

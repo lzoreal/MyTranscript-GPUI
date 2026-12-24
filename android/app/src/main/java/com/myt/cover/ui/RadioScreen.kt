@@ -4,6 +4,9 @@ import com.myt.cover.*
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.splineBasedDecay
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,6 +37,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -41,6 +45,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -58,6 +63,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -80,10 +86,13 @@ import com.myt.cover.data.RadioScheduleRules
 import com.myt.cover.data.RadioStation
 import com.myt.cover.data.WallRules
 import com.myt.cover.data.stationMono
+import com.myt.cover.feature.ui.LocalBackdropPause
 import java.time.ZoneId
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val RADIO_CATS = listOf(
     "all" to "全部",
@@ -364,6 +373,23 @@ private fun RadioWall(
         val gapState = rememberUpdatedState(gapPx)
         val widthState = rememberUpdatedState(widthPx)
         val openState = rememberUpdatedState(onOpen)
+        // Motion 3.0 S7：电台墙与封面墙同一套物理（惯性 fling / 缩放落位 / 拖动期间暂停玻璃后景采样）。
+        val motionOn = Motion.enabled()
+        val gestureScope = rememberCoroutineScope()
+        val flingDecay = remember(density) { splineBasedDecay<Float>(density) }
+        val zoomSettle = remember { Animatable(1f) }
+        val flingJob = remember { mutableStateOf<Job?>(null) }
+        val zoomJob = remember { mutableStateOf<Job?>(null) }
+        val scrollSeq = remember { mutableIntStateOf(0) }
+        val scrolling = remember { mutableStateOf(false) }
+        val backdropPaused = LocalBackdropPause.current
+        DisposableEffect(Unit) {
+            onDispose {
+                backdropPaused.value = false
+                flingJob.value?.cancel()
+                zoomJob.value?.cancel()
+            }
+        }
         // 格桶按 WINDOW_CELLS(4 格) 对齐，快速滑动只在跨过 4 格桶时重算可见范围。
         val bucketX by remember(pitch) {
             derivedStateOf {
@@ -379,40 +405,124 @@ private fun RadioWall(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(Unit) {
+                .pointerInput(motionOn) {
                     awaitEachGesture {
+                        // 取消在跑惯性放在 awaitFirstDown 之后：块首取消会把抬手刚启动的惯性立即掐掉。
                         awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        flingJob.value?.cancel()
+                        flingJob.value = null
+                        zoomJob.value?.cancel()
+                        zoomJob.value = null
+                        if (zoomSettle.value != 1f) {
+                            zoomJob.value = gestureScope.launch {
+                                zoomSettle.animateTo(1f, tween(Motion.FAST, easing = Motion.Decel))
+                            }
+                        }
                         val startCols = colsState.value
+                        val tracker = VelocityTracker()
                         var zoom = 1f
                         var anchor = Offset(widthState.value / 2f, 0f)
+                        var moved = false
                         do {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
                             val zoomChange = event.calculateZoom()
                             val pan = event.calculatePan()
                             val pressed = event.changes.count { it.pressed }
+                            val centroid = event.calculateCentroid(useCurrent = true)
+                            if (centroid.x.isFinite() && centroid.y.isFinite()) {
+                                tracker.addPosition(event.changes.first().uptimeMillis, centroid)
+                            }
                             if (pressed >= 2) {
-                                val centroid = event.calculateCentroid(useCurrent = true)
                                 if (centroid.x.isFinite() && centroid.y.isFinite()) anchor = centroid
                                 if (zoomChange != 1f) {
                                     zoom = (zoom * zoomChange).coerceIn(0.3f, 3.5f)
                                     val next = WallRules.nearestCols(startCols / zoom)
-                                    if (previewCols != next) previewCols = next
+                                    val prev = previewCols ?: colsState.value
+                                    if (next != prev) {
+                                        previewCols = next
+                                        if (motionOn) {
+                                            val width = widthState.value.coerceAtLeast(1f)
+                                            val gap = gapState.value
+                                            val s0 = WallRules.zoomSettleStartScale(
+                                                WallRules.pitchPx(width, gap, prev),
+                                                WallRules.pitchPx(width, gap, next),
+                                            )
+                                            zoomJob.value?.cancel()
+                                            zoomJob.value = gestureScope.launch {
+                                                if (WallRules.zoomSettleNeedsPop(s0)) {
+                                                    zoomSettle.snapTo(1.025f)
+                                                    zoomSettle.animateTo(1f, Motion.Spring.Snappy)
+                                                } else if (s0 > 1.001f) {
+                                                    zoomSettle.snapTo(s0)
+                                                    zoomSettle.animateTo(1f, tween(Motion.SETTLE, easing = Motion.Decel))
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                                 if (pan != Offset.Zero) {
+                                    if (!scrolling.value) {
+                                        scrolling.value = true
+                                        backdropPaused.value = true
+                                        scrollSeq.intValue += 1
+                                    }
                                     offsetXState.floatValue -= pan.x
                                     offsetYState.floatValue -= pan.y
+                                    moved = true
                                 }
                                 if (zoomChange != 1f || pan != Offset.Zero) {
                                     event.changes.forEach { it.consume() }
                                 }
                             } else if (pan != Offset.Zero) {
+                                if (!scrolling.value) {
+                                    scrolling.value = true
+                                    backdropPaused.value = true
+                                    scrollSeq.intValue += 1
+                                }
                                 offsetXState.floatValue -= pan.x
                                 offsetYState.floatValue -= pan.y
+                                moved = true
                                 event.changes.forEach { it.consume() }
                             }
                         } while (event.changes.any { it.pressed })
                         val chosen = previewCols
                         previewCols = null
+                        val velocity = if (moved && chosen == null && motionOn) {
+                            tracker.calculateVelocity()
+                        } else {
+                            androidx.compose.ui.unit.Velocity.Zero
+                        }
+                        val minFlingPx = with(density) { Motion.FLING_MIN_VELOCITY_DP.dp.toPx() }
+                        if (chosen == null && WallRules.shouldFling(velocity.x, velocity.y, minFlingPx)) {
+                            val seq = scrollSeq.intValue
+                            val startX = offsetXState.floatValue
+                            val startY = offsetYState.floatValue
+                            scrolling.value = true
+                            backdropPaused.value = true
+                            flingJob.value = gestureScope.launch {
+                                flingWallOffsets(
+                                    decay = flingDecay,
+                                    startX = startX, startY = startY,
+                                    velocityX = velocity.x, velocityY = velocity.y,
+                                    writeX = { offsetXState.floatValue = it },
+                                    writeY = { offsetYState.floatValue = it },
+                                )
+                                delay(Motion.REST_DELAY.toLong())
+                                if (scrollSeq.intValue == seq) {
+                                    scrolling.value = false
+                                    backdropPaused.value = false
+                                }
+                            }
+                        } else if (scrolling.value) {
+                            val seq = scrollSeq.intValue
+                            gestureScope.launch {
+                                delay(Motion.REST_DELAY.toLong())
+                                if (scrollSeq.intValue == seq) {
+                                    scrolling.value = false
+                                    backdropPaused.value = false
+                                }
+                            }
+                        }
                         if (chosen != null && chosen != colsState.value) {
                             val width = widthState.value.coerceAtLeast(1f)
                             val gap = gapState.value
@@ -442,6 +552,9 @@ private fun RadioWall(
                     .graphicsLayer {
                         translationX = baseX - offsetXState.floatValue
                         translationY = baseY - offsetYState.floatValue
+                        // 缩放档位落位（S7）。
+                        scaleX = zoomSettle.value
+                        scaleY = zoomSettle.value
                     },
             ) {
                 for (r in r0..r1) {

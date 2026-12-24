@@ -76,6 +76,33 @@ class WallRulesTest {
     }
 
     @Test
+    fun flingThresholdUsesVelocityMagnitude() {
+        assertTrue(WallRules.shouldFling(600f, 0f, 400f))
+        assertTrue(WallRules.shouldFling(300f, 300f, 400f))
+        assertTrue(!WallRules.shouldFling(200f, 200f, 400f))
+        assertTrue(!WallRules.shouldFling(0f, 0f, 400f))
+        assertTrue(!WallRules.shouldFling(399f, 0f, 400f))
+    }
+
+    @Test
+    fun zoomSettleScaleAndPopDirection() {
+        // 缩小（6 栏 → 4 栏方向：newPitch 更大，新格更大）：从旧比例 <1 起步，需要轻弹而非露边缩放。
+        val zoomIn = WallRules.zoomSettleStartScale(63.5f + 3f, 95.25f + 3f)
+        assertTrue(zoomIn < 1f)
+        assertTrue(WallRules.zoomSettleNeedsPop(zoomIn))
+        // 放大（4 栏 → 6 栏）：s0>1，放大绘制再收敛到 1，不露背景边。
+        val zoomOut = WallRules.zoomSettleStartScale(98.25f, 66.5f)
+        assertEquals(98.25f / 66.5f, zoomOut, 0.0001f)
+        assertTrue(zoomOut > 1f)
+        assertTrue(!WallRules.zoomSettleNeedsPop(zoomOut))
+        // 同档位与非法输入不触发落位。
+        assertEquals(1f, WallRules.zoomSettleStartScale(98.25f, 98.25f), 0.0001f)
+        assertEquals(1f, WallRules.zoomSettleStartScale(0f, 98.25f), 0.0001f)
+        assertEquals(1f, WallRules.zoomSettleStartScale(98.25f, -1f), 0.0001f)
+        assertTrue(!WallRules.zoomSettleNeedsPop(1f))
+    }
+
+    @Test
     fun radioUniformIndexFillsDenseFourColumnRowsInOrder() {
         // 电台墙密排：每行恒 4 个 1 格瓦片，按行优先顺序铺排，负坐标同样落回池内。
         assertEquals(0, WallRules.radioUniformIndex(0, 2, 1, 3))
