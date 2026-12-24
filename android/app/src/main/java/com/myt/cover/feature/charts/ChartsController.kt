@@ -35,6 +35,8 @@ interface ChartsGateway {
     suspend fun lookupFeedUrl(appleId: String): String
     suspend fun searchOnline(term: String): List<OnlinePodcastHit>
     suspend fun artwork(url: String): ImageBitmap?
+    /** 系统内存压力回调；默认无操作，平台网关可释放内存位图缓存。 */
+    fun trimMemory() {}
 }
 
 /**
@@ -188,6 +190,9 @@ class ChartsController(
     }
 
     suspend fun artwork(url: String): ImageBitmap? = gateway.artwork(url)
+
+    /** 系统内存压力：交给网关释放可重建的内存缓存。 */
+    fun trimMemory() = gateway.trimMemory()
 
     fun cancel() {
         chartJob?.cancel()

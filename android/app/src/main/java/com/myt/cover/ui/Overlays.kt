@@ -115,6 +115,8 @@ import com.myt.cover.model.Show
 import com.myt.cover.playback.ListenOverview
 import com.myt.cover.data.OnlinePodcastHit
 import com.myt.cover.data.RadioStation
+import com.myt.cover.feature.search.LocalSearchResult
+import com.myt.cover.feature.search.SearchMatcher
 
 private data class DockTab(val id: String, val label: String, val icon: MpIconKind)
 
@@ -1290,14 +1292,6 @@ private val SEARCH_TABS = listOf(
 private const val SEARCH_ONLINE_DEBOUNCE_MS = 420L
 private val SEARCH_TRIES = listOf("剧本", "排练", "地铁图", "记忆", "算法")
 private const val SEARCH_DEBOUNCE_MS = 120L
-private const val SEARCH_EPISODE_LIMIT = 40
-private const val SEARCH_RADIO_LIMIT = 40
-
-private data class SearchHits(
-    val shows: List<Show> = emptyList(),
-    val episodes: List<Episode> = emptyList(),
-    val stations: List<RadioStation> = emptyList(),
-)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -1334,40 +1328,23 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
             vm.searchOnline(q)
         }
     }
-    var hits by remember { mutableStateOf(SearchHits()) }
+    var hits by remember { mutableStateOf(LocalSearchResult()) }
     LaunchedEffect(
         dataKey, feedKey, q, showsSnapshot, episodesSnapshot,
         radioSnapshot, customRadioSnapshot,
     ) {
         if (q.isEmpty()) {
-            hits = SearchHits()
+            hits = LocalSearchResult()
             return@LaunchedEffect
         }
         delay(SEARCH_DEBOUNCE_MS)
         hits = withContext(Dispatchers.Default) {
-            val showHits = showsSnapshot.filter {
-                it.name.contains(q, true) || it.host.contains(q, true) || it.cat.contains(q, true)
-            }
-            val episodeHits = ArrayList<Episode>(SEARCH_EPISODE_LIMIT)
-            outer@ for (s in showsSnapshot) {
-                for (ep in episodesSnapshot[s.id].orEmpty()) {
-                    if (ep.title.contains(q, true)) {
-                        episodeHits.add(ep)
-                        if (episodeHits.size >= SEARCH_EPISODE_LIMIT) break@outer
-                    }
-                }
-            }
-            val stationHits = ArrayList<RadioStation>(SEARCH_RADIO_LIMIT)
-            val needle = q.lowercase()
-            val combined = ArrayList<RadioStation>(customRadioSnapshot.size + radioSnapshot.size)
-            combined.addAll(customRadioSnapshot)
-            combined.addAll(radioSnapshot)
-            for (s in combined) {
-                if (stationHits.size >= SEARCH_RADIO_LIMIT) break
-                val hay = "${s.name} ${s.tags} ${s.country} ${s.city}".lowercase()
-                if (hay.contains(needle)) stationHits.add(s)
-            }
-            SearchHits(showHits, episodeHits, stationHits)
+            SearchMatcher.match(
+                shows = showsSnapshot,
+                episodesByShow = episodesSnapshot,
+                radioStations = customRadioSnapshot + radioSnapshot,
+                query = q,
+            )
         }
     }
     val showHits = hits.shows

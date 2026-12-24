@@ -163,6 +163,11 @@ class CoverRepository(private val context: Context) {
         return CacheInfo(files, bytes)
     }
 
+    /** 系统内存压力：只释放位图缓存，保留磁盘缓存与廉价取色表；再次显示时按需重解。 */
+    fun trimMemory() {
+        cache.evictAll()
+    }
+
     /** 清空远程封面临时文件与内存缓存；下次显示外部节目时按需重新下载。 */
     fun clearRemoteCovers() {
         cache.evictAll()

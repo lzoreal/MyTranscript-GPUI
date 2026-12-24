@@ -2,8 +2,10 @@ package com.myt.cover
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.app.Application
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -279,7 +281,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var chartsState by mutableStateOf(ChartsState())
         private set
     private val chartsPrefs = AndroidChartsPrefs(prefs)
-    private val chartsGateway: AndroidChartsGateway by lazy { AndroidChartsGateway(getApplication()) }
+    private val chartsGateway: AndroidChartsGateway by lazy { AndroidChartsGateway(getApplication()).also { chartsGatewayRef = it } }
+    private var chartsGatewayRef: AndroidChartsGateway? = null
     private val chartsController: ChartsController by lazy {
         ChartsController(
             scope = viewModelScope, gateway = chartsGateway,
@@ -898,8 +901,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var firstFrameDrawn = false
     private var bootTailStarted = false
 
+    /** 系统内存压力：释放可重建的位图缓存，防止退后台/高内存压力下被 LMK 或 OOM 杀掉。 */
+    private val memoryCallbacks = object : ComponentCallbacks2 {
+        override fun onTrimMemory(level: Int) {
+            val pressure = level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+                level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
+            if (!pressure) return
+            runCatching { coverRepository.trimMemory() }
+            runCatching { chartsGatewayRef?.trimMemory() }
+            runCatching { RadioArtworkLoader.trimMemory() }
+        }
+
+        override fun onLowMemory() {
+            onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
+        }
+
+        override fun onConfigurationChanged(newConfig: Configuration) = Unit
+    }
+
     init {
         StartupTrace.mark("ViewModel.init")
+        getApplication<Application>().registerComponentCallbacks(memoryCallbacks)
         // 明确的进度跳转（拖动/跳句/广告跳过/循环）→ 实时识别重锚解码与识别器；不做位置差值猜测，避免缓冲追赶误判。
         playback.onSeek = { posMs -> liveAsrController.onSeek(posMs) }
         RadioArtworkLoader.initDisk(getApplication<Application>().cacheDir)
@@ -2177,6 +2199,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { listenStatsController.persist() }
         playback.release()
         mainHandler.removeCallbacksAndMessages(null)
+        runCatching { getApplication<Application>().unregisterComponentCallbacks(memoryCallbacks) }
         super.onCleared()
     }
 

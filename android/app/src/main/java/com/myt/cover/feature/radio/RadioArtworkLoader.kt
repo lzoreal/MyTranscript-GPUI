@@ -45,6 +45,11 @@ internal object RadioArtworkLoader {
 
     fun peek(url: String?): ImageBitmap? = safeUrl(url)?.let { cache.get(it) }
 
+    /** 系统内存压力时释放内存位图，磁盘缓存保留。 */
+    fun trimMemory() {
+        cache.evictAll()
+    }
+
     suspend fun load(url: String?): ImageBitmap? {
         val safe = safeUrl(url) ?: return null
         cache.get(safe)?.let { return it }

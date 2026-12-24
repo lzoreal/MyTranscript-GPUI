@@ -19,4 +19,6 @@ class AndroidChartsGateway(context: Context) : ChartsGateway {
     override suspend fun searchOnline(term: String): List<OnlinePodcastHit> = repository.searchOnline(term)
 
     override suspend fun artwork(url: String): ImageBitmap? = repository.loadArtwork(url)
+
+    override fun trimMemory() = repository.clearArtMemoryCache()
 }

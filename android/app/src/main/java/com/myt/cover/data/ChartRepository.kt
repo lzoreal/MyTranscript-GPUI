@@ -338,6 +338,11 @@ class ChartRepository(cacheRoot: File? = null) {
         )
     }
 
+    /** 系统内存压力：释放榜单封面内存位图，磁盘缓存与榜单文本缓存保留。 */
+    fun clearArtMemoryCache() {
+        artCache.evictAll()
+    }
+
     suspend fun loadArtwork(url: String): ImageBitmap? {
         if (url.isBlank()) return null
         artCache.get(url)?.let { return it }
