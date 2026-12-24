@@ -93,7 +93,7 @@ private fun SettingGroupCard(
         Text(
             text = title,
             color = Tokens.T3,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.5.sp,
             modifier = Modifier.padding(start = 20.dp, bottom = 6.dp),
@@ -854,7 +854,7 @@ fun SettingsScreen(vm: AppViewModel) {
                                 text = "刷新",
                                 primary = false,
                                 height = 30.dp,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 onClick = { vm.refreshExternalFeed(url) },
                             )
                             Spacer(Modifier.width(6.dp))
@@ -862,7 +862,7 @@ fun SettingsScreen(vm: AppViewModel) {
                                 text = "移除源",
                                 primary = false,
                                 height = 30.dp,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 onClick = { vm.removeExternalFeed(url) },
                             )
                             Spacer(Modifier.width(8.dp))
@@ -1267,7 +1267,7 @@ fun SettingsScreen(vm: AppViewModel) {
                                 text = "移除",
                                 primary = false,
                                 height = 28.dp,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 onClick = { vm.removeInstalledPlugin(plugin.id) },
                             )
                         }

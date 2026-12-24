@@ -90,7 +90,7 @@ fun LiveAsrBar(vm: AppViewModel, modifier: Modifier = Modifier) {
             Text(
                 text = vm.liveText.ifBlank { "实时识别中…" },
                 color = if (err) LiveErrorColor else Tokens.T2,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 lineHeight = 14.sp,
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1,
@@ -118,7 +118,7 @@ fun LiveAsrBar(vm: AppViewModel, modifier: Modifier = Modifier) {
                             else -> "已提前 ${ahead.roundToInt()} 秒"
                         },
                         color = if (streamPaused) Tokens.T2 else Tokens.Accent,
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         fontFamily = FontFamily.Monospace,
                         maxLines = 1,
                     )
@@ -180,7 +180,7 @@ private fun LiveBarAction(
         Text(
             text = text,
             color = color,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = weight,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
@@ -275,7 +275,7 @@ private fun LiveTranscriptRow(line: LiveLine, active: Boolean) {
         Text(
             text = LiveAsrRules.formatClock(line.atSec),
             color = if (active) Tokens.Accent else Tokens.T3,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             lineHeight = 16.sp,
             fontFamily = FontFamily.Monospace,
             modifier = Modifier

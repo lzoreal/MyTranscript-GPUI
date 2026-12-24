@@ -132,7 +132,7 @@ fun StatsScreen(vm: AppViewModel) {
                         Text(
                             text = "本月听最多的节目",
                             color = Tokens.T3,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.5.sp,
                             modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 6.dp),
@@ -159,7 +159,7 @@ fun StatsScreen(vm: AppViewModel) {
                         Text(
                             text = "累计收听",
                             color = Tokens.T3,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.5.sp,
                         )
@@ -187,7 +187,7 @@ fun StatsScreen(vm: AppViewModel) {
                     Text(
                         text = "节目收听时长",
                         color = Tokens.T3,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.5.sp,
                         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 6.dp),
@@ -214,7 +214,7 @@ fun StatsScreen(vm: AppViewModel) {
                         Text(
                             text = "年度回顾",
                             color = Tokens.T3,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.5.sp,
                             modifier = Modifier.weight(1f),
@@ -333,7 +333,7 @@ private fun YearMonthCard(card: ListenMonthCard) {
         Text(
             text = "${card.month} 月",
             color = if (card.current) Tokens.Accent else Tokens.T3,
-            fontSize = 10.5.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.2.sp,
             modifier = Modifier.padding(top = 12.dp),
@@ -362,7 +362,7 @@ private fun YearMonthCard(card: ListenMonthCard) {
         Text(
             text = "${card.episodes} 集 · 日均 $avgMinutes 分钟",
             color = Tokens.T3,
-            fontSize = 11.5.sp,
+            fontSize = 12.sp,
             lineHeight = 16.sp,
             modifier = Modifier.padding(top = 7.dp),
         )
@@ -388,7 +388,7 @@ private fun StatTile(value: String, unit: String, label: String, modifier: Modif
             Text(
                 unit,
                 color = Tokens.T3,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.padding(start = 2.dp, bottom = 2.dp),
             )
@@ -396,7 +396,7 @@ private fun StatTile(value: String, unit: String, label: String, modifier: Modif
         Text(
             label,
             color = Tokens.T3,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
             modifier = Modifier.padding(top = 3.dp),
         )
@@ -417,7 +417,7 @@ private fun WeekBarRow(
         Text(
             text = "最高 $maxMin 分钟",
             color = Tokens.T3,
-            fontSize = 10.sp,
+            fontSize = 12.sp,
             modifier = Modifier.padding(bottom = 2.dp),
         )
         Row(
@@ -443,7 +443,7 @@ private fun WeekBarRow(
                             Text(
                                 text = if (hasValue) "$mins" else "0",
                                 color = if (isActive) Tokens.T1 else Tokens.T3,
-                                fontSize = 9.sp,
+                                fontSize = 12.sp,
                                 fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
                                 style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
                                 modifier = Modifier.padding(bottom = 2.dp),
@@ -466,7 +466,7 @@ private fun WeekBarRow(
                     Text(
                         text = bar.label,
                         color = if (bar.today || isActive) Tokens.Accent else Tokens.T4,
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                     )
@@ -510,7 +510,7 @@ private fun TopShowRow(show: Show, item: ShowListening, showDivider: Boolean, on
             Text(
                 text = "${(item.listenedMs / 60_000L).coerceAtLeast(1)} 分",
                 color = Tokens.Accent,
-                fontSize = 11.5.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                 style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
@@ -542,7 +542,7 @@ private fun StatItem(value: String, label: String, modifier: Modifier = Modifier
         Text(
             label,
             color = Tokens.T3,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
             modifier = Modifier.padding(top = 3.dp),
         )

@@ -542,7 +542,7 @@ private fun MiniPlayerTrack(vm: AppViewModel, ep: Episode) {
         Text(
             text = "${formatClock(positionMs / 1000L)} / ${formatClock(ep.durationSec.toLong())}",
             color = Tokens.T3,
-            fontSize = 10.sp,
+            fontSize = 12.sp,
             maxLines = 1,
             modifier = Modifier.fillMaxWidth(),
             textAlign = androidx.compose.ui.text.style.TextAlign.End,
@@ -716,7 +716,7 @@ private fun DockPill(
                         Text(
                             text = subtitle,
                             color = if (live != null) Tokens.Accent else Tokens.T3,
-                            fontSize = if (expanded) 12.sp else 10.5.sp,
+                            fontSize = 12.sp,
                             lineHeight = if (expanded) 15.sp else 13.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -768,7 +768,7 @@ private fun DockPill(
                                     .clip(CircleShape)
                                     .background(Tokens.Live)
                             )
-                            Text("LIVE", color = Tokens.T1, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
+                            Text("LIVE", color = Tokens.T1, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
                             if (playing) EqualizerBars(tint = Tokens.Accent, barHeight = 10.dp)
                         }
                     } else {
@@ -902,7 +902,7 @@ private fun DockTabBar(
                         Text(
                             text = tab.label,
                             color = tint,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
@@ -985,7 +985,7 @@ private fun DockMenu(
                 Text(
                     text = title,
                     color = Tokens.T3,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 0.5.sp,
                     modifier = Modifier.weight(1f),

@@ -76,7 +76,7 @@ fun QueueScreen(vm: AppViewModel) {
                                 Text(
                                     text = curShow?.name.orEmpty(),
                                     color = Tokens.Accent,
-                                    fontSize = 10.5.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 1.2.sp,
                                     maxLines = 1,
@@ -178,7 +178,7 @@ private fun QueueGroupLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         color = Tokens.T3,
-        fontSize = 11.sp,
+        fontSize = 12.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = 1.5.sp,
         modifier = modifier.padding(start = 20.dp, end = 18.dp, top = 20.dp, bottom = 8.dp),

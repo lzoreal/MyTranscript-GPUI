@@ -411,7 +411,7 @@ fun MpGroupCard(
         Text(
             text = title,
             color = Tokens.T3,
-            fontSize = 10.5.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.3.sp,
             modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),

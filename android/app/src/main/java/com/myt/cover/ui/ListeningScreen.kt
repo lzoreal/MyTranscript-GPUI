@@ -119,14 +119,14 @@ private fun ListeningTransport(vm: AppViewModel, ep: com.myt.cover.model.Episode
         Text(
             formatListeningClock(pos),
             color = Tokens.T2,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
             style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
         )
         Text(
             "-${formatListeningClock((duration - pos).coerceAtLeast(0L))}",
             color = Tokens.T2,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
             style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
         )

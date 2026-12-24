@@ -448,7 +448,7 @@ private fun SearchSectionLabel(text: String) {
     Text(
         text = text,
         color = Color(0xFF8FA3B4),
-        fontSize = 10.5.sp,
+        fontSize = 12.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = 1.5.sp,
         modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 8.dp),
@@ -491,7 +491,7 @@ private fun SearchFlatRow(
                     Text(
                         text = meta,
                         color = Tokens.T3,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 2.dp),
@@ -501,7 +501,7 @@ private fun SearchFlatRow(
             if (trailing != null) {
                 trailing()
             } else {
-                Text(text = tag, color = Tokens.T3, fontSize = 10.5.sp)
+                Text(text = tag, color = Tokens.T3, fontSize = 12.sp)
             }
         }
         Box(
@@ -569,7 +569,7 @@ private fun SearchOnlineRow(vm: AppViewModel, hit: OnlinePodcastHit) {
         titleMaxLines = 2,
         trailing = {
             if (subscribed) {
-                Text("已订阅", color = Tokens.T3, fontSize = 11.sp)
+                Text("已订阅", color = Tokens.T3, fontSize = 12.sp)
             } else {
                 PrimaryPill(
                     text = if (busy) "订阅中" else "订阅",
@@ -577,7 +577,7 @@ private fun SearchOnlineRow(vm: AppViewModel, hit: OnlinePodcastHit) {
                     enabled = !busy,
                     primary = false,
                     height = 30.dp,
-                    fontSize = 11.5.sp,
+                    fontSize = 12.sp,
                 )
             }
         },

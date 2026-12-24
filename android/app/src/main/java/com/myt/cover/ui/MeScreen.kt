@@ -403,7 +403,7 @@ private fun MeSection(title: String, content: @Composable () -> Unit) {
         Text(
             text = title,
             color = Tokens.T3,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.5.sp,
             modifier = Modifier.padding(start = 20.dp, bottom = 6.dp),
@@ -492,7 +492,7 @@ private fun MeStatShortcut(
         Text(
             text = label,
             color = Tokens.T3,
-            fontSize = 11.5.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
             modifier = Modifier.padding(top = 3.dp),
         )
@@ -528,7 +528,7 @@ private fun MeMonthHero(overview: ListenOverview) {
         Text(
             text = "本月收听",
             color = Tokens.T3,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.5.sp,
         )
@@ -594,8 +594,8 @@ private fun MeMonthHero(overview: ListenOverview) {
                     Text(
                         text = bar.label,
                         color = if (hot) Tokens.Accent else Tokens.T4,
-                        fontSize = 10.sp,
-                        lineHeight = 10.sp,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                     )
@@ -630,7 +630,7 @@ private fun MeMonthHero(overview: ListenOverview) {
                     Text(
                         text = label,
                         color = Tokens.T3,
-                        fontSize = 10.5.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(top = 2.dp),
                     )

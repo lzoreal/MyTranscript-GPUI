@@ -177,7 +177,7 @@ fun ShowScreen(vm: AppViewModel, showId: String, onSearch: () -> Unit = {}) {
                                     Text(
                                         text = show.cat.uppercase(),
                                         color = Tokens.T3,
-                                        fontSize = 10.5.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
                                         letterSpacing = 1.5.sp,
                                         maxLines = 1,
@@ -343,7 +343,7 @@ private fun EpisodeCard(vm: AppViewModel, show: Show, episode: Episode, showDivi
                         Text(
                             text = "${episode.dateLabel} · ${formatDurationLabel(episode.durationSec)}",
                             color = Tokens.T3,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                             maxLines = 1,
                         )
@@ -441,7 +441,7 @@ private fun MetaFlag(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         color = Tokens.T3,
-        fontSize = 11.sp,
+        fontSize = 12.sp,
         fontWeight = FontWeight.Medium,
         maxLines = 1,
         modifier = modifier,

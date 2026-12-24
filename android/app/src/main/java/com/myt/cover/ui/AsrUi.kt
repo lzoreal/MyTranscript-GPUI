@@ -109,7 +109,7 @@ fun AsrPanel(
                         fontSize = 13.sp,
                         onClick = { vm.downloadAsrModel() },
                     )
-                    Text("约 42 MB", color = Tokens.T3, fontSize = 11.sp)
+                    Text("约 42 MB", color = Tokens.T3, fontSize = 12.sp)
                 }
             }
         } else {
@@ -239,7 +239,7 @@ private fun AsrModelDownloading(vm: AppViewModel) {
             fontSize = 12.sp,
             onClick = { vm.cancelAsrModelDownload() },
         )
-        Text("约 42 MB", color = Tokens.T3, fontSize = 11.sp)
+        Text("约 42 MB", color = Tokens.T3, fontSize = 12.sp)
     }
 }
 

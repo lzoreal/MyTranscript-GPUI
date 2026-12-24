@@ -622,7 +622,7 @@ private fun HeroCell(
                 Text(
                     text = "继续收听",
                     color = Color.White,
-                    fontSize = 10.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = 0.3.sp,
                     maxLines = 1,
@@ -632,11 +632,11 @@ private fun HeroCell(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
                         // 亮黄封面上 0.18 白底只有 4.03:1，改半透明黑底承托白字。
-                        .background(Color.Black.copy(alpha = 0.42f))
+                        .background(Color.Black.copy(alpha = 0.62f))
                         .border(0.6.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(999.dp))
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 ) {
-                    Text("全部 ›", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    Text("全部 ›", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
             if (compact) {
@@ -731,7 +731,7 @@ private fun ProgressRow(fraction: Float, remainText: String) {
         Text(
             text = remainText,
             color = Color.White.copy(alpha = 0.88f),
-            fontSize = 9.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
         )
@@ -772,16 +772,16 @@ private fun WallCoverCell(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(if (big) 7.dp else 5.dp)
-                    .defaultMinSize(minWidth = if (big) 22.dp else 17.dp, minHeight = if (big) 22.dp else 17.dp)
+                    .defaultMinSize(minWidth = if (big) 24.dp else 20.dp, minHeight = if (big) 24.dp else 20.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0x9E000000))
+                    .background(Color(0xB3000000))
                     .padding(horizontal = if (big) 5.dp else 4.dp, vertical = 1.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = unread.toString(),
                     color = Color.White,
-                    fontSize = if (big) 11.sp else 10.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                 )
             }
@@ -830,7 +830,7 @@ private fun WallCardCell(
             Text(
                 text = show.cat,
                 color = Tokens.T2,
-                fontSize = 10.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.4.sp,
                 maxLines = 1,
@@ -838,8 +838,8 @@ private fun WallCardCell(
             // 固定一条 maxWidth 约束，按需缩字号，避免 1.3× 字体下「SmartLess」被硬断成「SmartLes / s」。
             AutoFitWallTitle(
                 text = show.name,
-                baseSp = if (big) 16f else 12f,
-                minSp = if (big) 12f else 9.5f,
+                baseSp = if (big) 17f else 13f,
+                minSp = 12f,
                 maxLines = if (big) 3 else 2,
                 lineHeightFactor = if (big) 1.19f else 1.17f,
                 modifier = Modifier
@@ -862,7 +862,7 @@ private fun WallCardCell(
                 Text(
                     text = latest,
                     color = Tokens.T2,
-                    fontSize = if (big) 11.sp else 10.sp,
+                    fontSize = 12.sp,
                     maxLines = 1,
                 )
             }
@@ -872,16 +872,16 @@ private fun WallCardCell(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(if (big) 7.dp else 5.dp)
-                    .defaultMinSize(minWidth = if (big) 22.dp else 17.dp, minHeight = if (big) 22.dp else 17.dp)
+                    .defaultMinSize(minWidth = if (big) 24.dp else 20.dp, minHeight = if (big) 24.dp else 20.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0x66000000))
+                    .background(Color(0xB3000000))
                     .padding(horizontal = if (big) 5.dp else 4.dp, vertical = 1.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = unread.toString(),
                     color = Color.White,
-                    fontSize = if (big) 11.sp else 10.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                 )
             }
@@ -1185,7 +1185,7 @@ private fun HostRow(vm: AppViewModel, show: Show, unread: Int) {
                     .padding(horizontal = 6.dp, vertical = 1.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(unread.toString(), color = Tokens.T1, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(unread.toString(), color = Tokens.T1, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
         }
         MpIcon(MpIconKind.Back, Modifier.size(16.dp).rotate(180f), Tokens.T3)

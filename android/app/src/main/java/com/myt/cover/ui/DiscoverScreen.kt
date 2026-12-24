@@ -272,7 +272,7 @@ private fun DiscoverRankCard(
         Text(
             show.cat,
             color = Tokens.T3,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             maxLines = 1,
             modifier = Modifier.padding(top = 2.dp),
         )
@@ -281,7 +281,7 @@ private fun DiscoverRankCard(
             onClick = onToggleSub,
             primary = false,
             height = 30.dp,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             modifier = Modifier.padding(top = 6.dp),
         )
     }
@@ -417,7 +417,7 @@ private fun ChartSheet(
             Text(
                 "Apple Podcasts · ${vm.chartRegion} · ${vm.chartTab}",
                 color = Tokens.T3,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 lineHeight = 16.sp,
                 modifier = Modifier.weight(1f),
             )
@@ -538,7 +538,7 @@ private fun ChartRow(
             Text(
                 listOf(entry.genre, entry.artist).filter { it.isNotBlank() }.joinToString(" · "),
                 color = Tokens.T3,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

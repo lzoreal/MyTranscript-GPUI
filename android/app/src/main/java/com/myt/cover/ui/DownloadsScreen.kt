@@ -73,7 +73,7 @@ fun DownloadsScreen(vm: AppViewModel) {
                     Text(
                         text = "${vm.downloadedIds.size} 集",
                         color = Tokens.T3,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.2.sp,
                         modifier = Modifier.padding(top = 4.dp),

@@ -103,7 +103,7 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                             Text(
                                 text = show.name.uppercase(),
                                 color = Tokens.T3,
-                                fontSize = 10.5.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.5.sp,
                                 maxLines = 1,
@@ -243,14 +243,14 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                                     text = if (aiOrigin) "恢复 RSS" else "刷新",
                                     primary = false,
                                     height = 30.dp,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     onClick = { vm.refreshChapters(ep.id) },
                                 )
                                 PrimaryPill(
                                     text = if (aiOrigin) "AI 重新生成" else "AI 生成",
                                     primary = false,
                                     height = 30.dp,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     onClick = { vm.generateAiChapters(ep.id) },
                                 )
                             }
@@ -515,7 +515,7 @@ private fun EpisodeGhostAction(
         Text(
             text = label,
             color = tint,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1,
             modifier = Modifier.padding(top = 4.dp),

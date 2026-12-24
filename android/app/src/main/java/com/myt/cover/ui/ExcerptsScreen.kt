@@ -93,7 +93,7 @@ fun ExcerptsScreen(vm: AppViewModel) {
                     Text(
                         text = "${items.size} / ${Excerpts.EXCERPT_MAX}",
                         color = Tokens.T3,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.4.sp,
                         modifier = Modifier.padding(start = 20.dp, top = 2.dp, bottom = 8.dp),

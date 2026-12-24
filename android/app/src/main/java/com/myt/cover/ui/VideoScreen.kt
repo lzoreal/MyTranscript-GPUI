@@ -123,7 +123,7 @@ fun VideoScreen(vm: AppViewModel, episodeId: String) {
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             MpIcon(MpIconKind.Play, Modifier.size(11.dp), Tokens.T1)
-                            Text("视频", color = Tokens.T1, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text("视频", color = Tokens.T1, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                         VideoStagePlayOverlay(vm, ep)
                         VideoStageStatus(vm, ep)
@@ -161,7 +161,7 @@ fun VideoScreen(vm: AppViewModel, episodeId: String) {
                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                             ) {
                                 MpIcon(MpIconKind.Info, Modifier.size(11.dp), Tokens.T1)
-                                Text("无视频", color = Tokens.T1, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Text("无视频", color = Tokens.T1, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -401,12 +401,12 @@ private fun BoxScope.VideoStageProgress(vm: AppViewModel, ep: com.myt.cover.mode
             Text(
                 text = formatClock(posMs / 1000L),
                 color = Color.White.copy(alpha = 0.86f),
-                fontSize = 11.sp,
+                fontSize = 12.sp,
             )
             Text(
                 text = formatClock(durationMs / 1000L),
                 color = Color.White.copy(alpha = 0.86f),
-                fontSize = 11.sp,
+                fontSize = 12.sp,
             )
         }
     }

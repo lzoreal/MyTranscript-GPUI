@@ -261,7 +261,7 @@ private fun LibraryGridCell(vm: AppViewModel, show: Show, unread: Int) {
                     Text(
                         text = unread.toString(),
                         color = Tokens.T1,
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                     )
                 }
@@ -315,13 +315,13 @@ private fun LibraryListRow(vm: AppViewModel, show: Show) {
                 Text(
                     text = "$episodeCount 集 · ${show.freq}",
                     color = Tokens.T3,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
-            Text(text = "节目", color = Tokens.T3, fontSize = 10.5.sp)
+            Text(text = "节目", color = Tokens.T3, fontSize = 12.sp)
         }
         Box(
             Modifier

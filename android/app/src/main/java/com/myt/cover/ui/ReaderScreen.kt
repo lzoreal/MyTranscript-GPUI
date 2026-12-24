@@ -250,8 +250,8 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                                 append(note)
                             },
                             color = Tokens.T3,
-                            fontSize = 11.sp,
-                            lineHeight = 13.sp,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
                             fontFamily = FontFamily.Monospace,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -858,8 +858,8 @@ private fun ReaderTimeBar(vm: AppViewModel, ep: Episode, modifier: Modifier = Mo
             Text(
                 text = fmtClockMs((shown * durationMs).toLong()),
                 color = Tokens.T2,
-                fontSize = 11.sp,
-                lineHeight = 11.sp,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1,
             )
@@ -935,8 +935,8 @@ private fun ReaderTimeBar(vm: AppViewModel, ep: Episode, modifier: Modifier = Mo
             Text(
                 text = "−" + fmtClockMs((durationMs - (shown * durationMs).toLong()).coerceAtLeast(0L)),
                 color = Tokens.T3,
-                fontSize = 11.sp,
-                lineHeight = 11.sp,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1,
             )

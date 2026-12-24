@@ -158,7 +158,7 @@ fun AdRangesPanel(vm: AppViewModel, ep: Episode, lines: List<TranscriptLine>, mo
                 },
                 primary = false,
                 height = 30.dp,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 enabled = !aiBusy,
                 onClick = { vm.scanAdsWithAi(ep.id) },
             )
@@ -166,7 +166,7 @@ fun AdRangesPanel(vm: AppViewModel, ep: Episode, lines: List<TranscriptLine>, mo
                 Text(
                     text = "需先在 设置 → AI 接口 配置 Gemini",
                     color = Tokens.T3,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     lineHeight = 16.sp,
                     modifier = Modifier.weight(1f),
                 )
@@ -262,7 +262,7 @@ private fun AdRangeRow(
             Text(
                 text = AdScan.tagLabel(range.tagName()) + (if (range.ai) " · AI" else "") + if (range.strong) " · 强" else "",
                 color = Tokens.Accent,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
             )
             Spacer(Modifier.weight(1f))
@@ -295,7 +295,7 @@ private fun AdRangeRow(
             PrimaryPill(
                 text = "跳过这段",
                 height = 30.dp,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 enabled = enabled,
                 onClick = onSkip,
             )
@@ -303,14 +303,14 @@ private fun AdRangeRow(
                 text = "听开头",
                 primary = false,
                 height = 30.dp,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 enabled = enabled,
                 onClick = onJump,
             )
             Text(
                 text = "忽略",
                 color = Tokens.T3,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
                     .cleanClick(onClick = onRemove)
@@ -376,7 +376,7 @@ fun AskPanel(vm: AppViewModel, ep: Episode, lines: List<TranscriptLine>, modifie
             PrimaryPill(
                 text = "检索原话",
                 height = 28.dp,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 onClick = { vm.askSearchNow(episodeId) },
             )
         }
@@ -389,7 +389,7 @@ fun AskPanel(vm: AppViewModel, ep: Episode, lines: List<TranscriptLine>, modifie
                 text = if (ai?.loading == true) "AI 回答中…" else "AI 回答",
                 primary = false,
                 height = 30.dp,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 enabled = ai?.loading != true,
                 onClick = { vm.askAiNow(episodeId, lines) },
             )
@@ -402,7 +402,7 @@ fun AskPanel(vm: AppViewModel, ep: Episode, lines: List<TranscriptLine>, modifie
                 Text(
                     text = aiHint,
                     color = Tokens.T3,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     lineHeight = 16.sp,
                     modifier = Modifier.weight(1f),
                 )
@@ -420,7 +420,7 @@ fun AskPanel(vm: AppViewModel, ep: Episode, lines: List<TranscriptLine>, modifie
                 Text(
                     text = "AI 回答 · ${ai.question.take(28)}",
                     color = Tokens.Accent,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -466,14 +466,14 @@ fun AskPanel(vm: AppViewModel, ep: Episode, lines: List<TranscriptLine>, modifie
                                 Text(
                                     text = "引用",
                                     color = Tokens.T3,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                 )
                                 citations.forEach { (label, sec) ->
                                     PrimaryPill(
                                         text = "跳到 $label",
                                         primary = false,
                                         height = 28.dp,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         onClick = { vm.askJump(episodeId, sec) },
                                     )
                                 }
@@ -507,7 +507,7 @@ fun AskPanel(vm: AppViewModel, ep: Episode, lines: List<TranscriptLine>, modifie
                 Text(
                     text = "命中 ${hits.size} 条",
                     color = Tokens.T3,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     modifier = Modifier.padding(top = 9.dp, bottom = 2.dp),
                 )
                 hits.forEach { hit ->
@@ -544,7 +544,7 @@ fun AskPanel(vm: AppViewModel, ep: Episode, lines: List<TranscriptLine>, modifie
                         Text(
                             text = EpisodeAsk.clockLabel(hit.start),
                             color = Tokens.Accent,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
@@ -610,7 +610,7 @@ fun PodcastExtrasPanel(vm: AppViewModel, ep: Episode, modifier: Modifier = Modif
                         Text(
                             text = sub,
                             color = Tokens.T3,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             lineHeight = 16.sp,
                             modifier = Modifier.padding(top = 1.dp),
                         )
@@ -657,7 +657,7 @@ fun PodcastExtrasPanel(vm: AppViewModel, ep: Episode, modifier: Modifier = Modif
                         Text(
                             text = meta,
                             color = Tokens.T3,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             modifier = Modifier.padding(top = 1.dp),
                         )
                     }
@@ -665,7 +665,7 @@ fun PodcastExtrasPanel(vm: AppViewModel, ep: Episode, modifier: Modifier = Modif
                         text = "复制直链",
                         primary = false,
                         height = 30.dp,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         onClick = {
                             if (alt.uri.isBlank()) {
                                 vm.toast("这个音源没有直链地址")
@@ -715,7 +715,7 @@ fun IntensivePanel(vm: AppViewModel, episodeId: String, lines: List<TranscriptLi
                 Text(
                     text = "本集笔记 $episodeNotes 条",
                     color = Tokens.T3,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                 )
             }
             Spacer(Modifier.weight(1f))
@@ -723,7 +723,7 @@ fun IntensivePanel(vm: AppViewModel, episodeId: String, lines: List<TranscriptLi
                 text = "重来",
                 primary = false,
                 height = 28.dp,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 onClick = { vm.resetIntensive(episodeId) },
             )
             Spacer(Modifier.width(6.dp))
@@ -731,7 +731,7 @@ fun IntensivePanel(vm: AppViewModel, episodeId: String, lines: List<TranscriptLi
                 text = "收起",
                 primary = false,
                 height = 28.dp,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 onClick = { vm.collapseIntensive() },
             )
         }
@@ -815,7 +815,7 @@ fun RepeatStatusRow(vm: AppViewModel, modifier: Modifier = Modifier) {
         Text(
             text = "复读中 ${formatClock(loop.startSec.toLong())}–${formatClock(loop.endSec.toLong())} · 剩 ${loop.left} 遍",
             color = Tokens.Accent,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
         )
@@ -823,7 +823,7 @@ fun RepeatStatusRow(vm: AppViewModel, modifier: Modifier = Modifier) {
             text = "停止复读",
             primary = false,
             height = 26.dp,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             onClick = { vm.stopRepeat() },
         )
     }

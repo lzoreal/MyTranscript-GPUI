@@ -549,7 +549,7 @@ private fun RadioWallCell(
                 // 按瓦片可用宽度自适应缩字，避免「SR / 国际」这类缩写被瓦片边缘裁掉。
                 val fittedSp = remember(mono, constraints.maxWidth, monoSp, fontScale) {
                     var sp = monoSp.value
-                    while (sp > 10f) {
+                    while (sp > 12f) {
                         val widthPx = measure.measure(
                             text = AnnotatedString(mono),
                             style = TextStyle(
@@ -612,8 +612,8 @@ private fun RadioWallCell(
                         Text(
                             text = "正在播",
                             color = Tokens.Accent,
-                            fontSize = 9.sp,
-                            lineHeight = 11.sp,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.4.sp,
                             modifier = Modifier.padding(bottom = 1.dp),
@@ -627,10 +627,10 @@ private fun RadioWallCell(
                                 density == WallRules.Density.Big && wide -> 17.sp
                                 density == WallRules.Density.Big -> 15.sp
                                 wide -> 12.sp
-                                // 密排 1 格瓦片用 11sp 单行，和样张 11/15 一致，能多容 1-2 个字。
-                                else -> 11.sp
+                                // 最小字号保持 12sp 可读下沿；密排 1 格仍单行省略，不挤成叠字。
+                                else -> 12.sp
                             },
-                            lineHeight = if (density == WallRules.Density.Big) 19.sp else 14.sp,
+                            lineHeight = if (density == WallRules.Density.Big) 19.sp else 15.sp,
                             fontWeight = FontWeight.Bold,
                             // 单格不换行，避免 "Deutschlandf/unk" 这种断词；双格和 Big 才允许两行。
                             maxLines = if (wide || density == WallRules.Density.Big) 2 else 1,
@@ -651,8 +651,8 @@ private fun RadioWallCell(
                         Text(
                             text = stationNowLabel(station, isLive),
                             color = if (isLive) Tokens.Accent else Tokens.T2,
-                            fontSize = 10.sp,
-                            lineHeight = 13.sp,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
                             fontWeight = if (isLive) FontWeight.SemiBold else FontWeight.Normal,
                             maxLines = if (density == WallRules.Density.Big) 2 else 1,
                             overflow = TextOverflow.Ellipsis,
@@ -690,7 +690,7 @@ internal fun StationArt(station: RadioStation, size: Int) {
             Text(
                 text = stationMono(station.name),
                 color = Color.White.copy(alpha = 0.92f),
-                fontSize = (size * 0.30f).sp,
+                fontSize = (size * 0.30f).coerceAtLeast(12f).sp,
                 fontWeight = FontWeight.ExtraBold,
             )
         }
@@ -939,7 +939,7 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                     Text(
                         text = "正在播放",
                         color = Tokens.Accent,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.4.sp,
                     )
@@ -947,7 +947,7 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                         Text(
                             text = "· ${nowPlaying.source}",
                             color = Tokens.T3,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
@@ -1031,7 +1031,7 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                         if (scheduleLoading) append(" · 刷新中…")
                     },
                     color = Tokens.T3,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 22.dp, vertical = 2.dp),
                 )
                 if (current != null) {
@@ -1045,11 +1045,11 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Box(Modifier.size(6.dp).clip(CircleShape).background(Tokens.Accent))
-                            Text("正在播出", color = Tokens.Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp)
+                            Text("正在播出", color = Tokens.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp)
                             Text(
                                 text = "还有 ${RadioScheduleRules.remainingMinutes(schedule, current, nowMin)} 分钟",
                                 color = Tokens.T3,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 modifier = Modifier.weight(1f),
                                 textAlign = TextAlign.End,
                             )
@@ -1108,7 +1108,7 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                                     Text(
                                         text = program.presenter,
                                         color = Tokens.T3,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.padding(top = 1.dp),
@@ -1122,7 +1122,7 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
                                     ProgramTiming.PAST -> Tokens.T4
                                     ProgramTiming.UPCOMING -> Tokens.T3
                                 },
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = if (isNow) FontWeight.Bold else FontWeight.Normal,
                                 modifier = Modifier.padding(start = 8.dp),
                             )
