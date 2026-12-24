@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -50,7 +51,7 @@ fun HistoryScreen(vm: AppViewModel) {
                             .fillMaxWidth()
                             .fadeUpEnter(index, key = "history:${entry.episodeId}")
                     ) {
-                        HistoryRow(vm, entry) {
+                        HistoryRow(vm, entry, showDivider = index < entries.lastIndex) {
                             vm.openEpisode(entry.episodeId)
                         }
                     }
@@ -61,59 +62,69 @@ fun HistoryScreen(vm: AppViewModel) {
 }
 
 @Composable
-private fun HistoryRow(vm: AppViewModel, entry: LastPlayed, onClick: () -> Unit) {
+private fun HistoryRow(vm: AppViewModel, entry: LastPlayed, showDivider: Boolean, onClick: () -> Unit) {
     val ep = vm.episode(entry.episodeId) ?: return
     val show = vm.show(ep.showId)
     val finished = entry.durationMs > 0L && entry.positionMs >= entry.durationMs - ListenLog.FINISH_MARGIN_MS
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 4.dp)
-            .cleanClick(onClick = onClick)
-            .surfaceCard(RoundedCornerShape(14.dp))
-            .padding(horizontal = 12.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        if (show != null) {
-            CoverImage(show, Modifier.size(46.dp), RoundedCornerShape(10.dp), 16.sp)
-        } else {
-            Column(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Tokens.A10),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text("集", color = Tokens.T2, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .cleanClick(pressScale = 0.99f, onClick = onClick)
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (show != null) {
+                CoverImage(show, Modifier.size(48.dp), RoundedCornerShape(12.dp), 17.sp)
+            } else {
+                Column(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Tokens.A10),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text("集", color = Tokens.T2, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                }
             }
-        }
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = ep.title,
-                color = Tokens.T1,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                lineHeight = 20.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val sub = buildString {
-                append(show?.name ?: entry.showName)
-                append(" · ")
-                append(if (finished) "已听完" else "听到 ${fmtHistoryClock(entry.positionMs)}")
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = ep.title,
+                    color = Tokens.T1,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    lineHeight = 21.sp,
+                    letterSpacing = (-0.15).sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val sub = buildString {
+                    append(show?.name ?: entry.showName)
+                    append(" · ")
+                    append(if (finished) "已听完" else "听到 ${fmtHistoryClock(entry.positionMs)}")
+                }
+                Text(
+                    text = sub,
+                    color = Tokens.T3,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
             }
-            Text(
-                text = sub,
-                color = Tokens.T3,
-                fontSize = 11.5.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 3.dp),
+            MpIcon(MpIconKind.Back, Modifier.size(13.dp).rotateChevron(), Tokens.T4)
+        }
+        if (showDivider) {
+            Box(
+                Modifier
+                    .padding(start = 80.dp, end = 20.dp)
+                    .fillMaxWidth()
+                    .height(0.75.dp)
+                    .background(Tokens.Hairline)
             )
         }
-        MpIcon(MpIconKind.Back, Modifier.size(14.dp).rotateChevron(), Tokens.T3)
     }
 }
 

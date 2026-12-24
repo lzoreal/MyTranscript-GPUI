@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -30,7 +29,8 @@ import androidx.compose.ui.unit.sp
 import com.myt.cover.AppViewModel
 
 /**
- * 收件箱（对齐原型 inboxScreen）：订阅节目的最新单集，支持标已读/未读、移除与点播。
+ * 收件箱：订阅节目的最新单集，支持标已读/未读、移除与点播。
+ * Editorial Ink：无卡片列表行，48dp 封面 + 发丝线分隔，状态以留白与强调色表达。
  */
 @Composable
 fun InboxScreen(vm: AppViewModel) {
@@ -46,13 +46,14 @@ fun InboxScreen(vm: AppViewModel) {
                     text = if (unreadCount > 0) "未读 $unreadCount" else "${items.size} 集",
                     color = Tokens.T3,
                     fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(start = 24.dp, end = 18.dp, bottom = 6.dp),
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.4.sp,
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 10.dp),
                 )
             }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = 4.dp, bottom = 108.dp),
+                contentPadding = PaddingValues(bottom = 108.dp),
             ) {
                 if (items.isEmpty()) {
                     item(key = "empty") {
@@ -66,81 +67,90 @@ fun InboxScreen(vm: AppViewModel) {
                                 .fillMaxWidth()
                                 .fadeUpEnter(index, key = "inbox:${ep.id}")
                         ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 18.dp, vertical = 4.dp)
-                                .surfaceCard(RoundedCornerShape(14.dp))
-                                .padding(horizontal = 12.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .cleanClick {
-                                        vm.markInboxRead(ep.id)
-                                        vm.openEpisode(ep.id)
-                                    },
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                CoverImage(show, Modifier.size(46.dp), RoundedCornerShape(10.dp), 16.sp)
-                                if (unread) {
-                                    Spacer(
-                                        Modifier
-                                            .size(6.dp)
-                                            .clip(CircleShape)
-                                            .background(Tokens.Accent)
-                                    )
-                                }
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        text = ep.title,
-                                        color = Tokens.T1,
-                                        fontSize = 15.sp,
-                                        fontWeight = if (unread) FontWeight.Bold else FontWeight.Medium,
-                                        lineHeight = 20.sp,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = "${show.name} · ${ep.dateLabel}",
-                                        color = Tokens.T3,
-                                        fontSize = 11.5.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(top = 3.dp),
-                                    )
-                                }
-                            }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(
-                                    text = if (unread) "标已读" else "已读",
-                                    color = if (unread) Tokens.Accent else Tokens.T3,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
+                            Column(Modifier.fillMaxWidth()) {
+                                Row(
                                     modifier = Modifier
-                                        .cleanClick {
-                                            if (unread) vm.markInboxRead(ep.id) else vm.markInboxUnread(ep.id)
-                                        }
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(Tokens.A10)
-                                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                                )
-                                Spacer(Modifier.height(6.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .size(30.dp)
-                                        // M10：✕ 对 TalkBack 读出动作，而不是“乘号”。
-                                        .iconDescription("忽略这条更新：${ep.title}")
-                                        .cleanClick { vm.removeFromInbox(ep.id) },
-                                    contentAlignment = Alignment.Center,
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    MpIcon(MpIconKind.Close, Modifier.size(14.dp), Tokens.T3)
+                                    Row(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .cleanClick(pressScale = 0.99f) {
+                                                vm.markInboxRead(ep.id)
+                                                vm.openEpisode(ep.id)
+                                            },
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Box {
+                                            CoverImage(show, Modifier.size(48.dp), RoundedCornerShape(12.dp), 17.sp)
+                                            if (unread) {
+                                                Box(
+                                                    Modifier
+                                                        .align(Alignment.TopStart)
+                                                        .size(8.dp)
+                                                        .clip(CircleShape)
+                                                        .background(Tokens.Accent)
+                                                )
+                                            }
+                                        }
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                text = ep.title,
+                                                color = Tokens.T1,
+                                                fontSize = 16.sp,
+                                                fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Normal,
+                                                lineHeight = 21.sp,
+                                                letterSpacing = (-0.15).sp,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = "${show.name} · ${ep.dateLabel}",
+                                                color = Tokens.T3,
+                                                fontSize = 12.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.padding(top = 4.dp),
+                                            )
+                                        }
+                                    }
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text(
+                                            text = if (unread) "标已读" else "已读",
+                                            color = if (unread) Tokens.Accent else Tokens.T3,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier
+                                                .cleanClick {
+                                                    if (unread) vm.markInboxRead(ep.id) else vm.markInboxUnread(ep.id)
+                                                }
+                                                .padding(horizontal = 4.dp, vertical = 4.dp),
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .size(32.dp)
+                                                .iconDescription("忽略这条更新：${ep.title}")
+                                                .cleanClick { vm.removeFromInbox(ep.id) },
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            MpIcon(MpIconKind.Close, Modifier.size(14.dp), Tokens.T3)
+                                        }
+                                    }
+                                }
+                                if (index < items.lastIndex) {
+                                    Box(
+                                        Modifier
+                                            .padding(start = 80.dp, end = 20.dp)
+                                            .fillMaxWidth()
+                                            .height(0.75.dp)
+                                            .background(Tokens.Hairline)
+                                    )
                                 }
                             }
-                        }
                         }
                     }
                 }

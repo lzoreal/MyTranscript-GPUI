@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -56,41 +58,51 @@ fun ExcerptsScreen(vm: AppViewModel) {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
                 CrumbBar(
-                    title = "摘录本 · ${items.size}/${Excerpts.EXCERPT_MAX}",
+                    title = "摘录本",
                     onBack = { vm.handleBack() },
                     trailing = {
-                        PrimaryPill(
-                            text = "导出 JSON",
-                            primary = false,
-                            height = 34.dp,
-                            fontSize = 12.sp,
-                            enabled = items.isNotEmpty(),
-                            onClick = {
-                                if (items.isEmpty()) {
-                                    vm.toast("摘录本是空的，没有可导出的内容")
-                                } else {
-                                    exportLauncher.launch("myt-excerpts.json")
+                        Text(
+                            text = "导出",
+                            color = if (items.isEmpty()) Tokens.T4 else Tokens.T2,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier
+                                .cleanClick(enabled = items.isNotEmpty()) {
+                                    if (items.isEmpty()) {
+                                        vm.toast("摘录本是空的，没有可导出的内容")
+                                    } else {
+                                        exportLauncher.launch("myt-excerpts.json")
+                                    }
                                 }
-                            },
+                                .padding(horizontal = 8.dp, vertical = 10.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
-                        PrimaryPill(
+                        Text(
                             text = "清空",
-                            primary = false,
-                            height = 34.dp,
-                            fontSize = 12.sp,
-                            enabled = items.isNotEmpty(),
-                            onClick = { confirmClear = true },
+                            color = if (items.isEmpty()) Tokens.T4 else Tokens.T2,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier
+                                .cleanClick(enabled = items.isNotEmpty()) { confirmClear = true }
+                                .padding(horizontal = 8.dp, vertical = 10.dp),
                         )
                     },
                 )
+                if (items.isNotEmpty()) {
+                    Text(
+                        text = "${items.size} / ${Excerpts.EXCERPT_MAX}",
+                        color = Tokens.T3,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.4.sp,
+                        modifier = Modifier.padding(start = 20.dp, top = 2.dp, bottom = 8.dp),
+                    )
+                }
                 if (items.isEmpty()) {
                     EmptyHint("还没有摘录。")
                 } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 108.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(bottom = 108.dp),
                     ) {
                         items(items, key = { it.id }) { item ->
                             ExcerptRow(
@@ -165,9 +177,8 @@ private fun ExcerptRow(item: Excerpt, onJump: () -> Unit, onDelete: () -> Unit) 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .cleanClick(onClick = onJump)
-            .surfaceCard(RoundedCornerShape(14.dp))
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .cleanClick(pressScale = 0.99f, onClick = onJump)
+            .padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -175,37 +186,33 @@ private fun ExcerptRow(item: Excerpt, onJump: () -> Unit, onDelete: () -> Unit) 
                 color = Tokens.Accent,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                style = TextStyle(fontFeatureSettings = "tnum"),
             )
             Text(
                 text = "–${formatClock(item.end.toLong())}",
                 color = Tokens.T3,
                 fontSize = 12.sp,
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                 modifier = Modifier.padding(start = 4.dp),
             )
             Spacer(Modifier.weight(1f))
-            Text(
-                text = "跳到此处",
-                color = Tokens.T3,
-                fontSize = 11.sp,
-            )
-            Spacer(Modifier.width(6.dp))
             Box(
                 modifier = Modifier
-                    .size(30.dp)
+                    .size(36.dp)
                     .iconDescription("删除摘录")
-                    .cleanClick(onClick = onDelete)
-                    .clip(CircleShape)
-                    .background(Tokens.A10),
+                    .cleanClick(onClick = onDelete),
                 contentAlignment = Alignment.Center,
             ) {
-                MpIcon(MpIconKind.Close, Modifier.size(14.dp), Tokens.T2)
+                MpIcon(MpIconKind.Close, Modifier.size(14.dp), Tokens.T3)
             }
         }
         Text(
             text = item.text,
             color = Tokens.T1,
-            fontSize = 14.sp,
-            lineHeight = 21.sp,
+            fontSize = 16.sp,
+            lineHeight = 24.sp,
+            letterSpacing = (-0.1).sp,
             maxLines = 4,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 8.dp),
@@ -220,6 +227,13 @@ private fun ExcerptRow(item: Excerpt, onJump: () -> Unit, onDelete: () -> Unit) 
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 8.dp),
+        )
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 16.dp)
+                .height(0.75.dp)
+                .background(Tokens.Hairline)
         )
     }
 }

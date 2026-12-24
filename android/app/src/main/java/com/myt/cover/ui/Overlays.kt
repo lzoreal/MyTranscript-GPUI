@@ -1930,7 +1930,7 @@ private fun AllFunctionsSheet(
         // L5：只保留「我的」没有的不常用入口（电台/摘录/卡片/插件/关于），不再重复收藏/书签/笔记/下载/统计/设置。
         SectionLabel("快捷")
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             AllFuncPill("播放速度 ${formatSpeed(vm.speed)}", MpIconKind.Speed, Modifier.weight(1f)) {
@@ -1939,7 +1939,7 @@ private fun AllFunctionsSheet(
                 vm.applySpeed(next)
                 vm.toast("播放速度 ${formatSpeed(next)}")
             }
-            AllFuncPill("分享当前单集", MpIconKind.Share, Modifier.weight(1f)) {
+            AllFuncPill("分享单集", MpIconKind.Share, Modifier.weight(1f)) {
                 if (current != null) {
                     onDismissForJump()
                     vm.openEpisodeShare(current.id)
@@ -1977,8 +1977,21 @@ private fun AllFunctionsSheet(
             add(AllFuncItem("关于与诊断", MpIconKind.Info) { onDismissForJump(); vm.openSettingsPane("about") })
         }
 
-        AllFuncGroup("正在播放", nowPlaying)
-        AllFuncGroup("更多", more)
+        SectionLabel("正在播放")
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            nowPlaying.forEach { item ->
+                AllFuncPill(item.label, item.icon, Modifier.weight(1f), onClick = item.onClick)
+            }
+        }
+        SectionLabel("更多")
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+            more.forEachIndexed { index, item ->
+                AllFuncRow(item, showDivider = index < more.lastIndex)
+            }
+        }
         Spacer(Modifier.height(8.dp))
     }
 }
@@ -1986,46 +1999,36 @@ private fun AllFunctionsSheet(
 private data class AllFuncItem(val label: String, val icon: MpIconKind, val onClick: () -> Unit)
 
 @Composable
-private fun AllFuncGroup(title: String, items: List<AllFuncItem>) {
-    SectionLabel(title)
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.Top,
-    ) {
-        items.chunked(4).forEach { row ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                row.forEach { item ->
-                    AllFuncCell(item, Modifier.weight(1f))
-                }
-                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
-            }
+private fun AllFuncRow(item: AllFuncItem, showDivider: Boolean) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(46.dp)
+                .cleanClick(pressScale = 0.99f) { item.onClick() },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            MpIcon(item.icon, Modifier.size(18.dp), Tokens.T3)
+            Spacer(Modifier.width(14.dp))
+            Text(
+                text = item.label,
+                color = Tokens.T1,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = (-0.1).sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
         }
-        Spacer(Modifier.height(4.dp))
-    }
-}
-
-@Composable
-private fun AllFuncCell(item: AllFuncItem, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier
-            .height(62.dp)
-            .surfaceCard(RoundedCornerShape(Radius.Control))
-            .cleanClick { item.onClick() }
-            .padding(horizontal = 4.dp, vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
-    ) {
-        MpIcon(item.icon, Modifier.size(18.dp), Tokens.Accent)
-        Text(
-            text = item.label,
-            color = Tokens.T1,
-            fontSize = 12.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        if (showDivider) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(0.75.dp)
+                    .background(Tokens.Hairline)
+            )
+        }
     }
 }
 
@@ -2033,18 +2036,24 @@ private fun AllFuncCell(item: AllFuncItem, modifier: Modifier = Modifier) {
 private fun AllFuncPill(label: String, icon: MpIconKind, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
         modifier = modifier
-            .height(42.dp)
+            .height(40.dp)
             .clip(RoundedCornerShape(Radius.Pill))
-            .background(Tokens.Card)
-            .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(Radius.Pill))
+            .background(Tokens.A10)
             .cleanClick(onClick = onClick)
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        MpIcon(icon, Modifier.size(14.dp), Tokens.Accent)
+        MpIcon(icon, Modifier.size(13.dp), Tokens.Accent)
         Spacer(Modifier.width(5.dp))
-        Text(text = label, color = Tokens.T1, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            text = label,
+            color = Tokens.T1,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

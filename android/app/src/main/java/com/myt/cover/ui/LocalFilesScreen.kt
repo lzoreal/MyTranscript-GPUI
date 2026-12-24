@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -74,9 +74,9 @@ fun LocalFilesScreen(vm: AppViewModel) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp)
-                    .padding(top = 6.dp, bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(horizontal = 20.dp)
+                    .padding(top = 6.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Row(
                     modifier = Modifier
@@ -100,9 +100,8 @@ fun LocalFilesScreen(vm: AppViewModel) {
                         .cleanClick(enabled = canBatch) {
                             if (vm.localBatchRunning) vm.cancelLocalTranscribe() else vm.transcribeLocalFiles()
                         }
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color.White.copy(alpha = 0.06f))
-                        .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp)),
+                        .clip(RoundedCornerShape(Radius.Pill))
+                        .background(Color.White.copy(alpha = 0.06f)),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
                 ) {
@@ -120,9 +119,7 @@ fun LocalFilesScreen(vm: AppViewModel) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 4.dp)
-                        .surfaceCard(RoundedCornerShape(14.dp))
-                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                        .padding(horizontal = 20.dp, vertical = 8.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -149,14 +146,14 @@ fun LocalFilesScreen(vm: AppViewModel) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 9.dp)
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(2.dp))
+                            .height(2.dp)
+                            .clip(RoundedCornerShape(1.dp))
                             .background(Tokens.A22),
                     ) {
                         Box(
                             Modifier
                                 .fillMaxWidth((vm.localBatchFraction ?: 0f).coerceIn(0f, 1f))
-                                .height(4.dp)
+                                .height(2.dp)
                                 .background(Tokens.Accent),
                         )
                     }
@@ -174,7 +171,9 @@ fun LocalFilesScreen(vm: AppViewModel) {
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     contentPadding = PaddingValues(top = 4.dp, bottom = 108.dp),
                 ) {
-                    items(items, key = { it.id }) { item -> LocalAudioRow(vm, item) }
+                    itemsIndexed(items, key = { _, it -> it.id }) { index, item ->
+                        LocalAudioRow(vm, item, showDivider = index < items.lastIndex)
+                    }
                 }
             }
         }
@@ -338,60 +337,76 @@ private fun formatRecordClock(ms: Long): String {
 }
 
 @Composable
-private fun LocalAudioRow(vm: AppViewModel, item: LocalAudio) {
+private fun LocalAudioRow(vm: AppViewModel, item: LocalAudio, showDivider: Boolean) {
     val active = vm.localBatchRunning && vm.localActiveId == item.id
     val state = when {
         active -> "转写中…"
         item.done -> "已转写"
         else -> "待转写"
     }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 4.dp)
-            .surfaceCard(RoundedCornerShape(14.dp))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Box(
+    val initials = item.name.trim().take(2).uppercase().ifBlank { "AU" }
+    Column(Modifier.fillMaxWidth()) {
+        Row(
             modifier = Modifier
-                .size(44.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Tokens.A10),
-            contentAlignment = Alignment.Center,
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            MpIcon(MpIconKind.Radio, Modifier.size(20.dp), if (item.done) Tokens.Accent else Tokens.T2)
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (item.done) Tokens.Accent.copy(alpha = 0.14f) else Tokens.A10),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = initials,
+                    color = if (item.done) Tokens.Accent else Tokens.T2,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 0.4.sp,
+                    maxLines = 1,
+                )
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = item.name,
+                    color = Tokens.T1,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-0.15).sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    lineHeight = 21.sp,
+                )
+                Text(
+                    text = "${StatsRules.formatListened(item.durationMs)} · $state",
+                    color = if (active || item.done) Tokens.Accent else Tokens.T3,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .iconDescription("移除本地文件")
+                    .cleanClick { vm.removeLocalAudio(item.id) },
+                contentAlignment = Alignment.Center,
+            ) {
+                MpIcon(MpIconKind.Close, Modifier.size(15.dp), Tokens.T3)
+            }
         }
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = item.name,
-                color = Tokens.T1,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                lineHeight = 19.sp,
+        if (showDivider) {
+            Box(
+                Modifier
+                    .padding(start = 80.dp, end = 20.dp)
+                    .fillMaxWidth()
+                    .height(0.75.dp)
+                    .background(Tokens.Hairline)
             )
-            Text(
-                text = "${StatsRules.formatListened(item.durationMs)} · $state",
-                color = if (active || item.done) Tokens.Accent else Tokens.T3,
-                fontSize = 11.5.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 3.dp),
-            )
-        }
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .iconDescription("移除本地文件")
-                .cleanClick { vm.removeLocalAudio(item.id) }
-                .clip(CircleShape)
-                .background(Tokens.A10),
-            contentAlignment = Alignment.Center,
-        ) {
-            MpIcon(MpIconKind.Close, Modifier.size(15.dp), Tokens.T2)
         }
     }
 }

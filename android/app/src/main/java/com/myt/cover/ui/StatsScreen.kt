@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -64,7 +65,7 @@ fun StatsScreen(vm: AppViewModel) {
                 if (overview.monthTotalMs > 0L) {
                     item(key = "month-tiles") {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp),
+                            modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 10.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             val minutes = (overview.monthTotalMs / 60_000.0).roundToInt()
@@ -85,16 +86,15 @@ fun StatsScreen(vm: AppViewModel) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 18.dp, vertical = 4.dp)
-                                .surfaceCard(RoundedCornerShape(14.dp))
-                                .padding(horizontal = 16.dp, vertical = 16.dp),
+                                .padding(start = 20.dp, end = 20.dp, top = 20.dp),
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     text = "最近 7 天",
                                     color = Tokens.T1,
-                                    fontSize = 15.sp,
+                                    fontSize = 16.sp,
                                     fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = (-0.2).sp,
                                     modifier = Modifier.weight(1f),
                                 )
                                 val sel = overview.weekBars.getOrNull(activeDay)
@@ -129,61 +129,51 @@ fun StatsScreen(vm: AppViewModel) {
                     item(key = "month-top-title") {
                         Text(
                             text = "本月听最多的节目",
-                            color = Color(0xFF8FA3B4),
-                            fontSize = 10.5.sp,
+                            color = Tokens.T3,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.5.sp,
-                            modifier = Modifier.padding(start = 24.dp, end = 18.dp, top = 14.dp, bottom = 8.dp),
+                            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 6.dp),
                         )
                     }
                     if (overview.topShows.isEmpty()) {
                         item(key = "month-top-empty") { EmptyHint("本月暂无记录。") }
                     } else {
-                        items(overview.topShows.take(5), key = { "month-top:${it.showId}" }) { item ->
+                        val monthTop = overview.topShows.take(5)
+                        itemsIndexed(monthTop, key = { _, it -> "month-top:${it.showId}" }) { index, item ->
                             val show = showMap[item.showId]
                             if (show != null) {
-                                TopShowRow(show, item) { vm.openShow(show.id) }
+                                TopShowRow(show, item, showDivider = index < monthTop.lastIndex) { vm.openShow(show.id) }
                             }
                         }
                     }
-                    item(key = "cumulative-title") {
-                        Text(
-                            text = "累计收听",
-                            color = Color(0xFF8FA3B4),
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.5.sp,
-                            modifier = Modifier.padding(start = 24.dp, end = 18.dp, top = 14.dp, bottom = 8.dp),
-                        )
                     }
-                }
                 item(key = "headline") {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 6.dp)
-                            .surfaceCard(RoundedCornerShape(14.dp))
-                            .padding(horizontal = 16.dp, vertical = 16.dp),
+                            .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 8.dp),
                     ) {
                         Text(
                             text = "累计收听",
                             color = Tokens.T3,
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.9.sp,
+                            letterSpacing = 1.5.sp,
                         )
                         Text(
                             text = StatsRules.formatListened(summary.totalMs),
                             color = Tokens.T1,
-                            fontSize = 32.sp,
+                            fontSize = 38.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            lineHeight = 34.sp,
+                            letterSpacing = (-1.2).sp,
+                            lineHeight = 42.sp,
                             style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
-                            modifier = Modifier.padding(top = 4.dp),
+                            modifier = Modifier.padding(top = 6.dp),
                         )
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
                             StatItem(summary.listenedCount.toString(), "听过单集", Modifier.weight(1f))
                             StatItem(summary.finishedCount.toString(), "听完单集", Modifier.weight(1f))
@@ -194,11 +184,11 @@ fun StatsScreen(vm: AppViewModel) {
                 item(key = "top-title") {
                     Text(
                         text = "节目收听时长",
-                        color = Color(0xFF8FA3B4),
-                        fontSize = 10.5.sp,
+                        color = Tokens.T3,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.5.sp,
-                        modifier = Modifier.padding(start = 24.dp, end = 18.dp, top = 14.dp, bottom = 8.dp),
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 6.dp),
                     )
                 }
                 val top = summary.topShows
@@ -207,22 +197,22 @@ fun StatsScreen(vm: AppViewModel) {
                         EmptyHint("还没有收听记录。")
                     }
                 } else {
-                    items(top, key = { "stat:${it.showId}" }) { item ->
+                    itemsIndexed(top, key = { _, it -> "stat:${it.showId}" }) { index, item ->
                         val show = showMap[item.showId]
                         if (show != null) {
-                            TopShowRow(show, item) { vm.openShow(show.id) }
+                            TopShowRow(show, item, showDivider = index < top.lastIndex) { vm.openShow(show.id) }
                         }
                     }
                 }
                 item(key = "year-title") {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
                             text = "年度回顾",
-                            color = Color(0xFF8FA3B4),
-                            fontSize = 10.5.sp,
+                            color = Tokens.T3,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.5.sp,
                             modifier = Modifier.weight(1f),
@@ -236,16 +226,17 @@ fun StatsScreen(vm: AppViewModel) {
                     }
                 }
                 item(key = "year-months") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 18.dp)
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        overview.yearMonths.forEach { card -> YearMonthCard(card) }
-                        Spacer(Modifier.width(4.dp))
-                    }
+                    Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 20.dp, end = 20.dp)
+                                .horizontalScroll(rememberScrollState()),
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                overview.yearMonths.forEach { card -> YearMonthCard(card) }
+                                Spacer(Modifier.width(4.dp))
+                            }
+                        }
                 }
             }
         }
@@ -264,9 +255,7 @@ private fun DayDetailPanel(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(Tokens.A06)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(top = 4.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -319,7 +308,6 @@ private fun DayDetailPanel(
 
 @Composable
 private fun YearMonthCard(card: ListenMonthCard) {
-    val shape = RoundedCornerShape(14.dp)
     val minutes = card.totalMs / 60_000.0
     val hours = card.totalMs / 3_600_000.0
     val (value, unit) = when {
@@ -332,20 +320,22 @@ private fun YearMonthCard(card: ListenMonthCard) {
     Column(
         modifier = Modifier
             .width(168.dp)
-            .clip(shape)
-            .background(if (card.current) Tokens.A14 else Tokens.Card)
-            .then(
-                if (card.current) Modifier.border(1.dp, Tokens.Accent.copy(alpha = 0.35f), shape) else Modifier
-            )
-            .padding(14.dp),
+            .padding(end = 8.dp),
     ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(0.75.dp)
+                .background(if (card.current) Tokens.Accent else Tokens.Hairline)
+        )
         Text(
-                text = "${card.month} 月",
-                color = Tokens.T3,
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.2.sp,
-            )
+            text = "${card.month} 月",
+            color = if (card.current) Tokens.Accent else Tokens.T3,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.2.sp,
+            modifier = Modifier.padding(top = 12.dp),
+        )
         Row(
             modifier = Modifier.padding(top = 5.dp),
             verticalAlignment = Alignment.Bottom,
@@ -353,9 +343,10 @@ private fun YearMonthCard(card: ListenMonthCard) {
             Text(
                 value,
                 color = if (card.current) Tokens.T1 else Tokens.T2,
-                fontSize = 28.sp,
+                fontSize = 30.sp,
                 fontWeight = FontWeight.ExtraBold,
-                lineHeight = 30.sp,
+                letterSpacing = (-0.8).sp,
+                lineHeight = 32.sp,
                 style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
             )
             Text(
@@ -379,18 +370,17 @@ private fun YearMonthCard(card: ListenMonthCard) {
 @Composable
 private fun StatTile(value: String, unit: String, label: String, modifier: Modifier = Modifier) {
     Column(
-        modifier = modifier
-            .surfaceCard(RoundedCornerShape(14.dp))
-            .padding(vertical = 13.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier,
+        horizontalAlignment = Alignment.Start,
     ) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
                 value,
                 color = Tokens.T1,
-                fontSize = 22.sp,
+                fontSize = 24.sp,
                 fontWeight = FontWeight.ExtraBold,
-                lineHeight = 24.sp,
+                letterSpacing = (-0.6).sp,
+                lineHeight = 26.sp,
                 style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
             )
             Text(
@@ -485,55 +475,66 @@ private fun WeekBarRow(
 }
 
 @Composable
-private fun TopShowRow(show: Show, item: ShowListening, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 4.dp)
-            .cleanClick(onClick = onClick)
-            .surfaceCard(RoundedCornerShape(14.dp))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        CoverImage(show, Modifier.size(48.dp), RoundedCornerShape(10.dp), 17.sp)
-        Column(Modifier.weight(1f)) {
+private fun TopShowRow(show: Show, item: ShowListening, showDivider: Boolean, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .cleanClick(pressScale = 0.99f, onClick = onClick)
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            CoverImage(show, Modifier.size(48.dp), RoundedCornerShape(12.dp), 17.sp)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = show.name,
+                    color = Tokens.T1,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-0.15).sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "${StatsRules.formatListened(item.listenedMs)} · ${show.cat}",
+                    color = Tokens.T3,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
             Text(
-                text = show.name,
-                color = Tokens.T1,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = "${StatsRules.formatListened(item.listenedMs)} · ${show.cat}",
-                color = Tokens.T3,
+                text = "${(item.listenedMs / 60_000L).coerceAtLeast(1)} 分",
+                color = Tokens.Accent,
                 fontSize = 11.5.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 3.dp),
+                fontWeight = FontWeight.Bold,
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
             )
         }
-        Text(
-            text = "${(item.listenedMs / 60_000L).coerceAtLeast(1)} 分",
-            color = Tokens.Accent,
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.Bold,
-            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-            style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
-        )
+        if (showDivider) {
+            Box(
+                Modifier
+                    .padding(start = 80.dp, end = 20.dp)
+                    .fillMaxWidth()
+                    .height(0.75.dp)
+                    .background(Tokens.Hairline)
+            )
+        }
     }
 }
 
 @Composable
 private fun StatItem(value: String, label: String, modifier: Modifier = Modifier) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = modifier) {
+    Column(horizontalAlignment = Alignment.Start, modifier = modifier) {
         Text(
             value,
             color = Tokens.T1,
-            fontSize = 18.sp,
+            fontSize = 20.sp,
             fontWeight = FontWeight.ExtraBold,
+            letterSpacing = (-0.4).sp,
             style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
         )
         Text(

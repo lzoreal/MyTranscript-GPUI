@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -62,34 +63,33 @@ fun QueueScreen(vm: AppViewModel) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 18.dp, vertical = 4.dp)
-                                .surfaceCard(RoundedCornerShape(14.dp))
-                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                                .padding(horizontal = 20.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             if (curShow != null) {
-                                CoverImage(curShow, Modifier.size(46.dp), RoundedCornerShape(10.dp), 16.sp)
+                                CoverImage(curShow, Modifier.size(52.dp), RoundedCornerShape(12.dp), 18.sp)
                             }
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     text = curShow?.name.orEmpty(),
                                     color = Tokens.Accent,
-                                    fontSize = 10.sp,
+                                    fontSize = 10.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.8.sp,
+                                    letterSpacing = 1.2.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
                                     text = currentEp.title,
                                     color = Tokens.T1,
-                                    fontSize = 15.sp,
+                                    fontSize = 16.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    lineHeight = 20.sp,
+                                    lineHeight = 21.sp,
+                                    letterSpacing = (-0.15).sp,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(top = 2.dp),
+                                    modifier = Modifier.padding(top = 4.dp),
                                 )
                             }
                             CircleButton(
@@ -114,7 +114,7 @@ fun QueueScreen(vm: AppViewModel) {
                 if (queued.isNotEmpty()) {
                     item(key = "next-label") {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             QueueGroupLabel("接下来 ${queued.size} 集", Modifier.weight(1f))
@@ -145,9 +145,10 @@ fun QueueScreen(vm: AppViewModel) {
                             meta = formatDurationLabel(ep.durationSec),
                             index = index,
                             total = queued.size,
+                            showDivider = index < queued.lastIndex,
                             cover = {
                                 if (epShow != null) {
-                                    CoverImage(epShow, Modifier.size(46.dp), RoundedCornerShape(10.dp), 16.sp)
+                                    CoverImage(epShow, Modifier.size(48.dp), RoundedCornerShape(12.dp), 17.sp)
                                 }
                             },
                             onPlay = {
@@ -174,11 +175,11 @@ fun QueueScreen(vm: AppViewModel) {
 private fun QueueGroupLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
-        color = Color(0xFF8FA3B4),
-        fontSize = 10.5.sp,
+        color = Tokens.T3,
+        fontSize = 11.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = 1.5.sp,
-        modifier = modifier.padding(start = 24.dp, end = 18.dp, top = 14.dp, bottom = 8.dp),
+        modifier = modifier.padding(start = 20.dp, end = 18.dp, top = 20.dp, bottom = 8.dp),
     )
 }
 
@@ -190,85 +191,95 @@ private fun QueueRow(
     meta: String,
     index: Int,
     total: Int,
+    showDivider: Boolean,
     cover: @Composable () -> Unit,
     onPlay: () -> Unit,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
     onRemove: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 4.dp)
-            .surfaceCard(RoundedCornerShape(14.dp))
-            .padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Row {
-                val dim = if (index == 0) Tokens.T4 else Tokens.T2
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Row {
+                    val dim = if (index == 0) Tokens.T4 else Tokens.T2
+                    Text(
+                        text = "↑",
+                        color = dim,
+                        fontSize = 13.sp,
+                        modifier = Modifier
+                            .iconDescription("上移")
+                            .cleanClick(enabled = index > 0) { onMoveUp() }
+                            .padding(horizontal = 3.dp, vertical = 1.dp),
+                    )
+                    Text(
+                        text = "↓",
+                        color = if (index == total - 1) Tokens.T4 else Tokens.T2,
+                        fontSize = 13.sp,
+                        modifier = Modifier
+                            .iconDescription("下移")
+                            .cleanClick(enabled = index < total - 1) { onMoveDown() }
+                            .padding(horizontal = 3.dp, vertical = 1.dp),
+                    )
+                }
                 Text(
-                    text = "↑",
-                    color = dim,
-                    fontSize = 13.sp,
-                    modifier = Modifier
-                        .iconDescription("上移")
-                        .cleanClick(enabled = index > 0) { onMoveUp() }
-                        .padding(horizontal = 3.dp, vertical = 1.dp),
-                )
-                Text(
-                    text = "↓",
-                    color = if (index == total - 1) Tokens.T4 else Tokens.T2,
-                    fontSize = 13.sp,
-                    modifier = Modifier
-                        .iconDescription("下移")
-                        .cleanClick(enabled = index < total - 1) { onMoveDown() }
-                        .padding(horizontal = 3.dp, vertical = 1.dp),
+                    text = (index + 1).toString(),
+                    color = Tokens.T3,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
                 )
             }
-            // L3：去掉不可拖动的「≡」假手柄，改显示真实序号。
+            cover()
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .cleanClick(onClick = onPlay)
+                    .padding(vertical = 4.dp),
+            ) {
+                Text(
+                    text = title,
+                    color = Tokens.T1,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    lineHeight = 21.sp,
+                    letterSpacing = (-0.15).sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = if (meta.isBlank()) showName else "$showName · $meta",
+                    color = Tokens.T3,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
             Text(
-                text = (index + 1).toString(),
+                text = "✕",
                 color = Tokens.T3,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+                fontSize = 14.sp,
+                modifier = Modifier
+                    .iconDescription("移出队列：$title")
+                    .cleanClick(onClick = onRemove)
+                    .padding(horizontal = 10.dp, vertical = 12.dp),
             )
         }
-        cover()
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .cleanClick(onClick = onPlay)
-                .padding(vertical = 4.dp),
-        ) {
-            Text(
-                text = title,
-                color = Tokens.T1,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                lineHeight = 20.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = if (meta.isBlank()) showName else "$showName · $meta",
-                color = Tokens.T3,
-                fontSize = 11.5.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 3.dp),
+        if (showDivider) {
+            Box(
+                Modifier
+                    .padding(start = 116.dp, end = 20.dp)
+                    .fillMaxWidth()
+                    .height(0.75.dp)
+                    .background(Tokens.Hairline)
             )
         }
-        Text(
-            text = "✕",
-            color = Tokens.T3,
-            fontSize = 14.sp,
-            modifier = Modifier
-                .iconDescription("移出队列：$title")
-                .cleanClick(onClick = onRemove)
-                .padding(horizontal = 10.dp, vertical = 12.dp),
-        )
     }
 }
