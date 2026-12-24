@@ -130,7 +130,7 @@ class CatalogRepository(private val context: Context) {
 
     private fun cleanText(value: String): String {
         var text = value
-            .replace(Regex("<[^>]+>"), " ")
+            .replace(RE_HTML_TAG, " ")
             .replace("&nbsp;", " ")
             .replace("&amp;", "&")
             .replace("&quot;", "\"")
@@ -141,15 +141,15 @@ class CatalogRepository(private val context: Context) {
             .replace("&hellip;", "…")
             .replace("&mdash;", "—")
             .replace("&ndash;", "–")
-        text = text.replace(Regex("&#(\\d+);")) { m ->
+        text = text.replace(RE_DEC_ENTITY) { m ->
             m.groupValues[1].toIntOrNull()?.let { code -> runCatching { String(Character.toChars(code)) }.getOrDefault("") } ?: ""
         }
-        text = text.replace(Regex("&#x([0-9a-fA-F]+);")) { m ->
+        text = text.replace(RE_HEX_ENTITY) { m ->
             m.groupValues[1].toIntOrNull(16)?.let { code -> runCatching { String(Character.toChars(code)) }.getOrDefault("") } ?: ""
         }
         // 部分 feed 摘要把句号与下一句首字母粘在一起（"...Daniels.Every Monday..."），只在英文句末补空格。
-        text = text.replace(Regex("([.!?])(?=[A-Z])"), "$1 ")
-        return text.replace(Regex("\\s+"), " ").trim()
+        text = text.replace(RE_SENTENCE_JOIN, "$1 ")
+        return text.replace(RE_WHITESPACE, " ").trim()
     }
 
     private fun readAsset(name: String): String =
@@ -161,9 +161,7 @@ class CatalogRepository(private val context: Context) {
 
     private fun relativeLabel(date: Instant, base: Instant): String {
         val d = Duration.between(date, base)
-        if (d.isNegative) {
-            return DateTimeFormatter.ofPattern("M月d日").withZone(ZoneId.systemDefault()).format(date)
-        }
+        if (d.isNegative) return MONTH_DAY_FMT.format(date)
         val minutes = d.toMinutes()
         val hours = d.toHours()
         val days = d.toDays()
@@ -173,8 +171,18 @@ class CatalogRepository(private val context: Context) {
             days == 1L -> "昨天"
             days < 7 -> "${days} 天前"
             days < 30 -> "${days / 7} 周前"
-            else -> DateTimeFormatter.ofPattern("M月d日").withZone(ZoneId.systemDefault()).format(date)
+            else -> MONTH_DAY_FMT.format(date)
         }
+    }
+
+    private companion object {
+        // 启动时逐条清洗 100+ 集摘要：正则与格式化器只编译一次，避免冷启动堆积上千个临时 Pattern。
+        val RE_HTML_TAG = Regex("<[^>]+>")
+        val RE_DEC_ENTITY = Regex("&#(\\d+);")
+        val RE_HEX_ENTITY = Regex("&#x([0-9a-fA-F]+);")
+        val RE_SENTENCE_JOIN = Regex("([.!?])(?=[A-Z])")
+        val RE_WHITESPACE = Regex("\\s+")
+        val MONTH_DAY_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("M月d日").withZone(ZoneId.systemDefault())
     }
 
     private fun parseDurationSeconds(text: String): Int {
