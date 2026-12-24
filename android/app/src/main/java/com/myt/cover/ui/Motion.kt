@@ -3,7 +3,9 @@ package com.myt.cover.ui
 import android.provider.Settings as AndroidSettings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,11 +50,34 @@ object Motion {
     const val PAGE = 220
     const val STEP = 14
     const val MAX_STAGGER = 4
+    /** 拖拽抬手后的静止判定延迟（取代散落的 260ms 魔法数）。 */
+    const val REST_DELAY = 260
+    /** 运动中玻璃节流录制间隔（THROTTLED 策略）。 */
+    const val THROTTLE_MS = 48
 
     val Std = CubicBezierEasing(0.2f, 0f, 0f, 1f)
     val Decel = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
     val Accel = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
     val Pop = CubicBezierEasing(0.34f, 1.4f, 0.5f, 1f)
+    /** 菜单/气泡类容器进场（吸收 DockOverlays 里两处重复定义）。 */
+    val Emphasized = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+    /** 进度追帧（LinearEasing 的命名别名，仅 DockProgressBar / SeekBar 使用）。 */
+    val Linear = LinearEasing
+
+    /**
+     * 物理弹簧（Motion 3.0 四个角色；dampingRatio ζ / stiffness，参数与闭环时间见方案 §3.2）。
+     * 浮点弹簧，供 Animatable<Float>.animateTo 使用。
+     */
+    object Spring {
+        /** ζ0.78 / 700：开关滑块、指示器、按压回弹（≈160ms，过冲约 2%）。 */
+        val Snappy = spring<Float>(dampingRatio = 0.78f, stiffness = 700f)
+        /** ζ0.86 / 380：浮层/容器落位（≈260ms，无过冲但保留速度连续性）。 */
+        val Settle = spring<Float>(dampingRatio = 0.86f, stiffness = 380f)
+        /** ζ1.0 / 380：拖拽松手回位（临界阻尼，必须带 initialVelocity）。 */
+        val Drag = spring<Float>(dampingRatio = 1f, stiffness = 380f)
+        /** ζ0.60 / 500：选中回弹、成功正反馈（≈300ms，过冲约 9%）。 */
+        val Bouncy = spring<Float>(dampingRatio = 0.60f, stiffness = 500f)
+    }
 
     /** 系统关闭动画（开发者选项动画缩放 0 / 无障碍减弱动效）时保留状态变化、去掉位移与回弹。 */
     @Composable

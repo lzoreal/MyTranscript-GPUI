@@ -7,6 +7,7 @@ import com.myt.cover.feature.ui.LocalGlassQuality
 import com.myt.cover.feature.ui.LocalGlassSheetHost
 import com.myt.cover.ui.motion.LocalAmbientMotion
 import com.myt.cover.ui.motion.rememberAmbientMotionUser
+import com.myt.cover.ui.motion.predictiveDismiss
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -18,14 +19,16 @@ import android.graphics.RenderEffect as AndroidRenderEffect
 import android.os.Build
 import androidx.compose.ui.graphics.RenderEffect as ComposeRenderEffect
 import androidx.compose.ui.graphics.asComposeRenderEffect
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -34,12 +37,18 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.graphics.TransformOrigin
-import kotlinx.coroutines.delay
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -437,6 +446,24 @@ fun MpGroupDivider(startIndent: Dp = 46.dp) {
     )
 }
 
+/** GlassSheet 跟手拖拽关闭参数：进度 = dragY / (面板高 × 0.45)；超过 28% 或松手速度 >900dp/s 即关闭。 */
+private const val DRAG_DISMISS_SPAN = 0.45f
+private const val DRAG_MAX_FRACTION = 0.92f
+private const val DISMISS_FRACTION = 0.28f
+private const val DISMISS_VELOCITY_DP = 900f
+
+/** 拖拽进度（0..1）：纯函数，便于单测与在绘制阶段读取。 */
+internal fun sheetDragProgress(dragPx: Float, panelHeightPx: Float): Float =
+    if (panelHeightPx <= 0f) 0f else (dragPx / (panelHeightPx * DRAG_DISMISS_SPAN)).coerceIn(0f, 1f)
+
+/** 松手是否继续关闭：位移超过 28% 面板高对应的进度，或向下速度超过 900dp/s。 */
+internal fun sheetDragShouldDismiss(
+    dragPx: Float,
+    panelHeightPx: Float,
+    velocityY: Float,
+    velocityThresholdPx: Float,
+): Boolean = sheetDragProgress(dragPx, panelHeightPx) > DISMISS_FRACTION || velocityY > velocityThresholdPx
+
 @Composable
 fun GlassSheet(
     title: String,
@@ -444,25 +471,31 @@ fun GlassSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val motionOn = Motion.enabled()
-    var shown by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { shown = true }
     val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
     var closing by remember { mutableStateOf(false) }
-    val dismiss: () -> Unit = {
-        if (!closing) {
-            closing = true
-            shown = false
-            if (motionOn) {
-                scope.launch {
-                    delay(Motion.BASE.toLong())
-                    onDismiss()
-                }
-            } else {
-                onDismiss()
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
+    // Motion 3.0 S5：单一 enter 进度（1=完全展开，0=完全收起）由进场动画 / 头部拖拽 / 预测性返回 / 点击关闭共享；
+    // 面板只做位移动画（不再 alpha 淡出），scrim 由同一条进度驱动。
+    val enter = remember { Animatable(if (motionOn) 0f else 1f) }
+    val dragPx = remember { Animatable(0f) }
+    var panelHeightPx by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        if (motionOn) enter.animateTo(1f, tween(Motion.BASE, easing = Motion.Decel)) else enter.snapTo(1f)
+    }
+    // 退出统一走同一条协程：动画结束即回调 onDismiss，不再按固定延迟猜测时长。
+    val animateOut: () -> Unit = {
+        closing = true
+        if (motionOn) {
+            scope.launch {
+                enter.animateTo(0f, tween(Motion.EXIT, easing = Motion.Accel))
+                currentOnDismiss()
             }
+        } else {
+            currentOnDismiss()
         }
     }
-    BackHandler(onBack = dismiss)
+    val dismiss: () -> Unit = { if (!closing) animateOut() }
     val sheetHost = LocalGlassSheetHost.current
     // 打开期间通知根捕获层冻结上一帧页面，关闭（动画结束卸载）后恢复实时录制。
     // 在首次组合时同步 +1，确保当帧绘制前捕获层已停止录制，避免 Sheet 采样到包含自身的捕获层形成图元环。
@@ -482,27 +515,36 @@ fun GlassSheet(
     var sheetSnapshot by remember { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(sheetHost, glassQuality) {
         val layer = sheetHost?.layer
-        sheetSnapshot = if (glassQuality != GlassQuality.OFF &&
-            sheetHost?.hasSnapshot == true && layer != null
-        ) {
-            runCatching { layer.toImageBitmap() }.getOrNull()
-        } else {
-            null
+        if (glassQuality == GlassQuality.OFF || layer == null) {
+            sheetSnapshot = null
+            return@LaunchedEffect
         }
+        var snap = if (sheetHost?.hasSnapshot == true) runCatching { layer.toImageBitmap() }.getOrNull() else null
+        if (snap == null) {
+            // 冷启首帧尚未录制时等下一帧重试一次，仍失败才退回实底。
+            withFrameNanos { }
+            if (sheetHost?.hasSnapshot == true) snap = runCatching { layer.toImageBitmap() }.getOrNull()
+        }
+        sheetSnapshot = snap
     }
-    val enter by animateFloatAsState(
-        targetValue = if (shown) 1f else 0f,
-        animationSpec = tween(
-            durationMillis = if (motionOn) Motion.BASE else 0,
-            easing = if (shown) Motion.Decel else Motion.Accel,
-        ),
-        label = "sheetEnter",
-    )
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(
+        Modifier
+            .fillMaxSize()
+            .predictiveDismiss(
+                enabled = !closing,
+                onProgress = { p -> scope.launch { enter.snapTo((1f - p).coerceIn(0f, 1f)) } },
+                onCancel = { scope.launch { enter.animateTo(1f, Motion.Spring.Settle) } },
+                onCommit = { animateOut() },
+            )
+    ) {
         Box(
             Modifier
                 .matchParentSize()
-                .graphicsLayer { alpha = enter }
+                .graphicsLayer {
+                    // 取「进场进度」与「拖拽进度」中更靠后的一个：任意路径开始收起，scrim 都同步淡出。
+                    val p = maxOf(1f - enter.value, sheetDragProgress(dragPx.value, panelHeightPx))
+                    alpha = 1f - p
+                }
                 .background(Color.Black.copy(alpha = 0.50f))
                 // 遮罩只负责点外关闭：用 pointerInput 而不是 clickable，避免读屏/自动化多出一个无标签可点节点。
                 .pointerInput(Unit) { detectTapGestures { dismiss() } }
@@ -523,9 +565,14 @@ fun GlassSheet(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .heightIn(max = maxHeight * 0.86f)
+                .onSizeChanged { panelHeightPx = it.height.toFloat() }
                 .graphicsLayer {
-                    translationY = size.height * (1f - enter)
-                    alpha = enter
+                    val h = if (size.height > 0f) size.height else panelHeightPx
+                    translationY = (1f - enter.value) * h + dragPx.value
+                    val s = 0.985f + 0.015f * enter.value
+                    scaleX = s
+                    scaleY = s
+                    transformOrigin = TransformOrigin(0.5f, 1f)
                 }
                 .onGloballyPositioned { sheetRootPos = it.positionInRoot() }
                 .clip(topShape)
@@ -558,13 +605,68 @@ fun GlassSheet(
                 .navigationBarsPadding()
                 .padding(top = 8.dp, bottom = Space.M),
         ) {
+            // 把手条 + 标题区可垂直下拖关闭（跟手位移 + 速度判定；松手回位走临界阻尼弹簧）。
             Box(
                 Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .size(width = 40.dp, height = 4.dp)
-                    .clip(RoundedCornerShape(Radius.Pill))
-                    .background(Tokens.A28)
-            )
+                    .fillMaxWidth()
+                    .then(
+                        if (motionOn) {
+                            Modifier.pointerInput(motionOn, closing) {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    val tracker = VelocityTracker()
+                                    tracker.addPosition(down.uptimeMillis, down.position)
+                                    var total = 0f
+                                    var dragging = false
+                                    var dragTarget = dragPx.value
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                        if (!change.pressed) break
+                                        val dy = change.positionChange().y
+                                        total += dy
+                                        tracker.addPosition(change.uptimeMillis, change.position)
+                                        if (!dragging && kotlin.math.abs(total) > viewConfiguration.touchSlop) dragging = true
+                                        if (dragging) {
+                                            change.consume()
+                                            val maxDrag = (panelHeightPx * DRAG_MAX_FRACTION).coerceAtLeast(0f)
+                                            dragTarget = (dragTarget + dy).coerceIn(0f, maxDrag)
+                                            val target = dragTarget
+                                            scope.launch { dragPx.snapTo(target) }
+                                        }
+                                    }
+                                    if (!dragging) return@awaitEachGesture
+                                    val vy = tracker.calculateVelocity().y
+                                    val vyThreshold = with(density) { DISMISS_VELOCITY_DP.dp.toPx() }
+                                    if (sheetDragShouldDismiss(dragPx.value, panelHeightPx, vy, vyThreshold)) {
+                                        // 拖拽越过阈值：继续按退场曲线滑出，动画完成再回调 onDismiss。
+                                        if (!closing) {
+                                            scope.launch {
+                                                closing = true
+                                                enter.animateTo(0f, tween(Motion.EXIT, easing = Motion.Accel))
+                                                currentOnDismiss()
+                                            }
+                                        }
+                                    } else {
+                                        scope.launch {
+                                            dragPx.animateTo(0f, Motion.Spring.Drag, initialVelocity = vy.coerceAtLeast(0f))
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            Modifier
+                        }
+                    )
+            ) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier
+                        .size(width = 40.dp, height = 4.dp)
+                        .clip(RoundedCornerShape(Radius.Pill))
+                        .background(Tokens.A28)
+                )
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -597,6 +699,7 @@ fun GlassSheet(
                         MpIcon(MpIconKind.Close, Modifier.size(16.dp), Tokens.T2)
                     }
                 }
+            }
             }
             Column(
                 modifier = Modifier
