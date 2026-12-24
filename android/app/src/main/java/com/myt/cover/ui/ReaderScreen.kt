@@ -336,11 +336,11 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                     Box(
                         modifier = Modifier
                             .height(44.dp)
+                            .clip(RoundedCornerShape(Radius.Pill))
                             .cleanClick {
                                 searchOpen = false
                                 searchQuery = ""
                             }
-                            .clip(RoundedCornerShape(Radius.Pill))
                             .padding(horizontal = 8.dp),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -406,8 +406,8 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                         fontSize = TypeScale.Meta,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier
-                            .cleanClick { wordLookupMode = false }
                             .clip(RoundedCornerShape(Radius.Pill))
+                            .cleanClick { wordLookupMode = false }
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                     )
                 }
@@ -511,7 +511,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                             },
                             wordLookupMode = wordLookupMode,
                             onWordTap = { target -> wordTarget = target },
-                            bottomPadding = 104.dp,
+                            bottomPadding = 16.dp,
                             modifier = Modifier.weight(1f).then(
                                 if (vm.intensiveBlind) Modifier.alpha(0.16f) else Modifier
                             ),
@@ -538,10 +538,10 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
             }
-        }
-        // 底部只留一条时间条（当前时间 · 进度 · 剩余时间），不挂播放器/tab，正文 104dp 底边距让开。
-        if (rdTab == "text" && !liveHereTop) {
-            ReaderTimeBar(vm, ep, Modifier.align(Alignment.BottomCenter))
+            // 时间条作为正文下方独立页脚（不再悬浮盖字、也不再需要底部暗纱）：正文滚到底停在它上方。
+            if (rdTab == "text" && !liveHereTop) {
+                ReaderTimeBar(vm, ep, Modifier.fillMaxWidth())
+            }
         }
         }
         if (readerSheet) {
@@ -837,15 +837,7 @@ private fun ReaderTimeBar(vm: AppViewModel, ep: Episode, modifier: Modifier = Mo
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    0f to Color.Transparent,
-                    0.5f to Tokens.ReaderScrimMid,
-                    1f to Tokens.ReaderScrimBottom,
-                )
-            )
-            .navigationBarsPadding()
-            .padding(start = 22.dp, end = 22.dp, top = 34.dp, bottom = Space.M),
+            .padding(start = 22.dp, end = 22.dp, top = 6.dp, bottom = Space.S),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
