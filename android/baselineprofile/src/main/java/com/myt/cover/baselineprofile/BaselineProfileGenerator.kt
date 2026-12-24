@@ -139,31 +139,51 @@ class BaselineProfileGenerator {
                 device.wait(Until.hasObject(By.desc("搜索（长按更多）")), 3_000L),
             )
 
-            // 播放器起播：点推荐卡进入播放器并触发真实播放/缓冲路径，再收起回到墙面。
-            assertTrue(
-                "海报墙未出现推荐节目 How We Made Your Mother",
-                device.wait(Until.hasObject(By.desc("How We Made Your Mother")), 3_000L),
-            )
-            val showCard = device.findVisibleObject(By.desc("How We Made Your Mother"), minTop = h / 5)
-            assertNotNull("推荐节目卡片不可见", showCard)
-            showCard!!.click()
+            // 通过搜索稳定进入带音频的节目，避免依赖墙面推荐槽位（存在继续收听 Hero 时会被替换）。
+            val searchForPlay = device.wait(Until.findObject(By.desc("搜索（长按更多）")), 3_000L)
+            assertNotNull("海报墙搜索入口未找到", searchForPlay)
+            searchForPlay!!.click()
+            val playInput = device.wait(Until.findObject(By.clazz("android.widget.EditText")), 4_000L)
+            assertNotNull("搜索浮层未打开", playInput)
+            playInput!!.text = "How We Made Your Mother"
+            var showHit: UiObject2? = null
+            for (attempt in 0 until 25) {
+                showHit = device.findObjects(By.text("How We Made Your Mother"))
+                    .firstOrNull {
+                        it.className != "android.widget.EditText" && it.visibleBounds.top > h / 6
+                    }
+                if (showHit != null) break
+                Thread.sleep(200L)
+            }
+            assertNotNull("搜索节目结果不可见", showHit)
+            showHit!!.click()
             assertTrue("节目详情未打开", device.wait(Until.hasObject(By.text("最新一集")), 4_000L))
-            // 点节目详情「最新一集」起播，再回墙面点左上 Hero「继续收听」进播放器。
+            assertTrue(
+                "节目单集列表尚未加载",
+                device.wait(Until.hasObject(By.textContains("How We Met Under the Table")), 8_000L),
+            )
             val playLatest = device.wait(Until.findObject(By.text("最新一集")), 2_000L)
             assertNotNull("节目详情未找到最新一集播放入口", playLatest)
             playLatest!!.click()
             Thread.sleep(1_200L)
             device.waitForIdle()
             device.pressBack()
-            val heroContinue = device.wait(Until.findObject(By.textContains("继续收听")), 5_000L)
-            assertNotNull("起播后海报墙未出现继续收听 Hero 卡", heroContinue)
-            heroContinue!!.click()
+            assertTrue(
+                "起播后未回到海报墙",
+                device.wait(Until.hasObject(By.desc("搜索（长按更多）")), 3_000L),
+            )
+            assertTrue(
+                "起播后海报墙未出现继续收听 Hero 卡",
+                device.wait(Until.hasObject(By.desc("继续收听列表")), 5_000L),
+            )
+            val heroCard = device.wait(Until.findObject(By.desc("How We Made Your Mother")), 3_000L)
+            assertNotNull("继续收听 Hero 卡片不可见", heroCard)
+            val heroBounds = heroCard.visibleBounds
+            device.click(heroBounds.left + heroBounds.width() / 4, heroBounds.centerY())
             assertTrue("播放器未打开", device.wait(Until.hasObject(By.text("正在播放")), 4_000L))
             Thread.sleep(700L)
-            val playPause = device.findVisibleObject(By.desc("播放"), minTop = h / 4)
-                ?: device.findVisibleObject(By.desc("暂停"), minTop = h / 4)
-            if (playPause != null) {
-                playPause.click()
+            val toggled = device.clickFresh(By.desc("暂停")) || device.clickFresh(By.desc("播放"))
+            if (toggled) {
                 Thread.sleep(600L)
                 device.waitForIdle()
             }
@@ -190,41 +210,36 @@ class BaselineProfileGenerator {
                 device.wait(Until.hasObject(By.descContains("Radio Paradise Main Mix")), 12_000L),
             )
             // 电台详情 → 播放直播（HLS）→ 播放页「更多」里开关实时识别，覆盖直播播放/抽头识别/实时条 UI。
-            val station = device.findVisibleObject(By.descContains("Radio Paradise Main Mix"), minTop = h / 4)
-            assertNotNull("电台墙未找到 Radio Paradise Main Mix 瓦片", station)
-            station!!.click()
+            assertTrue(
+                "电台墙未找到 Radio Paradise Main Mix 瓦片",
+                device.clickFresh(By.descContains("Radio Paradise Main Mix")),
+            )
             assertTrue("电台详情未打开", device.wait(Until.hasObject(By.text("今天节目单")), 4_000L))
-            val listen = device.wait(Until.findObject(By.text("收听直播")), 2_000L)
-                ?: device.wait(Until.findObject(By.text("继续直播")), 1_500L)
-            assertNotNull("电台详情未找到收听直播按钮", listen)
-            listen!!.click()
+            assertTrue(
+                "电台详情未找到收听直播按钮",
+                device.clickFresh(By.text("收听直播")) || device.clickFresh(By.text("继续直播")),
+            )
             assertTrue("直播播放页未打开", device.wait(Until.hasObject(By.desc("更多")), 5_000L))
             Thread.sleep(800L)
-            val more = device.wait(Until.findObject(By.desc("更多")), 4_000L)
-            if (more != null) {
-                more.click()
-                val liveToggle = device.wait(Until.findObject(By.text("实时识别")), 3_000L)
-                    ?: device.wait(Until.findObject(By.text("停止实时识别")), 1_500L)
-                if (liveToggle != null) {
-                    liveToggle.click()
+            if (device.clickFresh(By.desc("更多"))) {
+                if (device.clickFresh(By.text("实时识别")) || device.clickFresh(By.text("停止实时识别"))) {
                     Thread.sleep(700L)
-                    device.waitForIdle()
                 }
             }
             // 收起播放器回到电台页，再经「我的」进入本地文件页（覆盖本地文件列表与导入/录音入口首帧）。
             device.findVisibleObject(By.desc("收起播放器"), minTop = 0)?.click()
-            device.waitForIdle()
+            Thread.sleep(400L)
             // 收起播放器后电台详情 sheet 仍在：先返回关闭 sheet，再在电台墙上滑动覆盖虚拟墙平移。
             if (device.hasObject(By.text("今天节目单"))) {
                 device.pressBack()
                 device.wait(Until.gone(By.text("今天节目单")), 2_000L)
             }
-            device.waitForIdle()
+            Thread.sleep(300L)
             repeat(2) {
                 device.swipe(w / 2, (h * 0.68f).toInt(), w / 2, (h * 0.34f).toInt(), 18)
-                device.waitForIdle()
+                Thread.sleep(300L)
                 device.swipe(w / 2, (h * 0.34f).toInt(), w / 2, (h * 0.68f).toInt(), 18)
-                device.waitForIdle()
+                Thread.sleep(300L)
             }
             // 回到海报墙（电台页底部无「我的」入口）。
             var wallTab = device.wait(Until.findObject(By.text("播客")), 1_500L)
@@ -266,10 +281,12 @@ class BaselineProfileGenerator {
 private fun UiDevice.findVisibleObject(
     selector: androidx.test.uiautomator.BySelector,
     minTop: Int,
-): UiObject2? = findObjects(selector).firstOrNull {
-    val b = it.visibleBounds
-    b.width() > 16 && b.height() > 16 && b.top >= minTop && b.bottom <= displayHeight
-}
+): UiObject2? = runCatching {
+    findObjects(selector).firstOrNull {
+        val b = it.visibleBounds
+        b.width() > 16 && b.height() > 16 && b.top >= minTop && b.bottom <= displayHeight
+    }
+}.getOrNull()
 
 /** 页面切换动画期间重新查询并点击，避免拿着旧节点触发 StaleObjectException。 */
 private fun UiDevice.clickFresh(selector: BySelector, attempts: Int = 5): Boolean {
