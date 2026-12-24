@@ -712,6 +712,44 @@ impl AppState {
                 cx.notify();
                 true
             }
+            AppEvent::PodcastPreview { key, res } => {
+                let current = self
+                    .ui
+                    .podcast_detail()
+                    .is_some_and(|p| p.key == key);
+                if !current {
+                    return false;
+                }
+                if let Some(p) = self.ui.podcast_detail_mut().as_mut() {
+                    match res {
+                        Ok(show) => {
+                            if p.author.trim().is_empty() && !show.author.trim().is_empty() {
+                                p.author = show.author.clone();
+                            }
+                            if p.name.trim().is_empty() && !show.name.trim().is_empty() {
+                                p.name = show.name.clone();
+                            }
+                            let eps = show
+                                .items
+                                .iter()
+                                .take(8)
+                                .map(|it| crate::state::ui::PodcastPreviewEpisode {
+                                    title: it.title.clone(),
+                                    date: it.date.clone(),
+                                    seconds: it.seconds,
+                                })
+                                .collect();
+                            p.status = crate::state::ui::PodcastPreviewStatus::Ready(eps);
+                        }
+                        Err(e) => {
+                            p.status =
+                                crate::state::ui::PodcastPreviewStatus::Failed(e.to_string());
+                        }
+                    }
+                }
+                cx.notify();
+                true
+            }
             AppEvent::AskLibHits {
                 ep,
                 req,

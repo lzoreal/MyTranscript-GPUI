@@ -840,6 +840,231 @@ impl AppState {
         body.child(sched_box)
     }
 
+    /// 发现页「播客详情」：节目资料 + 上榜记录 + 最近单集；未订阅时只读预览。
+    pub(crate) fn sheet_arm_podcast_detail(
+        &mut self,
+        mut body: Div,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let Some(pv) = self.ui.podcast_detail().cloned() else {
+            return body.child(
+                div()
+                    .py(px(18.))
+                    .text_size(px(12.))
+                    .text_color(p.muted)
+                    .child("找不到这个节目"),
+            );
+        };
+        let has_feed = pv.feed.starts_with("http");
+        let subscribed_slug = if has_feed {
+            self.library
+                .custom()
+                .iter()
+                .find(|c| !c.feed.is_empty() && c.feed == pv.feed)
+                .map(|c| c.slug())
+        } else {
+            None
+        };
+        let pending = has_feed
+            && (self.rt.pending_feeds().iter().any(|u| u == &pv.feed)
+                || self.rt.feed_waiting().as_deref() == Some(pv.feed.as_str()));
+
+        let mut meta_parts: Vec<String> = Vec::new();
+        if !pv.author.trim().is_empty() {
+            meta_parts.push(pv.author.clone());
+        }
+        if !pv.genre.trim().is_empty() {
+            meta_parts.push(pv.genre.clone());
+        }
+        if pv.episode_count > 0 {
+            meta_parts.push(format!("{} 集", pv.episode_count));
+        }
+
+        let mut info = div()
+            .flex_1()
+            .min_w(px(0.))
+            .flex()
+            .flex_col()
+            .gap(px(5.))
+            .child(
+                div()
+                    .text_size(px(19.))
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .text_color(p.ink)
+                    .whitespace_nowrap()
+                    .overflow_hidden()
+                    .text_ellipsis()
+                    .child(pv.name.clone()),
+            );
+        if !meta_parts.is_empty() {
+            info = info.child(
+                div()
+                    .text_size(px(11.5))
+                    .text_color(p.muted)
+                    .whitespace_nowrap()
+                    .overflow_hidden()
+                    .text_ellipsis()
+                    .child(meta_parts.join(" · ")),
+            );
+        }
+        if !pv.ranks.is_empty() {
+            info = info.child(
+                div()
+                    .text_size(px(10.5))
+                    .text_color(p.dim)
+                    .whitespace_nowrap()
+                    .overflow_hidden()
+                    .text_ellipsis()
+                    .child(pv.ranks.join(" · ")),
+            );
+        }
+
+        let mut actions = div().flex().items_center().gap(px(8.)).mt(px(4.));
+        if let Some(slug) = subscribed_slug {
+            actions = actions.child(
+                ui::pill_button(self.rt.motion(), p, "查看节目", true)
+                    .id("pd-open")
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        *this.ui.sheet_mut() = None;
+                        this.open_show(&slug, cx);
+                    })),
+            );
+        } else if pending {
+            actions = actions.child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(p.muted)
+                    .child("正在读取 feed…"),
+            );
+        } else if has_feed {
+            let feed = pv.feed.clone();
+            actions = actions.child(
+                ui::pill_button(self.rt.motion(), p, "订阅", true)
+                    .id("pd-sub")
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.subscribe_feed(feed.clone(), cx);
+                        cx.notify();
+                    })),
+            );
+        } else {
+            actions = actions.child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(p.muted)
+                    .child("暂无订阅源"),
+            );
+        }
+        info = info.child(actions);
+        body = body.child(
+            div()
+                .flex()
+                .items_start()
+                .gap(px(14.))
+                .child(ui::cover(
+                    self.rt.art(),
+                    ui::initial_of(&pv.name),
+                    84.,
+                    &pv.art_key,
+                    8.,
+                ))
+                .child(info),
+        );
+
+        let mut eps_box = div()
+            .flex()
+            .flex_col()
+            .mt(px(4.))
+            .pt(px(10.))
+            .border_t_1()
+            .border_color(p.line)
+            .child(
+                div()
+                    .text_size(px(11.5))
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .text_color(p.soft)
+                    .child("最近单集"),
+            );
+        match &pv.status {
+            crate::state::ui::PodcastPreviewStatus::Loading => {
+                eps_box = eps_box.child(
+                    div()
+                        .py(px(12.))
+                        .text_size(px(11.5))
+                        .text_color(p.muted)
+                        .child("正在读取单集…"),
+                );
+            }
+            crate::state::ui::PodcastPreviewStatus::Failed(msg) => {
+                eps_box = eps_box.child(
+                    div()
+                        .py(px(12.))
+                        .text_size(px(11.5))
+                        .text_color(p.muted)
+                        .child(if has_feed {
+                            format!("读取 RSS 失败：{}", short(msg, 72))
+                        } else {
+                            "暂无公开 RSS，无法读取单集。".to_string()
+                        }),
+                );
+            }
+            crate::state::ui::PodcastPreviewStatus::Ready(eps) => {
+                if eps.is_empty() {
+                    eps_box = eps_box.child(
+                        div()
+                            .py(px(12.))
+                            .text_size(px(11.5))
+                            .text_color(p.muted)
+                            .child("这档节目暂无单集"),
+                    );
+                } else {
+                    let mut list = div().flex().flex_col().mt(px(4.));
+                    for (i, ep) in eps.iter().enumerate() {
+                        let mut tail = Vec::new();
+                        if !ep.date.trim().is_empty() {
+                            tail.push(ep.date.clone());
+                        }
+                        if ep.seconds > 0 {
+                            tail.push(duration_label(ep.seconds));
+                        }
+                        let mut row = div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.))
+                            .py(px(7.))
+                            .when(i > 0, |d| d.border_t_1().border_color(p.line2))
+                            .child(
+                                div()
+                                    .text_size(px(12.5))
+                                    .text_color(p.ink)
+                                    .whitespace_nowrap()
+                                    .overflow_hidden()
+                                    .text_ellipsis()
+                                    .child(ep.title.clone()),
+                            );
+                        if !tail.is_empty() {
+                            row = row.child(
+                                div()
+                                    .text_size(px(10.5))
+                                    .text_color(p.dim)
+                                    .child(tail.join(" · ")),
+                            );
+                        }
+                        list = list.child(row);
+                    }
+                    eps_box = eps_box.child(
+                        div()
+                            .id("pd-eps")
+                            .max_h(px(300.))
+                            .overflow_y_scroll()
+                            .child(list),
+                    );
+                }
+            }
+        }
+        body.child(eps_box)
+    }
+
     pub(crate) fn sheet_arm_note_show(
         &mut self,
         mut body: Div,

@@ -134,6 +134,8 @@ pub struct Ui {
     radio_show: usize,
     /// 电台详情浮层状态。
     radio_detail: RadioDetailUi,
+    /// 播客详情浮层（榜单 / 搜索结果点进来的只读预览，订阅前不进库）。
+    podcast_detail: Option<PodcastPreview>,
     /// 电台在播歌曲歌词手动搜索框（仅内存态，不落盘）。
     lyrics_q: String,
     search_tab: SearchTab,
@@ -426,6 +428,7 @@ impl Ui {
             radio_tab: 0,
             radio_show: 48,
             radio_detail: RadioDetailUi::default(),
+            podcast_detail: None,
             lyrics_q: String::new(),
             search_tab: SearchTab::All,
             query: String::new(),
@@ -901,6 +904,12 @@ impl Ui {
     }
     pub fn radio_detail_mut(&mut self) -> &mut RadioDetailUi {
         &mut self.radio_detail
+    }
+    pub fn podcast_detail(&self) -> Option<&PodcastPreview> {
+        self.podcast_detail.as_ref()
+    }
+    pub fn podcast_detail_mut(&mut self) -> &mut Option<PodcastPreview> {
+        &mut self.podcast_detail
     }
     pub fn lyrics_q(&self) -> &String {
         &self.lyrics_q

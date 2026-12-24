@@ -62,6 +62,8 @@ pub enum Sheet {
     AddStation,
     /// 电台详情：台标、收听、收藏、正在播放与今天节目单
     StationDetail,
+    /// 播客详情：榜单 / 发现页点进来，展示节目资料与最新单集（未订阅只读预览）
+    PodcastDetail,
     /// dock 右下「⋯ 播放工具」：官方的 dockSheet（剧集信息 / 全部单集 / 播放速度 / 睡眠）
     Tools,
     /// 阅读页「阅读排版」：真壳 `#typeSheet`（320×462，贴右下）

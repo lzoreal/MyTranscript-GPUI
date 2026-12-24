@@ -162,6 +162,11 @@ pub enum AppEvent {
         slug: String,
         res: AppResult<CustomShow>,
     },
+    /// 发现页「播客详情」预览：按归属键回填 RSS 标题/作者与最近单集（只读，不进订阅库）。
+    PodcastPreview {
+        key: String,
+        res: AppResult<CustomShow>,
+    },
     Ask(AppResult<String>),
     Download {
         id: String,
@@ -304,6 +309,7 @@ impl AppEvent {
             Self::StudyQEnd => "study-q-end",
             Self::Feed(_) => "feed",
             Self::ShowFeed { .. } => "show-feed",
+            Self::PodcastPreview { .. } => "podcast-preview",
             Self::Ask(_) => "ask",
             Self::Download { .. } => "download",
             Self::Model { .. } => "model",

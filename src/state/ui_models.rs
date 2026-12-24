@@ -327,3 +327,36 @@ pub struct QuoteCard {
     /// 下载用的文件名（`myt-quote-<秒>.png`）
     pub stem: String,
 }
+
+/// 发现页「播客详情」浮层：先展示榜单档案里的节目资料，再异步补 RSS 的最新单集。
+/// 不写订阅库，关闭即丢弃（要保留就点「订阅」）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct PodcastPreview {
+    /// 归属键（archive show id / feed hash），后台回包按它丢弃过期结果。
+    pub key: String,
+    /// 封面缓存键（与列表行共用同一份已下载图）。
+    pub art_key: String,
+    pub name: String,
+    pub author: String,
+    pub genre: String,
+    pub artwork: String,
+    pub feed: String,
+    pub episode_count: u32,
+    /// 这份榜单档案里的上榜记录：`TIME · 2024 · 第 1 名`
+    pub ranks: Vec<String>,
+    pub status: PodcastPreviewStatus,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum PodcastPreviewStatus {
+    Loading,
+    Ready(Vec<PodcastPreviewEpisode>),
+    Failed(String),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PodcastPreviewEpisode {
+    pub title: String,
+    pub date: String,
+    pub seconds: u32,
+}

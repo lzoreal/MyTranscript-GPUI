@@ -6,7 +6,8 @@
 //! `subscribe_feed`，其余保留只读并标「暂无订阅源」。
 
 use super::super::*;
-use crate::app::AppState;
+use crate::app::{AppState, Sheet};
+use crate::state::ui::{PodcastPreview, PodcastPreviewStatus};
 use crate::theme::{Kind, Pack, Palette};
 use crate::ui;
 use gpui::{Div, FontWeight, div, px};
@@ -414,6 +415,76 @@ impl AppState {
         root
     }
 
+    /// 打开年度榜单里的节目详情：先显示档案里的资料和上榜记录，再异步补 RSS 最新单集。
+    fn open_podcast_detail(&mut self, show_id: &str, cx: &mut gpui::Context<Self>) {
+        let archive = crate::data::year_end();
+        let Some(show) = archive.shows.iter().find(|s| s.id == show_id) else {
+            return;
+        };
+        let mut ranks: Vec<String> = Vec::new();
+        for list in &archive.lists {
+            if ranks.len() >= 3 {
+                break;
+            }
+            for section in &list.sections {
+                if let Some(entry) = section.entries.iter().find(|e| e.show_id == show.id) {
+                    let label = if let Some(r) = entry.rank {
+                        format!("{} {} · 第 {} 名", list.outlet, list.year, r)
+                    } else if let Some(title) = section.display_title() {
+                        format!("{} {} · {}", list.outlet, list.year, title)
+                    } else {
+                        format!("{} {} 收录", list.outlet, list.year)
+                    };
+                    if !ranks.contains(&label) {
+                        ranks.push(label);
+                    }
+                    break;
+                }
+            }
+        }
+        let feed = show.feed_url.clone().unwrap_or_default();
+        let has_feed = feed.starts_with("http://") || feed.starts_with("https://");
+        let artwork = show.artwork.clone().unwrap_or_default();
+        let art_key = format!("ye-{}", show.id);
+        if artwork.starts_with("http") {
+            self.rt.art().ensure_remote(&art_key, &artwork);
+        }
+        *self.ui.podcast_detail_mut() = Some(PodcastPreview {
+            key: show.id.clone(),
+            art_key,
+            name: show.name.clone(),
+            author: show.author.clone().unwrap_or_default(),
+            genre: show.genre.clone().unwrap_or_default(),
+            artwork,
+            feed: feed.clone(),
+            episode_count: show.episode_count,
+            ranks,
+            status: if has_feed {
+                PodcastPreviewStatus::Loading
+            } else {
+                PodcastPreviewStatus::Failed(String::new())
+            },
+        });
+        *self.ui.sheet_mut() = Some(Sheet::PodcastDetail);
+        if has_feed {
+            let tx = self.rt.bus().sender();
+            let proxy = self.rt.audio().proxy_setting();
+            let key = show.id.clone();
+            let feed_url = feed;
+            let ok = crate::task::spawn("podcast-preview", move || {
+                let res = crate::feed::fetch_feed(&feed_url, &proxy);
+                let _ = tx.send(crate::events::AppEvent::PodcastPreview { key, res });
+            });
+            if !ok
+                && let Some(pv) = self.ui.podcast_detail_mut().as_mut()
+            {
+                pv.status =
+                    PodcastPreviewStatus::Failed("起后台线程失败，请重试".to_string());
+            }
+        }
+        cx.notify();
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn year_end_row(
         &self,
@@ -464,6 +535,7 @@ impl AppState {
             parts.join(" · ")
         });
 
+        let detail_id = show.map(|s| s.id.clone());
         let mut row = div()
             .flex()
             .items_center()
@@ -593,6 +665,7 @@ impl AppState {
             }
             let feed_click = feed.clone();
             row = row.child(btn.on_click(cx.listener(move |this, _, _, cx| {
+                cx.stop_propagation();
                 if feed_click.starts_with("http") {
                     this.subscribe_feed(feed_click.clone(), cx);
                 } else {
@@ -600,7 +673,19 @@ impl AppState {
                 }
             })));
         }
-        row
+        if let Some(id) = detail_id {
+            div().child(
+                div()
+                    .id(format!("ye-row-{}-{}-{}", list.id, si, ei))
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.open_podcast_detail(&id, cx);
+                    }))
+                    .child(row),
+            )
+        } else {
+            row
+        }
     }
 }
 
