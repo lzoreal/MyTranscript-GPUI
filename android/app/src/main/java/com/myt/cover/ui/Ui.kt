@@ -77,6 +77,7 @@ import com.myt.cover.feature.ui.LocalGlassBackdrop
 import com.myt.cover.feature.ui.liquidGlassBackdrop
 import com.myt.cover.feature.ui.liquidGlassSurface
 import com.myt.cover.feature.ui.LocalGlassQuality
+import com.myt.cover.feature.ui.trackRootPosition
 import com.myt.cover.feature.ui.resolveGlassQuality
 import com.myt.cover.data.TintPair
 import com.myt.cover.model.Show
@@ -847,7 +848,7 @@ fun CircleButton(
             .then(clickModifier)
             .then(
                 if (backdropActive) {
-                    Modifier.onGloballyPositioned { rootPos = it.positionInRoot() }
+                    Modifier.trackRootPosition { rootPos = it }
                 } else {
                     Modifier
                 }

@@ -11,6 +11,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -306,6 +309,13 @@ val LocalGlassSheetHost = androidx.compose.runtime.staticCompositionLocalOf<Glas
  * 玻璃沿用上一张快照继续模糊（FROZEN）；抬手静止后由 [BackdropRefreshScheduler] 触发一次补录。
  */
 val LocalBackdropPause = androidx.compose.runtime.compositionLocalOf { androidx.compose.runtime.mutableStateOf(false) }
+
+/**
+ * 集中记录节点在根坐标系中的位置。玻璃后景采样需要该位置构造采样偏移；
+ * 统一收敛在此处，避免各调用点重复挂 onGloballyPositioned + positionInRoot。
+ */
+fun Modifier.trackRootPosition(onPositioned: (Offset) -> Unit): Modifier =
+    this.onGloballyPositioned { onPositioned(it.positionInRoot()) }
 
 /**
  * 真实后景采样：把根页面已录制的 GraphicsLayer 按玻璃在根坐标系的位置偏移采样到玻璃下方。

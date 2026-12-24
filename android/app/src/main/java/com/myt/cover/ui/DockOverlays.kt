@@ -17,6 +17,7 @@ import androidx.compose.animation.SharedTransitionScope
 import com.myt.cover.feature.ui.GlassQuality
 import com.myt.cover.feature.ui.LocalGlassBackdrop
 import com.myt.cover.feature.ui.LocalGlassQuality
+import com.myt.cover.feature.ui.trackRootPosition
 import com.myt.cover.feature.ui.resolveGlassQuality
 
 import androidx.compose.foundation.interaction.PressInteraction
@@ -203,14 +204,16 @@ fun AppDock(
                 .drawBehind {
                     val h = scrimTop.value.toPx().coerceAtMost(size.height)
                     if (h <= 0f) return@drawBehind
+                    // 渐变起止点直接落在容器坐标（size.height - h → size.height）：
+                    // 不能把渐变塞进偏移子矩形，否则 shader 仍按 230dp 全高取色，上沿会从半暗起步形成硬边色块。
                     drawRect(
                         brush = Brush.verticalGradient(
                             0.00f to Color.Transparent,
                             0.45f to Tokens.Ink.copy(alpha = 0.58f),
                             1.00f to Tokens.Ink.copy(alpha = 0.88f),
+                            startY = size.height - h,
+                            endY = size.height,
                         ),
-                        topLeft = Offset(0f, size.height - h),
-                        size = Size(size.width, h),
                     )
                 }
         )
@@ -393,6 +396,7 @@ fun AppDock(
                     Spacer(Modifier.height(8.dp))
                     DockTabBar(
                         active = activeTab,
+                        sampleBackdrop = !searchOpen,
                         onTab = { id ->
                             if (menu != null) {
                                 menu = null
@@ -494,8 +498,8 @@ fun MiniPlayerBar(vm: AppViewModel, modifier: Modifier = Modifier) {
         Box(
             modifier = Modifier
                 .size(40.dp)
-                .cleanClick { vm.openPlayer() }
                 .clip(CircleShape)
+                .cleanClick { vm.openPlayer() }
                 .semantics { contentDescription = "打开播放器" },
             contentAlignment = Alignment.Center,
         ) {
@@ -563,8 +567,8 @@ fun MiniPlayerBar(vm: AppViewModel, modifier: Modifier = Modifier) {
             Box(
                 modifier = Modifier
                     .size(38.dp)
-                    .cleanClick { vm.togglePlay() }
                     .clip(CircleShape)
+                    .cleanClick { vm.togglePlay() }
                     .background(Tokens.A22)
                     .semantics { contentDescription = if (playing) "暂停" else "播放" },
                 contentAlignment = Alignment.Center,
@@ -590,8 +594,8 @@ private fun MiniControl(kind: MpIconKind, description: String, onClick: () -> Un
     Box(
         modifier = Modifier
             .size(34.dp)
-            .cleanClick(onClick = onClick)
             .clip(CircleShape)
+            .cleanClick(onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
@@ -702,7 +706,7 @@ private fun DockPill(
             .shadow(18.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
             .then(
                 if (effectiveGlass != GlassQuality.OFF && backdropHost != null && sampleBackdrop) {
-                    Modifier.onGloballyPositioned { rootPos = it.positionInRoot() }
+                    Modifier.trackRootPosition { rootPos = it }
                 } else {
                     Modifier
                 }
@@ -837,8 +841,8 @@ private fun DockPill(
                                     CircleShape,
                                 )
                             )
-                            .cleanClick { vm.togglePlay() }
                             .clip(CircleShape)
+                            .cleanClick { vm.togglePlay() }
                             .semantics { contentDescription = if (playing) "暂停" else "播放" },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -852,8 +856,8 @@ private fun DockPill(
                         Box(
                             modifier = Modifier
                                 .size(38.dp)
-                                .cleanClick { vm.skipFromDock() }
                                 .clip(CircleShape)
+                                .cleanClick { vm.skipFromDock() }
                                 .semantics { contentDescription = "下一集" },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -935,6 +939,7 @@ private fun DockProgressBar(vm: AppViewModel, ep: Episode?, modifier: Modifier =
 @Composable
 private fun DockTabBar(
     active: String,
+    sampleBackdrop: Boolean,
     onTab: (String) -> Unit,
     onLongTab: (String) -> Unit,
 ) {
@@ -949,15 +954,45 @@ private fun DockTabBar(
         if (motionOn) indicator.animateTo(target, Motion.Spring.Snappy) else indicator.snapTo(target)
     }
     val barShape = RoundedCornerShape(Radius.Card)
+    val glassQuality = LocalGlassQuality.current
+    val effectiveGlass = resolveGlassQuality(glassQuality)
+    val backdropHost = LocalGlassBackdrop.current
+    var rootPos by remember { mutableStateOf(Offset.Zero) }
+    val glassOn = effectiveGlass != GlassQuality.OFF && backdropHost != null && sampleBackdrop
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(58.dp)
             .shadow(16.dp, barShape, ambientColor = Color.Black, spotColor = Color.Black)
+            .then(
+                if (glassOn) {
+                    Modifier.trackRootPosition { rootPos = it }
+                } else {
+                    Modifier
+                }
+            )
             .clip(barShape)
-            // 对齐原型 .mobile-bottom：rgba(0,0,0,.36) + blur26 sat180 + radius 20；关闭档用实底兜底。
+            // 对齐原型 .mobile-bottom：rgba(0,0,0,.36) + blur26 sat180 + radius 20；
+            // 必须采样根层做真实后景模糊，否则深纱叠在暗底上会变成一块死黑色块。
+            .then(
+                if (glassOn) {
+                    val high = effectiveGlass == GlassQuality.HIGH
+                    Modifier.liquidGlassBackdrop(
+                        host = backdropHost,
+                        positionInRoot = { rootPos },
+                        blurRadius = if (high) 13.dp else 9.dp,
+                        cornerRadius = Radius.Card,
+                        circle = false,
+                        refraction = 0.dp,
+                        saturation = if (high) 1.8f else 1.4f,
+                        quality = glassQuality,
+                    )
+                } else {
+                    Modifier
+                }
+            )
             .mtGlassSurface(
-                quality = LocalGlassQuality.current,
+                quality = glassQuality,
                 cornerRadius = Radius.Card,
                 fill = Tokens.DockGlassFill,
                 bevelAlpha = 0.0f,
@@ -990,12 +1025,12 @@ private fun DockTabBar(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
+                            .clip(RoundedCornerShape(Radius.Control))
                             .cleanCombinedClick(
                                 role = Role.Tab,
                                 onClick = { onTab(tab.id) },
                                 onLongClick = { onLongTab(tab.id) },
                             )
-                            .clip(RoundedCornerShape(Radius.Control))
                             .semantics { selected = on },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
@@ -1073,7 +1108,7 @@ private fun DockMenu(
                     modifier = Modifier.weight(1f),
                 )
                 Box(
-                    modifier = Modifier.size(28.dp).iconDescription("关闭").cleanClick(onClick = onClose).clip(CircleShape),
+                    modifier = Modifier.size(28.dp).iconDescription("关闭").clip(CircleShape).cleanClick(onClick = onClose),
                     contentAlignment = Alignment.Center,
                 ) {
                     MpIcon(MpIconKind.Close, Modifier.size(14.dp), Tokens.T2)
