@@ -42,7 +42,7 @@ import com.myt.cover.reader.Excerpt
 import com.myt.cover.reader.Excerpts
 
 /**
- * 摘录本：本机保存的摘录卡片列表（对齐 gpui-probe `src/pages/excerpts.rs`）。
+ * 摘录本：本机保存的摘录卡片列表（对齐 MyTranscript `src/pages/excerpts.rs`）。
  * 支持点条目跳到对应单集/时间、删除单条、确认后清空、导出 JSON 文件。
  */
 @Composable

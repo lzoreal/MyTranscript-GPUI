@@ -1,5 +1,5 @@
 // 桌面形态的「参考图」：内置静态服务器 + Edge headless + CDP，按 1440×900 截真实站点。
-// 用法：node refshot.mjs "#/home" D:/gpui-probe/ref-home.png [--wait 2500]
+// 用法：node refshot.mjs "#/home" ref-home.png [--wait 2500]
 import { spawn } from 'node:child_process';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 const ROUTE = process.argv[2] || '#/home';
-const OUT = process.argv[3] || 'D:/gpui-probe/ref.png';
+const OUT = process.argv[3] || path.resolve('ref.png');
 const argOf = n => (process.argv.indexOf(n) > -1 ? process.argv[process.argv.indexOf(n) + 1] : null);
 /// 同一个参数出现多次时全部收下（`--js` / `--pre` 需要按顺序跑多步）
 const allArgOf = n => process.argv.reduce((acc, a, i) => (a === n && process.argv[i + 1] ? [...acc, process.argv[i + 1]] : acc), []);

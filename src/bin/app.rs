@@ -1,3 +1,3 @@
 fn main() {
-    gpui_probe::app::AppState::run();
+    mytranscript::app::AppState::run();
 }

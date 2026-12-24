@@ -31,7 +31,7 @@ impl AppState {
                 crate::net::validate_url(&url_bg)?;
                 let agent = ureq::AgentBuilder::new()
                     .timeout(std::time::Duration::from_secs(15))
-                    .user_agent("gpui-probe/0.1")
+                    .user_agent("MyTranscript/0.1")
                     .build();
                 let resp = agent.get(&url_bg).call().map_err(|e| e.to_string())?;
                 let mut raw = String::new();

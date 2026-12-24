@@ -1,6 +1,6 @@
 //! MyTranscript 移动端共享 Rust 内核（Android / iOS 薄壳经 JNI / FFI 调用）。
 //!
-//! 与桌面端 `gpui-probe` 共用 [`mt_core`] 这一层「事实」：模型、存档 schema、广告扫描、
+//! 与桌面端 `MyTranscript` 共用 [`mt_core`] 这一层「事实」：模型、存档 schema、广告扫描、
 //! 纯格式化算法都来自 `mt-core`；这个 crate 只补移动端外壳需要的纯逻辑入口：
 //! 文字稿解析 / 检索 / 学习卡片 / 阅读排版 / 广告区间桥接 / 本集问答 / 摘录本 / 精听四步 /
 //! 同步快照 / 播客 RSS 解析。

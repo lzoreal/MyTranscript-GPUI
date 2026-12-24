@@ -1,6 +1,6 @@
 param(
-  [string]$Exe = "D:\gpui-probe\target\debug\gpui-probe.exe",
-  [string]$Out = "D:\gpui-probe\shot.png",
+  [string]$Exe = "",
+  [string]$Out = "",
   [int]$SettleMs = 2000,
   [int]$ClickX = -1,
   [int]$ClickY = -1,
@@ -18,6 +18,12 @@ param(
   [switch]$KeepOpen,
   [switch]$KillFirst
 )
+
+$Repo = Split-Path -Parent $PSScriptRoot
+if (-not $Exe) {
+  $Exe = if ($env:CARGO_TARGET_DIR) { Join-Path $env:CARGO_TARGET_DIR 'debug\app.exe' } else { Join-Path $Repo 'target\debug\app.exe' }
+}
+if (-not $Out) { $Out = Join-Path $Repo 'shot.png' }
 
 Add-Type -AssemblyName System.Drawing
 Add-Type @"

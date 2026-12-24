@@ -4,7 +4,7 @@ import com.myt.cover.model.Alternate
 import java.util.Locale
 
 /**
- * Podcasting 2.0 面板的纯展示规则（对齐 gpui-probe `p20panel.rs`）：
+ * Podcasting 2.0 面板的纯展示规则（对齐 MyTranscript `p20panel.rs`）：
  * 其他音源体积文案与标题回退，不碰 Android API，可在 JVM 单测里核对。
  */
 object PodcastExtras {

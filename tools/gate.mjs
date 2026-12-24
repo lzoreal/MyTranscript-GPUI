@@ -1,4 +1,4 @@
-// 逐页叠图门禁：我们（gpui-probe，console 主题 1120×700）对真壳（shots/*-1120.png）。
+// 逐页叠图门禁：我们（MyTranscript，console 主题 1120×700）对真壳（shots/*-1120.png）。
 // 用法：
 //   node gate.mjs            截新图并比对
 //   node gate.mjs --reuse    复用已有 g-<page>-1120.png，只比对（几秒出结果）
@@ -13,10 +13,12 @@
 // 默认 settle 1600ms（之前 6500ms 纯等待占掉了整轮门禁大半时间；抽样对比阈值不变）。
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import path from 'node:path';
 
 const reuse = process.argv.includes('--reuse');
 const only = (process.argv.find(a => a.startsWith('--only=')) || '').slice(7);
 const OUT = 'out/gate';
+const STATE_DIR = path.resolve('out/verify-state');
 fs.mkdirSync(OUT, { recursive: true });
 const DEFAULT_SETTLE = 1600;
 const pages = [
@@ -84,11 +86,11 @@ const pages = [
   // 只防回归，不证明 1:1。文案与版式仍按真壳 `ui.js` 逐条核对，见 ARCHITECTURE §10。
   {
     page: 'episode', ref: 'self-study-chapters', base: 'self-study-extra', self: true, limit: 3, scroll: 60, scrollAt: '1200,700', crop: '664,175,1112,325',
-    env: 'MYT_PAUSE=1;MYT_STUDY=episode;MYT_STATE_DIR=D:\\gpui-probe\\out\\verify-state',
+    env: `MYT_PAUSE=1;MYT_STUDY=episode;MYT_STATE_DIR=${STATE_DIR}`,
   },
   {
     page: 'episode', ref: 'self-study-quotes', base: 'self-study-extra', self: true, limit: 3, scroll: 60, scrollAt: '1200,700', crop: '664,335,1112,615',
-    env: 'MYT_PAUSE=1;MYT_STUDY=episode;MYT_STATE_DIR=D:\\gpui-probe\\out\\verify-state',
+    env: `MYT_PAUSE=1;MYT_STUDY=episode;MYT_STATE_DIR=${STATE_DIR}`,
   },
   // 逐词高亮（下划线跟着词走）：真壳侧没法把播放位置钉到 28:10 再抓帧，
   // 只能锁「我们自己的 1689.30s 一帧」——它会随 1 处回归立刻变样（下划线回到最后一个词、

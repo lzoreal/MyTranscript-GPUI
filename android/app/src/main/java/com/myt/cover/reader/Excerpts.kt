@@ -23,7 +23,7 @@ data class Excerpt(
 data class ExcerptWindow(val text: String, val start: Double, val end: Double)
 
 /**
- * 摘录本纯算法（对齐 gpui-probe `mt_core::excerpt` 与真壳 distill）：
+ * 摘录本纯算法（对齐 MyTranscript `mt_core::excerpt` 与真壳 distill）：
  * 「当前句前后各一句」取窗、空白压缩、句下标定位、上限 500、JSON 编解码。
  * 优先走共享 Rust 内核（`mt_mobile::excerpt`），失败 / 内核不可用时回退 `*Kotlin`。
  */

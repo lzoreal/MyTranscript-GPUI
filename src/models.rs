@@ -611,7 +611,7 @@ pub fn download(
     let total = spec.files.iter().map(|f| f.size).sum::<u64>().max(done);
     let agent = ureq::AgentBuilder::new()
         .timeout(std::time::Duration::from_secs(900))
-        .user_agent("gpui-probe/0.1")
+        .user_agent("MyTranscript/0.1")
         .build();
     for file in spec.files {
         let target = dir.join(file.local);

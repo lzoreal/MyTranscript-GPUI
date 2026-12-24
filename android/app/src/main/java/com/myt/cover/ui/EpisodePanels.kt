@@ -98,7 +98,7 @@ private fun PanelHead(title: String, sub: String? = null) {
 }
 
 /**
- * 单集页顶部「广告区间」面板（对齐 gpui-probe `src/player/adspanel.rs`）：
+ * 单集页顶部「广告区间」面板（对齐 MyTranscript `src/player/adspanel.rs`）：
  * 只有加载到文字稿才渲染；每段可「跳过」「听开头」「忽略」，支持手动标记与自动跳过开关。
  * 文本启发式为底；配置 Gemini 后可做「AI 语义扫描」，结果合并进同一列表并标明 AI。
  */
@@ -321,7 +321,7 @@ private fun AdRangeRow(
 }
 
 /**
- * 单集页「本集问答」面板（对齐 gpui-probe `src/player/askpanel.rs` + `src/app/ask.rs`）。
+ * 单集页「本集问答」面板（对齐 MyTranscript `src/player/askpanel.rs` + `src/app/ask.rs`）。
  * 输入 350ms 防抖，本地检索命中原话；配置 Gemini 后可把命中片段交给模型生成带 [m:ss] 引用的回答。
  */
 @Composable
@@ -584,7 +584,7 @@ private fun copyPlain(context: Context, label: String, text: String): Boolean {
 }
 
 /**
- * Podcasting 2.0 扩展面板（对齐 gpui-probe `src/player/p20panel.rs`）：
+ * Podcasting 2.0 扩展面板（对齐 MyTranscript `src/player/p20panel.rs`）：
  * 有 `podcast:person` 出「谁在这集里」，有 `podcast:alternateEnclosure` 出「这一集的其他音源」；
  * 两者都为空时整块不渲染。数据只来自 RSS 解析，不伪造人物或音源。
  */
@@ -682,7 +682,7 @@ fun PodcastExtrasPanel(vm: AppViewModel, ep: Episode, modifier: Modifier = Modif
 }
 
 /**
- * 精听四步面板（对齐 gpui-probe `src/player/intensive.rs`）：
+ * 精听四步面板（对齐 MyTranscript `src/player/intensive.rs`）：
  * 盲听 / 看稿 / 跟读 / 复述，进度按集存本机；第 4 步保存为复述笔记。
  */
 @Composable

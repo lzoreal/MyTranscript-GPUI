@@ -2,7 +2,7 @@ param(
     [string]$Adb = "D:\Program Files\Netease\MuMu\nx_main\adb.exe",
     [string]$Serial = "127.0.0.1:16384",
     [string]$Package = "com.myt.cover",
-    [string]$OutDir = "D:\gpui-probe\out\mobile\press"
+    [string]$OutDir = (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "out\mobile\press")
 )
 
 # 全页面按压回归：进入各页面状态，按住控件记录 normal/pressed 成对截图并统计区域平均亮度。

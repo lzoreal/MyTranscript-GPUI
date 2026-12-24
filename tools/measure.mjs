@@ -6,7 +6,7 @@ import path from 'node:path';
 const route = process.argv[2] || '#/home';
 const W = Number(process.argv[3] || 1067);
 const H = Number(process.argv[4] || 700);
-const outDir = process.argv[5] || 'D:/gpui-probe/shots';
+const outDir = process.argv[5] || path.resolve('shots');
 const slug = route.replace(/[#/]/g, '').replace(/[^\w-]/g, '') || 'home';
 fs.mkdirSync(outDir, { recursive: true });
 

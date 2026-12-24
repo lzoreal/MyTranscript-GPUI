@@ -43,7 +43,11 @@ fn merge_extra(mut cat: Catalog) -> Catalog {
     let paths = [
         crate::probe::var("MYT_EXTRA").unwrap_or_default(),
         "data/extra-shows.json".to_string(),
-        "D:/gpui-probe/data/extra-shows.json".to_string(),
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("data")
+            .join("extra-shows.json")
+            .to_string_lossy()
+            .into_owned(),
     ];
     for path in paths.iter().filter(|p| !p.is_empty()) {
         if !Path::new(path).exists() {

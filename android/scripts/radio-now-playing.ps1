@@ -2,7 +2,7 @@ param(
     [string]$Adb = "D:\JDK\platform-tools\adb.exe",
     [string]$Serial = "emulator-5554",
     [string]$Package = "com.myt.cover",
-    [string]$OutDir = "D:\gpui-probe\out\mobile"
+    [string]$OutDir = (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "out\mobile")
 )
 
 # 电台「正在播放」元数据验收：

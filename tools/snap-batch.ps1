@@ -1,8 +1,14 @@
 param(
   [Parameter(Mandatory = $true)][string]$Jobs,
-  [string]$App = "D:\gpui-target\debug\app.exe",
-  [string]$WorkDir = "D:\gpui-probe"
+  [string]$App = "",
+  [string]$WorkDir = ""
 )
+
+$Repo = Split-Path -Parent $PSScriptRoot
+if (-not $WorkDir) { $WorkDir = $Repo }
+if (-not $App) {
+  $App = if ($env:CARGO_TARGET_DIR) { Join-Path $env:CARGO_TARGET_DIR 'debug\app.exe' } else { Join-Path $Repo 'target\debug\app.exe' }
+}
 
 # 批量截图：和 snap.ps1 同一套 .NET 起进程 + PrintWindow 抓帧逻辑，
 # 但整个批次只起一个 pwsh 进程（每个门禁项省掉 ~0.6s 启动 + Add-Type 编译）。

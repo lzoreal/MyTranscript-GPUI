@@ -39,7 +39,7 @@ import org.json.JSONObject
 data class RustSearchHit(val lineIndex: Int, val field: SearchField, val range: IntRange)
 
 /**
- * 共享 Rust 内核（gpui-probe/crates/mt-mobile，经 crates/mt-mobile-jni 编译成 libmt_mobile_jni.so）的
+ * 共享 Rust 内核（MyTranscript/crates/mt-mobile，经 crates/mt-mobile-jni 编译成 libmt_mobile_jni.so）的
  * Android 门面。
  *
  * 约定：每个方法返回 null 表示「内核不可用 / ABI 不符 / 调用失败 / JSON 解析失败」，调用方回退到

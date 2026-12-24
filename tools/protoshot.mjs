@@ -8,7 +8,7 @@ import path from 'node:path';
 
 const args = process.argv.slice(2);
 const argOf = (n, d) => { const i = args.indexOf(n); return i > -1 ? args[i + 1] : d; };
-const OUT = argOf('--out', 'D:/gpui-probe/proto.png');
+const OUT = argOf('--out', path.resolve('proto.png'));
 const W = Number(argOf('--width', 390));
 const H = Number(argOf('--height', 844));
 const DPR = Number(argOf('--dpr', 2));

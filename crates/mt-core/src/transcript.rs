@@ -1,4 +1,4 @@
-//! 文字稿（词级 / VTT / 实验包）解析：桌面端 `gpui-probe` 与移动端 `mt-mobile` 共用的唯一实现。
+//! 文字稿（词级 / VTT / 实验包）解析：桌面端 `MyTranscript` 与移动端 `mt-mobile` 共用的唯一实现。
 //!
 //! 纯逻辑：只吃字符串 / `serde_json::Value`，不读文件、不联网。文件缓存与拉取在桌面
 //! `src/transcript.rs` 与 Android 侧仓库里各自做 IO，解析口径都走这里。

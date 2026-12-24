@@ -2,7 +2,7 @@ param(
     [string]$Adb = "D:\Program Files\Netease\MuMu\nx_main\adb.exe",
     [string]$Serial = "127.0.0.1:16384",
     [string]$Package = "com.myt.cover",
-    [string]$OutDir = "D:\gpui-probe\out\mobile\perf"
+    [string]$OutDir = (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "out\mobile\perf")
 )
 
 # 可重复的 gfxinfo 性能基线：分别测封面墙滚动、设置滚动、搜索开关、底栏展开，

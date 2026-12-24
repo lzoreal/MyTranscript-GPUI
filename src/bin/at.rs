@@ -13,13 +13,13 @@ const DEFAULT_URL: &str =
     "https://serve.castfire.com/audio/8238845/8238845_2026-04-14-014345.192.mp3?rssID=6399";
 
 fn main() {
-    gpui_probe::log::init_from_env();
+    mytranscript::log::init_from_env();
     let mut args = std::env::args().skip(1);
     let url = args.next().unwrap_or_else(|| DEFAULT_URL.to_string());
     let secs: u64 = args.next().and_then(|s| s.parse().ok()).unwrap_or(15);
     let seek_at: u64 = args.next().and_then(|s| s.parse().ok()).unwrap_or(u64::MAX);
 
-    let a = gpui_probe::audio::Audio::new();
+    let a = mytranscript::audio::Audio::new();
     println!("play {url}  ({secs}s, seek@{seek_at}s -> 30s)");
     let t0 = Instant::now();
     a.play(&url, "test", 60_000);

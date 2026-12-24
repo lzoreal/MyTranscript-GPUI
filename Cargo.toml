@@ -14,12 +14,12 @@ print_stdout = "deny"        # 日志一律走 crate::log_*（stderr + MYT_LOG�
 todo = "deny"
 unimplemented = "deny"
 [package]
-name = "gpui-probe"
+name = "mytranscript"
 version = "0.1.0"
 edition = "2024"
 
 [lib]
-name = "gpui_probe"
+name = "mytranscript"
 path = "src/lib.rs"
 
 [lints]
@@ -91,7 +91,7 @@ debug = 1
 [profile.dev.package."*"]
 opt-level = 2
 
-# 只给 release 用：LTO 让跨 crate（mt-core ↔ gpui-probe）能内联，strip 掉符号表
+# 只给 release 用：LTO 让跨 crate（mt-core ↔ mytranscript）能内联，strip 掉符号表
 # （现在 40MB+ 的 exe 里大半是符号）。dev 不动，别拿编译时间换。
 [profile.release]
 lto = "thin"

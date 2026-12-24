@@ -2,7 +2,7 @@ param(
     [string]$Adb = "D:\Program Files\Netease\MuMu\nx_main\adb.exe",
     [string]$Serial = "127.0.0.1:16384",
     [string]$Package = "com.myt.cover",
-    [string]$OutDir = "D:\gpui-probe\out\mobile"
+    [string]$OutDir = (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "out\mobile")
 )
 
 # 设置 → AI 接口 → 缓存面板验收（对齐原型 SHEETS.cache）：

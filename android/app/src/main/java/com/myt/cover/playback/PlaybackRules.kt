@@ -21,7 +21,7 @@ object PlaybackRules {
     )
 
     /**
-     * 复读循环（对齐 gpui-probe `playRange(start,end,loops)`）：
+     * 复读循环（对齐 MyTranscript `playRange(start,end,loops)`）：
      * 播到 `elapsedSec >= endSec - 0.06` 才触发；`left > 1` 时回跳到句首再播，否则清空循环并暂停在当前句。
      */
     fun repeatTick(loop: RepeatLoop?, elapsedSec: Double): RepeatTick =

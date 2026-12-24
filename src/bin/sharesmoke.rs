@@ -3,25 +3,25 @@
 // 用法：`cargo run --bin sharesmoke [share|quote] [输出目录]`（默认 share，落到「下载」）。
 fn main() {
     let kind = match std::env::args().nth(1).as_deref() {
-        Some("quote") => gpui_probe::sharecard::Kind::Quote,
-        _ => gpui_probe::sharecard::Kind::Share,
+        Some("quote") => mytranscript::sharecard::Kind::Quote,
+        _ => mytranscript::sharecard::Kind::Share,
     };
-    let card = gpui_probe::sharecard::Card {
+    let card = mytranscript::sharecard::Card {
         kind,
         show: "The Rest Is History",
         title: "723. The Charge of the Light Brigade",
         en: "And so they had a very high opinion of him, which is why the whole thing collapsed.",
         zh: "所以他们对他的评价很高，这也是整件事崩掉的原因。",
         time: "00:08:13",
-        stem: if kind == gpui_probe::sharecard::Kind::Quote {
+        stem: if kind == mytranscript::sharecard::Kind::Quote {
             "quote-smoke".into()
         } else {
             "cue-smoke".into()
         },
     };
     let r = match std::env::args().nth(2) {
-        Some(dir) => gpui_probe::sharecard::render_to(&card, std::path::Path::new(&dir)),
-        None => gpui_probe::sharecard::render(&card),
+        Some(dir) => mytranscript::sharecard::render_to(&card, std::path::Path::new(&dir)),
+        None => mytranscript::sharecard::render(&card),
     };
     match r {
         Ok(p) => println!("OK {}", p.display()),

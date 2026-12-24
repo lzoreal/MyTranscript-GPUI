@@ -22,7 +22,7 @@ pub struct RepeatTick {
     pub pause: bool,
 }
 
-/// 复读循环（对齐 gpui-probe `playRange(start,end,loops)`）：
+/// 复读循环（对齐 MyTranscript `playRange(start,end,loops)`）：
 /// 播到 `elapsed >= end - 0.06` 才触发；`left > 1` 时回跳到句首再播，否则清空循环并暂停。
 pub fn repeat_tick(loop_: Option<RepeatLoop>, elapsed_sec: f64) -> RepeatTick {
     let Some(mut state) = loop_ else {

@@ -25,7 +25,7 @@ data class AskHit(
 )
 
 /**
- * 「本集问答」本地检索纯逻辑（对齐 gpui-probe `mt_core::ask`）：
+ * 「本集问答」本地检索纯逻辑（对齐 MyTranscript `mt_core::ask`）：
  * 检索原话的打分规则、上下文挑取、提示词拼装、时间点解析。
  * 优先走共享 Rust 内核（`mt_mobile::ask`），失败 / 内核不可用时回退 `*Kotlin`。
  * Android 已接入 Gemini：先用本地检索挑原话，再把 `<片段>` 与问题交给在线模型回答。

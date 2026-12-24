@@ -10,7 +10,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * 广告/推广/寒暄区间扫描（对齐 gpui-probe `mt_core::adscan`）：纯文本启发式。
+ * 广告/推广/寒暄区间扫描（对齐 MyTranscript `mt_core::adscan`）：纯文本启发式。
  * 不引 regex、不联网、不碰音频；全部规则可在 JVM 单测里核对。
  */
 data class AdRange(

@@ -153,9 +153,6 @@ fn shared_seed_path() -> Option<PathBuf> {
         "/assets/radio/catalog_seed.json"
     )));
     candidates.push(PathBuf::from("../assets/radio/catalog_seed.json"));
-    candidates.push(PathBuf::from(
-        "D:/gpui-probe/assets/radio/catalog_seed.json",
-    ));
     candidates.into_iter().find(|p| p.is_file())
 }
 

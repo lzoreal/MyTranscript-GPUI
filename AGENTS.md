@@ -1,4 +1,4 @@
-# AGENTS.md — gpui-probe
+# AGENTS.md — MyTranscript
 
 用 GPUI 0.3 复刻 MyTranscript 桌面端；真壳（只读参照）在 `D:\MyTranscript`，Android 薄壳在 `android/`。
 

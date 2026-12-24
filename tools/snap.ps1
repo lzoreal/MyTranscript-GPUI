@@ -1,5 +1,5 @@
 ﻿param(
-  [string]$Out = "D:\gpui-probe\snap.png",
+  [string]$Out = "",
   [string]$Page = "home",
   [string]$Theme = "prototype",
   [string]$At = "",
@@ -32,6 +32,10 @@
 [int]$EnterWait = 1500,
   [int]$ClickWait = 2500
 )
+
+$Repo = Split-Path -Parent $PSScriptRoot
+if (-not $Out) { $Out = Join-Path $Repo 'snap.png' }
+$App = if ($env:CARGO_TARGET_DIR) { Join-Path $env:CARGO_TARGET_DIR 'debug\app.exe' } else { Join-Path $Repo 'target\debug\app.exe' }
 
 # 无交互桌面时（用户切到手机、会话锁屏）屏幕捕获还能用，
 # 但 Start-Process 起 GUI 会卡。这里直接用 .NET 起进程 + PrintWindow 抓窗口。
@@ -87,9 +91,9 @@ if ($Extra -ne "") {
   }
 }
 
-$psi = New-Object System.Diagnostics.ProcessStartInfo "D:\gpui-target\debug\app.exe"
+$psi = New-Object System.Diagnostics.ProcessStartInfo $App
 $psi.UseShellExecute = $false
-$psi.WorkingDirectory = "D:\gpui-probe"
+$psi.WorkingDirectory = $Repo
 # 不重定向 stdout/stderr：调用方用 `2> file` 继承句柄即可拿到日志门面的输出。
 $proc = [System.Diagnostics.Process]::Start($psi)
 

@@ -6,10 +6,10 @@
 //! （`add_excerpt` / `play_episode`）追加到 `mcp-outbox.jsonl`，桌面端运行时每秒
 //! 轮询一次并真正执行。
 
-use gpui_probe::store;
-use gpui_probe::transcript;
 use mt_core::mcp::{self, McpBackend};
 use mt_core::models::Episode;
+use mytranscript::store;
+use mytranscript::transcript;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, Write};
@@ -27,7 +27,7 @@ struct FsBackend {
 impl FsBackend {
     fn load() -> Self {
         let saved = store::load().unwrap_or_default();
-        let cat = gpui_probe::data::load();
+        let cat = mytranscript::data::load();
         let mut episodes: Vec<Episode> = cat.episodes.clone();
         for show in &saved.custom {
             episodes.extend(show.episodes());

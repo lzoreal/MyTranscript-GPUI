@@ -13,7 +13,7 @@ data class NoteItem(
 )
 
 /**
- * 「精听四步」（对齐 gpui-probe `src/player/intensive.rs`）：
+ * 「精听四步」（对齐 MyTranscript `src/player/intensive.rs`）：
  * 盲听 / 看稿 / 跟读 / 复述；进度按集落盘，提示文案与空态逐字对齐。
  * 步骤推进、提示文案与持久化编解码优先走共享 Rust 内核（`mt_mobile::intensive`），失败时回退 `*Kotlin`。
  */
