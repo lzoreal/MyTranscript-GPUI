@@ -163,18 +163,14 @@ class PerfBenchmark {
             setupBlock = {
                 launchWall()
                 val h = device.displayHeight
-                // 用内置离线文字稿（SmartLess · Bill Hader）做阅读器滚动验收：
-                // The Daily 等远端文字稿指向 raw.githubusercontent.com，真机网络下会一直加载。
-                val smartless = waitForPoster("SmartLess", minTop = h / 5)
-                assertNotNull("海报墙 SmartLess 不可见", smartless)
-                smartless!!.click()
+                // 用 The Daily + 固定单集标题定位阅读器；编辑式节目页不再显示旧「有文字稿」标记。
+                val daily = waitForPoster("The Daily", minTop = h / 5)
+                assertNotNull("海报墙 The Daily 不可见", daily)
+                daily!!.click()
                 assertTrue("节目详情未打开", device.wait(Until.hasObject(By.text("最新一集")), 3_000L))
-                // 节目详情页单集卡片带「有文字稿」标记；点卡片进入单集页，再点「读文字稿」进入阅读器。
-                assertTrue("节目详情未出现有文字稿单集", device.wait(Until.hasObject(By.text("有文字稿")), 3_000L))
-                val transcriptFlag = device.findObjects(By.text("有文字稿"))
-                    .firstOrNull { it.visibleBounds.centerY() > h * 0.25f }
-                assertNotNull("节目详情可点击单集未出现", transcriptFlag)
-                transcriptFlag!!.click()
+                val latestEpisode = device.wait(Until.findObject(By.textContains("Grand Theft Auto")), 4_000L)
+                assertNotNull("节目详情未找到 The Daily 最新单集", latestEpisode)
+                latestEpisode!!.click()
                 assertTrue("单集页未打开", device.wait(Until.hasObject(By.text("读文字稿")), 3_000L)
                     || device.wait(Until.hasObject(By.text("读全文")), 3_000L))
                 // 单集页主操作「读文字稿」首屏固定可见，作为稳定入口；预览区「读全文」随文字稿异步加载。
