@@ -100,7 +100,7 @@ fun ExcerptsScreen(vm: AppViewModel) {
                     )
                 }
                 if (items.isEmpty()) {
-                    EmptyHint("还没有摘录。")
+                    EmptyHint("还没有摘录。", icon = MpIconKind.Quote)
                 } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),

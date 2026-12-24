@@ -120,7 +120,12 @@ fun DownloadsScreen(vm: AppViewModel) {
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     contentAlignment = Alignment.Center,
                 ) {
-                    EmptyHint("还没有下载。")
+                    EmptyHint(
+                        text = "还没有下载。",
+                        icon = MpIconKind.Download,
+                        actionText = "去下载",
+                        onAction = { vm.openDiscover() },
+                    )
                 }
             } else {
                 LazyColumn(

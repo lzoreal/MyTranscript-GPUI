@@ -59,7 +59,12 @@ fun QueueScreen(vm: AppViewModel) {
                 item(key = "now-label") { QueueGroupLabel("正在播放") }
                 item(key = "now") {
                     if (currentEp == null) {
-                        EmptyHint("还没有正在播放的单集")
+                        EmptyHint(
+                            text = "还没有正在播放的单集",
+                            icon = MpIconKind.Play,
+                            actionText = "去发现",
+                            onAction = { vm.openDiscover() },
+                        )
                     } else {
                         val curShow = vm.show(currentEp.showId)
                         Row(
@@ -134,7 +139,12 @@ fun QueueScreen(vm: AppViewModel) {
                 }
                 if (queued.isEmpty()) {
                     item(key = "empty") {
-                        EmptyHint("队列是空的。")
+                        EmptyHint(
+                            text = "队列是空的。",
+                            icon = MpIconKind.List,
+                            actionText = "去发现",
+                            onAction = { vm.openDiscover() },
+                        )
                     }
                 } else {
                     itemsIndexed(queued, key = { _, ep -> "q:${ep.id}" }) { index, ep ->

@@ -260,7 +260,7 @@ fun VideoScreen(vm: AppViewModel, episodeId: String) {
                         val result = transcriptState.result
                         val lines = result.lines
                         if (lines.isEmpty()) {
-                            EmptyHint("这一集没有可显示的字幕。")
+                            EmptyHint("这一集没有可显示的字幕。", icon = MpIconKind.Book)
                         } else {
                             VideoSubtitleList(
                                 vm = vm,

@@ -59,7 +59,12 @@ fun InboxScreen(vm: AppViewModel) {
             ) {
                 if (items.isEmpty()) {
                     item(key = "empty") {
-                        EmptyHint("收件箱是空的。")
+                        EmptyHint(
+                            text = "收件箱是空的。",
+                            icon = MpIconKind.Inbox,
+                            actionText = "去发现",
+                            onAction = { vm.openDiscover() },
+                        )
                     }
                 } else {
                     itemsIndexed(items, key = { _, item -> "inbox:${item.first.id}" }) { index, (ep, show) ->

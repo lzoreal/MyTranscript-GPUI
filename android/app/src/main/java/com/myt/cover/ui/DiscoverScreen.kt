@@ -465,7 +465,12 @@ private fun ChartSheet(
                     )
                 }
             }
-            vm.chartEntries.isEmpty() -> EmptyHint("该榜单暂时没有节目")
+            vm.chartEntries.isEmpty() -> EmptyHint(
+                text = "该榜单暂时没有节目",
+                icon = MpIconKind.Chart,
+                actionText = "刷新",
+                onAction = { vm.loadChart(force = true) },
+            )
             else -> {
                 Box(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
                     LazyColumn(Modifier.fillMaxWidth()) {

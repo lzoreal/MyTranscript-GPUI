@@ -953,7 +953,15 @@ private fun ContinueSheet(vm: AppViewModel, onDismiss: () -> Unit) {
     }
     GlassSheet(title = "继续收听", onDismiss = onDismiss) {
         if (entries.isEmpty()) {
-            EmptyHint("还没有未听完的单集。")
+            EmptyHint(
+                text = "还没有未听完的单集。",
+                icon = MpIconKind.Clock,
+                actionText = "去发现",
+                onAction = {
+                    onDismiss()
+                    vm.openDiscover()
+                },
+            )
         } else {
             entries.forEach { (ep, pos) ->
                 val show = vm.show(ep.showId) ?: return@forEach

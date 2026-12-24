@@ -447,18 +447,15 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                             strokeWidth = 2.5.dp,
                             modifier = Modifier.size(28.dp),
                         )
-                        // L2：3 行文本骨架替代重复的「正在加载文字稿…」文字。
+                        // L2：3 行文本骨架替代重复的「正在加载文字稿…」文字；统一走 SkeletonBlock 呼吸动画。
                         Column(
                             modifier = Modifier.width(260.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             listOf(1f, 0.94f, 0.68f).forEach { w ->
-                                Box(
-                                    Modifier
-                                        .fillMaxWidth(w)
-                                        .height(13.dp)
-                                        .clip(RoundedCornerShape(Radius.Micro))
-                                        .background(Color.White.copy(alpha = 0.09f))
+                                SkeletonBlock(
+                                    Modifier.fillMaxWidth(w).height(13.dp),
+                                    radius = Radius.Micro,
                                 )
                             }
                         }
@@ -495,7 +492,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                 is TranscriptUiState.Ready -> {
                     val result = state.result
                     if (result.lines.isEmpty()) {
-                        EmptyHint("这一集的文字稿为空。", Modifier.weight(1f))
+                        EmptyHint("这一集的文字稿为空。", Modifier.weight(1f), icon = MpIconKind.Book)
                     } else {
                         val metrics = ReaderStyle.metrics(vm.readerFontSp, vm.readerLead)
                         val searchActive = searchOpen && searchQuery.isNotBlank()
@@ -725,7 +722,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
         if (adSheet) {
             GlassSheet(title = "广告区间", onDismiss = { adSheet = false }) {
                 if (lines.isEmpty()) {
-                    EmptyHint("这一集还没有加载文字稿，暂时无法按文本扫描广告区间。")
+                    EmptyHint("这一集还没有加载文字稿，暂时无法按文本扫描广告区间。", icon = MpIconKind.Book)
                 } else {
                     AdRangesPanel(vm, ep, lines)
                 }
@@ -986,16 +983,16 @@ private fun ReaderExtraPanel(
     }
     val chapters = ep.chapters
     if (tab == "notes" && episodeNotes.isEmpty()) {
-        EmptyHint("还没有笔记。", modifier)
+        EmptyHint("还没有笔记。", modifier, icon = MpIconKind.Note)
         return
     }
     if (tab == "marks" && marks.isEmpty()) {
-        EmptyHint("还没有书签。", modifier)
+        EmptyHint("还没有书签。", modifier, icon = MpIconKind.Bookmark)
         return
     }
     if (tab == "vocab") {
         if (vm.vocab.isEmpty()) {
-            EmptyHint("生词本是空的。", modifier)
+            EmptyHint("生词本是空的。", modifier, icon = MpIconKind.Book)
             return
         }
     }
@@ -1003,6 +1000,7 @@ private fun ReaderExtraPanel(
         EmptyHint(
             if (vm.chaptersLoading(ep.id)) "正在加载章节…" else "还没有章节。",
             modifier,
+            icon = MpIconKind.List,
         )
         return
     }

@@ -201,7 +201,7 @@ fun LibraryScreen(vm: AppViewModel) {
             }
 
             if (list.isEmpty()) {
-                EmptyHint("没有匹配的播客。")
+                EmptyHint("没有匹配的播客。", icon = MpIconKind.Search)
             } else if (vm.libraryView == "grid") {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),

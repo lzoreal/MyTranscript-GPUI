@@ -69,7 +69,12 @@ fun PluginCardsScreen(vm: AppViewModel) {
                         )
                     }
                 } else if (ep == null || show == null) {
-                    EmptyHint("还没有选中的单集。")
+                    EmptyHint(
+                        text = "还没有选中的单集。",
+                        icon = MpIconKind.List,
+                        actionText = "去发现",
+                        onAction = { vm.openDiscover() },
+                    )
                 } else {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -129,7 +134,10 @@ fun PluginCardsScreen(vm: AppViewModel) {
                         }
                         is TranscriptUiState.Ready -> {
                             if (cards.isEmpty()) {
-                                EmptyHint("这一集的文字稿没有可用来做卡片的中英文句子。")
+                                EmptyHint(
+                                    text = "这一集的文字稿没有可用来做卡片的中英文句子。",
+                                    icon = MpIconKind.Book,
+                                )
                             } else {
                                 Column(modifier = Modifier.fillMaxWidth()) {
                                     cards.forEachIndexed { index, line ->

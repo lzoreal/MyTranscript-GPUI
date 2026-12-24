@@ -435,7 +435,7 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                         else -> localEmpty
                     }
                     if (emptyInScope) {
-                        item(key = "empty") { EmptyHint("没有匹配「$q」的结果") }
+                        item(key = "empty") { EmptyHint("没有匹配「$q」的结果", icon = MpIconKind.Search) }
                     }
                 }
             }

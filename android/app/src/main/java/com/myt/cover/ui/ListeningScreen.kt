@@ -43,7 +43,12 @@ fun ListeningScreen(vm: AppViewModel) {
             CrumbBar(title = "收听模式", onBack = { vm.handleBack() })
             if (ep == null) {
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                    EmptyHint("当前没有正在播放的单集。")
+                    EmptyHint(
+                        text = "当前没有正在播放的单集。",
+                        icon = MpIconKind.Play,
+                        actionText = "去收听",
+                        onAction = { vm.showCoverWall() },
+                    )
                 }
             } else {
                 Column(

@@ -51,7 +51,12 @@ fun FavoritesScreen(vm: AppViewModel) {
         Column(Modifier.fillMaxSize()) {
             CrumbBar(title = "收藏", onBack = { vm.handleBack() })
             if (items.isEmpty()) {
-                EmptyHint("还没有收藏。")
+                EmptyHint(
+                    text = "还没有收藏。",
+                    icon = MpIconKind.Star,
+                    actionText = "去发现",
+                    onAction = { vm.openDiscover() },
+                )
                 return@Column
             }
             LazyColumn(
@@ -124,7 +129,7 @@ fun BookmarksScreen(vm: AppViewModel) {
         Column(Modifier.fillMaxSize()) {
             CrumbBar(title = "书签", onBack = { vm.handleBack() })
             if (items.isEmpty()) {
-                EmptyHint("还没有书签。")
+                EmptyHint("还没有书签。", icon = MpIconKind.Bookmark)
                 return@Column
             }
             LazyColumn(
@@ -165,7 +170,7 @@ fun NotesScreen(vm: AppViewModel) {
         Column(Modifier.fillMaxSize()) {
             CrumbBar(title = "笔记", onBack = { vm.handleBack() })
             if (items.isEmpty()) {
-                EmptyHint("还没有笔记。")
+                EmptyHint("还没有笔记。", icon = MpIconKind.Note)
                 return@Column
             }
             LazyColumn(

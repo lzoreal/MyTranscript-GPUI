@@ -447,7 +447,7 @@ fun PlayerScreen(vm: AppViewModel) {
                             }
                         }
                         ep.chapters.isEmpty() -> {
-                            EmptyHint("无章节")
+                            EmptyHint("无章节", icon = MpIconKind.List)
                             Row(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
                                 PrimaryPill(
                                     text = "重新检查章节",
@@ -492,7 +492,7 @@ fun PlayerScreen(vm: AppViewModel) {
                     )
                     val queued = remember(vm.queueIds) { vm.queueIds.mapNotNull { vm.episode(it) } }
                     if (queued.isEmpty()) {
-                        EmptyHint("队列是空的。")
+                        EmptyHint("队列是空的。", icon = MpIconKind.List)
                     } else {
                         Box(Modifier.fillMaxWidth().heightIn(max = 380.dp)) {
                             LazyColumn(Modifier.fillMaxWidth()) {

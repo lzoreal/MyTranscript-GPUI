@@ -94,6 +94,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -830,21 +831,74 @@ fun ToggleRow(
     }
 }
 
+/**
+ * 空态：一句说明 + 可选 48dp 图标（T3）+ 可选主按钮，给出下一步出路。
+ * 三个新参数都可省略，旧调用保持原样（只有一行居中说明）。
+ */
 @Composable
-fun EmptyHint(text: String, modifier: Modifier = Modifier) {
-    Box(
+fun EmptyHint(
+    text: String,
+    modifier: Modifier = Modifier,
+    icon: MpIconKind? = null,
+    actionText: String? = null,
+    onAction: (() -> Unit)? = null,
+) {
+    Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = Space.M, vertical = Space.L),
-        contentAlignment = Alignment.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
+        if (icon != null) {
+            MpIcon(icon, Modifier.size(48.dp), Tokens.T3)
+            Spacer(Modifier.height(Space.S))
+        }
         Text(
             text = text,
             color = Tokens.T3,
             fontSize = TypeScale.Label,
             lineHeight = 21.sp,
+            textAlign = TextAlign.Center,
         )
+        if (actionText != null && onAction != null) {
+            Spacer(Modifier.height(14.dp))
+            PrimaryPill(
+                text = actionText,
+                onClick = onAction,
+                height = 40.dp,
+                fontSize = TypeScale.Label,
+            )
+        }
     }
+}
+
+/**
+ * 骨架块：白 6% 底 + 10dp 圆角，呼吸闪烁（alpha 0.4→0.8，周期走 Motion.BREATH）。
+ * animated=false（静态页 / 系统关闭动画）时只画静态块，不与等化器动画叠加。
+ */
+@Composable
+fun SkeletonBlock(modifier: Modifier = Modifier, animated: Boolean = true, radius: Dp = Radius.Chip) {
+    val pulse = if (animated && Motion.enabled()) {
+        val transition = rememberInfiniteTransition(label = "skeleton")
+        transition.animateFloat(
+            initialValue = 0.4f,
+            targetValue = 0.8f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = Motion.BREATH, easing = Motion.Std),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "skeletonAlpha",
+        )
+    } else {
+        null
+    }
+    Box(
+        modifier
+            .clip(RoundedCornerShape(radius))
+            .background(Tokens.A06)
+            .graphicsLayer { alpha = pulse?.value ?: 0.6f }
+    )
 }
 
 @Composable

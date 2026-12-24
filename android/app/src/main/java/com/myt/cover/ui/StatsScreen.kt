@@ -139,7 +139,7 @@ fun StatsScreen(vm: AppViewModel) {
                         )
                     }
                     if (overview.topShows.isEmpty()) {
-                        item(key = "month-top-empty") { EmptyHint("本月暂无记录。") }
+                        item(key = "month-top-empty") { EmptyHint("本月暂无记录。", icon = MpIconKind.Chart) }
                     } else {
                         val monthTop = overview.topShows.take(5)
                         itemsIndexed(monthTop, key = { _, it -> "month-top:${it.showId}" }) { index, item ->
@@ -196,7 +196,12 @@ fun StatsScreen(vm: AppViewModel) {
                 val top = summary.topShows
                 if (top.isEmpty()) {
                     item(key = "empty") {
-                        EmptyHint("还没有收听记录。")
+                        EmptyHint(
+                            text = "还没有收听记录。",
+                            icon = MpIconKind.Chart,
+                            actionText = "去收听",
+                            onAction = { vm.showCoverWall() },
+                        )
                     }
                 } else {
                     itemsIndexed(top, key = { _, it -> "stat:${it.showId}" }) { index, item ->

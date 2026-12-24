@@ -377,7 +377,12 @@ fun SettingsScreen(vm: AppViewModel) {
                 val hasGroups = groups.any { (_, keys) -> filtered.any { it.key in keys } }
                 if (!hasGroups) {
                     item(key = "empty") {
-                        EmptyHint("没有匹配「$q」的设置项。")
+                        EmptyHint(
+                            text = "没有匹配「$q」的设置项。",
+                            icon = MpIconKind.Search,
+                            actionText = "清除搜索",
+                            onAction = { query = "" },
+                        )
                     }
                 }
                 groups.forEach { (title, keys) ->

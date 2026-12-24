@@ -166,7 +166,10 @@ fun LocalFilesScreen(vm: AppViewModel) {
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     contentAlignment = Alignment.Center,
                 ) {
-                    EmptyHint("还没有导入本地文件。")
+                    EmptyHint(
+                        text = "还没有导入本地文件。",
+                        icon = MpIconKind.Folder,
+                    )
                 }
             } else {
                 LazyColumn(

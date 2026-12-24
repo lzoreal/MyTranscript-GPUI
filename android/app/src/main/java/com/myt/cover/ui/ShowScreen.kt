@@ -276,12 +276,13 @@ fun ShowScreen(vm: AppViewModel, showId: String, onSearch: () -> Unit = {}) {
                     if (episodes.isEmpty()) {
                         item(key = "empty") {
                             EmptyHint(
-                                when (tab) {
+                                text = when (tab) {
                                     "unheard" -> "没有未听完的单集。"
                                     "finished" -> "还没有听完的单集。"
                                     "offline" -> "还没有下载这一集的音频。"
                                     else -> "这个节目还没有单集。"
-                                }
+                                },
+                                icon = if (tab == "offline") MpIconKind.Download else MpIconKind.List,
                             )
                         }
                     }

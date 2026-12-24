@@ -250,9 +250,18 @@ fun RadioScreen(vm: AppViewModel) {
                                 modifier = Modifier.padding(top = Space.S),
                             )
                         }
-                        category == "fav" -> EmptyHint("还没有收藏电台。")
-                        category == "mine" -> EmptyHint("还没有自建电台。点上方「添加电台」输入名称和直播流地址。")
-                        else -> EmptyHint("暂时没有可用的电台。")
+                        category == "fav" -> EmptyHint("还没有收藏电台。", icon = MpIconKind.Radio)
+                        category == "mine" -> EmptyHint(
+                            text = "还没有自建电台。点上方「添加电台」输入名称和直播流地址。",
+                            icon = MpIconKind.Radio,
+                        )
+                        else -> EmptyHint(
+                            text = "暂时没有可用的电台。",
+                            icon = MpIconKind.Radio,
+                            // 顶部在 fallback 态已有「刷新」文本按钮，空态不再重复放同一出路。
+                            actionText = if (vm.radioFallback) null else "刷新",
+                            onAction = { vm.loadRadio(category, force = true) },
+                        )
                     }
                 }
             } else {
