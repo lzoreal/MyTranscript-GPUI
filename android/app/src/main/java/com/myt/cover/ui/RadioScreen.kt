@@ -154,10 +154,10 @@ fun RadioScreen(vm: AppViewModel) {
                     Text(
                         text = "电台",
                         color = Tokens.T1,
-                        fontSize = TypeScale.DisplaySize,
+                        fontSize = 32.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = TypeScale.DisplayTracking,
-                        lineHeight = 32.sp,
+                        letterSpacing = (-1.1).sp,
+                        lineHeight = 36.sp,
                     )
                     if (vm.radioLoading && category != "fav" && category != "mine") {
                         Text(
@@ -176,16 +176,16 @@ fun RadioScreen(vm: AppViewModel) {
                     onClick = vm::openMe,
                     size = 38.dp,
                     iconSize = 19.dp,
-                    glass = true,
+                    glass = false,
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(6.dp))
                 CircleButton(
                     icon = MpIconKind.Sliders,
                     contentDescription = "设置",
                     onClick = { vm.openSettings() },
                     size = 38.dp,
                     iconSize = 19.dp,
-                    glass = true,
+                    glass = false,
                 )
             }
             // 分类单行横滑（对齐原型 .mp-chips）：不再折三行吃掉首屏高度，右侧渐隐提示可横滑。

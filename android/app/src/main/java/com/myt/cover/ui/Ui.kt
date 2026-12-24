@@ -116,10 +116,10 @@ object Radius {
 
 /** 统一字阶：大标题 28 ExtraBold，页面标题 18 Bold，正文 15，辅助文字 13。 */
 object TypeScale {
-    val DisplaySize = 29.sp
-    val DisplayTracking = (-1).sp
-    val PageTitleSize = 23.sp
-    val PageTitleTracking = (-0.4).sp
+    val DisplaySize = 32.sp
+    val DisplayTracking = (-1.1).sp
+    val PageTitleSize = 32.sp
+    val PageTitleTracking = (-1.1).sp
     val SectionTitleSize = 18.sp
     val SectionTitleTracking = (-0.3).sp
     val BodySize = 15.sp
@@ -703,7 +703,7 @@ fun CircleButton(
     } else {
         Modifier
             .background(background)
-            .border(0.8.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+            .border(0.6.dp, Color.White.copy(alpha = 0.06f), CircleShape)
     }
     val backdropActive = glass && sampleBackdrop && backdropHost != null && effectiveGlass != GlassQuality.OFF
     Box(

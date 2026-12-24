@@ -99,7 +99,7 @@ fun LibraryScreen(vm: AppViewModel) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 20.dp, end = 16.dp, top = 10.dp),
+                    .padding(start = 20.dp, end = 16.dp, top = 10.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
@@ -109,7 +109,7 @@ fun LibraryScreen(vm: AppViewModel) {
                         fontSize = TypeScale.DisplaySize,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = TypeScale.DisplayTracking,
-                        lineHeight = 32.sp,
+                        lineHeight = 36.sp,
                     )
                 }
                 CircleButton(
@@ -132,11 +132,10 @@ fun LibraryScreen(vm: AppViewModel) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 4.dp)
-                    .height(45.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(Color.White.copy(alpha = 0.045f))
-                    .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(11.dp))
+                    .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 4.dp)
+                    .height(42.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.White.copy(alpha = 0.06f))
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

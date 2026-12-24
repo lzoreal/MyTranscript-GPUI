@@ -332,7 +332,7 @@ fun FilterChip(
     }
 }
 
-/** 二级页统一顶栏（Cover-Tint 2.0 样张 05/07）：36dp 返回圆钮 + 22sp 标题 + 52dp 高，自带状态栏 inset。 */
+/** 二级页统一顶栏：扁平返回圆钮 + 32sp 大标题 + 60dp 高，自带状态栏 inset。 */
 @Composable
 fun CrumbBar(
     title: String,
@@ -344,8 +344,8 @@ fun CrumbBar(
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .height(52.dp)
-            .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 6.dp),
+            .height(60.dp)
+            .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CircleButton(
@@ -363,6 +363,7 @@ fun CrumbBar(
             fontSize = TypeScale.PageTitleSize,
             fontWeight = FontWeight.ExtraBold,
             letterSpacing = TypeScale.PageTitleTracking,
+            lineHeight = 36.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),

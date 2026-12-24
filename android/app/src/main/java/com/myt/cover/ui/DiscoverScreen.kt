@@ -79,7 +79,7 @@ fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
         TintBackground(show = currentShow) {
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 10.dp, bottom = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
@@ -89,17 +89,9 @@ fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
                             fontSize = TypeScale.DisplaySize,
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = TypeScale.DisplayTracking,
-                            lineHeight = 32.sp,
+                            lineHeight = 36.sp,
                         )
                     }
-                    CircleButton(
-                        icon = MpIconKind.Search,
-                        contentDescription = "搜索",
-                        onClick = onSearch,
-                        size = 38.dp,
-                        iconSize = 19.dp,
-                        glass = true,
-                    )
                 }
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
@@ -108,16 +100,17 @@ fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
                     item {
                         Row(
                             modifier = Modifier
-                                .padding(horizontal = 16.dp, vertical = 6.dp)
+                                .padding(horizontal = 20.dp, vertical = 4.dp)
                                 .fillMaxWidth()
-                                .height(46.dp)
-                                .glass(RoundedCornerShape(14.dp))
+                                .height(42.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.White.copy(alpha = 0.06f))
                                 .cleanClick(onClick = onSearch)
-                                .padding(horizontal = 14.dp),
+                                .padding(horizontal = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            MpIcon(MpIconKind.Search, Modifier.size(17.dp), Tokens.T2)
+                            MpIcon(MpIconKind.Search, Modifier.size(16.dp), Tokens.T3)
                             Text("搜索节目、单集、主题", color = Tokens.T3, fontSize = 15.sp)
                         }
                     }

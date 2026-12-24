@@ -138,15 +138,15 @@ fun PlayerScreen(vm: AppViewModel) {
                         onClick = { vm.closePlayer() },
                         size = 38.dp,
                         iconSize = 20.dp,
-                        glass = true,
+                        glass = false,
                         modifier = Modifier.align(Alignment.CenterStart),
                     )
                     Text(
                         text = "正在播放",
-                        color = Tokens.T2,
-                        fontSize = 12.sp,
+                        color = Tokens.T3,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.5.sp,
+                        letterSpacing = 1.4.sp,
                         modifier = Modifier.align(Alignment.Center),
                     )
                     CircleButton(
@@ -155,7 +155,7 @@ fun PlayerScreen(vm: AppViewModel) {
                         onClick = { sheet = "more" },
                         size = 38.dp,
                         iconSize = 20.dp,
-                        glass = true,
+                        glass = false,
                         modifier = Modifier.align(Alignment.CenterEnd),
                     )
                 }
@@ -181,13 +181,13 @@ fun PlayerScreen(vm: AppViewModel) {
                         show = show,
                         modifier = Modifier
                             .size(artSize)
-                            .shadow(24.dp, RoundedCornerShape(20.dp), ambientColor = Color.Black, spotColor = Color.Black)
+                            .shadow(28.dp, RoundedCornerShape(24.dp), ambientColor = Color.Black, spotColor = Color.Black)
                             .cleanClick(pressScale = 0.98f) {
                                 vm.closePlayer()
                                 vm.openReader(ep.id)
                             }
                             .semantics { contentDescription = "看文字稿" },
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(24.dp),
                         monoSize = 64.sp,
                     )
                 }
