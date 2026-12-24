@@ -154,7 +154,7 @@ fun ShowScreen(vm: AppViewModel, showId: String, onSearch: () -> Unit = {}) {
                     contentPadding = PaddingValues(top = 6.dp, bottom = 116.dp),
                 ) {
                     item(key = "head") {
-                        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -162,41 +162,50 @@ fun ShowScreen(vm: AppViewModel, showId: String, onSearch: () -> Unit = {}) {
                                 CoverImage(
                                     show = show,
                                     modifier = Modifier
-                                        .size(96.dp)
+                                        .size(112.dp)
                                         .cleanClick {
                                             val latest = vm.episodesOf(show.id).firstOrNull()
                                             if (latest != null) vm.openEpisode(latest.id)
                                         },
-                                    shape = RoundedCornerShape(14.dp),
-                                    monoSize = 28.sp,
+                                    shape = RoundedCornerShape(18.dp),
+                                    monoSize = 32.sp,
                                 )
-                                Spacer(Modifier.width(14.dp))
+                                Spacer(Modifier.width(16.dp))
                                 Column(Modifier.weight(1f)) {
+                                    Text(
+                                        text = show.cat.uppercase(),
+                                        color = Tokens.T3,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 1.5.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                     Text(
                                         text = show.name,
                                         color = Tokens.T1,
-                                        fontSize = 24.sp,
+                                        fontSize = 27.sp,
                                         fontWeight = FontWeight.ExtraBold,
-                                        lineHeight = 28.sp,
-                                        letterSpacing = (-0.3).sp,
-                                        maxLines = 2,
+                                        lineHeight = 31.sp,
+                                        letterSpacing = (-0.7).sp,
+                                        maxLines = 3,
                                         overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(top = 5.dp),
                                     )
                                     Text(
-                                        text = "${show.host} · ${show.freq} · ${show.cat}",
+                                        text = "${show.host} · ${show.freq}",
                                         color = Tokens.T2,
-                                        fontSize = 12.5.sp,
+                                        fontSize = 13.sp,
                                         lineHeight = 18.sp,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(top = 4.dp),
+                                        modifier = Modifier.padding(top = 6.dp),
                                     )
                                 }
                             }
-                            // 2 枚等宽主按钮独立成行（对齐样张 05），不再挤在封面右侧的小胶囊里。
                             Row(
-                                modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 PrimaryPill(
                                     text = "最新一集",
@@ -279,9 +288,14 @@ fun ShowScreen(vm: AppViewModel, showId: String, onSearch: () -> Unit = {}) {
                         Box(
                             Modifier
                                 .fadeUpEnter(index, key = "show:$showId:$tab")
-                                .padding(horizontal = 20.dp, vertical = 4.dp)
+                                .padding(horizontal = 20.dp)
                         ) {
-                            EpisodeCard(vm = vm, show = show, episode = ep)
+                            EpisodeCard(
+                                vm = vm,
+                                show = show,
+                                episode = ep,
+                                showDivider = index < episodes.lastIndex,
+                            )
                         }
                     }
                 }
@@ -291,8 +305,8 @@ fun ShowScreen(vm: AppViewModel, showId: String, onSearch: () -> Unit = {}) {
 }
 
 @Composable
-private fun EpisodeCard(vm: AppViewModel, show: Show, episode: Episode) {
-    // 卡片主体只订阅派生布尔标志：仅当当前集/播放态/听完/进行中真正变化时才重组，
+private fun EpisodeCard(vm: AppViewModel, show: Show, episode: Episode, showDivider: Boolean = true) {
+    // 行主体只订阅派生布尔标志：仅当当前集/播放态/听完/进行中真正变化时才重组，
     // 进度条宽度由 EpisodeCardProgress 单独随 tick 更新。
     val flags by remember(episode.id, episode.durationSec, vm) {
         derivedStateOf {
@@ -314,92 +328,83 @@ private fun EpisodeCard(vm: AppViewModel, show: Show, episode: Episode) {
     val finished = flags.finished
     val hasTranscript = !episode.transcriptAsset.isNullOrBlank() || !episode.transcriptUrl.isNullOrBlank()
     val partial = flags.partial
-    val shape = RoundedCornerShape(Radius.Card)
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .cleanClick { vm.openEpisode(episode.id) }
-            .surfaceCard(shape)
-            .then(
-                if (isCurrent) Modifier.border(1.dp, Color.White.copy(alpha = 0.22f), shape)
-                else Modifier
-            )
-            .padding(horizontal = 13.dp, vertical = 11.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = "${episode.dateLabel} · ${formatDurationLabel(episode.durationSec)}",
-                color = Tokens.T3,
-                fontSize = 11.sp,
-                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                maxLines = 1,
-            )
-            if (hasTranscript) {
-                MetaFlag("有文字稿", dim = false, modifier = Modifier.padding(start = 6.dp))
-            }
-            if (episode.isSample) {
-                MetaFlag("无在线音频", dim = false, modifier = Modifier.padding(start = 6.dp))
-            }
-            if (finished) {
-                MetaFlag("已听完", dim = true, modifier = Modifier.padding(start = 6.dp))
-            }
-            Spacer(Modifier.weight(1f))
-            if (playing) {
-                EqualizerBars(barHeight = 12.dp)
-            }
-        }
-        Text(
-            text = episode.title,
-            color = Tokens.T1,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
-            lineHeight = 21.sp,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 4.dp),
-        )
-        if (partial) {
-            EpisodeCardProgress(vm, episode)
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+    Column(Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .cleanClick(pressScale = 0.99f) { vm.openEpisode(episode.id) }
+                .padding(vertical = 16.dp),
         ) {
-            PrimaryPill(
-                text = when {
-                    playing -> "暂停"
-                    partial -> "继续"
-                    else -> "播放"
-                },
-                icon = if (playing) MpIconKind.Pause else MpIconKind.Play,
-                onClick = { vm.onEpisodePlayClicked(episode) },
-                height = 29.dp,
-                fontSize = 13.sp,
-            )
-            PrimaryPill(
-                text = "队列",
-                onClick = { vm.addToQueue(episode) },
-                primary = false,
-                height = 29.dp,
-                fontSize = 12.sp,
-            )
-            Spacer(Modifier.weight(1f))
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .cleanClick { vm.openEpisode(episode.id) }
-                    .clip(CircleShape)
-                    .semantics { contentDescription = "更多" },
-                contentAlignment = Alignment.Center,
-            ) {
-                MpIcon(
-                    kind = MpIconKind.More,
-                    modifier = Modifier.size(18.dp),
-                    tint = Tokens.T2,
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "${episode.dateLabel} · ${formatDurationLabel(episode.durationSec)}",
+                            color = Tokens.T3,
+                            fontSize = 11.sp,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                            maxLines = 1,
+                        )
+                        if (hasTranscript) {
+                            MetaFlag("· 文字稿", modifier = Modifier.padding(start = 6.dp))
+                        }
+                        if (episode.isSample) {
+                            MetaFlag("· 无在线音频", modifier = Modifier.padding(start = 6.dp))
+                        }
+                        if (finished) {
+                            MetaFlag("· 已听完", modifier = Modifier.padding(start = 6.dp))
+                        }
+                        if (playing) {
+                            Spacer(Modifier.width(8.dp))
+                            EqualizerBars(barHeight = 11.dp)
+                        }
+                    }
+                    Text(
+                        text = episode.title,
+                        color = Tokens.T1,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        lineHeight = 23.sp,
+                        letterSpacing = (-0.2).sp,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 6.dp, end = 6.dp),
+                    )
+                }
+                Spacer(Modifier.width(14.dp))
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(if (isCurrent) Tokens.Accent else Color.White.copy(alpha = 0.08f))
+                        .cleanClick(pressScale = 0.92f) { vm.onEpisodePlayClicked(episode) }
+                        .semantics {
+                            contentDescription = when {
+                                playing -> "暂停 ${episode.title}"
+                                partial -> "继续播放 ${episode.title}"
+                                else -> "播放 ${episode.title}"
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    MpIcon(
+                        kind = if (playing) MpIconKind.Pause else MpIconKind.Play,
+                        modifier = Modifier.size(17.dp),
+                        tint = if (isCurrent) Tokens.Ink else Tokens.T1,
+                    )
+                }
             }
+            if (partial) {
+                EpisodeCardProgress(vm, episode, Modifier.padding(end = 56.dp))
+            }
+        }
+        if (showDivider) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(0.75.dp)
+                    .background(Tokens.Hairline)
+            )
         }
     }
 }
@@ -412,14 +417,15 @@ private data class EpisodeCardFlags(
 )
 
 @Composable
-private fun EpisodeCardProgress(vm: AppViewModel, episode: Episode) {
+private fun EpisodeCardProgress(vm: AppViewModel, episode: Episode, modifier: Modifier = Modifier) {
     val progressMs = vm.progressMs(episode)
     val durationMs = episode.durationSec * 1000L
     val fraction = if (durationMs > 0) (progressMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
     Box(
         Modifier
+            .then(modifier)
             .fillMaxWidth()
-            .padding(top = 7.dp)
+            .padding(top = 10.dp)
             .height(2.dp)
             .clip(RoundedCornerShape(1.dp))
             .background(Tokens.A22)
@@ -429,21 +435,15 @@ private fun EpisodeCardProgress(vm: AppViewModel, episode: Episode) {
 }
 
 @Composable
-private fun MetaFlag(text: String, dim: Boolean, modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(4.dp))
-            .background(if (dim) Color.Transparent else Tokens.A10)
-            .padding(horizontal = if (dim) 0.dp else 6.dp, vertical = 1.dp),
-    ) {
-        Text(
-            text = text,
-            color = if (dim) Tokens.T3 else Tokens.T2,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-        )
-    }
+private fun MetaFlag(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        color = Tokens.T3,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Medium,
+        maxLines = 1,
+        modifier = modifier,
+    )
 }
 
 /** fillMaxWidth(0f) 在部分版本会触发约束异常，0 进度时直接不画。 */

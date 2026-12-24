@@ -66,7 +66,7 @@ private fun PanelCard(modifier: Modifier = Modifier, content: @Composable () -> 
 }
 
 @Composable
-private fun PanelHead(title: String, sub: String) {
+private fun PanelHead(title: String, sub: String? = null) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = title,
@@ -75,14 +75,16 @@ private fun PanelHead(title: String, sub: String) {
             fontWeight = FontWeight.Bold,
             maxLines = 1,
         )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = sub,
-            color = Tokens.T3,
-            fontSize = 12.sp,
-            maxLines = 2,
-            modifier = Modifier.weight(1f),
-        )
+        if (!sub.isNullOrBlank()) {
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = sub,
+                color = Tokens.T3,
+                fontSize = 12.sp,
+                maxLines = 2,
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
 
@@ -322,10 +324,7 @@ fun AskPanel(vm: AppViewModel, ep: Episode, lines: List<TranscriptLine>, modifie
     val hits = if (vm.askEpisodeId == episodeId) vm.askHits else emptyList()
     val ai = vm.aiAnswer?.takeIf { it.episodeId == episodeId }
     PanelCard(modifier) {
-        PanelHead(
-            title = "本集问答",
-            sub = "本地检索原话",
-        )
+        PanelHead(title = "本集问答")
         Row(
             modifier = Modifier
                 .fillMaxWidth()

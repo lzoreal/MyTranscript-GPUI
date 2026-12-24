@@ -31,7 +31,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -55,7 +54,7 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
     }
     val lines = if (vm.isTranscriptReady(ep.id)) vm.transcriptLines(ep.id) else emptyList()
     val sub = buildString {
-        append(show.name).append(" · ").append(ep.dateLabel)
+        append(ep.dateLabel)
         append(" · ").append(formatDurationLabel(ep.durationSec))
         if (ep.chapters.isNotEmpty()) append(" · ").append(ep.chapters.size).append(" 章")
         if (!ep.hasAudio) append(" · 无在线音频")
@@ -83,37 +82,53 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                         // M12：底部给悬浮底栏（约 76dp）+ 手势区留足空间，末项不被压住。
                         .padding(bottom = 156.dp),
                 ) {
-                    // M12：首屏上移，章节操作与动作胶囊不再落进底栏遮挡带。
+                    // 首屏改为编辑式左对齐：封面作为节目锚点，标题与元信息承接，避免居中大封面挤压首屏。
                     Spacer(Modifier.height(10.dp))
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         CoverImage(
                             show = show,
                             modifier = Modifier
-                                .size(120.dp)
+                                .size(104.dp)
                                 .cleanClick { vm.openShow(show.id) },
-                            shape = RoundedCornerShape(Radius.Card),
-                            monoSize = 36.sp,
+                            shape = RoundedCornerShape(16.dp),
+                            monoSize = 30.sp,
                         )
+                        Spacer(Modifier.width(16.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = show.name.uppercase(),
+                                color = Tokens.T3,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = ep.title,
+                                color = Tokens.T1,
+                                fontSize = 23.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                lineHeight = 27.sp,
+                                letterSpacing = (-0.6).sp,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 5.dp),
+                            )
+                            Text(
+                                text = sub,
+                                color = Tokens.T2,
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 6.dp),
+                            )
+                        }
                     }
-                    Text(
-                        text = ep.title,
-                        color = Tokens.T1,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        lineHeight = 25.sp,
-                        letterSpacing = (-0.5).sp,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp),
-                    )
-                    Text(
-                        text = sub,
-                        color = Tokens.T2,
-                        fontSize = 12.5.sp,
-                        lineHeight = 18.sp,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 7.dp),
-                    )
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -185,9 +200,9 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                         Text(
                             text = "章节",
                             color = Tokens.T1,
-                            fontSize = TypeScale.SectionTitleSize,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = TypeScale.SectionTitleTracking,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = (-0.6).sp,
                             modifier = Modifier.weight(1f),
                         )
                         when {
