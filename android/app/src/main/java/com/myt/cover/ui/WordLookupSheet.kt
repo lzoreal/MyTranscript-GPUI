@@ -60,7 +60,7 @@ fun WordLookupSheet(vm: AppViewModel, target: WordTarget, onDismiss: () -> Unit)
                 Text(
                     text = target.word,
                     color = Tokens.T1,
-                    fontSize = 28.sp,
+                    fontSize = TypeScale.DisplaySmall,
                     fontWeight = FontWeight.ExtraBold,
                 )
                 if (existing != null) {

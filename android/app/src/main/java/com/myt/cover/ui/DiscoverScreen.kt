@@ -139,7 +139,7 @@ fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
                                 .padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("排行榜", color = Tokens.T1, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            Text("排行榜", color = Tokens.T1, fontSize = TypeScale.Subtitle, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                             Row(
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
@@ -176,7 +176,7 @@ fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
                         Text(
                             "精选合集",
                             color = Tokens.T1,
-                            fontSize = 17.sp,
+                            fontSize = TypeScale.Subtitle,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp),
                         )
@@ -196,7 +196,7 @@ fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
                         Text(
                             "本站目录",
                             color = Tokens.T1,
-                            fontSize = 17.sp,
+                            fontSize = TypeScale.Subtitle,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp),
                         )

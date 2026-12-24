@@ -120,8 +120,9 @@ object Tokens {
     val BadgeScrim = Color(0xB3000000)
 }
 
-/** 统一圆角节奏：微件 8 / 标签 10 / 瓦片 12 / 控件 14 / 卡片 20 / 面板 24 / 胶囊全圆。 */
+/** 统一圆角节奏：微标 4 / 微件 8 / 标签 10 / 瓦片 12 / 控件 14 / 卡片 20 / 面板 24 / 胶囊全圆。 */
 object Radius {
+    val Micro = 4.dp
     val Tiny = 8.dp
     val Chip = 10.dp
     val Tile = 12.dp
@@ -133,11 +134,19 @@ object Radius {
 
 /** 统一字阶：大标题 32 / 页面块 24 / 小节 18 / 副标题 16 / 正文 15 / 标签 14 / 说明 13 / 元信息 12。 */
 object TypeScale {
+    /** 大号指标数字（我的页本月收听）。 */
+    val Metric = 48.sp
+    /** 统计页主指标数字。 */
+    val Stat = 40.sp
     val DisplaySize = 32.sp
     val DisplayTracking = (-1.1).sp
+    /** 详情页封面主标题。 */
+    val DisplaySmall = 28.sp
     val PageTitleSize = 32.sp
     val PageTitleTracking = (-1.1).sp
     val Headline = 24.sp
+    /** 区块标题 / 播放器曲目标题。 */
+    val Title = 20.sp
     val SectionTitle = 18.sp
     val SectionTitleSize = 18.sp
     val SectionTitleTracking = (-0.3).sp
@@ -651,7 +660,7 @@ fun CoverImage(
     show: Show,
     modifier: Modifier = Modifier,
     shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(Radius.Chip),
-    monoSize: TextUnit = 18.sp,
+    monoSize: TextUnit = TypeScale.SectionTitle,
 ) {
     val repo = LocalCoverLoader.current
     val bitmap by produceState<ImageBitmap?>(initialValue = repo.peek(show), key1 = show.id, key2 = show.imageUrl) {

@@ -57,7 +57,7 @@ fun ListeningScreen(vm: AppViewModel) {
                     Text(
                         text = ep.title,
                         color = Tokens.T1,
-                        fontSize = 20.sp,
+                        fontSize = TypeScale.Title,
                         fontWeight = FontWeight.ExtraBold,
                         lineHeight = 25.sp,
                         letterSpacing = (-0.4).sp,
@@ -102,7 +102,7 @@ private fun ListeningTransport(vm: AppViewModel, ep: com.myt.cover.model.Episode
         modifier = Modifier
             .fillMaxWidth()
             .height(5.dp)
-            .clip(RoundedCornerShape(3.dp))
+            .clip(RoundedCornerShape(Radius.Pill))
             .background(Tokens.A22),
     ) {
         Box(

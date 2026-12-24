@@ -216,7 +216,7 @@ fun PrimaryPill(
     primary: Boolean = true,
     enabled: Boolean = true,
     height: Dp = 46.dp,
-    fontSize: TextUnit = 15.sp,
+    fontSize: TextUnit = TypeScale.Body,
 ) {
     val shape = RoundedCornerShape(Radius.Pill)
     val bg by animateColorAsState(
@@ -403,7 +403,7 @@ fun MpGroupCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(Radius.Control)
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -564,7 +564,7 @@ fun GlassSheet(
                 Modifier
                     .align(Alignment.CenterHorizontally)
                     .size(width = 40.dp, height = 4.dp)
-                    .clip(RoundedCornerShape(2.dp))
+                    .clip(RoundedCornerShape(Radius.Pill))
                     .background(Tokens.A28)
             )
             Row(
@@ -882,7 +882,7 @@ fun EqualizerBars(modifier: Modifier = Modifier, tint: Color = Tokens.Accent, ba
                     Modifier
                         .width(2.5.dp)
                         .height(barHeight * f)
-                        .clip(RoundedCornerShape(1.dp))
+                        .clip(RoundedCornerShape(Radius.Pill))
                         .background(tint)
                 )
             }
@@ -909,7 +909,7 @@ fun EqualizerBars(modifier: Modifier = Modifier, tint: Color = Tokens.Accent, ba
                             scaleY = pulse.value
                             transformOrigin = TransformOrigin(0.5f, 1f)
                         }
-                        .clip(RoundedCornerShape(1.dp))
+                        .clip(RoundedCornerShape(Radius.Pill))
                         .background(tint)
                 )
             }

@@ -100,7 +100,7 @@ fun LiveAsrBar(vm: AppViewModel, modifier: Modifier = Modifier) {
             if (!err && (stream || lead > 0)) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(RoundedCornerShape(Radius.Micro))
                         .background(if (streamPaused) Tokens.T2.copy(alpha = 0.10f) else Tokens.Accent.copy(alpha = 0.12f))
                         .padding(horizontal = 5.dp, vertical = 2.dp)
                         .iconDescription(
@@ -144,7 +144,7 @@ fun LiveAsrBar(vm: AppViewModel, modifier: Modifier = Modifier) {
                 Modifier
                     .fillMaxWidth()
                     .height(3.dp)
-                    .clip(RoundedCornerShape(2.dp))
+                    .clip(RoundedCornerShape(Radius.Pill))
                     .background(Tokens.A10)
             ) {
                 Box(
@@ -226,7 +226,7 @@ fun LiveAsrTranscript(vm: AppViewModel, modifier: Modifier = Modifier) {
                 Text(
                     text = if (err) "本次会话没有识别出文字" else "实时识别中…",
                     color = Tokens.T2,
-                    fontSize = 17.sp,
+                    fontSize = TypeScale.Subtitle,
                     fontWeight = FontWeight.Medium,
                 )
             }
@@ -263,7 +263,7 @@ private fun LiveTranscriptRow(line: LiveLine, active: Boolean) {
                 .padding(top = 3.dp)
                 .width(2.dp)
                 .height(18.dp)
-                .clip(RoundedCornerShape(1.dp))
+                .clip(RoundedCornerShape(Radius.Pill))
                 .background(
                     if (active) {
                         Brush.verticalGradient(listOf(Tokens.Accent.copy(alpha = 0.95f), Tokens.Accent.copy(alpha = 0.22f)))

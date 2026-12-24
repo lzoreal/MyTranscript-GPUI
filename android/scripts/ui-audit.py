@@ -26,7 +26,7 @@ from pathlib import Path
 
 MIN_FONT_SP = 12.0
 MAX_HEX_OUTSIDE_TOKENS = 25
-MAX_RADIUS_LITERALS = 44
+MAX_RADIUS_LITERALS = 0
 MAX_LITERAL_TWEEN_MS = 560
 
 
@@ -42,17 +42,23 @@ def strip_line_comment(line: str) -> str:
     return line
 
 
-def scan_font_sizes(ui_files: list[Path]) -> tuple[list[str], int, int]:
-    bad: list[str] = []
-    literal_lines = 0
+def scan_font_sizes(ui_files: list[Path]) -> tuple[list[str], int]:
+    errors: list[str] = []
+    fontSize_lines = 0
     for f in ui_files:
         lines = read(f).splitlines()
         for i, raw in enumerate(lines, 1):
             line = strip_line_comment(raw)
+            # 默认参数 fontSize: TextUnit = 15.sp 同样必须走 TypeScale。
+            m_param = re.search(r"fontSize\s*:\s*TextUnit\s*=\s*(\d+(?:\.\d+)?)\.sp", line)
+            if m_param:
+                errors.append(
+                    f"{f.name}:{i}: 参数默认 fontSize={m_param.group(1)}sp 未走 TypeScale"
+                )
             m = re.search(r"fontSize\s*=", line)
             if not m:
                 continue
-            literal_lines += 1
+            fontSize_lines += 1
             # 取 fontSize = 之后到顶层逗号（或行尾）的表达式，避免把 letterSpacing 算进来。
             expr = line[m.end():]
             depth = 0
@@ -70,23 +76,21 @@ def scan_font_sizes(ui_files: list[Path]) -> tuple[list[str], int, int]:
                     break
             expr = expr[:cut]
             for v in re.findall(r"(?<![\d.])(\d+(?:\.\d+)?)\.sp", expr):
-                if float(v) < MIN_FONT_SP:
-                    bad.append(f"{f.name}:{i}: fontSize={v}sp < {MIN_FONT_SP:g}sp :: {raw.strip()}")
-            # 多行 when / if 分支：顺延看后续 6 行里仅含 sp 字面量的分支。
-            if re.search(r"\b(when|if)\b", expr) and not re.search(r"\.sp", expr):
-                for k in range(i, min(len(lines), i + 7)):
+                errors.append(
+                    f"{f.name}:{i}: fontSize 使用字面量 {v}sp，必须改用 TypeScale 角色 :: {raw.strip()}"
+                )
+            # 多行 when 分支：`cond -> 17.sp` / `else -> 12.sp` 同样不允许字面量。
+            if re.search(r"\bwhen\b", expr) and not re.search(r"\.sp", expr):
+                for k in range(i, min(len(lines), i + 8)):
                     nxt = strip_line_comment(lines[k]).strip()
-                    vals = re.findall(r"(?<![\d.])(\d+(?:\.\d+)?)\.sp", nxt)
-                    if not vals:
-                        if nxt.startswith("}"):
-                            break
-                        continue
-                    for v in vals:
-                        if float(v) < MIN_FONT_SP:
-                            bad.append(
-                                f"{f.name}:{k + 1}: fontSize branch {v}sp < {MIN_FONT_SP:g}sp :: {nxt}"
-                            )
-    return bad, literal_lines, 0
+                    bm = re.search(r"->\s*(?:if\s*\([^)]*\)\s*)?(\d+(?:\.\d+)?)\.sp", nxt)
+                    if bm:
+                        errors.append(
+                            f"{f.name}:{k + 1}: fontSize 分支使用字面量 {bm.group(1)}sp，必须改用 TypeScale 角色"
+                        )
+                    if nxt.startswith("}"):
+                        break
+    return errors, fontSize_lines
 
 
 def count_hex(ui_files: list[Path]) -> tuple[int, list[str]]:
@@ -106,8 +110,9 @@ def count_radius_literals(ui_files: list[Path]) -> list[str]:
     for f in ui_files:
         for i, line in enumerate(read(f).splitlines(), 1):
             code = strip_line_comment(line)
-            for m in re.finditer(r"RoundedCornerShape\(\s*\d+(?:\.\d+)?\.dp\s*\)", code):
-                locs.append(f"{f.name}:{i}: {m.group(0)}")
+            for m in re.finditer(r"RoundedCornerShape\(([^)\n]*)\)", code):
+                if re.search(r"\d+(?:\.\d+)?\.dp", m.group(1)):
+                    locs.append(f"{f.name}:{i}: {m.group(0)}")
     return locs
 
 
@@ -197,7 +202,7 @@ def main() -> int:
         print(f"ui-audit: 找不到 UI 源码目录 {ui_dir}", file=sys.stderr)
         return 2
 
-    font_bad, font_lines, _ = scan_font_sizes(ui_files)
+    font_bad, font_lines = scan_font_sizes(ui_files)
     hex_count, hex_locs = count_hex(ui_files)
     radius_locs = count_radius_literals(ui_files)
     glass_errs = check_glass_boundary(ui_files, main_kt)
@@ -223,7 +228,7 @@ def main() -> int:
         "metrics": {
             "uiFiles": len(ui_files),
             "fontSizeLines": font_lines,
-            "fontSizeBelow12sp": len(font_bad),
+            "fontSizeLiteralViolations": len(font_bad),
             "hexOutsideTokens": hex_count,
             "hexOutsideTokensBudget": MAX_HEX_OUTSIDE_TOKENS,
             "radiusLiteralCount": len(radius_locs),

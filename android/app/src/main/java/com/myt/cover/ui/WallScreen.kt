@@ -572,7 +572,7 @@ private fun HeroCell(
     compact: Boolean = false,
     onOpenContinue: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(7.dp)
+    val shape = RoundedCornerShape(Radius.Tiny)
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -710,7 +710,7 @@ private fun ProgressRow(fraction: Float, remainText: String) {
             Modifier
                 .weight(1f)
                 .height(3.dp)
-                .clip(RoundedCornerShape(2.dp))
+                .clip(RoundedCornerShape(Radius.Pill))
                 .background(Color.White.copy(alpha = 0.30f))
         ) {
             Box(
@@ -740,7 +740,7 @@ private fun WallCoverCell(
     unread: Int,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(7.dp)
+    val shape = RoundedCornerShape(Radius.Tiny)
     val big = density == WallRules.Density.Big
     val monoSize = when (density) {
         WallRules.Density.Tiny -> if (span == 2) 24.sp else 20.sp
@@ -797,7 +797,7 @@ private fun WallCardCell(
     unread: Int,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(7.dp)
+    val shape = RoundedCornerShape(Radius.Tiny)
     val latest = vmLatestDurationLabel(show)
     val big = density == WallRules.Density.Big
     Box(
@@ -1173,7 +1173,7 @@ private fun HostRow(vm: AppViewModel, show: Show, unread: Int) {
             Box(
                 modifier = Modifier
                     .defaultMinSize(minWidth = 20.dp, minHeight = 18.dp)
-                    .clip(RoundedCornerShape(9.dp))
+                    .clip(RoundedCornerShape(Radius.Pill))
                     .background(Tokens.A14)
                     .padding(horizontal = 6.dp, vertical = 1.dp),
                 contentAlignment = Alignment.Center,

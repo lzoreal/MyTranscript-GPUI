@@ -234,7 +234,7 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                     modifier = Modifier
                         .weight(1f)
                         .height(42.dp)
-                        .clip(RoundedCornerShape(11.dp))
+                        .clip(RoundedCornerShape(Radius.Tile))
                         .background(Color.White.copy(alpha = 0.06f))
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -481,7 +481,7 @@ private fun SearchFlatRow(
                 Text(
                     text = title,
                     color = Tokens.T1,
-                    fontSize = 13.5.sp,
+                    fontSize = TypeScale.Label,
                     fontWeight = FontWeight.Medium,
                     lineHeight = 18.sp,
                     maxLines = titleMaxLines,
@@ -533,7 +533,7 @@ private fun SearchOnlineArt(vm: AppViewModel, hit: OnlinePodcastHit) {
         value = vm.chartArtwork(hit.artworkUrl)
     }
     Box(
-        modifier = Modifier.size(36.dp).clip(RoundedCornerShape(6.dp)).background(Tokens.A10),
+        modifier = Modifier.size(36.dp).clip(RoundedCornerShape(Radius.Tiny)).background(Tokens.A10),
         contentAlignment = Alignment.Center,
     ) {
         val image = art
@@ -589,7 +589,7 @@ private fun SearchShowRow(show: Show, onClick: () -> Unit) {
     SearchFlatRow(
         onClick = onClick,
         tag = "节目",
-        leading = { CoverImage(show, Modifier.size(36.dp), RoundedCornerShape(6.dp), 13.sp) },
+        leading = { CoverImage(show, Modifier.size(36.dp), RoundedCornerShape(Radius.Tiny), 13.sp) },
         title = show.name,
         meta = "${show.host} · ${show.cat}",
     )
@@ -601,7 +601,7 @@ private fun SearchEpisodeRow(vm: AppViewModel, ep: Episode, onClick: () -> Unit)
     SearchFlatRow(
         onClick = onClick,
         tag = "单集",
-        leading = { CoverImage(show, Modifier.size(36.dp), RoundedCornerShape(6.dp), 13.sp) },
+        leading = { CoverImage(show, Modifier.size(36.dp), RoundedCornerShape(Radius.Tiny), 13.sp) },
         title = ep.title,
         meta = "${show.name} · ${ep.dateLabel} · ${formatDurationLabel(ep.durationSec)}",
         titleMaxLines = 2,

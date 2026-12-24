@@ -38,7 +38,7 @@ private fun AsrBar(fraction: Float) {
             .fillMaxWidth()
             .padding(top = 6.dp)
             .height(4.dp)
-            .clip(RoundedCornerShape(2.dp))
+            .clip(RoundedCornerShape(Radius.Pill))
             .background(Tokens.A22),
     ) {
         Box(
@@ -118,7 +118,7 @@ fun AsrPanel(
                 Box(
                     Modifier
                         .size(6.dp)
-                        .clip(RoundedCornerShape(3.dp))
+                        .clip(RoundedCornerShape(Radius.Pill))
                         .background(Tokens.Accent)
                 )
                 Text(

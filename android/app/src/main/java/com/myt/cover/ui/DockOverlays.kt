@@ -537,7 +537,7 @@ private fun MiniPlayerTrack(vm: AppViewModel, ep: Episode) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(3.dp)
-                .clip(RoundedCornerShape(2.dp))
+                .clip(RoundedCornerShape(Radius.Pill))
                 .background(Tokens.A22),
         ) {
             Box(
@@ -815,7 +815,7 @@ private fun DockProgressBar(vm: AppViewModel, ep: Episode?, modifier: Modifier =
     Box(
         modifier = modifier
             .height(2.5.dp)
-            .clip(RoundedCornerShape(2.dp))
+            .clip(RoundedCornerShape(Radius.Pill))
             .background(Tokens.A22),
     ) {
         // 进度值在绘制层读取，只重绘这条 2.5dp 填充，不重组底栏。
@@ -870,7 +870,7 @@ private fun DockTabBar(
                     .fillMaxHeight()
                     .fillMaxWidth(1f / DOCK_TABS.size)
                     .offset { IntOffset(indicatorOffset.roundToInt(), 0) }
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(Radius.Control))
                     // 对齐原型 .tab-pill：rgba(0,0,0,.38)，选中文字用 accent 薄荷绿。
                     .background(Color(0x61000000)),
             )
@@ -968,12 +968,12 @@ private fun DockMenu(
         Column(
             modifier = Modifier
                 .width(252.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(Radius.Control))
                 .background(Color(0xF21A2229))
                 .border(
                     0.8.dp,
                     Color.White.copy(alpha = 0.16f),
-                    RoundedCornerShape(16.dp),
+                    RoundedCornerShape(Radius.Control),
                 )
                 .padding(top = 6.dp, bottom = 6.dp),
         ) {

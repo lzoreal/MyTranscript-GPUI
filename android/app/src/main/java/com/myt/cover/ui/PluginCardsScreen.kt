@@ -81,7 +81,7 @@ fun PluginCardsScreen(vm: AppViewModel) {
                             Text(
                                 text = ep.title,
                                 color = Tokens.T1,
-                                fontSize = 17.sp,
+                                fontSize = TypeScale.Subtitle,
                                 fontWeight = FontWeight.SemiBold,
                                 letterSpacing = (-0.2).sp,
                                 lineHeight = 22.sp,
@@ -141,7 +141,7 @@ fun PluginCardsScreen(vm: AppViewModel) {
                                             Text(
                                                 text = "“${line.en}”",
                                                 color = Tokens.T1,
-                                                fontSize = 17.sp,
+                                                fontSize = TypeScale.Subtitle,
                                                 fontWeight = FontWeight.SemiBold,
                                                 letterSpacing = (-0.2).sp,
                                                 lineHeight = 24.sp,

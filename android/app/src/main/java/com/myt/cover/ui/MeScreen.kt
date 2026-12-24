@@ -184,7 +184,7 @@ fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) 
                             .padding(horizontal = 20.dp)
                             .padding(top = 18.dp)
                             .height(78.dp)
-                            .clip(RoundedCornerShape(18.dp))
+                            .clip(RoundedCornerShape(Radius.Card))
                             .background(Tokens.Surface),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -539,7 +539,7 @@ private fun MeMonthHero(overview: ListenOverview) {
             Text(
                 text = "$hours",
                 color = Tokens.T1,
-                fontSize = 54.sp,
+                fontSize = TypeScale.Metric,
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = (-2f).sp,
                 lineHeight = 54.sp,
@@ -555,7 +555,7 @@ private fun MeMonthHero(overview: ListenOverview) {
             Text(
                 text = "$minutes",
                 color = Tokens.T1,
-                fontSize = 54.sp,
+                fontSize = TypeScale.Metric,
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = (-2f).sp,
                 lineHeight = 54.sp,
@@ -587,7 +587,7 @@ private fun MeMonthHero(overview: ListenOverview) {
                             Modifier
                                 .width(4.dp)
                                 .height(h)
-                                .clip(RoundedCornerShape(2.dp))
+                                .clip(RoundedCornerShape(Radius.Pill))
                                 .background(if (hot) Tokens.Accent else Color.White.copy(alpha = 0.20f))
                         )
                     }
@@ -622,7 +622,7 @@ private fun MeMonthHero(overview: ListenOverview) {
                     Text(
                         text = value,
                         color = Tokens.T1,
-                        fontSize = 17.sp,
+                        fontSize = TypeScale.Subtitle,
                         fontWeight = FontWeight.SemiBold,
                         lineHeight = 20.sp,
                         style = TextStyle(fontFeatureSettings = "tnum"),

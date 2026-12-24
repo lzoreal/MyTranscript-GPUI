@@ -64,7 +64,7 @@ fun DownloadsScreen(vm: AppViewModel) {
                     Text(
                         text = formatBytes(totalBytes),
                         color = Tokens.T1,
-                        fontSize = 34.sp,
+                        fontSize = TypeScale.DisplaySize,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = (-1f).sp,
                         lineHeight = 38.sp,
@@ -212,7 +212,7 @@ private fun DownloadRow(vm: AppViewModel, id: String, showDivider: Boolean) {
                             .fillMaxWidth()
                             .padding(top = 8.dp)
                             .height(2.dp)
-                            .clip(RoundedCornerShape(1.dp))
+                            .clip(RoundedCornerShape(Radius.Pill))
                             .background(Tokens.A22),
                     ) {
                         Box(

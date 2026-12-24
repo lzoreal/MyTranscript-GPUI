@@ -301,12 +301,12 @@ private fun LibraryListRow(vm: AppViewModel, show: Show) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            CoverImage(show, Modifier.size(36.dp), RoundedCornerShape(6.dp), 13.sp)
+            CoverImage(show, Modifier.size(36.dp), RoundedCornerShape(Radius.Tiny), 13.sp)
             Column(Modifier.weight(1f)) {
                 Text(
                     text = show.name,
                     color = Tokens.T1,
-                    fontSize = 13.5.sp,
+                    fontSize = TypeScale.Label,
                     fontWeight = FontWeight.Medium,
                     lineHeight = 18.sp,
                     maxLines = 2,

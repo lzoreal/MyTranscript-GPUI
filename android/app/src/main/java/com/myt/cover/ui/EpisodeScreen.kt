@@ -95,7 +95,7 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                             modifier = Modifier
                                 .size(104.dp)
                                 .cleanClick { vm.openShow(show.id) },
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(Radius.Control),
                             monoSize = 30.sp,
                         )
                         Spacer(Modifier.width(16.dp))
@@ -112,7 +112,7 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                             Text(
                                 text = ep.title,
                                 color = Tokens.T1,
-                                fontSize = 23.sp,
+                                fontSize = TypeScale.Headline,
                                 fontWeight = FontWeight.ExtraBold,
                                 lineHeight = 27.sp,
                                 letterSpacing = (-0.6).sp,
@@ -202,7 +202,7 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                         Text(
                             text = "章节",
                             color = Tokens.T1,
-                            fontSize = 20.sp,
+                            fontSize = TypeScale.Title,
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = (-0.6).sp,
                             modifier = Modifier.weight(1f),
@@ -283,7 +283,7 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                                 text = "AI 生成章节",
                                 primary = false,
                                 height = 34.dp,
-                                fontSize = 12.5.sp,
+                                fontSize = TypeScale.Caption,
                                 onClick = { vm.generateAiChapters(ep.id) },
                             )
                         }
@@ -324,7 +324,7 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                             Text(
                                 text = "文字稿",
                                 color = Tokens.T1,
-                                fontSize = 20.sp,
+                                fontSize = TypeScale.Title,
                                 fontWeight = FontWeight.ExtraBold,
                                 letterSpacing = (-0.6).sp,
                                 modifier = Modifier.weight(1f),
@@ -380,7 +380,7 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                         Text(
                             text = "节目说明",
                             color = Tokens.T1,
-                            fontSize = 20.sp,
+                            fontSize = TypeScale.Title,
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = (-0.6).sp,
                             modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp),

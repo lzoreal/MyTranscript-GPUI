@@ -18,14 +18,21 @@ class DesignTokenTest {
         assertEquals(15.sp, TypeScale.Body)
         assertEquals(16.sp, TypeScale.Subtitle)
         assertEquals(18.sp, TypeScale.SectionTitle)
+        assertEquals(20.sp, TypeScale.Title)
         assertEquals(24.sp, TypeScale.Headline)
+        assertEquals(28.sp, TypeScale.DisplaySmall)
         assertEquals(32.sp, TypeScale.DisplaySize)
+        assertEquals(40.sp, TypeScale.Stat)
+        assertEquals(48.sp, TypeScale.Metric)
         val sizes = listOf(
             TypeScale.Meta, TypeScale.Caption, TypeScale.Label, TypeScale.Body,
-            TypeScale.Subtitle, TypeScale.SectionTitle, TypeScale.Headline, TypeScale.DisplaySize,
+            TypeScale.Subtitle, TypeScale.SectionTitle, TypeScale.Title, TypeScale.Headline,
+            TypeScale.DisplaySmall, TypeScale.DisplaySize, TypeScale.Stat, TypeScale.Metric,
         )
         assertTrue("字阶必须全部 ≥ 12sp", sizes.all { it.value >= 12f })
         assertTrue("字阶必须严格递增", sizes.zipWithNext().all { (a, b) -> a.value < b.value })
+        assertEquals("旧别名必须保持兼容", TypeScale.Body, TypeScale.BodySize)
+        assertEquals(TypeScale.Caption, TypeScale.CaptionSize)
     }
 
     @Test

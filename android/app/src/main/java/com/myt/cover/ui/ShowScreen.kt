@@ -169,7 +169,7 @@ fun ShowScreen(vm: AppViewModel, showId: String, onSearch: () -> Unit = {}) {
                                             val latest = vm.episodesOf(show.id).firstOrNull()
                                             if (latest != null) vm.openEpisode(latest.id)
                                         },
-                                    shape = RoundedCornerShape(18.dp),
+                                    shape = RoundedCornerShape(Radius.Card),
                                     monoSize = 32.sp,
                                 )
                                 Spacer(Modifier.width(16.dp))
@@ -186,7 +186,7 @@ fun ShowScreen(vm: AppViewModel, showId: String, onSearch: () -> Unit = {}) {
                                     Text(
                                         text = show.name,
                                         color = Tokens.T1,
-                                        fontSize = 27.sp,
+                                        fontSize = TypeScale.DisplaySmall,
                                         fontWeight = FontWeight.ExtraBold,
                                         lineHeight = 31.sp,
                                         letterSpacing = (-0.7).sp,
@@ -214,7 +214,7 @@ fun ShowScreen(vm: AppViewModel, showId: String, onSearch: () -> Unit = {}) {
                                     icon = MpIconKind.Play,
                                     onClick = { vm.playShowLatest(show.id) },
                                     height = 44.dp,
-                                    fontSize = 14.5.sp,
+                                    fontSize = TypeScale.Body,
                                     modifier = Modifier.weight(1f),
                                 )
                                 val subscribed = vm.isSubscribed(show.id)
@@ -223,7 +223,7 @@ fun ShowScreen(vm: AppViewModel, showId: String, onSearch: () -> Unit = {}) {
                                     onClick = { vm.toggleSubscription(show.id) },
                                     primary = false,
                                     height = 44.dp,
-                                    fontSize = 14.5.sp,
+                                    fontSize = TypeScale.Body,
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -364,7 +364,7 @@ private fun EpisodeCard(vm: AppViewModel, show: Show, episode: Episode, showDivi
                     Text(
                         text = episode.title,
                         color = Tokens.T1,
-                        fontSize = 17.sp,
+                        fontSize = TypeScale.Subtitle,
                         fontWeight = FontWeight.SemiBold,
                         lineHeight = 23.sp,
                         letterSpacing = (-0.2).sp,
@@ -429,7 +429,7 @@ private fun EpisodeCardProgress(vm: AppViewModel, episode: Episode, modifier: Mo
             .fillMaxWidth()
             .padding(top = 10.dp)
             .height(2.dp)
-            .clip(RoundedCornerShape(1.dp))
+            .clip(RoundedCornerShape(Radius.Pill))
             .background(Tokens.A22)
     ) {
         EdgeProgress(fraction = fraction, color = Tokens.T1)

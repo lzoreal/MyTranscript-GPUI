@@ -197,7 +197,7 @@ fun PlayerScreen(vm: AppViewModel) {
                 Text(
                     text = ep.title,
                     color = Tokens.T1,
-                    fontSize = 22.sp,
+                    fontSize = TypeScale.Title,
                     fontWeight = FontWeight.ExtraBold,
                     lineHeight = 26.sp,
                     letterSpacing = (-0.4).sp,
@@ -1048,7 +1048,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                 Text(
                     text = station.name,
                     color = Tokens.T1,
-                    fontSize = 21.sp,
+                    fontSize = TypeScale.Title,
                     fontWeight = FontWeight.ExtraBold,
                     lineHeight = 26.sp,
                     letterSpacing = (-0.5).sp,
@@ -1389,7 +1389,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(42.dp)
-                                        .clip(RoundedCornerShape(13.dp))
+                                        .clip(RoundedCornerShape(Radius.Control))
                                         .background(Tokens.A10)
                                         .padding(horizontal = 12.dp),
                                     contentAlignment = Alignment.CenterStart,

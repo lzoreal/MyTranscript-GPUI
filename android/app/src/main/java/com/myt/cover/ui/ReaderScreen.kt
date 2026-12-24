@@ -457,7 +457,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                                     Modifier
                                         .fillMaxWidth(w)
                                         .height(13.dp)
-                                        .clip(RoundedCornerShape(4.dp))
+                                        .clip(RoundedCornerShape(Radius.Micro))
                                         .background(Color.White.copy(alpha = 0.09f))
                                 )
                             }
@@ -798,7 +798,7 @@ private fun ReaderTabBar(
                             Modifier
                                 .fillMaxWidth()
                                 .height(2.dp)
-                                .clip(RoundedCornerShape(1.dp))
+                                .clip(RoundedCornerShape(Radius.Pill))
                                 .background(Tokens.Accent)
                         )
                     }
@@ -912,14 +912,14 @@ private fun ReaderTimeBar(vm: AppViewModel, ep: Episode, modifier: Modifier = Mo
                     Modifier
                         .fillMaxWidth()
                         .height(3.dp)
-                        .clip(RoundedCornerShape(2.dp))
+                        .clip(RoundedCornerShape(Radius.Pill))
                         .background(Color.White.copy(alpha = 0.18f))
                 )
                 Box(
                     Modifier
                         .fillMaxWidth(shown.coerceIn(0f, 1f))
                         .height(3.dp)
-                        .clip(RoundedCornerShape(2.dp))
+                        .clip(RoundedCornerShape(Radius.Pill))
                         .background(Tokens.Accent)
                 )
                 if (canSeek) {

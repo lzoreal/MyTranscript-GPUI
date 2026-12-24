@@ -492,7 +492,7 @@ private fun RadioWallCell(
     isLive: Boolean,
     onOpen: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(if (density == WallRules.Density.Tiny) 8.dp else 10.dp)
+    val shape = RoundedCornerShape(if (density == WallRules.Density.Tiny) Radius.Tiny else Radius.Chip)
     val wide = span > 1
     // 所有可见瓦片都常显台名（此前只有 Big / Mid+wide 有名字，首屏 15 块有 13 块无法辨认）。
     val showText = density != WallRules.Density.Tiny
@@ -624,11 +624,11 @@ private fun RadioWallCell(
                             text = station.name,
                             color = Tokens.T1,
                             fontSize = when {
-                                density == WallRules.Density.Big && wide -> 17.sp
-                                density == WallRules.Density.Big -> 15.sp
-                                wide -> 12.sp
+                                density == WallRules.Density.Big && wide -> TypeScale.Subtitle
+                                density == WallRules.Density.Big -> TypeScale.Body
+                                wide -> TypeScale.Meta
                                 // 最小字号保持 12sp 可读下沿；密排 1 格仍单行省略，不挤成叠字。
-                                else -> 12.sp
+                                else -> TypeScale.Meta
                             },
                             lineHeight = if (density == WallRules.Density.Big) 19.sp else TypeScale.Body,
                             fontWeight = FontWeight.Bold,
@@ -806,7 +806,7 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (artwork != null) {
-                val artShape = RoundedCornerShape(16.dp)
+                val artShape = RoundedCornerShape(Radius.Control)
                 Image(
                     bitmap = artwork,
                     contentDescription = nowPlaying?.title ?: station.name,

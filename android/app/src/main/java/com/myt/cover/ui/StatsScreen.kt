@@ -166,7 +166,7 @@ fun StatsScreen(vm: AppViewModel) {
                         Text(
                             text = StatsRules.formatListened(summary.totalMs),
                             color = Tokens.T1,
-                            fontSize = 38.sp,
+                            fontSize = TypeScale.Stat,
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = (-1.2).sp,
                             lineHeight = 42.sp,
@@ -345,7 +345,7 @@ private fun YearMonthCard(card: ListenMonthCard) {
             Text(
                 value,
                 color = if (card.current) Tokens.T1 else Tokens.T2,
-                fontSize = 30.sp,
+                fontSize = TypeScale.DisplaySize,
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = (-0.8).sp,
                 lineHeight = 32.sp,
@@ -452,7 +452,7 @@ private fun WeekBarRow(
                                 Modifier
                                     .width(8.dp)
                                     .height(h)
-                                    .clip(RoundedCornerShape(3.dp))
+                                    .clip(RoundedCornerShape(Radius.Pill))
                                     .background(
                                         when {
                                             !hasValue -> Color.White.copy(alpha = 0.10f)
@@ -534,7 +534,7 @@ private fun StatItem(value: String, label: String, modifier: Modifier = Modifier
         Text(
             value,
             color = Tokens.T1,
-            fontSize = 20.sp,
+            fontSize = TypeScale.Title,
             fontWeight = FontWeight.ExtraBold,
             letterSpacing = (-0.4).sp,
             style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),

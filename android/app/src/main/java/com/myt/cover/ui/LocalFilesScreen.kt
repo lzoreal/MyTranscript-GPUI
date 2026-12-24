@@ -149,7 +149,7 @@ fun LocalFilesScreen(vm: AppViewModel) {
                             .fillMaxWidth()
                             .padding(top = 9.dp)
                             .height(2.dp)
-                            .clip(RoundedCornerShape(1.dp))
+                            .clip(RoundedCornerShape(Radius.Pill))
                             .background(Tokens.A22),
                     ) {
                         Box(
@@ -276,7 +276,7 @@ fun LocalFilesScreen(vm: AppViewModel) {
                 Text(
                     text = if (vm.localRecordSaving) "正在保存录音…" else formatRecordClock(vm.localRecordElapsedMs),
                     color = Tokens.T1,
-                    fontSize = 34.sp,
+                    fontSize = TypeScale.DisplaySize,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(

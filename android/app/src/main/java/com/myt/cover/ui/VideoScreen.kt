@@ -94,7 +94,7 @@ fun VideoScreen(vm: AppViewModel, episodeId: String) {
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp)
                         .aspectRatio(16f / 9f)
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(RoundedCornerShape(Radius.Card))
                         .background(Color.Black),
                 ) {
                     if (ep.hasVideo) {
@@ -139,14 +139,14 @@ fun VideoScreen(vm: AppViewModel, episodeId: String) {
                             Box(
                                 modifier = Modifier
                                     .size(118.dp)
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .clip(RoundedCornerShape(Radius.Control))
                                     .background(coverGradient),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 CoverImage(
                                     show = show,
                                     modifier = Modifier.matchParentSize(),
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = RoundedCornerShape(Radius.Control),
                                     monoSize = 30.sp,
                                 )
                             }
@@ -170,7 +170,7 @@ fun VideoScreen(vm: AppViewModel, episodeId: String) {
                 Text(
                     text = ep.title,
                     color = Tokens.T1,
-                    fontSize = 20.sp,
+                    fontSize = TypeScale.Title,
                     fontWeight = FontWeight.ExtraBold,
                     lineHeight = 25.sp,
                     letterSpacing = (-0.4).sp,
@@ -224,7 +224,7 @@ fun VideoScreen(vm: AppViewModel, episodeId: String) {
                     Text(
                         text = "字幕",
                         color = Tokens.T1,
-                        fontSize = 20.sp,
+                        fontSize = TypeScale.Title,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = (-0.5).sp,
                     )
@@ -384,7 +384,7 @@ private fun BoxScope.VideoStageProgress(vm: AppViewModel, ep: com.myt.cover.mode
             Modifier
                 .fillMaxWidth()
                 .height(4.dp)
-                .clip(RoundedCornerShape(2.dp))
+                .clip(RoundedCornerShape(Radius.Pill))
                 .background(Color.White.copy(alpha = 0.26f)),
         ) {
             Box(

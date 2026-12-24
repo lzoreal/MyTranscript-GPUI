@@ -231,7 +231,7 @@ private fun QuoteCard(
                 Modifier
                     .width(2.5.dp)
                     .fillMaxHeight()
-                    .clip(RoundedCornerShape(2.dp))
+                    .clip(RoundedCornerShape(Radius.Pill))
                     .background(Tokens.Accent)
             )
             Column(Modifier.weight(1f)) {
