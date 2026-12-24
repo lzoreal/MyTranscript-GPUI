@@ -22,16 +22,16 @@ import com.myt.cover.model.Screen
 import kotlinx.coroutines.delay
 
 /**
- * 动效 token，对齐手机原型 `cover-tint-2026/motion.css`：
- * 原地微交互 140ms、浮层/换页 240ms、列表逐项 360ms、整页推入 420ms、错峰 26ms。
+ * 动效 token（2026-12-24 收紧：以「点按到新页可读」≤260ms 为目标）。
+ * 原地微交互 120ms、浮层/换页 220ms、列表逐项 320ms、整页推入 220ms、错峰 14ms×最多 4 项。
  */
 object Motion {
-    const val FAST = 140
-    const val BASE = 240
-    const val SLOW = 360
-    const val PAGE = 420
-    const val STEP = 26
-    const val MAX_STAGGER = 8
+    const val FAST = 120
+    const val BASE = 220
+    const val SLOW = 320
+    const val PAGE = 220
+    const val STEP = 14
+    const val MAX_STAGGER = 4
 
     val Std = CubicBezierEasing(0.2f, 0f, 0f, 1f)
     val Decel = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)

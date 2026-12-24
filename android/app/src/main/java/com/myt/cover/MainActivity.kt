@@ -384,8 +384,8 @@ private fun AppRoot(
                         visible = searchOpen,
                         enter = fadeIn(tween(Motion.BASE, easing = Motion.Decel)) +
                             scaleIn(tween(Motion.BASE, easing = Motion.Decel), initialScale = 0.98f),
-                        exit = fadeOut(tween(160, easing = Motion.Accel)) +
-                            scaleOut(tween(160, easing = Motion.Accel), targetScale = 0.98f),
+                        exit = fadeOut(tween(140, easing = Motion.Accel)) +
+                            scaleOut(tween(140, easing = Motion.Accel), targetScale = 0.98f),
                     ) {
                         SearchOverlay(vm = vm, onClose = { searchOpen = false })
                     }
@@ -401,9 +401,9 @@ private fun AppRoot(
                             enter = fadeIn(tween(Motion.BASE, easing = Motion.Decel)) +
                                 slideInVertically(tween(Motion.BASE, easing = Motion.Decel)) { (it * 0.34f).toInt() } +
                                 scaleIn(tween(Motion.BASE, easing = Motion.Decel), initialScale = 0.97f),
-                            exit = fadeOut(tween(180, easing = Motion.Accel)) +
-                                slideOutVertically(tween(180, easing = Motion.Accel)) { (it * 0.34f).toInt() } +
-                                scaleOut(tween(180, easing = Motion.Accel), targetScale = 0.97f),
+                            exit = fadeOut(tween(150, easing = Motion.Accel)) +
+                                slideOutVertically(tween(150, easing = Motion.Accel)) { (it * 0.34f).toInt() } +
+                                scaleOut(tween(150, easing = Motion.Accel), targetScale = 0.97f),
                         ) {
                             AppDock(
                                 vm = vm,
@@ -415,10 +415,10 @@ private fun AppRoot(
                     }
                     AnimatedVisibility(
                         visible = vm.isMeOpen,
-                        enter = fadeIn(tween(Motion.BASE, easing = Motion.Decel, delayMillis = 80)) +
-                            slideInHorizontally(tween(Motion.PAGE, easing = Motion.Decel)) { (it * 0.18f).toInt() },
-                        exit = fadeOut(tween(180, easing = Motion.Accel)) +
-                            slideOutHorizontally(tween(200, easing = Motion.Accel)) { (it * 0.18f).toInt() },
+                        enter = fadeIn(tween(Motion.BASE, easing = Motion.Decel)) +
+                            slideInHorizontally(tween(Motion.PAGE, easing = Motion.Decel)) { (it * 0.16f).toInt() },
+                        exit = fadeOut(tween(150, easing = Motion.Accel)) +
+                            slideOutHorizontally(tween(170, easing = Motion.Accel)) { (it * 0.16f).toInt() },
                     ) {
                         MeScreen(
                             vm = vm,
@@ -429,9 +429,9 @@ private fun AppRoot(
                     AnimatedVisibility(
                         visible = vm.isPlayerOpen,
                         enter = fadeIn(tween(Motion.BASE, easing = Motion.Decel)) +
-                            slideInVertically(tween(Motion.PAGE, easing = Motion.Decel)) { (it * 0.18f).toInt() },
-                        exit = fadeOut(tween(180, easing = Motion.Accel)) +
-                            slideOutVertically(tween(220, easing = Motion.Accel)) { (it * 0.18f).toInt() },
+                            slideInVertically(tween(Motion.PAGE, easing = Motion.Decel)) { (it * 0.16f).toInt() },
+                        exit = fadeOut(tween(150, easing = Motion.Accel)) +
+                            slideOutVertically(tween(190, easing = Motion.Accel)) { (it * 0.16f).toInt() },
                     ) {
                         PlayerScreen(vm)
                     }
@@ -447,16 +447,19 @@ private fun AppRoot(
     }
 }
 
-/** 页面 push / pop：旧页 200ms accel 先退场，新页延迟 120ms 后 420ms decel 进场，避免两页半透明叠影。 */
+/**
+ * 页面 push / pop：旧页 150ms accel 先退场，新页同帧起 220ms decel 进场（重叠并行，无额外延迟），
+ * 点按到新页可读约 220–260ms。
+ */
 private fun pageTransition(forward: Boolean): ContentTransform {
     val dir = if (forward) 1f else -1f
-    val enter = fadeIn(tween(Motion.PAGE, easing = Motion.Decel, delayMillis = 120)) +
-        slideInHorizontally(tween(Motion.PAGE, easing = Motion.Decel, delayMillis = 120)) {
-            (it * 0.18f * dir).toInt()
+    val enter = fadeIn(tween(Motion.PAGE, easing = Motion.Decel)) +
+        slideInHorizontally(tween(Motion.PAGE, easing = Motion.Decel)) {
+            (it * 0.14f * dir).toInt()
         }
-    val exit = fadeOut(tween(200, easing = Motion.Accel)) +
-        slideOutHorizontally(tween(200, easing = Motion.Accel)) {
-            (-it * 0.18f * dir).toInt()
+    val exit = fadeOut(tween(150, easing = Motion.Accel)) +
+        slideOutHorizontally(tween(150, easing = Motion.Accel)) {
+            (-it * 0.14f * dir).toInt()
         }
     return enter togetherWith exit
 }
