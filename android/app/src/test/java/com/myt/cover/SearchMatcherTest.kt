@@ -64,6 +64,28 @@ class SearchMatcherTest {
     }
 
     @Test
+    fun stressLargeCatalogStillCapsAndStaysFast() {
+        val shows = (1..800).map { show("s$it", "Show $it") }
+        val eps = shows.associate { s ->
+            s.id to (1..30).map { i -> ep("${s.id}:e$i", s.id, if (i % 10 == 0) "needle $i" else "other $i") }
+        }
+        val stations = (1..20_000).map { station("r$it", if (it % 50 == 0) "Needle Radio $it" else "Radio $it") }
+        val start = System.nanoTime()
+        val result = SearchMatcher.match(shows, eps, stations, "needle")
+        val elapsedMs = (System.nanoTime() - start) / 1_000_000
+        assertEquals(SearchMatcher.EPISODE_LIMIT, result.episodes.size)
+        assertEquals(SearchMatcher.RADIO_LIMIT, result.stations.size)
+        assertTrue("20k 电台检索耗时异常: ${elapsedMs}ms", elapsedMs < 2_000)
+    }
+
+    @Test
+    fun absurdlyLongQueryDoesNotThrow() {
+        val query = "x".repeat(10_000) + " tech"
+        val r = SearchMatcher.match(listOf(show("s1", "Tech Talk")), emptyMap(), emptyList(), query)
+        assertTrue(r.shows.isEmpty())
+    }
+
+    @Test
     fun blankQueryReturnsEmptyAndPreservesInputOrder() {
         val shows = listOf(show("s1", "Design"), show("s2", "Design Weekly"))
         assertTrue(SearchMatcher.match(shows, emptyMap(), emptyList(), "   ").shows.isEmpty())
