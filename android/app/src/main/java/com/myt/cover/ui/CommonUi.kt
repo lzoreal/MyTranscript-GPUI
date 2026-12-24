@@ -73,6 +73,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
@@ -142,13 +143,14 @@ fun Modifier.cleanClick(
     val bright = rememberPressBrightnessEffect(pressed)
     // 未按下且缩放已回到 1 时不挂 graphicsLayer：封面墙一屏十几块瓦片，
     // 每块常驻一个 RenderNode 会明显拖慢平移绘制；按下瞬间再挂层，缩放/提亮照常生效。
+    // 触摸目标兜底 48dp：视觉尺寸不变（内容居中），只扩大可点热区。
     val base = if (pressed || scale != 1f || bright != null) {
-        this.graphicsLayer {
+        this.minimumInteractiveComponentSize().graphicsLayer {
             scaleX = scale
             scaleY = scale
             renderEffect = bright
         }
-    } else this
+    } else this.minimumInteractiveComponentSize()
     return base.clickable(
         interactionSource = source,
         indication = null,
@@ -179,12 +181,12 @@ fun Modifier.cleanCombinedClick(
     )
     val bright = rememberPressBrightnessEffect(pressed)
     val base = if (pressed || scale != 1f || bright != null) {
-        this.graphicsLayer {
+        this.minimumInteractiveComponentSize().graphicsLayer {
             scaleX = scale
             scaleY = scale
             renderEffect = bright
         }
-    } else this
+    } else this.minimumInteractiveComponentSize()
     return base.combinedClickable(
         interactionSource = source,
         indication = null,

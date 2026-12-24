@@ -315,6 +315,7 @@ private fun DiscoverCollectionCard(
                     show,
                     Modifier
                         .size(56.dp)
+                        .iconDescription("打开节目：${show.name}")
                         .cleanClick { onOpen(show) },
                     RoundedCornerShape(12.dp),
                     17.sp,

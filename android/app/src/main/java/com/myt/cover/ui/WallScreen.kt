@@ -584,6 +584,7 @@ private fun HeroCell(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .iconDescription("继续收听 ${show.name}：${episode.title}")
             .cleanClick(pressScale = 0.985f) {
                 // 点击时才读取播放态，组合阶段不订阅 tick。
                 val state = vm.playbackState
