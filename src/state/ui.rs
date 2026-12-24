@@ -110,10 +110,16 @@ pub struct Ui {
     disc_sub: u8,
     disc_tab: u8,
     disc_cat: u8,
-    /// 年度榜单档案筛选：0 / 空串 = 全部。
+    /// 年度榜单档案筛选：0 / 空串 = 全部（非监控主题）；监控主题默认最新年份单榜。
     disc_ye_year: i32,
     disc_ye_outlet: String,
     disc_ye_lang: String,
+    /// 监控主题年度档案：是否选中「全部年份」目录（与 year=0 分开，0 表示默认最新年份）。
+    disc_ye_all: bool,
+    /// 监控主题当前聚焦的原榜 id、分区与分页（每页 10 条）。
+    disc_ye_list: String,
+    disc_ye_section: usize,
+    disc_ye_page: usize,
     /// 排行榜地区码（Apple storefront：cn/us/gb/jp…），与真壳 `chartPrefs.storefront` 同步
     disc_region: String,
     disc_q: String,
@@ -416,6 +422,10 @@ impl Ui {
             disc_ye_year: 0,
             disc_ye_outlet: String::new(),
             disc_ye_lang: String::new(),
+            disc_ye_all: false,
+            disc_ye_list: String::new(),
+            disc_ye_section: 0,
+            disc_ye_page: 0,
             disc_region: "cn".into(),
             disc_q: String::new(),
             dl_q: String::new(),
@@ -832,6 +842,30 @@ impl Ui {
     }
     pub fn disc_ye_lang_mut(&mut self) -> &mut String {
         &mut self.disc_ye_lang
+    }
+    pub fn disc_ye_all(&self) -> bool {
+        self.disc_ye_all
+    }
+    pub fn disc_ye_all_mut(&mut self) -> &mut bool {
+        &mut self.disc_ye_all
+    }
+    pub fn disc_ye_list(&self) -> &str {
+        &self.disc_ye_list
+    }
+    pub fn disc_ye_list_mut(&mut self) -> &mut String {
+        &mut self.disc_ye_list
+    }
+    pub fn disc_ye_section(&self) -> usize {
+        self.disc_ye_section
+    }
+    pub fn disc_ye_section_mut(&mut self) -> &mut usize {
+        &mut self.disc_ye_section
+    }
+    pub fn disc_ye_page(&self) -> usize {
+        self.disc_ye_page
+    }
+    pub fn disc_ye_page_mut(&mut self) -> &mut usize {
+        &mut self.disc_ye_page
     }
     pub fn disc_region(&self) -> &str {
         &self.disc_region

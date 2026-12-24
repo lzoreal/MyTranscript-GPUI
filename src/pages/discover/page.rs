@@ -329,15 +329,25 @@ impl AppState {
                 crate::data::year_end().shows.len()
             );
             let surv = p.pack == crate::theme::Pack::Surveillance;
-            Some(card(
-                div()
-                    .flex()
-                    .flex_col()
-                    // 监控美学的年度榜单自带暗红档案头，不再叠通用卡头。
-                    .when(!surv, |d| d.child(card_head("年度榜单", summary)))
-                    .child(self.year_end_body(p, cx)),
-                14.,
-            ))
+            if surv {
+                // 监控美学的年度档案是整页版面（自带宽幅报头 + 年份条 + 舞台），不再套通用卡片框。
+                Some(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .mb(px(12.))
+                        .child(self.year_end_body(p, cx)),
+                )
+            } else {
+                Some(card(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .child(card_head("年度榜单", summary))
+                        .child(self.year_end_body(p, cx)),
+                    14.,
+                ))
+            }
         } else {
             None
         };

@@ -1,7 +1,427 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-24T16:57:48Z",
+  "generatedAt": "2026-12-24T19:28:03Z",
   "lists": [
+    {
+      "id": "podcastreview-2026",
+      "outlet": "Podcast Review",
+      "year": 2026,
+      "title": "The 10 Best Podcasts of 2026",
+      "url": "https://podcastreview.org/list/best-podcasts-of-2026/",
+      "language": "en",
+      "kind": "ranked",
+      "completeness": "complete",
+      "coverage": {
+        "collected": 10,
+        "total": 10
+      },
+      "note": "",
+      "sections": [
+        {
+          "name": "overall",
+          "title": "",
+          "ranked": true,
+          "entries": [
+            {
+              "rank": 1,
+              "name": "Dan Taberski's Manifesto",
+              "showId": "dan-taberski-s-manifesto"
+            },
+            {
+              "rank": 2,
+              "name": "Love Trapped",
+              "showId": "love-trapped"
+            },
+            {
+              "rank": 3,
+              "name": "Where The River Took Us",
+              "showId": "where-the-river-took-us"
+            },
+            {
+              "rank": 4,
+              "name": "Creation Myth",
+              "showId": "creation-myth"
+            },
+            {
+              "rank": 5,
+              "name": "The Rest is Entertainment",
+              "showId": "the-rest-is-entertainment"
+            },
+            {
+              "rank": 6,
+              "name": "Reaching Out",
+              "showId": "reaching-out"
+            },
+            {
+              "rank": 7,
+              "name": "What to Carry, What to Burn",
+              "showId": "what-to-carry-what-to-burn"
+            },
+            {
+              "rank": 8,
+              "name": "Conspirituality",
+              "showId": "conspirituality"
+            },
+            {
+              "rank": 9,
+              "name": "Paper Trail",
+              "showId": "paper-trail"
+            },
+            {
+              "rank": 10,
+              "name": "The Plot Thickens: Season 7",
+              "showId": "the-plot-thickens"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "conversation-2026",
+      "outlet": "The Conversation (via UOW)",
+      "year": 2026,
+      "title": "The 10 best podcasts of 2026",
+      "url": "https://www.uow.edu.au/media/2026/fangirls-cold-war-and-australias-audio-archives.php",
+      "language": "en",
+      "kind": "ranked",
+      "completeness": "complete",
+      "coverage": {
+        "collected": 10,
+        "total": 10
+      },
+      "note": "",
+      "sections": [
+        {
+          "name": "overall",
+          "title": "",
+          "ranked": true,
+          "entries": [
+            {
+              "rank": 1,
+              "name": "Death of an Artist: Petra Mathers and Her Michael",
+              "showId": "death-of-an-artist"
+            },
+            {
+              "rank": 2,
+              "name": "Discount Dave (and the Fix)",
+              "showId": "discount-dave"
+            },
+            {
+              "rank": 3,
+              "name": "The Bomb: Kennedy and Khrushchev",
+              "showId": "the-bomb"
+            },
+            {
+              "rank": 4,
+              "name": "The Memory Tapes",
+              "showId": "the-memory-tapes"
+            },
+            {
+              "rank": 5,
+              "name": "Reaching Out",
+              "showId": "reaching-out"
+            },
+            {
+              "rank": 6,
+              "name": "Blood Memory",
+              "showId": "blood-memory"
+            },
+            {
+              "rank": 7,
+              "name": "World of Secrets: Catching My Teacher",
+              "showId": "world-of-secrets"
+            },
+            {
+              "rank": 8,
+              "name": "Falling Tree",
+              "showId": "falling-tree"
+            },
+            {
+              "rank": 9,
+              "name": "Dan Taberski's Manifesto",
+              "showId": "dan-taberski-s-manifesto"
+            },
+            {
+              "rank": 10,
+              "name": "Virginia",
+              "showId": "virginia"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "guardian-2026",
+      "outlet": "The Guardian",
+      "year": 2026,
+      "title": "The 20 best podcasts of 2026",
+      "url": "https://www.theguardian.com/tv-and-radio/ng-interactive/2026/dec/23/20-best-podcasts-of-2026",
+      "language": "en",
+      "kind": "ranked",
+      "completeness": "complete",
+      "coverage": {
+        "collected": 20,
+        "total": 20
+      },
+      "note": "",
+      "sections": [
+        {
+          "name": "overall",
+          "title": "",
+          "ranked": true,
+          "entries": [
+            {
+              "rank": 1,
+              "name": "I'm Not a Monster Presents: Where Is Austin Tice?",
+              "showId": "i-m-not-a-monster-presents-where-is-austin-tice"
+            },
+            {
+              "rank": 2,
+              "name": "Black Box: The Chatbots",
+              "showId": "black-box"
+            },
+            {
+              "rank": 3,
+              "name": "In the Dark: The Journey",
+              "showId": "in-the-dark"
+            },
+            {
+              "rank": 4,
+              "name": "The Idiot",
+              "showId": "the-idiot"
+            },
+            {
+              "rank": 5,
+              "name": "Foundling",
+              "showId": "foundling"
+            },
+            {
+              "rank": 6,
+              "name": "The Last 12 Weeks",
+              "showId": "the-last-12-weeks"
+            },
+            {
+              "rank": 7,
+              "name": "Jacob Reed and Me",
+              "showId": "jacob-reed-and-me"
+            },
+            {
+              "rank": 8,
+              "name": "The Book Club",
+              "showId": "the-book-club"
+            },
+            {
+              "rank": 9,
+              "name": "Hit That Perfect Beat – The London Records Story",
+              "showId": "hit-that-perfect-beat"
+            },
+            {
+              "rank": 10,
+              "name": "Buried",
+              "showId": "buried"
+            },
+            {
+              "rank": 11,
+              "name": "A History of the United States in 100 Objects",
+              "showId": "a-history-of-the-united-states-in-100-objects"
+            },
+            {
+              "rank": 12,
+              "name": "Get Birding",
+              "showId": "get-birding"
+            },
+            {
+              "rank": 13,
+              "name": "Swingers",
+              "showId": "swingers"
+            },
+            {
+              "rank": 14,
+              "name": "Intimacy",
+              "showId": "arc"
+            },
+            {
+              "rank": 15,
+              "name": "The Mindhunter",
+              "showId": "the-mindhunter"
+            },
+            {
+              "rank": 16,
+              "name": "Radical Thinking with Aditya Chakrabortty",
+              "showId": "radical-thinking-with-aditya-chakrabortty"
+            },
+            {
+              "rank": 17,
+              "name": "Creation Myth",
+              "showId": "creation-myth"
+            },
+            {
+              "rank": 18,
+              "name": "Love + Radio: Blood Memory",
+              "showId": "blood-memory"
+            },
+            {
+              "rank": 19,
+              "name": "Death of an Artist",
+              "showId": "death-of-an-artist"
+            },
+            {
+              "rank": 20,
+              "name": "Heart",
+              "showId": "heart"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "apple-cn-2026",
+      "outlet": "Apple Podcasts 中国区",
+      "year": 2026,
+      "title": "2026 年度精选",
+      "url": "https://podcasts.apple.com/cn/room/6818659019",
+      "language": "zh",
+      "kind": "unranked",
+      "completeness": "complete",
+      "coverage": {
+        "collected": 10,
+        "total": 10
+      },
+      "note": "",
+      "sections": [
+        {
+          "name": "overall",
+          "title": "",
+          "ranked": false,
+          "entries": [
+            {
+              "rank": null,
+              "name": "声动早咖啡",
+              "showId": "show-5ebe9fcc19"
+            },
+            {
+              "rank": null,
+              "name": "知行小酒馆",
+              "showId": "show-5321d0f6fd"
+            },
+            {
+              "rank": null,
+              "name": "西西弗高速",
+              "showId": "show-d891937f25"
+            },
+            {
+              "rank": null,
+              "name": "怪东西Weird History",
+              "showId": "weird-history"
+            },
+            {
+              "rank": null,
+              "name": "故事FM",
+              "showId": "fm-4"
+            },
+            {
+              "rank": null,
+              "name": "听起来不错！",
+              "showId": "show-25fe557c08"
+            },
+            {
+              "rank": null,
+              "name": "现场！现场！",
+              "showId": "show-5b754bed33"
+            },
+            {
+              "rank": null,
+              "name": "果壳时间",
+              "showId": "show-bdf492d4a2"
+            },
+            {
+              "rank": null,
+              "name": "曳尾于涂 | 罪案纪实",
+              "showId": "show-2ad87155ff"
+            },
+            {
+              "rank": null,
+              "name": "小小新问 LittleNews",
+              "showId": "littlenews"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "apple-us-2026",
+      "outlet": "Apple Podcasts 美国",
+      "year": 2026,
+      "title": "Top Shows of 2026",
+      "url": "https://variety.com/2026/digital/news/apple-podcasts-most-popular-chart-2026-1236960868/",
+      "language": "en",
+      "kind": "ranked",
+      "completeness": "complete",
+      "coverage": {
+        "collected": 10,
+        "total": 10
+      },
+      "note": "",
+      "sections": [
+        {
+          "name": "overall",
+          "title": "",
+          "ranked": true,
+          "entries": [
+            {
+              "rank": 1,
+              "name": "Crime Junkie",
+              "showId": "crime-junkie"
+            },
+            {
+              "rank": 2,
+              "name": "The Daily",
+              "showId": "the-daily"
+            },
+            {
+              "rank": 3,
+              "name": "The Joe Rogan Experience",
+              "showId": "the-joe-rogan-experience"
+            },
+            {
+              "rank": 4,
+              "name": "The Mel Robbins Podcast",
+              "showId": "the-mel-robbins-podcast"
+            },
+            {
+              "rank": 5,
+              "name": "Good Hang with Amy Poehler",
+              "showId": "good-hang-with-amy-poehler"
+            },
+            {
+              "rank": 6,
+              "name": "Dateline NBC",
+              "showId": "dateline-nbc"
+            },
+            {
+              "rank": 7,
+              "name": "SmartLess",
+              "showId": "smartless"
+            },
+            {
+              "rank": 8,
+              "name": "This American Life",
+              "showId": "this-american-life"
+            },
+            {
+              "rank": 9,
+              "name": "Call Her Daddy",
+              "showId": "call-her-daddy"
+            },
+            {
+              "rank": 10,
+              "name": "The Shawn Ryan Show",
+              "showId": "the-shawn-ryan-show"
+            }
+          ]
+        }
+      ]
+    },
     {
       "id": "rollingstone-2025",
       "outlet": "Rolling Stone",
@@ -6976,6 +7396,779 @@
       "appleUrl": "https://podcasts.apple.com/cn/podcast/%E9%9A%BE%E5%BE%97%E6%AD%A3%E7%BB%8F-%E5%95%86%E4%B8%9A%E7%89%88%E4%BB%8A%E5%A4%9C%E4%B8%8D%E8%AE%BE%E9%98%B2/id1850377938?uo=4",
       "resolution": "apple",
       "resolutionNote": "cn:难得正经｜商业版今夜不设防:exact:100"
+    },
+    {
+      "id": "a-history-of-the-united-states-in-100-objects",
+      "name": "A History of the United States in 100 Objects",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.simplecast.com/BqbsxVfO",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/79/d0/35/79d035ea-9043-b43e-7380-33cd47bd968b/mza_2606971010425550919.jpg/600x600bb.jpg",
+      "author": "Roman Mars",
+      "genre": "Design",
+      "episodeCount": 862,
+      "appleId": 394775318,
+      "appleName": "99% Invisible",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/99-invisible/id394775318?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "lookup:394775318"
+    },
+    {
+      "id": "arc",
+      "name": "Arc",
+      "language": "en",
+      "aliases": [
+        "Intimacy"
+      ],
+      "feedUrl": "https://podcasts.files.bbci.co.uk/p0fds1bs.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/58/26/2f/58262f0f-b28c-407b-87aa-99f1d4148779/mza_4329504238236032800.jpg/600x600bb.jpg",
+      "author": "BBC Sounds",
+      "genre": "Drama",
+      "episodeCount": 32,
+      "appleId": 1680746134,
+      "appleName": "Arc",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/arc/id1680746134?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "lookup:1680746134"
+    },
+    {
+      "id": "black-box",
+      "name": "Black Box",
+      "language": "en",
+      "aliases": [
+        "Black Box: The Chatbots"
+      ],
+      "feedUrl": "https://www.theguardian.com/technology/series/blackbox/podcast.xml",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/ca/86/fa/ca86fad3-33a3-9564-9c16-5de5b26ed871/mza_12886737881153787636.jpg/600x600bb.jpg",
+      "author": "The Guardian",
+      "genre": "Documentary",
+      "episodeCount": 51,
+      "appleId": 1731314182,
+      "appleName": "Black Box: The Chatbots",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/black-box-the-chatbots/id1731314182?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "lookup:1731314182"
+    },
+    {
+      "id": "blood-memory",
+      "name": "Blood Memory",
+      "language": "en",
+      "aliases": [
+        "Love + Radio: Blood Memory",
+        "Love and Radio: Blood Memory"
+      ],
+      "feedUrl": "https://feeds.megaphone.fm/QCD1749110814",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/02285bb8-a9d5-11f0-ab08-53bd3fdd01f7/image/8b9c1cc24415bf0d1a094e20191210e8.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "author": "Love and Radio | Daylight Media",
+      "genre": "Personal Journals",
+      "episodeCount": 143,
+      "appleId": 84389707,
+      "appleName": "Love and Radio",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/love-and-radio/id84389707?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "lookup:84389707"
+    },
+    {
+      "id": "buried",
+      "name": "Buried",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://podcasts.files.bbci.co.uk/m001hf1w.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/f4/65/ba/f465ba4b-a721-efa3-e34c-90b0c5c567fc/mza_14992940526898586106.jpg/600x600bb.jpg",
+      "author": "BBC Radio 4",
+      "genre": "True Crime",
+      "episodeCount": 34,
+      "appleId": 1665683379,
+      "appleName": "Buried",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/buried/id1665683379?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "lookup:1665683379"
+    },
+    {
+      "id": "call-her-daddy",
+      "name": "Call Her Daddy",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.simplecast.com/mKn_QmLS",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/05/10/91/05109145-8c22-5464-1f20-aaedeab769f8/mza_10276081716633787086.jpg/600x600bb.jpg",
+      "author": "Alex Cooper",
+      "genre": "Comedy",
+      "episodeCount": 644,
+      "appleId": 1418960261,
+      "appleName": "Call Her Daddy",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/call-her-daddy/id1418960261?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Call Her Daddy:matched"
+    },
+    {
+      "id": "conspirituality",
+      "name": "Conspirituality",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.megaphone.fm/GLSS1122389842",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/75/ef/84/75ef845c-e862-754c-b567-3548edf642bb/mza_18301206005465185707.jpeg/600x600bb.jpg",
+      "author": "Derek Beres, Matthew Remski, Julian Walker",
+      "genre": "Philosophy",
+      "episodeCount": 1122,
+      "appleId": 1515827446,
+      "appleName": "Conspirituality",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/conspirituality/id1515827446?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "lookup:1515827446"
+    },
+    {
+      "id": "creation-myth",
+      "name": "Creation Myth",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.cbc.ca/podcasting/includes/creationmyth.xml",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/64/54/90/64549037-16e6-2f25-5c7b-3082aec51327/mza_6746856388718482970.jpg/600x600bb.jpg",
+      "author": "CBC",
+      "genre": "Society & Culture",
+      "episodeCount": 10,
+      "appleId": 1896881241,
+      "appleName": "Creation Myth",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/creation-myth/id1896881241?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "lookup:1896881241"
+    },
+    {
+      "id": "crime-junkie",
+      "name": "Crime Junkie",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.simplecast.com/qm_9xx0g",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts126/v4/8c/35/04/8c350430-2fbf-98d0-0a25-00b76550ffeb/mza_13445204151221888086.jpg/600x600bb.jpg",
+      "author": "Audiochuck",
+      "genre": "True Crime",
+      "episodeCount": 541,
+      "appleId": 1322200189,
+      "appleName": "Crime Junkie",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/crime-junkie/id1322200189?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Crime Junkie:matched"
+    },
+    {
+      "id": "dan-taberski-s-manifesto",
+      "name": "Dan Taberski's Manifesto",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://rss.art19.com/dan-taberskis-manifesto",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/4c/61/45/4c61456f-59c1-6a4f-5751-0c5c2234a9cc/mza_5096787883210338475.jpeg/600x600bb.jpg",
+      "author": "Audible Original",
+      "genre": "True Crime",
+      "episodeCount": 8,
+      "appleId": 6784815230,
+      "appleName": "Dan Taberski's Manifesto",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/dan-taberskis-manifesto/id6784815230?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "lookup:6784815230"
+    },
+    {
+      "id": "dateline-nbc",
+      "name": "Dateline NBC",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://podcastfeeds.nbcnews.com/HL4TzgYC",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts115/v4/8c/00/7a/8c007a42-e550-0214-d4cb-b59cd7edf194/mza_5305664083935674472.jpeg/600x600bb.jpg",
+      "author": "NBC News",
+      "genre": "True Crime",
+      "episodeCount": 944,
+      "appleId": 1464919521,
+      "appleName": "Dateline NBC",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/dateline-nbc/id1464919521?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Dateline NBC:matched"
+    },
+    {
+      "id": "death-of-an-artist",
+      "name": "Death of an Artist",
+      "language": "en",
+      "aliases": [
+        "Death of an Artist: Petra Mathers and Her Michael"
+      ],
+      "feedUrl": "https://rss.pdrl.fm/d00ca1/www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/824a6bd6-185a-4697-bb57-aea9011fee2f/b90f60e3-e46c-42a4-8675-aea9012011fe/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/8f/c4/be/8fc4be12-621c-e988-934b-616f5ab84ac1/mza_2788384248184029647.jpg/600x600bb.jpg",
+      "author": "Pushkin Industries",
+      "genre": "True Crime",
+      "episodeCount": 27,
+      "appleId": 1628639926,
+      "appleName": "Death of an Artist",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/death-of-an-artist/id1628639926?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Death of an Artist:matched"
+    },
+    {
+      "id": "discount-dave",
+      "name": "Discount Dave",
+      "language": "en",
+      "aliases": [
+        "Discount Dave (and the Fix)"
+      ],
+      "feedUrl": "https://www.cbc.ca/podcasting/includes/discountdave.xml",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/51/3f/f7/513ff74f-9ed8-c921-1c0c-642be8092c73/mza_6613952167566809544.png/600x600bb.jpg",
+      "author": "CBC",
+      "genre": "Society & Culture",
+      "episodeCount": 6,
+      "appleId": 6834570610,
+      "appleName": "Discount Dave (and the Fix)",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/discount-dave-and-the-fix/id6834570610?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "lookup:6834570610"
+    },
+    {
+      "id": "falling-tree",
+      "name": "Falling Tree",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.fallingtree.co.uk/feed/podcast/fallingtree/",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/3a/3b/41/3a3b4110-e6e1-f490-d8ac-da1142dfee33/mza_18162597201744429700.jpg/600x600bb.jpg",
+      "author": "Falling Tree",
+      "genre": "Documentary",
+      "episodeCount": 15,
+      "appleId": 6812121787,
+      "appleName": "Falling Tree",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/falling-tree/id6812121787?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "lookup:6812121787"
+    },
+    {
+      "id": "foundling",
+      "name": "Foundling",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.acast.com/public/shows/foundling",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/5d/a6/16/5da61685-f06a-941e-031a-00fcaa590e13/mza_2832138422314153797.jpeg/600x600bb.jpg",
+      "author": "The Observer",
+      "genre": "True Crime",
+      "episodeCount": 9,
+      "appleId": 6787941804,
+      "appleName": "Foundling",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/foundling/id6787941804?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "lookup:6787941804"
+    },
+    {
+      "id": "get-birding",
+      "name": "Get Birding",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.acast.com/public/shows/600802b85eb82004470de793",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/bd/c9/1d/bdc91d73-a8f4-d1cd-f370-c4f1abe81e67/mza_4596331658095187546.jpeg/600x600bb.jpg",
+      "author": "Peanut & Crumb",
+      "genre": "Nature",
+      "episodeCount": 46,
+      "appleId": 1551111133,
+      "appleName": "Get Birding",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/get-birding/id1551111133?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "lookup:1551111133"
+    },
+    {
+      "id": "heart",
+      "name": "Heart",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://rss.art19.com/heart",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/1f/81/f7/1f81f746-1fb8-b395-fd5f-c14c253d7215/mza_8858033765122678180.jpeg/600x600bb.jpg",
+      "author": "Apple TV / Plan B / Blanchard House",
+      "genre": "True Crime",
+      "episodeCount": 9,
+      "appleId": 6805984512,
+      "appleName": "Heart",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/heart/id6805984512?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "lookup:6805984512"
+    },
+    {
+      "id": "hit-that-perfect-beat",
+      "name": "Hit That Perfect Beat",
+      "language": "en",
+      "aliases": [
+        "Hit That Perfect Beat – The London Records Story"
+      ],
+      "feedUrl": "https://feeds.acast.com/public/shows/69c128043bbfcfe8db4fba20",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/f3/da/44/f3da445a-769b-2f35-7a30-a9e4ace71d38/mza_5213224074590005326.jpeg/600x600bb.jpg",
+      "author": "London Records",
+      "genre": "Arts",
+      "episodeCount": 6,
+      "appleId": 1895816843,
+      "appleName": "Hit That Perfect Beat - The London Records Story",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/hit-that-perfect-beat-the-london-records-story/id1895816843?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "lookup:1895816843"
+    },
+    {
+      "id": "i-m-not-a-monster-presents-where-is-austin-tice",
+      "name": "I'm Not a Monster Presents: Where Is Austin Tice?",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://podcasts.files.bbci.co.uk/p08yblkf.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/cf/ad/15/cfad15a1-cfa7-20d1-7f8c-c3fd28c7edeb/mza_7118491075845801878.jpg/600x600bb.jpg",
+      "author": "BBC Sounds",
+      "genre": "Documentary",
+      "episodeCount": 44,
+      "appleId": 1540251892,
+      "appleName": "I’m Not a Monster Presents… Where is Austin Tice?",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/im-not-a-monster-presents-where-is-austin-tice/id1540251892?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "lookup:1540251892"
+    },
+    {
+      "id": "jacob-reed-and-me",
+      "name": "Jacob Reed and Me",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.acast.com/public/shows/67f802ada77ecf0ae596a272",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/ff/90/a8/ff90a854-e23d-ec80-a611-7ebeacc77141/mza_7154871373061319563.jpeg/600x600bb.jpg",
+      "author": "Same Name",
+      "genre": "Comedy",
+      "episodeCount": 11,
+      "appleId": 1811872527,
+      "appleName": "Jacob Reed and Me",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/jacob-reed-and-me/id1811872527?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Jacob Reed and Me:matched"
+    },
+    {
+      "id": "love-trapped",
+      "name": "Love Trapped",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/20968bfe-1a62-450f-a762-b3de0110281c/1c0ae3b2-ec1e-4a0c-a144-b3de01102fb1/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/b5/ad/82/b5ad82a9-b29a-1411-1506-05f9f3ad5d6b/mza_17395607531155205240.jpg/600x600bb.jpg",
+      "author": "iHeartPodcasts and Glass Podcasts",
+      "genre": "True Crime",
+      "episodeCount": 37,
+      "appleId": 1878220033,
+      "appleName": "Love Trapped",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/love-trapped/id1878220033?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "lookup:1878220033"
+    },
+    {
+      "id": "paper-trail",
+      "name": "Paper Trail",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://publicfeeds.net/f/16890/feed-rss.xml",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/af/f0/65/aff065ce-8f59-7a18-8402-5ae1b8e5efa7/mza_1290832703236762863.jpeg/600x600bb.jpg",
+      "author": "ProPublica",
+      "genre": "Documentary",
+      "episodeCount": 20,
+      "appleId": 1896058335,
+      "appleName": "Paper Trail",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/paper-trail/id1896058335?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "lookup:1896058335"
+    },
+    {
+      "id": "radical-thinking-with-aditya-chakrabortty",
+      "name": "Radical Thinking with Aditya Chakrabortty",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.theguardian.com/politics/series/politicsweekly/podcast.xml",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/5b/c3/68/5bc36828-cf61-c471-1e1a-629db43068e5/mza_4178671098091294109.jpg/600x600bb.jpg",
+      "author": "The Guardian",
+      "genre": "Politics",
+      "episodeCount": 391,
+      "appleId": 136697472,
+      "appleName": "Politics Weekly UK",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/politics-weekly-uk/id136697472?uo=4",
+      "resolution": "manual",
+      "resolutionNote": "manual:guardian-politics-weekly-feed"
+    },
+    {
+      "id": "reaching-out",
+      "name": "Reaching Out",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.acast.com/public/shows/69e836cc1e5fb1ae4666a673",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/20/3f/ba/203fba99-d8d0-fc76-19b3-26fac1752d53/mza_9199602295227297318.jpeg/600x600bb.jpg",
+      "author": "Futuro Media",
+      "genre": "Documentary",
+      "episodeCount": 16,
+      "appleId": 6802824181,
+      "appleName": "Reaching Out",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/reaching-out/id6802824181?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "lookup:6802824181"
+    },
+    {
+      "id": "smartless",
+      "name": "SmartLess",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.simplecast.com/hNaFxXpO",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/b1/93/5f/b1935f9f-35be-9144-e813-626bd8dabfb4/mza_4132654708551836825.jpg/600x600bb.jpg",
+      "author": "Jason Bateman, Sean Hayes, Will Arnett",
+      "genre": "Comedy",
+      "episodeCount": 399,
+      "appleId": 1521578868,
+      "appleName": "SmartLess",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/smartless/id1521578868?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:SmartLess:matched"
+    },
+    {
+      "id": "swingers",
+      "name": "Swingers",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://podcasts.files.bbci.co.uk/p0nqywd0.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/4b/e1/69/4be169ea-3536-d447-48cc-f063f2104e5f/mza_9885021709733289764.jpg/600x600bb.jpg",
+      "author": "BBC Radio Wales",
+      "genre": "Documentary",
+      "episodeCount": 7,
+      "appleId": 1896918232,
+      "appleName": "Swingers",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/swingers/id1896918232?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "lookup:1896918232"
+    },
+    {
+      "id": "the-bomb",
+      "name": "The Bomb",
+      "language": "en",
+      "aliases": [
+        "The Bomb: Kennedy and Khrushchev"
+      ],
+      "feedUrl": "https://podcasts.files.bbci.co.uk/p08llv8n.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/0e/da/c9/0edac95d-a340-0796-8794-8a9f713ae10e/mza_14372541240284115382.jpg/600x600bb.jpg",
+      "author": "BBC World Service",
+      "genre": "History",
+      "episodeCount": 37,
+      "appleId": 1524778767,
+      "appleName": "The Bomb",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-bomb/id1524778767?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "lookup:1524778767"
+    },
+    {
+      "id": "the-book-club",
+      "name": "The Book Club",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.megaphone.fm/thebookclub",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/13/f3/08/13f30879-5501-0137-b51a-bc75c052a890/mza_17225192423393937631.jpg/600x600bb.jpg",
+      "author": "Goalhanger",
+      "genre": "Books",
+      "episodeCount": 47,
+      "appleId": 1876049295,
+      "appleName": "The Book Club",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-book-club/id1876049295?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "lookup:1876049295"
+    },
+    {
+      "id": "the-daily",
+      "name": "The Daily",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.simplecast.com/Sl5CSM3S",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/ab/64/66/ab6466a9-9a7d-e20e-7a3d-bc5be37d29ce/mza_15084852813176276273.jpg/600x600bb.jpg",
+      "author": "The New York Times",
+      "genre": "Daily News",
+      "episodeCount": 2821,
+      "appleId": 1200361736,
+      "appleName": "The Daily",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-daily/id1200361736?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:The Daily:matched"
+    },
+    {
+      "id": "the-idiot",
+      "name": "The Idiot",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.simplecast.com/KrIt3mGT",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/e0/51/63/e0516361-1ae2-40fd-3d1c-fc4178969373/mza_10963835521218649303.jpg/600x600bb.jpg",
+      "author": "Serial Productions & The New York Times",
+      "genre": "True Crime",
+      "episodeCount": 7,
+      "appleId": 1884735227,
+      "appleName": "The Idiot",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-idiot/id1884735227?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "lookup:1884735227"
+    },
+    {
+      "id": "the-joe-rogan-experience",
+      "name": "The Joe Rogan Experience",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.megaphone.fm/GLT1412515089",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/ed/2c/28/ed2c28d6-d22d-e888-f961-03c8f0e54998/mza_14998430693762801306.jpg/600x600bb.jpg",
+      "author": "Joe Rogan",
+      "genre": "Comedy",
+      "episodeCount": 2000,
+      "appleId": 360084272,
+      "appleName": "The Joe Rogan Experience",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-joe-rogan-experience/id360084272?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:The Joe Rogan Experience:matched"
+    },
+    {
+      "id": "the-last-12-weeks",
+      "name": "The Last 12 Weeks",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.simplecast.com/fho8oyc2",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/8b/cb/61/8bcb6179-38bd-0f94-a83e-75c99969f148/mza_1914265137006094689.jpg/600x600bb.jpg",
+      "author": "Serial Productions & The New York Times",
+      "genre": "True Crime",
+      "episodeCount": 6,
+      "appleId": 1896908186,
+      "appleName": "The Last 12 Weeks",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-last-12-weeks/id1896908186?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "lookup:1896908186"
+    },
+    {
+      "id": "the-mel-robbins-podcast",
+      "name": "The Mel Robbins Podcast",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.simplecast.com/UCwaTX1J",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/ab/66/a5/ab66a5f5-b52b-c70a-227b-0721bd9dc660/mza_13546984924981879479.jpg/600x600bb.jpg",
+      "author": "Mel Robbins",
+      "genre": "Self-Improvement",
+      "episodeCount": 475,
+      "appleId": 1646101002,
+      "appleName": "The Mel Robbins Podcast",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-mel-robbins-podcast/id1646101002?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:The Mel Robbins Podcast:matched"
+    },
+    {
+      "id": "the-memory-tapes",
+      "name": "The Memory Tapes",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://rss.libsyn.com/shows/626430/destinations/5517330.xml",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/0b/6b/4f/0b6b4f14-4992-511d-2aa1-1b259dd41ce5/mza_3693463315694775287.jpg/600x600bb.jpg",
+      "author": "The National Library of Australia",
+      "genre": "History",
+      "episodeCount": 11,
+      "appleId": 6795817700,
+      "appleName": "The Memory Tapes",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-memory-tapes/id6795817700?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "lookup:6795817700"
+    },
+    {
+      "id": "the-mindhunter",
+      "name": "The Mindhunter",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": null,
+      "artwork": "https://m.media-amazon.com/images/I/51DgGUeRQ1L._SL500_.jpg",
+      "author": "BBC Studios · Francisco Garcia",
+      "genre": "True Crime",
+      "episodeCount": 0,
+      "appleId": null,
+      "appleName": null,
+      "appleUrl": null,
+      "resolution": "unresolved",
+      "resolutionNote": "audible-original:no-public-rss"
+    },
+    {
+      "id": "the-plot-thickens",
+      "name": "The Plot Thickens",
+      "language": "en",
+      "aliases": [
+        "The Plot Thickens: Season 7"
+      ],
+      "feedUrl": "https://feeds.megaphone.fm/WMHY6125191767",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/5b/60/ef/5b60ef28-ccd2-45ab-466e-c0632f7f4e0b/mza_10591251213649673203.jpg/600x600bb.jpg",
+      "author": "TCM & Criterion",
+      "genre": "Film History",
+      "episodeCount": 86,
+      "appleId": 1504732282,
+      "appleName": "The Plot Thickens",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-plot-thickens/id1504732282?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "lookup:1504732282"
+    },
+    {
+      "id": "the-rest-is-entertainment",
+      "name": "The Rest Is Entertainment",
+      "language": "en",
+      "aliases": [
+        "The Rest is Entertainment"
+      ],
+      "feedUrl": "https://feeds.megaphone.fm/GLT2052042801",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/bc/26/ff/bc26ff82-e67c-cb0a-203b-654a9c72d19d/mza_3952332343334175509.jpg/600x600bb.jpg",
+      "author": "Goalhanger",
+      "genre": "TV & Film",
+      "episodeCount": 464,
+      "appleId": 1718287198,
+      "appleName": "The Rest Is Entertainment",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-rest-is-entertainment/id1718287198?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "lookup:1718287198"
+    },
+    {
+      "id": "the-shawn-ryan-show",
+      "name": "The Shawn Ryan Show",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://rss.pdrl.fm/ac69ac/feeds.megaphone.fm/WWO7410387571",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts112/v4/d0/b3/2d/d0b32d7f-ab2d-5791-83b0-854f698a9184/mza_13561258173056659752.jpg/600x600bb.jpg",
+      "author": "Shawn Ryan",
+      "genre": "Philosophy",
+      "episodeCount": 429,
+      "appleId": 1492492083,
+      "appleName": "The Shawn Ryan Show",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-shawn-ryan-show/id1492492083?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:The Shawn Ryan Show:matched"
+    },
+    {
+      "id": "this-american-life",
+      "name": "This American Life",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.thisamericanlife.org/podcast/rss.xml",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/b7/73/47/b773474c-0534-4e80-480c-b00aa32f25d4/mza_3756570108403768713.png/600x600bb.jpg",
+      "author": "This American Life",
+      "genre": "Society & Culture",
+      "episodeCount": 522,
+      "appleId": 201671138,
+      "appleName": "This American Life",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/this-american-life/id201671138?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:This American Life:matched"
+    },
+    {
+      "id": "virginia",
+      "name": "Virginia",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/88b564ea-a9a6-4751-910a-a5d800019396/4d9d2a28-c449-46ff-817f-ae66004009bb/645b1796-dbb2-4f46-bed4-ae660041c457/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/02/bf/be/02bfbecf-b59a-1c73-3b5c-f1f4f89fc9df/mza_9133920437632130241.jpg/600x600bb.jpg",
+      "author": "The Age and Sydney Morning Herald",
+      "genre": "True Crime",
+      "episodeCount": 27,
+      "appleId": 1616444281,
+      "appleName": "Virginia I The Age & SMH Investigates",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/virginia-i-the-age-smh-investigates/id1616444281?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "lookup:1616444281"
+    },
+    {
+      "id": "what-to-carry-what-to-burn",
+      "name": "What to Carry, What to Burn",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://publicfeeds.net/f/18969/feed-rss.xml",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/91/20/0c/91200c28-ae76-94be-81fe-72e4e201dc83/mza_2891219725831324556.jpg/600x600bb.jpg",
+      "author": "Blair Braverman",
+      "genre": "True Crime",
+      "episodeCount": 19,
+      "appleId": 1896260781,
+      "appleName": "What to Carry, What to Burn",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/what-to-carry-what-to-burn/id1896260781?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "lookup:1896260781"
+    },
+    {
+      "id": "where-the-river-took-us",
+      "name": "Where The River Took Us",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.spreaker.com/show/7010368/episodes/feed",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/9c/e9/79/9ce97943-7c57-b1cd-a1c8-cef29e4543ca/mza_17868315373624613860.jpg/600x600bb.jpg",
+      "author": "Texas Monthly",
+      "genre": "Documentary",
+      "episodeCount": 10,
+      "appleId": 1896345297,
+      "appleName": "Where the River Took Us",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/where-the-river-took-us/id1896345297?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "lookup:1896345297"
+    },
+    {
+      "id": "world-of-secrets",
+      "name": "World of Secrets",
+      "language": "en",
+      "aliases": [
+        "World of Secrets: Catching My Teacher"
+      ],
+      "feedUrl": "https://podcasts.files.bbci.co.uk/w13xtvs0.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/65/cd/a9/65cda94e-2396-d9c4-182b-339fba43a247/mza_10985453224634061345.jpg/600x600bb.jpg",
+      "author": "BBC",
+      "genre": "Documentary",
+      "episodeCount": 110,
+      "appleId": 1704480561,
+      "appleName": "World of Secrets",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/world-of-secrets/id1704480561?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "lookup:1704480561"
+    },
+    {
+      "id": "show-25fe557c08",
+      "name": "听起来不错！",
+      "language": "zh",
+      "aliases": [],
+      "feedUrl": "https://feed.xyzfm.space/68h6gg69dykj",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/f4/74/41/f4744129-d059-0592-0fdf-c7f1423acfd5/mza_5162865321322431556.jpg/600x600bb.jpg",
+      "author": "迪卡普里鑫",
+      "genre": "艺术",
+      "episodeCount": 36,
+      "appleId": 1823494279,
+      "appleName": "听起来不错！",
+      "appleUrl": "https://podcasts.apple.com/cn/podcast/%E5%90%AC%E8%B5%B7%E6%9D%A5%E4%B8%8D%E9%94%99/id1823494279?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "cn:听起来不错！:matched"
+    },
+    {
+      "id": "littlenews",
+      "name": "小小新问 LittleNews",
+      "language": "zh",
+      "aliases": [],
+      "feedUrl": "https://feed.xyzfm.space/hnfe787jlyua",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/b2/1c/d7/b21cd798-0ec2-66e6-36a0-9070d0dca1fa/mza_15916846574961363131.png/600x600bb.jpg",
+      "author": "小小新闻",
+      "genre": "新闻",
+      "episodeCount": 71,
+      "appleId": 1768223885,
+      "appleName": "小小新问 LittleNews",
+      "appleUrl": "https://podcasts.apple.com/cn/podcast/%E5%B0%8F%E5%B0%8F%E6%96%B0%E9%97%AE-littlenews/id1768223885?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "cn:小小新问 LittleNews:matched"
+    },
+    {
+      "id": "weird-history",
+      "name": "怪东西Weird History",
+      "language": "zh",
+      "aliases": [],
+      "feedUrl": "https://feed.xyzfm.space/vdavtg3rjaxh",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/2c/4b/7e/2c4b7e3f-49db-29ba-f31c-59ee0ed2931d/mza_7195465368616615217.png/600x600bb.jpg",
+      "author": "怪东西WeirdHist",
+      "genre": "历史",
+      "episodeCount": 55,
+      "appleId": 1860842507,
+      "appleName": "怪东西Weird History",
+      "appleUrl": "https://podcasts.apple.com/cn/podcast/%E6%80%AA%E4%B8%9C%E8%A5%BFweird-history/id1860842507?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "cn:怪东西Weird History:matched"
+    },
+    {
+      "id": "show-2ad87155ff",
+      "name": "曳尾于涂 | 罪案纪实",
+      "language": "zh",
+      "aliases": [],
+      "feedUrl": "https://www.ximalaya.com/album/80412985.xml",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/20/5a/4a/205a4acd-3bab-e428-290c-19334f576188/mza_15597776565454179620.jpeg/600x600bb.jpg",
+      "author": "左右互搏",
+      "genre": "犯罪纪实",
+      "episodeCount": 175,
+      "appleId": 1729799218,
+      "appleName": "曳尾于涂 | 罪案纪实",
+      "appleUrl": "https://podcasts.apple.com/cn/podcast/%E6%9B%B3%E5%B0%BE%E4%BA%8E%E6%B6%82-%E7%BD%AA%E6%A1%88%E7%BA%AA%E5%AE%9E/id1729799218?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "cn:曳尾于涂 | 罪案纪实:matched"
     }
   ]
 }

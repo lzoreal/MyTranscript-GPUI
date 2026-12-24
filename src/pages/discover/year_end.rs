@@ -418,516 +418,1036 @@ impl AppState {
         root
     }
 
-/// 监控美学 · 年度榜单：暗红档案头 + 仪表筛选条 + 双列排名卡。
+/// 监控美学 · 年度档案：单榜聚焦 + 纯文字榜单索引 + 每页 10 条封面懒加载；
+    /// 「全部」不再堆叠所有榜单，而是按年份四/五列纯文字目录（封面数为 0）。
     fn year_end_surveillance(&self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
-        use crate::theme::tokens::{
-            fixed_rgba_28100eff, fixed_rgba_3e1613ff, fixed_rgba_5c2a24ff, white_04, white_17,
-        };
         let archive = crate::data::year_end();
-        let year_sel = self.ui.disc_ye_year();
-        let outlet_sel = self.ui.disc_ye_outlet().to_string();
-        let lang_sel = self.ui.disc_ye_lang().to_string();
-        let filter = ArchiveFilter {
-            year: (year_sel != 0).then_some(year_sel),
-            outlet: (!outlet_sel.is_empty()).then_some(outlet_sel.as_str()),
-            language: (!lang_sel.is_empty()).then_some(lang_sel.as_str()),
+        let years = archive.years();
+        let lang = self.ui.disc_ye_lang().to_string();
+        let all_years = self.ui.disc_ye_all();
+        let raw_year = self.ui.disc_ye_year();
+        let current_year = if !all_years && raw_year != 0 && years.contains(&raw_year) {
+            raw_year
+        } else {
+            years.first().copied().unwrap_or(0)
         };
-        let lists = filter_lists(archive, &filter);
-        let show_map = archive.show_map();
+        let filtered_total = archive
+            .lists
+            .iter()
+            .filter(|l| lang.is_empty() || l.language == lang)
+            .count();
 
-        // 当前筛选结果里的封面统一排队（固定 6 个 worker、首屏优先）。
-        let mut covers = Vec::new();
-        for list in &lists {
-            for section in &list.sections {
-                for entry in &section.entries {
-                    if let Some(show) = show_map.get(entry.show_id.as_str())
-                        && let Some(art) = show.artwork.as_deref()
-                        && art.starts_with("http")
-                    {
-                        covers.push((
-                            format!("ye-{}", show.id),
-                            art.to_string(),
-                            entry.name.clone(),
-                        ));
+        let stage_h = (self.ui.page_h() - 414.).clamp(410., 760.);
+        let stage_content = if all_years {
+            self.ye_directory(p, archive, &years, &lang, cx)
+        } else {
+            let rail: Vec<&YearList> = archive
+                .lists
+                .iter()
+                .filter(|l| l.year == current_year && (lang.is_empty() || l.language == lang))
+                .collect();
+            if rail.is_empty() {
+                div()
+                    .flex()
+                    .flex_1()
+                    .h_full()
+                    .items_center()
+                    .justify_center()
+                    .font_family("Consolas")
+                    .text_size(px(11.))
+                    .text_color(p.dim)
+                    .child("该语言下暂无原榜")
+            } else {
+                let stored = self.ui.disc_ye_list().to_string();
+                let sel_idx = rail.iter().position(|l| l.id == stored).unwrap_or(0);
+                let list: &YearList = rail[sel_idx];
+                let sections = &list.sections;
+                if sections.is_empty() {
+                    div().flex().flex_1().items_center().justify_center().child("暂无榜单内容")
+                } else {
+                    let sec_idx = self.ui.disc_ye_section().min(sections.len() - 1);
+                    let sec = &sections[sec_idx];
+                    let total = sec.entries.len();
+                    let pages = total.div_ceil(10).max(1);
+                    let page = self.ui.disc_ye_page().min(pages - 1);
+                    let start = page * 10;
+                    let page_entries = &sec.entries[start..(start + 10).min(total)];
+                    let show_map = archive.show_map();
+
+                    // 只给当前页最多 10 条排队封面，切页/切榜时不会预取其它榜单。
+                    let mut covers = Vec::with_capacity(page_entries.len());
+                    for entry in page_entries {
+                        if let Some(show) = show_map.get(entry.show_id.as_str())
+                            && let Some(art) = show.artwork.as_deref()
+                            && art.starts_with("http")
+                        {
+                            covers.push((
+                                format!("ye-{}", show.id),
+                                art.to_string(),
+                                entry.name.clone(),
+                            ));
+                        }
                     }
+                    self.rt.art().fetch_missing(covers);
+
+                    div()
+                        .flex()
+                        .w_full()
+                        .h_full()
+                        .overflow_hidden()
+                        .child(self.ye_rail(p, current_year, &rail, sel_idx, filtered_total, cx))
+                        .child(self.ye_focus(
+                            p,
+                            list,
+                            &rail,
+                            sel_idx,
+                            sec_idx,
+                            page,
+                            pages,
+                            page_entries,
+                            start,
+                            &show_map,
+                            cx,
+                        ))
                 }
             }
-        }
-        self.rt.art().fetch_missing(covers);
+        };
 
-        let active = year_sel != 0 || !lang_sel.is_empty() || !outlet_sel.is_empty();
+        div()
+            .flex()
+            .flex_col()
+            .w_full()
+            .px(px(22.))
+            .pt(px(6.))
+            .pb(px(10.))
+            .child(self.ye_masthead(p, archive, &years))
+            .child(self.ye_yearbar(
+                p,
+                archive,
+                &years,
+                all_years,
+                current_year,
+                &lang,
+                filtered_total,
+                cx,
+            ))
+            .child(
+                div()
+                    .flex()
+                    .w_full()
+                    .h(px(stage_h))
+                    .border_1()
+                    .border_t_0()
+                    .border_color(p.line)
+                    .bg(p.bg)
+                    .overflow_hidden()
+                    .child(stage_content),
+            )
+    }
 
-        // —— 档案头：标题 + 总览计数 ——
-        let stat = |value: String, label: &str, accent: bool| {
+    /// 暗红报头：年份范围 + 档案数字（原榜 / 节目 / 提及）。
+    fn ye_masthead(&self, p: &Palette, archive: &Archive, years: &[i32]) -> Div {
+        use crate::theme::tokens::{fixed_rgba_28100eff, fixed_rgba_3e1613ff, fixed_rgba_5c2a24ff};
+
+        let range = match (years.last(), years.first()) {
+            (Some(lo), Some(hi)) => format!("{lo}—{hi}"),
+            _ => String::new(),
+        };
+        let stat = |value: String, label: &str| {
             div()
                 .flex()
                 .flex_col()
                 .items_end()
-                .gap(px(1.))
+                .min_w(px(86.))
+                .px(px(20.))
+                .border_l_1()
+                .border_color(p.bright.opacity(0.14))
                 .child(
                     div()
-                        .font_family(p.font())
-                        .text_size(px(26.))
-                        .line_height(px(28.))
+                        .font_family("Consolas")
+                        .text_size(px(21.))
+                        .line_height(px(23.))
                         .font_weight(FontWeight::BOLD)
-                        .text_color(if accent { p.accent } else { p.bright })
+                        .text_color(p.bright)
                         .child(value),
                 )
                 .child(
                     div()
                         .font_family("Consolas")
-                        .text_size(px(9.5))
-                        .text_color(p.soft)
+                        .text_size(px(8.5))
+                        .line_height(px(11.))
+                        .text_color(p.bright.opacity(0.68))
                         .child(label.to_string()),
                 )
         };
-        let unresolved = archive.unresolved_shows();
-        let mast = div()
+        div()
             .flex()
             .items_center()
             .justify_between()
-            .gap(px(24.))
-            .w_full()
-            .px(px(24.))
-            .py(px(19.))
+            .h(px(76.))
+            .px(px(22.))
+            .border_1()
+            .border_color(fixed_rgba_5c2a24ff())
             .bg(gpui::linear_gradient(
-                115.,
+                100.,
                 gpui::linear_color_stop(fixed_rgba_3e1613ff(), 0.),
                 gpui::linear_color_stop(fixed_rgba_28100eff(), 1.),
             ))
-            .border_b_1()
-            .border_color(fixed_rgba_5c2a24ff())
             .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(5.))
-                    .min_w(px(0.))
-                    .flex_1()
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(9.))
-                            .child(div().size(px(7.)).bg(p.accent))
-                            .child(
-                                div()
-                                    .font_family(p.font())
-                                    .text_size(px(27.))
-                                    .line_height(px(30.))
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(p.bright)
-                                    .child("年度榜单"),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .font_family("Consolas")
-                            .text_size(px(11.))
-                            .text_color(p.soft)
-                            .child(format!(
-                                "历年媒体年度十佳 · 覆盖 {} 个年份",
-                                archive.years().len()
-                            )),
-                    )
-                    .when(unresolved > 0, |d| {
-                        d.child(
-                            div()
-                                .text_size(px(10.))
-                                .text_color(p.soft)
-                                .child(format!("{} 档暂无订阅源", unresolved)),
-                        )
-                    }),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap(px(20.))
-                    .child(stat(archive.lists.len().to_string(), "原榜", false))
-                    .child(div().w(px(1.)).h(px(32.)).bg(white_17()))
-                    .child(stat(archive.shows.len().to_string(), "节目", false))
-                    .child(div().w(px(1.)).h(px(32.)).bg(white_17()))
-                    .child(stat(archive.entry_count().to_string(), "提及", true)),
-            );
-
-        // —— 筛选条：年份 / 语言 / 来源，紧凑两行 ——
-        let label = |text: &str| {
-            div()
-                .w(px(32.))
-                .flex_none()
-                .font_family("Consolas")
-                .text_size(px(10.))
-                .text_color(p.dim)
-                .child(text.to_string())
-        };
-        let year_chips = chip_row(
-            self,
-            p,
-            false,
-            false,
-            false,
-            "ye-year",
-            std::iter::once(("全部".to_string(), ChipVal::Year(0)))
-                .chain(archive.years().into_iter().map(|y| (y.to_string(), ChipVal::Year(y)))),
-            Some(ChipVal::Year(year_sel)),
-            cx,
-        );
-        let lang_chips = chip_row(
-            self,
-            p,
-            false,
-            false,
-            false,
-            "ye-lang",
-            [("全部", ""), ("中文", "zh"), ("英文", "en")]
-                .into_iter()
-                .map(|(l, v)| (l.to_string(), ChipVal::Text(v.to_string()))),
-            Some(ChipVal::Text(lang_sel.clone())),
-            cx,
-        );
-
-        // 来源只列出当前年份 + 语言下实际存在的媒体，避免选到空组合。
-        let base_filter = ArchiveFilter {
-            year: filter.year,
-            outlet: None,
-            language: filter.language,
-        };
-        let mut outlets: Vec<String> = Vec::new();
-        for l in archive.lists.iter().filter(|l| base_filter.matches(l)) {
-            if !outlets.contains(&l.outlet) {
-                outlets.push(l.outlet.clone());
-            }
-        }
-        let outlet_chips = chip_row(
-            self,
-            p,
-            false,
-            false,
-            false,
-            "ye-outlet",
-            std::iter::once(("全部".to_string(), ChipVal::Text(String::new())))
-                .chain(outlets.into_iter().map(|o| (o.clone(), ChipVal::Text(o)))),
-            Some(ChipVal::Text(outlet_sel.clone())),
-            cx,
-        );
-
-        let row1 = div()
-            .flex()
-            .items_center()
-            .flex_wrap()
-            .gap_x(px(22.))
-            .gap_y(px(8.))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .child(label("年份"))
-                    .child(year_chips),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .child(label("语言"))
-                    .child(lang_chips),
-            );
-
-        let mut meta_row = div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(px(10.))
-            .child(
-                div()
-                    .size(px(4.))
-                    .bg(if active { p.accent } else { p.dim }),
-            )
-            .child(
-                div()
-                    .font_family("Consolas")
-                    .text_size(px(10.))
-                    .text_color(p.muted)
-                    .child(format!("当前 {} 份", lists.len())),
-            );
-        if active {
-            let key = "ye-reset";
-            meta_row = meta_row.child(
-                div()
-                    .id(key)
-                    .relative()
-                    .flex()
-                    .items_center()
-                    .h(px(25.))
-                    .px(px(9.))
-                    .border_1()
-                    .border_color(self.rt.motion().hover_color(key, p.line, p.accent))
-                    .text_size(px(10.5))
-                    .text_color(self.rt.motion().hover_color(key, p.muted, p.ink))
-                    .cursor_pointer()
-                    .child("重置筛选")
-                    .child(self.rt.motion().hover_probe(key, key))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        *this.ui.disc_ye_year_mut() = 0;
-                        this.ui.disc_ye_outlet_mut().clear();
-                        this.ui.disc_ye_lang_mut().clear();
-                        cx.notify();
-                    })),
-            );
-        }
-        let row2 = div()
-            .flex()
-            .items_center()
-            .w_full()
-            .gap_x(px(18.))
-            .gap_y(px(8.)) 
-            .flex_wrap()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .min_w(px(0.))
-                    .flex_1()
-                    .child(label("来源"))
-                    .child(outlet_chips),
-            )
-            .child(meta_row);
-        let filters = div()
-            .flex()
-            .flex_col()
-            .gap(px(9.))
-            .w_full()
-            .px(px(24.))
-            .py(px(13.))
-            .bg(p.bg)
-            .border_b_1()
-            .border_color(p.line)
-            .child(row1)
-            .child(row2);
-
-        let root = div().flex().flex_col().w_full().child(mast).child(filters);
-
-        if lists.is_empty() {
-            return root.child(
                 div()
                     .flex()
                     .items_center()
                     .gap(px(12.))
-                    .mx(px(24.))
-                    .my(px(26.))
-                    .px(px(18.))
-                    .py(px(20.))
-                    .border_1()
-                    .border_dashed()
-                    .border_color(p.line)
-                    .bg(white_04())
                     .child(
                         div()
-                            .flex_none()
-                            .size(px(34.))
-                            .bg(p.accent_soft())
                             .flex()
                             .items_center()
                             .justify_center()
-                            .child(crate::icons::icon("search", 16., p.accent)),
+                            .size(px(15.))
+                            .bg(p.accent.opacity(0.15))
+                            .child(div().size(px(7.)).bg(p.accent)),
                     )
                     .child(
                         div()
-                            .text_size(px(12.5))
-                            .text_color(p.soft)
-                            .child("没有符合筛选条件的榜单"),
+                            .flex()
+                            .flex_col()
+                            .gap(px(4.))
+                            .child(
+                                div()
+                                    .font_family("Consolas")
+                                    .text_size(px(8.5))
+                                    .line_height(px(11.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(p.bright.opacity(0.72))
+                                    .child(format!("ANNUAL ARCHIVE · {range}")),
+                            )
+                            .child(
+                                div()
+                                    .font_family(p.font())
+                                    .text_size(px(23.))
+                                    .line_height(px(25.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(p.bright)
+                                    .child("年度档案"),
+                            ),
                     ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .child(stat(archive.lists.len().to_string(), "原榜"))
+                    .child(stat(archive.shows.len().to_string(), "节目"))
+                    .child(stat(archive.entry_count().to_string(), "提及")),
+            )
+    }
+
+    /// 年份条：全部 + 各年份（附带当前语言下的榜数）与语言切换。
+    #[allow(clippy::too_many_arguments)]
+    fn ye_yearbar(
+        &self,
+        p: &Palette,
+        archive: &Archive,
+        years: &[i32],
+        all_years: bool,
+        current_year: i32,
+        lang: &str,
+        filtered_total: usize,
+        cx: &mut gpui::Context<Self>,
+    ) -> Div {
+        let label = |text: &str| {
+            div()
+                .font_family("Consolas")
+                .text_size(px(8.5))
+                .font_weight(FontWeight::BOLD)
+                .text_color(p.dim)
+                .mr(px(4.))
+                .child(text.to_string())
+        };
+        let mut bar = div()
+            .flex()
+            .items_center()
+            .gap(px(4.))
+            .h(px(36.))
+            .px(px(12.))
+            .bg(p.nav)
+            .border_1()
+            .border_t_0()
+            .border_color(p.line)
+            .child(label("年份"));
+
+        let mut all_tab = div()
+            .id("ye-year-all")
+            .flex()
+            .items_center()
+            .gap(px(4.))
+            .h(px(24.))
+            .px(px(9.))
+            .cursor_pointer()
+            .text_size(px(11.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(if all_years { p.on_accent } else { p.soft })
+            .when(all_years, |d| d.bg(p.accent))
+            .child("全部")
+            .child(
+                div()
+                    .font_family("Consolas")
+                    .text_size(px(9.))
+                    .font_weight(FontWeight::NORMAL)
+                    .text_color(if all_years {
+                        p.on_accent.opacity(0.68)
+                    } else {
+                        p.dim
+                    })
+                    .child(filtered_total.to_string()),
             );
+        all_tab = all_tab.on_click(cx.listener(move |this, _, _, cx| {
+            *this.ui.disc_ye_all_mut() = true;
+            *this.ui.disc_ye_year_mut() = 0;
+            this.ui.disc_ye_list_mut().clear();
+            *this.ui.disc_ye_section_mut() = 0;
+            *this.ui.disc_ye_page_mut() = 0;
+            cx.notify();
+        }));
+        bar = bar.child(all_tab);
+
+        for &y in years {
+            let active = !all_years && current_year == y;
+            let count = archive
+                .lists
+                .iter()
+                .filter(|l| l.year == y && (lang.is_empty() || l.language == lang))
+                .count();
+            let tab = div()
+                .id(format!("ye-year-{y}"))
+                .flex()
+                .items_center()
+                .gap(px(4.))
+                .h(px(24.))
+                .px(px(9.))
+                .cursor_pointer()
+                .text_size(px(11.))
+                .font_weight(if active {
+                    FontWeight::EXTRA_BOLD
+                } else {
+                    FontWeight::SEMIBOLD
+                })
+                .text_color(if active { p.on_accent } else { p.soft })
+                .when(active, |d| d.bg(p.accent))
+                .child(y.to_string())
+                .child(
+                    div()
+                        .font_family("Consolas")
+                        .text_size(px(9.))
+                        .font_weight(FontWeight::NORMAL)
+                        .text_color(if active {
+                            p.on_accent.opacity(0.68)
+                        } else {
+                            p.dim
+                        })
+                        .child(count.to_string()),
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    *this.ui.disc_ye_all_mut() = false;
+                    *this.ui.disc_ye_year_mut() = y;
+                    *this.ui.disc_ye_outlet_mut() = String::new();
+                    this.ui.disc_ye_list_mut().clear();
+                    *this.ui.disc_ye_section_mut() = 0;
+                    *this.ui.disc_ye_page_mut() = 0;
+                    cx.notify();
+                }));
+            bar = bar.child(tab);
         }
 
-        // —— 原榜：每份榜单一块，块内双列排名卡 ——
-        let mut area = div().flex().flex_col().w_full().px(px(24.)).pb(px(28.));
-        for (li, list) in lists.iter().enumerate() {
-            let mut block = div()
+        let mut right = div()
+            .flex()
+            .items_center()
+            .gap(px(2.))
+            .ml_auto()
+            .child(div().w(px(1.)).h(px(12.)).bg(p.line).mx(px(8.)))
+            .child(label("语言"));
+        for (value, text) in [("", "全部"), ("zh", "中文"), ("en", "英文")] {
+            let active = lang == value;
+            let value_owned = value.to_string();
+            let lang_tab = div()
+                .id(format!("ye-lang-{value}"))
                 .flex()
-                .flex_col()
-                .w_full()
-                .when(li == 0, |d| d.pt(px(20.)))
-                .when(li > 0, |d| {
-                    d.mt(px(24.))
-                        .pt(px(24.))
-                        .border_t_1()
-                        .border_color(p.line)
-                });
+                .items_center()
+                .h(px(24.))
+                .px(px(6.))
+                .cursor_pointer()
+                .text_size(px(10.5))
+                .font_weight(if active {
+                    FontWeight::BOLD
+                } else {
+                    FontWeight::NORMAL
+                })
+                .text_color(if active { p.accent } else { p.muted })
+                .when(active, |d| d.border_b_2().border_color(p.accent))
+                .child(text)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    let next = value_owned.clone();
+                    let cur_list = this.ui.disc_ye_list().to_string();
+                    let all_flag = this.ui.disc_ye_all();
+                    let raw_year = this.ui.disc_ye_year();
+                    let check_year = if all_flag { 0 } else { raw_year };
+                    let keep_list = crate::data::year_end().lists.iter().any(|l| {
+                        l.id == cur_list
+                            && (next.is_empty() || l.language == next)
+                            && (all_flag || l.year == check_year)
+                    });
+                    *this.ui.disc_ye_lang_mut() = next;
+                    if !keep_list && !all_flag {
+                        this.ui.disc_ye_list_mut().clear();
+                    }
+                    *this.ui.disc_ye_section_mut() = 0;
+                    *this.ui.disc_ye_page_mut() = 0;
+                    cx.notify();
+                }));
+            right = right.child(lang_tab);
+        }
+        bar.child(right)
+    }
 
-            let mut meta_parts = vec![
-                list.language_label().to_string(),
-                list.kind_label().to_string(),
-            ];
-            meta_parts.push(list.coverage_text());
-            if list.completeness == "partial" {
-                meta_parts.push("部分收录".to_string());
-            }
-            let title_len = list.title.chars().count();
-            let mut head_left = div()
-                .flex_1()
-                .min_w(px(0.))
+    /// 左侧纯文字榜单索引（0 封面）：当前年份的原榜 + 查看全部目录入口。
+    fn ye_rail(
+        &self,
+        p: &Palette,
+        year: i32,
+        rail: &[&YearList],
+        sel_idx: usize,
+        all_count: usize,
+        cx: &mut gpui::Context<Self>,
+    ) -> Div {
+        let motion = self.rt.motion();
+        let mut list = div()
+            .id(format!("ye-rail-list-{year}"))
+            .flex()
+            .flex_col()
+            .gap(px(5.))
+            .flex_1()
+            .min_h(px(0.))
+            .overflow_y_scroll();
+        for (i, l) in rail.iter().enumerate() {
+            let active = i == sel_idx;
+            let key = format!("ye-rail-{}", l.id);
+            let id = l.id.clone();
+            let lyear = l.year;
+            let base_border = if active {
+                p.accent.opacity(0.55)
+            } else {
+                p.line2
+            };
+            let mut item = div()
+                .id(key.clone())
+                .relative()
                 .flex()
                 .flex_col()
-                .gap(px(6.))
+                .justify_center()
+                .gap(px(4.))
+                .h(px(63.))
+                .flex_none()
+                .pl(px(11.))
+                .pr(px(9.))
+                .py(px(7.))
+                .cursor_pointer()
+                .border_1()
+                .border_color(motion.hover_color(&key, base_border, p.soft.opacity(0.4)))
+                .when(active, |d| {
+                    d.bg(gpui::linear_gradient(
+                        90.,
+                        gpui::linear_color_stop(p.accent.opacity(0.16), 0.),
+                        gpui::linear_color_stop(p.accent.opacity(0.03), 1.),
+                    ))
+                })
+                .when(!active, |d| d.bg(p.bright.opacity(0.014)))
+                .child(motion.hover_wash(
+                    key.clone(),
+                    p.accent.opacity(if active { 0.03 } else { 0.07 }).into(),
+                    px(0.),
+                ))
+                .when(active, |d| {
+                    d.child(
+                        div()
+                            .absolute()
+                            .left(px(0.))
+                            .top(px(0.))
+                            .bottom(px(0.))
+                            .w(px(2.))
+                            .bg(p.accent),
+                    )
+                })
                 .child(
                     div()
                         .flex()
                         .items_center()
-                        .gap(px(8.))
+                        .justify_between()
+                        .gap(px(6.))
                         .child(
                             div()
-                                .flex()
-                                .items_center()
-                                .h(px(21.))
-                                .px(px(8.))
-                                .bg(p.accent)
-                                .text_color(p.on_accent)
-                                .font_family(p.font())
-                                .text_size(px(10.5))
+                                .flex_1()
+                                .min_w(px(0.))
+                                .font_family("Consolas")
+                                .text_size(px(9.))
+                                .line_height(px(12.))
                                 .font_weight(FontWeight::BOLD)
-                                .child(list.outlet.to_uppercase()),
+                                .text_color(if active { p.accent } else { p.accent.opacity(0.62) })
+                                .whitespace_nowrap()
+                                .overflow_hidden()
+                                .text_ellipsis()
+                                .child(l.outlet.to_uppercase()),
                         )
                         .child(
                             div()
+                                .flex_none()
                                 .font_family("Consolas")
-                                .text_size(px(10.5))
-                                .text_color(p.soft)
-                                .child(list.year.to_string()),
+                                .text_size(px(8.5))
+                                .text_color(p.dim)
+                                .child(format!("{} 条", l.entry_count())),
                         ),
                 )
                 .child(
                     div()
                         .font_family(p.font())
-                        .text_size(px(if title_len > 34 { 20. } else { 24. }))
-                        .line_height(px(if title_len > 34 { 26. } else { 29. }))
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(p.bright)
+                        .text_size(px(12.5))
+                        .line_height(px(16.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(if active { p.bright } else { p.ink })
                         .line_clamp(2)
-                        .child(list.title.clone()),
-                )
-                .child(
-                    div()
-                        .font_family("Consolas")
-                        .text_size(px(10.5))
-                        .text_color(p.muted)
-                        .child(meta_parts.join("  ·  ")),
+                        .child(l.title.clone()),
                 );
-            if !list.note.trim().is_empty() {
-                head_left = head_left.child(
-                    div()
-                        .text_size(px(10.5))
-                        .line_height(px(15.))
-                        .text_color(p.dim)
-                        .child(list.note.clone()),
-                );
-            }
-            let head = div()
-                .flex()
-                .items_end()
-                .justify_between()
-                .gap(px(18.))
-                .w_full()
-                .child(head_left)
-                .child(
-                    div()
-                        .flex_none()
-                        .font_family(p.font())
-                        .text_size(px(56.))
-                        .line_height(px(50.))
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(p.accent.opacity(0.18))
-                        .child(list.year.to_string()),
-                );
-            block = block.child(head);
+            item = item.on_click(cx.listener(move |this, _, _, cx| {
+                *this.ui.disc_ye_all_mut() = false;
+                *this.ui.disc_ye_year_mut() = lyear;
+                *this.ui.disc_ye_list_mut() = id.clone();
+                *this.ui.disc_ye_section_mut() = 0;
+                *this.ui.disc_ye_page_mut() = 0;
+                cx.notify();
+            }));
+            list = list.child(item);
+        }
 
-            for (si, section) in list.sections.iter().enumerate() {
-                let mut sec = div().flex().flex_col();
-                if let Some(title) = section.display_title() {
-                    sec = sec.child(
+        let foot_key = "ye-rail-all".to_string();
+        let foot = div()
+            .id(foot_key.clone())
+            .relative()
+            .flex()
+            .items_center()
+            .gap(px(5.))
+            .flex_none()
+            .mt(px(4.))
+            .pt(px(5.))
+            .px(px(6.))
+            .border_t_1()
+            .border_color(p.line2)
+            .cursor_pointer()
+            .text_size(px(10.5))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(p.accent)
+            .child(motion.hover_wash(foot_key.clone(), p.accent.opacity(0.06).into(), px(0.)))
+            .child(format!("查看全部 {all_count} 份原榜"))
+            .child(
+                div()
+                    .font_family("Consolas")
+                    .text_size(px(11.))
+                    .child("→"),
+            )
+            .on_click(cx.listener(|this, _, _, cx| {
+                *this.ui.disc_ye_all_mut() = true;
+                *this.ui.disc_ye_year_mut() = 0;
+                this.ui.disc_ye_list_mut().clear();
+                *this.ui.disc_ye_section_mut() = 0;
+                *this.ui.disc_ye_page_mut() = 0;
+                cx.notify();
+            }));
+        list = list.child(foot);
+
+        div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .w(px(258.))
+            .h_full()
+            .pt(px(11.))
+            .px(px(10.))
+            .pb(px(9.))
+            .border_r_1()
+            .border_color(p.line)
+            .bg(gpui::linear_gradient(
+                180.,
+                gpui::linear_color_stop(p.panel, 0.),
+                gpui::linear_color_stop(p.bg, 1.),
+            ))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .flex_none()
+                    .px(px(6.))
+                    .pb(px(8.))
+                    .mb(px(8.))
+                    .border_b_1()
+                    .border_color(p.line2)
+                    .child(
+                        div()
+                            .font_family(p.font())
+                            .text_size(px(11.5))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(p.ink)
+                            .child(format!("{year} 年度原榜")),
+                    )
+                    .child(
+                        div()
+                            .font_family("Consolas")
+                            .text_size(px(9.))
+                            .text_color(p.dim)
+                            .child(format!("{} 份", rail.len())),
+                    ),
+            )
+            .child(list)
+    }
+
+    /// 右侧聚焦区：当前原榜头部 + 分榜标签 + 当前页双列卡 + 分页脚。
+    #[allow(clippy::too_many_arguments)]
+    fn ye_focus(
+        &self,
+        p: &Palette,
+        list: &YearList,
+        rail: &[&YearList],
+        rail_idx: usize,
+        sec_idx: usize,
+        page: usize,
+        pages: usize,
+        page_entries: &[mt_core::year_end::Entry],
+        start: usize,
+        show_map: &std::collections::HashMap<&str, &ArchiveShow>,
+        cx: &mut gpui::Context<Self>,
+    ) -> Div {
+        let section = &list.sections[sec_idx];
+        let total = section.entries.len();
+        let domain = list
+            .url
+            .split("://")
+            .nth(1)
+            .unwrap_or("")
+            .split('/')
+            .next()
+            .unwrap_or("")
+            .trim_start_matches("www.")
+            .to_string();
+        let collected = list.coverage.collected.max(list.entry_count() as u32);
+        let total_cov = if list.coverage.total > 0 {
+            list.coverage.total
+        } else {
+            list.entry_count() as u32
+        };
+        let partial = collected < total_cov || list.completeness == "partial";
+
+        let prev_id = (rail_idx > 0).then(|| rail[rail_idx - 1].id.clone());
+        let next_id = (rail_idx + 1 < rail.len()).then(|| rail[rail_idx + 1].id.clone());
+        let prev_year = list.year;
+        let next_year = list.year;
+        let prev_btn = {
+            let mut b = div()
+                .id("ye-prev-list")
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(px(24.))
+                .border_1()
+                .border_color(p.line)
+                .bg(p.bright.opacity(0.025))
+                .font_family("Consolas")
+                .text_size(px(12.))
+                .text_color(p.soft)
+                .child("‹");
+            if let Some(id) = prev_id {
+                b = b.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| {
+                    *this.ui.disc_ye_all_mut() = false;
+                    *this.ui.disc_ye_year_mut() = prev_year;
+                    *this.ui.disc_ye_list_mut() = id.clone();
+                    *this.ui.disc_ye_section_mut() = 0;
+                    *this.ui.disc_ye_page_mut() = 0;
+                    cx.notify();
+                }));
+            } else {
+                b = b.opacity(0.28);
+            }
+            b
+        };
+        let next_btn = {
+            let mut b = div()
+                .id("ye-next-list")
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(px(24.))
+                .border_1()
+                .border_color(p.line)
+                .bg(p.bright.opacity(0.025))
+                .font_family("Consolas")
+                .text_size(px(12.))
+                .text_color(p.soft)
+                .child("›");
+            if let Some(id) = next_id {
+                b = b.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| {
+                    *this.ui.disc_ye_all_mut() = false;
+                    *this.ui.disc_ye_year_mut() = next_year;
+                    *this.ui.disc_ye_list_mut() = id.clone();
+                    *this.ui.disc_ye_section_mut() = 0;
+                    *this.ui.disc_ye_page_mut() = 0;
+                    cx.notify();
+                }));
+            } else {
+                b = b.opacity(0.28);
+            }
+            b
+        };
+
+        let mut meta_row = div()
+            .flex()
+            .items_center()
+            .gap(px(7.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .font_family("Consolas")
+                    .text_size(px(9.))
+                    .line_height(px(12.))
+                    .font_weight(FontWeight::EXTRA_BOLD)
+                    .text_color(p.on_accent)
+                    .bg(p.accent)
+                    .px(px(6.))
+                    .py(px(2.))
+                    .child(list.outlet.to_uppercase()),
+            )
+            .child(
+                div()
+                    .font_family("Consolas")
+                    .text_size(px(9.5))
+                    .text_color(p.accent.opacity(0.84))
+                    .child(list.year.to_string()),
+            )
+            .child(div().w(px(1.)).h(px(9.)).bg(p.soft.opacity(0.25)))
+            .child(
+                div()
+                    .font_family("Consolas")
+                    .text_size(px(9.))
+                    .text_color(p.muted)
+                    .whitespace_nowrap()
+                    .child(format!(
+                        "{} · {} · ",
+                        list.language_label(),
+                        list.kind_label()
+                    )),
+            )
+            .child(
+                div()
+                    .font_family("Consolas")
+                    .text_size(px(9.))
+                    .text_color(if partial { p.accent } else { p.muted })
+                    .whitespace_nowrap()
+                    .child(format!("收录 {collected} / {total_cov}")),
+            );
+        if !domain.is_empty() {
+            meta_row = meta_row.child(
+                div()
+                    .ml(px(3.))
+                    .font_family("Consolas")
+                    .text_size(px(9.))
+                    .text_color(p.accent.opacity(0.78))
+                    .whitespace_nowrap()
+                    .child(format!("原榜 {domain} ↗")),
+            );
+        }
+
+        let head_left = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w(px(0.))
+            .child(meta_row)
+            .child(
+                div()
+                    .mt(px(7.))
+                    .font_family(p.font())
+                    .text_size(px(24.))
+                    .line_height(px(28.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(p.bright)
+                    .whitespace_nowrap()
+                    .overflow_hidden()
+                    .text_ellipsis()
+                    .child(list.title.clone()),
+            );
+
+        let head = div()
+            .relative()
+            .flex()
+            .items_start()
+            .justify_between()
+            .h(px(48.))
+            .flex_none()
+            .mb(px(5.))
+            .child(head_left)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(5.))
+                    .flex_none()
+                    .child(prev_btn)
+                    .child(
                         div()
                             .flex()
                             .items_center()
-                            .justify_between()
-                            .gap(px(10.))
-                            .mt(px(18.))
-                            .mb(px(10.))
+                            .justify_center()
+                            .gap(px(3.))
+                            .min_w(px(58.))
+                            .font_family("Consolas")
+                            .text_size(px(9.5))
                             .child(
                                 div()
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(8.))
-                                    .child(div().w(px(3.)).h(px(12.)).bg(p.accent))
-                                    .child(
-                                        div()
-                                            .font_family(p.font())
-                                            .text_size(px(13.))
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(p.ink)
-                                            .child(title.to_string()),
-                                    ),
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(p.bright)
+                                    .child(format!("{:02}", rail_idx + 1)),
                             )
                             .child(
                                 div()
-                                    .font_family("Consolas")
-                                    .text_size(px(10.))
-                                    .text_color(p.dim)
-                                    .child(format!("{} 条", section.entries.len())),
+                                    .text_color(p.muted)
+                                    .child(format!("/ {:02}", rail.len())),
                             ),
-                    );
-                } else {
-                    sec = sec.child(div().h(px(if si == 0 { 14. } else { 10. })));
-                }
+                    )
+                    .child(next_btn),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .right(px(-2.))
+                    .bottom(px(-26.))
+                    .font_family("Consolas")
+                    .text_size(px(72.))
+                    .line_height(px(72.))
+                    .font_weight(FontWeight::EXTRA_BOLD)
+                    .text_color(p.accent.opacity(0.075))
+                    .child(list.year.to_string()),
+            );
 
-                let entries = &section.entries;
-                let mut idx = 0;
-                while idx < entries.len() {
-                    let mut row = div()
-                        .flex()
-                        .items_stretch()
-                        .gap(px(12.))
-                        .w_full()
-                        .when(idx > 0, |d| d.mt(px(10.)));
-                    for off in 0..2 {
-                        if let Some(entry) = entries.get(idx + off) {
-                            let show = show_map.get(entry.show_id.as_str()).copied();
-                            row = row.child(self.year_end_card_item(
-                                p, list, section, entry, show, si, idx + off, cx,
-                            ));
-                        } else {
-                            row = row.child(div().flex_1());
-                        }
-                    }
-                    sec = sec.child(row);
-                    idx += 2;
-                }
-                block = block.child(sec);
+        let mut focus = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w(px(0.))
+            .h_full()
+            .pt(px(8.))
+            .pr(px(18.))
+            .pb(px(6.))
+            .pl(px(20.))
+            .bg(p.bg)
+            .child(head);
+
+        if list.sections.len() > 1 {
+            let mut tabs = div()
+                .flex()
+                .items_stretch()
+                .gap(px(2.))
+                .h(px(25.))
+                .flex_none()
+                .mb(px(6.))
+                .border_b_1()
+                .border_color(p.line)
+                .overflow_hidden();
+            for (i, s) in list.sections.iter().enumerate() {
+                let active = i == sec_idx;
+                let title = s.display_title().unwrap_or("总榜").to_string();
+                let tab = div()
+                    .id(format!("ye-sec-{}-{i}", list.id))
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .h(px(27.))
+                    .flex_none()
+                    .px(px(9.))
+                    .cursor_pointer()
+                    .text_size(px(11.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(if active { p.bright } else { p.muted })
+                    .when(active, |d| {
+                        d.bg(p.accent.opacity(0.10))
+                            .border_b_2()
+                            .border_color(p.accent)
+                    })
+                    .child(title)
+                    .child(
+                        div()
+                            .font_family("Consolas")
+                            .text_size(px(8.5))
+                            .font_weight(FontWeight::NORMAL)
+                            .text_color(if active {
+                                p.accent.opacity(0.8)
+                            } else {
+                                p.dim
+                            })
+                            .child(s.entries.len().to_string()),
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        *this.ui.disc_ye_section_mut() = i;
+                        *this.ui.disc_ye_page_mut() = 0;
+                        cx.notify();
+                    }));
+                tabs = tabs.child(tab);
             }
-            area = area.child(block);
+            focus = focus.child(tabs);
         }
-        root.child(area)
+
+        let mut cards = div()
+            .id(format!("ye-cards-{}-{}-{}-{}", list.id, sec_idx, page, start))
+            .flex()
+            .flex_col()
+            .gap(px(5.))
+            .flex_1()
+            .min_h(px(0.))
+            .overflow_y_scroll();
+        let mut i = 0;
+        while i < page_entries.len() {
+            let mut row = div().flex().items_stretch().gap(px(8.)).w_full().flex_none();
+            for off in 0..2 {
+                if let Some(entry) = page_entries.get(i + off) {
+                    let global_idx = start + i + off;
+                    let top = sec_idx == 0 && global_idx == 0;
+                    let show = show_map.get(entry.show_id.as_str()).copied();
+                    row = row.child(self.ye_card(
+                        p, list, section, sec_idx, entry, show, global_idx, top, cx,
+                    ));
+                } else {
+                    row = row.child(div().flex_1().min_w(px(0.)));
+                }
+            }
+            cards = cards.child(row);
+            i += 2;
+        }
+        focus = focus.child(cards);
+
+        if pages > 1 {
+            let li = list.id.clone();
+            let cur = page;
+            let mut pager = div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .h(px(24.))
+                .flex_none()
+                .mt(px(4.))
+                .pt(px(4.))
+                .border_t_1()
+                .border_color(p.line2)
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(3.))
+                        .font_family("Consolas")
+                        .text_size(px(9.))
+                        .text_color(p.muted)
+                        .child("第")
+                        .child(
+                            div()
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(p.bright)
+                                .child(format!("{}", page + 1)),
+                        )
+                        .child(format!("/ {pages} 页 · 共 {total} 条")),
+                );
+            let mut btns = div().flex().items_center().gap(px(4.));
+            let mk_btn = |label: String,
+                          target: Option<usize>,
+                          active: bool,
+                          key: String,
+                          cx: &mut gpui::Context<Self>| {
+                let mut b = div()
+                    .id(key)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .h(px(21.))
+                    .min_w(px(21.))
+                    .px(px(6.))
+                    .border_1()
+                    .border_color(if active { p.accent } else { p.line })
+                    .bg(if active {
+                        p.accent
+                    } else {
+                        p.bright.opacity(0.02)
+                    })
+                    .font_family("Consolas")
+                    .text_size(px(9.))
+                    .text_color(if active { p.on_accent } else { p.soft })
+                    .font_weight(if active {
+                        FontWeight::BOLD
+                    } else {
+                        FontWeight::NORMAL
+                    })
+                    .child(label);
+                if let Some(pg) = target {
+                    let li = li.clone();
+                    b = b.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| {
+                        *this.ui.disc_ye_list_mut() = li.clone();
+                        *this.ui.disc_ye_page_mut() = pg;
+                        cx.notify();
+                    }));
+                } else {
+                    b = b.opacity(0.28);
+                }
+                b
+            };
+            btns = btns.child(mk_btn(
+                "‹".to_string(),
+                cur.checked_sub(1),
+                false,
+                format!("ye-pg-prev-{}", list.id),
+                cx,
+            ));
+            for pg in 0..pages {
+                btns = btns.child(mk_btn(
+                    (pg + 1).to_string(),
+                    Some(pg),
+                    pg == cur,
+                    format!("ye-pg-{}-{pg}", list.id),
+                    cx,
+                ));
+            }
+            btns = btns.child(mk_btn(
+                "›".to_string(),
+                (cur + 1 < pages).then_some(cur + 1),
+                false,
+                format!("ye-pg-next-{}", list.id),
+                cx,
+            ));
+            pager = pager.child(btns);
+            focus = focus.child(pager);
+        }
+
+        focus
     }
 
-    /// 年度榜单 · 监控美学的单张排名卡：名次 + 封面 + 标题/资料 + 订阅。
+    /// 单张紧凑排名卡（75px 高、49px 封面、双列）：名次 + 标题资料 + 订阅。
     #[allow(clippy::too_many_arguments)]
-    fn year_end_card_item(
+    fn ye_card(
         &self,
         p: &Palette,
         list: &YearList,
         section: &mt_core::year_end::ListSection,
+        sec_idx: usize,
         entry: &mt_core::year_end::Entry,
         show: Option<&ArchiveShow>,
-        si: usize,
-        ei: usize,
+        global_idx: usize,
+        top: bool,
         cx: &mut gpui::Context<Self>,
     ) -> Div {
-        use crate::theme::tokens::{white_04, white_17};
+        use crate::theme::tokens::white_17;
         let feed = show.and_then(|s| s.feed_url.clone()).unwrap_or_default();
-        // 封面统一由顶部 fetch_missing 排队（固定 6 worker + 超时镜像回退），这里不再逐卡 ensure_remote。
         let art_key = match show {
             Some(s) => format!("ye-{}", s.id),
             None => format!("ye-{}", entry.name),
@@ -950,75 +1470,98 @@ impl AppState {
                 meta_parts.push(a.to_string());
             }
         }
-        let meta = meta_parts.join(" · ");
-        let detail_id = show.map(|s| s.id.clone());
-        let key = format!("ye-card-{}-{}-{}", list.id, si, ei);
-        let motion = self.rt.motion();
-        let top = entry.rank == Some(1);
-        let rl = rank_label(entry, section, list);
-        let numeric = !rl.is_empty() && rl.chars().all(|c| c.is_ascii_digit());
-        let rank_color = if top {
-            p.accent
-        } else if matches!(entry.rank, Some(2) | Some(3)) {
-            p.soft
+        let meta = if meta_parts.is_empty() {
+            "暂无节目资料".to_string()
         } else {
-            p.dim
+            meta_parts.join(" · ")
+        };
+
+        let label = if let Some(r) = entry.rank {
+            format!("{r:02}")
+        } else if list.kind == "alphabetical" {
+            "·".to_string()
+        } else if section.ranked {
+            "–".to_string()
+        } else {
+            format!("{:02}", global_idx + 1)
+        };
+        let numeric = !label.is_empty() && label.chars().all(|c| c.is_ascii_digit());
+        let rank_color = if top { p.accent } else { p.dim };
+
+        let key = format!("ye-card-{}-{}-{}", list.id, sec_idx, global_idx);
+        let motion = self.rt.motion();
+        let base_border = if top {
+            p.accent.opacity(0.5)
+        } else {
+            p.line2
+        };
+        let bg = if top {
+            gpui::linear_gradient(
+                100.,
+                gpui::linear_color_stop(p.accent.opacity(0.14), 0.),
+                gpui::linear_color_stop(p.accent.opacity(0.025), 1.),
+            )
+        } else {
+            gpui::linear_gradient(
+                180.,
+                gpui::linear_color_stop(p.bright.opacity(0.032), 0.),
+                gpui::linear_color_stop(p.bright.opacity(0.014), 1.),
+            )
         };
         let mut card = div()
             .id(key.clone())
             .relative()
             .flex()
             .items_center()
-            .gap(px(12.))
+            .gap(px(9.))
             .flex_1()
             .min_w(px(0.))
-            .h(px(96.))
-            .px(px(12.))
+            .h(px(68.))
+            .pl(px(6.))
+            .pr(px(9.))
+            .py(px(7.))
             .border_1()
-            .border_color(motion.hover_color(
-                &key,
-                if top { p.accent.opacity(0.55) } else { p.line },
-                p.accent,
-            ))
-            .when(top, |d| d.bg(p.accent.opacity(0.10)))
-            .when(!top, |d| d.bg(white_04()))
-            .when(detail_id.is_some(), |d| d.cursor_pointer())
+            .border_color(motion.hover_color(&key, base_border, p.soft.opacity(0.4)))
+            .bg(bg)
+            .when(show.is_some(), |d| d.cursor_pointer())
             .child(motion.hover_wash(
                 key.clone(),
-                gpui::Hsla::from(p.accent).opacity(0.07),
+                p.accent.opacity(if top { 0.05 } else { 0.03 }).into(),
                 px(0.),
             ))
+            .when(top, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .left(px(0.))
+                        .top(px(0.))
+                        .bottom(px(0.))
+                        .w(px(2.))
+                        .bg(p.accent),
+                )
+            })
             .child(
                 div()
-                    .flex_none()
-                    .w(px(38.))
                     .flex()
+                    .flex_none()
                     .items_center()
-                    .justify_start()
-                    .when(numeric, |d| {
-                        d.font_family(p.font())
-                            .text_size(px(if top { 32. } else { 26. }))
-                            .line_height(px(32.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(rank_color)
+                    .justify_center()
+                    .w(px(27.))
+                    .font_family(if numeric { "Consolas" } else { p.font() })
+                    .text_size(px(if numeric { 19. } else { 16. }))
+                    .line_height(px(22.))
+                    .font_weight(if numeric {
+                        FontWeight::BOLD
+                    } else {
+                        FontWeight::NORMAL
                     })
-                    .when(!numeric, |d| {
-                        d.font_family("Consolas")
-                            .text_size(px(18.))
-                            .text_color(rank_color)
-                    })
-                    .child(rl),
+                    .text_color(rank_color)
+                    .child(label),
             )
             .child(
-                ui::cover(
-                    self.rt.art(),
-                    ui::initial_of(&entry.name),
-                    64.,
-                    &art_key,
-                    3.,
-                )
-                .border_1()
-                .border_color(white_17()),
+                ui::cover(self.rt.art(), ui::initial_of(&entry.name), 49., &art_key, 0.)
+                    .border_1()
+                    .border_color(white_17()),
             )
             .child(
                 div()
@@ -1026,48 +1569,45 @@ impl AppState {
                     .flex_col()
                     .flex_1()
                     .min_w(px(0.))
-                    .gap(px(3.))
+                    .gap(px(4.))
                     .child(
                         div()
                             .font_family(p.font())
-                            .text_size(px(if top { 15. } else { 14. }))
-                            .line_height(px(19.))
-                            .font_weight(if top {
-                                FontWeight::BOLD
-                            } else {
-                                FontWeight::SEMIBOLD
-                            })
-                            .text_color(if can_sub {
-                                if top { p.bright } else { p.ink }
-                            } else {
-                                p.soft
-                            })
+                            .text_size(px(12.5))
+                            .line_height(px(16.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(if top { p.bright } else { p.ink })
                             .line_clamp(2)
                             .child(entry.name.clone()),
                     )
-                    .when(!meta.is_empty(), |d| {
-                        d.child(
-                            div()
-                                .font_family("Consolas")
-                                .text_size(px(10.))
-                                .line_height(px(14.))
-                                .text_color(p.muted)
-                                .whitespace_nowrap()
-                                .overflow_hidden()
-                                .text_ellipsis()
-                                .child(meta.clone()),
-                        )
-                    }),
+                    .child(
+                        div()
+                            .font_family("Consolas")
+                            .text_size(px(8.5))
+                            .line_height(px(11.))
+                            .text_color(p.dim)
+                            .whitespace_nowrap()
+                            .overflow_hidden()
+                            .text_ellipsis()
+                            .child(meta),
+                    ),
             );
 
         if !can_sub {
             card = card.child(
                 div()
                     .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .h(px(23.))
+                    .px(px(6.))
+                    .border_1()
+                    .border_color(p.line2)
                     .font_family("Consolas")
-                    .text_size(px(9.5))
+                    .text_size(px(9.))
                     .text_color(p.dim)
-                    .child("暂无订阅源"),
+                    .child("暂无源"),
             );
         } else if on {
             card = card.child(
@@ -1075,14 +1615,21 @@ impl AppState {
                     .flex_none()
                     .flex()
                     .items_center()
+                    .justify_center()
                     .gap(px(4.))
-                    .text_size(px(10.5))
-                    .text_color(p.soft)
+                    .h(px(23.))
+                    .px(px(8.))
+                    .border_1()
+                    .border_color(p.line)
+                    .bg(p.bright.opacity(0.03))
+                    .text_size(px(10.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(p.accent2)
                     .child(crate::icons::icon("check", 11., p.accent2))
                     .child("已订阅"),
             );
         } else {
-            let bkey = format!("{}-sub", key);
+            let bkey = format!("{key}-sub");
             let feed_click = feed.clone();
             let btn = div()
                 .id(bkey.clone())
@@ -1091,16 +1638,21 @@ impl AppState {
                 .flex()
                 .items_center()
                 .justify_center()
-                .h(px(27.))
-                .px(px(10.))
+                .h(px(23.))
+                .px(px(8.))
                 .border_1()
-                .border_color(motion.hover_color(&bkey, p.accent.opacity(0.55), p.accent))
-                .text_size(px(10.5))
+                .border_color(p.accent.opacity(0.55))
+                .bg(p.accent.opacity(0.08))
+                .text_size(px(10.))
                 .font_weight(FontWeight::SEMIBOLD)
-                .text_color(motion.hover_color(&bkey, p.accent, p.ink))
+                .text_color(p.accent)
                 .cursor_pointer()
+                .child(motion.hover_wash(
+                    bkey.clone(),
+                    p.accent.opacity(0.14).into(),
+                    px(0.),
+                ))
                 .child("订阅")
-                .child(motion.hover_probe(bkey.clone(), bkey.clone()))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
                     if feed_click.starts_with("http") {
@@ -1112,15 +1664,239 @@ impl AppState {
             card = card.child(btn);
         }
 
-        if let Some(id) = detail_id {
-            div().flex_1().min_w(px(0.)).child(card.on_click(cx.listener(
-                move |this, _, _, cx| {
+        if let Some(s) = show {
+            let id = s.id.clone();
+            div()
+                .flex_1()
+                .min_w(px(0.))
+                .child(card.on_click(cx.listener(move |this, _, _, cx| {
                     this.open_podcast_detail(&id, cx);
-                },
-            )))
+                })))
         } else {
             div().flex_1().min_w(px(0.)).child(card)
         }
+    }
+
+    /// 「全部」目录：按年份分列（当前 5 年一屏五列），每列纯文字原榜行、0 封面。
+    fn ye_directory(
+        &self,
+        p: &Palette,
+        archive: &Archive,
+        years: &[i32],
+        lang: &str,
+        cx: &mut gpui::Context<Self>,
+    ) -> Div {
+        let motion = self.rt.motion();
+        let mut dir = div()
+            .flex()
+            .items_stretch()
+            .gap(px(9.))
+            .w_full()
+            .h_full()
+            .p(px(11.));
+        for (yi, &year) in years.iter().enumerate() {
+            let current = yi == 0;
+            let lists: Vec<&YearList> = archive
+                .lists
+                .iter()
+                .filter(|l| l.year == year && (lang.is_empty() || l.language == lang))
+                .collect();
+            let mut rows = div()
+                .id(format!("ye-dir-rows-{year}"))
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h(px(0.))
+                .overflow_y_scroll();
+            for l in &lists {
+                let key = format!("ye-dir-{}", l.id);
+                let id = l.id.clone();
+                let lyear = l.year;
+                let collected = l.coverage.collected.max(l.entry_count() as u32);
+                let total_cov = if l.coverage.total > 0 {
+                    l.coverage.total
+                } else {
+                    l.entry_count() as u32
+                };
+                let partial = collected < total_cov || l.completeness == "partial";
+                let sub = if partial {
+                    format!("仅收录 {collected} / {total_cov}")
+                } else {
+                    "完整收录".to_string()
+                };
+                let row = div()
+                    .id(key.clone())
+                    .relative()
+                    .flex()
+                    .flex_col()
+                    .justify_center()
+                    .gap(px(3.))
+                    .flex_none()
+                    .min_h(px(62.))
+                    .px(px(12.))
+                    .py(px(4.))
+                    .border_b_1()
+                    .border_color(p.line2)
+                    .cursor_pointer()
+                    .child(motion.hover_wash(key.clone(), p.accent.opacity(0.085).into(), px(0.)))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .gap(px(6.))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w(px(0.))
+                                    .font_family("Consolas")
+                                    .text_size(px(8.5))
+                                    .line_height(px(11.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(p.accent.opacity(0.68))
+                                    .whitespace_nowrap()
+                                    .overflow_hidden()
+                                    .text_ellipsis()
+                                    .child(l.outlet.to_uppercase()),
+                            )
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .font_family("Consolas")
+                                    .text_size(px(8.))
+                                    .text_color(p.dim)
+                                    .child(format!("{} 条 · {}", l.entry_count(), l.language_label())),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .font_family(p.font())
+                            .text_size(px(12.5))
+                            .line_height(px(16.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(p.ink)
+                            .line_clamp(2)
+                            .child(l.title.clone()),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                                div()
+                                    .font_family("Consolas")
+                                    .text_size(px(8.))
+                                    .text_color(if partial { p.accent } else { p.dim })
+                                    .child(format!("{} · {sub}", l.kind_label())),
+                            )
+                            .child(
+                                div()
+                                    .font_family("Consolas")
+                                    .text_size(px(10.))
+                                    .text_color(p.dim)
+                                    .child("→"),
+                            ),
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        *this.ui.disc_ye_all_mut() = false;
+                        *this.ui.disc_ye_year_mut() = lyear;
+                        *this.ui.disc_ye_list_mut() = id.clone();
+                        *this.ui.disc_ye_section_mut() = 0;
+                        *this.ui.disc_ye_page_mut() = 0;
+                        cx.notify();
+                    }));
+                rows = rows.child(row);
+            }
+            if lists.is_empty() {
+                rows = rows.child(
+                    div()
+                        .px(px(13.))
+                        .py(px(24.))
+                        .font_family("Consolas")
+                        .text_size(px(10.))
+                        .text_color(p.dim)
+                        .child("该语言下暂无原榜"),
+                );
+            }
+
+            let col = div()
+                .relative()
+                .overflow_hidden()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w(px(0.))
+                .h_full()
+                .border_1()
+                .border_color(p.line2)
+                .when(current, |d| {
+                    d.bg(gpui::linear_gradient(
+                        180.,
+                        gpui::linear_color_stop(p.accent.opacity(0.06), 0.),
+                        gpui::linear_color_stop(p.bg, 0.7),
+                    ))
+                })
+                .when(!current, |d| {
+                    d.bg(gpui::linear_gradient(
+                        180.,
+                        gpui::linear_color_stop(p.panel, 0.),
+                        gpui::linear_color_stop(p.bg, 1.),
+                    ))
+                })
+                .child(
+                    div()
+                        .h(px(2.))
+                        .flex_none()
+                        .bg(if current {
+                            p.accent
+                        } else {
+                            p.soft.opacity(0.25)
+                        }),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .h(px(42.))
+                        .flex_none()
+                        .px(px(13.))
+                        .border_b_1()
+                        .border_color(p.line)
+                        .child(
+                            div()
+                                .font_family("Consolas")
+                                .text_size(px(25.))
+                                .line_height(px(25.))
+                                .font_weight(FontWeight::EXTRA_BOLD)
+                                .text_color(if current { p.accent } else { p.ink })
+                                .child(year.to_string()),
+                        )
+                        .child(
+                            div()
+                                .font_family("Consolas")
+                                .text_size(px(8.5))
+                                .text_color(p.dim)
+                                .child(format!("{} 份原榜", lists.len())),
+                        ),
+                )
+                .child(rows)
+                .child(
+                    div()
+                        .absolute()
+                        .right(px(6.))
+                        .bottom(px(-10.))
+                        .font_family("Consolas")
+                        .text_size(px(64.))
+                        .line_height(px(64.))
+                        .font_weight(FontWeight::EXTRA_BOLD)
+                        .text_color(p.bright.opacity(0.026))
+                        .child(year.to_string()),
+                );
+            dir = dir.child(col);
+        }
+        dir
     }
 
     /// 打开年度榜单里的节目详情：先显示档案里的资料和上榜记录，再异步补 RSS 最新单集。

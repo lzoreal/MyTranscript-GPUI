@@ -301,20 +301,40 @@ impl AppState {
         if let Some(q) = crate::probe::var("MYT_QUERY") {
             *self.ui.query_mut() = q;
         }
-        if let Some(v) = crate::probe::var("MYT_DISCTAB") {
+        if let Some(v) = crate::probe::var("MYT_DISCTAB")
+            && let Ok(n) = v.parse::<u8>()
+        {
             // 截图/门禁用：0 排行榜 / 1 在线搜索 / 2 本站目录 / 3 年度榜单
-            if let Ok(n) = v.parse::<u8>() {
-                *self.ui.disc_tab_mut() = n.min(3);
-            }
+            *self.ui.disc_tab_mut() = n.min(3);
         }
         if let Some(y) = crate::probe::var("MYT_YE_YEAR") {
-            *self.ui.disc_ye_year_mut() = y.trim().parse().unwrap_or(0);
+            let y = y.trim();
+            if y.eq_ignore_ascii_case("all") || y == "0" {
+                *self.ui.disc_ye_year_mut() = 0;
+                *self.ui.disc_ye_all_mut() = true;
+            } else if let Ok(n) = y.parse::<i32>() {
+                *self.ui.disc_ye_year_mut() = n;
+                *self.ui.disc_ye_all_mut() = false;
+            }
         }
         if let Some(o) = crate::probe::var("MYT_YE_OUTLET") {
             *self.ui.disc_ye_outlet_mut() = o.trim().to_string();
         }
         if let Some(l) = crate::probe::var("MYT_YE_LANG") {
             *self.ui.disc_ye_lang_mut() = l.trim().to_string();
+        }
+        if let Some(l) = crate::probe::var("MYT_YE_LIST") {
+            *self.ui.disc_ye_list_mut() = l.trim().to_string();
+        }
+        if let Some(s) = crate::probe::var("MYT_YE_SEC")
+            && let Ok(n) = s.trim().parse::<usize>()
+        {
+            *self.ui.disc_ye_section_mut() = n;
+        }
+        if let Some(pg) = crate::probe::var("MYT_YE_PAGE")
+            && let Ok(n) = pg.trim().parse::<usize>()
+        {
+            *self.ui.disc_ye_page_mut() = n;
         }
         if let Some(q) = crate::probe::var("MYT_DISCQ") {
             // 截图/门禁用：预填发现页关键词并立刻真检索
