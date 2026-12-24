@@ -21,7 +21,6 @@ const ART_PREFETCH_WORKERS: usize = 6;
 /// 320px 缩略图一张约 0.4MB（BGRA）；年度榜单「全部」一页最多 266 个不同节目（约 109MB），
 /// 预算低于这个数时会在同一帧里把前面的图挤掉、下一帧再全部重新解码，UI 线程直接卡死。
 const DECODED_CACHE_BYTES: usize = 160 * 1024 * 1024;
-const HERO_CACHE_BYTES: usize = 96 * 1024 * 1024;
 const BLURRED_CACHE_BYTES: usize = 8 * 1024 * 1024;
 
 struct LruEntry {
@@ -63,7 +62,21 @@ impl ByteLru {
         entry.stamp = self.clock;
         let img = entry.img.clone();
         self.queue.push_back((self.clock, key.to_string()));
+        self.compact_queue();
         Some(img)
+    }
+
+    /// 惰性删除下 `queue` 会保留大量过期 stamp：只在容量超过活条目数 4 倍（且至少 64）时
+    /// 重建一次。否则每次渲染命中都会 push 一条，重绘频繁的页面（播放中的首页/榜单）
+    /// 会让队列只增不减，长期运行内存持续上涨。
+    fn compact_queue(&mut self) {
+        let limit = self.map.len().saturating_mul(4).saturating_add(64);
+        if self.queue.len() <= limit {
+            return;
+        }
+        let map = &self.map;
+        self.queue
+            .retain(|(stamp, key)| map.get(key).is_some_and(|e| e.stamp == *stamp));
     }
 
     fn put(&mut self, key: String, img: Arc<gpui::RenderImage>) {
@@ -90,6 +103,7 @@ impl ByteLru {
                 self.used_bytes -= old.bytes;
             }
         }
+        self.compact_queue();
     }
 
     #[cfg(test)]
@@ -111,10 +125,6 @@ pub struct Art {
     decoded: Arc<Mutex<ByteLru>>,
     /// 壁纸模式底图用的模糊小图（48px + 高斯模糊，铺满整屏当 blur(36px) 封面底）。
     blurred: Arc<Mutex<ByteLru>>,
-    /// 节目详情 hero 用图（720×720；真壳 CSS blur(2.5px) saturate(1.08) brightness(.88)）。
-    hero: Arc<Mutex<ByteLru>>,
-    /// 已经为 hero 尝试过后台原图下载的 key（成功失败都只试一次）。
-    hero_attempted: Arc<Mutex<HashSet<String>>>,
     /// 正在后台压缩的 key，避免同一个文件反复排队。
     shrinking: Arc<Mutex<HashSet<String>>>,
     /// 已经压缩过的 key：320px PNG 仍可能 >200KB，只看文件大小会无限重压 + 重绘。
@@ -142,8 +152,6 @@ impl Art {
             map: Arc::new(Mutex::new(HashMap::new())),
             decoded: Arc::new(Mutex::new(ByteLru::new(DECODED_CACHE_BYTES))),
             blurred: Arc::new(Mutex::new(ByteLru::new(BLURRED_CACHE_BYTES))),
-            hero: Arc::new(Mutex::new(ByteLru::new(HERO_CACHE_BYTES))),
-            hero_attempted: Arc::new(Mutex::new(HashSet::new())),
             shrinking: Arc::new(Mutex::new(HashSet::new())),
             shrunk: Arc::new(Mutex::new(HashSet::new())),
             attempted: Arc::new(Mutex::new(HashSet::new())),
@@ -165,8 +173,14 @@ impl Art {
     }
 
     /// 文件 >200KB 才视为可能未压缩的原图；已压过的 key 不再重复排队。
+    /// 另外直接读 PNG 头：宽高已 ≤320 的图无论文件多大都不需要再压（进程重启后
+    /// `shrunk` 集合是空的，只靠集合会在每次启动重压同一批大 PNG 并触发重绘）。
     fn should_shrink(&self, key: &str, path: &std::path::Path) -> bool {
-        std::fs::metadata(path).map(|m| m.len()).unwrap_or(0) > 200_000 && !self.is_shrunk(key)
+        if self.is_shrunk(key) {
+            return false;
+        }
+        let large = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0) > 200_000;
+        large && !png_within_320(path)
     }
 
     /// 原图多是 3000×3000（36MB 解码 / 一张要 60–100ms），库页一次几十张会把首帧拖死。
@@ -189,19 +203,8 @@ impl Art {
             if let Ok(bytes) = std::fs::read(&path)
                 && let Ok(img) = image::load_from_memory(&bytes)
             {
-                // 在把原图覆盖成 320px 之前，先留一份 720px 的节目 hero 纹理
-                // （真壳 blur(2.5px)+saturate(1.08)+brightness(.88)，只有 3.7MB 级原图
-                // 还没被缩掉时才能生成清晰版本）。
-                let hp = hero_path(&key);
-                if !hp.exists() {
-                    let hero_buf = hero_bytes(&img);
-                    if std::fs::write(&hp, &hero_buf).is_ok()
-                        && let Some(render) = hero_render(hero_buf)
-                        && let Ok(mut h) = this.hero.lock()
-                    {
-                        h.put(key.clone(), render);
-                    }
-                }
+                // 只缩 320 封面：以前这里还会顺带预烘 720px hero（每张 2MB raw 落盘 + 模糊），
+                // 但全仓没有任何 `Art::hero` 调用，纯属白耗 CPU/磁盘。
                 let img = if img.width() > 320 || img.height() > 320 {
                     img.resize(320, 320, image::imageops::FilterType::Triangle)
                 } else {
@@ -291,88 +294,6 @@ impl Art {
             m.put(ck, render.clone());
         }
         Some(render)
-    }
-
-    /// 节目详情页全幅 hero 纹理：与真壳 `#page-podcast .show-hero .pod-art img`
-    /// 的 `filter: blur(2.5px) saturate(1.08) brightness(0.88)` 等价（720×720 预烘）。
-    /// 有本地 720 纹理直接读；没有就先从 320 封面兜底生成（不落盘），同时由
-    /// [`ensure_hero`] 在后台拉原图生成清晰版并 bump 重绘。
-    pub fn hero(&self, key: &str) -> Option<Arc<gpui::RenderImage>> {
-        if let Ok(mut m) = self.hero.lock()
-            && let Some(img) = m.get(key)
-        {
-            return Some(img.clone());
-        }
-        let hp = hero_path(key);
-        if let Ok(bytes) = std::fs::read(&hp)
-            && let Some(render) = hero_render(bytes)
-        {
-            if let Ok(mut m) = self.hero.lock() {
-                m.put(key.to_string(), render.clone());
-            }
-            return Some(render);
-        }
-        let path = self.path_of(key)?;
-        if self.should_shrink(key, &path) {
-            self.shrink_in_background(key, path);
-            return None;
-        }
-        let bytes = std::fs::read(path).ok()?;
-        let img = image::load_from_memory(&bytes).ok()?;
-        let render = hero_render(hero_bytes(&img))?;
-        if let Ok(mut m) = self.hero.lock() {
-            m.put(key.to_string(), render.clone());
-        }
-        Some(render)
-    }
-
-    /// 后台把真实原图拉回来生成 720 hero（现有缓存可能只剩 320 小图）。
-    pub fn ensure_hero(&self, key: &str, url: &str) {
-        if url.is_empty() || hero_path(key).exists() {
-            return;
-        }
-        let mut set = match self.hero_attempted.lock() {
-            Ok(s) => s,
-            Err(_) => return,
-        };
-        if !set.insert(key.to_string()) {
-            return;
-        }
-        drop(set);
-        let this = self.clone();
-        let key = key.to_string();
-        let url = url.to_string();
-        let key_bg = key.clone();
-        let ok = crate::task::spawn("art-hero", move || {
-            let key = key_bg;
-            if hero_path(&key).exists() {
-                return;
-            }
-            let agent = ureq::AgentBuilder::new()
-                .timeout_connect(std::time::Duration::from_secs(5))
-                .timeout_read(std::time::Duration::from_secs(18))
-                .user_agent("MyTranscript-GPUI/0.1")
-                .build();
-            let Some(buf) = download(&agent, &url) else {
-                return;
-            };
-            let Ok(img) = image::load_from_memory(&buf) else {
-                return;
-            };
-            let bytes = hero_bytes(&img);
-            let hp = hero_path(&key);
-            if std::fs::write(&hp, &bytes).is_ok()
-                && let Some(render) = hero_render(bytes)
-            {
-                if let Ok(mut m) = this.hero.lock() {
-                    m.put(key, render);
-                }
-                this.version.fetch_add(1, Ordering::Relaxed);
-            }
-        });
-        if !ok && let Ok(mut s) = self.hero_attempted.lock() {
-            s.remove(&key);
-        }
     }
 
     pub fn version(&self) -> usize {
@@ -585,48 +506,23 @@ fn dir() -> PathBuf {
     d
 }
 
-const HERO_W: u32 = 720;
-const HERO_H: u32 = 720;
-const HERO_BYTES: usize = (HERO_W * HERO_H * 4) as usize;
-
-fn hero_path(key: &str) -> PathBuf {
-    // v2：旧缓存是按 2.5px 强模糊预烘的，节目页 hero 放大后会糊成一团色块；
-    // 换路径让旧缓存自动失效，重新从原图生成更清晰的低模糊 hero。
-    dir().join(format!("hero2-{}.raw", key_of(key)))
-}
-
-/// 预烘真壳 hero 滤镜：低模糊 / saturate(1.08) / brightness(.88)。
-/// 720 纹理铺到 ~960 逻辑宽，sigma 降到 1.0px，保留封面轮廓与人物五官，
-/// 不再为了「背景感」把人像糊成巨大色块。
-fn hero_bytes(img: &image::DynamicImage) -> Vec<u8> {
-    let rgba = img
-        .resize_exact(HERO_W, HERO_H, image::imageops::FilterType::Triangle)
-        .to_rgba8();
-    let blurred = image::imageops::blur(&rgba, 1.0);
-    let mut buf = blurred.into_raw();
-    for px in buf.as_chunks_mut::<4>().0 {
-        let r = px[0] as f32;
-        let g = px[1] as f32;
-        let b = px[2] as f32;
-        let l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-        let adj = |c: f32| (((l + (c - l) * 1.08) * 0.88).clamp(0., 255.)) as u8;
-        let (nr, ng, nb) = (adj(r), adj(g), adj(b));
-        // RenderImage 要 BGRA
-        px[0] = nb;
-        px[1] = ng;
-        px[2] = nr;
+/// 仅读 24 字节 PNG 头判断是不是已经缩到 ≤320 的小图；其它格式（JPEG 等）返回 false。
+/// 320px 噪点 PNG 仍可能 >200KB，只看文件大小会让每次启动都重压一遍并触发重绘。
+fn png_within_320(path: &std::path::Path) -> bool {
+    use std::io::Read as _;
+    let mut buf = [0u8; 24];
+    let Ok(mut f) = std::fs::File::open(path) else {
+        return false;
+    };
+    if f.read_exact(&mut buf).is_err() {
+        return false;
     }
-    buf
-}
-
-fn hero_render(buf: Vec<u8>) -> Option<Arc<gpui::RenderImage>> {
-    if buf.len() != HERO_BYTES {
-        return None;
+    if &buf[..8] != b"\x89PNG\r\n\x1a\n" || &buf[12..16] != b"IHDR" {
+        return false;
     }
-    let buffer = image::RgbaImage::from_raw(HERO_W, HERO_H, buf)?;
-    Some(Arc::new(gpui::RenderImage::new(vec![image::Frame::new(
-        buffer,
-    )])))
+    let w = u32::from_be_bytes([buf[16], buf[17], buf[18], buf[19]]);
+    let h = u32::from_be_bytes([buf[20], buf[21], buf[22], buf[23]]);
+    w > 0 && h > 0 && w <= 320 && h <= 320
 }
 
 /// 远端地址 / 名字 → 稳定的文件名（避免中文与 `?` 之类进路径）。
@@ -819,5 +715,64 @@ mod tests {
         art.mark_shrunk("k");
         assert!(!art.should_shrink("k", &path));
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn byte_lru_queue_is_compacted_on_repeated_hits() {
+        let one = ByteLru::bytes_of(&test_render(4, 4));
+        let mut cache = ByteLru::new(one * 2);
+        cache.put("a".into(), test_render(4, 4));
+        cache.put("b".into(), test_render(4, 4));
+        // 同一批 key 反复命中（重绘中的列表页）：旧实现 queue 只增不减。
+        for _ in 0..10_000 {
+            assert!(cache.get("a").is_some());
+            assert!(cache.get("b").is_some());
+        }
+        assert!(
+            cache.queue.len() <= cache.map.len() * 4 + 64 + 2,
+            "queue grew to {}",
+            cache.queue.len()
+        );
+        // 压缩后 LRU 语义不变：a 最近用过，再插入 c 应淘汰 b。
+        assert!(cache.get("a").is_some());
+        cache.put("c".into(), test_render(4, 4));
+        assert!(cache.contains("a"));
+        assert!(cache.contains("c"));
+        assert!(!cache.contains("b"));
+        assert_eq!(cache.used_bytes, one * 2);
+    }
+
+    #[test]
+    fn already_320_png_is_not_shrunk_again_even_if_file_is_large() {
+        // 进程重启后 shrunk 集合为空：宽高 ≤320 的 PNG 即使 >200KB 也不该再排队重压。
+        let path = std::env::temp_dir().join(format!(
+            "myt-art-shrink-320-test-{}.png",
+            std::process::id()
+        ));
+        let img = image::RgbaImage::from_pixel(320, 320, image::Rgba([12, 34, 56, 255]));
+        img.save_with_format(&path, image::ImageFormat::Png).unwrap();
+        let mut f = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
+        use std::io::Write as _;
+        f.write_all(&vec![0u8; 210_000]).unwrap();
+        drop(f);
+        let art = Art::new();
+        assert!(
+            !art.should_shrink("fresh-process-key", &path),
+            "320px PNG >200KB must not be queued for re-shrink"
+        );
+        // 400px 的大图仍应排队压缩。
+        let big = std::env::temp_dir().join(format!(
+            "myt-art-shrink-400-test-{}.png",
+            std::process::id()
+        ));
+        image::RgbaImage::from_pixel(400, 400, image::Rgba([1, 2, 3, 255]))
+            .save_with_format(&big, image::ImageFormat::Png)
+            .unwrap();
+        let mut f = std::fs::OpenOptions::new().append(true).open(&big).unwrap();
+        f.write_all(&vec![0u8; 210_000]).unwrap();
+        drop(f);
+        assert!(art.should_shrink("fresh-process-big", &big));
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(&big);
     }
 }

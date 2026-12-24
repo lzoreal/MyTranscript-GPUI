@@ -1213,16 +1213,11 @@ impl AppState {
         cx: &mut gpui::Context<Self>,
     ) -> Div {
         let feed = show.and_then(|s| s.feed_url.clone()).unwrap_or_default();
-        let (art_key, art_url) = match show {
-            Some(s) => (
-                format!("ye-{}", s.id),
-                s.artwork.clone().unwrap_or_default(),
-            ),
-            None => (format!("ye-{}", entry.name), String::new()),
+        // 封面统一由页面顶部的 `fetch_missing` 排队（固定 6 worker），渲染时不再逐行 ensure_remote。
+        let art_key = match show {
+            Some(s) => format!("ye-{}", s.id),
+            None => format!("ye-{}", entry.name),
         };
-        if art_url.starts_with("http") {
-            self.rt.art().ensure_remote(&art_key, &art_url);
-        }
         let can_sub = show.is_some_and(is_subscribable);
         let on = !feed.is_empty()
             && (self.library.custom().iter().any(|c| !c.feed.is_empty() && c.feed == feed)
