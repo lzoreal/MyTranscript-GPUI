@@ -110,10 +110,29 @@ class CoverTintTest {
         assertEquals(curated, CoverTint.ensureReadable(curated))
         val brightRed = TintPair(0xFFB61E20, 0xFF55090A)
         val fixed = CoverTint.ensureReadable(brightRed)
-        assertTrue(CoverTint.contrastWithWhite(fixed.c1) >= 8.0)
+        assertTrue(
+            "contrast=${CoverTint.contrastWithWhite(fixed.c1)}",
+            CoverTint.contrastWithWhite(fixed.c1) >= CoverTint.TEXT_MIN_CONTRAST,
+        )
+        assertEquals(10.0, CoverTint.TEXT_MIN_CONTRAST, 0.0)
         assertEquals(brightRed.c2, fixed.c2)
         val top = CoverTint.oklchFromArgb(fixed.c1.toInt())
         assertTrue("hue=${top.h}", top.h in 15f..40f)
+    }
+
+    @Test
+    fun textSurfaceGateKeepsCuratedAndDarkensBrightTintToTen() {
+        // 原型内置 0xFF58340F 本身 10.98:1，保持原样。
+        val curated = TintPair(0xFF58340F, 0xFF2C1905)
+        assertEquals(curated, CoverTint.ensureReadable(curated))
+        // 8–10:1 之间的染色面（白字可读但叠玻璃后不足）也会被压到文字面档。
+        listOf(0xFF345A7F, 0xFF2F6B4F, 0xFF6B4A1F).forEach { argb ->
+            val pair = CoverTint.ensureReadable(TintPair(argb, 0xFF0C1116))
+            val contrast = CoverTint.contrastWithWhite(pair.c1)
+            assertTrue("argb=${Integer.toHexString(argb.toInt())} contrast=$contrast",
+                contrast >= CoverTint.TEXT_MIN_CONTRAST)
+            assertEquals(0xFF0C1116L, pair.c2)
+        }
     }
 
     private fun hueDelta(a: Float, b: Float): Float = ((b - a + 540f) % 360f) - 180f

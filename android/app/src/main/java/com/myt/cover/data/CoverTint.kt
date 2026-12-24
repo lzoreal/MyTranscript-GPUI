@@ -30,6 +30,9 @@ object CoverTint {
     private const val BIN_COUNT = 24
     private const val BIN_DEG = 360f / BIN_COUNT
     private const val MIN_CONTRAST = 8.0
+
+    /** 承载正文/标签的染色面（非纯装饰）对白字的最低对比度：10:1，叠卡片/玻璃后仍 ≥ 4.5:1。 */
+    const val TEXT_MIN_CONTRAST = 10.0
     private const val MIN_TOP_L = 0.25f
 
     fun extract(pixels: IntArray, width: Int, height: Int): TintPair? {
@@ -153,19 +156,24 @@ object CoverTint {
     fun extractOrFallback(pixels: IntArray, width: Int, height: Int, fallback: TintPair): TintPair =
         extract(pixels, width, height) ?: fallback
 
-    /** 内置校色值兜底：与原型一致的颜色原样返回；对比度不足的少量颜色（如示例红）只压暗顶色。 */
+    /** 内置校色值兜底：对齐文字面档（≥10:1），对比不足的颜色只压暗顶色、保留底色调。 */
     fun ensureReadable(pair: TintPair): TintPair {
-        if (contrastWithWhite(pair.c1) >= MIN_CONTRAST) return pair
+        if (contrastWithWhite(pair.c1) >= TEXT_MIN_CONTRAST) return pair
         val lch = oklchFromArgb(pair.c1.toInt())
-        return TintPair(guardedTop(lch.l, lch.c, lch.h), pair.c2)
+        return TintPair(guardedTop(lch.l, lch.c, lch.h, TEXT_MIN_CONTRAST), pair.c2)
     }
 
-    /** 顶色守门：白字对比度不足 ≥8:1 时逐级压暗（叠加卡片/玻璃后仍留出安全余量）。 */
-    private fun guardedTop(l: Float, c: Float, h: Float): Long {
+    /** 顶色守门：白字对比度不足 minContrast 时逐级压暗（叠加卡片/玻璃后仍留出安全余量）。 */
+    private fun guardedTop(
+        l: Float,
+        c: Float,
+        h: Float,
+        minContrast: Double = MIN_CONTRAST,
+    ): Long {
         var ll = l
-        repeat(10) {
+        repeat(14) {
             val argb = oklchToArgb(ll, c, h)
-            if (contrastWithWhite(argb) >= MIN_CONTRAST) return argb
+            if (contrastWithWhite(argb) >= minContrast) return argb
             ll -= 0.015f
         }
         return oklchToArgb(ll.coerceAtLeast(MIN_TOP_L), c, h)

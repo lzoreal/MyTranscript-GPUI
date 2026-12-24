@@ -85,8 +85,11 @@ object Tokens {
     val Ink = Color(0xFF101014)
 
     val T1 = Color.White
-    val T2 = Color.White.copy(alpha = 0.78f)
-    val T3 = Color.White.copy(alpha = 0.66f)
+    /** 正文次级白：80% 叠在 ≥8:1 染色底上仍 ≥4.5:1（10:1 底上 6.3:1）。 */
+    val T2 = Color.White.copy(alpha = 0.80f)
+    /** 辅助说明白：72% 叠在 ≥10:1 染色底上 ≥4.5:1；仅用于说明文字，不用于长正文。 */
+    val T3 = Color.White.copy(alpha = 0.72f)
+    /** 28% 仅限装饰/分隔/禁用态，不承载可读文字。 */
     val T4 = Color.White.copy(alpha = 0.28f)
 
     val A04 = Color.White.copy(alpha = 0.04f)
