@@ -48,10 +48,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -62,6 +66,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.myt.cover.model.Screen
+import com.myt.cover.feature.ui.BackdropFrameGate
 import com.myt.cover.feature.ui.GlassQuality
 import com.myt.cover.feature.ui.GlassBackdropHost
 import com.myt.cover.feature.ui.LocalBackdropPause
@@ -266,6 +271,12 @@ private fun AppRoot(
     val backdropHost = remember { GlassBackdropHost() }
     backdropHost.layer = backdropLayer
     val backdropPaused = remember { mutableStateOf(false) }
+    // 原子录制闸门：仅静止帧把页面整层录进 backdropLayer；连续帧（动画/滚动）直接 drawContent。
+    val backdropGate = remember { BackdropFrameGate() }
+    val backdropIdleTick = remember { mutableIntStateOf(0) }
+    val idleRefreshPending = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+    val idleScope = rememberCoroutineScope()
+    val idleRefreshDelayMs = 80L
     CompositionLocalProvider(
         LocalCoverLoader provides remember { AndroidCoverLoader(vm.coverRepository) },
         LocalWallStyle provides WallStyle(vm.wallpaper, vm.tintStrength),
@@ -325,16 +336,30 @@ private fun AppRoot(
                                 val glassOn = vm.glassQualityMode != GlassQuality.OFF
                                 val modalOverlay = searchOpen || vm.isMeOpen || vm.isPlayerOpen
                                 val sheetOpen = backdropHost.openSheetCount > 0
-                                val recordBackdrop = !backdropPaused.value && !modalOverlay && !sheetOpen && glassOn
-                                if (recordBackdrop) {
+                                // 读取 idleTick 让「静止后补录」的一次性重绘只失效绘制阶段，不重组页面。
+                                val idleTick = backdropIdleTick.intValue
+                                val canRecord = !backdropPaused.value && !modalOverlay && !sheetOpen && glassOn
+                                if (canRecord && idleTick >= 0 && backdropGate.shouldRecord(System.nanoTime())) {
                                     backdropHost.hasSnapshot = true
                                     backdropHost.active = true
                                     backdropLayer.record { this@drawWithContent.drawContent() }
                                     drawLayer(backdropLayer)
                                 } else {
-                                    // Sheet 打开期间页面照常绘制，但根层冻结为打开前一帧供 Sheet 采样。
-                                    backdropHost.active = sheetOpen && !modalOverlay && glassOn &&
-                                        !backdropPaused.value && backdropHost.hasSnapshot
+                                    if (canRecord) {
+                                        // 连续帧（动画/列表滚动）：跳过整页离屏录制，底栏玻璃退回半透明填充。
+                                        backdropHost.active = false
+                                        if (idleRefreshPending.compareAndSet(false, true)) {
+                                            idleScope.launch {
+                                                delay(idleRefreshDelayMs)
+                                                idleRefreshPending.set(false)
+                                                backdropIdleTick.intValue += 1
+                                            }
+                                        }
+                                    } else {
+                                        // Sheet 打开期间页面照常绘制，但根层冻结为打开前一帧供 Sheet 采样。
+                                        backdropHost.active = sheetOpen && !modalOverlay && glassOn &&
+                                            !backdropPaused.value && backdropHost.hasSnapshot
+                                    }
                                     drawContent()
                                 }
                             },

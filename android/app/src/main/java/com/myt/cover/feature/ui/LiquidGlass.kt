@@ -165,6 +165,24 @@ half4 main(float2 coord) {
 }
 """
 
+/**
+ * 根页面后景捕获节流闸门：连续快速重绘（页面动画、列表滚动）期间跳过整页离屏录制，
+ * 让底栏玻璃退回半透明填充；静止后补录一帧静态快照供底栏/Sheet 采样。
+ * 纯时间判定，不依赖 Android 类，便于单测。
+ */
+class BackdropFrameGate(
+    private val minFrameGapNanos: Long = 56_000_000L,
+) {
+    private var lastAttemptNanos: Long? = null
+
+    /** 传入当前单调时间（纳秒）：距上次尝试足够久（视为已静止）才允许录制；每帧都会刷新时间戳。 */
+    fun shouldRecord(nowNanos: Long): Boolean {
+        val last = lastAttemptNanos
+        lastAttemptNanos = nowNanos
+        return last == null || nowNanos - last >= minFrameGapNanos
+    }
+}
+
 /** 根页面捕获层句柄：由 MainActivity 提供，底栏玻璃可采样页面区域做真实背景模糊与折射。 */
 class GlassBackdropHost {
     var layer: androidx.compose.ui.graphics.layer.GraphicsLayer? = null
