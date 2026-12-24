@@ -42,7 +42,7 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
       - name: Android unit tests + lint
         run: bash ./gradlew :app:testDebugUnitTest :app:lintDebug --no-daemon --stacktrace
       - name: Submit Gradle dependency graph
