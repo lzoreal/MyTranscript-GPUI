@@ -70,7 +70,8 @@ fun AsrPanel(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 6.dp)
-            .surfaceCard()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Tokens.A06)
             .padding(horizontal = 14.dp, vertical = 14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

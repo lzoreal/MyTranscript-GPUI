@@ -293,7 +293,8 @@ fun LocalFilesScreen(vm: AppViewModel) {
                         Modifier
                             .fillMaxWidth()
                             .padding(top = 10.dp)
-                            .surfaceCard(RoundedCornerShape(Radius.Control))
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Tokens.A06)
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                     ) {
                         Text(

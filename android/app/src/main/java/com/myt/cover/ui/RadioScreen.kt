@@ -188,38 +188,45 @@ fun RadioScreen(vm: AppViewModel) {
                     glass = false,
                 )
             }
-            // 分类单行横滑（对齐原型 .mp-chips）：不再折三行吃掉首屏高度，右侧渐隐提示可横滑。
+            // 编辑式文字 tab + 2dp 激活下划线，和播客库/搜索保持同一套检索语言。
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .endEdgeFade(28.dp)
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RADIO_CATS.forEach { (key, label) ->
-                    FilterChip(
-                        text = label,
-                        selected = category == key,
-                        onClick = { category = key },
-                    )
+                    val on = category == key
+                    Column(
+                        modifier = Modifier
+                            .width(androidx.compose.foundation.layout.IntrinsicSize.Max)
+                            .cleanClick { category = key }
+                            .padding(end = 22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (on) Tokens.Accent else Tokens.T3,
+                            fontSize = 13.sp,
+                            fontWeight = if (on) FontWeight.ExtraBold else FontWeight.Medium,
+                            maxLines = 1,
+                            modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
+                        )
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(2.dp)
+                                .background(if (on) Tokens.Accent else Color.Transparent)
+                        )
+                    }
                 }
                 if (category == "mine") {
-                    FilterChip(
-                        text = "添加电台",
-                        selected = adding,
-                        icon = MpIconKind.Plus,
-                        onClick = { adding = true },
-                    )
+                    RadioTextAction("添加电台", MpIconKind.Plus) { adding = true }
                 }
                 if (category != "fav" && category != "mine" && vm.radioFallback && !vm.radioLoading) {
-                    FilterChip(
-                        text = "刷新",
-                        selected = false,
-                        icon = MpIconKind.Refresh,
-                        onClick = { vm.loadRadio(category, force = true) },
-                    )
+                    RadioTextAction("刷新", MpIconKind.Refresh) { vm.loadRadio(category, force = true) }
                 }
             }
             if (stations.isEmpty()) {
@@ -262,6 +269,27 @@ fun RadioScreen(vm: AppViewModel) {
         if (adding) {
             AddStationSheet(vm = vm, onDismiss = { adding = false })
         }
+    }
+}
+
+@Composable
+private fun RadioTextAction(label: String, icon: MpIconKind, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .padding(end = 16.dp)
+            .cleanClick(onClick = onClick)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        MpIcon(icon, Modifier.size(13.dp), Tokens.Accent)
+        Text(
+            text = label,
+            color = Tokens.Accent,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+        )
     }
 }
 
@@ -891,8 +919,7 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 22.dp, vertical = 4.dp)
-                    .surfaceCard(RoundedCornerShape(Radius.Control))
+                    .padding(horizontal = 22.dp, vertical = 10.dp)
                     .semantics {
                         contentDescription = buildString {
                             append("正在播放 ").append(nowPlaying.title)

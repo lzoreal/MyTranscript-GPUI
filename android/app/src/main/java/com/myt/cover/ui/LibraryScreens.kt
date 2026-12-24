@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -56,47 +56,56 @@ fun FavoritesScreen(vm: AppViewModel) {
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(top = 4.dp, bottom = 108.dp),
             ) {
-                items(items, key = { it.second.id }) { (show, ep) ->
-                    Row(
+                itemsIndexed(items, key = { _, it -> it.second.id }) { index, (show, ep) ->
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 4.dp)
                             .cleanClick { vm.openEpisode(ep.id) }
-                            .surfaceCard(RoundedCornerShape(14.dp))
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
                     ) {
-                        CoverImage(show, Modifier.size(48.dp), RoundedCornerShape(10.dp), 17.sp)
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                text = ep.title,
-                                color = Tokens.T1,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                lineHeight = 20.sp,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = show.name,
-                                color = Tokens.T3,
-                                fontSize = 11.5.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(top = 3.dp),
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .iconDescription("取消收藏")
-                                .cleanClick { vm.toggleFavorite(ep.id) }
-                                .clip(CircleShape)
-                                .background(Tokens.A10),
-                            contentAlignment = Alignment.Center,
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
-                            MpIcon(MpIconKind.Close, Modifier.size(15.dp), Tokens.T2)
+                            CoverImage(show, Modifier.size(48.dp), RoundedCornerShape(12.dp), 17.sp)
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = ep.title,
+                                    color = Tokens.T1,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = (-0.15).sp,
+                                    lineHeight = 21.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = show.name,
+                                    color = Tokens.T3,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(top = 4.dp),
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .iconDescription("取消收藏")
+                                    .cleanClick { vm.toggleFavorite(ep.id) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                MpIcon(MpIconKind.Close, Modifier.size(14.dp), Tokens.T3)
+                            }
+                        }
+                        if (index < items.lastIndex) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 62.dp, top = 14.dp)
+                                    .height(0.75.dp)
+                                    .background(Tokens.Hairline)
+                            )
                         }
                     }
                 }
@@ -118,11 +127,10 @@ fun BookmarksScreen(vm: AppViewModel) {
             }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 108.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(top = 4.dp, bottom = 108.dp),
             ) {
-                items(items, key = { it.id }) { item ->
-                    BookmarkCard(vm, item)
+                itemsIndexed(items, key = { _, it -> it.id }) { index, item ->
+                    BookmarkCard(vm, item, showDivider = index < items.lastIndex)
                 }
             }
         }
@@ -130,13 +138,14 @@ fun BookmarksScreen(vm: AppViewModel) {
 }
 
 @Composable
-private fun BookmarkCard(vm: AppViewModel, item: BookmarkItem) {
+private fun BookmarkCard(vm: AppViewModel, item: BookmarkItem, showDivider: Boolean) {
     QuoteCard(
         quote = "“${item.en.trim()}”",
         line = item.zh.trim().ifBlank { null },
         foot = "${item.showName.ifBlank { "未知节目" }} · 第 ${item.startSec.toInt().coerceAtLeast(0)} 秒",
         icon = MpIconKind.Book,
         quoteLines = 3,
+        showDivider = showDivider,
     ) {
         if (vm.episode(item.episodeId) != null) {
             vm.openReaderAt(item.episodeId, item.startSec)
@@ -159,11 +168,10 @@ fun NotesScreen(vm: AppViewModel) {
             }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 108.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(top = 4.dp, bottom = 108.dp),
             ) {
-                items(items, key = { "${it.episodeId}:${it.at}" }) { item ->
-                    NoteCard(vm, item)
+                itemsIndexed(items, key = { _, it -> "${it.episodeId}:${it.at}" }) { index, item ->
+                    NoteCard(vm, item, showDivider = index < items.lastIndex)
                 }
             }
         }
@@ -174,7 +182,7 @@ private val NoteDateFormatter: java.time.format.DateTimeFormatter =
     java.time.format.DateTimeFormatter.ofPattern("M月d日 HH:mm", Locale.getDefault())
 
 @Composable
-private fun NoteCard(vm: AppViewModel, item: NoteItem) {
+private fun NoteCard(vm: AppViewModel, item: NoteItem, showDivider: Boolean) {
     val showName = vm.episode(item.episodeId)?.showId?.let { vm.show(it)?.name }
         ?: vm.show(item.episodeId.substringBefore(':'))?.name
         ?: ""
@@ -186,6 +194,7 @@ private fun NoteCard(vm: AppViewModel, item: NoteItem) {
         icon = MpIconKind.Info,
         quoteLines = 2,
         lineLines = 5,
+        showDivider = showDivider,
     ) {
         if (vm.episode(item.episodeId) != null) {
             vm.openReaderAt(item.episodeId, null)
@@ -204,59 +213,71 @@ private fun QuoteCard(
     icon: MpIconKind,
     quoteLines: Int = 3,
     lineLines: Int = 3,
+    showDivider: Boolean = false,
     onClick: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .cleanClick(onClick = onClick)
-            .surfaceCard(RoundedCornerShape(14.dp))
-            .height(IntrinsicSize.Min)
-            .padding(start = 12.dp, end = 14.dp, top = 12.dp, bottom = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Box(
-            Modifier
-                .width(3.dp)
-                .fillMaxHeight()
-                .clip(RoundedCornerShape(2.dp))
-                .background(Tokens.Accent)
-        )
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = quote,
-                color = Tokens.T1,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                lineHeight = 20.sp,
-                maxLines = quoteLines,
-                overflow = TextOverflow.Ellipsis,
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .cleanClick(onClick = onClick)
+                .height(IntrinsicSize.Min)
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                Modifier
+                    .width(2.5.dp)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Tokens.Accent)
             )
-            if (!line.isNullOrBlank()) {
+            Column(Modifier.weight(1f)) {
                 Text(
-                    text = line,
-                    color = Tokens.T2,
-                    fontSize = 13.sp,
-                    lineHeight = 19.sp,
-                    maxLines = lineLines,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 5.dp),
-                )
-            }
-            Row(
-                modifier = Modifier.padding(top = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                MpIcon(icon, Modifier.size(13.dp), Tokens.T3)
-                Text(
-                    text = foot,
-                    color = Tokens.T3,
-                    fontSize = 11.sp,
-                    maxLines = 1,
+                    text = quote,
+                    color = Tokens.T1,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-0.15).sp,
+                    lineHeight = 23.sp,
+                    maxLines = quoteLines,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (!line.isNullOrBlank()) {
+                    Text(
+                        text = line,
+                        color = Tokens.T2,
+                        fontSize = 13.sp,
+                        lineHeight = 20.sp,
+                        maxLines = lineLines,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+                Row(
+                    modifier = Modifier.padding(top = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    MpIcon(icon, Modifier.size(13.dp), Tokens.T3)
+                    Text(
+                        text = foot,
+                        color = Tokens.T3,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
+        }
+        if (showDivider) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 20.dp)
+                    .height(0.75.dp)
+                    .background(Tokens.Hairline)
+            )
         }
     }
 }

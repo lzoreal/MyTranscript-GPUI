@@ -295,9 +295,7 @@ private fun DiscoverCollectionCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-            .surfaceCard()
-            .padding(14.dp),
+            .padding(horizontal = 20.dp, vertical = 14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             shows.firstOrNull()?.let { CoverImage(it, Modifier.size(42.dp), RoundedCornerShape(10.dp), 15.sp) }

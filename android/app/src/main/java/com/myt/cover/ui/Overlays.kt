@@ -1387,14 +1387,14 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
                     onClick = onClose,
                     size = 36.dp,
                     iconSize = 18.dp,
+                    glass = false,
                 )
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .height(45.dp)
+                        .height(42.dp)
                         .clip(RoundedCornerShape(11.dp))
-                        .background(Color.White.copy(alpha = 0.045f))
-                        .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(11.dp))
+                        .background(Color.White.copy(alpha = 0.06f))
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

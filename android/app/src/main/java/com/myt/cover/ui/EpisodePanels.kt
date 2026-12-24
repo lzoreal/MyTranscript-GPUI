@@ -51,17 +51,24 @@ import com.myt.cover.reader.EpisodeAsk
 import com.myt.cover.reader.PodcastExtras
 import com.myt.cover.reader.SkipLevel
 
-/** 面板外壳：与单集页/阅读页的玻璃卡片同一套 Tokens，不写裸色值。 */
+/** 面板外壳：编辑式分组，顶部一条发丝线分隔，不再套圆角卡片。 */
 @Composable
 private fun PanelCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 7.dp)
-            .surfaceCard()
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 20.dp)
+            .padding(top = 12.dp),
     ) {
-        content()
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(0.75.dp)
+                .background(Tokens.Hairline)
+        )
+        Column(modifier = Modifier.padding(top = 12.dp, bottom = 6.dp)) {
+            content()
+        }
     }
 }
 
@@ -685,9 +692,7 @@ fun IntensivePanel(vm: AppViewModel, episodeId: String, lines: List<TranscriptLi
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 4.dp)
-            .surfaceCard()
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 20.dp, vertical = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(

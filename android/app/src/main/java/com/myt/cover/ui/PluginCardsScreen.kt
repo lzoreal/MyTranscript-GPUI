@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.AppViewModel
@@ -70,27 +71,38 @@ fun PluginCardsScreen(vm: AppViewModel) {
                 } else {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 4.dp),
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 10.dp),
                     ) {
-                        CoverImage(show, Modifier.size(34.dp), RoundedCornerShape(8.dp), 12.sp)
-                        Spacer(Modifier.width(8.dp))
+                        CoverImage(show, Modifier.size(56.dp), RoundedCornerShape(12.dp), 12.sp)
+                        Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
                                 text = ep.title,
                                 color = Tokens.T1,
-                                fontSize = 13.sp,
+                                fontSize = 17.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
+                                letterSpacing = (-0.2).sp,
+                                lineHeight = 22.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = show.name,
                                 color = Tokens.T3,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 4.dp),
                             )
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                            .height(0.75.dp)
+                            .background(Tokens.Hairline)
+                    )
                     when (transcriptState) {
                         is TranscriptUiState.Idle, TranscriptUiState.Loading -> {
                             Text(
@@ -101,7 +113,7 @@ fun PluginCardsScreen(vm: AppViewModel) {
                             )
                         }
                         is TranscriptUiState.Error -> {
-                            Column(Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) {
+                            Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
                                 Text(transcriptState.message, color = Tokens.T2, fontSize = 13.sp)
                                 Spacer(Modifier.height(8.dp))
                                 PrimaryPill(
@@ -117,31 +129,28 @@ fun PluginCardsScreen(vm: AppViewModel) {
                             if (cards.isEmpty()) {
                                 EmptyHint("这一集的文字稿没有可用来做卡片的中英文句子。")
                             } else {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    cards.forEach { line ->
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    cards.forEachIndexed { index, line ->
                                         Column(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .surfaceCard(RoundedCornerShape(14.dp))
-                                                .padding(horizontal = 15.dp, vertical = 14.dp),
+                                                .padding(horizontal = 20.dp, vertical = 16.dp),
                                         ) {
                                             Text(
                                                 text = "“${line.en}”",
                                                 color = Tokens.T1,
-                                                fontSize = 15.sp,
+                                                fontSize = 17.sp,
                                                 fontWeight = FontWeight.SemiBold,
-                                                lineHeight = 21.sp,
+                                                letterSpacing = (-0.2).sp,
+                                                lineHeight = 24.sp,
                                                 maxLines = 4,
                                             )
                                             Text(
                                                 text = line.zh,
                                                 color = Tokens.T2,
                                                 fontSize = 13.sp,
-                                                lineHeight = 19.sp,
-                                                modifier = Modifier.padding(top = 5.dp),
+                                                lineHeight = 20.sp,
+                                                modifier = Modifier.padding(top = 6.dp),
                                             )
                                             Row(
                                                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
@@ -151,17 +160,30 @@ fun PluginCardsScreen(vm: AppViewModel) {
                                                     text = "${show.name} · ${formatClock(line.startSec.toLong())}",
                                                     color = Tokens.T3,
                                                     fontSize = 12.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
                                                     modifier = Modifier.weight(1f),
                                                 )
-                                                PrimaryPill(
+                                                Text(
                                                     text = "去听",
-                                                    primary = false,
-                                                    height = 32.dp,
-                                                    fontSize = 12.sp,
-                                                    onClick = {
-                                                        vm.playAndSeek(ep, (line.startSec * 1000.0).toLong())
-                                                        vm.openPlayer()
-                                                    },
+                                                    color = Tokens.Accent,
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    modifier = Modifier
+                                                        .cleanClick {
+                                                            vm.playAndSeek(ep, (line.startSec * 1000.0).toLong())
+                                                            vm.openPlayer()
+                                                        }
+                                                        .padding(horizontal = 4.dp, vertical = 6.dp),
+                                                )
+                                            }
+                                            if (index < cards.lastIndex) {
+                                                Box(
+                                                    Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(top = 16.dp)
+                                                        .height(0.75.dp)
+                                                        .background(Tokens.Hairline)
                                                 )
                                             }
                                         }

@@ -1010,8 +1010,7 @@ private fun ReaderExtraPanel(
         val vocabSorted = remember(vm.vocab) { vm.vocab.sortedByDescending { it.at } }
         LazyColumn(
             modifier = modifier,
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
         ) {
             items(vocabSorted, key = { it.word }) { v ->
                 ReaderPanelRow(
@@ -1033,8 +1032,7 @@ private fun ReaderExtraPanel(
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = 20.dp, vertical = 4.dp),
     ) {
         if (tab == "notes") {
             episodeNotes.forEach { note ->
@@ -1080,64 +1078,63 @@ private fun ReaderPanelRow(
     onClick: () -> Unit,
     onRemove: (() -> Unit)? = null,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .cleanClick(onClick = onClick)
-            .surfaceCard()
-            .padding(horizontal = 12.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Box(
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
             modifier = Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Tokens.A10)
-                .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp)),
-            contentAlignment = Alignment.Center,
+                .fillMaxWidth()
+                .cleanClick(onClick = onClick)
+                .padding(vertical = 14.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            MpIcon(icon, Modifier.size(17.dp), Tokens.Accent)
-        }
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                color = Tokens.T1,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                lineHeight = 19.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (subtitle.isNotBlank()) {
+            MpIcon(icon, Modifier.size(18.dp), Tokens.T3)
+            Column(Modifier.weight(1f)) {
                 Text(
-                    text = subtitle,
-                    color = Tokens.T2,
-                    fontSize = 13.sp,
-                    lineHeight = 19.sp,
-                    maxLines = 4,
+                    text = title,
+                    color = Tokens.T1,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-0.15).sp,
+                    lineHeight = 21.sp,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 3.dp),
+                )
+                if (subtitle.isNotBlank()) {
+                    Text(
+                        text = subtitle,
+                        color = Tokens.T2,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+                Text(
+                    text = detail,
+                    color = Tokens.T3,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    modifier = Modifier.padding(top = 4.dp),
                 )
             }
-            Text(
-                text = detail,
-                color = Tokens.T3,
-                fontSize = 12.sp,
-                lineHeight = 17.sp,
-                modifier = Modifier.padding(top = 4.dp),
-            )
+            if (onRemove != null) {
+                Text(
+                    text = "✕",
+                    color = Tokens.T3,
+                    fontSize = 13.sp,
+                    modifier = Modifier
+                        .cleanClick(onClick = onRemove)
+                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                )
+            }
         }
-        if (onRemove != null) {
-            Text(
-                text = "✕",
-                color = Tokens.T3,
-                fontSize = 13.sp,
-                modifier = Modifier
-                    .cleanClick(onClick = onRemove)
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
-            )
-        }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(0.75.dp)
+                .background(Tokens.Hairline)
+        )
     }
 }
 

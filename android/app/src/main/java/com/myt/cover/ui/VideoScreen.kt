@@ -90,11 +90,10 @@ fun VideoScreen(vm: AppViewModel, episodeId: String) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 18.dp)
+                        .padding(horizontal = 20.dp)
                         .aspectRatio(16f / 9f)
-                        .clip(RoundedCornerShape(Radius.Card))
-                        .background(Color.Black)
-                        .border(0.75.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(Radius.Card)),
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color.Black),
                 ) {
                     if (ep.hasVideo) {
                         AndroidView(
@@ -186,49 +185,34 @@ fun VideoScreen(vm: AppViewModel, episodeId: String) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    FilterChip(
-                        text = "分享",
-                        selected = false,
-                        onClick = { vm.openEpisodeShare(ep.id) },
-                    )
-                    FilterChip(
+                    val downloaded = vm.isDownloaded(ep.id)
+                    VideoActionText("分享") { vm.openEpisodeShare(ep.id) }
+                    VideoActionText(
                         text = when {
-                            vm.isDownloaded(ep.id) -> "已下载"
-                            fracDownload != null -> "下载中 ${((fracDownload) * 100).toInt()}%"
+                            downloaded -> "已下载"
+                            fracDownload != null -> "下载中 ${(fracDownload * 100).toInt()}%"
                             else -> "下载本集"
                         },
-                        selected = vm.isDownloaded(ep.id),
-                        onClick = {
-                            when {
-                                !ep.hasAudio -> vm.toast("该集没有可下载的音频或视频地址")
-                                vm.isDownloaded(ep.id) -> vm.toast("已下载这一集")
-                                vm.downloadFraction(ep.id) != null -> vm.toast("正在下载这一集…")
-                                else -> vm.startDownload(ep)
-                            }
-                        },
-                    )
-                    if (ep.hasVideo) {
-                        FilterChip(
-                            text = "从头播放视频",
-                            selected = false,
-                            onClick = { vm.playVideo(ep, fromBeginning = true) },
-                        )
+                        tint = if (downloaded) Tokens.Accent else Tokens.T2,
+                    ) {
+                        when {
+                            !ep.hasAudio -> vm.toast("该集没有可下载的音频或视频地址")
+                            downloaded -> vm.toast("已下载这一集")
+                            vm.downloadFraction(ep.id) != null -> vm.toast("正在下载这一集…")
+                            else -> vm.startDownload(ep)
+                        }
                     }
-                    FilterChip(
-                        text = "字幕样式",
-                        selected = false,
-                        onClick = { sheet = "reader" },
-                    )
-                    FilterChip(
-                        text = "打开播放页",
-                        selected = false,
-                        onClick = {
-                            if (vm.playbackState.currentMediaId == ep.id) vm.openPlayer() else vm.playAndOpenPlayer(ep)
-                        },
-                    )
+                    if (ep.hasVideo) {
+                        VideoActionText("从头播放") { vm.playVideo(ep, fromBeginning = true) }
+                    }
+                    VideoActionText("字幕样式") { sheet = "reader" }
+                    VideoActionText("打开播放页") {
+                        if (vm.playbackState.currentMediaId == ep.id) vm.openPlayer() else vm.playAndOpenPlayer(ep)
+                    }
                 }
 
                 Row(
@@ -296,6 +280,24 @@ fun VideoScreen(vm: AppViewModel, episodeId: String) {
             LineActionSheet(vm = vm, target = target, onDismiss = { lineTarget = null })
         }
     }
+}
+
+/** 编辑式文字动作：无容器、无描边，靠字重与 Accent 表达主次。 */
+@Composable
+private fun VideoActionText(
+    text: String,
+    tint: Color = Tokens.T2,
+    onClick: () -> Unit,
+) {
+    Text(
+        text = text,
+        color = tint,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Medium,
+        modifier = Modifier
+            .cleanClick(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+    )
 }
 
 /** 舞台中央的播放按钮只订阅播放状态，不带动整页重组。 */

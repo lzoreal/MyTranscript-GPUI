@@ -1366,10 +1366,9 @@ private fun SettingsInputBox(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(Tokens.A10)
-            .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+            .padding(horizontal = 20.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Tokens.A06)
             .padding(horizontal = 12.dp, vertical = 11.dp),
     ) {
         if (value.isEmpty()) {

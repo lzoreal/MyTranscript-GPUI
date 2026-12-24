@@ -1098,7 +1098,6 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 12.dp)
-                            .surfaceCard(RoundedCornerShape(Radius.Control))
                             .semantics {
                                 contentDescription = buildString {
                                     append("正在播放 ").append(nowPlaying.title)

@@ -259,9 +259,7 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 20.dp, end = 20.dp, top = 10.dp)
-                                .surfaceCard(RoundedCornerShape(14.dp))
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f)) {

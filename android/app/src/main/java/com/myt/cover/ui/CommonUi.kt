@@ -284,12 +284,12 @@ fun FilterChip(
         label = "chipFg",
     )
     val bg by animateColorAsState(
-        targetValue = if (selected) Tokens.T1 else Tokens.Card,
+        targetValue = if (selected) Tokens.T1 else Tokens.A06,
         animationSpec = tween(durationMillis = Motion.FAST, easing = Motion.Std),
         label = "chipBg",
     )
     val stroke by animateColorAsState(
-        targetValue = if (selected) Color.Transparent else Color.White.copy(alpha = 0.07f),
+        targetValue = Color.Transparent,
         animationSpec = tween(durationMillis = Motion.FAST, easing = Motion.Std),
         label = "chipStroke",
     )
@@ -850,10 +850,9 @@ fun GlassNote(text: String, modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(Tokens.A06)
-            .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
-            .padding(horizontal = 15.dp, vertical = 13.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Text(
             text = text,
