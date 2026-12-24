@@ -328,11 +328,13 @@ impl AppState {
                 crate::data::year_end().lists.len(),
                 crate::data::year_end().shows.len()
             );
+            let surv = p.pack == crate::theme::Pack::Surveillance;
             Some(card(
                 div()
                     .flex()
                     .flex_col()
-                    .child(card_head("年度榜单", summary))
+                    // 监控美学的年度榜单自带暗红档案头，不再叠通用卡头。
+                    .when(!surv, |d| d.child(card_head("年度榜单", summary)))
                     .child(self.year_end_body(p, cx)),
                 14.,
             ))
