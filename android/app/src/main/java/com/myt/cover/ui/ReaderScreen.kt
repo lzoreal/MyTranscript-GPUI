@@ -1357,7 +1357,7 @@ private fun TranscriptRow(
     val highlightRect = remember(line.index) { Animatable(Rect.Zero, Rect.VectorConverter) }
     val highlightAlpha = animateFloatAsState(
         targetValue = if (activeWords && targetRect != null) 1f else 0f,
-        animationSpec = tween(durationMillis = 140),
+        animationSpec = tween(durationMillis = Motion.PRESS),
         label = "wordHighlightAlpha",
     )
     // 查词模式按下时给手指下的词铺一层淡强调色高亮，松手淡出；同时保留点击/长按手势。
@@ -1377,7 +1377,7 @@ private fun TranscriptRow(
         } else {
             highlightRect.animateTo(
                 targetValue = target,
-                animationSpec = tween(durationMillis = 110, easing = FastOutSlowInEasing),
+                animationSpec = tween(durationMillis = Motion.PRESS, easing = FastOutSlowInEasing),
             )
         }
     }

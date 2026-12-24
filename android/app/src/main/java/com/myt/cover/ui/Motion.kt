@@ -26,9 +26,25 @@ import kotlinx.coroutines.delay
  * 原地微交互 120ms、浮层/换页 220ms、列表逐项 320ms、整页推入 220ms、错峰 14ms×最多 4 项。
  */
 object Motion {
+    /** 按压 / 高亮即时反馈。 */
+    const val PRESS = 110
+    /** 原地微交互。 */
     const val FAST = 120
+    /** 浮层 / 页内状态退场：比进场更快，避免拖住下一页。 */
+    const val EXIT = 150
+    /** 开关、滑块等控件状态切换。 */
+    const val CONTROL = 160
+    /** 浮层 / 换页进场。 */
     const val BASE = 220
+    /** 列表逐项进场。 */
     const val SLOW = 320
+    /** 封面染色整屏换色（颜色大面变化可略慢于位移）。 */
+    const val TINT = 380
+    /** 进度 / 拖动平滑（线性跟随，非界面转场）。 */
+    const val SEEK = 480
+    /** 均衡器呼吸周期基值与逐条错峰。 */
+    const val BREATH = 560
+    const val BREATH_STEP = 140
     const val PAGE = 220
     const val STEP = 14
     const val MAX_STAGGER = 4

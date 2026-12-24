@@ -106,7 +106,7 @@ private fun rememberPressBrightnessEffect(pressed: Boolean): ComposeRenderEffect
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
     val brightness by animateFloatAsState(
         targetValue = if (pressed) 1.10f else 1f,
-        animationSpec = tween(durationMillis = 100),
+        animationSpec = tween(durationMillis = Motion.PRESS),
         label = "pressBrightness",
     )
     if (brightness <= 1.001f) return null
@@ -136,7 +136,7 @@ fun Modifier.cleanClick(
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) pressScale else 1f,
-        animationSpec = tween(durationMillis = 110, easing = Motion.Std),
+        animationSpec = tween(durationMillis = Motion.PRESS, easing = Motion.Std),
         label = "pressScale",
     )
     val bright = rememberPressBrightnessEffect(pressed)
@@ -175,7 +175,7 @@ fun Modifier.cleanCombinedClick(
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) pressScale else 1f,
-        animationSpec = tween(durationMillis = 110, easing = Motion.Std),
+        animationSpec = tween(durationMillis = Motion.PRESS, easing = Motion.Std),
         label = "pressScale",
     )
     val bright = rememberPressBrightnessEffect(pressed)
@@ -735,7 +735,7 @@ fun ToggleRow(
     val pressed by source.collectIsPressedAsState()
     val rowScale by animateFloatAsState(
         targetValue = if (pressed) 0.985f else 1f,
-        animationSpec = tween(durationMillis = 90),
+        animationSpec = tween(durationMillis = Motion.PRESS),
         label = "toggleRowScale",
     )
     val bright = rememberPressBrightnessEffect(pressed)
@@ -787,12 +787,12 @@ fun ToggleRow(
         val toggleEase = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
         val trackColor by animateColorAsState(
             targetValue = if (checked) Tokens.Accent else Tokens.A22,
-            animationSpec = tween(durationMillis = 160, easing = toggleEase),
+            animationSpec = tween(durationMillis = Motion.CONTROL, easing = toggleEase),
             label = "toggleTrack",
         )
         val thumbColor by animateColorAsState(
             targetValue = if (checked) Tokens.Ink else Tokens.T2,
-            animationSpec = tween(durationMillis = 160, easing = toggleEase),
+            animationSpec = tween(durationMillis = Motion.CONTROL, easing = toggleEase),
             label = "toggleThumb",
         )
         // 按住时滑块横向拉长（18→22dp），松手带回弹滑向新位置，给开关一个即时按压反馈。
@@ -893,7 +893,7 @@ fun EqualizerBars(modifier: Modifier = Modifier, tint: Color = Tokens.Accent, ba
                     initialValue = 0.42f,
                     targetValue = 1f,
                     animationSpec = infiniteRepeatable(
-                        animation = tween(durationMillis = 560 + i * 140, easing = Motion.Std),
+                        animation = tween(durationMillis = Motion.BREATH + i * Motion.BREATH_STEP, easing = Motion.Std),
                         repeatMode = RepeatMode.Reverse,
                         initialStartOffset = StartOffset(i * 110),
                     ),

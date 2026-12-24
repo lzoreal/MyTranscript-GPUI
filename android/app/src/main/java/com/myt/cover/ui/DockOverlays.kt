@@ -209,9 +209,9 @@ fun AppDock(
                             slideInVertically(tween(Motion.BASE, easing = Motion.Decel)) { it / 3 } +
                             scaleIn(tween(Motion.BASE, easing = Motion.Decel), initialScale = 0.97f)
                         ) togetherWith (
-                        fadeOut(tween(180, easing = Motion.Accel)) +
-                            slideOutVertically(tween(180, easing = Motion.Accel)) { it / 4 } +
-                            scaleOut(tween(180, easing = Motion.Accel), targetScale = 0.97f)
+                        fadeOut(tween(Motion.EXIT, easing = Motion.Accel)) +
+                            slideOutVertically(tween(Motion.EXIT, easing = Motion.Accel)) { it / 4 } +
+                            scaleOut(tween(Motion.EXIT, easing = Motion.Accel), targetScale = 0.97f)
                         )
                 },
                 label = "dockForm",
@@ -318,9 +318,9 @@ fun AppDock(
                         )
                         AnimatedVisibility(
                             visible = true,
-                            enter = fadeIn(tween(240, easing = tabEase)) +
-                                slideInVertically(tween(240, easing = tabEase)) { it / 2 } +
-                                scaleIn(tween(240, easing = tabEase), initialScale = 0.97f),
+                            enter = fadeIn(tween(Motion.BASE, easing = tabEase)) +
+                                slideInVertically(tween(Motion.BASE, easing = tabEase)) { it / 2 } +
+                                scaleIn(tween(Motion.BASE, easing = tabEase), initialScale = 0.97f),
                         ) {
                             Column {
                                 Spacer(Modifier.height(8.dp))
@@ -588,7 +588,7 @@ private fun DockPill(
     val dockPressed by dockPressSource.collectIsPressedAsState()
     val dockPress = animateFloatAsState(
         targetValue = if (dockPressed) 1f else 0f,
-        animationSpec = tween(durationMillis = 120),
+        animationSpec = tween(durationMillis = Motion.FAST),
         label = "dockGlassPress",
     )
     Column(
@@ -807,7 +807,7 @@ private fun DockProgressBar(vm: AppViewModel, ep: Episode?, modifier: Modifier =
     val motionOn = Motion.enabled()
     LaunchedEffect(ep?.id, fraction) {
         if (motionOn) {
-            progress.animateTo(fraction, tween(durationMillis = 480, easing = LinearEasing))
+            progress.animateTo(fraction, tween(durationMillis = Motion.SEEK, easing = LinearEasing))
         } else {
             progress.snapTo(fraction)
         }
@@ -841,7 +841,7 @@ private fun DockTabBar(
     val index = DOCK_TABS.indexOfFirst { it.id == active }.coerceAtLeast(0)
     val indicatorOffset by animateFloatAsState(
         targetValue = widthPx * index / DOCK_TABS.size.toFloat(),
-        animationSpec = tween(200),
+        animationSpec = tween(Motion.BASE),
         label = "dockTabPill",
     )
     val barShape = RoundedCornerShape(Radius.Card)
@@ -943,7 +943,7 @@ private fun DockMenu(
     LaunchedEffect(key) { entered = true }
     val enter by animateFloatAsState(
         targetValue = if (entered) 1f else 0f,
-        animationSpec = tween(durationMillis = 260, easing = menuEase),
+        animationSpec = tween(durationMillis = Motion.BASE, easing = menuEase),
         label = "dockMenuEnter",
     )
     val density = LocalDensity.current
@@ -1245,7 +1245,7 @@ private fun DockMenuRow(
     }
     val rowAlpha by animateFloatAsState(
         targetValue = if (shown) 1f else 0f,
-        animationSpec = tween(durationMillis = 240, easing = rowEase),
+        animationSpec = tween(durationMillis = Motion.BASE, easing = rowEase),
         label = "dockRowEnter",
     )
     val rowLift = with(LocalDensity.current) { 8.dp.toPx() }

@@ -372,7 +372,7 @@ private fun AppRoot(
                             if (fromDepth == 0 && toDepth == 0) {
                                 // 平级 tab 不横向滑动，改用短淡入淡出给切换一个柔和反馈。
                                 fadeIn(tween(Motion.BASE, easing = Motion.Decel)) togetherWith
-                                    fadeOut(tween(160, easing = Motion.Accel))
+                                    fadeOut(tween(Motion.EXIT, easing = Motion.Accel))
                             } else {
                                 pageTransition(forward = toDepth >= fromDepth)
                             }
@@ -409,8 +409,8 @@ private fun AppRoot(
                         visible = searchOpen,
                         enter = fadeIn(tween(Motion.BASE, easing = Motion.Decel)) +
                             scaleIn(tween(Motion.BASE, easing = Motion.Decel), initialScale = 0.98f),
-                        exit = fadeOut(tween(140, easing = Motion.Accel)) +
-                            scaleOut(tween(140, easing = Motion.Accel), targetScale = 0.98f),
+                        exit = fadeOut(tween(Motion.EXIT, easing = Motion.Accel)) +
+                            scaleOut(tween(Motion.EXIT, easing = Motion.Accel), targetScale = 0.98f),
                     ) {
                         SearchOverlay(vm = vm, onClose = { searchOpen = false })
                     }
@@ -426,9 +426,9 @@ private fun AppRoot(
                             enter = fadeIn(tween(Motion.BASE, easing = Motion.Decel)) +
                                 slideInVertically(tween(Motion.BASE, easing = Motion.Decel)) { (it * 0.34f).toInt() } +
                                 scaleIn(tween(Motion.BASE, easing = Motion.Decel), initialScale = 0.97f),
-                            exit = fadeOut(tween(150, easing = Motion.Accel)) +
-                                slideOutVertically(tween(150, easing = Motion.Accel)) { (it * 0.34f).toInt() } +
-                                scaleOut(tween(150, easing = Motion.Accel), targetScale = 0.97f),
+                            exit = fadeOut(tween(Motion.EXIT, easing = Motion.Accel)) +
+                                slideOutVertically(tween(Motion.EXIT, easing = Motion.Accel)) { (it * 0.34f).toInt() } +
+                                scaleOut(tween(Motion.EXIT, easing = Motion.Accel), targetScale = 0.97f),
                         ) {
                             AppDock(
                                 vm = vm,
@@ -442,8 +442,8 @@ private fun AppRoot(
                         visible = vm.isMeOpen,
                         enter = fadeIn(tween(Motion.BASE, easing = Motion.Decel)) +
                             slideInHorizontally(tween(Motion.PAGE, easing = Motion.Decel)) { (it * 0.16f).toInt() },
-                        exit = fadeOut(tween(150, easing = Motion.Accel)) +
-                            slideOutHorizontally(tween(170, easing = Motion.Accel)) { (it * 0.16f).toInt() },
+                        exit = fadeOut(tween(Motion.EXIT, easing = Motion.Accel)) +
+                            slideOutHorizontally(tween(Motion.EXIT, easing = Motion.Accel)) { (it * 0.16f).toInt() },
                     ) {
                         MeScreen(
                             vm = vm,
@@ -455,8 +455,8 @@ private fun AppRoot(
                         visible = vm.isPlayerOpen,
                         enter = fadeIn(tween(Motion.BASE, easing = Motion.Decel)) +
                             slideInVertically(tween(Motion.PAGE, easing = Motion.Decel)) { (it * 0.16f).toInt() },
-                        exit = fadeOut(tween(150, easing = Motion.Accel)) +
-                            slideOutVertically(tween(190, easing = Motion.Accel)) { (it * 0.16f).toInt() },
+                        exit = fadeOut(tween(Motion.EXIT, easing = Motion.Accel)) +
+                            slideOutVertically(tween(Motion.EXIT, easing = Motion.Accel)) { (it * 0.16f).toInt() },
                     ) {
                         PlayerScreen(vm)
                     }
@@ -482,8 +482,8 @@ private fun pageTransition(forward: Boolean): ContentTransform {
         slideInHorizontally(tween(Motion.PAGE, easing = Motion.Decel)) {
             (it * 0.14f * dir).toInt()
         }
-    val exit = fadeOut(tween(150, easing = Motion.Accel)) +
-        slideOutHorizontally(tween(150, easing = Motion.Accel)) {
+    val exit = fadeOut(tween(Motion.EXIT, easing = Motion.Accel)) +
+        slideOutHorizontally(tween(Motion.EXIT, easing = Motion.Accel)) {
             (-it * 0.14f * dir).toInt()
         }
     return enter togetherWith exit

@@ -9,9 +9,9 @@
    页面不得再直接挂 `glassSaturatedBlurEffect`。
 3. 触控热区：`cleanClick` / `cleanCombinedClick` 必须经过 `minimumInteractiveComponentSize`；
    页面不得绕过它们直调 `clickable`；`CircleButton` 必须传 `contentDescription`。
-4. 视觉 token 棘轮：`ui/*.kt` 里的 `Color(0x...)`（除 `Ui.kt` token 定义）与
-   `RoundedCornerShape(<数字>.dp)` 字面量不得超过当前基线。
-5. 动效：`tween` 字面量时长不得超过 560ms（页面级换页应走 `Motion` token）。
+4. 视觉 token：`ui/*.kt` 里的 `Color(0x...)`（除 `Ui.kt` token 定义）与
+   `RoundedCornerShape(<数字>.dp)` 字面量必须为 0 处。
+5. 动效：`tween` 必须全部走 `Motion.*` 角色（字面量 0 处），且任何时长不得超过 560ms。
 
 用法：python android/scripts/ui-audit.py [--json out/ui-audit.json]
 退出码 0 = 全部门禁通过；1 = 有违规项。
@@ -28,6 +28,7 @@ MIN_FONT_SP = 12.0
 MAX_HEX_OUTSIDE_TOKENS = 0
 MAX_RADIUS_LITERALS = 0
 MAX_LITERAL_TWEEN_MS = 560
+MAX_LITERAL_TWEENS = 0
 
 
 def read(p: Path) -> str:
@@ -222,6 +223,10 @@ def main() -> int:
     errors += glass_errs
     errors += touch_errs
     errors += motion_errs
+    if literal_tweens > MAX_LITERAL_TWEENS:
+        errors.append(
+            f"存在 {literal_tweens} 处 tween 数字字面量，超过基线 {MAX_LITERAL_TWEENS}；请改用 Motion.* 角色"
+        )
 
     report = {
         "ok": not errors,
@@ -234,6 +239,7 @@ def main() -> int:
             "radiusLiteralCount": len(radius_locs),
             "radiusLiteralBudget": MAX_RADIUS_LITERALS,
             "literalTweenCount": literal_tweens,
+            "literalTweenBudget": MAX_LITERAL_TWEENS,
             "literalTweenMaxMs": MAX_LITERAL_TWEEN_MS,
         },
         "errors": errors,
