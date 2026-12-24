@@ -110,7 +110,7 @@ fun QueueScreen(vm: AppViewModel) {
                                         vm.toast("该集没有可播放的音频或视频地址")
                                     }
                                 },
-                                size = 40.dp,
+                                size = 38.dp,
                                 iconSize = 18.dp,
                                 background = Tokens.Accent,
                                 tint = Tokens.OnAccent,

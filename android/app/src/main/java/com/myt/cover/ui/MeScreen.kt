@@ -171,7 +171,7 @@ fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) 
                             icon = MpIconKind.Gear,
                             contentDescription = "设置",
                             onClick = onOpenSettings,
-                            size = 40.dp,
+                            size = 38.dp,
                             iconSize = 19.dp,
                         )
                     }

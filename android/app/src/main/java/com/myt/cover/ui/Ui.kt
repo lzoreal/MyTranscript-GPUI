@@ -757,6 +757,11 @@ fun CoverImage(
     }
 }
 
+/**
+ * 圆形图标按钮。尺寸只取四档（design-audit.py 守门，不新增中间档）：
+ * 36 二级页顶栏（返回/搜索/更多/关闭） / 38 一级页·浮层·行内（默认） / 46 电台播放页两侧副操作 / 50 Dock 主圆钮。
+ * 触控热区由 minimumInteractiveComponentSize() 兜底到 ≥48dp。
+ */
 @Composable
 fun CircleButton(
     icon: MpIconKind,

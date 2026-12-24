@@ -8,7 +8,8 @@
 2. 空态：每个 EmptyHint(...) 调用必须带 icon = ...，不允许只剩一句话的空态。
 3. 底栏避让：dockBottomInset 只允许出现在底栏可见屏与叠在底栏上的浮层；且这些屏必须至少用一处
    （防回退：RadioScreen 实测底部瓦片被底栏压住 ~36dp）。
-4. 圆形按钮：CircleButton 的 size 只能取已登记档位（36 / 38 / 40 / 46 / 50）；新增尺寸先收敛再登记。
+4. 圆形按钮：CircleButton 的 size 只能取已登记的四档（36 二级页顶栏 / 38 一级页·浮层·行内 /
+   46 电台播放页副操作 / 50 Dock 主圆钮）；新增尺寸先收敛再登记，不允许 40 这类中间档回潮。
 5. 加载骨架：SkeletonBlock 不得是零调用死代码；ReaderScreen 文字稿加载态必须走 SkeletonBlock。
 6. 原语唯一：共享原语（EmptyHint / SkeletonBlock / PrimaryPill / CircleButton / MeSection /
    SettingGroupCard / SectionLabel / MeLibraryRow / QueueGroupLabel / CrumbBar）不得有第二份定义。
@@ -36,7 +37,7 @@ DOCK_ALLOWED = {
 # Ui.kt 定义 dockBottomInset 本身。
 DOCK_EXEMPT = {"Ui"}
 
-CIRCLE_SIZES = {"36", "38", "40", "46", "50"}
+CIRCLE_SIZES = {"36", "38", "46", "50"}
 
 UNIQUE_PRIMITIVES = [
     "EmptyHint", "SkeletonBlock", "PrimaryPill", "CircleButton", "MeSection",
