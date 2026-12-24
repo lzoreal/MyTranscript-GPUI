@@ -9,7 +9,7 @@ impl AppState {
         p: &Palette,
         cx: &mut gpui::Context<Self>,
     ) -> Div {
-        let tab = self.ui.disc_tab() as usize;
+        let tab = (self.ui.disc_tab() as usize).min(3);
         let region = self.ui.disc_region().to_string();
         self.rt
             .feed()
@@ -20,7 +20,8 @@ impl AppState {
         let body = match tab {
             0 => self.disc_rank(p, cx),
             1 => self.disc_search(p, cx),
-            _ => self.disc_catalog(p, cx),
+            2 => self.disc_catalog(p, cx),
+            _ => self.year_end_body(p, cx),
         };
 
         let mut card = div().flex().flex_col().mt(px(16.));
@@ -34,12 +35,14 @@ impl AppState {
                 match tab {
                     0 => "排行榜",
                     1 => "在线搜索",
-                    _ => "本站目录",
+                    2 => "本站目录",
+                    _ => "年度榜单",
                 },
                 match tab {
                     0 => "APPLE PODCASTS · 总榜 / 分类榜",
                     1 => "APPLE PODCASTS · 目录检索",
-                    _ => "LOCAL CATALOG · 增强源",
+                    2 => "LOCAL CATALOG · 增强源",
+                    _ => "ORIGINAL LISTS · 原文榜单档案",
                 },
             ))
             .child(body);

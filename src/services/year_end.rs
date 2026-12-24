@@ -1,0 +1,145 @@
+//! 年度榜单远程快照同步：GitHub Pages 主源 → 本地缓存 → 下次启动生效。
+//!
+//! 不阻塞启动，也不直接写盘：拉到合法且 `generatedAt` 更新的快照后交给 `app::writer`
+//! 原子落盘；失败 / 离线 / 远程版本过新时静默保留本地或内置快照，页面始终可用。
+
+use std::io::Read as _;
+use std::sync::Arc;
+use std::time::Duration;
+
+use mt_core::year_end::Archive;
+
+use crate::app::writer::Writer;
+
+const MAX_BYTES: u64 = 2 * 1024 * 1024;
+
+fn is_newer(remote: &str, current: &str) -> bool {
+    !remote.is_empty() && (current.is_empty() || remote > current)
+}
+
+pub(crate) fn spawn_sync(writer: Arc<Writer>, current_generated_at: String) {
+    if crate::probe::on("MYT_NO_YEAR_END_SYNC") || crate::probe::var("MYT_YEAR_END").is_some() {
+        return;
+    }
+    let url = crate::probe::var("MYT_YEAR_END_URL")
+        .filter(|u| !u.trim().is_empty())
+        .unwrap_or_else(|| crate::data::YEAR_END_URL.to_string());
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return;
+    }
+    let spawned = std::thread::Builder::new()
+        .name("year-end-sync".into())
+        .spawn(move || sync_once(&url, &writer, &current_generated_at));
+    if spawned.is_err() {
+        crate::log_debug!("year-end", "远程同步线程起不来，继续用本地快照");
+    }
+}
+
+fn sync_once(url: &str, writer: &Arc<Writer>, current_generated_at: &str) {
+    let resp = match ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(6))
+        .timeout_read(Duration::from_secs(10))
+        .user_agent("MyTranscript/0.1")
+        .build()
+        .get(url)
+        .call()
+    {
+        Ok(r) if r.status() == 200 => r,
+        Ok(r) => {
+            crate::log_debug!("year-end", "远程快照 HTTP {}", r.status());
+            return;
+        }
+        Err(e) => {
+            crate::log_debug!("year-end", "远程快照拉取失败：{e}");
+            return;
+        }
+    };
+    let mut bytes = Vec::with_capacity(64 * 1024);
+    if resp
+        .into_reader()
+        .take(MAX_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .is_err()
+        || bytes.len() as u64 > MAX_BYTES
+    {
+        crate::log_debug!("year-end", "远程快照读取失败或超过大小上限");
+        return;
+    }
+    let Ok(text) = String::from_utf8(bytes) else {
+        crate::log_debug!("year-end", "远程快照不是 UTF-8");
+        return;
+    };
+    let Some(archive) = Archive::parse(&text) else {
+        crate::log_debug!("year-end", "远程快照 schema 不兼容或损坏");
+        return;
+    };
+    if !is_newer(&archive.generated_at, current_generated_at) {
+        return;
+    }
+    writer.push_year_end(&text);
+    crate::log_debug!("year-end", "远程快照入队：{}", archive.generated_at);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{is_newer, sync_once};
+    use crate::app::writer::Writer;
+    use std::io::{Read as _, Write as _};
+    use std::net::TcpListener;
+    use std::time::Duration;
+
+    #[test]
+    fn only_newer_generated_at_replaces_current() {
+        assert!(is_newer("2026-12-25T00:00:00Z", "2026-12-24T00:00:00Z"));
+        assert!(!is_newer("2026-12-24T00:00:00Z", "2026-12-24T00:00:00Z"));
+        assert!(!is_newer("2026-12-23T00:00:00Z", "2026-12-24T00:00:00Z"));
+        assert!(is_newer("2026-12-24T00:00:00Z", ""));
+        assert!(!is_newer("", "2026-12-24T00:00:00Z"));
+    }
+
+    #[test]
+    fn newer_snapshot_is_fetched_and_cached_through_writer() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let body = r#"{"schemaVersion":1,"generatedAt":"2026-12-25T00:00:00Z","lists":[],"shows":[]}"#;
+        let body_owned = body.to_string();
+        let server = std::thread::spawn(move || {
+            let (mut sock, _) = listener.accept().unwrap();
+            sock.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+            let mut req = Vec::new();
+            let mut buf = [0u8; 512];
+            while !req.windows(4).any(|w| w == b"\r\n\r\n") {
+                let n = sock.read(&mut buf).unwrap_or(0);
+                if n == 0 {
+                    break;
+                }
+                req.extend_from_slice(&buf[..n]);
+            }
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body_owned.len(),
+                body_owned
+            );
+            let _ = sock.write_all(resp.as_bytes());
+        });
+        let dir = std::env::temp_dir().join(format!(
+            "myt-year-end-sync-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let writer = Writer::new(dir.clone());
+        sync_once(
+            &format!("http://{addr}/year-end-lists.json"),
+            &writer,
+            "2026-12-24T00:00:00Z",
+        );
+        server.join().unwrap();
+        assert!(writer.flush(Duration::from_secs(5)));
+        let got = std::fs::read_to_string(dir.join("year-end-lists.json")).unwrap();
+        assert_eq!(got, body);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

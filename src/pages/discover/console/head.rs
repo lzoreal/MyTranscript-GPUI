@@ -41,7 +41,7 @@ impl AppState {
         tab: usize,
         cx: &mut gpui::Context<Self>,
     ) -> Div {
-        let names = ["排行榜", "在线搜索", "本站目录"];
+        let names = ["排行榜", "在线搜索", "本站目录", "年度榜单"];
         let mut tabs = div()
             .flex()
             .items_center()

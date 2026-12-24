@@ -39,6 +39,7 @@ pub mod study_store;
 pub mod text;
 pub mod time;
 pub mod transcript;
+pub mod year_end;
 
 pub use catalog::{Catalog, clock, duration_label, relative_day};
 pub use models::{CustomItem, CustomShow, Episode, Hit, Rank, Show, Station};

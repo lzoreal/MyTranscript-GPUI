@@ -4,3 +4,4 @@ pub mod feed;
 pub mod fs;
 pub mod plugins;
 pub mod wallpaper;
+pub mod year_end;

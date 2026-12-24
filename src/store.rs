@@ -320,6 +320,20 @@ pub fn load_from(p: &std::path::Path) -> Option<Saved> {
     Some(v)
 }
 
+/// 年度榜单远程快照的本地缓存（GitHub Pages 刷新后下次启动优先读它）。
+pub fn year_end_path() -> PathBuf {
+    dir().join("year-end-lists.json")
+}
+
+/// 显式目录原子写年度榜单快照（写线程 / 单测用，不依赖全局路径）。
+pub fn year_end_save_at(dir: &Path, raw: &str) -> crate::error::AppResult<()> {
+    write_text_atomic(
+        &dir.join("year-end-lists.json"),
+        raw,
+        ParentDir::CreateIfMissing,
+    )
+}
+
 /// 学习缓存 + 问答线程：`study-cache.json`（与 `state.json` 分离，见 `mt-core::study_store`）。
 pub fn study_path() -> PathBuf {
     dir().join("study-cache.json")

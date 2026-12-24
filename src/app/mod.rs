@@ -215,6 +215,12 @@ impl AppState {
         }
         this.start_clock(cx);
         this.apply_env_defaults();
+        // 年度榜单：内置快照立即可用；后台向 GitHub Pages 取更新，下次启动生效。
+        let ye = crate::data::year_end();
+        crate::services::year_end::spawn_sync(
+            this.rt.writer().clone(),
+            ye.generated_at.clone(),
+        );
         if crate::probe::on("MYT_TOAST") {
             this.toast("已把第 1 集移到第 4 位", cx);
         }

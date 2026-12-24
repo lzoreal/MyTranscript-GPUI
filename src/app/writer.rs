@@ -27,6 +27,8 @@ use crate::store::Saved;
 struct Slots {
     state: Option<Saved>,
     study: Option<StudyStore>,
+    /// 年度榜单远程快照原文（只有比当前内置版本新时才入队）。
+    year_end: Option<String>,
     /// 写线程正拿着快照在写（此时队列已空，但还没落完）。
     writing: bool,
     /// 连续跳过次数（`MYT_WRITE` 关掉时入队直接 return，用不到；留着给日志定位）。
@@ -72,7 +74,7 @@ impl Writer {
                 Ok(g) => g,
                 Err(_) => return, // 锁中毒：内存态已不可信，宁可停手也不写坏档
             };
-            while g.state.is_none() && g.study.is_none() {
+            while g.state.is_none() && g.study.is_none() && g.year_end.is_none() {
                 g = match self.cv.wait(g) {
                     Ok(g) => g,
                     Err(_) => return,
@@ -80,6 +82,7 @@ impl Writer {
             }
             let state = g.state.take();
             let study = g.study.take();
+            let year_end = g.year_end.take();
             g.writing = true;
             drop(g);
 
@@ -101,6 +104,17 @@ impl Writer {
                     Err(e) => crate::log_error!("store", "缓存写档失败：{e}"),
                 }
             }
+            if let Some(raw) = year_end {
+                let t0 = Instant::now();
+                match crate::store::year_end_save_at(&self.dir, &raw) {
+                    Ok(()) => crate::log_debug!(
+                        "store",
+                        "年度榜单缓存落盘 {}ms",
+                        t0.elapsed().as_millis()
+                    ),
+                    Err(e) => crate::log_error!("store", "年度榜单缓存写档失败：{e}"),
+                }
+            }
 
             if let Ok(mut g) = self.slots.lock() {
                 g.writing = false;
@@ -112,8 +126,12 @@ impl Writer {
     /// 队列里还有多少份没写（`wire` 还没拿走的）。
     #[cfg(test)]
     fn pending(&self) -> usize {
-        match self.slots.lock() {
-            Ok(g) => usize::from(g.state.is_some()) + usize::from(g.study.is_some()),
+        match &self.slots.lock() {
+            Ok(g) => {
+                usize::from(g.state.is_some())
+                    + usize::from(g.study.is_some())
+                    + usize::from(g.year_end.is_some())
+            }
             Err(_) => 0,
         }
     }
@@ -132,6 +150,11 @@ impl Writer {
                 && let Err(e) = crate::store::study_save_at(&self.dir, &v)
             {
                 crate::log_error!("store", "缓存写档失败：{e}");
+            }
+            if let Some(raw) = slots.year_end
+                && let Err(e) = crate::store::year_end_save_at(&self.dir, &raw)
+            {
+                crate::log_error!("store", "年度榜单缓存写档失败：{e}");
             }
             return;
         }
@@ -153,6 +176,11 @@ impl Writer {
         self.enqueue(|s| s.study = Some(v));
     }
 
+    pub(crate) fn push_year_end(self: &Arc<Self>, raw: &str) {
+        let raw = raw.to_string();
+        self.enqueue(|s| s.year_end = Some(raw));
+    }
+
     /// 等队列排空（关窗前调用）。返回是否在 `timeout` 内写完。
     pub(crate) fn flush(&self, timeout: Duration) -> bool {
         let deadline = Instant::now() + timeout;
@@ -161,7 +189,7 @@ impl Writer {
             Err(_) => return false,
         };
         loop {
-            if g.state.is_none() && g.study.is_none() && !g.writing {
+            if g.state.is_none() && g.study.is_none() && g.year_end.is_none() && !g.writing {
                 return true;
             }
             let now = Instant::now();

@@ -1,0 +1,417 @@
+//! 年度榜单档案（纯数据模型 / 解析 / 筛选）。
+//!
+//! 数据快照由 `scripts/build-year-end-lists.py` 生成，落在 `data/year-end-lists.json`。
+//! 这里不做网络与文件 IO：只负责 schema 校验、兼容读取与筛选。
+//! 新增字段必须先给 `#[serde(default)]`；语义变更时升 [`SCHEMA_VERSION`]。
+
+use std::collections::{HashMap, HashSet};
+
+use serde::{Deserialize, Serialize};
+
+/// 当前客户端能读懂的运行时 schema 版本。
+/// 读取时只接受 `1..=SCHEMA_VERSION`；更高版本由更新后的客户端处理，旧客户端回退到内置快照。
+pub const SCHEMA_VERSION: u32 = 1;
+
+fn default_schema() -> u32 {
+    SCHEMA_VERSION
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Archive {
+    #[serde(default = "default_schema")]
+    pub schema_version: u32,
+    #[serde(default)]
+    pub generated_at: String,
+    #[serde(default)]
+    pub lists: Vec<YearList>,
+    #[serde(default)]
+    pub shows: Vec<ArchiveShow>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct YearList {
+    #[serde(default)]
+    pub id: String,
+    /// 发布媒体 / 机构（如 TIME、小宇宙、豆瓣）。
+    #[serde(default)]
+    pub outlet: String,
+    #[serde(default)]
+    pub year: i32,
+    /// 原榜标题。
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub url: String,
+    #[serde(default)]
+    pub language: String,
+    /// `ranked` / `unranked` / `alphabetical`
+    #[serde(default)]
+    pub kind: String,
+    /// `complete` / `partial`
+    #[serde(default)]
+    pub completeness: String,
+    #[serde(default)]
+    pub coverage: Coverage,
+    #[serde(default)]
+    pub note: String,
+    #[serde(default)]
+    pub sections: Vec<ListSection>,
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Coverage {
+    #[serde(default)]
+    pub collected: u32,
+    #[serde(default)]
+    pub total: u32,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ListSection {
+    /// 稳定分区键（`overall` 或原文小标题）。
+    #[serde(default)]
+    pub name: String,
+    /// 面向展示的分区标题；`overall` 为空。
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub ranked: bool,
+    #[serde(default)]
+    pub entries: Vec<Entry>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Entry {
+    /// 原榜名次；不排名 / 字母序 / 未编号分榜为 `None`。
+    #[serde(default)]
+    pub rank: Option<u32>,
+    /// 原榜上的写法（可能带副标题或季数）。
+    #[serde(default)]
+    pub name: String,
+    /// 对应 `shows[].id`。
+    #[serde(default)]
+    pub show_id: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ArchiveShow {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub language: String,
+    #[serde(default)]
+    pub aliases: Vec<String>,
+    #[serde(default)]
+    pub feed_url: Option<String>,
+    #[serde(default)]
+    pub artwork: Option<String>,
+    #[serde(default)]
+    pub author: Option<String>,
+    #[serde(default)]
+    pub genre: Option<String>,
+    #[serde(default)]
+    pub episode_count: u32,
+    #[serde(default)]
+    pub apple_id: Option<u64>,
+    #[serde(default)]
+    pub apple_name: Option<String>,
+    #[serde(default)]
+    pub apple_url: Option<String>,
+    /// `apple` 表示解析到 Apple 目录 / feed；其余按只读处理。
+    #[serde(default)]
+    pub resolution: String,
+    #[serde(default)]
+    pub resolution_note: String,
+}
+
+impl Archive {
+    /// 解析运行时快照；schema 版本高于当前客户端时拒绝，交给内置快照兜底。
+    pub fn parse(text: &str) -> Option<Self> {
+        let value: serde_json::Value = serde_json::from_str(text).ok()?;
+        let version = value
+            .get("schemaVersion")
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(SCHEMA_VERSION as u64);
+        if version == 0 || version > SCHEMA_VERSION as u64 {
+            return None;
+        }
+        let mut archive: Archive = serde_json::from_value(value).ok()?;
+        archive.schema_version = version as u32;
+        Some(archive)
+    }
+
+    pub fn show_map(&self) -> HashMap<&str, &ArchiveShow> {
+        self.shows
+            .iter()
+            .map(|s| (s.id.as_str(), s))
+            .collect()
+    }
+
+    /// 去重后的年份，从新到旧。
+    pub fn years(&self) -> Vec<i32> {
+        let mut seen = HashSet::new();
+        let mut years: Vec<i32> = self
+            .lists
+            .iter()
+            .map(|l| l.year)
+            .filter(|y| seen.insert(*y))
+            .collect();
+        years.sort_unstable_by(|a, b| b.cmp(a));
+        years
+    }
+
+    /// 按榜单出现顺序去重后的来源名称。
+    pub fn outlets(&self) -> Vec<String> {
+        let mut seen = HashSet::new();
+        self.lists
+            .iter()
+            .filter(|l| seen.insert(l.outlet.clone()))
+            .map(|l| l.outlet.clone())
+            .collect()
+    }
+
+    pub fn entry_count(&self) -> usize {
+        self.lists.iter().map(list_entry_count).sum()
+    }
+
+    pub fn unresolved_shows(&self) -> usize {
+        self.shows
+            .iter()
+            .filter(|s| !is_subscribable(s))
+            .count()
+    }
+}
+
+impl YearList {
+    pub fn entry_count(&self) -> usize {
+        self.sections.iter().map(|s| s.entries.len()).sum()
+    }
+
+    /// 榜单右侧的覆盖口径：完整原榜只报条数；不完整 / 部分收录补出 `已收录/原榜`。
+    pub fn coverage_text(&self) -> String {
+        let n = self.entry_count();
+        if self.completeness == "partial" || self.coverage.total > self.coverage.collected && self.coverage.total > 0
+        {
+            let total = if self.coverage.total > 0 {
+                self.coverage.total
+            } else {
+                n as u32
+            };
+            format!("{} / {} 条", self.coverage.collected, total)
+        } else {
+            format!("{n} 条")
+        }
+    }
+
+    pub fn kind_label(&self) -> &'static str {
+        kind_label(&self.kind)
+    }
+
+    pub fn language_label(&self) -> &'static str {
+        language_label(&self.language)
+    }
+}
+
+impl ListSection {
+    /// 分区展示标题：`overall` 没有标题，其余保留原文小标题。
+    pub fn display_title(&self) -> Option<&str> {
+        if self.name == "overall" || self.title.trim().is_empty() {
+            None
+        } else {
+            Some(self.title.as_str())
+        }
+    }
+}
+
+/// 筛选条件；`None` 表示不限。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ArchiveFilter<'a> {
+    pub year: Option<i32>,
+    pub outlet: Option<&'a str>,
+    pub language: Option<&'a str>,
+}
+
+impl ArchiveFilter<'_> {
+    pub fn matches(&self, list: &YearList) -> bool {
+        self.year.is_none_or(|y| list.year == y)
+            && self.outlet.is_none_or(|o| list.outlet == o)
+            && self.language.is_none_or(|l| list.language == l)
+    }
+}
+
+/// 保持快照顺序（年份降序、同年按来源顺序）返回命中的原榜。
+pub fn filter_lists<'a>(archive: &'a Archive, filter: &ArchiveFilter<'_>) -> Vec<&'a YearList> {
+    archive.lists.iter().filter(|l| filter.matches(l)).collect()
+}
+
+/// 只有解析到 http(s) feed 的节目才允许订阅；其余保留只读。
+pub fn is_subscribable(show: &ArchiveShow) -> bool {
+    show.feed_url
+        .as_deref()
+        .is_some_and(|u| u.starts_with("http://") || u.starts_with("https://"))
+}
+
+pub fn list_entry_count(list: &YearList) -> usize {
+    list.entry_count()
+}
+
+pub fn kind_label(kind: &str) -> &'static str {
+    match kind {
+        "ranked" => "排名",
+        "alphabetical" => "字母序",
+        "unranked" => "不排名",
+        _ => "原榜",
+    }
+}
+
+pub fn language_label(lang: &str) -> &'static str {
+    match lang {
+        "zh" => "中文",
+        "en" => "英文",
+        "" => "未标注",
+        _ => "其他",
+    }
+}
+
+/// 原榜里排名的展示文本；不排名 / 字母序返回占位符。
+pub fn rank_label(entry: &Entry, section: &ListSection, list: &YearList) -> String {
+    if let Some(r) = entry.rank {
+        return r.to_string();
+    }
+    if list.kind == "alphabetical" {
+        return "·".to_string();
+    }
+    if section.ranked {
+        return "–".to_string();
+    }
+    "·".to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SAMPLE: &str = r#"{
+      "schemaVersion": 1,
+      "generatedAt": "2026-12-24T00:00:00Z",
+      "lists": [
+        {"id":"a","outlet":"小宇宙","year":2025,"title":"2025 小宇宙年度播客","url":"https://example.com/a","language":"zh","kind":"unranked","completeness":"complete","coverage":{"collected":2,"total":2},"note":"","sections":[{"name":"年度新播客","title":"年度新播客","ranked":false,"entries":[{"rank":null,"name":"节目甲","showId":"s1"},{"rank":null,"name":"节目乙","showId":"s2"}]}]},
+        {"id":"b","outlet":"TIME","year":2024,"title":"The 10 Best Podcasts of 2024","url":"https://example.com/b","language":"en","kind":"ranked","completeness":"complete","coverage":{"collected":1,"total":1},"note":"","sections":[{"name":"overall","title":"","ranked":true,"entries":[{"rank":1,"name":"Show A","showId":"s3"}]}]},
+        {"id":"c","outlet":"BBC","year":2025,"title":"Partial","url":"","language":"en","kind":"unranked","completeness":"partial","coverage":{"collected":3,"total":10},"note":"仅收录公开摘要","sections":[{"name":"overall","title":"","ranked":false,"entries":[{"rank":null,"name":"Show B","showId":"s4"}]}]}
+      ],
+      "shows": [
+        {"id":"s1","name":"节目甲","language":"zh","aliases":[],"feedUrl":"https://example.com/s1.xml","artwork":null,"author":"主播","genre":"文化","episodeCount":12,"appleId":1,"appleName":"节目甲","appleUrl":null,"resolution":"apple","resolutionNote":"exact"},
+        {"id":"s2","name":"节目乙","language":"zh","aliases":[],"feedUrl":null,"artwork":null,"author":null,"genre":null,"episodeCount":0,"appleId":null,"appleName":null,"appleUrl":null,"resolution":"unresolved","resolutionNote":""},
+        {"id":"s3","name":"Show A","language":"en"},
+        {"id":"s4","name":"Show B","language":"en","feedUrl":"http://example.com/s4.xml"}
+      ]
+    }"#;
+
+    #[test]
+    fn parses_snapshot_and_tolerates_missing_optional_fields() {
+        let a = Archive::parse(SAMPLE).expect("sample must parse");
+        assert_eq!(a.schema_version, 1);
+        assert_eq!(a.lists.len(), 3);
+        assert_eq!(a.shows.len(), 4);
+        // s3 只有必填/默认字段，仍应被读取，缺省为不可订阅。
+        let s3 = a.shows.iter().find(|s| s.id == "s3").unwrap();
+        assert_eq!(s3.name, "Show A");
+        assert!(!is_subscribable(s3));
+        assert!(is_subscribable(a.shows.iter().find(|s| s.id == "s1").unwrap()));
+        assert_eq!(a.years(), vec![2025, 2024]);
+        assert_eq!(a.outlets(), vec!["小宇宙", "TIME", "BBC"]);
+        assert_eq!(a.entry_count(), 4);
+
+        let m = a.show_map();
+        assert_eq!(m.get("s2").map(|s| s.name.as_str()), Some("节目乙"));
+    }
+
+    #[test]
+    fn rejects_newer_schema_and_zero_version() {
+        assert!(Archive::parse(r#"{"schemaVersion":2,"lists":[],"shows":[]}"#).is_none());
+        assert!(Archive::parse(r#"{"schemaVersion":0,"lists":[],"shows":[]}"#).is_none());
+        // 缺省 schemaVersion 按当前版本兼容读取。
+        let a = Archive::parse(r#"{"lists":[],"shows":[]}"#).unwrap();
+        assert_eq!(a.schema_version, SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn filters_by_year_outlet_and_language_in_snapshot_order() {
+        let a = Archive::parse(SAMPLE).unwrap();
+        let all = filter_lists(&a, &ArchiveFilter::default());
+        assert_eq!(all.iter().map(|l| l.id.as_str()).collect::<Vec<_>>(), vec!["a", "b", "c"]);
+        let zh = filter_lists(
+            &a,
+            &ArchiveFilter {
+                language: Some("zh"),
+                ..Default::default()
+            },
+        );
+        assert_eq!(zh.len(), 1);
+        assert_eq!(zh[0].id, "a");
+        let y25 = filter_lists(
+            &a,
+            &ArchiveFilter {
+                year: Some(2025),
+                language: Some("en"),
+                ..Default::default()
+            },
+        );
+        assert_eq!(y25.iter().map(|l| l.id.as_str()).collect::<Vec<_>>(), vec!["c"]);
+        let time = filter_lists(
+            &a,
+            &ArchiveFilter {
+                outlet: Some("TIME"),
+                ..Default::default()
+            },
+        );
+        assert_eq!(time.len(), 1);
+        assert_eq!(time[0].title, "The 10 Best Podcasts of 2024");
+    }
+
+    #[test]
+    fn labels_and_coverage_follow_original_list_shape() {
+        let a = Archive::parse(SAMPLE).unwrap();
+        let bbc = &a.lists[2];
+        assert_eq!(bbc.kind_label(), "不排名");
+        assert_eq!(bbc.language_label(), "英文");
+        assert_eq!(bbc.coverage_text(), "3 / 10 条");
+        assert_eq!(a.lists[1].coverage_text(), "1 条");
+        assert_eq!(a.lists[0].sections[0].display_title(), Some("年度新播客"));
+        assert_eq!(a.lists[1].sections[0].display_title(), None);
+        let e = &a.lists[1].sections[0].entries[0];
+        assert_eq!(rank_label(e, &a.lists[1].sections[0], &a.lists[1]), "1");
+        let e2 = &a.lists[0].sections[0].entries[0];
+        assert_eq!(rank_label(e2, &a.lists[0].sections[0], &a.lists[0]), "·");
+    }
+
+    #[test]
+    fn real_snapshot_is_valid_and_respects_invariants() {
+        let text = include_str!("../../../data/year-end-lists.json");
+        let a = Archive::parse(text).expect("bundled year-end snapshot must parse");
+        assert_eq!(a.lists.len(), 17);
+        assert_eq!(a.shows.len(), 266);
+        assert_eq!(a.entry_count(), 445);
+        let ids: HashSet<&str> = a.shows.iter().map(|s| s.id.as_str()).collect();
+        for list in &a.lists {
+            for sec in &list.sections {
+                for e in &sec.entries {
+                    assert!(ids.contains(e.show_id.as_str()), "dangling showId {}", e.show_id);
+                }
+            }
+        }
+        assert!(a.unresolved_shows() > 0, "无订阅源的节目要保留只读");
+        assert_eq!(
+            a.shows.iter().filter(|s| is_subscribable(s)).count() + a.unresolved_shows(),
+            a.shows.len()
+        );
+    }
+}

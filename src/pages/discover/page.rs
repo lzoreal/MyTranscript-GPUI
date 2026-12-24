@@ -21,7 +21,7 @@ impl AppState {
         let mono = p.pack == crate::theme::Pack::MonoTech;
         let light = p.pack == crate::theme::Pack::Glass2 || maxi;
         let custom = liquid || light || maxi || mono;
-        let dtab = self.ui.disc_tab().min(2);
+        let dtab = self.ui.disc_tab().min(3);
         let shows = self.library.catalog().shows.clone();
         let tab = self.ui.tab();
         let sort = self.ui.disc_sort();
@@ -125,7 +125,7 @@ impl AppState {
                 ),
         );
 
-        // 真壳桌面端 `#discoverTabs`：排行榜（默认）/ 在线搜索 / 本站目录
+        // 真壳桌面端 `#discoverTabs`：排行榜（默认）/ 在线搜索 / 本站目录 / 年度榜单
         let mut tabs_row = div()
             .flex()
             .items_center()
@@ -134,7 +134,9 @@ impl AppState {
             .mb(px(18.))
             .border_b_1()
             .border_color(p.line);
-        for (i, label) in ["排行榜", "在线搜索", "本站目录"].into_iter().enumerate() {
+        for (i, label) in ["排行榜", "在线搜索", "本站目录", "年度榜单"]
+            .into_iter()
+            .enumerate() {
             let on = i as u8 == dtab;
             tabs_row = tabs_row.child(
                 div()
@@ -316,6 +318,23 @@ impl AppState {
                     ))
                     .child(self.discover_chart_body(p, cx)),
                 18.,
+            ))
+        } else {
+            None
+        };
+        let year_end_card = if dtab == 3 {
+            let summary = format!(
+                "{} 份原榜 · {} 档节目",
+                crate::data::year_end().lists.len(),
+                crate::data::year_end().shows.len()
+            );
+            Some(card(
+                div()
+                    .flex()
+                    .flex_col()
+                    .child(card_head("年度榜单", summary))
+                    .child(self.year_end_body(p, cx)),
+                14.,
             ))
         } else {
             None
@@ -940,9 +959,10 @@ impl AppState {
 
         let mut root = div().flex().flex_col().child(head);
         if custom {
-            // 真壳液态玻璃发现页没有三标签页：在线搜索 + 本站目录同屏连续铺开。
+            // 真壳液态玻璃发现页没有三标签页：在线搜索 + 本站目录 + 年度榜单同屏连续铺开。
             root = root.child(div().mt(px(16.)).child(online));
             root = root.child(div().mt(px(14.)).child(directory));
+            root = root.child(div().mt(px(14.)).child(self.year_end_card(p, cx)));
         } else {
             root = root.child(tabs_row);
             if let Some(chart) = chart_card {
@@ -953,6 +973,9 @@ impl AppState {
             }
             if dtab == 2 {
                 root = root.child(directory);
+            }
+            if let Some(ye) = year_end_card {
+                root = root.child(ye);
             }
         }
         if (dtab == 2 || custom) && poster {

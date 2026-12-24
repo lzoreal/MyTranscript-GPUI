@@ -14,6 +14,10 @@
 *.json.bak
 *.json.bad-*
 
+# 年度榜单构建缓存与原始清洗数据（本地生成，不进仓）
+/year_end_apple_cache.json
+/核心榜单清洗结果.json
+
 # 协作者本地笔记（不对应仓库产物）
 /.workbuddy/
 

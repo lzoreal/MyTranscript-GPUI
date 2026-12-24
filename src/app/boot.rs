@@ -302,10 +302,19 @@ impl AppState {
             *self.ui.query_mut() = q;
         }
         if let Some(v) = crate::probe::var("MYT_DISCTAB") {
-            // 截图/门禁用：0 本站 / 1 在线搜索 / 2 分类榜
+            // 截图/门禁用：0 排行榜 / 1 在线搜索 / 2 本站目录 / 3 年度榜单
             if let Ok(n) = v.parse::<u8>() {
-                *self.ui.disc_tab_mut() = n.min(2);
+                *self.ui.disc_tab_mut() = n.min(3);
             }
+        }
+        if let Some(y) = crate::probe::var("MYT_YE_YEAR") {
+            *self.ui.disc_ye_year_mut() = y.trim().parse().unwrap_or(0);
+        }
+        if let Some(o) = crate::probe::var("MYT_YE_OUTLET") {
+            *self.ui.disc_ye_outlet_mut() = o.trim().to_string();
+        }
+        if let Some(l) = crate::probe::var("MYT_YE_LANG") {
+            *self.ui.disc_ye_lang_mut() = l.trim().to_string();
         }
         if let Some(q) = crate::probe::var("MYT_DISCQ") {
             // 截图/门禁用：预填发现页关键词并立刻真检索
