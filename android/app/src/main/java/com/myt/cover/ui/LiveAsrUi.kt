@@ -47,7 +47,7 @@ import com.myt.cover.playback.LiveLine
 import kotlin.math.roundToInt
 
 /** 实时识别错误态圆点/文字色（对齐桌面端 rgb(0.788, 0.388, 0.388)）。 */
-private val LiveErrorColor = Color(0xFFC96363)
+private val LiveErrorColor = Tokens.DangerSoft
 
 /**
  * 实时识别条（对齐桌面端 `.livebar` / `#liveBar`）：
@@ -70,7 +70,7 @@ fun LiveAsrBar(vm: AppViewModel, modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(Color(0xCC10171E))
+            .background(Tokens.OverlayPanel)
             .border(0.75.dp, Color.White.copy(alpha = 0.10f), shape)
             .padding(horizontal = 9.dp, vertical = 4.dp)
             .semantics { contentDescription = "实时识别状态条" },

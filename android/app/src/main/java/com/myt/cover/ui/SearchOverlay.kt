@@ -447,7 +447,7 @@ fun SearchOverlay(vm: AppViewModel, onClose: () -> Unit) {
 private fun SearchSectionLabel(text: String) {
     Text(
         text = text,
-        color = Color(0xFF8FA3B4),
+        color = Tokens.SectionLabel,
         fontSize = TypeScale.Meta,
         fontWeight = FontWeight.Bold,
         letterSpacing = 1.5.sp,

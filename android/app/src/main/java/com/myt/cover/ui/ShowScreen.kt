@@ -114,8 +114,8 @@ fun ShowScreen(vm: AppViewModel, showId: String, onSearch: () -> Unit = {}) {
                         .matchParentSize()
                         .background(
                             Brush.verticalGradient(
-                                0.00f to Color(0x7304080C),
-                                0.32f to Color(0x1F04080C),
+                                0.00f to Tokens.ShowScrimTop,
+                                0.32f to Tokens.ShowScrimFade,
                                 0.62f to Color.Transparent,
                             )
                         )

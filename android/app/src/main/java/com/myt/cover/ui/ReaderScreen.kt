@@ -844,8 +844,8 @@ private fun ReaderTimeBar(vm: AppViewModel, ep: Episode, modifier: Modifier = Mo
             .background(
                 Brush.verticalGradient(
                     0f to Color.Transparent,
-                    0.5f to Color(0xE00A0F18),
-                    1f to Color(0xF70A0F18),
+                    0.5f to Tokens.ReaderScrimMid,
+                    1f to Tokens.ReaderScrimBottom,
                 )
             )
             .navigationBarsPadding()

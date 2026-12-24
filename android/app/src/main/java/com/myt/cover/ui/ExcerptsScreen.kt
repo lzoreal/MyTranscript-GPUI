@@ -129,7 +129,7 @@ fun ExcerptsScreen(vm: AppViewModel) {
                             .padding(horizontal = 28.dp)
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(Radius.Sheet))
-                            .background(Color(0xFF141B22))
+                            .background(Tokens.CardRaised)
                             .border(0.75.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(Radius.Sheet))
                             .cleanClick(role = null, pressScale = 1f) {}
                             .padding(horizontal = 20.dp, vertical = 18.dp),

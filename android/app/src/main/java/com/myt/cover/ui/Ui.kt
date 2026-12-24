@@ -118,6 +118,48 @@ object Tokens {
     val ScrimBackdrop = Color(0xFF07090C)
     /** 封面/彩色卡片上小徽标的黑底（白字对比度 ≥ 10:1）。 */
     val BadgeScrim = Color(0xB3000000)
+
+    // —— 深色画布 / 遮罩 / 浮层：从各页面收口到语义 token，避免散落裸色值 ——
+    /** 工具/库页墨色画布：顶部 / 中段 / 底部统一落 ScrimBackdrop。 */
+    val InkTop = Color(0xFF10151B)
+    val InkMid = Color(0xFF0B0F14)
+    /** 墨色画布顶部微光（白 8% 冷调）。 */
+    val InkGlow = Color(0x14E8EEF6)
+    /** 底部 Sheet 的深纱渐变上沿 / 下沿。 */
+    val SheetScrimTop = Color(0x8004080C)
+    val SheetScrimBottom = Color(0xA804080C)
+    /** Sheet 无快照 / 玻璃关闭时的实底；Dim 为玻璃采样降级兜底。 */
+    val SheetFallback = Color(0xFF10161C)
+    val SheetFallbackDim = Color(0xFF0E141A)
+    /** 直播红点描边（压在封面上隔离底色）。 */
+    val LiveRing = Color(0xFF0B1219)
+    /** 底栏玻璃底 / 选中标签胶囊（纯黑叠加）。 */
+    val DockGlassFill = Color(0x5C000000)
+    val DockTabPill = Color(0x61000000)
+    /** 展开面板浮层底与抬升卡片底。 */
+    val PanelRaised = Color(0xF21A2229)
+    val CardRaised = Color(0xFF141B22)
+    /** 盖在封面/图片上的小标签深底。 */
+    val ChipScrim = Color(0xCC0B1016)
+    /** 实时识别错误色（比 Danger 更柔和的砖红，暗底对比 ≥ 4.5:1）。 */
+    val DangerSoft = Color(0xFFC96363)
+    /** 半透明浮层底（实时识别字幕条 / 直播信息条）。 */
+    val OverlayPanel = Color(0xCC10171E)
+    val OverlayPanelFaint = Color(0x6610171E)
+    /** Accent 实底上的墨色图标/文字。 */
+    val OnAccent = Color(0xFF101418)
+    /** 阅读器底部进度条压暗渐变。 */
+    val ReaderScrimMid = Color(0xE00A0F18)
+    val ReaderScrimBottom = Color(0xF70A0F18)
+    /** 搜索分组标题冷灰蓝。 */
+    val SectionLabel = Color(0xFF8FA3B4)
+    /** 详情页头图压暗渐变上沿 / 中段。 */
+    val ShowScrimTop = Color(0x7304080C)
+    val ShowScrimFade = Color(0x1F04080C)
+    /** 播客墙顶栏遮罩渐变上沿 / 中段，与分段条底。 */
+    val WallScrimTop = Color(0xF20B0D11)
+    val WallScrimMid = Color(0xE00B0D11)
+    val WallSegScrim = Color(0xD90E1116)
 }
 
 /** 统一圆角节奏：微标 4 / 微件 8 / 标签 10 / 瓦片 12 / 控件 14 / 卡片 20 / 面板 24 / 胶囊全圆。 */

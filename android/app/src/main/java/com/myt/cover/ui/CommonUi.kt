@@ -378,14 +378,14 @@ fun CrumbBar(
 fun InkCanvas(content: @Composable BoxScope.() -> Unit) {
     val ink = remember {
         Brush.verticalGradient(
-            0f to Color(0xFF10151B),
-            0.5f to Color(0xFF0B0F14),
+            0f to Tokens.InkTop,
+            0.5f to Tokens.InkMid,
             1f to Tokens.ScrimBackdrop,
         )
     }
     val glow = remember {
         Brush.verticalGradient(
-            listOf(Color(0x14E8EEF6), Color.Transparent),
+            listOf(Tokens.InkGlow, Color.Transparent),
             startY = 0f,
             endY = 420f,
         )
@@ -516,7 +516,7 @@ fun GlassSheet(
         // 无快照 / OFF / API<31 时由 glassSheetBackdrop 绘制不透明兜底，文字不会穿透。
         val sheetOff = glassQuality == GlassQuality.OFF
         val sheetFillBrush = remember {
-            Brush.verticalGradient(listOf(Color(0x8004080C), Color(0xA804080C)))
+            Brush.verticalGradient(listOf(Tokens.SheetScrimTop, Tokens.SheetScrimBottom))
         }
         val sheetBlurRadius = if (glassQuality == GlassQuality.HIGH) 13.dp else 9.dp
         val sheetSaturation = if (glassQuality == GlassQuality.HIGH) 1.8f else 1.4f
@@ -538,7 +538,7 @@ fun GlassSheet(
                         blurRadius = sheetBlurRadius,
                         saturation = sheetSaturation,
                         quality = glassQuality,
-                        fallback = if (sheetOff) Color(0xFF10161C) else Color(0xFF0E141A),
+                        fallback = if (sheetOff) Tokens.SheetFallback else Tokens.SheetFallbackDim,
                     )
                 )
                 .background(sheetFillBrush)

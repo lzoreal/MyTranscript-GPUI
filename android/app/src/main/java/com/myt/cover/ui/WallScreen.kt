@@ -94,8 +94,8 @@ import kotlinx.coroutines.launch
 // 顶栏承托：不再对整条封面做离屏模糊（真机实测 P50 CPU 10→29ms+ 且白字压在彩色糊斑上），
 // 改用纯色深纱渐变：标题/分段条落在确定的深底上，白字对比 ≥ 12:1。
 private val WallOverlayFadeBrush = Brush.verticalGradient(
-    0.00f to Color(0xF20B0D11),
-    0.64f to Color(0xE00B0D11),
+    0.00f to Tokens.WallScrimTop,
+    0.64f to Tokens.WallScrimMid,
     1.00f to Color.Transparent,
 )
 private val WallHeroScrimBrush = Brush.verticalGradient(
@@ -226,7 +226,7 @@ private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = 
                     // L1：分段行 44dp（单项命中区 ≥44dp），给下方「继续收听」留出不被遮住的顶部空间。
                     .height(44.dp)
                     .clip(segShape)
-                    .background(Color(0xD90E1116))
+                    .background(Tokens.WallSegScrim)
                     .border(0.75.dp, Color.White.copy(alpha = 0.10f), segShape)
                     .padding(3.dp),
                 verticalAlignment = Alignment.CenterVertically,

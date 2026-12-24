@@ -72,13 +72,36 @@ class DesignTokenTest {
         assertTrue(Motion.FAST < Motion.BASE && Motion.BASE < Motion.SLOW)
     }
 
+    @Test
+    fun scrimTokensStayDarkAndReadable() {
+        // 文字承载面必须足够深：墨色画布、面板、浮层、墙顶遮罩的不透明度/亮度守住下限。
+        assertTrue("墨色画布底部必须是不透明深底", Tokens.ScrimBackdrop.alpha >= 0.99f)
+        assertTrue("墨色画布顶部应接近深灰蓝", Tokens.InkTop.luminance() < 0.02f)
+        assertTrue("浮层面板需足够不透明以承托正文", Tokens.OverlayPanel.alpha >= 0.75f)
+        assertTrue("墙顶纱需压住封面高光", Tokens.WallScrimTop.alpha >= 0.9f)
+        // 搜索分组标题在墨色画布上的对比度 ≥ 4.5:1。
+        val bg = Tokens.InkMid
+        val ratio = (Tokens.SectionLabel.luminance() + 0.05f) / (bg.luminance() + 0.05f)
+        assertTrue("SectionLabel over InkMid contrast=$ratio", ratio >= 4.5f)
+        // 实时识别错误色在浮层底上 ≥ 4.5:1。
+        val panel = composite(Tokens.OverlayPanel, Tokens.ScrimBackdrop)
+        val errFg = composite(Tokens.DangerSoft, panel)
+        val errRatio = (errFg.luminance() + 0.05f) / (panel.luminance() + 0.05f)
+        assertTrue("DangerSoft over OverlayPanel contrast=$errRatio", errRatio >= 4.5f)
+    }
+
+    /** Porter-Duff source-over：前景叠在背景上，保留结果 alpha，可链式叠加半透明层。 */
     private fun composite(fg: Color, bg: Color): Color {
-        val a = fg.alpha
+        val aF = fg.alpha
+        val aB = bg.alpha
+        val outA = aF + aB * (1f - aF)
+        if (outA <= 0f) return Color.Transparent
+        fun channel(f: Float, b: Float) = (f * aF + b * aB * (1f - aF)) / outA
         return Color(
-            red = fg.red * a + bg.red * (1f - a),
-            green = fg.green * a + bg.green * (1f - a),
-            blue = fg.blue * a + bg.blue * (1f - a),
-            alpha = 1f,
+            red = channel(fg.red, bg.red),
+            green = channel(fg.green, bg.green),
+            blue = channel(fg.blue, bg.blue),
+            alpha = outA,
         )
     }
 }

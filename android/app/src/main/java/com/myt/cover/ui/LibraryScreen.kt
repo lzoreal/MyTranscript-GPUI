@@ -253,7 +253,7 @@ private fun LibraryGridCell(vm: AppViewModel, show: Show, unread: Int) {
                         .padding(7.dp)
                         .defaultMinSize(minWidth = 20.dp, minHeight = 20.dp)
                         .clip(RoundedCornerShape(Radius.Tiny))
-                        .background(Color(0xCC0B1016))
+                        .background(Tokens.ChipScrim)
                         .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(Radius.Tiny))
                         .padding(horizontal = 5.dp, vertical = 1.dp),
                     contentAlignment = Alignment.Center,

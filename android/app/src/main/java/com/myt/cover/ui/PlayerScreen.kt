@@ -1087,7 +1087,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                                 .fillMaxWidth()
                                 .height(320.dp)
                                 .clip(liveShape)
-                                .background(Color(0x6610171E))
+                                .background(Tokens.OverlayPanelFaint)
                                 .border(0.75.dp, Color.White.copy(alpha = 0.08f), liveShape),
                         ) {
                             LiveAsrTranscript(vm)

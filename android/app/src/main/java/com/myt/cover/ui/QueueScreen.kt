@@ -108,7 +108,7 @@ fun QueueScreen(vm: AppViewModel) {
                                 size = 40.dp,
                                 iconSize = 18.dp,
                                 background = Tokens.Accent,
-                                tint = Color(0xFF101418),
+                                tint = Tokens.OnAccent,
                             )
                         }
                     }

@@ -686,7 +686,7 @@ private fun DockPill(
                                     .size(10.dp)
                                     .clip(CircleShape)
                                     .background(Tokens.Live)
-                                    .border(2.dp, Color(0xFF0B1219), CircleShape),
+                                    .border(2.dp, Tokens.LiveRing, CircleShape),
                             )
                         }
                     }
@@ -855,7 +855,7 @@ private fun DockTabBar(
             .mtGlassSurface(
                 quality = LocalGlassQuality.current,
                 cornerRadius = Radius.Card,
-                fill = Color(0x5C000000),
+                fill = Tokens.DockGlassFill,
                 bevelAlpha = 0.0f,
             )
             .padding(4.dp),
@@ -872,7 +872,7 @@ private fun DockTabBar(
                     .offset { IntOffset(indicatorOffset.roundToInt(), 0) }
                     .clip(RoundedCornerShape(Radius.Control))
                     // 对齐原型 .tab-pill：rgba(0,0,0,.38)，选中文字用 accent 薄荷绿。
-                    .background(Color(0x61000000)),
+                    .background(Tokens.DockTabPill),
             )
             Row(Modifier.fillMaxSize()) {
                 DOCK_TABS.forEach { tab ->
@@ -969,7 +969,7 @@ private fun DockMenu(
             modifier = Modifier
                 .width(252.dp)
                 .clip(RoundedCornerShape(Radius.Control))
-                .background(Color(0xF21A2229))
+                .background(Tokens.PanelRaised)
                 .border(
                     0.8.dp,
                     Color.White.copy(alpha = 0.16f),
