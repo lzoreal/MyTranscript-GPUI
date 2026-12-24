@@ -78,6 +78,27 @@ impl AppState {
         let lists = filter_lists(archive, &filter);
         let show_map = archive.show_map();
 
+        // 当前筛选结果里的封面统一排队（固定 6 个 worker、首屏优先），
+        // 避免每行各自起线程把首屏几十张图同时打满。
+        let mut covers = Vec::new();
+        for list in &lists {
+            for section in &list.sections {
+                for entry in &section.entries {
+                    if let Some(show) = show_map.get(entry.show_id.as_str())
+                        && let Some(art) = show.artwork.as_deref()
+                        && art.starts_with("http")
+                    {
+                        covers.push((
+                            format!("ye-{}", show.id),
+                            art.to_string(),
+                            entry.name.clone(),
+                        ));
+                    }
+                }
+            }
+        }
+        self.rt.art().fetch_missing(covers);
+
         let is_custom = p.pack != Pack::None;
         let px_h = px(if poster {
             0.
@@ -413,6 +434,16 @@ impl AppState {
         cx: &mut gpui::Context<Self>,
     ) -> Div {
         let feed = show.and_then(|s| s.feed_url.clone()).unwrap_or_default();
+        let (art_key, art_url) = match show {
+            Some(s) => (
+                format!("ye-{}", s.id),
+                s.artwork.clone().unwrap_or_default(),
+            ),
+            None => (format!("ye-{}", entry.name), String::new()),
+        };
+        if art_url.starts_with("http") {
+            self.rt.art().ensure_remote(&art_key, &art_url);
+        }
         let can_sub = show.is_some_and(is_subscribable);
         let on = !feed.is_empty()
             && (self.library.custom().iter().any(|c| !c.feed.is_empty() && c.feed == feed)
@@ -463,7 +494,7 @@ impl AppState {
                 self.rt.art(),
                 ui::initial_of(&entry.name),
                 if poster { 46. } else { 42. },
-                &entry.name,
+                &art_key,
                 if poster { 6. } else { 4. },
             ))
             .child(

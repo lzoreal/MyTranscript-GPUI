@@ -400,26 +400,38 @@ impl Art {
 
     /// 后台补拉缺失的封面：`(key 显示用, 远端 url, 节目名)`。
     pub fn fetch_missing(&self, items: Vec<(String, String, String)>) {
-        let todo: Vec<(String, String, String)> = items
-            .into_iter()
-            .filter(|(k, u, _)| !u.is_empty() && self.path_of(k).is_none())
-            .collect();
-        if todo.is_empty() {
+        let mut pending = VecDeque::new();
+        let mut keys: Vec<String> = Vec::new();
+        for (k, u, name) in items {
+            if u.is_empty() || self.path_of(&k).is_some() {
+                continue;
+            }
+            let fresh = self
+                .attempted
+                .lock()
+                .map(|mut s| s.insert(k.clone()))
+                .unwrap_or(false);
+            if fresh {
+                keys.push(k.clone());
+                pending.push_back((k, u, name));
+            }
+        }
+        if pending.is_empty() {
             return;
         }
-        let keys: Vec<String> = todo.iter().map(|(k, _, _)| k.clone()).collect();
-        let worker_count = todo.len().min(ART_PREFETCH_WORKERS);
-        let queue = Arc::new(Mutex::new(todo));
+        let total = pending.len();
+        let worker_count = total.min(ART_PREFETCH_WORKERS);
+        let queue = Arc::new(Mutex::new(pending));
         let mut started = 0usize;
         // 固定 6 个 worker 从共享队列取任务：慢图床（25s 超时）仍不会堵住后面的任务，
-        // 也不会因为缺失封面很多而无限起线程。
+        // 也不会因为缺失封面很多而无限起线程。按显示顺序取队头，首屏优先出图。
         for _ in 0..worker_count {
             let this = self.clone();
             let queue = queue.clone();
             let spawned = crate::task::spawn("art-prefetch", move || {
                 loop {
                     let job = match queue.lock() {
-                        Ok(mut q) => q.pop(),
+                        Ok(mut q) => q.pop_front(),
                         Err(_) => None,
                     };
                     let Some((key, url, name)) = job else {

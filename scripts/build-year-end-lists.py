@@ -44,6 +44,82 @@ MANUAL = {
 }
 
 
+# Verified web-search overrides for shows whose Apple entry has no feed or has been renamed.
+# Several publishers reused the same feed for a successor show; the archive keeps the old episodes.
+FEED_OVERRIDES = {
+    "The Gauguin Dilemma": {
+        "feedUrl": "https://feeds.acast.com/public/shows/the-gauguin-dilemma",
+        "appleName": "National Gallery of Australia",
+        "artwork": "https://assets.pippa.io/shows/66721a515d053f5ca3757501/1795152974861-3fd2169f-96d9-47d0-aeb7-6a1d2d52b0ea.jpeg",
+        "author": "National Gallery of Australia",
+        "genre": "Arts",
+        "episodeCount": 11,
+    },
+    "My So-Called Midlife with Reshma Saujani": {
+        "feedUrl": "https://feeds.megaphone.fm/LEME8415474108",
+        "appleName": "Fight Like a Mother with Reshma Saujani",
+        "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/e6/f8/cf/e6f8cf86-581d-ab32-f761-5821e6f29409/mza_12533298111461356135.jpeg/600x600bb.jpg",
+        "author": "Lemonada Media",
+        "genre": "Society & Culture",
+        "episodeCount": 83,
+    },
+    "ParentData with Emily Oster": {
+        "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/dceb4817-4846-442b-83bb-b3d801515725/13edb26a-7d1d-4f1c-b241-b3d801515735/podcast.rss",
+        "appleName": "Wellness, Actually with Emily Oster & Perry Wilson, MD",
+        "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/1f/d9/20/1fd9201d-7cc7-4ea7-deea-2526e8884706/mza_5593906221020459281.jpg/600x600bb.jpg",
+        "author": "iHeartPodcasts",
+        "genre": "Health & Fitness",
+        "episodeCount": 133,
+    },
+    "WorkLife with Adam Grant": {
+        "feedUrl": "https://feeds.acast.com/public/shows/67585d9cc705e441796ddaf6",
+        "appleName": "Worklife with Molly Graham",
+        "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/42/9e/13/429e13c5-6109-0501-ae45-393498ee9672/mza_8552911192466246567.jpeg/600x600bb.jpg",
+        "author": "TED",
+        "genre": "Business",
+        "episodeCount": 305,
+    },
+    "Finally! A Show About Women That Isn't Just a Thinly Veiled Aspirational Nightmare": {
+        "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/bc41982e-6d6d-4740-b09b-b118014cbbc8/0302021f-0f60-4a4b-8932-b118014d0e40/podcast.rss",
+        "appleName": "Finally! A Show",
+        "artwork": "https://www.omnycontent.com/d/programs/e73c998e-6e60-432f-8610-ae210140c5b1/bc41982e-6d6d-4740-b09b-b118014cbbc8/image.jpg?t=1771611237&size=Large",
+        "author": "iHeartPodcasts",
+        "genre": "Society & Culture",
+        "episodeCount": 17,
+    },
+    "GQ Talk": {
+        "feedUrl": "https://c.qingting.fm/podcast/v1/vchannels/318085",
+        "appleName": "智族Talk",
+        "artwork": "https://pic.qtfm.cn/device/be254790b4db478094a42f76eb0e7df8/1724323376809_339XRWCda.jpg",
+        "author": "智族Talk",
+        "genre": "Society & Culture",
+        "episodeCount": 91,
+    },
+    "卫诗婕 | 商业漫谈 Jane's talk": {
+        "feedUrl": "https://www.ximalaya.com/album/82977187.xml",
+        "appleName": "卫诗婕 漫谈Light the Star",
+        "artwork": "https://imagev2.xmcdn.com/storages/ab5f-audiofreehighqps/E4/85/GKwRIRwO4uINAAL5wAUEZ7F5.jpeg!op_type=3&columns=3000&rows=3000",
+        "author": "卫诗婕_",
+        "genre": "Technology",
+        "episodeCount": 93,
+    },
+}
+
+
+# Cover art for read-only shows that have no public RSS feed (e.g. paid/Xiaoyuzhou exclusive).
+ARTWORK_OVERRIDES = {
+    "Jerry Springer: Final Thoughts": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/12/7e/d5/127ed58a-84b5-2304-5d54-81655135d8ba/mza_6299382161170729738.jpeg/600x600bb.jpg",
+    "Not A Very Good Murderer": "https://content.production.cdn.art19.com/images/25/7b/c4/46/257bc446-2cb7-4def-8f4e-21572a868842/31ee214e8c8687c7f7889950bd4c36c30b25ef72320bdcae978450bb24c8f6be710057b1763d082092ef5aa71624485fa6bffcb61972d8992184e85acd727c71.jpeg",
+    "重重电波": "https://image.xyzcdn.net/Fs7T_c7newMzQOPMnPyiNkVuvH3B.png",
+    "GQ实验室": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/a0/b1/44/a0b1444b-d295-d7b4-9450-65d1918a43e7/mza_1150395707154436440.jpg/600x600bb.jpg",
+    "Knock Knock 世界": "https://image.xyzcdn.net/loAAU_0WcZA3bm-9Sba9sIm2G6i6.jpg",
+    "博物聊天中心": "https://image.xyzcdn.net/Fs8xPKEOqvNTHe36dUA5dfrVG8oU.jpg",
+    "杜素娟的会客厅": "https://image.xyzcdn.net/FknKoeMSuNP4MS7Xeaj-dGnrGBuo.jpg",
+    "杨笠小红": "https://image.xyzcdn.net/FgM8JkA07dyXPE413kTooS9DLmUw.jpg",
+    "负一楼": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/36/39/b8/3639b855-5e02-94fb-54a2-9c9ca0894e75/mza_7640310764930646605.jpg/600x600bb.jpg",
+}
+
+
 def norm(s: str) -> str:
     s = unicodedata.normalize("NFKC", s).lower()
     s = s.replace("&", "and")
@@ -221,6 +297,11 @@ def main():
         sid = slug_id(name, taken)
         show_id[name] = sid
         r = cache.get(f"{p['language']}|{name}", {"reason": "error"})
+        manual = FEED_OVERRIDES.get(name)
+        if manual:
+            r = {**r, **manual}
+        if not r.get("artwork"):
+            r["artwork"] = ARTWORK_OVERRIDES.get(name)
         ok = bool(r.get("feedUrl", "").startswith("http"))
         resolved += int(ok)
         shows.append(
@@ -237,8 +318,8 @@ def main():
                 "appleId": r.get("appleId"),
                 "appleName": r.get("appleName") or None,
                 "appleUrl": r.get("appleUrl") or None,
-                "resolution": "apple" if ok else "unresolved",
-                "resolutionNote": r.get("reason") or "",
+                "resolution": "manual" if manual else ("apple" if ok else "unresolved"),
+                "resolutionNote": "manual:web" if manual else (r.get("reason") or ""),
             }
         )
 
