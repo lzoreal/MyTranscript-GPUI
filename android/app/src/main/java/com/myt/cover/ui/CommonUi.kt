@@ -105,8 +105,8 @@ import androidx.compose.ui.unit.sp
 private fun rememberPressBrightnessEffect(pressed: Boolean): ComposeRenderEffect? {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
     val brightness by animateFloatAsState(
-        targetValue = if (pressed) 1.14f else 1f,
-        animationSpec = tween(durationMillis = 90),
+        targetValue = if (pressed) 1.10f else 1f,
+        animationSpec = tween(durationMillis = 100),
         label = "pressBrightness",
     )
     if (brightness <= 1.001f) return null
@@ -127,7 +127,7 @@ fun Modifier.iconDescription(label: String): Modifier = semantics { contentDescr
 fun Modifier.cleanClick(
     enabled: Boolean = true,
     role: Role? = Role.Button,
-    pressScale: Float = 0.96f,
+    pressScale: Float = 0.98f,
     interactionSource: MutableInteractionSource? = null,
     onClick: () -> Unit,
 ): Modifier {
@@ -136,7 +136,7 @@ fun Modifier.cleanClick(
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) pressScale else 1f,
-        animationSpec = tween(durationMillis = 90),
+        animationSpec = tween(durationMillis = 110, easing = Motion.Std),
         label = "pressScale",
     )
     val bright = rememberPressBrightnessEffect(pressed)
@@ -164,7 +164,7 @@ fun Modifier.cleanClick(
 fun Modifier.cleanCombinedClick(
     enabled: Boolean = true,
     role: Role? = Role.Button,
-    pressScale: Float = 0.96f,
+    pressScale: Float = 0.98f,
     interactionSource: MutableInteractionSource? = null,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
@@ -174,7 +174,7 @@ fun Modifier.cleanCombinedClick(
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) pressScale else 1f,
-        animationSpec = tween(durationMillis = 90),
+        animationSpec = tween(durationMillis = 110, easing = Motion.Std),
         label = "pressScale",
     )
     val bright = rememberPressBrightnessEffect(pressed)
@@ -354,14 +354,15 @@ fun CrumbBar(
             onClick = onBack,
             size = 36.dp,
             iconSize = 18.dp,
-            glass = true,
+            glass = false,
         )
         Spacer(Modifier.width(12.dp))
         Text(
             text = title,
             color = Tokens.T1,
-            fontSize = 22.sp,
+            fontSize = TypeScale.PageTitleSize,
             fontWeight = FontWeight.ExtraBold,
+            letterSpacing = TypeScale.PageTitleTracking,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -375,14 +376,14 @@ fun CrumbBar(
 fun InkCanvas(content: @Composable BoxScope.() -> Unit) {
     val ink = remember {
         Brush.verticalGradient(
-            0f to Color(0xFF0D2131),
-            0.48f to Color(0xFF0A1824),
-            1f to Color(0xFF07111A),
+            0f to Color(0xFF10151B),
+            0.5f to Color(0xFF0B0F14),
+            1f to Color(0xFF07090C),
         )
     }
     val glow = remember {
         Brush.verticalGradient(
-            listOf(Color(0x246096C8), Color.Transparent),
+            listOf(Color(0x14E8EEF6), Color.Transparent),
             startY = 0f,
             endY = 420f,
         )
@@ -400,26 +401,25 @@ fun MpGroupCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(16.dp)
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 18.dp, end = 18.dp, top = 14.dp),
+            .padding(start = 18.dp, end = 18.dp, top = 16.dp),
     ) {
         Text(
             text = title,
-            color = Color(0xFF8FA3B4),
+            color = Tokens.T3,
             fontSize = 10.5.sp,
             fontWeight = FontWeight.Bold,
-            letterSpacing = 1.5.sp,
-            modifier = Modifier.padding(start = 6.dp, bottom = 8.dp),
+            letterSpacing = 1.3.sp,
+            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
         )
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(shape)
-                .background(Color.White.copy(alpha = 0.06f))
-                .border(0.75.dp, Color.White.copy(alpha = 0.08f), shape),
+                .background(Tokens.Surface),
             content = content,
         )
     }
@@ -433,7 +433,7 @@ fun MpGroupDivider(startIndent: Dp = 46.dp) {
             .padding(start = startIndent)
             .fillMaxWidth()
             .height(0.75.dp)
-            .background(Color.White.copy(alpha = 0.09f))
+            .background(Tokens.Hairline)
     )
 }
 

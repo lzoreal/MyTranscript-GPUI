@@ -1827,8 +1827,9 @@ fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) 
                             Text(
                                 text = "我的",
                                 color = Tokens.T1,
-                                fontSize = 22.sp,
+                                fontSize = TypeScale.PageTitleSize,
                                 fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = TypeScale.PageTitleTracking,
                             )
                         }
                         CircleButton(
@@ -2081,26 +2082,25 @@ private fun AllFuncPill(label: String, icon: MpIconKind, modifier: Modifier = Mo
 /** 样张 08：组标题在卡外（等宽大写感），14dp 圆角中性卡 + 0.75dp 细边；行高 54dp、icon 19 无底框、分割线缩进 46dp。 */
 @Composable
 private fun MeSectionCard(title: String, content: @Composable () -> Unit) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(16.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 18.dp, end = 18.dp, top = 14.dp),
+            .padding(start = 18.dp, end = 18.dp, top = 16.dp),
     ) {
         Text(
             text = title,
-            color = Color(0xFF8FA3B4),
+            color = Tokens.T3,
             fontSize = 10.5.sp,
             fontWeight = FontWeight.Bold,
-            letterSpacing = 1.5.sp,
-            modifier = Modifier.padding(start = 6.dp, bottom = 8.dp),
+            letterSpacing = 1.3.sp,
+            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
         )
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(shape)
-                .background(Color.White.copy(alpha = 0.06f))
-                .border(0.75.dp, Color.White.copy(alpha = 0.08f), shape),
+                .background(Tokens.Surface),
             content = { content() },
         )
     }
@@ -2121,13 +2121,13 @@ private fun MeLibraryRow(
                     .padding(start = 46.dp)
                     .fillMaxWidth()
                     .height(0.75.dp)
-                    .background(Color.White.copy(alpha = 0.09f))
+                    .background(Tokens.Hairline)
             )
         }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(54.dp)
+                .height(58.dp)
                 .cleanClick(pressScale = 0.99f, onClick = onClick)
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -2169,16 +2169,15 @@ private fun MeQuickLink(
     badge: String? = null,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(16.dp)
     Box(modifier = modifier) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(shape)
-                .background(Color.White.copy(alpha = 0.06f))
-                .border(0.75.dp, Color.White.copy(alpha = 0.08f), shape)
-                .cleanClick(pressScale = 0.97f, onClick = onClick)
-                .padding(horizontal = 12.dp, vertical = 12.dp),
+                .background(Tokens.Surface)
+                .cleanClick(pressScale = 0.98f, onClick = onClick)
+                .padding(horizontal = 12.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(11.dp),
         ) {
@@ -2245,14 +2244,13 @@ private fun MeMonthCard(overview: ListenOverview) {
     val weekHours = weekTotalMs / 3_600_000L
     val weekMinutes = ((weekTotalMs % 3_600_000L) / 60_000L).toInt()
     val weekText = if (weekHours > 0) "本周 ${weekHours} 时 ${weekMinutes} 分" else "本周 ${weekMinutes} 分"
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(16.dp)
     Column(
         modifier = Modifier
             .padding(start = 18.dp, end = 18.dp, top = 6.dp)
             .fillMaxWidth()
             .clip(shape)
-            .background(Color.White.copy(alpha = 0.06f))
-            .border(0.75.dp, Color.White.copy(alpha = 0.08f), shape)
+            .background(Tokens.Surface)
             .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 14.dp),
     ) {
         Row(verticalAlignment = Alignment.Bottom) {

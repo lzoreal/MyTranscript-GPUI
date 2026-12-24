@@ -83,26 +83,25 @@ private fun SettingGroupCard(
     rows: List<SettingRow>,
     onClick: (SettingRow) -> Unit,
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(16.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 18.dp, end = 18.dp, top = 14.dp),
+            .padding(start = 18.dp, end = 18.dp, top = 16.dp),
     ) {
         Text(
             text = title,
-            color = Color(0xFF8FA3B4),
+            color = Tokens.T3,
             fontSize = 10.5.sp,
             fontWeight = FontWeight.Bold,
-            letterSpacing = 1.5.sp,
-            modifier = Modifier.padding(start = 6.dp, bottom = 8.dp),
+            letterSpacing = 1.3.sp,
+            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
         )
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(shape)
-                .background(Color.White.copy(alpha = 0.06f))
-                .border(0.75.dp, Color.White.copy(alpha = 0.08f), shape),
+                .background(Tokens.Surface),
         ) {
             rows.forEachIndexed { index, row ->
                 if (index > 0) {
@@ -111,13 +110,13 @@ private fun SettingGroupCard(
                             .padding(start = 46.dp)
                             .fillMaxWidth()
                             .height(0.75.dp)
-                            .background(Color.White.copy(alpha = 0.09f))
+                            .background(Tokens.Hairline)
                     )
                 }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(54.dp)
+                        .height(58.dp)
                         .cleanClick(pressScale = 0.99f) { onClick(row) }
                         .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -134,6 +133,7 @@ private fun SettingGroupCard(
                         color = Tokens.T1,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Medium,
+                        letterSpacing = (-0.1).sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -141,7 +141,7 @@ private fun SettingGroupCard(
                     Text(
                         text = row.summary,
                         color = Tokens.T3,
-                        fontSize = 13.sp,
+                        fontSize = 12.5.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -331,14 +331,15 @@ fun SettingsScreen(vm: AppViewModel) {
                     onClick = { vm.handleBack() },
                     size = 36.dp,
                     iconSize = 18.dp,
-                    glass = true,
+                    glass = false,
                 )
                 Spacer(Modifier.width(12.dp))
                 Text(
                     text = "设置",
                     color = Tokens.T1,
-                    fontSize = 22.sp,
+                    fontSize = TypeScale.PageTitleSize,
                     fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = TypeScale.PageTitleTracking,
                 )
             }
             LazyColumn(
@@ -346,24 +347,24 @@ fun SettingsScreen(vm: AppViewModel) {
                 contentPadding = PaddingValues(bottom = 108.dp),
             ) {
                 item(key = "search") {
-                    val searchShape = RoundedCornerShape(14.dp)
+                    val searchShape = RoundedCornerShape(11.dp)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 18.dp)
                             .padding(top = 8.dp, bottom = 4.dp)
-                            .height(44.dp)
+                            .height(45.dp)
                             .clip(searchShape)
-                            .background(Color.White.copy(alpha = 0.06f))
-                            .border(0.75.dp, Color.White.copy(alpha = 0.08f), searchShape)
-                            .padding(horizontal = 14.dp),
+                            .background(Color.White.copy(alpha = 0.045f))
+                            .border(1.dp, Color.White.copy(alpha = 0.10f), searchShape)
+                            .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        MpIcon(MpIconKind.Search, Modifier.size(17.dp), Tokens.T2)
+                        MpIcon(MpIconKind.Search, Modifier.size(16.dp), Tokens.T3)
                         Spacer(Modifier.width(8.dp))
                         Box(Modifier.weight(1f)) {
                             if (query.isEmpty()) {
-                                Text("搜索设置项", color = Tokens.T3, fontSize = 15.sp)
+                                Text("搜索设置项", color = Tokens.T3, fontSize = 14.sp)
                             }
                             BasicTextField(
                                 value = query,

@@ -98,6 +98,9 @@ object Tokens {
 
     val Card = Color.White.copy(alpha = 0.06f)
     val Glass = Color.White.copy(alpha = 0.10f)
+    /** 中性墨面：低对比无边框，靠层级与留白区分，而不是描边堆叠。 */
+    val Surface = Color.White.copy(alpha = 0.045f)
+    val Hairline = Color.White.copy(alpha = 0.075f)
 
     val DefaultTint = Color(0xFF1E3E59)
     val DefaultDeep = Color(0xFF0B1F2E)
@@ -113,9 +116,10 @@ object Radius {
 
 /** 统一字阶：大标题 28 ExtraBold，页面标题 18 Bold，正文 15，辅助文字 13。 */
 object TypeScale {
-    val DisplaySize = 28.sp
-    val DisplayTracking = (-0.8).sp
-    val PageTitleSize = 18.sp
+    val DisplaySize = 29.sp
+    val DisplayTracking = (-1).sp
+    val PageTitleSize = 23.sp
+    val PageTitleTracking = (-0.4).sp
     val SectionTitleSize = 18.sp
     val SectionTitleTracking = (-0.3).sp
     val BodySize = 15.sp

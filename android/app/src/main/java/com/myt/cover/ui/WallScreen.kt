@@ -209,7 +209,7 @@ private fun WallHeader(vm: AppViewModel, overlay: Boolean, modifier: Modifier = 
                     fontSize = TypeScale.DisplaySize,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = TypeScale.DisplayTracking,
-                    lineHeight = 32.sp,
+                    lineHeight = 34.sp,
                     modifier = Modifier.weight(1f),
                 )
                 CircleButton(
