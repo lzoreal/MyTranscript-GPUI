@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -180,349 +181,356 @@ fun MpIcon(
 ) {
     Canvas(modifier) {
         val s = size.minDimension / 24f
-        val stroke = 1.9f * s
+        if (s <= 0f) return@Canvas
+        val stroke = 1.9f
         val cap = StrokeCap.Round
         val join = StrokeJoin.Round
-        fun off(x: Float, y: Float) = Offset(x * s, y * s)
-        fun line(x1: Float, y1: Float, x2: Float, y2: Float) {
-            drawLine(tint, off(x1, y1), off(x2, y2), strokeWidth = stroke, cap = cap)
+        fun line(x1: Float, y1: Float, x2: Float, y2: Float, width: Float = stroke) {
+            drawLine(tint, Offset(x1, y1), Offset(x2, y2), strokeWidth = width, cap = cap)
         }
         fun strokePath(path: Path) {
             drawPath(path, tint, style = Stroke(width = stroke, cap = cap, join = join))
         }
-        fun filledPath(path: Path) = drawPath(path, tint)
-
-        when (kind) {
-            MpIconKind.Play -> {
-                val p = Path().apply {
-                    moveTo(8 * s, 5 * s); lineTo(19 * s, 12 * s); lineTo(8 * s, 19 * s); close()
+        // 图标统一在 24×24 单位坐标系构建：Path/三角函数结果按 (kind, part) 缓存复用，
+        // 每帧只做一次画布缩放 + 描边，不再在 draw 过程中反复 new Path / cos / sin。
+        scale(scaleX = s, scaleY = s, pivot = Offset.Zero) {
+            when (kind) {
+                MpIconKind.Play -> {
+                    drawPath(iconPath(kind, 0) {
+                        moveTo(8f, 5f); lineTo(19f, 12f); lineTo(8f, 19f); close()
+                    }, tint)
                 }
-                filledPath(p)
-            }
-            MpIconKind.Pause -> {
-                drawRoundRect(tint, off(6.5f, 5f), Size(4f * s, 14f * s), CornerRadius(1.4f * s))
-                drawRoundRect(tint, off(13.5f, 5f), Size(4f * s, 14f * s), CornerRadius(1.4f * s))
-            }
-            MpIconKind.Back -> {
-                val p = Path().apply { moveTo(15 * s, 5 * s); lineTo(8 * s, 12 * s); lineTo(15 * s, 19 * s) }
-                strokePath(p)
-            }
-            MpIconKind.ChevronDown -> {
-                val p = Path().apply { moveTo(5 * s, 9 * s); lineTo(12 * s, 16 * s); lineTo(19 * s, 9 * s) }
-                strokePath(p)
-            }
-            MpIconKind.Close -> {
-                line(6f, 6f, 18f, 18f); line(18f, 6f, 6f, 18f)
-            }
-            MpIconKind.Search -> {
-                drawCircle(tint, 6.5f * s, off(10.5f, 10.5f), style = Stroke(stroke))
-                line(15.5f, 15.5f, 20f, 20f)
-            }
-            MpIconKind.Sliders -> {
-                line(4f, 7f, 20f, 7f); line(4f, 12f, 20f, 12f); line(4f, 17f, 20f, 17f)
-                drawCircle(Tokens.DefaultDeep, 2.7f * s, off(9f, 7f))
-                drawCircle(tint, 2.1f * s, off(9f, 7f))
-                drawCircle(Tokens.DefaultDeep, 2.7f * s, off(15f, 12f))
-                drawCircle(tint, 2.1f * s, off(15f, 12f))
-                drawCircle(Tokens.DefaultDeep, 2.7f * s, off(8f, 17f))
-                drawCircle(tint, 2.1f * s, off(8f, 17f))
-            }
-            MpIconKind.Person -> {
-                drawCircle(tint, 3.4f * s, off(12f, 8f), style = Stroke(stroke))
-                val p = Path().apply {
-                    moveTo(5 * s, 20 * s)
-                    cubicTo(5 * s, 15.8f * s, 8.2f * s, 14f * s, 12 * s, 14f * s)
-                    cubicTo(15.8f * s, 14f * s, 19 * s, 15.8f * s, 19 * s, 20 * s)
+                MpIconKind.Pause -> {
+                    drawRoundRect(tint, Offset(6.5f, 5f), Size(4f, 14f), CornerRadius(1.4f))
+                    drawRoundRect(tint, Offset(13.5f, 5f), Size(4f, 14f), CornerRadius(1.4f))
                 }
-                strokePath(p)
-            }
-            MpIconKind.Grid -> {
-                val r = CornerRadius(1.6f * s)
-                val sz = Size(6.2f * s, 6.2f * s)
-                drawRoundRect(tint, off(4f, 4f), sz, r, style = Stroke(stroke))
-                drawRoundRect(tint, off(13.8f, 4f), sz, r, style = Stroke(stroke))
-                drawRoundRect(tint, off(4f, 13.8f), sz, r, style = Stroke(stroke))
-                drawRoundRect(tint, off(13.8f, 13.8f), sz, r, style = Stroke(stroke))
-            }
-            MpIconKind.Share -> {
-                line(12f, 15f, 12f, 4f)
-                val p = Path().apply { moveTo(8 * s, 8 * s); lineTo(12 * s, 4 * s); lineTo(16 * s, 8 * s) }
-                strokePath(p)
-                val tray = Path().apply { moveTo(5 * s, 13 * s); lineTo(5 * s, 19.5f * s); lineTo(19 * s, 19.5f * s); lineTo(19 * s, 13 * s) }
-                strokePath(tray)
-            }
-            MpIconKind.Star, MpIconKind.StarFilled -> {
-                val cx = 12f; val cy = 12.4f
-                val outer = 8.8f; val inner = 3.9f
-                val p = Path()
-                for (i in 0 until 10) {
-                    val angle = (-90.0 + i * 36.0) * PI / 180.0
-                    val r = if (i % 2 == 0) outer else inner
-                    val x = (cx + r * cos(angle)).toFloat() * s
-                    val y = (cy + r * sin(angle)).toFloat() * s
-                    if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
+                MpIconKind.Back -> {
+                    strokePath(iconPath(kind, 0) {
+                        moveTo(15f, 5f); lineTo(8f, 12f); lineTo(15f, 19f)
+                    })
                 }
-                p.close()
-                if (kind == MpIconKind.StarFilled) filledPath(p) else strokePath(p)
-            }
-            MpIconKind.List -> {
-                line(8f, 6.5f, 20f, 6.5f); line(8f, 12f, 20f, 12f); line(8f, 17.5f, 20f, 17.5f)
-                drawCircle(tint, 1.35f * s, off(4.6f, 6.5f))
-                drawCircle(tint, 1.35f * s, off(4.6f, 12f))
-                drawCircle(tint, 1.35f * s, off(4.6f, 17.5f))
-            }
-            MpIconKind.Check -> {
-                val p = Path().apply { moveTo(5 * s, 12.2f * s); lineTo(10 * s, 17.2f * s); lineTo(19 * s, 7 * s) }
-                strokePath(p)
-            }
-            MpIconKind.Book -> {
-                val p = Path().apply {
-                    moveTo(12 * s, 6.3f * s)
-                    cubicTo(9.2f * s, 4.8f * s, 6.2f * s, 5.2f * s, 4 * s, 6.2f * s)
-                    lineTo(4 * s, 19f * s)
-                    cubicTo(6.4f * s, 18f * s, 9.2f * s, 18f * s, 12 * s, 19.5f * s)
-                    cubicTo(14.8f * s, 18f * s, 17.6f * s, 18f * s, 20 * s, 19f * s)
-                    lineTo(20 * s, 6.2f * s)
-                    cubicTo(17.8f * s, 5.2f * s, 14.8f * s, 4.8f * s, 12 * s, 6.3f * s)
-                    close()
+                MpIconKind.ChevronDown -> {
+                    strokePath(iconPath(kind, 0) {
+                        moveTo(5f, 9f); lineTo(12f, 16f); lineTo(19f, 9f)
+                    })
                 }
-                strokePath(p)
-                line(12f, 6.3f, 12f, 19.5f)
-            }
-            MpIconKind.Speed -> {
-                drawArc(
-                    color = tint,
-                    startAngle = 150f,
-                    sweepAngle = 240f,
-                    useCenter = false,
-                    topLeft = off(4f, 5f),
-                    size = Size(16f * s, 16f * s),
-                    style = Stroke(width = stroke, cap = cap),
-                )
-                line(12f, 13.5f, 16.5f, 8.5f)
-                drawCircle(tint, 1.6f * s, off(12f, 13.5f))
-            }
-            MpIconKind.Sleep -> {
-                val p = Path().apply {
-                    moveTo(19.5f * s, 14.8f * s)
-                    cubicTo(17.2f * s, 16.3f * s, 14.1f * s, 16.2f * s, 11.7f * s, 14.3f * s)
-                    cubicTo(9.4f * s, 12.5f * s, 8.5f * s, 9.7f * s, 9.1f * s, 7.1f * s)
-                    cubicTo(6.0f * s, 8.3f * s, 4.2f * s, 11.5f * s, 5.0f * s, 14.8f * s)
-                    cubicTo(5.9f * s, 18.5f * s, 9.4f * s, 20.4f * s, 13.0f * s, 19.9f * s)
-                    cubicTo(15.7f * s, 19.5f * s, 18.1f * s, 17.7f * s, 19.5f * s, 14.8f * s)
-                    close()
+                MpIconKind.Close -> {
+                    line(6f, 6f, 18f, 18f); line(18f, 6f, 6f, 18f)
                 }
-                strokePath(p)
-            }
-            MpIconKind.Back15 -> {
-                drawArc(
-                    color = tint,
-                    startAngle = -90f,
-                    sweepAngle = -220f,
-                    useCenter = false,
-                    topLeft = off(4.8f, 4.8f),
-                    size = Size(14.4f * s, 14.4f * s),
-                    style = Stroke(width = stroke, cap = cap),
-                )
-                line(12.2f, 3.4f, 12.2f, 6.6f)
-                line(12.2f, 6.6f, 9f, 6.6f)
-            }
-            MpIconKind.SkipPrev -> {
-                drawRoundRect(tint, off(5f, 5f), Size(2.4f * s, 14f * s), CornerRadius(1.1f * s))
-                val p = Path().apply { moveTo(18.5f * s, 5f * s); lineTo(9.5f * s, 12f * s); lineTo(18.5f * s, 19f * s); close() }
-                filledPath(p)
-            }
-            MpIconKind.SkipNext -> {
-                drawRoundRect(tint, off(16.6f, 5f), Size(2.4f * s, 14f * s), CornerRadius(1.1f * s))
-                val p = Path().apply { moveTo(5.5f * s, 5f * s); lineTo(14.5f * s, 12f * s); lineTo(5.5f * s, 19f * s); close() }
-                filledPath(p)
-            }
-            MpIconKind.Download -> {
-                line(12f, 4f, 12f, 15f)
-                val p = Path().apply { moveTo(8 * s, 11 * s); lineTo(12 * s, 15 * s); lineTo(16 * s, 11 * s) }
-                strokePath(p)
-                line(5f, 19.5f, 19f, 19.5f)
-            }
-            MpIconKind.DownloadCircle -> {
-                // 原型 i-download：圆圈 + 向下箭头 + 托盘横线
-                drawCircle(tint, 8.2f * s, off(12f, 12f), style = Stroke(stroke))
-                line(12f, 7.5f, 12f, 14.6f)
-                val p = Path().apply { moveTo(8.8f * s, 11.8f * s); lineTo(12f * s, 15f * s); lineTo(15.2f * s, 11.8f * s) }
-                strokePath(p)
-                line(8.7f, 17.4f, 15.3f, 17.4f)
-            }
-            MpIconKind.QueueAdd -> {
-                // 原型 i-queue：三行列表 + 右侧播放三角
-                line(4f, 7.5f, 13f, 7.5f)
-                line(4f, 12f, 13f, 12f)
-                line(4f, 16.5f, 10f, 16.5f)
-                val p = Path().apply { moveTo(17f * s, 8.8f * s); lineTo(17f * s, 15.8f * s); lineTo(22f * s, 12.3f * s); close() }
-                filledPath(p)
-            }
-            MpIconKind.Plus -> {
-                line(12f, 5f, 12f, 19f); line(5f, 12f, 19f, 12f)
-            }
-            MpIconKind.More -> {
-                drawCircle(tint, 1.6f * s, off(5f, 12f))
-                drawCircle(tint, 1.6f * s, off(12f, 12f))
-                drawCircle(tint, 1.6f * s, off(19f, 12f))
-            }
-            MpIconKind.Refresh -> {
-                drawArc(
-                    color = tint,
-                    startAngle = -50f,
-                    sweepAngle = 290f,
-                    useCenter = false,
-                    topLeft = off(5f, 5f),
-                    size = Size(14f * s, 14f * s),
-                    style = Stroke(width = stroke, cap = cap),
-                )
-                val p = Path().apply { moveTo(18.2f * s, 4.6f * s); lineTo(18.6f * s, 9.6f * s); lineTo(13.8f * s, 8.2f * s) }
-                strokePath(p)
-            }
-            MpIconKind.Radio -> {
-                drawRoundRect(tint, off(3.5f, 8.5f), Size(17f * s, 11.5f * s), CornerRadius(2.4f * s), style = Stroke(stroke))
-                line(6.5f, 8.5f, 16.5f, 4.2f)
-                drawCircle(tint, 2.6f * s, off(9f, 14.2f), style = Stroke(stroke))
-                line(14f, 12.8f, 17.5f, 12.8f)
-                line(14f, 16f, 17.5f, 16f)
-            }
-            MpIconKind.Chart -> {
-                line(5f, 19.5f, 19.5f, 19.5f)
-                drawRoundRect(tint, off(6.5f, 12f), Size(2.6f * s, 7.5f * s), CornerRadius(1f * s))
-                drawRoundRect(tint, off(10.8f, 6.5f), Size(2.6f * s, 13f * s), CornerRadius(1f * s))
-                drawRoundRect(tint, off(15f, 9.5f), Size(2.6f * s, 10f * s), CornerRadius(1f * s))
-            }
-            MpIconKind.Folder -> {
-                val p = Path().apply {
-                    moveTo(3.5f * s, 7f * s)
-                    lineTo(9.5f * s, 7f * s)
-                    lineTo(11.5f * s, 9.5f * s)
-                    lineTo(20.5f * s, 9.5f * s)
-                    lineTo(20.5f * s, 19f * s)
-                    lineTo(3.5f * s, 19f * s)
-                    close()
+                MpIconKind.Search -> {
+                    drawCircle(tint, 6.5f, Offset(10.5f, 10.5f), style = Stroke(stroke))
+                    line(15.5f, 15.5f, 20f, 20f)
                 }
-                strokePath(p)
-            }
-            MpIconKind.Plug -> {
-                line(8f, 3.8f, 8f, 8.8f)
-                line(16f, 3.8f, 16f, 8.8f)
-                val p = Path().apply {
-                    moveTo(5.2f * s, 8.6f * s)
-                    lineTo(18.8f * s, 8.6f * s)
-                    lineTo(18.8f * s, 11f * s)
-                    cubicTo(18.8f * s, 14.8f * s, 15.6f * s, 16.8f * s, 12f * s, 16.8f * s)
-                    cubicTo(8.4f * s, 16.8f * s, 5.2f * s, 14.8f * s, 5.2f * s, 11f * s)
-                    close()
+                MpIconKind.Sliders -> {
+                    line(4f, 7f, 20f, 7f); line(4f, 12f, 20f, 12f); line(4f, 17f, 20f, 17f)
+                    drawCircle(Tokens.DefaultDeep, 2.7f, Offset(9f, 7f))
+                    drawCircle(tint, 2.1f, Offset(9f, 7f))
+                    drawCircle(Tokens.DefaultDeep, 2.7f, Offset(15f, 12f))
+                    drawCircle(tint, 2.1f, Offset(15f, 12f))
+                    drawCircle(Tokens.DefaultDeep, 2.7f, Offset(8f, 17f))
+                    drawCircle(tint, 2.1f, Offset(8f, 17f))
                 }
-                strokePath(p)
-                line(12f, 17.8f, 12f, 20.8f)
-            }
-            MpIconKind.Info -> {
-                drawCircle(tint, 8.6f * s, off(12f, 12f), style = Stroke(stroke))
-                line(12f, 11f, 12f, 16.5f)
-                drawCircle(tint, 1.1f * s, off(12f, 7.6f))
-            }
-            MpIconKind.Clock -> {
-                drawCircle(tint, 8.4f * s, off(12f, 12f), style = Stroke(stroke))
-                line(12f, 7.4f, 12f, 12f)
-                line(12f, 12f, 15.6f, 14.1f)
-            }
-            MpIconKind.Mic -> {
-                val capsule = Path().apply {
-                    moveTo(9f * s, 6.2f * s)
-                    cubicTo(9f * s, 3.4f * s, 15f * s, 3.4f * s, 15f * s, 6.2f * s)
-                    lineTo(15f * s, 11.6f * s)
-                    cubicTo(15f * s, 14.4f * s, 9f * s, 14.4f * s, 9f * s, 11.6f * s)
-                    close()
+                MpIconKind.Person -> {
+                    drawCircle(tint, 3.4f, Offset(12f, 8f), style = Stroke(stroke))
+                    strokePath(iconPath(kind, 0) {
+                        moveTo(5f, 20f)
+                        cubicTo(5f, 15.8f, 8.2f, 14f, 12f, 14f)
+                        cubicTo(15.8f, 14f, 19f, 15.8f, 19f, 20f)
+                    })
                 }
-                strokePath(capsule)
-                val stand = Path().apply {
-                    moveTo(5.8f * s, 11f * s)
-                    cubicTo(5.8f * s, 19.2f * s, 18.2f * s, 19.2f * s, 18.2f * s, 11f * s)
+                MpIconKind.Grid -> {
+                    val r = CornerRadius(1.6f)
+                    val sz = Size(6.2f, 6.2f)
+                    drawRoundRect(tint, Offset(4f, 4f), sz, r, style = Stroke(stroke))
+                    drawRoundRect(tint, Offset(13.8f, 4f), sz, r, style = Stroke(stroke))
+                    drawRoundRect(tint, Offset(4f, 13.8f), sz, r, style = Stroke(stroke))
+                    drawRoundRect(tint, Offset(13.8f, 13.8f), sz, r, style = Stroke(stroke))
                 }
-                strokePath(stand)
-                line(12f, 17.6f, 12f, 21f)
-                line(8.8f, 21f, 15.2f, 21f)
-            }
-            MpIconKind.Inbox -> {
-                // 收件托盘：上窄下宽的盒体 + 中间凹槽
-                val tray = Path().apply {
-                    moveTo(4f * s, 13f * s)
-                    lineTo(7f * s, 5.5f * s)
-                    lineTo(17f * s, 5.5f * s)
-                    lineTo(20f * s, 13f * s)
-                    lineTo(20f * s, 19f * s)
-                    lineTo(4f * s, 19f * s)
-                    close()
+                MpIconKind.Share -> {
+                    line(12f, 15f, 12f, 4f)
+                    strokePath(iconPath(kind, 0) { moveTo(8f, 8f); lineTo(12f, 4f); lineTo(16f, 8f) })
+                    strokePath(iconPath(kind, 1) {
+                        moveTo(5f, 13f); lineTo(5f, 19.5f); lineTo(19f, 19.5f); lineTo(19f, 13f)
+                    })
                 }
-                strokePath(tray)
-                val slot = Path().apply {
-                    moveTo(4f * s, 13f * s)
-                    lineTo(9f * s, 13f * s)
-                    lineTo(10.4f * s, 15.4f * s)
-                    lineTo(13.6f * s, 15.4f * s)
-                    lineTo(15f * s, 13f * s)
-                    lineTo(20f * s, 13f * s)
+                MpIconKind.Star, MpIconKind.StarFilled -> {
+                    val p = iconPath(kind, 0) {
+                        val cx = 12f; val cy = 12.4f
+                        val outer = 8.8f; val inner = 3.9f
+                        for (i in 0 until 10) {
+                            val angle = (-90.0 + i * 36.0) * PI / 180.0
+                            val r = if (i % 2 == 0) outer else inner
+                            val x = (cx + r * cos(angle)).toFloat()
+                            val y = (cy + r * sin(angle)).toFloat()
+                            if (i == 0) moveTo(x, y) else lineTo(x, y)
+                        }
+                        close()
+                    }
+                    if (kind == MpIconKind.StarFilled) drawPath(p, tint) else strokePath(p)
                 }
-                strokePath(slot)
-            }
-            MpIconKind.Note -> {
-                val doc = Path().apply {
-                    moveTo(6f * s, 4f * s)
-                    lineTo(14f * s, 4f * s)
-                    lineTo(18f * s, 8f * s)
-                    lineTo(18f * s, 20f * s)
-                    lineTo(6f * s, 20f * s)
-                    close()
+                MpIconKind.List -> {
+                    line(8f, 6.5f, 20f, 6.5f); line(8f, 12f, 20f, 12f); line(8f, 17.5f, 20f, 17.5f)
+                    drawCircle(tint, 1.35f, Offset(4.6f, 6.5f))
+                    drawCircle(tint, 1.35f, Offset(4.6f, 12f))
+                    drawCircle(tint, 1.35f, Offset(4.6f, 17.5f))
                 }
-                strokePath(doc)
-                line(14f, 4f, 14f, 8f); line(14f, 8f, 18f, 8f)
-                line(9f, 12.5f, 15f, 12.5f); line(9f, 16.2f, 13f, 16.2f)
-            }
-            MpIconKind.Bookmark -> {
-                val p = Path().apply {
-                    moveTo(7f * s, 4.5f * s)
-                    lineTo(17f * s, 4.5f * s)
-                    lineTo(17f * s, 20f * s)
-                    lineTo(12f * s, 16f * s)
-                    lineTo(7f * s, 20f * s)
-                    close()
+                MpIconKind.Check -> {
+                    strokePath(iconPath(kind, 0) {
+                        moveTo(5f, 12.2f); lineTo(10f, 17.2f); lineTo(19f, 7f)
+                    })
                 }
-                strokePath(p)
-            }
-            MpIconKind.Quote -> {
-                // 两个粗引号
-                drawLine(tint, off(8f, 16.5f), off(10.6f, 8f), strokeWidth = 3.2f * s, cap = cap)
-                drawLine(tint, off(15.6f, 16.5f), off(18.2f, 8f), strokeWidth = 3.2f * s, cap = cap)
-                drawCircle(tint, 1.8f * s, off(7.6f, 16.8f))
-                drawCircle(tint, 1.8f * s, off(15.2f, 16.8f))
-            }
-            MpIconKind.Palette -> {
-                drawCircle(tint, 8.6f * s, off(12f, 12f), style = Stroke(stroke))
-                drawCircle(tint, 1.5f * s, off(8.6f, 9.6f))
-                drawCircle(tint, 1.5f * s, off(12.4f, 7.8f))
-                drawCircle(tint, 1.5f * s, off(16f, 10.4f))
-                drawCircle(tint, 2.0f * s, off(9.4f, 15.2f), style = Stroke(1.6f * s))
-            }
-            MpIconKind.Gear -> {
-                drawCircle(tint, 3.0f * s, off(12f, 12f), style = Stroke(stroke))
-                drawCircle(tint, 6.0f * s, off(12f, 12f), style = Stroke(stroke))
-                for (i in 0 until 8) {
-                    val a = i * PI / 4.0
-                    val c = cos(a).toFloat(); val sn = sin(a).toFloat()
-                    drawLine(
-                        tint,
-                        off(12f + c * 7.6f, 12f + sn * 7.6f),
-                        off(12f + c * 9.4f, 12f + sn * 9.4f),
-                        strokeWidth = 2.4f * s,
-                        cap = cap,
+                MpIconKind.Book -> {
+                    strokePath(iconPath(kind, 0) {
+                        moveTo(12f, 6.3f)
+                        cubicTo(9.2f, 4.8f, 6.2f, 5.2f, 4f, 6.2f)
+                        lineTo(4f, 19f)
+                        cubicTo(6.4f, 18f, 9.2f, 18f, 12f, 19.5f)
+                        cubicTo(14.8f, 18f, 17.6f, 18f, 20f, 19f)
+                        lineTo(20f, 6.2f)
+                        cubicTo(17.8f, 5.2f, 14.8f, 4.8f, 12f, 6.3f)
+                        close()
+                    })
+                    line(12f, 6.3f, 12f, 19.5f)
+                }
+                MpIconKind.Speed -> {
+                    drawArc(
+                        color = tint,
+                        startAngle = 150f,
+                        sweepAngle = 240f,
+                        useCenter = false,
+                        topLeft = Offset(4f, 5f),
+                        size = Size(16f, 16f),
+                        style = Stroke(width = stroke, cap = cap),
                     )
+                    line(12f, 13.5f, 16.5f, 8.5f)
+                    drawCircle(tint, 1.6f, Offset(12f, 13.5f))
+                }
+                MpIconKind.Sleep -> {
+                    strokePath(iconPath(kind, 0) {
+                        moveTo(19.5f, 14.8f)
+                        cubicTo(17.2f, 16.3f, 14.1f, 16.2f, 11.7f, 14.3f)
+                        cubicTo(9.4f, 12.5f, 8.5f, 9.7f, 9.1f, 7.1f)
+                        cubicTo(6.0f, 8.3f, 4.2f, 11.5f, 5.0f, 14.8f)
+                        cubicTo(5.9f, 18.5f, 9.4f, 20.4f, 13.0f, 19.9f)
+                        cubicTo(15.7f, 19.5f, 18.1f, 17.7f, 19.5f, 14.8f)
+                        close()
+                    })
+                }
+                MpIconKind.Back15 -> {
+                    drawArc(
+                        color = tint,
+                        startAngle = -90f,
+                        sweepAngle = -220f,
+                        useCenter = false,
+                        topLeft = Offset(4.8f, 4.8f),
+                        size = Size(14.4f, 14.4f),
+                        style = Stroke(width = stroke, cap = cap),
+                    )
+                    line(12.2f, 3.4f, 12.2f, 6.6f)
+                    line(12.2f, 6.6f, 9f, 6.6f)
+                }
+                MpIconKind.SkipPrev -> {
+                    drawRoundRect(tint, Offset(5f, 5f), Size(2.4f, 14f), CornerRadius(1.1f))
+                    drawPath(iconPath(kind, 0) {
+                        moveTo(18.5f, 5f); lineTo(9.5f, 12f); lineTo(18.5f, 19f); close()
+                    }, tint)
+                }
+                MpIconKind.SkipNext -> {
+                    drawRoundRect(tint, Offset(16.6f, 5f), Size(2.4f, 14f), CornerRadius(1.1f))
+                    drawPath(iconPath(kind, 0) {
+                        moveTo(5.5f, 5f); lineTo(14.5f, 12f); lineTo(5.5f, 19f); close()
+                    }, tint)
+                }
+                MpIconKind.Download -> {
+                    line(12f, 4f, 12f, 15f)
+                    strokePath(iconPath(kind, 0) { moveTo(8f, 11f); lineTo(12f, 15f); lineTo(16f, 11f) })
+                    line(5f, 19.5f, 19f, 19.5f)
+                }
+                MpIconKind.DownloadCircle -> {
+                    // 原型 i-download：圆圈 + 向下箭头 + 托盘横线
+                    drawCircle(tint, 8.2f, Offset(12f, 12f), style = Stroke(stroke))
+                    line(12f, 7.5f, 12f, 14.6f)
+                    strokePath(iconPath(kind, 0) { moveTo(8.8f, 11.8f); lineTo(12f, 15f); lineTo(15.2f, 11.8f) })
+                    line(8.7f, 17.4f, 15.3f, 17.4f)
+                }
+                MpIconKind.QueueAdd -> {
+                    // 原型 i-queue：三行列表 + 右侧播放三角
+                    line(4f, 7.5f, 13f, 7.5f)
+                    line(4f, 12f, 13f, 12f)
+                    line(4f, 16.5f, 10f, 16.5f)
+                    drawPath(iconPath(kind, 0) {
+                        moveTo(17f, 8.8f); lineTo(17f, 15.8f); lineTo(22f, 12.3f); close()
+                    }, tint)
+                }
+                MpIconKind.Plus -> {
+                    line(12f, 5f, 12f, 19f); line(5f, 12f, 19f, 12f)
+                }
+                MpIconKind.More -> {
+                    drawCircle(tint, 1.6f, Offset(5f, 12f))
+                    drawCircle(tint, 1.6f, Offset(12f, 12f))
+                    drawCircle(tint, 1.6f, Offset(19f, 12f))
+                }
+                MpIconKind.Refresh -> {
+                    drawArc(
+                        color = tint,
+                        startAngle = -50f,
+                        sweepAngle = 290f,
+                        useCenter = false,
+                        topLeft = Offset(5f, 5f),
+                        size = Size(14f, 14f),
+                        style = Stroke(width = stroke, cap = cap),
+                    )
+                    strokePath(iconPath(kind, 0) {
+                        moveTo(18.2f, 4.6f); lineTo(18.6f, 9.6f); lineTo(13.8f, 8.2f)
+                    })
+                }
+                MpIconKind.Radio -> {
+                    drawRoundRect(tint, Offset(3.5f, 8.5f), Size(17f, 11.5f), CornerRadius(2.4f), style = Stroke(stroke))
+                    line(6.5f, 8.5f, 16.5f, 4.2f)
+                    drawCircle(tint, 2.6f, Offset(9f, 14.2f), style = Stroke(stroke))
+                    line(14f, 12.8f, 17.5f, 12.8f)
+                    line(14f, 16f, 17.5f, 16f)
+                }
+                MpIconKind.Chart -> {
+                    line(5f, 19.5f, 19.5f, 19.5f)
+                    drawRoundRect(tint, Offset(6.5f, 12f), Size(2.6f, 7.5f), CornerRadius(1f))
+                    drawRoundRect(tint, Offset(10.8f, 6.5f), Size(2.6f, 13f), CornerRadius(1f))
+                    drawRoundRect(tint, Offset(15f, 9.5f), Size(2.6f, 10f), CornerRadius(1f))
+                }
+                MpIconKind.Folder -> {
+                    strokePath(iconPath(kind, 0) {
+                        moveTo(3.5f, 7f)
+                        lineTo(9.5f, 7f)
+                        lineTo(11.5f, 9.5f)
+                        lineTo(20.5f, 9.5f)
+                        lineTo(20.5f, 19f)
+                        lineTo(3.5f, 19f)
+                        close()
+                    })
+                }
+                MpIconKind.Plug -> {
+                    line(8f, 3.8f, 8f, 8.8f)
+                    line(16f, 3.8f, 16f, 8.8f)
+                    strokePath(iconPath(kind, 0) {
+                        moveTo(5.2f, 8.6f)
+                        lineTo(18.8f, 8.6f)
+                        lineTo(18.8f, 11f)
+                        cubicTo(18.8f, 14.8f, 15.6f, 16.8f, 12f, 16.8f)
+                        cubicTo(8.4f, 16.8f, 5.2f, 14.8f, 5.2f, 11f)
+                        close()
+                    })
+                    line(12f, 17.8f, 12f, 20.8f)
+                }
+                MpIconKind.Info -> {
+                    drawCircle(tint, 8.6f, Offset(12f, 12f), style = Stroke(stroke))
+                    line(12f, 11f, 12f, 16.5f)
+                    drawCircle(tint, 1.1f, Offset(12f, 7.6f))
+                }
+                MpIconKind.Clock -> {
+                    drawCircle(tint, 8.4f, Offset(12f, 12f), style = Stroke(stroke))
+                    line(12f, 7.4f, 12f, 12f)
+                    line(12f, 12f, 15.6f, 14.1f)
+                }
+                MpIconKind.Mic -> {
+                    strokePath(iconPath(kind, 0) {
+                        moveTo(9f, 6.2f)
+                        cubicTo(9f, 3.4f, 15f, 3.4f, 15f, 6.2f)
+                        lineTo(15f, 11.6f)
+                        cubicTo(15f, 14.4f, 9f, 14.4f, 9f, 11.6f)
+                        close()
+                    })
+                    strokePath(iconPath(kind, 1) {
+                        moveTo(5.8f, 11f)
+                        cubicTo(5.8f, 19.2f, 18.2f, 19.2f, 18.2f, 11f)
+                    })
+                    line(12f, 17.6f, 12f, 21f)
+                    line(8.8f, 21f, 15.2f, 21f)
+                }
+                MpIconKind.Inbox -> {
+                    // 收件托盘：上窄下宽的盒体 + 中间凹槽
+                    strokePath(iconPath(kind, 0) {
+                        moveTo(4f, 13f)
+                        lineTo(7f, 5.5f)
+                        lineTo(17f, 5.5f)
+                        lineTo(20f, 13f)
+                        lineTo(20f, 19f)
+                        lineTo(4f, 19f)
+                        close()
+                    })
+                    strokePath(iconPath(kind, 1) {
+                        moveTo(4f, 13f)
+                        lineTo(9f, 13f)
+                        lineTo(10.4f, 15.4f)
+                        lineTo(13.6f, 15.4f)
+                        lineTo(15f, 13f)
+                        lineTo(20f, 13f)
+                    })
+                }
+                MpIconKind.Note -> {
+                    strokePath(iconPath(kind, 0) {
+                        moveTo(6f, 4f)
+                        lineTo(14f, 4f)
+                        lineTo(18f, 8f)
+                        lineTo(18f, 20f)
+                        lineTo(6f, 20f)
+                        close()
+                    })
+                    line(14f, 4f, 14f, 8f); line(14f, 8f, 18f, 8f)
+                    line(9f, 12.5f, 15f, 12.5f); line(9f, 16.2f, 13f, 16.2f)
+                }
+                MpIconKind.Bookmark -> {
+                    strokePath(iconPath(kind, 0) {
+                        moveTo(7f, 4.5f)
+                        lineTo(17f, 4.5f)
+                        lineTo(17f, 20f)
+                        lineTo(12f, 16f)
+                        lineTo(7f, 20f)
+                        close()
+                    })
+                }
+                MpIconKind.Quote -> {
+                    // 两个粗引号
+                    line(8f, 16.5f, 10.6f, 8f, width = 3.2f)
+                    line(15.6f, 16.5f, 18.2f, 8f, width = 3.2f)
+                    drawCircle(tint, 1.8f, Offset(7.6f, 16.8f))
+                    drawCircle(tint, 1.8f, Offset(15.2f, 16.8f))
+                }
+                MpIconKind.Palette -> {
+                    drawCircle(tint, 8.6f, Offset(12f, 12f), style = Stroke(stroke))
+                    drawCircle(tint, 1.5f, Offset(8.6f, 9.6f))
+                    drawCircle(tint, 1.5f, Offset(12.4f, 7.8f))
+                    drawCircle(tint, 1.5f, Offset(16f, 10.4f))
+                    drawCircle(tint, 2.0f, Offset(9.4f, 15.2f), style = Stroke(1.6f))
+                }
+                MpIconKind.Gear -> {
+                    drawCircle(tint, 3.0f, Offset(12f, 12f), style = Stroke(stroke))
+                    drawCircle(tint, 6.0f, Offset(12f, 12f), style = Stroke(stroke))
+                    for (i in 0 until 8) {
+                        val a = i * PI / 4.0
+                        val c = cos(a).toFloat(); val sn = sin(a).toFloat()
+                        drawLine(
+                            tint,
+                            Offset(12f + c * 7.6f, 12f + sn * 7.6f),
+                            Offset(12f + c * 9.4f, 12f + sn * 9.4f),
+                            strokeWidth = 2.4f,
+                            cap = cap,
+                        )
+                    }
                 }
             }
         }
     }
+}
+
+/** 24×24 单位坐标系下的矢量图标 Path 缓存：每个 (kind, part) 首次绘制时构建一次，之后跨帧/跨实例复用。 */
+private val mpIconPathCache = arrayOfNulls<Path>(MpIconKind.entries.size * 4)
+
+private fun iconPath(kind: MpIconKind, part: Int, build: Path.() -> Unit): Path {
+    val index = kind.ordinal * 4 + part
+    mpIconPathCache[index]?.let { return it }
+    val path = Path().apply(build)
+    mpIconPathCache[index] = path
+    return path
 }
 
 /** 外观设置：壁纸样式与封面染色强度。颜色仍只从封面 c1/c2 派生。 */
