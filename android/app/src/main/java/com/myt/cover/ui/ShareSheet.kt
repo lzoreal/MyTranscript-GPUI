@@ -1,5 +1,7 @@
 package com.myt.cover.ui
 
+import com.myt.cover.*
+
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas

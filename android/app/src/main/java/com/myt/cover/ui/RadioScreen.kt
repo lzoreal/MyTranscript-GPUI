@@ -1,5 +1,7 @@
 package com.myt.cover.ui
 
+import com.myt.cover.*
+
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.Image

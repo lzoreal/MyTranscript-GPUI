@@ -1,5 +1,7 @@
 package com.myt.cover.ui
 
+import com.myt.cover.*
+
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.LinearEasing

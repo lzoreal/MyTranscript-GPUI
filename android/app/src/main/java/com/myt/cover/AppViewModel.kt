@@ -217,16 +217,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 
-data class SleepOption(val key: String, val label: String)
-
-val SLEEP_OPTIONS = listOf(
-    SleepOption("off", "关"),
-    SleepOption("15", "15 分钟"),
-    SleepOption("30", "30 分钟"),
-    SleepOption("60", "1 小时"),
-    SleepOption("end", "播完本集"),
-)
-
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val catalogRepository = CatalogRepository(app)
     private val transcriptRepository = TranscriptRepository(app)
@@ -358,7 +348,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var settingsState by mutableStateOf(SettingsState())
         private set
     private val settingsPrefs = AndroidSettingsPrefs(prefs)
-    private val settingsController: SettingsController by lazy {
+    internal val settingsController: SettingsController by lazy {
         SettingsController(
             prefs = settingsPrefs, applyNetRoute = { mode, mirror -> NetRoute.apply(mode, mirror) },
             currentNetMode = { NetRoute.mode.key }, onSpeedChanged = { value -> playback.setSpeed(value) },
@@ -423,7 +413,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val externalFeedsGateway: AndroidExternalFeedsGateway by lazy {
         AndroidExternalFeedsGateway(getApplication())
     }
-    private val externalFeedsController: ExternalFeedsController by lazy {
+    internal val externalFeedsController: ExternalFeedsController by lazy {
         ExternalFeedsController(
             scope = viewModelScope, gateway = externalFeedsGateway,
             prefs = externalFeedsPrefs, io = Dispatchers.IO,
@@ -457,7 +447,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     private val asrPrefs = AndroidAsrPrefs(prefs)
     private val asrGateway: AndroidAsrGateway by lazy { AndroidAsrGateway(getApplication()) }
-    private val asrController: AsrController by lazy {
+    internal val asrController: AsrController by lazy {
         AsrController(
             scope = viewModelScope, gateway = asrGateway,
             prefs = asrPrefs, io = Dispatchers.IO,
@@ -482,7 +472,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // 状态与任务在 LocalFilesController；这里只保留 Compose 可观察镜像与 UI 兼容只读属性。
     private var localFilesState by mutableStateOf(LocalFilesState())
         private set
-    private val localFilesController: LocalFilesController by lazy {
+    internal val localFilesController: LocalFilesController by lazy {
         LocalFilesController(
             scope = viewModelScope, gateway = AndroidLocalFilesGateway(getApplication(), asrRepository),
             persist = { items -> prefs.localFilesJson = LocalFilesCodec.encode(items) },
@@ -511,7 +501,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val radioGateway: AndroidRadioGateway by lazy {
         AndroidRadioGateway(getApplication()).also { radioGatewayRef = it }
     }
-    private val radioController: RadioController by lazy {
+    internal val radioController: RadioController by lazy {
         RadioController(
             scope = viewModelScope, gateway = radioGateway,
             prefs = radioPrefs, io = Dispatchers.IO,
@@ -537,13 +527,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val radioApiNowPlaying: RadioNowPlaying? get() = radioState.apiNowPlaying
     /** ICY StreamTitle 解析结果；只在标题真正变化时更新，避免跟随 500ms 进度 tick 触发底栏重组。 */
     val radioIcyNowPlaying: RadioNowPlaying? get() = radioState.icyNowPlaying
-    private val radioLyricsRepo = RadioLyricsRepository()
+    internal val radioLyricsRepo = RadioLyricsRepository()
     // ---------- 学习卡片插件（委托 PluginController） ----------
     private var pluginState by mutableStateOf(PluginState(cardsEnabled = prefs.pluginCardsEnabled))
         private set
     private val pluginPrefs = AndroidPluginPrefs(prefs)
     private val pluginGateway: AndroidPluginGateway by lazy { AndroidPluginGateway(getApplication()) }
-    private val pluginController: PluginController by lazy {
+    internal val pluginController: PluginController by lazy {
         PluginController(
             scope = viewModelScope, gateway = pluginGateway,
             prefs = pluginPrefs, io = Dispatchers.IO,
@@ -598,7 +588,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     private val floatingPrefs = AndroidFloatingSubtitlePrefs(prefs)
     private val floatingGateway: AndroidFloatingGateway by lazy { AndroidFloatingGateway(getApplication()) }
-    private val floatingController: FloatingSubtitleController by lazy {
+    internal val floatingController: FloatingSubtitleController by lazy {
         FloatingSubtitleController(
             gateway = floatingGateway, prefs = floatingPrefs,
             playbackState = { playbackState }, episodeById = { id -> episode(id) },
@@ -628,7 +618,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     private fun liveModelDir() = java.io.File(java.io.File(getApplication<Application>().filesDir, "vosk"), "model")
-    private val liveAsrController: LiveAsrController by lazy {
+    internal val liveAsrController: LiveAsrController by lazy {
         LiveAsrController(
             engine = liveAsrEngine,
             currentEpisode = { currentEpisode() },
@@ -700,7 +690,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     private val notesPrefs = AndroidNotesPrefs(prefs)
     private val notesGateway: AndroidNotesGateway by lazy { AndroidNotesGateway(getApplication()) }
-    private val notesController: NotesController by lazy {
+    internal val notesController: NotesController by lazy {
         NotesController(
             scope = viewModelScope, gateway = notesGateway,
             prefs = notesPrefs, io = Dispatchers.IO,
@@ -739,7 +729,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     )
         private set
     private val adSkipPrefs = AndroidAdSkipPrefs(prefs)
-    private val adSkipController: AdSkipController by lazy {
+    internal val adSkipController: AdSkipController by lazy {
         AdSkipController(
             prefs = adSkipPrefs, episodeById = { id -> episode(id) },
             currentEpisode = { currentEpisode() }, transcriptLines = { id -> transcriptLinesFor(id) },
@@ -773,7 +763,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     private val aiPrefs = AndroidAiPrefs(prefs)
     private val aiGateway: AndroidAiGateway by lazy { AndroidAiGateway(getApplication()) }
-    private val aiController: AIController by lazy {
+    internal val aiController: AIController by lazy {
         AIController(
             scope = viewModelScope, gateway = aiGateway,
             prefs = aiPrefs, io = Dispatchers.IO,
@@ -1230,31 +1220,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun openLocalFiles() = navigate(Screen.LocalFiles)
     fun openListening() = navigate(Screen.Listening)
 
-    /** 通过系统文件选择器导入音频：复制到应用私有目录，读真实时长并落盘。 */
-    fun importLocalAudio(uris: List<Uri>) =
-        localFilesController.importUris(uris.map { it.toString() })
-
-    fun clearLocalLinkError() = localFilesController.clearLinkError()
-
-    /** 从 http/https 音频直链导入到本机：真实下载、校验非 HTML、落盘 local_audio 并读取真实时长。 */
-    fun importLocalAudioFromLink(raw: String, onResult: (Boolean) -> Unit = {}) =
-        localFilesController.importLink(raw, onResult)
-
-    /** 「录一段」：开始本地录音；离线 Vosk 模型已就绪时同时开启边录边转写。 */
-    fun startLocalRecording() = localFilesController.startRecording()
-
-    /** 停止录音并落盘为本地文件；模型就绪时直接写入边录边转写得到的文字稿。 */
-    fun stopLocalRecording() = localFilesController.stopRecording()
-
-    /** 取消录音并删除临时音频。 */
-    fun cancelLocalRecording() = localFilesController.cancelRecording()
-
-    fun removeLocalAudio(id: String) = localFilesController.remove(id)
-
-    /** 批量离线转写：逐条读取本机音频，真实 Vosk 转写后把文字稿落到 local_transcripts。 */
-    fun transcribeLocalFiles() = localFilesController.transcribeAll()
-
-    fun cancelLocalTranscribe() = localFilesController.cancelTranscribe()
 
     /** 视频页绑定 Media3 PlayerView 用的当前 MediaController。 */
     fun player(): androidx.media3.common.Player? = playback.player()
@@ -1533,41 +1498,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun clearDownloads() = downloadsController.clearDownloads()
 
     // ---------- 电台（直播流，委托 RadioController） ----------
-    fun radioMediaId(station: RadioStation): String = radioController.mediaId(station)
-
-    /** 当前正在播放的直播台；切回任意单集（playEpisode/playAndSeek）时清空。 */
-    fun liveStation(): RadioStation? = radioController.liveStation()
-
-    fun isRadioFavorite(stationId: String): Boolean = radioController.isFavorite(stationId)
-
-    fun loadRadio(category: String = "all", force: Boolean = false) = radioController.load(category, force)
-
-    /** 拉取电台所在时区今天的真实节目单；只适配有公开官方页面的电台，其余明确标为不支持。 */
-    fun loadRadioSchedule(station: RadioStation, force: Boolean = false) = radioController.loadSchedule(station, force)
-
-    fun toggleRadioFavorite(station: RadioStation) = radioController.toggleFavorite(station)
-
-    /** 搜索页电台命中：当前目录快照 + 自建台，按名称/标签/国家/城市匹配。 */
-    fun searchRadioStations(query: String, limit: Int = 40): List<RadioStation> {
-        val q = query.trim().lowercase()
-        if (q.isEmpty()) return emptyList()
-        val out = ArrayList<RadioStation>()
-        for (s in radioController.catalogSnapshot()) {
-            val hay = "${s.name} ${s.tags} ${s.country} ${s.city}".lowercase()
-            if (hay.contains(q)) {
-                out.add(s)
-                if (out.size >= limit) break
-            }
-        }
-        return out
-    }
-
-    fun addCustomStation(name: String, url: String): Boolean = radioController.addCustomStation(name, url)
-
-    fun removeCustomStation(stationId: String) = radioController.removeCustomStation(stationId)
-
-    /** 当前活动电台的正在播放：台方 API（带专辑/封面）优先，ICY 流内标题兜底；无数据返回 null。 */
-    fun radioNowPlayingFor(station: RadioStation): RadioNowPlaying? = radioController.nowPlayingFor(station)
 
     private fun onRadioStateChanged(next: RadioState) {
         val previous = radioState
@@ -1634,17 +1564,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (switched == null) toast("当前电台只有一条线路") else toast("已切换线路 ${switched.first}/${switched.second}")
     }
 
-    /** 查在播歌曲的同步歌词（LRCLIB），供电台播放页歌词面板使用。 */
-    suspend fun radioLyricsFor(artist: String, title: String): RadioLyrics? =
-        withContext(Dispatchers.IO) { runCatching { radioLyricsRepo.fetch(artist, title) }.getOrNull() }
-
-    /** 自动匹配在播歌曲的全部歌词版本（供「换一版」）。 */
-    suspend fun radioLyricVersions(artist: String, title: String): List<RadioLyricsVersion> =
-        withContext(Dispatchers.IO) { runCatching { radioLyricsRepo.fetchVersions(artist, title) }.getOrNull().orEmpty() }
-
-    /** 手动搜索歌词版本。 */
-    suspend fun searchRadioLyrics(query: String): List<RadioLyricsVersion> =
-        withContext(Dispatchers.IO) { runCatching { radioLyricsRepo.searchVersions(query) }.getOrNull().orEmpty() }
 
     // ---------- 收听统计 ----------
     fun listeningSummary(): ListeningSummary =
@@ -1758,73 +1677,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         ).wipe(viewModelScope)
     }
 
-    // ---------- 外部 RSS 源（委托 ExternalFeedsController） ----------
-    fun externalShowId(url: String): String = externalFeedsController.externalShowId(url)
 
-    fun refreshExternalFeed(url: String) = externalFeedsController.refreshExternalFeed(url)
 
-    fun registerExternalFeed(normalized: String): Boolean =
-        externalFeedsController.registerExternalFeed(normalized)
 
-    fun addExternalFeed(raw: String): Boolean = externalFeedsController.addExternalFeed(raw)
-
-    fun removeExternalFeed(url: String) = externalFeedsController.removeExternalFeed(url)
-
-    // ---------- 真实章节（RSS 章节标签 / Podcast Chapters JSON，委托 ExternalFeedsController） ----------
-    fun chaptersLoading(episodeId: String): Boolean = externalFeedsController.chaptersLoading(episodeId)
-
-    fun chaptersChecked(episodeId: String): Boolean = externalFeedsController.chaptersChecked(episodeId)
-
-    fun chapterError(episodeId: String): String? = externalFeedsController.chapterError(episodeId)
-
-    fun refreshChapters(episodeId: String) = externalFeedsController.refreshChapters(episodeId)
-
-    fun ensureChapters(episodeId: String) = externalFeedsController.ensureChapters(episodeId)
-
-    // ---------- Gemini：配置 / 连接测试 / 广告扫描 / 章节 / 问答（委托 AIController） ----------
-    fun saveAiKey(raw: String): Boolean = aiController.saveAiKey(raw)
-
-    fun clearAiKey() = aiController.clearAiKey()
-
-    fun applyAiModel(model: String) = aiController.applyAiModel(model)
-
-    fun testAiConnection() = aiController.testAiConnection()
-
-    fun aiAdsBusy(episodeId: String): Boolean = aiController.aiAdsBusy(episodeId)
-    fun aiAdsError(episodeId: String): String? = aiController.aiAdsError(episodeId)
-    fun scanAdsWithAi(episodeId: String) = aiController.scanAdsWithAi(episodeId)
-
-    fun aiChaptersBusy(episodeId: String): Boolean = aiController.aiChaptersBusy(episodeId)
-    fun aiChapterError(episodeId: String): String? = aiController.aiChapterError(episodeId)
-    fun generateAiChapters(episodeId: String) = aiController.generateAiChapters(episodeId)
-
-    fun askAiNow(episodeId: String, lines: List<TranscriptLine> = transcriptLinesFor(episodeId)) =
-        aiController.askAiNow(episodeId, lines)
-
-    suspend fun aiDefineWord(word: String, sentenceEn: String, sentenceZh: String): Result<String> =
-        aiController.aiDefineWord(word, sentenceEn, sentenceZh)
-
-    // ---------- OPML 订阅导入导出（委托 ExternalFeedsController） ----------
-    fun exportOpml(): String = externalFeedsController.exportOpml()
-
-    fun applyImportedOpml(xml: String): String = externalFeedsController.applyImportedOpml(xml)
-
-    fun exportOpmlToUri(uri: Uri) = externalFeedsController.exportOpmlToUri(uri.toString())
-
-    fun importOpmlFromUri(uri: Uri) = externalFeedsController.importOpmlFromUri(uri.toString())
-
-    // ---------- 离线 ASR（Vosk，委托 AsrController） ----------
-    fun downloadAsrModel(force: Boolean = false) = asrController.downloadModel(force)
-
-    fun cancelAsrModelDownload() = asrController.cancelModelDownload()
-
-    fun deleteAsrModel() = asrController.deleteModel()
-
-    fun isTranscribing(episodeId: String): Boolean = asrController.isTranscribing(episodeId)
-
-    fun transcribeOffline(episode: Episode) = asrController.transcribeOffline(episode.id)
-
-    fun cancelTranscribe() = asrController.cancelTranscribe()
 
     fun asrResultFor(episodeId: String): TranscriptResult? {
         val state = transcriptState
@@ -1833,55 +1688,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         } else null
     }
 
-    fun hasAsrCache(episodeId: String): Boolean = asrController.hasAsrCache(episodeId)
 
-    // ---------- 插件 ----------
-    // ---------- 插件（委托 PluginController） ----------
-    fun applyPluginCards(value: Boolean) = pluginController.applyCards(value)
-    fun pluginSummary(): String = pluginController.summary()
-    fun installPluginFromUri(uri: Uri) = pluginController.installFromUri(uri.toString())
-    fun toggleInstalledPlugin(id: String) = pluginController.toggle(id)
-    fun removeInstalledPlugin(id: String) = pluginController.remove(id)
-    // ---------- 文字稿 / 悬浮字幕模块（委托 FloatingSubtitleController） ----------
-    fun applyModuleTranscript(value: Boolean) = floatingController.applyTranscriptModule(value)
-
-    /** 悬浮字幕开关：需文字稿模块 + 系统悬浮窗权限；开关立即启停前台服务，不落假开关。 */
-    fun applyModuleFloat(value: Boolean) = floatingController.applyFloatModule(value)
-    // ---------- 模块 / 网络 / 外观 / 下载 / 阅读设置（委托 SettingsController） ----------
-    fun applyModuleNotes(value: Boolean) = settingsController.applyModuleNotes(value)
-    fun applyModuleStats(value: Boolean) = settingsController.applyModuleStats(value)
-    /** 实时识别模块开关：关闭时立刻结束进行中的会话（不再显示入口/状态条）。 */
-    fun applyModuleLiveAsr(value: Boolean) {
-        settingsController.applyModuleLiveAsr(value)
-        if (!value) liveAsrController.stopSilent()
-    }
-    /** 实时字幕提前量：运行中的实时识别每轮动态读取，立即生效。 */
-    fun applyAdvanceSecs(sec: Int) = settingsController.applyAdvanceSecs(sec)
-    fun liveToggle() = liveAsrController.toggle()
-    fun liveStop() = liveAsrController.stop()
-    fun liveCopy() = liveAsrController.copy()
-    fun applyNetMode(key: String) = settingsController.applyNetMode(key)
-    fun applyMirrorBase(raw: String): Boolean = settingsController.applyMirrorBase(raw)
-    fun applyRefreshHours(hours: Int) = settingsController.applyRefreshHours(hours)
-    fun applyAutoInbox(value: Boolean) = settingsController.applyAutoInbox(value)
-    fun applyInboxSubsOnly(value: Boolean) = settingsController.applyInboxSubsOnly(value)
-    fun applyAutoDownloadLatest(value: Boolean) = settingsController.applyAutoDownloadLatest(value)
-    fun applyWallCols(cols: Int) = settingsController.applyWallCols(cols)
-    fun applyWallpaper(key: String) = settingsController.applyWallpaper(key)
-    fun applyTintStrength(value: Float) = settingsController.applyTintStrength(value)
-    fun applyGlassQuality(key: String) = settingsController.applyGlassQuality(key)
-    fun applySpeed(value: Float) = settingsController.applySpeed(value)
-    fun applyAutoNext(value: Boolean) = settingsController.applyAutoNext(value)
-    fun applySkipIntro(value: Boolean) = settingsController.applySkipIntro(value)
-    fun applyGapless(value: Boolean) = settingsController.applyGapless(value)
-    fun applyWifiOnlyDownload(value: Boolean) = settingsController.applyWifiOnlyDownload(value)
-    fun applyDownloadTranscript(value: Boolean) = settingsController.applyDownloadTranscript(value)
-    fun applySeekBack(sec: Int) = settingsController.applySeekBack(sec)
-    fun applySeekForward(sec: Int) = settingsController.applySeekForward(sec)
-    fun applyReaderFont(sp: Float) = settingsController.applyReaderFont(sp)
-    fun applyReaderLead(lead: Float) = settingsController.applyReaderLead(lead)
-    fun applyAutoScroll(value: Boolean) = settingsController.applyAutoScroll(value)
-    fun applyBilingual(value: Boolean) = settingsController.applyBilingual(value)
 
     /** 打开应用时按设置的间隔刷新外部 RSS；间隔为 0 或未到时间时什么也不做。 */
     private fun maybeAutoRefreshFeeds() {
@@ -1986,15 +1793,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         edits: Map<String, AdEdit> = adEdits,
     ): List<AdRange> = adSkipController.adRangesForLines(lines, episodeId, edits)
 
-    fun applySkipAds(value: Boolean) = adSkipController.applySkipAds(value)
-    fun toggleAdAutoSkip() = adSkipController.toggleAutoSkip()
-    fun applySkipLevel(level: SkipLevel) = adSkipController.applySkipLevel(level)
-    fun adMarkBegin() = adSkipController.markBegin()
-    fun adMarkCancel() = adSkipController.markCancel()
-    fun adMarkFinish() = adSkipController.markFinish()
-    fun adRemoveRange(episodeId: String, index: Int) = adSkipController.removeRange(episodeId, index)
-    fun adSkipRange(episodeId: String, index: Int) = adSkipController.skipRange(episodeId, index)
-    fun adJumpRange(episodeId: String, index: Int) = adSkipController.jumpRange(episodeId, index)
 
     // ---------- 本集问答（本地检索，350ms 防抖，委托 AIController） ----------
     fun resetAsk(episodeId: String) = aiController.resetAsk(episodeId)
@@ -2020,33 +1818,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         toast("跳到 ${EpisodeAsk.clockLabel(at)}")
     }
 
-    // ---------- 摘录本 / 精听四步 / 笔记书签 / 队列 / 收件箱 / 生词本（委托 NotesController） ----------
-    fun captureExcerptHere(episodeId: String) = notesController.captureExcerptHere(episodeId)
-    fun removeExcerpt(id: String) = notesController.removeExcerpt(id)
-    fun clearExcerpts() = notesController.clearExcerpts()
-    fun exportExcerptsJson(): String = notesController.exportExcerptsJson()
-    fun exportExcerptsToUri(uri: Uri) = notesController.exportExcerptsToUri(uri.toString())
-    fun excerptJump(episodeId: String, start: Double) = notesController.excerptJump(episodeId, start)
-
-    fun intensiveStepsFor(episodeId: String): List<Boolean> = notesController.intensiveStepsFor(episodeId)
-    fun toggleIntensive(episodeId: String) = notesController.toggleIntensive(episodeId)
-    fun collapseIntensive() = notesController.collapseIntensive()
-    fun intensiveStep(episodeId: String, index: Int) = notesController.intensiveStep(episodeId, index)
-    fun resetIntensive(episodeId: String) = notesController.resetIntensive(episodeId)
-    fun updateIntensiveNote(text: String) = notesController.updateIntensiveNote(text)
-    fun saveIntensiveNote(episodeId: String) = notesController.saveIntensiveNote(episodeId)
-
-    fun addLineNote(episode: Episode, en: String, zh: String) = notesController.addLineNote(episode, en, zh)
-    fun isLineBookmarked(episodeId: String, startSec: Double): Boolean = notesController.isLineBookmarked(episodeId, startSec)
-    fun addLineBookmark(episode: Episode, en: String, zh: String, startSec: Double) =
-        notesController.addLineBookmark(episode, en, zh, startSec)
-    fun removeLineBookmark(episodeId: String, startSec: Double) = notesController.removeLineBookmark(episodeId, startSec)
-
-    fun isInQueue(episodeId: String): Boolean = notesController.isInQueue(episodeId)
-    fun addToQueue(episode: Episode) = notesController.addToQueue(episode)
-    fun removeFromQueue(episodeId: String) = notesController.removeFromQueue(episodeId)
-    fun moveQueue(from: Int, to: Int) = notesController.moveQueue(from, to)
-    fun clearQueue() = notesController.clearQueue()
 
     fun inboxItems(): List<Pair<Episode, Show>> {
         if (!autoInbox) return emptyList()
@@ -2061,9 +1832,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return out.take(12)
     }
 
-    fun markInboxRead(episodeId: String) = notesController.markInboxRead(episodeId)
-    fun markInboxUnread(episodeId: String) = notesController.markInboxUnread(episodeId)
-    fun removeFromInbox(episodeId: String) = notesController.removeFromInbox(episodeId)
 
     /** 各节目当前未读收件箱单集数（随已读/移除/订阅状态实时变化，替代种子里的静态 unread）。 */
     fun unreadByShow(): Map<String, Int> {
@@ -2074,11 +1842,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return out
     }
 
-    fun findVocab(word: String): VocabItem? = notesController.findVocab(word)
-    fun addOrUpdateVocab(word: String, meaning: String, episodeId: String, context: String, startSec: Double) =
-        notesController.addOrUpdateVocab(word, meaning, episodeId, context, startSec)
-    fun toggleVocabKnown(word: String) = notesController.toggleVocabKnown(word)
-    fun removeVocab(word: String) = notesController.removeVocab(word)
     private fun clearRepeat() {
         repeatLoop = null
         repeatEpisodeId = null

@@ -1,5 +1,7 @@
 package com.myt.cover.ui
 
+import com.myt.cover.*
+
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable

@@ -1,5 +1,7 @@
 package com.myt.cover.ui
 
+import com.myt.cover.*
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
