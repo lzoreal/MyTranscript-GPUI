@@ -161,4 +161,35 @@ class ChartParsingTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test fun searchParsingKeepsPlayableFeedsAndDedupes() {
+        val raw = """
+            {"resultCount":4,"results":[
+              {"collectionId":1,"collectionName":"Tech Show","artistName":"Host A","feedUrl":"https://a.example/feed.xml","artworkUrl600":"https://a.example/600.jpg","artworkUrl100":"https://a.example/100bb.jpg","primaryGenreName":"Technology"},
+              {"collectionId":2,"trackName":"Track Fallback","artistName":"Host B","feedUrl":"https://b.example/rss","artworkUrl100":"https://b.example/100x100bb.jpg","primaryGenreName":"Design"},
+              {"collectionId":3,"collectionName":"No Feed","artistName":"Host C","feedUrl":"","artworkUrl600":"https://c.example/600.jpg"},
+              {"collectionId":4,"collectionName":"Tech Show Dup","artistName":"Host A","feedUrl":"https://a.example/feed.xml","artworkUrl600":"https://a.example/600.jpg"},
+              {"collectionId":5,"collectionName":"Bad Feed Scheme","artistName":"Host D","feedUrl":"ftp://x/feed"}
+            ]}
+        """.trimIndent()
+        val hits = ChartParsing.parseSearchHits(raw)
+        assertEquals(2, hits.size)
+        assertEquals("Tech Show", hits[0].name)
+        assertEquals("Host A", hits[0].artist)
+        assertEquals("https://a.example/feed.xml", hits[0].feedUrl)
+        assertEquals("https://a.example/600.jpg", hits[0].artworkUrl)
+        assertEquals("Technology", hits[0].genre)
+        assertEquals("Track Fallback", hits[1].name)
+        assertEquals("https://b.example/300x300bb.jpg", hits[1].artworkUrl)
+    }
+
+    @Test fun searchParsingHandlesBadJsonAndCapsAtTwelve() {
+        assertEquals(0, ChartParsing.parseSearchHits("not json").size)
+        assertEquals(0, ChartParsing.parseSearchHits("{}").size)
+        val items = (1..20).joinToString(",") {
+            """{"collectionId":$it,"collectionName":"S$it","feedUrl":"https://x.example/$it.xml"}"""
+        }
+        val hits = ChartParsing.parseSearchHits("""{"results":[$items]}""")
+        assertEquals(ChartParsing.MAX_SEARCH_HITS, hits.size)
+    }
 }

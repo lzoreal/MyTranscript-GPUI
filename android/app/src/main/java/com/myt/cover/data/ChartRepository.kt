@@ -15,6 +15,16 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.util.concurrent.ConcurrentHashMap
 
+/** 一条 Apple Podcasts 在线搜索命中（含可直接订阅的 RSS 地址）。 */
+data class OnlinePodcastHit(
+    val appleId: String,
+    val name: String,
+    val artist: String,
+    val feedUrl: String,
+    val artworkUrl: String,
+    val genre: String,
+)
+
 /** 一条 Apple Podcasts 公开 RSS 榜单条目。 */
 data class ChartEntry(
     val appleId: String,
@@ -123,6 +133,39 @@ object ChartParsing {
         val feed = first.optString("feedUrl").trim()
         return if (feed.startsWith("http://") || feed.startsWith("https://")) feed else ""
     }
+
+    /** Apple Podcasts Search API（`/search?media=podcast`）JSON → 在线搜索命中。 */
+    fun parseSearchHits(raw: String): List<OnlinePodcastHit> {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        val results = runCatching { JSONObject(trimmed).optJSONArray("results") }.getOrNull() ?: return emptyList()
+        val out = ArrayList<OnlinePodcastHit>(results.length())
+        val seen = HashSet<String>()
+        for (i in 0 until results.length()) {
+            if (out.size >= MAX_SEARCH_HITS) break
+            val obj = results.optJSONObject(i) ?: continue
+            val name = obj.optString("collectionName").ifBlank { obj.optString("trackName") }.trim()
+            val feed = obj.optString("feedUrl").trim()
+            if (name.isEmpty() || !(feed.startsWith("http://") || feed.startsWith("https://"))) continue
+            val id = obj.optString("collectionId").ifBlank { obj.optString("trackId") }.trim()
+                .ifBlank { "search-${feed.hashCode()}" }
+            if (!seen.add(feed)) continue
+            val art = obj.optString("artworkUrl600").ifBlank { upgradeArtwork(obj.optString("artworkUrl100")) }
+            out.add(
+                OnlinePodcastHit(
+                    appleId = id,
+                    name = name,
+                    artist = obj.optString("artistName").trim(),
+                    feedUrl = feed,
+                    artworkUrl = art.trim(),
+                    genre = obj.optString("primaryGenreName").trim(),
+                )
+            )
+        }
+        return out
+    }
+
+    const val MAX_SEARCH_HITS = 12
 
     /** 把 Apple 的 170x170bb 缩略图换成 300x300bb，避免榜单封面发糊。 */
     fun upgradeArtwork(url: String): String =
@@ -282,6 +325,16 @@ class ChartRepository(cacheRoot: File? = null) {
         if (appleId.isBlank()) return@withContext ""
         ChartParsing.parseLookupFeedUrl(
             getText("https://itunes.apple.com/lookup?id=${appleId.trim()}&entity=podcast")
+        )
+    }
+
+    /** 在线搜索 Apple Podcasts 公开目录（与桌面 `feed::itunes_search` 同接口、同 limit=12）。 */
+    suspend fun searchOnline(term: String): List<OnlinePodcastHit> = withContext(Dispatchers.IO) {
+        val q = term.trim()
+        if (q.isEmpty()) return@withContext emptyList()
+        val encoded = java.net.URLEncoder.encode(q, "UTF-8").replace("+", "%20")
+        ChartParsing.parseSearchHits(
+            getText("https://itunes.apple.com/search?media=podcast&entity=podcast&limit=12&term=$encoded")
         )
     }
 

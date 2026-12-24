@@ -298,6 +298,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val chartRegion: String get() = chartsState.region
     val chartTab: String get() = chartsState.tab
     val chartSubscribingId: String? get() = chartsState.subscribingId
+    val onlineQuery: String get() = chartsState.onlineQuery
+    val onlineHits: List<com.myt.cover.data.OnlinePodcastHit> get() = chartsState.onlineHits
+    val onlineLoading: Boolean get() = chartsState.onlineLoading
+    val onlineError: String? get() = chartsState.onlineError
+    val onlineSubscribingKey: String? get() = chartsState.onlineSubscribingKey
     var wallSegment by mutableStateOf(WallSegment.Shows)
         private set
     var homeSignal by mutableIntStateOf(0)
@@ -1168,6 +1173,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun isChartSubscribed(entry: ChartEntry): Boolean = chartsController.isChartSubscribed(entry)
 
     fun subscribeChartEntry(entry: ChartEntry) = chartsController.subscribeChartEntry(entry)
+
+    fun searchOnline(term: String) = chartsController.searchOnline(term)
+    fun isOnlineHitSubscribed(hit: com.myt.cover.data.OnlinePodcastHit): Boolean = chartsController.isOnlineHitSubscribed(hit)
+    fun subscribeOnlineHit(hit: com.myt.cover.data.OnlinePodcastHit) = chartsController.subscribeOnlineHit(hit)
 
     suspend fun chartArtwork(url: String): ImageBitmap? = chartsController.artwork(url)
     fun openDownloads() = navigate(Screen.Downloads)

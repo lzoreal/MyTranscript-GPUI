@@ -2,6 +2,7 @@ package com.myt.cover.feature.charts
 
 import androidx.compose.ui.graphics.ImageBitmap
 import com.myt.cover.data.ChartEntry
+import com.myt.cover.data.OnlinePodcastHit
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Runnable
@@ -25,6 +26,15 @@ class ChartsControllerTest {
         link = "https://example.com",
     )
 
+    private val hit = OnlinePodcastHit(
+        appleId = "456",
+        name = "Online Show",
+        artist = "Host",
+        feedUrl = "https://example.com/online.xml",
+        artworkUrl = "https://example.com/b.jpg",
+        genre = "Tech",
+    )
+
     private class FakeGateway : ChartsGateway {
         var fetched = listOf<ChartEntry>()
         var fetchError: Throwable? = null
@@ -32,6 +42,9 @@ class ChartsControllerTest {
         var lookupError: Throwable? = null
         val regions = mutableListOf<String>()
         val lookups = mutableListOf<String>()
+        val queries = mutableListOf<String>()
+        var onlineResults = listOf<OnlinePodcastHit>()
+        var onlineError: Throwable? = null
 
         override suspend fun fetch(region: String, tab: String, force: Boolean): List<ChartEntry> {
             regions += "$region|$tab|$force"
@@ -42,6 +55,11 @@ class ChartsControllerTest {
             lookups += appleId
             lookupError?.let { throw it }
             return lookup
+        }
+        override suspend fun searchOnline(term: String): List<OnlinePodcastHit> {
+            queries += term
+            onlineError?.let { throw it }
+            return onlineResults
         }
         override suspend fun artwork(url: String): ImageBitmap? = null
     }
@@ -197,6 +215,60 @@ class ChartsControllerTest {
         h.controller.subscribeChartEntry(entry)
         assertEquals("查询 RSS 失败：boom", h.toasts.last())
         assertTrue(h.registered.isEmpty())
+        h.close()
+    }
+
+    @Test fun onlineSearchTrimsQueryStoresHitsAndAllowsResubmit() {
+        val h = Harness()
+        h.gateway.onlineResults = listOf(hit)
+        h.controller.searchOnline("  tech  ")
+        assertEquals(listOf("tech"), h.gateway.queries)
+        assertEquals("tech", h.controller.state.onlineQuery)
+        assertEquals(listOf(hit), h.controller.state.onlineHits)
+        assertFalse(h.controller.state.onlineLoading)
+        assertNull(h.controller.state.onlineError)
+        h.controller.searchOnline("tech")
+        assertEquals(2, h.gateway.queries.size)
+        h.close()
+    }
+
+    @Test fun onlineSearchBlankShowsToastAndSkipsNetwork() {
+        val h = Harness()
+        h.controller.searchOnline("   ")
+        assertTrue(h.gateway.queries.isEmpty())
+        assertEquals(listOf("先输入关键词"), h.toasts)
+        h.close()
+    }
+
+    @Test fun onlineSearchFailureClearsHitsAndShowsError() {
+        val h = Harness()
+        h.gateway.onlineResults = listOf(hit)
+        h.controller.searchOnline("tech")
+        h.gateway.onlineError = IllegalStateException("offline")
+        h.controller.searchOnline("design")
+        assertTrue(h.controller.state.onlineHits.isEmpty())
+        assertEquals("offline", h.controller.state.onlineError)
+        assertFalse(h.controller.state.onlineLoading)
+        h.close()
+    }
+
+    @Test fun subscribeOnlineHitRegistersFeedAndMarksSubscribed() {
+        val h = Harness()
+        assertFalse(h.controller.isOnlineHitSubscribed(hit))
+        h.controller.subscribeOnlineHit(hit)
+        assertEquals(listOf("https://example.com/online.xml"), h.registered)
+        assertEquals(listOf("已订阅：Online Show"), h.toasts)
+        assertNull(h.controller.state.onlineSubscribingKey)
+        assertTrue(h.controller.isOnlineHitSubscribed(hit))
+        h.close()
+    }
+
+    @Test fun subscribeOnlineHitAlreadyRegisteredShowsToastWithoutDuplicate() {
+        val h = Harness()
+        h.registeredFeeds = setOf("https://example.com/online.xml")
+        h.controller.subscribeOnlineHit(hit)
+        assertTrue(h.registered.isEmpty())
+        assertEquals(listOf("已订阅：Online Show"), h.toasts)
         h.close()
     }
 

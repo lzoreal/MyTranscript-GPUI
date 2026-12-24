@@ -2,6 +2,7 @@ package com.myt.cover.feature.charts
 
 import androidx.compose.ui.graphics.ImageBitmap
 import com.myt.cover.data.ChartEntry
+import com.myt.cover.data.OnlinePodcastHit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -16,6 +17,12 @@ data class ChartsState(
     val tab: String = "总榜",
     val subscribingId: String? = null,
     val feedMap: Map<String, String> = emptyMap(),
+    /** 发现页在线搜索（Apple Podcasts 公开目录）。 */
+    val onlineQuery: String = "",
+    val onlineHits: List<OnlinePodcastHit> = emptyList(),
+    val onlineLoading: Boolean = false,
+    val onlineError: String? = null,
+    val onlineSubscribingKey: String? = null,
 )
 
 interface ChartsPrefs {
@@ -26,6 +33,7 @@ interface ChartsPrefs {
 interface ChartsGateway {
     suspend fun fetch(region: String, tab: String, force: Boolean): List<ChartEntry>
     suspend fun lookupFeedUrl(appleId: String): String
+    suspend fun searchOnline(term: String): List<OnlinePodcastHit>
     suspend fun artwork(url: String): ImageBitmap?
 }
 
@@ -47,6 +55,7 @@ class ChartsController(
     var state: ChartsState = initial
         private set
     private var chartJob: Job? = null
+    private var onlineJob: Job? = null
 
     private fun emit(next: ChartsState) {
         state = next
@@ -125,10 +134,65 @@ class ChartsController(
         }
     }
 
+    /** 在线搜索：真正走 Apple Podcasts Search API；同词重复点击也允许刷新。 */
+    fun searchOnline(term: String) {
+        val q = term.trim()
+        if (q.isEmpty()) {
+            toast("先输入关键词")
+            return
+        }
+        emit(state.copy(onlineQuery = q, onlineLoading = true, onlineError = null))
+        onlineJob?.cancel()
+        onlineJob = scope.launch {
+            val result = runCatching { gateway.searchOnline(q) }
+            result.onSuccess { hits ->
+                emit(state.copy(onlineHits = hits, onlineLoading = false, onlineError = null))
+            }.onFailure { error ->
+                if (error is CancellationException) return@onFailure
+                emit(
+                    state.copy(
+                        onlineHits = emptyList(),
+                        onlineLoading = false,
+                        onlineError = error.message ?: error.javaClass.simpleName,
+                    )
+                )
+            }
+        }
+    }
+
+    fun isOnlineHitSubscribed(hit: OnlinePodcastHit): Boolean {
+        if (isRegisteredFeed(hit.feedUrl)) return true
+        return hasSubscribedShowNamed(hit.name)
+    }
+
+    /** 在线搜索命中直接带 feedUrl：规范化后走现有外部 RSS 流水线（加载后自动订阅）。 */
+    fun subscribeOnlineHit(hit: OnlinePodcastHit) {
+        if (state.onlineSubscribingKey != null) return
+        val feed = hit.feedUrl.trim()
+        if (!feed.startsWith("http")) {
+            toast("这个结果没有 feed 地址")
+            return
+        }
+        if (isRegisteredFeed(feed)) {
+            toast("已订阅：${hit.name}")
+            return
+        }
+        emit(state.copy(onlineSubscribingKey = feed))
+        scope.launch {
+            val normalized = runCatching { com.myt.cover.data.ExternalFeedMapper.normalizeUrl(feed) }
+                .getOrNull()?.takeIf { it.isNotBlank() } ?: feed
+            val added = registerFeed(normalized)
+            emit(state.copy(onlineSubscribingKey = null))
+            toast(if (added) "已订阅：${hit.name}" else "已在订阅列表：${hit.name}")
+        }
+    }
+
     suspend fun artwork(url: String): ImageBitmap? = gateway.artwork(url)
 
     fun cancel() {
         chartJob?.cancel()
         chartJob = null
+        onlineJob?.cancel()
+        onlineJob = null
     }
 }
