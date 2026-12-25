@@ -846,6 +846,10 @@ class ExpressiveBridge internal constructor(
                 aiKeySaving = vm.aiKeySaving,
                 aiTesting = vm.aiTesting,
                 aiTestMessage = vm.aiTestMessage,
+                transcriptCacheFiles = vm.transcriptCacheInfo.files,
+                transcriptCacheBytes = vm.transcriptCacheInfo.bytes,
+                coverCacheFiles = vm.coverCacheInfo.files,
+                coverCacheBytes = vm.coverCacheInfo.bytes,
                 downloads = downloads,
                 downloadTotalBytes = downloadTotalBytes,
                 downloadCount = downloadCount,
@@ -1388,6 +1392,8 @@ class ExpressiveBridge internal constructor(
             }
             is ExIntent.SetAiModel -> vm.applyAiModel(intent.model)
             ExIntent.TestAiConnection -> vm.testAiConnection()
+            // ---- 设置：缓存 ----
+            ExIntent.ClearAllCaches -> vm.clearAllCaches()
             is ExIntent.PlayCard -> {
                 val ep = vm.episode(intent.id) ?: return
                 val ms = (intent.startSec.coerceAtLeast(0.0) * 1000.0).toLong()
@@ -1395,7 +1401,11 @@ class ExpressiveBridge internal constructor(
                 vm.openPlayer()
                 ui = ui.copy(view = ExView.Player, sheet = ExSheet.None)
             }
-            ExIntent.OpenSettings -> ui = ui.copy(view = ExView.Settings, sheet = ExSheet.None)
+            ExIntent.OpenSettings -> {
+                // 进设置页即刷新缓存占用（对齐经典「缓存」面板进入时刷新）。
+                vm.refreshCacheInfo()
+                ui = ui.copy(view = ExView.Settings, sheet = ExSheet.None)
+            }
             ExIntent.OpenQueue -> ui = ui.copy(sheet = ExSheet.Queue)
             ExIntent.OpenFeatures -> ui = ui.copy(sheet = ExSheet.Features)
             ExIntent.CloseSheet -> ui = ui.copy(sheet = ExSheet.None, lineTarget = null, word = null, shareId = null, share = null, feedInput = "")

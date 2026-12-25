@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import com.myt.cover.AppViewModel
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
+import com.myt.cover.ui.formatCacheSize
 
 /** 设置：只保留本主题真正生效的项，不摆占位分类与假入口。 */
 @Composable
@@ -242,7 +243,7 @@ fun ExSettingsView(
                 Spacer(Modifier.height(4.dp))
                 // 与经典面板同口径：已配置「已配置 · …末四位 · 模型」，未配置「未配置」。
                 ExText(
-                    text = if (state.aiConfigured) "${state.aiKeyMask} · ${state.aiModel}" else "未配置",
+                    text = if (state.aiConfigured) "${state.aiKeyMask} · ${state.aiModel}" else "未配置在线模型",
                     size = 12.5.sp,
                     weight = FontWeight.SemiBold,
                     color = if (state.aiConfigured) p.primary else p.onSurfaceVariant,
@@ -346,6 +347,51 @@ fun ExSettingsView(
                 )
             }
             Spacer(Modifier.height(4.dp))
+        }
+        Spacer(Modifier.height(16.dp))
+        // 缓存：对应经典设置「缓存」面板（文字稿 / 译文缓存、封面临时文件占用 + 清空缓存）。
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .exGlass(RoundedCornerShape(26.dp), 26.dp)
+                .padding(horizontal = 18.dp, vertical = 6.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ExText("文字稿 / 译文缓存", size = 15.sp, weight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                ExText(
+                    text = "${state.transcriptCacheFiles} 个 · ${formatCacheSize(state.transcriptCacheBytes)}",
+                    size = 12.5.sp,
+                    weight = FontWeight.Medium,
+                    color = p.onSurfaceVariant,
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ExText("封面临时文件", size = 15.sp, weight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                ExText(
+                    text = "${state.coverCacheFiles} 张 · ${formatCacheSize(state.coverCacheBytes)}",
+                    size = 12.5.sp,
+                    weight = FontWeight.Medium,
+                    color = p.onSurfaceVariant,
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .exClick(onClick = { send(ExIntent.ClearAllCaches) }, pressScale = 0.98f, highlight = 0.04f)
+                    .padding(horizontal = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ExText("清空缓存", size = 15.sp, weight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                ExText("清空", size = 12.5.sp, weight = FontWeight.Medium, color = p.onSurfaceFaint)
+            }
         }
         Spacer(Modifier.height(16.dp))
         ExPaletteStrip(modifier = Modifier.padding(horizontal = 2.dp))

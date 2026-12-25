@@ -519,6 +519,11 @@ class ExpressiveDemoController(
             liked = first.isFavorite,
             inQueue = true, // 预览初始队列 = 全部示例单集
             dateLabel = SimpleDateFormat("M月d日 EEEE", Locale.CHINESE).format(Date()),
+            // 预览里的缓存占用是示例数字（不读真实磁盘）；「清空缓存」在预览里归零，不删真文件。
+            transcriptCacheFiles = 12,
+            transcriptCacheBytes = 3_481_600L,
+            coverCacheFiles = 48,
+            coverCacheBytes = 9_437_184L,
         )
     )
         private set
@@ -1720,8 +1725,16 @@ class ExpressiveDemoController(
         ExIntent.TestAiConnection -> if (s.aiConfigured) {
             s.copy(aiTesting = false, aiTestMessage = "连接成功 · ${s.aiModel}")
         } else {
-            s.copy(aiTestMessage = "未配置在线模型")
+            // 与正式产品（AIController.testAiConnection）未配置时的提示同文案。
+            s.copy(aiTestMessage = "先保存 Gemini API Key")
         }
+        // ---- 设置：缓存——预览不碰真实磁盘：清空即归零占用 ----
+        ExIntent.ClearAllCaches -> s.copy(
+            transcriptCacheFiles = 0,
+            transcriptCacheBytes = 0L,
+            coverCacheFiles = 0,
+            coverCacheBytes = 0L,
+        )
         ExIntent.Back -> when {
             s.sheet != ExSheet.None -> s.copy(sheet = ExSheet.None, lineTarget = null, word = null, shareId = null, share = null, feedInput = "", feedRecommended = emptyList())
             s.view == ExView.LocalFiles && s.localSheet != ExLocalSheet.None -> s.copy(localSheet = ExLocalSheet.None)

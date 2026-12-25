@@ -889,6 +889,11 @@ data class ExUiState(
     val aiTesting: Boolean = false,
     /** 连接测试结果：「连接成功…」或失败原因；未测试 / 换模型后为 null。 */
     val aiTestMessage: String? = null,
+    // ---- 设置：缓存（对应经典设置「缓存」面板：磁盘占用 + 清空缓存）----
+    val transcriptCacheFiles: Int = 0,
+    val transcriptCacheBytes: Long = 0L,
+    val coverCacheFiles: Int = 0,
+    val coverCacheBytes: Long = 0L,
 
     /** 文字稿视图一次性的定位秒数（书签「回到原文那一句」）；消费后不再重复滚动。 */
     val trJumpSec: Double? = null,
@@ -1149,6 +1154,8 @@ sealed interface ExIntent {
     data object ClearAiKey : ExIntent
     data class SetAiModel(val model: String) : ExIntent
     data object TestAiConnection : ExIntent
+    // ---- 设置：缓存 ----
+    data object ClearAllCaches : ExIntent
     /** 点「去听」：定位到该句起点并起播、打开播放页。 */
     data class PlayCard(val id: String, val startSec: Double) : ExIntent
     /** 舞台中央播放键：视频模式内切换播放 / 暂停（非视频模式从进度处起播）。 */

@@ -106,8 +106,15 @@ class ExpressiveUiTest {
         ExIntent.TestAiConnection -> if (s.aiConfigured) {
             s.copy(aiTestMessage = "连接成功 · ${s.aiModel}")
         } else {
-            s.copy(aiTestMessage = "未配置在线模型")
+            s.copy(aiTestMessage = "先保存 Gemini API Key")
         }
+        // 缓存：清空 → 归零占用（读数与经典面板同一套 formatCacheSize）
+        ExIntent.ClearAllCaches -> s.copy(
+            transcriptCacheFiles = 0,
+            transcriptCacheBytes = 0L,
+            coverCacheFiles = 0,
+            coverCacheBytes = 0L,
+        )
         else -> s
     }
 
@@ -452,7 +459,7 @@ class ExpressiveUiTest {
         }
         toEnd()
         compose.onNodeWithText("在线模型").assertExists()
-        compose.onNodeWithText("未配置").assertExists()
+        compose.onNodeWithText("未配置在线模型").assertExists()
 
         // 空输入：保存按钮禁用，点了也不派发；测试连接仍派发（由 VM / 预览给出未配置结果）
         compose.onNodeWithText("保存").performClick()
@@ -461,7 +468,7 @@ class ExpressiveUiTest {
         compose.onNodeWithText("测试连接").performClick()
         assertEquals(ExIntent.TestAiConnection, intents.last())
         toEnd()
-        compose.onNodeWithText("未配置在线模型").assertExists()
+        compose.onNodeWithText("先保存 Gemini API Key").assertExists()
 
         // 输入密钥 → 保存：状态行只露末四位 + 模型名，草稿清空，出现「清除密钥」
         compose.onNodeWithContentDescription("Gemini API Key").performTextInput("AIzaSyD1234567890abcd")
@@ -486,8 +493,39 @@ class ExpressiveUiTest {
         compose.onNodeWithText("清除密钥").performClick()
         assertEquals(ExIntent.ClearAiKey, intents.last())
         toEnd()
-        compose.onNodeWithText("未配置").assertExists()
+        // 清空输入框与结果，状态行回到「未配置在线模型」，模型选择保留
+        compose.onNodeWithText("未配置在线模型").assertExists()
+        compose.onNodeWithText("连接成功 · gemini-2.5-pro").assertDoesNotExist()
         compose.onNodeWithText("gemini-2.5-flash").assertExists()
         compose.onNodeWithText("gemini-2.5-pro").assertExists()
+    }
+
+    @Test
+    fun settings_cache_card_shows_disk_usage_and_clears_all_caches() {
+        launch(
+            baseState().copy(
+                view = ExView.Settings,
+                transcriptCacheFiles = 12,
+                transcriptCacheBytes = 3_481_600L, // 3.3 MB
+                coverCacheFiles = 48,
+                coverCacheBytes = 9_437_184L, // 9.0 MB
+            )
+        )
+        fun toEnd() {
+            compose.onNodeWithText("切换回封面染主题").performScrollTo()
+        }
+        toEnd()
+        // 占用读数与经典「缓存」面板同一套字节格式化（B / KB / MB / GB）
+        compose.onNodeWithText("文字稿 / 译文缓存").assertExists()
+        compose.onNodeWithText("12 个 · 3.3 MB").assertExists()
+        compose.onNodeWithText("封面临时文件").assertExists()
+        compose.onNodeWithText("48 张 · 9.0 MB").assertExists()
+
+        // 清空缓存 → 派发意图，预览按同一口径归零
+        compose.onNodeWithText("清空缓存").performClick()
+        assertEquals(ExIntent.ClearAllCaches, intents.last())
+        toEnd()
+        compose.onNodeWithText("0 个 · 0 B").assertExists()
+        compose.onNodeWithText("0 张 · 0 B").assertExists()
     }
 }

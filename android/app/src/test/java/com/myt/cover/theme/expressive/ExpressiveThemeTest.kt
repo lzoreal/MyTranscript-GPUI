@@ -8,6 +8,7 @@ import com.myt.cover.data.AiKeyRules
 import com.myt.cover.data.GeminiProtocol
 import com.myt.cover.data.ShareRules
 import com.myt.cover.reader.VocabStore
+import com.myt.cover.ui.formatCacheSize
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -1140,9 +1141,9 @@ class ExpressiveThemeTest {
         val c = ExpressiveDemoController(systemDark = { true })
         c.send(ExIntent.OpenSettings)
 
-        // 未配置就点测试：只回未配置结果，不改已配置状态
+        // 未配置就点测试：只回与正式产品同口径的提示，不改已配置状态
         c.send(ExIntent.TestAiConnection)
-        assertEquals("未配置在线模型", c.state.aiTestMessage)
+        assertEquals("先保存 Gemini API Key", c.state.aiTestMessage)
         assertFalse(c.state.aiConfigured)
 
         // 非法 Key（太短 / 含空格）：保存被拒，草稿保留、仍为未配置
@@ -1180,6 +1181,35 @@ class ExpressiveThemeTest {
         // 模型清单与经典 GeminiProtocol.MODELS 同源
         assertEquals(GeminiProtocol.MODELS, ExpressiveMapping.AI_MODELS)
         assertEquals(listOf("gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"), ExpressiveMapping.AI_MODELS)
+    }
+
+    @Test
+    fun demo_settings_cache_usage_shows_sample_bytes_and_clears() {
+        val c = ExpressiveDemoController(systemDark = { true })
+        assertEquals(12, c.state.transcriptCacheFiles)
+        assertEquals(3_481_600L, c.state.transcriptCacheBytes)
+        assertEquals(48, c.state.coverCacheFiles)
+        assertEquals(9_437_184L, c.state.coverCacheBytes)
+        c.send(ExIntent.OpenSettings)
+        c.send(ExIntent.ClearAllCaches)
+        assertEquals(0, c.state.transcriptCacheFiles)
+        assertEquals(0L, c.state.transcriptCacheBytes)
+        assertEquals(0, c.state.coverCacheFiles)
+        assertEquals(0L, c.state.coverCacheBytes)
+        // 清空缓存不波及在线模型与其他设置
+        assertEquals("gemini-2.5-flash", c.state.aiModel)
+        assertTrue(c.state.autoNext)
+    }
+
+    @Test
+    fun format_cache_size_matches_classic_cache_panel_units() {
+        assertEquals("0 B", formatCacheSize(0L))
+        assertEquals("0 B", formatCacheSize(-5L))
+        assertEquals("512 B", formatCacheSize(512L))
+        assertEquals("2.0 KB", formatCacheSize(2048L))
+        assertEquals("3.3 MB", formatCacheSize(3_481_600L))
+        assertEquals("9.0 MB", formatCacheSize(9_437_184L))
+        assertEquals("1.50 GB", formatCacheSize(1024L * 1024L * 1024L * 3 / 2))
     }
 
     @Test
