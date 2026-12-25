@@ -1068,6 +1068,111 @@ class ExpressiveThemeTest {
     }
 
     @Test
+    fun demo_video_stage_reader_sheet_subtitle_line_sheets_and_back() {
+        val c = ExpressiveDemoController(systemDark = { true })
+        val ep0 = ExpressiveDemoData.episodes().first()
+        c.send(ExIntent.OpenVideo(ep0.id))
+        assertEquals(ExView.Video, c.state.view)
+        assertEquals(ExView.Home, c.state.videoReturn)
+        val v = c.state.video!!
+        assertEquals(ep0.id, v.id)
+        assertEquals(ep0.episode.title, v.title)
+        assertTrue(v.hasVideo)
+        assertTrue(v.playing)
+        assertEquals(ep0.episode.durationSec * 1000L, v.durationMs)
+        assertTrue(v.lines.isNotEmpty())
+        assertEquals(1, v.lines.count { it.active })
+
+        // 舞台播放键：暂停 → 播放态翻转
+        c.send(ExIntent.VideoToggle)
+        assertFalse(c.state.video!!.playing)
+        assertFalse(c.state.isPlaying)
+        c.send(ExIntent.VideoToggle)
+        assertTrue(c.state.video!!.playing)
+
+        // 从头播放：进度归零并起播
+        c.send(ExIntent.VideoPlayFromStart(ep0.id))
+        assertEquals(0L, c.state.positionMs)
+        assertEquals(0L, c.state.video!!.positionMs)
+        assertTrue(c.state.video!!.playing)
+
+        // 字幕样式浮层：双语关闭 → 字幕窗不再带中文；字号 / 行距 / 自动滚动落状态
+        c.send(ExIntent.OpenReaderStyle)
+        assertEquals(ExSheet.Reader, c.state.sheet)
+        c.send(ExIntent.SetBilingual(false))
+        assertTrue(c.state.video!!.lines.all { it.zh == null })
+        c.send(ExIntent.SetReaderFont(24f))
+        assertEquals(24f, c.state.readerFontSp, 0.001f)
+        c.send(ExIntent.SetReaderLead(1.65f))
+        assertEquals(1.65f, c.state.readerLead, 0.001f)
+        c.send(ExIntent.ToggleReaderAutoScroll)
+        assertFalse(c.state.readerAutoScroll)
+        c.send(ExIntent.Back) // 收浮层，留在视频页
+        assertEquals(ExSheet.None, c.state.sheet)
+        assertEquals(ExView.Video, c.state.view)
+
+        // 点字幕一句：跳到这一句并起播
+        c.send(ExIntent.VideoLineClick(ep0.id, 90.0))
+        assertEquals(90_000L, c.state.positionMs)
+        assertEquals(90_000L, c.state.video!!.positionMs)
+        assertTrue(c.state.isPlaying)
+
+        // 长按一句：打开句子浮层 → 加书签 → 再长按显示「已收藏」目标 → 移除
+        val targetLine = c.state.video!!.lines.first()
+        c.send(ExIntent.VideoLineLongPress(targetLine.index))
+        assertEquals(ExSheet.Line, c.state.sheet)
+        assertEquals(targetLine.en, c.state.lineTarget!!.en)
+        assertEquals(targetLine.startSec, c.state.lineTarget!!.startSec, 0.001)
+        val bookmarksBefore = c.state.bookmarks.size
+        c.send(ExIntent.LineBookmarkToggle)
+        assertEquals(ExSheet.None, c.state.sheet)
+        assertNull(c.state.lineTarget)
+        assertEquals(bookmarksBefore + 1, c.state.bookmarks.size)
+        c.send(ExIntent.VideoLineLongPress(targetLine.index))
+        assertTrue(c.state.lineTarget!!.bookmarked)
+        c.send(ExIntent.LineBookmarkToggle)
+        assertEquals(bookmarksBefore, c.state.bookmarks.size)
+
+        // 记一条笔记：笔记 +1 并收起浮层
+        val notesBefore = c.state.notes.size
+        c.send(ExIntent.VideoLineLongPress(targetLine.index))
+        c.send(ExIntent.LineNote)
+        assertEquals(notesBefore + 1, c.state.notes.size)
+        assertEquals(ExSheet.None, c.state.sheet)
+
+        // 复制：收起浮层
+        c.send(ExIntent.VideoLineLongPress(targetLine.index))
+        c.send(ExIntent.LineCopy)
+        assertEquals(ExSheet.None, c.state.sheet)
+
+        // 从这一句朗读 / 跳到这一句：定位到句子并收起浮层
+        c.send(ExIntent.VideoLineLongPress(targetLine.index))
+        c.send(ExIntent.LineJump(play = true))
+        assertEquals(ExSheet.None, c.state.sheet)
+        assertEquals((targetLine.startSec * 1000).toLong(), c.state.positionMs)
+        assertTrue(c.state.isPlaying)
+
+        // 打开播放页：进 Player 并清掉视频舞台持有
+        c.send(ExIntent.OpenPlayerFromVideo(ep0.id))
+        assertEquals(ExView.Player, c.state.view)
+        assertNull(c.state.videoId)
+        assertNull(c.state.video)
+
+        // 从播放页再进视频：返回回播放页
+        c.send(ExIntent.OpenVideo(ep0.id))
+        assertEquals(ExView.Video, c.state.view)
+        assertEquals(ExView.Player, c.state.videoReturn)
+        c.send(ExIntent.Back)
+        assertEquals(ExView.Player, c.state.view)
+        assertNull(c.state.videoId)
+
+        // 全部功能入口（id=null）：取当前在播单集
+        c.send(ExIntent.OpenVideo(null))
+        assertEquals(ExView.Video, c.state.view)
+        assertEquals(ep0.id, c.state.videoId)
+    }
+
+    @Test
     fun demo_data_is_complete_and_consistent() {
         val eps = ExpressiveDemoData.episodes()
         assertEquals(6, eps.size)

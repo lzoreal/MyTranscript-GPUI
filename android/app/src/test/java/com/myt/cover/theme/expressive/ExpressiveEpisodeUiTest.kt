@@ -60,9 +60,10 @@ class ExpressiveEpisodeUiTest {
             ExTranscriptLine(8.0, 12.0, "Second line.", "第二行。"),
         ),
         description: String = "节目说明正文",
+        hasVideo: Boolean = true,
     ) = ExEpisodeDetail(
         id = "ep-x", show = show0, showName = show0.name, title = "第一集：开场",
-        meta = "2026/11/13 · 10 分钟 · 2 章", hasAudio = true, isFavorite = isFavorite,
+        meta = "2026/11/13 · 10 分钟 · 2 章", hasAudio = true, hasVideo = hasVideo, isFavorite = isFavorite,
         downloaded = downloaded, downloading = downloading, downloadLabel = downloadLabel,
         isCurrent = isCurrent, playing = playing, partial = partial, playLabel = playLabel,
         chaptersLoading = false, chaptersEmptyChecked = chaptersEmptyChecked,
@@ -120,6 +121,9 @@ class ExpressiveEpisodeUiTest {
         assertEquals(ExIntent.ToggleEpisodeFavorite("ep-x"), intents.last())
         compose.onNodeWithText("分享").performClick()
         assertEquals(ExIntent.ShareEpisode("ep-x"), intents.last())
+        // 有视频流的单集才给「视频」入口，点了进视频播放页
+        compose.onNodeWithText("视频").performClick()
+        assertEquals(ExIntent.OpenVideo("ep-x"), intents.last())
         // 章节：状态行 + 两行 + 右侧「刷新 / AI 生成」；点行跳章节起点
         compose.onNodeWithText("章节 · 2 段").assertExists()
         compose.onNodeWithText("开场").assertExists()

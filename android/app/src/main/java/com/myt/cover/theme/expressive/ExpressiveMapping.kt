@@ -430,6 +430,83 @@ object ExpressiveMapping {
         )
     }
 
+/**
+     * 视频播放页（对应经典 VideoScreen）：16:9 舞台状态（真实视频 / 无视频封面兜底 / 播放失败 / 缓冲）、
+     * 标题与「节目 · 日期 · 时长」、下载键三态、当前句前后 4 行字幕窗（active = 当前句且本集在播）。
+     */
+    fun video(
+        id: String,
+        show: Show,
+        title: String,
+        showName: String,
+        dateLabel: String,
+        durationSec: Int,
+        hasVideo: Boolean,
+        hasAudio: Boolean,
+        downloaded: Boolean,
+        downloadFraction: Float?,
+        videoActive: Boolean,
+        isPlaying: Boolean,
+        buffering: Boolean,
+        error: String?,
+        positionMs: Long,
+        durationMs: Long,
+        transcriptLoading: Boolean,
+        transcriptError: String?,
+        transcriptReady: Boolean,
+        lines: List<ExTranscriptLine>,
+        bilingual: Boolean,
+        isCurrent: Boolean,
+    ): ExVideo {
+        val dur = durationMs.coerceAtLeast(1L)
+        val pos = positionMs.coerceIn(0L, dur)
+        val meta = listOf(showName, dateLabel, ExFormat.durationLabel(durationSec))
+            .filter { it.isNotBlank() }
+            .joinToString(" · ")
+        val downloadLabel = when {
+            downloaded -> "已下载"
+            downloadFraction != null -> "下载中 ${(downloadFraction.coerceIn(0f, 1f) * 100).toInt()}%"
+            else -> "下载本集"
+        }
+        val rows = if (transcriptReady && lines.isNotEmpty()) {
+            val currentIdx = lines.indexOfLast { it.startSec * 1000.0 <= pos.toDouble() }.coerceAtLeast(0)
+            val from = (currentIdx - 1).coerceAtLeast(0)
+            val to = (currentIdx + 2).coerceAtMost(lines.lastIndex)
+            (from..to).map { idx ->
+                val l = lines[idx]
+                ExVideoLine(
+                    index = idx,
+                    startSec = l.startSec,
+                    en = l.en,
+                    zh = if (bilingual && l.zh.isNotBlank()) l.zh else null,
+                    active = idx == currentIdx && isCurrent,
+                )
+            }
+        } else {
+            emptyList()
+        }
+        return ExVideo(
+            id = id,
+            show = show,
+            title = title,
+            meta = meta,
+            hasVideo = hasVideo,
+            hasAudio = hasAudio,
+            playing = videoActive && isPlaying,
+            downloading = !downloaded && downloadFraction != null,
+            downloaded = downloaded,
+            downloadLabel = downloadLabel,
+            buffering = buffering,
+            error = error,
+            positionMs = pos,
+            durationMs = dur,
+            transcriptLoading = transcriptLoading,
+            transcriptError = transcriptError,
+            transcriptEmpty = transcriptReady && lines.isEmpty(),
+            lines = rows,
+        )
+    }
+
 /** 收听模式：只保留标题、节目名、进度（夹到时长内）、是否在播。 */
     fun listening(title: String, showName: String, positionMs: Long, durationMs: Long, playing: Boolean): ExListening {
         val dur = durationMs.coerceAtLeast(1L)
@@ -504,6 +581,7 @@ object ExpressiveMapping {
             title = ep.title,
             meta = meta,
             hasAudio = ep.hasAudio,
+            hasVideo = ep.hasVideo,
             isFavorite = favorite,
             downloaded = downloaded,
             downloading = downloading,

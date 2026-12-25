@@ -74,6 +74,7 @@ object ExpressiveDemoData {
                 id = "ep-0", showId = aspiring.id,
                 title = "Injury Took My Identity: Two Clinical Psychologists on the Hidden…",
                 dateLabel = "2026/11/13", durationSec = 2393, audioUrl = null, isSample = true,
+                videoUrl = "https://example.invalid/demo/ep-0.mp4",
                 chapters = chapters0,
             ),
             numberLabel = "#269", isNew = true, isFavorite = true, isDownloaded = true, chapters = chapters0,
@@ -605,6 +606,42 @@ class ExpressiveDemoController(
         )
     }
 
+    /** 由当前单集、字幕与下载 / 双语设置实时重算视频页（舞台态、进度、当前句前后 4 行字幕窗）。 */
+    private fun withVideo(s: ExUiState): ExUiState {
+        val id = s.videoId ?: return s.copy(video = null)
+        val ep = s.episodes.firstOrNull { it.id == id } ?: return s.copy(video = null)
+        val isCurrent = s.nowPlayingId == id
+        val durMs = ep.durationMs.coerceAtLeast(1L)
+        val posMs = (if (isCurrent) s.positionMs else 0L).coerceIn(0L, durMs)
+        val downloaded = ep.isDownloaded
+        return s.copy(
+            video = ExpressiveMapping.video(
+                id = ep.id,
+                show = ep.show,
+                title = ep.episode.title,
+                showName = ep.show.name,
+                dateLabel = ep.episode.dateLabel,
+                durationSec = ep.episode.durationSec,
+                hasVideo = ep.episode.hasVideo,
+                hasAudio = ep.episode.hasAudio,
+                downloaded = downloaded,
+                downloadFraction = if (downloaded) null else dlProgress[id],
+                videoActive = isCurrent,
+                isPlaying = isCurrent && s.isPlaying,
+                buffering = false,
+                error = null,
+                positionMs = posMs,
+                durationMs = durMs,
+                transcriptLoading = false,
+                transcriptError = null,
+                transcriptReady = true,
+                lines = ep.transcript,
+                bilingual = s.bilingual,
+                isCurrent = isCurrent,
+            )
+        )
+    }
+
     private fun reduce(s: ExUiState, intent: ExIntent): ExUiState {
         return when (intent) {
         ExIntent.TogglePlay -> {
@@ -940,6 +977,119 @@ class ExpressiveDemoController(
             bookmarks = ExpressiveDemoData.bookmarks(),
             notes = ExpressiveDemoData.notes(),
         )
+        // ---- 视频播放 ----
+        is ExIntent.OpenVideo -> {
+            val id = intent.id ?: s.nowPlayingId
+            if (id == null || s.episode(id) == null) s else {
+                val from = if (s.view == ExView.Video) s.videoReturn else s.view
+                withVideo(
+                    s.copy(
+                        view = ExView.Video, videoId = id, videoReturn = from,
+                        sheet = ExSheet.None, lineTarget = null,
+                    )
+                )
+            }
+        }
+        ExIntent.VideoToggle -> {
+            val id = s.videoId ?: return s
+            val next = if (s.nowPlayingId == id) {
+                s.copy(isPlaying = !s.isPlaying)
+            } else {
+                s.copy(nowPlayingId = id, positionMs = 0L, isPlaying = true)
+            }
+            withVideo(next)
+        }
+        ExIntent.VideoRetry -> withVideo(s.copy(isPlaying = true))
+        is ExIntent.VideoPlayFromStart -> withVideo(s.copy(nowPlayingId = intent.id, positionMs = 0L, isPlaying = true))
+        is ExIntent.OpenPlayerFromVideo -> s.copy(view = ExView.Player, sheet = ExSheet.None, videoId = null, video = null, lineTarget = null)
+        ExIntent.OpenReaderStyle -> s.copy(sheet = ExSheet.Reader)
+        is ExIntent.SetReaderFont -> s.copy(readerFontSp = intent.sp)
+        is ExIntent.SetReaderLead -> s.copy(readerLead = intent.multiplier)
+        is ExIntent.SetBilingual -> withVideo(s.copy(bilingual = intent.value))
+        ExIntent.ToggleReaderAutoScroll -> s.copy(readerAutoScroll = !s.readerAutoScroll)
+        is ExIntent.ReloadVideoTranscript -> s
+        is ExIntent.VideoLineClick -> {
+            val ep = s.episode(intent.id) ?: return s
+            if (!ep.episode.hasAudio) s else {
+                val ms = (intent.startSec.coerceAtLeast(0.0) * 1000.0).toLong().coerceIn(0L, ep.durationMs)
+                withVideo(s.copy(nowPlayingId = ep.id, positionMs = ms, isPlaying = true))
+            }
+        }
+        is ExIntent.VideoLineLongPress -> {
+            val v = s.video ?: return s
+            val ep = s.episode(v.id) ?: return s
+            val line = v.lines.firstOrNull { it.index == intent.index } ?: return s
+            val raw = ep.transcript.getOrNull(line.index)
+            val bookmarked = s.bookmarks.any { it.episodeId == v.id && kotlin.math.abs(it.startSec - line.startSec) < 0.01 }
+            s.copy(
+                sheet = ExSheet.Line,
+                lineTarget = ExLineTarget(
+                    episodeId = v.id, index = line.index, en = line.en,
+                    zh = raw?.zh.orEmpty(), startSec = line.startSec, bookmarked = bookmarked,
+                ),
+            )
+        }
+        ExIntent.LineCopy -> s.copy(sheet = ExSheet.None, lineTarget = null)
+        ExIntent.LineNote -> {
+            val t = s.lineTarget
+            if (t == null) {
+                s.copy(sheet = ExSheet.None, lineTarget = null)
+            } else {
+                val showName = s.episode(t.episodeId)?.show?.name ?: ""
+                val item = ExNoteItem(
+                    key = "${t.episodeId}:${t.startSec}",
+                    episodeId = t.episodeId,
+                    at = System.currentTimeMillis(),
+                    quote = "“${t.en}”",
+                    body = "",
+                    source = "${showName} · 第 ${t.startSec.toInt()} 秒",
+                )
+                s.copy(sheet = ExSheet.None, lineTarget = null, notes = listOf(item) + s.notes)
+            }
+        }
+        ExIntent.LineBookmarkToggle -> {
+            val t = s.lineTarget
+            if (t == null) {
+                s.copy(sheet = ExSheet.None, lineTarget = null)
+            } else {
+                val exists = s.bookmarks.any { it.episodeId == t.episodeId && kotlin.math.abs(it.startSec - t.startSec) < 0.01 }
+                val showName = s.episode(t.episodeId)?.show?.name ?: ""
+                val next = if (exists) {
+                    s.bookmarks.filterNot { it.episodeId == t.episodeId && kotlin.math.abs(it.startSec - t.startSec) < 0.01 }
+                } else {
+                    listOf(
+                        ExBookmarkItem(
+                            id = "${t.episodeId}@${t.startSec}",
+                            episodeId = t.episodeId,
+                            quote = "“${t.en}”",
+                            line = t.zh,
+                            source = "${showName} · 第 ${t.startSec.toInt()} 秒",
+                            startSec = t.startSec,
+                        )
+                    ) + s.bookmarks
+                }
+                s.copy(sheet = ExSheet.None, lineTarget = null, bookmarks = next)
+            }
+        }
+        is ExIntent.LineJump -> {
+            val t = s.lineTarget
+            val ep = t?.let { s.episode(it.episodeId) }
+            if (t == null || ep == null) {
+                s.copy(sheet = ExSheet.None, lineTarget = null)
+            } else if (!ep.episode.hasAudio) {
+                s.copy(sheet = ExSheet.None, lineTarget = null)
+            } else {
+                val ms = (t.startSec.coerceAtLeast(0.0) * 1000.0).toLong().coerceIn(0L, ep.durationMs)
+                val sameEp = s.nowPlayingId == ep.id
+                withVideo(
+                    s.copy(
+                        sheet = ExSheet.None, lineTarget = null,
+                        nowPlayingId = ep.id, positionMs = ms,
+                        isPlaying = if (sameEp) (if (intent.play) true else s.isPlaying) else true,
+                    )
+                )
+            }
+        }
         // ---- 我的 ----
         ExIntent.OpenListening -> withListening(s.copy(view = ExView.Listening, sheet = ExSheet.None))
         ExIntent.OpenMe -> withMe(s.copy(view = ExView.Me, sheet = ExSheet.None))
@@ -1023,7 +1173,7 @@ class ExpressiveDemoController(
         ExIntent.OpenSettings -> s.copy(view = ExView.Settings, sheet = ExSheet.None)
         ExIntent.OpenQueue -> s.copy(sheet = ExSheet.Queue)
         ExIntent.OpenFeatures -> s.copy(sheet = ExSheet.Features)
-        ExIntent.CloseSheet -> s.copy(sheet = ExSheet.None)
+        ExIntent.CloseSheet -> s.copy(sheet = ExSheet.None, lineTarget = null)
         ExIntent.OpenTranscript -> s.copy(view = ExView.Transcript, trFocus = false, trJumpSec = null, trReturn = ExView.Player, sheet = ExSheet.None)
         ExIntent.CloseTranscript -> s.copy(view = s.trReturn, trFocus = false, trJumpSec = null)
         is ExIntent.SetTrLang -> s.copy(trLang = intent.lang)
@@ -1034,8 +1184,16 @@ class ExpressiveDemoController(
         is ExIntent.SetMotion -> s.copy(motion = intent.on)
         is ExIntent.SetDynamicColor -> s.copy(dynamicColor = intent.on)
         ExIntent.Back -> when {
-            s.sheet != ExSheet.None -> s.copy(sheet = ExSheet.None)
+            s.sheet != ExSheet.None -> s.copy(sheet = ExSheet.None, lineTarget = null)
             s.view == ExView.LocalFiles && s.localSheet != ExLocalSheet.None -> s.copy(localSheet = ExLocalSheet.None)
+            // 视频页：回到进来之前那一页（单集详情 / 播放页 / 首页），清掉舞台与字幕浮层持有
+            s.view == ExView.Video -> s.copy(
+                view = s.videoReturn,
+                videoId = null,
+                video = null,
+                lineTarget = null,
+                sheet = ExSheet.None,
+            )
             // 节目详情：回到进来之前那一页，清掉详情持有
             s.view == ExView.ShowDetail -> s.copy(view = s.showReturn, showId = null, showDetail = null)
             // 单集详情：回到进来之前那一页，清掉详情持有
@@ -1052,6 +1210,10 @@ class ExpressiveDemoController(
                 trJumpSec = null,
                 episodeId = null,
                 episodeDetail = null,
+                videoId = null,
+                video = null,
+                lineTarget = null,
+                sheet = ExSheet.None,
             )
             else -> s
         }

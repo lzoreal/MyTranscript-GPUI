@@ -876,4 +876,98 @@ class ExpressiveMappingTest {
         assertEquals("1:02:03", exListeningClock(3_723_000L))
         assertEquals("0:00", exListeningClock(-100L))
     }
+
+    @Test
+    fun video_mapping_stage_labels_subtitle_window_and_bilingual() {
+        val show0 = ExpressiveDemoData.episodes().first().show
+        val lines = (0..7).map { i ->
+            ExTranscriptLine(i * 10.0, i * 10.0 + 8.0, "Line $i", if (i % 2 == 0) "行 $i" else "")
+        }
+        val v = ExpressiveMapping.video(
+            id = "ep-0", show = show0, title = "标题", showName = "节目", dateLabel = "2026/11/13",
+            durationSec = 600, hasVideo = true, hasAudio = true, downloaded = false, downloadFraction = 0.42f,
+            videoActive = true, isPlaying = true, buffering = false, error = null,
+            positionMs = 35_000L, durationMs = 600_000L,
+            transcriptLoading = false, transcriptError = null, transcriptReady = true,
+            lines = lines, bilingual = true, isCurrent = true,
+        )
+        assertEquals("节目 · 2026/11/13 · 10 分钟", v.meta)
+        assertTrue(v.hasVideo)
+        assertTrue(v.playing)
+        assertTrue(v.downloading)
+        assertEquals("下载中 42%", v.downloadLabel)
+        assertFalse(v.transcriptEmpty)
+        assertFalse(v.buffering)
+        // 当前句 = 第 3 句（30s..40s）；窗口 = 当前句前后 4 行：2..5
+        assertEquals(listOf(2, 3, 4, 5), v.lines.map { it.index })
+        assertEquals(listOf(false, true, false, false), v.lines.map { it.active })
+        // 双语：偶数句有中文，奇数句中文为空 → 只显示英文
+        assertEquals("行 2", v.lines[0].zh)
+        assertEquals(null, v.lines[1].zh)
+        assertEquals("行 4", v.lines[2].zh)
+        assertEquals(null, v.lines[3].zh)
+
+        // 已下载 + 双语关闭 + 非当前集 + 无字幕数据（加载失败）：进度夹到时长；字幕窗为空；不标空态
+        val v2 = ExpressiveMapping.video(
+            id = "ep-1", show = show0, title = "T", showName = "节目", dateLabel = "", durationSec = 100,
+            hasVideo = false, hasAudio = false, downloaded = true, downloadFraction = null,
+            videoActive = false, isPlaying = false, buffering = true, error = null,
+            positionMs = 400_000L, durationMs = 100_000L,
+            transcriptLoading = false, transcriptError = "超时", transcriptReady = false,
+            lines = lines, bilingual = false, isCurrent = false,
+        )
+        assertEquals("已下载", v2.downloadLabel)
+        assertFalse(v2.downloading)
+        assertTrue(v2.meta.startsWith("节目"))
+        assertFalse(v2.meta.contains("2026/11/13"))
+        assertEquals(100_000L, v2.positionMs)
+        assertEquals(100_000L, v2.durationMs)
+        assertFalse(v2.playing)
+        assertTrue(v2.lines.isEmpty())
+        assertFalse(v2.transcriptEmpty)
+        assertEquals("超时", v2.transcriptError)
+        assertTrue(v2.buffering)
+
+        // 下载本集 + 双语关闭时中文全部隐藏；Ready 且无行 → transcriptEmpty
+        val v3 = ExpressiveMapping.video(
+            id = "ep-2", show = show0, title = "T", showName = "节目", dateLabel = "", durationSec = 100,
+            hasVideo = true, hasAudio = true, downloaded = false, downloadFraction = null,
+            videoActive = false, isPlaying = false, buffering = false, error = "解码失败",
+            positionMs = 0L, durationMs = 100_000L,
+            transcriptLoading = false, transcriptError = null, transcriptReady = true,
+            lines = lines, bilingual = false, isCurrent = false,
+        )
+        assertEquals("下载本集", v3.downloadLabel)
+        assertFalse(v3.downloading)
+        assertTrue(v3.lines.isNotEmpty())
+        assertTrue(v3.lines.all { it.zh == null })
+        assertTrue(v3.lines.none { it.active }) // 非当前集不高亮
+        assertEquals("解码失败", v3.error)
+        val v4 = ExpressiveMapping.video(
+            id = "ep-3", show = show0, title = "T", showName = "节目", dateLabel = "", durationSec = 100,
+            hasVideo = true, hasAudio = true, downloaded = false, downloadFraction = null,
+            videoActive = false, isPlaying = false, buffering = false, error = null,
+            positionMs = 0L, durationMs = 0L,
+            transcriptLoading = true, transcriptError = null, transcriptReady = false,
+            lines = emptyList(), bilingual = true, isCurrent = false,
+        )
+        assertTrue(v4.transcriptLoading)
+        assertEquals(1L, v4.durationMs)
+        // Ready + 空行列表：空态
+        val empty = ExpressiveMapping.video(
+            id = "ep-4", show = show0, title = "T", showName = "节目", dateLabel = "", durationSec = 100,
+            hasVideo = true, hasAudio = true, downloaded = false, downloadFraction = null,
+            videoActive = false, isPlaying = false, buffering = false, error = null,
+            positionMs = 0L, durationMs = 100_000L,
+            transcriptLoading = false, transcriptError = null, transcriptReady = true,
+            lines = emptyList(), bilingual = true, isCurrent = false,
+        )
+        assertTrue(empty.transcriptEmpty)
+        assertTrue(empty.lines.isEmpty())
+
+        // 句子时间 m:ss
+        assertEquals("0:12", exLineClock(12.4))
+        assertEquals("12:05", exLineClock(725.0))
+        assertEquals("0:00", exLineClock(-3.0))
+    }
 }

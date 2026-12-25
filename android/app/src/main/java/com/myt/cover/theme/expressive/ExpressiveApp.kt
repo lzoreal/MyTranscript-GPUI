@@ -52,6 +52,8 @@ fun ExpressiveApp(
     modifier: Modifier = Modifier,
     bassSource: BassSource? = null,
     onExitTheme: (() -> Unit)? = null,
+    /** 视频页的真实视频画面（media3 Player，由宿主注入；为空时舞台只保留黑底与叠加控件）。 */
+    videoPlayer: androidx.media3.common.Player? = null,
 ) {
     val dark = state.dark
     val cover = state.nowPlaying?.show ?: state.episodes.firstOrNull()?.show
@@ -135,6 +137,12 @@ fun ExpressiveApp(
                         state = state,
                         send = send,
                         contentPadding = PaddingValues(top = statusTop, bottom = navBottom + 8.dp),
+                    )
+                    ExView.Video -> ExVideoView(
+                        state = state,
+                        send = send,
+                        contentPadding = PaddingValues(top = statusTop, bottom = navBottom + 8.dp),
+                        videoPlayer = videoPlayer,
                     )
                 }
             }

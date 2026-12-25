@@ -8,7 +8,7 @@ import com.myt.cover.model.WordTime
 import java.util.Locale
 
 /** 主题内的一级画面。 */
-enum class ExView { Home, Me, Inbox, History, Stats, Radio, LocalFiles, Notes, Favorites, Downloads, Discover, ShowDetail, EpisodeDetail, Search, Player, Transcript, Listening, Settings }
+enum class ExView { Home, Me, Inbox, History, Stats, Radio, LocalFiles, Notes, Favorites, Downloads, Discover, ShowDetail, EpisodeDetail, Search, Player, Transcript, Listening, Video, Settings }
 
 /** 节目详情单集筛选（对应经典 ShowScreen 的 最新/最早/未听/已下载 四枚芯片）。 */
 enum class ExShowTab(val label: String) { New("最新"), Old("最早"), Unheard("未听"), Offline("已下载") }
@@ -37,7 +37,7 @@ enum class ExNoteTab(val label: String) {
 }
 
 /** 底部 Sheet。 */
-enum class ExSheet { None, Queue, Features }
+enum class ExSheet { None, Queue, Features, Reader, Line }
 
 enum class ExPlayerStyle(val label: String) {
     Expressive("表现力"),
@@ -324,6 +324,8 @@ data class ExEpisodeDetail(
     /** 「2026/11/13 · 10 分钟 · 5 章 · 无在线音频」（有才拼）。 */
     val meta: String,
     val hasAudio: Boolean,
+    /** 是否带视频流（有才摆「视频」次级动作）。 */
+    val hasVideo: Boolean = false,
     val isFavorite: Boolean,
     val downloaded: Boolean,
     val downloading: Boolean,
@@ -390,6 +392,53 @@ data class ExListening(
     val positionMs: Long,
     val durationMs: Long,
     val playing: Boolean,
+)
+
+/** 视频页字幕窗一行（当前句前后 4 行窗口；active = 当前句且本集在播）。zh 为 null 时只显示英文。 */
+@Immutable
+data class ExVideoLine(
+    val index: Int,
+    val startSec: Double,
+    val en: String,
+    val zh: String?,
+    val active: Boolean,
+)
+
+/** 视频播放页（仅 Video 视图填充）：16:9 舞台状态 + 标题元信息 + 动作键 + 字幕窗。 */
+@Immutable
+data class ExVideo(
+    val id: String,
+    val show: Show,
+    val title: String,
+    /** 「节目 · 日期 · 时长」。 */
+    val meta: String,
+    val hasVideo: Boolean,
+    val hasAudio: Boolean,
+    /** 舞台真实视频模式：在视频模式且在播才隐藏中央播放键。 */
+    val playing: Boolean,
+    val downloading: Boolean,
+    val downloaded: Boolean,
+    /** 「已下载」/「下载中 N%」/「下载本集」。 */
+    val downloadLabel: String,
+    val buffering: Boolean,
+    val error: String?,
+    val positionMs: Long,
+    val durationMs: Long,
+    val transcriptLoading: Boolean,
+    val transcriptError: String?,
+    val transcriptEmpty: Boolean,
+    val lines: List<ExVideoLine>,
+)
+
+/** 字幕长按句目标（长按浮层打开时非空）。 */
+@Immutable
+data class ExLineTarget(
+    val episodeId: String,
+    val index: Int,
+    val en: String,
+    val zh: String,
+    val startSec: Double,
+    val bookmarked: Boolean,
 )
 
 /** 直播电台一行（目录项 / 在播台）。 */
@@ -535,6 +584,22 @@ data class ExUiState(
     val me: ExMe? = null,
     /** 收听模式（仅 Listening 视图填充；无在播单集时为空）。 */
     val listening: ExListening? = null,
+
+    // ---- 视频播放（仅 Video 视图填充）----
+    /** 当前视频单集 id；离开视频页后为 null。 */
+    val videoId: String? = null,
+    /** 进入视频页前所在视图（返回时回到这里）。 */
+    val videoReturn: ExView = ExView.Home,
+    val video: ExVideo? = null,
+    /** 字幕长按浮层目标（关闭后为 null）。 */
+    val lineTarget: ExLineTarget? = null,
+    /** 阅读 / 字幕设置（与主设置共享，视频页「字幕样式」浮层读写）。 */
+    val bilingual: Boolean = true,
+    val readerFontSp: Float = 17f,
+    val readerLead: Float = 1.5f,
+    val readerAutoScroll: Boolean = true,
+    /** 笔记模块开关（决定长按浮层是否给「记一条笔记」）。 */
+    val moduleNotes: Boolean = true,
 
     /** 文字稿视图一次性的定位秒数（书签「回到原文那一句」）；消费后不再重复滚动。 */
     val trJumpSec: Double? = null,
@@ -703,6 +768,37 @@ sealed interface ExIntent {
     data class OpenNotesAt(val tab: ExNoteTab) : ExIntent
     // ---- 收听模式 ----
     data object OpenListening : ExIntent
+    // ---- 视频播放 ----
+    /** 打开视频页；[id] 为 null 时取当前在播单集（没有则提示）。 */
+    data class OpenVideo(val id: String? = null) : ExIntent
+    /** 舞台中央播放键：视频模式内切换播放 / 暂停（非视频模式从进度处起播）。 */
+    data object VideoToggle : ExIntent
+    /** 播放失败后的「重试视频」。 */
+    data object VideoRetry : ExIntent
+    /** 「从头播放」。 */
+    data class VideoPlayFromStart(val id: String) : ExIntent
+    /** 「打开播放页」：本集在播则进播放页，否则起播并进播放页。 */
+    data class OpenPlayerFromVideo(val id: String) : ExIntent
+    /** 「字幕样式」浮层。 */
+    data object OpenReaderStyle : ExIntent
+    data class SetReaderFont(val sp: Float) : ExIntent
+    data class SetReaderLead(val multiplier: Float) : ExIntent
+    data class SetBilingual(val value: Boolean) : ExIntent
+    data object ToggleReaderAutoScroll : ExIntent
+    /** 字幕加载失败后的「重新加载字幕」。 */
+    data class ReloadVideoTranscript(val id: String) : ExIntent
+    /** 点字幕一句：无音视频地址提示；否则跳到这一句起播。 */
+    data class VideoLineClick(val id: String, val startSec: Double) : ExIntent
+    /** 长按字幕一句：打开句子长按浮层。 */
+    data class VideoLineLongPress(val index: Int) : ExIntent
+    /** 复制当前长按句英文（剪贴板由界面写入，桥接只负责提示）。 */
+    data object LineCopy : ExIntent
+    /** 记一条笔记（引用当前长按句）。 */
+    data object LineNote : ExIntent
+    /** 加为书签 / 移除书签（按当前长按句）。 */
+    data object LineBookmarkToggle : ExIntent
+    /** 从这一句朗读（play=true）/ 跳到这一句（play=false）。 */
+    data class LineJump(val play: Boolean) : ExIntent
     data object OpenLocalFiles : ExIntent
     data object OpenLocalImportSheet : ExIntent
     data object OpenLocalLinkSheet : ExIntent

@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,13 +27,21 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import com.myt.cover.AppViewModel
+import com.myt.cover.addLineBookmark
+import com.myt.cover.addLineNote
 import com.myt.cover.addToQueue
 import com.myt.cover.aiChapterError
 import com.myt.cover.aiChaptersBusy
+import com.myt.cover.applyAutoScroll
+import com.myt.cover.applyBilingual
 import com.myt.cover.applyDownloadTranscript
 import com.myt.cover.applyGlassQuality
+import com.myt.cover.applyReaderFont
+import com.myt.cover.applyReaderLead
 import com.myt.cover.applySpeed
 import com.myt.cover.applyWifiOnlyDownload
+import com.myt.cover.isLineBookmarked
+import com.myt.cover.removeLineBookmark
 import com.myt.cover.cancelLocalRecording
 import com.myt.cover.cancelLocalTranscribe
 import com.myt.cover.chapterError
@@ -499,6 +508,52 @@ class ExpressiveBridge internal constructor(
             } else {
                 null
             }
+            // 视频播放页：只在视频视图里派生舞台状态（真实视频 / 无视频兜底 / 失败 / 缓冲 / 进度）与当前句前后 4 行字幕窗。
+            val videoId = if (ui.view == ExView.Video) ui.videoId else null
+            val video = if (videoId != null) {
+                val ep = vm.episode(videoId)
+                val show = ep?.let { vm.show(it.showId) }
+                if (ep != null && show != null) {
+                    val st = vm.playbackState
+                    val videoActive = vm.isVideoActive(ep.id)
+                    val isCurrent = st.currentMediaId == ep.id
+                    val durMs = (if (isCurrent && st.durationMs > 0L) st.durationMs else ep.durationSec * 1000L)
+                        .coerceAtLeast(1L)
+                    val posMs = (if (videoActive) st.positionMs else vm.progressMs(ep)).coerceIn(0L, durMs)
+                    val ts = vm.transcriptState
+                    val lines = (ts as? TranscriptUiState.Ready)?.result?.lines.orEmpty().map { l ->
+                        ExTranscriptLine(startSec = l.startSec, endSec = l.endSec, en = l.en, zh = l.zh)
+                    }
+                    ExpressiveMapping.video(
+                        id = ep.id,
+                        show = show,
+                        title = ep.title,
+                        showName = show.name,
+                        dateLabel = ep.dateLabel,
+                        durationSec = ep.durationSec,
+                        hasVideo = ep.hasVideo,
+                        hasAudio = ep.hasAudio,
+                        downloaded = vm.isDownloaded(ep.id),
+                        downloadFraction = vm.downloadFraction(ep.id),
+                        videoActive = videoActive,
+                        isPlaying = st.isPlaying && videoActive,
+                        buffering = videoActive && st.isBuffering,
+                        error = if (videoActive) st.error else null,
+                        positionMs = posMs,
+                        durationMs = durMs,
+                        transcriptLoading = ts is TranscriptUiState.Idle || ts is TranscriptUiState.Loading,
+                        transcriptError = (ts as? TranscriptUiState.Error)?.message,
+                        transcriptReady = ts is TranscriptUiState.Ready,
+                        lines = lines,
+                        bilingual = vm.bilingual,
+                        isCurrent = isCurrent,
+                    )
+                } else {
+                    null
+                }
+            } else {
+                null
+            }
             // 本地文件只在本地文件视图里读（录音期间 500ms 计时只在那一页触发重组）。
             val onLocal = ui.view == ExView.LocalFiles
             val localFiles = if (onLocal) ExpressiveMapping.localFiles(vm.localFiles, vm.localBatchRunning, vm.localActiveId) else emptyList()
@@ -521,6 +576,15 @@ class ExpressiveBridge internal constructor(
                 trReturn = ui.trReturn,
                 me = me,
                 listening = listening,
+                videoId = videoId,
+                videoReturn = ui.videoReturn,
+                video = video,
+                lineTarget = if (ui.view == ExView.Video) ui.lineTarget else null,
+                bilingual = vm.bilingual,
+                readerFontSp = vm.readerFontSp,
+                readerLead = vm.readerLead,
+                readerAutoScroll = vm.autoScroll,
+                moduleNotes = vm.moduleNotes,
                 downloads = downloads,
                 downloadTotalBytes = downloadTotalBytes,
                 downloadCount = downloadCount,
@@ -647,6 +711,101 @@ class ExpressiveBridge internal constructor(
             ExIntent.OpenNotes -> ui = ui.copy(view = ExView.Notes, sheet = ExSheet.None)
             ExIntent.OpenMe -> ui = ui.copy(view = ExView.Me, sheet = ExSheet.None)
             ExIntent.OpenListening -> ui = ui.copy(view = ExView.Listening, sheet = ExSheet.None)
+            // ---- 视频播放 ----
+            is ExIntent.OpenVideo -> {
+                val id = intent.id ?: vm.currentEpisode()?.id
+                if (id == null) {
+                    vm.toast("当前没有正在播放的单集")
+                } else {
+                    val from = if (ui.view == ExView.Video) ui.videoReturn else ui.view
+                    ui = ui.copy(
+                        view = ExView.Video,
+                        videoId = id,
+                        videoReturn = from,
+                        sheet = ExSheet.None,
+                        lineTarget = null,
+                    )
+                }
+            }
+            ExIntent.VideoToggle -> vm.episode(ui.videoId ?: return)?.let { ep -> vm.toggleVideo(ep) }
+            ExIntent.VideoRetry -> vm.episode(ui.videoId ?: return)?.let { ep -> vm.playVideo(ep) }
+            is ExIntent.VideoPlayFromStart -> vm.episode(intent.id)?.let { ep -> vm.playVideo(ep, fromBeginning = true) }
+            is ExIntent.OpenPlayerFromVideo -> {
+                val ep = vm.episode(intent.id) ?: return
+                if (vm.playbackState.currentMediaId == ep.id) vm.openPlayer() else vm.playAndOpenPlayer(ep)
+                ui = ui.copy(view = ExView.Player, sheet = ExSheet.None, videoId = null, lineTarget = null)
+            }
+            ExIntent.OpenReaderStyle -> ui = ui.copy(sheet = ExSheet.Reader)
+            is ExIntent.SetReaderFont -> vm.applyReaderFont(intent.sp)
+            is ExIntent.SetReaderLead -> vm.applyReaderLead(intent.multiplier)
+            is ExIntent.SetBilingual -> vm.applyBilingual(intent.value)
+            ExIntent.ToggleReaderAutoScroll -> vm.applyAutoScroll(!vm.autoScroll)
+            is ExIntent.ReloadVideoTranscript -> vm.loadTranscript(intent.id, force = true)
+            is ExIntent.VideoLineClick -> {
+                val ep = vm.episode(intent.id) ?: return
+                if (!ep.hasAudio) {
+                    vm.toast("该集没有可播放的音频或视频地址")
+                } else {
+                    vm.playAndSeek(ep, (intent.startSec * 1000.0).toLong())
+                }
+            }
+            is ExIntent.VideoLineLongPress -> {
+                val ep = vm.episode(ui.videoId ?: return) ?: return
+                val line = state.video?.lines?.firstOrNull { it.index == intent.index } ?: return
+                ui = ui.copy(
+                    sheet = ExSheet.Line,
+                    lineTarget = ExLineTarget(
+                        episodeId = ep.id,
+                        index = line.index,
+                        en = line.en,
+                        zh = line.zh.orEmpty(),
+                        startSec = line.startSec,
+                        bookmarked = vm.isLineBookmarked(ep.id, line.startSec),
+                    ),
+                )
+            }
+            ExIntent.LineCopy -> {
+                ui = ui.copy(sheet = ExSheet.None, lineTarget = null)
+                vm.toast("已复制这一句")
+            }
+            ExIntent.LineNote -> {
+                val t = ui.lineTarget
+                val ep = t?.let { vm.episode(it.episodeId) }
+                if (t != null && ep != null) vm.addLineNote(ep, t.en, t.zh) else vm.toast("找不到这一集")
+                ui = ui.copy(sheet = ExSheet.None, lineTarget = null)
+            }
+            ExIntent.LineBookmarkToggle -> {
+                val t = ui.lineTarget
+                val ep = t?.let { vm.episode(it.episodeId) }
+                if (t == null || ep == null) {
+                    vm.toast("找不到这一集")
+                } else if (t.bookmarked) {
+                    vm.removeLineBookmark(t.episodeId, t.startSec)
+                } else {
+                    vm.addLineBookmark(ep, t.en, t.zh, t.startSec)
+                }
+                ui = ui.copy(sheet = ExSheet.None, lineTarget = null)
+            }
+            is ExIntent.LineJump -> {
+                val t = ui.lineTarget
+                val ep = t?.let { vm.episode(it.episodeId) }
+                if (t == null || ep == null) {
+                    vm.toast("找不到这一集")
+                } else if (!ep.hasAudio) {
+                    vm.toast("该集没有可播放的音频或视频地址")
+                } else {
+                    val ms = (t.startSec.coerceAtLeast(0.0) * 1000.0).toLong()
+                    val st = vm.playbackState
+                    val sameEp = st.currentMediaId == ep.id && !st.ended
+                    if (sameEp) {
+                        vm.seekTo(ms)
+                        if (intent.play && !st.isPlaying) vm.togglePlay()
+                    } else {
+                        vm.playAndSeek(ep, ms)
+                    }
+                }
+                ui = ui.copy(sheet = ExSheet.None, lineTarget = null)
+            }
             is ExIntent.OpenNotesAt -> ui = ui.copy(view = ExView.Notes, sheet = ExSheet.None, noteTab = intent.tab)
             ExIntent.OpenFavorites -> ui = ui.copy(view = ExView.Favorites, sheet = ExSheet.None)
             // 取消收藏走 VM 既有 toggleFavorite（自带「已取消收藏」toast 与落盘）
@@ -857,7 +1016,7 @@ class ExpressiveBridge internal constructor(
             ExIntent.OpenSettings -> ui = ui.copy(view = ExView.Settings, sheet = ExSheet.None)
             ExIntent.OpenQueue -> ui = ui.copy(sheet = ExSheet.Queue)
             ExIntent.OpenFeatures -> ui = ui.copy(sheet = ExSheet.Features)
-            ExIntent.CloseSheet -> ui = ui.copy(sheet = ExSheet.None)
+            ExIntent.CloseSheet -> ui = ui.copy(sheet = ExSheet.None, lineTarget = null)
             ExIntent.OpenTranscript -> ui = ui.copy(view = ExView.Transcript, trFocus = false, trJumpSec = null, sheet = ExSheet.None, trReturn = ExView.Player)
             ExIntent.CloseTranscript -> ui = ui.copy(view = ui.trReturn, trFocus = false, trJumpSec = null)
             is ExIntent.SetTrLang -> ExpressivePrefs.setTrLang(app, intent.lang)
@@ -940,6 +1099,13 @@ class ExpressiveBridge internal constructor(
             s.view == ExView.LocalFiles && s.localSheet != ExLocalSheet.None -> ui.copy(localSheet = ExLocalSheet.None)
             // 节目详情：回到进来之前那一页（发现 / 搜索 / 首页 / 单集详情），清掉详情持有
             s.view == ExView.ShowDetail -> ui.copy(view = s.showReturn, showId = null, showDetail = null, sheet = ExSheet.None)
+            // 视频页：回到进来之前那一页（单集详情 / 播放页 / 首页），清掉舞台与字幕浮层持有
+            s.view == ExView.Video -> ui.copy(
+                view = s.videoReturn,
+                videoId = null,
+                lineTarget = null,
+                sheet = ExSheet.None,
+            )
             // 单集详情：回到进来之前那一页（播放页等），清掉详情持有
             s.view == ExView.EpisodeDetail -> ui.copy(view = s.episodeReturn, episodeId = null, episodeDetail = null, sheet = ExSheet.None)
             // 发现页：榜单浮层开着时先收浮层
@@ -982,6 +1148,21 @@ fun ExpressiveThemeHost(
             vm.ensureTranscript(id)
         }
     }
+
+    // 进入视频页：与经典 VideoScreen 的 LaunchedEffect 同口径——先加载字幕，有视频流时从当前进度起播视频。
+    LaunchedEffect(state.view, state.videoId) {
+        if (state.view == ExView.Video) {
+            val id = state.videoId ?: return@LaunchedEffect
+            val ep = vm.episode(id) ?: return@LaunchedEffect
+            vm.ensureTranscript(id)
+            if (ep.hasVideo) vm.playVideo(ep)
+        }
+    }
+
+    // 视频舞台的真实画面：仅播放服务已连接且停在视频页时把 media3 Player 交给 PlayerView；
+    // connected 变化才触发重组，不随 500ms 进度 tick 抖动。
+    val playbackConnected by remember(vm) { derivedStateOf { vm.playbackState.connected } }
+    val videoPlayer = if (state.view == ExView.Video && playbackConnected) vm.player() else null
 
     // 低音包络来源：正在播放且播放服务已透出音频会话号时挂真实 Visualizer；否则交给合成包络。
     val bassSource = remember(state.isPlaying, state.nowPlayingId) {
@@ -1063,6 +1244,7 @@ fun ExpressiveThemeHost(
             modifier = modifier,
             bassSource = bassSource,
             onExitTheme = { ExpressivePrefs.disable(appContext) },
+            videoPlayer = videoPlayer,
         )
     }
 }

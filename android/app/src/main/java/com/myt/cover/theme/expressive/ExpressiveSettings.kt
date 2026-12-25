@@ -198,6 +198,8 @@ fun ExSheetHost(
                 when (lastSheet) {
                     ExSheet.Queue -> QueueSheetBody(state, send)
                     ExSheet.Features -> FeaturesSheetBody(state, send)
+                    ExSheet.Reader -> ReaderSheetBody(state, send)
+                    ExSheet.Line -> LineSheetBody(state, send)
                     ExSheet.None -> Unit
                 }
             }

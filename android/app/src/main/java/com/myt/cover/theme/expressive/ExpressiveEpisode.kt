@@ -162,6 +162,9 @@ fun ExEpisodeView(
                     active = d.isFavorite,
                 ) { send(ExIntent.ToggleEpisodeFavorite(d.id)) }
                 ExGhostAction(MpIconKind.Share, "分享") { send(ExIntent.ShareEpisode(d.id)) }
+                if (d.hasVideo) {
+                    ExGhostAction(MpIconKind.Play, "视频") { send(ExIntent.OpenVideo(d.id)) }
+                }
             }
         }
         item(key = "chapters-head", contentType = "section") {
