@@ -354,6 +354,7 @@ class ExpressiveUiTest {
         compose.onNodeWithText("封面动态取色").assertExists()
         compose.onNodeWithText("液态玻璃").assertExists()
         compose.onNodeWithText("界面动效").assertExists()
+        compose.onNodeWithText("学习卡片").assertExists()
         compose.onNodeWithText("播放页样式").assertExists()
 
         compose.onNodeWithText("亮色").performClick()
@@ -364,14 +365,16 @@ class ExpressiveUiTest {
         assertEquals(ExIntent.SetPlayerStyle(ExPlayerStyle.Circle), intents.last())
         assertEquals(ExPlayerStyle.Circle, state.playerStyle)
 
-        // 三个开关按出现顺序：封面动态取色 / 液态玻璃 / 界面动效（初始全开）
-        compose.onAllNodes(isToggleable()).assertCountEquals(3)
+        // 四个开关按出现顺序：封面动态取色 / 液态玻璃 / 界面动效 / 学习卡片（初始全开）
+        compose.onAllNodes(isToggleable()).assertCountEquals(4)
         compose.onAllNodes(isToggleable())[0].performClick()
         assertEquals(ExIntent.SetDynamicColor(false), intents.last())
         compose.onAllNodes(isToggleable())[1].performClick()
         assertEquals(ExIntent.SetGlass(false), intents.last())
         compose.onAllNodes(isToggleable())[2].performClick()
         assertEquals(ExIntent.SetMotion(false), intents.last())
+        compose.onAllNodes(isToggleable())[3].performClick()
+        assertEquals(ExIntent.SetPluginCards(false), intents.last())
 
         compose.onNodeWithText("切换回封面染主题").performScrollTo().performClick()
         assertTrue(exitCount == 1)

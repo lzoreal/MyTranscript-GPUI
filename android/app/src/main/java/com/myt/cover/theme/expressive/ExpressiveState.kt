@@ -8,7 +8,7 @@ import com.myt.cover.model.WordTime
 import java.util.Locale
 
 /** 主题内的一级画面。 */
-enum class ExView { Home, Me, Inbox, History, Stats, Radio, LocalFiles, Notes, Favorites, Downloads, Discover, ShowDetail, EpisodeDetail, Search, Player, Transcript, Listening, Video, Settings }
+enum class ExView { Home, Me, Inbox, History, Stats, Radio, LocalFiles, Notes, Favorites, Downloads, Discover, ShowDetail, EpisodeDetail, Search, Player, Transcript, Listening, Video, Cards, Settings }
 
 /** 节目详情单集筛选（对应经典 ShowScreen 的 最新/最早/未听/已下载 四枚芯片）。 */
 enum class ExShowTab(val label: String) { New("最新"), Old("最早"), Unheard("未听"), Offline("已下载") }
@@ -453,6 +453,34 @@ data class ExAsrPanel(
     val hasAudio: Boolean,
 )
 
+/** 学习卡片页的一张卡：从当前集文字稿里挑出的一句中英（带句索引与起始时钟）。 */
+@Immutable
+data class ExCardLine(
+    val index: Int,
+    val startSec: Double,
+    val clock: String,
+    val en: String,
+    val zh: String,
+)
+
+/**
+ * 学习卡片页（对应经典 PluginCardsScreen）：
+ * [enabled]=false → 插件停用态；[enabled] 且 [episodeId]=null → 没有选中的单集；
+ * 否则按文字稿三态（[loading] / [error] / [ready]），就绪时 [lines] 为空 = 没有可做卡片的句子。
+ */
+@Immutable
+data class ExCards(
+    val enabled: Boolean,
+    val episodeId: String? = null,
+    val show: Show? = null,
+    val episodeTitle: String = "",
+    val showName: String = "",
+    val loading: Boolean = false,
+    val error: String? = null,
+    val ready: Boolean = false,
+    val lines: List<ExCardLine> = emptyList(),
+)
+
 /** 单集详情正文四面板（仅 EpisodeDetail 视图填充）。 */
 @Immutable
 data class ExEpisodePanels(
@@ -702,6 +730,10 @@ data class ExUiState(
     /** 进入视频页前所在视图（返回时回到这里）。 */
     val videoReturn: ExView = ExView.Home,
     val video: ExVideo? = null,
+    /** 学习卡片页（仅 Cards 视图填充）。 */
+    val cards: ExCards? = null,
+    /** 学习卡片页返回去处（从哪儿点进来回哪儿）。 */
+    val cardsReturn: ExView = ExView.Home,
     /** 字幕长按浮层目标（关闭后为 null）。 */
     val lineTarget: ExLineTarget? = null,
     /** 阅读 / 字幕设置（与主设置共享，视频页「字幕样式」浮层读写）。 */
@@ -711,6 +743,8 @@ data class ExUiState(
     val readerAutoScroll: Boolean = true,
     /** 笔记模块开关（决定长按浮层是否给「记一条笔记」）。 */
     val moduleNotes: Boolean = true,
+    /** 学习卡片插件开关（设置页可关；卡片页停用态可一键重新打开）。 */
+    val cardsEnabled: Boolean = true,
 
     /** 文字稿视图一次性的定位秒数（书签「回到原文那一句」）；消费后不再重复滚动。 */
     val trJumpSec: Double? = null,
@@ -905,6 +939,17 @@ sealed interface ExIntent {
     // ---- 视频播放 ----
     /** 打开视频页；[id] 为 null 时取当前在播单集（没有则提示）。 */
     data class OpenVideo(val id: String? = null) : ExIntent
+    // ---- 学习卡片 ----
+    /** 进学习卡片页（取当前在播单集）。 */
+    data object OpenCards : ExIntent
+    /** 文字稿加载失败后重试（force 重拉当前集）。 */
+    data class ReloadCardsTranscript(val id: String) : ExIntent
+    /** 卡片页里一键重新启用学习卡片插件。 */
+    data object EnablePluginCards : ExIntent
+    /** 设置页「学习卡片」开关：开启 / 关闭插件。 */
+    data class SetPluginCards(val enabled: Boolean) : ExIntent
+    /** 点「去听」：定位到该句起点并起播、打开播放页。 */
+    data class PlayCard(val id: String, val startSec: Double) : ExIntent
     /** 舞台中央播放键：视频模式内切换播放 / 暂停（非视频模式从进度处起播）。 */
     data object VideoToggle : ExIntent
     /** 播放失败后的「重试视频」。 */

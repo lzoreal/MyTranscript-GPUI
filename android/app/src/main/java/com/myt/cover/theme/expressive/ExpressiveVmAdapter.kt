@@ -44,6 +44,7 @@ import com.myt.cover.applyAutoScroll
 import com.myt.cover.applyBilingual
 import com.myt.cover.applyDownloadTranscript
 import com.myt.cover.applyGlassQuality
+import com.myt.cover.applyPluginCards
 import com.myt.cover.applyReaderFont
 import com.myt.cover.applyReaderLead
 import com.myt.cover.applySkipLevel
@@ -613,6 +614,21 @@ class ExpressiveBridge internal constructor(
             } else {
                 null
             }
+            // 学习卡片：只在卡片视图里派生（插件停用 / 无在播 / 文字稿三态 / 挑 4 句卡片）。
+            val cards = if (ui.view == ExView.Cards) {
+                val curEp = vm.currentEpisode()
+                val ts = vm.transcriptState
+                ExpressiveMapping.cards(
+                    enabled = vm.pluginCardsEnabled,
+                    ep = curEp,
+                    show = curEp?.let { vm.show(it.showId) },
+                    transcriptReady = ts is TranscriptUiState.Ready,
+                    transcriptError = (ts as? TranscriptUiState.Error)?.message,
+                    transcriptLines = (ts as? TranscriptUiState.Ready)?.result?.lines.orEmpty(),
+                )
+            } else {
+                null
+            }
             // 本地文件只在本地文件视图里读（录音期间 500ms 计时只在那一页触发重组）。
             val onLocal = ui.view == ExView.LocalFiles
             val localFiles = if (onLocal) ExpressiveMapping.localFiles(vm.localFiles, vm.localBatchRunning, vm.localActiveId) else emptyList()
@@ -636,6 +652,8 @@ class ExpressiveBridge internal constructor(
                 trReturn = ui.trReturn,
                 me = me,
                 listening = listening,
+                cards = cards,
+                cardsReturn = ui.cardsReturn,
                 videoId = videoId,
                 videoReturn = ui.videoReturn,
                 video = video,
@@ -645,6 +663,7 @@ class ExpressiveBridge internal constructor(
                 readerLead = vm.readerLead,
                 readerAutoScroll = vm.autoScroll,
                 moduleNotes = vm.moduleNotes,
+                cardsEnabled = vm.pluginCardsEnabled,
                 downloads = downloads,
                 downloadTotalBytes = downloadTotalBytes,
                 downloadCount = downloadCount,
@@ -1105,6 +1124,22 @@ class ExpressiveBridge internal constructor(
             is ExIntent.ToggleRadioFavorite -> station(intent.id)?.let { vm.toggleRadioFavorite(it) }
             ExIntent.ToggleRadioPlay -> vm.togglePlay()
             ExIntent.RetryRadio -> loadRadio(ui.radioCategory, force = true)
+            // ---- 学习卡片 ----
+            ExIntent.OpenCards -> ui = ui.copy(
+                view = ExView.Cards,
+                sheet = ExSheet.None,
+                cardsReturn = if (ui.view == ExView.Cards) ui.cardsReturn else ui.view,
+            )
+            is ExIntent.ReloadCardsTranscript -> vm.loadTranscript(intent.id, force = true)
+            ExIntent.EnablePluginCards -> vm.applyPluginCards(true)
+            is ExIntent.SetPluginCards -> vm.applyPluginCards(intent.enabled)
+            is ExIntent.PlayCard -> {
+                val ep = vm.episode(intent.id) ?: return
+                val ms = (intent.startSec.coerceAtLeast(0.0) * 1000.0).toLong()
+                vm.playAndSeek(ep, ms)
+                vm.openPlayer()
+                ui = ui.copy(view = ExView.Player, sheet = ExSheet.None)
+            }
             ExIntent.OpenSettings -> ui = ui.copy(view = ExView.Settings, sheet = ExSheet.None)
             ExIntent.OpenQueue -> ui = ui.copy(sheet = ExSheet.Queue)
             ExIntent.OpenFeatures -> ui = ui.copy(sheet = ExSheet.Features)
@@ -1198,6 +1233,8 @@ class ExpressiveBridge internal constructor(
                 lineTarget = null,
                 sheet = ExSheet.None,
             )
+            // 学习卡片页：回到进来之前那一页
+            s.view == ExView.Cards -> ui.copy(view = s.cardsReturn, sheet = ExSheet.None)
             // 单集详情：回到进来之前那一页（播放页等），清掉详情持有
             s.view == ExView.EpisodeDetail -> ui.copy(view = s.episodeReturn, episodeId = null, episodeDetail = null, sheet = ExSheet.None)
             // 发现页：榜单浮层开着时先收浮层
@@ -1232,6 +1269,13 @@ fun ExpressiveThemeHost(
             state.nowPlayingId?.let { vm.ensureTranscript(it) }
         }
     }
+    // 进入学习卡片页：与经典 PluginCardsScreen 的 LaunchedEffect 同口径——先确保当前集文字稿已加载。
+    LaunchedEffect(state.view, state.cards?.episodeId) {
+        if (state.view == ExView.Cards) {
+            state.cards?.episodeId?.let { vm.ensureTranscript(it) }
+        }
+    }
+
     // 进入单集详情时补齐章节与文字稿、重置本集问答（与经典 EpisodeScreen 的 LaunchedEffect 同口径）
     LaunchedEffect(state.view, state.episodeId) {
         if (state.view == ExView.EpisodeDetail) {

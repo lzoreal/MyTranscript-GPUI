@@ -92,6 +92,7 @@ fun ExSettingsView(
             ExSwitchRow("封面动态取色", state.dynamicColor, onCheckedChange = { send(ExIntent.SetDynamicColor(it)) })
             ExSwitchRow("液态玻璃", state.glass, onCheckedChange = { send(ExIntent.SetGlass(it)) })
             ExSwitchRow("界面动效", state.motion, onCheckedChange = { send(ExIntent.SetMotion(it)) })
+            ExSwitchRow("学习卡片", state.cardsEnabled, onCheckedChange = { send(ExIntent.SetPluginCards(it)) })
             Column(Modifier.padding(top = 8.dp, bottom = 12.dp)) {
                 ExText("播放页样式", size = 15.sp, weight = FontWeight.Medium)
                 Spacer(Modifier.height(10.dp))

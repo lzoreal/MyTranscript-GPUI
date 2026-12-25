@@ -1126,4 +1126,87 @@ class ExpressiveMappingTest {
         assertNull(bare.ad)
         assertNull(bare.extras)
     }
+
+    /* ------------------------------------------------------------ 学习卡片 */
+
+    @Test
+    fun cards_mapping_covers_gate_no_episode_transcript_states_and_pick() {
+        val s = show("s1")
+        val e = episode("e1", "s1", title = "记忆的傲慢")
+        fun line(i: Int, start: Double, en: String = "Sentence $i.", zh: String = "第 $i 句。") =
+            TranscriptLine(index = i, startSec = start, endSec = start + 5.0, en = en, zh = zh, words = emptyList())
+
+        // 插件停用：只给停用态，不带单集信息
+        val off = ExpressiveMapping.cards(
+            enabled = false, ep = e, show = s, transcriptReady = true, transcriptError = null, transcriptLines = emptyList(),
+        )
+        assertFalse(off.enabled)
+        assertNull(off.episodeId)
+        assertTrue(off.lines.isEmpty())
+
+        // 没有选中的单集：不带旧错误 / 加载态
+        val none = ExpressiveMapping.cards(
+            enabled = true, ep = null, show = null, transcriptReady = false, transcriptError = "旧错误", transcriptLines = emptyList(),
+        )
+        assertTrue(none.enabled)
+        assertNull(none.episodeId)
+        assertFalse(none.loading)
+        assertNull(none.error)
+        val noShow = ExpressiveMapping.cards(
+            enabled = true, ep = e, show = null, transcriptReady = true, transcriptError = null, transcriptLines = emptyList(),
+        )
+        assertNull(noShow.episodeId)
+
+        // 文字稿加载中 / 失败 / 就绪
+        val loading = ExpressiveMapping.cards(
+            enabled = true, ep = e, show = s, transcriptReady = false, transcriptError = null, transcriptLines = emptyList(),
+        )
+        assertEquals("e1", loading.episodeId)
+        assertEquals("记忆的傲慢", loading.episodeTitle)
+        assertEquals("节目 s1", loading.showName)
+        assertTrue(loading.loading)
+        assertNull(loading.error)
+        assertFalse(loading.ready)
+        assertEquals(s, loading.show)
+
+        val failed = ExpressiveMapping.cards(
+            enabled = true, ep = e, show = s, transcriptReady = false, transcriptError = " 网络出错 ", transcriptLines = emptyList(),
+        )
+        assertFalse(failed.loading)
+        assertEquals(" 网络出错 ", failed.error)
+        assertTrue(ExpressiveMapping.cards(
+            enabled = true, ep = e, show = s, transcriptReady = false, transcriptError = "   ", transcriptLines = emptyList(),
+        ).loading)
+
+        val lines = listOf(
+            line(0, 0.0),
+            line(1, 65.0),
+            line(2, 130.0, en = "", zh = "只有中文"),
+            line(3, 195.0),
+            line(4, 260.0),
+            line(5, 325.0),
+            line(6, 1687.0),
+        )
+        val ready = ExpressiveMapping.cards(
+            enabled = true, ep = e, show = s, transcriptReady = true, transcriptError = "忽略", transcriptLines = lines,
+        )
+        assertTrue(ready.ready)
+        assertFalse(ready.loading)
+        assertNull(ready.error)
+        assertEquals(4, ready.lines.size)
+        assertEquals(4, ready.lines.map { it.index }.distinct().size)
+        assertFalse(ready.lines.any { it.index == 2 })
+        assertEquals("0:00", ready.lines.first().clock)
+        assertTrue(ready.lines.all { it.en.isNotBlank() && it.zh.isNotBlank() })
+        assertTrue(ready.lines.zipWithNext().all { (a, b) -> a.startSec < b.startSec })
+        assertEquals(ready.lines.map { it.index }, ready.lines.map { l -> l.index }.sorted())
+
+        // 就绪但没有中英文完整的句子
+        val empty = ExpressiveMapping.cards(
+            enabled = true, ep = e, show = s, transcriptReady = true, transcriptError = null,
+            transcriptLines = listOf(line(0, 0.0, en = "", zh = "只有中文"), line(1, 10.0, en = "Only English.", zh = "  ")),
+        )
+        assertTrue(empty.ready)
+        assertTrue(empty.lines.isEmpty())
+    }
 }

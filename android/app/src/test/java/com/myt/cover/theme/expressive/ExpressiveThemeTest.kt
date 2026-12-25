@@ -1362,6 +1362,83 @@ class ExpressiveThemeTest {
         }
     }
 
+    @Test
+    fun demo_cards_page_covers_gate_pick_play_and_return() {
+        val c = ExpressiveDemoController(systemDark = { true })
+        val ep0 = ExpressiveDemoData.episodes().first()
+        assertEquals(ExView.Home, c.state.view)
+        assertNull(c.state.cards)
+
+        // 进卡片页：ep-0 在播且文字稿就绪 → 4 句中英文卡片，时钟递增、不重复
+        c.send(ExIntent.OpenCards)
+        assertEquals(ExView.Cards, c.state.view)
+        assertEquals(ExView.Home, c.state.cardsReturn)
+        val cards = c.state.cards!!
+        assertTrue(cards.enabled)
+        assertEquals("ep-0", cards.episodeId)
+        assertEquals(ep0.episode.title, cards.episodeTitle)
+        assertEquals(ep0.show.name, cards.showName)
+        assertEquals(4, cards.lines.size)
+        assertEquals(4, cards.lines.map { it.index }.distinct().size)
+        assertTrue(cards.lines.all { it.en.isNotBlank() && it.zh.isNotBlank() && it.clock.isNotBlank() })
+        assertTrue(cards.lines.zipWithNext().all { (a, b) -> a.startSec < b.startSec })
+        assertEquals(ExFormat.chapterClock(cards.lines.first().startSec.toInt()), cards.lines.first().clock)
+
+        // 点「去听」：当前集 → 定位到该句起点、起播、进播放页、清卡片
+        val target = cards.lines[2]
+        c.send(ExIntent.PlayCard(cards.episodeId!!, target.startSec))
+        assertEquals(ExView.Player, c.state.view)
+        assertEquals((target.startSec * 1000.0).toLong(), c.state.positionMs)
+        assertTrue(c.state.isPlaying)
+        assertNull(c.state.cards)
+
+        // 从播放页再进卡片页：返回去播放页
+        c.send(ExIntent.OpenCards)
+        assertEquals(ExView.Player, c.state.cardsReturn)
+        assertEquals(4, c.state.cards!!.lines.size)
+
+        // 设置页关掉插件：卡片页变停用态、不给卡片；一键重新启用后恢复 4 张卡
+        c.send(ExIntent.SetPluginCards(false))
+        assertFalse(c.state.cardsEnabled)
+        assertFalse(c.state.cards!!.enabled)
+        assertTrue(c.state.cards!!.lines.isEmpty())
+        c.send(ExIntent.EnablePluginCards)
+        assertTrue(c.state.cardsEnabled)
+        assertTrue(c.state.cards!!.enabled)
+        assertEquals(4, c.state.cards!!.lines.size)
+
+        // 停用态下返回：回播放页并清卡片
+        c.send(ExIntent.SetPluginCards(false))
+        c.send(ExIntent.Back)
+        assertEquals(ExView.Player, c.state.view)
+        assertNull(c.state.cards)
+        // 不在卡片页时重新打开开关：只改开关，不重算卡片
+        c.send(ExIntent.EnablePluginCards)
+        assertTrue(c.state.cardsEnabled)
+        assertNull(c.state.cards)
+
+        // 从非播放页（我的）进卡片页，换到不在播的另一集点「去听」：切集定位并进播放页
+        c.send(ExIntent.OpenMe)
+        assertEquals(ExView.Me, c.state.view)
+        c.send(ExIntent.OpenCards)
+        assertEquals(ExView.Me, c.state.cardsReturn)
+        val ep1 = ExpressiveDemoData.episodes().first { it.id == "ep-1" }
+        c.send(ExIntent.PlayCard(ep1.id, 12.5))
+        assertEquals(ExView.Player, c.state.view)
+        assertEquals("ep-1", c.state.nowPlayingId)
+        assertEquals(12_500L, c.state.positionMs)
+        assertNull(c.state.cards)
+
+        // 关掉开关直接进卡片页：就是停用态（不只是设置页状态）
+        c.send(ExIntent.OpenCards)
+        assertTrue(c.state.cards!!.enabled)
+        c.send(ExIntent.SetPluginCards(false))
+        c.send(ExIntent.Back)
+        c.send(ExIntent.OpenCards)
+        assertEquals(ExView.Cards, c.state.view)
+        assertFalse(c.state.cards!!.enabled)
+    }
+
     private fun argb(c: Color): Long {
         val r = (c.red * 255f + 0.5f).toInt().toLong()
         val g = (c.green * 255f + 0.5f).toInt().toLong()

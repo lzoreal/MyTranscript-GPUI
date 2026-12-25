@@ -234,6 +234,7 @@ internal fun FeaturesSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
         exWideRow("收听模式", MpIconKind.Play) { send(ExIntent.OpenListening) }
         exWideRow("视频播放", MpIconKind.Play) { send(ExIntent.OpenVideo(null)) }
         exWideRow("摘录与笔记", MpIconKind.Quote) { send(ExIntent.OpenNotes) }
+        exWideRow("学习卡片", MpIconKind.Book) { send(ExIntent.OpenCards) }
         exWideRow("本地文件", MpIconKind.Folder) { send(ExIntent.OpenLocalFiles) }
         exWideRow("下载管理", MpIconKind.Download) { send(ExIntent.OpenDownloads) }
     }

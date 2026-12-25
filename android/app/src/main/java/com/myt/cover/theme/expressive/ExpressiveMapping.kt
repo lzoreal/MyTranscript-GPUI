@@ -23,6 +23,7 @@ import com.myt.cover.reader.EpisodeAsk
 import com.myt.cover.reader.Excerpt
 import com.myt.cover.reader.NoteItem
 import com.myt.cover.reader.PodcastExtras
+import com.myt.cover.reader.StudyCards
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -745,6 +746,43 @@ object ExpressiveMapping {
         extras: ExExtras?,
         asr: ExAsrPanel,
     ): ExEpisodePanels = ExEpisodePanels(ad = ad, ask = ask, extras = extras, asr = asr)
+
+/**
+     * 学习卡片页：插件停用 → enabled=false；无在播单集 → episodeId=null；
+     * 否则按当前集文字稿三态（加载中 / 失败 / 就绪），就绪时从文字稿里按 [StudyCards.pick] 挑 4 句中英文完整的句子。
+     */
+    fun cards(
+        enabled: Boolean,
+        ep: Episode?,
+        show: Show?,
+        transcriptReady: Boolean,
+        transcriptError: String?,
+        transcriptLines: List<TranscriptLine>,
+    ): ExCards {
+        if (!enabled) return ExCards(enabled = false)
+        if (ep == null || show == null) return ExCards(enabled = true)
+        val picked = if (transcriptReady) StudyCards.pick(transcriptLines, 4) else emptyList()
+        val err = if (transcriptReady) null else transcriptError?.takeIf { it.isNotBlank() }
+        return ExCards(
+            enabled = true,
+            episodeId = ep.id,
+            show = show,
+            episodeTitle = ep.title,
+            showName = show.name,
+            loading = !transcriptReady && err == null,
+            error = err,
+            ready = transcriptReady,
+            lines = picked.map { l ->
+                ExCardLine(
+                    index = l.index,
+                    startSec = l.startSec,
+                    clock = ExFormat.chapterClock(l.startSec.toInt()),
+                    en = l.en,
+                    zh = l.zh,
+                )
+            },
+        )
+    }
 
 /** 下载 id 集合：已下载 ∪ 下载中，去重后按字典序（与经典下载页同口径）。 */
     fun downloadIds(downloaded: Set<String>, progressKeys: Set<String>): List<String> =

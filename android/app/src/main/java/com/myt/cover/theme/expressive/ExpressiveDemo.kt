@@ -604,6 +604,22 @@ class ExpressiveDemoController(
         return EpisodeAsk.search(cues, query).take(EpisodeAsk.HIT_ROWS)
     }
 
+    /** 由当前在播单集与插件开关重算学习卡片页（停用 / 无在播 / 就绪挑 4 句；预览文字稿恒就绪）。 */
+    private fun withCards(s: ExUiState): ExUiState {
+        val cur = s.episodes.firstOrNull { it.id == s.nowPlayingId }
+        val rawLines = cur?.transcript.orEmpty().mapIndexed { i, l -> TranscriptLine(i, l.startSec, l.endSec, l.en, l.zh, emptyList()) }
+        return s.copy(
+            cards = ExpressiveMapping.cards(
+                enabled = s.cardsEnabled,
+                ep = cur?.episode,
+                show = cur?.show,
+                transcriptReady = cur != null,
+                transcriptError = null,
+                transcriptLines = rawLines,
+            )
+        )
+    }
+
     /** 由当前单集、字幕与面板状态重算单集详情正文四面板（正式产品由桥接从 VM 实时派生）。 */
     private fun withPanels(s: ExUiState): ExUiState {
         val id = s.episodeId ?: return s.copy(episodePanels = null)
@@ -1397,6 +1413,28 @@ class ExpressiveDemoController(
         }
         ExIntent.ToggleRadioPlay -> s.copy(isPlaying = !s.isPlaying)
         ExIntent.RetryRadio -> s
+        // ---- 学习卡片 ----
+        ExIntent.OpenCards -> withCards(
+            s.copy(
+                view = ExView.Cards, sheet = ExSheet.None,
+                cardsReturn = if (s.view == ExView.Cards) s.cardsReturn else s.view,
+            )
+        )
+        is ExIntent.ReloadCardsTranscript -> s
+        ExIntent.EnablePluginCards -> reduce(s, ExIntent.SetPluginCards(true))
+        is ExIntent.SetPluginCards -> {
+            val next = s.copy(cardsEnabled = intent.enabled)
+            if (next.view == ExView.Cards) withCards(next) else next
+        }
+        is ExIntent.PlayCard -> {
+            val ep = s.episode(intent.id) ?: return s
+            val ms = (intent.startSec.coerceAtLeast(0.0) * 1000.0).toLong().coerceIn(0L, ep.durationMs)
+            if (s.nowPlayingId == ep.id) {
+                s.copy(view = ExView.Player, sheet = ExSheet.None, cards = null, positionMs = ms, isPlaying = true)
+            } else {
+                reduce(s, ExIntent.PlayEpisode(ep.id, openPlayer = true)).copy(positionMs = ms, cards = null)
+            }
+        }
         ExIntent.OpenSettings -> s.copy(view = ExView.Settings, sheet = ExSheet.None)
         ExIntent.OpenQueue -> s.copy(sheet = ExSheet.Queue)
         ExIntent.OpenFeatures -> s.copy(sheet = ExSheet.Features)
@@ -1423,6 +1461,8 @@ class ExpressiveDemoController(
             )
             // 节目详情：回到进来之前那一页，清掉详情持有
             s.view == ExView.ShowDetail -> s.copy(view = s.showReturn, showId = null, showDetail = null)
+            // 学习卡片页：回到进来之前那一页，清掉卡片持有
+            s.view == ExView.Cards -> s.copy(view = s.cardsReturn, cards = null)
             // 单集详情：回到进来之前那一页，清掉详情持有
             s.view == ExView.EpisodeDetail -> s.copy(view = s.episodeReturn, episodeId = null, episodeDetail = null, episodePanels = null)
             // 发现页：榜单浮层开着时先收浮层
@@ -1440,6 +1480,7 @@ class ExpressiveDemoController(
                 episodePanels = null,
                 videoId = null,
                 video = null,
+                cards = null,
                 lineTarget = null,
                 sheet = ExSheet.None,
             )
