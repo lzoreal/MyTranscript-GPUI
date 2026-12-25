@@ -1,19 +1,20 @@
 {
  "schemaVersion": 1,
- "generatedAt": "2026-12-25T02:00:00Z",
+ "generatedAt": "2026-12-25T05:39:04Z",
  "scope": "2022–2026 annual podcast lists; Year-End Lists index audit + existing archive cross-check",
- "methodology": "原始链接、发布日期、条目数均来自 Year-End Lists 详情页；Podcast Review 2022/2023 由官网直接核验；平台/奖项为现有档案回填，奖项 2022–2026 逐届名单待审计。Year-End Lists 会给所有条目按顺序编号，不等于原媒体声明了排名。",
+ "methodology": "原始链接、发布日期、条目数来自 Year-End Lists 详情页、媒体官网与官方 API；奖项与类型榜（iHeartPodcast Awards、The Ambies、Webby Awards、Signal Awards、Crime Writers On、No Road Long Enough、DeadAnt、Vulture 类型榜）于 2026-12-25 逐届核验并入档。Year-End Lists 会给所有条目按顺序编号，不等于原媒体声明了排名。",
  "stats": {
-  "sources": 35,
+  "sources": 38,
   "editorialSources": 25,
-  "platformSources": 5,
+  "platformSources": 3,
   "awardSources": 5,
   "indexedLists": 56,
-  "archiveLists": 39,
+  "archiveLists": 113,
   "matchedLists": 11,
   "missingIndexedLists": 45,
-  "archiveOnlyLists": 28,
-  "indexedSources": 21
+  "archiveOnlyLists": 45,
+  "indexedSources": 21,
+  "genreSources": 3
  },
  "sources": [
   {
@@ -563,6 +564,36 @@
       "indexNumbered": true,
       "inArchive": false,
       "archiveListIds": []
+     },
+     {
+      "title": "The Best Comedy Podcasts of 2022",
+      "published": null,
+      "originalUrl": "https://www.vulture.com/article/best-comedy-podcasts-2022.html",
+      "indexUrl": null,
+      "entryCount": 10,
+      "indexNumbered": false,
+      "inArchive": true,
+      "archiveListIds": [
+       "vulture-comedy-2022"
+      ],
+      "sourceType": "genre_selection",
+      "scopeNote": "类型年度精选：喜剧。",
+      "listSourceType": "genre_selection"
+     },
+     {
+      "title": "The Best True-Crime Podcasts of 2022",
+      "published": null,
+      "originalUrl": "https://www.vulture.com/article/best-true-crime-podcasts-2022.html",
+      "indexUrl": null,
+      "entryCount": 10,
+      "indexNumbered": false,
+      "inArchive": true,
+      "archiveListIds": [
+       "vulture-truecrime-2022"
+      ],
+      "sourceType": "genre_selection",
+      "scopeNote": "类型年度精选：真实犯罪。",
+      "listSourceType": "genre_selection"
      }
     ],
     "2023": [
@@ -622,9 +653,11 @@
     ],
     "verifiedYearsCount": 4,
     "indexedLists": 6,
-    "archivedLists": 1,
+    "archivedLists": 3,
     "archiveListIds": [
-     "vulture-2025"
+     "vulture-2025",
+     "vulture-comedy-2022",
+     "vulture-truecrime-2022"
     ]
    }
   },
@@ -1951,22 +1984,106 @@
    "language": "en",
    "sourceType": "industry_award",
    "cadence": "award_annual",
-   "officialUrl": "",
-   "note": "行业奖项；2022–2026 逐届获奖名单尚未审计，暂不并入年度档案。",
+   "officialUrl": "https://www.iheartmedia.com/",
+   "note": "行业奖项；已收录 2022–2026 节目类获奖名单（不含主持、整体阵容、广告朗读与行业荣誉类）。",
    "years": {
-    "2022": [],
-    "2023": [],
-    "2024": [],
-    "2025": [],
-    "2026": []
+    "2022": [
+     {
+      "title": "2022 iHeartPodcast Awards Winners",
+      "published": null,
+      "originalUrl": "https://content.iheartmedia.com/press/iheartmedia-celebrates-best-podcasting-during-fourth-annual-iheartradio-podcast-awards",
+      "indexUrl": null,
+      "entryCount": 26,
+      "indexNumbered": false,
+      "inArchive": true,
+      "archiveListIds": [
+       "iheart-2022"
+      ],
+      "sourceType": "industry_award",
+      "scopeNote": "仅收录节目类奖项；不含主持、整体阵容、广告朗读与行业荣誉类奖项。"
+     }
+    ],
+    "2023": [
+     {
+      "title": "2023 iHeartPodcast Awards Winners",
+      "published": null,
+      "originalUrl": "https://www.iheartmedia.com/pressrelease/iheartmedia-celebrates-best-podcasting-during-fifth-annual-iheartpodcast-awards-hosted",
+      "indexUrl": null,
+      "entryCount": 26,
+      "indexNumbered": false,
+      "inArchive": true,
+      "archiveListIds": [
+       "iheart-2023"
+      ],
+      "sourceType": "industry_award",
+      "scopeNote": "仅收录节目类奖项；不含主持、整体阵容、广告朗读与行业荣誉类奖项。"
+     }
+    ],
+    "2024": [
+     {
+      "title": "2024 iHeartPodcast Awards Winners",
+      "published": null,
+      "originalUrl": "https://www.iheartmedia.com/pressrelease/iheartmedia-celebrates-best-podcasting-during-sixth-annual-iheartpodcast-awards-presented",
+      "indexUrl": null,
+      "entryCount": 26,
+      "indexNumbered": false,
+      "inArchive": true,
+      "archiveListIds": [
+       "iheart-2024"
+      ],
+      "sourceType": "industry_award",
+      "scopeNote": "仅收录节目类奖项；不含主持、整体阵容、广告朗读与行业荣誉类奖项。"
+     }
+    ],
+    "2025": [
+     {
+      "title": "2025 iHeartPodcast Awards Winners",
+      "published": null,
+      "originalUrl": "https://www.iheartmedia.com/pressrelease/iheartmedia-celebrates-best-podcasting-during-seventh-annual-iheartpodcast-awards-live-sxsw",
+      "indexUrl": null,
+      "entryCount": 26,
+      "indexNumbered": false,
+      "inArchive": true,
+      "archiveListIds": [
+       "iheart-2025"
+      ],
+      "sourceType": "industry_award",
+      "scopeNote": "仅收录节目类奖项；不含主持、整体阵容、广告朗读与行业荣誉类奖项。"
+     }
+    ],
+    "2026": [
+     {
+      "title": "2026 iHeartPodcast Awards Winners",
+      "published": null,
+      "originalUrl": "https://www.iheartmedia.com/pressrelease/iheartmedia-celebrates-best-podcasting-during-eighth-annual-iheartpodcast-awards-live-sxsw",
+      "indexUrl": null,
+      "entryCount": 25,
+      "indexNumbered": false,
+      "inArchive": true,
+      "archiveListIds": [
+       "iheart-2026"
+      ],
+      "sourceType": "industry_award",
+      "scopeNote": "仅收录节目类奖项；不含主持、整体阵容、广告朗读与行业荣誉类奖项。"
+     }
+    ]
    },
-   "status": "pending_award_audit",
+   "status": "active",
    "tracking": {
-    "observedPublishMonths": [],
-    "verifiedYearsCount": 0,
+    "observedPublishMonths": [
+     2,
+     3
+    ],
+    "verifiedYearsCount": 5,
     "indexedLists": 0,
-    "archivedLists": 0,
-    "archiveListIds": []
+    "archivedLists": 5,
+    "archiveListIds": [
+     "iheart-2022",
+     "iheart-2023",
+     "iheart-2024",
+     "iheart-2025",
+     "iheart-2026"
+    ]
    }
   },
   {
@@ -1978,22 +2095,105 @@
    "language": "en",
    "sourceType": "industry_award",
    "cadence": "award_annual",
-   "officialUrl": "",
-   "note": "The Podcast Academy 主办；2022–2026 逐届名单尚未审计。",
+   "officialUrl": "https://www.ambies.com/",
+   "note": "The Podcast Academy 主办；已收录 2022–2026 节目类获奖名单（不含主持、表演、报道、编剧、制作与广告朗读类）。",
    "years": {
-    "2022": [],
-    "2023": [],
-    "2024": [],
-    "2025": [],
-    "2026": []
+    "2022": [
+     {
+      "title": "The Ambies 2022 Winners",
+      "published": null,
+      "originalUrl": "https://www.ambies.com/2022-winnersandnoms",
+      "indexUrl": null,
+      "entryCount": 18,
+      "indexNumbered": false,
+      "inArchive": true,
+      "archiveListIds": [
+       "ambies-2022"
+      ],
+      "sourceType": "industry_award",
+      "scopeNote": "仅收录节目类奖项；不含主持、表演、报道、编剧、制作与广告朗读类奖项。"
+     }
+    ],
+    "2023": [
+     {
+      "title": "The Ambies 2023 Winners",
+      "published": null,
+      "originalUrl": "https://www.ambies.com/2023-winners",
+      "indexUrl": null,
+      "entryCount": 19,
+      "indexNumbered": false,
+      "inArchive": true,
+      "archiveListIds": [
+       "ambies-2023"
+      ],
+      "sourceType": "industry_award",
+      "scopeNote": "仅收录节目类奖项；不含主持、表演、报道、编剧、制作与广告朗读类奖项。"
+     }
+    ],
+    "2024": [
+     {
+      "title": "The Ambies 2024 Winners",
+      "published": null,
+      "originalUrl": "https://www.ambies.com/2024-nominees-and-winners",
+      "indexUrl": null,
+      "entryCount": 19,
+      "indexNumbered": false,
+      "inArchive": true,
+      "archiveListIds": [
+       "ambies-2024"
+      ],
+      "sourceType": "industry_award",
+      "scopeNote": "仅收录节目类奖项；不含主持、表演、报道、编剧、制作与广告朗读类奖项。"
+     }
+    ],
+    "2025": [
+     {
+      "title": "The Ambies 2025 Winners",
+      "published": null,
+      "originalUrl": "https://www.ambies.com/2025-winners-nominees",
+      "indexUrl": null,
+      "entryCount": 19,
+      "indexNumbered": false,
+      "inArchive": true,
+      "archiveListIds": [
+       "ambies-2025"
+      ],
+      "sourceType": "industry_award",
+      "scopeNote": "仅收录节目类奖项；不含主持、表演、报道、编剧、制作与广告朗读类奖项。"
+     }
+    ],
+    "2026": [
+     {
+      "title": "The Ambies 2026 Winners",
+      "published": null,
+      "originalUrl": "https://www.ambies.com/2026-winners-nominees",
+      "indexUrl": null,
+      "entryCount": 20,
+      "indexNumbered": false,
+      "inArchive": true,
+      "archiveListIds": [
+       "ambies-2026"
+      ],
+      "sourceType": "industry_award",
+      "scopeNote": "仅收录节目类奖项；不含主持、表演、报道、编剧、制作与广告朗读类奖项。"
+     }
+    ]
    },
-   "status": "pending_award_audit",
+   "status": "active",
    "tracking": {
-    "observedPublishMonths": [],
-    "verifiedYearsCount": 0,
+    "observedPublishMonths": [
+     3
+    ],
+    "verifiedYearsCount": 5,
     "indexedLists": 0,
-    "archivedLists": 0,
-    "archiveListIds": []
+    "archivedLists": 5,
+    "archiveListIds": [
+     "ambies-2022",
+     "ambies-2023",
+     "ambies-2024",
+     "ambies-2025",
+     "ambies-2026"
+    ]
    }
   },
   {
@@ -2005,22 +2205,106 @@
    "language": "en",
    "sourceType": "industry_award",
    "cadence": "award_annual",
-   "officialUrl": "https://www.webbyawards.com/",
-   "note": "播客相关类别；2022–2026 逐届名单尚未审计。",
+   "officialUrl": "https://winners.webbyawards.com/",
+   "note": "播客相关类别；已收录 2022–2026 Shows 与 Limited-Series & Specials 的 Webby Winner（评审奖，不含 People's Voice、Features 与 Individual Episode）。",
    "years": {
-    "2022": [],
-    "2023": [],
-    "2024": [],
-    "2025": [],
-    "2026": []
+    "2022": [
+     {
+      "title": "The Webby Awards 2022: Podcast Winners",
+      "published": null,
+      "originalUrl": "https://winners.webbyawards.com/winners/2022/podcasts",
+      "indexUrl": null,
+      "entryCount": 28,
+      "indexNumbered": false,
+      "inArchive": true,
+      "archiveListIds": [
+       "webby-2022"
+      ],
+      "sourceType": "industry_award",
+      "scopeNote": "仅收录 Podcasts 的 Shows 与 Limited-Series & Specials 类 Webby Winner（评审奖）；不含 People's Voice、Features 与 Individual Episode 类。"
+     }
+    ],
+    "2023": [
+     {
+      "title": "The Webby Awards 2023: Podcast Winners",
+      "published": null,
+      "originalUrl": "https://winners.webbyawards.com/winners/2023/podcasts",
+      "indexUrl": null,
+      "entryCount": 28,
+      "indexNumbered": false,
+      "inArchive": true,
+      "archiveListIds": [
+       "webby-2023"
+      ],
+      "sourceType": "industry_award",
+      "scopeNote": "仅收录 Podcasts 的 Shows 与 Limited-Series & Specials 类 Webby Winner（评审奖）；不含 People's Voice、Features 与 Individual Episode 类。"
+     }
+    ],
+    "2024": [
+     {
+      "title": "The Webby Awards 2024: Podcast Winners",
+      "published": null,
+      "originalUrl": "https://winners.webbyawards.com/winners/2024/podcasts",
+      "indexUrl": null,
+      "entryCount": 30,
+      "indexNumbered": false,
+      "inArchive": true,
+      "archiveListIds": [
+       "webby-2024"
+      ],
+      "sourceType": "industry_award",
+      "scopeNote": "仅收录 Podcasts 的 Shows 与 Limited-Series & Specials 类 Webby Winner（评审奖）；不含 People's Voice、Features 与 Individual Episode 类。"
+     }
+    ],
+    "2025": [
+     {
+      "title": "The Webby Awards 2025: Podcast Winners",
+      "published": null,
+      "originalUrl": "https://winners.webbyawards.com/winners/2025/podcasts",
+      "indexUrl": null,
+      "entryCount": 30,
+      "indexNumbered": false,
+      "inArchive": true,
+      "archiveListIds": [
+       "webby-2025"
+      ],
+      "sourceType": "industry_award",
+      "scopeNote": "仅收录 Podcasts 的 Shows 与 Limited-Series & Specials 类 Webby Winner（评审奖）；不含 People's Voice、Features 与 Individual Episode 类。"
+     }
+    ],
+    "2026": [
+     {
+      "title": "The Webby Awards 2026: Podcast Winners",
+      "published": null,
+      "originalUrl": "https://winners.webbyawards.com/winners/2026/podcasts",
+      "indexUrl": null,
+      "entryCount": 31,
+      "indexNumbered": false,
+      "inArchive": true,
+      "archiveListIds": [
+       "webby-2026"
+      ],
+      "sourceType": "industry_award",
+      "scopeNote": "仅收录 Podcasts 的 Shows 与 Limited-Series & Specials 类 Webby Winner（评审奖）；不含 People's Voice、Features 与 Individual Episode 类。"
+     }
+    ]
    },
-   "status": "pending_award_audit",
+   "status": "active",
    "tracking": {
-    "observedPublishMonths": [],
-    "verifiedYearsCount": 0,
+    "observedPublishMonths": [
+     4,
+     5
+    ],
+    "verifiedYearsCount": 5,
     "indexedLists": 0,
-    "archivedLists": 0,
-    "archiveListIds": []
+    "archivedLists": 5,
+    "archiveListIds": [
+     "webby-2022",
+     "webby-2023",
+     "webby-2024",
+     "webby-2025",
+     "webby-2026"
+    ]
    }
   },
   {
@@ -2032,22 +2316,105 @@
    "language": "en",
    "sourceType": "industry_award",
    "cadence": "award_annual",
-   "officialUrl": "",
-   "note": "播客内容与制作奖项；2022–2026 逐届名单尚未审计。",
+   "officialUrl": "https://www.signalaward.com/",
+   "note": "播客内容与制作奖项；已收录 2022–2026 Shows 主类型中同时获得 Gold 与 Listener's Choice 的双料得主（按节目去重）。",
    "years": {
-    "2022": [],
-    "2023": [],
-    "2024": [],
-    "2025": [],
-    "2026": []
+    "2022": [
+     {
+      "title": "Signal Awards 2022 Winners",
+      "published": null,
+      "originalUrl": "https://www.signalaward.com/winners/?season=2022",
+      "indexUrl": null,
+      "entryCount": 15,
+      "indexNumbered": false,
+      "inArchive": true,
+      "archiveListIds": [
+       "signal-2022"
+      ],
+      "sourceType": "industry_award",
+      "scopeNote": "仅收录 Shows 类主类型（General/Genre）中同时获得 Gold 与 Listener's Choice 的双料得主（按节目去重）；不含制作、主持、视频与品牌类奖项。"
+     }
+    ],
+    "2023": [
+     {
+      "title": "Signal Awards 2023 Winners",
+      "published": null,
+      "originalUrl": "https://www.signalaward.com/winners/?season=2023",
+      "indexUrl": null,
+      "entryCount": 14,
+      "indexNumbered": false,
+      "inArchive": true,
+      "archiveListIds": [
+       "signal-2023"
+      ],
+      "sourceType": "industry_award",
+      "scopeNote": "仅收录 Shows 类主类型（General/Genre）中同时获得 Gold 与 Listener's Choice 的双料得主（按节目去重）；不含制作、主持、视频与品牌类奖项。"
+     }
+    ],
+    "2024": [
+     {
+      "title": "Signal Awards 2024 Winners",
+      "published": null,
+      "originalUrl": "https://www.signalaward.com/winners/?season=2024",
+      "indexUrl": null,
+      "entryCount": 15,
+      "indexNumbered": false,
+      "inArchive": true,
+      "archiveListIds": [
+       "signal-2024"
+      ],
+      "sourceType": "industry_award",
+      "scopeNote": "仅收录 Shows 类主类型（General/Genre）中同时获得 Gold 与 Listener's Choice 的双料得主（按节目去重）；不含制作、主持、视频与品牌类奖项。"
+     }
+    ],
+    "2025": [
+     {
+      "title": "Signal Awards 2025 Winners",
+      "published": null,
+      "originalUrl": "https://www.signalaward.com/winners/?season=2025",
+      "indexUrl": null,
+      "entryCount": 15,
+      "indexNumbered": false,
+      "inArchive": true,
+      "archiveListIds": [
+       "signal-2025"
+      ],
+      "sourceType": "industry_award",
+      "scopeNote": "仅收录 Shows 类主类型（General/Genre）中同时获得 Gold 与 Listener's Choice 的双料得主（按节目去重）；不含制作、主持、视频与品牌类奖项。"
+     }
+    ],
+    "2026": [
+     {
+      "title": "Signal Awards 2026 Winners",
+      "published": null,
+      "originalUrl": "https://www.signalaward.com/winners/?season=2026",
+      "indexUrl": null,
+      "entryCount": 35,
+      "indexNumbered": false,
+      "inArchive": true,
+      "archiveListIds": [
+       "signal-2026"
+      ],
+      "sourceType": "industry_award",
+      "scopeNote": "仅收录 Shows 类主类型（General/Genre）中同时获得 Gold 与 Listener's Choice 的双料得主（按节目去重）；不含制作、主持、视频与品牌类奖项。"
+     }
+    ]
    },
-   "status": "pending_award_audit",
+   "status": "active",
    "tracking": {
-    "observedPublishMonths": [],
-    "verifiedYearsCount": 0,
+    "observedPublishMonths": [
+     10
+    ],
+    "verifiedYearsCount": 5,
     "indexedLists": 0,
-    "archivedLists": 0,
-    "archiveListIds": []
+    "archivedLists": 5,
+    "archiveListIds": [
+     "signal-2022",
+     "signal-2023",
+     "signal-2024",
+     "signal-2025",
+     "signal-2026"
+    ]
    }
   },
   {
@@ -2075,6 +2442,210 @@
     "indexedLists": 0,
     "archivedLists": 0,
     "archiveListIds": []
+   }
+  },
+  {
+   "id": "crimewriterson",
+   "name": "Crime Writers On",
+   "tier": 2,
+   "category": "podcast",
+   "region": "US",
+   "language": "en",
+   "sourceType": "genre_selection",
+   "cadence": "fixed_annual",
+   "officialUrl": "https://www.crimewriterson.com/",
+   "note": "真实犯罪类型精选；2022–2024 合并四位主播各自年度十佳（去重不排名），2025 为共同年度十佳。",
+   "status": "active",
+   "years": {
+    "2022": [
+     {
+      "title": "Best Podcasts of 2022: The Critics' Picks",
+      "published": null,
+      "originalUrl": "https://www.crimewriterson.com/listen/bestpodcasts2022",
+      "indexUrl": null,
+      "entryCount": 19,
+      "indexNumbered": false,
+      "inArchive": true,
+      "archiveListIds": [
+       "crimewriterson-2022"
+      ],
+      "sourceType": "genre_selection",
+      "scopeNote": "真实犯罪类型精选：四位主播各自选出年度十佳，本榜合并去重、按提名人数与平均名次排序（原榜不设统一名次）。"
+     }
+    ],
+    "2023": [
+     {
+      "title": "Best Podcasts of 2023: The Critics' Picks",
+      "published": null,
+      "originalUrl": "https://www.crimewriterson.com/listen/bestpodcasts2023",
+      "indexUrl": null,
+      "entryCount": 19,
+      "indexNumbered": false,
+      "inArchive": true,
+      "archiveListIds": [
+       "crimewriterson-2023"
+      ],
+      "sourceType": "genre_selection",
+      "scopeNote": "真实犯罪类型精选：四位主播各自选出年度十佳，本榜合并去重、按提名人数与平均名次排序（原榜不设统一名次）。"
+     }
+    ],
+    "2024": [
+     {
+      "title": "Best Podcasts of 2024: The Critics' Picks",
+      "published": null,
+      "originalUrl": "https://www.crimewriterson.com/listen/bestpodcasts2024",
+      "indexUrl": null,
+      "entryCount": 18,
+      "indexNumbered": false,
+      "inArchive": true,
+      "archiveListIds": [
+       "crimewriterson-2024"
+      ],
+      "sourceType": "genre_selection",
+      "scopeNote": "真实犯罪类型精选：四位主播各自选出年度十佳，本榜合并去重、按提名人数与平均名次排序（原榜不设统一名次）。"
+     }
+    ],
+    "2025": [
+     {
+      "title": "Best Podcasts of 2025",
+      "published": null,
+      "originalUrl": "http://www.crimewriterson.com/new-blog/bestpodcastsof2025",
+      "indexUrl": null,
+      "entryCount": 10,
+      "indexNumbered": false,
+      "inArchive": true,
+      "archiveListIds": [
+       "crimewriterson-2025"
+      ],
+      "sourceType": "genre_selection",
+      "scopeNote": "真实犯罪类型精选：四位主播共同选出的年度十佳。"
+     }
+    ],
+    "2026": []
+   },
+   "tracking": {
+    "observedPublishMonths": [
+     12,
+     1
+    ],
+    "verifiedYearsCount": 4,
+    "indexedLists": 0,
+    "archivedLists": 4,
+    "archiveListIds": [
+     "crimewriterson-2025",
+     "crimewriterson-2024",
+     "crimewriterson-2023",
+     "crimewriterson-2022"
+    ]
+   }
+  },
+  {
+   "id": "noroadlongenough",
+   "name": "No Road Long Enough",
+   "tier": 3,
+   "category": "blog",
+   "region": "",
+   "language": "en",
+   "sourceType": "genre_selection",
+   "cadence": "fixed_annual",
+   "officialUrl": "https://noroadlongenough.com/",
+   "note": "个人博客真实犯罪类型年度十二佳；2024–2025 连续。",
+   "status": "active",
+   "years": {
+    "2022": [],
+    "2023": [],
+    "2024": [
+     {
+      "title": "Top 12 True Crime Podcasts of 2024",
+      "published": null,
+      "originalUrl": "https://noroadlongenough.com/blog/top-12-best-true-crime-podcasts-of-2024.html",
+      "indexUrl": null,
+      "entryCount": 12,
+      "indexNumbered": false,
+      "inArchive": true,
+      "archiveListIds": [
+       "noroadlongenough-2024"
+      ],
+      "sourceType": "genre_selection",
+      "scopeNote": "个人博客真实犯罪类型年度十二佳。"
+     }
+    ],
+    "2025": [
+     {
+      "title": "Top 12 True Crime Podcasts of 2025",
+      "published": null,
+      "originalUrl": "https://noroadlongenough.com/blog/12-best-true-crime-podcasts-of-2025.html",
+      "indexUrl": null,
+      "entryCount": 12,
+      "indexNumbered": false,
+      "inArchive": true,
+      "archiveListIds": [
+       "noroadlongenough-2025"
+      ],
+      "sourceType": "genre_selection",
+      "scopeNote": "个人博客真实犯罪类型年度十二佳。"
+     }
+    ],
+    "2026": []
+   },
+   "tracking": {
+    "observedPublishMonths": [
+     12,
+     1
+    ],
+    "verifiedYearsCount": 2,
+    "indexedLists": 0,
+    "archivedLists": 2,
+    "archiveListIds": [
+     "noroadlongenough-2025",
+     "noroadlongenough-2024"
+    ]
+   }
+  },
+  {
+   "id": "deadant",
+   "name": "DeadAnt",
+   "tier": 3,
+   "category": "magazine",
+   "region": "IN",
+   "language": "en",
+   "sourceType": "genre_selection",
+   "cadence": "fixed_annual",
+   "officialUrl": "https://deadant.co/",
+   "note": "印度喜剧媒体年度喜剧播客十佳；2025 年收录。",
+   "status": "active",
+   "years": {
+    "2022": [],
+    "2023": [],
+    "2024": [],
+    "2025": [
+     {
+      "title": "2025 Rewind: Comedy Podcasts That Saved The Year (Ranked)",
+      "published": null,
+      "originalUrl": "https://deadant.co/2025-rewind-comedy-podcasts-that-saved-the-year-ranked/",
+      "indexUrl": null,
+      "entryCount": 10,
+      "indexNumbered": false,
+      "inArchive": true,
+      "archiveListIds": [
+       "deadant-2025"
+      ],
+      "sourceType": "genre_selection",
+      "scopeNote": "印度喜剧媒体 DeadAnt 的年度喜剧播客十佳。"
+     }
+    ],
+    "2026": []
+   },
+   "tracking": {
+    "observedPublishMonths": [
+     12
+    ],
+    "verifiedYearsCount": 1,
+    "indexedLists": 0,
+    "archivedLists": 1,
+    "archiveListIds": [
+     "deadant-2025"
+    ]
    }
   }
  ],
@@ -2533,283 +3104,498 @@
   ],
   "archiveOnlyLists": [
    {
-    "sourceId": "podcastreview",
-    "sourceName": "Podcast Review",
-    "year": 2024,
-    "title": "The 10 Best Podcasts of 2024",
-    "url": "https://podcastreview.org/list/best-podcasts-of-2024/",
-    "archiveListIds": [
-     "podcastreview-2024"
-    ]
-   },
-   {
-    "sourceId": "podcastreview",
-    "sourceName": "Podcast Review",
-    "year": 2025,
-    "title": "The 10 Best Podcasts of 2025",
-    "url": "https://podcastreview.org/list/best-podcasts-of-2025/",
-    "archiveListIds": [
-     "podcastreview-2025"
-    ]
-   },
-   {
-    "sourceId": "podcastreview",
-    "sourceName": "Podcast Review",
-    "year": 2026,
-    "title": "The 10 Best Podcasts of 2026",
-    "url": "https://podcastreview.org/list/best-podcasts-of-2026/",
-    "archiveListIds": [
-     "podcastreview-2026"
-    ]
-   },
-   {
-    "sourceId": "bbc",
+    "sourceId": "",
     "sourceName": "BBC",
-    "year": 2025,
-    "title": "10 of the best podcasts of 2025 so far",
-    "url": "https://www.bbc.com/culture/article/20250821-the-best-podcasts-of-2025",
+    "year": 2026,
+    "title": "The 26 Best Podcasts of 2026",
+    "url": "https://www.bbc.com/culture/article/20260318-the-best-podcasts-of-2026",
+    "sourceType": "editorial",
     "archiveListIds": [
-     "bbc-2025-midyear"
+     "bbc-2026"
     ]
    },
    {
-    "sourceId": "theconversation",
-    "sourceName": "The Conversation (via UOW)",
+    "sourceId": "",
+    "sourceName": "The Economist",
+    "year": 2026,
+    "title": "The Best Podcasts of 2026",
+    "url": "https://www.economist.com/culture/2026/12/18/the-best-podcasts-of-2026",
+    "sourceType": "editorial",
+    "archiveListIds": [
+     "economist-2026"
+    ]
+   },
+   {
+    "sourceId": "",
+    "sourceName": "The Atlantic",
+    "year": 2025,
+    "title": "The 20 Best Podcasts of 2025",
+    "url": "https://www.theatlantic.com/culture/2025/12/20-best-podcasts-2025/685010/",
+    "sourceType": "editorial",
+    "archiveListIds": [
+     "atlantic-2025"
+    ]
+   },
+   {
+    "sourceId": "",
+    "sourceName": "The Economist",
+    "year": 2025,
+    "title": "The Best Podcasts of 2025",
+    "url": "https://www.economist.com/culture/2025/12/18/the-best-podcasts-of-2025",
+    "sourceType": "editorial",
+    "archiveListIds": [
+     "economist-2025"
+    ]
+   },
+   {
+    "sourceId": "",
+    "sourceName": "Esquire",
+    "year": 2025,
+    "title": "The 20 Best Podcasts of 2025",
+    "url": "https://www.esquire.com/entertainment/g69837930/best-podcasts-2025/",
+    "sourceType": "editorial",
+    "archiveListIds": [
+     "esquire-2025"
+    ]
+   },
+   {
+    "sourceId": "",
+    "sourceName": "The Guardian",
+    "year": 2025,
+    "title": "The 20 Best Podcasts of 2025",
+    "url": "https://www.theguardian.com/tv-and-radio/ng-interactive/2025/dec/24/the-20-best-podcasts-of-2025",
+    "sourceType": "editorial",
+    "archiveListIds": [
+     "guardian-2025"
+    ]
+   },
+   {
+    "sourceId": "",
+    "sourceName": "HuffPost",
+    "year": 2025,
+    "title": "The Best Podcasts Of 2025",
+    "url": "https://www.huffpost.com/entry/best-podcasts-2025_n_693b2bd0e4b0455a071078b2",
+    "sourceType": "editorial",
+    "archiveListIds": [
+     "huffpost-2025"
+    ]
+   },
+   {
+    "sourceId": "",
+    "sourceName": "Lifehacker",
+    "year": 2025,
+    "title": "The 20 Best Podcasts of 2025",
+    "url": "https://lifehacker.com/entertainment/essential-podcasts-of-2025",
+    "sourceType": "editorial",
+    "archiveListIds": [
+     "lifehacker-2025"
+    ]
+   },
+   {
+    "sourceId": "",
+    "sourceName": "Literary Hub",
+    "year": 2025,
+    "title": "The Best Literary Podcasts of 2025",
+    "url": "https://lithub.com/the-years-best-literary-podcasts/",
+    "sourceType": "editorial",
+    "archiveListIds": [
+     "lithub-2025"
+    ]
+   },
+   {
+    "sourceId": "",
+    "sourceName": "The New Yorker",
+    "year": 2025,
+    "title": "The Best Podcasts of 2025",
+    "url": "https://www.newyorker.com/culture/2025-in-review/the-best-podcasts-of-2025",
+    "sourceType": "editorial",
+    "archiveListIds": [
+     "newyorker-2025"
+    ]
+   },
+   {
+    "sourceId": "",
+    "sourceName": "The New York Times",
+    "year": 2025,
+    "title": "9 Podcasts That Made Us Stop and Really Listen in 2025",
+    "url": "https://www.nytimes.com/2025/12/30/arts/podcasts-2025-heavyweight-gilmore.html",
+    "sourceType": "editorial",
+    "archiveListIds": [
+     "nytimes-2025"
+    ]
+   },
+   {
+    "sourceId": "",
+    "sourceName": "The Atlantic",
     "year": 2024,
-    "title": "The 10 best podcasts of 2024",
-    "url": "https://www.uow.edu.au/media/2024/elon-musk-gauguin-and-are-we-australia-fair.php",
+    "title": "The 20 Best Podcasts of 2024",
+    "url": "https://www.theatlantic.com/culture/archive/2024/12/20-best-podcasts-2024/680853/",
+    "sourceType": "editorial",
     "archiveListIds": [
-     "conversation-2024"
+     "atlantic-2024"
     ]
    },
    {
-    "sourceId": "theconversation",
-    "sourceName": "The Conversation (via UOW)",
-    "year": 2026,
-    "title": "The 10 best podcasts of 2026",
-    "url": "https://www.uow.edu.au/media/2026/fangirls-cold-war-and-australias-audio-archives.php",
+    "sourceId": "",
+    "sourceName": "The Economist",
+    "year": 2024,
+    "title": "The Best Podcasts of 2024",
+    "url": "https://www.economist.com/culture/2024/11/15/the-best-podcasts-of-2024-as-picked-by-the-economist",
+    "sourceType": "editorial",
     "archiveListIds": [
-     "conversation-2026"
+     "economist-2024"
     ]
    },
    {
-    "sourceId": "apple",
-    "sourceName": "Apple Podcasts",
-    "year": 2025,
-    "title": "2025 年度精选",
-    "url": "https://podcasts.apple.com/cn/room/6754396482",
+    "sourceId": "",
+    "sourceName": "Esquire",
+    "year": 2024,
+    "title": "The 26 Best Podcasts of 2024",
+    "url": "https://www.esquire.com/entertainment/g60114421/best-podcasts-2024/",
+    "sourceType": "editorial",
     "archiveListIds": [
-     "apple-cn-2025"
+     "esquire-2024"
     ]
    },
    {
-    "sourceId": "apple",
-    "sourceName": "Apple Podcasts",
-    "year": 2026,
-    "title": "2026 Most Followed Shows",
-    "url": "https://www.apple.com/newsroom/2026/11/apple-podcasts-reveals-the-top-shows-of-2026-and-introduces-replay/",
+    "sourceId": "",
+    "sourceName": "The Guardian",
+    "year": 2024,
+    "title": "The 20 Best Podcasts of 2024",
+    "url": "https://www.theguardian.com/tv-and-radio/2024/dec/24/the-20-best-podcasts-of-2024",
+    "sourceType": "editorial",
     "archiveListIds": [
-     "apple-us-followed-2026"
+     "guardian-2024"
     ]
    },
    {
-    "sourceId": "apple",
-    "sourceName": "Apple Podcasts",
-    "year": 2026,
-    "title": "2026 Top New Shows",
-    "url": "https://www.apple.com/newsroom/2026/11/apple-podcasts-reveals-the-top-shows-of-2026-and-introduces-replay/",
+    "sourceId": "",
+    "sourceName": "Lifehacker",
+    "year": 2024,
+    "title": "The 10 Best New Podcasts of 2024",
+    "url": "https://lifehacker.com/entertainment/the-best-new-podcasts-of-2024",
+    "sourceType": "editorial",
     "archiveListIds": [
-     "apple-us-new-2026"
+     "lifehacker-2024"
     ]
    },
    {
-    "sourceId": "apple",
-    "sourceName": "Apple Podcasts",
-    "year": 2026,
-    "title": "2026 Top Series",
-    "url": "https://www.apple.com/newsroom/2026/11/apple-podcasts-reveals-the-top-shows-of-2026-and-introduces-replay/",
+    "sourceId": "",
+    "sourceName": "The New Yorker",
+    "year": 2024,
+    "title": "The Best Podcasts of 2024",
+    "url": "https://www.newyorker.com/culture/2024-in-review/the-best-podcasts-of-2024",
+    "sourceType": "editorial",
     "archiveListIds": [
-     "apple-us-series-2026"
+     "newyorker-2024"
     ]
    },
    {
-    "sourceId": "apple",
-    "sourceName": "Apple Podcasts",
-    "year": 2026,
-    "title": "2026 Top Video Shows",
-    "url": "https://www.apple.com/newsroom/2026/11/apple-podcasts-reveals-the-top-shows-of-2026-and-introduces-replay/",
+    "sourceId": "",
+    "sourceName": "The New York Times",
+    "year": 2024,
+    "title": "Best Podcasts of 2024",
+    "url": "https://www.nytimes.com/2024/12/06/arts/best-podcasts-of-2024.html",
+    "sourceType": "editorial",
     "archiveListIds": [
-     "apple-us-video-2026"
+     "nytimes-2024"
     ]
    },
    {
-    "sourceId": "apple",
-    "sourceName": "Apple Podcasts",
-    "year": 2026,
-    "title": "2026 年度热门商务类节目",
-    "url": "https://podcasts.apple.com/cn/grouping/193394",
+    "sourceId": "",
+    "sourceName": "Paste",
+    "year": 2024,
+    "title": "The Best (Feel-Good) Podcasts to Round Out 2024",
+    "url": "https://www.pastemagazine.com/media/podcasts/best-podcasts-2024-feel-good",
+    "sourceType": "editorial",
     "archiveListIds": [
-     "apple-cn-business-2026"
+     "paste-2024"
     ]
    },
    {
-    "sourceId": "apple",
-    "sourceName": "Apple Podcasts",
-    "year": 2026,
-    "title": "2026 年度热门喜剧类节目",
-    "url": "https://podcasts.apple.com/cn/grouping/193394",
+    "sourceId": "",
+    "sourceName": "Town & Country",
+    "year": 2024,
+    "title": "The Best Podcasts of 2024",
+    "url": "https://www.townandcountrymag.com/leisure/arts-and-culture/g63118719/best-podcasts-2024/",
+    "sourceType": "editorial",
     "archiveListIds": [
-     "apple-cn-comedy-2026"
+     "townandcountry-2024"
     ]
    },
    {
-    "sourceId": "apple",
-    "sourceName": "Apple Podcasts",
-    "year": 2026,
-    "title": "2026 年度热门新节目",
-    "url": "https://podcasts.apple.com/cn/grouping/193394",
+    "sourceId": "",
+    "sourceName": "Vogue",
+    "year": 2024,
+    "title": "The Best Podcasts of 2024",
+    "url": "https://www.vogue.com/article/best-podcasts-2024",
+    "sourceType": "editorial",
     "archiveListIds": [
-     "apple-cn-new-2026"
+     "vogue-2024"
     ]
    },
    {
-    "sourceId": "apple",
-    "sourceName": "Apple Podcasts",
-    "year": 2026,
-    "title": "2026 年度热门社会与文化类节目",
-    "url": "https://podcasts.apple.com/cn/grouping/193394",
+    "sourceId": "vulture",
+    "sourceName": "Vulture / New York Magazine",
+    "year": 2024,
+    "title": "The Best Podcasts of 2024",
+    "url": "https://www.vulture.com/article/new-best-podcasts-2024.html",
+    "sourceType": "editorial",
     "archiveListIds": [
-     "apple-cn-culture-2026"
+     "vulture-2024"
     ]
    },
    {
-    "sourceId": "apple",
-    "sourceName": "Apple Podcasts",
-    "year": 2026,
-    "title": "2026 年度热门艺术类节目",
-    "url": "https://podcasts.apple.com/cn/grouping/193394",
-    "archiveListIds": [
-     "apple-cn-art-2026"
-    ]
-   },
-   {
-    "sourceId": "apple",
-    "sourceName": "Apple Podcasts",
-    "year": 2026,
-    "title": "2026 年度热门节目",
-    "url": "https://podcasts.apple.com/cn/grouping/193394",
-    "archiveListIds": [
-     "apple-cn-popular-2026"
-    ]
-   },
-   {
-    "sourceId": "apple",
-    "sourceName": "Apple Podcasts",
-    "year": 2026,
-    "title": "2026 年度热门订阅节目",
-    "url": "https://podcasts.apple.com/cn/grouping/193394",
-    "archiveListIds": [
-     "apple-cn-subscribe-2026"
-    ]
-   },
-   {
-    "sourceId": "apple",
-    "sourceName": "Apple Podcasts",
-    "year": 2026,
-    "title": "2026 年度精选",
-    "url": "https://podcasts.apple.com/cn/room/6818659019",
-    "archiveListIds": [
-     "apple-cn-2026"
-    ]
-   },
-   {
-    "sourceId": "apple",
-    "sourceName": "Apple Podcasts",
-    "year": 2026,
-    "title": "Top Shows of 2026",
-    "url": "https://variety.com/2026/digital/news/apple-podcasts-most-popular-chart-2026-1236960868/",
-    "archiveListIds": [
-     "apple-us-2026"
-    ]
-   },
-   {
-    "sourceId": "spotify",
-    "sourceName": "Spotify",
-    "year": 2026,
-    "title": "2026 年度全球播客榜",
-    "url": "https://www.hollywoodreporter.com/business/business-news/joe-rogan-tops-spotify-podcast-list-1236766799/",
-    "archiveListIds": [
-     "spotify-global-2026"
-    ]
-   },
-   {
-    "sourceId": "spotify",
-    "sourceName": "Spotify",
-    "year": 2026,
-    "title": "2026 年度美国播客榜",
-    "url": "https://www.hollywoodreporter.com/business/business-news/joe-rogan-tops-spotify-podcast-list-1236766799/",
-    "archiveListIds": [
-     "spotify-us-2026"
-    ]
-   },
-   {
-    "sourceId": "xiaoyuzhou",
-    "sourceName": "小宇宙",
+    "sourceId": "",
+    "sourceName": "The Atlantic",
     "year": 2023,
-    "title": "2023 小宇宙播客大赏",
-    "url": "https://www.sina.cn/news/detail/4993666624258122.html",
+    "title": "The 25 Best Podcasts of 2023",
+    "url": "https://www.theatlantic.com/culture/archive/2023/12/25-best-podcasts-2023/676935/",
+    "sourceType": "editorial",
     "archiveListIds": [
-     "xiaoyuzhou-2023"
+     "atlantic-2023"
     ]
    },
    {
-    "sourceId": "xiaoyuzhou",
-    "sourceName": "小宇宙",
-    "year": 2024,
-    "title": "2024 小宇宙播客大赏",
-    "url": "https://www.sina.cn/news/detail/5123042686535311.html",
+    "sourceId": "",
+    "sourceName": "The Economist",
+    "year": 2023,
+    "title": "Favourite Podcasts of 2023",
+    "url": "https://www.economist.com/culture/2023/11/24/these-are-the-economists-favourite-podcasts-of-2023",
+    "sourceType": "editorial",
     "archiveListIds": [
-     "xiaoyuzhou-2024"
+     "economist-2023"
     ]
    },
    {
-    "sourceId": "xiaoyuzhou",
-    "sourceName": "小宇宙",
-    "year": 2025,
-    "title": "2025 小宇宙播客大赏",
-    "url": "https://annual.podcast.xyz/2025/",
+    "sourceId": "",
+    "sourceName": "Financial Times",
+    "year": 2023,
+    "title": "Best Podcasts of 2023",
+    "url": "https://www.ft.com/content/84cd52c4-9b25-4d88-8eea-793b6574aad8",
+    "sourceType": "editorial",
     "archiveListIds": [
-     "xiaoyuzhou-2025"
+     "ft-2023"
     ]
    },
    {
-    "sourceId": "douban",
-    "sourceName": "豆瓣",
-    "year": 2024,
-    "title": "豆瓣 2024 年度播客榜单",
-    "url": "https://www.sohu.com/a/853394644_122029278",
+    "sourceId": "",
+    "sourceName": "Lifehacker",
+    "year": 2023,
+    "title": "My 25 Favorite New Podcasts of 2023",
+    "url": "https://lifehacker.com/entertainment/best-podcasts-2023",
+    "sourceType": "editorial",
     "archiveListIds": [
-     "douban-2024"
+     "lifehacker-2023"
     ]
    },
    {
-    "sourceId": "harmonyos",
-    "sourceName": "HarmonyOS",
-    "year": 2026,
-    "title": "2026 年度先锋榜 · 年度人气音频播客",
-    "url": "https://biz.ifeng.com/c/8z6ydQvljoT",
+    "sourceId": "",
+    "sourceName": "Mashable",
+    "year": 2023,
+    "title": "The Best Podcasts of 2023",
+    "url": "https://mashable.com/article/best-podcasts-2023",
+    "sourceType": "editorial",
     "archiveListIds": [
-     "harmonyos-2026"
+     "mashable-2023"
     ]
    },
    {
-    "sourceId": "nio",
-    "sourceName": "NIO Radio",
-    "year": 2026,
-    "title": "2026 年度十大播客",
-    "url": "https://m.weibo.cn/detail/5372734554768697",
+    "sourceId": "",
+    "sourceName": "The New Yorker",
+    "year": 2023,
+    "title": "The Best Podcasts of 2023",
+    "url": "https://www.newyorker.com/culture/2023-in-review/the-best-podcasts-of-2023",
+    "sourceType": "editorial",
     "archiveListIds": [
-     "nio-radio-2026"
+     "newyorker-2023"
+    ]
+   },
+   {
+    "sourceId": "",
+    "sourceName": "The New York Times",
+    "year": 2023,
+    "title": "Best Podcasts of 2023",
+    "url": "https://www.nytimes.com/2023/12/04/arts/best-podcasts-2023.html",
+    "sourceType": "editorial",
+    "archiveListIds": [
+     "nytimes-2023"
+    ]
+   },
+   {
+    "sourceId": "",
+    "sourceName": "Paste",
+    "year": 2023,
+    "title": "The Best Podcasts of 2023",
+    "url": "https://www.pastemagazine.com/media/podcasts/the-best-podcasts-of-2023",
+    "sourceType": "editorial",
+    "archiveListIds": [
+     "paste-2023"
+    ]
+   },
+   {
+    "sourceId": "",
+    "sourceName": "Vogue",
+    "year": 2023,
+    "title": "The Best Podcasts of 2023",
+    "url": "https://www.vogue.com/article/best-podcasts-2023",
+    "sourceType": "editorial",
+    "archiveListIds": [
+     "vogue-2023"
+    ]
+   },
+   {
+    "sourceId": "vulture",
+    "sourceName": "Vulture / New York Magazine",
+    "year": 2023,
+    "title": "The Best Podcasts of 2023",
+    "url": "https://www.vulture.com/article/best-podcasts-of-2023.html",
+    "sourceType": "editorial",
+    "archiveListIds": [
+     "vulture-2023"
+    ]
+   },
+   {
+    "sourceId": "vulture",
+    "sourceName": "Vulture / New York Magazine",
+    "year": 2023,
+    "title": "Vulture Podcast Survey: The Best Podcasts of 2023",
+    "url": "https://www.vulture.com/article/best-podcasts-industry-survey-2023.html",
+    "sourceType": "editorial",
+    "archiveListIds": [
+     "vulture-survey-2023"
+    ]
+   },
+   {
+    "sourceId": "",
+    "sourceName": "WBEZ / Nerdette",
+    "year": 2023,
+    "title": "The Eight Best Podcasts of 2023",
+    "url": "https://www.wbez.org/stories/the-best-podcasts-of-2023-nerdettes-picks/264af340-6028-4901-9325-d8e324a0e3c7",
+    "sourceType": "editorial",
+    "archiveListIds": [
+     "wbez-2023"
+    ]
+   },
+   {
+    "sourceId": "",
+    "sourceName": "The Atlantic",
+    "year": 2022,
+    "title": "The 35 Best Podcasts of 2022",
+    "url": "https://www.theatlantic.com/culture/archive/2022/12/best-podcasts-2022/672613/",
+    "sourceType": "editorial",
+    "archiveListIds": [
+     "atlantic-2022"
+    ]
+   },
+   {
+    "sourceId": "",
+    "sourceName": "The Economist",
+    "year": 2022,
+    "title": "The Best Podcasts of 2022",
+    "url": "https://www.economist.com/culture/2022/11/25/the-best-podcasts-of-2022",
+    "sourceType": "editorial",
+    "archiveListIds": [
+     "economist-2022"
+    ]
+   },
+   {
+    "sourceId": "",
+    "sourceName": "Esquire",
+    "year": 2022,
+    "title": "The 30 Best Podcasts of 2022",
+    "url": "https://www.esquire.com/entertainment/g40152468/best-podcasts-of-2022/",
+    "sourceType": "editorial",
+    "archiveListIds": [
+     "esquire-2022"
+    ]
+   },
+   {
+    "sourceId": "",
+    "sourceName": "Financial Times",
+    "year": 2022,
+    "title": "Best Podcasts of 2022",
+    "url": "https://www.ft.com/content/d6351f2c-0944-412f-a3b9-c0ffeda3753c",
+    "sourceType": "editorial",
+    "archiveListIds": [
+     "ft-2022"
+    ]
+   },
+   {
+    "sourceId": "",
+    "sourceName": "Lifehacker",
+    "year": 2022,
+    "title": "The 13 Best New Podcasts of 2022",
+    "url": "https://lifehacker.com/the-12-best-podcasts-of-2022-1849879055",
+    "sourceType": "editorial",
+    "archiveListIds": [
+     "lifehacker-2022"
+    ]
+   },
+   {
+    "sourceId": "",
+    "sourceName": "The New Yorker",
+    "year": 2022,
+    "title": "The Best Podcasts of 2022",
+    "url": "https://www.newyorker.com/culture/2022-in-review/the-best-podcasts-of-2022",
+    "sourceType": "editorial",
+    "archiveListIds": [
+     "newyorker-2022"
+    ]
+   },
+   {
+    "sourceId": "",
+    "sourceName": "The New York Times",
+    "year": 2022,
+    "title": "Best Podcasts of 2022",
+    "url": "https://www.nytimes.com/2022/12/08/arts/best-podcasts-2022.html",
+    "sourceType": "editorial",
+    "archiveListIds": [
+     "nytimes-2022"
+    ]
+   },
+   {
+    "sourceId": "",
+    "sourceName": "TIME",
+    "year": 2022,
+    "title": "The 10 Best Podcasts of 2022",
+    "url": "https://time.com/6219470/best-podcasts-2022/",
+    "sourceType": "editorial",
+    "archiveListIds": [
+     "time-2022"
+    ]
+   },
+   {
+    "sourceId": "",
+    "sourceName": "Variety",
+    "year": 2022,
+    "title": "The Best New Podcasts of 2022",
+    "url": "https://variety.com/lists/best-new-podcasts-2022/the-sunshine-place-cadence13/",
+    "sourceType": "editorial",
+    "archiveListIds": [
+     "variety-2022"
+    ]
+   },
+   {
+    "sourceId": "vulture",
+    "sourceName": "Vulture / New York Magazine",
+    "year": 2022,
+    "title": "The Best Podcasts of 2022",
+    "url": "https://www.vulture.com/article/best-podcasts-of-2022.html",
+    "sourceType": "editorial",
+    "archiveListIds": [
+     "vulture-2022"
+    ]
+   },
+   {
+    "sourceId": "vulture",
+    "sourceName": "Vulture / New York Magazine",
+    "year": 2022,
+    "title": "Vulture Podcast Survey: The Best Podcasts of 2022",
+    "url": "https://www.vulture.com/article/best-podcasts-industry-survey-2022.html",
+    "sourceType": "editorial",
+    "archiveListIds": [
+     "vulture-survey-2022"
     ]
    }
   ]

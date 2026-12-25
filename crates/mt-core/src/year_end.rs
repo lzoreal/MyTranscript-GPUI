@@ -449,9 +449,9 @@ mod tests {
     fn real_snapshot_is_valid_and_respects_invariants() {
         let text = include_str!("../../../data/year-end-lists.json");
         let a = Archive::parse(text).expect("bundled year-end snapshot must parse");
-        assert_eq!(a.lists.len(), 84);
-        assert_eq!(a.shows.len(), 759);
-        assert_eq!(a.entry_count(), 1392);
+        assert_eq!(a.lists.len(), 113);
+        assert_eq!(a.shows.len(), 1110);
+        assert_eq!(a.entry_count(), 1977);
         assert_eq!(
             a.lists.iter().filter(|l| l.source_type == "editorial").count(),
             63
@@ -463,6 +463,14 @@ mod tests {
         assert_eq!(
             a.lists.iter().filter(|l| l.source_type == "audience_choice").count(),
             4
+        );
+        assert_eq!(
+            a.lists.iter().filter(|l| l.source_type == "industry_award").count(),
+            20
+        );
+        assert_eq!(
+            a.lists.iter().filter(|l| l.source_type == "genre_selection").count(),
+            9
         );
         assert!(
             a.lists.iter().all(|l| !l.source_type.is_empty() && l.source_type_label() != "其他"),

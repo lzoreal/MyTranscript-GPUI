@@ -133,9 +133,9 @@ mod tests {
     fn bundled_year_end_is_always_available() {
         let a = super::year_end();
         assert_eq!(a.schema_version, mt_core::year_end::SCHEMA_VERSION);
-        assert_eq!(a.lists.len(), 84);
-        assert_eq!(a.shows.len(), 759);
-        assert_eq!(a.entry_count(), 1392);
+        assert_eq!(a.lists.len(), 113);
+        assert_eq!(a.shows.len(), 1110);
+        assert_eq!(a.entry_count(), 1977);
         assert_eq!(a.years().first().copied(), Some(2026));
     }
 }

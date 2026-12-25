@@ -29,6 +29,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data" / "year-end-lists.json"
 PREP = ROOT / "out" / "gap_lists_prep.json"
+PREP_EXTRA = ROOT / "out" / "gap_lists_prep_extra.json"
 CACHE = ROOT / "out" / "gap_apple_cache.json"
 OVERRIDES = ROOT / "out" / "gap_manual_overrides.json"
 STATE = ROOT / "out" / "gap_generated_ids.json"
@@ -149,6 +150,8 @@ def main() -> int:
 
     archive = json.loads(DATA.read_text(encoding="utf-8"))
     prep = json.loads(PREP.read_text(encoding="utf-8"))
+    if PREP_EXTRA.exists():
+        prep = prep + json.loads(PREP_EXTRA.read_text(encoding="utf-8"))
     cache = json.loads(CACHE.read_text(encoding="utf-8"))
     overrides = json.loads(OVERRIDES.read_text(encoding="utf-8")) if OVERRIDES.exists() else {}
     state = json.loads(STATE.read_text(encoding="utf-8")) if STATE.exists() else {"listIds": [], "showIds": []}
@@ -179,6 +182,8 @@ def main() -> int:
 
     def lookup_listed(listed: str):
         key = norm(listed)
+        if key in resolved_show_for and resolved_show_for[key] in shows_by_id:
+            return shows_by_id[resolved_show_for[key]], "existing_prep"
         ex_id = prepped_existing.get(key)
         if ex_id and ex_id in shows_by_id:
             return shows_by_id[ex_id], "existing_prep"
@@ -223,6 +228,9 @@ def main() -> int:
             show = {"id": sid, **show}
             add_alias(show, listed)
             shows_by_id[sid] = show; new_show_ids.append(sid)
+            by_norm.setdefault(norm(show["name"]), show)
+            for alias in show.get("aliases", []):
+                by_norm.setdefault(norm(alias), show)
             by_apple_id[apple_id] = show
             return show, "manual_apple"
         rec = cache_by_norm.get(key)
@@ -244,6 +252,9 @@ def main() -> int:
             show = {"id": sid, **show}
             add_alias(show, listed)
             shows_by_id[sid] = show; new_show_ids.append(sid)
+            by_norm.setdefault(norm(show["name"]), show)
+            for alias in show.get("aliases", []):
+                by_norm.setdefault(norm(alias), show)
             by_apple_id[apple_id] = show
             return show, "new_apple"
         return None, "unresolved"
@@ -275,15 +286,15 @@ def main() -> int:
         for i, e in enumerate(l["entries"], 1):
             entries.append({
                 "rank": i if l["ranked"] else None,
-                "name": e["listed"],
+                "name": e.get("display") or e["listed"],
                 "showId": resolved_show_for[norm(e["listed"])],
             })
         new_lists.append({
             "id": l["id"], "outlet": l["outlet"], "year": l["year"], "title": l["title"], "url": l["url"],
             "language": l["language"], "kind": l["kind"],
-            "sourceType": source_type_for(l["id"], l.get("outlet", ""), l.get("title", "")),
+            "sourceType": l.get("sourceType") or source_type_for(l["id"], l.get("outlet", ""), l.get("title", "")),
             "completeness": l["completeness"],
-            "coverage": {"collected": len(entries), "total": len(entries)},
+            "coverage": {"collected": len(entries), "total": l.get("total") or len(entries)},
             "note": l.get("note") or "",
             "sections": [{"name": "overall", "title": "", "ranked": bool(l["ranked"]), "entries": entries}],
         })
