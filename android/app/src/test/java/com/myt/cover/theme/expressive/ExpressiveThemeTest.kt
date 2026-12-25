@@ -237,6 +237,18 @@ class ExpressiveThemeTest {
     /* ------------------------------------------------------------ 演示控制器（意图路由） */
 
     @Test
+    fun duration_summary_rounds_to_minutes_and_omits_zero_parts() {
+        assertEquals("", ExFormat.durationSummary(0L))
+        assertEquals("", ExFormat.durationSummary(-5_000L))
+        assertEquals("45 分钟", ExFormat.durationSummary(45 * 60_000L))
+        // 59 分 45 秒四舍五入到 60 分 → 进位成「1 小时」而不是「60 分钟」
+        assertEquals("1 小时", ExFormat.durationSummary(59 * 60_000L + 45_000L))
+        assertEquals("2 小时 32 分", ExFormat.durationSummary(9_100_000L)) // 151.7 分 → 152 分
+        // 119 分 31 秒 → 120 分 →「2 小时」
+        assertEquals("2 小时", ExFormat.durationSummary(119 * 60_000L + 31_000L))
+    }
+
+    @Test
     fun demo_controller_routes_intents_like_the_real_adapter() {
         val c = ExpressiveDemoController(systemDark = { true })
         val start = c.state
@@ -281,6 +293,23 @@ class ExpressiveThemeTest {
         val dlBefore = c.state.episode("ep-1")?.isDownloaded
         c.send(ExIntent.ToggleDownload)
         assertEquals(dlBefore?.not(), c.state.episode("ep-1")?.isDownloaded)
+
+        // 播放队列：当前集加入/移出切换、单行移出、清空（当前集 ep-1 初始在队列里）
+        assertTrue(c.state.inQueue)
+        c.send(ExIntent.ToggleQueue)
+        assertFalse(c.state.inQueue)
+        assertFalse(c.state.queue.any { it.id == "ep-1" })
+        c.send(ExIntent.ToggleQueue)
+        assertTrue(c.state.inQueue)
+        assertEquals("ep-1", c.state.queue.last().id) // 重新加入排在队尾
+        c.send(ExIntent.RemoveFromQueue("ep-3"))
+        assertFalse(c.state.queue.any { it.id == "ep-3" })
+        assertTrue(c.state.inQueue) // 移出别的集不影响当前集
+        c.send(ExIntent.ClearQueue)
+        assertTrue(c.state.queue.isEmpty())
+        assertFalse(c.state.inQueue)
+        c.send(ExIntent.NextEpisode) // 空队列时切集不动
+        assertEquals("ep-1", c.state.nowPlayingId)
 
         // 倍速 / 睡眠定时循环
         c.send(ExIntent.CycleSpeed)

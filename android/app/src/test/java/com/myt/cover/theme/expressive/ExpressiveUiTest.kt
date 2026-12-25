@@ -1,9 +1,12 @@
 package com.myt.cover.theme.expressive
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isToggleable
@@ -176,6 +179,10 @@ class ExpressiveUiTest {
         // ep-0 已是下载态
         compose.onNodeWithText("已下载").assertExists()
         compose.onNodeWithText("喜欢").assertExists()
+        // 「搜索」在 Dock 标签与全部功能网格各出现一次
+        compose.onAllNodesWithText("搜索").assertCountEquals(2)
+        // 全部功能 3×3：当前集（ep-0）初始不在队列 → 显示「加入队列」
+        compose.onNodeWithText("加入队列").assertExists()
 
         compose.onNodeWithText("倍速 1.0×").performClick()
         assertEquals(ExIntent.CycleSpeed, intents.last())
@@ -185,6 +192,8 @@ class ExpressiveUiTest {
         assertEquals(ExIntent.ToggleDownload, intents.last())
         compose.onNodeWithText("喜欢").performClick()
         assertEquals(ExIntent.ToggleLiked, intents.last())
+        compose.onNodeWithText("加入队列").performClick()
+        assertEquals(ExIntent.ToggleQueue, intents.last())
 
         // 导航类入口会切走 Sheet 内容：逐项重置回「全部功能」再点
         fun backToFeatures() = compose.runOnIdle { state = baseState().copy(sheet = ExSheet.Features) }
@@ -203,17 +212,40 @@ class ExpressiveUiTest {
         var queueState by mutableStateOf(baseState().copy(queue = eps.take(3)))
         compose.setContent {
             CompositionLocalProvider(LocalCoverLoader provides NullCoverLoader) {
-                QueueSheetBody(state = queueState, send = { intents += it })
+                // 与真实 Sheet 宿主同构：QueueSheetBody 输出「标题行 + 列表」两个兄弟节点，宿主须是 Column
+                Column(Modifier.fillMaxSize()) {
+                    QueueSheetBody(state = queueState, send = { intents += it })
+                }
             }
         }
         compose.onNodeWithText("播放队列").assertExists()
-        compose.onNodeWithText("3 个单集").assertExists()
+        // 副标题：单集数 + 总时长摘要（与样张一致）
+        val summary = "3 个单集 · ${ExFormat.durationSummary(eps.take(3).sumOf { it.durationMs })}"
+        compose.onNodeWithText(summary).assertExists()
         compose.onNodeWithText(eps[2].episode.title, substring = true).performClick()
         assertEquals(ExIntent.PlayEpisode(eps[2].id, openPlayer = true), intents.last())
+
+        // 单行移出：第一行的「移出队列」发 RemoveFromQueue(eps[0])
+        compose.onAllNodesWithContentDescription("移出队列")[0].performClick()
+        assertEquals(ExIntent.RemoveFromQueue(eps[0].id), intents.last())
+        // 清空：发 ClearQueue
+        compose.onNodeWithText("清空").performClick()
+        assertEquals(ExIntent.ClearQueue, intents.last())
 
         compose.runOnIdle { queueState = queueState.copy(queue = emptyList()) }
         compose.onNodeWithText("0 个单集").assertExists()
         compose.onNodeWithText("队列为空").assertExists()
+        // 空队列不再出现「清空」与行内「移出队列」
+        compose.onAllNodesWithText("清空").assertCountEquals(0)
+        compose.onAllNodesWithContentDescription("移出队列").assertCountEquals(0)
+    }
+
+    @Test
+    fun features_sheet_shows_queued_state_and_toggles_queue() {
+        launch(baseState().copy(sheet = ExSheet.Features, inQueue = true))
+        compose.onNodeWithText("加入队列").assertDoesNotExist()
+        compose.onNodeWithText("已在队列").performClick()
+        assertEquals(ExIntent.ToggleQueue, intents.last())
     }
 
     @Test

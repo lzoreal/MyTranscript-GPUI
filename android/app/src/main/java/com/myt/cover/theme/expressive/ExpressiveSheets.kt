@@ -27,17 +27,35 @@ import androidx.compose.ui.unit.sp
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
 
-/** 播放队列：当前集高亮 + 跳动条；点按切集并进入播放页。 */
+/** 播放队列：标题 + 总时长 / 清空 + 当前集高亮与跳动条 / 单行移出；点按切集并进入播放页。 */
 @Composable
 internal fun QueueSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
     val p = exPalette()
+    val summary = listOfNotNull(
+        "${state.queue.size} 个单集",
+        ExFormat.durationSummary(state.queue.sumOf { it.durationMs }).takeIf { it.isNotEmpty() },
+    ).joinToString(" · ")
     Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 10.dp, top = 4.dp).height(54.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 10.dp, top = 6.dp).height(58.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ExText("播放队列", size = 22.sp, weight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
-        ExText("${state.queue.size} 个单集", size = 12.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant)
-        Spacer(Modifier.size(8.dp))
+        Column(Modifier.weight(1f)) {
+            ExText("播放队列", size = 22.sp, weight = FontWeight.ExtraBold)
+            ExText(summary, size = 12.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant, maxLines = 1)
+        }
+        if (state.queue.isNotEmpty()) {
+            Box(
+                modifier = Modifier
+                    .height(36.dp)
+                    .clip(RoundedCornerShape(50))
+                    .exClick(onClick = { send(ExIntent.ClearQueue) }, pressScale = 0.95f, highlight = 0.05f)
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                ExText("清空", size = 12.5.sp, weight = FontWeight.SemiBold, color = p.onSurfaceVariant)
+            }
+            Spacer(Modifier.size(4.dp))
+        }
         ExIconButton(
             icon = MpIconKind.Close,
             contentDescription = "关闭播放队列",
@@ -107,12 +125,22 @@ internal fun QueueSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
                 } else {
                     ExText((idx + 1).toString(), size = 12.sp, weight = FontWeight.SemiBold, color = p.onSurfaceFaint)
                 }
+                Spacer(Modifier.size(2.dp))
+                ExIconButton(
+                    icon = MpIconKind.Close,
+                    contentDescription = "移出队列",
+                    onClick = { send(ExIntent.RemoveFromQueue(item.id)) },
+                    size = 34.dp,
+                    iconSize = 15.dp,
+                    glass = false,
+                    tint = if (active) p.onPrimaryContainer.copy(alpha = 0.72f) else p.onSurfaceVariant,
+                )
             }
         }
     }
 }
 
-/** 全部功能：8 个入口全部落在一个真实意图上（切集 / 跳页 / 改状态），不摆演示占位。 */
+/** 全部功能：9 个入口（3×3）全部落在一个真实意图上（切集 / 跳页 / 改状态），不摆演示占位。 */
 @Composable
 internal fun FeaturesSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
     val p = exPalette()
@@ -143,14 +171,24 @@ internal fun FeaturesSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
             FeatureCell("搜索", { tint -> MpIcon(MpIconKind.Search, Modifier.size(21.dp), tint) }, Modifier.weight(1f)) {
                 send(ExIntent.OpenSearch)
             }
+        }
+        Row(Modifier.fillMaxWidth()) {
             FeatureCell("设置", { tint -> MpIcon(MpIconKind.Gear, Modifier.size(22.dp), tint) }, Modifier.weight(1f)) {
                 send(ExIntent.OpenSettings)
             }
-        }
-        Row(Modifier.fillMaxWidth()) {
+            FeatureCell(
+                if (state.inQueue) "已在队列" else "加入队列",
+                { tint -> MpIcon(MpIconKind.List, Modifier.size(22.dp), tint) },
+                Modifier.weight(1f),
+                selected = state.inQueue,
+            ) {
+                send(ExIntent.ToggleQueue)
+            }
             FeatureCell("倍速 ${ExFormat.speedLabel(state.speed)}", { tint -> MpIcon(MpIconKind.Speed, Modifier.size(22.dp), tint) }, Modifier.weight(1f)) {
                 send(ExIntent.CycleSpeed)
             }
+        }
+        Row(Modifier.fillMaxWidth()) {
             FeatureCell(state.sleepLabel ?: "睡眠定时", { tint -> MpIcon(MpIconKind.Sleep, Modifier.size(22.dp), tint) }, Modifier.weight(1f), selected = state.sleepLabel != null) {
                 send(ExIntent.ToggleSleepTimer)
             }

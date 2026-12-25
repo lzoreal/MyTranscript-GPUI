@@ -17,8 +17,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.myt.cover.AppViewModel
+import com.myt.cover.addToQueue
 import com.myt.cover.applyGlassQuality
 import com.myt.cover.applySpeed
+import com.myt.cover.clearQueue
+import com.myt.cover.isInQueue
+import com.myt.cover.removeFromQueue
 import com.myt.cover.feature.ui.GlassQuality
 import com.myt.cover.model.Episode
 import com.myt.cover.model.Show
@@ -173,6 +177,7 @@ class ExpressiveBridge internal constructor(
                 speed = vm.speed,
                 sleepLabel = ExpressiveMapping.sleepLabelFromKey(vm.sleepKey),
                 liked = nowId != null && nowId in favorites,
+                inQueue = nowId != null && nowId in vm.queueIds,
                 dateLabel = dateLabel,
                 transcriptLoading = nowId != null && tState is TranscriptUiState.Loading,
             )
@@ -211,6 +216,13 @@ class ExpressiveBridge internal constructor(
                 val ep = state.nowPlaying ?: return
                 if (ep.isDownloaded) vm.deleteDownload(ep.id) else vm.startDownload(ep.episode)
             }
+            // 播放队列：和主设置手动队列（NotesController）同一份，加入/移出/清空都走既有方法（自带 toast 反馈）
+            ExIntent.ToggleQueue -> {
+                val ep = state.nowPlaying ?: return
+                if (vm.isInQueue(ep.id)) vm.removeFromQueue(ep.id) else vm.addToQueue(ep.episode)
+            }
+            is ExIntent.RemoveFromQueue -> vm.removeFromQueue(intent.id)
+            ExIntent.ClearQueue -> vm.clearQueue()
             is ExIntent.SetFilter -> ui = ui.copy(homeFilter = intent.filter)
             is ExIntent.SetSearchQuery -> ui = ui.copy(searchQuery = intent.query)
             ExIntent.OpenSearch -> ui = ui.copy(view = ExView.Search, sheet = ExSheet.None)

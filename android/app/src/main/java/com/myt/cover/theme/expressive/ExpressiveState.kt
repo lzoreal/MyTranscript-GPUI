@@ -100,6 +100,8 @@ data class ExUiState(
     /** 睡眠定时状态文案；null = 未开启，非空即开启（如「15 分钟」「1 小时」「播完本集」）。 */
     val sleepLabel: String? = null,
     val liked: Boolean = false,
+    /** 当前播放集是否已在手动播放队列里（取自主设置 `queueIds`，不靠已展示的队列列表推断）。 */
+    val inQueue: Boolean = false,
     val dateLabel: String = "",
     val searchQuery: String = "",
     val transcriptLoading: Boolean = false,
@@ -175,6 +177,10 @@ sealed interface ExIntent {
     data object CycleSpeed : ExIntent
     data object ToggleSleepTimer : ExIntent
     data object ToggleDownload : ExIntent
+    /** 当前播放集加入 / 移出播放队列。 */
+    data object ToggleQueue : ExIntent
+    data class RemoveFromQueue(val id: String) : ExIntent
+    data object ClearQueue : ExIntent
     data class SetFilter(val filter: ExHomeFilter) : ExIntent
     data class SetSearchQuery(val query: String) : ExIntent
     data object OpenSearch : ExIntent
@@ -233,4 +239,17 @@ object ExFormat {
     fun remaining(ms: Long): String = "剩余 " + clock(ms)
 
     fun chapterClock(sec: Int): String = clock(sec * 1000L)
+
+    /** 队列总时长摘要：四舍五入到分钟 →「2 小时 32 分」/「2 小时」/「45 分钟」/ 空串。 */
+    fun durationSummary(ms: Long): String {
+        val totalMin = (ms.coerceAtLeast(0L) + 30_000L) / 60_000L
+        if (totalMin <= 0L) return ""
+        val h = totalMin / 60
+        val m = totalMin % 60
+        return when {
+            h > 0 && m > 0 -> "$h 小时 $m 分"
+            h > 0 -> "$h 小时"
+            else -> "$m 分钟"
+        }
+    }
 }

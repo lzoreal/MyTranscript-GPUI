@@ -252,6 +252,7 @@ class ExpressiveDemoController(
             isPlaying = true,
             positionMs = ExpressiveDemoData.starts[first.id] ?: 0L,
             liked = first.isFavorite,
+            inQueue = true, // 预览初始队列 = 全部示例单集
             dateLabel = SimpleDateFormat("M月d日 EEEE", Locale.CHINESE).format(Date()),
         )
     )
@@ -304,6 +305,7 @@ class ExpressiveDemoController(
             heroId = target.id,
             positionMs = ExpressiveDemoData.starts[target.id] ?: 0L,
             liked = target.isFavorite,
+            inQueue = target.id in q.map { it.id },
             isPlaying = true,
         )
     }
@@ -326,6 +328,7 @@ class ExpressiveDemoController(
                     positionMs = ExpressiveDemoData.starts[target.id] ?: 0L,
                     isPlaying = true,
                     liked = target.isFavorite,
+                    inQueue = s.queue.any { it.id == target.id },
                     sheet = ExSheet.None,
                     view = if (intent.openPlayer) ExView.Player else s.view,
                 )
@@ -341,6 +344,18 @@ class ExpressiveDemoController(
             val ep = s.nowPlaying ?: return s
             s.patch(ep.id) { it.copy(isDownloaded = !ep.isDownloaded) }
         }
+        ExIntent.ToggleQueue -> {
+            val cur = s.nowPlayingId ?: return s
+            val ep = s.episode(cur) ?: return s
+            val next = if (ep.id in s.queue.map { it.id }) s.queue.filterNot { it.id == ep.id } else s.queue + ep
+            s.copy(queue = next, inQueue = next.any { it.id == cur })
+        }
+        is ExIntent.RemoveFromQueue -> {
+            val next = s.queue.filterNot { it.id == intent.id }
+            if (next.size == s.queue.size) return s
+            s.copy(queue = next, inQueue = s.nowPlayingId != null && next.any { it.id == s.nowPlayingId })
+        }
+        ExIntent.ClearQueue -> s.copy(queue = emptyList(), inQueue = false)
         is ExIntent.SetFilter -> s.copy(homeFilter = intent.filter)
         is ExIntent.SetSearchQuery -> s.copy(searchQuery = intent.query)
         ExIntent.OpenSearch -> s.copy(view = ExView.Search, sheet = ExSheet.None)
