@@ -23,8 +23,10 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import com.myt.cover.AppViewModel
 import com.myt.cover.addToQueue
+import com.myt.cover.applyDownloadTranscript
 import com.myt.cover.applyGlassQuality
 import com.myt.cover.applySpeed
+import com.myt.cover.applyWifiOnlyDownload
 import com.myt.cover.cancelLocalRecording
 import com.myt.cover.cancelLocalTranscribe
 import com.myt.cover.clearExcerpts
@@ -323,10 +325,37 @@ class ExpressiveBridge internal constructor(
                 emptyList()
             }
             val favoriteEpisodes = if (ui.view == ExView.Favorites) cachedFavoriteEpisodes else emptyList()
+            // 下载页：只在下载视图里订阅下载进度（进度每 tick 更新，别让其它页面跟着重组）。
+            val onDownloads = ui.view == ExView.Downloads
+            val downloads = if (onDownloads) {
+                val progress = vm.downloadProgress
+                val doneIds = vm.downloadedIds
+                ExpressiveMapping.downloads(
+                    ids = ExpressiveMapping.downloadIds(doneIds, progress.keys),
+                    episodeOf = { vm.episode(it) },
+                    showOf = { vm.show(it) },
+                    progress = progress,
+                    downloaded = doneIds,
+                    bytesOf = { vm.downloadedBytes(it) },
+                )
+            } else {
+                emptyList()
+            }
+            val downloadTotalBytes = if (onDownloads) vm.downloadedTotalBytes() else 0L
+            val downloadCount = if (onDownloads) vm.downloadedIds.size else 0
+            val downloadTranscript = onDownloads && vm.downloadTranscript
+            val wifiOnlyDownload = onDownloads && vm.wifiOnlyDownload
+            val downloadCurrentEnabled = onDownloads && vm.currentEpisode()?.hasAudio == true
             // 本地文件只在本地文件视图里读（录音期间 500ms 计时只在那一页触发重组）。
             val onLocal = ui.view == ExView.LocalFiles
             val localFiles = if (onLocal) ExpressiveMapping.localFiles(vm.localFiles, vm.localBatchRunning, vm.localActiveId) else emptyList()
             return ui.copy(
+                downloads = downloads,
+                downloadTotalBytes = downloadTotalBytes,
+                downloadCount = downloadCount,
+                downloadTranscript = downloadTranscript,
+                wifiOnlyDownload = wifiOnlyDownload,
+                downloadCurrentEnabled = downloadCurrentEnabled,
                 favorites = favoriteEpisodes,
                 localFiles = localFiles,
                 localSheet = ui.localSheet,
@@ -448,6 +477,26 @@ class ExpressiveBridge internal constructor(
             ExIntent.OpenFavorites -> ui = ui.copy(view = ExView.Favorites, sheet = ExSheet.None)
             // 取消收藏走 VM 既有 toggleFavorite（自带「已取消收藏」toast 与落盘）
             is ExIntent.Unfavorite -> vm.toggleFavorite(intent.id)
+            ExIntent.OpenDownloads -> ui = ui.copy(view = ExView.Downloads, sheet = ExSheet.None)
+            ExIntent.DownloadCurrent -> {
+                val cur = vm.currentEpisode()
+                if (cur == null || !cur.hasAudio) vm.toast("先选一集正在播放的单集") else vm.startDownload(cur)
+            }
+            is ExIntent.SetDownloadTranscript -> vm.applyDownloadTranscript(intent.on)
+            is ExIntent.SetWifiOnlyDownload -> vm.applyWifiOnlyDownload(intent.on)
+            is ExIntent.OpenDownload -> {
+                if (intent.id in vm.downloadedIds) {
+                    openEpisode(ExIntent.PlayEpisode(intent.id, openPlayer = true))
+                } else {
+                    vm.toast("正在下载中，完成后可打开单集")
+                }
+            }
+            is ExIntent.RemoveDownload -> if (vm.downloadProgress.containsKey(intent.id)) {
+                vm.cancelDownload(intent.id)
+            } else {
+                vm.deleteDownload(intent.id)
+            }
+            ExIntent.ClearDownloads -> vm.clearDownloads()
             ExIntent.OpenLocalFiles -> ui = ui.copy(view = ExView.LocalFiles, sheet = ExSheet.None, localSheet = ExLocalSheet.None)
             ExIntent.OpenLocalImportSheet -> ui = ui.copy(localSheet = ExLocalSheet.Import)
             ExIntent.OpenLocalLinkSheet -> {

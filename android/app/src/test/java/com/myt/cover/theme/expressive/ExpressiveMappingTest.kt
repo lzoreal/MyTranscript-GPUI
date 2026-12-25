@@ -448,6 +448,62 @@ class ExpressiveMappingTest {
         assertTrue(ExpressiveMapping.favorites(listOf(s1, s2), { catalog[it].orEmpty() }, emptySet()).isEmpty())
     }
 
+    /* ------------------------------------------------------------ 下载管理 */
+
+    @Test
+    fun downloads_mapping_labels_progress_bytes_and_skips_missing() {
+        val s1 = show("s1")
+        val e1 = episode("e1", "s1", "第一集")
+        val e2 = episode("e2", "s1", "第二集")
+        val e3 = episode("e3", "s1", "第三集")
+        val orphan = episode("e4", "no-such-show", "孤儿集")
+        val eps = mapOf("e1" to e1, "e2" to e2, "e3" to e3, "e4" to orphan)
+
+        // id 集合：已下载 ∪ 下载中，去重排序
+        assertEquals(listOf("a", "b", "c"), ExpressiveMapping.downloadIds(setOf("b", "a"), setOf("a", "c")))
+        assertTrue(ExpressiveMapping.downloadIds(emptySet(), emptySet()).isEmpty())
+
+        val rows = ExpressiveMapping.downloads(
+            ids = listOf("e1", "e2", "e3", "missing", "e4"),
+            episodeOf = { eps[it] },
+            showOf = { if (it == "s1") s1 else null },
+            progress = mapOf("e2" to 0.356f, "missing" to 0.5f),
+            downloaded = setOf("e1"),
+            bytesOf = { if (it == "e1") 44_351_078L else 0L },
+        )
+        // 目录里找不到的单集 / 节目被跳过
+        assertEquals(listOf("e1", "e2", "e3"), rows.map { it.id })
+        // 已完成：体积 · 节目名（一位小数 MB）
+        assertEquals("42.3 MB · 节目 s1", rows[0].sub)
+        assertEquals(s1, rows[0].show)
+        assertEquals("第一集", rows[0].title)
+        assertTrue(rows[0].done)
+        assertFalse(rows[0].downloading)
+        assertEquals(0f, rows[0].fraction, 0f)
+        // 下载中：百分比向下取整（0.356 → 35%），进度分数原样
+        assertEquals("下载中 35% · 节目 s1", rows[1].sub)
+        assertTrue(rows[1].downloading)
+        assertFalse(rows[1].done)
+        assertEquals(0.356f, rows[1].fraction, 1e-6f)
+        // 其余：未完成
+        assertEquals("未完成 · 节目 s1", rows[2].sub)
+        assertFalse(rows[2].downloading)
+        assertFalse(rows[2].done)
+
+        // 进度分数越界钳到 0..1；体积文案与经典 formatBytes 同口径
+        val clamped = ExpressiveMapping.downloads(
+            ids = listOf("e1"), episodeOf = { eps[it] }, showOf = { s1 },
+            progress = mapOf("e1" to 1.7f), downloaded = emptySet(), bytesOf = { 0L },
+        )
+        assertEquals(1f, clamped.single().fraction, 0f)
+        assertEquals("下载中 100% · 节目 s1", clamped.single().sub)
+        assertEquals("0 MB", ExFormat.bytes(0L))
+        assertEquals("0 MB", ExFormat.bytes(-5L))
+        assertEquals("1.5 MB", ExFormat.bytes(1_572_864L))
+        assertEquals("1023.0 MB", ExFormat.bytes(1023L * 1024 * 1024))
+        assertEquals("2.00 GB", ExFormat.bytes(2L * 1024 * 1024 * 1024))
+    }
+
     /* ------------------------------------------------------------ 本地文件 */
 
     @Test

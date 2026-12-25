@@ -687,6 +687,79 @@ class ExpressiveThemeTest {
     }
 
     @Test
+    fun demo_downloads_list_progress_toggles_remove_clear_and_open() {
+        val c = ExpressiveDemoController(systemDark = { true })
+        val eps = c.state.episodes
+        fun demoBytes(e: ExEpisode) = (e.durationMs / 1000L) * 16_000L
+        c.send(ExIntent.OpenFeatures)
+        c.send(ExIntent.OpenDownloads)
+        assertEquals(ExView.Downloads, c.state.view)
+        assertEquals(ExSheet.None, c.state.sheet)
+        // 已下载 ep-0 / ep-3 / ep-4 + 下载中 ep-2，按 id 排序
+        assertEquals(listOf("ep-0", "ep-2", "ep-3", "ep-4"), c.state.downloads.map { it.id })
+        assertEquals(3, c.state.downloadCount)
+        assertEquals(demoBytes(eps[0]) + demoBytes(eps[3]) + demoBytes(eps[4]), c.state.downloadTotalBytes)
+        assertTrue(c.state.downloadCurrentEnabled)
+        val doneRow = c.state.downloads[0]
+        assertTrue(doneRow.done)
+        assertFalse(doneRow.downloading)
+        assertEquals("${ExFormat.bytes(demoBytes(eps[0]))} · ${eps[0].show.name}", doneRow.sub)
+        val progRow = c.state.downloads[1]
+        assertTrue(progRow.downloading)
+        assertFalse(progRow.done)
+        assertEquals(0.35f, progRow.fraction, 1e-6f)
+        assertEquals("下载中 35% · ${eps[2].show.name}", progRow.sub)
+
+        // 两个下载选项
+        c.send(ExIntent.SetDownloadTranscript(true))
+        assertTrue(c.state.downloadTranscript)
+        c.send(ExIntent.SetWifiOnlyDownload(true))
+        assertTrue(c.state.wifiOnlyDownload)
+        c.send(ExIntent.SetDownloadTranscript(false))
+        assertFalse(c.state.downloadTranscript)
+
+        // 下载中的行不能打开；已完成的行进入播放页
+        c.send(ExIntent.OpenDownload("ep-2"))
+        assertEquals(ExView.Downloads, c.state.view)
+        c.send(ExIntent.OpenDownload("ep-3"))
+        assertEquals(ExView.Player, c.state.view)
+        assertEquals("ep-3", c.state.nowPlayingId)
+
+        // 下载当前单集：换成未下载也未在下载的 ep-5 后新增一条下载中（0%）
+        c.send(ExIntent.PlayEpisode("ep-5", openPlayer = true))
+        c.send(ExIntent.OpenDownloads)
+        c.send(ExIntent.DownloadCurrent)
+        assertEquals(listOf("ep-0", "ep-2", "ep-3", "ep-4", "ep-5"), c.state.downloads.map { it.id })
+        assertEquals("下载中 0% · ${eps[5].show.name}", c.state.downloads.last().sub)
+        assertEquals(3, c.state.downloadCount)
+        // 已在下载 / 已下载的当前集再点一次不重复加行
+        c.send(ExIntent.DownloadCurrent)
+        assertEquals(5, c.state.downloads.size)
+
+        // 取消下载中的行：直接消失（不留「未完成」）；未知 id 不动
+        c.send(ExIntent.RemoveDownload("ep-2"))
+        assertEquals(listOf("ep-0", "ep-3", "ep-4", "ep-5"), c.state.downloads.map { it.id })
+        c.send(ExIntent.RemoveDownload("missing"))
+        assertEquals(4, c.state.downloads.size)
+
+        // 删除已下载的行：行消失、集标记清掉、集数减一
+        c.send(ExIntent.RemoveDownload("ep-0"))
+        assertEquals(listOf("ep-3", "ep-4", "ep-5"), c.state.downloads.map { it.id })
+        assertEquals(2, c.state.downloadCount)
+        assertFalse(c.state.episodes.first { it.id == "ep-0" }.isDownloaded)
+
+        // 全部删除：列表清空、占用归零、所有单集标记清掉
+        c.send(ExIntent.ClearDownloads)
+        assertTrue(c.state.downloads.isEmpty())
+        assertEquals(0, c.state.downloadCount)
+        assertEquals(0L, c.state.downloadTotalBytes)
+        assertTrue(c.state.episodes.none { it.isDownloaded })
+
+        c.send(ExIntent.Back)
+        assertEquals(ExView.Home, c.state.view)
+    }
+
+    @Test
     fun demo_data_is_complete_and_consistent() {
         val eps = ExpressiveDemoData.episodes()
         assertEquals(6, eps.size)

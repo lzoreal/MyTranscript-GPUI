@@ -225,6 +225,45 @@ object ExpressiveMapping {
         }
     }
 
+    /**
+     * 下载列表：`ids`（已下载 ∪ 下载中，已排序）→ 主题行。
+     * 目录里已找不到的单集或节目跳过（与经典 `DownloadRow` 提前 return 同口径）。
+     * 副标题：下载中「下载中 N% · 节目名」→ 已完成「42.3 MB · 节目名」→ 其余「未完成 · 节目名」。
+     */
+    fun downloads(
+        ids: List<String>,
+        episodeOf: (String) -> Episode?,
+        showOf: (String) -> Show?,
+        progress: Map<String, Float>,
+        downloaded: Set<String>,
+        bytesOf: (String) -> Long,
+    ): List<ExDownloadItem> = ids.mapNotNull { id ->
+        val ep = episodeOf(id) ?: return@mapNotNull null
+        val show = showOf(ep.showId) ?: return@mapNotNull null
+        val frac = progress[id]
+        val downloading = frac != null
+        val done = id in downloaded
+        val fraction = (frac ?: 0f).coerceIn(0f, 1f)
+        val label = when {
+            downloading -> "下载中 ${(fraction * 100).toInt()}%"
+            done -> ExFormat.bytes(bytesOf(id))
+            else -> "未完成"
+        }
+        ExDownloadItem(
+            id = id,
+            show = show,
+            title = ep.title,
+            sub = "$label · ${show.name}",
+            downloading = downloading,
+            fraction = fraction,
+            done = done,
+        )
+    }
+
+    /** 下载 id 集合：已下载 ∪ 下载中，去重后按字典序（与经典下载页同口径）。 */
+    fun downloadIds(downloaded: Set<String>, progressKeys: Set<String>): List<String> =
+        (downloaded + progressKeys).distinct().sorted()
+
     /** 本地文件：首两字母封面（去空白转大写，空名兜底 AU）+ 名称 + 「时长 · 转写状态」；转写中/已转写标 active/done。 */
     fun localFileInitials(name: String): String = name.trim().take(2).uppercase().ifBlank { "AU" }
 

@@ -263,6 +263,25 @@ internal fun FeaturesSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
                 p.onSurfaceFaint,
             )
         }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 2.dp)
+                .height(50.dp)
+                .exGlass(RoundedCornerShape(25.dp), 25.dp)
+                .exClick(onClick = { send(ExIntent.OpenDownloads) }, pressScale = 0.97f)
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            MpIcon(MpIconKind.Download, Modifier.size(19.dp), p.onSurface)
+            Spacer(Modifier.size(11.dp))
+            ExText("下载管理", size = 14.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            MpIcon(
+                MpIconKind.ChevronDown,
+                Modifier.size(16.dp).graphicsLayer { rotationZ = -90f },
+                p.onSurfaceFaint,
+            )
+        }
     }
 }
 

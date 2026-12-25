@@ -89,6 +89,9 @@ fun ExpressiveApp(
                     ExView.Favorites -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
                         ExFavoritesView(state = state, send = send, contentPadding = pad)
                     }
+                    ExView.Downloads -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
+                        ExDownloadsView(state = state, send = send, contentPadding = pad)
+                    }
                     ExView.LocalFiles -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
                         ExLocalFilesView(state = state, send = send, contentPadding = pad)
                     }

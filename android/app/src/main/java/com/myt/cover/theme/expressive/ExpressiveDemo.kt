@@ -362,6 +362,38 @@ class ExpressiveDemoController(
     /** 预览电台总表：分类切换与收藏切换都在这份上派生，避免切分类后收藏态丢失。 */
     private var catalog: List<ExStation> = ExpressiveDemoData.stations()
 
+    /** 预览下载进度：示例里留一集下载中的（35%），便于看到进度条与「取消下载」；正式产品来自 vm.downloadProgress。 */
+    private var dlProgress: Map<String, Float> = mapOf("ep-2" to 0.35f)
+
+    private fun demoBytes(e: ExEpisode): Long = (e.durationMs / 1000L) * 16_000L
+
+    /** 由当前单集的 isDownloaded + 演示进度重算下载页的全部展示位（正式产品由桥接从 VM 实时读取）。 */
+    private fun withDownloads(s: ExUiState): ExUiState {
+        val done = s.episodes.filter { it.isDownloaded }
+        val ids = (done.map { it.id } + dlProgress.keys).distinct().sorted()
+        val list = ids.mapNotNull { id ->
+            val e = s.episodes.firstOrNull { it.id == id } ?: return@mapNotNull null
+            val frac = dlProgress[id]
+            val downloading = frac != null
+            val fraction = (frac ?: 0f).coerceIn(0f, 1f)
+            val label = when {
+                downloading -> "下载中 ${(fraction * 100).toInt()}%"
+                e.isDownloaded -> ExFormat.bytes(demoBytes(e))
+                else -> "未完成"
+            }
+            ExDownloadItem(
+                id = id, show = e.show, title = e.episode.title, sub = "$label · ${e.show.name}",
+                downloading = downloading, fraction = fraction, done = e.isDownloaded,
+            )
+        }
+        return s.copy(
+            downloads = list,
+            downloadTotalBytes = done.sumOf { demoBytes(it) },
+            downloadCount = done.size,
+            downloadCurrentEnabled = s.nowPlaying != null,
+        )
+    }
+
     var state by mutableStateOf(
         ExUiState(
             appearance = ExAppearance.Dark,
@@ -567,6 +599,38 @@ class ExpressiveDemoController(
             patched.copy(
                 favorites = patched.favorites.filterNot { it.id == intent.id },
                 liked = if (s.nowPlayingId == intent.id) false else s.liked,
+            )
+        }
+        ExIntent.OpenDownloads -> withDownloads(s.copy(view = ExView.Downloads, sheet = ExSheet.None))
+        ExIntent.DownloadCurrent -> {
+            val cur = s.nowPlaying ?: return s
+            if (cur.isDownloaded || dlProgress.containsKey(cur.id)) return s
+            dlProgress = dlProgress + (cur.id to 0f)
+            withDownloads(s)
+        }
+        is ExIntent.SetDownloadTranscript -> s.copy(downloadTranscript = intent.on)
+        is ExIntent.SetWifiOnlyDownload -> s.copy(wifiOnlyDownload = intent.on)
+        is ExIntent.OpenDownload -> {
+            val row = s.downloads.firstOrNull { it.id == intent.id } ?: return s
+            if (!row.done) return s // 下载中：正式产品由桥接给 toast「正在下载中，完成后可打开单集」
+            s.copy(view = ExView.Player, sheet = ExSheet.None, nowPlayingId = row.id, heroId = row.id, isPlaying = true)
+        }
+        is ExIntent.RemoveDownload -> {
+            if (dlProgress.containsKey(intent.id)) {
+                dlProgress = dlProgress - intent.id
+                withDownloads(s)
+            } else {
+                if (s.downloads.none { it.id == intent.id }) return s
+                withDownloads(s.patch(intent.id) { it.copy(isDownloaded = false) })
+            }
+        }
+        ExIntent.ClearDownloads -> {
+            dlProgress = emptyMap()
+            withDownloads(
+                s.copy(
+                    episodes = s.episodes.map { it.copy(isDownloaded = false) },
+                    queue = s.queue.map { it.copy(isDownloaded = false) },
+                )
             )
         }
         ExIntent.OpenLocalFiles -> s.copy(

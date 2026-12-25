@@ -8,7 +8,7 @@ import com.myt.cover.model.WordTime
 import java.util.Locale
 
 /** 主题内的一级画面。 */
-enum class ExView { Home, Inbox, History, Stats, Radio, LocalFiles, Notes, Favorites, Search, Player, Transcript, Settings }
+enum class ExView { Home, Inbox, History, Stats, Radio, LocalFiles, Notes, Favorites, Downloads, Search, Player, Transcript, Settings }
 
 /** 本地文件页内的浮层：导入方式选择 / 从链接导入（录音浮层由录制状态自动撑起）。 */
 enum class ExLocalSheet { None, Import, Link }
@@ -210,6 +210,22 @@ data class ExNoteItem(
     val source: String,
 )
 
+/** 下载一行（已下载或下载中）：封面 + 标题 + 「状态 · 节目名」+ 删除/取消键；下载中另带进度条。 */
+@Immutable
+data class ExDownloadItem(
+    val id: String,
+    val show: Show?,
+    val title: String,
+    /** 「下载中 35% · 节目名」/「42.3 MB · 节目名」/「未完成 · 节目名」。 */
+    val sub: String,
+    /** 正在下载（有进度分数）；尾部键语义随之变为「取消下载」。 */
+    val downloading: Boolean,
+    /** 进度 0..1；未在下载时为 0。 */
+    val fraction: Float,
+    /** 已下载完成（可点开单集）。 */
+    val done: Boolean,
+)
+
 /** 直播电台一行（目录项 / 在播台）。 */
 @Immutable
 data class ExStation(
@@ -311,6 +327,16 @@ data class ExUiState(
     val notes: List<ExNoteItem> = emptyList(),
     /** 收藏单集（仅收藏视图填充）：按目录顺序，只含主设置 `favorites` 里的集。 */
     val favorites: List<ExEpisode> = emptyList(),
+    /** 下载列表（仅下载视图填充）：已下载 + 下载中的集，按 id 排序。 */
+    val downloads: List<ExDownloadItem> = emptyList(),
+    /** 已下载总占用字节与集数（仅下载视图读取）。 */
+    val downloadTotalBytes: Long = 0L,
+    val downloadCount: Int = 0,
+    /** 下载选项（主设置）：连文字稿一起存 / 只在 Wi-Fi 下下载。 */
+    val downloadTranscript: Boolean = false,
+    val wifiOnlyDownload: Boolean = false,
+    /** 「下载当前单集」是否可点：当前集存在且有音频。 */
+    val downloadCurrentEnabled: Boolean = false,
     /** 文字稿视图一次性的定位秒数（书签「回到原文那一句」）；消费后不再重复滚动。 */
     val trJumpSec: Double? = null,
     /** 本地文件列表（仅本地文件视图填充）：首两字母封面 + 「时长 · 转写状态」。 */
@@ -418,6 +444,16 @@ sealed interface ExIntent {
     data object OpenFavorites : ExIntent
     /** 取消收藏某集（与经典收藏页尾部 ✕ 同口径：调既有 toggleFavorite）。 */
     data class Unfavorite(val id: String) : ExIntent
+    data object OpenDownloads : ExIntent
+    /** 下载当前单集（桥接取 vm.currentEpisode() 后调 startDownload；没有可下集时给提示）。 */
+    data object DownloadCurrent : ExIntent
+    data class SetDownloadTranscript(val on: Boolean) : ExIntent
+    data class SetWifiOnlyDownload(val on: Boolean) : ExIntent
+    /** 点下载行：已完成则起播进播放页，下载中给提示（由桥接按实时状态判断）。 */
+    data class OpenDownload(val id: String) : ExIntent
+    /** 尾部 ✕：下载中取消，已下载删除（由桥接按实时状态分派）。 */
+    data class RemoveDownload(val id: String) : ExIntent
+    data object ClearDownloads : ExIntent
     data object OpenLocalFiles : ExIntent
     data object OpenLocalImportSheet : ExIntent
     data object OpenLocalLinkSheet : ExIntent
@@ -555,5 +591,16 @@ object ExFormat {
     fun recordClock(ms: Long): String {
         val total = (ms.coerceAtLeast(0L) / 1000L).toInt()
         return String.format(Locale.US, "%02d:%02d", total / 60, total % 60)
+    }
+
+    /** 下载体积文案，与经典 `formatBytes` 同口径：0 MB / 一位小数 MB / 达到 1 GB 两位小数。 */
+    fun bytes(bytes: Long): String {
+        if (bytes <= 0L) return "0 MB"
+        val mb = bytes / (1024.0 * 1024.0)
+        return if (mb >= 1024.0) {
+            String.format(Locale.US, "%.2f GB", mb / 1024.0)
+        } else {
+            String.format(Locale.US, "%.1f MB", mb)
+        }
     }
 }
