@@ -325,6 +325,11 @@ private fun FootRow(
             onClick = { send(ExIntent.ToggleSleepTimer) },
         )
         FootAction(
+            text = if (state.bilingual) "译文" else "仅英文",
+            selected = state.bilingual,
+            onClick = { send(ExIntent.SetBilingual(!state.bilingual)) },
+        )
+        FootAction(
             text = if (ep.isDownloaded) "已下载" else "下载",
             selected = ep.isDownloaded,
             onClick = { send(ExIntent.ToggleDownload) },
@@ -455,6 +460,11 @@ private fun ExPlayerExpressive(
                         text = state.sleepLabel ?: "睡眠定时",
                         selected = state.sleepLabel != null,
                         onClick = { send(ExIntent.ToggleSleepTimer) },
+                    )
+                    ExChip(
+                        text = if (state.bilingual) "译文" else "仅英文",
+                        selected = state.bilingual,
+                        onClick = { send(ExIntent.SetBilingual(!state.bilingual)) },
                     )
                     ExChip(
                         text = if (ep.isDownloaded) "已下载" else "下载",
