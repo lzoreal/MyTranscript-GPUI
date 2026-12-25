@@ -184,6 +184,7 @@ class ExpressiveBridge internal constructor(
     private var cachedFavoriteEpisodes: List<ExEpisode> = emptyList()
     private var cachedById: Map<String, ExEpisode> = emptyMap()
     private var cachedUnreadCount: Int = 0
+    private var cachedUnreadByShow: Map<String, Int> = emptyMap()
 
     private var linesSource: List<TranscriptLine>? = null
     private var linesEpisodeId: String? = null
@@ -235,10 +236,16 @@ class ExpressiveBridge internal constructor(
                 downloaded !== cachedDownloaded || inboxKey != cachedInboxKey
             ) {
                 val read = vm.inboxReadIds
-                val newIds = vm.inboxItems().asSequence()
+                val inbox = vm.inboxItems()
+                val newIds = inbox.asSequence()
                     .map { it.first.id }
                     .filter { it !in read }
                     .toSet()
+                // 每个节目的未读数（全部节目页）：与经典 WallScreen 的 unreadByShow 同口径（收件箱条目里尚未已读的按节目计数）。
+                val unreadByShow = LinkedHashMap<String, Int>()
+                for ((ep, show) in inbox) {
+                    if (ep.id !in read) unreadByShow[show.id] = (unreadByShow[show.id] ?: 0) + 1
+                }
                 val list = ExpressiveMapping.episodes(shows, { id -> vm.episodesOf(id) }, favorites, downloaded, newIds)
                 cachedShows = shows
                 cachedData = data
@@ -249,6 +256,7 @@ class ExpressiveBridge internal constructor(
                 cachedFavoriteEpisodes = ExpressiveMapping.favorites(shows, { id -> vm.episodesOf(id) }, favorites, downloaded)
                 cachedById = list.associateBy { it.id }
                 cachedUnreadCount = newIds.size
+                cachedUnreadByShow = unreadByShow
             }
 
             val pb = vm.playbackState
@@ -436,6 +444,13 @@ class ExpressiveBridge internal constructor(
                 )
             } else {
                 ExDiscover()
+            }
+            // 全部节目页：整份目录按未读数 / 订阅态逐行派生；只在全部节目视图读取。
+            val allShows = if (ui.view == ExView.AllShows) {
+                val unread = cachedUnreadByShow
+                shows.map { ExpressiveMapping.showRow(it, unread[it.id] ?: 0, vm.isSubscribed(it.id)) }
+            } else {
+                emptyList()
             }
             // 榜单浮层：只在浮层打开时读在线榜单（含每行订阅态 / 查询中标记）。
             val chartEntries = if (onDiscover && ui.chartOpen) {
@@ -716,6 +731,7 @@ class ExpressiveBridge internal constructor(
             return ui.copy(
                 discoverChip = ui.discoverChip,
                 discover = discover,
+                allShows = allShows,
                 chartOpen = ui.chartOpen,
                 chartRegion = chartRegion,
                 chartTab = chartTab,
@@ -998,6 +1014,7 @@ class ExpressiveBridge internal constructor(
             ExIntent.ClearDownloads -> vm.clearDownloads()
             // ---- 发现 ----
             ExIntent.OpenDiscover -> ui = ui.copy(view = ExView.Discover, sheet = ExSheet.None, chartOpen = false)
+            ExIntent.OpenAllShows -> ui = ui.copy(view = ExView.AllShows, sheet = ExSheet.None, chartOpen = false, allShows = emptyList())
             is ExIntent.SetDiscoverChip -> ui = ui.copy(discoverChip = intent.chip)
             ExIntent.OpenChart -> {
                 ui = ui.copy(chartOpen = true)
@@ -1383,6 +1400,8 @@ class ExpressiveBridge internal constructor(
             s.view == ExView.EpisodeDetail -> ui.copy(view = s.episodeReturn, episodeId = null, episodeDetail = null, sheet = ExSheet.None)
             // 发现页：榜单浮层开着时先收浮层
             s.view == ExView.Discover && s.chartOpen -> ui.copy(chartOpen = false)
+            // 全部节目页：从发现进来，返回回发现页
+            s.view == ExView.AllShows -> ui.copy(view = ExView.Discover, sheet = ExSheet.None, allShows = emptyList())
             s.view != ExView.Home -> ui.copy(
                 view = ExView.Home,
                 sheet = ExSheet.None,

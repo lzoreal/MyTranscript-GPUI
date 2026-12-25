@@ -322,6 +322,20 @@ object ExpressiveMapping {
         return ExDiscover(ranked = ranked, collections = collections, catalog = catalog)
     }
 
+    /**
+     * 全部节目一行（对应经典封面墙「全部」分段的 HostRow）：
+     * 名称 + 「主播 · 频率 · 分类」（空字段自动省略）+ 订阅态 + 该节目未读新单集数。
+     */
+    fun showRow(show: Show, unread: Int, subscribed: Boolean): ExShowCard = ExShowCard(
+        id = show.id,
+        show = show,
+        name = show.name,
+        meta = listOf(show.host, show.freq, show.cat).filter { it.isNotBlank() }.joinToString(" · "),
+        cat = show.cat,
+        subscribed = subscribed,
+        unread = unread.coerceAtLeast(0),
+    )
+
 /** 榜单条目映射：归类「分类 · 作者」并带上订阅态与查询中标记。 */
     fun chartEntries(
         entries: List<ChartEntry>,

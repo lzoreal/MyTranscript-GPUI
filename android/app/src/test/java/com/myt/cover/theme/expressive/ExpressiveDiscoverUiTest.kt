@@ -5,13 +5,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
 import com.myt.cover.ui.LocalCoverLoader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -115,8 +119,8 @@ class ExpressiveDiscoverUiTest {
     fun chip_filters_catalog_only_and_toggles_off() {
         launch(ExUiState(view = ExView.Discover, episodes = eps, discover = discover(), chartRegion = "美国", chartTab = "总榜"))
         val allCatalog = shows.take(4)
-        // 未选芯片：本站目录前 4 个节目都在（排行卡 + 目录行各一次）
-        allCatalog.forEach { compose.onAllNodesWithText(it.name).onFirst().assertExists() }
+        // 未选芯片：本站目录前 4 个节目都在（排行卡 + 目录行各一次）；本站目录在长页底部，逐行滚到可见再断言
+        allCatalog.forEach { assertCatalogRowVisible(it.name) }
         // 点分类芯片：下发分类，目录收窄到该分类
         val cat = shows.first().cat
         compose.onAllNodesWithText(cat).onFirst().performClick()
@@ -125,7 +129,7 @@ class ExpressiveDiscoverUiTest {
         assertEquals(cat, state.discoverChip)
         val expectCatalog = shows.filter { it.cat == cat }.take(4)
         assertEquals(expectCatalog.map { it.id }, state.discover.catalog.map { it.id })
-        expectCatalog.forEach { compose.onAllNodesWithText(it.name).onFirst().assertExists() }
+        expectCatalog.forEach { assertCatalogRowVisible(it.name) }
         // 不在该分类的节目（若有）不再出现在本站目录
         val outside = shows.firstOrNull { it.cat != cat }
         if (outside != null) {
@@ -136,7 +140,15 @@ class ExpressiveDiscoverUiTest {
         assertEquals(ExIntent.SetDiscoverChip(null), intents.last())
         compose.waitForIdle()
         assertEquals(null, state.discoverChip)
-        allCatalog.forEach { compose.onAllNodesWithText(it.name).onFirst().assertExists() }
+        expectCatalog.forEach { assertCatalogRowVisible(it.name) }
+        allCatalog.forEach { assertCatalogRowVisible(it.name) }
+    }
+
+    /** 发现页是长列表：滚到该节目所在行可见并断言，然后回到顶部（后续点分类芯片不受影响）。 */
+    private fun assertCatalogRowVisible(name: String) {
+        compose.onNodeWithTag("ex-discover-list").performScrollToNode(hasText(name))
+        compose.onAllNodesWithText(name).onFirst().assertExists()
+        compose.onNodeWithTag("ex-discover-list").performScrollToIndex(0)
     }
 
     @Test

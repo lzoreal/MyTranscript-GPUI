@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -62,20 +63,41 @@ fun ExDiscoverView(
     val p = exPalette()
     val discover = state.discover
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().testTag("ex-discover-list"),
         contentPadding = PaddingValues(
             top = contentPadding.calculateTopPadding(),
             bottom = contentPadding.calculateBottomPadding() + 28.dp,
         ),
     ) {
         item(key = "header", contentType = "header") {
-            ExText(
-                text = "发现",
-                size = 30.sp,
-                weight = FontWeight.ExtraBold,
-                letterSpacing = (-0.6).sp,
-                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp),
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ExText(
+                    text = "发现",
+                    size = 30.sp,
+                    weight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.6).sp,
+                    modifier = Modifier.weight(1f),
+                )
+                // 全部节目入口（对应封面墙「全部」分段）：本站目录只摆前几档，整份节目目录在这里展开。
+                Row(
+                    modifier = Modifier
+                        .exClick(onClick = { send(ExIntent.OpenAllShows) }, pressScale = 0.95f, highlight = 0.05f)
+                        .semantics { contentDescription = "全部节目" }
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    ExText("全部节目", size = 12.5.sp, weight = FontWeight.SemiBold, color = p.primary)
+                    MpIcon(
+                        MpIconKind.ChevronDown,
+                        Modifier.size(13.dp).graphicsLayer { rotationZ = -90f },
+                        p.primary,
+                    )
+                }
+            }
         }
         item(key = "search", contentType = "search") {
             Row(

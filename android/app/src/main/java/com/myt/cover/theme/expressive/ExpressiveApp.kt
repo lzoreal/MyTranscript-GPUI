@@ -114,6 +114,9 @@ fun ExpressiveApp(
                     ExView.Discover -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
                         ExDiscoverView(state = state, send = send, contentPadding = pad)
                     }
+                    ExView.AllShows -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
+                        ExAllShowsView(state = state, send = send, contentPadding = pad)
+                    }
                     ExView.ShowDetail -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
                         ExShowView(state = state, send = send, contentPadding = pad)
                     }

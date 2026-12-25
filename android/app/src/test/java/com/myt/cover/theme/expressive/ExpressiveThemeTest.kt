@@ -889,6 +889,67 @@ class ExpressiveThemeTest {
     }
 
     @Test
+    fun demo_all_shows_page_lists_catalog_with_unread_and_returns_to_discover() {
+        val c = ExpressiveDemoController(systemDark = { true })
+        val eps = c.state.episodes
+        val shows = eps.map { it.show }.distinctBy { it.id }
+        val firstShowId = eps.first().show.id
+        // 非全部节目页不持有列表
+        assertTrue(c.state.allShows.isEmpty())
+
+        // 发现 → 全部节目：整份目录按目录顺序，每行「主播 · 频率 · 分类」，未读数与收件箱未读同口径
+        c.send(ExIntent.OpenDiscover)
+        c.send(ExIntent.OpenAllShows)
+        assertEquals(ExView.AllShows, c.state.view)
+        assertEquals(ExSheet.None, c.state.sheet)
+        val rows = c.state.allShows
+        assertEquals(shows.map { it.id }, rows.map { it.id })
+        assertEquals(shows.size, rows.size)
+        val unreadByShow = c.state.inbox.filter { it.unread }.groupingBy { it.episode.show.id }.eachCount()
+        rows.forEach { row -> assertEquals(unreadByShow[row.id] ?: 0, row.unread) }
+        assertTrue(rows.any { it.unread > 0 }) // 预览收件箱前两条未读，至少一个节目带角标
+        assertTrue(rows.filter { it.unread == 0 }.isNotEmpty()) // 同时有干净的 0 未读行
+        rows.forEach { row ->
+            val show = shows.first { it.id == row.id }
+            assertEquals(show.name, row.name)
+            assertEquals(listOf(show.host, show.freq, show.cat).filter { it.isNotBlank() }.joinToString(" · "), row.meta)
+        }
+        // 订阅态与预览订阅一致（只有第一个节目默认已订阅）
+        assertEquals(listOf(firstShowId), rows.filter { it.subscribed }.map { it.id })
+
+        // 点行 → 节目详情（来路记全部节目）；返回 → 回全部节目页，列表仍在
+        val second = rows[1]
+        c.send(ExIntent.OpenShow(second.id))
+        assertEquals(ExView.ShowDetail, c.state.view)
+        assertEquals(ExView.AllShows, c.state.showReturn)
+        assertEquals(second.id, c.state.showDetail!!.id)
+        c.send(ExIntent.Back)
+        assertEquals(ExView.AllShows, c.state.view)
+        assertNull(c.state.showId)
+        assertNull(c.state.showDetail)
+        assertEquals(shows.map { it.id }, c.state.allShows.map { it.id })
+
+        // 订阅态变化（全部节目页里订阅 / 取消）：行上的 subscribed 同步刷新
+        val other = rows.first { !it.subscribed }
+        c.send(ExIntent.ToggleSubscribe(other.id))
+        assertTrue(c.state.allShows.first { it.id == other.id }.subscribed)
+        c.send(ExIntent.ToggleSubscribe(other.id))
+        assertFalse(c.state.allShows.first { it.id == other.id }.subscribed)
+
+        // 返回 → 回发现页，列表持有清空
+        c.send(ExIntent.Back)
+        assertEquals(ExView.Discover, c.state.view)
+        assertTrue(c.state.allShows.isEmpty())
+
+        // 全部功能的「全部节目」也能直达
+        c.send(ExIntent.OpenFeatures)
+        c.send(ExIntent.OpenAllShows)
+        assertEquals(ExView.AllShows, c.state.view)
+        assertEquals(ExSheet.None, c.state.sheet)
+        assertEquals(shows.size, c.state.allShows.size)
+    }
+
+    @Test
     fun demo_episode_detail_from_player_actions_and_back() {
         val c = ExpressiveDemoController(systemDark = { true })
         val eps = c.state.episodes

@@ -498,6 +498,32 @@ class ExpressiveMappingTest {
     }
 
     @Test
+    fun show_row_mapping_builds_meta_subscribed_and_unread() {
+        val base = show("a").copy(host = "主播", freq = "每周一", cat = "科技")
+        val full = ExpressiveMapping.showRow(base, unread = 3, subscribed = true)
+        assertEquals("a", full.id)
+        assertEquals(base, full.show)
+        assertEquals("节目 a", full.name)
+        // 「主播 · 频率 · 分类」三段都在
+        assertEquals("主播 · 每周一 · 科技", full.meta)
+        assertEquals("科技", full.cat)
+        assertTrue(full.subscribed)
+        assertEquals(3, full.unread)
+        // 未订阅、零未读：照常展示，不带角标
+        val plain = ExpressiveMapping.showRow(base.copy(cat = "历史"), unread = 0, subscribed = false)
+        assertEquals("主播 · 每周一 · 历史", plain.meta)
+        assertFalse(plain.subscribed)
+        assertEquals(0, plain.unread)
+        assertEquals(0, plain.rank)
+        // 空字段自动省略（只留主播）
+        val sparse = ExpressiveMapping.showRow(base.copy(host = "只主播", freq = "", cat = ""), unread = -2, subscribed = false)
+        assertEquals("只主播", sparse.meta)
+        assertEquals(0, sparse.unread) // 负值夹到 0
+        // 全部空白 → 空串，不出现孤立的「 · 」
+        assertEquals("", ExpressiveMapping.showRow(base.copy(host = " ", freq = "", cat = ""), unread = 0, subscribed = false).meta)
+    }
+
+    @Test
     fun chart_entries_mapping_meta_subscribed_and_busy() {
         val e1 = com.myt.cover.data.ChartEntry("1", "硬核 Podcast", "硬件茶谈", "科技", "", "https://apple/1")
         val e2 = com.myt.cover.data.ChartEntry("2", "无名节目", "某作者", "", "", "https://apple/2")

@@ -606,7 +606,16 @@ class ExpressiveDemoController(
         )
     }
 
-    /** 预览榜单：三行按「地区 · 分类」命名，第一行已订阅、第二行查询中（真实数据来自 VM.chartEntries）。 */
+    /** 由目录 + 预览订阅态 + 收件箱未读重算「全部节目」页（正式产品由桥接按 VM 的 unreadByShow 口径派生）。 */
+    private fun withAllShows(s: ExUiState): ExUiState {
+        val unread = s.inbox.filter { it.unread }.groupingBy { it.episode.show.id }.eachCount()
+        val rows = demoShows(s).map { show ->
+            ExpressiveMapping.showRow(show, unread[show.id] ?: 0, show.id in subs)
+        }
+        return s.copy(allShows = rows)
+    }
+
+/** 预览榜单：三行按「地区 · 分类」命名，第一行已订阅、第二行查询中（真实数据来自 VM.chartEntries）。 */
     private fun demoChart(region: String, tab: String): List<ExChartEntry> =
         demoChartEntries(listOf("$region · $tab 第 1 名", "$region · $tab 第 2 名", "$region · $tab 第 3 名"))
 
@@ -988,6 +997,7 @@ class ExpressiveDemoController(
         // ---- 发现 ----
         ExIntent.OpenDiscover -> withDiscover(s.copy(view = ExView.Discover, sheet = ExSheet.None, chartOpen = false), s.discoverChip)
         is ExIntent.SetDiscoverChip -> if (s.view == ExView.Discover) withDiscover(s, intent.chip) else s
+        ExIntent.OpenAllShows -> withAllShows(s.copy(view = ExView.AllShows, sheet = ExSheet.None, chartOpen = false, allShows = emptyList()))
         ExIntent.OpenChart -> {
             val region = s.chartRegion.ifBlank { "美国" }
             val tab = s.chartTab.ifBlank { "总榜" }
@@ -1018,6 +1028,7 @@ class ExpressiveDemoController(
             if (intent.id in subs) subs.remove(intent.id) else subs.add(intent.id)
             when (s.view) {
                 ExView.Discover -> withDiscover(s, s.discoverChip)
+                ExView.AllShows -> withAllShows(s)
                 ExView.ShowDetail -> withShow(s)
                 else -> s
             }
@@ -1641,6 +1652,8 @@ class ExpressiveDemoController(
             s.view == ExView.EpisodeDetail -> s.copy(view = s.episodeReturn, episodeId = null, episodeDetail = null, episodePanels = null)
             // 发现页：榜单浮层开着时先收浮层
             s.view == ExView.Discover && s.chartOpen -> s.copy(chartOpen = false)
+            // 全部节目页：从发现进来，返回回发现页
+            s.view == ExView.AllShows -> withDiscover(s.copy(view = ExView.Discover, sheet = ExSheet.None, allShows = emptyList()), s.discoverChip)
             s.view == ExView.Transcript && s.trFocus -> s.copy(trFocus = false)
             s.view == ExView.Transcript -> s.copy(view = s.trReturn, trFocus = false, trLookup = false, trJumpSec = null)
             s.view != ExView.Home -> s.copy(

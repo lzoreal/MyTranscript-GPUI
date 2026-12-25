@@ -8,7 +8,7 @@ import com.myt.cover.model.WordTime
 import java.util.Locale
 
 /** 主题内的一级画面。 */
-enum class ExView { Home, Me, Inbox, History, Stats, Radio, LocalFiles, Notes, Favorites, Downloads, Discover, ShowDetail, EpisodeDetail, Search, Player, Transcript, Listening, Video, Cards, Settings }
+enum class ExView { Home, Me, Inbox, History, Stats, Radio, LocalFiles, Notes, Favorites, Downloads, Discover, AllShows, ShowDetail, EpisodeDetail, Search, Player, Transcript, Listening, Video, Cards, Settings }
 
 /** 节目详情单集筛选（对应经典 ShowScreen 的 最新/最早/未听/已下载 四枚芯片）。 */
 enum class ExShowTab(val label: String) { New("最新"), Old("最早"), Unheard("未听"), Offline("已下载") }
@@ -241,6 +241,8 @@ data class ExShowCard(
     val subscribed: Boolean,
     /** 排行榜名次（1 起）；目录行为 0。 */
     val rank: Int = 0,
+    /** 该节目的未读新单集数（全部节目页用）；其它列表为 0。 */
+    val unread: Int = 0,
 )
 
 /** 精选合集：分类名 + 该分类节目数 + 前三个节目。 */
@@ -770,6 +772,8 @@ data class ExUiState(
     /** 发现页选中的分类芯片（null = 全部）。 */
     val discoverChip: String? = null,
     val discover: ExDiscover = ExDiscover(),
+    /** 全部节目页（对应封面墙「全部」分段）：整份节目目录，每行带「主播 · 频率 · 分类」与未读数。 */
+    val allShows: List<ExShowCard> = emptyList(),
     /** 榜单浮层（发现页内）：对应经典 vm.discoverChartOpen + ChartSheet。 */
     val chartOpen: Boolean = false,
     val chartRegion: String = "",
@@ -950,6 +954,8 @@ sealed interface ExIntent {
     data object ClearDownloads : ExIntent
     // ---- 发现 ----
     data object OpenDiscover : ExIntent
+    /** 打开全部节目页（发现页本站目录的「全部」、全部功能的「全部节目」）。 */
+    data object OpenAllShows : ExIntent
     /** 点分类芯片：同名再点取消（传 null 直接取消）。 */
     data class SetDiscoverChip(val chip: String?) : ExIntent
     data object OpenChart : ExIntent
