@@ -102,6 +102,7 @@ class ExpressiveBridge internal constructor(
     private var cachedDownloaded: Set<String>? = null
     private var cachedInboxKey: List<Any?>? = null
     private var cachedEpisodes: List<ExEpisode> = emptyList()
+    private var cachedFavoriteEpisodes: List<ExEpisode> = emptyList()
     private var cachedById: Map<String, ExEpisode> = emptyMap()
     private var cachedUnreadCount: Int = 0
 
@@ -166,6 +167,7 @@ class ExpressiveBridge internal constructor(
                 cachedDownloaded = downloaded
                 cachedInboxKey = inboxKey
                 cachedEpisodes = list
+                cachedFavoriteEpisodes = ExpressiveMapping.favorites(shows, { id -> vm.episodesOf(id) }, favorites, downloaded)
                 cachedById = list.associateBy { it.id }
                 cachedUnreadCount = newIds.size
             }
@@ -320,10 +322,12 @@ class ExpressiveBridge internal constructor(
             } else {
                 emptyList()
             }
+            val favoriteEpisodes = if (ui.view == ExView.Favorites) cachedFavoriteEpisodes else emptyList()
             // 本地文件只在本地文件视图里读（录音期间 500ms 计时只在那一页触发重组）。
             val onLocal = ui.view == ExView.LocalFiles
             val localFiles = if (onLocal) ExpressiveMapping.localFiles(vm.localFiles, vm.localBatchRunning, vm.localActiveId) else emptyList()
             return ui.copy(
+                favorites = favoriteEpisodes,
                 localFiles = localFiles,
                 localSheet = ui.localSheet,
                 localLinkInput = ui.localLinkInput,
@@ -441,6 +445,9 @@ class ExpressiveBridge internal constructor(
                 }
             }
             ExIntent.OpenNotes -> ui = ui.copy(view = ExView.Notes, sheet = ExSheet.None)
+            ExIntent.OpenFavorites -> ui = ui.copy(view = ExView.Favorites, sheet = ExSheet.None)
+            // 取消收藏走 VM 既有 toggleFavorite（自带「已取消收藏」toast 与落盘）
+            is ExIntent.Unfavorite -> vm.toggleFavorite(intent.id)
             ExIntent.OpenLocalFiles -> ui = ui.copy(view = ExView.LocalFiles, sheet = ExSheet.None, localSheet = ExLocalSheet.None)
             ExIntent.OpenLocalImportSheet -> ui = ui.copy(localSheet = ExLocalSheet.Import)
             ExIntent.OpenLocalLinkSheet -> {

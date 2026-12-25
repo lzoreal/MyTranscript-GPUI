@@ -210,6 +210,21 @@ object ExpressiveMapping {
         )
     }
 
+    /**
+     * 收藏单集：遍历目录里的节目 × 单集，只留主设置 `favorites` 里的集（保持目录顺序，与经典收藏页同口径）。
+     * 每项都带 `isFavorite = true`，下载标记取实时集合。
+     */
+    fun favorites(
+        shows: List<Show>,
+        episodesOf: (String) -> List<Episode>,
+        favorites: Set<String>,
+        downloaded: Set<String> = emptySet(),
+    ): List<ExEpisode> = shows.flatMap { show ->
+        episodesOf(show.id).filter { it.id in favorites }.map { ep ->
+            toExEpisode(show, ep, isFavorite = true, isDownloaded = ep.id in downloaded)
+        }
+    }
+
     /** 本地文件：首两字母封面（去空白转大写，空名兜底 AU）+ 名称 + 「时长 · 转写状态」；转写中/已转写标 active/done。 */
     fun localFileInitials(name: String): String = name.trim().take(2).uppercase().ifBlank { "AU" }
 

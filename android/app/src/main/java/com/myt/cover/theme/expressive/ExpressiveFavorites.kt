@@ -1,0 +1,143 @@
+package com.myt.cover.theme.expressive
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.myt.cover.ui.MpIconKind
+
+/**
+ * 收藏单集（对应经典 `FavoritesScreen`）：目录顺序列出主设置 `favorites` 里的集。
+ * 行 = 封面 + 标题（最多两行）+ 节目名 + 尾部取消收藏 ✕；点行起播并进入播放页。
+ * 用留白与字重分层，不加卡片容器与分隔线；播放中的一集标题用主色标出。
+ */
+@Composable
+fun ExFavoritesView(
+    state: ExUiState,
+    send: (ExIntent) -> Unit,
+    contentPadding: PaddingValues,
+    modifier: Modifier = Modifier,
+) {
+    val p = exPalette()
+    val items = state.favorites
+    Box(modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 20.dp,
+                end = 20.dp,
+                top = contentPadding.calculateTopPadding(),
+                bottom = contentPadding.calculateBottomPadding() + 28.dp,
+            ),
+        ) {
+            item(key = "header", contentType = "header") {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    ExIconButton(
+                        icon = MpIconKind.Back,
+                        contentDescription = "返回播客",
+                        onClick = { send(ExIntent.Back) },
+                        size = 42.dp,
+                        iconSize = 20.dp,
+                    )
+                    ExText(
+                        text = "收藏",
+                        size = 30.sp,
+                        weight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.6).sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            if (items.isEmpty()) {
+                item(key = "empty") {
+                    ExText(
+                        text = "还没有收藏的单集",
+                        size = 14.sp,
+                        weight = FontWeight.Medium,
+                        color = p.onSurfaceFaint,
+                        modifier = Modifier.padding(top = 26.dp),
+                    )
+                }
+            } else {
+                item(key = "gap") { Spacer(Modifier.height(8.dp)) }
+                items(items, key = { it.id }, contentType = { "favorite" }) { item ->
+                    ExFavoriteRow(
+                        item = item,
+                        active = item.id == state.nowPlayingId,
+                        onOpen = { send(ExIntent.PlayEpisode(item.id, openPlayer = true)) },
+                        onRemove = { send(ExIntent.Unfavorite(item.id)) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExFavoriteRow(
+    item: ExEpisode,
+    active: Boolean,
+    onOpen: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val p = exPalette()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .exClick(onClick = onOpen, pressScale = 0.985f, highlight = 0.04f)
+            .padding(vertical = 8.dp, horizontal = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ExCover(show = item.show, modifier = Modifier.size(50.dp), shape = RoundedCornerShape(14.dp), monoSize = 15.sp)
+        Spacer(Modifier.size(12.dp))
+        Column(Modifier.weight(1f)) {
+            ExText(
+                text = item.episode.title,
+                size = 14.5.sp,
+                weight = FontWeight.SemiBold,
+                maxLines = 2,
+                lineHeight = 19.5.sp,
+                letterSpacing = (-0.15).sp,
+                color = if (active) p.primary else p.onSurface,
+            )
+            Spacer(Modifier.height(3.dp))
+            ExText(
+                text = listOf(item.show.name, item.numberLabel).filter { it.isNotEmpty() }.joinToString(" · "),
+                size = 12.sp,
+                weight = FontWeight.Medium,
+                color = p.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+        Spacer(Modifier.size(4.dp))
+        ExIconButton(
+            icon = MpIconKind.Close,
+            contentDescription = "取消收藏",
+            onClick = onRemove,
+            size = 36.dp,
+            iconSize = 15.dp,
+            glass = false,
+            tint = p.onSurfaceVariant,
+        )
+    }
+}

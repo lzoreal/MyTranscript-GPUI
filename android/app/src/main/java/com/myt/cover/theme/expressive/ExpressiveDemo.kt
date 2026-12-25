@@ -367,6 +367,7 @@ class ExpressiveDemoController(
             appearance = ExAppearance.Dark,
             systemDark = systemDark(),
             episodes = episodes,
+            favorites = episodes.filter { it.isFavorite },
             radioStations = catalog,
             inbox = episodes.take(4).mapIndexed { i, e -> ExInboxItem(e, unread = i < 2) },
             inboxUnread = 2,
@@ -479,7 +480,18 @@ class ExpressiveDemoController(
         }
         ExIntent.ToggleLiked -> {
             val next = !s.liked
-            s.copy(liked = next).patch(s.nowPlayingId) { it.copy(isFavorite = next) }
+            val patched = s.copy(liked = next).patch(s.nowPlayingId) { it.copy(isFavorite = next) }
+            val curId = s.nowPlayingId
+            val nextFavs = when {
+                curId == null -> patched.favorites
+                next -> if (patched.favorites.any { it.id == curId }) {
+                    patched.favorites.map { if (it.id == curId) patched.episode(curId) ?: it else it }
+                } else {
+                    patched.favorites + listOfNotNull(patched.episode(curId))
+                }
+                else -> patched.favorites.filterNot { it.id == curId }
+            }
+            patched.copy(favorites = nextFavs)
         }
         ExIntent.CycleSpeed -> s.copy(speed = ExFormat.nextSpeed(s.speed))
         ExIntent.ToggleSleepTimer -> s.copy(sleepLabel = ExFormat.nextSleep(s.sleepLabel))
@@ -543,6 +555,19 @@ class ExpressiveDemoController(
             val next = s.inbox.filterNot { it.episode.id == intent.id }
             if (next.size == s.inbox.size) return s
             s.copy(inbox = next, inboxUnread = next.count { it.unread })
+        }
+        ExIntent.OpenFavorites -> s.copy(
+            view = ExView.Favorites,
+            sheet = ExSheet.None,
+            favorites = s.episodes.filter { it.isFavorite },
+        )
+        is ExIntent.Unfavorite -> {
+            if (s.favorites.none { it.id == intent.id }) return s
+            val patched = s.patch(intent.id) { it.copy(isFavorite = false) }
+            patched.copy(
+                favorites = patched.favorites.filterNot { it.id == intent.id },
+                liked = if (s.nowPlayingId == intent.id) false else s.liked,
+            )
         }
         ExIntent.OpenLocalFiles -> s.copy(
             view = ExView.LocalFiles,

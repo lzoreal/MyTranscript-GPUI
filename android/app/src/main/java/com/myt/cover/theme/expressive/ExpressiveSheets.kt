@@ -205,7 +205,26 @@ internal fun FeaturesSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
                 send(ExIntent.ToggleLiked)
             }
         }
-        // 第四行：宽条入口，承接经典的「摘录与笔记」（摘录本 / 书签 / 笔记三屏合为一个页面三段）。
+        // 宽条入口：承接经典的「我的 → 资料」二级页（收藏 / 摘录与笔记 / 本地文件）。
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 2.dp)
+                .height(50.dp)
+                .exGlass(RoundedCornerShape(25.dp), 25.dp)
+                .exClick(onClick = { send(ExIntent.OpenFavorites) }, pressScale = 0.97f)
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            MpIcon(MpIconKind.Star, Modifier.size(19.dp), p.onSurface)
+            Spacer(Modifier.size(11.dp))
+            ExText("收藏单集", size = 14.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            MpIcon(
+                MpIconKind.ChevronDown,
+                Modifier.size(16.dp).graphicsLayer { rotationZ = -90f },
+                p.onSurfaceFaint,
+            )
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()

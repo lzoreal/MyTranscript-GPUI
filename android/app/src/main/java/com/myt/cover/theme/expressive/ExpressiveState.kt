@@ -8,7 +8,7 @@ import com.myt.cover.model.WordTime
 import java.util.Locale
 
 /** 主题内的一级画面。 */
-enum class ExView { Home, Inbox, History, Stats, Radio, LocalFiles, Notes, Search, Player, Transcript, Settings }
+enum class ExView { Home, Inbox, History, Stats, Radio, LocalFiles, Notes, Favorites, Search, Player, Transcript, Settings }
 
 /** 本地文件页内的浮层：导入方式选择 / 从链接导入（录音浮层由录制状态自动撑起）。 */
 enum class ExLocalSheet { None, Import, Link }
@@ -309,6 +309,8 @@ data class ExUiState(
     val bookmarks: List<ExBookmarkItem> = emptyList(),
     /** 笔记（仅摘录与笔记视图填充）。 */
     val notes: List<ExNoteItem> = emptyList(),
+    /** 收藏单集（仅收藏视图填充）：按目录顺序，只含主设置 `favorites` 里的集。 */
+    val favorites: List<ExEpisode> = emptyList(),
     /** 文字稿视图一次性的定位秒数（书签「回到原文那一句」）；消费后不再重复滚动。 */
     val trJumpSec: Double? = null,
     /** 本地文件列表（仅本地文件视图填充）：首两字母封面 + 「时长 · 转写状态」。 */
@@ -413,6 +415,9 @@ sealed interface ExIntent {
     data object OpenHistory : ExIntent
     data object OpenStats : ExIntent
     data object OpenNotes : ExIntent
+    data object OpenFavorites : ExIntent
+    /** 取消收藏某集（与经典收藏页尾部 ✕ 同口径：调既有 toggleFavorite）。 */
+    data class Unfavorite(val id: String) : ExIntent
     data object OpenLocalFiles : ExIntent
     data object OpenLocalImportSheet : ExIntent
     data object OpenLocalLinkSheet : ExIntent

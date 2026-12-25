@@ -421,6 +421,33 @@ class ExpressiveMappingTest {
         assertTrue(ExpressiveMapping.statDayDetail(emptyList()) { "" }.isEmpty())
     }
 
+    /* ------------------------------------------------------------ 收藏单集 */
+
+    @Test
+    fun favorites_mapping_keeps_catalog_order_and_only_favorited_episodes() {
+        val s1 = show("aspiring")
+        val s2 = show("rest")
+        val catalog = mapOf(
+            "aspiring" to listOf(episode("e1", "aspiring", "269. 第一集"), episode("e2", "aspiring", "270. 第二集")),
+            "rest" to listOf(episode("e3", "rest", "723. 骑兵冲锋"), episode("e4", "rest", "724. 别集")),
+        )
+        // 收藏集合乱序：输出仍按目录（节目 → 单集）顺序，且每项都标 isFavorite
+        val out = ExpressiveMapping.favorites(
+            shows = listOf(s1, s2),
+            episodesOf = { catalog[it].orEmpty() },
+            favorites = setOf("e4", "e1", "missing"),
+            downloaded = setOf("e4"),
+        )
+        assertEquals(listOf("e1", "e4"), out.map { it.id })
+        assertEquals(listOf("e1", "e4"), out.map { it.episode.id })
+        assertEquals(listOf("节目 aspiring", "节目 rest"), out.map { it.show.name })
+        assertEquals(listOf("#269", "#724"), out.map { it.numberLabel }) // 前导序号「724. 别集」也读成期号
+        assertTrue(out.all { it.isFavorite })
+        assertEquals(listOf(false, true), out.map { it.isDownloaded })
+        // 没有收藏 → 空表
+        assertTrue(ExpressiveMapping.favorites(listOf(s1, s2), { catalog[it].orEmpty() }, emptySet()).isEmpty())
+    }
+
     /* ------------------------------------------------------------ 本地文件 */
 
     @Test

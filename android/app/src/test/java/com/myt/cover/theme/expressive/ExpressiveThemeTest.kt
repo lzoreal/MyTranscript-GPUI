@@ -649,6 +649,44 @@ class ExpressiveThemeTest {
     }
 
     @Test
+    fun demo_favorites_list_unfavorite_and_open_episode() {
+        val c = ExpressiveDemoController(systemDark = { true })
+        c.send(ExIntent.OpenFeatures)
+        c.send(ExIntent.OpenFavorites)
+        assertEquals(ExView.Favorites, c.state.view)
+        assertEquals(ExSheet.None, c.state.sheet)
+        // 目录顺序：ep-2 未收藏，其余五集都在
+        assertEquals(listOf("ep-0", "ep-1", "ep-3", "ep-4", "ep-5"), c.state.favorites.map { it.id })
+        assertTrue(c.state.favorites.all { it.isFavorite })
+        assertEquals("The Aspiring Psychologist", c.state.favorites.first().show.name)
+
+        // 取消收藏：行消失，原单集标记同步清掉；未知 id 不动
+        c.send(ExIntent.Unfavorite("ep-1"))
+        assertEquals(listOf("ep-0", "ep-3", "ep-4", "ep-5"), c.state.favorites.map { it.id })
+        assertEquals(false, c.state.episodes.first { it.id == "ep-1" }.isFavorite)
+        c.send(ExIntent.Unfavorite("missing"))
+        assertEquals(4, c.state.favorites.size)
+
+        // 点行：起播并进入播放页
+        c.send(ExIntent.PlayEpisode("ep-3", openPlayer = true))
+        assertEquals(ExView.Player, c.state.view)
+        assertEquals("ep-3", c.state.nowPlayingId)
+        assertTrue(c.state.liked)
+        // 播放页取消喜欢：收藏列表同步移出（不靠再次进入页面重算）
+        c.send(ExIntent.ToggleLiked)
+        assertFalse(c.state.liked)
+        assertEquals(listOf("ep-0", "ep-4", "ep-5"), c.state.favorites.map { it.id })
+
+        // 再喜欢回来：重新进入收藏页按单集实时标记重算，回到四集
+        c.send(ExIntent.ToggleLiked)
+        c.send(ExIntent.OpenFavorites)
+        assertEquals(listOf("ep-0", "ep-3", "ep-4", "ep-5"), c.state.favorites.map { it.id })
+
+        c.send(ExIntent.Back)
+        assertEquals(ExView.Home, c.state.view)
+    }
+
+    @Test
     fun demo_data_is_complete_and_consistent() {
         val eps = ExpressiveDemoData.episodes()
         assertEquals(6, eps.size)
