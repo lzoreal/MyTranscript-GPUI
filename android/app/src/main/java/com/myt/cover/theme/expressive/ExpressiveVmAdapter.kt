@@ -19,6 +19,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
@@ -93,8 +94,20 @@ import com.myt.cover.scanAdsWithAi
 import com.myt.cover.toggleAdAutoSkip
 import com.myt.cover.transcribeOffline
 import com.myt.cover.ui.formatBytes
+import com.myt.cover.ui.copyPlainText
+import com.myt.cover.feature.files.SafTextWriter
+import com.myt.cover.captureExcerptHere
+import com.myt.cover.toggleIntensive
+import com.myt.cover.collapseIntensive
+import com.myt.cover.intensiveStep
+import com.myt.cover.intensiveStepsFor
+import com.myt.cover.resetIntensive
+import com.myt.cover.updateIntensiveNote
+import com.myt.cover.saveIntensiveNote
+import com.myt.cover.reader.Intensive
 import com.myt.cover.reader.SearchHit
 import com.myt.cover.reader.SkipLevel
+import com.myt.cover.reader.TranscriptExport
 import com.myt.cover.reader.TranscriptSearch
 import com.myt.cover.reader.VocabStore
 import com.myt.cover.isLineBookmarked
@@ -155,6 +168,7 @@ import com.myt.cover.playback.PlaybackService
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 /**
  * 迁移桥：把既有 [AppViewModel] 映射成 [ExUiState]，把 [ExIntent] 路由回 ViewModel 的既有方法。
@@ -219,6 +233,16 @@ class ExpressiveBridge internal constructor(
     private var sharePayload: String = ""
     /** 待分享的节目文案（[shareTicket] 变化时由宿主读取）。 */
     val shareText: String get() = sharePayload
+
+    // ---------- 字幕页「更多」· 导出文字稿：桥接待写内容，宿主拉起系统保存框后写盘并提示 ----------
+    /** 导出请求计数：宿主观察到变化后按待写文件名的后缀拉起「保存为 SRT / JSON」框。 */
+    var transcriptExportTicket by mutableStateOf(0)
+        private set
+    private var transcriptExportPayload: Pair<String, String>? = null
+    /** 待写入文件的默认文件名（含 .srt / .json 后缀）。 */
+    val transcriptExportName: String get() = transcriptExportPayload?.first.orEmpty()
+    /** 待写入文件的完整文本（由 TranscriptExport 生成）。 */
+    val transcriptExportText: String get() = transcriptExportPayload?.second.orEmpty()
 
     // ---------- 电台播放页歌词：桥接持有（对应经典 RadioPlayerScreen 内的歌词本地状态），UI 只读 state.radioLyrics ----------
     private var radioLyrics by mutableStateOf(ExRadioLyrics())
@@ -327,6 +351,50 @@ class ExpressiveBridge internal constructor(
 
     // 收听统计派生缓存：日志 / 目录 / 进度任一没换时不重算 overview + summary。
     private var statsLog: ListenLog? = null
+    /**
+     * 单集正文四面板（广告区间 / Podcasting 2.0 / 本集问答 / 离线语音转写）：
+     * 单集详情页与字幕页「更多」里的三个子浮层（本集问答 / 广告区间 / 离线转写）共用同一份映射。
+     */
+    private fun panelsFor(raw: Episode, rawLines: List<TranscriptLine>): ExEpisodePanels = ExpressiveMapping.episodePanels(
+        ad = if (rawLines.isEmpty()) null else ExpressiveMapping.adPanel(
+            ranges = vm.adRangesForLines(rawLines, raw.id),
+            autoSkip = vm.skipAds,
+            levelLabel = vm.skipLevel.label,
+            aiBusy = vm.aiAdsBusy(raw.id),
+            aiError = vm.aiAdsError(raw.id),
+            aiHasResult = vm.aiAdRanges.containsKey(raw.id),
+            aiConfigured = vm.aiConfigured,
+            markStartSec = vm.adMark?.takeIf { it.first == raw.id }?.second?.toInt(),
+            enabled = raw.hasAudio,
+        ),
+        ask = ExpressiveMapping.askPanel(
+            query = if (vm.askEpisodeId == raw.id) vm.askQuery else "",
+            searched = vm.askEpisodeId == raw.id && vm.askSearched,
+            hits = if (vm.askEpisodeId == raw.id) vm.askHits else emptyList(),
+            hasLines = rawLines.isNotEmpty(),
+            aiConfigured = vm.aiConfigured,
+            ai = vm.aiAnswer?.takeIf { it.episodeId == raw.id },
+        ),
+        extras = ExpressiveMapping.extras(raw.persons, raw.alternates),
+        asr = ExpressiveMapping.asrPanel(
+            modelReady = vm.asrModelReady,
+            modelError = vm.asrModelError,
+            modelStage = vm.asrModelStage,
+            modelFraction = vm.asrModelFraction,
+            modelSizeLabel = formatBytes(vm.asrModelSize),
+            local = vm.hasLocalAudio(raw.id),
+            transcribing = vm.isTranscribing(raw.id),
+            stage = vm.asrStage,
+            fraction = vm.asrFraction,
+            resultCount = vm.asrResultFor(raw.id)?.lines?.size,
+            hasCache = vm.hasAsrCache(raw.id),
+            error = vm.asrError,
+            downloadFraction = vm.downloadFraction(raw.id),
+            downloadedLabel = formatBytes(vm.downloadedBytes(raw.id)),
+            hasAudio = raw.hasAudio,
+        ),
+    )
+
     private var statsData: Any? = null
     private var statsProgress: Map<String, Long>? = null
     private var cachedStats: ExStats? = null
@@ -728,45 +796,7 @@ class ExpressiveBridge internal constructor(
                     val rawLines = if (vm.isTranscriptReady(raw.id)) vm.transcriptLines(raw.id) else emptyList()
                     val trLines = ExpressiveMapping.transcript(rawLines)
                     // 正文四面板：广告区间（有文字稿才出现）/ Podcasting 2.0 / 本集问答 / 离线语音转写。
-                    val panels = ExpressiveMapping.episodePanels(
-                        ad = if (rawLines.isEmpty()) null else ExpressiveMapping.adPanel(
-                            ranges = vm.adRangesForLines(rawLines, raw.id),
-                            autoSkip = vm.skipAds,
-                            levelLabel = vm.skipLevel.label,
-                            aiBusy = vm.aiAdsBusy(raw.id),
-                            aiError = vm.aiAdsError(raw.id),
-                            aiHasResult = vm.aiAdRanges.containsKey(raw.id),
-                            aiConfigured = vm.aiConfigured,
-                            markStartSec = vm.adMark?.takeIf { it.first == raw.id }?.second?.toInt(),
-                            enabled = raw.hasAudio,
-                        ),
-                        ask = ExpressiveMapping.askPanel(
-                            query = if (vm.askEpisodeId == raw.id) vm.askQuery else "",
-                            searched = vm.askEpisodeId == raw.id && vm.askSearched,
-                            hits = if (vm.askEpisodeId == raw.id) vm.askHits else emptyList(),
-                            hasLines = rawLines.isNotEmpty(),
-                            aiConfigured = vm.aiConfigured,
-                            ai = vm.aiAnswer?.takeIf { it.episodeId == raw.id },
-                        ),
-                        extras = ExpressiveMapping.extras(raw.persons, raw.alternates),
-                        asr = ExpressiveMapping.asrPanel(
-                            modelReady = vm.asrModelReady,
-                            modelError = vm.asrModelError,
-                            modelStage = vm.asrModelStage,
-                            modelFraction = vm.asrModelFraction,
-                            modelSizeLabel = formatBytes(vm.asrModelSize),
-                            local = vm.hasLocalAudio(raw.id),
-                            transcribing = vm.isTranscribing(raw.id),
-                            stage = vm.asrStage,
-                            fraction = vm.asrFraction,
-                            resultCount = vm.asrResultFor(raw.id)?.lines?.size,
-                            hasCache = vm.hasAsrCache(raw.id),
-                            error = vm.asrError,
-                            downloadFraction = vm.downloadFraction(raw.id),
-                            downloadedLabel = formatBytes(vm.downloadedBytes(raw.id)),
-                            hasAudio = raw.hasAudio,
-                        ),
-                    )
+                    val panels = panelsFor(raw, rawLines)
                     ExpressiveMapping.episodeDetail(
                         show = detailShow,
                         ep = raw,
@@ -944,6 +974,29 @@ class ExpressiveBridge internal constructor(
             // 本地文件只在本地文件视图里读（录音期间 500ms 计时只在那一页触发重组）。
             val onLocal = ui.view == ExView.LocalFiles
             val localFiles = if (onLocal) ExpressiveMapping.localFiles(vm.localFiles, vm.localBatchRunning, vm.localActiveId) else emptyList()
+            // 字幕页 · 精听四步：只在字幕视图且面板展开时派生（步骤 / 复述草稿 / 本集笔记数 / 盲听遮稿）。
+            val intensive = if (ui.view == ExView.Transcript && !vm.intensiveCollapsed) {
+                ExIntensive(
+                    steps = Intensive.normalizeSteps(nowId?.let { vm.intensiveStepsFor(it) }),
+                    note = vm.intensiveNote,
+                    episodeNotes = if (nowId != null) vm.notes.count { it.episodeId == nowId } else 0,
+                    blind = vm.intensiveBlind,
+                )
+            } else {
+                null
+            }
+            // 复读循环：字幕页状态行读这一份（对应经典 vm.repeatLoop）。
+            val repeat = vm.repeatLoop?.let { ExRepeat(it.startSec, it.endSec, it.left) }
+            // 字幕页「更多」三个本集子浮层：只在对应浮层打开时复用单集正文面板数据。
+            val readerPanels = if (
+                ui.view == ExView.Transcript &&
+                (ui.sheet == ExSheet.ReaderAsk || ui.sheet == ExSheet.ReaderAd || ui.sheet == ExSheet.ReaderAsr) &&
+                rich != null
+            ) {
+                panelsFor(rich, rawLines)
+            } else {
+                null
+            }
             return ui.copy(
                 discoverChip = ui.discoverChip,
                 discover = discover,
@@ -989,6 +1042,9 @@ class ExpressiveBridge internal constructor(
                 readerFontSp = vm.readerFontSp,
                 readerLead = vm.readerLead,
                 readerAutoScroll = vm.autoScroll,
+                intensive = intensive,
+                repeat = repeat,
+                readerPanels = readerPanels,
                 moduleNotes = vm.moduleNotes,
                 cardsEnabled = vm.pluginCardsEnabled,
                 live = live,
@@ -1893,6 +1949,81 @@ class ExpressiveBridge internal constructor(
                 val pb = vm.playbackState
                 if (pb.currentMediaId == ep.id && !pb.ended) vm.seekTo(ms) else vm.playAndSeek(ep, ms)
             }
+            // ---- 字幕页「更多」浮层（对齐经典 ReaderScreen moreSheet / exportSheet / ask / ad / asr 子浮层）----
+            ExIntent.OpenTrMore -> ui = ui.copy(sheet = ExSheet.ReaderMore)
+            ExIntent.OpenTrExport -> ui = ui.copy(sheet = ExSheet.ReaderExport)
+            ExIntent.CopyTranscript -> {
+                val id = ui.nowPlayingId
+                val raw = if (id != null) vm.transcriptLines(id) else emptyList()
+                ui = ui.copy(sheet = ExSheet.None)
+                if (raw.isEmpty()) {
+                    vm.toast("当前没有可复制的文字稿")
+                } else {
+                    val ok = copyPlainText(app, "文字稿", TranscriptExport.plain(raw, vm.bilingual))
+                    vm.toast(if (ok) "已复制 ${raw.size} 段" else "复制失败：剪贴板不可用")
+                }
+            }
+            is ExIntent.ExportTranscript -> {
+                val id = ui.nowPlayingId ?: return
+                val raw = vm.transcriptLines(id)
+                if (raw.isEmpty()) {
+                    vm.toast("当前没有可导出的文字稿")
+                } else {
+                    val base = vm.episode(id)?.title.orEmpty()
+                        .replace(Regex("[\\\\/:*?\"<>|\\r\\n]"), "_")
+                        .trim()
+                        .take(60)
+                        .ifBlank { "transcript" }
+                    val text = if (intent.srt) TranscriptExport.srt(raw, vm.bilingual) else TranscriptExport.json(raw, vm.bilingual)
+                    transcriptExportPayload = "$base.${if (intent.srt) "srt" else "json"}" to text
+                    ui = ui.copy(sheet = ExSheet.None)
+                    transcriptExportTicket += 1
+                }
+            }
+            ExIntent.ReloadTranscript -> {
+                ui.nowPlayingId?.let { vm.loadTranscript(it, force = true) }
+                vm.toast("正在重新加载文字稿…")
+                ui = ui.copy(sheet = ExSheet.None)
+            }
+            ExIntent.ToggleIntensive -> {
+                ui.nowPlayingId?.let { vm.toggleIntensive(it) }
+                ui = ui.copy(sheet = ExSheet.None)
+            }
+            is ExIntent.IntensiveStep -> ui.nowPlayingId?.let { vm.intensiveStep(it, intent.index) }
+            ExIntent.ResetIntensive -> ui.nowPlayingId?.let { vm.resetIntensive(it) }
+            ExIntent.CollapseIntensive -> vm.collapseIntensive()
+            is ExIntent.SetIntensiveNote -> vm.updateIntensiveNote(intent.text)
+            ExIntent.SaveIntensiveNote -> ui.nowPlayingId?.let { vm.saveIntensiveNote(it) }
+            ExIntent.ToggleRepeat -> {
+                val id = ui.nowPlayingId
+                val ep = id?.let { vm.episode(it) }
+                ui = ui.copy(sheet = ExSheet.None)
+                if (id == null || ep == null) {
+                    vm.toast("这一集还没有可复读的文字稿。")
+                } else if (vm.repeatLoop != null) {
+                    vm.stopRepeat()
+                } else {
+                    val lines = state.transcript
+                    if (lines.isEmpty()) {
+                        vm.toast("这一集还没有可复读的文字稿。")
+                    } else {
+                        val pos = if (vm.playbackState.currentMediaId == ep.id) vm.progressMs(ep) else 0L
+                        val idx = ExpressiveMapping.jumpLineIndex(lines, pos / 1000.0)
+                        vm.repeatLine(id, idx, 3)
+                    }
+                }
+            }
+            ExIntent.StopRepeat -> vm.stopRepeat()
+            ExIntent.CaptureExcerpt -> {
+                ui.nowPlayingId?.let { vm.captureExcerptHere(it) }
+                ui = ui.copy(sheet = ExSheet.None)
+            }
+            ExIntent.OpenTrAsk -> {
+                ui.nowPlayingId?.let { vm.resetAsk(it) }
+                ui = ui.copy(sheet = ExSheet.ReaderAsk)
+            }
+            ExIntent.OpenTrAd -> ui = ui.copy(sheet = ExSheet.ReaderAd)
+            ExIntent.OpenTrAsr -> ui = ui.copy(sheet = ExSheet.ReaderAsr)
             is ExIntent.WordTap -> ui = ui.copy(
                 sheet = ExSheet.Word,
                 word = ExWord(
@@ -2131,6 +2262,32 @@ fun ExpressiveThemeHost(
     }
     LaunchedEffect(bridge.exportTicket) {
         if (bridge.exportTicket > 0) exportLauncher.launch("myt-excerpts.json")
+    }
+
+    // 字幕页「更多」· 导出文字稿：按待写文件名后缀拉起系统「保存为 SRT / JSON」框，选好落点后写盘并提示
+    // （对齐经典 ReaderScreen 的 exportSrtLauncher / exportJsonLauncher + SafTextWriter.writeText）。
+    val exportScope = rememberCoroutineScope()
+    val finishTranscriptExport: (Uri?) -> Unit = { uri ->
+        if (uri != null) {
+            val name = bridge.transcriptExportName
+            val text = bridge.transcriptExportText
+            exportScope.launch {
+                val ok = SafTextWriter.writeText(appContext, uri, text)
+                vm.toast(if (ok) "已导出 $name" else "导出文字稿失败")
+            }
+        }
+    }
+    val transcriptSrtLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/x-subrip"),
+    ) { uri -> finishTranscriptExport(uri) }
+    val transcriptJsonLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri -> finishTranscriptExport(uri) }
+    LaunchedEffect(bridge.transcriptExportTicket) {
+        if (bridge.transcriptExportTicket > 0) {
+            val name = bridge.transcriptExportName
+            if (name.endsWith(".json")) transcriptJsonLauncher.launch(name) else transcriptSrtLauncher.launch(name)
+        }
     }
 
     // 本地文件：系统音频多选器；录一段先查麦克风权限，未授权就申请，拒绝时给出提示。

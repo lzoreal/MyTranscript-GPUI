@@ -28,6 +28,7 @@ import com.myt.cover.reader.AdRange
 import com.myt.cover.reader.AskCue
 import com.myt.cover.reader.AskHit
 import com.myt.cover.reader.EpisodeAsk
+import com.myt.cover.reader.Intensive
 import com.myt.cover.reader.SearchField
 import com.myt.cover.reader.SearchHit
 import com.myt.cover.reader.SkipLevel
@@ -809,6 +810,24 @@ class ExpressiveDemoController(
     private fun withPanels(s: ExUiState): ExUiState {
         val id = s.episodeId ?: return s.copy(episodePanels = null)
         val ex = s.episodes.firstOrNull { it.id == id } ?: return s.copy(episodePanels = null)
+        return s.copy(episodePanels = panelsFor(s, id, ex))
+    }
+
+    /**
+     * 字幕页「更多」的本集子浮层（本集问答 / 广告区间 / 离线转写）：与单集详情同一份面板映射，
+     * 跟随当前在播单集实时重算（正式产品由桥接在打开这三个浮层时派生 readerPanels）。
+     */
+    private fun syncTranscriptPanels(s: ExUiState): ExUiState {
+        val need = s.view == ExView.Transcript &&
+            (s.sheet == ExSheet.ReaderAsk || s.sheet == ExSheet.ReaderAd || s.sheet == ExSheet.ReaderAsr)
+        if (!need) return if (s.readerPanels != null) s.copy(readerPanels = null) else s
+        val id = s.nowPlayingId ?: return s.copy(readerPanels = null)
+        val ex = s.episodes.firstOrNull { it.id == id } ?: return s.copy(readerPanels = null)
+        return s.copy(readerPanels = panelsFor(s, id, ex))
+    }
+
+    /** 单集面板映射（预览替身）：广告区间 / 本集问答 / Podcasting 2.0 / 离线语音转写。 */
+    private fun panelsFor(s: ExUiState, id: String, ex: ExEpisode): ExEpisodePanels {
         val lines = ex.transcript
         val ad = if (lines.isEmpty()) {
             null
@@ -851,7 +870,7 @@ class ExpressiveDemoController(
             downloadedLabel = ExFormat.bytes(demoBytes(ex)),
             hasAudio = true,
         )
-        return s.copy(episodePanels = ExpressiveMapping.episodePanels(ad = ad, ask = ask, extras = extras, asr = asr))
+        return ExpressiveMapping.episodePanels(ad = ad, ask = ask, extras = extras, asr = asr)
     }
 
     /** 由目录单集 + 预览进度重算单集详情（hero / 主胶囊 / 次动作 / 章节高亮 / 文字稿预览）。 */
@@ -1025,7 +1044,8 @@ class ExpressiveDemoController(
         return s.copy(radioLyrics = demoLyrics)
     }
 
-    private fun reduce(s: ExUiState, intent: ExIntent): ExUiState = syncLyrics(syncRadio(reduceInner(s, intent)))
+    private fun reduce(s: ExUiState, intent: ExIntent): ExUiState =
+        syncTranscriptPanels(syncLyrics(syncRadio(reduceInner(s, intent))))
 
     /** 电台相关意图（目录 / 播放 / 详情 / 我的电台 / 播放页 / 歌词）；非电台意图返回 null 交回 reduceInner。 */
     private fun reduceRadio(s: ExUiState, intent: ExIntent): ExUiState? {
@@ -1223,6 +1243,80 @@ class ExpressiveDemoController(
             val ep = s.nowPlaying ?: return null
             if (!ep.episode.hasAudio) s else s.copy(positionMs = intent.positionMs.coerceIn(0L, s.durationMs.coerceAtLeast(1L)))
         }
+        // ---- 字幕页「更多」浮层：导出 / 精听四步 / 逐句复读 / 摘录 / 本集三面板 ----
+        ExIntent.OpenTrMore -> s.copy(sheet = ExSheet.ReaderMore)
+        ExIntent.OpenTrExport -> s.copy(sheet = ExSheet.ReaderExport)
+        ExIntent.CopyTranscript -> s.copy(sheet = ExSheet.None)
+        is ExIntent.ExportTranscript -> s.copy(sheet = ExSheet.None)
+        ExIntent.ReloadTranscript -> s.copy(sheet = ExSheet.None)
+        ExIntent.ToggleIntensive -> {
+            if (s.transcript.isEmpty()) {
+                s.copy(sheet = ExSheet.None)
+            } else if (s.intensive == null) {
+                s.copy(
+                    sheet = ExSheet.None,
+                    intensive = ExIntensive(
+                        steps = List(4) { false },
+                        note = "",
+                        episodeNotes = s.notes.count { it.episodeId == s.nowPlayingId },
+                        blind = false,
+                    ),
+                )
+            } else {
+                s.copy(sheet = ExSheet.None, intensive = null)
+            }
+        }
+        is ExIntent.IntensiveStep -> s.intensive?.let { cur ->
+            if (intent.index !in 0..3 || s.transcript.isEmpty()) {
+                s
+            } else {
+                val steps = Intensive.markStep(cur.steps, intent.index)
+                val blind = when (intent.index) {
+                    0 -> true
+                    1, 3 -> false
+                    else -> cur.blind
+                }
+                s.copy(intensive = cur.copy(steps = steps, blind = blind))
+            }
+        } ?: s
+        ExIntent.ResetIntensive -> s.intensive?.let {
+            s.copy(intensive = it.copy(steps = Intensive.defaultSteps(), note = "", blind = false))
+        } ?: s
+        ExIntent.CollapseIntensive -> s.copy(intensive = null)
+        is ExIntent.SetIntensiveNote -> s.intensive?.let {
+            s.copy(intensive = it.copy(note = intent.text))
+        } ?: s
+        ExIntent.SaveIntensiveNote -> s.intensive?.let { cur ->
+            val body = cur.note.trim()
+            if (body.isEmpty()) {
+                s
+            } else {
+                val id = s.nowPlayingId.orEmpty()
+                val item = ExNoteItem(
+                    key = "intensive-${System.currentTimeMillis()}",
+                    episodeId = id,
+                    at = System.currentTimeMillis(),
+                    quote = "",
+                    body = body,
+                    source = "精听复述",
+                )
+                s.copy(intensive = cur.copy(note = "", episodeNotes = cur.episodeNotes + 1), notes = listOf(item) + s.notes)
+            }
+        } ?: s
+        ExIntent.ToggleRepeat -> {
+            if (s.repeat != null) {
+                s.copy(sheet = ExSheet.None, repeat = null)
+            } else {
+                val line = s.transcript.getOrNull(s.currentLine)
+                if (line == null) s.copy(sheet = ExSheet.None)
+                else s.copy(sheet = ExSheet.None, repeat = ExRepeat(line.startSec, line.endSec, 3))
+            }
+        }
+        ExIntent.StopRepeat -> s.copy(repeat = null)
+        ExIntent.CaptureExcerpt -> s.copy(sheet = ExSheet.None)
+        ExIntent.OpenTrAsk -> s.copy(sheet = ExSheet.ReaderAsk)
+        ExIntent.OpenTrAd -> s.copy(sheet = ExSheet.ReaderAd)
+        ExIntent.OpenTrAsr -> s.copy(sheet = ExSheet.ReaderAsr)
         else -> null
     }
 

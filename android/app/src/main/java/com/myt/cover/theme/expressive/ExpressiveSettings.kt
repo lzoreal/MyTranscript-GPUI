@@ -1355,6 +1355,11 @@ fun ExSheetHost(
                     ExSheet.RadioSleep -> RadioSleepSheetBody(state, send)
                     ExSheet.RadioLyrics -> RadioLyricsSheetBody(state, send)
                     ExSheet.RadioMore -> RadioMoreSheetBody(state, send)
+                    ExSheet.ReaderMore -> ReaderMoreSheetBody(state, send)
+                    ExSheet.ReaderExport -> ReaderExportSheetBody(state, send)
+                    ExSheet.ReaderAsk -> ReaderPanelSheetBody(state, send, ExSheet.ReaderAsk)
+                    ExSheet.ReaderAd -> ReaderPanelSheetBody(state, send, ExSheet.ReaderAd)
+                    ExSheet.ReaderAsr -> ReaderPanelSheetBody(state, send, ExSheet.ReaderAsr)
                     ExSheet.None -> Unit
                 }
             }

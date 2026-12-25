@@ -853,6 +853,135 @@ class ExpressiveThemeTest {
     }
 
     @Test
+    fun demo_transcript_more_export_intensive_repeat_and_panels_round_trip() {
+        val c = ExpressiveDemoController(systemDark = { true })
+        c.send(ExIntent.OpenTranscript)
+        assertEquals(ExView.Transcript, c.state.view)
+        assertNull(c.state.intensive)
+        assertNull(c.state.repeat)
+        assertNull(c.state.readerPanels)
+
+        // 「更多」浮层：导出格式 / 复制全文 / 重新加载 都收起浮层
+        c.send(ExIntent.OpenTrMore)
+        assertEquals(ExSheet.ReaderMore, c.state.sheet)
+        c.send(ExIntent.OpenTrExport)
+        assertEquals(ExSheet.ReaderExport, c.state.sheet)
+        c.send(ExIntent.ExportTranscript(true))
+        assertEquals(ExSheet.None, c.state.sheet)
+        c.send(ExIntent.ExportTranscript(false))
+        assertEquals(ExSheet.None, c.state.sheet)
+        c.send(ExIntent.OpenTrMore)
+        c.send(ExIntent.CopyTranscript)
+        assertEquals(ExSheet.None, c.state.sheet)
+        c.send(ExIntent.OpenTrMore)
+        c.send(ExIntent.ReloadTranscript)
+        assertEquals(ExSheet.None, c.state.sheet)
+
+        // 精听四步：开 → 第 1 步盲听 → 第 2 步看稿收盲听 → 第 4 步复述输入 → 存为笔记
+        c.send(ExIntent.OpenTrMore)
+        c.send(ExIntent.ToggleIntensive)
+        assertEquals(ExSheet.None, c.state.sheet)
+        val on = c.state.intensive!!
+        assertEquals(listOf(false, false, false, false), on.steps)
+        assertFalse(on.blind)
+        c.send(ExIntent.IntensiveStep(0))
+        assertTrue(c.state.intensive!!.steps[0])
+        assertTrue(c.state.intensive!!.blind)
+        c.send(ExIntent.IntensiveStep(1))
+        assertTrue(c.state.intensive!!.steps[1])
+        assertFalse(c.state.intensive!!.blind)
+        c.send(ExIntent.IntensiveStep(3))
+        assertTrue(c.state.intensive!!.steps[3])
+        val panelNotesBefore = c.state.intensive!!.episodeNotes
+        c.send(ExIntent.SetIntensiveNote("盘子那一段是转折"))
+        assertEquals("盘子那一段是转折", c.state.intensive!!.note)
+        val notesBefore = c.state.notes.size
+        c.send(ExIntent.SaveIntensiveNote)
+        assertEquals(notesBefore + 1, c.state.notes.size)
+        assertEquals("精听复述", c.state.notes.first().source)
+        assertEquals("ep-0", c.state.notes.first().episodeId)
+        assertEquals("盘子那一段是转折", c.state.notes.first().body)
+        assertEquals("", c.state.intensive!!.note)
+        assertEquals(panelNotesBefore + 1, c.state.intensive!!.episodeNotes)
+        // 空白复述不存；重来清空步骤与盲听；收起移除面板
+        c.send(ExIntent.SaveIntensiveNote)
+        assertEquals(notesBefore + 1, c.state.notes.size)
+        c.send(ExIntent.IntensiveStep(0))
+        assertTrue(c.state.intensive!!.blind)
+        c.send(ExIntent.ResetIntensive)
+        assertEquals(listOf(false, false, false, false), c.state.intensive!!.steps)
+        assertFalse(c.state.intensive!!.blind)
+        c.send(ExIntent.CollapseIntensive)
+        assertNull(c.state.intensive)
+        // 从「更多」再开再收
+        c.send(ExIntent.OpenTrMore)
+        c.send(ExIntent.ToggleIntensive)
+        assertNotNull(c.state.intensive)
+        c.send(ExIntent.OpenTrMore)
+        c.send(ExIntent.ToggleIntensive)
+        assertNull(c.state.intensive)
+
+        // 复读当前句：按当前播放位定位行 → 3 遍；再点即停；停止按钮清空
+        val lineIdx = ExpressiveMapping.jumpLineIndex(c.state.transcript, c.state.positionMs / 1000.0)
+        val line = c.state.transcript[lineIdx]
+        c.send(ExIntent.OpenTrMore)
+        c.send(ExIntent.ToggleRepeat)
+        assertEquals(ExSheet.None, c.state.sheet)
+        val r = c.state.repeat!!
+        assertEquals(line.startSec, r.startSec, 1e-6)
+        assertEquals(line.endSec, r.endSec, 1e-6)
+        assertEquals(3, r.left)
+        c.send(ExIntent.ToggleRepeat)
+        assertNull(c.state.repeat)
+        c.send(ExIntent.ToggleRepeat)
+        assertNotNull(c.state.repeat)
+        c.send(ExIntent.StopRepeat)
+        assertNull(c.state.repeat)
+
+        // 摘录当前句：收起浮层（摘录本写入由正式桥接处理）
+        c.send(ExIntent.OpenTrMore)
+        c.send(ExIntent.CaptureExcerpt)
+        assertEquals(ExSheet.None, c.state.sheet)
+
+        // 本集问答子浮层：打开即派生 readerPanels；输入问题刷新命中；Back 先收浮层再清 readerPanels
+        c.send(ExIntent.OpenTrMore)
+        c.send(ExIntent.OpenTrAsk)
+        assertEquals(ExSheet.ReaderAsk, c.state.sheet)
+        assertNotNull(c.state.readerPanels?.ask)
+        c.send(ExIntent.AskQueryChange("ep-0", "plates"))
+        assertEquals("plates", c.state.readerPanels?.ask?.query)
+        assertTrue(c.state.readerPanels?.ask?.hits?.isNotEmpty() == true)
+        c.send(ExIntent.Back)
+        assertEquals(ExView.Transcript, c.state.view)
+        assertEquals(ExSheet.None, c.state.sheet)
+        assertNull(c.state.readerPanels)
+
+        // 广告区间 / 离线转写子浮层同样由当前在播单集派生
+        c.send(ExIntent.OpenTrMore)
+        c.send(ExIntent.OpenTrAd)
+        assertEquals(ExSheet.ReaderAd, c.state.sheet)
+        assertNotNull(c.state.readerPanels?.ad)
+        c.send(ExIntent.Back)
+        assertEquals(ExSheet.None, c.state.sheet)
+        assertNull(c.state.readerPanels)
+        c.send(ExIntent.OpenTrMore)
+        c.send(ExIntent.OpenTrAsr)
+        assertEquals(ExSheet.ReaderAsr, c.state.sheet)
+        assertNotNull(c.state.readerPanels?.asr)
+        c.send(ExIntent.Back)
+        assertEquals(ExView.Transcript, c.state.view)
+        assertEquals(ExSheet.None, c.state.sheet)
+        assertNull(c.state.readerPanels)
+
+        // 打开摘录本：离开字幕页并收起浮层
+        c.send(ExIntent.OpenTrMore)
+        c.send(ExIntent.OpenNotesAt(ExNoteTab.Excerpts))
+        assertEquals(ExSheet.None, c.state.sheet)
+        assertEquals(ExView.Notes, c.state.view)
+        assertEquals(ExNoteTab.Excerpts, c.state.noteTab)
+    }
+
+    @Test
     fun demo_radio_station_detail_mine_and_add_station_round_trip() {
         val c = ExpressiveDemoController(systemDark = { true })
         c.send(ExIntent.OpenRadio)

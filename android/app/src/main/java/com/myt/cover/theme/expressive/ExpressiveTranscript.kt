@@ -133,8 +133,18 @@ private fun ExTranscriptNormal(
                             height = 32.dp,
                             horizontalPadding = 12.dp,
                         )
+                        ExChip(
+                            text = "更多",
+                            onClick = { send(ExIntent.OpenTrMore) },
+                            height = 32.dp,
+                            horizontalPadding = 12.dp,
+                        )
                     }
                 }
+                // 精听四步面板 / 盲听遮稿提示 / 复读状态行（对齐经典 ReaderScreen 正文上方三段）。
+                if (state.intensive != null) ExIntensivePanel(state, send)
+                if (state.intensive?.blind == true) ExBlindHint()
+                state.repeat?.let { ExRepeatRow(it, send) }
                 TranscriptLines(
                     state = state,
                     send = send,
@@ -143,7 +153,12 @@ private fun ExTranscriptNormal(
                     current = current,
                     focus = false,
                     contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 14.dp),
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .then(
+                            if (state.intensive?.blind == true) Modifier.graphicsLayer { alpha = 0.16f } else Modifier
+                        ),
                     lookup = state.trLookup,
                     onWordTap = { line, word ->
                         state.nowPlayingId?.let { id ->

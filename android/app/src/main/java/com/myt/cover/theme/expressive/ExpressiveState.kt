@@ -49,7 +49,15 @@ enum class ExNoteTab(val label: String) {
 }
 
 /** 底部 Sheet。 */
-enum class ExSheet { None, Queue, Features, Reader, Line, Word, Share, AddFeed, Station, AddStation, RadioSleep, RadioLyrics, RadioMore }
+enum class ExSheet {
+    None, Queue, Features, Reader, Line, Word, Share, AddFeed, Station, AddStation, RadioSleep, RadioLyrics, RadioMore,
+    /** 字幕页「更多」：阅读设置 / 本集文字稿（复制·导出·重载）/ 学习工具 / 离线转写。 */
+    ReaderMore,
+    /** 字幕页「导出文字稿」格式选择（SRT / JSON）。 */
+    ReaderExport,
+    /** 字幕页「更多」内的本集面板子浮层（复用单集正文四面板）。 */
+    ReaderAsk, ReaderAd, ReaderAsr,
+}
 
 /** 设置页分卡（设置项搜索按卡过滤；顺序与 ExSettingsView 中卡片出现顺序一致）。 */
 enum class ExSettingsCard {
@@ -618,6 +626,23 @@ data class ExVideo(
     val lines: List<ExVideoLine>,
 )
 
+/** 精听四步状态（对齐经典 IntensivePanel）：四步完成度 + 本集笔记计数 + 第 4 步复述输入 + 盲听遮稿。 */
+@Immutable
+data class ExIntensive(
+    val steps: List<Boolean> = listOf(false, false, false, false),
+    val note: String = "",
+    val episodeNotes: Int = 0,
+    val blind: Boolean = false,
+)
+
+/** 复读循环状态（对齐经典 RepeatStatusRow）：[startSec]–[endSec] 区间 + 剩余 [left] 遍。 */
+@Immutable
+data class ExRepeat(
+    val startSec: Double,
+    val endSec: Double,
+    val left: Int,
+)
+
 /** 字幕长按句目标（长按浮层打开时非空）。 */
 @Immutable
 data class ExLineTarget(
@@ -992,6 +1017,12 @@ data class ExUiState(
     val readerFontSp: Float = 17f,
     val readerLead: Float = 1.5f,
     val readerAutoScroll: Boolean = true,
+    /** 字幕页精听四步（null = 已收起，不渲染面板；对应经典 `!vm.intensiveCollapsed`）。 */
+    val intensive: ExIntensive? = null,
+    /** 字幕页复读循环（对应 `vm.repeatLoop`；null = 没有复读在进行）。 */
+    val repeat: ExRepeat? = null,
+    /** 字幕页「更多」打开本集问答 / 广告区间 / 离线转写子浮层时，复用单集正文面板的数据。 */
+    val readerPanels: ExEpisodePanels? = null,
     /** 笔记模块开关（决定长按浮层是否给「记一条笔记」）。 */
     val moduleNotes: Boolean = true,
     /** 学习卡片插件开关（设置页可关；卡片页停用态可一键重新打开）。 */
@@ -1558,6 +1589,42 @@ sealed interface ExIntent {
     data class TrLineLongPress(val index: Int) : ExIntent
     /** 字幕页底部时间条：拖拽 / 点按定位（该集没在播时先起播再定位）。 */
     data class SeekReader(val positionMs: Long) : ExIntent
+
+    // ---- 字幕页「更多」浮层（对齐经典 ReaderScreen moreSheet / exportSheet 与学习工具）----
+    /** 字幕页「更多」入口：打开 ReaderMore 浮层。 */
+    data object OpenTrMore : ExIntent
+    /** 「更多」→ 导出文字稿：打开格式选择浮层（SRT / JSON）。 */
+    data object OpenTrExport : ExIntent
+    /** 「复制全文」：纯文本全文写入剪贴板并提示段数。 */
+    data object CopyTranscript : ExIntent
+    /** 「导出文字稿」选格式：srt=true 导出 .srt，否则导出 .json（系统保存框）。 */
+    data class ExportTranscript(val srt: Boolean) : ExIntent
+    /** 「重新加载文字稿」：强制重拉当前集文字稿并提示。 */
+    data object ReloadTranscript : ExIntent
+    /** 「精听模式 / 收起精听模式」：切换精听四步面板展开态。 */
+    data object ToggleIntensive : ExIntent
+    /** 精听四步：点第 index 步（盲听 / 看稿 / 跟读 / 复述）。 */
+    data class IntensiveStep(val index: Int) : ExIntent
+    /** 精听四步「重来」。 */
+    data object ResetIntensive : ExIntent
+    /** 精听四步「收起」。 */
+    data object CollapseIntensive : ExIntent
+    /** 第 4 步复述输入框改字。 */
+    data class SetIntensiveNote(val text: String) : ExIntent
+    /** 第 4 步「存为笔记」。 */
+    data object SaveIntensiveNote : ExIntent
+    /** 「复读当前句 / 停止复读」：有复读在跑就停，否则从当前进度所在句复读 3 遍。 */
+    data object ToggleRepeat : ExIntent
+    /** 复读状态行「停止复读」。 */
+    data object StopRepeat : ExIntent
+    /** 「摘录当前句」：把当前进度所在句存进摘录本。 */
+    data object CaptureExcerpt : ExIntent
+    /** 「更多」→ 本集问答子浮层。 */
+    data object OpenTrAsk : ExIntent
+    /** 「更多」→ 广告区间子浮层。 */
+    data object OpenTrAd : ExIntent
+    /** 「更多」→ 离线转写（Vosk）子浮层。 */
+    data object OpenTrAsr : ExIntent
     /** 查词模式下点到单词：打开查词卡。 */
     data class WordTap(
         val word: String,
