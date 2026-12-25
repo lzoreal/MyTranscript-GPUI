@@ -365,6 +365,82 @@ class ExpressiveThemeTest {
     }
 
     @Test
+    fun demo_local_files_import_link_record_batch_remove_and_back() {
+        val c = ExpressiveDemoController(systemDark = { true })
+        c.send(ExIntent.OpenFeatures)
+        c.send(ExIntent.OpenLocalFiles)
+        assertEquals(ExView.LocalFiles, c.state.view)
+        assertEquals(ExSheet.None, c.state.sheet)
+        assertEquals(2, c.state.localFiles.size)
+        assertEquals("TE", c.state.localFiles.first().initials)
+        assertEquals("42 分钟 · 已转写", c.state.localFiles.first().sub)
+        assertEquals("18 分钟 · 待转写", c.state.localFiles.last().sub)
+
+        // 导入方式浮层：选择 / 链接 / 录一段；返回键先收浮层不离开页面
+        c.send(ExIntent.OpenLocalImportSheet)
+        assertEquals(ExLocalSheet.Import, c.state.localSheet)
+        c.send(ExIntent.Back)
+        assertEquals(ExLocalSheet.None, c.state.localSheet)
+        assertEquals(ExView.LocalFiles, c.state.view)
+
+        // 链接导入：非法地址留着浮层并给错误；一改输入错误即散；合法地址收起浮层、清输入、加一条文件
+        c.send(ExIntent.OpenLocalLinkSheet)
+        assertEquals(ExLocalSheet.Link, c.state.localSheet)
+        c.send(ExIntent.SetLocalLinkInput("ftp://example.invalid/a.mp3"))
+        c.send(ExIntent.ImportLocalLink)
+        assertEquals(ExLocalSheet.Link, c.state.localSheet)
+        assertEquals("请输入有效的 http/https 音频直链", c.state.localLinkError)
+        c.send(ExIntent.SetLocalLinkInput("https://example.invalid/a.mp3"))
+        assertNull(c.state.localLinkError)
+        c.send(ExIntent.ImportLocalLink)
+        assertEquals(ExLocalSheet.None, c.state.localSheet)
+        assertEquals("", c.state.localLinkInput)
+        assertEquals(3, c.state.localFiles.size)
+
+        // 选文件：关浮层（真正拉起系统选择器在宿主）
+        c.send(ExIntent.OpenLocalImportSheet)
+        c.send(ExIntent.PickLocalAudio)
+        assertEquals(ExLocalSheet.None, c.state.localSheet)
+
+        // 录一段：开录 → 浮层由录制状态撑起 → 停止并保存落成一条新文件
+        c.send(ExIntent.OpenLocalImportSheet)
+        c.send(ExIntent.StartRecording)
+        assertEquals(ExLocalSheet.None, c.state.localSheet)
+        assertTrue(c.state.localRecording)
+        c.send(ExIntent.StopRecording)
+        assertFalse(c.state.localRecording)
+        assertFalse(c.state.localRecordSaving)
+        assertEquals(4, c.state.localFiles.size)
+        assertEquals("新录音", c.state.localFiles.last().name)
+
+        // 取消录音：不留文件
+        c.send(ExIntent.StartRecording)
+        c.send(ExIntent.CancelRecording)
+        assertFalse(c.state.localRecording)
+        assertEquals(4, c.state.localFiles.size)
+
+        // 批量转写 ↔ 取消
+        c.send(ExIntent.ToggleBatchTranscribe)
+        assertTrue(c.state.localBatchRunning)
+        assertEquals(0.4f, c.state.localBatchFraction)
+        assertTrue(c.state.localBatchStage.isNotBlank())
+        c.send(ExIntent.ToggleBatchTranscribe)
+        assertFalse(c.state.localBatchRunning)
+        assertNull(c.state.localBatchFraction)
+        assertEquals("", c.state.localBatchStage)
+
+        // 移除单条
+        val victim = c.state.localFiles.first().id
+        c.send(ExIntent.RemoveLocalFile(victim))
+        assertEquals(3, c.state.localFiles.size)
+        assertTrue(c.state.localFiles.none { it.id == victim })
+
+        // 无浮层时返回才回首页
+        c.send(ExIntent.Back)
+        assertEquals(ExView.Home, c.state.view)
+    }
+
+    @Test
     fun demo_notes_page_tabs_remove_clear_and_jump_into_transcript() {
         val c = ExpressiveDemoController(systemDark = { true })
         c.send(ExIntent.OpenFeatures)

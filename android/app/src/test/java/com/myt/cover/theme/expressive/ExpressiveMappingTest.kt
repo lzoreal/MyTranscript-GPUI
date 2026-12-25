@@ -421,6 +421,36 @@ class ExpressiveMappingTest {
         assertTrue(ExpressiveMapping.statDayDetail(emptyList()) { "" }.isEmpty())
     }
 
+    /* ------------------------------------------------------------ 本地文件 */
+
+    @Test
+    fun local_files_mapping_initials_and_transcribe_state() {
+        // 首两字母封面：去空白、转大写；单字母保留；空名兜底 AU
+        assertEquals("TE", ExpressiveMapping.localFileInitials("  ted talk.mp3 "))
+        assertEquals("A", ExpressiveMapping.localFileInitials("a"))
+        assertEquals("AU", ExpressiveMapping.localFileInitials("   "))
+        assertEquals("AI", ExpressiveMapping.localFileInitials("ai 访谈.m4a"))
+
+        val f1 = com.myt.cover.data.LocalAudio("local-1", "TED.mp3", "/p/ted.mp3", 2_520_000L, done = true)
+        val f2 = com.myt.cover.data.LocalAudio("local-2", "ai.m4a", "/p/ai.m4a", 1_080_000L, done = false)
+        val f3 = com.myt.cover.data.LocalAudio("local-3", " noise.wav ", "/p/n.wav", 0L, done = false)
+
+        // 批量转写进行中：只有 activeId 那一行是「转写中…」，其余保持各自状态
+        val running = ExpressiveMapping.localFiles(listOf(f1, f2, f3), batchRunning = true, activeId = "local-2")
+        assertEquals(listOf("local-1", "local-2", "local-3"), running.map { it.id })
+        assertEquals(listOf("TE", "AI", "NO"), running.map { it.initials }) // 只取名称前两字符，不剥扩展名
+        assertEquals(listOf("TED.mp3", "ai.m4a", " noise.wav "), running.map { it.name })
+        assertEquals(listOf("42 分钟 · 已转写", "18 分钟 · 转写中…", "0 分钟 · 待转写"), running.map { it.sub })
+        assertEquals(listOf(false, true, false), running.map { it.active })
+        assertEquals(listOf(true, false, false), running.map { it.done })
+
+        // 未在批量转写：activeId 不生效，全部按 done 落到 已转写 / 待转写
+        val idle = ExpressiveMapping.localFiles(listOf(f2), batchRunning = false, activeId = "local-2")
+        assertEquals("18 分钟 · 待转写", idle.single().sub)
+        assertFalse(idle.single().active)
+        assertTrue(ExpressiveMapping.localFiles(emptyList(), batchRunning = true, activeId = "x").isEmpty())
+    }
+
     /* ------------------------------------------------------------ 摘录与笔记 */
 
     @Test

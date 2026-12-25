@@ -8,7 +8,23 @@ import com.myt.cover.model.WordTime
 import java.util.Locale
 
 /** 主题内的一级画面。 */
-enum class ExView { Home, Inbox, History, Stats, Radio, Notes, Search, Player, Transcript, Settings }
+enum class ExView { Home, Inbox, History, Stats, Radio, LocalFiles, Notes, Search, Player, Transcript, Settings }
+
+/** 本地文件页内的浮层：导入方式选择 / 从链接导入（录音浮层由录制状态自动撑起）。 */
+enum class ExLocalSheet { None, Import, Link }
+
+/** 本地文件一行：首两字母封面 + 名称 + 「时长 · 转写状态」。 */
+@Immutable
+data class ExLocalFile(
+    val id: String,
+    val initials: String,
+    val name: String,
+    val sub: String,
+    /** 正在被批量转写处理（转写中…）。 */
+    val active: Boolean,
+    /** 已有文字稿。 */
+    val done: Boolean,
+)
 
 /** 「摘录与笔记」页的三段：对应经典的摘录本 / 书签 / 笔记三屏。 */
 enum class ExNoteTab(val label: String) {
@@ -295,6 +311,24 @@ data class ExUiState(
     val notes: List<ExNoteItem> = emptyList(),
     /** 文字稿视图一次性的定位秒数（书签「回到原文那一句」）；消费后不再重复滚动。 */
     val trJumpSec: Double? = null,
+    /** 本地文件列表（仅本地文件视图填充）：首两字母封面 + 「时长 · 转写状态」。 */
+    val localFiles: List<ExLocalFile> = emptyList(),
+    /** 本地文件页内浮层。 */
+    val localSheet: ExLocalSheet = ExLocalSheet.None,
+    /** 从链接导入的输入框内容（桥接层持有，失败重试时保留）。 */
+    val localLinkInput: String = "",
+    val localLinkImporting: Boolean = false,
+    val localLinkError: String? = null,
+    /** 批量离线转写：进度、百分比与当前阶段。 */
+    val localBatchRunning: Boolean = false,
+    val localBatchFraction: Float? = null,
+    val localBatchStage: String = "",
+    /** 录音：时长、是否边录边转写、实时识别文本、收尾保存中。 */
+    val localRecording: Boolean = false,
+    val localRecordSaving: Boolean = false,
+    val localRecordElapsedMs: Long = 0L,
+    val localRecordLiveActive: Boolean = false,
+    val localRecordLiveText: String = "",
 ) {
     val dark: Boolean
         get() = when (appearance) {
@@ -379,6 +413,22 @@ sealed interface ExIntent {
     data object OpenHistory : ExIntent
     data object OpenStats : ExIntent
     data object OpenNotes : ExIntent
+    data object OpenLocalFiles : ExIntent
+    data object OpenLocalImportSheet : ExIntent
+    data object OpenLocalLinkSheet : ExIntent
+    data object CloseLocalSheet : ExIntent
+    data class SetLocalLinkInput(val text: String) : ExIntent
+    /** 按当前输入导入音频直链（桥接层发起下载，成功回调里关浮层并清输入）。 */
+    data object ImportLocalLink : ExIntent
+    /** 打开系统文件选择器挑音频（由宿主拉起，选完交 VM 导入）。 */
+    data object PickLocalAudio : ExIntent
+    /** 开始录音（由宿主检查麦克风权限后再调 VM）。 */
+    data object StartRecording : ExIntent
+    data object CancelRecording : ExIntent
+    data object StopRecording : ExIntent
+    data class RemoveLocalFile(val id: String) : ExIntent
+    /** 批量转写 / 取消转写（桥接按当前是否在跑决定）。 */
+    data object ToggleBatchTranscribe : ExIntent
     data class SetNoteTab(val tab: ExNoteTab) : ExIntent
     /** 点摘录一行：跳到那一集并定位到摘录起点。 */
     data class OpenExcerpt(val id: String) : ExIntent
@@ -494,5 +544,11 @@ object ExFormat {
             h > 0 -> "$h 小时"
             else -> "$m 分钟"
         }
+    }
+
+    /** 录音时长 MM:SS（与经典录音浮层同口径）。 */
+    fun recordClock(ms: Long): String {
+        val total = (ms.coerceAtLeast(0L) / 1000L).toInt()
+        return String.format(Locale.US, "%02d:%02d", total / 60, total % 60)
     }
 }

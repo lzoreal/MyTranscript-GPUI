@@ -206,6 +206,12 @@ object ExpressiveDemoData {
         return listOf(ep0, ep1, ep2, ep3, ep4, ep5)
     }
 
+    /** 预览用本地文件（正式产品里来自 vm.localFiles + 批量转写状态）。 */
+    fun localFiles(): List<ExLocalFile> = listOf(
+        ExLocalFile("local-1", "TE", "TED Radio Hour 访谈.mp3", "42 分钟 · 已转写", active = false, done = true),
+        ExLocalFile("local-2", "AI", "ai 访谈 第 3 期.m4a", "18 分钟 · 待转写", active = false, done = false),
+    )
+
     /** 预览用摘录本 / 书签 / 笔记（正式产品里来自 vm.excerpts / vm.bookmarks / vm.notes）。 */
     fun excerpts(): List<ExExcerptItem> {
         val eps = episodes()
@@ -538,6 +544,68 @@ class ExpressiveDemoController(
             if (next.size == s.inbox.size) return s
             s.copy(inbox = next, inboxUnread = next.count { it.unread })
         }
+        ExIntent.OpenLocalFiles -> s.copy(
+            view = ExView.LocalFiles,
+            sheet = ExSheet.None,
+            localSheet = ExLocalSheet.None,
+            localFiles = ExpressiveDemoData.localFiles(),
+            localLinkInput = "",
+            localLinkError = null,
+        )
+        ExIntent.OpenLocalImportSheet -> s.copy(localSheet = ExLocalSheet.Import)
+        ExIntent.OpenLocalLinkSheet -> s.copy(localSheet = ExLocalSheet.Link, localLinkInput = "", localLinkError = null)
+        ExIntent.CloseLocalSheet -> s.copy(localSheet = ExLocalSheet.None)
+        is ExIntent.SetLocalLinkInput -> s.copy(localLinkInput = intent.text, localLinkError = null)
+        ExIntent.ImportLocalLink -> {
+            val raw = s.localLinkInput.trim()
+            if (raw.startsWith("http://") || raw.startsWith("https://")) {
+                val added = ExLocalFile(
+                    id = "local-link-${s.localFiles.size}", initials = "导", name = "直链导入的音频",
+                    sub = "0 分钟 · 待转写", active = false, done = false,
+                )
+                s.copy(localSheet = ExLocalSheet.None, localLinkInput = "", localLinkError = null, localFiles = s.localFiles + added)
+            } else {
+                s.copy(localLinkError = "请输入有效的 http/https 音频直链")
+            }
+        }
+        ExIntent.PickLocalAudio -> s.copy(localSheet = ExLocalSheet.None)
+        ExIntent.StartRecording -> s.copy(
+            localSheet = ExLocalSheet.None,
+            localRecording = true,
+            localRecordElapsedMs = 0L,
+            localRecordLiveActive = true,
+            localRecordLiveText = "",
+        )
+        ExIntent.CancelRecording -> s.copy(
+            localRecording = false,
+            localRecordElapsedMs = 0L,
+            localRecordLiveText = "",
+        )
+        ExIntent.StopRecording -> if (!s.localRecording || s.localRecordSaving) {
+            s
+        } else {
+            val added = ExLocalFile(
+                id = "local-rec-${s.localFiles.size}", initials = "录音", name = "新录音",
+                sub = "0 分钟 · 待转写", active = false, done = false,
+            )
+            s.copy(
+                localRecording = false,
+                localRecordSaving = false,
+                localRecordElapsedMs = 0L,
+                localRecordLiveText = "",
+                localFiles = s.localFiles + added,
+            )
+        }
+        is ExIntent.RemoveLocalFile -> s.copy(localFiles = s.localFiles.filterNot { it.id == intent.id })
+        ExIntent.ToggleBatchTranscribe -> when {
+            s.localBatchRunning -> s.copy(localBatchRunning = false, localBatchFraction = null, localBatchStage = "")
+            s.localFiles.isEmpty() -> s
+            else -> s.copy(
+                localBatchRunning = true,
+                localBatchFraction = 0.4f,
+                localBatchStage = "正在转写「${s.localFiles.first().name}」",
+            )
+        }
         ExIntent.OpenNotes -> s.copy(
             view = ExView.Notes,
             sheet = ExSheet.None,
@@ -626,6 +694,7 @@ class ExpressiveDemoController(
         is ExIntent.SetDynamicColor -> s.copy(dynamicColor = intent.on)
         ExIntent.Back -> when {
             s.sheet != ExSheet.None -> s.copy(sheet = ExSheet.None)
+            s.view == ExView.LocalFiles && s.localSheet != ExLocalSheet.None -> s.copy(localSheet = ExLocalSheet.None)
             s.view == ExView.Transcript && s.trFocus -> s.copy(trFocus = false)
             s.view == ExView.Transcript -> s.copy(view = ExView.Player, trFocus = false, trJumpSec = null)
             s.view != ExView.Home -> s.copy(

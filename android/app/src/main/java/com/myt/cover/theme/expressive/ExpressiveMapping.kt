@@ -1,5 +1,6 @@
 package com.myt.cover.theme.expressive
 
+import com.myt.cover.data.LocalAudio
 import com.myt.cover.data.RadioStation
 import com.myt.cover.model.Episode
 import com.myt.cover.model.Show
@@ -206,6 +207,30 @@ object ExpressiveMapping {
             quote = "“${n.title.trim()}”",
             body = n.body.trim(),
             source = listOf(showNameOf(n.episodeId).trim(), date).filter { it.isNotEmpty() }.joinToString(" · "),
+        )
+    }
+
+    /** 本地文件：首两字母封面（去空白转大写，空名兜底 AU）+ 名称 + 「时长 · 转写状态」；转写中/已转写标 active/done。 */
+    fun localFileInitials(name: String): String = name.trim().take(2).uppercase().ifBlank { "AU" }
+
+    fun localFiles(
+        files: List<LocalAudio>,
+        batchRunning: Boolean,
+        activeId: String?,
+    ): List<ExLocalFile> = files.map { f ->
+        val active = batchRunning && activeId == f.id
+        val stateLabel = when {
+            active -> "转写中…"
+            f.done -> "已转写"
+            else -> "待转写"
+        }
+        ExLocalFile(
+            id = f.id,
+            initials = localFileInitials(f.name),
+            name = f.name,
+            sub = "${ExFormat.listened(f.durationMs)} · $stateLabel",
+            active = active,
+            done = f.done,
         )
     }
 

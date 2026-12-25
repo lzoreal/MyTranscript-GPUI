@@ -1,8 +1,10 @@
 package com.myt.cover.theme.expressive
 
+import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -17,16 +19,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import com.myt.cover.AppViewModel
 import com.myt.cover.addToQueue
 import com.myt.cover.applyGlassQuality
 import com.myt.cover.applySpeed
+import com.myt.cover.cancelLocalRecording
+import com.myt.cover.cancelLocalTranscribe
 import com.myt.cover.clearExcerpts
+import com.myt.cover.clearLocalLinkError
 import com.myt.cover.clearQueue
 import com.myt.cover.data.RadioStation
 import com.myt.cover.excerptJump
 import com.myt.cover.exportExcerptsToUri
+import com.myt.cover.importLocalAudio
+import com.myt.cover.importLocalAudioFromLink
 import com.myt.cover.isInQueue
 import com.myt.cover.loadRadio
 import com.myt.cover.markInboxRead
@@ -36,7 +44,11 @@ import com.myt.cover.reader.Excerpts
 import com.myt.cover.removeExcerpt
 import com.myt.cover.removeFromInbox
 import com.myt.cover.removeFromQueue
+import com.myt.cover.removeLocalAudio
+import com.myt.cover.startLocalRecording
+import com.myt.cover.stopLocalRecording
 import com.myt.cover.toggleRadioFavorite
+import com.myt.cover.transcribeLocalFiles
 import com.myt.cover.feature.ui.GlassQuality
 import com.myt.cover.model.Episode
 import com.myt.cover.model.Show
@@ -73,6 +85,14 @@ class ExpressiveBridge internal constructor(
 
     /** 摘录导出请求计数：宿主 [ExpressiveThemeHost] 观察它拉起系统「保存为 JSON」框。 */
     var exportTicket by mutableStateOf(0)
+        private set
+
+    /** 本地文件「从文件选择」请求计数：宿主拉起系统音频多选器，选完交 VM 导入。 */
+    var pickAudioTicket by mutableStateOf(0)
+        private set
+
+    /** 「录一段」请求计数：宿主检查 / 申请麦克风权限后再调 VM 开录。 */
+    var recordTicket by mutableStateOf(0)
         private set
 
     // ---------- 派生缓存：避免 500ms 进度 tick 反复重建整份单集表 ----------
@@ -300,7 +320,23 @@ class ExpressiveBridge internal constructor(
             } else {
                 emptyList()
             }
+            // 本地文件只在本地文件视图里读（录音期间 500ms 计时只在那一页触发重组）。
+            val onLocal = ui.view == ExView.LocalFiles
+            val localFiles = if (onLocal) ExpressiveMapping.localFiles(vm.localFiles, vm.localBatchRunning, vm.localActiveId) else emptyList()
             return ui.copy(
+                localFiles = localFiles,
+                localSheet = ui.localSheet,
+                localLinkInput = ui.localLinkInput,
+                localLinkImporting = onLocal && vm.localLinkImporting,
+                localLinkError = if (onLocal) vm.localLinkError else null,
+                localBatchRunning = onLocal && vm.localBatchRunning,
+                localBatchFraction = if (onLocal) vm.localBatchFraction else null,
+                localBatchStage = if (onLocal) vm.localBatchStage else "",
+                localRecording = onLocal && vm.localRecording,
+                localRecordSaving = onLocal && vm.localRecordSaving,
+                localRecordElapsedMs = if (onLocal) vm.localRecordElapsedMs else 0L,
+                localRecordLiveActive = onLocal && vm.localRecordLiveActive,
+                localRecordLiveText = if (onLocal) vm.localRecordLiveText else "",
                 noteTab = ui.noteTab,
                 excerpts = excerpts,
                 excerptMax = Excerpts.EXCERPT_MAX,
@@ -405,6 +441,38 @@ class ExpressiveBridge internal constructor(
                 }
             }
             ExIntent.OpenNotes -> ui = ui.copy(view = ExView.Notes, sheet = ExSheet.None)
+            ExIntent.OpenLocalFiles -> ui = ui.copy(view = ExView.LocalFiles, sheet = ExSheet.None, localSheet = ExLocalSheet.None)
+            ExIntent.OpenLocalImportSheet -> ui = ui.copy(localSheet = ExLocalSheet.Import)
+            ExIntent.OpenLocalLinkSheet -> {
+                vm.clearLocalLinkError()
+                ui = ui.copy(localSheet = ExLocalSheet.Link, localLinkInput = "")
+            }
+            ExIntent.CloseLocalSheet -> ui = ui.copy(localSheet = ExLocalSheet.None)
+            is ExIntent.SetLocalLinkInput -> {
+                // 与经典输入框一致：一改输入就抹掉上一次的导入失败提示
+                vm.clearLocalLinkError()
+                ui = ui.copy(localLinkInput = intent.text)
+            }
+            ExIntent.ImportLocalLink -> {
+                if (vm.localLinkImporting) return
+                val raw = ui.localLinkInput
+                // 校验、下载、落盘、toast 都由既有 importLocalAudioFromLink 负责；成功回调里收起浮层并清空输入
+                vm.importLocalAudioFromLink(raw) { ok ->
+                    if (ok) ui = ui.copy(localSheet = ExLocalSheet.None, localLinkInput = "")
+                }
+            }
+            ExIntent.PickLocalAudio -> {
+                ui = ui.copy(localSheet = ExLocalSheet.None)
+                pickAudioTicket += 1
+            }
+            ExIntent.StartRecording -> {
+                ui = ui.copy(localSheet = ExLocalSheet.None)
+                recordTicket += 1
+            }
+            ExIntent.CancelRecording -> vm.cancelLocalRecording()
+            ExIntent.StopRecording -> vm.stopLocalRecording()
+            is ExIntent.RemoveLocalFile -> vm.removeLocalAudio(intent.id)
+            ExIntent.ToggleBatchTranscribe -> if (vm.localBatchRunning) vm.cancelLocalTranscribe() else vm.transcribeLocalFiles()
             is ExIntent.SetNoteTab -> ui = ui.copy(noteTab = intent.tab)
             is ExIntent.OpenExcerpt -> {
                 val item = vm.excerpts.firstOrNull { it.id == intent.id } ?: return
@@ -541,6 +609,8 @@ class ExpressiveBridge internal constructor(
             s.view == ExView.Transcript -> ui.copy(view = ExView.Player, trFocus = false, trJumpSec = null)
             // 离开统计视图时顺手收起明细选中态，下次进来回到默认「今天」
             s.view == ExView.Stats -> ui.copy(view = ExView.Home, sheet = ExSheet.None, statsDay = -1, statsDate = "")
+            // 本地文件页内有浮层时先收浮层（录音浮层由录制状态驱动，不靠这一支）
+            s.view == ExView.LocalFiles && s.localSheet != ExLocalSheet.None -> ui.copy(localSheet = ExLocalSheet.None)
             s.view != ExView.Home -> ui.copy(view = ExView.Home, sheet = ExSheet.None)
             else -> ui
         }
@@ -603,6 +673,24 @@ fun ExpressiveThemeHost(
     }
     LaunchedEffect(bridge.exportTicket) {
         if (bridge.exportTicket > 0) exportLauncher.launch("myt-excerpts.json")
+    }
+
+    // 本地文件：系统音频多选器；录一段先查麦克风权限，未授权就申请，拒绝时给出提示。
+    val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        vm.importLocalAudio(uris)
+    }
+    val recordPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) vm.startLocalRecording() else vm.toast("需要麦克风权限才能录音")
+    }
+    LaunchedEffect(bridge.pickAudioTicket) {
+        if (bridge.pickAudioTicket > 0) audioPicker.launch(arrayOf("audio/*"))
+    }
+    LaunchedEffect(bridge.recordTicket) {
+        if (bridge.recordTicket > 0) {
+            val granted = ContextCompat.checkSelfPermission(appContext, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+            if (granted) vm.startLocalRecording() else recordPermission.launch(Manifest.permission.RECORD_AUDIO)
+        }
     }
 
     ExpressiveApp(
