@@ -1349,6 +1349,8 @@ sealed interface ExIntent {
     /** 当前播放集加入 / 移出播放队列。 */
     data object ToggleQueue : ExIntent
     data class RemoveFromQueue(val id: String) : ExIntent
+    /** 队列内重排：把 [from] 位置的一集移到 [to]（与经典 QueueScreen / AppViewModel.moveQueue 同口径）。 */
+    data class MoveQueue(val from: Int, val to: Int) : ExIntent
     data object ClearQueue : ExIntent
     data class SetFilter(val filter: ExHomeFilter) : ExIntent
     data class SetSearchQuery(val query: String) : ExIntent

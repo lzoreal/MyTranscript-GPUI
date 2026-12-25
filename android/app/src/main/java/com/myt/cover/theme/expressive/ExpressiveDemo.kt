@@ -1569,6 +1569,13 @@ class ExpressiveDemoController(
             if (next.size == s.queue.size) return s
             s.copy(queue = next, inQueue = s.nowPlayingId != null && next.any { it.id == s.nowPlayingId })
         }
+        is ExIntent.MoveQueue -> {
+            val from = intent.from
+            val to = intent.to
+            if (from !in s.queue.indices || to !in s.queue.indices || from == to) return s
+            val next = s.queue.toMutableList().apply { add(to, removeAt(from)) }
+            s.copy(queue = next)
+        }
         ExIntent.ClearQueue -> s.copy(queue = emptyList(), inQueue = false)
         is ExIntent.SetFilter -> s.copy(homeFilter = intent.filter)
         ExIntent.OpenInbox -> s.copy(view = ExView.Inbox, sheet = ExSheet.None)

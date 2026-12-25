@@ -148,6 +148,7 @@ import com.myt.cover.markInboxUnread
 import com.myt.cover.radioLyricVersions
 import com.myt.cover.radioNowPlayingFor
 import com.myt.cover.radioMediaId
+import com.myt.cover.moveQueue
 import com.myt.cover.searchRadioLyrics
 import com.myt.cover.reader.Excerpts
 import com.myt.cover.refreshChapters
@@ -1292,6 +1293,7 @@ class ExpressiveBridge internal constructor(
                 if (vm.isInQueue(ep.id)) vm.removeFromQueue(ep.id) else vm.addToQueue(ep.episode)
             }
             is ExIntent.RemoveFromQueue -> vm.removeFromQueue(intent.id)
+            is ExIntent.MoveQueue -> vm.moveQueue(intent.from, intent.to)
             ExIntent.ClearQueue -> vm.clearQueue()
             is ExIntent.SetFilter -> ui = ui.copy(homeFilter = intent.filter)
             is ExIntent.SetSearchQuery -> ui = ui.copy(searchQuery = intent.query)

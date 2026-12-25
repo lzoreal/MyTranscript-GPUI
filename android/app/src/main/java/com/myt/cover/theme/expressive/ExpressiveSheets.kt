@@ -67,6 +67,50 @@ internal fun QueueSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
             tint = p.onSurfaceVariant,
         )
     }
+    // 正在播放：和经典 QueueScreen 顶部「正在播放」卡同口径——把当前集单独提出来，队列只放「接下来」。
+    val now = state.nowPlaying
+    if (now != null) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 24.dp, end = 16.dp, top = 4.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ExCover(show = now.show, modifier = Modifier.size(46.dp), shape = RoundedCornerShape(12.dp), monoSize = 13.sp)
+            Spacer(Modifier.size(12.dp))
+            Column(Modifier.weight(1f)) {
+                ExText(
+                    text = now.show.name,
+                    size = 11.5.sp,
+                    weight = FontWeight.Bold,
+                    letterSpacing = 1.sp,
+                    color = p.primary,
+                    maxLines = 1,
+                )
+                Spacer(Modifier.height(2.dp))
+                ExText(
+                    text = now.episode.title,
+                    size = 14.5.sp,
+                    weight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    lineHeight = 18.5.sp,
+                    letterSpacing = (-0.1).sp,
+                )
+            }
+            Spacer(Modifier.size(8.dp))
+            ExIconButton(
+                icon = if (state.isPlaying) MpIconKind.Pause else MpIconKind.Play,
+                contentDescription = if (state.isPlaying) "暂停" else "继续播放",
+                onClick = {
+                    send(if (state.isPlaying) ExIntent.TogglePlay else ExIntent.PlayEpisode(now.id, openPlayer = true))
+                },
+                size = 38.dp,
+                iconSize = 17.dp,
+                container = p.primary,
+                tint = p.onPrimary,
+            )
+        }
+    }
     // 队列在未手动排队时会退到全量单集（真实目录 280 集），必须懒加载；高度封顶避免小屏撑破 Sheet。
     LazyColumn(
         modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp),
@@ -75,14 +119,16 @@ internal fun QueueSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
     ) {
         if (state.queue.isEmpty()) {
             item(key = "queue-empty") {
-                Spacer(Modifier.height(18.dp))
-                ExText(
-                    text = "队列为空",
-                    size = 14.sp,
-                    weight = FontWeight.Medium,
-                    color = p.onSurfaceFaint,
-                    modifier = Modifier.padding(start = 8.dp, bottom = 18.dp),
-                )
+                Column(Modifier.fillMaxWidth().padding(start = 8.dp, top = 12.dp, bottom = 20.dp)) {
+                    ExText(text = "队列为空", size = 14.sp, weight = FontWeight.Medium, color = p.onSurfaceFaint)
+                    Spacer(Modifier.height(12.dp))
+                    ExChip(
+                        text = "去发现",
+                        onClick = { send(ExIntent.OpenDiscover) },
+                        height = 34.dp,
+                        horizontalPadding = 14.dp,
+                    )
+                }
             }
         }
         itemsIndexed(state.queue, key = { _, item -> item.id }, contentType = { _, _ -> "queue" }) { idx, item ->
@@ -123,10 +169,34 @@ internal fun QueueSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
                 Spacer(Modifier.size(8.dp))
                 if (active) {
                     ExEqBars(playing = state.isPlaying, tint = p.onPrimaryContainer, height = 16.dp)
-                } else {
-                    ExText((idx + 1).toString(), size = 12.sp, weight = FontWeight.SemiBold, color = p.onSurfaceFaint)
+                    Spacer(Modifier.size(2.dp))
                 }
-                Spacer(Modifier.size(2.dp))
+                // 上移 / 下移：对齐经典 QueueScreen 的行内重排；首尾置灰禁用。
+                val canUp = idx > 0
+                val canDown = idx < state.queue.lastIndex
+                val arrowTint = if (active) p.onPrimaryContainer else p.onSurfaceVariant
+                val dimTint = if (active) p.onPrimaryContainer.copy(alpha = 0.30f) else p.onSurfaceFaint.copy(alpha = 0.45f)
+                ExIconButton(
+                    icon = MpIconKind.ChevronDown,
+                    contentDescription = "上移 ${item.episode.title}",
+                    onClick = { send(ExIntent.MoveQueue(idx, idx - 1)) },
+                    modifier = Modifier.graphicsLayer { rotationZ = 180f },
+                    size = 30.dp,
+                    iconSize = 13.dp,
+                    glass = false,
+                    tint = if (canUp) arrowTint else dimTint,
+                    enabled = canUp,
+                )
+                ExIconButton(
+                    icon = MpIconKind.ChevronDown,
+                    contentDescription = "下移 ${item.episode.title}",
+                    onClick = { send(ExIntent.MoveQueue(idx, idx + 1)) },
+                    size = 30.dp,
+                    iconSize = 13.dp,
+                    glass = false,
+                    tint = if (canDown) arrowTint else dimTint,
+                    enabled = canDown,
+                )
                 ExIconButton(
                     icon = MpIconKind.Close,
                     contentDescription = "移出队列",
