@@ -1,0 +1,2817 @@
+{
+ "schemaVersion": 1,
+ "generatedAt": "2026-12-25T02:00:00Z",
+ "scope": "2022–2026 annual podcast lists; Year-End Lists index audit + existing archive cross-check",
+ "methodology": "原始链接、发布日期、条目数均来自 Year-End Lists 详情页；Podcast Review 2022/2023 由官网直接核验；平台/奖项为现有档案回填，奖项 2022–2026 逐届名单待审计。Year-End Lists 会给所有条目按顺序编号，不等于原媒体声明了排名。",
+ "stats": {
+  "sources": 35,
+  "editorialSources": 25,
+  "platformSources": 5,
+  "awardSources": 5,
+  "indexedLists": 56,
+  "archiveLists": 39,
+  "matchedLists": 11,
+  "missingIndexedLists": 45,
+  "archiveOnlyLists": 28,
+  "indexedSources": 21
+ },
+ "sources": [
+  {
+   "id": "nytimes",
+   "name": "The New York Times",
+   "tier": 1,
+   "category": "newspaper",
+   "region": "US",
+   "language": "en",
+   "sourceType": "editorial",
+   "cadence": "fixed_annual",
+   "officialUrl": "https://www.nytimes.com/",
+   "note": "年度播客盘点，12 月底发布；2026 年截至 12-25 尚未在索引检出。",
+   "years": {
+    "2022": [
+     {
+      "title": "Best Podcasts of 2022",
+      "published": "2022-12-09",
+      "originalUrl": "https://www.nytimes.com/2022/12/08/arts/best-podcasts-2022.html",
+      "indexUrl": "https://www.yearendlists.com/2022/reggie-ugwu-best-podcasts-of-2022",
+      "entryCount": 10,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2023": [
+     {
+      "title": "Best Podcasts of 2023",
+      "published": "2023-12-04",
+      "originalUrl": "https://www.nytimes.com/2023/12/04/arts/best-podcasts-2023.html",
+      "indexUrl": "https://www.yearendlists.com/2023/reggie-ugwu-best-podcasts-of-2023",
+      "entryCount": 10,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2024": [
+     {
+      "title": "Best Podcasts of 2024",
+      "published": "2024-12-06",
+      "originalUrl": "https://www.nytimes.com/2024/12/06/arts/best-podcasts-of-2024.html",
+      "indexUrl": "https://www.yearendlists.com/2024/reggie-ugwu-best-podcasts-of-2024",
+      "entryCount": 10,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2025": [
+     {
+      "title": "9 Podcasts That Made Us Stop and Really Listen in 2025",
+      "published": "2025-12-30",
+      "originalUrl": "https://www.nytimes.com/2025/12/30/arts/podcasts-2025-heavyweight-gilmore.html",
+      "indexUrl": "https://www.yearendlists.com/2025/new-york-times-9-podcasts-that-made-us-stop-and-really-listen-in-2025",
+      "entryCount": 9,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2026": []
+   },
+   "status": "active",
+   "tracking": {
+    "observedPublishMonths": [
+     12
+    ],
+    "verifiedYearsCount": 4,
+    "indexedLists": 4,
+    "archivedLists": 0,
+    "archiveListIds": []
+   }
+  },
+  {
+   "id": "guardian",
+   "name": "The Guardian",
+   "tier": 1,
+   "category": "newspaper",
+   "region": "UK",
+   "language": "en",
+   "sourceType": "editorial",
+   "cadence": "fixed_annual",
+   "officialUrl": "https://www.theguardian.com/",
+   "note": "索引覆盖 2024–2026；2022–2023 未在索引检出。",
+   "years": {
+    "2022": [],
+    "2023": [],
+    "2024": [
+     {
+      "title": "The 20 Best Podcasts of 2024",
+      "published": "2024-12-24",
+      "originalUrl": "https://www.theguardian.com/tv-and-radio/2024/dec/24/the-20-best-podcasts-of-2024",
+      "indexUrl": "https://www.yearendlists.com/2024/guardian-the-20-best-podcasts-of-2024",
+      "entryCount": 20,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2025": [
+     {
+      "title": "The 20 Best Podcasts of 2025",
+      "published": "2025-12-24",
+      "originalUrl": "https://www.theguardian.com/tv-and-radio/ng-interactive/2025/dec/24/the-20-best-podcasts-of-2025",
+      "indexUrl": "https://www.yearendlists.com/2025/guardian-the-20-best-podcasts-of-2025",
+      "entryCount": 20,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2026": [
+     {
+      "title": "The 20 Best Podcasts of 2026",
+      "published": "2026-12-23",
+      "originalUrl": "https://www.theguardian.com/tv-and-radio/ng-interactive/2026/dec/23/20-best-podcasts-of-2026",
+      "indexUrl": "https://www.yearendlists.com/2026/guardian-the-20-best-podcasts-of-2026",
+      "entryCount": 20,
+      "indexNumbered": true,
+      "inArchive": true,
+      "archiveListIds": [
+       "guardian-2026"
+      ]
+     }
+    ]
+   },
+   "status": "active",
+   "tracking": {
+    "observedPublishMonths": [
+     12
+    ],
+    "verifiedYearsCount": 3,
+    "indexedLists": 3,
+    "archivedLists": 1,
+    "archiveListIds": [
+     "guardian-2026"
+    ]
+   }
+  },
+  {
+   "id": "newyorker",
+   "name": "The New Yorker",
+   "tier": 1,
+   "category": "magazine",
+   "region": "US",
+   "language": "en",
+   "sourceType": "editorial",
+   "cadence": "fixed_annual",
+   "officialUrl": "https://www.newyorker.com/",
+   "note": "Sarah Larson 年度精选，2022–2026 连续 5 年。",
+   "years": {
+    "2022": [
+     {
+      "title": "The Best Podcasts of 2022",
+      "published": "2022-12-21",
+      "originalUrl": "https://www.newyorker.com/culture/2022-in-review/the-best-podcasts-of-2022",
+      "indexUrl": "https://www.yearendlists.com/2022/sarah-larson-the-best-podcasts-of-2022",
+      "entryCount": 10,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2023": [
+     {
+      "title": "The Best Podcasts of 2023",
+      "published": "2023-11-27",
+      "originalUrl": "https://www.newyorker.com/culture/2023-in-review/the-best-podcasts-of-2023",
+      "indexUrl": "https://www.yearendlists.com/2023/sarah-larson-the-best-podcasts-of-2023",
+      "entryCount": 11,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2024": [
+     {
+      "title": "The Best Podcasts of 2024",
+      "published": "2024-12-03",
+      "originalUrl": "https://www.newyorker.com/culture/2024-in-review/the-best-podcasts-of-2024",
+      "indexUrl": "https://www.yearendlists.com/2024/sarah-larson-the-best-podcasts-of-2024",
+      "entryCount": 10,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2025": [
+     {
+      "title": "The Best Podcasts of 2025",
+      "published": "2025-12-02",
+      "originalUrl": "https://www.newyorker.com/culture/2025-in-review/the-best-podcasts-of-2025",
+      "indexUrl": "https://www.yearendlists.com/2025/sarah-larson-the-best-podcasts-of-2025",
+      "entryCount": 11,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2026": [
+     {
+      "title": "The Best Podcasts of 2026",
+      "published": "2026-12-14",
+      "originalUrl": "https://www.newyorker.com/culture/2026-in-review/the-best-podcasts-of-2026",
+      "indexUrl": "https://www.yearendlists.com/2026/sarah-larson-the-best-podcasts-of-2026",
+      "entryCount": 10,
+      "indexNumbered": true,
+      "inArchive": true,
+      "archiveListIds": [
+       "newyorker-2026"
+      ]
+     }
+    ]
+   },
+   "status": "active",
+   "tracking": {
+    "observedPublishMonths": [
+     11,
+     12
+    ],
+    "verifiedYearsCount": 5,
+    "indexedLists": 5,
+    "archivedLists": 1,
+    "archiveListIds": [
+     "newyorker-2026"
+    ]
+   }
+  },
+  {
+   "id": "atlantic",
+   "name": "The Atlantic",
+   "tier": 1,
+   "category": "magazine",
+   "region": "US",
+   "language": "en",
+   "sourceType": "editorial",
+   "cadence": "fixed_annual",
+   "officialUrl": "https://www.theatlantic.com/",
+   "note": "2022–2026 连续 5 年；编辑推荐，非数据排名。",
+   "years": {
+    "2022": [
+     {
+      "title": "The 35 Best Podcasts of 2022",
+      "published": "2023-01-04",
+      "originalUrl": "https://www.theatlantic.com/culture/archive/2022/12/best-podcasts-2022/672613/",
+      "indexUrl": "https://www.yearendlists.com/2022/atlantic-the-35-best-podcasts-of-2022",
+      "entryCount": 36,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2023": [
+     {
+      "title": "The 25 Best Podcasts of 2023",
+      "published": "2023-12-26",
+      "originalUrl": "https://www.theatlantic.com/culture/archive/2023/12/25-best-podcasts-2023/676935/",
+      "indexUrl": "https://www.yearendlists.com/2023/laura-jane-standley-the-25-best-podcasts-of-2023",
+      "entryCount": 25,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2024": [
+     {
+      "title": "The 20 Best Podcasts of 2024",
+      "published": "2024-12-24",
+      "originalUrl": "https://www.theatlantic.com/culture/archive/2024/12/20-best-podcasts-2024/680853/",
+      "indexUrl": "https://www.yearendlists.com/2024/marnie-shure-the-20-best-podcasts-of-2024",
+      "entryCount": 20,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2025": [
+     {
+      "title": "The 20 Best Podcasts of 2025",
+      "published": "2025-12-23",
+      "originalUrl": "https://www.theatlantic.com/culture/2025/12/20-best-podcasts-2025/685010/",
+      "indexUrl": "https://www.yearendlists.com/2025/benjamin-cannon-the-20-best-podcasts-of-2025",
+      "entryCount": 20,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2026": [
+     {
+      "title": "The 18 Best Podcasts of 2026",
+      "published": "2026-12-24",
+      "originalUrl": "https://www.theatlantic.com/culture/2026/12/the-best-podcasts-of-2026-onlyfantasy-paper-trail/689461/",
+      "indexUrl": "https://www.yearendlists.com/2026/benjamin-cannon-the-18-best-podcasts-of-2026",
+      "entryCount": 18,
+      "indexNumbered": true,
+      "inArchive": true,
+      "archiveListIds": [
+       "atlantic-2026"
+      ]
+     }
+    ]
+   },
+   "status": "active",
+   "tracking": {
+    "observedPublishMonths": [
+     1,
+     12
+    ],
+    "verifiedYearsCount": 5,
+    "indexedLists": 5,
+    "archivedLists": 1,
+    "archiveListIds": [
+     "atlantic-2026"
+    ]
+   }
+  },
+  {
+   "id": "economist",
+   "name": "The Economist",
+   "tier": 1,
+   "category": "magazine",
+   "region": "UK",
+   "language": "en",
+   "sourceType": "editorial",
+   "cadence": "fixed_annual",
+   "officialUrl": "https://www.economist.com/",
+   "note": "每年 11–12 月，2022–2026 连续 5 年。",
+   "years": {
+    "2022": [
+     {
+      "title": "The Best Podcasts of 2022",
+      "published": "2022-11-25",
+      "originalUrl": "https://www.economist.com/culture/2022/11/25/the-best-podcasts-of-2022",
+      "indexUrl": "https://www.yearendlists.com/2022/economist-the-best-podcasts-of-2022",
+      "entryCount": 10,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2023": [
+     {
+      "title": "Favourite Podcasts of 2023",
+      "published": "2023-11-24",
+      "originalUrl": "https://www.economist.com/culture/2023/11/24/these-are-the-economists-favourite-podcasts-of-2023",
+      "indexUrl": "https://www.yearendlists.com/2023/economist-favourite-podcasts-of-2023",
+      "entryCount": 14,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2024": [
+     {
+      "title": "The Best Podcasts of 2024",
+      "published": "2024-11-15",
+      "originalUrl": "https://www.economist.com/culture/2024/11/15/the-best-podcasts-of-2024-as-picked-by-the-economist",
+      "indexUrl": "https://www.yearendlists.com/2024/economist-the-best-podcasts-of-2024",
+      "entryCount": 10,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2025": [
+     {
+      "title": "The Best Podcasts of 2025",
+      "published": "2025-12-18",
+      "originalUrl": "https://www.economist.com/culture/2025/12/18/the-best-podcasts-of-2025",
+      "indexUrl": "https://www.yearendlists.com/2025/economist-the-best-podcasts-of-2025",
+      "entryCount": 10,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2026": [
+     {
+      "title": "The Best Podcasts of 2026",
+      "published": "2026-12-18",
+      "originalUrl": "https://www.economist.com/culture/2026/12/18/the-best-podcasts-of-2026",
+      "indexUrl": "https://www.yearendlists.com/2026/economist-the-best-podcasts-of-2026",
+      "entryCount": 10,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ]
+   },
+   "status": "active",
+   "tracking": {
+    "observedPublishMonths": [
+     11,
+     12
+    ],
+    "verifiedYearsCount": 5,
+    "indexedLists": 5,
+    "archivedLists": 0,
+    "archiveListIds": []
+   }
+  },
+  {
+   "id": "time",
+   "name": "TIME",
+   "tier": 1,
+   "category": "magazine",
+   "region": "US",
+   "language": "en",
+   "sourceType": "editorial",
+   "cadence": "fixed_annual",
+   "officialUrl": "https://time.com/",
+   "note": "索引覆盖 2022–2024；2025–2026 未检出，可能停更或改版。",
+   "years": {
+    "2022": [
+     {
+      "title": "The 10 Best Podcasts of 2022",
+      "published": "2022-11-14",
+      "originalUrl": "https://time.com/6219470/best-podcasts-2022/",
+      "indexUrl": "https://www.yearendlists.com/2022/eliana-dockterman-the-10-best-podcasts-of-2022",
+      "entryCount": 10,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2023": [
+     {
+      "title": "The 10 Best Podcasts of 2023",
+      "published": "2023-11-22",
+      "originalUrl": "https://time.com/6321143/best-podcasts-2023/",
+      "indexUrl": "https://www.yearendlists.com/2023/eliana-dockterman-the-10-best-podcasts-of-2023",
+      "entryCount": 10,
+      "indexNumbered": true,
+      "inArchive": true,
+      "archiveListIds": [
+       "time-2023"
+      ]
+     }
+    ],
+    "2024": [
+     {
+      "title": "The 10 Best Podcasts of 2024",
+      "published": "2024-11-18",
+      "originalUrl": "https://time.com/7099008/best-podcasts-2024/",
+      "indexUrl": "https://www.yearendlists.com/2024/eliana-dockterman-the-10-best-podcasts-of-2024",
+      "entryCount": 10,
+      "indexNumbered": true,
+      "inArchive": true,
+      "archiveListIds": [
+       "time-2024"
+      ]
+     }
+    ],
+    "2025": [],
+    "2026": []
+   },
+   "status": "dormant",
+   "tracking": {
+    "observedPublishMonths": [
+     11
+    ],
+    "verifiedYearsCount": 3,
+    "indexedLists": 3,
+    "archivedLists": 2,
+    "archiveListIds": [
+     "time-2023",
+     "time-2024"
+    ]
+   }
+  },
+  {
+   "id": "rollingstone",
+   "name": "Rolling Stone",
+   "tier": 1,
+   "category": "magazine",
+   "region": "US",
+   "language": "en",
+   "sourceType": "editorial",
+   "cadence": "irregular",
+   "officialUrl": "https://www.rollingstone.com/",
+   "note": "索引仅 2025 年；2026 截至 12-25 未发布。",
+   "years": {
+    "2022": [],
+    "2023": [],
+    "2024": [],
+    "2025": [
+     {
+      "title": "10 Best Podcasts of 2025",
+      "published": "2025-12-15",
+      "originalUrl": "https://www.rollingstone.com/culture/culture-lists/best-podcasts-2025-1235476123/",
+      "indexUrl": "https://www.yearendlists.com/2025/rolling-stone-10-best-podcasts-of-2025",
+      "entryCount": 10,
+      "indexNumbered": true,
+      "inArchive": true,
+      "archiveListIds": [
+       "rollingstone-2025"
+      ]
+     }
+    ],
+    "2026": []
+   },
+   "status": "active",
+   "tracking": {
+    "observedPublishMonths": [
+     12
+    ],
+    "verifiedYearsCount": 1,
+    "indexedLists": 1,
+    "archivedLists": 1,
+    "archiveListIds": [
+     "rollingstone-2025"
+    ]
+   }
+  },
+  {
+   "id": "vulture",
+   "name": "Vulture / New York Magazine",
+   "tier": 1,
+   "category": "magazine",
+   "region": "US",
+   "language": "en",
+   "sourceType": "editorial",
+   "cadence": "fixed_annual",
+   "officialUrl": "https://www.vulture.com/",
+   "note": "2022–2025 连续；2022–2023 每年两组（行业问卷 + 编辑精选）；2026 尚未检出。",
+   "years": {
+    "2022": [
+     {
+      "title": "The Best Podcasts of 2022",
+      "published": "2022-12-06",
+      "originalUrl": "https://www.vulture.com/article/best-podcasts-of-2022.html",
+      "indexUrl": "https://www.yearendlists.com/2022/nicholas-quah-the-best-podcasts-of-2022",
+      "entryCount": 32,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     },
+     {
+      "title": "The Best Podcasts of 2022",
+      "published": "2022-12-21",
+      "originalUrl": "https://www.vulture.com/article/best-podcasts-industry-survey-2022.html",
+      "indexUrl": "https://www.yearendlists.com/2022/vulture-podcast-survey-the-best-podcasts-of-2022",
+      "entryCount": 20,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2023": [
+     {
+      "title": "The Best Podcasts of 2023",
+      "published": "2023-12-08",
+      "originalUrl": "https://www.vulture.com/article/best-podcasts-of-2023.html",
+      "indexUrl": "https://www.yearendlists.com/2023/nicholas-quah-the-best-podcasts-of-2023",
+      "entryCount": 9,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     },
+     {
+      "title": "The Best Podcasts of 2023",
+      "published": "2023-12-30",
+      "originalUrl": "https://www.vulture.com/article/best-podcasts-industry-survey-2023.html",
+      "indexUrl": "https://www.yearendlists.com/2023/vulture-podcast-survey-the-best-podcasts-of-2023",
+      "entryCount": 23,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2024": [
+     {
+      "title": "The Best Podcasts of 2024",
+      "published": "2024-12-21",
+      "originalUrl": "https://www.vulture.com/article/new-best-podcasts-2024.html",
+      "indexUrl": "https://www.yearendlists.com/2024/nicholas-quah-the-best-podcasts-of-2024",
+      "entryCount": 10,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2025": [
+     {
+      "title": "10 Narrative Podcasts We Loved in 2025",
+      "published": "2025-12-15",
+      "originalUrl": "https://www.vulture.com/article/best-narrative-podcasts-2025.html",
+      "indexUrl": "https://www.yearendlists.com/2025/nicholas-quah-10-narrative-podcasts-we-loved-this-year",
+      "entryCount": 10,
+      "indexNumbered": true,
+      "inArchive": true,
+      "archiveListIds": [
+       "vulture-2025"
+      ]
+     }
+    ],
+    "2026": []
+   },
+   "status": "active",
+   "tracking": {
+    "observedPublishMonths": [
+     12
+    ],
+    "verifiedYearsCount": 4,
+    "indexedLists": 6,
+    "archivedLists": 1,
+    "archiveListIds": [
+     "vulture-2025"
+    ]
+   }
+  },
+  {
+   "id": "huffpost",
+   "name": "HuffPost",
+   "tier": 1,
+   "category": "digital_media",
+   "region": "US",
+   "language": "en",
+   "sourceType": "editorial",
+   "cadence": "fixed_annual",
+   "officialUrl": "https://www.huffpost.com/",
+   "note": "索引覆盖 2023–2025；2022、2026 未检出。",
+   "years": {
+    "2022": [],
+    "2023": [
+     {
+      "title": "The 10 Best Podcasts We Listened To In 2023",
+      "published": "2023-12-19",
+      "originalUrl": "https://www.huffpost.com/entry/best-podcasts-2023_n_65791ca5e4b0db9d2ab7784f",
+      "indexUrl": "https://www.yearendlists.com/2023/huffpost-the-10-best-podcasts-we-listened-to-in-2023",
+      "entryCount": 10,
+      "indexNumbered": true,
+      "inArchive": true,
+      "archiveListIds": [
+       "huffpost-2023"
+      ]
+     }
+    ],
+    "2024": [
+     {
+      "title": "The 10 Best Podcasts Of 2024",
+      "published": "2024-12-12",
+      "originalUrl": "https://www.huffpost.com/entry/best-podcasts-2024_n_673e1a2ae4b09ddca792b16c",
+      "indexUrl": "https://www.yearendlists.com/2024/huffpost-the-10-best-podcasts-of-2024",
+      "entryCount": 10,
+      "indexNumbered": true,
+      "inArchive": true,
+      "archiveListIds": [
+       "huffpost-2024"
+      ]
+     }
+    ],
+    "2025": [
+     {
+      "title": "The Best Podcasts Of 2025",
+      "published": "2025-12-15",
+      "originalUrl": "https://www.huffpost.com/entry/best-podcasts-2025_n_693b2bd0e4b0455a071078b2",
+      "indexUrl": "https://www.yearendlists.com/2025/huffpost-the-best-podcasts-of-2025",
+      "entryCount": 10,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2026": []
+   },
+   "status": "active",
+   "tracking": {
+    "observedPublishMonths": [
+     12
+    ],
+    "verifiedYearsCount": 3,
+    "indexedLists": 3,
+    "archivedLists": 2,
+    "archiveListIds": [
+     "huffpost-2023",
+     "huffpost-2024"
+    ]
+   }
+  },
+  {
+   "id": "podcastreview",
+   "name": "Podcast Review",
+   "tier": 1,
+   "category": "specialist",
+   "region": "US",
+   "language": "en",
+   "sourceType": "editorial",
+   "cadence": "fixed_annual",
+   "officialUrl": "https://podcastreview.org/",
+   "note": "专业播客评论站，2022–2026 连续 5 年；2026 条目来自现有档案。",
+   "years": {
+    "2022": [
+     {
+      "title": "The 10 Best Podcasts of 2022",
+      "published": "2022-12-22",
+      "originalUrl": "https://podcastreview.org/list/best-podcasts-of-2022/",
+      "indexUrl": null,
+      "entryCount": 10,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2023": [
+     {
+      "title": "The 10 Best Podcasts of 2023",
+      "published": "2023-12-22",
+      "originalUrl": "https://podcastreview.org/list/best-podcasts-of-2023/",
+      "indexUrl": null,
+      "entryCount": 10,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2024": [
+     {
+      "title": "The 10 Best Podcasts of 2024",
+      "published": "2024-12-24",
+      "originalUrl": "https://podcastreview.org/list/best-podcasts-of-2024/",
+      "indexUrl": null,
+      "entryCount": 10,
+      "indexNumbered": true,
+      "inArchive": true,
+      "archiveListIds": [
+       "podcastreview-2024"
+      ]
+     }
+    ],
+    "2025": [
+     {
+      "title": "The 10 Best Podcasts of 2025",
+      "published": "2025-12-16",
+      "originalUrl": "https://podcastreview.org/list/best-podcasts-of-2025/",
+      "indexUrl": null,
+      "entryCount": 10,
+      "indexNumbered": true,
+      "inArchive": true,
+      "archiveListIds": [
+       "podcastreview-2025"
+      ]
+     }
+    ],
+    "2026": [
+     {
+      "title": "The 10 Best Podcasts of 2026",
+      "published": null,
+      "originalUrl": "https://podcastreview.org/list/best-podcasts-of-2026/",
+      "indexUrl": null,
+      "entryCount": 10,
+      "indexNumbered": true,
+      "inArchive": true,
+      "archiveListIds": [
+       "podcastreview-2026"
+      ]
+     }
+    ]
+   },
+   "status": "active",
+   "tracking": {
+    "observedPublishMonths": [
+     12
+    ],
+    "verifiedYearsCount": 5,
+    "indexedLists": 0,
+    "archivedLists": 3,
+    "archiveListIds": [
+     "podcastreview-2024",
+     "podcastreview-2025",
+     "podcastreview-2026"
+    ]
+   }
+  },
+  {
+   "id": "ft",
+   "name": "Financial Times",
+   "tier": 1,
+   "category": "newspaper",
+   "region": "UK",
+   "language": "en",
+   "sourceType": "editorial",
+   "cadence": "irregular",
+   "officialUrl": "https://www.ft.com/",
+   "note": "索引覆盖 2022–2023（均在 12 月–1 月）；2024–2026 未检出。",
+   "years": {
+    "2022": [
+     {
+      "title": "Best Podcasts of 2022",
+      "published": "2023-01-18",
+      "originalUrl": "https://www.ft.com/content/d6351f2c-0944-412f-a3b9-c0ffeda3753c",
+      "indexUrl": "https://www.yearendlists.com/2022/financial-times-best-podcasts-of-2022",
+      "entryCount": 10,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2023": [
+     {
+      "title": "Best Podcasts of 2023",
+      "published": "2023-12-15",
+      "originalUrl": "https://www.ft.com/content/84cd52c4-9b25-4d88-8eea-793b6574aad8",
+      "indexUrl": "https://www.yearendlists.com/2023/fiona-sturges-best-podcasts-of-2023",
+      "entryCount": 10,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2024": [],
+    "2025": [],
+    "2026": []
+   },
+   "status": "dormant",
+   "tracking": {
+    "observedPublishMonths": [
+     1,
+     12
+    ],
+    "verifiedYearsCount": 2,
+    "indexedLists": 2,
+    "archivedLists": 0,
+    "archiveListIds": []
+   }
+  },
+  {
+   "id": "esquire",
+   "name": "Esquire",
+   "tier": 1,
+   "category": "magazine",
+   "region": "US",
+   "language": "en",
+   "sourceType": "editorial",
+   "cadence": "fixed_annual",
+   "officialUrl": "https://www.esquire.com/",
+   "note": "索引覆盖 2022、2024、2025；2023、2026 未检出。",
+   "years": {
+    "2022": [
+     {
+      "title": "The 30 Best Podcasts of 2022",
+      "published": "2022-12-17",
+      "originalUrl": "https://www.esquire.com/entertainment/g40152468/best-podcasts-of-2022/",
+      "indexUrl": "https://www.yearendlists.com/2022/esquire-the-30-best-podcasts-of-2022",
+      "entryCount": 30,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2023": [],
+    "2024": [
+     {
+      "title": "The 26 Best Podcasts of 2024",
+      "published": "2024-12-05",
+      "originalUrl": "https://www.esquire.com/entertainment/g60114421/best-podcasts-2024/",
+      "indexUrl": "https://www.yearendlists.com/2024/esquire-the-26-best-podcasts-of-2024",
+      "entryCount": 26,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2025": [
+     {
+      "title": "The 20 Best Podcasts of 2025",
+      "published": "2025-12-24",
+      "originalUrl": "https://www.esquire.com/entertainment/g69837930/best-podcasts-2025/",
+      "indexUrl": "https://www.yearendlists.com/2025/brendan-menapace-the-20-best-podcasts-of-2025",
+      "entryCount": 20,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2026": []
+   },
+   "status": "active",
+   "tracking": {
+    "observedPublishMonths": [
+     12
+    ],
+    "verifiedYearsCount": 3,
+    "indexedLists": 3,
+    "archivedLists": 0,
+    "archiveListIds": []
+   }
+  },
+  {
+   "id": "bbc",
+   "name": "BBC",
+   "tier": 2,
+   "category": "media",
+   "region": "UK",
+   "language": "en",
+   "sourceType": "editorial",
+   "cadence": "irregular",
+   "officialUrl": "https://www.bbc.com/",
+   "note": "2026 年度榜已收录；2025 仅有年中榜（已入库，partial），未见年终总榜。",
+   "years": {
+    "2022": [],
+    "2023": [],
+    "2024": [],
+    "2025": [
+     {
+      "title": "10 of the best podcasts of 2025 so far",
+      "published": "2025-08-21",
+      "originalUrl": "https://www.bbc.com/culture/article/20250821-the-best-podcasts-of-2025",
+      "indexUrl": null,
+      "entryCount": 3,
+      "indexNumbered": false,
+      "inArchive": true,
+      "archiveListIds": [
+       "bbc-2025-midyear"
+      ],
+      "partial": true
+     }
+    ],
+    "2026": [
+     {
+      "title": "The 26 Best Podcasts of 2026",
+      "published": "2026-12-22",
+      "originalUrl": "https://www.bbc.com/culture/article/20260318-the-best-podcasts-of-2026",
+      "indexUrl": "https://www.yearendlists.com/2026/fiona-sturges-the-26-best-podcasts-of-2026",
+      "entryCount": 26,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ]
+   },
+   "status": "active",
+   "tracking": {
+    "observedPublishMonths": [
+     12
+    ],
+    "verifiedYearsCount": 1,
+    "indexedLists": 1,
+    "archivedLists": 1,
+    "archiveListIds": [
+     "bbc-2025-midyear"
+    ]
+   }
+  },
+  {
+   "id": "washingtonpost",
+   "name": "The Washington Post",
+   "tier": 2,
+   "category": "newspaper",
+   "region": "US",
+   "language": "en",
+   "sourceType": "editorial",
+   "cadence": "unknown",
+   "officialUrl": "https://www.washingtonpost.com/",
+   "note": "2022–2026 在 Year-End Lists 索引中无播客年度榜命中；需人工确认是否发布固定年度榜。",
+   "years": {
+    "2022": [],
+    "2023": [],
+    "2024": [],
+    "2025": [],
+    "2026": []
+   },
+   "status": "no_index_hits",
+   "tracking": {
+    "observedPublishMonths": [],
+    "verifiedYearsCount": 0,
+    "indexedLists": 0,
+    "archivedLists": 0,
+    "archiveListIds": []
+   }
+  },
+  {
+   "id": "paste",
+   "name": "Paste Magazine",
+   "tier": 2,
+   "category": "magazine",
+   "region": "US",
+   "language": "en",
+   "sourceType": "editorial",
+   "cadence": "fixed_annual",
+   "officialUrl": "https://www.pastemagazine.com/",
+   "note": "索引覆盖 2022–2024；2025–2026 未检出。",
+   "years": {
+    "2022": [
+     {
+      "title": "The 10 Best Podcasts of 2022",
+      "published": "2022-12-19",
+      "originalUrl": "https://www.pastemagazine.com/media/podcasts/best-podcasts-of-2022/",
+      "indexUrl": "https://www.yearendlists.com/2022/mara-davis-the-10-best-podcasts-of-2022",
+      "entryCount": 10,
+      "indexNumbered": true,
+      "inArchive": true,
+      "archiveListIds": [
+       "paste-2022"
+      ]
+     }
+    ],
+    "2023": [
+     {
+      "title": "The Best Podcasts of 2023",
+      "published": "2023-12-19",
+      "originalUrl": "https://www.pastemagazine.com/media/podcasts/the-best-podcasts-of-2023",
+      "indexUrl": "https://www.yearendlists.com/2023/mara-davis-the-best-podcasts-of-2023",
+      "entryCount": 24,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2024": [
+     {
+      "title": "The Best (Feel-Good) Podcasts to Round Out 2024",
+      "published": "2025-01-04",
+      "originalUrl": "https://www.pastemagazine.com/media/podcasts/best-podcasts-2024-feel-good",
+      "indexUrl": "https://www.yearendlists.com/2024/mara-davis-the-best-feel-good-podcasts-to-round-out-2024",
+      "entryCount": 5,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2025": [],
+    "2026": []
+   },
+   "status": "active",
+   "tracking": {
+    "observedPublishMonths": [
+     1,
+     12
+    ],
+    "verifiedYearsCount": 3,
+    "indexedLists": 3,
+    "archivedLists": 1,
+    "archiveListIds": [
+     "paste-2022"
+    ]
+   }
+  },
+  {
+   "id": "vogue",
+   "name": "Vogue",
+   "tier": 2,
+   "category": "magazine",
+   "region": "US",
+   "language": "en",
+   "sourceType": "editorial",
+   "cadence": "irregular",
+   "officialUrl": "https://www.vogue.com/",
+   "note": "索引仅 2023–2024。",
+   "years": {
+    "2022": [],
+    "2023": [
+     {
+      "title": "The Best Podcasts of 2023",
+      "published": "2023-12-13",
+      "originalUrl": "https://www.vogue.com/article/best-podcasts-2023",
+      "indexUrl": "https://www.yearendlists.com/2023/vogue-the-best-podcasts-of-2023",
+      "entryCount": 24,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2024": [
+     {
+      "title": "The Best Podcasts of 2024",
+      "published": "2024-12-17",
+      "originalUrl": "https://www.vogue.com/article/best-podcasts-2024",
+      "indexUrl": "https://www.yearendlists.com/2024/vogue-the-best-podcasts-of-2024",
+      "entryCount": 15,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2025": [],
+    "2026": []
+   },
+   "status": "dormant",
+   "tracking": {
+    "observedPublishMonths": [
+     12
+    ],
+    "verifiedYearsCount": 2,
+    "indexedLists": 2,
+    "archivedLists": 0,
+    "archiveListIds": []
+   }
+  },
+  {
+   "id": "mashable",
+   "name": "Mashable",
+   "tier": 2,
+   "category": "digital_media",
+   "region": "US",
+   "language": "en",
+   "sourceType": "editorial",
+   "cadence": "irregular",
+   "officialUrl": "https://mashable.com/",
+   "note": "索引仅 2023。",
+   "years": {
+    "2022": [],
+    "2023": [
+     {
+      "title": "The Best Podcasts of 2023",
+      "published": "2023-12-12",
+      "originalUrl": "https://mashable.com/article/best-podcasts-2023",
+      "indexUrl": "https://www.yearendlists.com/2023/mashable-the-best-podcasts-of-2023",
+      "entryCount": 11,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2024": [],
+    "2025": [],
+    "2026": []
+   },
+   "status": "dormant",
+   "tracking": {
+    "observedPublishMonths": [
+     12
+    ],
+    "verifiedYearsCount": 1,
+    "indexedLists": 1,
+    "archivedLists": 0,
+    "archiveListIds": []
+   }
+  },
+  {
+   "id": "townandcountry",
+   "name": "Town & Country",
+   "tier": 2,
+   "category": "magazine",
+   "region": "US",
+   "language": "en",
+   "sourceType": "editorial",
+   "cadence": "irregular",
+   "officialUrl": "https://www.townandcountrymag.com/",
+   "note": "索引仅 2024。",
+   "years": {
+    "2022": [],
+    "2023": [],
+    "2024": [
+     {
+      "title": "The Best Podcasts of 2024",
+      "published": "2024-12-19",
+      "originalUrl": "https://www.townandcountrymag.com/leisure/arts-and-culture/g63118719/best-podcasts-2024/",
+      "indexUrl": "https://www.yearendlists.com/2024/town-country-the-best-podcasts-of-2024",
+      "entryCount": 16,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2025": [],
+    "2026": []
+   },
+   "status": "dormant",
+   "tracking": {
+    "observedPublishMonths": [
+     12
+    ],
+    "verifiedYearsCount": 1,
+    "indexedLists": 1,
+    "archivedLists": 0,
+    "archiveListIds": []
+   }
+  },
+  {
+   "id": "lifehacker",
+   "name": "Lifehacker",
+   "tier": 2,
+   "category": "digital_media",
+   "region": "US",
+   "language": "en",
+   "sourceType": "editorial",
+   "cadence": "fixed_annual",
+   "officialUrl": "https://lifehacker.com/",
+   "note": "2022–2025 连续，偏“年度新节目/必听”；2026 未检出。",
+   "years": {
+    "2022": [
+     {
+      "title": "The 13 Best New Podcasts of 2022",
+      "published": "2022-12-17",
+      "originalUrl": "https://lifehacker.com/the-12-best-podcasts-of-2022-1849879055",
+      "indexUrl": "https://www.yearendlists.com/2022/lauren-passell-the-13-best-new-podcasts-of-2022",
+      "entryCount": 13,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2023": [
+     {
+      "title": "My 25 Favorite New Podcasts of 2023",
+      "published": "2023-12-13",
+      "originalUrl": "https://lifehacker.com/entertainment/best-podcasts-2023",
+      "indexUrl": "https://www.yearendlists.com/2023/lauren-passell-my-25-favorite-new-podcasts-of-2023",
+      "entryCount": 25,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2024": [
+     {
+      "title": "The 10 Best New Podcasts of 2024",
+      "published": "2024-12-13",
+      "originalUrl": "https://lifehacker.com/entertainment/the-best-new-podcasts-of-2024",
+      "indexUrl": "https://www.yearendlists.com/2024/lauren-passell-the-10-best-new-podcasts-of-2024",
+      "entryCount": 10,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2025": [
+     {
+      "title": "The 20 Best Podcasts of 2025",
+      "published": "2025-12-10",
+      "originalUrl": "https://lifehacker.com/entertainment/essential-podcasts-of-2025",
+      "indexUrl": "https://www.yearendlists.com/2025/lauren-passell-the-20-most-essential-podcasts-of-2025",
+      "entryCount": 20,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2026": []
+   },
+   "status": "active",
+   "tracking": {
+    "observedPublishMonths": [
+     12
+    ],
+    "verifiedYearsCount": 4,
+    "indexedLists": 4,
+    "archivedLists": 0,
+    "archiveListIds": []
+   }
+  },
+  {
+   "id": "lithub",
+   "name": "Literary Hub",
+   "tier": 2,
+   "category": "magazine",
+   "region": "US",
+   "language": "en",
+   "sourceType": "editorial",
+   "cadence": "irregular",
+   "officialUrl": "https://lithub.com/",
+   "note": "索引仅 2025（文学类年度播客）。",
+   "years": {
+    "2022": [],
+    "2023": [],
+    "2024": [],
+    "2025": [
+     {
+      "title": "The Best Literary Podcasts of 2025",
+      "published": "2025-12-10",
+      "originalUrl": "https://lithub.com/the-years-best-literary-podcasts/",
+      "indexUrl": "https://www.yearendlists.com/2025/brittany-allen-the-best-literary-podcasts-of-2025",
+      "entryCount": 6,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2026": []
+   },
+   "status": "active",
+   "tracking": {
+    "observedPublishMonths": [
+     12
+    ],
+    "verifiedYearsCount": 1,
+    "indexedLists": 1,
+    "archivedLists": 0,
+    "archiveListIds": []
+   }
+  },
+  {
+   "id": "globeandmail",
+   "name": "The Globe and Mail",
+   "tier": 2,
+   "category": "newspaper",
+   "region": "CA",
+   "language": "en",
+   "sourceType": "editorial",
+   "cadence": "irregular",
+   "officialUrl": "https://www.theglobeandmail.com/",
+   "note": "索引仅 2022（2023-01-20 发布）。",
+   "years": {
+    "2022": [
+     {
+      "title": "Top 10 Favourite Podcasts of 2022",
+      "published": "2023-01-20",
+      "originalUrl": "https://www.theglobeandmail.com/arts/art-and-architecture/article-best-podcasts-of-2022/",
+      "indexUrl": "https://www.yearendlists.com/2022/globe-and-mail-top-10-favourite-podcasts-of-2022",
+      "entryCount": 10,
+      "indexNumbered": true,
+      "inArchive": true,
+      "archiveListIds": [
+       "globeandmail-2022"
+      ]
+     }
+    ],
+    "2023": [],
+    "2024": [],
+    "2025": [],
+    "2026": []
+   },
+   "status": "dormant",
+   "tracking": {
+    "observedPublishMonths": [
+     1
+    ],
+    "verifiedYearsCount": 1,
+    "indexedLists": 1,
+    "archivedLists": 1,
+    "archiveListIds": [
+     "globeandmail-2022"
+    ]
+   }
+  },
+  {
+   "id": "variety",
+   "name": "Variety",
+   "tier": 2,
+   "category": "trade_media",
+   "region": "US",
+   "language": "en",
+   "sourceType": "editorial",
+   "cadence": "irregular",
+   "officialUrl": "https://variety.com/",
+   "note": "索引仅 2022（年度新播客）。",
+   "years": {
+    "2022": [
+     {
+      "title": "The Best New Podcasts of 2022",
+      "published": "2022-12-18",
+      "originalUrl": "https://variety.com/lists/best-new-podcasts-2022/the-sunshine-place-cadence13/",
+      "indexUrl": "https://www.yearendlists.com/2022/variety-the-best-new-podcasts-of-2022",
+      "entryCount": 20,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2023": [],
+    "2024": [],
+    "2025": [],
+    "2026": []
+   },
+   "status": "dormant",
+   "tracking": {
+    "observedPublishMonths": [
+     12
+    ],
+    "verifiedYearsCount": 1,
+    "indexedLists": 1,
+    "archivedLists": 0,
+    "archiveListIds": []
+   }
+  },
+  {
+   "id": "wbez",
+   "name": "WBEZ / Nerdette",
+   "tier": 2,
+   "category": "radio",
+   "region": "US",
+   "language": "en",
+   "sourceType": "editorial",
+   "cadence": "irregular",
+   "officialUrl": "https://www.wbez.org/",
+   "note": "索引仅 2023（Nerdette 年度 8 档）。",
+   "years": {
+    "2022": [],
+    "2023": [
+     {
+      "title": "The Eight Best Podcasts of 2023",
+      "published": "2023-12-24",
+      "originalUrl": "https://www.wbez.org/stories/the-best-podcasts-of-2023-nerdettes-picks/264af340-6028-4901-9325-d8e324a0e3c7",
+      "indexUrl": "https://www.yearendlists.com/2023/nerdette-the-eight-best-podcasts-of-2023",
+      "entryCount": 8,
+      "indexNumbered": true,
+      "inArchive": false,
+      "archiveListIds": []
+     }
+    ],
+    "2024": [],
+    "2025": [],
+    "2026": []
+   },
+   "status": "dormant",
+   "tracking": {
+    "observedPublishMonths": [
+     12
+    ],
+    "verifiedYearsCount": 1,
+    "indexedLists": 1,
+    "archivedLists": 0,
+    "archiveListIds": []
+   }
+  },
+  {
+   "id": "theconversation",
+   "name": "The Conversation (via UOW)",
+   "tier": 2,
+   "category": "academic_media",
+   "region": "AU",
+   "language": "en",
+   "sourceType": "editorial",
+   "cadence": "irregular",
+   "officialUrl": "https://theconversation.com/",
+   "note": "现有档案收录 2024、2026；未进 Year-End Lists 索引，缺 2025。",
+   "years": {
+    "2022": [],
+    "2023": [],
+    "2024": [
+     {
+      "title": "The 10 best podcasts of 2024",
+      "published": null,
+      "originalUrl": "https://www.uow.edu.au/media/2024/elon-musk-gauguin-and-are-we-australia-fair.php",
+      "indexUrl": null,
+      "entryCount": 10,
+      "indexNumbered": null,
+      "inArchive": true,
+      "archiveListIds": [
+       "conversation-2024"
+      ]
+     }
+    ],
+    "2025": [],
+    "2026": [
+     {
+      "title": "The 10 best podcasts of 2026",
+      "published": null,
+      "originalUrl": "https://www.uow.edu.au/media/2026/fangirls-cold-war-and-australias-audio-archives.php",
+      "indexUrl": null,
+      "entryCount": 10,
+      "indexNumbered": null,
+      "inArchive": true,
+      "archiveListIds": [
+       "conversation-2026"
+      ]
+     }
+    ]
+   },
+   "status": "dormant",
+   "tracking": {
+    "observedPublishMonths": [],
+    "verifiedYearsCount": 2,
+    "indexedLists": 0,
+    "archivedLists": 2,
+    "archiveListIds": [
+     "conversation-2024",
+     "conversation-2026"
+    ]
+   }
+  },
+  {
+   "id": "apple",
+   "name": "Apple Podcasts",
+   "tier": 3,
+   "category": "platform",
+   "region": "global",
+   "language": "multi",
+   "sourceType": "platform_chart",
+   "cadence": "platform_annual",
+   "officialUrl": "https://podcasts.apple.com/",
+   "note": "年度精选与分类热门榜；现有档案覆盖 2025（中国区）与 2026（中国区 8 榜 + 美国区 5 榜）。",
+   "years": {
+    "2022": [],
+    "2023": [],
+    "2024": [],
+    "2025": [
+     {
+      "title": "2025 年度精选",
+      "published": null,
+      "originalUrl": "https://podcasts.apple.com/cn/room/6754396482",
+      "indexUrl": null,
+      "entryCount": 10,
+      "indexNumbered": null,
+      "inArchive": true,
+      "archiveListIds": [
+       "apple-cn-2025"
+      ]
+     }
+    ],
+    "2026": [
+     {
+      "title": "2026 Most Followed Shows",
+      "published": null,
+      "originalUrl": "https://www.apple.com/newsroom/2026/11/apple-podcasts-reveals-the-top-shows-of-2026-and-introduces-replay/",
+      "indexUrl": null,
+      "entryCount": 10,
+      "indexNumbered": null,
+      "inArchive": true,
+      "archiveListIds": [
+       "apple-us-followed-2026"
+      ]
+     },
+     {
+      "title": "2026 Top New Shows",
+      "published": null,
+      "originalUrl": "https://www.apple.com/newsroom/2026/11/apple-podcasts-reveals-the-top-shows-of-2026-and-introduces-replay/",
+      "indexUrl": null,
+      "entryCount": 10,
+      "indexNumbered": null,
+      "inArchive": true,
+      "archiveListIds": [
+       "apple-us-new-2026"
+      ]
+     },
+     {
+      "title": "2026 Top Series",
+      "published": null,
+      "originalUrl": "https://www.apple.com/newsroom/2026/11/apple-podcasts-reveals-the-top-shows-of-2026-and-introduces-replay/",
+      "indexUrl": null,
+      "entryCount": 10,
+      "indexNumbered": null,
+      "inArchive": true,
+      "archiveListIds": [
+       "apple-us-series-2026"
+      ]
+     },
+     {
+      "title": "2026 Top Video Shows",
+      "published": null,
+      "originalUrl": "https://www.apple.com/newsroom/2026/11/apple-podcasts-reveals-the-top-shows-of-2026-and-introduces-replay/",
+      "indexUrl": null,
+      "entryCount": 10,
+      "indexNumbered": null,
+      "inArchive": true,
+      "archiveListIds": [
+       "apple-us-video-2026"
+      ]
+     },
+     {
+      "title": "2026 年度热门商务类节目",
+      "published": null,
+      "originalUrl": "https://podcasts.apple.com/cn/grouping/193394",
+      "indexUrl": null,
+      "entryCount": 10,
+      "indexNumbered": null,
+      "inArchive": true,
+      "archiveListIds": [
+       "apple-cn-business-2026"
+      ]
+     },
+     {
+      "title": "2026 年度热门喜剧类节目",
+      "published": null,
+      "originalUrl": "https://podcasts.apple.com/cn/grouping/193394",
+      "indexUrl": null,
+      "entryCount": 10,
+      "indexNumbered": null,
+      "inArchive": true,
+      "archiveListIds": [
+       "apple-cn-comedy-2026"
+      ]
+     },
+     {
+      "title": "2026 年度热门新节目",
+      "published": null,
+      "originalUrl": "https://podcasts.apple.com/cn/grouping/193394",
+      "indexUrl": null,
+      "entryCount": 10,
+      "indexNumbered": null,
+      "inArchive": true,
+      "archiveListIds": [
+       "apple-cn-new-2026"
+      ]
+     },
+     {
+      "title": "2026 年度热门社会与文化类节目",
+      "published": null,
+      "originalUrl": "https://podcasts.apple.com/cn/grouping/193394",
+      "indexUrl": null,
+      "entryCount": 10,
+      "indexNumbered": null,
+      "inArchive": true,
+      "archiveListIds": [
+       "apple-cn-culture-2026"
+      ]
+     },
+     {
+      "title": "2026 年度热门艺术类节目",
+      "published": null,
+      "originalUrl": "https://podcasts.apple.com/cn/grouping/193394",
+      "indexUrl": null,
+      "entryCount": 10,
+      "indexNumbered": null,
+      "inArchive": true,
+      "archiveListIds": [
+       "apple-cn-art-2026"
+      ]
+     },
+     {
+      "title": "2026 年度热门节目",
+      "published": null,
+      "originalUrl": "https://podcasts.apple.com/cn/grouping/193394",
+      "indexUrl": null,
+      "entryCount": 10,
+      "indexNumbered": null,
+      "inArchive": true,
+      "archiveListIds": [
+       "apple-cn-popular-2026"
+      ]
+     },
+     {
+      "title": "2026 年度热门订阅节目",
+      "published": null,
+      "originalUrl": "https://podcasts.apple.com/cn/grouping/193394",
+      "indexUrl": null,
+      "entryCount": 10,
+      "indexNumbered": null,
+      "inArchive": true,
+      "archiveListIds": [
+       "apple-cn-subscribe-2026"
+      ]
+     },
+     {
+      "title": "2026 年度精选",
+      "published": null,
+      "originalUrl": "https://podcasts.apple.com/cn/room/6818659019",
+      "indexUrl": null,
+      "entryCount": 10,
+      "indexNumbered": null,
+      "inArchive": true,
+      "archiveListIds": [
+       "apple-cn-2026"
+      ]
+     },
+     {
+      "title": "Top Shows of 2026",
+      "published": null,
+      "originalUrl": "https://variety.com/2026/digital/news/apple-podcasts-most-popular-chart-2026-1236960868/",
+      "indexUrl": null,
+      "entryCount": 10,
+      "indexNumbered": null,
+      "inArchive": true,
+      "archiveListIds": [
+       "apple-us-2026"
+      ]
+     }
+    ]
+   },
+   "status": "dormant",
+   "tracking": {
+    "observedPublishMonths": [],
+    "verifiedYearsCount": 2,
+    "indexedLists": 0,
+    "archivedLists": 14,
+    "archiveListIds": [
+     "apple-cn-2025",
+     "apple-us-followed-2026",
+     "apple-us-new-2026",
+     "apple-us-series-2026",
+     "apple-us-video-2026",
+     "apple-cn-business-2026",
+     "apple-cn-comedy-2026",
+     "apple-cn-new-2026",
+     "apple-cn-culture-2026",
+     "apple-cn-art-2026",
+     "apple-cn-popular-2026",
+     "apple-cn-subscribe-2026",
+     "apple-cn-2026",
+     "apple-us-2026"
+    ]
+   }
+  },
+  {
+   "id": "spotify",
+   "name": "Spotify",
+   "tier": 3,
+   "category": "platform",
+   "region": "global",
+   "language": "en",
+   "sourceType": "platform_chart",
+   "cadence": "platform_annual",
+   "officialUrl": "https://open.spotify.com/",
+   "note": "年度 Wrapped 播客榜；现有档案仅 2026 全球/美国两榜，2022–2025 待补。",
+   "years": {
+    "2022": [],
+    "2023": [],
+    "2024": [],
+    "2025": [],
+    "2026": [
+     {
+      "title": "2026 年度全球播客榜",
+      "published": null,
+      "originalUrl": "https://www.hollywoodreporter.com/business/business-news/joe-rogan-tops-spotify-podcast-list-1236766799/",
+      "indexUrl": null,
+      "entryCount": 10,
+      "indexNumbered": null,
+      "inArchive": true,
+      "archiveListIds": [
+       "spotify-global-2026"
+      ]
+     },
+     {
+      "title": "2026 年度美国播客榜",
+      "published": null,
+      "originalUrl": "https://www.hollywoodreporter.com/business/business-news/joe-rogan-tops-spotify-podcast-list-1236766799/",
+      "indexUrl": null,
+      "entryCount": 10,
+      "indexNumbered": null,
+      "inArchive": true,
+      "archiveListIds": [
+       "spotify-us-2026"
+      ]
+     }
+    ]
+   },
+   "status": "dormant",
+   "tracking": {
+    "observedPublishMonths": [],
+    "verifiedYearsCount": 1,
+    "indexedLists": 0,
+    "archivedLists": 2,
+    "archiveListIds": [
+     "spotify-global-2026",
+     "spotify-us-2026"
+    ]
+   }
+  },
+  {
+   "id": "xiaoyuzhou",
+   "name": "小宇宙",
+   "tier": 3,
+   "category": "platform",
+   "region": "CN",
+   "language": "zh",
+   "sourceType": "audience_choice",
+   "cadence": "platform_annual",
+   "officialUrl": "https://www.xiaoyuzhoufm.com/",
+   "note": "年度播客大赏；现有档案覆盖 2023–2025，2026 待发布/待补。",
+   "years": {
+    "2022": [],
+    "2023": [
+     {
+      "title": "2023 小宇宙播客大赏",
+      "published": null,
+      "originalUrl": "https://www.sina.cn/news/detail/4993666624258122.html",
+      "indexUrl": null,
+      "entryCount": 74,
+      "indexNumbered": null,
+      "inArchive": true,
+      "archiveListIds": [
+       "xiaoyuzhou-2023"
+      ]
+     }
+    ],
+    "2024": [
+     {
+      "title": "2024 小宇宙播客大赏",
+      "published": null,
+      "originalUrl": "https://www.sina.cn/news/detail/5123042686535311.html",
+      "indexUrl": null,
+      "entryCount": 93,
+      "indexNumbered": null,
+      "inArchive": true,
+      "archiveListIds": [
+       "xiaoyuzhou-2024"
+      ]
+     }
+    ],
+    "2025": [
+     {
+      "title": "2025 小宇宙播客大赏",
+      "published": null,
+      "originalUrl": "https://annual.podcast.xyz/2025/",
+      "indexUrl": null,
+      "entryCount": 105,
+      "indexNumbered": null,
+      "inArchive": true,
+      "archiveListIds": [
+       "xiaoyuzhou-2025"
+      ]
+     }
+    ],
+    "2026": []
+   },
+   "status": "dormant",
+   "tracking": {
+    "observedPublishMonths": [],
+    "verifiedYearsCount": 3,
+    "indexedLists": 0,
+    "archivedLists": 3,
+    "archiveListIds": [
+     "xiaoyuzhou-2023",
+     "xiaoyuzhou-2024",
+     "xiaoyuzhou-2025"
+    ]
+   }
+  },
+  {
+   "id": "douban",
+   "name": "豆瓣",
+   "tier": 3,
+   "category": "platform",
+   "region": "CN",
+   "language": "zh",
+   "sourceType": "audience_choice",
+   "cadence": "platform_annual",
+   "officialUrl": "https://www.douban.com/",
+   "note": "豆瓣年度播客榜单；现有档案仅 2024，其余年份待补。",
+   "years": {
+    "2022": [],
+    "2023": [],
+    "2024": [
+     {
+      "title": "豆瓣 2024 年度播客榜单",
+      "published": null,
+      "originalUrl": "https://www.sohu.com/a/853394644_122029278",
+      "indexUrl": null,
+      "entryCount": 50,
+      "indexNumbered": null,
+      "inArchive": true,
+      "archiveListIds": [
+       "douban-2024"
+      ]
+     }
+    ],
+    "2025": [],
+    "2026": []
+   },
+   "status": "dormant",
+   "tracking": {
+    "observedPublishMonths": [],
+    "verifiedYearsCount": 1,
+    "indexedLists": 0,
+    "archivedLists": 1,
+    "archiveListIds": [
+     "douban-2024"
+    ]
+   }
+  },
+  {
+   "id": "harmonyos",
+   "name": "HarmonyOS",
+   "tier": 3,
+   "category": "platform",
+   "region": "CN",
+   "language": "zh",
+   "sourceType": "platform_chart",
+   "cadence": "platform_annual",
+   "officialUrl": "https://www.harmonyos.com/",
+   "note": "年度先锋榜·音频播客；现有档案仅 2026。",
+   "years": {
+    "2022": [],
+    "2023": [],
+    "2024": [],
+    "2025": [],
+    "2026": [
+     {
+      "title": "2026 年度先锋榜 · 年度人气音频播客",
+      "published": null,
+      "originalUrl": "https://biz.ifeng.com/c/8z6ydQvljoT",
+      "indexUrl": null,
+      "entryCount": 10,
+      "indexNumbered": null,
+      "inArchive": true,
+      "archiveListIds": [
+       "harmonyos-2026"
+      ]
+     }
+    ]
+   },
+   "status": "dormant",
+   "tracking": {
+    "observedPublishMonths": [],
+    "verifiedYearsCount": 1,
+    "indexedLists": 0,
+    "archivedLists": 1,
+    "archiveListIds": [
+     "harmonyos-2026"
+    ]
+   }
+  },
+  {
+   "id": "nio",
+   "name": "NIO Radio",
+   "tier": 3,
+   "category": "brand_media",
+   "region": "CN",
+   "language": "zh",
+   "sourceType": "editorial",
+   "cadence": "irregular",
+   "officialUrl": "",
+   "note": "蔚来 NIO Radio 年度十大播客；现有档案仅 2026（微博发布）。",
+   "years": {
+    "2022": [],
+    "2023": [],
+    "2024": [],
+    "2025": [],
+    "2026": [
+     {
+      "title": "2026 年度十大播客",
+      "published": null,
+      "originalUrl": "https://m.weibo.cn/detail/5372734554768697",
+      "indexUrl": null,
+      "entryCount": 10,
+      "indexNumbered": null,
+      "inArchive": true,
+      "archiveListIds": [
+       "nio-radio-2026"
+      ]
+     }
+    ]
+   },
+   "status": "dormant",
+   "tracking": {
+    "observedPublishMonths": [],
+    "verifiedYearsCount": 1,
+    "indexedLists": 0,
+    "archivedLists": 1,
+    "archiveListIds": [
+     "nio-radio-2026"
+    ]
+   }
+  },
+  {
+   "id": "iheart",
+   "name": "iHeartPodcast Awards",
+   "tier": 3,
+   "category": "award",
+   "region": "US",
+   "language": "en",
+   "sourceType": "industry_award",
+   "cadence": "award_annual",
+   "officialUrl": "",
+   "note": "行业奖项；2022–2026 逐届获奖名单尚未审计，暂不并入年度档案。",
+   "years": {
+    "2022": [],
+    "2023": [],
+    "2024": [],
+    "2025": [],
+    "2026": []
+   },
+   "status": "pending_award_audit",
+   "tracking": {
+    "observedPublishMonths": [],
+    "verifiedYearsCount": 0,
+    "indexedLists": 0,
+    "archivedLists": 0,
+    "archiveListIds": []
+   }
+  },
+  {
+   "id": "ambies",
+   "name": "The Ambies",
+   "tier": 3,
+   "category": "award",
+   "region": "US",
+   "language": "en",
+   "sourceType": "industry_award",
+   "cadence": "award_annual",
+   "officialUrl": "",
+   "note": "The Podcast Academy 主办；2022–2026 逐届名单尚未审计。",
+   "years": {
+    "2022": [],
+    "2023": [],
+    "2024": [],
+    "2025": [],
+    "2026": []
+   },
+   "status": "pending_award_audit",
+   "tracking": {
+    "observedPublishMonths": [],
+    "verifiedYearsCount": 0,
+    "indexedLists": 0,
+    "archivedLists": 0,
+    "archiveListIds": []
+   }
+  },
+  {
+   "id": "webby",
+   "name": "Webby Awards",
+   "tier": 3,
+   "category": "award",
+   "region": "US",
+   "language": "en",
+   "sourceType": "industry_award",
+   "cadence": "award_annual",
+   "officialUrl": "https://www.webbyawards.com/",
+   "note": "播客相关类别；2022–2026 逐届名单尚未审计。",
+   "years": {
+    "2022": [],
+    "2023": [],
+    "2024": [],
+    "2025": [],
+    "2026": []
+   },
+   "status": "pending_award_audit",
+   "tracking": {
+    "observedPublishMonths": [],
+    "verifiedYearsCount": 0,
+    "indexedLists": 0,
+    "archivedLists": 0,
+    "archiveListIds": []
+   }
+  },
+  {
+   "id": "signal",
+   "name": "Signal Awards",
+   "tier": 3,
+   "category": "award",
+   "region": "US",
+   "language": "en",
+   "sourceType": "industry_award",
+   "cadence": "award_annual",
+   "officialUrl": "",
+   "note": "播客内容与制作奖项；2022–2026 逐届名单尚未审计。",
+   "years": {
+    "2022": [],
+    "2023": [],
+    "2024": [],
+    "2025": [],
+    "2026": []
+   },
+   "status": "pending_award_audit",
+   "tracking": {
+    "observedPublishMonths": [],
+    "verifiedYearsCount": 0,
+    "indexedLists": 0,
+    "archivedLists": 0,
+    "archiveListIds": []
+   }
+  },
+  {
+   "id": "britishpodcastawards",
+   "name": "British Podcast Awards",
+   "tier": 3,
+   "category": "award",
+   "region": "UK",
+   "language": "en",
+   "sourceType": "industry_award",
+   "cadence": "award_annual",
+   "officialUrl": "https://www.britishpodcastawards.com/",
+   "note": "英国播客行业奖项；2022–2026 逐届名单尚未审计。",
+   "years": {
+    "2022": [],
+    "2023": [],
+    "2024": [],
+    "2025": [],
+    "2026": []
+   },
+   "status": "pending_award_audit",
+   "tracking": {
+    "observedPublishMonths": [],
+    "verifiedYearsCount": 0,
+    "indexedLists": 0,
+    "archivedLists": 0,
+    "archiveListIds": []
+   }
+  }
+ ],
+ "gaps": {
+  "missingIndexedLists": [
+   {
+    "sourceId": "bbc",
+    "sourceName": "BBC",
+    "year": 2026,
+    "title": "The 26 Best Podcasts of 2026",
+    "published": "2026-12-22",
+    "originalUrl": "https://www.bbc.com/culture/article/20260318-the-best-podcasts-of-2026",
+    "indexUrl": "https://www.yearendlists.com/2026/fiona-sturges-the-26-best-podcasts-of-2026",
+    "entryCount": 26
+   },
+   {
+    "sourceId": "economist",
+    "sourceName": "The Economist",
+    "year": 2026,
+    "title": "The Best Podcasts of 2026",
+    "published": "2026-12-18",
+    "originalUrl": "https://www.economist.com/culture/2026/12/18/the-best-podcasts-of-2026",
+    "indexUrl": "https://www.yearendlists.com/2026/economist-the-best-podcasts-of-2026",
+    "entryCount": 10
+   },
+   {
+    "sourceId": "esquire",
+    "sourceName": "Esquire",
+    "year": 2025,
+    "title": "The 20 Best Podcasts of 2025",
+    "published": "2025-12-24",
+    "originalUrl": "https://www.esquire.com/entertainment/g69837930/best-podcasts-2025/",
+    "indexUrl": "https://www.yearendlists.com/2025/brendan-menapace-the-20-best-podcasts-of-2025",
+    "entryCount": 20
+   },
+   {
+    "sourceId": "huffpost",
+    "sourceName": "HuffPost",
+    "year": 2025,
+    "title": "The Best Podcasts Of 2025",
+    "published": "2025-12-15",
+    "originalUrl": "https://www.huffpost.com/entry/best-podcasts-2025_n_693b2bd0e4b0455a071078b2",
+    "indexUrl": "https://www.yearendlists.com/2025/huffpost-the-best-podcasts-of-2025",
+    "entryCount": 10
+   },
+   {
+    "sourceId": "lifehacker",
+    "sourceName": "Lifehacker",
+    "year": 2025,
+    "title": "The 20 Best Podcasts of 2025",
+    "published": "2025-12-10",
+    "originalUrl": "https://lifehacker.com/entertainment/essential-podcasts-of-2025",
+    "indexUrl": "https://www.yearendlists.com/2025/lauren-passell-the-20-most-essential-podcasts-of-2025",
+    "entryCount": 20
+   },
+   {
+    "sourceId": "lithub",
+    "sourceName": "Literary Hub",
+    "year": 2025,
+    "title": "The Best Literary Podcasts of 2025",
+    "published": "2025-12-10",
+    "originalUrl": "https://lithub.com/the-years-best-literary-podcasts/",
+    "indexUrl": "https://www.yearendlists.com/2025/brittany-allen-the-best-literary-podcasts-of-2025",
+    "entryCount": 6
+   },
+   {
+    "sourceId": "atlantic",
+    "sourceName": "The Atlantic",
+    "year": 2025,
+    "title": "The 20 Best Podcasts of 2025",
+    "published": "2025-12-23",
+    "originalUrl": "https://www.theatlantic.com/culture/2025/12/20-best-podcasts-2025/685010/",
+    "indexUrl": "https://www.yearendlists.com/2025/benjamin-cannon-the-20-best-podcasts-of-2025",
+    "entryCount": 20
+   },
+   {
+    "sourceId": "economist",
+    "sourceName": "The Economist",
+    "year": 2025,
+    "title": "The Best Podcasts of 2025",
+    "published": "2025-12-18",
+    "originalUrl": "https://www.economist.com/culture/2025/12/18/the-best-podcasts-of-2025",
+    "indexUrl": "https://www.yearendlists.com/2025/economist-the-best-podcasts-of-2025",
+    "entryCount": 10
+   },
+   {
+    "sourceId": "guardian",
+    "sourceName": "The Guardian",
+    "year": 2025,
+    "title": "The 20 Best Podcasts of 2025",
+    "published": "2025-12-24",
+    "originalUrl": "https://www.theguardian.com/tv-and-radio/ng-interactive/2025/dec/24/the-20-best-podcasts-of-2025",
+    "indexUrl": "https://www.yearendlists.com/2025/guardian-the-20-best-podcasts-of-2025",
+    "entryCount": 20
+   },
+   {
+    "sourceId": "nytimes",
+    "sourceName": "The New York Times",
+    "year": 2025,
+    "title": "9 Podcasts That Made Us Stop and Really Listen in 2025",
+    "published": "2025-12-30",
+    "originalUrl": "https://www.nytimes.com/2025/12/30/arts/podcasts-2025-heavyweight-gilmore.html",
+    "indexUrl": "https://www.yearendlists.com/2025/new-york-times-9-podcasts-that-made-us-stop-and-really-listen-in-2025",
+    "entryCount": 9
+   },
+   {
+    "sourceId": "newyorker",
+    "sourceName": "The New Yorker",
+    "year": 2025,
+    "title": "The Best Podcasts of 2025",
+    "published": "2025-12-02",
+    "originalUrl": "https://www.newyorker.com/culture/2025-in-review/the-best-podcasts-of-2025",
+    "indexUrl": "https://www.yearendlists.com/2025/sarah-larson-the-best-podcasts-of-2025",
+    "entryCount": 11
+   },
+   {
+    "sourceId": "esquire",
+    "sourceName": "Esquire",
+    "year": 2024,
+    "title": "The 26 Best Podcasts of 2024",
+    "published": "2024-12-05",
+    "originalUrl": "https://www.esquire.com/entertainment/g60114421/best-podcasts-2024/",
+    "indexUrl": "https://www.yearendlists.com/2024/esquire-the-26-best-podcasts-of-2024",
+    "entryCount": 26
+   },
+   {
+    "sourceId": "lifehacker",
+    "sourceName": "Lifehacker",
+    "year": 2024,
+    "title": "The 10 Best New Podcasts of 2024",
+    "published": "2024-12-13",
+    "originalUrl": "https://lifehacker.com/entertainment/the-best-new-podcasts-of-2024",
+    "indexUrl": "https://www.yearendlists.com/2024/lauren-passell-the-10-best-new-podcasts-of-2024",
+    "entryCount": 10
+   },
+   {
+    "sourceId": "paste",
+    "sourceName": "Paste Magazine",
+    "year": 2024,
+    "title": "The Best (Feel-Good) Podcasts to Round Out 2024",
+    "published": "2025-01-04",
+    "originalUrl": "https://www.pastemagazine.com/media/podcasts/best-podcasts-2024-feel-good",
+    "indexUrl": "https://www.yearendlists.com/2024/mara-davis-the-best-feel-good-podcasts-to-round-out-2024",
+    "entryCount": 5
+   },
+   {
+    "sourceId": "atlantic",
+    "sourceName": "The Atlantic",
+    "year": 2024,
+    "title": "The 20 Best Podcasts of 2024",
+    "published": "2024-12-24",
+    "originalUrl": "https://www.theatlantic.com/culture/archive/2024/12/20-best-podcasts-2024/680853/",
+    "indexUrl": "https://www.yearendlists.com/2024/marnie-shure-the-20-best-podcasts-of-2024",
+    "entryCount": 20
+   },
+   {
+    "sourceId": "economist",
+    "sourceName": "The Economist",
+    "year": 2024,
+    "title": "The Best Podcasts of 2024",
+    "published": "2024-11-15",
+    "originalUrl": "https://www.economist.com/culture/2024/11/15/the-best-podcasts-of-2024-as-picked-by-the-economist",
+    "indexUrl": "https://www.yearendlists.com/2024/economist-the-best-podcasts-of-2024",
+    "entryCount": 10
+   },
+   {
+    "sourceId": "guardian",
+    "sourceName": "The Guardian",
+    "year": 2024,
+    "title": "The 20 Best Podcasts of 2024",
+    "published": "2024-12-24",
+    "originalUrl": "https://www.theguardian.com/tv-and-radio/2024/dec/24/the-20-best-podcasts-of-2024",
+    "indexUrl": "https://www.yearendlists.com/2024/guardian-the-20-best-podcasts-of-2024",
+    "entryCount": 20
+   },
+   {
+    "sourceId": "nytimes",
+    "sourceName": "The New York Times",
+    "year": 2024,
+    "title": "Best Podcasts of 2024",
+    "published": "2024-12-06",
+    "originalUrl": "https://www.nytimes.com/2024/12/06/arts/best-podcasts-of-2024.html",
+    "indexUrl": "https://www.yearendlists.com/2024/reggie-ugwu-best-podcasts-of-2024",
+    "entryCount": 10
+   },
+   {
+    "sourceId": "newyorker",
+    "sourceName": "The New Yorker",
+    "year": 2024,
+    "title": "The Best Podcasts of 2024",
+    "published": "2024-12-03",
+    "originalUrl": "https://www.newyorker.com/culture/2024-in-review/the-best-podcasts-of-2024",
+    "indexUrl": "https://www.yearendlists.com/2024/sarah-larson-the-best-podcasts-of-2024",
+    "entryCount": 10
+   },
+   {
+    "sourceId": "townandcountry",
+    "sourceName": "Town & Country",
+    "year": 2024,
+    "title": "The Best Podcasts of 2024",
+    "published": "2024-12-19",
+    "originalUrl": "https://www.townandcountrymag.com/leisure/arts-and-culture/g63118719/best-podcasts-2024/",
+    "indexUrl": "https://www.yearendlists.com/2024/town-country-the-best-podcasts-of-2024",
+    "entryCount": 16
+   },
+   {
+    "sourceId": "vogue",
+    "sourceName": "Vogue",
+    "year": 2024,
+    "title": "The Best Podcasts of 2024",
+    "published": "2024-12-17",
+    "originalUrl": "https://www.vogue.com/article/best-podcasts-2024",
+    "indexUrl": "https://www.yearendlists.com/2024/vogue-the-best-podcasts-of-2024",
+    "entryCount": 15
+   },
+   {
+    "sourceId": "vulture",
+    "sourceName": "Vulture / New York Magazine",
+    "year": 2024,
+    "title": "The Best Podcasts of 2024",
+    "published": "2024-12-21",
+    "originalUrl": "https://www.vulture.com/article/new-best-podcasts-2024.html",
+    "indexUrl": "https://www.yearendlists.com/2024/nicholas-quah-the-best-podcasts-of-2024",
+    "entryCount": 10
+   },
+   {
+    "sourceId": "ft",
+    "sourceName": "Financial Times",
+    "year": 2023,
+    "title": "Best Podcasts of 2023",
+    "published": "2023-12-15",
+    "originalUrl": "https://www.ft.com/content/84cd52c4-9b25-4d88-8eea-793b6574aad8",
+    "indexUrl": "https://www.yearendlists.com/2023/fiona-sturges-best-podcasts-of-2023",
+    "entryCount": 10
+   },
+   {
+    "sourceId": "lifehacker",
+    "sourceName": "Lifehacker",
+    "year": 2023,
+    "title": "My 25 Favorite New Podcasts of 2023",
+    "published": "2023-12-13",
+    "originalUrl": "https://lifehacker.com/entertainment/best-podcasts-2023",
+    "indexUrl": "https://www.yearendlists.com/2023/lauren-passell-my-25-favorite-new-podcasts-of-2023",
+    "entryCount": 25
+   },
+   {
+    "sourceId": "mashable",
+    "sourceName": "Mashable",
+    "year": 2023,
+    "title": "The Best Podcasts of 2023",
+    "published": "2023-12-12",
+    "originalUrl": "https://mashable.com/article/best-podcasts-2023",
+    "indexUrl": "https://www.yearendlists.com/2023/mashable-the-best-podcasts-of-2023",
+    "entryCount": 11
+   },
+   {
+    "sourceId": "paste",
+    "sourceName": "Paste Magazine",
+    "year": 2023,
+    "title": "The Best Podcasts of 2023",
+    "published": "2023-12-19",
+    "originalUrl": "https://www.pastemagazine.com/media/podcasts/the-best-podcasts-of-2023",
+    "indexUrl": "https://www.yearendlists.com/2023/mara-davis-the-best-podcasts-of-2023",
+    "entryCount": 24
+   },
+   {
+    "sourceId": "atlantic",
+    "sourceName": "The Atlantic",
+    "year": 2023,
+    "title": "The 25 Best Podcasts of 2023",
+    "published": "2023-12-26",
+    "originalUrl": "https://www.theatlantic.com/culture/archive/2023/12/25-best-podcasts-2023/676935/",
+    "indexUrl": "https://www.yearendlists.com/2023/laura-jane-standley-the-25-best-podcasts-of-2023",
+    "entryCount": 25
+   },
+   {
+    "sourceId": "economist",
+    "sourceName": "The Economist",
+    "year": 2023,
+    "title": "Favourite Podcasts of 2023",
+    "published": "2023-11-24",
+    "originalUrl": "https://www.economist.com/culture/2023/11/24/these-are-the-economists-favourite-podcasts-of-2023",
+    "indexUrl": "https://www.yearendlists.com/2023/economist-favourite-podcasts-of-2023",
+    "entryCount": 14
+   },
+   {
+    "sourceId": "nytimes",
+    "sourceName": "The New York Times",
+    "year": 2023,
+    "title": "Best Podcasts of 2023",
+    "published": "2023-12-04",
+    "originalUrl": "https://www.nytimes.com/2023/12/04/arts/best-podcasts-2023.html",
+    "indexUrl": "https://www.yearendlists.com/2023/reggie-ugwu-best-podcasts-of-2023",
+    "entryCount": 10
+   },
+   {
+    "sourceId": "newyorker",
+    "sourceName": "The New Yorker",
+    "year": 2023,
+    "title": "The Best Podcasts of 2023",
+    "published": "2023-11-27",
+    "originalUrl": "https://www.newyorker.com/culture/2023-in-review/the-best-podcasts-of-2023",
+    "indexUrl": "https://www.yearendlists.com/2023/sarah-larson-the-best-podcasts-of-2023",
+    "entryCount": 11
+   },
+   {
+    "sourceId": "vogue",
+    "sourceName": "Vogue",
+    "year": 2023,
+    "title": "The Best Podcasts of 2023",
+    "published": "2023-12-13",
+    "originalUrl": "https://www.vogue.com/article/best-podcasts-2023",
+    "indexUrl": "https://www.yearendlists.com/2023/vogue-the-best-podcasts-of-2023",
+    "entryCount": 24
+   },
+   {
+    "sourceId": "vulture",
+    "sourceName": "Vulture / New York Magazine",
+    "year": 2023,
+    "title": "The Best Podcasts of 2023",
+    "published": "2023-12-08",
+    "originalUrl": "https://www.vulture.com/article/best-podcasts-of-2023.html",
+    "indexUrl": "https://www.yearendlists.com/2023/nicholas-quah-the-best-podcasts-of-2023",
+    "entryCount": 9
+   },
+   {
+    "sourceId": "vulture",
+    "sourceName": "Vulture / New York Magazine",
+    "year": 2023,
+    "title": "The Best Podcasts of 2023",
+    "published": "2023-12-30",
+    "originalUrl": "https://www.vulture.com/article/best-podcasts-industry-survey-2023.html",
+    "indexUrl": "https://www.yearendlists.com/2023/vulture-podcast-survey-the-best-podcasts-of-2023",
+    "entryCount": 23
+   },
+   {
+    "sourceId": "wbez",
+    "sourceName": "WBEZ / Nerdette",
+    "year": 2023,
+    "title": "The Eight Best Podcasts of 2023",
+    "published": "2023-12-24",
+    "originalUrl": "https://www.wbez.org/stories/the-best-podcasts-of-2023-nerdettes-picks/264af340-6028-4901-9325-d8e324a0e3c7",
+    "indexUrl": "https://www.yearendlists.com/2023/nerdette-the-eight-best-podcasts-of-2023",
+    "entryCount": 8
+   },
+   {
+    "sourceId": "esquire",
+    "sourceName": "Esquire",
+    "year": 2022,
+    "title": "The 30 Best Podcasts of 2022",
+    "published": "2022-12-17",
+    "originalUrl": "https://www.esquire.com/entertainment/g40152468/best-podcasts-of-2022/",
+    "indexUrl": "https://www.yearendlists.com/2022/esquire-the-30-best-podcasts-of-2022",
+    "entryCount": 30
+   },
+   {
+    "sourceId": "ft",
+    "sourceName": "Financial Times",
+    "year": 2022,
+    "title": "Best Podcasts of 2022",
+    "published": "2023-01-18",
+    "originalUrl": "https://www.ft.com/content/d6351f2c-0944-412f-a3b9-c0ffeda3753c",
+    "indexUrl": "https://www.yearendlists.com/2022/financial-times-best-podcasts-of-2022",
+    "entryCount": 10
+   },
+   {
+    "sourceId": "lifehacker",
+    "sourceName": "Lifehacker",
+    "year": 2022,
+    "title": "The 13 Best New Podcasts of 2022",
+    "published": "2022-12-17",
+    "originalUrl": "https://lifehacker.com/the-12-best-podcasts-of-2022-1849879055",
+    "indexUrl": "https://www.yearendlists.com/2022/lauren-passell-the-13-best-new-podcasts-of-2022",
+    "entryCount": 13
+   },
+   {
+    "sourceId": "time",
+    "sourceName": "TIME",
+    "year": 2022,
+    "title": "The 10 Best Podcasts of 2022",
+    "published": "2022-11-14",
+    "originalUrl": "https://time.com/6219470/best-podcasts-2022/",
+    "indexUrl": "https://www.yearendlists.com/2022/eliana-dockterman-the-10-best-podcasts-of-2022",
+    "entryCount": 10
+   },
+   {
+    "sourceId": "atlantic",
+    "sourceName": "The Atlantic",
+    "year": 2022,
+    "title": "The 35 Best Podcasts of 2022",
+    "published": "2023-01-04",
+    "originalUrl": "https://www.theatlantic.com/culture/archive/2022/12/best-podcasts-2022/672613/",
+    "indexUrl": "https://www.yearendlists.com/2022/atlantic-the-35-best-podcasts-of-2022",
+    "entryCount": 36
+   },
+   {
+    "sourceId": "economist",
+    "sourceName": "The Economist",
+    "year": 2022,
+    "title": "The Best Podcasts of 2022",
+    "published": "2022-11-25",
+    "originalUrl": "https://www.economist.com/culture/2022/11/25/the-best-podcasts-of-2022",
+    "indexUrl": "https://www.yearendlists.com/2022/economist-the-best-podcasts-of-2022",
+    "entryCount": 10
+   },
+   {
+    "sourceId": "nytimes",
+    "sourceName": "The New York Times",
+    "year": 2022,
+    "title": "Best Podcasts of 2022",
+    "published": "2022-12-09",
+    "originalUrl": "https://www.nytimes.com/2022/12/08/arts/best-podcasts-2022.html",
+    "indexUrl": "https://www.yearendlists.com/2022/reggie-ugwu-best-podcasts-of-2022",
+    "entryCount": 10
+   },
+   {
+    "sourceId": "newyorker",
+    "sourceName": "The New Yorker",
+    "year": 2022,
+    "title": "The Best Podcasts of 2022",
+    "published": "2022-12-21",
+    "originalUrl": "https://www.newyorker.com/culture/2022-in-review/the-best-podcasts-of-2022",
+    "indexUrl": "https://www.yearendlists.com/2022/sarah-larson-the-best-podcasts-of-2022",
+    "entryCount": 10
+   },
+   {
+    "sourceId": "variety",
+    "sourceName": "Variety",
+    "year": 2022,
+    "title": "The Best New Podcasts of 2022",
+    "published": "2022-12-18",
+    "originalUrl": "https://variety.com/lists/best-new-podcasts-2022/the-sunshine-place-cadence13/",
+    "indexUrl": "https://www.yearendlists.com/2022/variety-the-best-new-podcasts-of-2022",
+    "entryCount": 20
+   },
+   {
+    "sourceId": "vulture",
+    "sourceName": "Vulture / New York Magazine",
+    "year": 2022,
+    "title": "The Best Podcasts of 2022",
+    "published": "2022-12-06",
+    "originalUrl": "https://www.vulture.com/article/best-podcasts-of-2022.html",
+    "indexUrl": "https://www.yearendlists.com/2022/nicholas-quah-the-best-podcasts-of-2022",
+    "entryCount": 32
+   },
+   {
+    "sourceId": "vulture",
+    "sourceName": "Vulture / New York Magazine",
+    "year": 2022,
+    "title": "The Best Podcasts of 2022",
+    "published": "2022-12-21",
+    "originalUrl": "https://www.vulture.com/article/best-podcasts-industry-survey-2022.html",
+    "indexUrl": "https://www.yearendlists.com/2022/vulture-podcast-survey-the-best-podcasts-of-2022",
+    "entryCount": 20
+   }
+  ],
+  "archiveOnlyLists": [
+   {
+    "sourceId": "podcastreview",
+    "sourceName": "Podcast Review",
+    "year": 2024,
+    "title": "The 10 Best Podcasts of 2024",
+    "url": "https://podcastreview.org/list/best-podcasts-of-2024/",
+    "archiveListIds": [
+     "podcastreview-2024"
+    ]
+   },
+   {
+    "sourceId": "podcastreview",
+    "sourceName": "Podcast Review",
+    "year": 2025,
+    "title": "The 10 Best Podcasts of 2025",
+    "url": "https://podcastreview.org/list/best-podcasts-of-2025/",
+    "archiveListIds": [
+     "podcastreview-2025"
+    ]
+   },
+   {
+    "sourceId": "podcastreview",
+    "sourceName": "Podcast Review",
+    "year": 2026,
+    "title": "The 10 Best Podcasts of 2026",
+    "url": "https://podcastreview.org/list/best-podcasts-of-2026/",
+    "archiveListIds": [
+     "podcastreview-2026"
+    ]
+   },
+   {
+    "sourceId": "bbc",
+    "sourceName": "BBC",
+    "year": 2025,
+    "title": "10 of the best podcasts of 2025 so far",
+    "url": "https://www.bbc.com/culture/article/20250821-the-best-podcasts-of-2025",
+    "archiveListIds": [
+     "bbc-2025-midyear"
+    ]
+   },
+   {
+    "sourceId": "theconversation",
+    "sourceName": "The Conversation (via UOW)",
+    "year": 2024,
+    "title": "The 10 best podcasts of 2024",
+    "url": "https://www.uow.edu.au/media/2024/elon-musk-gauguin-and-are-we-australia-fair.php",
+    "archiveListIds": [
+     "conversation-2024"
+    ]
+   },
+   {
+    "sourceId": "theconversation",
+    "sourceName": "The Conversation (via UOW)",
+    "year": 2026,
+    "title": "The 10 best podcasts of 2026",
+    "url": "https://www.uow.edu.au/media/2026/fangirls-cold-war-and-australias-audio-archives.php",
+    "archiveListIds": [
+     "conversation-2026"
+    ]
+   },
+   {
+    "sourceId": "apple",
+    "sourceName": "Apple Podcasts",
+    "year": 2025,
+    "title": "2025 年度精选",
+    "url": "https://podcasts.apple.com/cn/room/6754396482",
+    "archiveListIds": [
+     "apple-cn-2025"
+    ]
+   },
+   {
+    "sourceId": "apple",
+    "sourceName": "Apple Podcasts",
+    "year": 2026,
+    "title": "2026 Most Followed Shows",
+    "url": "https://www.apple.com/newsroom/2026/11/apple-podcasts-reveals-the-top-shows-of-2026-and-introduces-replay/",
+    "archiveListIds": [
+     "apple-us-followed-2026"
+    ]
+   },
+   {
+    "sourceId": "apple",
+    "sourceName": "Apple Podcasts",
+    "year": 2026,
+    "title": "2026 Top New Shows",
+    "url": "https://www.apple.com/newsroom/2026/11/apple-podcasts-reveals-the-top-shows-of-2026-and-introduces-replay/",
+    "archiveListIds": [
+     "apple-us-new-2026"
+    ]
+   },
+   {
+    "sourceId": "apple",
+    "sourceName": "Apple Podcasts",
+    "year": 2026,
+    "title": "2026 Top Series",
+    "url": "https://www.apple.com/newsroom/2026/11/apple-podcasts-reveals-the-top-shows-of-2026-and-introduces-replay/",
+    "archiveListIds": [
+     "apple-us-series-2026"
+    ]
+   },
+   {
+    "sourceId": "apple",
+    "sourceName": "Apple Podcasts",
+    "year": 2026,
+    "title": "2026 Top Video Shows",
+    "url": "https://www.apple.com/newsroom/2026/11/apple-podcasts-reveals-the-top-shows-of-2026-and-introduces-replay/",
+    "archiveListIds": [
+     "apple-us-video-2026"
+    ]
+   },
+   {
+    "sourceId": "apple",
+    "sourceName": "Apple Podcasts",
+    "year": 2026,
+    "title": "2026 年度热门商务类节目",
+    "url": "https://podcasts.apple.com/cn/grouping/193394",
+    "archiveListIds": [
+     "apple-cn-business-2026"
+    ]
+   },
+   {
+    "sourceId": "apple",
+    "sourceName": "Apple Podcasts",
+    "year": 2026,
+    "title": "2026 年度热门喜剧类节目",
+    "url": "https://podcasts.apple.com/cn/grouping/193394",
+    "archiveListIds": [
+     "apple-cn-comedy-2026"
+    ]
+   },
+   {
+    "sourceId": "apple",
+    "sourceName": "Apple Podcasts",
+    "year": 2026,
+    "title": "2026 年度热门新节目",
+    "url": "https://podcasts.apple.com/cn/grouping/193394",
+    "archiveListIds": [
+     "apple-cn-new-2026"
+    ]
+   },
+   {
+    "sourceId": "apple",
+    "sourceName": "Apple Podcasts",
+    "year": 2026,
+    "title": "2026 年度热门社会与文化类节目",
+    "url": "https://podcasts.apple.com/cn/grouping/193394",
+    "archiveListIds": [
+     "apple-cn-culture-2026"
+    ]
+   },
+   {
+    "sourceId": "apple",
+    "sourceName": "Apple Podcasts",
+    "year": 2026,
+    "title": "2026 年度热门艺术类节目",
+    "url": "https://podcasts.apple.com/cn/grouping/193394",
+    "archiveListIds": [
+     "apple-cn-art-2026"
+    ]
+   },
+   {
+    "sourceId": "apple",
+    "sourceName": "Apple Podcasts",
+    "year": 2026,
+    "title": "2026 年度热门节目",
+    "url": "https://podcasts.apple.com/cn/grouping/193394",
+    "archiveListIds": [
+     "apple-cn-popular-2026"
+    ]
+   },
+   {
+    "sourceId": "apple",
+    "sourceName": "Apple Podcasts",
+    "year": 2026,
+    "title": "2026 年度热门订阅节目",
+    "url": "https://podcasts.apple.com/cn/grouping/193394",
+    "archiveListIds": [
+     "apple-cn-subscribe-2026"
+    ]
+   },
+   {
+    "sourceId": "apple",
+    "sourceName": "Apple Podcasts",
+    "year": 2026,
+    "title": "2026 年度精选",
+    "url": "https://podcasts.apple.com/cn/room/6818659019",
+    "archiveListIds": [
+     "apple-cn-2026"
+    ]
+   },
+   {
+    "sourceId": "apple",
+    "sourceName": "Apple Podcasts",
+    "year": 2026,
+    "title": "Top Shows of 2026",
+    "url": "https://variety.com/2026/digital/news/apple-podcasts-most-popular-chart-2026-1236960868/",
+    "archiveListIds": [
+     "apple-us-2026"
+    ]
+   },
+   {
+    "sourceId": "spotify",
+    "sourceName": "Spotify",
+    "year": 2026,
+    "title": "2026 年度全球播客榜",
+    "url": "https://www.hollywoodreporter.com/business/business-news/joe-rogan-tops-spotify-podcast-list-1236766799/",
+    "archiveListIds": [
+     "spotify-global-2026"
+    ]
+   },
+   {
+    "sourceId": "spotify",
+    "sourceName": "Spotify",
+    "year": 2026,
+    "title": "2026 年度美国播客榜",
+    "url": "https://www.hollywoodreporter.com/business/business-news/joe-rogan-tops-spotify-podcast-list-1236766799/",
+    "archiveListIds": [
+     "spotify-us-2026"
+    ]
+   },
+   {
+    "sourceId": "xiaoyuzhou",
+    "sourceName": "小宇宙",
+    "year": 2023,
+    "title": "2023 小宇宙播客大赏",
+    "url": "https://www.sina.cn/news/detail/4993666624258122.html",
+    "archiveListIds": [
+     "xiaoyuzhou-2023"
+    ]
+   },
+   {
+    "sourceId": "xiaoyuzhou",
+    "sourceName": "小宇宙",
+    "year": 2024,
+    "title": "2024 小宇宙播客大赏",
+    "url": "https://www.sina.cn/news/detail/5123042686535311.html",
+    "archiveListIds": [
+     "xiaoyuzhou-2024"
+    ]
+   },
+   {
+    "sourceId": "xiaoyuzhou",
+    "sourceName": "小宇宙",
+    "year": 2025,
+    "title": "2025 小宇宙播客大赏",
+    "url": "https://annual.podcast.xyz/2025/",
+    "archiveListIds": [
+     "xiaoyuzhou-2025"
+    ]
+   },
+   {
+    "sourceId": "douban",
+    "sourceName": "豆瓣",
+    "year": 2024,
+    "title": "豆瓣 2024 年度播客榜单",
+    "url": "https://www.sohu.com/a/853394644_122029278",
+    "archiveListIds": [
+     "douban-2024"
+    ]
+   },
+   {
+    "sourceId": "harmonyos",
+    "sourceName": "HarmonyOS",
+    "year": 2026,
+    "title": "2026 年度先锋榜 · 年度人气音频播客",
+    "url": "https://biz.ifeng.com/c/8z6ydQvljoT",
+    "archiveListIds": [
+     "harmonyos-2026"
+    ]
+   },
+   {
+    "sourceId": "nio",
+    "sourceName": "NIO Radio",
+    "year": 2026,
+    "title": "2026 年度十大播客",
+    "url": "https://m.weibo.cn/detail/5372734554768697",
+    "archiveListIds": [
+     "nio-radio-2026"
+    ]
+   }
+  ]
+ }
+}
