@@ -810,7 +810,22 @@ object ExpressiveMapping {
     val SEEK_FORWARD_OPTIONS: List<Int> = listOf(30, 45)
 
     /** 同步时间文案（与经典设置同格式「上次同步：MM-dd HH:mm」；从未同步 →「尚未同步」）。 */
-    /** 设置 · 关于：版本 / 项目主页 / 开源许可文案（与经典「关于 MyTranscript」「开源许可」面板逐字同源）。 */
+    /** 设置 · 离线语音转写：模型状态文案（与经典 AsrPanel 同口径：已就绪 · 大小 / 阶段 · 进度% / 失败原因 / 未下载 · 约 42 MB）。 */
+    fun asrModelStatus(
+        ready: Boolean,
+        sizeLabel: String,
+        downloading: Boolean,
+        stage: String,
+        fraction: Float,
+        error: String?,
+    ): String = when {
+        ready -> "已就绪 · $sizeLabel"
+        downloading -> "${stage.ifBlank { "正在下载模型" }} · ${((fraction.takeIf { it.isFinite() } ?: 0f).coerceIn(0f, 1f) * 100).toInt()}%"
+        !error.isNullOrBlank() -> "上次下载失败：$error"
+        else -> "未下载 · 约 42 MB"
+    }
+
+/** 设置 · 关于：版本 / 项目主页 / 开源许可文案（与经典「关于 MyTranscript」「开源许可」面板逐字同源）。 */
     const val ABOUT_VERSION = "0.1.0"
     const val ABOUT_HOMEPAGE = "https://github.com/lzoreal/MyTranscript"
     const val ABOUT_LICENSE_MIT =

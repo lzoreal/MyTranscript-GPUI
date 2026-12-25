@@ -84,6 +84,7 @@ import com.myt.cover.applySpeed
 import com.myt.cover.applyWifiOnlyDownload
 import com.myt.cover.askAiNow
 import com.myt.cover.cancelAsrModelDownload
+import com.myt.cover.deleteAsrModel
 import com.myt.cover.cancelTranscribe
 import com.myt.cover.downloadAsrModel
 import com.myt.cover.hasAsrCache
@@ -922,6 +923,13 @@ class ExpressiveBridge internal constructor(
                 installedPlugins = vm.installedPlugins.map { ExpressiveMapping.pluginRow(it) },
                 appVersion = ExpressiveMapping.ABOUT_VERSION,
                 licensesExpanded = ui.licensesExpanded,
+                asrModelReady = vm.asrModelReady,
+                asrModelDownloading = !vm.asrModelReady && vm.asrModelFraction != null,
+                asrModelStage = vm.asrModelStage.ifBlank { "正在下载模型" },
+                asrModelFraction = if (vm.asrModelReady) 0f else (vm.asrModelFraction ?: 0f).coerceIn(0f, 1f),
+                asrModelSizeLabel = if (vm.asrModelReady) formatBytes(vm.asrModelSize) else "",
+                asrModelError = vm.asrModelError?.takeIf { it.isNotBlank() },
+                asrModelDeleting = vm.asrModelDeleting,
                 webDavUserInput = ui.webDavUserInput,
                 webDavPassInput = ui.webDavPassInput,
                 downloads = downloads,
@@ -1584,6 +1592,8 @@ class ExpressiveBridge internal constructor(
                 if (!opened) vm.toast("无法打开浏览器：未找到可用的浏览器")
             }
             ExIntent.ToggleLicenses -> ui = ui.copy(licensesExpanded = !ui.licensesExpanded)
+            // ---- 设置：离线语音转写（下载 / 取消下载已在上方面板意图映射；这里补模型删除）----
+            ExIntent.DeleteAsrModel -> vm.deleteAsrModel()
             is ExIntent.PlayCard -> {
                 val ep = vm.episode(intent.id) ?: return
                 val ms = (intent.startSec.coerceAtLeast(0.0) * 1000.0).toLong()

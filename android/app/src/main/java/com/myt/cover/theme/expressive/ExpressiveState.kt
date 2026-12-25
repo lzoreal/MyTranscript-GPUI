@@ -943,6 +943,14 @@ data class ExUiState(
     // ---- 设置：关于（版本 / 项目主页 / 开源许可，对应经典「关于 MyTranscript」+「开源许可」面板）----
     val appVersion: String = "0.1.0",
     val licensesExpanded: Boolean = false,
+    // ---- 设置：离线语音转写（本地 Vosk 模型，对应经典「离线语音转写 · Vosk」设置面板）----
+    val asrModelReady: Boolean = false,
+    val asrModelDownloading: Boolean = false,
+    val asrModelStage: String = "正在下载模型",
+    val asrModelFraction: Float = 0f,
+    val asrModelSizeLabel: String = "",
+    val asrModelError: String? = null,
+    val asrModelDeleting: Boolean = false,
 
     /** 文字稿视图一次性的定位秒数（书签「回到原文那一句」）；消费后不再重复滚动。 */
     val trJumpSec: Double? = null,
@@ -1269,6 +1277,8 @@ sealed interface ExIntent {
     // ---- 设置：关于（项目主页在宿主里交给浏览器；开源许可原地展开 / 收起）----
     data object OpenProjectHomepage : ExIntent
     data object ToggleLicenses : ExIntent
+    // ---- 设置：离线语音转写（本地模型删除；下载 / 取消下载复用单集面板既有意图）----
+    data object DeleteAsrModel : ExIntent
     /** 点「去听」：定位到该句起点并起播、打开播放页。 */
     data class PlayCard(val id: String, val startSec: Double) : ExIntent
     /** 舞台中央播放键：视频模式内切换播放 / 暂停（非视频模式从进度处起播）。 */

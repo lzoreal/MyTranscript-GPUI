@@ -1323,9 +1323,27 @@ class ExpressiveDemoController(
         is ExIntent.CopyAlternateLink -> s
         ExIntent.DownloadAsrModel -> {
             asrModelReady = true
-            if (s.view == ExView.EpisodeDetail) withPanels(s) else s
+            val next = s.copy(
+                asrModelReady = true,
+                asrModelDownloading = false,
+                asrModelFraction = 0f,
+                asrModelSizeLabel = "42.0 MB",
+                asrModelError = null,
+            )
+            if (next.view == ExView.EpisodeDetail) withPanels(next) else next
         }
-        ExIntent.CancelAsrModelDownload -> s
+        ExIntent.CancelAsrModelDownload -> s.copy(asrModelDownloading = false, asrModelFraction = 0f)
+        ExIntent.DeleteAsrModel -> {
+            asrModelReady = false
+            s.copy(
+                asrModelReady = false,
+                asrModelDownloading = false,
+                asrModelFraction = 0f,
+                asrModelSizeLabel = "",
+                asrModelError = null,
+                asrModelDeleting = false,
+            )
+        }
         is ExIntent.TranscribeOffline -> {
             val ex = s.episodes.firstOrNull { it.id == intent.id } ?: return s
             if (!ex.isDownloaded) return s

@@ -370,6 +370,66 @@ fun ExSettingsView(
             Spacer(Modifier.height(4.dp))
         }
         Spacer(Modifier.height(16.dp))
+        // 离线语音转写：对应经典「离线语音转写 · Vosk」设置面板（模型状态 / 下载重试 / 取消 / 删除；按集转写入口在单集正文面板）。
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .exGlass(RoundedCornerShape(26.dp), 26.dp)
+                .padding(horizontal = 18.dp, vertical = 6.dp),
+        ) {
+            Column(Modifier.padding(top = 12.dp, bottom = 4.dp)) {
+                ExText("离线语音转写", size = 15.sp, weight = FontWeight.Medium)
+                Spacer(Modifier.height(4.dp))
+                ExText(
+                    text = ExpressiveMapping.asrModelStatus(
+                        ready = state.asrModelReady,
+                        sizeLabel = state.asrModelSizeLabel,
+                        downloading = state.asrModelDownloading,
+                        stage = state.asrModelStage,
+                        fraction = state.asrModelFraction,
+                        error = state.asrModelError,
+                    ),
+                    size = 12.5.sp,
+                    weight = FontWeight.Medium,
+                    color = if (state.asrModelReady) p.primary else p.onSurfaceVariant,
+                    maxLines = 2,
+                    lineHeight = 18.sp,
+                )
+            }
+            if (!state.asrModelReady && state.asrModelDownloading) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(p.surfaceHigh),
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth(state.asrModelFraction.coerceIn(0f, 1f))
+                            .height(4.dp)
+                            .background(p.primary),
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                when {
+                    state.asrModelReady -> ExPillButton(
+                        label = if (state.asrModelDeleting) "删除中…" else "删除模型",
+                        enabled = !state.asrModelDeleting,
+                    ) { send(ExIntent.DeleteAsrModel) }
+                    state.asrModelDownloading -> ExPillButton("取消下载") { send(ExIntent.CancelAsrModelDownload) }
+                    else -> ExPrimaryPillButton(
+                        label = if (state.asrModelError != null) "重试下载模型" else "下载离线模型",
+                    ) { send(ExIntent.DownloadAsrModel) }
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
         // 缓存：对应经典设置「缓存」面板（文字稿 / 译文缓存、封面临时文件占用 + 清空缓存）。
         Column(
             modifier = Modifier
@@ -993,19 +1053,42 @@ private fun <T> ExSettingsChoice(
     }
 }
 
-/** 设置项 · 小玻璃胶囊按钮（外部 RSS 源行的「刷新 / 移除」）。 */
+/** 设置项 · 小胶囊按钮（外部 RSS 源「刷新 / 移除」、插件「移除」、模型「删除 / 取消下载」共用；实底，不叠半透明玻璃）。 */
 @Composable
-private fun ExPillButton(label: String, onClick: () -> Unit) {
+private fun ExPillButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
+    val p = exPalette()
     Box(
         modifier = Modifier
             .height(32.dp)
             .clip(RoundedCornerShape(50))
-            .exGlass(RoundedCornerShape(50), 18.dp)
-            .exClick(onClick = onClick, pressScale = 0.95f)
+            .background(if (enabled) p.surfaceHigh else p.surfaceLow)
+            .exClick(onClick = onClick, enabled = enabled, pressScale = 0.95f)
             .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
-        ExText(label, size = 12.5.sp, weight = FontWeight.Medium, color = exPalette().onSurfaceVariant)
+        ExText(
+            text = label,
+            size = 12.5.sp,
+            weight = FontWeight.Medium,
+            color = if (enabled) p.onSurfaceVariant else p.onSurfaceFaint,
+        )
+    }
+}
+
+/** 设置项 · 主色胶囊按钮（模型下载 / 重试这类主行动）。 */
+@Composable
+private fun ExPrimaryPillButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
+    val p = exPalette()
+    Box(
+        modifier = Modifier
+            .height(34.dp)
+            .clip(RoundedCornerShape(50))
+            .background(if (enabled) p.primary else p.primary.copy(alpha = 0.35f))
+            .exClick(onClick = onClick, enabled = enabled, pressScale = 0.95f)
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        ExText(label, size = 12.5.sp, weight = FontWeight.Bold, color = p.onPrimary)
     }
 }
 

@@ -224,6 +224,24 @@ class ExpressiveUiTest {
         // 关于：项目主页在界面测试里不改状态；开源许可原地展开 / 收起
         ExIntent.OpenProjectHomepage -> s
         ExIntent.ToggleLicenses -> s.copy(licensesExpanded = !s.licensesExpanded)
+        // 离线语音转写：下载即就绪（与预览同口径）；取消下载落到失败态；删除回未下载
+        ExIntent.DownloadAsrModel -> s.copy(
+            asrModelReady = true,
+            asrModelDownloading = false,
+            asrModelFraction = 0f,
+            asrModelSizeLabel = "42.0 MB",
+            asrModelError = null,
+        )
+        ExIntent.CancelAsrModelDownload -> s.copy(
+            asrModelDownloading = false,
+            asrModelFraction = 0f,
+            asrModelError = "连接超时",
+        )
+        ExIntent.DeleteAsrModel -> s.copy(
+            asrModelReady = false,
+            asrModelSizeLabel = "",
+            asrModelDeleting = false,
+        )
         else -> s
     }
 
@@ -891,5 +909,42 @@ class ExpressiveUiTest {
         compose.onNodeWithText("开源许可").scrollIntoSafeZone().performClick()
         assertFalse(state.licensesExpanded)
         compose.onNodeWithText("MIT License", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun settings_asr_model_card_downloads_and_deletes_local_model() {
+        launch(baseState().copy(view = ExView.Settings))
+        compose.onNodeWithText("切换回封面染主题").performScrollTo()
+        compose.onNodeWithText("离线语音转写").scrollIntoSafeZone().assertExists()
+        compose.onNodeWithText("未下载 · 约 42 MB").assertExists()
+        compose.onNodeWithText("下载离线模型").scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.DownloadAsrModel, intents.last())
+        assertTrue(state.asrModelReady)
+        compose.onNodeWithText("已就绪 · 42.0 MB").assertExists()
+        compose.onNodeWithText("删除模型").scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.DeleteAsrModel, intents.last())
+        assertFalse(state.asrModelReady)
+        compose.onNodeWithText("未下载 · 约 42 MB").assertExists()
+    }
+
+    @Test
+    fun settings_asr_model_card_shows_downloading_progress_then_retries_after_error() {
+        launch(
+            baseState().copy(
+                view = ExView.Settings,
+                asrModelDownloading = true,
+                asrModelStage = "正在下载模型",
+                asrModelFraction = 0.42f,
+            )
+        )
+        compose.onNodeWithText("切换回封面染主题").performScrollTo()
+        compose.onNodeWithText("正在下载模型 · 42%").scrollIntoSafeZone().assertExists()
+        compose.onNodeWithText("取消下载").scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.CancelAsrModelDownload, intents.last())
+        // 取消后落到失败态（界面测试 reducer 模拟）：出失败原因与「重试下载模型」
+        compose.onNodeWithText("上次下载失败：连接超时").assertExists()
+        compose.onNodeWithText("重试下载模型").scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.DownloadAsrModel, intents.last())
+        assertTrue(state.asrModelReady)
     }
 }

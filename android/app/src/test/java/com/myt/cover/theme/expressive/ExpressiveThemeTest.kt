@@ -1561,6 +1561,63 @@ class ExpressiveThemeTest {
     }
 
     @Test
+    fun asr_model_status_matches_classic_panel_wording() {
+        // 已就绪 / 下载中（阶段 · 进度%）/ 失败原因 / 未下载
+        assertEquals(
+            "已就绪 · 42.0 MB",
+            ExpressiveMapping.asrModelStatus(true, "42.0 MB", false, "", 0f, null),
+        )
+        assertEquals(
+            "正在下载模型 · 42%",
+            ExpressiveMapping.asrModelStatus(false, "", true, "正在下载模型", 0.426f, null),
+        )
+        // 空阶段回退默认文案；进度越界 / 非数按 0 处理
+        assertEquals(
+            "正在下载模型 · 0%",
+            ExpressiveMapping.asrModelStatus(false, "", true, "", Float.NaN, null),
+        )
+        assertEquals(
+            "正在下载模型 · 100%",
+            ExpressiveMapping.asrModelStatus(false, "", true, "正在下载模型", 1.8f, null),
+        )
+        assertEquals(
+            "上次下载失败：连接超时",
+            ExpressiveMapping.asrModelStatus(false, "", false, "", 0f, "连接超时"),
+        )
+        assertEquals(
+            "未下载 · 约 42 MB",
+            ExpressiveMapping.asrModelStatus(false, "", false, "", 0f, null),
+        )
+    }
+
+    @Test
+    fun demo_settings_asr_model_download_cancel_and_delete_round_trip() {
+        val c = ExpressiveDemoController(systemDark = { true })
+        // 初值：模型未下载、非下载中、无错误
+        assertFalse(c.state.asrModelReady)
+        assertFalse(c.state.asrModelDownloading)
+        assertEquals("", c.state.asrModelSizeLabel)
+        assertNull(c.state.asrModelError)
+
+        c.send(ExIntent.OpenSettings)
+        // 下载 → 就绪（预览无网络，立即完成）：大小 42.0 MB，下载态收起
+        c.send(ExIntent.DownloadAsrModel)
+        assertTrue(c.state.asrModelReady)
+        assertEquals("42.0 MB", c.state.asrModelSizeLabel)
+        assertFalse(c.state.asrModelDownloading)
+        assertNull(c.state.asrModelError)
+        // 删除 → 回未下载，清掉大小与下载态
+        c.send(ExIntent.DeleteAsrModel)
+        assertFalse(c.state.asrModelReady)
+        assertEquals("", c.state.asrModelSizeLabel)
+        assertFalse(c.state.asrModelDownloading)
+        // 取消下载：清掉下载态
+        c.send(ExIntent.CancelAsrModelDownload)
+        assertFalse(c.state.asrModelDownloading)
+        assertEquals(0f, c.state.asrModelFraction)
+    }
+
+    @Test
     fun sync_time_label_matches_classic_format() {
         assertEquals("尚未同步", ExpressiveMapping.syncTimeLabel(0L))
         assertEquals("尚未同步", ExpressiveMapping.syncTimeLabel(-1L))
