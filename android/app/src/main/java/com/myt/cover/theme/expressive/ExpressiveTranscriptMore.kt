@@ -135,6 +135,7 @@ internal fun ReaderMoreSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
         }
         ReaderSheetLabel("本集文字稿")
         ReaderSheetRow(label = "复制全文") { send(ExIntent.CopyTranscript) }
+        if (state.transcript.isEmpty()) ReaderSheetSupporting("当前没有可复制的文字稿")
         ReaderSheetRow(label = "导出文字稿", value = "SRT / JSON") { send(ExIntent.OpenTrExport) }
         ReaderSheetRow(label = "重新加载文字稿") { send(ExIntent.ReloadTranscript) }
         ReaderSheetLabel("学习工具")
@@ -165,7 +166,21 @@ internal fun ReaderMoreSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
     }
 }
 
-/** 导出文字稿格式选择浮层（对齐经典 exportSheet）：SRT 字幕 / JSON 数据；空稿只提示不导出（由桥接 toast）。 */
+/** 行下方的低对比补充说明（空稿时解释该行为何不可用），不加容器。 */
+@Composable
+private fun ReaderSheetSupporting(text: String) {
+    ExText(
+        text = text,
+        size = 11.5.sp,
+        weight = FontWeight.Medium,
+        color = exPalette().onSurfaceFaint,
+        modifier = Modifier.padding(start = 22.dp, end = 22.dp).padding(bottom = 4.dp),
+    )
+}
+
+/**
+ * 导出文字稿格式选择浮层（对齐经典 exportSheet）：SRT 字幕 / JSON 数据；空稿只提示不导出（由桥接 toast）。
+ */
 @Composable
 internal fun ReaderExportSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
     val hasLines = state.transcript.isNotEmpty()
@@ -173,7 +188,9 @@ internal fun ReaderExportSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
         ReaderSheetHeader("导出文字稿", "关闭导出", onClose = { send(ExIntent.CloseSheet) })
         ReaderSheetLabel("选择格式")
         ReaderSheetRow(label = "SRT 字幕", value = if (hasLines) ".srt" else "") { send(ExIntent.ExportTranscript(true)) }
+        if (!hasLines) ReaderSheetSupporting("当前没有可导出的文字稿")
         ReaderSheetRow(label = "JSON 数据", value = if (hasLines) ".json" else "") { send(ExIntent.ExportTranscript(false)) }
+        if (!hasLines) ReaderSheetSupporting("当前没有可导出的文字稿")
     }
 }
 

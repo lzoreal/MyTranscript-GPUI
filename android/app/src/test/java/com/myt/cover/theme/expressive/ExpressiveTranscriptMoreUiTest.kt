@@ -132,6 +132,7 @@ class ExpressiveTranscriptMoreUiTest {
         compose.onNodeWithText("17 sp").assertExists()
         compose.onNodeWithText("本集文字稿").assertExists()
         compose.onNodeWithText("复制全文").assertExists()
+        compose.onAllNodesWithText("当前没有可复制的文字稿").assertCountEquals(0)
         compose.onNodeWithText("导出文字稿").assertExists()
         compose.onNodeWithText("SRT / JSON").assertExists()
         compose.onNodeWithText("重新加载文字稿").assertExists()
@@ -248,6 +249,7 @@ class ExpressiveTranscriptMoreUiTest {
         compose.onNodeWithText("JSON 数据").assertExists()
         compose.onAllNodesWithText(".srt").assertCountEquals(0)
         compose.onAllNodesWithText(".json").assertCountEquals(0)
+        compose.onAllNodesWithText("当前没有可导出的文字稿").assertCountEquals(2)
     }
 
     /* ------------------------------------------------------------ 本集三面板子浮层 */
