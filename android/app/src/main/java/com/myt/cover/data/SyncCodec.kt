@@ -32,6 +32,13 @@ data class SyncPrefs(
     val intensiveProgress: Map<String, List<Boolean>> = emptyMap(),
     val intensiveCollapsed: Boolean = true,
     val notes: List<NoteItem> = emptyList(),
+    // 表现力主题开关与外观偏好（题面外只存纯字符串 / 布尔，取值域校验走 normalizeExpressive*，不依赖主题包）
+    val expressiveTheme: String = "classic",
+    val expressiveAppearance: String = "Dark",
+    val expressivePlayerStyle: String = "Expressive",
+    val expressiveTrLang: String = "En",
+    val expressiveMotion: Boolean = true,
+    val expressiveDynamicColor: Boolean = true,
 )
 
 data class SyncSnapshot(
@@ -87,6 +94,12 @@ object SyncCodec {
                 .put("adEdits", JSONObject(AdScan.encodeEdits(p.adEdits)))
                 .put("intensiveProgress", JSONObject(Intensive.encodeProgress(p.intensiveProgress)))
                 .put("notes", JSONArray(Intensive.encodeNotes(p.notes)))
+                .put("expressiveTheme", p.expressiveTheme)
+                .put("expressiveAppearance", p.expressiveAppearance)
+                .put("expressivePlayerStyle", p.expressivePlayerStyle)
+                .put("expressiveTrLang", p.expressiveTrLang)
+                .put("expressiveMotion", p.expressiveMotion)
+                .put("expressiveDynamicColor", p.expressiveDynamicColor)
         )
         return root.toString()
     }
@@ -130,6 +143,12 @@ object SyncCodec {
             intensiveProgress = Intensive.decodeProgress(p.optJSONObject("intensiveProgress")?.toString()),
             intensiveCollapsed = p.optBoolean("intensiveCollapsed", defaults.intensiveCollapsed),
             notes = Intensive.decodeNotes(p.optJSONArray("notes")?.toString()),
+            expressiveTheme = normalizeExpressiveTheme(p.optString("expressiveTheme", defaults.expressiveTheme)),
+            expressiveAppearance = normalizeExpressiveAppearance(p.optString("expressiveAppearance", defaults.expressiveAppearance)),
+            expressivePlayerStyle = normalizeExpressivePlayerStyle(p.optString("expressivePlayerStyle", defaults.expressivePlayerStyle)),
+            expressiveTrLang = normalizeExpressiveTrLang(p.optString("expressiveTrLang", defaults.expressiveTrLang)),
+            expressiveMotion = p.optBoolean("expressiveMotion", defaults.expressiveMotion),
+            expressiveDynamicColor = p.optBoolean("expressiveDynamicColor", defaults.expressiveDynamicColor),
         )
         return SyncSnapshot(
             version = root.optInt("version", 1),
@@ -171,3 +190,22 @@ object SyncCodec {
         return set
     }
 }
+
+/* ------------------------------------------------------------ 表现力主题同步字段取值域（Rust sync.rs 同口径） */
+
+/** 主题开关：只认 `expressive`，其余（含旧备份缺省、乱码）一律 `classic`。 */
+internal fun normalizeExpressiveTheme(raw: String?): String =
+    if (raw?.trim() == "expressive") "expressive" else "classic"
+
+/** 外观模式：Dark / Light / System，未知回落 Dark。 */
+internal fun normalizeExpressiveAppearance(raw: String?): String =
+    raw?.trim()?.takeIf { it == "Dark" || it == "Light" || it == "System" } ?: "Dark"
+
+/** 播放页样式：Expressive / Classic / Circle / Immersive，未知回落 Expressive。 */
+internal fun normalizeExpressivePlayerStyle(raw: String?): String =
+    raw?.trim()?.takeIf { it == "Expressive" || it == "Classic" || it == "Circle" || it == "Immersive" }
+        ?: "Expressive"
+
+/** 文字稿语言：En / Zh，未知回落 En。 */
+internal fun normalizeExpressiveTrLang(raw: String?): String =
+    raw?.trim()?.takeIf { it == "En" || it == "Zh" } ?: "En"

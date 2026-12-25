@@ -35,6 +35,16 @@ pub struct SyncPrefs {
     pub intensive_progress: Vec<(String, Vec<bool>)>,
     pub intensive_collapsed: bool,
     pub notes: Vec<NoteItem>,
+    /// 表现力主题开关：`classic` / `expressive`。
+    pub expressive_theme: String,
+    /// 表现力主题外观：`Dark` / `Light` / `System`。
+    pub expressive_appearance: String,
+    /// 表现力主题播放页样式：`Expressive` / `Classic` / `Circle` / `Immersive`。
+    pub expressive_player_style: String,
+    /// 表现力主题文字稿语言：`En` / `Zh`。
+    pub expressive_tr_lang: String,
+    pub expressive_motion: bool,
+    pub expressive_dynamic_color: bool,
 }
 
 impl Default for SyncPrefs {
@@ -60,6 +70,12 @@ impl Default for SyncPrefs {
             intensive_progress: Vec::new(),
             intensive_collapsed: true,
             notes: Vec::new(),
+            expressive_theme: "classic".into(),
+            expressive_appearance: "Dark".into(),
+            expressive_player_style: "Expressive".into(),
+            expressive_tr_lang: "En".into(),
+            expressive_motion: true,
+            expressive_dynamic_color: true,
         }
     }
 }
@@ -166,6 +182,41 @@ fn normalize_skip_level(key: &str) -> String {
     }
 }
 
+/* ------------------------------------------------------------ 表现力主题同步字段取值域（Kotlin SyncCodec 同口径） */
+
+/// 主题开关：只认 `expressive`，其余（含旧备份缺省、乱码）一律 `classic`。
+fn normalize_expressive_theme(raw: &str) -> String {
+    if raw.trim() == "expressive" {
+        "expressive".into()
+    } else {
+        "classic".into()
+    }
+}
+
+/// 外观模式：Dark / Light / System，未知回落 Dark。
+fn normalize_expressive_appearance(raw: &str) -> String {
+    match raw.trim() {
+        "Dark" | "Light" | "System" => raw.trim().into(),
+        _ => "Dark".into(),
+    }
+}
+
+/// 播放页样式：Expressive / Classic / Circle / Immersive，未知回落 Expressive。
+fn normalize_expressive_player_style(raw: &str) -> String {
+    match raw.trim() {
+        "Expressive" | "Classic" | "Circle" | "Immersive" => raw.trim().into(),
+        _ => "Expressive".into(),
+    }
+}
+
+/// 文字稿语言：En / Zh，未知回落 En。
+fn normalize_expressive_tr_lang(raw: &str) -> String {
+    match raw.trim() {
+        "En" | "Zh" => raw.trim().into(),
+        _ => "En".into(),
+    }
+}
+
 fn sort_utf16(list: &mut [String]) {
     list.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
 }
@@ -257,6 +308,27 @@ pub fn encode(snapshot: &SyncSnapshot) -> Result<String, String> {
         "notes".into(),
         serde_json::to_value(&p.notes).map_err(|e| e.to_string())?,
     );
+    prefs.insert(
+        "expressiveTheme".into(),
+        Value::from(p.expressive_theme.clone()),
+    );
+    prefs.insert(
+        "expressiveAppearance".into(),
+        Value::from(p.expressive_appearance.clone()),
+    );
+    prefs.insert(
+        "expressivePlayerStyle".into(),
+        Value::from(p.expressive_player_style.clone()),
+    );
+    prefs.insert(
+        "expressiveTrLang".into(),
+        Value::from(p.expressive_tr_lang.clone()),
+    );
+    prefs.insert("expressiveMotion".into(), Value::from(p.expressive_motion));
+    prefs.insert(
+        "expressiveDynamicColor".into(),
+        Value::from(p.expressive_dynamic_color),
+    );
     root.insert("prefs".into(), Value::Object(prefs));
     Ok(Value::Object(root).to_string())
 }
@@ -334,6 +406,24 @@ pub fn decode(raw: &str) -> Result<SyncSnapshot, String> {
         intensive_progress,
         intensive_collapsed: opt_bool(p.get("intensiveCollapsed"), d.intensive_collapsed),
         notes,
+        expressive_theme: normalize_expressive_theme(&value_text(
+            p.get("expressiveTheme"),
+            &d.expressive_theme,
+        )),
+        expressive_appearance: normalize_expressive_appearance(&value_text(
+            p.get("expressiveAppearance"),
+            &d.expressive_appearance,
+        )),
+        expressive_player_style: normalize_expressive_player_style(&value_text(
+            p.get("expressivePlayerStyle"),
+            &d.expressive_player_style,
+        )),
+        expressive_tr_lang: normalize_expressive_tr_lang(&value_text(
+            p.get("expressiveTrLang"),
+            &d.expressive_tr_lang,
+        )),
+        expressive_motion: opt_bool(p.get("expressiveMotion"), d.expressive_motion),
+        expressive_dynamic_color: opt_bool(p.get("expressiveDynamicColor"), d.expressive_dynamic_color),
     };
     Ok(SyncSnapshot {
         version: opt_int(root.get("version"), 1),
@@ -412,6 +502,12 @@ mod tests {
                 wall_cols: 6,
                 wallpaper: "noir".into(),
                 tint_strength: 1.25,
+                expressive_theme: "expressive".into(),
+                expressive_appearance: "Light".into(),
+                expressive_player_style: "Circle".into(),
+                expressive_tr_lang: "Zh".into(),
+                expressive_motion: false,
+                expressive_dynamic_color: false,
                 ..SyncPrefs::default()
             },
         };
@@ -440,6 +536,12 @@ mod tests {
             decode(r#"{"app":"MyTranscript-Android","version":1,"prefs":{"speed":1.5}}"#).unwrap();
         assert_eq!(d.prefs.speed, 1.5);
         assert!(!d.prefs.gapless);
+        // 旧备份 prefs 里没有表现力字段 → 全默认（保持经典主题、原外观默认）
+        assert_eq!(d.prefs.expressive_theme, "classic");
+        assert_eq!(d.prefs.expressive_appearance, "Dark");
+        assert_eq!(d.prefs.expressive_player_style, "Expressive");
+        assert_eq!(d.prefs.expressive_tr_lang, "En");
+        assert!(d.prefs.expressive_motion && d.prefs.expressive_dynamic_color);
         let d = decode(
             r#"{"app":"MyTranscript-Android","version":1,"prefs":{"skipLevel":"bogus","excerpts":"oops","adEdits":{},"intensiveProgress":{},"notes":[]}}"#,
         )
@@ -449,7 +551,51 @@ mod tests {
         assert!(d.prefs.ad_edits.is_empty());
         assert!(d.prefs.intensive_progress.is_empty());
         assert!(d.prefs.notes.is_empty());
+        // 表现力字段：旧备份缺省 → 默认；乱码 → 回落默认值
+        assert_eq!(d.prefs.expressive_theme, "classic");
+        let d = decode(
+            r#"{"app":"MyTranscript-Android","version":1,"prefs":{"expressiveTheme":"bogus","expressiveAppearance":"Neon","expressivePlayerStyle":"3D","expressiveTrLang":"Fr","expressiveMotion":"maybe","expressiveDynamicColor":0}}"#,
+        )
+        .unwrap();
+        assert_eq!(d.prefs.expressive_theme, "classic");
+        assert_eq!(d.prefs.expressive_appearance, "Dark");
+        assert_eq!(d.prefs.expressive_player_style, "Expressive");
+        assert_eq!(d.prefs.expressive_tr_lang, "En");
+        assert!(d.prefs.expressive_motion);
+        assert!(d.prefs.expressive_dynamic_color);
         assert!(decode(r#"{"app":"OtherApp","version":1}"#).is_err());
+    }
+
+    #[test]
+    fn roundtrip_expressive_theme_fields() {
+        let prefs = SyncPrefs {
+            expressive_theme: "expressive".into(),
+            expressive_appearance: "System".into(),
+            expressive_player_style: "Immersive".into(),
+            expressive_tr_lang: "Zh".into(),
+            expressive_motion: false,
+            expressive_dynamic_color: false,
+            ..SyncPrefs::default()
+        };
+        let snapshot = SyncSnapshot {
+            exported_at: 1_700_000_000_000,
+            prefs: prefs.clone(),
+            ..SyncSnapshot::default()
+        };
+        let raw = encode(&snapshot).unwrap();
+        let v: Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(v["prefs"]["expressiveTheme"], "expressive");
+        assert_eq!(v["prefs"]["expressiveAppearance"], "System");
+        assert_eq!(v["prefs"]["expressivePlayerStyle"], "Immersive");
+        assert_eq!(v["prefs"]["expressiveTrLang"], "Zh");
+        assert_eq!(v["prefs"]["expressiveMotion"], false);
+        assert_eq!(v["prefs"]["expressiveDynamicColor"], false);
+        let decoded = decode(&raw).unwrap();
+        assert_eq!(decoded.prefs, prefs);
+        // 合并：偏好以导入文件为准，主题开关随 incoming 走
+        let merged = merge(&SyncSnapshot::default(), &decoded);
+        assert_eq!(merged.prefs.expressive_theme, "expressive");
+        assert_eq!(merged.prefs.expressive_player_style, "Immersive");
     }
 
     #[test]

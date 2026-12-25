@@ -376,6 +376,12 @@ object RustSelfCheck {
             intensiveProgress = linkedMapOf("ep1" to listOf(true, false, true, false), "ep2" to listOf(false, true, false, false)),
             intensiveCollapsed = false,
             notes = notes,
+            expressiveTheme = "expressive",
+            expressiveAppearance = "Light",
+            expressivePlayerStyle = "Circle",
+            expressiveTrLang = "Zh",
+            expressiveMotion = false,
+            expressiveDynamicColor = false,
         )
         val syncSnap = SyncSnapshot(
             version = 1,
@@ -394,6 +400,7 @@ object RustSelfCheck {
             """{"app":"MyTranscript-Android","version":1}""",
             """{"app":"MyTranscript-Android","version":1,"prefs":{"speed":1.5}}""",
             """{"app":"MyTranscript-Android","version":1,"prefs":{"skipLevel":"bogus","excerpts":"oops","adEdits":{},"intensiveProgress":{},"notes":[]}}""",
+            """{"app":"MyTranscript-Android","version":1,"prefs":{"expressiveTheme":"bogus","expressiveAppearance":"Neon","expressivePlayerStyle":"3D","expressiveTrLang":"Fr","expressiveMotion":"maybe","expressiveDynamicColor":0}}""",
         )) {
             val k = SyncCodec.decodeKotlin(raw)
             val r = RustCore.syncDecode(raw)
@@ -411,7 +418,7 @@ object RustSelfCheck {
             progress = linkedMapOf("a" to 300L, "b" to 200L, "c" to 50L),
             subscriptions = linkedSetOf("s2"),
             favorites = linkedSetOf("f2"),
-            prefs = SyncPrefs(speed = 2f, wallpaper = "dusk", wallCols = 3),
+            prefs = SyncPrefs(speed = 2f, wallpaper = "dusk", wallCols = 3, expressiveTheme = "expressive"),
         )
         val kMerge = SyncCodec.mergeKotlin(localSnap, incomingSnap)
         val rMerge = RustCore.syncMerge(localSnap, incomingSnap)

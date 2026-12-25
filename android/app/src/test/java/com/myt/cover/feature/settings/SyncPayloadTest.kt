@@ -34,6 +34,12 @@ class SyncPayloadTest {
             intensiveSteps = mapOf("ep1" to listOf(true, false)),
             intensiveCollapsed = true,
             notes = emptyList(),
+            expressiveTheme = "expressive",
+            expressiveAppearance = "Light",
+            expressivePlayerStyle = "Circle",
+            expressiveTrLang = "Zh",
+            expressiveMotion = false,
+            expressiveDynamicColor = false,
         )
         assertEquals(1, snap.version)
         assertEquals(1234L, snap.exportedAt)
@@ -43,6 +49,12 @@ class SyncPayloadTest {
         assertTrue(snap.prefs.intensiveCollapsed)
         assertEquals(listOf(true, false), snap.prefs.intensiveProgress["ep1"])
         assertTrue(snap.prefs.adEdits.isEmpty() && snap.prefs.notes.isEmpty())
+        // 表现力主题开关与外观偏好随主快照一起打包
+        assertEquals("expressive", snap.prefs.expressiveTheme)
+        assertEquals("Light", snap.prefs.expressiveAppearance)
+        assertEquals("Circle", snap.prefs.expressivePlayerStyle)
+        assertEquals("Zh", snap.prefs.expressiveTrLang)
+        assertTrue(!snap.prefs.expressiveMotion && !snap.prefs.expressiveDynamicColor)
     }
 
     @Test fun codecRoundTripKeepsSnapshotFields() {
@@ -51,7 +63,16 @@ class SyncPayloadTest {
             progress = mapOf("ep2" to 55L),
             subscriptions = setOf("show2"),
             favorites = setOf("ep2"),
-            prefs = SyncPrefs(speed = 2.0f, skipLevel = "ads_promo"),
+            prefs = SyncPrefs(
+                speed = 2.0f,
+                skipLevel = "ads_promo",
+                expressiveTheme = "expressive",
+                expressiveAppearance = "System",
+                expressivePlayerStyle = "Immersive",
+                expressiveTrLang = "Zh",
+                expressiveMotion = false,
+                expressiveDynamicColor = false,
+            ),
         )
         val text = com.myt.cover.data.SyncCodec.encode(snap)
         val back = com.myt.cover.data.SyncCodec.decode(text)!!
@@ -59,5 +80,10 @@ class SyncPayloadTest {
         assertEquals(2.0f, back.prefs.speed)
         assertEquals("ads_promo", back.prefs.skipLevel)
         assertEquals(setOf("show2"), back.subscriptions)
+        assertEquals("expressive", back.prefs.expressiveTheme)
+        assertEquals("System", back.prefs.expressiveAppearance)
+        assertEquals("Immersive", back.prefs.expressivePlayerStyle)
+        assertEquals("Zh", back.prefs.expressiveTrLang)
+        assertTrue(!back.prefs.expressiveMotion && !back.prefs.expressiveDynamicColor)
     }
 }

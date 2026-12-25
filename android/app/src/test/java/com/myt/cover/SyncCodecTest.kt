@@ -38,6 +38,12 @@ class SyncCodecTest {
                 wallCols = 6,
                 wallpaper = "noir",
                 tintStrength = 1.25f,
+                expressiveTheme = "expressive",
+                expressiveAppearance = "Light",
+                expressivePlayerStyle = "Circle",
+                expressiveTrLang = "Zh",
+                expressiveMotion = false,
+                expressiveDynamicColor = false,
             ),
         )
         val decoded = SyncCodec.decode(SyncCodec.encode(snapshot))
@@ -145,6 +151,56 @@ class SyncCodecTest {
         assertTrue(decoded.prefs.adEdits.isEmpty())
         assertTrue(decoded.prefs.intensiveProgress.isEmpty())
         assertTrue(decoded.prefs.notes.isEmpty())
+    }
+
+    @Test
+    fun expressiveThemePrefsRoundTripDefaultsAndNormalize() {
+        // 非默认值整圈往返（Kotlin 编解码路径；Rust 同口径由 cargo test 守）
+        val prefs = SyncPrefs(
+            expressiveTheme = "expressive",
+            expressiveAppearance = "System",
+            expressivePlayerStyle = "Immersive",
+            expressiveTrLang = "Zh",
+            expressiveMotion = false,
+            expressiveDynamicColor = false,
+        )
+        val decoded = SyncCodec.decode(SyncCodec.encode(SyncSnapshot(prefs = prefs)))
+        assertEquals(prefs.expressiveTheme, decoded.prefs.expressiveTheme)
+        assertEquals(prefs.expressiveAppearance, decoded.prefs.expressiveAppearance)
+        assertEquals(prefs.expressivePlayerStyle, decoded.prefs.expressivePlayerStyle)
+        assertEquals(prefs.expressiveTrLang, decoded.prefs.expressiveTrLang)
+        assertFalse(decoded.prefs.expressiveMotion)
+        assertFalse(decoded.prefs.expressiveDynamicColor)
+
+        // 旧备份里没有这些字段 → 默认值（保持经典主题，不把老设备导入直接切主题）
+        val old = SyncCodec.decode("""{"app":"MyTranscript-Android","version":1,"prefs":{"speed":1.5}}""")
+        assertEquals("classic", old.prefs.expressiveTheme)
+        assertEquals("Dark", old.prefs.expressiveAppearance)
+        assertEquals("Expressive", old.prefs.expressivePlayerStyle)
+        assertEquals("En", old.prefs.expressiveTrLang)
+        assertTrue(old.prefs.expressiveMotion && old.prefs.expressiveDynamicColor)
+
+        // 非法取值回落默认；合法值两侧空白（或任意类型被 stringify）不污染取值域
+        val bad = SyncCodec.decode(
+            """{"app":"MyTranscript-Android","version":1,"prefs":{"expressiveTheme":" neon ","expressiveAppearance":"Neon","expressivePlayerStyle":"3D","expressiveTrLang":"Fr"}}"""
+        )
+        assertEquals("classic", bad.prefs.expressiveTheme)
+        assertEquals("Dark", bad.prefs.expressiveAppearance)
+        assertEquals("Expressive", bad.prefs.expressivePlayerStyle)
+        assertEquals("En", bad.prefs.expressiveTrLang)
+        val trimmed = SyncCodec.decode(
+            """{"app":"MyTranscript-Android","version":1,"prefs":{"expressiveTheme":" expressive ","expressiveAppearance":"Light","expressivePlayerStyle":"Classic","expressiveTrLang":"Zh"}}"""
+        )
+        assertEquals("expressive", trimmed.prefs.expressiveTheme)
+        assertEquals("Light", trimmed.prefs.expressiveAppearance)
+        assertEquals("Classic", trimmed.prefs.expressivePlayerStyle)
+        assertEquals("Zh", trimmed.prefs.expressiveTrLang)
+
+        // 合并：偏好全以导入文件为准，主题开关跟 incoming 走
+        val local = SyncSnapshot(prefs = SyncPrefs())
+        val merged = SyncCodec.merge(local, SyncSnapshot(prefs = prefs))
+        assertEquals("expressive", merged.prefs.expressiveTheme)
+        assertEquals("Immersive", merged.prefs.expressivePlayerStyle)
     }
 
     @Test

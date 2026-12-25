@@ -124,6 +124,44 @@ object ExpressivePrefs {
         sp?.edit()?.putBoolean(K_DYNAMIC, on)?.apply()
     }
 
+    /**
+     * 导入同步快照 / 云端回填：主题开关与外观偏好一次性落盘并立即生效。
+     * 只有开关真的变化时才重置界面状态（避免清掉当前页内状态）；未知档位回落默认值。
+     */
+    fun applyImportedSync(
+        context: Context,
+        theme: String,
+        appearance: String,
+        playerStyle: String,
+        trLang: String,
+        motion: Boolean,
+        dynamicColor: Boolean,
+    ) {
+        ensure(context)
+        val on = theme == THEME_EXPRESSIVE
+        if (enabled != on) {
+            ExpressiveUiHolder.reset()
+            enabled = on
+        }
+        val next = ExpressiveLook(
+            appearance = enumOr(appearance, ExAppearance.Dark),
+            playerStyle = enumOr(playerStyle, ExPlayerStyle.Expressive),
+            trLang = enumOr(trLang, ExTrLang.En),
+            motion = motion,
+            dynamicColor = dynamicColor,
+        )
+        if (look == next && sp?.getString(K_THEME, null) == (if (on) THEME_EXPRESSIVE else THEME_CLASSIC)) return
+        look = next
+        sp?.edit()
+            ?.putString(K_THEME, if (on) THEME_EXPRESSIVE else THEME_CLASSIC)
+            ?.putString(K_APPEARANCE, next.appearance.name)
+            ?.putString(K_STYLE, next.playerStyle.name)
+            ?.putString(K_TR_LANG, next.trLang.name)
+            ?.putBoolean(K_MOTION, next.motion)
+            ?.putBoolean(K_DYNAMIC, next.dynamicColor)
+            ?.apply()
+    }
+
     /** 仅测试用：清掉进程内缓存，模拟「冷启动重新从磁盘读取」。 */
     internal fun resetForTests() {
         sp = null

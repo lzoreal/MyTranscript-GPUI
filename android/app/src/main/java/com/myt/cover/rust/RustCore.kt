@@ -7,6 +7,10 @@ import com.myt.cover.data.RssFeed
 import com.myt.cover.data.RssItem
 import com.myt.cover.data.SyncPrefs
 import com.myt.cover.data.SyncSnapshot
+import com.myt.cover.data.normalizeExpressiveAppearance
+import com.myt.cover.data.normalizeExpressivePlayerStyle
+import com.myt.cover.data.normalizeExpressiveTheme
+import com.myt.cover.data.normalizeExpressiveTrLang
 import com.myt.cover.model.Alternate
 import com.myt.cover.model.Chapter
 import com.myt.cover.model.Episode
@@ -979,6 +983,12 @@ private fun progressPairs(progress: Map<String, List<Boolean>>): JSONArray {
         .put("adEdits", encodeAdEditPairs(p.adEdits))
         .put("intensiveProgress", progressPairs(p.intensiveProgress))
         .put("notes", JSONArray(encodeNoteItems(p.notes)))
+        .put("expressiveTheme", p.expressiveTheme)
+        .put("expressiveAppearance", p.expressiveAppearance)
+        .put("expressivePlayerStyle", p.expressivePlayerStyle)
+        .put("expressiveTrLang", p.expressiveTrLang)
+        .put("expressiveMotion", p.expressiveMotion)
+        .put("expressiveDynamicColor", p.expressiveDynamicColor)
 
     private fun encodeSyncSnapshotWire(s: SyncSnapshot): String {
         val progress = JSONArray()
@@ -1028,6 +1038,12 @@ private fun progressPairs(progress: Map<String, List<Boolean>>): JSONArray {
             intensiveProgress = decodeProgressPairs(po.optJSONArray("intensiveProgress") ?: JSONArray()),
             intensiveCollapsed = po.optBoolean("intensiveCollapsed", true),
             notes = decodeNoteArray(po.optJSONArray("notes")),
+            expressiveTheme = normalizeExpressiveTheme(po.optString("expressiveTheme", "classic")),
+            expressiveAppearance = normalizeExpressiveAppearance(po.optString("expressiveAppearance", "Dark")),
+            expressivePlayerStyle = normalizeExpressivePlayerStyle(po.optString("expressivePlayerStyle", "Expressive")),
+            expressiveTrLang = normalizeExpressiveTrLang(po.optString("expressiveTrLang", "En")),
+            expressiveMotion = po.optBoolean("expressiveMotion", true),
+            expressiveDynamicColor = po.optBoolean("expressiveDynamicColor", true),
         )
         return SyncSnapshot(
             version = s.optInt("version", 1),

@@ -163,6 +163,7 @@ import com.myt.cover.data.RssFeed
 import com.myt.cover.data.RssItem
 import com.myt.cover.data.SyncPrefs
 import com.myt.cover.data.SyncSnapshot
+import com.myt.cover.theme.expressive.ExpressivePrefs
 import com.myt.cover.data.TranscriptRepository
 import com.myt.cover.model.AppData
 import com.myt.cover.model.Chapter
@@ -1596,14 +1597,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------- 数据导出 / 导入（本地账号同步） ----------
-    private fun currentSyncSnapshot(): SyncSnapshot = buildSyncSnapshot(
-        nowMs = System.currentTimeMillis(), progress = progress, subscriptions = subscriptions, favorites = favorites,
-        speed = speed, bilingual = bilingual, autoNext = autoNext, skipIntro = skipIntro, gapless = gapless,
-        seekBackSec = seekBackSec, seekForwardSec = seekForwardSec, readerFontSp = readerFontSp,
-        readerLead = readerLead, autoScroll = autoScroll, wallCols = wallCols, wallpaper = wallpaper,
-        tintStrength = tintStrength, skipAds = skipAds, skipLevel = skipLevel, excerpts = excerpts,
-        adEdits = adEdits, intensiveSteps = intensiveSteps, intensiveCollapsed = intensiveCollapsed, notes = notes,
-    )
+    private fun currentSyncSnapshot(): SyncSnapshot {
+        // 表现力主题开关与外观偏好落在独立偏好文件里：出快照前确保已从磁盘读过
+        ExpressivePrefs.ensure(getApplication())
+        val look = ExpressivePrefs.look
+        return buildSyncSnapshot(
+            nowMs = System.currentTimeMillis(), progress = progress, subscriptions = subscriptions, favorites = favorites,
+            speed = speed, bilingual = bilingual, autoNext = autoNext, skipIntro = skipIntro, gapless = gapless,
+            seekBackSec = seekBackSec, seekForwardSec = seekForwardSec, readerFontSp = readerFontSp,
+            readerLead = readerLead, autoScroll = autoScroll, wallCols = wallCols, wallpaper = wallpaper,
+            tintStrength = tintStrength, skipAds = skipAds, skipLevel = skipLevel, excerpts = excerpts,
+            adEdits = adEdits, intensiveSteps = intensiveSteps, intensiveCollapsed = intensiveCollapsed, notes = notes,
+            expressiveTheme = if (ExpressivePrefs.enabled) ExpressivePrefs.THEME_EXPRESSIVE else ExpressivePrefs.THEME_CLASSIC,
+            expressiveAppearance = look.appearance.name,
+            expressivePlayerStyle = look.playerStyle.name,
+            expressiveTrLang = look.trLang.name,
+            expressiveMotion = look.motion,
+            expressiveDynamicColor = look.dynamicColor,
+        )
+    }
 
     fun exportDataJson(): String = backupSyncController.exportDataJson()
 
@@ -1621,8 +1633,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         applySyncPrefs(merged.prefs)
     }
 
-    private fun applySyncPrefs(p: SyncPrefs) =
+    private fun applySyncPrefs(p: SyncPrefs) {
         applySyncPrefsToControllers(p, settingsController, adSkipController, notesController, ::clearRepeat)
+        // 主题开关与外观偏好一并回填（导入 / 自动备份 / WebDAV 同步都走这里）
+        ExpressivePrefs.applyImportedSync(
+            getApplication(),
+            theme = p.expressiveTheme,
+            appearance = p.expressiveAppearance,
+            playerStyle = p.expressivePlayerStyle,
+            trLang = p.expressiveTrLang,
+            motion = p.expressiveMotion,
+            dynamicColor = p.expressiveDynamicColor,
+        )
+    }
 
     fun exportToUri(uri: Uri) = backupSyncController.exportToUri(uri.toString())
 

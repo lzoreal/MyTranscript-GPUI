@@ -35,6 +35,12 @@ fun buildSyncSnapshot(
     intensiveSteps: Map<String, List<Boolean>>,
     intensiveCollapsed: Boolean,
     notes: List<NoteItem>,
+    expressiveTheme: String,
+    expressiveAppearance: String,
+    expressivePlayerStyle: String,
+    expressiveTrLang: String,
+    expressiveMotion: Boolean,
+    expressiveDynamicColor: Boolean,
 ): SyncSnapshot = SyncSnapshot(
     version = 1,
     exportedAt = nowMs,
@@ -62,6 +68,12 @@ fun buildSyncSnapshot(
         intensiveProgress = intensiveSteps,
         intensiveCollapsed = intensiveCollapsed,
         notes = notes,
+        expressiveTheme = expressiveTheme,
+        expressiveAppearance = expressiveAppearance,
+        expressivePlayerStyle = expressivePlayerStyle,
+        expressiveTrLang = expressiveTrLang,
+        expressiveMotion = expressiveMotion,
+        expressiveDynamicColor = expressiveDynamicColor,
     ),
 )
 
