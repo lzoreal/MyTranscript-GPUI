@@ -82,7 +82,13 @@ class PlaybackService : MediaSessionService() {
                     }
                 }
             }
+
+            // 同进程内把真实音频会话号透出给表现力主题的低音包络（Visualizer 只能挂在服务里的 ExoPlayer 会话上）。
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                PlaybackService.audioSessionId = audioSessionId
+            }
         })
+        runCatching { audioSessionId = player.audioSessionId }
         mediaSession = MediaSession.Builder(this, player).build()
     }
 
@@ -103,6 +109,14 @@ class PlaybackService : MediaSessionService() {
             release()
         }
         mediaSession = null
+        audioSessionId = 0
         super.onDestroy()
+    }
+
+    companion object {
+        /** 服务内 ExoPlayer 当前的音频会话号（0 = 未知/未起播）；只读快照，供低音包络挂 Visualizer。 */
+        @Volatile
+        var audioSessionId: Int = 0
+            private set
     }
 }
