@@ -394,8 +394,14 @@ class AssetCoverLoader(private val context: Context) : CoverLoader {
  * 预览控制器：与正式产品适配器同形（持有 [ExUiState]、吃掉 [ExIntent]），
  * 只是数据来自 [ExpressiveDemoData]，播放进度用本地时钟推进。
  */
-/** 预览生词本条目（内存态）：释义 + 是否已掌握。 */
-private data class DemoVocab(var meaning: String, var known: Boolean)
+/** 预览生词本条目（内存态）：原词 + 释义 + 是否已掌握 + 加入时间 + 语境句。 */
+private data class DemoVocab(
+    var word: String,
+    var meaning: String,
+    var known: Boolean,
+    var at: Long = 0L,
+    var context: String = "",
+)
 
 class ExpressiveDemoController(
     systemDark: () -> Boolean,
@@ -427,8 +433,11 @@ class ExpressiveDemoController(
     private var askAi: AiAnswerState? = null
     private var asrModelReady = false
     private val asrResults: MutableMap<String, Int> = mutableMapOf()
-    /** 预览生词本：词（小写）→ 释义 + 是否已掌握；查词卡与生词本操作都在这份上走。 */
-    private val vocab: MutableMap<String, DemoVocab> = mutableMapOf()
+    /** 预览生词本：词（小写）→ 原词 + 释义 + 是否已掌握；查词卡与生词本操作都在这份上走。 */
+    private val vocab: MutableMap<String, DemoVocab> = mutableMapOf<String, DemoVocab>().apply {
+        put(VocabStore.keyOf("resonance"), DemoVocab("resonance", "共鸣；回声", known = false, at = 1_798_287_000_000L, context = "Noise is signal that has not been read yet."))
+        put(VocabStore.keyOf("curiosity"), DemoVocab("curiosity", "好奇心", known = true, at = 1_798_200_000_000L, context = "Curiosity is not a luxury; it is a practice."))
+    }
 
     /** 查词卡派生：把查词目标补上生词本已有条目（状态 / 释义）、词形提示与 AI 可用性（预览里视为可用）。 */
     private fun withWord(s: ExUiState): ExUiState {
@@ -820,6 +829,17 @@ class ExpressiveDemoController(
         return s.copy(episodePanels = panelsFor(s, id, ex))
     }
 
+    /** 字幕页本集分段的数据派生（预览替身）：生词本列表（倒序）+ 当前集章节是否在加载（预览一直已就绪）。 */
+    private fun syncVocab(s: ExUiState): ExUiState {
+        if (s.view != ExView.Transcript) {
+            return if (s.vocab.isNotEmpty() || s.trChaptersLoading) s.copy(vocab = emptyList(), trChaptersLoading = false) else s
+        }
+        val list = vocab.values
+            .map { ExVocabItem(word = it.word, meaning = it.meaning, known = it.known, context = it.context, at = it.at) }
+            .sortedByDescending { it.at }
+        return s.copy(vocab = list, trChaptersLoading = false)
+    }
+
     /**
      * 字幕页「更多」的本集子浮层（本集问答 / 广告区间 / 离线转写）：与单集详情同一份面板映射，
      * 跟随当前在播单集实时重算（正式产品由桥接在打开这三个浮层时派生 readerPanels）。
@@ -1052,7 +1072,7 @@ class ExpressiveDemoController(
     }
 
     private fun reduce(s: ExUiState, intent: ExIntent): ExUiState =
-        syncSearch(syncTranscriptPanels(syncLyrics(syncRadio(reduceInner(s, intent)))))
+        syncSearch(syncTranscriptPanels(syncVocab(syncLyrics(syncRadio(reduceInner(s, intent))))))
 
     /**
      * 搜索页派生（预览替身，与正式桥接同口径）：
@@ -1284,8 +1304,14 @@ class ExpressiveDemoController(
             },
             sheet = ExSheet.None, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList(),
         )
-        ExIntent.CloseTranscript -> s.copy(view = s.trReturn, trFocus = false, trLookup = false, trJumpSec = null, sheet = ExSheet.None, word = null, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
+        ExIntent.CloseTranscript -> s.copy(view = s.trReturn, trFocus = false, trLookup = false, trJumpSec = null, sheet = ExSheet.None, word = null, trTab = ExTrTab.Text, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
         is ExIntent.SetTrLang -> s.copy(trLang = intent.lang)
+        // 本集分段（笔记 / 书签 / 生词 / 章节）：非文字稿分段收起查词与查找（与桥接同一规则）。
+        is ExIntent.SetTrTab -> if (intent.tab == ExTrTab.Text) {
+            s.copy(trTab = ExTrTab.Text)
+        } else {
+            s.copy(trTab = intent.tab, trLookup = false, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
+        }
         is ExIntent.SetTrFocus -> if (intent.on) s.copy(trFocus = true, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList()) else s.copy(trFocus = false)
         // 查词模式：开查词自动收起查找栏（与桥接/正式产品同一互斥规则）。
         is ExIntent.SetTrLookup -> if (intent.on) s.copy(trLookup = true, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList()) else s.copy(trLookup = false)
@@ -2255,7 +2281,14 @@ class ExpressiveDemoController(
         is ExIntent.SaveWord -> {
             val key = VocabStore.keyOf(intent.word)
             val prev = vocab[key]
-            vocab[key] = DemoVocab(meaning = intent.meaning.trim().ifBlank { prev?.meaning.orEmpty() }, known = prev?.known ?: false)
+            val at = maxOf(System.currentTimeMillis(), (vocab.values.maxOfOrNull { it.at } ?: 0L) + 1L)
+            vocab[key] = DemoVocab(
+                word = intent.word.trim(),
+                meaning = intent.meaning.trim().ifBlank { prev?.meaning.orEmpty() },
+                known = prev?.known ?: false,
+                at = prev?.at ?: at,
+                context = intent.context.trim().ifBlank { prev?.context.orEmpty() },
+            )
             s.copy(sheet = ExSheet.None, word = null)
         }
         is ExIntent.ToggleWordKnown -> {
@@ -2506,7 +2539,7 @@ class ExpressiveDemoController(
             s.view == ExView.Transcript && s.trFocus -> s.copy(trFocus = false)
             // 字幕页查找到半：返回键先收查找栏（保留页面），再退页面。
             s.view == ExView.Transcript && s.trSearchOpen -> s.copy(trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
-            s.view == ExView.Transcript -> s.copy(view = s.trReturn, trFocus = false, trLookup = false, trJumpSec = null, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
+            s.view == ExView.Transcript -> s.copy(view = s.trReturn, trFocus = false, trLookup = false, trJumpSec = null, trTab = ExTrTab.Text, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
             s.view != ExView.Home -> s.copy(
                 view = ExView.Home,
                 statsDay = -1,

@@ -3074,6 +3074,54 @@ class ExpressiveThemeTest {
         assertEquals(ExView.Player, c.state.view)
     }
 
+    @Test
+    fun demo_transcript_tabs_and_vocab_book_round_trip() {
+        val c = ExpressiveDemoController(systemDark = { true })
+        c.send(ExIntent.OpenTranscript)
+        assertEquals(ExTrTab.Text, c.state.trTab)
+
+        // 切到「生词」分段：预览生词本倒序（最新加入在前），含释义 / 状态 / 语境句
+        c.send(ExIntent.SetTrTab(ExTrTab.Vocab))
+        assertEquals(ExTrTab.Vocab, c.state.trTab)
+        assertEquals(listOf("resonance", "curiosity"), c.state.vocab.map { it.word })
+        assertEquals("共鸣；回声", c.state.vocab[0].meaning)
+        assertFalse(c.state.vocab[0].known)
+        assertTrue(c.state.vocab[1].known)
+        assertTrue(c.state.vocab[0].context.isNotBlank())
+
+        // 生词本管理：切换已掌握 / 移除
+        c.send(ExIntent.ToggleWordKnown("resonance"))
+        assertTrue(c.state.vocab.first { it.word == "resonance" }.known)
+        c.send(ExIntent.RemoveWord("resonance"))
+        assertEquals(listOf("curiosity"), c.state.vocab.map { it.word })
+
+        // 查词卡保存新词：写进生词本并排到最前（带语境句）
+        c.send(ExIntent.SaveWord(word = "Plates", episodeId = "ep-0", context = "Two plates, one dishwasher.", startSec = 12.0, meaning = "盘子"))
+        assertEquals("Plates", c.state.vocab.first().word)
+        assertEquals("盘子", c.state.vocab.first().meaning)
+        assertEquals("Two plates, one dishwasher.", c.state.vocab.first().context)
+        assertEquals(2, c.state.vocab.size)
+
+        // 切到非文字稿分段：收起本集内查找
+        c.send(ExIntent.OpenTrSearch)
+        assertTrue(c.state.trSearchOpen)
+        c.send(ExIntent.SetTrTab(ExTrTab.Marks))
+        assertEquals(ExTrTab.Marks, c.state.trTab)
+        assertFalse(c.state.trSearchOpen)
+
+        // 章节分段读当前集章节（演示首集四章）
+        c.send(ExIntent.SetTrTab(ExTrTab.Series))
+        assertEquals(listOf("开场", "两位临床心理学家", "受伤之后", "盘子与洗碗机"), c.state.chapters.map { it.title })
+
+        // 离开字幕页：分段回到文字稿、生词清空；再次进入仍是文字稿
+        c.send(ExIntent.CloseTranscript)
+        assertEquals(ExTrTab.Text, c.state.trTab)
+        assertTrue(c.state.vocab.isEmpty())
+        c.send(ExIntent.OpenTranscript)
+        assertEquals(ExTrTab.Text, c.state.trTab)
+        assertEquals(2, c.state.vocab.size)
+    }
+
     private fun argb(c: Color): Long {
         val r = (c.red * 255f + 0.5f).toInt().toLong()
         val g = (c.green * 255f + 0.5f).toInt().toLong()

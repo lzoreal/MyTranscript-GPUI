@@ -1,0 +1,343 @@
+package com.myt.cover.theme.expressive
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.myt.cover.ui.MpIconKind
+
+/**
+ * 字幕页本集分段（对齐经典 ReaderTabBar / ReaderExtraPanel）：
+ * 文字稿 / 笔记 / 书签 / 生词 / 章节。非文字稿分段用本集面板替换正文，时间条与迷你胶囊之外不再叠任何东西。
+ *
+ * - 笔记：本集笔记（引用句 + 正文 + 出处），点行回文字稿；
+ * - 书签：本集书签按时间升序（原句 + 译文 + 出处 + 时间点），点行跳到那一秒并回文字稿；
+ * - 生词：整本生词按加入时间倒序（单词 + 释义 + 已掌握·学习中 + 语境句），点行切换已掌握，✕ 移除；
+ * - 章节：本集章节（标题 + 起点），点行跳到该章并回文字稿；加载中 / 空各一句状态。
+ *
+ * 全部用留白与字重分层，不加卡片与分隔线。
+ */
+@Composable
+internal fun ExTranscriptTabs(state: ExUiState, send: (ExIntent) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ExTrTab.entries.forEach { tab ->
+            ExChip(
+                text = tab.label,
+                onClick = { send(ExIntent.SetTrTab(tab)) },
+                selected = state.trTab == tab,
+                height = 32.dp,
+                horizontalPadding = 13.dp,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun ExTranscriptPanel(
+    state: ExUiState,
+    send: (ExIntent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val epId = state.nowPlayingId
+    when (state.trTab) {
+        ExTrTab.Text -> Unit
+        ExTrTab.Notes -> {
+            val list = state.notes.filter { it.episodeId == epId }.sortedByDescending { it.at }
+            if (list.isEmpty()) {
+                ExReaderPanelEmpty("还没有笔记", modifier)
+            } else {
+                Column(
+                    modifier = modifier
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp)
+                        .padding(top = 6.dp, bottom = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
+                    list.forEach { note ->
+                        ExReaderNoteRow(note) { send(ExIntent.SetTrTab(ExTrTab.Text)) }
+                    }
+                }
+            }
+        }
+        ExTrTab.Marks -> {
+            val list = state.bookmarks.filter { it.episodeId == epId }.sortedBy { it.startSec }
+            if (list.isEmpty()) {
+                ExReaderPanelEmpty("还没有书签", modifier)
+            } else {
+                Column(
+                    modifier = modifier
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp)
+                        .padding(top = 6.dp, bottom = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
+                    list.forEach { mark ->
+                        ExReaderMarkRow(mark) { sec ->
+                            send(ExIntent.SeekReader((sec * 1000.0).toLong()))
+                            if (state.nowPlaying?.episode?.hasAudio == true) send(ExIntent.SetTrTab(ExTrTab.Text))
+                        }
+                    }
+                }
+            }
+        }
+        ExTrTab.Vocab -> {
+            if (state.vocab.isEmpty()) {
+                ExReaderPanelEmpty("生词本是空的", modifier)
+            } else {
+                LazyColumn(
+                    modifier = modifier,
+                    contentPadding = PaddingValues(start = 20.dp, end = 12.dp, top = 4.dp, bottom = 20.dp),
+                ) {
+                    items(state.vocab, key = { it.word }) { v ->
+                        ExReaderVocabRow(
+                            item = v,
+                            onToggle = { send(ExIntent.ToggleWordKnown(v.word)) },
+                            onRemove = { send(ExIntent.RemoveWord(v.word)) },
+                        )
+                    }
+                }
+            }
+        }
+        ExTrTab.Series -> {
+            val chapters = state.chapters
+            if (chapters.isEmpty()) {
+                ExReaderPanelEmpty(if (state.trChaptersLoading) "正在加载章节…" else "还没有章节", modifier)
+            } else {
+                Column(
+                    modifier = modifier
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp)
+                        .padding(top = 6.dp, bottom = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    chapters.forEach { c ->
+                        val sec = c.startSec.toDouble()
+                        ExReaderChapterRow(c.title, sec) {
+                            send(ExIntent.SeekReader((sec * 1000.0).toLong()))
+                            if (state.nowPlaying?.episode?.hasAudio == true) send(ExIntent.SetTrTab(ExTrTab.Text))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExReaderPanelEmpty(label: String, modifier: Modifier = Modifier) {
+    val p = exPalette()
+    ExText(
+        text = label,
+        size = 14.sp,
+        weight = FontWeight.Medium,
+        color = p.onSurfaceFaint,
+        modifier = modifier.padding(horizontal = 20.dp).padding(top = 22.dp),
+    )
+}
+
+/** 时间点：等宽感的主色小字（书签 / 章节行尾）。 */
+@Composable
+private fun ExReaderTime(sec: Double) {
+    val p = exPalette()
+    ExText(
+        text = ExFormat.clock((sec * 1000.0).toLong().coerceAtLeast(0L)),
+        size = 12.5.sp,
+        weight = FontWeight.Bold,
+        color = p.primary,
+        maxLines = 1,
+    )
+}
+
+@Composable
+private fun ExReaderNoteRow(note: ExNoteItem, onClick: () -> Unit) {
+    val p = exPalette()
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .exClick(onClick = onClick, pressScale = 0.99f, highlight = 0.04f)
+            .padding(vertical = 2.dp),
+    ) {
+        ExText(
+            text = note.quote,
+            size = 15.5.sp,
+            weight = FontWeight.SemiBold,
+            maxLines = 3,
+            lineHeight = 23.sp,
+            letterSpacing = (-0.15).sp,
+        )
+        if (note.body.isNotBlank()) {
+            ExText(
+                text = note.body,
+                size = 13.sp,
+                weight = FontWeight.Normal,
+                color = p.onSurfaceVariant,
+                maxLines = 5,
+                lineHeight = 21.sp,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+        if (note.source.isNotBlank()) {
+            ExText(
+                text = note.source,
+                size = 11.5.sp,
+                weight = FontWeight.Medium,
+                color = p.onSurfaceFaint,
+                maxLines = 1,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ExReaderMarkRow(mark: ExBookmarkItem, onSeek: (Double) -> Unit) {
+    val p = exPalette()
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .exClick(onClick = { onSeek(mark.startSec) }, pressScale = 0.99f, highlight = 0.04f)
+            .padding(vertical = 2.dp),
+    ) {
+        ExText(
+            text = mark.quote,
+            size = 15.5.sp,
+            weight = FontWeight.SemiBold,
+            maxLines = 3,
+            lineHeight = 23.sp,
+            letterSpacing = (-0.15).sp,
+        )
+        if (mark.line.isNotBlank()) {
+            ExText(
+                text = mark.line,
+                size = 13.sp,
+                weight = FontWeight.Normal,
+                color = p.onSurfaceVariant,
+                maxLines = 3,
+                lineHeight = 20.sp,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ExText(
+                text = mark.source,
+                size = 11.5.sp,
+                weight = FontWeight.Medium,
+                color = p.onSurfaceFaint,
+                maxLines = 1,
+                modifier = Modifier.weight(1f),
+            )
+            ExReaderTime(mark.startSec)
+        }
+    }
+}
+
+@Composable
+private fun ExReaderVocabRow(item: ExVocabItem, onToggle: () -> Unit, onRemove: () -> Unit) {
+    val p = exPalette()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .exClick(onClick = onToggle, pressScale = 0.99f, highlight = 0.04f)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(top = 6.dp, bottom = 6.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ExText(
+                    text = item.word,
+                    size = 15.5.sp,
+                    weight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+                ExText(
+                    text = if (item.known) "已掌握" else "学习中",
+                    size = 11.sp,
+                    weight = FontWeight.Bold,
+                    color = if (item.known) p.primary else p.onSurfaceFaint,
+                    letterSpacing = 0.4.sp,
+                    maxLines = 1,
+                )
+            }
+            ExText(
+                text = item.meaning.ifBlank { "—" },
+                size = 13.sp,
+                weight = FontWeight.Normal,
+                color = p.onSurfaceVariant,
+                maxLines = 2,
+                lineHeight = 20.sp,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            if (item.context.isNotBlank()) {
+                ExText(
+                    text = item.context,
+                    size = 12.sp,
+                    weight = FontWeight.Medium,
+                    color = p.onSurfaceFaint,
+                    maxLines = 2,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+        ExIconButton(
+            icon = MpIconKind.Close,
+            contentDescription = "移除 ${item.word}",
+            onClick = onRemove,
+            size = 36.dp,
+            iconSize = 15.dp,
+            glass = false,
+            tint = p.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun ExReaderChapterRow(title: String, startSec: Double, onClick: () -> Unit) {
+    val p = exPalette()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .exClick(onClick = onClick, pressScale = 0.99f, highlight = 0.04f)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        ExText(
+            text = title,
+            size = 15.sp,
+            weight = FontWeight.SemiBold,
+            maxLines = 2,
+            lineHeight = 22.sp,
+            letterSpacing = (-0.1).sp,
+            modifier = Modifier.weight(1f),
+        )
+        ExReaderTime(startSec)
+    }
+}

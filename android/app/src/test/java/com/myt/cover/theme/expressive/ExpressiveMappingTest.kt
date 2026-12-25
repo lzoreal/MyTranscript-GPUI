@@ -33,6 +33,7 @@ import com.myt.cover.reader.NoteItem
 import com.myt.cover.reader.TAG_AD
 import com.myt.cover.reader.TAG_FILLER
 import com.myt.cover.reader.TAG_PROMO
+import com.myt.cover.reader.VocabItem
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -1782,5 +1783,31 @@ class ExpressiveMappingTest {
         assertEquals(1, ExpressiveMapping.activeLyricIndex(lines, 2500L))
         assertEquals(1, ExpressiveMapping.activeLyricIndex(lines, 999_999L))
         assertEquals(-1, ExpressiveMapping.activeLyricIndex(emptyList(), 5000L))
+    }
+
+    @Test
+    fun vocab_sorted_newest_first_and_fields_trimmed() {
+        val mapped = ExpressiveMapping.vocab(
+            listOf(
+                VocabItem(" old ", " 旧释义 ", "ep1", " ctx ", 1.0, known = true, at = 100L),
+                VocabItem("new", "", "ep2", "", 0.0, known = false, at = 300L),
+                VocabItem(" mid ", "  ", "ep3", "  ", 0.0, known = false, at = 200L),
+            ),
+        )
+        // 按加入时间倒序（最新在前）
+        assertEquals(listOf("new", "mid", "old"), mapped.map { it.word })
+        assertEquals(listOf(300L, 200L, 100L), mapped.map { it.at })
+
+        // 字段去首尾空白；释义空保留空串（界面显示占位）；已掌握 / 语境句带出
+        assertEquals("", mapped[0].meaning)
+        assertEquals("old", mapped[2].word)
+        assertEquals("旧释义", mapped[2].meaning)
+        assertTrue(mapped[2].known)
+        assertEquals("ctx", mapped[2].context)
+        assertEquals("mid", mapped[1].word)
+        assertEquals("", mapped[1].meaning)
+        assertEquals("", mapped[1].context)
+
+        assertTrue(ExpressiveMapping.vocab(emptyList()).isEmpty())
     }
 }

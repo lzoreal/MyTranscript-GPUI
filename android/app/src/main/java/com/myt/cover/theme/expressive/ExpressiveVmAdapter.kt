@@ -695,10 +695,11 @@ class ExpressiveBridge internal constructor(
                     }
                 }
             }
-            // 摘录与笔记只在对应视图里读（三份都是本机小列表，notesState 不变时引用也不变）。
+            // 摘录与笔记：摘录页用三段，字幕页本集分段只用书签 / 笔记（三份都是本机小列表，notesState 不变时引用也不变）。
             val excerpts = if (ui.view == ExView.Notes) ExpressiveMapping.excerpts(vm.excerpts) else emptyList()
-            val bookmarks = if (ui.view == ExView.Notes) ExpressiveMapping.bookmarks(vm.bookmarks) else emptyList()
-            val notes = if (ui.view == ExView.Notes) {
+            val onReaderLists = ui.view == ExView.Notes || ui.view == ExView.Transcript
+            val bookmarks = if (onReaderLists) ExpressiveMapping.bookmarks(vm.bookmarks) else emptyList()
+            val notes = if (onReaderLists) {
                 ExpressiveMapping.notes(vm.notes) { id ->
                     vm.episode(id)?.showId?.let { vm.show(it)?.name }
                         ?: vm.show(id.substringBefore(':'))?.name
@@ -707,6 +708,9 @@ class ExpressiveBridge internal constructor(
             } else {
                 emptyList()
             }
+            // 字幕页「生词」分段：整本生词按加入时间倒序；只在字幕页读取，其它页面不订阅生词本。
+            val vocab = if (ui.view == ExView.Transcript) ExpressiveMapping.vocab(vm.vocab) else emptyList()
+            val trChaptersLoading = ui.view == ExView.Transcript && nowId != null && vm.chaptersLoading(nowId)
             val favoriteEpisodes = if (ui.view == ExView.Favorites) cachedFavoriteEpisodes else emptyList()
             // 下载页：只在下载视图里订阅下载进度（进度每 tick 更新，别让其它页面跟着重组）。
             val onDownloads = ui.view == ExView.Downloads
@@ -1203,6 +1207,8 @@ class ExpressiveBridge internal constructor(
                 excerptMax = Excerpts.EXCERPT_MAX,
                 bookmarks = bookmarks,
                 notes = notes,
+                vocab = vocab,
+                trChaptersLoading = trChaptersLoading,
                 statsEnabled = vm.moduleStats,
                 stats = stats,
                 statsDay = statsDay,
@@ -1996,14 +2002,25 @@ class ExpressiveBridge internal constructor(
                 }
                 ui = ui.copy(
                     view = ExView.Transcript, trFocus = false, trLookup = false, trJumpSec = null, sheet = ExSheet.None, trReturn = ret,
+                    trTab = ExTrTab.Text,
                     trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList(),
                 )
             }
             ExIntent.CloseTranscript -> ui = ui.copy(
                 view = ui.trReturn, trFocus = false, trLookup = false, trJumpSec = null, sheet = ExSheet.None, word = null,
+                trTab = ExTrTab.Text,
                 trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList(),
             )
             is ExIntent.SetTrLang -> ExpressivePrefs.setTrLang(app, intent.lang)
+            // 字幕页本集分段（文字稿 / 笔记 / 书签 / 生词 / 章节）：切到非文字稿分段时收起查找与查词（面板不显示文字稿）。
+            is ExIntent.SetTrTab -> ui = if (intent.tab == ExTrTab.Text) {
+                ui.copy(trTab = ExTrTab.Text)
+            } else {
+                ui.copy(
+                    trTab = intent.tab, trLookup = false,
+                    trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList(),
+                )
+            }
             is ExIntent.SetTrFocus -> ui = if (intent.on) {
                 // 进全屏专注时收起查找栏（专注只留当前句），回到普通模式不自动弹回。
                 ui.copy(trFocus = true, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
@@ -2238,7 +2255,7 @@ class ExpressiveBridge internal constructor(
             s.view == ExView.Transcript && s.trFocus -> ui.copy(trFocus = false)
             // 字幕页查找到半：返回键先收起查找栏（保留页面），再退页面。
             s.view == ExView.Transcript && s.trSearchOpen -> ui.copy(trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
-            s.view == ExView.Transcript -> ui.copy(view = s.trReturn, trFocus = false, trLookup = false, trJumpSec = null, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
+            s.view == ExView.Transcript -> ui.copy(view = s.trReturn, trFocus = false, trLookup = false, trJumpSec = null, trTab = ExTrTab.Text, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
             // 离开统计视图时顺手收起明细选中态，下次进来回到默认「今天」
             s.view == ExView.Stats -> ui.copy(view = ExView.Home, sheet = ExSheet.None, statsDay = -1, statsDate = "")
             // 本地文件页内有浮层时先收浮层（录音浮层由录制状态驱动，不靠这一支）

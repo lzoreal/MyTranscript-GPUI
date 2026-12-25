@@ -35,6 +35,7 @@ import com.myt.cover.reader.Excerpt
 import com.myt.cover.reader.NoteItem
 import com.myt.cover.reader.PodcastExtras
 import com.myt.cover.reader.StudyCards
+import com.myt.cover.reader.VocabItem
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -269,6 +270,22 @@ object ExpressiveMapping {
             source = listOf(showNameOf(n.episodeId).trim(), date).filter { it.isNotEmpty() }.joinToString(" · "),
         )
     }
+
+    /**
+     * 生词本：按加入时间倒序（同经典 ReaderExtraPanel 的 vocab 分段）；释义空时保留空串由界面显示占位。
+     * 单词 / 语境句去首尾空白，已掌握态原样带出。
+     */
+    fun vocab(items: List<VocabItem>): List<ExVocabItem> = items
+        .sortedByDescending { it.at }
+        .map { v ->
+            ExVocabItem(
+                word = v.word.trim(),
+                meaning = v.meaning.trim(),
+                known = v.known,
+                context = v.context.trim(),
+                at = v.at,
+            )
+        }
 
     /**
      * 收藏单集：遍历目录里的节目 × 单集，只留主设置 `favorites` 里的集（保持目录顺序，与经典收藏页同口径）。

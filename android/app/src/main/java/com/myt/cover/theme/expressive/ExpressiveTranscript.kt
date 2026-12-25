@@ -105,8 +105,12 @@ private fun ExTranscriptNormal(
         ExAmbient(ExAmbientMode.Transcript, Modifier.matchParentSize(), bass = bass)
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             TranscriptHeader(state, send)
-            // 实时识别开启（对齐真壳 .live-on）：隐藏原文字稿，只显示识别条与本次识别行。
-            if (state.live.here(state.nowPlayingId)) {
+            ExTranscriptTabs(state, send)
+            // 本集分段（对齐经典 ReaderTabBar）：非文字稿分段用本集面板替换正文（实时识别 / 查词 / 查找 / 精听 / 时间条都不显示）。
+            if (state.trTab != ExTrTab.Text) {
+                ExTranscriptPanel(state, send, Modifier.weight(1f).fillMaxWidth())
+            } else if (state.live.here(state.nowPlayingId)) {
+                // 实时识别开启（对齐真壳 .live-on）：隐藏原文字稿，只显示识别条与本次识别行。
                 ExLiveAsrBar(state, send, Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp))
                 ExLiveTranscript(state, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp))
             } else {
@@ -809,8 +813,10 @@ private suspend fun centerItem(state: LazyListState, index: Int) {
     withFrameNanos { }
     val info = state.layoutInfo
     val item = info.visibleItemsInfo.firstOrNull { it.index == index } ?: return
-    val target = (info.viewportSize.height - item.size) / 2f - item.offset
-    if (kotlin.math.abs(target) > 1f) {
-        state.animateScrollBy(target)
+    // visibleItemsInfo.offset 是相对视口顶部的位移：居中要把目标行下移 (视口高 - 行高)/2 - 当前位移，
+    // 对应滚动量取相反数（负值 = 往内容开头回滚，把行拉回视口中间）。
+    val shift = (info.viewportSize.height - item.size) / 2f - item.offset
+    if (kotlin.math.abs(shift) > 1f) {
+        state.animateScrollBy(-shift)
     }
 }

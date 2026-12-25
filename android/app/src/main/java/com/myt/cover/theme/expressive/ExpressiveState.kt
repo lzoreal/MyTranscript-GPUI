@@ -48,6 +48,15 @@ enum class ExNoteTab(val label: String) {
     Notes("笔记"),
 }
 
+/** 字幕页本集分段（对齐经典 ReaderTabBar）：文字稿 / 笔记 / 书签 / 生词 / 章节。 */
+enum class ExTrTab(val label: String) {
+    Text("文字稿"),
+    Notes("笔记"),
+    Marks("书签"),
+    Vocab("生词"),
+    Series("章节"),
+}
+
 /** 底部 Sheet。 */
 enum class ExSheet {
     None, Queue, Features, Reader, Line, Word, Share, AddFeed, Station, AddStation, RadioSleep, RadioLyrics, RadioMore,
@@ -270,6 +279,17 @@ data class ExNoteItem(
     val quote: String,
     val body: String,
     val source: String,
+)
+
+/** 生词本一行（字幕页「生词」分段）：单词 + 释义 + 已掌握/学习中 + 语境句。 */
+@Immutable
+data class ExVocabItem(
+    val word: String,
+    val meaning: String,
+    val known: Boolean,
+    val context: String = "",
+    /** 加入时间（毫秒），列表按它倒序。 */
+    val at: Long = 0L,
 )
 
 /** 下载一行（已下载或下载中）：封面 + 标题 + 「状态 · 节目名」+ 删除/取消键；下载中另带进度条。 */
@@ -888,6 +908,12 @@ data class ExUiState(
     val playerStyle: ExPlayerStyle = ExPlayerStyle.Expressive,
     val trLang: ExTrLang = ExTrLang.En,
     val trFocus: Boolean = false,
+    /** 字幕页当前分段（文字稿 / 笔记 / 书签 / 生词 / 章节）；进字幕页与返回都回到文字稿。 */
+    val trTab: ExTrTab = ExTrTab.Text,
+    /** 生词本（仅字幕页「生词」分段填充）：按加入时间倒序。 */
+    val vocab: List<ExVocabItem> = emptyList(),
+    /** 当前集章节是否在加载（仅字幕页「章节」分段空态显示「正在加载章节…」）。 */
+    val trChaptersLoading: Boolean = false,
     /** 文字稿查词模式（点单词查词）；离开文字稿或换集时关闭。 */
     val trLookup: Boolean = false,
     /** 本集内查找：展开态 / 关键词 / 当前命中下标（0 起）/ 命中列表（由适配器按当前文字稿实算）。 */
@@ -1659,6 +1685,8 @@ sealed interface ExIntent {
     data object OpenTranscript : ExIntent
     data object CloseTranscript : ExIntent
     data class SetTrLang(val lang: ExTrLang) : ExIntent
+    /** 字幕页：切换本集分段（文字稿 / 笔记 / 书签 / 生词 / 章节）。 */
+    data class SetTrTab(val tab: ExTrTab) : ExIntent
     data class SetTrFocus(val on: Boolean) : ExIntent
     /** 开 / 关文字稿查词模式。 */
     data class SetTrLookup(val on: Boolean) : ExIntent
