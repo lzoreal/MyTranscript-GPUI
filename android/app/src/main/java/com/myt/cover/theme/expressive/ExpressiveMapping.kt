@@ -956,4 +956,50 @@ object ExpressiveMapping {
             words = it.words,
         )
     }
+
+    /**
+     * 查词：字符下标 → 所在英文单词的下标区间（与经典 ReaderScreen 的 wordRangeAt 同口径）。
+     * 只认字母与词内撇号（' / ’）；落在标点或空白上回退到前一个字母；没有字母返回 null。
+     */
+    fun wordRangeAt(text: String, offset: Int): IntRange? {
+        if (text.isEmpty()) return null
+        var i = offset.coerceIn(0, text.length - 1)
+        if (!text[i].isLetter() && i > 0 && text[i - 1].isLetter()) i--
+        while (i >= 0 && !text[i].isLetter()) i--
+        if (i < 0) return null
+        var l = i
+        while (l > 0 && (text[l - 1].isLetter() || text[l - 1] == '\'' || text[l - 1] == '’')) l--
+        var r = i
+        while (r < text.length - 1 && (text[r + 1].isLetter() || text[r + 1] == '\'' || text[r + 1] == '’')) r++
+        return if (text.substring(l, r + 1).any { it.isLetter() }) l..r else null
+    }
+
+    /** 查词：字符下标 → 单词文本（去掉首尾引号；不含字母返回 null）。 */
+    fun wordAt(text: String, offset: Int): String? {
+        val range = wordRangeAt(text, offset) ?: return null
+        return text.substring(range.first, range.last + 1).trim('\'', '’').takeIf { w -> w.any { it.isLetter() } }
+    }
+
+    /** 查词卡：查词目标 + 生词本已有条目（null = 未收录）+ 词形提示 + AI 释义可用性 → 主题状态。 */
+    fun wordCard(
+        word: String,
+        episodeId: String,
+        sentenceEn: String,
+        sentenceZh: String,
+        startSec: Double,
+        existingKnown: Boolean?,
+        existingMeaning: String,
+        hint: String,
+        aiConfigured: Boolean,
+    ): ExWord = ExWord(
+        word = word,
+        episodeId = episodeId,
+        sentenceEn = sentenceEn,
+        sentenceZh = sentenceZh,
+        startSec = startSec,
+        existingKnown = existingKnown,
+        existingMeaning = existingMeaning,
+        hint = hint,
+        aiConfigured = aiConfigured,
+    )
 }

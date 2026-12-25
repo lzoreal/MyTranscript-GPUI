@@ -38,6 +38,11 @@ import com.myt.cover.adRemoveRange
 import com.myt.cover.adSkipRange
 import com.myt.cover.aiAdsBusy
 import com.myt.cover.aiAdsError
+import com.myt.cover.aiDefineWord
+import com.myt.cover.addOrUpdateVocab
+import com.myt.cover.findVocab
+import com.myt.cover.removeVocab
+import com.myt.cover.toggleVocabKnown
 import com.myt.cover.aiChapterError
 import com.myt.cover.aiChaptersBusy
 import com.myt.cover.applyAutoScroll
@@ -66,6 +71,7 @@ import com.myt.cover.toggleAdAutoSkip
 import com.myt.cover.transcribeOffline
 import com.myt.cover.ui.formatBytes
 import com.myt.cover.reader.SkipLevel
+import com.myt.cover.reader.VocabStore
 import com.myt.cover.isLineBookmarked
 import com.myt.cover.removeLineBookmark
 import com.myt.cover.cancelLocalRecording
@@ -650,6 +656,25 @@ class ExpressiveBridge internal constructor(
             } else {
                 null
             }
+            // 查词卡：只在查词浮层打开时派生（生词本已有条目 / 词形提示 / AI 释义可用性都实时读 VM）。
+            val word = if (ui.sheet == ExSheet.Word) {
+                ui.word?.let { t ->
+                    val existing = vm.findVocab(t.word)
+                    ExpressiveMapping.wordCard(
+                        word = t.word,
+                        episodeId = t.episodeId,
+                        sentenceEn = t.sentenceEn,
+                        sentenceZh = t.sentenceZh,
+                        startSec = t.startSec,
+                        existingKnown = existing?.known,
+                        existingMeaning = existing?.meaning.orEmpty(),
+                        hint = VocabStore.fallbackMeaning(t.word),
+                        aiConfigured = vm.aiConfigured,
+                    )
+                }
+            } else {
+                null
+            }
             // 本地文件只在本地文件视图里读（录音期间 500ms 计时只在那一页触发重组）。
             val onLocal = ui.view == ExView.LocalFiles
             val localFiles = if (onLocal) ExpressiveMapping.localFiles(vm.localFiles, vm.localBatchRunning, vm.localActiveId) else emptyList()
@@ -679,6 +704,8 @@ class ExpressiveBridge internal constructor(
                 videoReturn = ui.videoReturn,
                 video = video,
                 lineTarget = if (ui.view == ExView.Video) ui.lineTarget else null,
+                trLookup = ui.trLookup,
+                word = word,
                 bilingual = vm.bilingual,
                 readerFontSp = vm.readerFontSp,
                 readerLead = vm.readerLead,
@@ -1023,6 +1050,7 @@ class ExpressiveBridge internal constructor(
                         view = ExView.Transcript,
                         sheet = ExSheet.None,
                         trFocus = false,
+                        trLookup = false,
                         trJumpSec = intent.startSec,
                         trReturn = ExView.EpisodeDetail,
                     )
@@ -1099,7 +1127,7 @@ class ExpressiveBridge internal constructor(
                 // 起播 / seek / 找不到这一集或没有音频的提示都由既有 excerptJump 负责
                 vm.excerptJump(item.episodeId, item.start)
                 if (ep != null && ep.hasAudio) {
-                    ui = ui.copy(view = ExView.Transcript, sheet = ExSheet.None, trFocus = false, trJumpSec = null, trReturn = ExView.Notes)
+                    ui = ui.copy(view = ExView.Transcript, sheet = ExSheet.None, trFocus = false, trLookup = false, trJumpSec = null, trReturn = ExView.Notes)
                 }
             }
             is ExIntent.RemoveExcerpt -> vm.removeExcerpt(intent.id)
@@ -1118,7 +1146,7 @@ class ExpressiveBridge internal constructor(
                 // 复用既有阅读入口：切到该集、加载文字稿、记已读；模块关闭时它自己给出提示
                 vm.openReaderAt(item.episodeId, item.startSec)
                 if (vm.moduleTranscript) {
-                    ui = ui.copy(view = ExView.Transcript, sheet = ExSheet.None, trFocus = false, trJumpSec = item.startSec, trReturn = ExView.Notes)
+                    ui = ui.copy(view = ExView.Transcript, sheet = ExSheet.None, trFocus = false, trLookup = false, trJumpSec = item.startSec, trReturn = ExView.Notes)
                 }
             }
             is ExIntent.OpenNote -> {
@@ -1129,7 +1157,7 @@ class ExpressiveBridge internal constructor(
                 }
                 vm.openReaderAt(item.episodeId, null)
                 if (vm.moduleTranscript) {
-                    ui = ui.copy(view = ExView.Transcript, sheet = ExSheet.None, trFocus = false, trJumpSec = null, trReturn = ExView.Notes)
+                    ui = ui.copy(view = ExView.Transcript, sheet = ExSheet.None, trFocus = false, trLookup = false, trJumpSec = null, trReturn = ExView.Notes)
                 }
             }
             ExIntent.OpenRadio -> {
@@ -1171,11 +1199,36 @@ class ExpressiveBridge internal constructor(
             ExIntent.OpenSettings -> ui = ui.copy(view = ExView.Settings, sheet = ExSheet.None)
             ExIntent.OpenQueue -> ui = ui.copy(sheet = ExSheet.Queue)
             ExIntent.OpenFeatures -> ui = ui.copy(sheet = ExSheet.Features)
-            ExIntent.CloseSheet -> ui = ui.copy(sheet = ExSheet.None, lineTarget = null)
-            ExIntent.OpenTranscript -> ui = ui.copy(view = ExView.Transcript, trFocus = false, trJumpSec = null, sheet = ExSheet.None, trReturn = ExView.Player)
-            ExIntent.CloseTranscript -> ui = ui.copy(view = ui.trReturn, trFocus = false, trJumpSec = null)
+            ExIntent.CloseSheet -> ui = ui.copy(sheet = ExSheet.None, lineTarget = null, word = null)
+            ExIntent.OpenTranscript -> ui = ui.copy(view = ExView.Transcript, trFocus = false, trLookup = false, trJumpSec = null, sheet = ExSheet.None, trReturn = ExView.Player)
+            ExIntent.CloseTranscript -> ui = ui.copy(view = ui.trReturn, trFocus = false, trLookup = false, trJumpSec = null, sheet = ExSheet.None, word = null)
             is ExIntent.SetTrLang -> ExpressivePrefs.setTrLang(app, intent.lang)
             is ExIntent.SetTrFocus -> ui = ui.copy(trFocus = intent.on)
+            // 查词模式 / 查词卡：与经典 WordLookupSheet 同一套生词本方法（addOrUpdateVocab / toggleVocabKnown / removeVocab 自带 toast）
+            is ExIntent.SetTrLookup -> ui = ui.copy(trLookup = intent.on)
+            is ExIntent.WordTap -> ui = ui.copy(
+                sheet = ExSheet.Word,
+                word = ExWord(
+                    word = intent.word,
+                    episodeId = intent.episodeId,
+                    sentenceEn = intent.sentenceEn,
+                    sentenceZh = intent.sentenceZh,
+                    startSec = intent.startSec,
+                ),
+            )
+            ExIntent.CloseWord -> ui = ui.copy(sheet = ExSheet.None, word = null)
+            is ExIntent.SaveWord -> {
+                vm.addOrUpdateVocab(intent.word, intent.meaning, intent.episodeId, intent.context, intent.startSec)
+                ui = ui.copy(sheet = ExSheet.None, word = null)
+            }
+            is ExIntent.ToggleWordKnown -> {
+                vm.toggleVocabKnown(intent.word)
+                ui = ui.copy(sheet = ExSheet.None, word = null)
+            }
+            is ExIntent.RemoveWord -> {
+                vm.removeVocab(intent.word)
+                ui = ui.copy(sheet = ExSheet.None, word = null)
+            }
             is ExIntent.SetAppearance -> ExpressivePrefs.setAppearance(app, intent.mode)
             is ExIntent.SetPlayerStyle -> ExpressivePrefs.setPlayerStyle(app, intent.style)
             is ExIntent.SetGlass -> toggleGlass(intent.on)
@@ -1239,15 +1292,17 @@ class ExpressiveBridge internal constructor(
             sheet = ExSheet.None,
             view = if (intent.openPlayer) ExView.Player else ui.view,
             heroId = null,
+            trLookup = false,
+            word = null,
         )
     }
 
     private fun back() {
         val s = state
         ui = when {
-            s.sheet != ExSheet.None -> ui.copy(sheet = ExSheet.None)
+            s.sheet != ExSheet.None -> ui.copy(sheet = ExSheet.None, lineTarget = null, word = null)
             s.view == ExView.Transcript && s.trFocus -> ui.copy(trFocus = false)
-            s.view == ExView.Transcript -> ui.copy(view = s.trReturn, trFocus = false, trJumpSec = null)
+            s.view == ExView.Transcript -> ui.copy(view = s.trReturn, trFocus = false, trLookup = false, trJumpSec = null)
             // 离开统计视图时顺手收起明细选中态，下次进来回到默认「今天」
             s.view == ExView.Stats -> ui.copy(view = ExView.Home, sheet = ExSheet.None, statsDay = -1, statsDate = "")
             // 本地文件页内有浮层时先收浮层（录音浮层由录制状态驱动，不靠这一支）
@@ -1402,6 +1457,11 @@ fun ExpressiveThemeHost(
             override suspend fun load(url: String): ImageBitmap? = vm.chartArtwork(url)
         }
     }
+    // 查词卡「用 Gemini 释义」：复用既有 aiDefineWord（生词释义走同一套 Gemini 调用与错误文案）。
+    val defineWord = remember(vm) {
+        val fn: suspend (ExWord) -> Result<String> = { w -> vm.aiDefineWord(w.word, w.sentenceEn, w.sentenceZh) }
+        fn
+    }
     CompositionLocalProvider(LocalExpressiveArtwork provides artworkLoader) {
         ExpressiveApp(
             state = state,
@@ -1410,6 +1470,7 @@ fun ExpressiveThemeHost(
             bassSource = bassSource,
             onExitTheme = { ExpressivePrefs.disable(appContext) },
             videoPlayer = videoPlayer,
+            defineWord = defineWord,
         )
     }
 }

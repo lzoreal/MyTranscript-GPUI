@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import com.myt.cover.model.Chapter
 import com.myt.cover.model.Episode
 import com.myt.cover.model.Show
+import com.myt.cover.reader.VocabStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -12,7 +13,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 表现力主题纯 Kotlin 守门：色板角色对比度、低音包络纯函数、格式化与状态派生、演示控制器意图路由。 */
+/**
+ * 表现力主题纯 Kotlin 守门：色板角色对比度、低音包络纯函数、格式化与状态派生、演示控制器意图路由。 */
 class ExpressiveThemeTest {
 
     /* ------------------------------------------------------------ 色板 */
@@ -1510,6 +1512,98 @@ class ExpressiveThemeTest {
         c.send(ExIntent.LiveToggle)
         assertTrue(c.state.live.on)
         assertTrue(c.state.live.here(c.state.nowPlayingId))
+    }
+
+    /* ------------------------------------------------------------ 查词 */
+
+    @Test
+    fun demo_word_lookup_covers_mode_tap_save_update_known_remove_and_reset() {
+        val c = ExpressiveDemoController(systemDark = { true })
+        c.send(ExIntent.OpenTranscript)
+        assertEquals(ExView.Transcript, c.state.view)
+        assertFalse(c.state.trLookup)
+        assertNull(c.state.word)
+
+        // 查词模式开 / 关
+        c.send(ExIntent.SetTrLookup(true))
+        assertTrue(c.state.trLookup)
+
+        // 点词：打开查词卡（未收录 → existingKnown=null、saved=false、无已存释义；带词形提示；预览可用 AI）
+        val line = c.state.transcript.first()
+        val word = ExpressiveMapping.wordAt(line.en, 1)!!
+        c.send(ExIntent.WordTap(word, "ep-0", line.en, line.zh, line.startSec))
+        assertEquals(ExSheet.Word, c.state.sheet)
+        val fresh = c.state.word!!
+        assertEquals(word, fresh.word)
+        assertEquals("ep-0", fresh.episodeId)
+        assertEquals(line.en, fresh.sentenceEn)
+        assertEquals(line.zh, fresh.sentenceZh)
+        assertEquals(line.startSec, fresh.startSec, 0.0001)
+        assertNull(fresh.existingKnown)
+        assertFalse(fresh.saved)
+        assertEquals("", fresh.existingMeaning)
+        assertEquals(VocabStore.fallbackMeaning(word), fresh.hint)
+        assertTrue(fresh.aiConfigured)
+
+        // 保存 → 关闭浮层；再点：已收录（学习中）带已存释义
+        c.send(ExIntent.SaveWord(word, "ep-0", line.en, line.startSec, " 第一版释义 "))
+        assertEquals(ExSheet.None, c.state.sheet)
+        assertNull(c.state.word)
+        c.send(ExIntent.WordTap(word, "ep-0", line.en, line.zh, line.startSec))
+        assertEquals(false, c.state.word!!.existingKnown)
+        assertTrue(c.state.word!!.saved)
+        assertEquals("第一版释义", c.state.word!!.existingMeaning)
+
+        // 标为已掌握 → 关闭；再点：已掌握
+        c.send(ExIntent.ToggleWordKnown(word))
+        assertEquals(ExSheet.None, c.state.sheet)
+        assertNull(c.state.word)
+        c.send(ExIntent.WordTap(word, "ep-0", line.en, line.zh, line.startSec))
+        assertEquals(true, c.state.word!!.existingKnown)
+
+        // 更新释义：保留已掌握状态；空释义不覆盖旧释义
+        c.send(ExIntent.SaveWord(word, "ep-0", line.en, line.startSec, "第二版释义"))
+        c.send(ExIntent.WordTap(word, "ep-0", line.en, line.zh, line.startSec))
+        assertEquals("第二版释义", c.state.word!!.existingMeaning)
+        assertEquals(true, c.state.word!!.existingKnown)
+        c.send(ExIntent.SaveWord(word, "ep-0", line.en, line.startSec, "   "))
+        c.send(ExIntent.WordTap(word, "ep-0", line.en, line.zh, line.startSec))
+        assertEquals("第二版释义", c.state.word!!.existingMeaning)
+
+        // 改回学习中
+        c.send(ExIntent.ToggleWordKnown(word))
+        c.send(ExIntent.WordTap(word, "ep-0", line.en, line.zh, line.startSec))
+        assertEquals(false, c.state.word!!.existingKnown)
+
+        // 移出生词本：再点回到未收录
+        c.send(ExIntent.RemoveWord(word))
+        assertEquals(ExSheet.None, c.state.sheet)
+        c.send(ExIntent.WordTap(word, "ep-0", line.en, line.zh, line.startSec))
+        assertNull(c.state.word!!.existingKnown)
+        assertEquals("", c.state.word!!.existingMeaning)
+
+        // 关闭查词卡：CloseWord 与系统返回都收起浮层并清空目标
+        c.send(ExIntent.CloseWord)
+        assertEquals(ExSheet.None, c.state.sheet)
+        assertNull(c.state.word)
+        c.send(ExIntent.WordTap(word, "ep-0", line.en, line.zh, line.startSec))
+        c.send(ExIntent.Back)
+        assertEquals(ExSheet.None, c.state.sheet)
+        assertNull(c.state.word)
+        assertEquals(ExView.Transcript, c.state.view)
+        assertTrue(c.state.trLookup)
+
+        // 离开文字稿 / 换集：查词模式自动退出
+        c.send(ExIntent.CloseTranscript)
+        assertFalse(c.state.trLookup)
+        c.send(ExIntent.OpenTranscript)
+        c.send(ExIntent.SetTrLookup(true))
+        c.send(ExIntent.WordTap(word, "ep-0", line.en, line.zh, line.startSec))
+        c.send(ExIntent.PlayEpisode("ep-1"))
+        assertEquals("ep-1", c.state.nowPlayingId)
+        assertFalse(c.state.trLookup)
+        assertNull(c.state.word)
+        assertEquals(ExSheet.None, c.state.sheet)
     }
 
     private fun argb(c: Color): Long {

@@ -1286,4 +1286,72 @@ class ExpressiveMappingTest {
         assertTrue(empty.ready)
         assertTrue(empty.lines.isEmpty())
     }
+
+    /* ------------------------------------------------------------ 查词 */
+
+    @Test
+    fun word_lookup_mapping_extracts_words_and_builds_card() {
+        val text = "The plates are shifting, don't they?"
+        // 单词中间 / 单词首字母 → 同一个词
+        assertEquals("plates", ExpressiveMapping.wordAt(text, text.indexOf("pl")))
+        assertEquals("plates", ExpressiveMapping.wordAt(text, text.indexOf("es")))
+        // 落在词尾标点上 → 回退到前一个字母所在的词
+        assertEquals("shifting", ExpressiveMapping.wordAt(text, text.indexOf(",")))
+        assertEquals("they", ExpressiveMapping.wordAt(text, text.indexOf("?")))
+        // 词内撇号保留
+        assertEquals("don't", ExpressiveMapping.wordAt(text, text.indexOf("n'")))
+        assertEquals("don't", ExpressiveMapping.wordAt(text, text.indexOf("'t")))
+        // 首尾引号被去掉
+        assertEquals("hello", ExpressiveMapping.wordAt("'hello' world", 1))
+        assertEquals("world", ExpressiveMapping.wordAt("'hello' world", 10))
+        // 当前位置是标点：回退到前一个字母所在的词
+        assertEquals("plates", ExpressiveMapping.wordAt("plates.x", 6))
+        // 越界下标夹到有效范围
+        assertEquals("they", ExpressiveMapping.wordAt(text, 999))
+        assertEquals("The", ExpressiveMapping.wordAt(text, -5))
+        // 没有字母 → null；空串 → null
+        assertNull(ExpressiveMapping.wordAt("", 0))
+        assertNull(ExpressiveMapping.wordAt(" — 123 ?", 3))
+        assertNull(ExpressiveMapping.wordRangeAt("", 0))
+        assertEquals("plates", "The plates are shifting, don't they?".substring(
+            ExpressiveMapping.wordRangeAt(text, text.indexOf("pl"))!!.first,
+            ExpressiveMapping.wordRangeAt(text, text.indexOf("pl"))!!.last + 1,
+        ))
+
+        // 查词卡：未收录 → existingKnown=null、saved=false、无已存释义
+        val fresh = ExpressiveMapping.wordCard(
+            word = "plates", episodeId = "ep-0", sentenceEn = "The plates are shifting.",
+            sentenceZh = "板块正在移动。", startSec = 28.7, existingKnown = null, existingMeaning = "",
+            hint = "疑似复数或第三人称单数形式", aiConfigured = false,
+        )
+        assertEquals("plates", fresh.word)
+        assertEquals("ep-0", fresh.episodeId)
+        assertEquals("The plates are shifting.", fresh.sentenceEn)
+        assertEquals("板块正在移动。", fresh.sentenceZh)
+        assertEquals(28.7, fresh.startSec, 0.0001)
+        assertNull(fresh.existingKnown)
+        assertFalse(fresh.saved)
+        assertEquals("", fresh.existingMeaning)
+        assertEquals("疑似复数或第三人称单数形式", fresh.hint)
+        assertFalse(fresh.aiConfigured)
+
+        // 已收录（学习中 / 已掌握）：saved=true，带已存释义与状态
+        val learning = ExpressiveMapping.wordCard(
+            word = "plates", episodeId = "ep-0", sentenceEn = "The plates are shifting.",
+            sentenceZh = "", startSec = 28.7, existingKnown = false, existingMeaning = "板块",
+            hint = "", aiConfigured = true,
+        )
+        assertTrue(learning.saved)
+        assertEquals(false, learning.existingKnown)
+        assertEquals("板块", learning.existingMeaning)
+        assertTrue(learning.aiConfigured)
+
+        val known = ExpressiveMapping.wordCard(
+            word = "plates", episodeId = "ep-0", sentenceEn = "The plates are shifting.",
+            sentenceZh = "", startSec = 28.7, existingKnown = true, existingMeaning = "板块",
+            hint = "", aiConfigured = true,
+        )
+        assertTrue(known.saved)
+        assertEquals(true, known.existingKnown)
+    }
 }

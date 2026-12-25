@@ -26,6 +26,7 @@ import com.myt.cover.reader.EpisodeAsk
 import com.myt.cover.reader.SkipLevel
 import com.myt.cover.reader.TAG_AD
 import com.myt.cover.reader.TAG_PROMO
+import com.myt.cover.reader.VocabStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -374,6 +375,9 @@ class AssetCoverLoader(private val context: Context) : CoverLoader {
  * 预览控制器：与正式产品适配器同形（持有 [ExUiState]、吃掉 [ExIntent]），
  * 只是数据来自 [ExpressiveDemoData]，播放进度用本地时钟推进。
  */
+/** 预览生词本条目（内存态）：释义 + 是否已掌握。 */
+private data class DemoVocab(var meaning: String, var known: Boolean)
+
 class ExpressiveDemoController(
     systemDark: () -> Boolean,
     private val clock: () -> Long = { SystemClock.elapsedRealtime() },
@@ -400,6 +404,27 @@ class ExpressiveDemoController(
     private var askAi: AiAnswerState? = null
     private var asrModelReady = false
     private val asrResults: MutableMap<String, Int> = mutableMapOf()
+    /** 预览生词本：词（小写）→ 释义 + 是否已掌握；查词卡与生词本操作都在这份上走。 */
+    private val vocab: MutableMap<String, DemoVocab> = mutableMapOf()
+
+    /** 查词卡派生：把查词目标补上生词本已有条目（状态 / 释义）、词形提示与 AI 可用性（预览里视为可用）。 */
+    private fun withWord(s: ExUiState): ExUiState {
+        val t = s.word ?: return s.copy(word = null)
+        val existing = vocab[VocabStore.keyOf(t.word)]
+        return s.copy(
+            word = ExpressiveMapping.wordCard(
+                word = t.word,
+                episodeId = t.episodeId,
+                sentenceEn = t.sentenceEn,
+                sentenceZh = t.sentenceZh,
+                startSec = t.startSec,
+                existingKnown = existing?.known,
+                existingMeaning = existing?.meaning.orEmpty(),
+                hint = VocabStore.fallbackMeaning(t.word),
+                aiConfigured = true,
+            ),
+        )
+    }
 
     /** 实时识别静默停止：保留模块开关与提前量，清掉会话内容（换集 / 模块关闭 / 停止时用）。 */
     private fun stoppedLive(prev: ExLiveAsr, moduleOn: Boolean = prev.moduleOn): ExLiveAsr =
@@ -527,8 +552,9 @@ class ExpressiveDemoController(
             liked = target.isFavorite,
             inQueue = target.id in q.map { it.id },
             isPlaying = true,
-            // 换集自动静默停止实时识别（对齐经典 LiveAsrController 的换集行为）
+            // 换集自动静默停止实时识别（对齐经典 LiveAsrController 的换集行为），并退出查词模式
             live = if (target.id != s.nowPlayingId) stoppedLive(s.live) else s.live,
+            trLookup = if (target.id != s.nowPlayingId) false else s.trLookup,
         )
     }
 
@@ -800,6 +826,8 @@ class ExpressiveDemoController(
                     sheet = ExSheet.None,
                     view = if (intent.openPlayer) ExView.Player else s.view,
                     live = stoppedLive(s.live),
+                    trLookup = false,
+                    word = null,
                 )
             }
             // 停在单集详情上起播时同步刷新详情里的播放态 / 当前章
@@ -1032,6 +1060,7 @@ class ExpressiveDemoController(
             s.copy(
                 view = ExView.Transcript,
                 trFocus = false,
+                trLookup = false,
                 trJumpSec = intent.startSec,
                 trReturn = ExView.EpisodeDetail,
                 sheet = ExSheet.None,
@@ -1358,6 +1387,7 @@ class ExpressiveDemoController(
             s.copy(
                 view = ExView.Transcript,
                 trFocus = false,
+                trLookup = false,
                 trJumpSec = item.startSec,
                 trReturn = ExView.Notes,
                 sheet = ExSheet.None,
@@ -1373,6 +1403,7 @@ class ExpressiveDemoController(
             s.copy(
                 view = ExView.Transcript,
                 trFocus = false,
+                trLookup = false,
                 trJumpSec = item.startSec,
                 trReturn = ExView.Notes,
                 sheet = ExSheet.None,
@@ -1385,6 +1416,7 @@ class ExpressiveDemoController(
             s.copy(
                 view = ExView.Transcript,
                 trFocus = false,
+                trLookup = false,
                 trJumpSec = null,
                 trReturn = ExView.Notes,
                 sheet = ExSheet.None,
@@ -1485,18 +1517,47 @@ class ExpressiveDemoController(
         ExIntent.OpenSettings -> s.copy(view = ExView.Settings, sheet = ExSheet.None)
         ExIntent.OpenQueue -> s.copy(sheet = ExSheet.Queue)
         ExIntent.OpenFeatures -> s.copy(sheet = ExSheet.Features)
-        ExIntent.CloseSheet -> s.copy(sheet = ExSheet.None, lineTarget = null)
-        ExIntent.OpenTranscript -> s.copy(view = ExView.Transcript, trFocus = false, trJumpSec = null, trReturn = ExView.Player, sheet = ExSheet.None)
-        ExIntent.CloseTranscript -> s.copy(view = s.trReturn, trFocus = false, trJumpSec = null)
+        ExIntent.CloseSheet -> s.copy(sheet = ExSheet.None, lineTarget = null, word = null)
+        ExIntent.OpenTranscript -> s.copy(view = ExView.Transcript, trFocus = false, trLookup = false, trJumpSec = null, trReturn = ExView.Player, sheet = ExSheet.None)
+        ExIntent.CloseTranscript -> s.copy(view = s.trReturn, trFocus = false, trLookup = false, trJumpSec = null, sheet = ExSheet.None, word = null)
         is ExIntent.SetTrLang -> s.copy(trLang = intent.lang)
         is ExIntent.SetTrFocus -> s.copy(trFocus = intent.on)
+        // 查词模式 / 查词卡：预览生词本在内存里走与正式产品同一套语义（新增 / 更新 / 掌握切换 / 移出）。
+        is ExIntent.SetTrLookup -> s.copy(trLookup = intent.on)
+        is ExIntent.WordTap -> withWord(
+            s.copy(
+                sheet = ExSheet.Word,
+                word = ExWord(
+                    word = intent.word,
+                    episodeId = intent.episodeId,
+                    sentenceEn = intent.sentenceEn,
+                    sentenceZh = intent.sentenceZh,
+                    startSec = intent.startSec,
+                ),
+            ),
+        )
+        ExIntent.CloseWord -> s.copy(sheet = ExSheet.None, word = null)
+        is ExIntent.SaveWord -> {
+            val key = VocabStore.keyOf(intent.word)
+            val prev = vocab[key]
+            vocab[key] = DemoVocab(meaning = intent.meaning.trim().ifBlank { prev?.meaning.orEmpty() }, known = prev?.known ?: false)
+            s.copy(sheet = ExSheet.None, word = null)
+        }
+        is ExIntent.ToggleWordKnown -> {
+            vocab[VocabStore.keyOf(intent.word)]?.let { it.known = !it.known }
+            s.copy(sheet = ExSheet.None, word = null)
+        }
+        is ExIntent.RemoveWord -> {
+            vocab.remove(VocabStore.keyOf(intent.word))
+            s.copy(sheet = ExSheet.None, word = null)
+        }
         is ExIntent.SetAppearance -> s.copy(appearance = intent.mode)
         is ExIntent.SetPlayerStyle -> s.copy(playerStyle = intent.style)
         is ExIntent.SetGlass -> s.copy(glass = intent.on)
         is ExIntent.SetMotion -> s.copy(motion = intent.on)
         is ExIntent.SetDynamicColor -> s.copy(dynamicColor = intent.on)
         ExIntent.Back -> when {
-            s.sheet != ExSheet.None -> s.copy(sheet = ExSheet.None, lineTarget = null)
+            s.sheet != ExSheet.None -> s.copy(sheet = ExSheet.None, lineTarget = null, word = null)
             s.view == ExView.LocalFiles && s.localSheet != ExLocalSheet.None -> s.copy(localSheet = ExLocalSheet.None)
             // 视频页：回到进来之前那一页（单集详情 / 播放页 / 首页），清掉舞台与字幕浮层持有
             s.view == ExView.Video -> s.copy(
@@ -1515,7 +1576,7 @@ class ExpressiveDemoController(
             // 发现页：榜单浮层开着时先收浮层
             s.view == ExView.Discover && s.chartOpen -> s.copy(chartOpen = false)
             s.view == ExView.Transcript && s.trFocus -> s.copy(trFocus = false)
-            s.view == ExView.Transcript -> s.copy(view = s.trReturn, trFocus = false, trJumpSec = null)
+            s.view == ExView.Transcript -> s.copy(view = s.trReturn, trFocus = false, trLookup = false, trJumpSec = null)
             s.view != ExView.Home -> s.copy(
                 view = ExView.Home,
                 statsDay = -1,

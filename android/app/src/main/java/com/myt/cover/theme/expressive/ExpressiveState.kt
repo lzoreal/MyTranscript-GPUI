@@ -37,7 +37,7 @@ enum class ExNoteTab(val label: String) {
 }
 
 /** 底部 Sheet。 */
-enum class ExSheet { None, Queue, Features, Reader, Line }
+enum class ExSheet { None, Queue, Features, Reader, Line, Word }
 
 enum class ExPlayerStyle(val label: String) {
     Expressive("表现力"),
@@ -609,6 +609,27 @@ data class ExLineTarget(
     val bookmarked: Boolean,
 )
 
+/**
+ * 查词卡目标：点到的英文单词 + 出处句 + 已有生词状态（对应经典 WordTarget + WordLookupSheet）。
+ * [existingKnown]：null = 生词本未收录；true = 已掌握；false = 学习中。
+ * [existingMeaning] = 已存释义（编辑框初值）；[hint] = 词形提示（空串不显示）；[aiConfigured] = 是否可用 Gemini 释义。
+ */
+@Immutable
+data class ExWord(
+    val word: String,
+    val episodeId: String,
+    val sentenceEn: String,
+    val sentenceZh: String,
+    val startSec: Double,
+    val existingKnown: Boolean? = null,
+    val existingMeaning: String = "",
+    val hint: String = "",
+    val aiConfigured: Boolean = false,
+) {
+    /** 生词本里已有这个词（可更新释义 / 标掌握 / 移出）。 */
+    val saved: Boolean get() = existingKnown != null
+}
+
 /** 直播电台一行（目录项 / 在播台）。 */
 @Immutable
 data class ExStation(
@@ -651,6 +672,8 @@ data class ExUiState(
     val playerStyle: ExPlayerStyle = ExPlayerStyle.Expressive,
     val trLang: ExTrLang = ExTrLang.En,
     val trFocus: Boolean = false,
+    /** 文字稿查词模式（点单词查词）；离开文字稿或换集时关闭。 */
+    val trLookup: Boolean = false,
     val glass: Boolean = true,
     val motion: Boolean = true,
     val dynamicColor: Boolean = true,
@@ -767,6 +790,8 @@ data class ExUiState(
     val cardsReturn: ExView = ExView.Home,
     /** 字幕长按浮层目标（关闭后为 null）。 */
     val lineTarget: ExLineTarget? = null,
+    /** 查词卡目标（[ExSheet.Word] 打开时非空；关闭后为 null）。 */
+    val word: ExWord? = null,
     /** 阅读 / 字幕设置（与主设置共享，视频页「字幕样式」浮层读写）。 */
     val bilingual: Boolean = true,
     val readerFontSp: Float = 17f,
@@ -1069,6 +1094,30 @@ sealed interface ExIntent {
     data object CloseTranscript : ExIntent
     data class SetTrLang(val lang: ExTrLang) : ExIntent
     data class SetTrFocus(val on: Boolean) : ExIntent
+    /** 开 / 关文字稿查词模式。 */
+    data class SetTrLookup(val on: Boolean) : ExIntent
+    /** 查词模式下点到单词：打开查词卡。 */
+    data class WordTap(
+        val word: String,
+        val episodeId: String,
+        val sentenceEn: String,
+        val sentenceZh: String,
+        val startSec: Double,
+    ) : ExIntent
+    /** 关闭查词卡。 */
+    data object CloseWord : ExIntent
+    /** 保存释义：加入或更新生词本（桥接调 addOrUpdateVocab 后关闭查词卡）。 */
+    data class SaveWord(
+        val word: String,
+        val episodeId: String,
+        val context: String,
+        val startSec: Double,
+        val meaning: String,
+    ) : ExIntent
+    /** 已掌握 ↔ 学习中 切换（关闭查词卡）。 */
+    data class ToggleWordKnown(val word: String) : ExIntent
+    /** 移出生词本（关闭查词卡）。 */
+    data class RemoveWord(val word: String) : ExIntent
     data class SetAppearance(val mode: ExAppearance) : ExIntent
     data class SetPlayerStyle(val style: ExPlayerStyle) : ExIntent
     data class SetGlass(val on: Boolean) : ExIntent

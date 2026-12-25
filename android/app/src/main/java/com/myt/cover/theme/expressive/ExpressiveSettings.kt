@@ -193,6 +193,7 @@ fun ExSheetHost(
     state: ExUiState,
     send: (ExIntent) -> Unit,
     modifier: Modifier = Modifier,
+    defineWord: suspend (ExWord) -> Result<String> = { Result.failure(IllegalStateException("AI 释义未接入")) },
 ) {
     val p = exPalette()
     var lastSheet by remember { mutableStateOf(ExSheet.Queue) }
@@ -230,6 +231,7 @@ fun ExSheetHost(
                     ExSheet.Features -> FeaturesSheetBody(state, send)
                     ExSheet.Reader -> ReaderSheetBody(state, send)
                     ExSheet.Line -> LineSheetBody(state, send)
+                    ExSheet.Word -> WordSheetBody(state, send, defineWord)
                     ExSheet.None -> Unit
                 }
             }

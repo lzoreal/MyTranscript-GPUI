@@ -54,6 +54,8 @@ fun ExpressiveApp(
     onExitTheme: (() -> Unit)? = null,
     /** 视频页的真实视频画面（media3 Player，由宿主注入；为空时舞台只保留黑底与叠加控件）。 */
     videoPlayer: androidx.media3.common.Player? = null,
+    /** 查词卡「用 Gemini 释义」的真实 AI 调用（由宿主注入；缺省时给出不可用错误）。 */
+    defineWord: suspend (ExWord) -> Result<String> = { Result.failure(IllegalStateException("AI 释义未接入")) },
 ) {
     val dark = state.dark
     val cover = state.nowPlaying?.show ?: state.episodes.firstOrNull()?.show
@@ -151,7 +153,7 @@ fun ExpressiveApp(
                     )
                 }
             }
-            ExSheetHost(state, send)
+            ExSheetHost(state, send, defineWord = defineWord)
             if (state.view == ExView.LocalFiles) ExLocalFilesSheet(state, send)
             if (state.view == ExView.Discover && state.chartOpen) ExChartSheet(state, send)
         }

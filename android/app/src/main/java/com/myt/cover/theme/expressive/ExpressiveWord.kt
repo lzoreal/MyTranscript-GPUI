@@ -1,0 +1,257 @@
+package com.myt.cover.theme.expressive
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.myt.cover.ui.MpIconKind
+import kotlinx.coroutines.launch
+
+/**
+ * 查词卡（对应经典 ui/WordLookupSheet）：单词 + 出处句 + AI 释义 + 释义编辑 + 加入/更新生词本；
+ * 生词本已有该词时多「标为已掌握 / 改回学习中」与「移出生词本」两个次操作。
+ * 沿用表现力主题的玻璃分层、粗字重与胶囊键，不加说明性文案与装饰线。
+ */
+@Composable
+internal fun WordSheetBody(
+    state: ExUiState,
+    send: (ExIntent) -> Unit,
+    defineWord: suspend (ExWord) -> Result<String>,
+) {
+    val p = exPalette()
+    val w = state.word ?: return
+    // 换词重新开始：释义初值取已存释义，AI 状态归零。
+    var meaning by remember(w.word, w.episodeId) { mutableStateOf(w.existingMeaning) }
+    var aiLoading by remember(w.word, w.episodeId) { mutableStateOf(false) }
+    var aiError by remember(w.word, w.episodeId) { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 10.dp, top = 6.dp).height(54.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ExText(
+                text = "查词",
+                size = 21.sp,
+                weight = FontWeight.ExtraBold,
+                letterSpacing = (-0.3).sp,
+                modifier = Modifier.weight(1f),
+            )
+            ExIconButton(
+                icon = MpIconKind.Close,
+                contentDescription = "关闭查词",
+                onClick = { send(ExIntent.CloseWord) },
+                size = 40.dp,
+                iconSize = 18.dp,
+                glass = false,
+                tint = p.onSurfaceVariant,
+            )
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp)) {
+            // 单词 + 生词本状态（已掌握主色 / 学习中弱化）
+            Row(verticalAlignment = Alignment.Bottom) {
+                ExText(
+                    text = w.word,
+                    size = 30.sp,
+                    weight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.4).sp,
+                    maxLines = 2,
+                    lineHeight = 34.sp,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                w.existingKnown?.let { known ->
+                    ExText(
+                        text = if (known) "已掌握" else "学习中",
+                        size = 12.5.sp,
+                        weight = FontWeight.SemiBold,
+                        color = if (known) p.primary else p.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 10.dp, bottom = 5.dp),
+                    )
+                }
+            }
+            if (w.hint.isNotBlank()) {
+                ExText(
+                    text = "词形提示：${w.hint}",
+                    size = 12.5.sp,
+                    weight = FontWeight.Medium,
+                    color = p.onSurfaceVariant,
+                    maxLines = 2,
+                    lineHeight = 17.sp,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            // 出处句
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp)
+                    .exGlass(RoundedCornerShape(18.dp), 18.dp)
+                    .padding(horizontal = 14.dp, vertical = 11.dp),
+            ) {
+                ExText(
+                    text = w.sentenceEn,
+                    size = 15.sp,
+                    weight = FontWeight.SemiBold,
+                    maxLines = 4,
+                    lineHeight = 21.sp,
+                )
+                if (w.sentenceZh.isNotBlank()) {
+                    ExText(
+                        text = w.sentenceZh,
+                        size = 12.5.sp,
+                        weight = FontWeight.Medium,
+                        color = p.onSurfaceVariant,
+                        maxLines = 3,
+                        lineHeight = 18.sp,
+                        modifier = Modifier.padding(top = 5.dp),
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                ExChip(
+                    text = if (aiLoading) "AI 释义中…" else "用 Gemini 释义",
+                    onClick = {
+                        if (!aiLoading) {
+                            aiLoading = true
+                            aiError = null
+                            scope.launch {
+                                val result = defineWord(w)
+                                aiLoading = false
+                                result.onSuccess { meaning = it }
+                                    .onFailure { aiError = it.message ?: it.javaClass.simpleName }
+                            }
+                        }
+                    },
+                    height = 36.dp,
+                    horizontalPadding = 13.dp,
+                )
+                if (!w.aiConfigured) {
+                    ExText(
+                        text = "未配置 Gemini",
+                        size = 12.sp,
+                        weight = FontWeight.Medium,
+                        color = p.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            aiError?.let { err ->
+                ExText(
+                    text = "AI 释义失败：$err",
+                    size = 12.5.sp,
+                    weight = FontWeight.Medium,
+                    maxLines = 3,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+            ExText(
+                text = "释义 / 笔记",
+                size = 11.5.sp,
+                weight = FontWeight.Bold,
+                letterSpacing = 1.4.sp,
+                color = p.onSurfaceVariant,
+                modifier = Modifier.padding(top = 14.dp, bottom = 6.dp),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(76.dp)
+                    .exGlass(RoundedCornerShape(18.dp), 18.dp)
+                    .padding(horizontal = 14.dp, vertical = 11.dp),
+            ) {
+                if (meaning.isEmpty()) {
+                    ExText("写一句自己的释义", size = 13.sp, weight = FontWeight.Medium, color = p.onSurfaceFaint)
+                }
+                BasicTextField(
+                    value = meaning,
+                    onValueChange = { meaning = it },
+                    textStyle = TextStyle(color = p.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium, lineHeight = 21.sp),
+                    cursorBrush = SolidColor(p.primary),
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "写一句自己的释义" },
+                )
+            }
+            // 主操作：加入生词本 / 更新释义
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp)
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(50.dp))
+                    .background(p.primary)
+                    .exClick(
+                        onClick = {
+                            send(ExIntent.SaveWord(w.word, w.episodeId, w.sentenceEn, w.startSec, meaning))
+                        },
+                        pressScale = 0.97f,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                ExText(
+                    text = if (w.saved) "更新释义" else "加入生词本",
+                    size = 15.sp,
+                    weight = FontWeight.Bold,
+                    color = p.onPrimary,
+                )
+            }
+            if (w.saved) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    WordSecondaryButton(
+                        text = if (w.existingKnown == true) "改回学习中" else "标为已掌握",
+                        modifier = Modifier.weight(1f),
+                        onClick = { send(ExIntent.ToggleWordKnown(w.word)) },
+                    )
+                    WordSecondaryButton(
+                        text = "移出生词本",
+                        modifier = Modifier.weight(1f),
+                        onClick = { send(ExIntent.RemoveWord(w.word)) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WordSecondaryButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val p = exPalette()
+    Box(
+        modifier = modifier
+            .height(42.dp)
+            .clip(RoundedCornerShape(50.dp))
+            .background(p.onSurface.copy(alpha = 0.10f))
+            .exClick(onClick = onClick, pressScale = 0.97f),
+        contentAlignment = Alignment.Center,
+    ) {
+        ExText(text = text, size = 13.5.sp, weight = FontWeight.SemiBold)
+    }
+}

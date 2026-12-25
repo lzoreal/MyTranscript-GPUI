@@ -2,6 +2,8 @@ package com.myt.cover.theme.expressive
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.material3.Text
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,7 +39,10 @@ import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.ui.MpIconKind
@@ -83,6 +88,23 @@ private fun ExTranscriptNormal(
                 ExLiveAsrBar(state, send, Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp))
                 ExLiveTranscript(state, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp))
             } else {
+                // 查词模式（对应经典顶部模式条）：开时正文改点词释义，关时分一块「查词」胶囊作入口。
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp).padding(bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    ExChip(
+                        text = if (state.trLookup) "退出查词" else "查词",
+                        onClick = { send(ExIntent.SetTrLookup(!state.trLookup)) },
+                        selected = state.trLookup,
+                        height = 32.dp,
+                        horizontalPadding = 12.dp,
+                    )
+                    if (state.trLookup) {
+                        ExText("点单词查词", size = 12.5.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant)
+                    }
+                }
                 TranscriptLines(
                     state = state,
                     send = send,
@@ -90,8 +112,14 @@ private fun ExTranscriptNormal(
                     lines = lines,
                     current = current,
                     focus = false,
-                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 96.dp),
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 96.dp),
                     modifier = Modifier.weight(1f).fillMaxWidth(),
+                    lookup = state.trLookup,
+                    onWordTap = { line, word ->
+                        state.nowPlayingId?.let { id ->
+                            send(ExIntent.WordTap(word, id, line.en, line.zh, line.startSec))
+                        }
+                    },
                 )
             }
         }
@@ -202,6 +230,8 @@ private fun TranscriptLines(
     focus: Boolean,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
+    lookup: Boolean = false,
+    onWordTap: (ExTranscriptLine, String) -> Unit = { _, _ -> },
 ) {
     val p = exPalette()
     // 自动居中：当前句变化 / 切换专注 / 切换语言 时把当前句滚到视口中心。
@@ -243,7 +273,9 @@ private fun TranscriptLines(
                 isCurrent = i == current,
                 focus = focus,
                 zhMode = state.trLang == ExTrLang.Zh,
+                lookup = lookup && !focus,
                 onClick = { send(ExIntent.Seek(line.startMs)) },
+                onWordTap = { word -> onWordTap(line, word) },
             )
         }
     }
@@ -256,6 +288,8 @@ private fun TranscriptLineItem(
     focus: Boolean,
     zhMode: Boolean,
     onClick: () -> Unit,
+    lookup: Boolean = false,
+    onWordTap: (String) -> Unit = {},
 ) {
     val p = exPalette()
     val dim = !isCurrent
@@ -268,7 +302,12 @@ private fun TranscriptLineItem(
     } else {
         Modifier
     }
-    val clickModifier = Modifier.exClick(onClick = onClick, pressScale = if (focus) 0.985f else 0.99f, highlight = 0f)
+    // 查词模式下整行不寻址：点按交给英文文本，按词发 WordTap。
+    val clickModifier = if (lookup) {
+        Modifier.fillMaxWidth()
+    } else {
+        Modifier.fillMaxWidth().exClick(onClick = onClick, pressScale = if (focus) 0.985f else 0.99f, highlight = 0f)
+    }
     if (focus) {
         Column(Modifier.fillMaxWidth().then(clickModifier).then(stateModifier)) {
             ExText(
@@ -318,21 +357,23 @@ private fun TranscriptLineItem(
         )
         Column(Modifier.weight(1f)) {
             if (!zhMode) {
-                ExText(
+                EnLineText(
                     text = line.en,
+                    lookup = lookup,
+                    onWordTap = onWordTap,
                     size = if (isCurrent) 23.sp else 14.5.sp,
                     weight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
-                    maxLines = Int.MAX_VALUE,
                     lineHeight = if (isCurrent) 29.sp else 20.sp,
                     letterSpacing = if (isCurrent) (-0.3).sp else 0.sp,
                     color = if (isCurrent) p.onSurface else p.onSurfaceVariant.copy(alpha = 0.74f),
                 )
             } else {
-                ExText(
+                EnLineText(
                     text = line.en,
+                    lookup = lookup,
+                    onWordTap = onWordTap,
                     size = if (isCurrent) 20.sp else 13.sp,
                     weight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
-                    maxLines = Int.MAX_VALUE,
                     lineHeight = if (isCurrent) 26.sp else 18.sp,
                     letterSpacing = if (isCurrent) (-0.2).sp else 0.sp,
                     color = if (isCurrent) p.onSurface else p.onSurfaceVariant.copy(alpha = 0.72f),
@@ -363,6 +404,52 @@ private fun TranscriptLineItem(
             }
         }
     }
+}
+
+/**
+ * 英文行文本：平时是省略号单段 [ExText]；查词模式改用带 `onTextLayout` 的 Text + 点按手势，
+ * 把触点映射到字符下标再由 [ExpressiveMapping.wordAt] 取出单词（与经典查词同口径）。
+ */
+@Composable
+private fun EnLineText(
+    text: String,
+    lookup: Boolean,
+    onWordTap: (String) -> Unit,
+    color: Color,
+    size: TextUnit,
+    weight: FontWeight,
+    lineHeight: TextUnit,
+    letterSpacing: TextUnit,
+) {
+    if (!lookup) {
+        ExText(
+            text = text,
+            size = size,
+            weight = weight,
+            maxLines = Int.MAX_VALUE,
+            lineHeight = lineHeight,
+            letterSpacing = letterSpacing,
+            color = color,
+        )
+        return
+    }
+    val latestTap by rememberUpdatedState(onWordTap)
+    var layout by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
+    Text(
+        text = text,
+        color = color,
+        fontSize = size,
+        fontWeight = weight,
+        lineHeight = lineHeight,
+        letterSpacing = letterSpacing,
+        onTextLayout = { layout = it },
+        modifier = Modifier.fillMaxWidth().pointerInput(text) {
+            detectTapGestures { pos ->
+                val idx = layout?.getOffsetForPosition(pos) ?: return@detectTapGestures
+                ExpressiveMapping.wordAt(text, idx)?.let(latestTap)
+            }
+        },
+    )
 }
 
 /** 把 [index] 这一行滚到视口垂直中心：先定位到该行，量出真实行高后再补偏移。 */
