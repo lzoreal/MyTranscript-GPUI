@@ -1633,6 +1633,42 @@ class ExpressiveThemeTest {
     }
 
     @Test
+    fun settings_search_matches_cards_by_keywords_case_insensitively() {
+        // 空查询 / 纯空白：全部设置卡可见
+        ExSettingsCard.entries.forEach { card ->
+            assertTrue(ExpressiveMapping.settingsCardMatches(card, ""))
+            assertTrue(ExpressiveMapping.settingsCardMatches(card, "   "))
+        }
+        // 按卡片标题命中
+        assertEquals(
+            listOf(ExSettingsCard.Sync),
+            ExSettingsCard.entries.filter { ExpressiveMapping.settingsCardMatches(it, "WebDAV") },
+        )
+        assertEquals(
+            listOf(ExSettingsCard.Subtitle),
+            ExSettingsCard.entries.filter { ExpressiveMapping.settingsCardMatches(it, "字号") },
+        )
+        // 按卡内设置项标签命中（经典 SettingRow 的 keywords 口径）
+        assertEquals(
+            listOf(ExSettingsCard.AsrModel),
+            ExSettingsCard.entries.filter { ExpressiveMapping.settingsCardMatches(it, "离线语音转写") },
+        )
+        assertEquals(
+            listOf(ExSettingsCard.Subs),
+            ExSettingsCard.entries.filter { ExpressiveMapping.settingsCardMatches(it, "OPML") },
+        )
+        assertEquals(
+            listOf(ExSettingsCard.Refresh),
+            ExSettingsCard.entries.filter { ExpressiveMapping.settingsCardMatches(it, "定时刷新订阅") },
+        )
+        // 英文大小写不敏感
+        assertTrue(ExpressiveMapping.settingsCardMatches(ExSettingsCard.AiModel, "gemini"))
+        assertTrue(ExpressiveMapping.settingsCardMatches(ExSettingsCard.AiModel, "GEMINI"))
+        // 无命中
+        assertTrue(ExSettingsCard.entries.none { ExpressiveMapping.settingsCardMatches(it, "zzz不存在") })
+    }
+
+    @Test
     fun sync_time_label_matches_classic_format() {
         assertEquals("尚未同步", ExpressiveMapping.syncTimeLabel(0L))
         assertEquals("尚未同步", ExpressiveMapping.syncTimeLabel(-1L))

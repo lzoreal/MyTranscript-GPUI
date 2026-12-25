@@ -48,6 +48,12 @@ enum class ExNoteTab(val label: String) {
 /** 底部 Sheet。 */
 enum class ExSheet { None, Queue, Features, Reader, Line, Word, Share, AddFeed }
 
+/** 设置页分卡（设置项搜索按卡过滤；顺序与 ExSettingsView 中卡片出现顺序一致）。 */
+enum class ExSettingsCard {
+    Appearance, LiveAsr, Playback, Subtitle, Modules, SkipAds, Refresh,
+    AiModel, AsrModel, Cache, Data, Sync, Subs, Plugins, About,
+}
+
 enum class ExPlayerStyle(val label: String) {
     Expressive("表现力"),
     Classic("经典"),

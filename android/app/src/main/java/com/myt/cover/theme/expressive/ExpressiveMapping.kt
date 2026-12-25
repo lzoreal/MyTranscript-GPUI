@@ -877,6 +877,51 @@ object ExpressiveMapping {
         return "上次同步：" + java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(lastSyncAt))
     }
 
+    /** 设置 · 设置项搜索：每张设置卡的可搜索词（卡片标题 + 卡内每一项的标签 / 别名，与经典 SettingRow 的 name/summary/keywords 同口径）。 */
+    private val SETTINGS_CARD_KEYWORDS: Map<ExSettingsCard, List<String>> = mapOf(
+        ExSettingsCard.Appearance to listOf(
+            "外观", "外观模式", "主题", "暗色", "亮色", "跟随系统", "深色", "浅色",
+            "封面动态取色", "动态取色", "液态玻璃", "玻璃", "界面动效", "动效", "学习卡片",
+            "播放器样式", "表现力", "经典", "圆封面", "沉浸",
+        ),
+        ExSettingsCard.LiveAsr to listOf("实时识别", "实时字幕", "提前量", "悬浮字幕", "字幕"),
+        ExSettingsCard.Playback to listOf(
+            "播放", "播放偏好", "自动连播", "连播", "无缝接续", "跳过片尾", "跳过片头",
+            "默认倍速", "倍速", "睡眠定时", "睡眠", "快退", "快进",
+        ),
+        ExSettingsCard.Subtitle to listOf(
+            "字幕样式", "文字稿与字幕", "字号", "行距", "双语", "双语并排", "仅英文", "英文",
+            "自动滚动", "跟随播放自动滚动", "字幕样式",
+        ),
+        ExSettingsCard.Modules to listOf("模块", "模块开关", "文字稿", "笔记", "书签", "统计", "回顾", "悬浮字幕"),
+        ExSettingsCard.SkipAds to listOf("广告", "广告区间", "广告区间跳过", "跳过", "跳过级别", "寒暄", "推广"),
+        ExSettingsCard.Refresh to listOf(
+            "自动刷新", "刷新", "定时刷新", "定时刷新订阅", "立即刷新", "收件箱", "自动下载", "收件箱订阅",
+        ),
+        ExSettingsCard.AiModel to listOf(
+            "在线模型", "Gemini", "AI", "模型", "密钥", "API Key", "API", "测试连接", "清除密钥",
+        ),
+        ExSettingsCard.AsrModel to listOf(
+            "离线语音转写", "语音转写", "离线", "本地模型", "Vosk", "下载", "下载离线模型", "重试下载模型", "删除模型", "取消下载",
+        ),
+        ExSettingsCard.Cache to listOf("缓存", "文字稿缓存", "译文缓存", "封面", "清空", "清空缓存"),
+        ExSettingsCard.Data to listOf("数据", "数据管理", "导出", "导入", "清除", "清除全部数据", "重置"),
+        ExSettingsCard.Sync to listOf("备份", "同步", "自动备份", "跨设备同步", "WebDAV", "WebDAV 配置", "立即同步"),
+        ExSettingsCard.Subs to listOf(
+            "订阅", "RSS", "订阅与 RSS", "OPML", "导出 OPML", "导入 OPML", "外部源", "外部 RSS 源", "内置节目",
+            "刷新", "移除", "代理", "镜像", "代理与镜像", "网络", "网关",
+        ),
+        ExSettingsCard.Plugins to listOf("插件", "文字稿库", "内置插件", "学习卡片", "安装插件", "已安装插件", "移除"),
+        ExSettingsCard.About to listOf("关于", "版本", "项目主页", "主页", "开源许可", "许可", "MIT", "第三方依赖", "依赖"),
+    )
+
+    /** 设置 · 设置项搜索：查询为空显示全部卡；否则按可搜索词做忽略大小写的子串匹配（与经典设置搜索同口径）。 */
+    fun settingsCardMatches(card: ExSettingsCard, query: String): Boolean {
+        val q = query.trim()
+        if (q.isEmpty()) return true
+        return SETTINGS_CARD_KEYWORDS[card].orEmpty().any { it.contains(q, ignoreCase = true) }
+    }
+
     /** 设置 · 在线模型（Gemini）模型清单（与经典 GeminiProtocol.MODELS 同源）。 */
     val AI_MODELS: List<String> = listOf("gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash")
 

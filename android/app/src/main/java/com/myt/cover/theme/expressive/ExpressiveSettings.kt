@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.AppViewModel
@@ -63,6 +64,10 @@ fun ExSettingsView(
     onExitTheme: (() -> Unit)? = null,
 ) {
     val p = exPalette()
+    // 设置项搜索：页面内局部状态（与经典设置页同为 UI 本地过滤，不进 VM）。
+    var query by remember { mutableStateOf("") }
+    val q = query.trim()
+    fun show(card: ExSettingsCard): Boolean = ExpressiveMapping.settingsCardMatches(card, q)
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -85,7 +90,11 @@ fun ExSettingsView(
                 iconSize = 20.dp,
             )
         }
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(12.dp))
+        // 设置项搜索：对齐经典设置页顶部「搜索设置项」——按关键词过滤分卡，无匹配时给空态与清除入口。
+        ExSettingsSearchField(value = query, onChange = { query = it })
+        Spacer(Modifier.height(16.dp))
+        if (show(ExSettingsCard.Appearance)) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -124,6 +133,8 @@ fun ExSettingsView(
             }
         }
         Spacer(Modifier.height(16.dp))
+        }
+        if (show(ExSettingsCard.LiveAsr)) {
         // 实时识别：模块开关 + 实时字幕提前量（改动对运行中的识别立即生效）。
         Column(
             modifier = Modifier
@@ -152,6 +163,8 @@ fun ExSettingsView(
             }
         }
         Spacer(Modifier.height(16.dp))
+        }
+        if (show(ExSettingsCard.Playback)) {
         // 播放偏好：对应经典设置「播放」面板（自动连播 / 无缝接续 / 跳过片头 / 默认倍速 / 睡眠定时 / 快退快进）。
         Column(
             modifier = Modifier
@@ -189,6 +202,8 @@ fun ExSettingsView(
             Spacer(Modifier.height(6.dp))
         }
         Spacer(Modifier.height(16.dp))
+        }
+        if (show(ExSettingsCard.Subtitle)) {
         // 字幕样式：对应经典设置「播放与阅读 · 文字稿与字幕 · 双语并排 · 字号」面板（字号 / 行距 / 双语 / 自动滚动），
         // 与阅读页右上角 Aa 的 ReaderSheetBody 读写同一组字段。
         Column(
@@ -250,6 +265,8 @@ fun ExSettingsView(
             Spacer(Modifier.height(4.dp))
         }
         Spacer(Modifier.height(16.dp))
+        }
+        if (show(ExSettingsCard.Modules)) {
         // 模块：对应经典设置「模块开关」里本主题会用到的三项（实时识别与学习卡片各有独立开关）。
         Column(
             modifier = Modifier
@@ -263,6 +280,8 @@ fun ExSettingsView(
             ExSwitchRow("悬浮字幕", state.moduleFloat, onCheckedChange = { send(ExIntent.SetModuleFloat(it)) })
         }
         Spacer(Modifier.height(16.dp))
+        }
+        if (show(ExSettingsCard.SkipAds)) {
         // 广告区间跳过：对应经典「播放 · 广告区间跳过」面板（开关 + 跳过级别）。
         Column(
             modifier = Modifier
@@ -280,6 +299,8 @@ fun ExSettingsView(
             Spacer(Modifier.height(6.dp))
         }
         Spacer(Modifier.height(16.dp))
+        }
+        if (show(ExSettingsCard.Refresh)) {
         // 自动刷新与收件箱：对应经典设置「自动刷新」面板（定时刷新 / 立即刷新 / 收件箱 / 自动下载）。
         Column(
             modifier = Modifier
@@ -315,6 +336,8 @@ fun ExSettingsView(
             ExSwitchRow("新单集自动下载", state.autoDownloadLatest, onCheckedChange = { send(ExIntent.SetAutoDownloadLatest(it)) })
         }
         Spacer(Modifier.height(16.dp))
+        }
+        if (show(ExSettingsCard.AiModel)) {
         // 在线模型 · Gemini：对应经典设置「在线模型 · Gemini」面板（状态 / 密钥掩码输入 / 清除 / 模型 / 测试连接）。
         Column(
             modifier = Modifier
@@ -433,6 +456,8 @@ fun ExSettingsView(
             Spacer(Modifier.height(4.dp))
         }
         Spacer(Modifier.height(16.dp))
+        }
+        if (show(ExSettingsCard.AsrModel)) {
         // 离线语音转写：对应经典「离线语音转写 · Vosk」设置面板（模型状态 / 下载重试 / 取消 / 删除；按集转写入口在单集正文面板）。
         Column(
             modifier = Modifier
@@ -493,6 +518,8 @@ fun ExSettingsView(
             }
         }
         Spacer(Modifier.height(16.dp))
+        }
+        if (show(ExSettingsCard.Cache)) {
         // 缓存：对应经典设置「缓存」面板（文字稿 / 译文缓存、封面临时文件占用 + 清空缓存）。
         Column(
             modifier = Modifier
@@ -538,6 +565,8 @@ fun ExSettingsView(
             }
         }
         Spacer(Modifier.height(16.dp))
+        }
+        if (show(ExSettingsCard.Data)) {
         // 数据：对应经典「数据管理」的导出 / 导入与清理（清除必须二次确认）。
         Column(
             modifier = Modifier
@@ -622,6 +651,8 @@ fun ExSettingsView(
             }
         }
         Spacer(Modifier.height(16.dp))
+        }
+        if (show(ExSettingsCard.Sync)) {
         // 备份与同步：对应经典「数据管理 · 自动备份 / 跨设备同步 / WebDAV 配置」（校验与加密存储走 VM / BackupSyncController）。
         Column(
             modifier = Modifier
@@ -722,6 +753,8 @@ fun ExSettingsView(
             )
         }
         Spacer(Modifier.height(16.dp))
+        }
+        if (show(ExSettingsCard.Subs)) {
         // 订阅与 RSS：对应经典「订阅与 RSS」+「代理与镜像」面板（OPML / 外部 RSS 源 / 内置节目订阅 / 网络路由）。
         Column(
             modifier = Modifier
@@ -921,6 +954,8 @@ fun ExSettingsView(
             }
         }
         Spacer(Modifier.height(16.dp))
+        }
+        if (show(ExSettingsCard.Plugins)) {
         // 插件：对应经典「插件」面板（内置插件入口 / 安装外部插件 / 已安装外部插件开关与移除）。
         // 悬浮字幕与学习卡片的开关已在「模块」与「外观」卡片，这里只补经典插件面板里独有的入口。
         Column(
@@ -979,6 +1014,8 @@ fun ExSettingsView(
             }
         }
         Spacer(Modifier.height(16.dp))
+        }
+        if (show(ExSettingsCard.About)) {
         // 关于：对应经典「关于 MyTranscript」+「开源许可」面板（版本 / 项目主页 / 开源许可原地展开）。
         Column(
             modifier = Modifier
@@ -1026,6 +1063,24 @@ fun ExSettingsView(
             }
         }
         Spacer(Modifier.height(16.dp))
+        }
+        // 空态：没有任何设置卡命中关键词（对齐经典「没有匹配「q」的设置项。」+ 清除搜索）。
+        if (ExSettingsCard.entries.none { show(it) }) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 48.dp, bottom = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                ExText(
+                    text = "没有匹配「$q」的设置项。",
+                    size = 14.sp,
+                    weight = FontWeight.Medium,
+                    color = p.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(14.dp))
+                ExPillButton(label = "清除搜索") { query = "" }
+            }
+        }
         ExPaletteStrip(modifier = Modifier.padding(horizontal = 2.dp))
         if (onExitTheme != null) {
             Spacer(Modifier.height(16.dp))
@@ -1049,6 +1104,47 @@ fun ExSettingsView(
             }
         }
         Spacer(Modifier.height(28.dp))
+    }
+}
+
+/** 设置项 · 顶部搜索框：玻璃胶囊 + 放大镜 + 占位「搜索设置项」+ 有内容时右侧清除钮（对齐经典设置页顶部搜索框）。 */
+@Composable
+private fun ExSettingsSearchField(value: String, onChange: (String) -> Unit) {
+    val p = exPalette()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .exGlass(RoundedCornerShape(50), 22.dp)
+            .padding(start = 14.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
+    ) {
+        MpIcon(MpIconKind.Search, Modifier.size(15.dp), p.onSurfaceVariant)
+        Box(Modifier.weight(1f)) {
+            if (value.isEmpty()) {
+                ExText(text = "搜索设置项", size = 13.5.sp, weight = FontWeight.Medium, color = p.onSurfaceFaint)
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onChange,
+                singleLine = true,
+                textStyle = TextStyle(color = p.onSurface, fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
+                cursorBrush = SolidColor(p.primary),
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "搜索设置项" },
+            )
+        }
+        if (value.isNotEmpty()) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .exClick(onClick = { onChange("") }, pressScale = 0.92f, highlight = 0.05f)
+                    .semantics { contentDescription = "清除搜索" },
+                contentAlignment = Alignment.Center,
+            ) {
+                MpIcon(MpIconKind.Close, Modifier.size(14.dp), p.onSurfaceVariant)
+            }
+        }
     }
 }
 
