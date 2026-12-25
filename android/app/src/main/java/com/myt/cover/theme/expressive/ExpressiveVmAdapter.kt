@@ -920,6 +920,8 @@ class ExpressiveBridge internal constructor(
                 builtInShows = vm.shows.filterNot { it.external }.map { ExpressiveMapping.settingsShow(it, vm.isSubscribed(it.id)) },
                 builtInShowsExpanded = ui.builtInShowsExpanded,
                 installedPlugins = vm.installedPlugins.map { ExpressiveMapping.pluginRow(it) },
+                appVersion = ExpressiveMapping.ABOUT_VERSION,
+                licensesExpanded = ui.licensesExpanded,
                 webDavUserInput = ui.webDavUserInput,
                 webDavPassInput = ui.webDavPassInput,
                 downloads = downloads,
@@ -1571,6 +1573,17 @@ class ExpressiveBridge internal constructor(
             ExIntent.InstallPluginFromFile -> installPluginTicket += 1
             is ExIntent.ToggleInstalledPlugin -> vm.toggleInstalledPlugin(intent.id)
             is ExIntent.RemoveInstalledPlugin -> vm.removeInstalledPlugin(intent.id)
+            // ---- 设置：关于（项目主页交给系统浏览器；打不开时给出与经典同口径的提示）----
+            ExIntent.OpenProjectHomepage -> {
+                val opened = runCatching {
+                    app.startActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse(ExpressiveMapping.ABOUT_HOMEPAGE))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                }.isSuccess
+                if (!opened) vm.toast("无法打开浏览器：未找到可用的浏览器")
+            }
+            ExIntent.ToggleLicenses -> ui = ui.copy(licensesExpanded = !ui.licensesExpanded)
             is ExIntent.PlayCard -> {
                 val ep = vm.episode(intent.id) ?: return
                 val ms = (intent.startSec.coerceAtLeast(0.0) * 1000.0).toLong()

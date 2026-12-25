@@ -810,7 +810,24 @@ object ExpressiveMapping {
     val SEEK_FORWARD_OPTIONS: List<Int> = listOf(30, 45)
 
     /** 同步时间文案（与经典设置同格式「上次同步：MM-dd HH:mm」；从未同步 →「尚未同步」）。 */
-    /** 设置 · 已安装外部插件行：能力摘要直接复用 PluginRules.capabilitySummary，与经典面板同文案。 */
+    /** 设置 · 关于：版本 / 项目主页 / 开源许可文案（与经典「关于 MyTranscript」「开源许可」面板逐字同源）。 */
+    const val ABOUT_VERSION = "0.1.0"
+    const val ABOUT_HOMEPAGE = "https://github.com/lzoreal/MyTranscript"
+    const val ABOUT_LICENSE_MIT =
+        "MIT License\n\nCopyright (c) 2026 MyTranscript\n\n" +
+            "特此授予任何获得本软件及相关文档文件副本的人免费使用、复制、修改、合并、发布、分发、再许可和/或销售本软件的权利，不受限制，" +
+            "包括但不限于使用、复制、修改、合并、发布、分发、再许可和/或销售本软件的权利，但须遵守以下条件：" +
+            "上述版权声明和本许可声明应包含在本软件的所有副本或实质部分中。\n\n" +
+            "本软件按“原样”提供，不附带任何明示或暗示的担保，包括但不限于适销性、特定用途适用性和非侵权性的担保。"
+    const val ABOUT_THIRD_PARTY =
+        "· Kotlin / kotlinx.coroutines（Apache-2.0）\n" +
+            "· Jetpack Compose / AndroidX / Material 3（Apache-2.0）\n" +
+            "· AndroidX Media3 / ExoPlayer（Apache-2.0）\n" +
+            "· Vosk Android 离线语音识别（Apache-2.0）\n" +
+            "· org.json（JSON-java 许可）\n\n" +
+            "各组件版权归其作者所有；完整许可文本见对应依赖仓库与打包元数据。"
+
+/** 设置 · 已安装外部插件行：能力摘要直接复用 PluginRules.capabilitySummary，与经典面板同文案。 */
     fun pluginRow(plugin: com.myt.cover.data.InstalledPlugin): ExInstalledPlugin = ExInstalledPlugin(
         id = plugin.id,
         name = plugin.name,

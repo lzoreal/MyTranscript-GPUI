@@ -221,6 +221,9 @@ class ExpressiveUiTest {
         is ExIntent.RemoveInstalledPlugin -> s.copy(
             installedPlugins = s.installedPlugins.filterNot { it.id == i.id },
         )
+        // 关于：项目主页在界面测试里不改状态；开源许可原地展开 / 收起
+        ExIntent.OpenProjectHomepage -> s
+        ExIntent.ToggleLicenses -> s.copy(licensesExpanded = !s.licensesExpanded)
         else -> s
     }
 
@@ -869,5 +872,24 @@ class ExpressiveUiTest {
         compose.onAllNodesWithText("移除")[0].scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.RemoveInstalledPlugin("p1"), intents.last())
         assertEquals(1, state.installedPlugins.size)
+    }
+
+    @Test
+    fun settings_about_card_shows_version_homepage_and_licenses() {
+        launch(baseState().copy(view = ExView.Settings))
+        compose.onNodeWithText("切换回封面染主题").performScrollTo()
+        compose.onNodeWithText("版本 0.1.0").scrollIntoSafeZone().assertExists()
+        compose.onNodeWithText("项目主页").scrollIntoSafeZone().assertExists()
+        compose.onNodeWithText("在浏览器打开").assertExists()
+        compose.onNodeWithText("项目主页").scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.OpenProjectHomepage, intents.last())
+        compose.onNodeWithText("开源许可").scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.ToggleLicenses, intents.last())
+        assertTrue(state.licensesExpanded)
+        compose.onNodeWithText("MIT License", substring = true).assertExists()
+        compose.onNodeWithText("· Jetpack Compose / AndroidX / Material 3（Apache-2.0）", substring = true).assertExists()
+        compose.onNodeWithText("开源许可").scrollIntoSafeZone().performClick()
+        assertFalse(state.licensesExpanded)
+        compose.onNodeWithText("MIT License", substring = true).assertDoesNotExist()
     }
 }

@@ -1928,6 +1928,9 @@ class ExpressiveDemoController(
         is ExIntent.RemoveInstalledPlugin -> s.copy(
             installedPlugins = s.installedPlugins.filterNot { it.id == intent.id },
         )
+        // ---- 设置：关于（预览不开外部浏览器；开源许可原地展开 / 收起）----
+        ExIntent.OpenProjectHomepage -> s
+        ExIntent.ToggleLicenses -> s.copy(licensesExpanded = !s.licensesExpanded)
         ExIntent.Back -> when {
             s.sheet != ExSheet.None -> s.copy(sheet = ExSheet.None, lineTarget = null, word = null, shareId = null, share = null, feedInput = "", feedRecommended = emptyList())
             s.view == ExView.LocalFiles && s.localSheet != ExLocalSheet.None -> s.copy(localSheet = ExLocalSheet.None)

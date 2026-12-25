@@ -856,6 +856,53 @@ fun ExSettingsView(
             }
         }
         Spacer(Modifier.height(16.dp))
+        // 关于：对应经典「关于 MyTranscript」+「开源许可」面板（版本 / 项目主页 / 开源许可原地展开）。
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .exGlass(RoundedCornerShape(26.dp), 26.dp)
+                .padding(horizontal = 18.dp, vertical = 6.dp),
+        ) {
+            Column(Modifier.padding(top = 12.dp, bottom = 4.dp)) {
+                ExText("MyTranscript", size = 16.sp, weight = FontWeight.Bold)
+                Spacer(Modifier.height(3.dp))
+                ExText(
+                    text = "版本 ${state.appVersion}",
+                    size = 12.5.sp,
+                    weight = FontWeight.Medium,
+                    color = p.onSurfaceVariant,
+                )
+            }
+            ExActionRow(
+                label = "项目主页",
+                value = "在浏览器打开",
+                onClick = { send(ExIntent.OpenProjectHomepage) },
+            )
+            ExActionRow(
+                label = "开源许可",
+                value = if (state.licensesExpanded) "MIT · 收起" else "MIT",
+                onClick = { send(ExIntent.ToggleLicenses) },
+            )
+            if (state.licensesExpanded) {
+                ExText(
+                    text = ExpressiveMapping.ABOUT_LICENSE_MIT,
+                    size = 12.sp,
+                    lineHeight = 19.sp,
+                    color = p.onSurfaceVariant,
+                    maxLines = 40,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+                ExText(
+                    text = ExpressiveMapping.ABOUT_THIRD_PARTY,
+                    size = 12.sp,
+                    lineHeight = 19.sp,
+                    color = p.onSurfaceVariant,
+                    maxLines = 40,
+                    modifier = Modifier.padding(bottom = 10.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(16.dp))
         ExPaletteStrip(modifier = Modifier.padding(horizontal = 2.dp))
         if (onExitTheme != null) {
             Spacer(Modifier.height(16.dp))

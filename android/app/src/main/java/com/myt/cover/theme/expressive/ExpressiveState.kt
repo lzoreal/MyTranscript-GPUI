@@ -940,6 +940,9 @@ data class ExUiState(
     val builtInShowsExpanded: Boolean = false,
     // ---- 设置：插件（内置插件入口 / 安装外部插件 / 已安装外部插件，对应经典「插件」面板）----
     val installedPlugins: List<ExInstalledPlugin> = emptyList(),
+    // ---- 设置：关于（版本 / 项目主页 / 开源许可，对应经典「关于 MyTranscript」+「开源许可」面板）----
+    val appVersion: String = "0.1.0",
+    val licensesExpanded: Boolean = false,
 
     /** 文字稿视图一次性的定位秒数（书签「回到原文那一句」）；消费后不再重复滚动。 */
     val trJumpSec: Double? = null,
@@ -1263,6 +1266,9 @@ sealed interface ExIntent {
     data object InstallPluginFromFile : ExIntent
     data class ToggleInstalledPlugin(val id: String) : ExIntent
     data class RemoveInstalledPlugin(val id: String) : ExIntent
+    // ---- 设置：关于（项目主页在宿主里交给浏览器；开源许可原地展开 / 收起）----
+    data object OpenProjectHomepage : ExIntent
+    data object ToggleLicenses : ExIntent
     /** 点「去听」：定位到该句起点并起播、打开播放页。 */
     data class PlayCard(val id: String, val startSec: Double) : ExIntent
     /** 舞台中央播放键：视频模式内切换播放 / 暂停（非视频模式从进度处起播）。 */

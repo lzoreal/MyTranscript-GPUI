@@ -1538,6 +1538,29 @@ class ExpressiveThemeTest {
     }
 
     @Test
+    fun about_constants_match_classic_copy_and_demo_toggles_licenses() {
+        // 版本 / 主页 / 许可文案与经典「关于 MyTranscript」「开源许可」面板逐字同源
+        assertEquals("0.1.0", ExpressiveMapping.ABOUT_VERSION)
+        assertEquals("https://github.com/lzoreal/MyTranscript", ExpressiveMapping.ABOUT_HOMEPAGE)
+        assertTrue(ExpressiveMapping.ABOUT_LICENSE_MIT.startsWith("MIT License\n\nCopyright (c) 2026 MyTranscript"))
+        assertTrue(ExpressiveMapping.ABOUT_LICENSE_MIT.contains("本软件按“原样”提供"))
+        assertTrue(ExpressiveMapping.ABOUT_THIRD_PARTY.contains("· Vosk Android 离线语音识别（Apache-2.0）"))
+
+        val c = ExpressiveDemoController(systemDark = { true })
+        c.send(ExIntent.OpenSettings)
+        assertEquals("0.1.0", c.state.appVersion)
+        assertFalse(c.state.licensesExpanded)
+        c.send(ExIntent.ToggleLicenses)
+        assertTrue(c.state.licensesExpanded)
+        c.send(ExIntent.ToggleLicenses)
+        assertFalse(c.state.licensesExpanded)
+        // 项目主页在预览里不开浏览器，不改状态
+        val before = c.state
+        c.send(ExIntent.OpenProjectHomepage)
+        assertEquals(before, c.state)
+    }
+
+    @Test
     fun sync_time_label_matches_classic_format() {
         assertEquals("尚未同步", ExpressiveMapping.syncTimeLabel(0L))
         assertEquals("尚未同步", ExpressiveMapping.syncTimeLabel(-1L))
