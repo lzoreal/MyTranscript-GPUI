@@ -1,0 +1,196 @@
+package com.myt.cover.theme.expressive
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.myt.cover.ui.MpIcon
+import com.myt.cover.ui.MpIconKind
+
+/** 播放队列：当前集高亮 + 跳动条；点按切集并进入播放页。 */
+@Composable
+internal fun QueueSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
+    val p = exPalette()
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 10.dp, top = 4.dp).height(54.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ExText("播放队列", size = 22.sp, weight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+        ExText("${state.queue.size} 个单集", size = 12.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant)
+        Spacer(Modifier.size(8.dp))
+        ExIconButton(
+            icon = MpIconKind.Close,
+            contentDescription = "关闭播放队列",
+            onClick = { send(ExIntent.CloseSheet) },
+            size = 40.dp,
+            iconSize = 18.dp,
+            glass = false,
+            tint = p.onSurfaceVariant,
+        )
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp)
+            .padding(bottom = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        state.queue.forEachIndexed { idx, item ->
+            val active = item.id == state.nowPlayingId
+            val rowBg = if (active) {
+                Modifier.clip(RoundedCornerShape(18.dp)).background(p.primaryContainer)
+            } else {
+                Modifier.clip(RoundedCornerShape(18.dp))
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(rowBg)
+                    .exClick(onClick = { send(ExIntent.PlayEpisode(item.id, openPlayer = true)) }, pressScale = 0.985f, highlight = 0.04f)
+                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ExCover(show = item.show, modifier = Modifier.size(46.dp), shape = RoundedCornerShape(12.dp), monoSize = 13.sp)
+                Spacer(Modifier.size(12.dp))
+                Column(Modifier.weight(1f)) {
+                    ExText(
+                        text = item.episode.title,
+                        size = 14.sp,
+                        weight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        color = if (active) p.onPrimaryContainer else p.onSurface,
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    ExText(
+                        text = listOf(item.show.name, item.numberLabel, ExFormat.clock(item.durationMs))
+                            .filter { it.isNotEmpty() }
+                            .joinToString(" · "),
+                        size = 12.sp,
+                        weight = FontWeight.Medium,
+                        color = if (active) p.onPrimaryContainer.copy(alpha = 0.78f) else p.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.size(8.dp))
+                if (active) {
+                    ExEqBars(playing = state.isPlaying, tint = p.onPrimaryContainer, height = 16.dp)
+                } else {
+                    ExText((idx + 1).toString(), size = 12.sp, weight = FontWeight.SemiBold, color = p.onSurfaceFaint)
+                }
+            }
+        }
+    }
+}
+
+/** 全部功能：8 个入口全部落在一个真实意图上（切集 / 跳页 / 改状态），不摆演示占位。 */
+@Composable
+internal fun FeaturesSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
+    val p = exPalette()
+    val ep = state.nowPlaying
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 10.dp, top = 4.dp).height(54.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ExText("全部功能", size = 22.sp, weight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+        ExIconButton(
+            icon = MpIconKind.Close,
+            contentDescription = "关闭全部功能",
+            onClick = { send(ExIntent.CloseSheet) },
+            size = 40.dp,
+            iconSize = 18.dp,
+            glass = false,
+            tint = p.onSurfaceVariant,
+        )
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp)) {
+        Row(Modifier.fillMaxWidth()) {
+            FeatureCell("播放队列", { tint -> MpIcon(MpIconKind.QueueAdd, Modifier.size(22.dp), tint) }, Modifier.weight(1f)) {
+                send(ExIntent.OpenQueue)
+            }
+            FeatureCell("文字稿", { tint -> ExGlyph(ExGlyphKind.Captions, Modifier, tint, 22.dp) }, Modifier.weight(1f)) {
+                send(ExIntent.OpenTranscript)
+            }
+            FeatureCell("搜索", { tint -> MpIcon(MpIconKind.Search, Modifier.size(21.dp), tint) }, Modifier.weight(1f)) {
+                send(ExIntent.OpenSearch)
+            }
+            FeatureCell("设置", { tint -> MpIcon(MpIconKind.Gear, Modifier.size(22.dp), tint) }, Modifier.weight(1f)) {
+                send(ExIntent.OpenSettings)
+            }
+        }
+        Row(Modifier.fillMaxWidth()) {
+            FeatureCell("倍速 ${ExFormat.speedLabel(state.speed)}", { tint -> MpIcon(MpIconKind.Speed, Modifier.size(22.dp), tint) }, Modifier.weight(1f)) {
+                send(ExIntent.CycleSpeed)
+            }
+            FeatureCell(state.sleepTimerMin?.let { "$it 分钟" } ?: "睡眠定时", { tint -> MpIcon(MpIconKind.Sleep, Modifier.size(22.dp), tint) }, Modifier.weight(1f), selected = state.sleepTimerMin != null) {
+                send(ExIntent.ToggleSleepTimer)
+            }
+            FeatureCell(if (ep?.isDownloaded == true) "已下载" else "下载", { tint -> MpIcon(MpIconKind.Download, Modifier.size(22.dp), tint) }, Modifier.weight(1f), selected = ep?.isDownloaded == true) {
+                send(ExIntent.ToggleDownload)
+            }
+            FeatureCell(
+                if (state.liked) "已喜欢" else "喜欢",
+                { tint -> ExGlyph(if (state.liked) ExGlyphKind.HeartFilled else ExGlyphKind.Heart, Modifier, tint, 22.dp) },
+                Modifier.weight(1f),
+                selected = state.liked,
+            ) {
+                send(ExIntent.ToggleLiked)
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeatureCell(
+    label: String,
+    icon: @Composable (Color) -> Unit,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val p = exPalette()
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(22.dp))
+            .exClick(onClick = onClick, pressScale = 0.95f, highlight = 0.05f)
+            .padding(vertical = 9.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(52.dp)
+                .then(
+                    if (selected) Modifier.clip(CircleShape).background(p.primaryContainer)
+                    else Modifier.exGlass(CircleShape, 26.dp, circle = true)
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            icon(if (selected) p.onPrimaryContainer else p.onSurface)
+        }
+        Spacer(Modifier.height(7.dp))
+        ExText(
+            text = label,
+            size = 12.sp,
+            weight = FontWeight.SemiBold,
+            maxLines = 1,
+            color = if (selected) p.primary else p.onSurface,
+        )
+    }
+}

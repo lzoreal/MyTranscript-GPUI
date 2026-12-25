@@ -1,0 +1,366 @@
+package com.myt.cover.theme.expressive
+
+import androidx.compose.ui.graphics.Color
+import com.myt.cover.model.Chapter
+import com.myt.cover.model.Episode
+import com.myt.cover.model.Show
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** 表现力主题纯 Kotlin 守门：色板角色对比度、低音包络纯函数、格式化与状态派生、演示控制器意图路由。 */
+class ExpressiveThemeTest {
+
+    /* ------------------------------------------------------------ 色板 */
+
+    private val covers = listOf(
+        0xFF164244L to 0xFF082021L, // 青绿
+        0xFF682438L to 0xFF370E19L, // 酒红
+        0xFF0F3F5DL to 0xFF051F2EL, // 深蓝
+        0xFF433D0BL to 0xFF201D04L, // 赭黄
+        0xFF6E1F28L to 0xFF3B0B10L, // 暗红
+    )
+
+    @Test
+    fun palette_follows_cover_hue_and_falls_back_when_dynamic_off() {
+        val tealDark = ExpressivePalettes.from(0xFF164244, 0xFF082021, dark = true)
+        val tealLight = ExpressivePalettes.forShow(show("aspiring"), dark = false)
+        assertTrue(tealDark.dark)
+        assertFalse(tealLight.dark)
+        assertTrue("hue=${tealDark.hue}", tealDark.hue in 150f..230f)
+        assertNotEquals(tealDark.surface, tealLight.surface)
+
+        // 关闭封面动态取色：不管封面是什么色相，都回退固定赭色相
+        val fixed = ExpressivePalettes.from(0xFF0F3F5D, 0xFF051F2E, dark = true, dynamic = false)
+        assertEquals(ExpressivePalettes.FALLBACK_HUE, fixed.hue, 0.001f)
+        val glowHue = ExpressiveColor.fromArgb(0xFF000000L or argb(fixed.glowB)).h
+        assertEquals(ExpressivePalettes.FALLBACK_HUE, glowHue, 8f)
+    }
+
+    @Test
+    fun oklch_roundtrip_stays_within_one_step() {
+        val samples = listOf(0xFF164244L, 0xFF682438L, 0xFF0F3F5DL, 0xFF433D0BL, 0xFFFFFFFFL, 0xFF000000L, 0xFF7FE5C6L)
+        for (argb in samples) {
+            val c = ExpressiveColor.fromArgb(argb)
+            val back = ExpressiveColor.toArgb(c.l, c.c, c.h)
+            for (shift in intArrayOf(16, 8, 0)) {
+                val a = ((argb shr shift) and 0xFF).toInt()
+                val b = ((back shr shift) and 0xFF).toInt()
+                assertTrue("argb=${argb.toString(16)} roundtrip=$back shift=$shift", kotlin.math.abs(a - b) <= 2)
+            }
+        }
+    }
+
+    @Test
+    fun dark_and_light_roles_hold_wcag_contrast_for_every_cover() {
+        for ((c1, c2) in covers) {
+            for (dark in listOf(true, false)) {
+                val p = ExpressivePalettes.from(c1, c2, dark)
+                val tag = "c1=${c1.toString(16)} dark=$dark"
+                fun ratio(fg: Color, bg: Color) = ExpressiveColor.contrast(fg, bg)
+
+                assertTrue("$tag onSurface/surface=${ratio(p.onSurface, p.surface)}", ratio(p.onSurface, p.surface) >= 7f)
+                assertTrue("$tag onSurfaceVariant/surface=${ratio(p.onSurfaceVariant, p.surface)}", ratio(p.onSurfaceVariant, p.surface) >= 4.5f)
+                assertTrue("$tag onSurfaceFaint/surface=${ratio(p.onSurfaceFaint, p.surface)}", ratio(p.onSurfaceFaint, p.surface) >= 3f)
+                assertTrue("$tag onSurface/surfaceHigh=${ratio(p.onSurface, p.surfaceHigh)}", ratio(p.onSurface, p.surfaceHigh) >= 4.5f)
+                assertTrue("$tag onSurfaceVariant/surfaceHigh=${ratio(p.onSurfaceVariant, p.surfaceHigh)}", ratio(p.onSurfaceVariant, p.surfaceHigh) >= 3.5f)
+                assertTrue("$tag primary/surface=${ratio(p.primary, p.surface)}", ratio(p.primary, p.surface) >= 3f)
+                assertTrue("$tag onPrimary/primary=${ratio(p.onPrimary, p.primary)}", ratio(p.onPrimary, p.primary) >= 3f)
+                assertTrue(
+                    "$tag onPrimaryContainer/primaryContainer=${ratio(p.onPrimaryContainer, p.primaryContainer)}",
+                    ratio(p.onPrimaryContainer, p.primaryContainer) >= 4.5f,
+                )
+            }
+        }
+    }
+
+    /* ------------------------------------------------------------ 低音包络 */
+
+    @Test
+    fun synthetic_bass_stays_in_range_and_peaks_on_the_beat() {
+        val min = (0 until 2000).minOf { ExpressiveBass.synthetic(it * 0.007) }
+        val max = (0 until 2000).maxOf { ExpressiveBass.synthetic(it * 0.007) }
+        assertTrue("min=$min", min >= 0.08f)
+        assertTrue("max=$max", max <= 1f)
+        assertTrue("peak should be reasonably loud", max >= 0.7f)
+
+        val beat = 60.0 / ExpressiveBass.BPM
+        val onBeat = ExpressiveBass.synthetic(beat * 8)
+        val offBeat = ExpressiveBass.synthetic(beat * 8 + beat * 0.30)
+        assertTrue("onBeat=$onBeat offBeat=$offBeat", onBeat > offBeat)
+        // 同一拍内相位一致：整拍落点稳定（不同乐句起伏允许小幅差异）
+        assertEquals(ExpressiveBass.synthetic(beat * 4), ExpressiveBass.synthetic(beat * 8), 0.25f)
+        // 每一拍拍头（避开相位回绕点 1ms 后）都比同拍偏拍处更响
+        for (k in 1..16) {
+            assertTrue("beat $k", ExpressiveBass.synthetic(beat * k + 0.01) > ExpressiveBass.synthetic(beat * k + beat * 0.30))
+        }
+    }
+
+    @Test
+    fun low_band_reads_only_low_bins_and_normalizes() {
+        assertEquals(0f, ExpressiveBass.lowBand(ByteArray(0), 44100), 0f)
+        assertEquals(0f, ExpressiveBass.lowBand(ByteArray(1024), 0), 0f)
+        assertEquals(0f, ExpressiveBass.lowBand(ByteArray(1024), 44100), 1e-6f)
+
+        // captureSize=1024 → 512 bins，44100Hz 下 binHz≈43Hz：bin 0..2 落在 20–120Hz
+        val low = ByteArray(1024)
+        for (i in 0..2) {
+            low[i * 2] = 100
+            low[i * 2 + 1] = 100
+        }
+        val lowEnergy = ExpressiveBass.lowBand(low, 44100)
+        assertTrue("lowEnergy=$lowEnergy", lowEnergy >= 0.9f)
+
+        // 高频只放能量：低频段应读不到
+        val high = ByteArray(1024)
+        for (i in 100..120) {
+            high[i * 2] = 120
+            high[i * 2 + 1] = 120
+        }
+        assertEquals(0f, ExpressiveBass.lowBand(high, 44100), 1e-6f)
+    }
+
+    @Test
+    fun synthetic_source_uses_injected_clock() {
+        val src = SyntheticBassSource { 8_000L }
+        assertEquals(ExpressiveBass.synthetic(8.0), src.amplitude(), 1e-6f)
+        assertTrue(ExpressiveBass.IDLE in 0f..1f)
+    }
+
+    /* ------------------------------------------------------------ 格式化 */
+
+    @Test
+    fun format_clock_remaining_and_speed() {
+        assertEquals("28:12", ExFormat.clock(1692_000L))
+        assertEquals("1:02:03", ExFormat.clock(3723_000L))
+        assertEquals("0:00", ExFormat.clock(-5L))
+        assertEquals("6:30", ExFormat.chapterClock(390))
+        assertEquals("剩余 11:41", ExFormat.remaining(2393_000L - 1692_000L))
+
+        assertEquals("1.0×", ExFormat.speedLabel(1f))
+        assertEquals("1.25×", ExFormat.speedLabel(1.25f))
+        assertEquals("0.75×", ExFormat.speedLabel(0.75f))
+        assertEquals("1.50×", ExFormat.speedLabel(1.5f))
+
+        var s = 1f
+        val seen = mutableListOf(s)
+        repeat(5) { s = ExFormat.nextSpeed(s); seen += s }
+        assertEquals(listOf(1f, 1.25f, 1.5f, 2f, 0.75f, 1f), seen)
+
+        var t: Int? = null
+        val sleeps = mutableListOf(t)
+        repeat(4) { t = ExFormat.nextSleep(t); sleeps += t }
+        assertEquals(listOf(null, 15, 30, 45, null), sleeps)
+
+        assertEquals(listOf(-15, 30), ExFormat.SKIP_STEPS_SEC.toList())
+    }
+
+    /* ------------------------------------------------------------ 状态派生 */
+
+    private fun show(id: String, c1: Long = 0xFF164244, c2: Long = 0xFF082021) = Show(
+        id = id, slug = id, name = "Show $id", host = "Host", freq = "每周一", cat = "心理",
+        c1 = c1, c2 = c2, mono = "S$id", unread = 0,
+    )
+
+    private fun episode(id: String, showId: String, dur: Int = 1000) = Episode(
+        id = id, showId = showId, title = "Title $id", dateLabel = "2026/11/13",
+        durationSec = dur, audioUrl = null, isSample = true,
+        chapters = listOf(Chapter("开场", 0), Chapter("中段", 300)),
+    )
+
+    private fun demoState(): ExUiState {
+        val sh = show("s1")
+        val e1 = ExEpisode(
+            show = sh, episode = episode("e1", sh.id, 1000),
+            numberLabel = "#1", isNew = true, isFavorite = true, isDownloaded = false,
+            chapters = listOf(Chapter("开场", 0), Chapter("中段", 300)),
+            transcript = listOf(
+                ExTranscriptLine(100.0, 110.0, "a", "甲", "a"),
+                ExTranscriptLine(200.0, 210.0, "b", "乙", "e"),
+                ExTranscriptLine(300.0, 310.0, "c", "丙", "bing"),
+            ),
+        )
+        val e2 = ExEpisode(
+            show = sh, episode = episode("e2", sh.id, 500),
+            numberLabel = "#2", isNew = false, isFavorite = false, isDownloaded = true,
+        )
+        val e3 = ExEpisode(show = sh, episode = episode("e3", sh.id, 200), numberLabel = "#3", isNew = true, isFavorite = false, isDownloaded = true)
+        return ExUiState(
+            episodes = listOf(e1, e2, e3),
+            queue = listOf(e1, e2, e3),
+            nowPlayingId = "e1", heroId = "e1", positionMs = 305_000L, isPlaying = true,
+            liked = true, searchQuery = "",
+        )
+    }
+
+    @Test
+    fun state_derivations_cover_filters_search_and_current_line() {
+        val s = demoState()
+        assertEquals(1000_000L, s.durationMs)
+        assertEquals(695_000L, s.remainingMs)
+        assertEquals(0.305f, s.progress, 1e-4f)
+        assertEquals(2, s.currentLine) // 305s 在 300s 之后 → 第三条
+        assertEquals(1, s.copy(positionMs = 250_000L).currentLine)
+        assertEquals(0, s.copy(positionMs = 0L).currentLine) // 早于首句时停在 0
+        assertTrue(s.copy(positionMs = 5000_000L).progress <= 1f)
+        assertEquals(0f, s.copy(nowPlayingId = null).progress, 0f)
+
+        assertEquals(3, s.count(ExHomeFilter.All))
+        assertEquals(2, s.count(ExHomeFilter.New))
+        assertEquals(1, s.count(ExHomeFilter.Favorites))
+        assertEquals(2, s.count(ExHomeFilter.Downloaded))
+        assertEquals(2, s.copy(homeFilter = ExHomeFilter.New).homeEpisodes.size)
+
+        assertEquals(3, s.searchResults.size) // 空查询返回全部
+        assertEquals(1, s.copy(searchQuery = "title e2").searchResults.size)
+        assertEquals(0, s.copy(searchQuery = "不存在").searchResults.size)
+
+        assertEquals(2, s.chapters.size)
+        assertEquals("e1", s.hero?.id)
+        assertEquals("e1", s.copy(heroId = null).hero?.id) // heroId 缺失退回 nowPlaying
+        assertEquals(3, s.transcript.size)
+        assertEquals(ExTranscriptLine(100.0, 110.0, "a", "甲", "a").startMs, 100_000L)
+    }
+
+    @Test
+    fun dark_mode_follows_appearance_switch() {
+        val s = demoState().copy(appearance = ExAppearance.System)
+        assertTrue(s.copy(systemDark = true).dark)
+        assertFalse(s.copy(systemDark = false).dark)
+        assertTrue(s.copy(appearance = ExAppearance.Dark, systemDark = false).dark)
+        assertFalse(s.copy(appearance = ExAppearance.Light, systemDark = true).dark)
+    }
+
+    /* ------------------------------------------------------------ 演示控制器（意图路由） */
+
+    @Test
+    fun demo_controller_routes_intents_like_the_real_adapter() {
+        val c = ExpressiveDemoController(systemDark = { true })
+        val start = c.state
+        assertEquals(ExView.Home, start.view)
+        assertEquals("ep-0", start.nowPlayingId)
+        assertEquals(10, start.transcript.size)
+        assertEquals(6, start.currentLine) // 1692s → 28:10 那句
+
+        // 播放 / 暂停 / 快进 / 拖动
+        c.send(ExIntent.TogglePlay)
+        assertFalse(c.state.isPlaying)
+        c.send(ExIntent.TogglePlay)
+        assertTrue(c.state.isPlaying)
+        val p0 = c.state.positionMs
+        c.send(ExIntent.SkipBy(30))
+        assertEquals(p0 + 30_000L, c.state.positionMs)
+        c.send(ExIntent.Seek(-100L))
+        assertEquals(0L, c.state.positionMs)
+        c.send(ExIntent.SkipBy(-15))
+        assertEquals(0L, c.state.positionMs) // 下限钳制
+
+        // 切换单集：重置到该集起始句，打开播放页
+        c.send(ExIntent.PlayEpisode("ep-2"))
+        assertEquals("ep-2", c.state.nowPlayingId)
+        assertEquals(643_000L, c.state.positionMs)
+        assertEquals(ExView.Player, c.state.view)
+        assertTrue(c.state.isPlaying)
+
+        // 队列上一集 / 下一集循环
+        c.send(ExIntent.NextEpisode)
+        assertEquals("ep-3", c.state.nowPlayingId)
+        c.send(ExIntent.PrevEpisode)
+        assertEquals("ep-2", c.state.nowPlayingId)
+        c.send(ExIntent.PrevEpisode)
+        assertEquals("ep-1", c.state.nowPlayingId)
+
+        // 喜欢 / 下载写回当前集
+        val likedBefore = c.state.liked
+        c.send(ExIntent.ToggleLiked)
+        assertEquals(!likedBefore, c.state.liked)
+        assertEquals(!likedBefore, c.state.episode("ep-1")?.isFavorite)
+        val dlBefore = c.state.episode("ep-1")?.isDownloaded
+        c.send(ExIntent.ToggleDownload)
+        assertEquals(dlBefore?.not(), c.state.episode("ep-1")?.isDownloaded)
+
+        // 倍速 / 睡眠定时循环
+        c.send(ExIntent.CycleSpeed)
+        assertEquals(1.25f, c.state.speed, 1e-4f)
+        c.send(ExIntent.ToggleSleepTimer)
+        assertEquals(15, c.state.sleepTimerMin)
+
+        // Sheet 与视图跳转
+        c.send(ExIntent.OpenFeatures)
+        assertEquals(ExSheet.Features, c.state.sheet)
+        c.send(ExIntent.Back)
+        assertEquals(ExSheet.None, c.state.sheet)
+        assertEquals(ExView.Player, c.state.view) // 关 Sheet 不退出画面
+
+        c.send(ExIntent.OpenTranscript)
+        assertEquals(ExView.Transcript, c.state.view)
+        c.send(ExIntent.SetTrFocus(true))
+        assertTrue(c.state.trFocus)
+        c.send(ExIntent.Back) // 专注 → 普通
+        assertFalse(c.state.trFocus)
+        assertEquals(ExView.Transcript, c.state.view)
+        c.send(ExIntent.Back) // 普通 → 播放页
+        assertEquals(ExView.Player, c.state.view)
+
+        c.send(ExIntent.OpenSettings)
+        assertEquals(ExView.Settings, c.state.view)
+        c.send(ExIntent.SetAppearance(ExAppearance.Light))
+        assertFalse(c.state.dark)
+        c.send(ExIntent.SetPlayerStyle(ExPlayerStyle.Immersive))
+        assertEquals(ExPlayerStyle.Immersive, c.state.playerStyle)
+        c.send(ExIntent.SetGlass(false))
+        assertFalse(c.state.glass)
+        c.send(ExIntent.SetMotion(false))
+        assertFalse(c.state.motion)
+        c.send(ExIntent.SetDynamicColor(false))
+        assertFalse(c.state.dynamicColor)
+        c.send(ExIntent.Back)
+        assertEquals(ExView.Home, c.state.view)
+
+        // 搜索页与返回
+        c.send(ExIntent.OpenSearch)
+        assertEquals(ExView.Search, c.state.view)
+        c.send(ExIntent.SetSearchQuery("Light Brigade"))
+        assertEquals(1, c.state.searchResults.size)
+        assertEquals("ep-1", c.state.searchResults.first().id)
+        c.send(ExIntent.Back)
+        assertEquals(ExView.Home, c.state.view)
+    }
+
+    @Test
+    fun demo_data_is_complete_and_consistent() {
+        val eps = ExpressiveDemoData.episodes()
+        assertEquals(6, eps.size)
+        assertEquals(6, eps.map { it.id }.toSet().size)
+        for (e in eps) {
+            assertTrue("${e.id} chapters", e.chapters.isNotEmpty())
+            assertTrue("${e.id} transcript", e.transcript.size >= 5)
+            assertTrue("${e.id} duration", e.durationMs > 0L)
+            // 起始播放位落在文字稿覆盖范围内
+            val startMs = ExpressiveDemoData.starts.getValue(e.id)
+            assertTrue("${e.id} start inside transcript", startMs >= e.transcript.first().startMs)
+            assertTrue("${e.id} start before end", startMs < e.durationMs)
+            // 文字稿时间严格递增，首尾相接
+            e.transcript.zipWithNext().forEach { (a, b) -> assertTrue("${e.id} order", a.startSec < b.startSec) }
+        }
+        val ep0 = eps.first()
+        assertEquals("ep-0", ep0.id)
+        assertTrue(ep0.transcript.any { it.en.startsWith("Whereas") })
+        // 封面资产：AssetCoverLoader 读 assets/covers/<show id>.jpg
+        val coverDir = java.io.File("src/main/assets/covers")
+        if (coverDir.isDirectory) {
+            for (showId in eps.map { it.show.id }.toSet()) {
+                assertTrue("missing cover $showId.jpg", java.io.File(coverDir, "$showId.jpg").isFile)
+            }
+        }
+    }
+
+    private fun argb(c: Color): Long {
+        val r = (c.red * 255f + 0.5f).toInt().toLong()
+        val g = (c.green * 255f + 0.5f).toInt().toLong()
+        val b = (c.blue * 255f + 0.5f).toInt().toLong()
+        return (r shl 16) or (g shl 8) or b
+    }
+}

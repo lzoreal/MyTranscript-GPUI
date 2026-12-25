@@ -1,0 +1,369 @@
+package com.myt.cover.theme.expressive
+
+import android.content.Context
+import android.graphics.BitmapFactory
+import android.os.SystemClock
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import com.myt.cover.data.SEED_SHOWS
+import com.myt.cover.data.TintPair
+import com.myt.cover.feature.library.CoverLoader
+import com.myt.cover.model.Chapter
+import com.myt.cover.model.Episode
+import com.myt.cover.model.Show
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * 预览用数据：节目元数据取 [SEED_SHOWS]（与正式产品同一份种子），封面用 `assets/covers/<id>.jpg`，
+ * 单集 / 章节 / 双语文字稿与手机样张同源。正式产品里由 `AppViewModel` + `TranscriptRepository` 提供。
+ */
+object ExpressiveDemoData {
+    val starts: Map<String, Long> = mapOf(
+        "ep-0" to 1692_000L,
+        "ep-1" to 2150_000L,
+        "ep-2" to 643_000L,
+        "ep-3" to 881_000L,
+        "ep-4" to 1227_000L,
+        "ep-5" to 1016_000L,
+    )
+
+    private val seeds = SEED_SHOWS.associateBy { it.id }
+
+    private fun show(id: String): Show {
+        val s = seeds.getValue(id)
+        return Show(
+            id = s.id, slug = s.slug, name = s.name, host = s.host, freq = s.freq,
+            cat = s.cat, c1 = s.c1, c2 = s.c2, mono = s.mono, unread = 0,
+        )
+    }
+
+    private fun t(start: String, en: String, zh: String, ro: String): ExTranscriptLine {
+        val parts = start.split(":")
+        val sec = parts[0].toInt() * 60 + parts[1].toInt()
+        return ExTranscriptLine(startSec = sec.toDouble(), endSec = sec + 8.0, en = en, zh = zh, ro = ro)
+    }
+
+    private fun finish(list: List<ExTranscriptLine>): List<ExTranscriptLine> =
+        list.mapIndexed { i, l ->
+            val end = if (i + 1 < list.size) list[i + 1].startSec - 0.3 else l.startSec + 8.0
+            l.copy(endSec = end)
+        }
+
+    fun episodes(): List<ExEpisode> {
+        val aspiring = show("aspiring")
+        val rest = show("rest")
+        val daily = show("daily")
+        val p99 = show("99pi")
+        val algo = show("algo")
+
+        val chapters0 = listOf(
+            Chapter("开场", 0), Chapter("两位临床心理学家", 390),
+            Chapter("受伤之后", 1125), Chapter("盘子与洗碗机", 1690),
+        )
+        val ep0 = ExEpisode(
+            show = aspiring,
+            episode = Episode(
+                id = "ep-0", showId = aspiring.id,
+                title = "Injury Took My Identity: Two Clinical Psychologists on the Hidden…",
+                dateLabel = "2026/11/13", durationSec = 2393, audioUrl = null, isSample = true,
+                chapters = chapters0,
+            ),
+            numberLabel = "#269", isNew = true, isFavorite = true, isDownloaded = true, chapters = chapters0,
+            transcript = finish(listOf(
+                t("27:31", "I think that's the part that people don't see from the outside.", "我觉得，这正是外人看不到的那部分。", "wo jue de, zhe zheng shi wai ren kan bu dao de na bu fen."),
+                t("27:41", "It's a strange thing to grieve, isn't it?", "为这种事哀伤，感觉挺奇怪的，不是吗？", "wei zhe zhong shi ai shang, gan jue ting qi guai de, bu shi ma"),
+                t("27:52", "Yeah. And I think that's what makes it so hard to explain.", "是啊。我觉得这就是它这么难解释的原因。", "shi a. wo jue de zhe jiu shi ta zhe me nan jie shi de yuan yin."),
+                t("27:59", "But just trying to think about what feels like safe resistance, pain and stretching.", "只是试着去分辨，什么算安全的阻力、疼痛和拉伸。", "zhi shi shi zhe qu fen bian, shen me suan an quan de zu li, teng tong he la shen."),
+                t("28:04", "And what feels like, oh, no, no.", "还有那种“哦，不行，不行”的感觉。", "hai you na zhong o, bu xing, bu xing de gan jue."),
+                t("28:07", "The amount of dinner plates that I have to suddenly put down because it was just too heavy.", "我突然得放下多少餐盘，因为实在是太沉了。", "wo tu ran dei fang xia duo shao can pan, yin wei shi zai shi tai chen le."),
+                t("28:10", "Whereas, like you said, I'm used to emptying the dishwasher.", "而就像你说的，我习惯了一次清空洗碗机。", "er jiu xiang ni shuo de, wo xi guan le yi ci qing kong xi wan ji."),
+                t("28:13", "I'm used to carrying a few plates at a time.", "我习惯了每次端好几个盘子。", "wo xi guan le mei ci duan hao ji ge pan zi."),
+                t("28:15", "I'm used to emptying the bins.", "我习惯了倒垃圾。", "wo xi guan le dao la ji."),
+                t("28:16", "Like, I couldn't do those things because it's really strange.", "就是，这些事我都做不了，真的很奇怪。", "jiu shi, zhe xie shi wo dou zuo bu liao, zhen de hen qi guai."),
+            )),
+        )
+
+        val chapters1 = listOf(
+            Chapter("开场", 0), Chapter("骑兵冲锋", 480),
+            Chapter("指挥与误解", 1620), Chapter("历史的代价", 2100),
+        )
+        val ep1 = ExEpisode(
+            show = rest,
+            episode = Episode(
+                id = "ep-1", showId = rest.id,
+                title = "723. The Charge of the Light Brigade: Crushing the Russian Empire",
+                dateLabel = "2026/11/16", durationSec = 4159, audioUrl = null, isSample = true,
+                chapters = chapters1,
+            ),
+            numberLabel = "#723", isNew = true, isFavorite = true, isDownloaded = false, chapters = chapters1,
+            transcript = finish(listOf(
+                t("35:30", "The order was given, and the brigade began to move.", "命令下达，骑兵旅开始前进。", "ming ling xia da, qi bing lv kai shi qian jin."),
+                t("35:38", "Six hundred and seventy-three men rode into the valley.", "六百七十三人骑马冲进山谷。", "liu bai qi shi san ren qi ma chong jin shan gu."),
+                t("35:46", "From the heights on both sides, the Russian guns opened fire.", "两侧高地上，俄军火炮一齐开火。", "liang ce gao di shang, e jun huo pao yi qi kai huo."),
+                t("35:55", "It was, as one observer wrote, magnificent, but it was not war.", "正如一位观察者所写：场面壮丽，但那不是战争。", "zheng ru yi wei guan cha zhe suo xie: chang mian zhuang li, dan na bu shi zhan zheng."),
+                t("36:04", "Within twenty minutes, more than half of them were dead or wounded.", "二十分钟内，他们中过半的人非死即伤。", "er shi fen zhong nei, ta men zhong guo ban de ren fei si ji shang."),
+                t("36:14", "And yet the charge became the most famous in British military history.", "然而这次冲锋成了英国军事史上最著名的一次。", "ran er zhe ci chong feng cheng le ying guo jun shi shi shang zui zhu ming de yi ci."),
+            )),
+        )
+
+        val chapters2 = listOf(
+            Chapter("开场", 0), Chapter("纽约的雨夜", 180),
+            Chapter("一个时代的暴力", 600), Chapter("代价与回响", 1500),
+        )
+        val ep2 = ExEpisode(
+            show = daily,
+            episode = Episode(
+                id = "ep-2", showId = daily.id,
+                title = "The Ultra-Violent, Wildly Successful, Uniquely American…",
+                dateLabel = "2026/11/15", durationSec = 2548, audioUrl = null, isSample = true,
+                chapters = chapters2,
+            ),
+            numberLabel = "", isNew = true, isFavorite = false, isDownloaded = false, chapters = chapters2,
+            transcript = finish(listOf(
+                t("10:12", "Nobody in that room expected what happened next.", "房间里没有人料到接下来发生的事。", "fang jian li mei you ren liao dao jie xia lai fa sheng de shi."),
+                t("10:21", "The cameras kept rolling as the crowd pushed forward.", "人群向前涌，摄像机一直在拍。", "ren qun xiang qian yong, she xiang ji yi zhi zai pai."),
+                t("10:30", "What started as a celebration became something else entirely.", "起初的庆祝，彻底变了味。", "qi chu de qing zhu, che di bian le wei."),
+                t("10:40", "And the country watched it all unfold, live, on television.", "全国通过电视直播看着这一切上演。", "quan guo tong guo dian shi zhi bo kan zhe zhe yi qie shang yan."),
+                t("10:52", "Later, historians would point to that night as a turning point.", "后来，历史学家把那一夜视为转折点。", "hou lai, li shi xue jia ba na yi ye shi wei zhuan zhe dian."),
+                t("11:05", "But in the moment, it just felt like America.", "但在那一刻，它感觉就是美国本身。", "dan zai na yi ke, ta gan jue jiu shi mei guo ben shen."),
+            )),
+        )
+
+        val chapters3 = listOf(
+            Chapter("开场", 0), Chapter("屋顶上的历史", 300),
+            Chapter("卡特的白宫", 780), Chapter("拆下来之后", 1560),
+        )
+        val ep3 = ExEpisode(
+            show = p99,
+            episode = Episode(
+                id = "ep-3", showId = p99.id,
+                title = "100 Objects #24: White House Solar Panels",
+                dateLabel = "2026/11/13", durationSec = 2367, audioUrl = null, isSample = true,
+                chapters = chapters3,
+            ),
+            numberLabel = "#24", isNew = true, isFavorite = true, isDownloaded = true, chapters = chapters3,
+            transcript = finish(listOf(
+                t("14:10", "In 1979, thirty-two solar panels were installed on the White House roof.", "1979 年，白宫屋顶装上了三十二块太阳能板。", "yi jiu qi jiu nian, bai gong wu ding zhuang shang le san shi er kuai tai yang neng ban."),
+                t("14:24", "They were meant to signal a new era of energy in America.", "它们本意是宣告美国能源新时代的到来。", "ta men ben yi shi xuan gao mei guo neng yuan xin shi dai de dao lai."),
+                t("14:37", "But three years later, the panels were taken down.", "但三年后，这些板子被拆了下来。", "dan san nian hou, zhe xie ban zi bei chai le xia lai."),
+                t("14:46", "Most of them ended up in a warehouse in Virginia.", "大多数最后进了弗吉尼亚州的一间仓库。", "da duo shu zui hou jin le fu ji ni ya zhou de yi jian cang ku."),
+                t("14:56", "Decades later, one of them was still producing electricity.", "几十年后，其中一块仍在发电。", "ji shi nian hou, qi zhong yi kuai reng zai fa dian."),
+                t("15:08", "That's the part almost nobody remembers.", "而这部分，几乎没人记得。", "er zhe bu fen, ji hu mei ren ji de."),
+            )),
+        )
+
+        val chapters4 = listOf(
+            Chapter("开场", 0), Chapter("低谷", 240),
+            Chapter("一封信", 900), Chapter("回到镜头前", 1500),
+        )
+        val ep4 = ExEpisode(
+            show = daily,
+            episode = Episode(
+                id = "ep-4", showId = daily.id,
+                title = "Olivia Wilde Hit Bottom. Here's How She Bounced Back.",
+                dateLabel = "2026/11/14", durationSec = 3050, audioUrl = null, isSample = true,
+                chapters = chapters4,
+            ),
+            numberLabel = "", isNew = false, isFavorite = true, isDownloaded = true, chapters = chapters4,
+            transcript = finish(listOf(
+                t("19:58", "She had never been what Hollywood calls a safe investment.", "她从来不是好莱坞眼中的稳妥投资。", "ta cong lai bu shi hao lai wu yan zhong de wen tuo tou zi."),
+                t("20:10", "After the studio stopped calling, she moved back home.", "片厂不再找她之后，她搬回了家。", "pian chang bu zai zhao ta zhi hou, ta ban hui le jia."),
+                t("20:22", "Then a friend sent her a script that nobody else wanted.", "后来朋友寄给她一个别人都不要的剧本。", "hou lai peng you ji gei ta yi ge bie ren dou bu yao de ju ben."),
+                t("20:34", "She said yes before she even finished reading it.", "她还没读完就答应了。", "ta hai mei du wan jiu da ying le."),
+                t("20:46", "The rest, as they say, is the comeback.", "剩下的，正如人们所说，就是王者归来的故事。", "sheng xia de, zheng ru ren men suo shuo, jiu shi wang zhe gui lai de gu shi."),
+            )),
+        )
+
+        val chapters5 = listOf(
+            Chapter("开场", 0), Chapter("Contracts 提案", 300),
+            Chapter("争议焦点", 900), Chapter("委员会表决", 2400),
+        )
+        val ep5 = ExEpisode(
+            show = algo,
+            episode = Episode(
+                id = "ep-5", showId = algo.id,
+                title = "Episode 312: The C++26 Contracts Fiasco",
+                dateLabel = "2026/11/12", durationSec = 3490, audioUrl = null, isSample = true,
+                chapters = chapters5,
+            ),
+            numberLabel = "#312", isNew = true, isFavorite = true, isDownloaded = false, chapters = chapters5,
+            transcript = finish(listOf(
+                t("16:30", "The proposal was supposed to be a simple cleanup.", "这份提案本该只是一次简单的清理。", "zhe fen ti an ben gai zhi shi yi ci jian dan de qing li."),
+                t("16:42", "But by the third revision, twenty-two national bodies had opinions.", "但到第三版时，二十二个国家机构都有了意见。", "dan dao di san ban shi, er shi er ge guo jia ji gou dou you le yi jian."),
+                t("16:55", "Some called it necessary; others called it a threat to portability.", "有人说它必要，也有人称它威胁可移植性。", "you ren shuo ta bi yao, ye you ren cheng ta wei xie ke yi zhi xing."),
+                t("17:08", "In the end, the committee split almost down the middle.", "最终，委员会几乎一半对一半地分裂了。", "zui zhong, wei yuan hui ji hu yi ban dui yi ban de fen lie le."),
+                t("17:22", "Wherever you stand, the wording is going to matter for years.", "无论立场如何，具体措辞都会影响很多年。", "wu lun li chang ru he, ju ti cuo ci dou hui ying xiang hen duo nian."),
+            )),
+        )
+        return listOf(ep0, ep1, ep2, ep3, ep4, ep5)
+    }
+}
+
+/** 预览页封面加载：直接读 `assets/covers/<show.id>.jpg`（与 App 的 AndroidCoverLoader 接口一致）。 */
+class AssetCoverLoader(private val context: Context) : CoverLoader {
+    private val cache = object : LinkedHashMap<String, ImageBitmap>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean = size > 16
+    }
+
+    override fun peek(show: Show): ImageBitmap? = synchronized(cache) { cache[show.id] }
+
+    override fun peekTint(show: Show): TintPair? = null
+
+    override suspend fun load(show: Show): ImageBitmap? = withContext(Dispatchers.IO) {
+        synchronized(cache) { cache[show.id] }?.let { return@withContext it }
+        val bmp = runCatching {
+            context.assets.open("covers/${show.id}.jpg").use { BitmapFactory.decodeStream(it) }
+        }.getOrNull() ?: return@withContext null
+        val image = bmp.asImageBitmap()
+        synchronized(cache) { cache[show.id] = image }
+        image
+    }
+
+    override suspend fun tint(show: Show): TintPair? = null
+}
+
+/**
+ * 预览控制器：与正式产品适配器同形（持有 [ExUiState]、吃掉 [ExIntent]），
+ * 只是数据来自 [ExpressiveDemoData]，播放进度用本地时钟推进。
+ */
+class ExpressiveDemoController(
+    systemDark: () -> Boolean,
+    private val clock: () -> Long = { SystemClock.elapsedRealtime() },
+) {
+    private val episodes = ExpressiveDemoData.episodes()
+    private val first = episodes.first()
+
+    var state by mutableStateOf(
+        ExUiState(
+            appearance = ExAppearance.Dark,
+            systemDark = systemDark(),
+            episodes = episodes,
+            heroId = first.id,
+            nowPlayingId = first.id,
+            queue = episodes,
+            isPlaying = true,
+            positionMs = ExpressiveDemoData.starts[first.id] ?: 0L,
+            liked = first.isFavorite,
+            dateLabel = SimpleDateFormat("M月d日 EEEE", Locale.CHINESE).format(Date()),
+        )
+    )
+        private set
+
+    fun send(intent: ExIntent) {
+        state = reduce(state, intent)
+    }
+
+    fun setSystemDark(value: Boolean) {
+        if (state.systemDark != value) state = state.copy(systemDark = value)
+    }
+
+    /** 本地时钟：每 120ms 推进一次播放进度（正式产品由播放引擎回传 position）。 */
+    suspend fun run() {
+        var last = clock()
+        while (true) {
+            delay(120)
+            val now = clock()
+            val dt = now - last
+            last = now
+            val s = state
+            if (!s.isPlaying) continue
+            val dur = s.durationMs
+            if (dur <= 0L) continue
+            val next = s.positionMs + (dt * s.speed).toLong()
+            if (next >= dur) {
+                state = switchEpisode(s, 1)
+            } else {
+                state = s.copy(positionMs = next)
+            }
+        }
+    }
+
+    private fun ExUiState.patch(id: String?, transform: (ExEpisode) -> ExEpisode): ExUiState {
+        if (id == null) return this
+        return copy(
+            episodes = episodes.map { if (it.id == id) transform(it) else it },
+            queue = queue.map { if (it.id == id) transform(it) else it },
+        )
+    }
+
+    private fun switchEpisode(s: ExUiState, delta: Int): ExUiState {
+        val q = s.queue
+        if (q.isEmpty()) return s
+        val idx = q.indexOfFirst { it.id == s.nowPlayingId }.let { if (it < 0) 0 else it }
+        val target = q[(idx + delta + q.size) % q.size]
+        return s.copy(
+            nowPlayingId = target.id,
+            heroId = target.id,
+            positionMs = ExpressiveDemoData.starts[target.id] ?: 0L,
+            liked = target.isFavorite,
+            isPlaying = true,
+        )
+    }
+
+    private fun reduce(s: ExUiState, intent: ExIntent): ExUiState {
+        return when (intent) {
+        ExIntent.TogglePlay -> s.copy(isPlaying = !s.isPlaying)
+        is ExIntent.Seek -> s.copy(positionMs = intent.positionMs.coerceIn(0L, s.durationMs))
+        is ExIntent.SkipBy -> s.copy(positionMs = (s.positionMs + intent.seconds * 1000L).coerceIn(0L, s.durationMs))
+        ExIntent.PrevEpisode -> switchEpisode(s, -1)
+        ExIntent.NextEpisode -> switchEpisode(s, 1)
+        is ExIntent.PlayEpisode -> {
+            val target = s.episode(intent.id) ?: return s
+            if (s.nowPlayingId == intent.id) {
+                s.copy(heroId = target.id, sheet = ExSheet.None, view = if (intent.openPlayer) ExView.Player else s.view)
+            } else {
+                s.copy(
+                    nowPlayingId = target.id,
+                    heroId = target.id,
+                    positionMs = ExpressiveDemoData.starts[target.id] ?: 0L,
+                    isPlaying = true,
+                    liked = target.isFavorite,
+                    sheet = ExSheet.None,
+                    view = if (intent.openPlayer) ExView.Player else s.view,
+                )
+            }
+        }
+        ExIntent.ToggleLiked -> {
+            val next = !s.liked
+            s.copy(liked = next).patch(s.nowPlayingId) { it.copy(isFavorite = next) }
+        }
+        ExIntent.CycleSpeed -> s.copy(speed = ExFormat.nextSpeed(s.speed))
+        ExIntent.ToggleSleepTimer -> s.copy(sleepTimerMin = ExFormat.nextSleep(s.sleepTimerMin))
+        ExIntent.ToggleDownload -> {
+            val ep = s.nowPlaying ?: return s
+            s.patch(ep.id) { it.copy(isDownloaded = !ep.isDownloaded) }
+        }
+        is ExIntent.SetFilter -> s.copy(homeFilter = intent.filter)
+        is ExIntent.SetSearchQuery -> s.copy(searchQuery = intent.query)
+        ExIntent.OpenSearch -> s.copy(view = ExView.Search, sheet = ExSheet.None)
+        ExIntent.OpenSettings -> s.copy(view = ExView.Settings, sheet = ExSheet.None)
+        ExIntent.OpenQueue -> s.copy(sheet = ExSheet.Queue)
+        ExIntent.OpenFeatures -> s.copy(sheet = ExSheet.Features)
+        ExIntent.CloseSheet -> s.copy(sheet = ExSheet.None)
+        ExIntent.OpenTranscript -> s.copy(view = ExView.Transcript, trFocus = false, sheet = ExSheet.None)
+        ExIntent.CloseTranscript -> s.copy(view = ExView.Player, trFocus = false)
+        is ExIntent.SetTrLang -> s.copy(trLang = intent.lang)
+        is ExIntent.SetTrFocus -> s.copy(trFocus = intent.on)
+        is ExIntent.SetAppearance -> s.copy(appearance = intent.mode)
+        is ExIntent.SetPlayerStyle -> s.copy(playerStyle = intent.style)
+        is ExIntent.SetGlass -> s.copy(glass = intent.on)
+        is ExIntent.SetMotion -> s.copy(motion = intent.on)
+        is ExIntent.SetDynamicColor -> s.copy(dynamicColor = intent.on)
+        ExIntent.Back -> when {
+            s.sheet != ExSheet.None -> s.copy(sheet = ExSheet.None)
+            s.view == ExView.Transcript && s.trFocus -> s.copy(trFocus = false)
+            s.view == ExView.Transcript -> s.copy(view = ExView.Player, trFocus = false)
+            s.view != ExView.Home -> s.copy(view = ExView.Home)
+            else -> s
+        }
+    }
+    }
+}

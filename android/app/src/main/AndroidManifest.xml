@@ -48,6 +48,12 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".theme.expressive.ExpressiveDemoActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.Cover" />
+
         <service
             android:name=".playback.PlaybackService"
             android:exported="false"

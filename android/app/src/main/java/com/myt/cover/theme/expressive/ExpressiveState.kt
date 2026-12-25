@@ -1,0 +1,235 @@
+package com.myt.cover.theme.expressive
+
+import androidx.compose.runtime.Immutable
+import com.myt.cover.model.Chapter
+import com.myt.cover.model.Episode
+import com.myt.cover.model.Show
+import com.myt.cover.model.WordTime
+import java.util.Locale
+
+/** 主题内的四个一级画面。 */
+enum class ExView { Home, Search, Player, Transcript, Settings }
+
+/** 底部 Sheet。 */
+enum class ExSheet { None, Queue, Features }
+
+enum class ExPlayerStyle(val label: String) {
+    Expressive("表现力"),
+    Classic("经典"),
+    Circle("圆封面"),
+    Immersive("沉浸"),
+}
+
+enum class ExAppearance(val label: String) {
+    Dark("暗色"),
+    Light("亮色"),
+    System("跟随系统"),
+}
+
+enum class ExTrLang(val label: String) {
+    En("EN"),
+    Zh("简中"),
+}
+
+enum class ExHomeFilter(val label: String) {
+    All("全部"),
+    New("新单集"),
+    Favorites("收藏"),
+    Downloaded("已下载"),
+}
+
+/**
+ * 一集可播内容：直接复用领域模型 [Show] / [Episode]（迁移时无需新造数据结构），
+ * 只补主题需要的展示位（期号、筛选标记、双语文字稿）。封面仍走既有 `CoverImage(show)`。
+ */
+@Immutable
+data class ExEpisode(
+    val show: Show,
+    val episode: Episode,
+    val numberLabel: String = "",
+    val isNew: Boolean = false,
+    val isFavorite: Boolean = false,
+    val isDownloaded: Boolean = false,
+    val chapters: List<Chapter> = emptyList(),
+    val transcript: List<ExTranscriptLine> = emptyList(),
+) {
+    val id: String get() = episode.id
+    val durationMs: Long get() = episode.durationSec * 1000L
+}
+
+/** 文字稿一行：英文原文（可带词级时间）+ 简中译文 + 拼音音译。 */
+@Immutable
+data class ExTranscriptLine(
+    val startSec: Double,
+    val endSec: Double,
+    val en: String,
+    val zh: String = "",
+    val ro: String = "",
+    val words: List<WordTime> = emptyList(),
+) {
+    val startMs: Long get() = (startSec * 1000.0).toLong()
+}
+
+/**
+ * 表现力主题的完整 UI 状态（唯一数据源）。
+ *
+ * 迁移约定：正式产品里由 `AppViewModel` 经一个适配器（`ExpressiveVmAdapter`）映射成该对象，
+ * 意图经 `send(ExIntent)` 路由回 ViewModel 的既有方法；UI 包内不直接引用 `AppViewModel`，
+ * 也不直接读写 `PrefsStore`。这样主题包可以整包替换/删除，不会反噬领域层。
+ */
+@Immutable
+data class ExUiState(
+    val view: ExView = ExView.Home,
+    val sheet: ExSheet = ExSheet.None,
+    val appearance: ExAppearance = ExAppearance.Dark,
+    val systemDark: Boolean = true,
+    val playerStyle: ExPlayerStyle = ExPlayerStyle.Expressive,
+    val trLang: ExTrLang = ExTrLang.En,
+    val trFocus: Boolean = false,
+    val glass: Boolean = true,
+    val motion: Boolean = true,
+    val dynamicColor: Boolean = true,
+    val episodes: List<ExEpisode> = emptyList(),
+    val homeFilter: ExHomeFilter = ExHomeFilter.All,
+    val heroId: String? = null,
+    val nowPlayingId: String? = null,
+    val queue: List<ExEpisode> = emptyList(),
+    val isPlaying: Boolean = false,
+    val positionMs: Long = 0L,
+    val speed: Float = 1f,
+    val sleepTimerMin: Int? = null,
+    val liked: Boolean = false,
+    val dateLabel: String = "",
+    val searchQuery: String = "",
+    val notice: String? = null,
+) {
+    val dark: Boolean
+        get() = when (appearance) {
+            ExAppearance.Dark -> true
+            ExAppearance.Light -> false
+            ExAppearance.System -> systemDark
+        }
+
+    fun episode(id: String?): ExEpisode? = if (id == null) null else episodes.firstOrNull { it.id == id }
+
+    val nowPlaying: ExEpisode? get() = episode(nowPlayingId)
+
+    val hero: ExEpisode? get() = episode(heroId) ?: nowPlaying ?: episodes.firstOrNull()
+
+    val durationMs: Long get() = nowPlaying?.durationMs ?: 0L
+
+    val remainingMs: Long get() = (durationMs - positionMs).coerceAtLeast(0L)
+
+    val progress: Float
+        get() = if (durationMs <= 0L) 0f else (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
+
+    fun count(filter: ExHomeFilter): Int = episodes.count { filter.matches(it) }
+
+    val homeEpisodes: List<ExEpisode> get() = episodes.filter { homeFilter.matches(it) }
+
+    val searchResults: List<ExEpisode>
+        get() {
+            val q = searchQuery.trim()
+            if (q.isEmpty()) return episodes
+            return episodes.filter {
+                it.episode.title.contains(q, ignoreCase = true) ||
+                    it.show.name.contains(q, ignoreCase = true)
+            }
+        }
+
+    val transcript: List<ExTranscriptLine> get() = nowPlaying?.transcript.orEmpty()
+
+    /** 当前句下标：取最后一条 `startMs <= positionMs` 的行；早于首句时为 0。 */
+    val currentLine: Int
+        get() {
+            val lines = transcript
+            if (lines.isEmpty()) return 0
+            val pos = positionMs
+            var idx = 0
+            for (i in lines.indices) {
+                if (lines[i].startMs <= pos) idx = i else break
+            }
+            return idx
+        }
+
+    val chapters: List<Chapter> get() = nowPlaying?.chapters.orEmpty()
+}
+
+private fun ExHomeFilter.matches(e: ExEpisode): Boolean = when (this) {
+    ExHomeFilter.All -> true
+    ExHomeFilter.New -> e.isNew
+    ExHomeFilter.Favorites -> e.isFavorite
+    ExHomeFilter.Downloaded -> e.isDownloaded
+}
+
+/** 主题内全部意图：UI 只发意图，不改状态（迁移时在适配器里一个 `when` 映射到 ViewModel）。 */
+sealed interface ExIntent {
+    data object TogglePlay : ExIntent
+    data class Seek(val positionMs: Long) : ExIntent
+    data class SkipBy(val seconds: Int) : ExIntent
+    data object PrevEpisode : ExIntent
+    data object NextEpisode : ExIntent
+    data class PlayEpisode(val id: String, val openPlayer: Boolean = true) : ExIntent
+    data object ToggleLiked : ExIntent
+    data object CycleSpeed : ExIntent
+    data object ToggleSleepTimer : ExIntent
+    data object ToggleDownload : ExIntent
+    data class SetFilter(val filter: ExHomeFilter) : ExIntent
+    data class SetSearchQuery(val query: String) : ExIntent
+    data object OpenSearch : ExIntent
+    data object OpenSettings : ExIntent
+    data object OpenQueue : ExIntent
+    data object OpenFeatures : ExIntent
+    data object CloseSheet : ExIntent
+    data object OpenTranscript : ExIntent
+    data object CloseTranscript : ExIntent
+    data class SetTrLang(val lang: ExTrLang) : ExIntent
+    data class SetTrFocus(val on: Boolean) : ExIntent
+    data class SetAppearance(val mode: ExAppearance) : ExIntent
+    data class SetPlayerStyle(val style: ExPlayerStyle) : ExIntent
+    data class SetGlass(val on: Boolean) : ExIntent
+    data class SetMotion(val on: Boolean) : ExIntent
+    data class SetDynamicColor(val on: Boolean) : ExIntent
+    data object Back : ExIntent
+}
+
+object ExFormat {
+    private val SPEEDS = floatArrayOf(1f, 1.25f, 1.5f, 2f, 0.75f)
+    private val SLEEP_STEPS = intArrayOf(15, 30, 45)
+    val SKIP_STEPS_SEC = intArrayOf(-15, 30)
+
+    fun nextSpeed(current: Float): Float {
+        val i = SPEEDS.indexOfFirst { kotlin.math.abs(it - current) < 0.001f }
+        return SPEEDS[(i + 1) % SPEEDS.size]
+    }
+
+    fun nextSleep(current: Int?): Int? {
+        if (current == null) return SLEEP_STEPS.first()
+        val i = SLEEP_STEPS.indexOf(current)
+        return if (i < 0 || i == SLEEP_STEPS.lastIndex) null else SLEEP_STEPS[i + 1]
+    }
+
+    fun speedLabel(speed: Float): String {
+        val v = Math.round(speed * 100f) / 100f
+        return if (kotlin.math.abs(v - kotlin.math.round(v)) < 0.005f) {
+            String.format(Locale.US, "%.1f×", v)
+        } else {
+            String.format(Locale.US, "%.2f×", v)
+        }
+    }
+
+    /** 28:12 / 1:02:03。 */
+    fun clock(ms: Long): String {
+        val total = (ms.coerceAtLeast(0L) / 1000L)
+        val h = total / 3600
+        val m = (total % 3600) / 60
+        val s = total % 60
+        return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s)
+        else String.format(Locale.US, "%d:%02d", m, s)
+    }
+
+    /** 剩余 11:41。 */
+    fun remaining(ms: Long): String = "剩余 " + clock(ms)
+
+    fun chapterClock(sec: Int): String = clock(sec * 1000L)
+}

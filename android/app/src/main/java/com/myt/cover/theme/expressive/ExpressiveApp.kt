@@ -1,0 +1,118 @@
+package com.myt.cover.theme.expressive
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+
+/**
+ * 表现力主题根节点：[state] 唯一数据源，[send] 唯一出口。
+ *
+ * 迁移三步：
+ * 1. 用 `AppViewModel` 的字段构造 [ExUiState]（见仓库里的 `ExpressiveVmAdapter`，本包不依赖 ViewModel）；
+ * 2. `send` 的一个 `when` 把 [ExIntent] 映射回既有 ViewModel 方法（`togglePlay` / `seek` / `setTheme` …）；
+ * 3. 把根路由里某一个 `Screen` 分支替换成 [ExpressiveApp]，`LocalCoverLoader` / `LocalGlassQuality`
+ *    沿用 App 根已有的提供者，即可整屏切换；删掉本包即可完整回退。
+ */
+@Composable
+fun ExpressiveApp(
+    state: ExUiState,
+    send: (ExIntent) -> Unit,
+    modifier: Modifier = Modifier,
+    bassSource: BassSource? = null,
+) {
+    val dark = state.dark
+    val cover = state.nowPlaying?.show ?: state.episodes.firstOrNull()?.show
+    val palette = remember(cover?.c1, cover?.c2, dark, state.dynamicColor) {
+        if (cover != null) {
+            ExpressivePalettes.from(cover.c1, cover.c2, dark, state.dynamicColor)
+        } else {
+            ExpressivePalettes.from(0xFF1E3E59, 0xFF0B1F2E, dark, state.dynamicColor)
+        }
+    }
+    val chrome = remember(palette, state.glass) { ExpressiveChrome(palette, state.glass) }
+    // 低音包络只在文字稿视图需要：播放中跟真实音频（或合成包络），关闭界面动效时固定 0.5，其余归 0。
+    val bassActive = state.view == ExView.Transcript && state.isPlaying && state.motion
+    val bass = rememberBassLevel(active = bassActive, still = !state.motion, source = bassSource)
+
+    CompositionLocalProvider(
+        LocalExpressiveChrome provides chrome,
+        LocalExpressiveMotion provides state.motion,
+    ) {
+        Box(modifier.fillMaxSize().background(palette.surface)) {
+            val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+            val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            AnimatedContent(
+                targetState = state.view,
+                transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(140)) },
+                label = "exView",
+            ) { view ->
+                when (view) {
+                    ExView.Home -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
+                        ExHomeView(state = state, send = send, contentPadding = pad)
+                    }
+                    ExView.Search -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
+                        ExSearchView(state = state, send = send, contentPadding = pad)
+                    }
+                    ExView.Settings -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
+                        ExSettingsView(state = state, send = send, contentPadding = pad)
+                    }
+                    ExView.Player -> ExPlayerView(
+                        state = state,
+                        send = send,
+                        contentPadding = PaddingValues(top = statusTop, bottom = navBottom + 8.dp),
+                    )
+                    ExView.Transcript -> ExTranscriptView(state = state, send = send, bass = bass)
+                }
+            }
+            ExSheetHost(state, send)
+        }
+    }
+}
+
+/** 一级画面外壳：封面氛围底 + 内容 + 悬浮迷你胶囊 + 底部导航。 */
+@Composable
+private fun ExTabScaffold(
+    state: ExUiState,
+    send: (ExIntent) -> Unit,
+    statusTop: androidx.compose.ui.unit.Dp,
+    navBottom: androidx.compose.ui.unit.Dp,
+    content: @Composable (PaddingValues) -> Unit,
+) {
+    val hasBar = state.nowPlaying != null
+    Box(Modifier.fillMaxSize()) {
+        ExAmbient(ExAmbientMode.Page, Modifier.matchParentSize())
+        val reserved = 62.dp + 10.dp + (if (hasBar) 62.dp + 10.dp else 0.dp) + 12.dp
+        content(PaddingValues(top = statusTop, bottom = navBottom + reserved))
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (hasBar) ExMiniBar(state = state, send = send)
+            ExDock(state = state, send = send)
+        }
+    }
+}
