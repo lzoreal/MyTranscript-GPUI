@@ -1252,6 +1252,50 @@ class ExpressiveThemeTest {
     }
 
     @Test
+    fun demo_settings_data_export_counts_and_wipe_confirm_flow() {
+        val c = ExpressiveDemoController(systemDark = { true })
+        assertTrue(c.state.exportProgressCount > 0)
+        assertEquals(14, c.state.exportListenDays)
+        assertEquals(ExpressiveDemoData.notes().size, c.state.exportNotesCount)
+        assertEquals(ExpressiveDemoData.bookmarks().size, c.state.exportBookmarksCount)
+        assertTrue(c.state.exportNotesCount > 0)
+        assertTrue(c.state.exportBookmarksCount > 0)
+        assertNull(c.state.wipeConfirm)
+
+        c.send(ExIntent.OpenSettings)
+        // 导出 / 导入在预览里不读写文件，不改状态
+        val before = c.state
+        c.send(ExIntent.ExportAllData)
+        c.send(ExIntent.ExportListenCsv)
+        c.send(ExIntent.ExportNotesMd)
+        c.send(ExIntent.ImportData)
+        assertEquals(before, c.state)
+
+        // 清除收听记录：先进入确认态，取消不执行；确认后清历史，收藏 / 笔记保留
+        c.send(ExIntent.RequestWipe("listen"))
+        assertEquals("listen", c.state.wipeConfirm)
+        c.send(ExIntent.CancelWipe)
+        assertNull(c.state.wipeConfirm)
+        assertTrue(c.state.history.isNotEmpty())
+        c.send(ExIntent.RequestWipe("listen"))
+        c.send(ExIntent.ConfirmWipe)
+        assertNull(c.state.wipeConfirm)
+        assertTrue(c.state.history.isEmpty())
+        assertTrue(c.state.notes.isNotEmpty())
+
+        // 清除全部数据：历史 / 收藏 / 摘录 / 笔记 / 书签 / 未读全清
+        c.send(ExIntent.RequestWipe("all"))
+        c.send(ExIntent.ConfirmWipe)
+        assertNull(c.state.wipeConfirm)
+        assertTrue(c.state.history.isEmpty())
+        assertTrue(c.state.favorites.isEmpty())
+        assertTrue(c.state.excerpts.isEmpty())
+        assertTrue(c.state.notes.isEmpty())
+        assertTrue(c.state.bookmarks.isEmpty())
+        assertEquals(0, c.state.inboxUnread)
+    }
+
+    @Test
     fun demo_episode_detail_from_player_actions_and_back() {
         val c = ExpressiveDemoController(systemDark = { true })
         val eps = c.state.episodes

@@ -174,6 +174,16 @@ class ExpressiveBridge internal constructor(
     var opmlTicket by mutableStateOf(0)
         private set
 
+    /** 数据导出 / 导入请求计数：宿主按计数拉起系统保存 / 选择框（JSON / CSV / Markdown）。 */
+    var jsonExportTicket by mutableStateOf(0)
+        private set
+    var csvExportTicket by mutableStateOf(0)
+        private set
+    var mdExportTicket by mutableStateOf(0)
+        private set
+    var importJsonTicket by mutableStateOf(0)
+        private set
+
     /** 「录一段」请求计数：宿主检查 / 申请麦克风权限后再调 VM 开录。 */
     var recordTicket by mutableStateOf(0)
         private set
@@ -855,6 +865,11 @@ class ExpressiveBridge internal constructor(
                 moduleFloat = vm.moduleFloat,
                 skipAds = vm.skipAds,
                 skipLevelKey = vm.skipLevel.key,
+                exportProgressCount = vm.progress.size,
+                exportListenDays = vm.listenLog.days.size,
+                exportNotesCount = vm.notes.size,
+                exportBookmarksCount = vm.bookmarks.size,
+                wipeConfirm = ui.wipeConfirm,
                 downloads = downloads,
                 downloadTotalBytes = downloadTotalBytes,
                 downloadCount = downloadCount,
@@ -1403,6 +1418,21 @@ class ExpressiveBridge internal constructor(
             is ExIntent.SetModuleFloat -> vm.applyModuleFloat(intent.on)
             is ExIntent.SetSkipAds -> vm.applySkipAds(intent.on)
             is ExIntent.SetSkipLevel -> vm.applySkipLevel(intent.level)
+            // ---- 设置：数据导出 / 导入（系统文件框由宿主拉起，选好落点再回调 VM 读写）----
+            ExIntent.ExportAllData -> jsonExportTicket += 1
+            ExIntent.ExportListenCsv -> csvExportTicket += 1
+            ExIntent.ExportNotesMd -> mdExportTicket += 1
+            ExIntent.ImportData -> importJsonTicket += 1
+            is ExIntent.RequestWipe -> ui = ui.copy(wipeConfirm = intent.kind)
+            ExIntent.CancelWipe -> ui = ui.copy(wipeConfirm = null)
+            ExIntent.ConfirmWipe -> {
+                val kind = ui.wipeConfirm
+                ui = ui.copy(wipeConfirm = null)
+                when (kind) {
+                    "all" -> vm.wipeAllLocalData()
+                    "listen" -> vm.clearListenRecords()
+                }
+            }
             is ExIntent.PlayCard -> {
                 val ep = vm.episode(intent.id) ?: return
                 val ms = (intent.startSec.coerceAtLeast(0.0) * 1000.0).toLong()
@@ -1672,6 +1702,31 @@ fun ExpressiveThemeHost(
     }
     LaunchedEffect(bridge.opmlTicket) {
         if (bridge.opmlTicket > 0) opmlPicker.launch(arrayOf("*/*"))
+    }
+    // 设置 · 数据：导出全部数据（JSON）/ 收听记录（CSV）/ 笔记与书签（Markdown）、导入 JSON 合并。
+    val jsonExportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri -> if (uri != null) vm.exportToUri(uri) }
+    val csvExportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv"),
+    ) { uri -> if (uri != null) vm.exportListenCsvToUri(uri) }
+    val mdExportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/markdown"),
+    ) { uri -> if (uri != null) vm.exportNotesMarkdownToUri(uri) }
+    val jsonImportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri -> if (uri != null) vm.importFromUri(uri) }
+    LaunchedEffect(bridge.jsonExportTicket) {
+        if (bridge.jsonExportTicket > 0) jsonExportLauncher.launch("myt-sync.json")
+    }
+    LaunchedEffect(bridge.csvExportTicket) {
+        if (bridge.csvExportTicket > 0) csvExportLauncher.launch("myt-listen-log.csv")
+    }
+    LaunchedEffect(bridge.mdExportTicket) {
+        if (bridge.mdExportTicket > 0) mdExportLauncher.launch("myt-notes-bookmarks.md")
+    }
+    LaunchedEffect(bridge.importJsonTicket) {
+        if (bridge.importJsonTicket > 0) jsonImportLauncher.launch(arrayOf("*/*"))
     }
     LaunchedEffect(bridge.recordTicket) {
         if (bridge.recordTicket > 0) {

@@ -522,6 +522,11 @@ class ExpressiveDemoController(
             transcriptCacheBytes = 3_481_600L,
             coverCacheFiles = 48,
             coverCacheBytes = 9_437_184L,
+            // 数据卡片读数：预览用示例数字对齐经典「数据管理」的三行导出摘要。
+            exportProgressCount = ExpressiveDemoData.starts.size,
+            exportListenDays = 14,
+            exportNotesCount = ExpressiveDemoData.notes().size,
+            exportBookmarksCount = ExpressiveDemoData.bookmarks().size,
         )
     )
         private set
@@ -1738,6 +1743,25 @@ class ExpressiveDemoController(
             coverCacheFiles = 0,
             coverCacheBytes = 0L,
         )
+        // ---- 设置：数据导出 / 导入（预览不读写文件）；清除需二次确认，确认后清预览里的本机数据 ----
+        ExIntent.ExportAllData, ExIntent.ExportListenCsv, ExIntent.ExportNotesMd, ExIntent.ImportData -> s
+        is ExIntent.RequestWipe -> s.copy(wipeConfirm = intent.kind)
+        ExIntent.CancelWipe -> s.copy(wipeConfirm = null)
+        ExIntent.ConfirmWipe -> {
+            val kind = s.wipeConfirm
+            val cleared = s.copy(wipeConfirm = null, history = emptyList())
+            if (kind == "all") {
+                cleared.copy(
+                    favorites = emptyList(),
+                    excerpts = emptyList(),
+                    notes = emptyList(),
+                    bookmarks = emptyList(),
+                    inboxUnread = 0,
+                )
+            } else {
+                cleared
+            }
+        }
         ExIntent.Back -> when {
             s.sheet != ExSheet.None -> s.copy(sheet = ExSheet.None, lineTarget = null, word = null, shareId = null, share = null, feedInput = "", feedRecommended = emptyList())
             s.view == ExView.LocalFiles && s.localSheet != ExLocalSheet.None -> s.copy(localSheet = ExLocalSheet.None)

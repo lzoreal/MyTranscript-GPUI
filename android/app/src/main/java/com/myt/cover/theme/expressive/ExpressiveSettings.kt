@@ -413,6 +413,90 @@ fun ExSettingsView(
             }
         }
         Spacer(Modifier.height(16.dp))
+        // 数据：对应经典「数据管理」的导出 / 导入与清理（清除必须二次确认）。
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .exGlass(RoundedCornerShape(26.dp), 26.dp)
+                .padding(horizontal = 18.dp, vertical = 6.dp),
+        ) {
+            ExActionRow(
+                label = "导出全部数据",
+                value = "${state.exportProgressCount} 集进度",
+                onClick = { send(ExIntent.ExportAllData) },
+            )
+            ExActionRow(
+                label = "收听记录 CSV",
+                value = "${state.exportListenDays} 天",
+                onClick = { send(ExIntent.ExportListenCsv) },
+            )
+            ExActionRow(
+                label = "笔记与书签 Markdown",
+                value = "${state.exportNotesCount} 笔记 · ${state.exportBookmarksCount} 书签",
+                onClick = { send(ExIntent.ExportNotesMd) },
+            )
+            ExActionRow(
+                label = "导入数据并合并",
+                value = "从 JSON 文件",
+                onClick = { send(ExIntent.ImportData) },
+            )
+            val wipe = state.wipeConfirm
+            if (wipe == null) {
+                ExActionRow(
+                    label = "清除收听记录",
+                    value = "需二次确认",
+                    onClick = { send(ExIntent.RequestWipe("listen")) },
+                )
+                ExActionRow(
+                    label = "清除全部数据",
+                    value = "需二次确认",
+                    valueColor = p.onSurfaceFaint,
+                    onClick = { send(ExIntent.RequestWipe("all")) },
+                )
+            } else {
+                val all = wipe == "all"
+                ExText(
+                    text = if (all) "将清空全部本地数据，且无法恢复；应用会立即重启。" else "将清除全部收听进度与统计。",
+                    size = 12.5.sp,
+                    weight = FontWeight.Medium,
+                    color = p.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp, bottom = 10.dp),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(p.primary)
+                            .exClick(onClick = { send(ExIntent.ConfirmWipe) }, pressScale = 0.97f),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ExText(
+                            text = if (all) "确认清除全部数据" else "确认清除收听记录",
+                            size = 13.sp,
+                            weight = FontWeight.Bold,
+                            color = p.onPrimary,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(50))
+                            .exGlass(RoundedCornerShape(50), 22.dp)
+                            .exClick(onClick = { send(ExIntent.CancelWipe) }, pressScale = 0.97f)
+                            .padding(horizontal = 22.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ExText("取消", size = 13.sp, weight = FontWeight.Medium)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
         ExPaletteStrip(modifier = Modifier.padding(horizontal = 2.dp))
         if (onExitTheme != null) {
             Spacer(Modifier.height(16.dp))
@@ -464,6 +548,34 @@ private fun <T> ExSettingsChoice(
                 )
             }
         }
+    }
+}
+
+/** 设置项 · 一行动作：左标题 + 右读数，整行可点（导出 / 导入 / 清除共用）。 */
+@Composable
+private fun ExActionRow(
+    label: String,
+    value: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    valueColor: Color = exPalette().onSurfaceVariant,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(50.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .exClick(onClick = onClick, pressScale = 0.98f, highlight = 0.04f)
+            .padding(horizontal = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ExText(label, size = 15.sp, weight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        ExText(
+            text = value,
+            size = 12.5.sp,
+            weight = FontWeight.Medium,
+            color = valueColor,
+        )
     }
 }
 

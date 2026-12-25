@@ -900,6 +900,15 @@ data class ExUiState(
     val skipAds: Boolean = false,
     /** 跳过级别 key（SkipLevel.key）；默认 ads_promo，与经典 AdSkipController 一致。 */
     val skipLevelKey: String = "ads_promo",
+    // ---- 设置：数据导出与清除（对应经典「数据管理 · 导出/导入、清理」）----
+    /** 「导出全部数据」右侧读数：有播放进度的集数。 */
+    val exportProgressCount: Int = 0,
+    /** 「收听记录 CSV」右侧读数：有记录的天数。 */
+    val exportListenDays: Int = 0,
+    val exportNotesCount: Int = 0,
+    val exportBookmarksCount: Int = 0,
+    /** 清除确认态：null = 未在选择；"listen" / "all" = 待二次确认的目标。 */
+    val wipeConfirm: String? = null,
 
     /** 文字稿视图一次性的定位秒数（书签「回到原文那一句」）；消费后不再重复滚动。 */
     val trJumpSec: Double? = null,
@@ -1166,6 +1175,14 @@ sealed interface ExIntent {
     data class SetModuleFloat(val on: Boolean) : ExIntent
     data class SetSkipAds(val on: Boolean) : ExIntent
     data class SetSkipLevel(val level: SkipLevel) : ExIntent
+    // ---- 设置：数据导出 / 导入 / 清除（二次确认）----
+    data object ExportAllData : ExIntent
+    data object ExportListenCsv : ExIntent
+    data object ExportNotesMd : ExIntent
+    data object ImportData : ExIntent
+    data class RequestWipe(val kind: String) : ExIntent
+    data object CancelWipe : ExIntent
+    data object ConfirmWipe : ExIntent
     /** 点「去听」：定位到该句起点并起播、打开播放页。 */
     data class PlayCard(val id: String, val startSec: Double) : ExIntent
     /** 舞台中央播放键：视频模式内切换播放 / 暂停（非视频模式从进度处起播）。 */

@@ -30,6 +30,7 @@ import com.myt.cover.reader.SkipLevel
 import com.myt.cover.model.Show
 import com.myt.cover.ui.LocalCoverLoader
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -122,6 +123,14 @@ class ExpressiveUiTest {
             coverCacheFiles = 0,
             coverCacheBytes = 0L,
         )
+        // 数据：清除需二次确认；确认后清预览数据并收掉确认态
+        is ExIntent.RequestWipe -> s.copy(wipeConfirm = i.kind)
+        ExIntent.CancelWipe -> s.copy(wipeConfirm = null)
+        ExIntent.ConfirmWipe -> if (s.wipeConfirm == "all") {
+            s.copy(wipeConfirm = null, history = emptyList(), favorites = emptyList())
+        } else {
+            s.copy(wipeConfirm = null, history = emptyList())
+        }
         else -> s
     }
 
@@ -563,5 +572,62 @@ class ExpressiveUiTest {
         toEnd()
         compose.onNodeWithText("0 个 · 0 B").assertExists()
         compose.onNodeWithText("0 张 · 0 B").assertExists()
+    }
+
+    @Test
+    fun settings_data_card_exports_imports_and_wipe_needs_second_confirm() {
+        launch(
+            baseState().copy(
+                view = ExView.Settings,
+                exportProgressCount = 3,
+                exportListenDays = 14,
+                exportNotesCount = 4,
+                exportBookmarksCount = 6,
+            )
+        )
+        fun toEnd() {
+            compose.onNodeWithText("切换回封面染主题").performScrollTo()
+        }
+        toEnd()
+        // 三种导出 + 导入：读数与经典「数据管理」同口径
+        compose.onNodeWithText("导出全部数据").assertExists()
+        compose.onNodeWithText("3 集进度").assertExists()
+        compose.onNodeWithText("收听记录 CSV").assertExists()
+        compose.onNodeWithText("14 天").assertExists()
+        compose.onNodeWithText("笔记与书签 Markdown").assertExists()
+        compose.onNodeWithText("4 笔记 · 6 书签").assertExists()
+        compose.onNodeWithText("导出全部数据").performClick()
+        assertEquals(ExIntent.ExportAllData, intents.last())
+        toEnd()
+        compose.onNodeWithText("收听记录 CSV").performClick()
+        assertEquals(ExIntent.ExportListenCsv, intents.last())
+        toEnd()
+        compose.onNodeWithText("笔记与书签 Markdown").performClick()
+        assertEquals(ExIntent.ExportNotesMd, intents.last())
+        toEnd()
+        compose.onNodeWithText("导入数据并合并").performClick()
+        assertEquals(ExIntent.ImportData, intents.last())
+
+        // 清除收听记录：先出二次确认，取消不执行；确认才发 ConfirmWipe
+        toEnd()
+        compose.onNodeWithText("清除收听记录").performClick()
+        assertEquals(ExIntent.RequestWipe("listen"), intents.last())
+        toEnd()
+        compose.onNodeWithText("将清除全部收听进度与统计。").assertExists()
+        compose.onNodeWithText("取消").performClick()
+        assertEquals(ExIntent.CancelWipe, intents.last())
+        assertNull(state.wipeConfirm)
+
+        // 清除全部数据：确认按钮带「全部数据」文案，确认后回到选择态
+        toEnd()
+        compose.onNodeWithText("清除全部数据").performClick()
+        assertEquals(ExIntent.RequestWipe("all"), intents.last())
+        toEnd()
+        compose.onNodeWithText("将清空全部本地数据，且无法恢复；应用会立即重启。").assertExists()
+        compose.onNodeWithText("确认清除全部数据").performClick()
+        assertEquals(ExIntent.ConfirmWipe, intents.last())
+        assertNull(state.wipeConfirm)
+        toEnd()
+        compose.onNodeWithText("清除全部数据").assertExists()
     }
 }
