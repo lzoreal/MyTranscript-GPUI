@@ -8,12 +8,23 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.myt.cover.data.AiAnswerState
 import com.myt.cover.data.SEED_SHOWS
 import com.myt.cover.data.TintPair
 import com.myt.cover.feature.library.CoverLoader
+import com.myt.cover.model.Alternate
 import com.myt.cover.model.Chapter
 import com.myt.cover.model.Episode
+import com.myt.cover.model.Person
 import com.myt.cover.model.Show
+import com.myt.cover.model.TranscriptLine
+import com.myt.cover.reader.AdRange
+import com.myt.cover.reader.AskCue
+import com.myt.cover.reader.AskHit
+import com.myt.cover.reader.EpisodeAsk
+import com.myt.cover.reader.SkipLevel
+import com.myt.cover.reader.TAG_AD
+import com.myt.cover.reader.TAG_PROMO
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -103,6 +114,14 @@ object ExpressiveDemoData {
                 title = "723. The Charge of the Light Brigade: Crushing the Russian Empire",
                 dateLabel = "2026/11/16", durationSec = 4159, audioUrl = null, isSample = true,
                 chapters = chapters1,
+                persons = listOf(
+                    Person(name = "Tom Holland", role = "主持", group = "The Rest Is History"),
+                    Person(name = "Dominic Sandbrook", role = "主持", group = "The Rest Is History"),
+                ),
+                alternates = listOf(
+                    Alternate(video = true, title = "Video edition", kind = "video/mp4", bytes = 812_000_000L, uri = "https://example.invalid/demo/ep-1-video.mp4"),
+                    Alternate(title = "Audio MP3", kind = "audio/mpeg", bytes = 121_000_000L, uri = "https://example.invalid/demo/ep-1.mp3"),
+                ),
             ),
             numberLabel = "#723", isNew = true, isFavorite = true, isDownloaded = false, chapters = chapters1,
             transcript = finish(listOf(
@@ -366,6 +385,21 @@ class ExpressiveDemoController(
     /** 预览下载进度：示例里留一集下载中的（35%），便于看到进度条与「取消下载」；正式产品来自 vm.downloadProgress。 */
     private var dlProgress: Map<String, Float> = mapOf("ep-2" to 0.35f)
 
+    /** 预览正文面板：广告区间（自动跳过 / 级别 / AI 扫描 / 已忽略区间 / 手动标记区间）、本集问答（查询 / 命中 / AI 回答）、离线转写（模型就绪 / 产物句数）。 */
+    private var adAutoSkip = false
+    private var adLevel = SkipLevel.AdsPromo
+    private var adAiScanned = false
+    private val adRemoved: MutableSet<String> = mutableSetOf()
+    private val adManual: MutableMap<String, MutableList<AdRange>> = mutableMapOf()
+    private var adMark: Pair<String, Int>? = null
+    private var askEpisodeId: String? = null
+    private var askQuery = ""
+    private var askSearched = false
+    private var askHits: List<AskHit> = emptyList()
+    private var askAi: AiAnswerState? = null
+    private var asrModelReady = false
+    private val asrResults: MutableMap<String, Int> = mutableMapOf()
+
     private fun demoBytes(e: ExEpisode): Long = (e.durationMs / 1000L) * 16_000L
 
     /** 由当前单集的 isDownloaded + 演示进度重算下载页的全部展示位（正式产品由桥接从 VM 实时读取）。 */
@@ -546,6 +580,79 @@ class ExpressiveDemoController(
         return s.copy(showDetail = detail)
     }
 
+    /** 预览广告区间底表：ep-0 有一段「广告」+ 一段「自我推广」；AI 扫描再补一段 AI 命中；再叠加手动标记与已忽略。 */
+    private fun demoAdRanges(s: ExUiState, id: String): List<AdRange> {
+        val base = when (id) {
+            "ep-0" -> listOf(
+                AdRange(start = 55f, end = 92f, why = "口播提及赞助商与优惠码", tag = TAG_AD),
+                AdRange(start = 1620f, end = 1650f, why = "订阅与周边推广", tag = TAG_PROMO),
+            )
+            else -> emptyList()
+        }
+        val ai = if (adAiScanned && id == "ep-0") {
+            listOf(AdRange(start = 2365f, end = 2390f, why = "结尾致谢与会员推广", strong = true, ai = true, tag = TAG_AD))
+        } else {
+            emptyList()
+        }
+        return (base + (adManual[id] ?: emptyList()) + ai).filterNot { "${id}:${it.start.toInt()}" in adRemoved }
+    }
+
+    /** 预览本集问答的本地检索：与正式产品同一份 [EpisodeAsk.search]，取前 [EpisodeAsk.HIT_ROWS] 条。 */
+    private fun demoAskSearch(ex: ExEpisode, query: String): List<AskHit> {
+        if (query.isBlank()) return emptyList()
+        val cues = ex.transcript.map { AskCue(start = it.startSec, end = it.endSec, text = it.en, zh = it.zh) }
+        return EpisodeAsk.search(cues, query).take(EpisodeAsk.HIT_ROWS)
+    }
+
+    /** 由当前单集、字幕与面板状态重算单集详情正文四面板（正式产品由桥接从 VM 实时派生）。 */
+    private fun withPanels(s: ExUiState): ExUiState {
+        val id = s.episodeId ?: return s.copy(episodePanels = null)
+        val ex = s.episodes.firstOrNull { it.id == id } ?: return s.copy(episodePanels = null)
+        val lines = ex.transcript
+        val ad = if (lines.isEmpty()) {
+            null
+        } else {
+            ExpressiveMapping.adPanel(
+                ranges = demoAdRanges(s, id),
+                autoSkip = adAutoSkip,
+                levelLabel = adLevel.label,
+                aiBusy = false,
+                aiError = null,
+                aiHasResult = adAiScanned && id == "ep-0",
+                aiConfigured = true,
+                markStartSec = adMark?.takeIf { it.first == id }?.second,
+                enabled = true,
+            )
+        }
+        val ask = ExpressiveMapping.askPanel(
+            query = if (askEpisodeId == id) askQuery else "",
+            searched = askEpisodeId == id && askSearched,
+            hits = if (askEpisodeId == id) askHits else emptyList(),
+            hasLines = lines.isNotEmpty(),
+            aiConfigured = true,
+            ai = askAi?.takeIf { it.episodeId == id },
+        )
+        val extras = ExpressiveMapping.extras(ex.episode.persons, ex.episode.alternates)
+        val asr = ExpressiveMapping.asrPanel(
+            modelReady = asrModelReady,
+            modelError = null,
+            modelStage = "正在下载模型",
+            modelFraction = null,
+            modelSizeLabel = "42.0 MB",
+            local = ex.isDownloaded,
+            transcribing = false,
+            stage = "离线转写中",
+            fraction = null,
+            resultCount = asrResults[id],
+            hasCache = asrResults.containsKey(id),
+            error = null,
+            downloadFraction = dlProgress[id],
+            downloadedLabel = ExFormat.bytes(demoBytes(ex)),
+            hasAudio = true,
+        )
+        return s.copy(episodePanels = ExpressiveMapping.episodePanels(ad = ad, ask = ask, extras = extras, asr = asr))
+    }
+
     /** 由目录单集 + 预览进度重算单集详情（hero / 主胶囊 / 次动作 / 章节高亮 / 文字稿预览）。 */
     private fun withEpisode(s: ExUiState): ExUiState {
         val id = s.episodeId ?: return s.copy(episodeDetail = null)
@@ -579,7 +686,7 @@ class ExpressiveDemoController(
             bilingual = true,
             activeChapter = activeChapter,
         )
-        return s.copy(episodeDetail = detail)
+        return withPanels(s.copy(episodeDetail = detail))
     }
 
     /** 由当前目录与预览计数重算「我的」页（正式产品由桥接从 VM 实时派生）。 */
@@ -883,7 +990,7 @@ class ExpressiveDemoController(
             val startMs = intent.startSec * 1000L
             if (s.episode(intent.id) == null) return s
             if (s.nowPlayingId == intent.id) {
-                s.copy(view = ExView.Player, sheet = ExSheet.None, episodeId = null, episodeDetail = null, positionMs = startMs, isPlaying = true)
+                s.copy(view = ExView.Player, sheet = ExSheet.None, episodeId = null, episodeDetail = null, episodePanels = null, positionMs = startMs, isPlaying = true)
             } else {
                 reduce(s, ExIntent.PlayEpisode(intent.id, openPlayer = true)).copy(positionMs = startMs)
             }
@@ -908,6 +1015,126 @@ class ExpressiveDemoController(
                 positionMs = intent.startSec?.let { (it * 1000.0).toLong() } ?: s.positionMs,
             )
         }
+        // ---- 单集正文四面板：广告区间 / 本集问答 / Podcasting 2.0 / 离线语音转写 ----
+        ExIntent.ToggleAdAutoSkip -> if (s.view == ExView.EpisodeDetail) {
+            adAutoSkip = !adAutoSkip
+            withPanels(s)
+        } else s
+        ExIntent.CycleAdSkipLevel -> if (s.view == ExView.EpisodeDetail) {
+            adLevel = when (adLevel) {
+                SkipLevel.Ads -> SkipLevel.AdsPromo
+                SkipLevel.AdsPromo -> SkipLevel.All
+                SkipLevel.All -> SkipLevel.Ads
+            }
+            withPanels(s)
+        } else s
+        is ExIntent.AdScanWithAi -> if (s.view == ExView.EpisodeDetail && intent.id == "ep-0") {
+            adAiScanned = true
+            withPanels(s)
+        } else s
+        is ExIntent.AdSkipRange -> {
+            val r = s.episodePanels?.ad?.ranges?.getOrNull(intent.index) ?: return s
+            val ep = s.episode(intent.id) ?: return s
+            val ms = ((r.endSec + 0.2) * 1000.0).toLong().coerceIn(0L, ep.durationMs)
+            withPanels(
+                if (s.nowPlayingId == ep.id) s.copy(positionMs = ms, isPlaying = true)
+                else s.copy(nowPlayingId = ep.id, positionMs = ms, isPlaying = true)
+            )
+        }
+        is ExIntent.AdJumpRange -> {
+            val r = s.episodePanels?.ad?.ranges?.getOrNull(intent.index) ?: return s
+            val ep = s.episode(intent.id) ?: return s
+            val ms = ((r.startSec - 1).coerceAtLeast(0) * 1000L)
+            withPanels(
+                if (s.nowPlayingId == ep.id) s.copy(positionMs = ms, isPlaying = true)
+                else s.copy(nowPlayingId = ep.id, positionMs = ms, isPlaying = true)
+            )
+        }
+        is ExIntent.AdRemoveRange -> {
+            val r = s.episodePanels?.ad?.ranges?.getOrNull(intent.index) ?: return s
+            adRemoved.add("${intent.id}:${r.startSec}")
+            withPanels(s)
+        }
+        ExIntent.AdMarkBegin -> {
+            val cur = s.nowPlayingId ?: return s
+            adMark = cur to (s.positionMs / 1000L).toInt()
+            withPanels(s)
+        }
+        ExIntent.AdMarkFinish -> {
+            val mark = adMark ?: return s
+            adMark = null
+            if (mark.first != s.nowPlayingId) return withPanels(s)
+            val start = mark.second
+            val end = (s.positionMs / 1000L).toInt().coerceIn(start + 1, maxOf(start + 1, (s.durationMs / 1000L).toInt()))
+            adManual.getOrPut(mark.first) { mutableListOf() }.add(
+                AdRange(start = start.toFloat(), end = end.toFloat(), why = "手动标记", tag = TAG_AD)
+            )
+            withPanels(s)
+        }
+        ExIntent.AdMarkCancel -> {
+            adMark = null
+            if (s.view == ExView.EpisodeDetail) withPanels(s) else s
+        }
+        is ExIntent.AskQueryChange -> {
+            val ex = s.episodes.firstOrNull { it.id == intent.id } ?: return s
+            askEpisodeId = intent.id
+            askQuery = intent.query
+            if (intent.query.isBlank()) {
+                askSearched = false
+                askHits = emptyList()
+            } else {
+                askSearched = true
+                askHits = demoAskSearch(ex, intent.query)
+            }
+            if (s.view == ExView.EpisodeDetail) withPanels(s) else s
+        }
+        is ExIntent.AskSearchNow -> {
+            val ex = s.episodes.firstOrNull { it.id == intent.id } ?: return s
+            askEpisodeId = intent.id
+            askSearched = true
+            askHits = demoAskSearch(ex, askQuery)
+            if (s.view == ExView.EpisodeDetail) withPanels(s) else s
+        }
+        is ExIntent.AskAiNow -> {
+            val ex = s.episodes.firstOrNull { it.id == intent.id } ?: return s
+            val q = askQuery.trim()
+            if (q.isEmpty()) return s
+            askEpisodeId = intent.id
+            val hits = askHits.ifEmpty { demoAskSearch(ex, q) }
+            val first = ex.transcript.firstOrNull()
+            val answer = when {
+                hits.isNotEmpty() -> {
+                    val h = hits.first()
+                    val c = EpisodeAsk.clockLabel(h.start)
+                    "节目里原话是：「${h.text.take(80)}」[$c]"
+                }
+                first != null -> "这集里没提到 [${EpisodeAsk.clockLabel(first.startSec)}]"
+                else -> "这集里没提到"
+            }
+            askAi = AiAnswerState(episodeId = intent.id, question = q, loading = false, answer = answer, error = "")
+            if (s.view == ExView.EpisodeDetail) withPanels(s) else s
+        }
+        is ExIntent.AskJump -> {
+            val ep = s.episode(intent.id) ?: return s
+            val ms = (intent.atSec.coerceAtLeast(0.0) * 1000.0).toLong().coerceIn(0L, ep.durationMs)
+            withPanels(
+                if (s.nowPlayingId == ep.id) s.copy(positionMs = ms, isPlaying = true)
+                else s.copy(nowPlayingId = ep.id, positionMs = ms, isPlaying = true)
+            )
+        }
+        is ExIntent.CopyAlternateLink -> s
+        ExIntent.DownloadAsrModel -> {
+            asrModelReady = true
+            if (s.view == ExView.EpisodeDetail) withPanels(s) else s
+        }
+        ExIntent.CancelAsrModelDownload -> s
+        is ExIntent.TranscribeOffline -> {
+            val ex = s.episodes.firstOrNull { it.id == intent.id } ?: return s
+            if (!ex.isDownloaded) return s
+            asrResults[ex.id] = ex.transcript.size
+            if (s.view == ExView.EpisodeDetail) withPanels(s) else s
+        }
+        is ExIntent.CancelTranscribe -> s
         ExIntent.OpenLocalFiles -> s.copy(
             view = ExView.LocalFiles,
             sheet = ExSheet.None,
@@ -1197,7 +1424,7 @@ class ExpressiveDemoController(
             // 节目详情：回到进来之前那一页，清掉详情持有
             s.view == ExView.ShowDetail -> s.copy(view = s.showReturn, showId = null, showDetail = null)
             // 单集详情：回到进来之前那一页，清掉详情持有
-            s.view == ExView.EpisodeDetail -> s.copy(view = s.episodeReturn, episodeId = null, episodeDetail = null)
+            s.view == ExView.EpisodeDetail -> s.copy(view = s.episodeReturn, episodeId = null, episodeDetail = null, episodePanels = null)
             // 发现页：榜单浮层开着时先收浮层
             s.view == ExView.Discover && s.chartOpen -> s.copy(chartOpen = false)
             s.view == ExView.Transcript && s.trFocus -> s.copy(trFocus = false)
@@ -1210,6 +1437,7 @@ class ExpressiveDemoController(
                 trJumpSec = null,
                 episodeId = null,
                 episodeDetail = null,
+                episodePanels = null,
                 videoId = null,
                 video = null,
                 lineTarget = null,

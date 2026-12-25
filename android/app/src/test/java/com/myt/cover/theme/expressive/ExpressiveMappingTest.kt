@@ -1,9 +1,12 @@
 package com.myt.cover.theme.expressive
 
 import com.myt.cover.AppViewModel
+import com.myt.cover.data.AiAnswerState
 import com.myt.cover.data.RadioStation
+import com.myt.cover.model.Alternate
 import com.myt.cover.model.Chapter
 import com.myt.cover.model.Episode
+import com.myt.cover.model.Person
 import com.myt.cover.model.Show
 import com.myt.cover.model.TranscriptLine
 import com.myt.cover.model.WordTime
@@ -14,9 +17,14 @@ import com.myt.cover.playback.ListenMonthCard
 import com.myt.cover.playback.ListenOverview
 import com.myt.cover.playback.ListeningSummary
 import com.myt.cover.playback.ShowListening
+import com.myt.cover.reader.AdRange
+import com.myt.cover.reader.AskHit
 import com.myt.cover.reader.BookmarkItem
 import com.myt.cover.reader.Excerpt
 import com.myt.cover.reader.NoteItem
+import com.myt.cover.reader.TAG_AD
+import com.myt.cover.reader.TAG_FILLER
+import com.myt.cover.reader.TAG_PROMO
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -969,5 +977,153 @@ class ExpressiveMappingTest {
         assertEquals("0:12", exLineClock(12.4))
         assertEquals("12:05", exLineClock(725.0))
         assertEquals("0:00", exLineClock(-3.0))
+    }
+
+    @Test
+    fun panels_mapping_covers_ad_ask_extras_and_asr() {
+        // ---- 广告区间 ----
+        val ad = ExpressiveMapping.adPanel(
+            ranges = listOf(
+                AdRange(start = 55.7f, end = 92.2f, why = "口播提及赞助商", tag = TAG_AD),
+                AdRange(start = 1620f, end = 1650f, why = "订阅推广", tag = TAG_PROMO),
+                AdRange(start = 2000f, end = 2010f, why = "开场寒暄", tag = TAG_FILLER),
+                AdRange(start = -3f, end = -1f, why = "脏数据", ai = true, strong = true),
+            ),
+            autoSkip = true, levelLabel = "广告 + 推广", aiBusy = false, aiError = "  ",
+            aiHasResult = true, aiConfigured = true, markStartSec = 61, enabled = true,
+        )
+        assertEquals(listOf("广告", "自我推广", "寒暄", "广告"), ad.ranges.map { it.tagLabel })
+        // 起止按秒向下取整，终点不早于起点
+        assertEquals(listOf(55, 1620, 2000, 0), ad.ranges.map { it.startSec })
+        assertEquals(listOf(92, 1650, 2010, 0), ad.ranges.map { it.endSec })
+        assertEquals(listOf(false, false, false, true), ad.ranges.map { it.ai })
+        assertEquals(listOf(false, false, false, true), ad.ranges.map { it.strong })
+        assertEquals("口播提及赞助商", ad.ranges[0].why)
+        assertTrue(ad.autoSkip)
+        assertEquals("广告 + 推广", ad.levelLabel)
+        assertEquals(61, ad.markStartSec)
+        assertNull(ad.aiError) // 空白错误按无处理
+        val adIdle = ExpressiveMapping.adPanel(
+            ranges = emptyList(), autoSkip = false, levelLabel = "仅广告", aiBusy = true, aiError = "配额不足",
+            aiHasResult = false, aiConfigured = false, markStartSec = -5, enabled = false,
+        )
+        assertTrue(adIdle.ranges.isEmpty())
+        assertTrue(adIdle.aiBusy)
+        assertEquals("配额不足", adIdle.aiError)
+        assertFalse(adIdle.autoSkip)
+        assertEquals(0, adIdle.markStartSec)
+        assertFalse(adIdle.enabled)
+
+        // ---- 本集问答 ----
+        val hits = listOf(
+            AskHit(index = 3, start = 65.4, end = 72.0, text = "The order was given.", zh = "命令下达。", score = 120),
+            AskHit(index = 5, start = 3725.0, end = 3730.0, text = "Another line.", zh = "", score = 40),
+        )
+        val ask = ExpressiveMapping.askPanel(
+            query = "order", searched = true, hits = hits, hasLines = true, aiConfigured = true,
+            ai = AiAnswerState(
+                episodeId = "ep-0", question = "谁下了命令？", loading = false,
+                answer = "是上级指挥官下达的命令 [1:05]，骑兵旅随后前进 [1:02:05]。另有 [注] 这类非时间方括号忽略。",
+            ),
+        )
+        assertEquals("order", ask.query)
+        assertTrue(ask.searched)
+        assertEquals(2, ask.hits.size)
+        assertEquals(65.4, ask.hits[0].startSec, 0.0001)
+        assertEquals("1:05", ask.hits[0].clock)
+        assertEquals("命令下达。", ask.hits[0].zh)
+        assertEquals("1:02:05", ask.hits[1].clock)
+        val ai = ask.ai!!
+        assertEquals("谁下了命令？", ai.question)
+        assertFalse(ai.loading)
+        assertEquals("", ai.error)
+        // 引用去重（[1:05] 出现两次只留一条），解析不出时间的 [x] 丢弃
+        assertEquals(listOf("1:05", "1:02:05"), ai.citations.map { it.label })
+        assertEquals(65.0, ai.citations[0].sec, 0.0001)
+        assertEquals(3725.0, ai.citations[1].sec, 0.0001)
+        // 没有 AI 回答 / 行数不足 / 未配置
+        val ask2 = ExpressiveMapping.askPanel("", false, emptyList(), hasLines = false, aiConfigured = false, ai = null)
+        assertNull(ask2.ai)
+        assertFalse(ask2.searched)
+        assertTrue(ask2.hits.isEmpty())
+        assertFalse(ask2.hasLines)
+        assertFalse(ask2.aiConfigured)
+
+        // ---- Podcasting 2.0 ----
+        assertNull(ExpressiveMapping.extras(emptyList(), emptyList()))
+        // 只有人物没有音源也算扩展块（都空才返回 null）
+        assertEquals(1, ExpressiveMapping.extras(listOf(Person(name = "  ")), emptyList())!!.persons.size)
+        val extras = ExpressiveMapping.extras(
+            persons = listOf(
+                Person(name = "Tom Holland", role = "主持", group = "The Rest Is History"),
+                Person(name = "", role = "", group = ""),
+            ),
+            alternates = listOf(
+                Alternate(video = true, title = "Video edition", kind = "video/mp4", bytes = 812_000_000L, uri = "https://example.invalid/v.mp4"),
+                Alternate(video = false, title = "", kind = "audio/mpeg", bytes = 500_000L, uri = "https://example.invalid/a.mp3"),
+                Alternate(video = false, title = "", kind = "", bytes = 0L, uri = ""),
+            ),
+        )!!
+        assertEquals(listOf("Tom Holland", "未具名"), extras.persons.map { it.name })
+        assertEquals("主持 · The Rest Is History", extras.persons[0].sub)
+        assertEquals("", extras.persons[1].sub)
+        assertEquals(listOf("Video edition", "audio/mpeg", "未命名音源"), extras.alternates.map { it.title })
+        assertEquals("视频 · video/mp4 · 774.4 MB", extras.alternates[0].meta)
+        assertEquals("音频 · audio/mpeg · 488 KB", extras.alternates[1].meta)
+        assertEquals("音频", extras.alternates[2].meta)
+        assertEquals("https://example.invalid/v.mp4", extras.alternates[0].uri)
+
+        // ---- 离线语音转写 ----
+        val asr = ExpressiveMapping.asrPanel(
+            modelReady = false, modelError = "网络超时", modelStage = "正在解压模型", modelFraction = 0.4f,
+            modelSizeLabel = "42.0 MB", local = false, transcribing = false, stage = "离线转写中",
+            fraction = null, resultCount = null, hasCache = false, error = "识别失败",
+            downloadFraction = null, downloadedLabel = "0 MB", hasAudio = true,
+        )
+        assertFalse(asr.modelReady)
+        assertTrue(asr.modelDownloading)
+        assertEquals("正在解压模型", asr.modelStage)
+        assertEquals(0.4f, asr.modelFraction, 0.0001f)
+        assertEquals("网络超时", asr.modelError)
+        assertEquals("识别失败", asr.error)
+        assertEquals("42.0 MB", asr.modelSizeLabel)
+        // 就绪 + 本机音频 + 转写中：不显示模型下载态；进度越界夹到 0..1
+        val asr2 = ExpressiveMapping.asrPanel(
+            modelReady = true, modelError = "", modelStage = "", modelFraction = 0.9f,
+            modelSizeLabel = "42.0 MB", local = true, transcribing = true, stage = "正在识别第 2 段",
+            fraction = 1.6f, resultCount = null, hasCache = false, error = null,
+            downloadFraction = 0.35f, downloadedLabel = "38.1 MB", hasAudio = true,
+        )
+        assertFalse(asr2.modelDownloading)
+        assertEquals(0f, asr2.modelFraction, 0.0001f)
+        assertNull(asr2.modelError)
+        assertTrue(asr2.local)
+        assertTrue(asr2.transcribing)
+        assertEquals("正在识别第 2 段", asr2.stage)
+        assertEquals(1f, asr2.fraction, 0.0001f)
+        assertEquals(0.35f, asr2.downloadFraction!!, 0.0001f)
+        // 空阶段文案走默认；结果句数 / 缓存透传
+        val asr3 = ExpressiveMapping.asrPanel(
+            modelReady = true, modelError = null, modelStage = "", modelFraction = null,
+            modelSizeLabel = "42.0 MB", local = true, transcribing = false, stage = "",
+            fraction = null, resultCount = 12, hasCache = true, error = null,
+            downloadFraction = null, downloadedLabel = "38.1 MB", hasAudio = false,
+        )
+        assertEquals("离线转写中", asr3.stage)
+        assertEquals(0f, asr3.fraction, 0.0001f)
+        assertEquals(12, asr3.resultCount)
+        assertTrue(asr3.hasCache)
+        assertNull(asr3.downloadFraction)
+        assertFalse(asr3.hasAudio)
+
+        // ---- 汇总 ----
+        val panels = ExpressiveMapping.episodePanels(ad = ad, ask = ask, extras = extras, asr = asr)
+        assertEquals(ad, panels.ad)
+        assertEquals(ask, panels.ask)
+        assertEquals(extras, panels.extras)
+        assertEquals(asr, panels.asr)
+        val bare = ExpressiveMapping.episodePanels(ad = null, ask = ask2, extras = null, asr = asr3)
+        assertNull(bare.ad)
+        assertNull(bare.extras)
     }
 }

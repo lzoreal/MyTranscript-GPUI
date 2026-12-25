@@ -30,6 +30,14 @@ import com.myt.cover.AppViewModel
 import com.myt.cover.addLineBookmark
 import com.myt.cover.addLineNote
 import com.myt.cover.addToQueue
+import com.myt.cover.adJumpRange
+import com.myt.cover.adMarkBegin
+import com.myt.cover.adMarkCancel
+import com.myt.cover.adMarkFinish
+import com.myt.cover.adRemoveRange
+import com.myt.cover.adSkipRange
+import com.myt.cover.aiAdsBusy
+import com.myt.cover.aiAdsError
 import com.myt.cover.aiChapterError
 import com.myt.cover.aiChaptersBusy
 import com.myt.cover.applyAutoScroll
@@ -38,8 +46,20 @@ import com.myt.cover.applyDownloadTranscript
 import com.myt.cover.applyGlassQuality
 import com.myt.cover.applyReaderFont
 import com.myt.cover.applyReaderLead
+import com.myt.cover.applySkipLevel
 import com.myt.cover.applySpeed
 import com.myt.cover.applyWifiOnlyDownload
+import com.myt.cover.askAiNow
+import com.myt.cover.cancelAsrModelDownload
+import com.myt.cover.cancelTranscribe
+import com.myt.cover.downloadAsrModel
+import com.myt.cover.hasAsrCache
+import com.myt.cover.isTranscribing
+import com.myt.cover.scanAdsWithAi
+import com.myt.cover.toggleAdAutoSkip
+import com.myt.cover.transcribeOffline
+import com.myt.cover.ui.formatBytes
+import com.myt.cover.reader.SkipLevel
 import com.myt.cover.isLineBookmarked
 import com.myt.cover.removeLineBookmark
 import com.myt.cover.cancelLocalRecording
@@ -430,7 +450,7 @@ class ExpressiveBridge internal constructor(
             }
             // 单集详情：只在详情视图里读章节 / 文字稿 / 下载进度（这些状态变化不惊动其它页面）。
             val onEpisode = ui.view == ExView.EpisodeDetail
-            val episodeDetail = if (onEpisode) {
+            val episodeWithPanels = if (onEpisode) {
                 val raw = ui.episodeId?.let { vm.episode(it) }
                 val detailShow = raw?.let { vm.show(it.showId) }
                 if (raw == null || detailShow == null) {
@@ -443,11 +463,48 @@ class ExpressiveBridge internal constructor(
                     } else {
                         raw.chapters.indexOfLast { progMs >= it.startSec * 1000L }.coerceAtLeast(0)
                     }
-                    val trLines = if (vm.isTranscriptReady(raw.id)) {
-                        ExpressiveMapping.transcript(vm.transcriptLines(raw.id))
-                    } else {
-                        emptyList()
-                    }
+                    val rawLines = if (vm.isTranscriptReady(raw.id)) vm.transcriptLines(raw.id) else emptyList()
+                    val trLines = ExpressiveMapping.transcript(rawLines)
+                    // 正文四面板：广告区间（有文字稿才出现）/ Podcasting 2.0 / 本集问答 / 离线语音转写。
+                    val panels = ExpressiveMapping.episodePanels(
+                        ad = if (rawLines.isEmpty()) null else ExpressiveMapping.adPanel(
+                            ranges = vm.adRangesForLines(rawLines, raw.id),
+                            autoSkip = vm.skipAds,
+                            levelLabel = vm.skipLevel.label,
+                            aiBusy = vm.aiAdsBusy(raw.id),
+                            aiError = vm.aiAdsError(raw.id),
+                            aiHasResult = vm.aiAdRanges.containsKey(raw.id),
+                            aiConfigured = vm.aiConfigured,
+                            markStartSec = vm.adMark?.takeIf { it.first == raw.id }?.second?.toInt(),
+                            enabled = raw.hasAudio,
+                        ),
+                        ask = ExpressiveMapping.askPanel(
+                            query = if (vm.askEpisodeId == raw.id) vm.askQuery else "",
+                            searched = vm.askEpisodeId == raw.id && vm.askSearched,
+                            hits = if (vm.askEpisodeId == raw.id) vm.askHits else emptyList(),
+                            hasLines = rawLines.isNotEmpty(),
+                            aiConfigured = vm.aiConfigured,
+                            ai = vm.aiAnswer?.takeIf { it.episodeId == raw.id },
+                        ),
+                        extras = ExpressiveMapping.extras(raw.persons, raw.alternates),
+                        asr = ExpressiveMapping.asrPanel(
+                            modelReady = vm.asrModelReady,
+                            modelError = vm.asrModelError,
+                            modelStage = vm.asrModelStage,
+                            modelFraction = vm.asrModelFraction,
+                            modelSizeLabel = formatBytes(vm.asrModelSize),
+                            local = vm.hasLocalAudio(raw.id),
+                            transcribing = vm.isTranscribing(raw.id),
+                            stage = vm.asrStage,
+                            fraction = vm.asrFraction,
+                            resultCount = vm.asrResultFor(raw.id)?.lines?.size,
+                            hasCache = vm.hasAsrCache(raw.id),
+                            error = vm.asrError,
+                            downloadFraction = vm.downloadFraction(raw.id),
+                            downloadedLabel = formatBytes(vm.downloadedBytes(raw.id)),
+                            hasAudio = raw.hasAudio,
+                        ),
+                    )
                     ExpressiveMapping.episodeDetail(
                         show = detailShow,
                         ep = raw,
@@ -465,11 +522,13 @@ class ExpressiveBridge internal constructor(
                         lines = trLines,
                         bilingual = vm.bilingual,
                         activeChapter = activeChapter,
-                    )
+                    ) to panels
                 }
             } else {
                 null
             }
+            val episodeDetail = episodeWithPanels?.first
+            val episodePanels = episodeWithPanels?.second
             // 「我的」页：只在我的视图里算（本月概览 + 本机各项计数）。
             val me = if (ui.view == ExView.Me) {
                 val st = ExpressiveMapping.stats(
@@ -573,6 +632,7 @@ class ExpressiveBridge internal constructor(
                 episodeId = if (onEpisode) ui.episodeId else null,
                 episodeReturn = ui.episodeReturn,
                 episodeDetail = episodeDetail,
+                episodePanels = episodePanels,
                 trReturn = ui.trReturn,
                 me = me,
                 listening = listening,
@@ -927,6 +987,38 @@ class ExpressiveBridge internal constructor(
                     )
                 }
             }
+            // ---- 单集正文四面板：广告区间 / 本集问答 / Podcasting 2.0 / 离线语音转写 ----
+            ExIntent.ToggleAdAutoSkip -> if (ui.view == ExView.EpisodeDetail) vm.toggleAdAutoSkip()
+            ExIntent.CycleAdSkipLevel -> if (ui.view == ExView.EpisodeDetail) {
+                val next = when (vm.skipLevel) {
+                    SkipLevel.Ads -> SkipLevel.AdsPromo
+                    SkipLevel.AdsPromo -> SkipLevel.All
+                    SkipLevel.All -> SkipLevel.Ads
+                }
+                vm.applySkipLevel(next)
+            }
+            is ExIntent.AdScanWithAi -> vm.scanAdsWithAi(intent.id)
+            is ExIntent.AdSkipRange -> vm.adSkipRange(intent.id, intent.index)
+            is ExIntent.AdJumpRange -> vm.adJumpRange(intent.id, intent.index)
+            is ExIntent.AdRemoveRange -> vm.adRemoveRange(intent.id, intent.index)
+            ExIntent.AdMarkBegin -> vm.adMarkBegin()
+            ExIntent.AdMarkFinish -> vm.adMarkFinish()
+            ExIntent.AdMarkCancel -> vm.adMarkCancel()
+            is ExIntent.AskQueryChange -> vm.onAskQueryChange(intent.id, intent.query)
+            is ExIntent.AskSearchNow -> vm.askSearchNow(intent.id)
+            is ExIntent.AskAiNow -> vm.askAiNow(intent.id)
+            is ExIntent.AskJump -> vm.askJump(intent.id, intent.atSec)
+            is ExIntent.CopyAlternateLink -> vm.toast(
+                when {
+                    intent.uri.isBlank() -> "这个音源没有直链地址"
+                    intent.ok -> "已复制直链"
+                    else -> "复制失败：剪贴板不可用"
+                }
+            )
+            ExIntent.DownloadAsrModel -> vm.downloadAsrModel()
+            ExIntent.CancelAsrModelDownload -> vm.cancelAsrModelDownload()
+            is ExIntent.TranscribeOffline -> vm.episode(intent.id)?.let { vm.transcribeOffline(it) }
+            is ExIntent.CancelTranscribe -> vm.cancelTranscribe()
             ExIntent.OpenLocalFiles -> ui = ui.copy(view = ExView.LocalFiles, sheet = ExSheet.None, localSheet = ExLocalSheet.None)
             ExIntent.OpenLocalImportSheet -> ui = ui.copy(localSheet = ExLocalSheet.Import)
             ExIntent.OpenLocalLinkSheet -> {
@@ -1140,12 +1232,13 @@ fun ExpressiveThemeHost(
             state.nowPlayingId?.let { vm.ensureTranscript(it) }
         }
     }
-    // 进入单集详情时补齐章节与文字稿（与经典 EpisodeScreen 的 LaunchedEffect 同口径）
+    // 进入单集详情时补齐章节与文字稿、重置本集问答（与经典 EpisodeScreen 的 LaunchedEffect 同口径）
     LaunchedEffect(state.view, state.episodeId) {
         if (state.view == ExView.EpisodeDetail) {
             val id = state.episodeId ?: return@LaunchedEffect
             vm.ensureChapters(id)
             vm.ensureTranscript(id)
+            vm.resetAsk(id)
         }
     }
 

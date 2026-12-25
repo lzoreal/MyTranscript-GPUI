@@ -1,9 +1,12 @@
 package com.myt.cover.theme.expressive
 
+import com.myt.cover.data.AiAnswerState
 import com.myt.cover.data.ChartEntry
 import com.myt.cover.data.LocalAudio
 import com.myt.cover.data.RadioStation
+import com.myt.cover.model.Alternate
 import com.myt.cover.model.Episode
+import com.myt.cover.model.Person
 import com.myt.cover.model.Show
 import com.myt.cover.model.TranscriptLine
 import com.myt.cover.playback.DayEpisodeUse
@@ -12,9 +15,14 @@ import com.myt.cover.playback.ListenLog
 import com.myt.cover.playback.ListenOverview
 import com.myt.cover.playback.ListeningSummary
 import com.myt.cover.playback.ShowListening
+import com.myt.cover.reader.AdRange
+import com.myt.cover.reader.AdScan
+import com.myt.cover.reader.AskHit
 import com.myt.cover.reader.BookmarkItem
+import com.myt.cover.reader.EpisodeAsk
 import com.myt.cover.reader.Excerpt
 import com.myt.cover.reader.NoteItem
+import com.myt.cover.reader.PodcastExtras
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -603,6 +611,140 @@ object ExpressiveMapping {
             description = ep.description,
         )
     }
+
+/** 广告区间面板：疑似区间（含 AI 合并结果）+ 自动跳过 / 级别 + AI 状态 + 手动标记起点。 */
+    fun adPanel(
+        ranges: List<AdRange>,
+        autoSkip: Boolean,
+        levelLabel: String,
+        aiBusy: Boolean,
+        aiError: String?,
+        aiHasResult: Boolean,
+        aiConfigured: Boolean,
+        markStartSec: Int?,
+        enabled: Boolean,
+    ): ExAdPanel = ExAdPanel(
+        ranges = ranges.map { r ->
+            val start = r.start.toInt().coerceAtLeast(0)
+            val end = r.end.toInt().coerceAtLeast(start)
+            ExAdRange(
+                startSec = start,
+                endSec = end,
+                tagLabel = AdScan.tagLabel(r.tagName()),
+                ai = r.ai,
+                strong = r.strong,
+                why = r.why,
+            )
+        },
+        autoSkip = autoSkip,
+        levelLabel = levelLabel,
+        aiBusy = aiBusy,
+        aiError = aiError?.takeIf { it.isNotBlank() },
+        aiHasResult = aiHasResult,
+        aiConfigured = aiConfigured,
+        markStartSec = markStartSec?.coerceAtLeast(0),
+        enabled = enabled,
+    )
+
+    /** 本集问答面板：本地检索命中（时钟标签）+ AI 回答（含引用时间点）。 */
+    fun askPanel(
+        query: String,
+        searched: Boolean,
+        hits: List<AskHit>,
+        hasLines: Boolean,
+        aiConfigured: Boolean,
+        ai: AiAnswerState?,
+    ): ExAskPanel {
+        val aiModel = ai?.let {
+            ExAskAi(
+                question = it.question,
+                loading = it.loading,
+                error = it.error,
+                answer = it.answer,
+                citations = EpisodeAsk.splitCitations(it.answer)
+                    .mapNotNull { (label, sec) -> sec?.let { s -> ExAskCitation(label, s) } }
+                    .distinctBy { it.label }
+                    .take(6),
+            )
+        }
+        return ExAskPanel(
+            query = query,
+            searched = searched,
+            hits = hits.map { h ->
+                ExAskHit(startSec = h.start, clock = EpisodeAsk.clockLabel(h.start), text = h.text, zh = h.zh)
+            },
+            hasLines = hasLines,
+            aiConfigured = aiConfigured,
+            ai = aiModel,
+        )
+    }
+
+    /** Podcasting 2.0：人物（姓名 + 「角色 · 分组」）与其他音源（标题回退 / 「视频/音频 · 类型 · 体积」）；都空返回 null。 */
+    fun extras(persons: List<Person>, alternates: List<Alternate>): ExExtras? {
+        if (persons.isEmpty() && alternates.isEmpty()) return null
+        return ExExtras(
+            persons = persons.map { p ->
+                ExPerson(
+                    name = p.name.ifBlank { "未具名" },
+                    sub = PodcastExtras.personSubtitle(p.role, p.group),
+                )
+            },
+            alternates = alternates.map { alt ->
+                val meta = buildList {
+                    add(if (alt.video) "视频" else "音频")
+                    if (alt.kind.isNotBlank()) add(alt.kind)
+                    val bytes = PodcastExtras.formatAltBytes(alt.bytes)
+                    if (bytes.isNotBlank()) add(bytes)
+                }.joinToString(" · ")
+                ExAlternate(title = PodcastExtras.alternateTitle(alt), meta = meta, uri = alt.uri)
+            },
+        )
+    }
+
+    /** 离线语音转写面板：模型四态 + 本机音频 + 转写进度 + 产物句数 + 失败。 */
+    fun asrPanel(
+        modelReady: Boolean,
+        modelError: String?,
+        modelStage: String,
+        modelFraction: Float?,
+        modelSizeLabel: String,
+        local: Boolean,
+        transcribing: Boolean,
+        stage: String,
+        fraction: Float?,
+        resultCount: Int?,
+        hasCache: Boolean,
+        error: String?,
+        downloadFraction: Float?,
+        downloadedLabel: String,
+        hasAudio: Boolean,
+    ): ExAsrPanel = ExAsrPanel(
+        modelReady = modelReady,
+        modelError = modelError?.takeIf { it.isNotBlank() },
+        modelDownloading = !modelReady && modelFraction != null,
+        modelStage = modelStage.ifBlank { "正在下载模型" },
+        // 已就绪时进度归零（下载态由 modelDownloading 单独表达）
+        modelFraction = if (modelReady) 0f else (modelFraction ?: 0f).coerceIn(0f, 1f),
+        modelSizeLabel = modelSizeLabel,
+        local = local,
+        transcribing = transcribing,
+        stage = stage.ifBlank { "离线转写中" },
+        fraction = (fraction ?: 0f).coerceIn(0f, 1f),
+        resultCount = resultCount,
+        hasCache = hasCache,
+        error = error?.takeIf { it.isNotBlank() },
+        downloadFraction = downloadFraction?.coerceIn(0f, 1f),
+        downloadedLabel = downloadedLabel,
+        hasAudio = hasAudio,
+    )
+
+    /** 单集正文四面板汇总：广告区间（无文字稿时为 null）+ 本集问答 + Podcasting 2.0（都空为 null）+ 离线语音转写。 */
+    fun episodePanels(
+        ad: ExAdPanel?,
+        ask: ExAskPanel,
+        extras: ExExtras?,
+        asr: ExAsrPanel,
+    ): ExEpisodePanels = ExEpisodePanels(ad = ad, ask = ask, extras = extras, asr = asr)
 
 /** 下载 id 集合：已下载 ∪ 下载中，去重后按字典序（与经典下载页同口径）。 */
     fun downloadIds(downloaded: Set<String>, progressKeys: Set<String>): List<String> =

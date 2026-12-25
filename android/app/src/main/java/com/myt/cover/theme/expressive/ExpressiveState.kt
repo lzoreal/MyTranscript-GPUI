@@ -353,6 +353,115 @@ data class ExEpisodeDetail(
     val description: String,
 )
 
+/** 广告区间面板里的一段：起止秒 + 类型标签（广告 / 自我推广 / 寒暄）+ 是否 AI / 强命中 + 命中理由。 */
+@Immutable
+data class ExAdRange(
+    val startSec: Int,
+    val endSec: Int,
+    val tagLabel: String,
+    val ai: Boolean,
+    val strong: Boolean,
+    val why: String,
+)
+
+/** 广告区间面板（有文字稿才出现）：自动跳过 / 级别 / AI 语义扫描 / 区间列表 / 手动标记。 */
+@Immutable
+data class ExAdPanel(
+    val ranges: List<ExAdRange>,
+    val autoSkip: Boolean,
+    val levelLabel: String,
+    val aiBusy: Boolean,
+    val aiError: String?,
+    val aiHasResult: Boolean,
+    val aiConfigured: Boolean,
+    /** 正在从当前时间标记广告时的起点（秒）；null = 未在标记。 */
+    val markStartSec: Int?,
+    /** 本集是否可播（跳过 / 听开头只在可播时生效）。 */
+    val enabled: Boolean,
+)
+
+/** 本集问答的一条本地检索命中。 */
+@Immutable
+data class ExAskHit(
+    val startSec: Double,
+    val clock: String,
+    val text: String,
+    val zh: String,
+)
+
+/** AI 回答里的一条带时间引用。 */
+@Immutable
+data class ExAskCitation(val label: String, val sec: Double)
+
+/** 本集问答的 AI 回答（加载中 / 失败 / 正文 + 引用）。 */
+@Immutable
+data class ExAskAi(
+    val question: String,
+    val loading: Boolean,
+    val error: String,
+    val answer: String,
+    val citations: List<ExAskCitation>,
+)
+
+/** 本集问答面板：输入词 + 检索态 + 命中列表 + AI 回答。 */
+@Immutable
+data class ExAskPanel(
+    val query: String,
+    val searched: Boolean,
+    val hits: List<ExAskHit>,
+    val hasLines: Boolean,
+    val aiConfigured: Boolean,
+    val ai: ExAskAi?,
+)
+
+/** Podcasting 2.0 的一位人物：姓名 + 「角色 · 分组」。 */
+@Immutable
+data class ExPerson(val name: String, val sub: String)
+
+/** Podcasting 2.0 的一个其他音源：标题 + 「视频/音频 · 类型 · 体积」+ 直链。 */
+@Immutable
+data class ExAlternate(val title: String, val meta: String, val uri: String)
+
+/** Podcasting 2.0 扩展：谁在这集里 / 这一集的其他音源（两者都空时整块不渲染）。 */
+@Immutable
+data class ExExtras(
+    val persons: List<ExPerson> = emptyList(),
+    val alternates: List<ExAlternate> = emptyList(),
+)
+
+/** 离线语音转写面板（模型下载 / 就绪 / 本机音频 / 转写进度 / 结果 / 失败）。 */
+@Immutable
+data class ExAsrPanel(
+    val modelReady: Boolean,
+    val modelError: String?,
+    val modelDownloading: Boolean,
+    val modelStage: String,
+    val modelFraction: Float,
+    val modelSizeLabel: String,
+    /** 本机是否已有该集音频。 */
+    val local: Boolean,
+    val transcribing: Boolean,
+    val stage: String,
+    val fraction: Float,
+    /** 离线文字稿句数（转写产物）；null = 还没有结果。 */
+    val resultCount: Int?,
+    val hasCache: Boolean,
+    val error: String?,
+    /** 本集音频下载进度；null = 未在下载。 */
+    val downloadFraction: Float?,
+    val downloadedLabel: String,
+    val hasAudio: Boolean,
+)
+
+/** 单集详情正文四面板（仅 EpisodeDetail 视图填充）。 */
+@Immutable
+data class ExEpisodePanels(
+    val ad: ExAdPanel? = null,
+    val ask: ExAskPanel? = null,
+    val extras: ExExtras? = null,
+    val asr: ExAsrPanel? = null,
+)
+
 /** 「我的」页主视觉里的一根 7 日脉冲（当天用主色）。 */
 @Immutable
 data class ExMeBar(
@@ -578,6 +687,8 @@ data class ExUiState(
     /** 进入单集详情前所在视图（返回时回到这里）。 */
     val episodeReturn: ExView = ExView.Home,
     val episodeDetail: ExEpisodeDetail? = null,
+    /** 单集详情正文四面板（广告区间 / 本集问答 / Podcasting 2.0 / 离线语音转写）。 */
+    val episodePanels: ExEpisodePanels? = null,
     /** 文字稿视图的返回目标（播放页 / 单集详情 / 摘录与笔记）；默认回播放页。 */
     val trReturn: ExView = ExView.Player,
     /** 「我的」页（仅 Me 视图填充）。 */
@@ -762,6 +873,29 @@ sealed interface ExIntent {
     data class PlayEpisodeAction(val id: String) : ExIntent
     /** 读文字稿 / 读全文 / 读某一行（可选定位秒数）；模块关闭时 VM 自己提示且不切页。 */
     data class ReadEpisode(val id: String, val startSec: Double? = null) : ExIntent
+    // ---- 单集正文面板 ----
+    /** 广告区间：自动跳过开关 / 跳过级别轮换 / AI 语义扫描 / 跳过这段 / 听开头 / 忽略区间 / 手动标记起止。 */
+    data object ToggleAdAutoSkip : ExIntent
+    data object CycleAdSkipLevel : ExIntent
+    data class AdScanWithAi(val id: String) : ExIntent
+    data class AdSkipRange(val id: String, val index: Int) : ExIntent
+    data class AdJumpRange(val id: String, val index: Int) : ExIntent
+    data class AdRemoveRange(val id: String, val index: Int) : ExIntent
+    data object AdMarkBegin : ExIntent
+    data object AdMarkFinish : ExIntent
+    data object AdMarkCancel : ExIntent
+    /** 本集问答：改输入词 / 立即检索 / AI 回答 / 跳到命中或引用时间点。 */
+    data class AskQueryChange(val id: String, val query: String) : ExIntent
+    data class AskSearchNow(val id: String) : ExIntent
+    data class AskAiNow(val id: String) : ExIntent
+    data class AskJump(val id: String, val atSec: Double) : ExIntent
+    /** Podcasting 2.0「复制直链」：剪贴板由界面写入，[ok] 表示写入成功。 */
+    data class CopyAlternateLink(val uri: String, val ok: Boolean) : ExIntent
+    /** 离线语音转写：下载 / 暂停下载模型 / 转写本集 / 取消转写。 */
+    data object DownloadAsrModel : ExIntent
+    data object CancelAsrModelDownload : ExIntent
+    data class TranscribeOffline(val id: String) : ExIntent
+    data class CancelTranscribe(val id: String) : ExIntent
     // ---- 我的 ----
     data object OpenMe : ExIntent
     /** 打开「摘录与笔记」并直接落在指定分段（摘录 / 书签 / 笔记）。 */

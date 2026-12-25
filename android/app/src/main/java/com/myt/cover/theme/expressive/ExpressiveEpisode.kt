@@ -30,8 +30,9 @@ import com.myt.cover.ui.MpIconKind
 
 /**
  * 单集详情（对应经典 EpisodeScreen）：首屏是封面锚点 + 节目标题与元信息，主胶囊「播放 / 继续播放 / 暂停」+
- * 「读文字稿」并列；次级动作一行无框图标键（加入队列 / 下载 / 收藏 / 分享）；正文为章节（四态 + 当前章高亮）、
- * 文字稿前三行（点行进阅读页定位那一句）与节目说明。留白与字重分层，不加卡片容器与分隔线。
+ * 「读文字稿」并列；次级动作一行无框图标键（加入队列 / 下载 / 收藏 / 分享 / 视频）；正文为章节（四态 + 当前章高亮）、
+ * 文字稿前三行（点行进阅读页定位那一句）、广告区间 / Podcasting 2.0 / 本集问答 / 离线语音转写四面板与节目说明。
+ * 留白与字重分层，不加卡片容器与分隔线。
  */
 @Composable
 fun ExEpisodeView(
@@ -359,6 +360,20 @@ fun ExEpisodeView(
                     }
                 }
             }
+        }
+        // ---- 正文四面板（与经典 EpisodeScreen 同序：广告区间 → Podcasting 2.0 → 本集问答 → 离线语音转写）----
+        val panels = state.episodePanels
+        if (panels?.ad != null) {
+            item(key = "ad-panel", contentType = "panel") { ExAdPanelItem(panels.ad, d.id, send) }
+        }
+        if (panels?.extras != null) {
+            item(key = "extras-panel", contentType = "panel") { ExExtrasItem(panels.extras, send) }
+        }
+        if (panels?.ask != null) {
+            item(key = "ask-panel", contentType = "panel") { ExAskPanelItem(panels.ask, d.id, send) }
+        }
+        if (panels?.asr != null) {
+            item(key = "asr-panel", contentType = "panel") { ExAsrPanelItem(panels.asr, d.id, send) }
         }
         if (d.description.isNotBlank()) {
             item(key = "desc-head", contentType = "section") {

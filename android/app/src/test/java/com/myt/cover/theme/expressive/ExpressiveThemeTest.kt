@@ -1173,6 +1173,168 @@ class ExpressiveThemeTest {
     }
 
     @Test
+    fun demo_episode_panels_cover_ads_ask_extras_and_asr() {
+        val c = ExpressiveDemoController(systemDark = { true })
+        val ep0 = ExpressiveDemoData.episodes().first()
+        c.send(ExIntent.OpenEpisodeDetail(ep0.id))
+        assertEquals(ExView.EpisodeDetail, c.state.view)
+        // ---- ep-0 初始四面板：有广告区间 / 无 Podcasting 2.0（都空 → null）/ 问答空 / 模型未下载但本集已下载 ----
+        val p0 = c.state.episodePanels!!
+        val ad0 = p0.ad!!
+        assertEquals(listOf("广告", "自我推广"), ad0.ranges.map { it.tagLabel })
+        assertEquals(listOf(55, 1620), ad0.ranges.map { it.startSec })
+        assertEquals(listOf(92, 1650), ad0.ranges.map { it.endSec })
+        assertEquals("口播提及赞助商与优惠码", ad0.ranges[0].why)
+        assertFalse(ad0.autoSkip)
+        assertEquals("广告 + 推广", ad0.levelLabel)
+        assertFalse(ad0.aiBusy)
+        assertFalse(ad0.aiHasResult)
+        assertTrue(ad0.aiConfigured)
+        assertNull(ad0.markStartSec)
+        assertTrue(ad0.enabled)
+        assertNull(p0.extras)
+        assertEquals("", p0.ask!!.query)
+        assertFalse(p0.ask!!.searched)
+        assertTrue(p0.ask!!.hits.isEmpty())
+        assertTrue(p0.ask!!.hasLines)
+        assertNull(p0.ask!!.ai)
+        val asr0 = p0.asr!!
+        assertFalse(asr0.modelReady)
+        assertFalse(asr0.modelDownloading)
+        assertEquals("42.0 MB", asr0.modelSizeLabel)
+        assertTrue(asr0.local) // ep-0 初始已下载
+        assertFalse(asr0.transcribing)
+        assertNull(asr0.resultCount)
+        assertFalse(asr0.hasCache)
+        assertNull(asr0.downloadFraction)
+        assertTrue(asr0.hasAudio)
+        assertTrue(asr0.downloadedLabel.isNotBlank())
+
+        // ---- 广告区间交互：自动跳过 / 级别轮换 / AI 扫描 / 听开头 / 跳过这段 / 忽略 / 手动标记起止 ----
+        c.send(ExIntent.ToggleAdAutoSkip)
+        assertTrue(c.state.episodePanels!!.ad!!.autoSkip)
+        c.send(ExIntent.CycleAdSkipLevel)
+        assertEquals("广告 + 推广 + 寒暄", c.state.episodePanels!!.ad!!.levelLabel)
+        c.send(ExIntent.CycleAdSkipLevel)
+        assertEquals("仅广告", c.state.episodePanels!!.ad!!.levelLabel)
+        c.send(ExIntent.CycleAdSkipLevel)
+        assertEquals("广告 + 推广", c.state.episodePanels!!.ad!!.levelLabel)
+        c.send(ExIntent.AdScanWithAi(ep0.id))
+        val adAi = c.state.episodePanels!!.ad!!
+        assertTrue(adAi.aiHasResult)
+        assertEquals(3, adAi.ranges.size)
+        assertEquals(2365, adAi.ranges.last().startSec)
+        assertEquals(2390, adAi.ranges.last().endSec)
+        assertTrue(adAi.ranges.last().ai)
+        assertTrue(adAi.ranges.last().strong)
+        // 听开头：跳到广告开头前 1 秒并起播
+        c.send(ExIntent.AdJumpRange(ep0.id, 0))
+        assertEquals((55 - 1) * 1000L, c.state.positionMs)
+        assertTrue(c.state.isPlaying)
+        // 跳过这段：跳到结束 + 0.2 秒
+        c.send(ExIntent.AdSkipRange(ep0.id, 1))
+        assertEquals((1650 * 1000L) + 200L, c.state.positionMs)
+        // 忽略：从列表移除该区间
+        c.send(ExIntent.AdRemoveRange(ep0.id, 1))
+        val adAfterRemove = c.state.episodePanels!!.ad!!
+        assertEquals(listOf(55, 2365), adAfterRemove.ranges.map { it.startSec })
+
+        // 手动标记：从当前时间记起点 → 播到结束处点「到此为止」→ 落成一段手动区间；取消则只清标记
+        c.send(ExIntent.AdMarkBegin)
+        assertEquals(1650, c.state.episodePanels!!.ad!!.markStartSec)
+        c.send(ExIntent.Seek(1_700_000L))
+        c.send(ExIntent.AdMarkFinish)
+        val adManual = c.state.episodePanels!!.ad!!
+        assertNull(adManual.markStartSec)
+        assertEquals(3, adManual.ranges.size)
+        val manual = adManual.ranges.single { it.startSec == 1650 }
+        assertEquals(1700, manual.endSec)
+        assertEquals("广告", manual.tagLabel)
+        assertEquals("手动标记", manual.why)
+        // 手动区间排在底表与 AI 区间之间，AI 那段仍在末尾
+        assertTrue(adManual.ranges.last().ai)
+        c.send(ExIntent.AdMarkBegin)
+        assertEquals(1700, c.state.episodePanels!!.ad!!.markStartSec)
+        c.send(ExIntent.AdMarkCancel)
+        assertNull(c.state.episodePanels!!.ad!!.markStartSec)
+
+        // ---- 本集问答：输入 → 本地检索命中原话（高亮词 + 时钟）→ AI 回答带引用 → 跳转 → 清空 ----
+        c.send(ExIntent.AskQueryChange(ep0.id, "plate"))
+        val ask1 = c.state.episodePanels!!.ask!!
+        assertEquals("plate", ask1.query)
+        assertTrue(ask1.searched)
+        assertEquals(2, ask1.hits.size)
+        assertEquals("28:07", ask1.hits[0].clock)
+        assertEquals(28 * 60 + 7.0, ask1.hits[0].startSec, 0.001)
+        assertTrue(ask1.hits.all { it.text.contains("plate", ignoreCase = true) })
+        assertTrue(ask1.hits.all { it.zh.isNotBlank() })
+        assertNull(ask1.ai)
+        c.send(ExIntent.AskAiNow(ep0.id))
+        val ai = c.state.episodePanels!!.ask!!.ai!!
+        assertEquals("plate", ai.question)
+        assertFalse(ai.loading)
+        assertEquals("", ai.error)
+        assertTrue(ai.answer.contains("plates"))
+        assertEquals(listOf(ask1.hits[0].clock), ai.citations.map { it.label })
+        assertEquals(ask1.hits[0].startSec, ai.citations[0].sec, 0.001)
+        c.send(ExIntent.AskJump(ep0.id, 1687.0))
+        assertEquals(1_687_000L, c.state.positionMs)
+        assertTrue(c.state.isPlaying)
+        // 清空输入：命中与检索态一并清掉（AI 回答仍留在本集）
+        c.send(ExIntent.AskQueryChange(ep0.id, ""))
+        val ask2 = c.state.episodePanels!!.ask!!
+        assertEquals("", ask2.query)
+        assertFalse(ask2.searched)
+        assertTrue(ask2.hits.isEmpty())
+        assertTrue(ask2.ai != null)
+        // 空白输入点「检索原话」：已检索但没有命中
+        c.send(ExIntent.AskSearchNow(ep0.id))
+        assertTrue(c.state.episodePanels!!.ask!!.searched)
+        assertTrue(c.state.episodePanels!!.ask!!.hits.isEmpty())
+
+        // ---- 离线语音转写：下载模型 → 就绪；本集已下载 → 离线转写产出句数 ----
+        c.send(ExIntent.DownloadAsrModel)
+        assertTrue(c.state.episodePanels!!.asr!!.modelReady)
+        c.send(ExIntent.CancelAsrModelDownload) // 无下载时无操作
+        c.send(ExIntent.TranscribeOffline(ep0.id))
+        val asr1 = c.state.episodePanels!!.asr!!
+        assertEquals(ep0.transcript.size, asr1.resultCount)
+        assertTrue(asr1.hasCache)
+        assertFalse(asr1.transcribing)
+        c.send(ExIntent.CancelTranscribe(ep0.id)) // 未在转写时无操作
+        assertEquals(ep0.transcript.size, c.state.episodePanels!!.asr!!.resultCount)
+
+        // ---- ep-1：Podcasting 2.0 人物 + 其他音源；本集未下载 → 离线转写无产物 ----
+        c.send(ExIntent.OpenEpisodeDetail("ep-1"))
+        val p1 = c.state.episodePanels!!
+        val extras = p1.extras!!
+        assertEquals(listOf("Tom Holland", "Dominic Sandbrook"), extras.persons.map { it.name })
+        assertEquals("主持 · The Rest Is History", extras.persons[0].sub)
+        assertEquals(listOf("Video edition", "Audio MP3"), extras.alternates.map { it.title })
+        assertEquals("视频 · video/mp4 · 774.4 MB", extras.alternates[0].meta)
+        assertEquals("音频 · audio/mpeg · 115.4 MB", extras.alternates[1].meta)
+        assertEquals("https://example.invalid/demo/ep-1-video.mp4", extras.alternates[0].uri)
+        // ep-1 只有一段 AI 之外的底表（空）：未发现区间
+        assertTrue(p1.ad!!.ranges.isEmpty())
+        assertFalse(p1.asr!!.local)
+        assertNull(p1.asr!!.downloadFraction)
+        c.send(ExIntent.TranscribeOffline("ep-1"))
+        assertNull(c.state.episodePanels!!.asr!!.resultCount)
+        // 非当前集：不显示当前集的问答与 AI 回答
+        assertEquals("", p1.ask!!.query)
+        assertNull(p1.ask!!.ai)
+        // 复制直链不改变状态
+        c.send(ExIntent.CopyAlternateLink(extras.alternates[0].uri, true))
+        assertEquals(ExView.EpisodeDetail, c.state.view)
+
+        // 返回上一页：详情与面板一并清掉
+        c.send(ExIntent.Back)
+        assertEquals(ExView.Home, c.state.view)
+        assertNull(c.state.episodeDetail)
+        assertNull(c.state.episodePanels)
+    }
+
+    @Test
     fun demo_data_is_complete_and_consistent() {
         val eps = ExpressiveDemoData.episodes()
         assertEquals(6, eps.size)
