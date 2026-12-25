@@ -4,16 +4,18 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,15 +48,25 @@ internal fun QueueSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
             tint = p.onSurfaceVariant,
         )
     }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp)
-            .padding(bottom = 6.dp),
+    // 队列在未手动排队时会退到全量单集（真实目录 280 集），必须懒加载；高度封顶避免小屏撑破 Sheet。
+    LazyColumn(
+        modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        state.queue.forEachIndexed { idx, item ->
+        if (state.queue.isEmpty()) {
+            item(key = "queue-empty") {
+                Spacer(Modifier.height(18.dp))
+                ExText(
+                    text = "队列为空",
+                    size = 14.sp,
+                    weight = FontWeight.Medium,
+                    color = p.onSurfaceFaint,
+                    modifier = Modifier.padding(start = 8.dp, bottom = 18.dp),
+                )
+            }
+        }
+        itemsIndexed(state.queue, key = { _, item -> item.id }, contentType = { _, _ -> "queue" }) { idx, item ->
             val active = item.id == state.nowPlayingId
             val rowBg = if (active) {
                 Modifier.clip(RoundedCornerShape(18.dp)).background(p.primaryContainer)

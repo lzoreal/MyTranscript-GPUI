@@ -13,11 +13,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,89 +45,93 @@ fun ExHomeView(
     modifier: Modifier = Modifier,
 ) {
     val p = exPalette()
-    val scroll = rememberScrollState()
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(scroll)
-            .padding(contentPadding)
-            .padding(horizontal = 20.dp),
+    val hero = state.hero
+    val list = state.homeEpisodes
+    // 真实目录 14 节目 × 20 集 = 280 集：必须懒加载，不能整表组合。
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 20.dp,
+            end = 20.dp,
+            top = contentPadding.calculateTopPadding(),
+            bottom = contentPadding.calculateBottomPadding() + 28.dp,
+        ),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                ExText("播客", size = 30.sp, weight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp)
-                if (state.dateLabel.isNotEmpty()) {
-                    ExText(
-                        text = state.dateLabel,
-                        size = 12.5.sp,
-                        weight = FontWeight.Medium,
-                        color = p.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 3.dp),
+        item(key = "header", contentType = "header") {
+            Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        ExText("播客", size = 30.sp, weight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp)
+                        if (state.dateLabel.isNotEmpty()) {
+                            ExText(
+                                text = state.dateLabel,
+                                size = 12.5.sp,
+                                weight = FontWeight.Medium,
+                                color = p.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 3.dp),
+                            )
+                        }
+                    }
+                    ExGlyphButton(
+                        glyph = if (state.dark) ExGlyphKind.Sun else ExGlyphKind.Moon,
+                        contentDescription = if (state.dark) "切换到亮色" else "切换到暗色",
+                        onClick = {
+                            send(
+                                ExIntent.SetAppearance(
+                                    if (state.dark) ExAppearance.Light else ExAppearance.Dark
+                                )
+                            )
+                        },
+                        size = 42.dp,
+                        iconSize = 20.dp,
                     )
                 }
-            }
-            ExGlyphButton(
-                glyph = if (state.dark) ExGlyphKind.Sun else ExGlyphKind.Moon,
-                contentDescription = if (state.dark) "切换到亮色" else "切换到暗色",
-                onClick = {
-                    send(
-                        ExIntent.SetAppearance(
-                            if (state.dark) ExAppearance.Light else ExAppearance.Dark
+
+                Spacer(Modifier.height(14.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ExHomeFilter.entries.forEach { f ->
+                        ExChip(
+                            text = "${f.label} ${state.count(f)}",
+                            selected = state.homeFilter == f,
+                            onClick = { send(ExIntent.SetFilter(f)) },
+                            height = 34.dp,
+                            horizontalPadding = 12.dp,
                         )
+                    }
+                }
+
+                if (hero != null) {
+                    Spacer(Modifier.height(14.dp))
+                    ExHeroCard(
+                        episode = hero,
+                        state = state,
+                        onClick = { send(ExIntent.PlayEpisode(hero.id, openPlayer = true)) },
+                        onTogglePlay = { send(ExIntent.TogglePlay) },
                     )
-                },
-                size = 42.dp,
-                iconSize = 20.dp,
-            )
-        }
+                }
 
-        Spacer(Modifier.height(14.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ExHomeFilter.entries.forEach { f ->
-                ExChip(
-                    text = "${f.label} ${state.count(f)}",
-                    selected = state.homeFilter == f,
-                    onClick = { send(ExIntent.SetFilter(f)) },
-                    height = 34.dp,
-                    horizontalPadding = 12.dp,
-                )
+                Spacer(Modifier.height(22.dp))
+                ExText(state.homeFilter.label, size = 18.sp, weight = FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                if (list.isEmpty()) {
+                    Spacer(Modifier.height(16.dp))
+                    ExText("暂无单集", color = p.onSurfaceFaint, size = 14.sp, weight = FontWeight.Medium)
+                }
             }
         }
-
-        val hero = state.hero
-        if (hero != null) {
-            Spacer(Modifier.height(14.dp))
-            ExHeroCard(
-                episode = hero,
-                state = state,
-                onClick = { send(ExIntent.PlayEpisode(hero.id, openPlayer = true)) },
-                onTogglePlay = { send(ExIntent.TogglePlay) },
+        items(list, key = { it.id }, contentType = { "episode" }) { ep ->
+            val active = ep.id == state.nowPlayingId
+            ExEpisodeRow(
+                episode = ep,
+                active = active,
+                playing = active && state.isPlaying,
+                modifier = Modifier.padding(vertical = 2.dp),
+                onClick = { send(ExIntent.PlayEpisode(ep.id, openPlayer = true)) },
             )
         }
-
-        Spacer(Modifier.height(22.dp))
-        ExText(state.homeFilter.label, size = 18.sp, weight = FontWeight.Bold)
-        Spacer(Modifier.height(6.dp))
-        val list = state.homeEpisodes
-        if (list.isEmpty()) {
-            Spacer(Modifier.height(16.dp))
-            ExText("暂无单集", color = p.onSurfaceFaint, size = 14.sp, weight = FontWeight.Medium)
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            list.forEach { ep ->
-                val active = ep.id == state.nowPlayingId
-                ExEpisodeRow(
-                    episode = ep,
-                    active = active,
-                    playing = active && state.isPlaying,
-                    onClick = { send(ExIntent.PlayEpisode(ep.id, openPlayer = true)) },
-                )
-            }
-        }
-        Spacer(Modifier.height(28.dp))
     }
 }
 
@@ -374,11 +378,12 @@ fun ExSearchView(
             Spacer(Modifier.height(28.dp))
             ExText("无匹配结果", size = 14.sp, weight = FontWeight.Medium, color = p.onSurfaceFaint)
         } else {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                contentPadding = PaddingValues(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                results.forEach { ep ->
+                items(results, key = { it.id }, contentType = { "episode" }) { ep ->
                     ExEpisodeRow(
                         episode = ep,
                         active = ep.id == state.nowPlayingId,
@@ -386,7 +391,6 @@ fun ExSearchView(
                         onClick = { send(ExIntent.PlayEpisode(ep.id, openPlayer = true)) },
                     )
                 }
-                Spacer(Modifier.height(24.dp))
             }
         }
     }
