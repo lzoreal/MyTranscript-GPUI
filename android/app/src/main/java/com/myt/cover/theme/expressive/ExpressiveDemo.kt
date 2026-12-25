@@ -206,6 +206,56 @@ object ExpressiveDemoData {
         return listOf(ep0, ep1, ep2, ep3, ep4, ep5)
     }
 
+    /** 预览用收听统计（正式产品里来自 vm.listenOverview() + vm.listeningSummary()）。 */
+    fun stats(): ExStats {
+        val eps = episodes()
+        val week = listOf(
+            ExStatBar("2026-12-20", "日", 20, 0L, today = false),
+            ExStatBar("2026-12-21", "一", 21, 600_000L, today = false),
+            ExStatBar("2026-12-22", "二", 22, 1_800_000L, today = false),
+            ExStatBar("2026-12-23", "三", 23, 3_600_000L, today = false),
+            ExStatBar("2026-12-24", "四", 24, 1_200_000L, today = false),
+            ExStatBar("2026-12-25", "五", 25, 0L, today = false),
+            ExStatBar("2026-12-26", "六", 26, 5_400_000L, today = true),
+        )
+        fun row(e: ExEpisode, ms: Long, count: Int) =
+            ExStatShow(e.show, e.show.id, e.show.name, e.show.cat, ms, count)
+        val monthTotal = 32_400_000L // 9 小时
+        return ExStats(
+            monthTotalMs = monthTotal,
+            monthFinished = 12,
+            monthRead = 4,
+            streakDays = 5,
+            weekBars = week,
+            monthTop = listOf(row(eps[0], 5_400_000L, 3), row(eps[1], 3_600_000L, 2)),
+            totalMs = 41_400_000L, // 11 小时 30 分钟
+            listenedCount = 42,
+            finishedCount = 18,
+            progressCount = 7,
+            topShows = listOf(row(eps[0], 12_600_000L, 6), row(eps[1], 9_000_000L, 4), row(eps[3], 3_600_000L, 2)),
+            year = 2026,
+            yearMonths = (1..12).map { m ->
+                val total = if (m == 12) monthTotal else if (m == 11) 18_000_000L else 0L
+                ExStatMonth(
+                    month = m,
+                    totalMs = total,
+                    episodes = if (total > 0L) (if (m == 12) 12 else 6) else 0,
+                    activeDays = if (total > 0L) 6 else 0,
+                    averageDailyMs = if (total > 0L) total / 6 else 0L,
+                    current = m == 12,
+                )
+            },
+        )
+    }
+
+    fun statsDayDetail(): List<ExStatDayEpisode> {
+        val eps = episodes()
+        return listOf(
+            ExStatDayEpisode(eps[0].episode.title, 2_400_000L),
+            ExStatDayEpisode(eps[1].episode.title, 1_200_000L),
+        )
+    }
+
     /** 预览用电台目录（正式产品里来自 RadioController 的在线目录 + 本机收藏）。 */
     fun stations(): List<ExStation> = listOf(
         ExStation(id = "demo-news", name = "NPR News Now", meta = "美国 · 新闻", isFavorite = true),
@@ -395,6 +445,19 @@ class ExpressiveDemoController(
         ExIntent.OpenSearch -> s.copy(view = ExView.Search, sheet = ExSheet.None)
         ExIntent.OpenInbox -> s.copy(view = ExView.Inbox, sheet = ExSheet.None)
         ExIntent.OpenHistory -> s.copy(view = ExView.History, sheet = ExSheet.None)
+        ExIntent.OpenStats -> s.copy(
+            view = ExView.Stats,
+            sheet = ExSheet.None,
+            stats = ExpressiveDemoData.stats(),
+            statsDay = -1,
+            statsDate = "",
+            statsDayDetail = emptyList(),
+        )
+        is ExIntent.SelectStatDay -> if (s.statsDay == intent.index) {
+            s.copy(statsDay = -1, statsDate = "", statsDayDetail = emptyList())
+        } else {
+            s.copy(statsDay = intent.index, statsDate = intent.date, statsDayDetail = ExpressiveDemoData.statsDayDetail())
+        }
         is ExIntent.OpenInboxItem -> {
             val entry = s.inbox.firstOrNull { it.episode.id == intent.id } ?: return s
             val target = s.episode(intent.id) ?: return s
@@ -469,7 +532,7 @@ class ExpressiveDemoController(
             s.sheet != ExSheet.None -> s.copy(sheet = ExSheet.None)
             s.view == ExView.Transcript && s.trFocus -> s.copy(trFocus = false)
             s.view == ExView.Transcript -> s.copy(view = ExView.Player, trFocus = false)
-            s.view != ExView.Home -> s.copy(view = ExView.Home)
+            s.view != ExView.Home -> s.copy(view = ExView.Home, statsDay = -1, statsDate = "", statsDayDetail = emptyList())
             else -> s
         }
     }

@@ -7,6 +7,7 @@ import com.myt.cover.model.Show
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -361,6 +362,47 @@ class ExpressiveThemeTest {
         assertEquals("ep-1", c.state.searchResults.first().id)
         c.send(ExIntent.Back)
         assertEquals(ExView.Home, c.state.view)
+    }
+
+    @Test
+    fun demo_stats_sections_day_pick_collapse_and_back() {
+        val c = ExpressiveDemoController(systemDark = { true })
+        c.send(ExIntent.OpenStats)
+        assertEquals(ExView.Stats, c.state.view)
+        val st = c.state.stats
+        assertNotNull(st)
+        assertEquals(7, st!!.weekBars.size)
+        assertTrue(st.weekBars.last().today)
+        assertEquals(12, st.yearMonths.size)
+        assertTrue(st.yearMonths.last().current)
+        assertEquals(-1, c.state.statsDay)
+        assertTrue(c.state.statsDayDetail.isEmpty())
+
+        // 点第 3 根柱（23 日）→ 选中并拉当天明细
+        c.send(ExIntent.SelectStatDay(3, "2026-12-23"))
+        assertEquals(3, c.state.statsDay)
+        assertEquals("2026-12-23", c.state.statsDate)
+        assertEquals(2, c.state.statsDayDetail.size)
+        assertEquals(2_400_000L, c.state.statsDayDetail.first().totalMs)
+
+        // 换选第 1 根 → 明细随之切换
+        c.send(ExIntent.SelectStatDay(1, "2026-12-21"))
+        assertEquals(1, c.state.statsDay)
+        assertEquals("2026-12-21", c.state.statsDate)
+
+        // 再点同一根 → 收起，明细清空
+        c.send(ExIntent.SelectStatDay(1, "2026-12-21"))
+        assertEquals(-1, c.state.statsDay)
+        assertEquals("", c.state.statsDate)
+        assertTrue(c.state.statsDayDetail.isEmpty())
+
+        // 带着选中态返回首页 → 选中态清零，下次进来回默认
+        c.send(ExIntent.SelectStatDay(2, "2026-12-22"))
+        assertEquals(2, c.state.statsDay)
+        c.send(ExIntent.Back)
+        assertEquals(ExView.Home, c.state.view)
+        assertEquals(-1, c.state.statsDay)
+        assertTrue(c.state.statsDayDetail.isEmpty())
     }
 
     @Test

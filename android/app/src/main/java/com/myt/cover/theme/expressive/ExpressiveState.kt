@@ -8,7 +8,7 @@ import com.myt.cover.model.WordTime
 import java.util.Locale
 
 /** 主题内的一级画面。 */
-enum class ExView { Home, Inbox, History, Radio, Search, Player, Transcript, Settings }
+enum class ExView { Home, Inbox, History, Stats, Radio, Search, Player, Transcript, Settings }
 
 /** 底部 Sheet。 */
 enum class ExSheet { None, Queue, Features }
@@ -91,6 +91,65 @@ data class ExHistoryItem(
     val finished: Boolean,
 )
 
+/** 收听统计：一次映射 `listenOverview()` + `listeningSummary()` 的全部展示位（口径与经典统计页一致）。 */
+@Immutable
+data class ExStats(
+    val monthTotalMs: Long,
+    val monthFinished: Int,
+    val monthRead: Int,
+    val streakDays: Int,
+    val weekBars: List<ExStatBar>,
+    /** 本月听最多的节目（overview.topShows）。 */
+    val monthTop: List<ExStatShow>,
+    /** 累计收听（summary）。 */
+    val totalMs: Long,
+    val listenedCount: Int,
+    val finishedCount: Int,
+    val progressCount: Int,
+    val topShows: List<ExStatShow>,
+    val year: Int,
+    val yearMonths: List<ExStatMonth>,
+)
+
+/** 最近 7 天的一根柱。 */
+@Immutable
+data class ExStatBar(
+    val date: String,
+    val label: String,
+    val dayOfMonth: Int,
+    val totalMs: Long,
+    val today: Boolean,
+)
+
+/** 统计里的节目行：目录里还在的节目挂 [show]（出封面）；空则只有名字。 */
+@Immutable
+data class ExStatShow(
+    val show: Show?,
+    val showId: String,
+    val name: String,
+    val cat: String,
+    val listenedMs: Long,
+    val episodesListened: Int,
+)
+
+/** 年度回顾的一张月卡。 */
+@Immutable
+data class ExStatMonth(
+    val month: Int,
+    val totalMs: Long,
+    val episodes: Int,
+    val activeDays: Int,
+    val averageDailyMs: Long,
+    val current: Boolean,
+)
+
+/** 某天明细里的一集。 */
+@Immutable
+data class ExStatDayEpisode(
+    val title: String,
+    val totalMs: Long,
+)
+
 /** 直播电台一行（目录项 / 在播台）。 */
 @Immutable
 data class ExStation(
@@ -160,6 +219,16 @@ data class ExUiState(
     val inboxUnread: Int = 0,
     /** 收听历史（仅历史视图填充）：最近收听倒序。 */
     val history: List<ExHistoryItem> = emptyList(),
+    /** 统计模块开关（主设置「统计」模块；关闭时首页不摆入口，OpenStats 也不生效）。 */
+    val statsEnabled: Boolean = true,
+    /** 收听统计（仅统计视图填充）。 */
+    val stats: ExStats? = null,
+    /** 选中的最近 7 天柱子下标；-1 = 未选（明细收起）。 */
+    val statsDay: Int = -1,
+    /** 选中柱子的日期（同 [statsDay] 配对；收起时为空串）。 */
+    val statsDate: String = "",
+    /** 选中那天的逐集明细（选中态才拉取）。 */
+    val statsDayDetail: List<ExStatDayEpisode> = emptyList(),
     /** 电台当前分类 key（见 [ExRadioCat]）。 */
     val radioCategory: String = ExRadioCat.All.key,
     /** 当前分类下的电台列表（「收藏」= 本机收藏）。 */
@@ -252,6 +321,9 @@ sealed interface ExIntent {
     data object OpenRadio : ExIntent
     data object OpenInbox : ExIntent
     data object OpenHistory : ExIntent
+    data object OpenStats : ExIntent
+    /** 点最近 7 天的某根柱：换选 / 点同一根收起（桥接按当前选中下标决定）。 */
+    data class SelectStatDay(val index: Int, val date: String) : ExIntent
     /** 点收件箱一行：标已读并起播该集。 */
     data class OpenInboxItem(val id: String) : ExIntent
     /** 未读 ↔ 已读 切换（桥接按当前已读集合决定调 markInboxRead 还是 markInboxUnread）。 */
@@ -319,6 +391,30 @@ object ExFormat {
     fun remaining(ms: Long): String = "剩余 " + clock(ms)
 
     fun chapterClock(sec: Int): String = clock(sec * 1000L)
+
+    /** 统计时长文案，与 App `StatsRules.formatListened` 同口径：「45 分钟」「2 小时」「3 小时 5 分钟」。 */
+    fun listened(ms: Long): String {
+        val minutes = (ms.coerceAtLeast(0L) + 30_000L) / 60_000L
+        if (minutes < 60L) return "$minutes 分钟"
+        val h = minutes / 60L
+        val rem = minutes % 60L
+        return if (rem == 0L) "$h 小时" else "$h 小时 $rem 分钟"
+    }
+
+    /** 统计大数字（本月时长 / 月卡）：(数值, 单位)，分钟不足 60 用分钟，否则用小时（≥10 或整点不带小数，其余一位小数）。 */
+    fun listenedValue(ms: Long): Pair<String, String> {
+        val v = ms.coerceAtLeast(0L)
+        val minutes = v / 60_000.0
+        val hours = v / 3_600_000.0
+        return if (minutes < 60.0) {
+            val m = Math.round(minutes)
+            "$m" to "分钟"
+        } else if (hours >= 10.0 || hours == Math.floor(hours)) {
+            hours.toLong().toString() to "小时"
+        } else {
+            String.format(Locale.US, "%.1f", hours) to "小时"
+        }
+    }
 
     /** 队列总时长摘要：四舍五入到分钟 →「2 小时 32 分」/「2 小时」/「45 分钟」/ 空串。 */
     fun durationSummary(ms: Long): String {

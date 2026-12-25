@@ -4,8 +4,12 @@ import com.myt.cover.data.RadioStation
 import com.myt.cover.model.Episode
 import com.myt.cover.model.Show
 import com.myt.cover.model.TranscriptLine
+import com.myt.cover.playback.DayEpisodeUse
 import com.myt.cover.playback.LastPlayed
 import com.myt.cover.playback.ListenLog
+import com.myt.cover.playback.ListenOverview
+import com.myt.cover.playback.ListeningSummary
+import com.myt.cover.playback.ShowListening
 import java.util.Locale
 
 /**
@@ -105,6 +109,50 @@ object ExpressiveMapping {
         val i = options.indexOfFirst { kotlin.math.abs(it - current) < 0.005f }
         return options[(i + 1) % options.size]
     }
+
+    /** 节目收听行：目录里还找得到节目就挂上（出封面 + 分类），否则只用汇总里的节目名。 */
+    private fun statShow(item: ShowListening, showOf: (String) -> Show?): ExStatShow {
+        val show = showOf(item.showId)
+        return ExStatShow(
+            show = show,
+            showId = item.showId,
+            name = show?.name ?: item.showName,
+            cat = show?.cat.orEmpty(),
+            listenedMs = item.listenedMs,
+            episodesListened = item.episodesListened,
+        )
+    }
+
+    /**
+     * 收听统计：App 的 `listenOverview()`（本月/本周/年度）+ `listeningSummary()`（累计/节目时长）→ 主题统计页。
+     * 数值口径全程沿用领域层，主题只做形状转换。
+     */
+    fun stats(
+        overview: ListenOverview,
+        summary: ListeningSummary,
+        progressCount: Int,
+        showOf: (String) -> Show?,
+    ): ExStats = ExStats(
+        monthTotalMs = overview.monthTotalMs,
+        monthFinished = overview.monthFinished,
+        monthRead = overview.monthRead,
+        streakDays = overview.streakDays,
+        weekBars = overview.weekBars.map { ExStatBar(it.date, it.label, it.dayOfMonth, it.totalMs, it.today) },
+        monthTop = overview.topShows.map { statShow(it, showOf) },
+        totalMs = summary.totalMs,
+        listenedCount = summary.listenedCount,
+        finishedCount = summary.finishedCount,
+        progressCount = progressCount,
+        topShows = summary.topShows.map { statShow(it, showOf) },
+        year = overview.year,
+        yearMonths = overview.yearMonths.map {
+            ExStatMonth(it.month, it.totalMs, it.episodes, it.activeDays, it.averageDailyMs, it.current)
+        },
+    )
+
+    /** 某天明细：App 的 DayEpisodeUse（逐集毫秒）→ 主题行（标题由 App 的 listenDayEpisodeTitle 解析）。 */
+    fun statDayDetail(uses: List<DayEpisodeUse>, titleOf: (String) -> String): List<ExStatDayEpisode> =
+        uses.map { ExStatDayEpisode(title = titleOf(it.episodeId), totalMs = it.totalMs) }
 
     /**
      * 收听历史：本机日志条目（已按最近收听倒序）→ 主题行。

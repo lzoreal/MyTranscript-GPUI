@@ -85,6 +85,18 @@ fun ExHomeView(
                         )
                     }
                     Spacer(Modifier.width(8.dp))
+                    if (state.statsEnabled) {
+                        Box {
+                            ExIconButton(
+                                icon = MpIconKind.Chart,
+                                contentDescription = "收听统计",
+                                onClick = { send(ExIntent.OpenStats) },
+                                size = 42.dp,
+                                iconSize = 19.dp,
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                    }
                     Box {
                         ExIconButton(
                             icon = MpIconKind.Inbox,

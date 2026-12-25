@@ -95,6 +95,15 @@ class ExpressiveBridge internal constructor(
     private var cachedLog: ListenLog? = null
     private var cachedHistory: List<ExHistoryItem> = emptyList()
 
+    // 收听统计派生缓存：日志 / 目录 / 进度任一没换时不重算 overview + summary。
+    private var statsLog: ListenLog? = null
+    private var statsData: Any? = null
+    private var statsProgress: Map<String, Long>? = null
+    private var cachedStats: ExStats? = null
+    private var dayLog: ListenLog? = null
+    private var dayDate: String? = null
+    private var cachedDayDetail: List<ExStatDayEpisode> = emptyList()
+
     /**
      * 当前完整 UI 状态。读的是 Compose 快照状态（VM 的 mutableStateOf / 主题偏好），
      * 在组合期调用会自动订阅；在 [send] 里调用只取快照。
@@ -234,7 +243,45 @@ class ExpressiveBridge internal constructor(
             } else {
                 emptyList()
             }
+            // 收听统计只在统计视图里算（overview + summary 都要扫日志/目录）；选中某天后才拉那天的明细。
+            var stats: ExStats? = null
+            var statsDay = -1
+            var statsDayDetail: List<ExStatDayEpisode> = emptyList()
+            if (ui.view == ExView.Stats) {
+                val log = vm.listenLog
+                val progress = vm.progress
+                val cached = cachedStats
+                stats = if (cached != null && log === statsLog && data === statsData && progress === statsProgress) {
+                    cached
+                } else {
+                    statsLog = log
+                    statsData = data
+                    statsProgress = progress
+                    ExpressiveMapping.stats(
+                        overview = vm.listenOverview(),
+                        summary = vm.listeningSummary(),
+                        progressCount = progress.size,
+                        showOf = { vm.show(it) },
+                    ).also { cachedStats = it }
+                }
+                statsDay = ui.statsDay
+                val date = ui.statsDate
+                if (statsDay >= 0 && date.isNotBlank()) {
+                    statsDayDetail = if (log === dayLog && date == dayDate) {
+                        cachedDayDetail
+                    } else {
+                        dayLog = log
+                        dayDate = date
+                        ExpressiveMapping.statDayDetail(vm.listenDayDetail(date)) { vm.listenDayEpisodeTitle(it) }
+                            .also { cachedDayDetail = it }
+                    }
+                }
+            }
             return ui.copy(
+                statsEnabled = vm.moduleStats,
+                stats = stats,
+                statsDay = statsDay,
+                statsDayDetail = statsDayDetail,
                 history = history,
                 inboxUnread = cachedUnreadCount,
                 inbox = inbox,
@@ -318,6 +365,17 @@ class ExpressiveBridge internal constructor(
             }
             is ExIntent.RemoveInboxItem -> vm.removeFromInbox(intent.id)
             ExIntent.OpenHistory -> ui = ui.copy(view = ExView.History, sheet = ExSheet.None)
+            // 统计模块关闭时与经典入口同口径：不打开（首页也不摆入口）
+            ExIntent.OpenStats -> if (vm.moduleStats) {
+                ui = ui.copy(view = ExView.Stats, sheet = ExSheet.None, statsDay = -1, statsDate = "")
+            }
+            is ExIntent.SelectStatDay -> {
+                ui = if (ui.statsDay == intent.index) {
+                    ui.copy(statsDay = -1, statsDate = "")
+                } else {
+                    ui.copy(statsDay = intent.index, statsDate = intent.date)
+                }
+            }
             ExIntent.OpenRadio -> {
                 ui = ui.copy(view = ExView.Radio, sheet = ExSheet.None)
                 loadRadio(ui.radioCategory)
@@ -412,6 +470,8 @@ class ExpressiveBridge internal constructor(
             s.sheet != ExSheet.None -> ui.copy(sheet = ExSheet.None)
             s.view == ExView.Transcript && s.trFocus -> ui.copy(trFocus = false)
             s.view == ExView.Transcript -> ui.copy(view = ExView.Player, trFocus = false)
+            // 离开统计视图时顺手收起明细选中态，下次进来回到默认「今天」
+            s.view == ExView.Stats -> ui.copy(view = ExView.Home, sheet = ExSheet.None, statsDay = -1, statsDate = "")
             s.view != ExView.Home -> ui.copy(view = ExView.Home, sheet = ExSheet.None)
             else -> ui
         }

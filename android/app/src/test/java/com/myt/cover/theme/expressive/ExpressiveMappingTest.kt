@@ -7,7 +7,13 @@ import com.myt.cover.model.Episode
 import com.myt.cover.model.Show
 import com.myt.cover.model.TranscriptLine
 import com.myt.cover.model.WordTime
+import com.myt.cover.playback.DayEpisodeUse
 import com.myt.cover.playback.LastPlayed
+import com.myt.cover.playback.ListenDayBar
+import com.myt.cover.playback.ListenMonthCard
+import com.myt.cover.playback.ListenOverview
+import com.myt.cover.playback.ListeningSummary
+import com.myt.cover.playback.ShowListening
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -335,5 +341,76 @@ class ExpressiveMappingTest {
         )
         assertEquals("", ExpressiveMapping.nowPlayingLine(" ", null, null))
         assertEquals("午间新闻 · 新闻综合", ExpressiveMapping.nowPlayingLine("午间新闻", "新闻综合", ""))
+    }
+
+    /* ------------------------------------------------------------ 收听统计 */
+
+    @Test
+    fun stats_mapping_keeps_domain_numbers_and_attaches_catalog_shows() {
+        val s1 = show("s1")
+        val overview = ListenOverview(
+            monthTotalMs = 9_000_000L,
+            monthFinished = 12,
+            monthRead = 4,
+            streakDays = 5,
+            weekBars = listOf(
+                ListenDayBar("2026-12-25", "五", 25, 0L, on = false, today = false),
+                ListenDayBar("2026-12-26", "六", 26, 5_400_000L, on = true, today = true),
+            ),
+            topShows = listOf(
+                ShowListening("s1", "节目 s1", 5_400_000L, 3),
+                ShowListening("gone", "旧节目", 600_000L, 1),
+            ),
+            year = 2026,
+            yearMonths = listOf(
+                ListenMonthCard(1, 0L, 0, 0, 0L, current = false),
+                ListenMonthCard(12, 9_000_000L, 12, 6, 1_500_000L, current = true),
+            ),
+        )
+        val summary = ListeningSummary(
+            totalMs = 11_700_000L,
+            listenedCount = 42,
+            finishedCount = 18,
+            topShows = listOf(ShowListening("s1", "节目 s1", 12_600_000L, 6)),
+        )
+        val st = ExpressiveMapping.stats(
+            overview = overview,
+            summary = summary,
+            progressCount = 7,
+            showOf = { id -> if (id == "s1") s1 else null },
+        )
+        assertEquals(9_000_000L, st.monthTotalMs)
+        assertEquals(12, st.monthFinished)
+        assertEquals(4, st.monthRead)
+        assertEquals(5, st.streakDays)
+        assertEquals(listOf("2026-12-25", "2026-12-26"), st.weekBars.map { it.date })
+        assertEquals(listOf("五", "六"), st.weekBars.map { it.label })
+        assertEquals(listOf(25, 26), st.weekBars.map { it.dayOfMonth })
+        assertEquals(listOf(false, true), st.weekBars.map { it.today })
+        assertEquals(listOf(0L, 5_400_000L), st.weekBars.map { it.totalMs })
+        // 目录里有的节目挂上 Show 与分类；已下架的节目保留名字、show 为空、分类空
+        assertEquals(s1, st.monthTop[0].show)
+        assertEquals("科技", st.monthTop[0].cat)
+        assertEquals(3, st.monthTop[0].episodesListened)
+        assertNull(st.monthTop[1].show)
+        assertEquals("旧节目", st.monthTop[1].name)
+        assertEquals("", st.monthTop[1].cat)
+        assertEquals(11_700_000L, st.totalMs)
+        assertEquals(42, st.listenedCount)
+        assertEquals(18, st.finishedCount)
+        assertEquals(7, st.progressCount)
+        assertEquals(12_600_000L, st.topShows.single().listenedMs)
+        assertEquals(2026, st.year)
+        assertEquals(listOf(1, 12), st.yearMonths.map { it.month })
+        assertEquals(listOf(false, true), st.yearMonths.map { it.current })
+        assertEquals(1_500_000L, st.yearMonths[1].averageDailyMs)
+
+        // 某天明细：逐集毫秒原样保留，标题交给 App 解析（解析不到给兜底文案）
+        val detail = ExpressiveMapping.statDayDetail(
+            listOf(DayEpisodeUse("e1", 2_400_000L), DayEpisodeUse("x", 60_000L)),
+        ) { id -> if (id == "e1") "第 e1 集" else "已不在目录" }
+        assertEquals(listOf("第 e1 集", "已不在目录"), detail.map { it.title })
+        assertEquals(listOf(2_400_000L, 60_000L), detail.map { it.totalMs })
+        assertTrue(ExpressiveMapping.statDayDetail(emptyList()) { "" }.isEmpty())
     }
 }
