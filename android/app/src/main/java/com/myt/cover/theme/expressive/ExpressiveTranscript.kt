@@ -209,7 +209,12 @@ private fun TranscriptLines(
     ) {
         if (lines.isEmpty()) {
             item(key = "empty") {
-                ExText("暂无文字稿", size = 14.sp, weight = FontWeight.Medium, color = p.onSurfaceFaint)
+                ExText(
+                    text = if (state.transcriptLoading) "正在加载文字稿…" else "暂无文字稿",
+                    size = 14.sp,
+                    weight = FontWeight.Medium,
+                    color = p.onSurfaceFaint,
+                )
             }
         }
         itemsIndexed(lines, key = { i, _ -> "line-$i" }) { i, line ->

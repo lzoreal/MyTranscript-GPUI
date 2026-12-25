@@ -101,6 +101,7 @@ data class ExUiState(
     val liked: Boolean = false,
     val dateLabel: String = "",
     val searchQuery: String = "",
+    val transcriptLoading: Boolean = false,
     val notice: String? = null,
 ) {
     val dark: Boolean

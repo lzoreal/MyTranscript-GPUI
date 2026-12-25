@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -29,17 +30,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.myt.cover.ui.MpIcon
+import com.myt.cover.ui.MpIconKind
 
-/** 设置：只保留本主题真正生效的 5 项，不摆占位分类与假入口。 */
+/** 设置：只保留本主题真正生效的项，不摆占位分类与假入口。 */
 @Composable
 fun ExSettingsView(
     state: ExUiState,
     send: (ExIntent) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
+    onExitTheme: (() -> Unit)? = null,
 ) {
     val p = exPalette()
     Column(
@@ -103,6 +108,27 @@ fun ExSettingsView(
         }
         Spacer(Modifier.height(16.dp))
         ExPaletteStrip(modifier = Modifier.padding(horizontal = 2.dp))
+        if (onExitTheme != null) {
+            Spacer(Modifier.height(16.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .exGlass(RoundedCornerShape(26.dp), 26.dp)
+                    .exClick(onClick = onExitTheme, pressScale = 0.98f)
+                    .padding(horizontal = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                MpIcon(MpIconKind.Palette, Modifier.size(19.dp), p.onSurfaceVariant)
+                Spacer(Modifier.width(12.dp))
+                ExText("切换回封面染主题", size = 15.sp, weight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                MpIcon(
+                    MpIconKind.ChevronDown,
+                    Modifier.size(16.dp).graphicsLayer { rotationZ = -90f },
+                    p.onSurfaceFaint,
+                )
+            }
+        }
         Spacer(Modifier.height(28.dp))
     }
 }

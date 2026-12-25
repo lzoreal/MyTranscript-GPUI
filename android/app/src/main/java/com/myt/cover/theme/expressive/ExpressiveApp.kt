@@ -39,6 +39,7 @@ fun ExpressiveApp(
     send: (ExIntent) -> Unit,
     modifier: Modifier = Modifier,
     bassSource: BassSource? = null,
+    onExitTheme: (() -> Unit)? = null,
 ) {
     val dark = state.dark
     val cover = state.nowPlaying?.show ?: state.episodes.firstOrNull()?.show
@@ -74,7 +75,7 @@ fun ExpressiveApp(
                         ExSearchView(state = state, send = send, contentPadding = pad)
                     }
                     ExView.Settings -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
-                        ExSettingsView(state = state, send = send, contentPadding = pad)
+                        ExSettingsView(state = state, send = send, contentPadding = pad, onExitTheme = onExitTheme)
                     }
                     ExView.Player -> ExPlayerView(
                         state = state,
