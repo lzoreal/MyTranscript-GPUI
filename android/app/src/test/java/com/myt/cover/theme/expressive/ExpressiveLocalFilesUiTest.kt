@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.myt.cover.ui.LocalCoverLoader
 import org.junit.Assert.assertEquals
@@ -79,7 +80,7 @@ class ExpressiveLocalFilesUiTest {
     @Test
     fun features_entry_opens_local_files_empty_state_and_disables_batch() {
         launch(ExUiState(view = ExView.Home, sheet = ExSheet.Features, episodes = eps, nowPlayingId = eps[0].id))
-        compose.onNodeWithText("本地文件").performClick()
+        compose.onNodeWithText("本地文件").performScrollTo().performClick()
         assertEquals(ExIntent.OpenLocalFiles, intents.last())
         assertEquals(ExView.LocalFiles, state.view)
         // 页头标题只此一处（Sheet 已关）

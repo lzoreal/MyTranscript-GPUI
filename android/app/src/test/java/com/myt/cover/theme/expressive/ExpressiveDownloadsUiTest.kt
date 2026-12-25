@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.myt.cover.ui.LocalCoverLoader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -84,7 +85,7 @@ class ExpressiveDownloadsUiTest {
     @Test
     fun features_sheet_entry_opens_empty_downloads_with_disabled_current() {
         launch(ExUiState(view = ExView.Home, sheet = ExSheet.Features, episodes = eps, nowPlayingId = eps[0].id))
-        compose.onNodeWithText("下载管理").performClick()
+        compose.onNodeWithText("下载管理").performScrollTo().performClick()
         assertEquals(ExIntent.OpenDownloads, intents.last())
         assertEquals(ExView.Downloads, state.view)
         // 页头标题只此一处

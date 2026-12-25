@@ -906,6 +906,8 @@ data class ExUiState(
     val appearance: ExAppearance = ExAppearance.Dark,
     val systemDark: Boolean = true,
     val playerStyle: ExPlayerStyle = ExPlayerStyle.Expressive,
+    /** 设置页待直达的分区（如全部功能 → 内置插件 / 关于与诊断）；滚动到位后由 ClearSettingsFocus 清空。 */
+    val settingsFocus: ExSettingsCard? = null,
     val trLang: ExTrLang = ExTrLang.En,
     val trFocus: Boolean = false,
     /** 字幕页当前分段（文字稿 / 笔记 / 书签 / 生词 / 章节）；进字幕页与返回都回到文字稿。 */
@@ -1676,6 +1678,11 @@ sealed interface ExIntent {
     /** 歌词：提交搜索（桥接 / 宿主异步调 vm.searchRadioLyrics）。 */
     data object SubmitRadioLyricSearch : ExIntent
     data object OpenSettings : ExIntent
+    /** 打开设置页并直达指定分区（对齐经典 openSettingsPane("plugin" / "about" / "theme")）。 */
+    data class OpenSettingsAt(val card: ExSettingsCard) : ExIntent
+    data object ClearSettingsFocus : ExIntent
+    /** 从任意页回到正在播放的播放页（对齐经典 openPlayer()）。 */
+    data object OpenPlayer : ExIntent
     data object OpenQueue : ExIntent
     data object OpenFeatures : ExIntent
     data object CloseSheet : ExIntent

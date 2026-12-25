@@ -20,15 +20,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,6 +72,24 @@ fun ExSettingsView(
     var query by remember { mutableStateOf("") }
     val q = query.trim()
     fun show(card: ExSettingsCard): Boolean = ExpressiveMapping.settingsCardMatches(card, q)
+    // 分区直达（全部功能 → 内置插件 / 关于与诊断；主题外观 → 外观）：滚到对应卡片后清空定位。
+    val appearanceReq = remember { BringIntoViewRequester() }
+    val pluginsReq = remember { BringIntoViewRequester() }
+    val aboutReq = remember { BringIntoViewRequester() }
+    LaunchedEffect(state.settingsFocus, q) {
+        val target = state.settingsFocus ?: return@LaunchedEffect
+        val req = when (target) {
+            ExSettingsCard.Appearance -> appearanceReq
+            ExSettingsCard.Plugins -> pluginsReq
+            ExSettingsCard.About -> aboutReq
+            else -> null
+        }
+        if (req != null) {
+            withFrameNanos { }
+            req.bringIntoView()
+        }
+        send(ExIntent.ClearSettingsFocus)
+    }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -98,6 +120,7 @@ fun ExSettingsView(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .bringIntoViewRequester(appearanceReq)
                 .exGlass(RoundedCornerShape(26.dp), 26.dp)
                 .padding(horizontal = 18.dp, vertical = 6.dp),
         ) {
@@ -961,6 +984,7 @@ fun ExSettingsView(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .bringIntoViewRequester(pluginsReq)
                 .exGlass(RoundedCornerShape(26.dp), 26.dp)
                 .padding(horizontal = 18.dp, vertical = 6.dp),
         ) {
@@ -1020,6 +1044,7 @@ fun ExSettingsView(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .bringIntoViewRequester(aboutReq)
                 .exGlass(RoundedCornerShape(26.dp), 26.dp)
                 .padding(horizontal = 18.dp, vertical = 6.dp),
         ) {

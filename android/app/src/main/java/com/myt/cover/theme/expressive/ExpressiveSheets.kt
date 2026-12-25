@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -231,7 +233,15 @@ internal fun FeaturesSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
             tint = p.onSurfaceVariant,
         )
     }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp)) {
+    // 入口较多（9 格 + 16 行宽条），内区限高可滚动，标题行固定在顶部；对齐经典全部功能浮层的滚动列表。
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = 660.dp)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 12.dp)
+            .padding(bottom = 8.dp),
+    ) {
         Row(Modifier.fillMaxWidth()) {
             FeatureCell("播放队列", { tint -> MpIcon(MpIconKind.QueueAdd, Modifier.size(22.dp), tint) }, Modifier.weight(1f)) {
                 send(ExIntent.OpenQueue)
@@ -298,17 +308,23 @@ internal fun FeaturesSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
                 )
             }
         }
+        exWideRow("播放页", MpIconKind.Play) { send(ExIntent.OpenPlayer) }
         exWideRow("我的", MpIconKind.Person) { send(ExIntent.OpenMe) }
         exWideRow("发现", MpIconKind.Grid) { send(ExIntent.OpenDiscover) }
         exWideRow("全部节目", MpIconKind.List) { send(ExIntent.OpenAllShows) }
         exWideRow("我的播客", MpIconKind.List) { send(ExIntent.OpenLibrary) }
+        exWideRow("电台", MpIconKind.Radio) { send(ExIntent.OpenRadio) }
         exWideRow("收藏单集", MpIconKind.Star) { send(ExIntent.OpenFavorites) }
         exWideRow("收听模式", MpIconKind.Play) { send(ExIntent.OpenListening) }
         exWideRow("视频播放", MpIconKind.Play) { send(ExIntent.OpenVideo(null)) }
+        exWideRow("阅读页", MpIconKind.Book) { send(ExIntent.OpenTranscript) }
         exWideRow("摘录与笔记", MpIconKind.Quote) { send(ExIntent.OpenNotes) }
         exWideRow("学习卡片", MpIconKind.Book) { send(ExIntent.OpenCards) }
         exWideRow("本地文件", MpIconKind.Folder) { send(ExIntent.OpenLocalFiles) }
         exWideRow("下载管理", MpIconKind.Download) { send(ExIntent.OpenDownloads) }
+        exWideRow("主题外观", MpIconKind.Palette) { send(ExIntent.OpenSettingsAt(ExSettingsCard.Appearance)) }
+        exWideRow("内置插件", MpIconKind.Plug) { send(ExIntent.OpenSettingsAt(ExSettingsCard.Plugins)) }
+        exWideRow("关于与诊断", MpIconKind.Info) { send(ExIntent.OpenSettingsAt(ExSettingsCard.About)) }
     }
 }
 

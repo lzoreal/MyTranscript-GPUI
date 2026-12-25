@@ -1986,7 +1986,25 @@ class ExpressiveBridge internal constructor(
             ExIntent.OpenSettings -> {
                 // 进设置页即刷新缓存占用（对齐经典「缓存」面板进入时刷新）；镜像输入取当前已保存地址。
                 vm.refreshCacheInfo()
-                ui = ui.copy(view = ExView.Settings, sheet = ExSheet.None, mirrorInput = vm.mirrorBase)
+                ui = ui.copy(view = ExView.Settings, sheet = ExSheet.None, mirrorInput = vm.mirrorBase, settingsFocus = null)
+            }
+            is ExIntent.OpenSettingsAt -> {
+                vm.refreshCacheInfo()
+                ui = ui.copy(
+                    view = ExView.Settings,
+                    sheet = ExSheet.None,
+                    mirrorInput = vm.mirrorBase,
+                    settingsFocus = intent.card,
+                )
+            }
+            ExIntent.ClearSettingsFocus -> ui = ui.copy(settingsFocus = null)
+            ExIntent.OpenPlayer -> {
+                if (vm.currentEpisode() == null) {
+                    vm.toast("当前没有正在播放的单集")
+                } else {
+                    vm.openPlayer()
+                    ui = ui.copy(view = ExView.Player, sheet = ExSheet.None, videoId = null)
+                }
             }
             ExIntent.OpenQueue -> ui = ui.copy(sheet = ExSheet.Queue)
             ExIntent.OpenFeatures -> ui = ui.copy(sheet = ExSheet.Features)

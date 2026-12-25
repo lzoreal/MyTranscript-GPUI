@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.myt.cover.ui.LocalCoverLoader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -96,7 +97,7 @@ class ExpressiveNotesUiTest {
     @Test
     fun features_sheet_entry_opens_notes_page() {
         launch(ExUiState(view = ExView.Home, sheet = ExSheet.Features, episodes = eps, nowPlayingId = eps[0].id))
-        compose.onNodeWithText("摘录与笔记").performClick()
+        compose.onNodeWithText("摘录与笔记").performScrollTo().performClick()
         assertEquals(ExIntent.OpenNotes, intents.last())
         assertEquals(ExView.Notes, state.view)
         assertEquals(ExSheet.None, state.sheet)

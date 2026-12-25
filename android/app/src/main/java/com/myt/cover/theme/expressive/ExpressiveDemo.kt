@@ -1493,11 +1493,40 @@ class ExpressiveDemoController(
         else -> null
     }
 
+    private fun reduceShell(s: ExUiState, intent: ExIntent): ExUiState? = when (intent) {
+        ExIntent.OpenSettings -> s.copy(
+            view = ExView.Settings,
+            sheet = ExSheet.None,
+            builtInShows = demoBuiltInShows(s),
+            subscriptionsCount = subs.size,
+            mirrorInput = s.mirrorBase,
+            settingsFocus = null,
+        )
+        is ExIntent.OpenSettingsAt -> s.copy(
+            view = ExView.Settings,
+            sheet = ExSheet.None,
+            builtInShows = demoBuiltInShows(s),
+            subscriptionsCount = subs.size,
+            mirrorInput = s.mirrorBase,
+            settingsFocus = intent.card,
+        )
+        ExIntent.ClearSettingsFocus -> s.copy(settingsFocus = null)
+        ExIntent.OpenPlayer -> if (s.nowPlaying == null) {
+            s
+        } else {
+            s.copy(view = ExView.Player, sheet = ExSheet.None, videoId = null)
+        }
+        ExIntent.OpenQueue -> s.copy(sheet = ExSheet.Queue)
+        ExIntent.OpenFeatures -> s.copy(sheet = ExSheet.Features)
+        else -> null
+    }
+
     private fun reduceInner(s: ExUiState, intent: ExIntent): ExUiState {
         reduceRadio(s, intent)?.let { return it }
         reduceTranscript(s, intent)?.let { return it }
         reduceSearch(s, intent)?.let { return it }
         reduceChart(s, intent)?.let { return it }
+        reduceShell(s, intent)?.let { return it }
         return when (intent) {
         ExIntent.TogglePlay -> {
             val ns = s.copy(isPlaying = !s.isPlaying)
@@ -2262,15 +2291,6 @@ class ExpressiveDemoController(
                 reduce(s, ExIntent.PlayEpisode(ep.id, openPlayer = true)).copy(positionMs = ms, cards = null)
             }
         }
-        ExIntent.OpenSettings -> s.copy(
-            view = ExView.Settings,
-            sheet = ExSheet.None,
-            builtInShows = demoBuiltInShows(s),
-            subscriptionsCount = subs.size,
-            mirrorInput = s.mirrorBase,
-        )
-        ExIntent.OpenQueue -> s.copy(sheet = ExSheet.Queue)
-        ExIntent.OpenFeatures -> s.copy(sheet = ExSheet.Features)
         ExIntent.CloseSheet -> s.copy(sheet = ExSheet.None, lineTarget = null, word = null, shareId = null, share = null, feedInput = "", feedRecommended = emptyList(), radioDetailId = null)
         is ExIntent.WordTap -> withWord(
             s.copy(

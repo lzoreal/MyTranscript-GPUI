@@ -208,6 +208,7 @@ fun ExMeView(
         }
         item(key = "app", contentType = "section") {
             ExMeSection("应用") {
+                ExMeRow(MpIconKind.Palette, "主题外观") { send(ExIntent.OpenSettingsAt(ExSettingsCard.Appearance)) }
                 ExMeRow(MpIconKind.Gear, "设置") { send(ExIntent.OpenSettings) }
             }
         }
