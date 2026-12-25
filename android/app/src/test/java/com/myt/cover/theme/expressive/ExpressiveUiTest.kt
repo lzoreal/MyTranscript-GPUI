@@ -30,6 +30,7 @@ import com.myt.cover.reader.SkipLevel
 import com.myt.cover.model.Show
 import com.myt.cover.ui.LocalCoverLoader
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -130,6 +131,38 @@ class ExpressiveUiTest {
             s.copy(wipeConfirm = null, history = emptyList(), favorites = emptyList())
         } else {
             s.copy(wipeConfirm = null, history = emptyList())
+        }
+        // 备份与同步（WebDAV）：校验走 WebDavRules（与 VM 同源），立即同步写回消息与时间
+        is ExIntent.SetAutoBackup -> s.copy(autoBackup = i.on)
+        is ExIntent.SetSyncEnabled -> if (i.on && !s.webDavConfigured) {
+            s.copy(webDavExpanded = true, syncMessage = "请先配置 WebDAV 地址与账号")
+        } else {
+            s.copy(syncEnabled = i.on)
+        }
+        ExIntent.ToggleWebDavConfig -> if (s.webDavExpanded) {
+            s.copy(webDavExpanded = false, webDavPassInput = "")
+        } else {
+            s.copy(webDavExpanded = true, webDavUrlInput = s.webDavUrl, webDavUserInput = s.webDavUser, webDavPassInput = "")
+        }
+        is ExIntent.SetWebDavUrl -> s.copy(webDavUrlInput = i.text)
+        is ExIntent.SetWebDavUser -> s.copy(webDavUserInput = i.text)
+        is ExIntent.SetWebDavPass -> s.copy(webDavPassInput = i.text)
+        ExIntent.SaveWebDavConfig -> com.myt.cover.data.WebDavRules.normalizeBase(s.webDavUrlInput)?.let { base ->
+            s.copy(
+                webDavUrl = base,
+                webDavUser = s.webDavUserInput.trim(),
+                webDavHasPassword = s.webDavHasPassword || s.webDavPassInput.isNotEmpty(),
+                webDavConfigured = true,
+                webDavLabel = com.myt.cover.data.WebDavRules.hostLabel(base),
+                webDavExpanded = false,
+                webDavPassInput = "",
+                syncMessage = null,
+            )
+        } ?: s.copy(syncMessage = "WebDAV 地址无效：需要 https 目录，不能内嵌账号密码或带查询参数")
+        ExIntent.SyncNow -> if (s.webDavConfigured) {
+            s.copy(syncMessage = "远端为空，已上传本机数据", lastSyncAt = 1_798_248_600_000L)
+        } else {
+            s
         }
         else -> s
     }
@@ -429,7 +462,7 @@ class ExpressiveUiTest {
         // 十六个开关按出现顺序：外观卡 4（封面动态取色 / 液态玻璃 / 界面动效 / 学习卡片）+ 实时识别卡 1 +
         // 播放卡 3（自动连播 / 无缝接续 / 跳过片头）+ 模块卡 4（文字稿与字幕 / 笔记与书签 / 统计与回顾 / 悬浮字幕）+
         // 广告区间跳过卡 1（广告区间跳过）+ 自动刷新卡 3（新单集进收件箱 / 只推订阅 / 新单集自动下载）
-        compose.onAllNodes(isToggleable()).assertCountEquals(16)
+        compose.onAllNodes(isToggleable()).assertCountEquals(18)
         compose.onAllNodes(isToggleable())[0].performClick()
         assertEquals(ExIntent.SetDynamicColor(false), intents.last())
         compose.onAllNodes(isToggleable())[1].performClick()
@@ -526,16 +559,16 @@ class ExpressiveUiTest {
         compose.onNodeWithText("清除密钥").assertExists()
 
         // 切模型芯片 → 旧测试结果清掉，再测回执带新模型名
-        compose.onNodeWithText("gemini-2.5-pro").performClick()
+        compose.onNodeWithText("gemini-2.5-pro").scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.SetAiModel("gemini-2.5-pro"), intents.last())
         assertEquals("gemini-2.5-pro", state.aiModel)
         toEnd()
-        compose.onNodeWithText("测试连接").performClick()
+        compose.onNodeWithText("测试连接").scrollIntoSafeZone().performClick()
         toEnd()
         compose.onNodeWithText("连接成功 · gemini-2.5-pro").assertExists()
 
         // 清除密钥 → 回未配置，输入与结果清空，模型选择保留
-        compose.onNodeWithText("清除密钥").performClick()
+        compose.onNodeWithText("清除密钥").scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.ClearAiKey, intents.last())
         toEnd()
         // 清空输入框与结果，状态行回到「未配置在线模型」，模型选择保留
@@ -629,5 +662,56 @@ class ExpressiveUiTest {
         assertNull(state.wipeConfirm)
         toEnd()
         compose.onNodeWithText("清除全部数据").assertExists()
+    }
+
+    @Test
+    fun settings_sync_card_configures_webdav_and_runs_sync() {
+        launch(baseState().copy(view = ExView.Settings))
+        fun toEnd() {
+            compose.onNodeWithText("切换回封面染主题").performScrollTo()
+        }
+        toEnd()
+        // 初始：自动备份关 / 同步关 / WebDAV 未配置 / 从未同步
+        compose.onNodeWithText("自动备份").assertExists()
+        compose.onNodeWithText("跨设备同步").assertExists()
+        compose.onNodeWithText("WebDAV 配置").assertExists()
+        compose.onNodeWithText("未配置").assertExists()
+        compose.onNodeWithText("立即同步").assertExists()
+        compose.onNodeWithText("尚未同步").assertExists()
+
+        // 自动备份开关
+        compose.onNodeWithText("自动备份").scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.SetAutoBackup(true), intents.last())
+        assertTrue(state.autoBackup)
+
+        // 未配置时打开跨设备同步：派发意图但不打开开关，配置区展开并提示
+        compose.onNodeWithText("跨设备同步").scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.SetSyncEnabled(true), intents.last())
+        assertFalse(state.syncEnabled)
+        assertTrue(state.webDavExpanded)
+        // 配置区展开：地址 / 用户名 / 应用密码三个输入框
+        compose.onNodeWithContentDescription("WebDAV 地址").scrollIntoSafeZone().performTextInput("https://dav.example.com/backup")
+        assertEquals(ExIntent.SetWebDavUrl("https://dav.example.com/backup"), intents.last())
+        compose.onNodeWithContentDescription("WebDAV 用户名").scrollIntoSafeZone().performTextInput("yu")
+        assertEquals(ExIntent.SetWebDavUser("yu"), intents.last())
+        compose.onNodeWithContentDescription("WebDAV 应用密码").scrollIntoSafeZone().performTextInput("app-pass-1234")
+        assertEquals(ExIntent.SetWebDavPass("app-pass-1234"), intents.last())
+        // 页面里有两个「保存」（在线模型密钥 / WebDAV 配置），后者在树序靠后
+        compose.onAllNodesWithText("保存")[1].scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.SaveWebDavConfig, intents.last())
+        assertTrue(state.webDavConfigured)
+        assertFalse(state.webDavExpanded)
+
+        // 配置成功：标签显示主机名，密码留空不改占位；再开同步开关生效
+        toEnd()
+        compose.onNodeWithText("dav.example.com").assertExists()
+        compose.onNodeWithText("跨设备同步").scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.SetSyncEnabled(true), intents.last())
+        assertTrue(state.syncEnabled)
+        // 立即同步 → 派发 SyncNow，状态行写回同步消息
+        compose.onNodeWithText("立即同步").scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.SyncNow, intents.last())
+        toEnd()
+        compose.onNodeWithText("远端为空，已上传本机数据").assertExists()
     }
 }

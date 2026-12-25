@@ -909,6 +909,25 @@ data class ExUiState(
     val exportBookmarksCount: Int = 0,
     /** 清除确认态：null = 未在选择；"listen" / "all" = 待二次确认的目标。 */
     val wipeConfirm: String? = null,
+    // ---- 设置：自动备份与跨设备同步（WebDAV，对应经典「数据管理 · 备份与同步 / WebDAV 配置」）----
+    val autoBackup: Boolean = false,
+    val backupCount: Int = 0,
+    val lastBackupDate: String = "",
+    val syncEnabled: Boolean = false,
+    val syncBusy: Boolean = false,
+    val syncMessage: String? = null,
+    val lastSyncAt: Long = 0L,
+    val webDavConfigured: Boolean = false,
+    val webDavSaving: Boolean = false,
+    val webDavHasPassword: Boolean = false,
+    val webDavUrl: String = "",
+    val webDavUser: String = "",
+    val webDavLabel: String = "未配置",
+    /** WebDAV 配置区是否展开（点「WebDAV 配置」或未配置时打开同步开关都会展开）。 */
+    val webDavExpanded: Boolean = false,
+    val webDavUrlInput: String = "",
+    val webDavUserInput: String = "",
+    val webDavPassInput: String = "",
 
     /** 文字稿视图一次性的定位秒数（书签「回到原文那一句」）；消费后不再重复滚动。 */
     val trJumpSec: Double? = null,
@@ -1183,6 +1202,15 @@ sealed interface ExIntent {
     data class RequestWipe(val kind: String) : ExIntent
     data object CancelWipe : ExIntent
     data object ConfirmWipe : ExIntent
+    // ---- 设置：自动备份 / 跨设备同步（WebDAV）----
+    data class SetAutoBackup(val on: Boolean) : ExIntent
+    data class SetSyncEnabled(val on: Boolean) : ExIntent
+    data object ToggleWebDavConfig : ExIntent
+    data class SetWebDavUrl(val text: String) : ExIntent
+    data class SetWebDavUser(val text: String) : ExIntent
+    data class SetWebDavPass(val text: String) : ExIntent
+    data object SaveWebDavConfig : ExIntent
+    data object SyncNow : ExIntent
     /** 点「去听」：定位到该句起点并起播、打开播放页。 */
     data class PlayCard(val id: String, val startSec: Double) : ExIntent
     /** 舞台中央播放键：视频模式内切换播放 / 暂停（非视频模式从进度处起播）。 */

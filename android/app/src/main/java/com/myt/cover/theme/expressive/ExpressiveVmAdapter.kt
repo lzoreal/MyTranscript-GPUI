@@ -870,6 +870,23 @@ class ExpressiveBridge internal constructor(
                 exportNotesCount = vm.notes.size,
                 exportBookmarksCount = vm.bookmarks.size,
                 wipeConfirm = ui.wipeConfirm,
+                autoBackup = vm.autoBackup,
+                backupCount = vm.backupCount,
+                lastBackupDate = vm.lastBackupDate,
+                syncEnabled = vm.syncEnabled,
+                syncBusy = vm.syncBusy,
+                syncMessage = vm.syncMessage,
+                lastSyncAt = vm.lastSyncAt,
+                webDavConfigured = vm.webDavConfigured,
+                webDavSaving = vm.webDavSaving,
+                webDavHasPassword = vm.webDavHasPassword,
+                webDavUrl = vm.webDavUrl,
+                webDavUser = vm.webDavUser,
+                webDavLabel = vm.webDavLabel,
+                webDavExpanded = ui.webDavExpanded,
+                webDavUrlInput = ui.webDavUrlInput,
+                webDavUserInput = ui.webDavUserInput,
+                webDavPassInput = ui.webDavPassInput,
                 downloads = downloads,
                 downloadTotalBytes = downloadTotalBytes,
                 downloadCount = downloadCount,
@@ -1433,6 +1450,41 @@ class ExpressiveBridge internal constructor(
                     "listen" -> vm.clearListenRecords()
                 }
             }
+            // ---- 设置：自动备份 / 跨设备同步（WebDAV，校验与加密存储全在 VM / BackupSyncController）----
+            is ExIntent.SetAutoBackup -> vm.applyAutoBackup(intent.on)
+            is ExIntent.SetSyncEnabled -> {
+                if (intent.on && !vm.webDavConfigured) {
+                    // 与经典一致：没配置 WebDAV 时先提示并展开配置区，不把开关打开。
+                    vm.toast("请先配置 WebDAV 地址与账号")
+                    ui = ui.copy(
+                        webDavExpanded = true,
+                        webDavUrlInput = vm.webDavUrl,
+                        webDavUserInput = vm.webDavUser,
+                        webDavPassInput = "",
+                    )
+                } else {
+                    vm.applySyncEnabled(intent.on)
+                }
+            }
+            ExIntent.ToggleWebDavConfig -> ui = if (ui.webDavExpanded) {
+                ui.copy(webDavExpanded = false, webDavPassInput = "")
+            } else {
+                ui.copy(
+                    webDavExpanded = true,
+                    webDavUrlInput = vm.webDavUrl,
+                    webDavUserInput = vm.webDavUser,
+                    webDavPassInput = "",
+                )
+            }
+            is ExIntent.SetWebDavUrl -> ui = ui.copy(webDavUrlInput = intent.text)
+            is ExIntent.SetWebDavUser -> ui = ui.copy(webDavUserInput = intent.text)
+            is ExIntent.SetWebDavPass -> ui = ui.copy(webDavPassInput = intent.text)
+            ExIntent.SaveWebDavConfig -> {
+                if (!vm.webDavSaving && vm.saveWebDavConfig(ui.webDavUrlInput, ui.webDavUserInput, ui.webDavPassInput)) {
+                    ui = ui.copy(webDavPassInput = "")
+                }
+            }
+            ExIntent.SyncNow -> vm.syncNow()
             is ExIntent.PlayCard -> {
                 val ep = vm.episode(intent.id) ?: return
                 val ms = (intent.startSec.coerceAtLeast(0.0) * 1000.0).toLong()

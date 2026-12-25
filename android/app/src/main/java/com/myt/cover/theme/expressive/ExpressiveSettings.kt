@@ -41,6 +41,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.AppViewModel
@@ -497,6 +498,106 @@ fun ExSettingsView(
             }
         }
         Spacer(Modifier.height(16.dp))
+        // 备份与同步：对应经典「数据管理 · 自动备份 / 跨设备同步 / WebDAV 配置」（校验与加密存储走 VM / BackupSyncController）。
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .exGlass(RoundedCornerShape(26.dp), 26.dp)
+                .padding(horizontal = 18.dp, vertical = 6.dp),
+        ) {
+            ExSwitchRow("自动备份", state.autoBackup, onCheckedChange = { send(ExIntent.SetAutoBackup(it)) })
+            ExSwitchRow("跨设备同步", state.syncEnabled, onCheckedChange = { send(ExIntent.SetSyncEnabled(it)) })
+            ExActionRow(
+                label = "WebDAV 配置",
+                value = state.webDavLabel,
+                valueColor = if (state.webDavConfigured) p.primary else p.onSurfaceFaint,
+                onClick = { send(ExIntent.ToggleWebDavConfig) },
+            )
+            if (state.webDavExpanded) {
+                ExGlassInput(
+                    value = state.webDavUrlInput,
+                    placeholder = "https://dav.example.com/backup",
+                    contentDesc = "WebDAV 地址",
+                    keyboardType = KeyboardType.Uri,
+                    onChange = { send(ExIntent.SetWebDavUrl(it)) },
+                )
+                ExGlassInput(
+                    value = state.webDavUserInput,
+                    placeholder = "用户名",
+                    contentDesc = "WebDAV 用户名",
+                    onChange = { send(ExIntent.SetWebDavUser(it)) },
+                )
+                ExGlassInput(
+                    value = state.webDavPassInput,
+                    placeholder = if (state.webDavHasPassword) "应用密码（已保存，留空不改）" else "应用密码",
+                    contentDesc = "WebDAV 应用密码",
+                    password = true,
+                    keyboardType = KeyboardType.Password,
+                    onChange = { send(ExIntent.SetWebDavPass(it)) },
+                )
+                val canSave = state.webDavUrlInput.isNotBlank() && !state.webDavSaving
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Spacer(Modifier.weight(1f))
+                    Box(
+                        modifier = Modifier
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(if (canSave) p.primary else p.primary.copy(alpha = 0.35f))
+                            .exClick(onClick = { send(ExIntent.SaveWebDavConfig) }, enabled = canSave, pressScale = 0.95f)
+                            .padding(horizontal = 18.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ExText(
+                            text = if (state.webDavSaving) "保存中…" else "保存",
+                            size = 13.sp,
+                            weight = FontWeight.Bold,
+                            color = p.onPrimary,
+                        )
+                    }
+                }
+            }
+            val canSync = state.webDavConfigured && !state.syncBusy
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .exClick(onClick = { send(ExIntent.SyncNow) }, enabled = canSync, pressScale = 0.98f, highlight = 0.04f)
+                    .padding(horizontal = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ExText("立即同步", size = 15.sp, weight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                ExText(
+                    text = when {
+                        state.syncBusy -> "同步中…"
+                        state.webDavConfigured -> "同步"
+                        else -> "—"
+                    },
+                    size = 12.5.sp,
+                    weight = FontWeight.Medium,
+                    color = if (canSync) p.onSurfaceVariant else p.onSurfaceFaint,
+                )
+            }
+            val syncLine = state.syncMessage ?: ExpressiveMapping.syncTimeLabel(state.lastSyncAt)
+            val failed = state.syncMessage?.startsWith("同步失败") == true
+            val done = state.syncMessage != null && !failed && !state.syncBusy
+            ExText(
+                text = syncLine,
+                size = 12.5.sp,
+                weight = FontWeight.Medium,
+                color = when {
+                    failed -> p.onSurfaceVariant
+                    done -> p.primary
+                    else -> p.onSurfaceFaint
+                },
+                maxLines = 2,
+                modifier = Modifier.padding(bottom = 12.dp),
+            )
+        }
+        Spacer(Modifier.height(16.dp))
         ExPaletteStrip(modifier = Modifier.padding(horizontal = 2.dp))
         if (onExitTheme != null) {
             Spacer(Modifier.height(16.dp))
@@ -520,6 +621,42 @@ fun ExSettingsView(
             }
         }
         Spacer(Modifier.height(28.dp))
+    }
+}
+
+/** 设置项 · 玻璃胶囊输入框（WebDAV 地址 / 用户名 / 应用密码共用）。 */
+@Composable
+private fun ExGlassInput(
+    value: String,
+    placeholder: String,
+    contentDesc: String,
+    onChange: (String) -> Unit,
+    password: Boolean = false,
+    keyboardType: KeyboardType = KeyboardType.Text,
+) {
+    val p = exPalette()
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .height(48.dp)
+            .exGlass(RoundedCornerShape(50), 24.dp)
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        if (value.isEmpty()) {
+            ExText(placeholder, size = 14.sp, weight = FontWeight.Medium, color = p.onSurfaceFaint, maxLines = 1)
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onChange,
+            singleLine = true,
+            visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
+            keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+            textStyle = TextStyle(color = p.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium),
+            cursorBrush = SolidColor(p.primary),
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = contentDesc },
+        )
     }
 }
 

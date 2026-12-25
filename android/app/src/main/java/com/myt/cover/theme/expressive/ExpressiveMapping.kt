@@ -809,6 +809,12 @@ object ExpressiveMapping {
     val SEEK_BACK_OPTIONS: List<Int> = listOf(15, 30)
     val SEEK_FORWARD_OPTIONS: List<Int> = listOf(30, 45)
 
+    /** 同步时间文案（与经典设置同格式「上次同步：MM-dd HH:mm」；从未同步 →「尚未同步」）。 */
+    fun syncTimeLabel(lastSyncAt: Long): String {
+        if (lastSyncAt <= 0L) return "尚未同步"
+        return "上次同步：" + java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(lastSyncAt))
+    }
+
     /** 设置 · 在线模型（Gemini）模型清单（与经典 GeminiProtocol.MODELS 同源）。 */
     val AI_MODELS: List<String> = listOf("gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash")
 

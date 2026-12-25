@@ -1296,6 +1296,87 @@ class ExpressiveThemeTest {
     }
 
     @Test
+    fun demo_settings_backup_and_webdav_sync_round_trip() {
+        val c = ExpressiveDemoController(systemDark = { true })
+        // 初值与正式产品一致：自动备份关、同步关、WebDAV 未配置、从未同步
+        assertFalse(c.state.autoBackup)
+        assertFalse(c.state.syncEnabled)
+        assertFalse(c.state.webDavConfigured)
+        assertEquals("未配置", c.state.webDavLabel)
+        assertFalse(c.state.webDavExpanded)
+        assertNull(c.state.syncMessage)
+        assertEquals("尚未同步", ExpressiveMapping.syncTimeLabel(c.state.lastSyncAt))
+
+        c.send(ExIntent.OpenSettings)
+        c.send(ExIntent.SetAutoBackup(true))
+        assertTrue(c.state.autoBackup)
+
+        // 未配置 WebDAV 时打开同步：开关保持关闭，展开配置区并给出提示（对齐 VM toast）
+        c.send(ExIntent.SetSyncEnabled(true))
+        assertFalse(c.state.syncEnabled)
+        assertTrue(c.state.webDavExpanded)
+        assertEquals("请先配置 WebDAV 地址与账号", c.state.syncMessage)
+
+        // 地址无效（http / 空）：不落配置，给出与 VM 同口径的提示
+        c.send(ExIntent.SetWebDavUrl("http://dav.example.com/backup"))
+        c.send(ExIntent.SaveWebDavConfig)
+        assertFalse(c.state.webDavConfigured)
+        assertTrue(c.state.syncMessage!!.startsWith("WebDAV 地址无效"))
+
+        // 合法地址 + 用户名 + 应用密码 → 配置成功：收起配置区，标签用主机名，密码只记已保存不回显
+        c.send(ExIntent.SetWebDavUrl("https://dav.example.com/backup"))
+        c.send(ExIntent.SetWebDavUser("yu"))
+        c.send(ExIntent.SetWebDavPass("app-pass-1234"))
+        c.send(ExIntent.SaveWebDavConfig)
+        assertTrue(c.state.webDavConfigured)
+        assertEquals("dav.example.com", c.state.webDavLabel)
+        assertEquals("https://dav.example.com/backup/", c.state.webDavUrl)
+        assertEquals("yu", c.state.webDavUser)
+        assertTrue(c.state.webDavHasPassword)
+        assertFalse(c.state.webDavExpanded)
+        assertEquals("", c.state.webDavPassInput)
+        assertNull(c.state.syncMessage)
+
+        // 改地址却留空密码：清掉已保存标记，要求重新输入（对齐 BackupSyncController 分支）
+        c.send(ExIntent.ToggleWebDavConfig)
+        assertTrue(c.state.webDavExpanded)
+        c.send(ExIntent.SetWebDavUrl("https://dav2.example.com/backup"))
+        c.send(ExIntent.SaveWebDavConfig)
+        assertFalse(c.state.webDavHasPassword)
+        assertTrue(c.state.syncMessage!!.startsWith("WebDAV 地址或用户名已变更"))
+
+        // 重新输入密码 → 保存成功；打开同步开关；立即同步写入同步消息与时间
+        c.send(ExIntent.SetWebDavPass("new-pass-5678"))
+        c.send(ExIntent.SaveWebDavConfig)
+        assertTrue(c.state.webDavHasPassword)
+        assertEquals("dav2.example.com", c.state.webDavLabel)
+        c.send(ExIntent.SetSyncEnabled(true))
+        assertTrue(c.state.syncEnabled)
+        c.send(ExIntent.SyncNow)
+        assertEquals("远端为空，已上传本机数据", c.state.syncMessage)
+        assertEquals(1_798_248_600_000L, c.state.lastSyncAt)
+        val label = ExpressiveMapping.syncTimeLabel(c.state.lastSyncAt)
+        assertTrue(label.startsWith("上次同步："))
+        assertEquals(5 + 11, label.length) // 「上次同步：」+「MM-dd HH:mm」
+        // 再同步一次：已有上次同步时间 → 合并远端与本机
+        c.send(ExIntent.SyncNow)
+        assertEquals("已合并远端与本机数据并上传", c.state.syncMessage)
+
+        // 关闭同步开关
+        c.send(ExIntent.SetSyncEnabled(false))
+        assertFalse(c.state.syncEnabled)
+    }
+
+    @Test
+    fun sync_time_label_matches_classic_format() {
+        assertEquals("尚未同步", ExpressiveMapping.syncTimeLabel(0L))
+        assertEquals("尚未同步", ExpressiveMapping.syncTimeLabel(-1L))
+        val formatted = java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault())
+            .format(java.util.Date(1_798_248_600_000L))
+        assertEquals("上次同步：$formatted", ExpressiveMapping.syncTimeLabel(1_798_248_600_000L))
+    }
+
+    @Test
     fun demo_episode_detail_from_player_actions_and_back() {
         val c = ExpressiveDemoController(systemDark = { true })
         val eps = c.state.episodes

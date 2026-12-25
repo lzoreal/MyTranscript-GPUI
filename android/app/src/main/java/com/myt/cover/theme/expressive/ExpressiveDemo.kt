@@ -36,6 +36,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/** 预览里「立即同步」成功后写入的固定同步时间（2026-12-26 09:30 +08:00），保证截图与测试稳定。 */
+private const val DEMO_SYNC_AT_MS = 1_798_248_600_000L
+
 /**
  * 预览用数据：节目元数据取 [SEED_SHOWS]（与正式产品同一份种子），封面用 `assets/covers/<id>.jpg`，
  * 单集 / 章节 / 双语文字稿与手机样张同源。正式产品里由 `AppViewModel` + `TranscriptRepository` 提供。
@@ -1761,6 +1764,59 @@ class ExpressiveDemoController(
             } else {
                 cleared
             }
+        }
+        // ---- 设置：自动备份 / 跨设备同步（WebDAV）——校验规则与 VM 同源（WebDavRules），预览不联网 ----
+        is ExIntent.SetAutoBackup -> s.copy(autoBackup = intent.on)
+        is ExIntent.SetSyncEnabled -> when {
+            intent.on && !s.webDavConfigured -> s.copy(
+                webDavExpanded = true,
+                syncMessage = "请先配置 WebDAV 地址与账号",
+            )
+            else -> s.copy(syncEnabled = intent.on)
+        }
+        ExIntent.ToggleWebDavConfig -> if (s.webDavExpanded) {
+            s.copy(webDavExpanded = false, webDavPassInput = "")
+        } else {
+            s.copy(
+                webDavExpanded = true,
+                webDavUrlInput = s.webDavUrl,
+                webDavUserInput = s.webDavUser,
+                webDavPassInput = "",
+            )
+        }
+        is ExIntent.SetWebDavUrl -> s.copy(webDavUrlInput = intent.text)
+        is ExIntent.SetWebDavUser -> s.copy(webDavUserInput = intent.text)
+        is ExIntent.SetWebDavPass -> s.copy(webDavPassInput = intent.text)
+        ExIntent.SaveWebDavConfig -> {
+            val base = com.myt.cover.data.WebDavRules.normalizeBase(s.webDavUrlInput)
+            val newUser = s.webDavUserInput.trim()
+            when {
+                base == null -> s.copy(syncMessage = "WebDAV 地址无效：需要 https 目录，不能内嵌账号密码或带查询参数")
+                s.webDavPassInput.isEmpty() && (base != s.webDavUrl || newUser != s.webDavUser) && s.webDavHasPassword ->
+                    s.copy(
+                        webDavHasPassword = false,
+                        webDavPassInput = "",
+                        syncMessage = "WebDAV 地址或用户名已变更，请重新输入应用密码后保存",
+                    )
+                else -> s.copy(
+                    webDavUrl = base,
+                    webDavUser = newUser,
+                    webDavHasPassword = s.webDavHasPassword || s.webDavPassInput.isNotEmpty(),
+                    webDavConfigured = true,
+                    webDavLabel = com.myt.cover.data.WebDavRules.hostLabel(base),
+                    webDavExpanded = false,
+                    webDavPassInput = "",
+                    syncMessage = null,
+                )
+            }
+        }
+        ExIntent.SyncNow -> when {
+            !s.webDavConfigured || s.syncBusy -> s
+            else -> s.copy(
+                syncMessage = if (s.lastSyncAt > 0L) "已合并远端与本机数据并上传" else "远端为空，已上传本机数据",
+                lastSyncAt = DEMO_SYNC_AT_MS,
+                backupCount = maxOf(s.backupCount, 1),
+            )
         }
         ExIntent.Back -> when {
             s.sheet != ExSheet.None -> s.copy(sheet = ExSheet.None, lineTarget = null, word = null, shareId = null, share = null, feedInput = "", feedRecommended = emptyList())
