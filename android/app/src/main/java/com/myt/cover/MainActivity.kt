@@ -67,6 +67,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -128,6 +129,8 @@ import com.myt.cover.ui.VideoScreen
 import com.myt.cover.ui.WallScreen
 import com.myt.cover.ui.WallStyle
 import com.myt.cover.ui.motionDepth
+import com.myt.cover.theme.expressive.ExpressivePrefs
+import com.myt.cover.theme.expressive.ExpressiveThemeHost
 
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
@@ -258,6 +261,10 @@ private fun AppRoot(
     onFirstFrame: () -> Unit = {},
 ) {
     var searchOpen by remember { mutableStateOf(false) }
+    // 表现力主题开关（主题自有偏好，独立于主设置）：启用时由 ExpressiveThemeHost 接管整屏，其余保持既有封面染主题。
+    val appContext = LocalContext.current.applicationContext
+    remember(appContext) { ExpressivePrefs.ensure(appContext) }
+    val expressiveOn = ExpressivePrefs.enabled
     val contentReady = !vm.isLoading && vm.loadError == null
     val playingNow = vm.playbackState.connected && vm.playbackState.isPlaying && !vm.playbackState.ended
     LaunchedEffect(playingNow) { onPlayingChanged(playingNow) }
@@ -335,6 +342,7 @@ private fun AppRoot(
             when {
                 vm.isLoading -> LoadingScreen()
                 vm.loadError != null -> ErrorScreen(vm.loadError ?: "") { vm.reload() }
+                expressiveOn -> ExpressiveThemeHost(vm)
                 else -> {
                     // 先注册根返回处理，页面/浮层内部再注册自己的 BackHandler / PredictiveBackHandler 时后注册者优先。
                     val performRootBack: () -> Unit = back@{

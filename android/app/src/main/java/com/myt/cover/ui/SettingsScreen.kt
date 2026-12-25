@@ -63,6 +63,7 @@ import com.myt.cover.feature.ui.GlassQuality
 import com.myt.cover.feature.ui.resolveGlassQuality
 import com.myt.cover.reader.ReaderStyle
 import com.myt.cover.reader.SkipLevel
+import com.myt.cover.theme.expressive.ExpressivePrefs
 import kotlin.math.abs
 
 private val SettingsSearchTextStyle = TextStyle(color = Tokens.T1, fontSize = TypeScale.Body)
@@ -205,7 +206,7 @@ fun SettingsScreen(vm: AppViewModel) {
         vm.asrModelReady, vm.asrModelSize,
         vm.refreshHours, vm.autoInbox, vm.subscriptions.size, vm.externalFeedUrls.size,
         vm.aiConfigured, vm.aiKeyMask, vm.autoBackup, vm.syncEnabled, vm.webDavLabel, vm.webDavConfigured,
-        vm.pluginSummary(),
+        vm.pluginSummary(), ExpressivePrefs.enabled,
     ) {
         val moduleOnCount = listOf(vm.moduleTranscript, vm.moduleNotes, vm.pluginCardsEnabled, vm.moduleFloat, vm.moduleStats, vm.moduleLiveAsr).count { it }
         listOf(
@@ -227,7 +228,7 @@ fun SettingsScreen(vm: AppViewModel) {
             "theme",
             MpIconKind.Sliders,
             "外观",
-            "${AppViewModel.wallpaperLabel(vm.wallpaper)} · ${AppViewModel.glassQualityLabel(vm.glassQuality)}",
+            "${if (ExpressivePrefs.enabled) "表现力" else AppViewModel.wallpaperLabel(vm.wallpaper)} · ${AppViewModel.glassQualityLabel(vm.glassQuality)}",
             "壁纸 染色${AppViewModel.tintStrengthLabel(vm.tintStrength)} · 玻璃 · 底栏${if (vm.dockExpanded) "展开三段" else "悬浮胶囊"}",
         ),
         SettingRow(
@@ -735,6 +736,21 @@ fun SettingsScreen(vm: AppViewModel) {
                 ReaderSettingsContent(vm)
             }
             "theme" -> GlassSheet(title = "外观", onDismiss = { sheet = null }) {
+                SheetSectionLabel("主题风格")
+                SheetRow(
+                    label = "封面染",
+                    selected = !ExpressivePrefs.enabled,
+                    value = if (!ExpressivePrefs.enabled) "当前" else null,
+                ) {
+                    ExpressivePrefs.disable(context)
+                }
+                SheetRow(
+                    label = "表现力",
+                    selected = ExpressivePrefs.enabled,
+                    value = if (ExpressivePrefs.enabled) "当前" else null,
+                ) {
+                    ExpressivePrefs.enable(context)
+                }
                 SheetSectionLabel("壁纸样式")
                 AppViewModel.WALLPAPERS.forEach { (key, label) ->
                     val selected = vm.wallpaper == key
