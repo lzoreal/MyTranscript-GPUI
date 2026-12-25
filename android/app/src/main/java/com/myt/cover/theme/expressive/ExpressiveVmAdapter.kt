@@ -6,7 +6,6 @@ import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -21,8 +20,6 @@ import com.myt.cover.AppViewModel
 import com.myt.cover.applyGlassQuality
 import com.myt.cover.applySpeed
 import com.myt.cover.feature.ui.GlassQuality
-import com.myt.cover.feature.ui.LocalGlassBackdrop
-import com.myt.cover.feature.ui.LocalGlassSheetHost
 import com.myt.cover.model.Episode
 import com.myt.cover.model.Show
 import com.myt.cover.model.TranscriptLine
@@ -296,19 +293,13 @@ fun ExpressiveThemeHost(
 
     BackHandler(enabled = bridge.canGoBack) { bridge.send(ExIntent.Back) }
 
-    // 表现力主题自己画氛围底，不复用封面染主题的实时玻璃快照（否则切换主题后会采样到旧画面的快照）。
-    CompositionLocalProvider(
-        LocalGlassBackdrop provides null,
-        LocalGlassSheetHost provides null,
-    ) {
-        ExpressiveApp(
-            state = state,
-            send = bridge::send,
-            modifier = modifier,
-            bassSource = bassSource,
-            onExitTheme = { ExpressivePrefs.disable(appContext) },
-        )
-    }
+    ExpressiveApp(
+        state = state,
+        send = bridge::send,
+        modifier = modifier,
+        bassSource = bassSource,
+        onExitTheme = { ExpressivePrefs.disable(appContext) },
+    )
 }
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
