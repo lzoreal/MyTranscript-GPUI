@@ -1,0 +1,193 @@
+package com.myt.cover.theme.expressive
+
+import com.myt.cover.AppViewModel
+import com.myt.cover.model.Chapter
+import com.myt.cover.model.Episode
+import com.myt.cover.model.Show
+import com.myt.cover.model.TranscriptLine
+import com.myt.cover.model.WordTime
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** 迁移映射层守门：领域模型 → 表现力主题状态的纯函数必须与 App 真实语义一致。 */
+class ExpressiveMappingTest {
+
+    private fun show(id: String, unread: Int = 0) = Show(
+        id = id, slug = id, name = "节目 $id", host = "主播", freq = "每周一", cat = "科技",
+        c1 = 0xFF164244, c2 = 0xFF082021, mono = "S$id", unread = unread,
+    )
+
+    private fun episode(id: String, showId: String, title: String = "第 $id 集", dur: Int = 600) = Episode(
+        id = id, showId = showId, title = title, dateLabel = "2026/11/13",
+        durationSec = dur, audioUrl = "https://example.invalid/$id.mp3",
+        chapters = listOf(Chapter("开场", 0)),
+    )
+
+    /* ------------------------------------------------------------ 期号标签 */
+
+    @Test
+    fun episode_number_label_reads_hash_episode_and_leading_number_only() {
+        assertEquals("#269", ExpressiveMapping.episodeNumberLabel("269. 为什么我们记不住名字"))
+        assertEquals("#312", ExpressiveMapping.episodeNumberLabel("Episode 312: The Arrogance of Memory"))
+        assertEquals("#714", ExpressiveMapping.episodeNumberLabel("#714 一个关于噪声的故事"))
+        assertEquals("", ExpressiveMapping.episodeNumberLabel("第 7 期不算期号")) // 无匹配 → 空串，不误判
+        assertEquals("", ExpressiveMapping.episodeNumberLabel("12345. 超出四位，不当作期号"))
+        assertEquals("", ExpressiveMapping.episodeNumberLabel("没有编号的标题"))
+        // 多命中取标题里最先出现的那个
+        assertEquals("#12", ExpressiveMapping.episodeNumberLabel("Episode 34 与 #12"))
+    }
+
+    /* ------------------------------------------------------------ 条目映射 */
+
+    @Test
+    fun to_ex_episode_projects_real_fields_without_copying_them() {
+        val sh = show("aspiring")
+        val ep = episode("e1", "aspiring", title = "269. 测试单集", dur = 1830)
+        val mapped = ExpressiveMapping.toExEpisode(sh, ep, isFavorite = true, isDownloaded = false, isNew = true)
+        assertEquals("e1", mapped.id)
+        assertEquals("#269", mapped.numberLabel)
+        assertTrue(mapped.isNew)
+        assertTrue(mapped.isFavorite)
+        assertFalse(mapped.isDownloaded)
+        assertEquals(1830_000L, mapped.durationMs)
+        // 业务字段直接复用领域对象，不在主题里复制第二份
+        assertTrue(mapped.episode === ep)
+        assertTrue(mapped.show === sh)
+        assertEquals(ep.chapters, mapped.chapters)
+
+        // 缺省 isNew=false：不再读取静态 Show.unread 种子字段
+        val stale = show("aspiring", unread = 9)
+        val plain = ExpressiveMapping.toExEpisode(stale, ep, isFavorite = false, isDownloaded = true)
+        assertFalse(plain.isNew)
+        assertTrue(plain.isDownloaded)
+    }
+
+    @Test
+    fun episodes_preserve_catalog_order_and_join_favorites_downloads_new_ids() {
+        val shows = listOf(show("a"), show("b"), show("c"))
+        val byShow = mapOf(
+            "a" to listOf(episode("a1", "a"), episode("a2", "a")),
+            "b" to listOf(episode("b1", "b")),
+            "c" to emptyList(),
+        )
+        val list = ExpressiveMapping.episodes(
+            shows = shows,
+            episodesOf = { byShow.getValue(it) },
+            favorites = setOf("a2", "b1"),
+            downloaded = setOf("a1"),
+            newIds = setOf("a1", "b1", "不存在的集"),
+        )
+        assertEquals(listOf("a1", "a2", "b1"), list.map { it.id })
+        assertEquals("a", list[0].show.id)
+        assertTrue(list[0].isNew && list[0].isDownloaded && !list[0].isFavorite)
+        assertFalse(list[1].isNew || list[1].isDownloaded)
+        assertTrue(list[1].isFavorite)
+        assertTrue(list[2].isNew && list[2].isFavorite && !list[2].isDownloaded)
+        // 空节目不产生任何条目
+        assertTrue(list.none { it.show.id == "c" })
+        // newIds 缺省 → 没有任何「新单集」
+        assertTrue(ExpressiveMapping.episodes(shows, { byShow.getValue(it) }, emptySet(), emptySet()).none { it.isNew })
+    }
+
+    @Test
+    fun mapped_episodes_drive_home_filter_counts() {
+        val shows = listOf(show("a"), show("b"))
+        val byShow = mapOf(
+            "a" to listOf(episode("a1", "a"), episode("a2", "a")),
+            "b" to listOf(episode("b1", "b")),
+        )
+        val state = ExUiState(
+            episodes = ExpressiveMapping.episodes(
+                shows, { byShow.getValue(it) }, favorites = setOf("b1"), downloaded = setOf("a2"), newIds = setOf("a1"),
+            ),
+        )
+        assertEquals(3, state.count(ExHomeFilter.All))
+        assertEquals(1, state.count(ExHomeFilter.New))
+        assertEquals(1, state.count(ExHomeFilter.Favorites))
+        assertEquals(1, state.count(ExHomeFilter.Downloaded))
+        assertEquals(listOf("a1"), state.copy(homeFilter = ExHomeFilter.New).homeEpisodes.map { it.id })
+        assertEquals(listOf("b1"), state.copy(homeFilter = ExHomeFilter.Favorites).homeEpisodes.map { it.id })
+        assertEquals(listOf("a2"), state.copy(homeFilter = ExHomeFilter.Downloaded).homeEpisodes.map { it.id })
+    }
+
+    /* ------------------------------------------------------------ 睡眠 / 倍速档位 */
+
+    @Test
+    fun sleep_minutes_maps_only_real_minute_keys() {
+        assertEquals(15, ExpressiveMapping.sleepMinutesFromKey("15"))
+        assertEquals(30, ExpressiveMapping.sleepMinutesFromKey("30"))
+        assertEquals(60, ExpressiveMapping.sleepMinutesFromKey("60"))
+        assertNull(ExpressiveMapping.sleepMinutesFromKey("off"))
+        assertNull("end = 播完本集，不是分钟数", ExpressiveMapping.sleepMinutesFromKey("end"))
+        assertNull(ExpressiveMapping.sleepMinutesFromKey(""))
+    }
+
+    @Test
+    fun next_sleep_cycles_off_15_30_60_and_folds_unknown_to_off() {
+        assertEquals("15", ExpressiveMapping.nextSleepKey("off"))
+        assertEquals("15", ExpressiveMapping.nextSleepKey(""))
+        assertEquals("30", ExpressiveMapping.nextSleepKey("15"))
+        assertEquals("60", ExpressiveMapping.nextSleepKey("30"))
+        assertEquals("off", ExpressiveMapping.nextSleepKey("60"))
+        assertEquals("off", ExpressiveMapping.nextSleepKey("end"))
+        // 走一整圈回到原点
+        var key = "off"
+        repeat(4) { key = ExpressiveMapping.nextSleepKey(key) }
+        assertEquals("off", key)
+    }
+
+    @Test
+    fun next_speed_cycles_through_the_app_speed_options() {
+        val options = AppViewModel.SPEED_OPTIONS
+        assertEquals(listOf(0.8f, 1.0f, 1.2f, 1.5f, 1.8f, 2.0f), options)
+        var s = 1.0f
+        val seen = mutableListOf(s)
+        repeat(options.size) { s = ExpressiveMapping.nextSpeedIn(options, s); seen += s }
+        assertEquals(listOf(1.0f, 1.2f, 1.5f, 1.8f, 2.0f, 0.8f, 1.0f), seen)
+        // 浮点误差容差内仍命中当前档
+        assertEquals(1.2f, ExpressiveMapping.nextSpeedIn(options, 1.0001f), 0f)
+        // 不在档位表里的当前值（如旧版本存下的 1.25）回落到第一档
+        assertEquals(0.8f, ExpressiveMapping.nextSpeedIn(options, 1.25f), 0f)
+        // 空表原样返回，不抛异常
+        assertEquals(1.5f, ExpressiveMapping.nextSpeedIn(emptyList(), 1.5f), 0f)
+    }
+
+    /* ------------------------------------------------------------ 文字稿 */
+
+    @Test
+    fun transcript_keeps_text_timings_words_and_leaves_missing_pinyin_empty() {
+        val words = listOf(WordTime("Hello", 1.0, 1.4), WordTime("world", 1.4, 1.9))
+        val raw = listOf(
+            TranscriptLine(0, 0.0, 1.5, "Intro line", "开场白", emptyList()),
+            TranscriptLine(1, 1.5, 3.25, "Hello world", "", words),
+        )
+        val mapped = ExpressiveMapping.transcript(raw)
+        assertEquals(2, mapped.size)
+        assertEquals(0.0, mapped[0].startSec, 0.0)
+        assertEquals("开场白", mapped[0].zh)
+        assertEquals("", mapped[0].ro) // 领域模型没有拼音字段 → UI 自动不渲染该行
+        assertEquals(3.25, mapped[1].endSec, 0.0)
+        assertEquals("Hello world", mapped[1].en)
+        assertEquals(1500L, mapped[1].startMs) // 1.5s = 1500ms
+        assertEquals(words, mapped[1].words)
+        assertTrue(ExpressiveMapping.transcript(emptyList()).isEmpty())
+
+        // 挂到当前集后，当前句下标跟随播放位置
+        val sh = show("a")
+        val ep = episode("a1", "a", dur = 10)
+        val state = ExUiState(
+            episodes = listOf(
+                ExEpisode(show = sh, episode = ep, transcript = mapped),
+            ),
+            nowPlayingId = "a1",
+            positionMs = 2000L,
+        )
+        assertEquals(1, state.currentLine)
+        assertEquals(mapped, state.transcript)
+        assertEquals(0, state.copy(positionMs = 500L).currentLine) // 还没到第二句起点
+        assertEquals("文字稿为空的另一集不携带旧集的稿", emptyList<ExTranscriptLine>(), state.copy(nowPlayingId = null).transcript)
+    }
+}
