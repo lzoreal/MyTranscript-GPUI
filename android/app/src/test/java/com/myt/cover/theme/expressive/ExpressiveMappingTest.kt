@@ -216,6 +216,33 @@ class ExpressiveMappingTest {
         assertEquals("文字稿为空的另一集不携带旧集的稿", emptyList<ExTranscriptLine>(), state.copy(nowPlayingId = null).transcript)
     }
 
+    /* ------------------------------------------------------------ 收件箱 */
+
+    @Test
+    fun inbox_mapping_marks_unread_from_read_ids_and_keeps_order() {
+        val a = show("a")
+        val b = show("b")
+        val ea = episode("a1", "a", title = "A 节目最新一集", dur = 1000)
+        val eb = episode("b1", "b", title = "B 节目最新一集", dur = 2000)
+        val list = ExpressiveMapping.inbox(
+            items = listOf(eb to b, ea to a),
+            readIds = setOf("b1"),
+            favorites = setOf("a1"),
+            downloaded = emptySet(),
+        )
+        assertEquals(listOf("b1", "a1"), list.map { it.episode.id }) // 保留 VM 顺序
+        assertEquals(listOf(false, true), list.map { it.unread }) // b1 已读、a1 未读
+        // 主题条目的其它字段照常来自领域模型
+        val first = list[1].episode
+        assertEquals("A 节目最新一集", first.episode.title)
+        assertEquals("a", first.show.id) // show 挂在条目上
+        assertTrue(first.isFavorite)
+        assertFalse(first.isDownloaded)
+        assertTrue(first.isNew) // 未读 ⇔ 首页「新单集」标记
+        assertFalse(list[0].episode.isNew)
+        assertTrue(ExpressiveMapping.inbox(emptyList(), emptySet(), emptySet(), emptySet()).isEmpty())
+    }
+
     /* ------------------------------------------------------------ 电台 */
 
     @Test

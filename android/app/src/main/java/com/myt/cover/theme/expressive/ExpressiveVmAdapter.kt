@@ -24,7 +24,10 @@ import com.myt.cover.clearQueue
 import com.myt.cover.data.RadioStation
 import com.myt.cover.isInQueue
 import com.myt.cover.loadRadio
+import com.myt.cover.markInboxRead
+import com.myt.cover.markInboxUnread
 import com.myt.cover.radioNowPlayingFor
+import com.myt.cover.removeFromInbox
 import com.myt.cover.removeFromQueue
 import com.myt.cover.toggleRadioFavorite
 import com.myt.cover.feature.ui.GlassQuality
@@ -68,6 +71,7 @@ class ExpressiveBridge internal constructor(
     private var cachedInboxKey: List<Any?>? = null
     private var cachedEpisodes: List<ExEpisode> = emptyList()
     private var cachedById: Map<String, ExEpisode> = emptyMap()
+    private var cachedUnreadCount: Int = 0
 
     private var linesSource: List<TranscriptLine>? = null
     private var linesEpisodeId: String? = null
@@ -118,6 +122,7 @@ class ExpressiveBridge internal constructor(
                 cachedInboxKey = inboxKey
                 cachedEpisodes = list
                 cachedById = list.associateBy { it.id }
+                cachedUnreadCount = newIds.size
             }
 
             val pb = vm.playbackState
@@ -199,7 +204,16 @@ class ExpressiveBridge internal constructor(
                     radioNowLine = if (np == null) "" else ExpressiveMapping.nowPlayingLine(np.title, np.artist, np.album)
                 }
             }
+            // 收件箱只在收件箱视图里读（首页只要未读数，来自上面已算好的新集集合）。
+            val inbox = if (ui.view == ExView.Inbox) {
+                ExpressiveMapping.inbox(vm.inboxItems(), vm.inboxReadIds, favorites, downloaded)
+            } else {
+                emptyList()
+            }
             return ui.copy(
+                inbox = inbox,
+                inboxAuto = ui.view == ExView.Inbox && vm.autoInbox,
+                inboxUnread = cachedUnreadCount,
                 radioStations = radioStations,
                 radioLoading = ui.view == ExView.Radio && vm.radioLoading,
                 radioError = if (ui.view == ExView.Radio) vm.radioError else null,
@@ -268,6 +282,16 @@ class ExpressiveBridge internal constructor(
             is ExIntent.SetFilter -> ui = ui.copy(homeFilter = intent.filter)
             is ExIntent.SetSearchQuery -> ui = ui.copy(searchQuery = intent.query)
             ExIntent.OpenSearch -> ui = ui.copy(view = ExView.Search, sheet = ExSheet.None)
+            ExIntent.OpenInbox -> ui = ui.copy(view = ExView.Inbox, sheet = ExSheet.None)
+            is ExIntent.OpenInboxItem -> {
+                // 与经典收件箱一致：点开即标已读，再走既有起播编排
+                vm.markInboxRead(intent.id)
+                openEpisode(ExIntent.PlayEpisode(intent.id, openPlayer = true))
+            }
+            is ExIntent.ToggleInboxRead -> {
+                if (intent.id in vm.inboxReadIds) vm.markInboxUnread(intent.id) else vm.markInboxRead(intent.id)
+            }
+            is ExIntent.RemoveInboxItem -> vm.removeFromInbox(intent.id)
             ExIntent.OpenRadio -> {
                 ui = ui.copy(view = ExView.Radio, sheet = ExSheet.None)
                 loadRadio(ui.radioCategory)

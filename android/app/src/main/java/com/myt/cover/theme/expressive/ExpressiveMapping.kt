@@ -104,6 +104,20 @@ object ExpressiveMapping {
         return options[(i + 1) % options.size]
     }
 
+    /** 收件箱：VM 的 inboxItems()（每节目最新一集）× 已读集合 → 主题行；保留原顺序。 */
+    fun inbox(
+        items: List<Pair<Episode, Show>>,
+        readIds: Set<String>,
+        favorites: Set<String>,
+        downloaded: Set<String>,
+    ): List<ExInboxItem> = items.map { (ep, show) ->
+        val unread = ep.id !in readIds
+        ExInboxItem(
+            episode = toExEpisode(show, ep, ep.id in favorites, ep.id in downloaded, isNew = unread),
+            unread = unread,
+        )
+    }
+
     /** 电台首字标：取名称里前两个字母/数字/汉字并大写（"BBC Radio 1" → "BB"，"广州交通电台" → "广州"）。 */
     fun stationMonogram(name: String): String =
         name.filter { it.isLetterOrDigit() }.take(2).uppercase(Locale.ROOT)

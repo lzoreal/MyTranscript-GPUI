@@ -259,6 +259,8 @@ class ExpressiveDemoController(
             systemDark = systemDark(),
             episodes = episodes,
             radioStations = catalog,
+            inbox = episodes.take(4).mapIndexed { i, e -> ExInboxItem(e, unread = i < 2) },
+            inboxUnread = 2,
             heroId = first.id,
             nowPlayingId = first.id,
             queue = episodes,
@@ -377,6 +379,34 @@ class ExpressiveDemoController(
         is ExIntent.SetFilter -> s.copy(homeFilter = intent.filter)
         is ExIntent.SetSearchQuery -> s.copy(searchQuery = intent.query)
         ExIntent.OpenSearch -> s.copy(view = ExView.Search, sheet = ExSheet.None)
+        ExIntent.OpenInbox -> s.copy(view = ExView.Inbox, sheet = ExSheet.None)
+        is ExIntent.OpenInboxItem -> {
+            val entry = s.inbox.firstOrNull { it.episode.id == intent.id } ?: return s
+            val target = s.episode(intent.id) ?: return s
+            val next = s.inbox.map { if (it.episode.id == intent.id) it.copy(unread = false) else it }
+            s.copy(
+                inbox = next,
+                inboxUnread = next.count { it.unread },
+                nowPlayingId = target.id,
+                heroId = target.id,
+                positionMs = ExpressiveDemoData.starts[target.id] ?: 0L,
+                isPlaying = true,
+                liked = target.isFavorite,
+                inQueue = s.queue.any { it.id == target.id },
+                sheet = ExSheet.None,
+                view = ExView.Player,
+            )
+        }
+        is ExIntent.ToggleInboxRead -> {
+            if (s.inbox.none { it.episode.id == intent.id }) return s
+            val next = s.inbox.map { if (it.episode.id == intent.id) it.copy(unread = !it.unread) else it }
+            s.copy(inbox = next, inboxUnread = next.count { it.unread })
+        }
+        is ExIntent.RemoveInboxItem -> {
+            val next = s.inbox.filterNot { it.episode.id == intent.id }
+            if (next.size == s.inbox.size) return s
+            s.copy(inbox = next, inboxUnread = next.count { it.unread })
+        }
         ExIntent.OpenRadio -> s.copy(view = ExView.Radio, sheet = ExSheet.None)
         is ExIntent.SetRadioCategory -> s.copy(
             radioCategory = intent.key,

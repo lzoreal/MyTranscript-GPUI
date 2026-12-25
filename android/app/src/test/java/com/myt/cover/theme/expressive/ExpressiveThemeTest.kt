@@ -364,6 +364,47 @@ class ExpressiveThemeTest {
     }
 
     @Test
+    fun demo_inbox_read_toggle_open_and_remove() {
+        val c = ExpressiveDemoController(systemDark = { true })
+        assertEquals(4, c.state.inbox.size)
+        assertEquals(2, c.state.inboxUnread)
+        assertEquals(listOf(true, true, false, false), c.state.inbox.map { it.unread })
+
+        c.send(ExIntent.OpenInbox)
+        assertEquals(ExView.Inbox, c.state.view)
+
+        // 标已读 / 标未读（ToggleInboxRead 双态切换），未读数同步
+        c.send(ExIntent.ToggleInboxRead("ep-0"))
+        assertFalse(c.state.inbox.first { it.episode.id == "ep-0" }.unread)
+        assertEquals(1, c.state.inboxUnread)
+        c.send(ExIntent.ToggleInboxRead("ep-0"))
+        assertTrue(c.state.inbox.first { it.episode.id == "ep-0" }.unread)
+        assertEquals(2, c.state.inboxUnread)
+
+        // 移除一条：列表与未读数变化；移除不存在的 id 不动
+        c.send(ExIntent.RemoveInboxItem("ep-1"))
+        assertEquals(listOf("ep-0", "ep-2", "ep-3"), c.state.inbox.map { it.episode.id })
+        assertEquals(1, c.state.inboxUnread)
+        val snapshot = c.state
+        c.send(ExIntent.RemoveInboxItem("no-such"))
+        assertEquals(snapshot, c.state)
+
+        // 点开未读条目：标已读并起播到播放页
+        c.send(ExIntent.OpenInboxItem("ep-0"))
+        assertEquals(ExView.Player, c.state.view)
+        assertEquals("ep-0", c.state.nowPlayingId)
+        assertTrue(c.state.isPlaying)
+        assertFalse(c.state.inbox.first { it.episode.id == "ep-0" }.unread)
+        assertEquals(0, c.state.inboxUnread)
+
+        // 点开不存在的 id 不动
+        c.send(ExIntent.ToggleInboxRead("no-such"))
+        assertEquals(ExView.Player, c.state.view)
+        c.send(ExIntent.Back)
+        assertEquals(ExView.Home, c.state.view)
+    }
+
+    @Test
     fun demo_radio_categories_favorites_and_playback() {
         val c = ExpressiveDemoController(systemDark = { true })
         c.send(ExIntent.OpenRadio)

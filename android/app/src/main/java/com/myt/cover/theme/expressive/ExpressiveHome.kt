@@ -75,6 +75,26 @@ fun ExHomeView(
                             )
                         }
                     }
+                    Box {
+                        ExIconButton(
+                            icon = MpIconKind.Inbox,
+                            contentDescription = if (state.inboxUnread > 0) "收件箱，${state.inboxUnread} 条未读" else "收件箱",
+                            onClick = { send(ExIntent.OpenInbox) },
+                            size = 42.dp,
+                            iconSize = 19.dp,
+                        )
+                        if (state.inboxUnread > 0) {
+                            Box(
+                                Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 7.dp, end = 7.dp)
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(p.primary)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(8.dp))
                     ExGlyphButton(
                         glyph = if (state.dark) ExGlyphKind.Sun else ExGlyphKind.Moon,
                         contentDescription = if (state.dark) "切换到亮色" else "切换到暗色",
