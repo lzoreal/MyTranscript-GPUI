@@ -7,6 +7,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isToggleable
@@ -15,11 +19,14 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import com.myt.cover.data.AiKeyRules
 import com.myt.cover.feature.library.CoverLoader
+import com.myt.cover.reader.SkipLevel
 import com.myt.cover.model.Show
 import com.myt.cover.ui.LocalCoverLoader
 import org.junit.Assert.assertEquals
@@ -116,6 +123,24 @@ class ExpressiveUiTest {
             coverCacheBytes = 0L,
         )
         else -> s
+    }
+
+    // ---- 设置页滚动助手：把目标滚进「安全区」（去掉状态栏与底部悬浮迷你条 + 导航），
+    // 芯片又嵌在横滑行里（performScrollTo 只会滚最近的横滑父级），所以这里直接对竖页做 ScrollBy。
+    private fun SemanticsNodeInteraction.scrollIntoSafeZone(): SemanticsNodeInteraction {
+        val rootH = compose.onRoot().fetchSemanticsNode().boundsInRoot.height
+        val page = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+        repeat(8) {
+            val b = fetchSemanticsNode().boundsInRoot
+            val cy = b.center.y
+            val lo = rootH * 0.16f
+            val hi = rootH * 0.66f
+            if (cy in lo..hi) return this
+            val target = if (cy < lo) lo + b.height / 2f else hi - b.height / 2f
+            page.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, cy - target) }
+            compose.waitForIdle()
+        }
+        return this
     }
 
     private fun launch(initial: ExUiState = baseState()) {
@@ -392,10 +417,10 @@ class ExpressiveUiTest {
         assertEquals(ExIntent.SetPlayerStyle(ExPlayerStyle.Circle), intents.last())
         assertEquals(ExPlayerStyle.Circle, state.playerStyle)
 
-        // 十四个开关按出现顺序：外观卡 4（封面动态取色 / 液态玻璃 / 界面动效 / 学习卡片）+ 实时识别卡 1 +
-        // 播放卡 3（自动连播 / 无缝接续 / 跳过片头）+ 模块卡 3（文字稿与字幕 / 笔记与书签 / 统计与回顾）+
-        // 自动刷新卡 3（新单集进收件箱 / 只推订阅 / 新单集自动下载）
-        compose.onAllNodes(isToggleable()).assertCountEquals(14)
+        // 十六个开关按出现顺序：外观卡 4（封面动态取色 / 液态玻璃 / 界面动效 / 学习卡片）+ 实时识别卡 1 +
+        // 播放卡 3（自动连播 / 无缝接续 / 跳过片头）+ 模块卡 4（文字稿与字幕 / 笔记与书签 / 统计与回顾 / 悬浮字幕）+
+        // 广告区间跳过卡 1（广告区间跳过）+ 自动刷新卡 3（新单集进收件箱 / 只推订阅 / 新单集自动下载）
+        compose.onAllNodes(isToggleable()).assertCountEquals(16)
         compose.onAllNodes(isToggleable())[0].performClick()
         assertEquals(ExIntent.SetDynamicColor(false), intents.last())
         compose.onAllNodes(isToggleable())[1].performClick()
@@ -419,31 +444,42 @@ class ExpressiveUiTest {
         compose.onAllNodes(isToggleable())[10].performScrollTo().performClick()
         assertEquals(ExIntent.SetModuleStats(false), intents.last())
         compose.onAllNodes(isToggleable())[11].performScrollTo().performClick()
-        assertEquals(ExIntent.SetAutoInbox(false), intents.last())
+        assertEquals(ExIntent.SetModuleFloat(true), intents.last())
         compose.onAllNodes(isToggleable())[12].performScrollTo().performClick()
-        assertEquals(ExIntent.SetInboxSubsOnly(true), intents.last())
+        assertEquals(ExIntent.SetSkipAds(true), intents.last())
         compose.onAllNodes(isToggleable())[13].performScrollTo().performClick()
+        assertEquals(ExIntent.SetAutoInbox(false), intents.last())
+        compose.onAllNodes(isToggleable())[14].performScrollTo().performClick()
+        assertEquals(ExIntent.SetInboxSubsOnly(true), intents.last())
+        compose.onAllNodes(isToggleable())[15].performScrollTo().performClick()
         assertEquals(ExIntent.SetAutoDownloadLatest(true), intents.last())
 
+        // 广告区间跳过 · 跳过级别芯片：仅广告 / 广告 + 推广 / 广告 + 推广 + 寒暄
+        compose.onNodeWithText("跳过级别").scrollIntoSafeZone().assertExists()
+        compose.onNodeWithText("广告 + 推广").assertExists()
+        compose.onNodeWithText("广告 + 推广 + 寒暄").assertExists()
+        compose.onNodeWithText("仅广告").scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.SetSkipLevel(SkipLevel.Ads), intents.last())
+
         // 播放偏好 / 定时刷新：单选芯片与「立即刷新全部订阅」
-        compose.onNodeWithText("默认倍速").assertExists()
-        compose.onNodeWithText("睡眠定时").assertExists()
-        compose.onNodeWithText("定时刷新订阅").assertExists()
-        compose.onNodeWithText("1.5×").performScrollTo().performClick()
+        compose.onNodeWithText("默认倍速").scrollIntoSafeZone().assertExists()
+        compose.onNodeWithText("1.5×").scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.SetSpeed(1.5f), intents.last())
-        compose.onNodeWithText("15 分钟").performScrollTo().performClick()
+        compose.onNodeWithText("睡眠定时").scrollIntoSafeZone()
+        compose.onNodeWithText("15 分钟").scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.SetSleepKey("15"), intents.last())
-        compose.onNodeWithText("45 秒").performScrollTo().performClick()
+        compose.onNodeWithText("45 秒").scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.SetSeekForward(45), intents.last())
         // 30 秒三处：实时字幕提前量 / 快退 / 快进（按出现顺序）——后两处分别是 SetSeekBack(30) 与 SetSeekForward(30)
         compose.onAllNodesWithText("30 秒").assertCountEquals(3)
-        compose.onAllNodesWithText("30 秒")[1].performScrollTo().performClick()
+        compose.onAllNodesWithText("30 秒")[1].scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.SetSeekBack(30), intents.last())
-        compose.onAllNodesWithText("30 秒")[2].performScrollTo().performClick()
+        compose.onAllNodesWithText("30 秒")[2].scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.SetSeekForward(30), intents.last())
-        compose.onNodeWithText("每 6 小时").performScrollTo().performClick()
+        compose.onNodeWithText("定时刷新订阅").scrollIntoSafeZone().assertExists()
+        compose.onNodeWithText("每 6 小时").scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.SetRefreshHours(6), intents.last())
-        compose.onNodeWithText("立即刷新全部订阅").performScrollTo().performClick()
+        compose.onNodeWithText("立即刷新全部订阅").scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.RefreshFeedsNow, intents.last())
 
         compose.onNodeWithText("切换回封面染主题").performScrollTo().performClick()

@@ -7,6 +7,7 @@ import com.myt.cover.model.Show
 import com.myt.cover.data.AiKeyRules
 import com.myt.cover.data.GeminiProtocol
 import com.myt.cover.data.ShareRules
+import com.myt.cover.reader.SkipLevel
 import com.myt.cover.reader.VocabStore
 import com.myt.cover.ui.formatCacheSize
 import org.junit.Assert.assertEquals
@@ -1210,6 +1211,44 @@ class ExpressiveThemeTest {
         assertEquals("3.3 MB", formatCacheSize(3_481_600L))
         assertEquals("9.0 MB", formatCacheSize(9_437_184L))
         assertEquals("1.50 GB", formatCacheSize(1024L * 1024L * 1024L * 3 / 2))
+    }
+
+    @Test
+    fun demo_settings_float_module_and_ad_skip_shared_with_episode_panel() {
+        val c = ExpressiveDemoController(systemDark = { true })
+        // 初值与正式产品一致：悬浮字幕关、自动跳过关、跳过级别 ads_promo
+        assertFalse(c.state.moduleFloat)
+        assertFalse(c.state.skipAds)
+        assertEquals(SkipLevel.AdsPromo.key, c.state.skipLevelKey)
+
+        c.send(ExIntent.OpenSettings)
+        c.send(ExIntent.SetModuleFloat(true))
+        assertTrue(c.state.moduleFloat)
+        c.send(ExIntent.SetModuleFloat(false))
+        assertFalse(c.state.moduleFloat)
+
+        // 设置页改广告跳过 → 单集正文广告面板读同一份 skipAds / skipLevelKey
+        c.send(ExIntent.SetSkipAds(true))
+        assertTrue(c.state.skipAds)
+        c.send(ExIntent.SetSkipLevel(SkipLevel.All))
+        assertEquals(SkipLevel.All.key, c.state.skipLevelKey)
+        val ep0 = c.state.episodes.first()
+        c.send(ExIntent.OpenEpisodeDetail(ep0.id))
+        assertEquals(ExView.EpisodeDetail, c.state.view)
+        val ad = c.state.episodePanels!!.ad!!
+        assertTrue(ad.autoSkip)
+        assertEquals("广告 + 推广 + 寒暄", ad.levelLabel)
+
+        // 单集面板里切级别 / 关自动跳过 → 设置页读到同一份状态（双向同源）
+        c.send(ExIntent.CycleAdSkipLevel)
+        assertEquals(SkipLevel.Ads.key, c.state.skipLevelKey)
+        assertEquals("仅广告", c.state.episodePanels!!.ad!!.levelLabel)
+        c.send(ExIntent.ToggleAdAutoSkip)
+        assertFalse(c.state.skipAds)
+        assertFalse(c.state.episodePanels!!.ad!!.autoSkip)
+
+        // 跳过级别表与经典 SkipLevel 一致
+        assertEquals(listOf("仅广告", "广告 + 推广", "广告 + 推广 + 寒暄"), SkipLevel.entries.map { it.label })
     }
 
     @Test

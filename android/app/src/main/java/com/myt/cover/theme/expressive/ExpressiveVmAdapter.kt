@@ -67,6 +67,8 @@ import com.myt.cover.applySeekBack
 import com.myt.cover.applySeekForward
 import com.myt.cover.applySkipIntro
 import com.myt.cover.applyModuleLiveAsr
+import com.myt.cover.applyModuleFloat
+import com.myt.cover.applySkipAds
 import com.myt.cover.applyGlassQuality
 import com.myt.cover.applyPluginCards
 import com.myt.cover.liveCopy
@@ -850,6 +852,9 @@ class ExpressiveBridge internal constructor(
                 transcriptCacheBytes = vm.transcriptCacheInfo.bytes,
                 coverCacheFiles = vm.coverCacheInfo.files,
                 coverCacheBytes = vm.coverCacheInfo.bytes,
+                moduleFloat = vm.moduleFloat,
+                skipAds = vm.skipAds,
+                skipLevelKey = vm.skipLevel.key,
                 downloads = downloads,
                 downloadTotalBytes = downloadTotalBytes,
                 downloadCount = downloadCount,
@@ -1394,6 +1399,10 @@ class ExpressiveBridge internal constructor(
             ExIntent.TestAiConnection -> vm.testAiConnection()
             // ---- 设置：缓存 ----
             ExIntent.ClearAllCaches -> vm.clearAllCaches()
+            // ---- 设置：悬浮字幕 / 广告区间跳过 ----
+            is ExIntent.SetModuleFloat -> vm.applyModuleFloat(intent.on)
+            is ExIntent.SetSkipAds -> vm.applySkipAds(intent.on)
+            is ExIntent.SetSkipLevel -> vm.applySkipLevel(intent.level)
             is ExIntent.PlayCard -> {
                 val ep = vm.episode(intent.id) ?: return
                 val ms = (intent.startSec.coerceAtLeast(0.0) * 1000.0).toLong()

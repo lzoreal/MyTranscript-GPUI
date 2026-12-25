@@ -5,6 +5,7 @@ import com.myt.cover.model.Chapter
 import com.myt.cover.model.Episode
 import com.myt.cover.model.Show
 import com.myt.cover.model.WordTime
+import com.myt.cover.reader.SkipLevel
 import java.util.Locale
 
 /** 主题内的一级画面。 */
@@ -894,6 +895,11 @@ data class ExUiState(
     val transcriptCacheBytes: Long = 0L,
     val coverCacheFiles: Int = 0,
     val coverCacheBytes: Long = 0L,
+    // ---- 设置：模块「悬浮字幕」+ 广告区间跳过（对应经典「模块开关」「播放 · 广告区间跳过」）----
+    val moduleFloat: Boolean = false,
+    val skipAds: Boolean = false,
+    /** 跳过级别 key（SkipLevel.key）；默认 ads_promo，与经典 AdSkipController 一致。 */
+    val skipLevelKey: String = "ads_promo",
 
     /** 文字稿视图一次性的定位秒数（书签「回到原文那一句」）；消费后不再重复滚动。 */
     val trJumpSec: Double? = null,
@@ -1156,6 +1162,10 @@ sealed interface ExIntent {
     data object TestAiConnection : ExIntent
     // ---- 设置：缓存 ----
     data object ClearAllCaches : ExIntent
+    // ---- 设置：悬浮字幕 / 广告区间跳过 ----
+    data class SetModuleFloat(val on: Boolean) : ExIntent
+    data class SetSkipAds(val on: Boolean) : ExIntent
+    data class SetSkipLevel(val level: SkipLevel) : ExIntent
     /** 点「去听」：定位到该句起点并起播、打开播放页。 */
     data class PlayCard(val id: String, val startSec: Double) : ExIntent
     /** 舞台中央播放键：视频模式内切换播放 / 暂停（非视频模式从进度处起播）。 */

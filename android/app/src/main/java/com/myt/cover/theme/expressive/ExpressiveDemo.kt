@@ -399,9 +399,7 @@ class ExpressiveDemoController(
     /** 预览下载进度：示例里留一集下载中的（35%），便于看到进度条与「取消下载」；正式产品来自 vm.downloadProgress。 */
     private var dlProgress: Map<String, Float> = mapOf("ep-2" to 0.35f)
 
-    /** 预览正文面板：广告区间（自动跳过 / 级别 / AI 扫描 / 已忽略区间 / 手动标记区间）、本集问答（查询 / 命中 / AI 回答）、离线转写（模型就绪 / 产物句数）。 */
-    private var adAutoSkip = false
-    private var adLevel = SkipLevel.AdsPromo
+    /** 预览正文面板：广告区间（自动跳过 / 级别与设置页共用 state.skipAds / state.skipLevelKey）、本集问答（查询 / 命中 / AI 回答）、离线转写（模型就绪 / 产物句数）。 */
     private var adAiScanned = false
     private val adRemoved: MutableSet<String> = mutableSetOf()
     private val adManual: MutableMap<String, MutableList<AdRange>> = mutableMapOf()
@@ -731,8 +729,8 @@ class ExpressiveDemoController(
         } else {
             ExpressiveMapping.adPanel(
                 ranges = demoAdRanges(s, id),
-                autoSkip = adAutoSkip,
-                levelLabel = adLevel.label,
+                autoSkip = s.skipAds,
+                levelLabel = SkipLevel.fromKey(s.skipLevelKey).label,
                 aiBusy = false,
                 aiError = null,
                 aiHasResult = adAiScanned && id == "ep-0",
@@ -1180,18 +1178,23 @@ class ExpressiveDemoController(
             )
         }
         // ---- 单集正文四面板：广告区间 / 本集问答 / Podcasting 2.0 / 离线语音转写 ----
-        ExIntent.ToggleAdAutoSkip -> if (s.view == ExView.EpisodeDetail) {
-            adAutoSkip = !adAutoSkip
-            withPanels(s)
-        } else s
+        // 广告区间跳过：设置页与单集正文面板共用同一份 skipAds / skipLevelKey。
+        ExIntent.ToggleAdAutoSkip -> if (s.view == ExView.EpisodeDetail) withPanels(s.copy(skipAds = !s.skipAds)) else s
         ExIntent.CycleAdSkipLevel -> if (s.view == ExView.EpisodeDetail) {
-            adLevel = when (adLevel) {
+            val next = when (SkipLevel.fromKey(s.skipLevelKey)) {
                 SkipLevel.Ads -> SkipLevel.AdsPromo
                 SkipLevel.AdsPromo -> SkipLevel.All
                 SkipLevel.All -> SkipLevel.Ads
             }
-            withPanels(s)
+            withPanels(s.copy(skipLevelKey = next.key))
         } else s
+        // ---- 设置：悬浮字幕 / 广告区间跳过 ----
+        is ExIntent.SetModuleFloat -> s.copy(moduleFloat = intent.on)
+        is ExIntent.SetSkipAds -> if (s.view == ExView.EpisodeDetail) withPanels(s.copy(skipAds = intent.on)) else s.copy(skipAds = intent.on)
+        is ExIntent.SetSkipLevel -> {
+            val next = s.copy(skipLevelKey = intent.level.key)
+            if (s.view == ExView.EpisodeDetail) withPanels(next) else next
+        }
         is ExIntent.AdScanWithAi -> if (s.view == ExView.EpisodeDetail && intent.id == "ep-0") {
             adAiScanned = true
             withPanels(s)

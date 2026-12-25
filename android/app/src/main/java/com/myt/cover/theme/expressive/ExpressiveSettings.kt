@@ -44,6 +44,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.AppViewModel
+import com.myt.cover.reader.SkipLevel
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
 import com.myt.cover.ui.formatCacheSize
@@ -194,6 +195,24 @@ fun ExSettingsView(
             ExSwitchRow("文字稿与字幕", state.moduleTranscript, onCheckedChange = { send(ExIntent.SetModuleTranscript(it)) })
             ExSwitchRow("笔记与书签", state.moduleNotes, onCheckedChange = { send(ExIntent.SetModuleNotes(it)) })
             ExSwitchRow("统计与回顾", state.moduleStats, onCheckedChange = { send(ExIntent.SetModuleStats(it)) })
+            ExSwitchRow("悬浮字幕", state.moduleFloat, onCheckedChange = { send(ExIntent.SetModuleFloat(it)) })
+        }
+        Spacer(Modifier.height(16.dp))
+        // 广告区间跳过：对应经典「播放 · 广告区间跳过」面板（开关 + 跳过级别）。
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .exGlass(RoundedCornerShape(26.dp), 26.dp)
+                .padding(horizontal = 18.dp, vertical = 6.dp),
+        ) {
+            ExSwitchRow("广告区间跳过", state.skipAds, onCheckedChange = { send(ExIntent.SetSkipAds(it)) })
+            ExSettingsChoice(
+                label = "跳过级别",
+                options = SkipLevel.entries.map { it to it.label },
+                selected = SkipLevel.fromKey(state.skipLevelKey),
+                onSelect = { send(ExIntent.SetSkipLevel(it)) },
+            )
+            Spacer(Modifier.height(6.dp))
         }
         Spacer(Modifier.height(16.dp))
         // 自动刷新与收件箱：对应经典设置「自动刷新」面板（定时刷新 / 立即刷新 / 收件箱 / 自动下载）。
