@@ -7,6 +7,7 @@ import com.myt.cover.model.Show
 import com.myt.cover.data.AiKeyRules
 import com.myt.cover.data.GeminiProtocol
 import com.myt.cover.data.ShareRules
+import com.myt.cover.reader.SearchField
 import com.myt.cover.reader.SkipLevel
 import com.myt.cover.reader.VocabStore
 import com.myt.cover.ui.formatCacheSize
@@ -751,6 +752,104 @@ class ExpressiveThemeTest {
         assertEquals(ExView.Radio, c.state.view)
         assertNull(c.state.radioPlayer)
         assertEquals(ExSheet.None, c.state.sheet)
+    }
+
+    @Test
+    fun demo_transcript_search_long_press_and_time_bar_round_trip() {
+        val c = ExpressiveDemoController(systemDark = { true })
+        c.send(ExIntent.OpenTranscript)
+        assertEquals(ExView.Transcript, c.state.view)
+        assertFalse(c.state.trSearchOpen)
+        assertEquals(10, c.state.transcript.size)
+
+        // 打开查找：自动退查词；输入关键词本地扫描（plates 命中两句英文：第 6 句 / 第 8 句）
+        c.send(ExIntent.SetTrLookup(true))
+        assertTrue(c.state.trLookup)
+        c.send(ExIntent.OpenTrSearch)
+        assertTrue(c.state.trSearchOpen)
+        assertFalse(c.state.trLookup)
+        c.send(ExIntent.SetTrSearchQuery("plates"))
+        assertTrue(c.state.trSearchLive)
+        assertEquals(2, c.state.trSearchHits.size)
+        assertEquals(0, c.state.trSearchActive)
+        assertEquals(5, c.state.trSearchCurrentHit?.lineIndex)
+        assertEquals(SearchField.EN, c.state.trSearchCurrentHit?.field)
+        assertEquals(1, c.state.trSearchRangesEn[7]?.size)
+        assertTrue(c.state.trSearchRangesZh.isEmpty())
+        c.send(ExIntent.TrSearchStep(1))
+        assertEquals(1, c.state.trSearchActive)
+        assertEquals(7, c.state.trSearchCurrentHit?.lineIndex)
+        // 下一处循环回第一处；上一处循环回最后一处
+        c.send(ExIntent.TrSearchStep(1))
+        assertEquals(0, c.state.trSearchActive)
+        c.send(ExIntent.TrSearchStep(-1))
+        assertEquals(1, c.state.trSearchActive)
+
+        // 中文关键词命中译文；无匹配 / 空白分别清空命中与取消查找生效
+        c.send(ExIntent.SetTrSearchQuery("盘子"))
+        assertEquals(1, c.state.trSearchHits.size)
+        assertEquals(SearchField.ZH, c.state.trSearchCurrentHit?.field)
+        assertEquals(7, c.state.trSearchCurrentHit?.lineIndex)
+        assertEquals(0, c.state.trSearchActive)
+        c.send(ExIntent.SetTrSearchQuery("zzzz"))
+        assertTrue(c.state.trSearchHits.isEmpty())
+        assertNull(c.state.trSearchCurrentHit)
+        c.send(ExIntent.SetTrSearchQuery(""))
+        assertFalse(c.state.trSearchLive)
+
+        // 查找生效时开查词：自动收查找；开专注同理
+        c.send(ExIntent.SetTrSearchQuery("plates"))
+        c.send(ExIntent.SetTrLookup(true))
+        assertTrue(c.state.trLookup)
+        assertFalse(c.state.trSearchOpen)
+        assertTrue(c.state.trSearchHits.isEmpty())
+        c.send(ExIntent.SetTrLookup(false))
+        c.send(ExIntent.OpenTrSearch)
+        c.send(ExIntent.SetTrFocus(true))
+        assertTrue(c.state.trFocus)
+        assertFalse(c.state.trSearchOpen)
+        c.send(ExIntent.SetTrFocus(false))
+
+        // 长按句子：打开句子浮层并带出目标行（第 1 句，未加书签）
+        c.send(ExIntent.TrLineLongPress(0))
+        assertEquals(ExSheet.Line, c.state.sheet)
+        val t = c.state.lineTarget!!
+        assertEquals("ep-0", t.episodeId)
+        assertEquals(0, t.index)
+        assertEquals(c.state.transcript[0].en, t.en)
+        assertEquals(c.state.transcript[0].zh, t.zh)
+        assertEquals(c.state.transcript[0].startSec, t.startSec, 1e-6)
+        assertFalse(t.bookmarked)
+        c.send(ExIntent.CloseSheet)
+        assertNull(c.state.lineTarget)
+        assertEquals(ExSheet.None, c.state.sheet)
+        // 越界索引不打开浮层
+        c.send(ExIntent.TrLineLongPress(999))
+        assertEquals(ExSheet.None, c.state.sheet)
+        assertNull(c.state.lineTarget)
+
+        // 时间条定位：限制在 0..总时长
+        val dur = c.state.durationMs
+        c.send(ExIntent.SeekReader(100_000L))
+        assertEquals(100_000L, c.state.positionMs)
+        c.send(ExIntent.SeekReader(-50L))
+        assertEquals(0L, c.state.positionMs)
+        c.send(ExIntent.SeekReader(dur + 999_999L))
+        assertEquals(dur, c.state.positionMs)
+
+        // 返回：查找开着时先收查找（保留页面），再按一次才退出字幕页
+        c.send(ExIntent.OpenTranscript)
+        c.send(ExIntent.OpenTrSearch)
+        c.send(ExIntent.SetTrSearchQuery("plates"))
+        assertTrue(c.state.trSearchLive)
+        c.send(ExIntent.Back)
+        assertEquals(ExView.Transcript, c.state.view)
+        assertFalse(c.state.trSearchOpen)
+        assertEquals("", c.state.trSearchQuery)
+        assertEquals(0, c.state.trSearchActive)
+        assertTrue(c.state.trSearchHits.isEmpty())
+        c.send(ExIntent.Back)
+        assertEquals(ExView.Player, c.state.view)
     }
 
     @Test

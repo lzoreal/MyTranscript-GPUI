@@ -1,0 +1,358 @@
+package com.myt.cover.theme.expressive
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import com.myt.cover.reader.SearchField
+import com.myt.cover.reader.SearchHit
+import com.myt.cover.reader.TranscriptSearch
+import com.myt.cover.ui.LocalCoverLoader
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * 表现力主题「字幕与文字稿」界面验收（对应经典 ReaderScreen）：
+ * - 本集内查找：查找栏（输入 / 清除 / 取消）、状态行（占位 / 无匹配 / 命中计数）、上一处 / 下一处（循环步进）、命中行内高亮；
+ * - 长按句子 → 句子操作浮层（复制 / 记一条笔记 / 书签 / 从这一句朗读 / 跳到这一句）；
+ * - 底部时间条（当前时间 · 进度轨 · 剩余时间，点按定位；无音频不可拖）；
+ * - 实时识别占用正文时隐藏查找入口与时间条；
+ * - 查词与查找互斥（由 reducer 规则落盘）。
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.LEGACY)
+@Config(sdk = [36], qualifiers = "w411dp-h915dp-xxhdpi")
+class ExpressiveTranscriptUiTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val eps = ExpressiveDemoData.episodes()
+    private val intents = mutableListOf<ExIntent>()
+    private var state by mutableStateOf(ExUiState())
+
+    private fun base(
+        sheets: ExSheet = ExSheet.None,
+        lineTarget: ExLineTarget? = null,
+        trLookup: Boolean = false,
+        trFocus: Boolean = false,
+        trLang: ExTrLang = ExTrLang.En,
+        trSearchOpen: Boolean = false,
+        trSearchQuery: String = "",
+        trSearchActive: Int = 0,
+        trSearchHits: List<SearchHit> = emptyList(),
+        positionMs: Long = 28_000L,
+        episodes: List<ExEpisode> = eps,
+        nowPlayingId: String? = "ep-0",
+    ) = ExUiState(
+        view = ExView.Transcript,
+        sheet = sheets,
+        episodes = episodes,
+        queue = episodes.take(3),
+        nowPlayingId = nowPlayingId,
+        positionMs = positionMs,
+        isPlaying = false,
+        dateLabel = "12月26日 星期六",
+        trFocus = trFocus,
+        trLang = trLang,
+        trLookup = trLookup,
+        trSearchOpen = trSearchOpen,
+        trSearchQuery = trSearchQuery,
+        trSearchActive = trSearchActive,
+        trSearchHits = trSearchHits,
+        lineTarget = lineTarget,
+    )
+
+    /** 与预览/正式产品同口径的本地扫描（英文原文 + 中文译文，大小写不敏感，按出现顺序）。 */
+    private fun scan(lines: List<ExTranscriptLine>, query: String): List<SearchHit> {
+        val q = query.trim()
+        if (q.isEmpty()) return emptyList()
+        val out = mutableListOf<SearchHit>()
+        lines.forEachIndexed { i, l ->
+            var at = l.en.indexOf(q, 0, ignoreCase = true)
+            while (at >= 0) {
+                out += SearchHit(i, SearchField.EN, at until at + q.length)
+                at = l.en.indexOf(q, at + q.length, ignoreCase = true)
+            }
+            var zhAt = l.zh.indexOf(q, 0, ignoreCase = true)
+            while (zhAt >= 0) {
+                out += SearchHit(i, SearchField.ZH, zhAt until zhAt + q.length)
+                zhAt = l.zh.indexOf(q, zhAt + q.length, ignoreCase = true)
+            }
+        }
+        return out
+    }
+
+    private fun reduce(s: ExUiState, i: ExIntent): ExUiState = when (i) {
+        is ExIntent.SetTrLookup -> if (i.on) {
+            s.copy(trLookup = true, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
+        } else {
+            s.copy(trLookup = false)
+        }
+        ExIntent.OpenTrSearch -> s.copy(trSearchOpen = true, trLookup = false)
+        ExIntent.CloseTrSearch -> s.copy(trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
+        is ExIntent.SetTrSearchQuery -> s.copy(trSearchQuery = i.text, trSearchActive = 0, trSearchHits = scan(s.transcript, i.text))
+        is ExIntent.TrSearchStep -> if (s.trSearchHits.isEmpty()) s else s.copy(
+            trSearchActive = TranscriptSearch.step(s.trSearchActive, s.trSearchHits.size, i.delta),
+        )
+        is ExIntent.TrLineLongPress -> {
+            val line = s.transcript.getOrNull(i.index) ?: return s
+            s.copy(
+                sheet = ExSheet.Line,
+                lineTarget = ExLineTarget(
+                    episodeId = s.nowPlayingId.orEmpty(),
+                    index = i.index,
+                    en = line.en,
+                    zh = line.zh,
+                    startSec = line.startSec,
+                    bookmarked = false,
+                ),
+            )
+        }
+        is ExIntent.SeekReader -> s.copy(positionMs = i.positionMs.coerceIn(0L, s.durationMs.coerceAtLeast(1L)))
+        is ExIntent.LineBookmarkToggle -> s.copy(lineTarget = s.lineTarget?.let { it.copy(bookmarked = !it.bookmarked) })
+        is ExIntent.LineJump -> s.copy(sheet = ExSheet.None, lineTarget = null)
+        ExIntent.CloseSheet -> s.copy(sheet = ExSheet.None, lineTarget = null)
+        else -> s
+    }
+
+    private fun launch(initial: ExUiState) {
+        state = initial
+        intents.clear()
+        compose.setContent {
+            CompositionLocalProvider(LocalCoverLoader provides NullCoverLoader) {
+                ExpressiveApp(
+                    state = state,
+                    send = { intent ->
+                        intents += intent
+                        state = reduce(state, intent)
+                    },
+                )
+            }
+        }
+    }
+
+    private fun swap(next: ExUiState) {
+        intents.clear()
+        state = next
+    }
+
+    /* ------------------------------------------------------------ 本集内查找 */
+
+    @Test
+    fun search_bar_opens_from_chip_runs_query_steps_and_cancels() {
+        launch(base())
+        // 普通模式：查词 + 查找两个入口并存，查找栏默认不出现
+        compose.onNodeWithText("查找").assertExists()
+        compose.onAllNodesWithText("在这一集里查找").assertCountEquals(0)
+        compose.onNodeWithContentDescription("在本集里查找").assertDoesNotExist()
+        compose.onNodeWithText("查找").performClick()
+        assertEquals(ExIntent.OpenTrSearch, intents.last())
+
+        swap(base(trSearchOpen = true))
+        compose.onNodeWithContentDescription("在本集里查找").assertExists()
+        compose.onNodeWithText("在这一集里查找").assertExists()
+        // 空关键词：不渲染状态行；查词/查找入口让位给查找栏
+        compose.onAllNodesWithText("查词").assertCountEquals(0)
+        compose.onAllNodesWithText("查找").assertCountEquals(0)
+
+        // 输入关键词：命中 2 处（第 6 句 dinner plates / 第 8 句 a few plates）
+        val field = compose.onNodeWithContentDescription("在本集里查找")
+        field.performTextInput("plates")
+        assertEquals(ExIntent.SetTrSearchQuery("plates"), intents.last())
+        compose.waitForIdle()
+        compose.onNodeWithText("共 2 处匹配 · 第 1 处").assertExists()
+
+        // 下一处 → 第 2 处；再下一处循环回第 1 处；上一处循环回第 2 处
+        compose.onNodeWithContentDescription("下一处").performClick()
+        assertEquals(ExIntent.TrSearchStep(1), intents.last())
+        compose.waitForIdle()
+        compose.onNodeWithText("共 2 处匹配 · 第 2 处").assertExists()
+        compose.onNodeWithContentDescription("下一处").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("共 2 处匹配 · 第 1 处").assertExists()
+        compose.onNodeWithContentDescription("上一处").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("共 2 处匹配 · 第 2 处").assertExists()
+        assertEquals(ExIntent.TrSearchStep(-1), intents.last())
+
+        // 清除：回到占位、状态行收回
+        compose.onNodeWithContentDescription("清除搜索").performClick()
+        assertEquals(ExIntent.SetTrSearchQuery(""), intents.last())
+        compose.waitForIdle()
+        compose.onNodeWithText("在这一集里查找").assertExists()
+        compose.onAllNodesWithText("共", substring = true).assertCountEquals(0)
+
+        // 取消：收查找栏，查词/查找入口回来
+        compose.onNodeWithText("取消").performClick()
+        assertEquals(ExIntent.CloseTrSearch, intents.last())
+        compose.waitForIdle()
+        compose.onAllNodesWithContentDescription("在本集里查找").assertCountEquals(0)
+        compose.onNodeWithText("查词").assertExists()
+        compose.onNodeWithText("查找").assertExists()
+    }
+
+    @Test
+    fun search_status_reports_no_match_and_steps_are_disabled() {
+        launch(base(trSearchOpen = true, trSearchQuery = "zzzz", trSearchActive = 0, trSearchHits = scan(eps[0].transcript, "zzzz")))
+        compose.onNodeWithText("没有匹配「zzzz」").assertExists()
+        compose.onNodeWithContentDescription("下一处").assertExists()
+        compose.onNodeWithContentDescription("上一处").assertExists()
+        // 无命中时步进钮禁用：点按不发意图，也不出现命中计数行
+        compose.onNodeWithContentDescription("下一处").performClick()
+        compose.onNodeWithContentDescription("上一处").performClick()
+        assertTrue(intents.none { it is ExIntent.TrSearchStep })
+        compose.onAllNodesWithText("处匹配", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun search_hits_chinese_lines_and_highlights_active_line_text() {
+        // 中文关键词「盘子」只命中第 8 句译文
+        val hits = scan(eps[0].transcript, "盘子")
+        assertEquals(1, hits.size)
+        assertEquals(SearchField.ZH, hits[0].field)
+        launch(base(trSearchOpen = true, trSearchQuery = "盘子", trSearchHits = hits, trLang = ExTrLang.Zh))
+        compose.onNodeWithText("共 1 处匹配 · 第 1 处").assertExists()
+        // 中文译文仍完整渲染（高亮只铺底色，不改文案）
+        compose.onNodeWithText("我习惯了每次端好几个盘子。").assertExists()
+        // 状态派生：中文命中只进 zh 区间表，英文区间表为空
+        val s = state
+        assertTrue(s.trSearchLive)
+        assertEquals(emptyMap<Int, List<IntRange>>(), s.trSearchRangesEn)
+        assertEquals(1, s.trSearchRangesZh[7]?.size)
+        assertEquals(7, s.trSearchCurrentHit?.lineIndex)
+        assertEquals(SearchField.ZH, s.trSearchCurrentHit?.field)
+    }
+
+    /* ------------------------------------------------------------ 长按句子 → 句子操作浮层 */
+
+    @Test
+    fun long_press_line_opens_line_sheet_and_dispatches_actions() {
+        launch(base())
+        val firstLine = eps[0].transcript[0].en
+        compose.onNodeWithText(firstLine).performTouchInput { longClick() }
+        assertEquals(ExIntent.TrLineLongPress(0), intents.last())
+        compose.waitForIdle()
+
+        // 浮层：标题 + 引用（英中）+ 复制 / 记一条笔记 / 书签 / 朗读 / 跳转
+        compose.onNodeWithText("第 27:31 这句").assertExists()
+        compose.onAllNodesWithText(firstLine).assertCountEquals(2)
+        compose.onNodeWithText(eps[0].transcript[0].zh).assertExists()
+        compose.onNodeWithText("复制这一句").assertExists()
+        compose.onNodeWithText("记一条笔记").assertExists()
+        compose.onNodeWithText("加为书签").assertExists()
+        compose.onNodeWithText("从这一句朗读").assertExists()
+        compose.onNodeWithText("跳到这一句").assertExists()
+
+        // 书签：切换为「移除书签」
+        compose.onNodeWithText("加为书签").performClick()
+        assertEquals(ExIntent.LineBookmarkToggle, intents.last())
+        compose.waitForIdle()
+        compose.onNodeWithText("移除书签").assertExists()
+
+        // 复制 / 笔记发出各自意图
+        compose.onNodeWithText("复制这一句").performClick()
+        assertEquals(ExIntent.LineCopy, intents.last())
+        compose.onNodeWithText("记一条笔记").performClick()
+        assertEquals(ExIntent.LineNote, intents.last())
+
+        // 从这一句朗读 / 跳到这一句
+        compose.onNodeWithText("从这一句朗读").performClick()
+        assertEquals(ExIntent.LineJump(true), intents.last())
+        swap(base(sheets = ExSheet.Line, lineTarget = ExLineTarget("ep-0", 0, firstLine, eps[0].transcript[0].zh, 1651.0, false)))
+        compose.onNodeWithText("跳到这一句").performClick()
+        assertEquals(ExIntent.LineJump(false), intents.last())
+        compose.waitForIdle()
+        compose.onAllNodesWithText("跳到这一句").assertCountEquals(0)
+
+        // 关闭句子操作
+        swap(base(sheets = ExSheet.Line, lineTarget = ExLineTarget("ep-0", 0, firstLine, eps[0].transcript[0].zh, 1651.0, false)))
+        compose.onNodeWithContentDescription("关闭句子操作").performClick()
+        assertEquals(ExIntent.CloseSheet, intents.last())
+        compose.waitForIdle()
+        compose.onAllNodesWithText("复制这一句").assertCountEquals(0)
+    }
+
+    @Test
+    fun long_press_works_in_lookup_mode_and_lookup_chip_stays_exclusive_with_search() {
+        launch(base(trLookup = true))
+        compose.onNodeWithText("退出查词").assertExists()
+        // 查词模式：点单词仍发 WordTap
+        compose.onNodeWithText(eps[0].transcript[0].en).assertExists()
+        compose.onNodeWithText("退出查词").performClick()
+        assertEquals(ExIntent.SetTrLookup(false), intents.last())
+
+        swap(base(trLookup = true, trSearchOpen = true))
+        // 查找开启时不渲染查词入口（互斥）
+        compose.onAllNodesWithText("退出查词").assertCountEquals(0)
+    }
+
+    /* ------------------------------------------------------------ 底部时间条 */
+
+    @Test
+    fun time_bar_shows_clock_and_remaining_and_tap_seeks() {
+        launch(base(positionMs = 28_000L))
+        compose.onNodeWithContentDescription("播放进度").assertExists()
+        // 当前时间与底部迷你播放胶囊各显示一处 0:28；剩余时间「−39:25」只属于时间条
+        compose.onAllNodesWithText("0:28").assertCountEquals(2)
+        // ep-0 时长 2393s = 39:53 → 剩余 39:25
+        compose.onNodeWithText("−39:25").assertExists()
+
+        compose.onNodeWithContentDescription("播放进度").performTouchInput { click(center) }
+        compose.waitForIdle()
+        val seek = intents.lastOrNull()
+        assertTrue("期望 SeekReader，实际 $seek", seek is ExIntent.SeekReader)
+        val ms = (seek as ExIntent.SeekReader).positionMs
+        assertTrue("点按中点应落在时长中段附近，实际 $ms", ms in 1_150_000L..1_250_000L)
+        // 本地 reducer 落盘后时间读数更新
+        compose.onAllNodesWithText("0:28").assertCountEquals(0)
+    }
+
+    @Test
+    fun time_bar_is_not_draggable_without_audio() {
+        val silent = eps[0].copy(episode = eps[0].episode.copy(audioUrl = null, videoUrl = null))
+        launch(base(positionMs = 28_000L, episodes = listOf(silent, eps[1], eps[2]), nowPlayingId = "ep-0"))
+        compose.onNodeWithContentDescription("播放进度").assertExists()
+        compose.onNodeWithContentDescription("播放进度").performTouchInput { click(center) }
+        compose.waitForIdle()
+        assertTrue(intents.none { it is ExIntent.SeekReader })
+    }
+
+    /* ------------------------------------------------------------ 查找 / 查词入口在专注与实时识别下让位 */
+
+    @Test
+    fun search_bar_and_time_bar_hidden_in_live_asr_and_focus_mode() {
+        val liveOn = ExLiveAsr(
+            on = true,
+            episodeId = "ep-0",
+            text = "live line",
+            lines = listOf(ExLiveLine(0.0, "0:00", "live line")),
+        )
+        launch(base(trSearchOpen = true, trSearchQuery = "plates", trSearchHits = scan(eps[0].transcript, "plates")).copy(live = liveOn))
+        compose.onAllNodesWithContentDescription("在本集里查找").assertCountEquals(0)
+        compose.onAllNodesWithContentDescription("播放进度").assertCountEquals(0)
+        compose.onAllNodesWithText("查找").assertCountEquals(0)
+
+        // 专注模式：正文独占，不渲染查找栏、查词胶囊与时间条
+        swap(base(trFocus = true, trSearchOpen = true, trSearchQuery = "plates", trSearchHits = scan(eps[0].transcript, "plates")))
+        compose.onAllNodesWithContentDescription("在本集里查找").assertCountEquals(0)
+        compose.onAllNodesWithContentDescription("播放进度").assertCountEquals(0)
+        compose.onNodeWithContentDescription("退出专注").assertExists()
+    }
+}

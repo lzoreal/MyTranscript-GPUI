@@ -28,7 +28,10 @@ import com.myt.cover.reader.AdRange
 import com.myt.cover.reader.AskCue
 import com.myt.cover.reader.AskHit
 import com.myt.cover.reader.EpisodeAsk
+import com.myt.cover.reader.SearchField
+import com.myt.cover.reader.SearchHit
 import com.myt.cover.reader.SkipLevel
+import com.myt.cover.reader.TranscriptSearch
 import com.myt.cover.reader.TAG_AD
 import com.myt.cover.reader.TAG_PROMO
 import com.myt.cover.reader.VocabStore
@@ -1178,8 +1181,54 @@ class ExpressiveDemoController(
     }
         }
 
+    /**
+     * 字幕 / 文字稿页分支（进入/离开字幕页、语言与专注、查词模式、本集内查找、长按句子、时间条定位）。
+     * 单独拆出，避免预览 reducer 的单方法字节码超过 JVM 上限（Method too large）。
+     */
+    private fun reduceTranscript(s: ExUiState, intent: ExIntent): ExUiState? = when (intent) {
+        ExIntent.OpenTranscript -> s.copy(view = ExView.Transcript, trFocus = false, trLookup = false, trJumpSec = null, trReturn = ExView.Player, sheet = ExSheet.None, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
+        ExIntent.CloseTranscript -> s.copy(view = s.trReturn, trFocus = false, trLookup = false, trJumpSec = null, sheet = ExSheet.None, word = null, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
+        is ExIntent.SetTrLang -> s.copy(trLang = intent.lang)
+        is ExIntent.SetTrFocus -> if (intent.on) s.copy(trFocus = true, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList()) else s.copy(trFocus = false)
+        // 查词模式：开查词自动收起查找栏（与桥接/正式产品同一互斥规则）。
+        is ExIntent.SetTrLookup -> if (intent.on) s.copy(trLookup = true, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList()) else s.copy(trLookup = false)
+        // 本集内查找：预览用与 TranscriptSearch 同口径的本地扫描（英文原文 + 中文译文，大小写不敏感），步进委托 TranscriptSearch.step。
+        ExIntent.OpenTrSearch -> s.copy(trSearchOpen = true, trLookup = false)
+        ExIntent.CloseTrSearch -> s.copy(trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
+        is ExIntent.SetTrSearchQuery -> s.copy(
+            trSearchQuery = intent.text,
+            trSearchActive = 0,
+            trSearchHits = demoTranscriptHits(s.transcript, intent.text),
+        )
+        is ExIntent.TrSearchStep -> {
+            val n = s.trSearchHits.size
+            if (n <= 0) s else s.copy(trSearchActive = TranscriptSearch.step(s.trSearchActive, n, intent.delta))
+        }
+        is ExIntent.TrLineLongPress -> {
+            val line = s.transcript.getOrNull(intent.index) ?: return null
+            val epId = s.nowPlayingId.orEmpty()
+            s.copy(
+                sheet = ExSheet.Line,
+                lineTarget = ExLineTarget(
+                    episodeId = epId,
+                    index = intent.index,
+                    en = line.en,
+                    zh = line.zh,
+                    startSec = line.startSec,
+                    bookmarked = s.bookmarks.any { it.episodeId == epId && it.line == line.en },
+                ),
+            )
+        }
+        is ExIntent.SeekReader -> {
+            val ep = s.nowPlaying ?: return null
+            if (!ep.episode.hasAudio) s else s.copy(positionMs = intent.positionMs.coerceIn(0L, s.durationMs.coerceAtLeast(1L)))
+        }
+        else -> null
+    }
+
     private fun reduceInner(s: ExUiState, intent: ExIntent): ExUiState {
         reduceRadio(s, intent)?.let { return it }
+        reduceTranscript(s, intent)?.let { return it }
         return when (intent) {
         ExIntent.TogglePlay -> {
             val ns = s.copy(isPlaying = !s.isPlaying)
@@ -1964,12 +2013,6 @@ class ExpressiveDemoController(
         ExIntent.OpenQueue -> s.copy(sheet = ExSheet.Queue)
         ExIntent.OpenFeatures -> s.copy(sheet = ExSheet.Features)
         ExIntent.CloseSheet -> s.copy(sheet = ExSheet.None, lineTarget = null, word = null, shareId = null, share = null, feedInput = "", feedRecommended = emptyList(), radioDetailId = null)
-        ExIntent.OpenTranscript -> s.copy(view = ExView.Transcript, trFocus = false, trLookup = false, trJumpSec = null, trReturn = ExView.Player, sheet = ExSheet.None)
-        ExIntent.CloseTranscript -> s.copy(view = s.trReturn, trFocus = false, trLookup = false, trJumpSec = null, sheet = ExSheet.None, word = null)
-        is ExIntent.SetTrLang -> s.copy(trLang = intent.lang)
-        is ExIntent.SetTrFocus -> s.copy(trFocus = intent.on)
-        // 查词模式 / 查词卡：预览生词本在内存里走与正式产品同一套语义（新增 / 更新 / 掌握切换 / 移出）。
-        is ExIntent.SetTrLookup -> s.copy(trLookup = intent.on)
         is ExIntent.WordTap -> withWord(
             s.copy(
                 sheet = ExSheet.Word,
@@ -2233,7 +2276,9 @@ class ExpressiveDemoController(
                 libraryChip = ExLibChip.All, libraryQuery = "", library = emptyList(), feedInput = "",
             )
             s.view == ExView.Transcript && s.trFocus -> s.copy(trFocus = false)
-            s.view == ExView.Transcript -> s.copy(view = s.trReturn, trFocus = false, trLookup = false, trJumpSec = null)
+            // 字幕页查找到半：返回键先收查找栏（保留页面），再退页面。
+            s.view == ExView.Transcript && s.trSearchOpen -> s.copy(trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
+            s.view == ExView.Transcript -> s.copy(view = s.trReturn, trFocus = false, trLookup = false, trJumpSec = null, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
             s.view != ExView.Home -> s.copy(
                 view = ExView.Home,
                 statsDay = -1,
@@ -2254,4 +2299,24 @@ class ExpressiveDemoController(
             else -> s
     }
     }
+}
+
+/** 预览版本集查找：对 [ExTranscriptLine] 做与正式 `TranscriptSearch.find` 同口径的扫描（英文原文 + 中文译文，大小写不敏感，按出现顺序）。 */
+private fun demoTranscriptHits(lines: List<ExTranscriptLine>, query: String): List<SearchHit> {
+    val needle = query.trim()
+    if (needle.isEmpty()) return emptyList()
+    val out = ArrayList<SearchHit>()
+    lines.forEachIndexed { i, line ->
+        listOf(SearchField.EN to line.en, SearchField.ZH to line.zh).forEach { (field, text) ->
+            if (text.isEmpty()) return@forEach
+            var from = 0
+            while (from <= text.length - needle.length) {
+                val at = text.indexOf(needle, from, ignoreCase = true)
+                if (at < 0) break
+                out += SearchHit(i, field, at until (at + needle.length))
+                from = at + needle.length
+            }
+        }
+    }
+    return out
 }

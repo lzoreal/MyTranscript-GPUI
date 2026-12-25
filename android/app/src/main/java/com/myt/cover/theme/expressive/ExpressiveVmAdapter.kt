@@ -93,7 +93,9 @@ import com.myt.cover.scanAdsWithAi
 import com.myt.cover.toggleAdAutoSkip
 import com.myt.cover.transcribeOffline
 import com.myt.cover.ui.formatBytes
+import com.myt.cover.reader.SearchHit
 import com.myt.cover.reader.SkipLevel
+import com.myt.cover.reader.TranscriptSearch
 import com.myt.cover.reader.VocabStore
 import com.myt.cover.isLineBookmarked
 import com.myt.cover.removeLineBookmark
@@ -300,6 +302,12 @@ class ExpressiveBridge internal constructor(
     private var linesEpisodeId: String? = null
     private var mappedLines: List<ExTranscriptLine> = emptyList()
 
+    // 本集内查找派生缓存：关键词 / 单集 / 文字稿列表任一没换时不重跑 TranscriptSearch。
+    private var hitQuery: String = ""
+    private var hitEpisodeId: String? = null
+    private var hitSource: List<TranscriptLine>? = null
+    private var hitResult: List<SearchHit> = emptyList()
+
     private var enrichedFor: String? = null
     private var enrichedRich: Episode? = null
     private var enrichedLines: List<ExTranscriptLine>? = null
@@ -387,6 +395,19 @@ class ExpressiveBridge internal constructor(
             } else {
                 emptyList()
             }
+            // 本集内查找：只在字幕视图且查找栏展开、关键词非空时实算（复用 TranscriptSearch：英文原文 + 中文译文，大小写不敏感）。
+            val trHits = if (ui.view == ExView.Transcript && ui.trSearchOpen && ui.trSearchQuery.isNotBlank() && rawLines.isNotEmpty()) {
+                if (hitQuery != ui.trSearchQuery || hitEpisodeId != nowId || hitSource !== rawLines) {
+                    hitQuery = ui.trSearchQuery
+                    hitEpisodeId = nowId
+                    hitSource = rawLines
+                    hitResult = TranscriptSearch.find(rawLines, ui.trSearchQuery)
+                }
+                hitResult
+            } else {
+                emptyList()
+            }
+            val trActive = if (trHits.isEmpty()) 0 else ui.trSearchActive.coerceIn(0, trHits.size - 1)
             val rich = if (nowId != null) vm.episode(nowId) else null
             var episodes = cachedEpisodes
             if (nowId != null && (rich != null || lines.isNotEmpty())) {
@@ -948,6 +969,10 @@ class ExpressiveBridge internal constructor(
                 episodeDetail = episodeDetail,
                 episodePanels = episodePanels,
                 trReturn = ui.trReturn,
+                trSearchOpen = ui.trSearchOpen,
+                trSearchQuery = ui.trSearchQuery,
+                trSearchActive = trActive,
+                trSearchHits = trHits,
                 me = me,
                 listening = listening,
                 cards = cards,
@@ -955,7 +980,7 @@ class ExpressiveBridge internal constructor(
                 videoId = videoId,
                 videoReturn = ui.videoReturn,
                 video = video,
-                lineTarget = if (ui.view == ExView.Video) ui.lineTarget else null,
+                lineTarget = if (ui.view == ExView.Video || ui.view == ExView.Transcript) ui.lineTarget else null,
                 trLookup = ui.trLookup,
                 word = word,
                 shareId = ui.shareId,
@@ -1430,6 +1455,7 @@ class ExpressiveBridge internal constructor(
                         trLookup = false,
                         trJumpSec = intent.startSec,
                         trReturn = ExView.EpisodeDetail,
+                        trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList(),
                     )
                 }
             }
@@ -1504,7 +1530,7 @@ class ExpressiveBridge internal constructor(
                 // 起播 / seek / 找不到这一集或没有音频的提示都由既有 excerptJump 负责
                 vm.excerptJump(item.episodeId, item.start)
                 if (ep != null && ep.hasAudio) {
-                    ui = ui.copy(view = ExView.Transcript, sheet = ExSheet.None, trFocus = false, trLookup = false, trJumpSec = null, trReturn = ExView.Notes)
+                    ui = ui.copy(view = ExView.Transcript, sheet = ExSheet.None, trFocus = false, trLookup = false, trJumpSec = null, trReturn = ExView.Notes, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
                 }
             }
             is ExIntent.RemoveExcerpt -> vm.removeExcerpt(intent.id)
@@ -1523,7 +1549,7 @@ class ExpressiveBridge internal constructor(
                 // 复用既有阅读入口：切到该集、加载文字稿、记已读；模块关闭时它自己给出提示
                 vm.openReaderAt(item.episodeId, item.startSec)
                 if (vm.moduleTranscript) {
-                    ui = ui.copy(view = ExView.Transcript, sheet = ExSheet.None, trFocus = false, trLookup = false, trJumpSec = item.startSec, trReturn = ExView.Notes)
+                    ui = ui.copy(view = ExView.Transcript, sheet = ExSheet.None, trFocus = false, trLookup = false, trJumpSec = item.startSec, trReturn = ExView.Notes, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
                 }
             }
             is ExIntent.OpenNote -> {
@@ -1534,7 +1560,7 @@ class ExpressiveBridge internal constructor(
                 }
                 vm.openReaderAt(item.episodeId, null)
                 if (vm.moduleTranscript) {
-                    ui = ui.copy(view = ExView.Transcript, sheet = ExSheet.None, trFocus = false, trLookup = false, trJumpSec = null, trReturn = ExView.Notes)
+                    ui = ui.copy(view = ExView.Transcript, sheet = ExSheet.None, trFocus = false, trLookup = false, trJumpSec = null, trReturn = ExView.Notes, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
                 }
             }
             ExIntent.OpenRadio -> {
@@ -1813,12 +1839,60 @@ class ExpressiveBridge internal constructor(
             ExIntent.OpenQueue -> ui = ui.copy(sheet = ExSheet.Queue)
             ExIntent.OpenFeatures -> ui = ui.copy(sheet = ExSheet.Features)
             ExIntent.CloseSheet -> ui = ui.copy(sheet = ExSheet.None, lineTarget = null, word = null, shareId = null, share = null, feedInput = "", radioDetailId = null)
-            ExIntent.OpenTranscript -> ui = ui.copy(view = ExView.Transcript, trFocus = false, trLookup = false, trJumpSec = null, sheet = ExSheet.None, trReturn = ExView.Player)
-            ExIntent.CloseTranscript -> ui = ui.copy(view = ui.trReturn, trFocus = false, trLookup = false, trJumpSec = null, sheet = ExSheet.None, word = null)
+            ExIntent.OpenTranscript -> ui = ui.copy(
+                view = ExView.Transcript, trFocus = false, trLookup = false, trJumpSec = null, sheet = ExSheet.None, trReturn = ExView.Player,
+                trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList(),
+            )
+            ExIntent.CloseTranscript -> ui = ui.copy(
+                view = ui.trReturn, trFocus = false, trLookup = false, trJumpSec = null, sheet = ExSheet.None, word = null,
+                trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList(),
+            )
             is ExIntent.SetTrLang -> ExpressivePrefs.setTrLang(app, intent.lang)
-            is ExIntent.SetTrFocus -> ui = ui.copy(trFocus = intent.on)
+            is ExIntent.SetTrFocus -> ui = if (intent.on) {
+                // 进全屏专注时收起查找栏（专注只留当前句），回到普通模式不自动弹回。
+                ui.copy(trFocus = true, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
+            } else ui.copy(trFocus = false)
             // 查词模式 / 查词卡：与经典 WordLookupSheet 同一套生词本方法（addOrUpdateVocab / toggleVocabKnown / removeVocab 自带 toast）
-            is ExIntent.SetTrLookup -> ui = ui.copy(trLookup = intent.on)
+            is ExIntent.SetTrLookup -> ui = if (intent.on) {
+                ui.copy(trLookup = true, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
+            } else ui.copy(trLookup = false)
+            // 本集内查找：与查词互斥；步进复用 TranscriptSearch.step（循环）；命中列表由 state 派生，这里只存下标。
+            ExIntent.OpenTrSearch -> ui = ui.copy(trSearchOpen = true, trLookup = false)
+            ExIntent.CloseTrSearch -> ui = ui.copy(trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
+            is ExIntent.SetTrSearchQuery -> ui = ui.copy(trSearchQuery = intent.text, trSearchActive = 0)
+            is ExIntent.TrSearchStep -> {
+                val cur = state
+                val total = cur.trSearchHits.size
+                if (total > 0) ui = ui.copy(trSearchActive = TranscriptSearch.step(cur.trSearchActive, total, intent.delta))
+            }
+            // 字幕页长按一句：复用句子操作浮层（与视频页 LineSheetBody 共用 ExLineTarget 与 Line* 意图）。
+            is ExIntent.TrLineLongPress -> {
+                val cur = state
+                val id = cur.nowPlayingId ?: return
+                val line = cur.transcript.getOrNull(intent.index) ?: return
+                ui = ui.copy(
+                    sheet = ExSheet.Line,
+                    lineTarget = ExLineTarget(
+                        episodeId = id,
+                        index = intent.index,
+                        en = line.en,
+                        zh = line.zh,
+                        startSec = line.startSec,
+                        bookmarked = vm.isLineBookmarked(id, line.startSec),
+                    ),
+                )
+            }
+            // 字幕页时间条：该集正在播就直接定位，否则先起播再定位（对齐经典 ReaderTimeBar 的 seekTo / playAndSeek 分支）。
+            is ExIntent.SeekReader -> {
+                val ep = state.nowPlayingId?.let { vm.episode(it) } ?: return
+                if (!ep.hasAudio) {
+                    vm.toast("该集没有可播放的音频或视频地址")
+                    return
+                }
+                val ms = intent.positionMs.coerceAtLeast(0L)
+                val pb = vm.playbackState
+                if (pb.currentMediaId == ep.id && !pb.ended) vm.seekTo(ms) else vm.playAndSeek(ep, ms)
+            }
             is ExIntent.WordTap -> ui = ui.copy(
                 sheet = ExSheet.Word,
                 word = ExWord(
@@ -1929,7 +2003,9 @@ class ExpressiveBridge internal constructor(
                 ui.copy(view = s.playerReturn, sheet = ExSheet.None)
             }
             s.view == ExView.Transcript && s.trFocus -> ui.copy(trFocus = false)
-            s.view == ExView.Transcript -> ui.copy(view = s.trReturn, trFocus = false, trLookup = false, trJumpSec = null)
+            // 字幕页查找到半：返回键先收起查找栏（保留页面），再退页面。
+            s.view == ExView.Transcript && s.trSearchOpen -> ui.copy(trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
+            s.view == ExView.Transcript -> ui.copy(view = s.trReturn, trFocus = false, trLookup = false, trJumpSec = null, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
             // 离开统计视图时顺手收起明细选中态，下次进来回到默认「今天」
             s.view == ExView.Stats -> ui.copy(view = ExView.Home, sheet = ExSheet.None, statsDay = -1, statsDate = "")
             // 本地文件页内有浮层时先收浮层（录音浮层由录制状态驱动，不靠这一支）

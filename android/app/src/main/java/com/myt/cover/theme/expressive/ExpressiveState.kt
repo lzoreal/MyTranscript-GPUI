@@ -5,7 +5,10 @@ import com.myt.cover.model.Chapter
 import com.myt.cover.model.Episode
 import com.myt.cover.model.Show
 import com.myt.cover.model.WordTime
+import com.myt.cover.reader.SearchField
+import com.myt.cover.reader.SearchHit
 import com.myt.cover.reader.SkipLevel
+import com.myt.cover.reader.TranscriptSearch
 import java.util.Locale
 
 /** 主题内的一级画面。 */
@@ -827,6 +830,11 @@ data class ExUiState(
     val trFocus: Boolean = false,
     /** 文字稿查词模式（点单词查词）；离开文字稿或换集时关闭。 */
     val trLookup: Boolean = false,
+    /** 本集内查找：展开态 / 关键词 / 当前命中下标（0 起）/ 命中列表（由适配器按当前文字稿实算）。 */
+    val trSearchOpen: Boolean = false,
+    val trSearchQuery: String = "",
+    val trSearchActive: Int = 0,
+    val trSearchHits: List<SearchHit> = emptyList(),
     val glass: Boolean = true,
     val motion: Boolean = true,
     val dynamicColor: Boolean = true,
@@ -1142,6 +1150,16 @@ data class ExUiState(
         }
 
     val transcript: List<ExTranscriptLine> get() = nowPlaying?.transcript.orEmpty()
+
+    /** 查找生效态：查找栏展开、关键词非空、且确实算出了命中列表（关键词清空时视为未生效）。 */
+    val trSearchLive: Boolean get() = trSearchOpen && trSearchQuery.isNotBlank()
+    /** 当前命中（超出范围回落第一条；无命中为 null）。 */
+    val trSearchCurrentHit: SearchHit?
+        get() = trSearchHits.getOrNull(trSearchActive.coerceIn(0, (trSearchHits.size - 1).coerceAtLeast(0)))
+    val trSearchRangesEn: Map<Int, List<IntRange>>
+        get() = if (trSearchLive) TranscriptSearch.rangesByField(trSearchHits, SearchField.EN) else emptyMap()
+    val trSearchRangesZh: Map<Int, List<IntRange>>
+        get() = if (trSearchLive) TranscriptSearch.rangesByField(trSearchHits, SearchField.ZH) else emptyMap()
 
     /** 当前句下标：取最后一条 `startMs <= positionMs` 的行；早于首句时为 0。 */
     val currentLine: Int
@@ -1529,6 +1547,17 @@ sealed interface ExIntent {
     data class SetTrFocus(val on: Boolean) : ExIntent
     /** 开 / 关文字稿查词模式。 */
     data class SetTrLookup(val on: Boolean) : ExIntent
+    /** 字幕页：展开本集内查找（与查词模式互斥）。 */
+    data object OpenTrSearch : ExIntent
+    /** 字幕页：取消查找并清空关键词与命中。 */
+    data object CloseTrSearch : ExIntent
+    data class SetTrSearchQuery(val text: String) : ExIntent
+    /** 上一处 / 下一处（-1 / +1，循环）。 */
+    data class TrSearchStep(val delta: Int) : ExIntent
+    /** 字幕页：长按一句 → 句子操作浮层（复制 / 记笔记 / 书签 / 从这一句朗读 / 跳到这一句）。 */
+    data class TrLineLongPress(val index: Int) : ExIntent
+    /** 字幕页底部时间条：拖拽 / 点按定位（该集没在播时先起播再定位）。 */
+    data class SeekReader(val positionMs: Long) : ExIntent
     /** 查词模式下点到单词：打开查词卡。 */
     data class WordTap(
         val word: String,

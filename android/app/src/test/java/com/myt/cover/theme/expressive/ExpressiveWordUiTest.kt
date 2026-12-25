@@ -118,17 +118,17 @@ class ExpressiveWordUiTest {
     /* ------------------------------------------------------------ 字幕页查词模式 */
 
     @Test
-    fun transcript_lookup_chip_toggles_mode_and_hint_only_in_normal_mode() {
+    fun transcript_lookup_chip_toggles_mode_alongside_search_chip_only_in_normal_mode() {
         launch(base(ExView.Transcript, trLookup = false))
         compose.onNodeWithText("查词").assertExists()
+        compose.onNodeWithText("查找").assertExists()
         compose.onAllNodesWithText("退出查词").assertCountEquals(0)
-        compose.onAllNodesWithText("点单词查词").assertCountEquals(0)
         compose.onNodeWithText("查词").performClick()
         assertEquals(listOf<ExIntent>(ExIntent.SetTrLookup(true)), intents)
 
         swap(base(ExView.Transcript, trLookup = true))
         compose.onNodeWithText("退出查词").assertExists()
-        compose.onNodeWithText("点单词查词").assertExists()
+        compose.onNodeWithText("查找").assertExists()
         compose.onAllNodesWithText("查词").assertCountEquals(0)
         compose.onNodeWithText("退出查词").performClick()
         assertEquals(ExIntent.SetTrLookup(false), intents.last())
@@ -136,7 +136,7 @@ class ExpressiveWordUiTest {
         // 专注模式：隐去顶栏与模式条，查词入口不渲染
         swap(base(ExView.Transcript, trLookup = true, trFocus = true))
         compose.onAllNodesWithText("退出查词").assertCountEquals(0)
-        compose.onAllNodesWithText("点单词查词").assertCountEquals(0)
+        compose.onAllNodesWithText("查找").assertCountEquals(0)
     }
 
     /* ------------------------------------------------------------ 查词卡：新词 */
