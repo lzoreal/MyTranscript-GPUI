@@ -103,7 +103,6 @@ data class ExUiState(
     val dateLabel: String = "",
     val searchQuery: String = "",
     val transcriptLoading: Boolean = false,
-    val notice: String? = null,
 ) {
     val dark: Boolean
         get() = when (appearance) {
