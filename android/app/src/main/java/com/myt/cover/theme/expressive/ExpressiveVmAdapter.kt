@@ -50,6 +50,18 @@ import com.myt.cover.applyAutoScroll
 import com.myt.cover.applyBilingual
 import com.myt.cover.applyDownloadTranscript
 import com.myt.cover.applyAdvanceSecs
+import com.myt.cover.applyAutoDownloadLatest
+import com.myt.cover.applyAutoInbox
+import com.myt.cover.applyAutoNext
+import com.myt.cover.applyGapless
+import com.myt.cover.applyInboxSubsOnly
+import com.myt.cover.applyModuleNotes
+import com.myt.cover.applyModuleStats
+import com.myt.cover.applyModuleTranscript
+import com.myt.cover.applyRefreshHours
+import com.myt.cover.applySeekBack
+import com.myt.cover.applySeekForward
+import com.myt.cover.applySkipIntro
 import com.myt.cover.applyModuleLiveAsr
 import com.myt.cover.applyGlassQuality
 import com.myt.cover.applyPluginCards
@@ -810,6 +822,19 @@ class ExpressiveBridge internal constructor(
                 moduleNotes = vm.moduleNotes,
                 cardsEnabled = vm.pluginCardsEnabled,
                 live = live,
+                sleepKey = vm.sleepKey,
+                autoNext = vm.autoNext,
+                gapless = vm.gapless,
+                skipIntro = vm.skipIntro,
+                seekBackSec = vm.seekBackSec,
+                seekForwardSec = vm.seekForwardSec,
+                moduleTranscript = vm.moduleTranscript,
+                moduleStats = vm.moduleStats,
+                autoInbox = vm.autoInbox,
+                inboxSubsOnly = vm.inboxSubsOnly,
+                autoDownloadLatest = vm.autoDownloadLatest,
+                refreshHours = vm.refreshHours,
+                externalFeedCount = vm.externalFeedUrls.size,
                 downloads = downloads,
                 downloadTotalBytes = downloadTotalBytes,
                 downloadCount = downloadCount,
@@ -1322,6 +1347,24 @@ class ExpressiveBridge internal constructor(
             ExIntent.LiveCopy -> vm.liveCopy()
             is ExIntent.SetModuleLiveAsr -> vm.applyModuleLiveAsr(intent.on)
             is ExIntent.SetAdvanceSecs -> vm.applyAdvanceSecs(intent.secs)
+            // ---- 设置：播放偏好 ----
+            is ExIntent.SetAutoNext -> vm.applyAutoNext(intent.on)
+            is ExIntent.SetGapless -> vm.applyGapless(intent.on)
+            is ExIntent.SetSkipIntro -> vm.applySkipIntro(intent.on)
+            is ExIntent.SetSpeed -> vm.applySpeed(intent.value)
+            is ExIntent.SetSleepKey -> vm.setSleep(intent.key)
+            is ExIntent.SetSeekBack -> vm.applySeekBack(intent.seconds)
+            is ExIntent.SetSeekForward -> vm.applySeekForward(intent.seconds)
+            // ---- 设置：模块开关 ----
+            is ExIntent.SetModuleTranscript -> vm.applyModuleTranscript(intent.on)
+            is ExIntent.SetModuleNotes -> vm.applyModuleNotes(intent.on)
+            is ExIntent.SetModuleStats -> vm.applyModuleStats(intent.on)
+            // ---- 设置：自动刷新 / 收件箱 / 自动下载 ----
+            is ExIntent.SetRefreshHours -> vm.applyRefreshHours(intent.hours)
+            ExIntent.RefreshFeedsNow -> vm.refreshAllFeedsNow()
+            is ExIntent.SetAutoInbox -> vm.applyAutoInbox(intent.on)
+            is ExIntent.SetInboxSubsOnly -> vm.applyInboxSubsOnly(intent.on)
+            is ExIntent.SetAutoDownloadLatest -> vm.applyAutoDownloadLatest(intent.on)
             is ExIntent.PlayCard -> {
                 val ep = vm.episode(intent.id) ?: return
                 val ms = (intent.startSec.coerceAtLeast(0.0) * 1000.0).toLong()

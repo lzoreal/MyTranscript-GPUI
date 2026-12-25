@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.myt.cover.AppViewModel
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
 
@@ -137,6 +138,90 @@ fun ExSettingsView(
             }
         }
         Spacer(Modifier.height(16.dp))
+        // 播放偏好：对应经典设置「播放」面板（自动连播 / 无缝接续 / 跳过片头 / 默认倍速 / 睡眠定时 / 快退快进）。
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .exGlass(RoundedCornerShape(26.dp), 26.dp)
+                .padding(horizontal = 18.dp, vertical = 6.dp),
+        ) {
+            ExSwitchRow("自动连播下一集", state.autoNext, onCheckedChange = { send(ExIntent.SetAutoNext(it)) })
+            ExSwitchRow("无缝接续（跳过片尾）", state.gapless, onCheckedChange = { send(ExIntent.SetGapless(it)) })
+            ExSwitchRow("跳过片头", state.skipIntro, onCheckedChange = { send(ExIntent.SetSkipIntro(it)) })
+            ExSettingsChoice(
+                label = "默认倍速",
+                options = AppViewModel.SPEED_OPTIONS.map { it to (it.toString().removeSuffix(".0") + "×") },
+                selected = state.speed,
+                onSelect = { send(ExIntent.SetSpeed(it)) },
+            )
+            ExSettingsChoice(
+                label = "睡眠定时",
+                options = ExpressiveMapping.SLEEP_OPTIONS,
+                selected = state.sleepKey,
+                onSelect = { send(ExIntent.SetSleepKey(it)) },
+            )
+            ExSettingsChoice(
+                label = "快退",
+                options = ExpressiveMapping.SEEK_BACK_OPTIONS.map { it to "$it 秒" },
+                selected = state.seekBackSec,
+                onSelect = { send(ExIntent.SetSeekBack(it)) },
+            )
+            ExSettingsChoice(
+                label = "快进",
+                options = ExpressiveMapping.SEEK_FORWARD_OPTIONS.map { it to "$it 秒" },
+                selected = state.seekForwardSec,
+                onSelect = { send(ExIntent.SetSeekForward(it)) },
+            )
+            Spacer(Modifier.height(6.dp))
+        }
+        Spacer(Modifier.height(16.dp))
+        // 模块：对应经典设置「模块开关」里本主题会用到的三项（实时识别与学习卡片各有独立开关）。
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .exGlass(RoundedCornerShape(26.dp), 26.dp)
+                .padding(horizontal = 18.dp, vertical = 6.dp),
+        ) {
+            ExSwitchRow("文字稿与字幕", state.moduleTranscript, onCheckedChange = { send(ExIntent.SetModuleTranscript(it)) })
+            ExSwitchRow("笔记与书签", state.moduleNotes, onCheckedChange = { send(ExIntent.SetModuleNotes(it)) })
+            ExSwitchRow("统计与回顾", state.moduleStats, onCheckedChange = { send(ExIntent.SetModuleStats(it)) })
+        }
+        Spacer(Modifier.height(16.dp))
+        // 自动刷新与收件箱：对应经典设置「自动刷新」面板（定时刷新 / 立即刷新 / 收件箱 / 自动下载）。
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .exGlass(RoundedCornerShape(26.dp), 26.dp)
+                .padding(horizontal = 18.dp, vertical = 6.dp),
+        ) {
+            ExSettingsChoice(
+                label = "定时刷新订阅",
+                options = ExpressiveMapping.REFRESH_HOURS_OPTIONS,
+                selected = state.refreshHours,
+                onSelect = { send(ExIntent.SetRefreshHours(it)) },
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .exClick(onClick = { send(ExIntent.RefreshFeedsNow) }, pressScale = 0.98f, highlight = 0.04f)
+                    .padding(horizontal = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ExText("立即刷新全部订阅", size = 15.sp, weight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                ExText(
+                    text = "${state.externalFeedCount} 个外部源",
+                    size = 12.5.sp,
+                    weight = FontWeight.Medium,
+                    color = p.onSurfaceVariant,
+                )
+            }
+            ExSwitchRow("新单集进收件箱", state.autoInbox, onCheckedChange = { send(ExIntent.SetAutoInbox(it)) })
+            ExSwitchRow("只推我订阅的节目", state.inboxSubsOnly, onCheckedChange = { send(ExIntent.SetInboxSubsOnly(it)) })
+            ExSwitchRow("新单集自动下载", state.autoDownloadLatest, onCheckedChange = { send(ExIntent.SetAutoDownloadLatest(it)) })
+        }
+        Spacer(Modifier.height(16.dp))
         ExPaletteStrip(modifier = Modifier.padding(horizontal = 2.dp))
         if (onExitTheme != null) {
             Spacer(Modifier.height(16.dp))
@@ -160,6 +245,34 @@ fun ExSettingsView(
             }
         }
         Spacer(Modifier.height(28.dp))
+    }
+}
+
+/** 设置项 · 横向单选芯片组：标题 + 可横滑的一排 ExChip（倍速 / 睡眠 / 快退快进 / 定时刷新共用）。 */
+@Composable
+private fun <T> ExSettingsChoice(
+    label: String,
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+) {
+    Column(Modifier.padding(top = 10.dp, bottom = 8.dp)) {
+        ExText(label, size = 15.sp, weight = FontWeight.Medium)
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            options.forEach { (value, text) ->
+                ExChip(
+                    text = text,
+                    selected = value == selected,
+                    onClick = { onSelect(value) },
+                    height = 34.dp,
+                    horizontalPadding = 12.dp,
+                )
+            }
+        }
     }
 }
 

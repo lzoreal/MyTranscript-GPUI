@@ -232,12 +232,13 @@ class ExpressiveLiveUiTest {
         launch(base(ExView.Settings).copy(live = liveOn().copy(on = false)))
         compose.onNodeWithText("实时识别").performScrollTo().assertExists()
         compose.onNodeWithText("实时字幕提前量").performScrollTo().assertExists()
-        // 开关顺序：封面动态取色 / 液态玻璃 / 界面动效 / 学习卡片 / 实时识别
-        compose.onAllNodes(isToggleable()).assertCountEquals(5)
+        // 开关数量：外观卡 4 + 实时识别 1 + 播放卡 3 + 模块卡 3 + 自动刷新卡 3（本用例只会动静止的实时识别开关）
+        compose.onAllNodes(isToggleable()).assertCountEquals(14)
         compose.onAllNodes(isToggleable())[4].performClick()
         assertEquals(ExIntent.SetModuleLiveAsr(false), intents.last())
         // 提前量选项（当前 60 秒 = 1 分钟）：点「15 秒」发 SetAdvanceSecs(15)
-        compose.onNodeWithText("15 秒").performScrollTo().performClick()
+        // 「15 秒」也出现在下方「快退」芯片组里，按出现顺序第一枚是提前量
+        compose.onAllNodesWithText("15 秒").onFirst().performScrollTo().performClick()
         assertEquals(ExIntent.SetAdvanceSecs(15), intents.last())
         compose.onNodeWithText("跟随播放").performScrollTo().performClick()
         assertEquals(ExIntent.SetAdvanceSecs(0), intents.last())

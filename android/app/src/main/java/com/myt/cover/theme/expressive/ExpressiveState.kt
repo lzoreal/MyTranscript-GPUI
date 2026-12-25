@@ -856,6 +856,29 @@ data class ExUiState(
     /** 实时识别（播放页 / 字幕页共用；模块开关与提前量也在设置页读写）。 */
     val live: ExLiveAsr = ExLiveAsr(),
 
+    // ---- 设置页直接读写的 VM 设置：播放偏好 / 模块开关 / 自动刷新与收件箱 ----
+    /** 睡眠定时键（off / 15 / 30 / 60 / end）；[sleepLabel] 为其短标签。 */
+    val sleepKey: String = "off",
+    val autoNext: Boolean = true,
+    val gapless: Boolean = false,
+    val skipIntro: Boolean = false,
+    val seekBackSec: Int = 15,
+    val seekForwardSec: Int = 30,
+    /** 文字稿模块总开关（关掉后字幕 / 阅读入口不再出现）。 */
+    val moduleTranscript: Boolean = true,
+    /** 统计与回顾模块开关。 */
+    val moduleStats: Boolean = true,
+    /** 新单集自动进收件箱。 */
+    val autoInbox: Boolean = true,
+    /** 收件箱只推已订阅节目。 */
+    val inboxSubsOnly: Boolean = false,
+    /** 新单集自动下载。 */
+    val autoDownloadLatest: Boolean = false,
+    /** 定时刷新订阅的小时数（0 = 手动刷新）。 */
+    val refreshHours: Int = 0,
+    /** 外部 RSS 源数量（「立即刷新全部订阅」旁显示）。 */
+    val externalFeedCount: Int = 0,
+
     /** 文字稿视图一次性的定位秒数（书签「回到原文那一句」）；消费后不再重复滚动。 */
     val trJumpSec: Double? = null,
     /** 本地文件列表（仅本地文件视图填充）：首两字母封面 + 「时长 · 转写状态」。 */
@@ -1091,6 +1114,24 @@ sealed interface ExIntent {
     data class SetModuleLiveAsr(val on: Boolean) : ExIntent
     /** 设置页「实时字幕提前量」：0 跟随播放 / 15 / 30 / 60 / 120 / 300 秒。 */
     data class SetAdvanceSecs(val secs: Int) : ExIntent
+    // ---- 设置：播放偏好（对应经典设置「播放」面板）----
+    data class SetAutoNext(val on: Boolean) : ExIntent
+    data class SetGapless(val on: Boolean) : ExIntent
+    data class SetSkipIntro(val on: Boolean) : ExIntent
+    data class SetSpeed(val value: Float) : ExIntent
+    data class SetSleepKey(val key: String) : ExIntent
+    data class SetSeekBack(val seconds: Int) : ExIntent
+    data class SetSeekForward(val seconds: Int) : ExIntent
+    // ---- 设置：模块开关（实时识别与学习卡片另有各自意图）----
+    data class SetModuleTranscript(val on: Boolean) : ExIntent
+    data class SetModuleNotes(val on: Boolean) : ExIntent
+    data class SetModuleStats(val on: Boolean) : ExIntent
+    // ---- 设置：自动刷新 / 收件箱 / 自动下载 ----
+    data class SetRefreshHours(val hours: Int) : ExIntent
+    data object RefreshFeedsNow : ExIntent
+    data class SetAutoInbox(val on: Boolean) : ExIntent
+    data class SetInboxSubsOnly(val on: Boolean) : ExIntent
+    data class SetAutoDownloadLatest(val on: Boolean) : ExIntent
     /** 点「去听」：定位到该句起点并起播、打开播放页。 */
     data class PlayCard(val id: String, val startSec: Double) : ExIntent
     /** 舞台中央播放键：视频模式内切换播放 / 暂停（非视频模式从进度处起播）。 */

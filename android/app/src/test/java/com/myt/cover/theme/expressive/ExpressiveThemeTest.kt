@@ -1053,6 +1053,78 @@ class ExpressiveThemeTest {
     }
 
     @Test
+    fun demo_settings_play_modules_and_refresh_toggles_round_trip() {
+        // 初值与正式产品（VM 默认）对齐
+        val first = ExpressiveDemoController(systemDark = { true })
+        assertTrue(first.state.autoNext)
+        assertFalse(first.state.gapless)
+        assertFalse(first.state.skipIntro)
+        assertEquals(1f, first.state.speed)
+        assertEquals("off", first.state.sleepKey)
+        assertNull(first.state.sleepLabel)
+        assertEquals(15, first.state.seekBackSec)
+        assertEquals(30, first.state.seekForwardSec)
+        assertTrue(first.state.moduleTranscript)
+        assertTrue(first.state.moduleNotes)
+        assertTrue(first.state.moduleStats)
+        assertEquals(0, first.state.refreshHours)
+        assertTrue(first.state.autoInbox)
+        assertFalse(first.state.inboxSubsOnly)
+        assertFalse(first.state.autoDownloadLatest)
+
+        val c = ExpressiveDemoController(systemDark = { true })
+        c.send(ExIntent.OpenSettings)
+        assertEquals(ExView.Settings, c.state.view)
+
+        // 播放偏好
+        c.send(ExIntent.SetAutoNext(false))
+        assertFalse(c.state.autoNext)
+        c.send(ExIntent.SetGapless(true))
+        assertTrue(c.state.gapless)
+        c.send(ExIntent.SetSkipIntro(true))
+        assertTrue(c.state.skipIntro)
+        c.send(ExIntent.SetSpeed(1.5f))
+        assertEquals(1.5f, c.state.speed)
+        c.send(ExIntent.SetSleepKey("30"))
+        assertEquals("30", c.state.sleepKey)
+        assertEquals("30 分钟", c.state.sleepLabel)
+        c.send(ExIntent.SetSleepKey("off"))
+        assertNull(c.state.sleepLabel)
+        c.send(ExIntent.SetSeekBack(30))
+        assertEquals(30, c.state.seekBackSec)
+        c.send(ExIntent.SetSeekForward(45))
+        assertEquals(45, c.state.seekForwardSec)
+
+        // 模块开关
+        c.send(ExIntent.SetModuleTranscript(false))
+        assertFalse(c.state.moduleTranscript)
+        c.send(ExIntent.SetModuleNotes(false))
+        assertFalse(c.state.moduleNotes)
+        c.send(ExIntent.SetModuleStats(false))
+        assertFalse(c.state.moduleStats)
+
+        // 自动刷新与收件箱
+        c.send(ExIntent.SetRefreshHours(12))
+        assertEquals(12, c.state.refreshHours)
+        c.send(ExIntent.SetAutoInbox(false))
+        assertFalse(c.state.autoInbox)
+        c.send(ExIntent.SetInboxSubsOnly(true))
+        assertTrue(c.state.inboxSubsOnly)
+        c.send(ExIntent.SetAutoDownloadLatest(true))
+        assertTrue(c.state.autoDownloadLatest)
+        // 立即刷新在预览里是空动作：不改状态
+        val before = c.state
+        c.send(ExIntent.RefreshFeedsNow)
+        assertEquals(before, c.state)
+
+        // 选项表与经典设置面板同源
+        assertEquals(listOf(0, 6, 12, 24), ExpressiveMapping.REFRESH_HOURS_OPTIONS.map { it.first })
+        assertEquals(listOf("off", "15", "30", "60", "end"), ExpressiveMapping.SLEEP_OPTIONS.map { it.first })
+        assertEquals(listOf(15, 30), ExpressiveMapping.SEEK_BACK_OPTIONS)
+        assertEquals(listOf(30, 45), ExpressiveMapping.SEEK_FORWARD_OPTIONS)
+    }
+
+    @Test
     fun demo_episode_detail_from_player_actions_and_back() {
         val c = ExpressiveDemoController(systemDark = { true })
         val eps = c.state.episodes

@@ -1686,6 +1686,23 @@ class ExpressiveDemoController(
         is ExIntent.SetGlass -> s.copy(glass = intent.on)
         is ExIntent.SetMotion -> s.copy(motion = intent.on)
         is ExIntent.SetDynamicColor -> s.copy(dynamicColor = intent.on)
+        // ---- 设置：播放偏好 / 模块开关 / 自动刷新与收件箱（与正式产品同一批 VM 开关）----
+        is ExIntent.SetAutoNext -> s.copy(autoNext = intent.on)
+        is ExIntent.SetGapless -> s.copy(gapless = intent.on)
+        is ExIntent.SetSkipIntro -> s.copy(skipIntro = intent.on)
+        is ExIntent.SetSpeed -> s.copy(speed = intent.value)
+        is ExIntent.SetSleepKey -> s.copy(sleepKey = intent.key, sleepLabel = ExpressiveMapping.sleepLabelFromKey(intent.key))
+        is ExIntent.SetSeekBack -> s.copy(seekBackSec = intent.seconds)
+        is ExIntent.SetSeekForward -> s.copy(seekForwardSec = intent.seconds)
+        is ExIntent.SetModuleTranscript -> s.copy(moduleTranscript = intent.on)
+        is ExIntent.SetModuleNotes -> s.copy(moduleNotes = intent.on)
+        is ExIntent.SetModuleStats -> s.copy(moduleStats = intent.on)
+        is ExIntent.SetRefreshHours -> s.copy(refreshHours = intent.hours)
+        // 预览不联网：立即刷新只回一个空的刷新动作，不改状态。
+        ExIntent.RefreshFeedsNow -> s
+        is ExIntent.SetAutoInbox -> s.copy(autoInbox = intent.on)
+        is ExIntent.SetInboxSubsOnly -> s.copy(inboxSubsOnly = intent.on)
+        is ExIntent.SetAutoDownloadLatest -> s.copy(autoDownloadLatest = intent.on)
         ExIntent.Back -> when {
             s.sheet != ExSheet.None -> s.copy(sheet = ExSheet.None, lineTarget = null, word = null, shareId = null, share = null, feedInput = "", feedRecommended = emptyList())
             s.view == ExView.LocalFiles && s.localSheet != ExLocalSheet.None -> s.copy(localSheet = ExLocalSheet.None)

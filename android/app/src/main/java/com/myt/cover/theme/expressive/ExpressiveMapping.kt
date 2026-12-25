@@ -788,6 +788,37 @@ object ExpressiveMapping {
         300 to "5 分钟",
     )
 
+    /** 设置 · 睡眠定时选项（与经典 SLEEP_OPTIONS 同源：键 + 标签）。 */
+    val SLEEP_OPTIONS: List<Pair<String, String>> = listOf(
+        "off" to "关",
+        "15" to "15 分钟",
+        "30" to "30 分钟",
+        "60" to "1 小时",
+        "end" to "播完本集",
+    )
+
+    /** 设置 · 定时刷新订阅（对齐经典设置「自动刷新」面板四项）。 */
+    val REFRESH_HOURS_OPTIONS: List<Pair<Int, String>> = listOf(
+        0 to "手动刷新",
+        6 to "每 6 小时",
+        12 to "每 12 小时",
+        24 to "每天",
+    )
+
+    /** 设置 · 快退 / 快进秒数选项（与经典 AppViewModel.SEEK_*_OPTIONS 同源）。 */
+    val SEEK_BACK_OPTIONS: List<Int> = listOf(15, 30)
+    val SEEK_FORWARD_OPTIONS: List<Int> = listOf(30, 45)
+
+    /** 设置 · 在线模型（Gemini）模型清单（与经典 GeminiProtocol.MODELS 同源）。 */
+    val AI_MODELS: List<String> = listOf("gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash")
+
+    /** 设置 · 在线模型选项的短标签：默认 / Pro / 轻量（与经典「模型」分组说明一致）。 */
+    fun aiModelLabel(model: String): String = when (model) {
+        "gemini-2.5-flash" -> "默认"
+        "gemini-2.5-pro" -> "Pro"
+        else -> "轻量"
+    }
+
     /** 提前量当前值的短标签：命中选项用选项文案，否则「N 秒」。 */
     fun advanceLabel(secs: Int): String =
         ADVANCE_OPTIONS.firstOrNull { it.first == secs }?.second ?: "${secs} 秒"
