@@ -26,7 +26,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -196,10 +199,21 @@ private fun TranscriptLines(
 ) {
     val p = exPalette()
     // 自动居中：当前句变化 / 切换专注 / 切换语言 时把当前句滚到视口中心。
+    // 书签「回到原文那一句」带定位秒数进入时，优先滚到目标行一次（与自动居中合并成单个滚动，避免并发滚动）；
+    // 之后照常跟随播放位置；换集后重新生效。
     val latestCurrent by rememberUpdatedState(current)
-    LaunchedEffect(lines.size, latestCurrent, focus, state.trLang, state.nowPlayingId) {
+    val jumpSec = state.trJumpSec
+    var handledJump by remember(state.nowPlayingId) { mutableStateOf<Double?>(null) }
+    LaunchedEffect(lines.size, latestCurrent, focus, state.trLang, state.nowPlayingId, jumpSec) {
         if (lines.isEmpty()) return@LaunchedEffect
-        runCatching { centerItem(listState, latestCurrent) }
+        val pending = jumpSec != null && handledJump != jumpSec
+        val target = if (pending) {
+            handledJump = jumpSec
+            ExpressiveMapping.jumpLineIndex(lines, jumpSec!!)
+        } else {
+            latestCurrent
+        }
+        runCatching { centerItem(listState, target) }
     }
     LazyColumn(
         state = listState,

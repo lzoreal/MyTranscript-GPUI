@@ -83,6 +83,9 @@ fun ExpressiveApp(
                     ExView.Radio -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
                         ExRadioView(state = state, send = send, contentPadding = pad)
                     }
+                    ExView.Notes -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
+                        ExNotesView(state = state, send = send, contentPadding = pad)
+                    }
                     ExView.Search -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
                         ExSearchView(state = state, send = send, contentPadding = pad)
                     }

@@ -206,6 +206,59 @@ object ExpressiveDemoData {
         return listOf(ep0, ep1, ep2, ep3, ep4, ep5)
     }
 
+    /** 预览用摘录本 / 书签 / 笔记（正式产品里来自 vm.excerpts / vm.bookmarks / vm.notes）。 */
+    fun excerpts(): List<ExExcerptItem> {
+        val eps = episodes()
+        return listOf(
+            ExExcerptItem(
+                id = "ex-1", episodeId = eps[0].id, range = "0:12–0:28",
+                text = "我们把注意力交给算法的那一刻，就已经把好奇心外包出去了。",
+                source = "${eps[0].episode.title} · ${eps[0].show.name}", startSec = 12.0,
+            ),
+            ExExcerptItem(
+                id = "ex-2", episodeId = eps[1].id, range = "4:05–4:19",
+                text = "噪声不是敌人，它是信号还没被读懂的另一种排列。",
+                source = "${eps[1].episode.title} · ${eps[1].show.name}", startSec = 245.0,
+            ),
+        )
+    }
+
+    fun bookmarks(): List<ExBookmarkItem> {
+        val eps = episodes()
+        return listOf(
+            ExBookmarkItem(
+                id = "${eps[0].id}@12.00", episodeId = eps[0].id,
+                quote = "“Curiosity is not a luxury; it is a practice.”",
+                line = "好奇心不是奢侈品，而是一种练习。",
+                source = "${eps[0].show.name} · 第 12 秒", startSec = 12.0,
+            ),
+            ExBookmarkItem(
+                id = "${eps[1].id}@245.00", episodeId = eps[1].id,
+                quote = "“Noise is signal that has not been read yet.”",
+                line = "",
+                source = "${eps[1].show.name} · 第 245 秒", startSec = 245.0,
+            ),
+        )
+    }
+
+    fun notes(): List<ExNoteItem> {
+        val eps = episodes()
+        return listOf(
+            ExNoteItem(
+                key = "${eps[0].id}:1798200000000", episodeId = eps[0].id, at = 1798200000000L,
+                quote = "“先问是什么，再问为什么。”",
+                body = "听到这里暂停了一下：先描述现象，不急着解释；解释得越早，看到的越少。",
+                source = "${eps[0].show.name} · 12月25日 14:40",
+            ),
+            ExNoteItem(
+                key = "${eps[1].id}:1798286400000", episodeId = eps[1].id, at = 1798286400000L,
+                quote = "“把注意力当作一种可以训练的肌肉。”",
+                body = "",
+                source = "${eps[1].show.name} · 12月26日 14:40",
+            ),
+        )
+    }
+
     /** 预览用收听统计（正式产品里来自 vm.listenOverview() + vm.listeningSummary()）。 */
     fun stats(): ExStats {
         val eps = episodes()
@@ -485,6 +538,49 @@ class ExpressiveDemoController(
             if (next.size == s.inbox.size) return s
             s.copy(inbox = next, inboxUnread = next.count { it.unread })
         }
+        ExIntent.OpenNotes -> s.copy(
+            view = ExView.Notes,
+            sheet = ExSheet.None,
+            excerpts = ExpressiveDemoData.excerpts(),
+            bookmarks = ExpressiveDemoData.bookmarks(),
+            notes = ExpressiveDemoData.notes(),
+        )
+        is ExIntent.SetNoteTab -> s.copy(noteTab = intent.tab)
+        is ExIntent.OpenExcerpt -> {
+            val item = s.excerpts.firstOrNull { it.id == intent.id } ?: return s
+            s.copy(
+                view = ExView.Transcript,
+                trFocus = false,
+                trJumpSec = item.startSec,
+                sheet = ExSheet.None,
+                nowPlayingId = item.episodeId,
+                positionMs = (item.startSec * 1000.0).toLong(),
+            )
+        }
+        is ExIntent.RemoveExcerpt -> s.copy(excerpts = s.excerpts.filterNot { it.id == intent.id })
+        ExIntent.ClearExcerpts -> s.copy(excerpts = emptyList())
+        ExIntent.ExportExcerpts -> s
+        is ExIntent.OpenBookmark -> {
+            val item = s.bookmarks.firstOrNull { it.id == intent.id } ?: return s
+            s.copy(
+                view = ExView.Transcript,
+                trFocus = false,
+                trJumpSec = item.startSec,
+                sheet = ExSheet.None,
+                nowPlayingId = item.episodeId,
+                positionMs = (item.startSec * 1000.0).toLong(),
+            )
+        }
+        is ExIntent.OpenNote -> {
+            if (s.notes.none { it.episodeId == intent.episodeId && it.at == intent.at }) return s
+            s.copy(
+                view = ExView.Transcript,
+                trFocus = false,
+                trJumpSec = null,
+                sheet = ExSheet.None,
+                nowPlayingId = intent.episodeId,
+            )
+        }
         ExIntent.OpenRadio -> s.copy(view = ExView.Radio, sheet = ExSheet.None)
         is ExIntent.SetRadioCategory -> s.copy(
             radioCategory = intent.key,
@@ -519,8 +615,8 @@ class ExpressiveDemoController(
         ExIntent.OpenQueue -> s.copy(sheet = ExSheet.Queue)
         ExIntent.OpenFeatures -> s.copy(sheet = ExSheet.Features)
         ExIntent.CloseSheet -> s.copy(sheet = ExSheet.None)
-        ExIntent.OpenTranscript -> s.copy(view = ExView.Transcript, trFocus = false, sheet = ExSheet.None)
-        ExIntent.CloseTranscript -> s.copy(view = ExView.Player, trFocus = false)
+        ExIntent.OpenTranscript -> s.copy(view = ExView.Transcript, trFocus = false, trJumpSec = null, sheet = ExSheet.None)
+        ExIntent.CloseTranscript -> s.copy(view = ExView.Player, trFocus = false, trJumpSec = null)
         is ExIntent.SetTrLang -> s.copy(trLang = intent.lang)
         is ExIntent.SetTrFocus -> s.copy(trFocus = intent.on)
         is ExIntent.SetAppearance -> s.copy(appearance = intent.mode)
@@ -531,8 +627,14 @@ class ExpressiveDemoController(
         ExIntent.Back -> when {
             s.sheet != ExSheet.None -> s.copy(sheet = ExSheet.None)
             s.view == ExView.Transcript && s.trFocus -> s.copy(trFocus = false)
-            s.view == ExView.Transcript -> s.copy(view = ExView.Player, trFocus = false)
-            s.view != ExView.Home -> s.copy(view = ExView.Home, statsDay = -1, statsDate = "", statsDayDetail = emptyList())
+            s.view == ExView.Transcript -> s.copy(view = ExView.Player, trFocus = false, trJumpSec = null)
+            s.view != ExView.Home -> s.copy(
+                view = ExView.Home,
+                statsDay = -1,
+                statsDate = "",
+                statsDayDetail = emptyList(),
+                trJumpSec = null,
+            )
             else -> s
         }
     }

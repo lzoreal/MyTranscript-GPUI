@@ -14,6 +14,13 @@ import com.myt.cover.playback.ListenMonthCard
 import com.myt.cover.playback.ListenOverview
 import com.myt.cover.playback.ListeningSummary
 import com.myt.cover.playback.ShowListening
+import com.myt.cover.reader.BookmarkItem
+import com.myt.cover.reader.Excerpt
+import com.myt.cover.reader.NoteItem
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -412,5 +419,71 @@ class ExpressiveMappingTest {
         assertEquals(listOf("第 e1 集", "已不在目录"), detail.map { it.title })
         assertEquals(listOf(2_400_000L, 60_000L), detail.map { it.totalMs })
         assertTrue(ExpressiveMapping.statDayDetail(emptyList()) { "" }.isEmpty())
+    }
+
+    /* ------------------------------------------------------------ 摘录与笔记 */
+
+    @Test
+    fun excerpts_bookmarks_notes_mapping_matches_classic_wording() {
+        // 摘录：区间用时钟格式；出处「标题 · 节目」缺省兜底「未知单集」
+        val ex = ExpressiveMapping.excerpts(
+            listOf(
+                Excerpt("a", "ep1", "第一期", "节目一", 12.0, 28.0, "正文一", 1L),
+                Excerpt("b", "ep2", " ", "", 245.9, 259.2, "正文二", 2L),
+            ),
+        )
+        assertEquals(listOf("a", "b"), ex.map { it.id })
+        assertEquals("0:12–0:28", ex[0].range)
+        assertEquals("第一期 · 节目一", ex[0].source)
+        assertEquals(12.0, ex[0].startSec, 0.0)
+        assertEquals("4:05–4:19", ex[1].range)
+        assertEquals("未知单集", ex[1].source)
+        assertTrue(ExpressiveMapping.excerpts(emptyList()).isEmpty())
+
+        // 书签：原句加引号并去空白；译文去空白（空则空串）；出处「节目 · 第 N 秒」
+        val bk = ExpressiveMapping.bookmarks(
+            listOf(
+                BookmarkItem("k1", "ep1", "第一期", "节目一", "  Hello world.  ", " 你好，世界。 ", 12.4, 1L),
+                BookmarkItem("k2", "ep2", "", "  ", "Bye.", "   ", -3.0, 2L),
+            ),
+        )
+        assertEquals("“Hello world.”", bk[0].quote)
+        assertEquals("你好，世界。", bk[0].line)
+        assertEquals("节目一 · 第 12 秒", bk[0].source)
+        assertEquals("“Bye.”", bk[1].quote)
+        assertEquals("", bk[1].line)
+        assertEquals("未知节目 · 第 0 秒", bk[1].source)
+
+        // 笔记：引用句加引号 + 正文去空白 + 出处「节目 · M月d日 HH:mm」；节目名解析不到时只留时间
+        val zone = ZoneId.of("UTC")
+        val at1 = 1_798_200_000_000L
+        val at2 = 1_798_286_400_000L
+        val fmt = DateTimeFormatter.ofPattern("M月d日 HH:mm", Locale.getDefault())
+        val d1 = Instant.ofEpochMilli(at1).atZone(zone).format(fmt)
+        val d2 = Instant.ofEpochMilli(at2).atZone(zone).format(fmt)
+        val nt = ExpressiveMapping.notes(
+            listOf(
+                NoteItem("ep1", "  一句话  ", "  笔记正文  ", at1),
+                NoteItem("local:abc", "标题", "  ", at2),
+            ),
+            zone = zone,
+        ) { id -> if (id == "ep1") "节目一" else "" }
+        assertEquals("ep1:$at1", nt[0].key)
+        assertEquals(at1, nt[0].at)
+        assertEquals("“一句话”", nt[0].quote)
+        assertEquals("笔记正文", nt[0].body)
+        assertEquals("节目一 · $d1", nt[0].source)
+        assertEquals("local:abc:$at2", nt[1].key)
+        assertEquals("", nt[1].body)
+        assertEquals(d2, nt[1].source)
+
+        // 文字稿定位：最后一条 start <= sec 的行；早于首句或空表落 0
+        val lines = listOf(0.0, 8.0, 16.0, 24.0).map { ExTranscriptLine(it, it + 8.0, "line $it") }
+        assertEquals(0, ExpressiveMapping.jumpLineIndex(lines, -1.0))
+        assertEquals(0, ExpressiveMapping.jumpLineIndex(lines, 0.0))
+        assertEquals(1, ExpressiveMapping.jumpLineIndex(lines, 10.0))
+        assertEquals(2, ExpressiveMapping.jumpLineIndex(lines, 16.0))
+        assertEquals(3, ExpressiveMapping.jumpLineIndex(lines, 600.0))
+        assertEquals(0, ExpressiveMapping.jumpLineIndex(emptyList(), 10.0))
     }
 }

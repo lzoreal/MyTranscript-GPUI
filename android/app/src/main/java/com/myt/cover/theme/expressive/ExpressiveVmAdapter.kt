@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -20,13 +22,18 @@ import com.myt.cover.AppViewModel
 import com.myt.cover.addToQueue
 import com.myt.cover.applyGlassQuality
 import com.myt.cover.applySpeed
+import com.myt.cover.clearExcerpts
 import com.myt.cover.clearQueue
 import com.myt.cover.data.RadioStation
+import com.myt.cover.excerptJump
+import com.myt.cover.exportExcerptsToUri
 import com.myt.cover.isInQueue
 import com.myt.cover.loadRadio
 import com.myt.cover.markInboxRead
 import com.myt.cover.markInboxUnread
 import com.myt.cover.radioNowPlayingFor
+import com.myt.cover.reader.Excerpts
+import com.myt.cover.removeExcerpt
 import com.myt.cover.removeFromInbox
 import com.myt.cover.removeFromQueue
 import com.myt.cover.toggleRadioFavorite
@@ -63,6 +70,10 @@ class ExpressiveBridge internal constructor(
     private var ui: ExUiState
         get() = ExpressiveUiHolder.ui
         set(value) { ExpressiveUiHolder.ui = value }
+
+    /** 摘录导出请求计数：宿主 [ExpressiveThemeHost] 观察它拉起系统「保存为 JSON」框。 */
+    var exportTicket by mutableStateOf(0)
+        private set
 
     // ---------- 派生缓存：避免 500ms 进度 tick 反复重建整份单集表 ----------
     private var cachedShows: List<Show>? = null
@@ -277,7 +288,24 @@ class ExpressiveBridge internal constructor(
                     }
                 }
             }
+            // 摘录与笔记只在对应视图里读（三份都是本机小列表，notesState 不变时引用也不变）。
+            val excerpts = if (ui.view == ExView.Notes) ExpressiveMapping.excerpts(vm.excerpts) else emptyList()
+            val bookmarks = if (ui.view == ExView.Notes) ExpressiveMapping.bookmarks(vm.bookmarks) else emptyList()
+            val notes = if (ui.view == ExView.Notes) {
+                ExpressiveMapping.notes(vm.notes) { id ->
+                    vm.episode(id)?.showId?.let { vm.show(it)?.name }
+                        ?: vm.show(id.substringBefore(':'))?.name
+                        ?: ""
+                }
+            } else {
+                emptyList()
+            }
             return ui.copy(
+                noteTab = ui.noteTab,
+                excerpts = excerpts,
+                excerptMax = Excerpts.EXCERPT_MAX,
+                bookmarks = bookmarks,
+                notes = notes,
                 statsEnabled = vm.moduleStats,
                 stats = stats,
                 statsDay = statsDay,
@@ -376,6 +404,47 @@ class ExpressiveBridge internal constructor(
                     ui.copy(statsDay = intent.index, statsDate = intent.date)
                 }
             }
+            ExIntent.OpenNotes -> ui = ui.copy(view = ExView.Notes, sheet = ExSheet.None)
+            is ExIntent.SetNoteTab -> ui = ui.copy(noteTab = intent.tab)
+            is ExIntent.OpenExcerpt -> {
+                val item = vm.excerpts.firstOrNull { it.id == intent.id } ?: return
+                val ep = vm.episode(item.episodeId)
+                // 起播 / seek / 找不到这一集或没有音频的提示都由既有 excerptJump 负责
+                vm.excerptJump(item.episodeId, item.start)
+                if (ep != null && ep.hasAudio) {
+                    ui = ui.copy(view = ExView.Transcript, sheet = ExSheet.None, trFocus = false, trJumpSec = null)
+                }
+            }
+            is ExIntent.RemoveExcerpt -> vm.removeExcerpt(intent.id)
+            ExIntent.ClearExcerpts -> vm.clearExcerpts()
+            ExIntent.ExportExcerpts -> if (vm.excerpts.isEmpty()) {
+                vm.toast("摘录本是空的，没有可导出的内容")
+            } else {
+                exportTicket += 1
+            }
+            is ExIntent.OpenBookmark -> {
+                val item = vm.bookmarks.firstOrNull { it.id == intent.id } ?: return
+                if (vm.episode(item.episodeId) == null) {
+                    vm.toast("该单集已不在当前目录")
+                    return
+                }
+                // 复用既有阅读入口：切到该集、加载文字稿、记已读；模块关闭时它自己给出提示
+                vm.openReaderAt(item.episodeId, item.startSec)
+                if (vm.moduleTranscript) {
+                    ui = ui.copy(view = ExView.Transcript, sheet = ExSheet.None, trFocus = false, trJumpSec = item.startSec)
+                }
+            }
+            is ExIntent.OpenNote -> {
+                val item = vm.notes.firstOrNull { it.episodeId == intent.episodeId && it.at == intent.at } ?: return
+                if (vm.episode(item.episodeId) == null) {
+                    vm.toast("该单集已不在当前目录")
+                    return
+                }
+                vm.openReaderAt(item.episodeId, null)
+                if (vm.moduleTranscript) {
+                    ui = ui.copy(view = ExView.Transcript, sheet = ExSheet.None, trFocus = false, trJumpSec = null)
+                }
+            }
             ExIntent.OpenRadio -> {
                 ui = ui.copy(view = ExView.Radio, sheet = ExSheet.None)
                 loadRadio(ui.radioCategory)
@@ -394,8 +463,8 @@ class ExpressiveBridge internal constructor(
             ExIntent.OpenQueue -> ui = ui.copy(sheet = ExSheet.Queue)
             ExIntent.OpenFeatures -> ui = ui.copy(sheet = ExSheet.Features)
             ExIntent.CloseSheet -> ui = ui.copy(sheet = ExSheet.None)
-            ExIntent.OpenTranscript -> ui = ui.copy(view = ExView.Transcript, trFocus = false, sheet = ExSheet.None)
-            ExIntent.CloseTranscript -> ui = ui.copy(view = ExView.Player, trFocus = false)
+            ExIntent.OpenTranscript -> ui = ui.copy(view = ExView.Transcript, trFocus = false, trJumpSec = null, sheet = ExSheet.None)
+            ExIntent.CloseTranscript -> ui = ui.copy(view = ExView.Player, trFocus = false, trJumpSec = null)
             is ExIntent.SetTrLang -> ExpressivePrefs.setTrLang(app, intent.lang)
             is ExIntent.SetTrFocus -> ui = ui.copy(trFocus = intent.on)
             is ExIntent.SetAppearance -> ExpressivePrefs.setAppearance(app, intent.mode)
@@ -469,7 +538,7 @@ class ExpressiveBridge internal constructor(
         ui = when {
             s.sheet != ExSheet.None -> ui.copy(sheet = ExSheet.None)
             s.view == ExView.Transcript && s.trFocus -> ui.copy(trFocus = false)
-            s.view == ExView.Transcript -> ui.copy(view = ExView.Player, trFocus = false)
+            s.view == ExView.Transcript -> ui.copy(view = ExView.Player, trFocus = false, trJumpSec = null)
             // 离开统计视图时顺手收起明细选中态，下次进来回到默认「今天」
             s.view == ExView.Stats -> ui.copy(view = ExView.Home, sheet = ExSheet.None, statsDay = -1, statsDate = "")
             s.view != ExView.Home -> ui.copy(view = ExView.Home, sheet = ExSheet.None)
@@ -525,6 +594,16 @@ fun ExpressiveThemeHost(
     }
 
     BackHandler(enabled = bridge.canGoBack) { bridge.send(ExIntent.Back) }
+
+    // 摘录本「导出」：系统保存框由宿主拉起，选好落点后交给既有 exportExcerptsToUri 写 JSON。
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) vm.exportExcerptsToUri(uri)
+    }
+    LaunchedEffect(bridge.exportTicket) {
+        if (bridge.exportTicket > 0) exportLauncher.launch("myt-excerpts.json")
+    }
 
     ExpressiveApp(
         state = state,

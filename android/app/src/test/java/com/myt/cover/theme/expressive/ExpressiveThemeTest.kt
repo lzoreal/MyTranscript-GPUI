@@ -365,6 +365,68 @@ class ExpressiveThemeTest {
     }
 
     @Test
+    fun demo_notes_page_tabs_remove_clear_and_jump_into_transcript() {
+        val c = ExpressiveDemoController(systemDark = { true })
+        c.send(ExIntent.OpenFeatures)
+        assertEquals(ExSheet.Features, c.state.sheet)
+        c.send(ExIntent.OpenNotes)
+        assertEquals(ExView.Notes, c.state.view)
+        assertEquals(ExSheet.None, c.state.sheet)
+        assertEquals(ExNoteTab.Excerpts, c.state.noteTab)
+        assertEquals(2, c.state.excerpts.size)
+        assertEquals(2, c.state.bookmarks.size)
+        assertEquals(2, c.state.notes.size)
+
+        // 分段切换：只换选中段，数据不动
+        c.send(ExIntent.SetNoteTab(ExNoteTab.Bookmarks))
+        assertEquals(ExNoteTab.Bookmarks, c.state.noteTab)
+        c.send(ExIntent.SetNoteTab(ExNoteTab.Notes))
+        assertEquals(ExNoteTab.Notes, c.state.noteTab)
+
+        // 删单条：只掉这一条
+        val firstId = c.state.excerpts.first().id
+        c.send(ExIntent.RemoveExcerpt(firstId))
+        assertEquals(1, c.state.excerpts.size)
+        assertTrue(c.state.excerpts.none { it.id == firstId })
+
+        // 清空：归零
+        c.send(ExIntent.ClearExcerpts)
+        assertTrue(c.state.excerpts.isEmpty())
+
+        // 点摘录 / 书签 / 笔记：进入文字稿并带上集与定位
+        c.send(ExIntent.OpenNotes)
+        assertEquals(2, c.state.excerpts.size) // 重新进入时按本机数据重建（Demo 里重建样例）
+        val ex = c.state.excerpts.first()
+        c.send(ExIntent.OpenExcerpt(ex.id))
+        assertEquals(ExView.Transcript, c.state.view)
+        assertEquals(ex.episodeId, c.state.nowPlayingId)
+        assertEquals(ex.startSec, c.state.trJumpSec!!, 0.0)
+        c.send(ExIntent.Back)
+        assertEquals(ExView.Player, c.state.view)
+        assertNull(c.state.trJumpSec)
+
+        c.send(ExIntent.OpenNotes)
+        val bk = c.state.bookmarks.first()
+        c.send(ExIntent.OpenBookmark(bk.id))
+        assertEquals(ExView.Transcript, c.state.view)
+        assertEquals(bk.episodeId, c.state.nowPlayingId)
+        assertEquals(bk.startSec, c.state.trJumpSec!!, 0.0)
+
+        c.send(ExIntent.OpenNotes)
+        val nt = c.state.notes.first()
+        c.send(ExIntent.OpenNote(nt.episodeId, nt.at))
+        assertEquals(ExView.Transcript, c.state.view)
+        assertEquals(nt.episodeId, c.state.nowPlayingId)
+        assertNull(c.state.trJumpSec)
+
+        // 返回首页清干净
+        c.send(ExIntent.Back)
+        c.send(ExIntent.Back)
+        assertEquals(ExView.Home, c.state.view)
+        assertNull(c.state.trJumpSec)
+    }
+
+    @Test
     fun demo_stats_sections_day_pick_collapse_and_back() {
         val c = ExpressiveDemoController(systemDark = { true })
         c.send(ExIntent.OpenStats)

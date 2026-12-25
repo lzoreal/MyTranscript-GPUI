@@ -10,6 +10,12 @@ import com.myt.cover.playback.ListenLog
 import com.myt.cover.playback.ListenOverview
 import com.myt.cover.playback.ListeningSummary
 import com.myt.cover.playback.ShowListening
+import com.myt.cover.reader.BookmarkItem
+import com.myt.cover.reader.Excerpt
+import com.myt.cover.reader.NoteItem
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
@@ -153,6 +159,65 @@ object ExpressiveMapping {
     /** 某天明细：App 的 DayEpisodeUse（逐集毫秒）→ 主题行（标题由 App 的 listenDayEpisodeTitle 解析）。 */
     fun statDayDetail(uses: List<DayEpisodeUse>, titleOf: (String) -> String): List<ExStatDayEpisode> =
         uses.map { ExStatDayEpisode(title = titleOf(it.episodeId), totalMs = it.totalMs) }
+
+    /* ------------------------------------------------------------ 摘录与笔记 */
+
+    private val NOTE_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("M月d日 HH:mm", Locale.getDefault())
+
+    /** 摘录本：时间区间用主题时钟格式（0:12–0:28），出处「标题 · 节目」都缺省时「未知单集」。 */
+    fun excerpts(items: List<Excerpt>): List<ExExcerptItem> = items.map { e ->
+        ExExcerptItem(
+            id = e.id,
+            episodeId = e.episodeId,
+            range = "${ExFormat.clock((e.start * 1000.0).toLong())}–${ExFormat.clock((e.end * 1000.0).toLong())}",
+            text = e.text,
+            source = listOf(e.title.trim(), e.showName.trim()).filter { it.isNotEmpty() }.joinToString(" · ").ifBlank { "未知单集" },
+            startSec = e.start,
+        )
+    }
+
+    /** 书签：原句带引号；译文空则省略；出处「节目 · 第 N 秒」，节目名空时「未知节目」。 */
+    fun bookmarks(items: List<BookmarkItem>): List<ExBookmarkItem> = items.map { b ->
+        ExBookmarkItem(
+            id = b.id,
+            episodeId = b.episodeId,
+            quote = "“${b.en.trim()}”",
+            line = b.zh.trim(),
+            source = "${b.showName.ifBlank { "未知节目" }} · 第 ${b.startSec.toInt().coerceAtLeast(0)} 秒",
+            startSec = b.startSec,
+        )
+    }
+
+    /**
+     * 笔记：引用句带引号 + 正文 + 出处「节目 · M月d日 HH:mm」。
+     * 节目名按经典笔记卡片同口径解析：目录里这集所属节目 → 回落 id 冒号前段（本地文件等）；
+     * 解析不到时出处只剩时间。
+     */
+    fun notes(
+        items: List<NoteItem>,
+        zone: ZoneId = ZoneId.systemDefault(),
+        showNameOf: (String) -> String,
+    ): List<ExNoteItem> = items.map { n ->
+        val date = Instant.ofEpochMilli(n.at).atZone(zone).format(NOTE_DATE)
+        ExNoteItem(
+            key = "${n.episodeId}:${n.at}",
+            episodeId = n.episodeId,
+            at = n.at,
+            quote = "“${n.title.trim()}”",
+            body = n.body.trim(),
+            source = listOf(showNameOf(n.episodeId).trim(), date).filter { it.isNotEmpty() }.joinToString(" · "),
+        )
+    }
+
+    /** 文字稿定位：最后一条 `start <= sec` 的行；早于首句或没有行时为 0。 */
+    fun jumpLineIndex(lines: List<ExTranscriptLine>, sec: Double): Int {
+        if (lines.isEmpty()) return 0
+        var idx = 0
+        for (i in lines.indices) {
+            if (lines[i].startSec <= sec + 1e-6) idx = i else break
+        }
+        return idx
+    }
 
     /**
      * 收听历史：本机日志条目（已按最近收听倒序）→ 主题行。

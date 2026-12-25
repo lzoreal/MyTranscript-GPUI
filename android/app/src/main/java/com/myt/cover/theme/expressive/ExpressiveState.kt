@@ -8,7 +8,14 @@ import com.myt.cover.model.WordTime
 import java.util.Locale
 
 /** 主题内的一级画面。 */
-enum class ExView { Home, Inbox, History, Stats, Radio, Search, Player, Transcript, Settings }
+enum class ExView { Home, Inbox, History, Stats, Radio, Notes, Search, Player, Transcript, Settings }
+
+/** 「摘录与笔记」页的三段：对应经典的摘录本 / 书签 / 笔记三屏。 */
+enum class ExNoteTab(val label: String) {
+    Excerpts("摘录"),
+    Bookmarks("书签"),
+    Notes("笔记"),
+}
 
 /** 底部 Sheet。 */
 enum class ExSheet { None, Queue, Features }
@@ -150,6 +157,43 @@ data class ExStatDayEpisode(
     val totalMs: Long,
 )
 
+/** 摘录本一行：时间区间 + 摘录正文 + 出处；点按跳到那一集那一秒。 */
+@Immutable
+data class ExExcerptItem(
+    val id: String,
+    val episodeId: String,
+    /** 已格式化的时间区间（如 0:12–0:28）。 */
+    val range: String,
+    val text: String,
+    /** 「单集标题 · 节目名」，都缺省时为「未知单集」。 */
+    val source: String,
+    val startSec: Double,
+)
+
+/** 书签一行：英文原句 + 可选译文 + 出处（节目 · 第 N 秒）。 */
+@Immutable
+data class ExBookmarkItem(
+    val id: String,
+    val episodeId: String,
+    /** 带引号的原句。 */
+    val quote: String,
+    val line: String,
+    val source: String,
+    val startSec: Double,
+)
+
+/** 笔记一行：引用句 + 可选笔记正文 + 出处（节目 · M月d日 HH:mm）。 */
+@Immutable
+data class ExNoteItem(
+    val key: String,
+    val episodeId: String,
+    val at: Long,
+    /** 带引号的引用句。 */
+    val quote: String,
+    val body: String,
+    val source: String,
+)
+
 /** 直播电台一行（目录项 / 在播台）。 */
 @Immutable
 data class ExStation(
@@ -239,6 +283,18 @@ data class ExUiState(
     val radioOnAir: ExStation? = null,
     /** 在播一行（曲目 / 节目，来源台方元数据）；空串 = 暂无。 */
     val radioNowLine: String = "",
+    /** 「摘录与笔记」当前分段。 */
+    val noteTab: ExNoteTab = ExNoteTab.Excerpts,
+    /** 摘录本（仅摘录与笔记视图填充）。 */
+    val excerpts: List<ExExcerptItem> = emptyList(),
+    /** 摘录本容量上限（App 的 Excerpts.EXCERPT_MAX）。 */
+    val excerptMax: Int = 500,
+    /** 书签（仅摘录与笔记视图填充）。 */
+    val bookmarks: List<ExBookmarkItem> = emptyList(),
+    /** 笔记（仅摘录与笔记视图填充）。 */
+    val notes: List<ExNoteItem> = emptyList(),
+    /** 文字稿视图一次性的定位秒数（书签「回到原文那一句」）；消费后不再重复滚动。 */
+    val trJumpSec: Double? = null,
 ) {
     val dark: Boolean
         get() = when (appearance) {
@@ -322,6 +378,17 @@ sealed interface ExIntent {
     data object OpenInbox : ExIntent
     data object OpenHistory : ExIntent
     data object OpenStats : ExIntent
+    data object OpenNotes : ExIntent
+    data class SetNoteTab(val tab: ExNoteTab) : ExIntent
+    /** 点摘录一行：跳到那一集并定位到摘录起点。 */
+    data class OpenExcerpt(val id: String) : ExIntent
+    data class RemoveExcerpt(val id: String) : ExIntent
+    data object ClearExcerpts : ExIntent
+    data object ExportExcerpts : ExIntent
+    /** 点书签一行：在文字稿里回到原文那一句。 */
+    data class OpenBookmark(val id: String) : ExIntent
+    /** 点笔记一行：打开该集文字稿。 */
+    data class OpenNote(val episodeId: String, val at: Long) : ExIntent
     /** 点最近 7 天的某根柱：换选 / 点同一根收起（桥接按当前选中下标决定）。 */
     data class SelectStatDay(val index: Int, val date: String) : ExIntent
     /** 点收件箱一行：标已读并起播该集。 */
