@@ -2930,6 +2930,101 @@ class ExpressiveThemeTest {
         assertNull(c.state.share)
     }
 
+    /* ------------------------------------------------------------ 搜索页（预览替身，对齐经典 SearchOverlay） */
+
+    @Test
+    fun demo_search_flow_matches_classic_search_overlay() {
+        val c = ExpressiveDemoController(systemDark = { true })
+        assertEquals(listOf("剧本", "排练", "地铁图"), c.state.searchRecent)
+
+        // 打开搜索：清空上次关键词、范围回「全部」；空词时本地 / 在线命中都为空，推荐词过滤掉已在最近里的词
+        c.send(ExIntent.OpenSearch)
+        assertEquals(ExView.Search, c.state.view)
+        assertEquals("", c.state.searchQuery)
+        assertEquals(ExSearchScope.All, c.state.searchScope)
+        assertEquals(listOf("记忆", "算法"), c.state.searchTries)
+        assertTrue(c.state.searchShows.isEmpty())
+        assertTrue(c.state.searchEpisodeHits!!.isEmpty())
+        assertTrue(c.state.searchStations.isEmpty())
+        assertTrue(c.state.searchOnlineHits.isEmpty())
+
+        // 提交搜索：裁剪空白、记录最近（前置去重）、立即对齐在线检索、范围回「全部」
+        c.send(ExIntent.SearchScope(ExSearchScope.Radio))
+        assertEquals(ExSearchScope.Radio, c.state.searchScope)
+        c.send(ExIntent.SubmitSearch("  Light  "))
+        assertEquals("Light", c.state.searchQuery)
+        assertEquals(ExSearchScope.All, c.state.searchScope)
+        assertEquals(listOf("Light", "剧本", "排练", "地铁图"), c.state.searchRecent)
+        assertTrue(c.state.searchOnlineMatched)
+        assertFalse(c.state.searchOnlineWaiting)
+        assertEquals(listOf("Light · 慢速电台", "关于「Light」的一切"), c.state.searchOnlineHits.map { it.name })
+        assertFalse(c.state.searchOnlineHits[0].subscribed)
+        // 本地命中：单集按标题；节目 / 电台无匹配
+        assertEquals(listOf("ep-1"), c.state.searchEpisodeHits!!.map { it.id })
+        assertTrue(c.state.searchShows.isEmpty())
+        assertTrue(c.state.searchStations.isEmpty())
+        // 空词提交无效：不写入最近搜索
+        c.send(ExIntent.SubmitSearch("   "))
+        assertEquals("Light", c.state.searchQuery)
+        assertEquals(listOf("Light", "剧本", "排练", "地铁图"), c.state.searchRecent)
+
+        // 节目命中：名称 + 「主播 · 分类」
+        c.send(ExIntent.SubmitSearch("Rest"))
+        assertEquals(listOf("rest"), c.state.searchShows.map { it.id })
+        assertEquals("Goalhanger · 历史", c.state.searchShows[0].meta)
+        // 电台命中：目录按名称 / 副信息
+        c.send(ExIntent.SubmitSearch("Radio"))
+        assertEquals(listOf("demo-r4", "demo-test"), c.state.searchStations.map { it.id })
+
+        // 最近搜索：重复词前置去重、最多 8 条；被挤出的词回到「试试搜索」
+        c.send(ExIntent.SubmitSearch("Rest"))
+        assertEquals(listOf("Rest", "Radio", "Light", "剧本", "排练", "地铁图"), c.state.searchRecent)
+        listOf("q1", "q2", "q3", "q4").forEach { c.send(ExIntent.SubmitSearch(it)) }
+        assertEquals(listOf("q4", "q3", "q2", "q1", "Rest", "Radio", "Light", "剧本"), c.state.searchRecent)
+        assertEquals(listOf("排练", "地铁图", "记忆", "算法"), c.state.searchTries)
+        // 删除单条最近记录：不动当前关键词、不触发重新检索；被挤出的词（排练 / 地铁图）已在推荐词里
+        c.send(ExIntent.DeleteRecentSearch("剧本"))
+        assertEquals(7, c.state.searchRecent.size)
+        assertFalse("剧本" in c.state.searchRecent)
+        assertTrue("剧本" in c.state.searchTries)
+        assertTrue("排练" in c.state.searchTries && "地铁图" in c.state.searchTries)
+        assertEquals("q4", c.state.searchQuery)
+        c.send(ExIntent.SubmitSearch("算法"))
+        assertEquals(listOf("算法", "q4", "q3", "q2", "q1"), c.state.searchRecent.take(5))
+        assertEquals("算法", c.state.searchQuery)
+        assertTrue(c.state.searchOnlineMatched)
+        assertTrue(c.state.searchOnlineWaiting.not())
+
+        // 输入停顿后的在线检索（不写最近搜索）：对齐后出现两条在线命中
+        c.send(ExIntent.SetSearchQuery("设计"))
+        assertFalse(c.state.searchOnlineMatched)
+        assertTrue(c.state.searchOnlineWaiting)
+        assertTrue(c.state.searchOnlineHits.isEmpty())
+        c.send(ExIntent.SearchOnline("设计"))
+        assertTrue(c.state.searchOnlineMatched)
+        assertFalse(c.state.searchOnlineWaiting)
+        assertEquals(listOf("设计 · 慢速电台", "关于「设计」的一切"), c.state.searchOnlineHits.map { it.name })
+        assertEquals("算法", c.state.searchRecent.first())
+
+        // 订阅在线命中：只订不退；非法 / 不对齐的命中忽略
+        c.send(ExIntent.SubscribeOnline("demo-online:slow"))
+        assertTrue(c.state.searchOnlineHits[0].subscribed)
+        assertFalse(c.state.searchOnlineHits[1].subscribed)
+        c.send(ExIntent.SubscribeOnline("demo-online:nope"))
+        assertTrue(c.state.searchOnlineHits[0].subscribed)
+        c.send(ExIntent.SubscribeOnline("demo-online:slow"))
+        assertEquals(listOf(true, false), c.state.searchOnlineHits.map { it.subscribed })
+
+        // 退出搜索：搜索派生（本地三类命中 / 在线命中 / 在线已发关键词）全部清空
+        c.send(ExIntent.Back)
+        assertEquals(ExView.Home, c.state.view)
+        assertTrue(c.state.searchShows.isEmpty())
+        assertTrue(c.state.searchStations.isEmpty())
+        assertTrue(c.state.searchOnlineHits.isEmpty())
+        assertEquals("", c.state.searchOnlineQuery)
+        assertTrue(c.state.searchEpisodeHits == null)
+    }
+
     private fun argb(c: Color): Long {
         val r = (c.red * 255f + 0.5f).toInt().toLong()
         val g = (c.green * 255f + 0.5f).toInt().toLong()

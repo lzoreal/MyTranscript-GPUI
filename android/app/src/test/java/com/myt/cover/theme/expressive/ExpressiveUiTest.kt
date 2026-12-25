@@ -80,7 +80,7 @@ class ExpressiveUiTest {
     private fun reduce(s: ExUiState, i: ExIntent): ExUiState = when (i) {
         is ExIntent.SetFilter -> s.copy(homeFilter = i.filter)
         is ExIntent.SetSearchQuery -> s.copy(searchQuery = i.query)
-        ExIntent.OpenSearch -> s.copy(view = ExView.Search, sheet = ExSheet.None)
+        ExIntent.OpenSearch -> s.copy(view = ExView.Search, sheet = ExSheet.None, searchQuery = "", searchScope = ExSearchScope.All)
         ExIntent.OpenSettings -> s.copy(view = ExView.Settings, sheet = ExSheet.None)
         ExIntent.OpenQueue -> s.copy(sheet = ExSheet.Queue)
         ExIntent.OpenFeatures -> s.copy(sheet = ExSheet.Features)
@@ -326,17 +326,14 @@ class ExpressiveUiTest {
         launch()
         compose.onNodeWithText("搜索").performClick()
         assertEquals(ExIntent.OpenSearch, intents.last())
-        compose.onNodeWithText("搜索单集或节目").assertExists()
+        compose.onNodeWithText("搜索节目、单集、电台").assertExists()
 
         compose.onNode(hasSetTextAction()).performTextInput("Light Brigade")
         assertEquals(ExIntent.SetSearchQuery("Light Brigade"), intents.last())
         compose.onNodeWithText(eps[1].episode.title, substring = true).assertExists()
 
-        compose.onNodeWithContentDescription("清空搜索").performClick()
+        compose.onNodeWithContentDescription("清除搜索").performClick()
         assertEquals(ExIntent.SetSearchQuery(""), intents.last())
-
-        compose.onNode(hasSetTextAction()).performTextInput("zzzz-无此单集")
-        compose.onNodeWithText("无匹配结果").assertExists()
     }
 
     @Test

@@ -409,6 +409,12 @@ class ExpressiveDemoController(
     /** 预览下载进度：示例里留一集下载中的（35%），便于看到进度条与「取消下载」；正式产品来自 vm.downloadProgress。 */
     private var dlProgress: Map<String, Float> = mapOf("ep-2" to 0.35f)
 
+    /** 预览搜索记录（对齐 VM recentSearches 默认三条）：最近在前，最多 8 条。 */
+    private var recentSearches: List<String> = listOf("剧本", "排练", "地铁图")
+    /** 预览在线目录检索：已发出关键词（对齐 vm.onlineQuery）与已订阅命中的 feedUrl。 */
+    private var onlineQuery = ""
+    private val onlineSubs: MutableSet<String> = mutableSetOf()
+
     /** 预览正文面板：广告区间（自动跳过 / 级别与设置页共用 state.skipAds / state.skipLevelKey）、本集问答（查询 / 命中 / AI 回答）、离线转写（模型就绪 / 产物句数）。 */
     private var adAiScanned = false
     private val adRemoved: MutableSet<String> = mutableSetOf()
@@ -500,6 +506,7 @@ class ExpressiveDemoController(
             episodes = episodes,
             favorites = episodes.filter { it.isFavorite },
             radioStations = catalog,
+            searchRecent = recentSearches,
             inbox = episodes.take(4).mapIndexed { i, e -> ExInboxItem(e, unread = i < 2) },
             inboxUnread = 2,
             excerpts = ExpressiveDemoData.excerpts(),
@@ -1045,7 +1052,68 @@ class ExpressiveDemoController(
     }
 
     private fun reduce(s: ExUiState, intent: ExIntent): ExUiState =
-        syncTranscriptPanels(syncLyrics(syncRadio(reduceInner(s, intent))))
+        syncSearch(syncTranscriptPanels(syncLyrics(syncRadio(reduceInner(s, intent)))))
+
+    /**
+     * 搜索页派生（预览替身，与正式桥接同口径）：
+     * - 最近搜索取自控制器字段；「试试搜索」由状态层过滤掉已在最近搜索里的词；
+     * - 本地命中：节目（名称/主播/分类）、单集（标题）、电台（名称/副信息）三类；
+     * - 在线命中：仅当已发出关键词（onlineQuery）与当前关键词对齐时填充，模拟经典「停顿 420ms 后发起」。
+     */
+    private fun syncSearch(s: ExUiState): ExUiState {
+        if (s.view != ExView.Search) {
+            val stale = s.searchShows.isNotEmpty() || s.searchStations.isNotEmpty() || s.searchEpisodeHits != null ||
+                s.searchOnlineHits.isNotEmpty() || s.searchOnlineQuery.isNotEmpty() || s.searchRecent != recentSearches
+            return if (stale) {
+                s.copy(
+                    searchShows = emptyList(), searchEpisodeHits = null, searchStations = emptyList(),
+                    searchOnlineQuery = "", searchOnlineHits = emptyList(),
+                    searchOnlineLoading = false, searchOnlineError = null, searchRecent = recentSearches,
+                )
+            } else {
+                s
+            }
+        }
+        val q = s.searchQuery.trim()
+        val showHits = if (q.isEmpty()) {
+            emptyList()
+        } else {
+            demoShows(s)
+                .filter { it.name.contains(q, true) || it.host.contains(q, true) || it.cat.contains(q, true) }
+                .map { ExpressiveMapping.searchShowRow(it, subscribed = it.id in subs) }
+        }
+        val episodeHits = if (q.isEmpty()) {
+            emptyList()
+        } else {
+            s.episodes.filter { it.episode.title.contains(q, true) }.take(40)
+        }
+        val liveId = s.radioOnAir?.id
+        val stationHits = if (q.isEmpty()) {
+            emptyList()
+        } else {
+            (catalog + demoCustomStations)
+                .filter { "${it.name} ${it.meta}".contains(q, true) }
+                .take(40)
+                .map { it.copy(isLive = it.id == liveId) }
+        }
+        val matched = q.isNotEmpty() && onlineQuery.equals(q, ignoreCase = true)
+        return s.copy(
+            searchRecent = recentSearches,
+            searchShows = showHits,
+            searchEpisodeHits = episodeHits,
+            searchStations = stationHits,
+            searchOnlineQuery = onlineQuery,
+            searchOnlineHits = if (matched) demoOnlineHits(q) else emptyList(),
+            searchOnlineLoading = false,
+            searchOnlineError = null,
+        )
+    }
+
+    /** 预览在线目录：按关键词生成两条示例播客；订阅态记在 [onlineSubs]（只订不退，同经典订阅语义）。 */
+    private fun demoOnlineHits(q: String): List<ExOnlineHit> = listOf(
+        ExOnlineHit(feedUrl = "demo-online:slow", name = "$q · 慢速电台", artist = "Slow Radio"),
+        ExOnlineHit(feedUrl = "demo-online:daily", name = "关于「$q」的一切", artist = "Daily Show"),
+    ).map { it.copy(subscribed = it.feedUrl in onlineSubs) }
 
     /** 电台相关意图（目录 / 播放 / 详情 / 我的电台 / 播放页 / 歌词）；非电台意图返回 null 交回 reduceInner。 */
     private fun reduceRadio(s: ExUiState, intent: ExIntent): ExUiState? {
@@ -1320,9 +1388,48 @@ class ExpressiveDemoController(
         else -> null
     }
 
+    /** 搜索页意图（打开 / 范围 / 提交 / 删记录 / 停顿后在线检索 / 订阅在线命中）；非搜索意图返回 null 交回 reduceInner。 */
+    private fun reduceSearch(s: ExUiState, intent: ExIntent): ExUiState? = when (intent) {
+        is ExIntent.SetSearchQuery -> s.copy(searchQuery = intent.query)
+        ExIntent.OpenSearch -> s.copy(
+            view = ExView.Search, sheet = ExSheet.None, searchQuery = "", searchScope = ExSearchScope.All,
+        )
+        is ExIntent.SearchScope -> s.copy(searchScope = intent.scope)
+        // 提交搜索（点「搜索」/ 键盘 / 点最近搜索词）：记录最近搜索（去重、最近在前、最多 8 条）+ 立即在线检索 + 回到「全部」。
+        is ExIntent.SubmitSearch -> {
+            val q = intent.query.trim()
+            if (q.isEmpty()) s else {
+                recentSearches = (listOf(q) + recentSearches.filter { it != q }).take(8)
+                onlineQuery = q
+                s.copy(searchQuery = q, searchScope = ExSearchScope.All)
+            }
+        }
+        is ExIntent.DeleteRecentSearch -> {
+            recentSearches = recentSearches.filter { it != intent.term }
+            s
+        }
+        // 输入停顿后的在线目录检索（防抖在界面层）；预览同步生效。
+        is ExIntent.SearchOnline -> {
+            val q = intent.query.trim()
+            if (q.isEmpty()) s else {
+                onlineQuery = q
+                s
+            }
+        }
+        is ExIntent.SubscribeOnline -> {
+            val q = s.searchQuery.trim()
+            if (q.isNotEmpty() && onlineQuery.equals(q, ignoreCase = true) && demoOnlineHits(q).any { it.feedUrl == intent.feedUrl }) {
+                onlineSubs += intent.feedUrl
+            }
+            s
+        }
+        else -> null
+    }
+
     private fun reduceInner(s: ExUiState, intent: ExIntent): ExUiState {
         reduceRadio(s, intent)?.let { return it }
         reduceTranscript(s, intent)?.let { return it }
+        reduceSearch(s, intent)?.let { return it }
         return when (intent) {
         ExIntent.TogglePlay -> {
             val ns = s.copy(isPlaying = !s.isPlaying)
@@ -1396,8 +1503,6 @@ class ExpressiveDemoController(
         }
         ExIntent.ClearQueue -> s.copy(queue = emptyList(), inQueue = false)
         is ExIntent.SetFilter -> s.copy(homeFilter = intent.filter)
-        is ExIntent.SetSearchQuery -> s.copy(searchQuery = intent.query)
-        ExIntent.OpenSearch -> s.copy(view = ExView.Search, sheet = ExSheet.None)
         ExIntent.OpenInbox -> s.copy(view = ExView.Inbox, sheet = ExSheet.None)
         ExIntent.OpenHistory -> s.copy(view = ExView.History, sheet = ExSheet.None)
         ExIntent.OpenStats -> s.copy(

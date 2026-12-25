@@ -1,0 +1,471 @@
+package com.myt.cover.theme.expressive
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.Image
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.myt.cover.ui.MpIcon
+import com.myt.cover.ui.MpIconKind
+import kotlinx.coroutines.delay
+
+/** 在线目录检索的输入防抖（同经典 SearchOverlay 的 SEARCH_ONLINE_DEBOUNCE_MS）。 */
+private const val SEARCH_ONLINE_DEBOUNCE_MS = 420L
+
+/**
+ * 搜索页（对齐经典 SearchOverlay）：
+ * - 顶栏：关闭搜索 / 玻璃输入框（占位「搜索节目、单集、电台」/ 清除）/ 主色「搜索」胶囊（回车同效）；
+ * - 范围芯片：全部 / 节目 / 单集 / 电台 / 在线；
+ * - 空关键词：最近搜索（点按即搜 / 单条删除 / 空态）+ 试试搜索（过滤掉已在最近搜索里的词）；
+ * - 有词：本地三类命中（节目 / 单集 / 电台，各自 56dp 行 + 右侧类型标签）+ 在线目录命中（右侧「订阅 / 订阅中 / 已订阅」）+
+ *   在线等待 / 失败 / 未命中空态；输入停顿 420ms 自动发起在线检索，点最近词 / 点搜索立即发起。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ExSearchView(
+    state: ExUiState,
+    send: (ExIntent) -> Unit,
+    contentPadding: PaddingValues,
+    modifier: Modifier = Modifier,
+) {
+    val p = exPalette()
+    val q = state.searchQuery.trim()
+    // 进入搜索页即聚焦输入框（对齐经典 SearchOverlay 的 FocusRequester）。
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
+    // 输入停顿 420ms 自动在线检索：已对齐（含刚提交 / 点了最近词）或空词时不重复发起。
+    LaunchedEffect(q, state.searchOnlineMatched) {
+        if (q.isEmpty() || state.searchOnlineMatched) return@LaunchedEffect
+        delay(SEARCH_ONLINE_DEBOUNCE_MS)
+        send(ExIntent.SearchOnline(q))
+    }
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(contentPadding)
+            .padding(horizontal = 20.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ExIconButton(
+                icon = MpIconKind.Back,
+                contentDescription = "关闭搜索",
+                onClick = { send(ExIntent.Back) },
+                size = 42.dp,
+                iconSize = 20.dp,
+            )
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(46.dp)
+                    .exGlass(RoundedCornerShape(50), 23.dp)
+                    .padding(start = 14.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                MpIcon(MpIconKind.Search, Modifier.size(18.dp), p.onSurfaceVariant)
+                Spacer(Modifier.width(8.dp))
+                Box(Modifier.weight(1f)) {
+                    if (state.searchQuery.isEmpty()) {
+                        ExText("搜索节目、单集、电台", size = 14.sp, weight = FontWeight.Medium, color = p.onSurfaceFaint)
+                    }
+                    BasicTextField(
+                        value = state.searchQuery,
+                        onValueChange = { send(ExIntent.SetSearchQuery(it)) },
+                        singleLine = true,
+                        textStyle = TextStyle(color = p.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = {
+                            if (q.isNotEmpty()) send(ExIntent.SubmitSearch(state.searchQuery))
+                        }),
+                        cursorBrush = SolidColor(p.primary),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(focusRequester)
+                            .semantics { contentDescription = "搜索节目、单集、电台" },
+                    )
+                }
+                if (state.searchQuery.isNotEmpty()) {
+                    ExIconButton(
+                        icon = MpIconKind.Close,
+                        contentDescription = "清除搜索",
+                        onClick = { send(ExIntent.SetSearchQuery("")) },
+                        size = 36.dp,
+                        iconSize = 16.dp,
+                        glass = false,
+                        tint = p.onSurfaceVariant,
+                    )
+                }
+            }
+            SearchSubmitPill(enabled = q.isNotEmpty(), modifier = Modifier.testTag("ex-search-pill")) {
+                send(ExIntent.SubmitSearch(state.searchQuery))
+            }
+        }
+        // 范围芯片：只列真实可过滤的五档
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(top = 10.dp, bottom = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ExSearchScope.entries.forEach { scope ->
+                ExChip(
+                    text = scope.label,
+                    onClick = { send(ExIntent.SearchScope(scope)) },
+                    modifier = Modifier.testTag("ex-search-scope-${scope.key}"),
+                    selected = state.searchScope == scope,
+                    height = 32.dp,
+                    horizontalPadding = 12.dp,
+                )
+            }
+        }
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            if (q.isEmpty()) {
+                item(key = "recent-label", contentType = "label") { SearchSectionLabel("最近搜索") }
+                if (state.searchRecent.isEmpty()) {
+                    item(key = "recent-empty", contentType = "status") { SearchStatus("还没有搜索记录") }
+                } else {
+                    items(state.searchRecent, key = { "recent:$it" }, contentType = { "recent" }) { term ->
+                        SearchRecentRow(
+                            term = term,
+                            onClick = { send(ExIntent.SubmitSearch(term)) },
+                            onDelete = { send(ExIntent.DeleteRecentSearch(term)) },
+                        )
+                    }
+                }
+                if (state.searchTries.isNotEmpty()) {
+                    item(key = "tries-label", contentType = "label") { SearchSectionLabel("试试搜索") }
+                    item(key = "tries-chips", contentType = "tries") {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.Top,
+                        ) {
+                            state.searchTries.forEach { term ->
+                                ExChip(
+                                    text = term,
+                                    onClick = { send(ExIntent.SubmitSearch(term)) },
+                                    height = 32.dp,
+                                    horizontalPadding = 12.dp,
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                val scope = state.searchScope
+                val showsVisible = if (scope == ExSearchScope.All || scope == ExSearchScope.Podcasts) state.searchShows else emptyList()
+                val episodesVisible = if (scope == ExSearchScope.All || scope == ExSearchScope.Episodes) {
+                    state.searchEpisodeHits ?: state.searchResults
+                } else {
+                    emptyList()
+                }
+                val stationsVisible = if (scope == ExSearchScope.All || scope == ExSearchScope.Radio) state.searchStations else emptyList()
+                val onlineVisible = if (scope == ExSearchScope.All || scope == ExSearchScope.Online) state.searchOnlineHits else emptyList()
+                val localEmpty = showsVisible.isEmpty() && episodesVisible.isEmpty() && stationsVisible.isEmpty()
+                val onlineWaiting = state.searchOnlineWaiting
+                val onlineError = state.searchOnlineError
+
+                items(showsVisible, key = { "show:${it.id}" }, contentType = { "show" }) { card ->
+                    SearchHitRow(
+                        title = card.name,
+                        meta = card.meta,
+                        tag = "节目",
+                        onClick = { send(ExIntent.OpenShow(card.id)) },
+                        leading = {
+                            ExCover(show = card.show, modifier = Modifier.size(44.dp), shape = RoundedCornerShape(12.dp), monoSize = 13.sp)
+                        },
+                    )
+                }
+                items(episodesVisible, key = { "ep:${it.id}" }, contentType = { "episode" }) { ep ->
+                    SearchHitRow(
+                        title = ep.episode.title,
+                        meta = listOf(ep.show.name, ep.episode.dateLabel, ExFormat.clock(ep.durationMs))
+                            .filter { it.isNotBlank() }
+                            .joinToString(" · "),
+                        tag = "单集",
+                        titleMaxLines = 2,
+                        onClick = { send(ExIntent.OpenEpisodeDetail(ep.id)) },
+                        leading = {
+                            ExCover(show = ep.show, modifier = Modifier.size(44.dp), shape = RoundedCornerShape(12.dp), monoSize = 13.sp)
+                        },
+                    )
+                }
+                items(stationsVisible, key = { "radio:${it.id}" }, contentType = { "radio" }) { station ->
+                    SearchHitRow(
+                        title = station.name,
+                        meta = station.meta.ifBlank { "网络电台" },
+                        tag = "电台",
+                        onClick = { send(ExIntent.PlayStation(station.id)) },
+                        leading = {
+                            ExStationTile(
+                                name = station.name,
+                                size = 44.dp,
+                                monoSize = 15.sp,
+                                container = if (station.isLive) p.primary else p.primaryContainer,
+                                content = if (station.isLive) p.onPrimary else p.onPrimaryContainer,
+                            )
+                        },
+                    )
+                }
+                if ((scope == ExSearchScope.All || scope == ExSearchScope.Online) && onlineVisible.isNotEmpty()) {
+                    item(key = "online-label", contentType = "label") { SearchSectionLabel("在线节目") }
+                }
+                if (onlineWaiting && (scope == ExSearchScope.Online || localEmpty)) {
+                    item(key = "online-loading", contentType = "status") { SearchStatus("正在检索在线目录「$q」…") }
+                } else if (onlineError != null && (scope == ExSearchScope.Online || localEmpty)) {
+                    item(key = "online-error", contentType = "status") { SearchStatus("在线检索失败：$onlineError") }
+                }
+                items(onlineVisible, key = { "online:${it.feedUrl}" }, contentType = { "online" }) { hit ->
+                    OnlineHitRow(hit = hit, onSubscribe = { send(ExIntent.SubscribeOnline(hit.feedUrl)) })
+                }
+                val allEmpty = localEmpty && onlineVisible.isEmpty() && !onlineWaiting && onlineError == null
+                val emptyInScope = when (scope) {
+                    ExSearchScope.Online -> onlineVisible.isEmpty() && !onlineWaiting && onlineError == null
+                    ExSearchScope.All -> allEmpty
+                    else -> localEmpty
+                }
+                if (emptyInScope) {
+                    item(key = "empty", contentType = "status") { SearchStatus("没有匹配「$q」的结果") }
+                }
+            }
+        }
+    }
+}
+
+/** 主色「搜索」胶囊（对齐经典 PrimaryPill「搜索」）。 */
+@Composable
+private fun SearchSubmitPill(enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val p = exPalette()
+    Box(
+        modifier = modifier
+            .height(40.dp)
+            .clip(RoundedCornerShape(50))
+            .background(if (enabled) p.primary else p.primary.copy(alpha = 0.35f))
+            .exClick(onClick = onClick, enabled = enabled, pressScale = 0.95f)
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        ExText(text = "搜索", size = 13.sp, weight = FontWeight.Bold, color = p.onPrimary, maxLines = 1)
+    }
+}
+
+/** 分段小标题（最近搜索 / 试试搜索 / 在线节目）：低对比、大字距，不加分隔线。 */
+@Composable
+private fun SearchSectionLabel(text: String) {
+    ExText(
+        text = text,
+        size = 11.5.sp,
+        weight = FontWeight.Bold,
+        letterSpacing = 1.2.sp,
+        color = exPalette().onSurfaceFaint,
+        modifier = Modifier.padding(top = 14.dp, bottom = 6.dp),
+    )
+}
+
+/** 状态行（空记录 / 在线检索中 / 在线失败 / 未命中）：一行低对比文字，不加容器。 */
+@Composable
+private fun SearchStatus(text: String) {
+    ExText(
+        text = text,
+        size = 13.sp,
+        weight = FontWeight.Medium,
+        color = exPalette().onSurfaceVariant,
+        modifier = Modifier.padding(vertical = 10.dp),
+    )
+}
+
+/** 最近搜索行：时钟 + 词 + 删除键；点行立即搜索。 */
+@Composable
+private fun SearchRecentRow(term: String, onClick: () -> Unit, onDelete: () -> Unit) {
+    val p = exPalette()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .exClick(onClick = onClick, pressScale = 0.985f, highlight = 0.04f)
+            .padding(start = 6.dp, end = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MpIcon(MpIconKind.Clock, Modifier.size(16.dp), p.onSurfaceFaint)
+        Spacer(Modifier.width(10.dp))
+        ExText(
+            text = term,
+            size = 14.sp,
+            weight = FontWeight.Medium,
+            maxLines = 1,
+            modifier = Modifier.weight(1f),
+        )
+        ExIconButton(
+            icon = MpIconKind.Close,
+            contentDescription = "删除搜索记录",
+            onClick = onDelete,
+            size = 36.dp,
+            iconSize = 14.dp,
+            glass = false,
+            tint = p.onSurfaceFaint,
+        )
+    }
+}
+
+/** 本地命中行：封面/圆标 + 标题 + 副信息 + 右侧类型标签（节目 / 单集 / 电台）。 */
+@Composable
+private fun SearchHitRow(
+    title: String,
+    meta: String,
+    tag: String,
+    onClick: () -> Unit,
+    leading: @Composable () -> Unit,
+    titleMaxLines: Int = 1,
+) {
+    val p = exPalette()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .exClick(onClick = onClick, pressScale = 0.985f, highlight = 0.04f)
+            .padding(horizontal = 2.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        leading()
+        Column(Modifier.weight(1f)) {
+            ExText(text = title, size = 14.5.sp, weight = FontWeight.SemiBold, maxLines = titleMaxLines, lineHeight = 19.5.sp)
+            if (meta.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                ExText(text = meta, size = 12.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant, maxLines = 1)
+            }
+        }
+        ExText(text = tag, size = 11.5.sp, weight = FontWeight.SemiBold, color = p.onSurfaceFaint, maxLines = 1)
+    }
+}
+
+/** 在线目录命中行：首两字母圆角标 + 名称 + 作者大写 + 右侧「订阅 / 订阅中 / 已订阅」；点整行等同点订阅。 */
+@Composable
+private fun OnlineHitRow(hit: ExOnlineHit, onSubscribe: () -> Unit) {
+    val p = exPalette()
+    val canSubscribe = !hit.subscribed && !hit.busy
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .exClick(onClick = onSubscribe, enabled = canSubscribe, pressScale = 0.985f, highlight = 0.04f)
+            .padding(horizontal = 2.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        OnlineHitArt(hit)
+        Column(Modifier.weight(1f)) {
+            ExText(text = hit.name, size = 14.5.sp, weight = FontWeight.SemiBold, maxLines = 2, lineHeight = 19.5.sp)
+            if (hit.artist.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                ExText(text = hit.artist.uppercase(), size = 11.5.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant, maxLines = 1)
+            }
+        }
+        if (hit.subscribed) {
+            ExText(text = "已订阅", size = 12.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant, maxLines = 1)
+        } else {
+            Box(
+                modifier = Modifier
+                    .height(32.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(if (hit.busy) p.surfaceLow else p.surfaceHigh)
+                    .exClick(onClick = onSubscribe, enabled = canSubscribe, pressScale = 0.95f)
+                    .padding(horizontal = 13.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                ExText(
+                    text = if (hit.busy) "订阅中" else "订阅",
+                    size = 12.5.sp,
+                    weight = FontWeight.SemiBold,
+                    color = if (hit.busy) p.onSurfaceFaint else p.onSurface,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/** 在线命中封面：有图走 [LocalExpressiveArtwork]（宿主用 vm.chartArtwork），无图 / 加载中落首两字母圆角标。 */
+@Composable
+private fun OnlineHitArt(hit: ExOnlineHit) {
+    val p = exPalette()
+    val loader = LocalExpressiveArtwork.current
+    val art by produceState<ImageBitmap?>(initialValue = null, key1 = hit.artworkUrl) {
+        value = if (hit.artworkUrl.isBlank()) null else runCatching { loader.load(hit.artworkUrl) }.getOrNull()
+    }
+    Box(
+        modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(p.primaryContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        val image = art
+        if (image != null) {
+            Image(
+                bitmap = image,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            ExText(
+                text = hit.name.trim().take(2).uppercase().ifBlank { "ON" },
+                size = 13.sp,
+                weight = FontWeight.Bold,
+                color = p.onPrimaryContainer,
+                maxLines = 1,
+            )
+        }
+    }
+}

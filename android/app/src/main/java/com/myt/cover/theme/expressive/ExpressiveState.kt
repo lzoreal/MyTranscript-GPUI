@@ -90,6 +90,26 @@ enum class ExHomeFilter(val label: String) {
     Downloaded("已下载"),
 }
 
+/** 搜索范围芯片：只保留真实可过滤的范围（对齐经典 SEARCH_TABS，不摆没有索引的假范围）。 */
+enum class ExSearchScope(val key: String, val label: String) {
+    All("all", "全部"),
+    Podcasts("podcasts", "节目"),
+    Episodes("episodes", "单集"),
+    Radio("radio", "电台"),
+    Online("online", "在线"),
+}
+
+/** 在线目录（iTunes 检索）命中一行：名称 / 作者 / 封面地址 + 订阅态与订阅中忙态。 */
+@Immutable
+data class ExOnlineHit(
+    val feedUrl: String,
+    val name: String,
+    val artist: String = "",
+    val artworkUrl: String = "",
+    val subscribed: Boolean = false,
+    val busy: Boolean = false,
+)
+
 /**
  * 一集可播内容：直接复用领域模型 [Show] / [Episode]（迁移时无需新造数据结构），
  * 只补主题需要的展示位（期号、筛选标记、双语文字稿）。封面仍走既有 `CoverImage(show)`。
@@ -878,6 +898,22 @@ data class ExUiState(
     val inQueue: Boolean = false,
     val dateLabel: String = "",
     val searchQuery: String = "",
+    /** 搜索范围芯片（对齐经典 SearchOverlay 的 scope：全部 / 节目 / 单集 / 电台 / 在线）。 */
+    val searchScope: ExSearchScope = ExSearchScope.All,
+    /** 最近搜索（最近在前）；与 VM recentSearches 同源。 */
+    val searchRecent: List<String> = emptyList(),
+    /** 本地搜索命中的单集（仅搜索视图且关键词非空时填充；null = 未提供，界面退回 [searchResults] 旧派生）。 */
+    val searchEpisodeHits: List<ExEpisode>? = null,
+    /** 本地搜索命中的节目（仅搜索视图且关键词非空时填充）。 */
+    val searchShows: List<ExShowCard> = emptyList(),
+    /** 本地搜索命中的电台（仅搜索视图且关键词非空时填充）。 */
+    val searchStations: List<ExStation> = emptyList(),
+    /** 在线目录检索已发出的关键词（对齐 vm.onlineQuery）；用来判断本次关键词是否已对齐 / 仍在等。 */
+    val searchOnlineQuery: String = "",
+    /** 在线目录命中（仅本次关键词已对齐时填充）。 */
+    val searchOnlineHits: List<ExOnlineHit> = emptyList(),
+    val searchOnlineLoading: Boolean = false,
+    val searchOnlineError: String? = null,
     val transcriptLoading: Boolean = false,
     /** 收件箱条目（仅收件箱视图填充；每条 = 一个节目的最新一集）。 */
     val inbox: List<ExInboxItem> = emptyList(),
@@ -1180,6 +1216,24 @@ data class ExUiState(
             }
         }
 
+    /** 「试试搜索」推荐词：过滤掉已在最近搜索里的词（同经典 SearchOverlay 的 tries 去重）。 */
+    val searchTries: List<String>
+        get() = ExpressiveMapping.SEARCH_TRIES.filterNot { it in searchRecent }
+
+    /** 本次关键词是否已对齐在线检索（同经典 onlineMatch：大小写不敏感）。 */
+    val searchOnlineMatched: Boolean
+        get() {
+            val q = searchQuery.trim()
+            return q.isNotEmpty() && searchOnlineQuery.equals(q, ignoreCase = true)
+        }
+
+    /** 在线结果等待态：关键词非空且尚未对齐，或已对齐但仍在加载。 */
+    val searchOnlineWaiting: Boolean
+        get() {
+            val q = searchQuery.trim()
+            return q.isNotEmpty() && (!searchOnlineMatched || searchOnlineLoading)
+        }
+
     val transcript: List<ExTranscriptLine> get() = nowPlaying?.transcript.orEmpty()
 
     /** 查找生效态：查找栏展开、关键词非空、且确实算出了命中列表（关键词清空时视为未生效）。 */
@@ -1258,6 +1312,16 @@ sealed interface ExIntent {
     data class SetFilter(val filter: ExHomeFilter) : ExIntent
     data class SetSearchQuery(val query: String) : ExIntent
     data object OpenSearch : ExIntent
+    /** 切换搜索范围芯片。 */
+    data class SearchScope(val scope: ExSearchScope) : ExIntent
+    /** 提交搜索（点「搜索」/ 键盘搜索键 / 点最近搜索词）：记录最近搜索并立即发起本地 + 在线检索。 */
+    data class SubmitSearch(val query: String) : ExIntent
+    /** 删除一条最近搜索记录。 */
+    data class DeleteRecentSearch(val term: String) : ExIntent
+    /** 输入停顿后的在线目录检索（420ms 防抖由界面层负责；桥接调 vm.loadRadio("all") + vm.searchOnline）。 */
+    data class SearchOnline(val query: String) : ExIntent
+    /** 点在线目录命中：订阅该播客（已订阅 / 订阅中由桥接忽略）。 */
+    data class SubscribeOnline(val feedUrl: String) : ExIntent
     data object OpenRadio : ExIntent
     data object OpenInbox : ExIntent
     data object OpenHistory : ExIntent

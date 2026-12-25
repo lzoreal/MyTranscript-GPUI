@@ -110,6 +110,8 @@ import com.myt.cover.reader.SkipLevel
 import com.myt.cover.reader.TranscriptExport
 import com.myt.cover.reader.TranscriptSearch
 import com.myt.cover.reader.VocabStore
+import com.myt.cover.feature.search.LocalSearchResult
+import com.myt.cover.feature.search.SearchMatcher
 import com.myt.cover.isLineBookmarked
 import com.myt.cover.removeLineBookmark
 import com.myt.cover.cancelLocalRecording
@@ -332,6 +334,10 @@ class ExpressiveBridge internal constructor(
     private var hitSource: List<TranscriptLine>? = null
     private var hitResult: List<SearchHit> = emptyList()
 
+    // 搜索页本地匹配派生缓存：关键词 / 目录 / 订阅源 / 电台目录任一没换时不重跑 SearchMatcher。
+    private var searchKey: List<Any?>? = null
+    private var searchLocal: LocalSearchResult = LocalSearchResult()
+
     private var enrichedFor: String? = null
     private var enrichedRich: Episode? = null
     private var enrichedLines: List<ExTranscriptLine>? = null
@@ -544,6 +550,43 @@ class ExpressiveBridge internal constructor(
                     radioNowLine = if (np == null) "" else ExpressiveMapping.nowPlayingLine(np.title, np.artist, np.album)
                 }
             }
+            // 搜索页：最近搜索 / 本地三类命中（节目 / 单集 / 电台）/ 在线目录检索状态（对齐经典 SearchOverlay）。
+            val recentSearches = vm.recentSearches
+            val searchQ = ui.searchQuery.trim()
+            val searching = ui.view == ExView.Search && searchQ.isNotEmpty()
+            var searchShows = emptyList<ExShowCard>()
+            var searchStations = emptyList<ExStation>()
+            var searchEpisodeHits: List<ExEpisode>? = null
+            if (searching) {
+                val showsSnap = vm.shows
+                val dataSnap = vm.data
+                val feedSnap = vm.externalFeedStates
+                val catalogSnap = vm.radioStations
+                val customSnap = vm.radioCustomStations
+                val key = listOf<Any?>(searchQ, dataSnap, feedSnap, showsSnap, catalogSnap, customSnap)
+                if (key != searchKey) {
+                    searchKey = key
+                    searchLocal = SearchMatcher.match(
+                        shows = showsSnap,
+                        episodesByShow = showsSnap.associate { s -> s.id to vm.episodesOf(s.id) },
+                        radioStations = customSnap + catalogSnap,
+                        query = searchQ,
+                    )
+                }
+                val subs = vm.subscriptions
+                searchShows = searchLocal.shows.map { ExpressiveMapping.searchShowRow(it, it.id in subs) }
+                searchEpisodeHits = searchLocal.episodes.mapNotNull { cachedById[it.id] }
+                val favIds = vm.radioFavorites.mapTo(HashSet()) { it.id }
+                searchStations = ExpressiveMapping.stations(searchLocal.stations, favIds, radioOnAir?.id)
+            }
+            val onlineMatch = searchQ.isNotEmpty() && vm.onlineQuery.equals(searchQ, ignoreCase = true)
+            val searchOnlineHits = if (onlineMatch) {
+                ExpressiveMapping.onlineHits(vm.onlineHits, { vm.isOnlineHitSubscribed(it) }, vm.onlineSubscribingKey)
+            } else {
+                emptyList()
+            }
+            val searchOnlineLoading = onlineMatch && vm.onlineLoading
+            val searchOnlineError = if (onlineMatch) vm.onlineError else null
             // 电台详情浮层（sheet == Station）：按 vm 真实电台条目 / 收藏 / 活动台 / 节目单派生，不保存第二份真值。
             var radioDetail: ExStationDetail? = null
             if (ui.radioDetailId != null && (ui.sheet == ExSheet.Station || ui.sheet == ExSheet.None)) {
@@ -1045,6 +1088,16 @@ class ExpressiveBridge internal constructor(
                 intensive = intensive,
                 repeat = repeat,
                 readerPanels = readerPanels,
+                searchQuery = ui.searchQuery,
+                searchScope = ui.searchScope,
+                searchRecent = recentSearches,
+                searchShows = searchShows,
+                searchEpisodeHits = searchEpisodeHits,
+                searchStations = searchStations,
+                searchOnlineQuery = vm.onlineQuery,
+                searchOnlineHits = searchOnlineHits,
+                searchOnlineLoading = searchOnlineLoading,
+                searchOnlineError = searchOnlineError,
                 moduleNotes = vm.moduleNotes,
                 cardsEnabled = vm.pluginCardsEnabled,
                 live = live,
@@ -1236,7 +1289,41 @@ class ExpressiveBridge internal constructor(
             ExIntent.ClearQueue -> vm.clearQueue()
             is ExIntent.SetFilter -> ui = ui.copy(homeFilter = intent.filter)
             is ExIntent.SetSearchQuery -> ui = ui.copy(searchQuery = intent.query)
-            ExIntent.OpenSearch -> ui = ui.copy(view = ExView.Search, sheet = ExSheet.None)
+            // 打开搜索与经典 SearchOverlay 同口径：每次进入都是空关键词 + 「全部」范围。
+            ExIntent.OpenSearch -> ui = ui.copy(
+                view = ExView.Search,
+                sheet = ExSheet.None,
+                searchQuery = "",
+                searchScope = ExSearchScope.All,
+            )
+            is ExIntent.SearchScope -> ui = ui.copy(searchScope = intent.scope)
+            // 提交搜索（点「搜索」/ 键盘搜索键 / 点最近搜索词）：记录最近搜索 + 立即发起在线目录检索。
+            is ExIntent.SubmitSearch -> {
+                val q = intent.query.trim()
+                if (q.isNotEmpty()) {
+                    vm.recordSearch(q)
+                    vm.loadRadio("all")
+                    vm.searchOnline(q)
+                    ui = ui.copy(searchQuery = q, searchScope = ExSearchScope.All)
+                }
+            }
+            is ExIntent.DeleteRecentSearch -> vm.removeRecentSearch(intent.term)
+            // 输入停顿后的在线检索（防抖在界面层）：先确保 38k 电台目录已加载，再拉在线目录。
+            is ExIntent.SearchOnline -> {
+                val q = intent.query.trim()
+                if (q.isNotEmpty()) {
+                    vm.loadRadio("all")
+                    vm.searchOnline(q)
+                }
+            }
+            is ExIntent.SubscribeOnline -> {
+                val q = ui.searchQuery.trim()
+                val hit = vm.onlineHits.firstOrNull { it.feedUrl == intent.feedUrl && vm.onlineQuery.equals(q, ignoreCase = true) }
+                    ?: vm.onlineHits.firstOrNull { it.feedUrl == intent.feedUrl }
+                if (hit != null && !vm.isOnlineHitSubscribed(hit) && vm.onlineSubscribingKey != hit.feedUrl) {
+                    vm.subscribeOnlineHit(hit)
+                }
+            }
             ExIntent.OpenInbox -> ui = ui.copy(view = ExView.Inbox, sheet = ExSheet.None)
             is ExIntent.OpenInboxItem -> {
                 // 与经典收件箱一致：点开即标已读，再走既有起播编排

@@ -3,6 +3,7 @@ package com.myt.cover.theme.expressive
 import com.myt.cover.data.AiAnswerState
 import com.myt.cover.data.ChartEntry
 import com.myt.cover.data.LocalAudio
+import com.myt.cover.data.OnlinePodcastHit
 import com.myt.cover.data.ProgramTiming
 import com.myt.cover.data.RadioLyricsRules
 import com.myt.cover.data.RadioLyricsVersion
@@ -57,6 +58,35 @@ object ExpressiveMapping {
     private val HASH_NO = Regex("""#(\d{1,4})""")
     private val EPISODE_NO = Regex("""Episode\s+(\d{1,4})""", RegexOption.IGNORE_CASE)
     private val LEAD_NO = Regex("""^(\d{1,4})\.\s""")
+
+    /** 「试试搜索」推荐词（同经典 SearchOverlay 的 SEARCH_TRIES）；已在最近搜索里的词由状态层过滤掉。 */
+    val SEARCH_TRIES: List<String> = listOf("剧本", "排练", "地铁图", "记忆", "算法")
+
+    /** 搜索命中的节目行：名称 + 「主播 · 分类」（同经典 SearchShowRow 的 meta）。 */
+    fun searchShowRow(show: Show, subscribed: Boolean): ExShowCard = ExShowCard(
+        id = show.id,
+        show = show,
+        name = show.name,
+        meta = listOf(show.host, show.cat).filter { it.isNotBlank() }.joinToString(" · "),
+        cat = show.cat,
+        subscribed = subscribed,
+    )
+
+    /** 在线目录命中映射：订阅态 + 该行是否正在订阅（对齐经典 SearchOnlineRow）。 */
+    fun onlineHits(
+        hits: List<OnlinePodcastHit>,
+        subscribed: (OnlinePodcastHit) -> Boolean,
+        busyKey: String?,
+    ): List<ExOnlineHit> = hits.map { h ->
+        ExOnlineHit(
+            feedUrl = h.feedUrl,
+            name = h.name,
+            artist = h.artist,
+            artworkUrl = h.artworkUrl,
+            subscribed = subscribed(h),
+            busy = busyKey == h.feedUrl,
+        )
+    }
 
     /** 期号标签：`#269` / `Episode 312` / `723. 标题` → `#312` / `#723`；无期号返回空串。 */
     fun episodeNumberLabel(title: String): String {
