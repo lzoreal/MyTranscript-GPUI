@@ -1,0 +1,335 @@
+package com.myt.cover.theme.expressive
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import com.myt.cover.feature.library.CoverLoader
+import com.myt.cover.model.Show
+import com.myt.cover.ui.LocalCoverLoader
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** 无封面加载器：真实 App 里由 AndroidCoverLoader 提供，冒烟测试不触盘/网。 */
+internal object NullCoverLoader : CoverLoader {
+    override fun peek(show: Show) = null
+    override fun peekTint(show: Show) = null
+    override suspend fun load(show: Show) = null
+    override suspend fun tint(show: Show) = null
+}
+
+/**
+ * 表现力主题界面验收（Robolectric + 真实 Compose 组合，本机无可用模拟器时的页面证据）。
+ *
+ * 用一份「本地 reducer」接住 [ExpressiveApp] 发出的全部意图：既验证各屏真实渲染，
+ * 也验证每个可点控件的 onClick 发出的是预期 [ExIntent]（迁移到 AppViewModel 后由 ExpressiveBridge 路由）。
+ * 全部用例保持 isPlaying=false，避免无限循环动画阻塞测试时钟。
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.LEGACY)
+@Config(sdk = [36], qualifiers = "w411dp-h915dp-xxhdpi")
+class ExpressiveUiTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val eps = ExpressiveDemoData.episodes()
+    private val intents = mutableListOf<ExIntent>()
+    private var exitCount = 0
+    private var state by mutableStateOf(ExUiState())
+
+    private fun baseState() = ExUiState(
+        episodes = eps,
+        queue = eps.take(3),
+        nowPlayingId = "ep-0",
+        positionMs = 60_000L,
+        isPlaying = false,
+        dateLabel = "12月26日 星期六",
+    )
+
+    /** 模拟 ViewModel 的接线：只落导航/筛选/外观这类界面态，业务意图只记录不改状态。 */
+    private fun reduce(s: ExUiState, i: ExIntent): ExUiState = when (i) {
+        is ExIntent.SetFilter -> s.copy(homeFilter = i.filter)
+        is ExIntent.SetSearchQuery -> s.copy(searchQuery = i.query)
+        ExIntent.OpenSearch -> s.copy(view = ExView.Search, sheet = ExSheet.None)
+        ExIntent.OpenSettings -> s.copy(view = ExView.Settings, sheet = ExSheet.None)
+        ExIntent.OpenQueue -> s.copy(sheet = ExSheet.Queue)
+        ExIntent.OpenFeatures -> s.copy(sheet = ExSheet.Features)
+        ExIntent.CloseSheet -> s.copy(sheet = ExSheet.None)
+        ExIntent.OpenTranscript -> s.copy(view = ExView.Transcript, sheet = ExSheet.None)
+        ExIntent.CloseTranscript -> s.copy(view = ExView.Player)
+        ExIntent.Back -> when {
+            s.sheet != ExSheet.None -> s.copy(sheet = ExSheet.None)
+            s.trFocus -> s.copy(trFocus = false)
+            s.view == ExView.Transcript -> s.copy(view = ExView.Player)
+            else -> s.copy(view = ExView.Home)
+        }
+        is ExIntent.SetTrLang -> s.copy(trLang = i.lang)
+        is ExIntent.SetTrFocus -> s.copy(trFocus = i.on)
+        is ExIntent.SetAppearance -> s.copy(appearance = i.mode)
+        is ExIntent.SetPlayerStyle -> s.copy(playerStyle = i.style)
+        is ExIntent.SetGlass -> s.copy(glass = i.on)
+        is ExIntent.SetMotion -> s.copy(motion = i.on)
+        is ExIntent.SetDynamicColor -> s.copy(dynamicColor = i.on)
+        else -> s
+    }
+
+    private fun launch(initial: ExUiState = baseState()) {
+        state = initial
+        intents.clear()
+        exitCount = 0
+        compose.setContent {
+            CompositionLocalProvider(LocalCoverLoader provides NullCoverLoader) {
+                ExpressiveApp(
+                    state = state,
+                    send = { intent ->
+                        intents += intent
+                        state = reduce(state, intent)
+                    },
+                    onExitTheme = { exitCount++ },
+                )
+            }
+        }
+    }
+
+    @Test
+    fun home_renders_header_chips_hero_and_episode_rows() {
+        launch()
+        // 「播客」同时出现在页头大标题与底部 Dock 标签
+        compose.onAllNodesWithText("播客").assertCountEquals(2)
+        compose.onNodeWithText("12月26日 星期六").assertExists()
+        compose.onNodeWithText("全部 6").assertExists()
+        compose.onNodeWithText("继续收听").assertExists()
+        // 首页列表里渲染出真实单集标题（LazyColumn 懒加载项）
+        compose.onNodeWithText(eps[1].episode.title, substring = true).assertExists()
+        // 底部导航与悬浮迷你胶囊都在
+        compose.onNodeWithText("全部功能").assertExists()
+    }
+
+    @Test
+    fun home_filter_chip_dispatches_SetFilter_and_updates_section() {
+        launch()
+        compose.onNodeWithText("新单集 5").performClick()
+        assertEquals(ExIntent.SetFilter(ExHomeFilter.New), intents.last())
+        // 列表分节标题跟着筛选变；筛选 chip 仍保留计数文案
+        compose.onNodeWithText("新单集").assertExists()
+        compose.onAllNodesWithText("新单集").assertCountEquals(1)
+
+        compose.onNodeWithText("收藏 5").performClick()
+        assertEquals(ExIntent.SetFilter(ExHomeFilter.Favorites), intents.last())
+        compose.onAllNodesWithText("收藏").assertCountEquals(1)
+    }
+
+    @Test
+    fun episode_row_click_dispatches_PlayEpisode() {
+        launch()
+        compose.onNodeWithText(eps[1].episode.title, substring = true).performClick()
+        assertEquals(ExIntent.PlayEpisode(eps[1].id, openPlayer = true), intents.last())
+    }
+
+    @Test
+    fun dock_search_opens_search_and_typing_filters_results() {
+        launch()
+        compose.onNodeWithText("搜索").performClick()
+        assertEquals(ExIntent.OpenSearch, intents.last())
+        compose.onNodeWithText("搜索单集或节目").assertExists()
+
+        compose.onNode(hasSetTextAction()).performTextInput("Light Brigade")
+        assertEquals(ExIntent.SetSearchQuery("Light Brigade"), intents.last())
+        compose.onNodeWithText(eps[1].episode.title, substring = true).assertExists()
+
+        compose.onNodeWithContentDescription("清空搜索").performClick()
+        assertEquals(ExIntent.SetSearchQuery(""), intents.last())
+
+        compose.onNode(hasSetTextAction()).performTextInput("zzzz-无此单集")
+        compose.onNodeWithText("无匹配结果").assertExists()
+    }
+
+    @Test
+    fun dock_features_opens_sheet_and_every_entry_dispatches_intent() {
+        launch()
+        compose.onNodeWithText("全部功能").performClick()
+        assertEquals(ExIntent.OpenFeatures, intents.last())
+        // Dock 标签 + Sheet 标题
+        compose.onAllNodesWithText("全部功能").assertCountEquals(2)
+        compose.onNodeWithText("播放队列").assertExists()
+        compose.onNodeWithText("文字稿").assertExists()
+        compose.onNodeWithText("设置").assertExists()
+        compose.onNodeWithText("倍速 1.0×").assertExists()
+        compose.onNodeWithText("睡眠定时").assertExists()
+        // ep-0 已是下载态
+        compose.onNodeWithText("已下载").assertExists()
+        compose.onNodeWithText("喜欢").assertExists()
+
+        compose.onNodeWithText("倍速 1.0×").performClick()
+        assertEquals(ExIntent.CycleSpeed, intents.last())
+        compose.onNodeWithText("睡眠定时").performClick()
+        assertEquals(ExIntent.ToggleSleepTimer, intents.last())
+        compose.onNodeWithText("已下载").performClick()
+        assertEquals(ExIntent.ToggleDownload, intents.last())
+        compose.onNodeWithText("喜欢").performClick()
+        assertEquals(ExIntent.ToggleLiked, intents.last())
+
+        // 导航类入口会切走 Sheet 内容：逐项重置回「全部功能」再点
+        fun backToFeatures() = compose.runOnIdle { state = baseState().copy(sheet = ExSheet.Features) }
+        compose.onNodeWithText("播放队列").performClick()
+        assertEquals(ExIntent.OpenQueue, intents.last())
+        backToFeatures()
+        compose.onNodeWithText("文字稿").performClick()
+        assertEquals(ExIntent.OpenTranscript, intents.last())
+        backToFeatures()
+        compose.onNodeWithText("设置").performClick()
+        assertEquals(ExIntent.OpenSettings, intents.last())
+    }
+
+    @Test
+    fun queue_sheet_lists_queue_switches_episode_and_handles_empty() {
+        var queueState by mutableStateOf(baseState().copy(queue = eps.take(3)))
+        compose.setContent {
+            CompositionLocalProvider(LocalCoverLoader provides NullCoverLoader) {
+                QueueSheetBody(state = queueState, send = { intents += it })
+            }
+        }
+        compose.onNodeWithText("播放队列").assertExists()
+        compose.onNodeWithText("3 个单集").assertExists()
+        compose.onNodeWithText(eps[2].episode.title, substring = true).performClick()
+        assertEquals(ExIntent.PlayEpisode(eps[2].id, openPlayer = true), intents.last())
+
+        compose.runOnIdle { queueState = queueState.copy(queue = emptyList()) }
+        compose.onNodeWithText("0 个单集").assertExists()
+        compose.onNodeWithText("队列为空").assertExists()
+    }
+
+    @Test
+    fun player_renders_expressive_style_and_transport_dispatches_intents() {
+        launch(baseState().copy(view = ExView.Player))
+        compose.onNodeWithText("正在播放").assertExists()
+        compose.onNodeWithText(eps[0].episode.title, substring = true).assertExists()
+
+        compose.onNodeWithContentDescription("前进 30 秒").performClick()
+        assertEquals(ExIntent.SkipBy(30), intents.last())
+        compose.onNodeWithContentDescription("后退 15 秒").performClick()
+        assertEquals(ExIntent.SkipBy(-15), intents.last())
+        // 表现力样式：快捷胶囊排（倍速循环直达 CycleSpeed）+ 顶栏队列/文字稿入口；底排 FootRow 也有倍速，取首个胶囊
+        compose.onAllNodesWithText("倍速 1.0×")[0].performClick()
+        assertEquals(ExIntent.CycleSpeed, intents.last())
+        compose.onNodeWithContentDescription("播放队列").performClick()
+        assertEquals(ExIntent.OpenQueue, intents.last())
+        // 关掉队列 Sheet 再点顶栏文字稿入口（否则点到的是 Sheet 遮罩）
+        compose.runOnIdle { state = state.copy(sheet = ExSheet.None) }
+        compose.onNodeWithContentDescription("字幕与文字稿").performClick()
+        assertEquals(ExIntent.OpenTranscript, intents.last())
+        assertEquals(ExView.Transcript, state.view)
+    }
+
+    @Test
+    fun player_classic_five_key_transport_dispatches_prev_next() {
+        launch(baseState().copy(view = ExView.Player, playerStyle = ExPlayerStyle.Classic))
+        compose.onNodeWithContentDescription("上一集").performClick()
+        assertEquals(ExIntent.PrevEpisode, intents.last())
+        compose.onNodeWithContentDescription("下一集").performClick()
+        assertEquals(ExIntent.NextEpisode, intents.last())
+    }
+
+    @Test
+    fun player_four_styles_all_render_and_immersive_hides_top_bar_titles() {
+        launch(baseState().copy(view = ExView.Player))
+        for (style in ExPlayerStyle.entries) {
+            compose.runOnIdle { state = state.copy(playerStyle = style) }
+            compose.onNodeWithContentDescription("收起播放页").assertExists()
+            compose.onNodeWithText(eps[0].episode.title, substring = true).assertExists()
+            if (style == ExPlayerStyle.Immersive) {
+                // 沉浸样式顶栏是 plain：不显示「正在播放」标题与文字稿入口
+                compose.onAllNodesWithText("正在播放").assertCountEquals(0)
+                compose.onAllNodesWithContentDescription("字幕与文字稿").assertCountEquals(0)
+            } else {
+                compose.onNodeWithText("正在播放").assertExists()
+                compose.onNodeWithContentDescription("字幕与文字稿").assertExists()
+            }
+        }
+    }
+
+    @Test
+    fun transcript_shows_current_line_seeks_and_switches_language() {
+        launch(baseState().copy(view = ExView.Transcript))
+        compose.onNodeWithText("字幕与文字稿").assertExists()
+        val first = eps[0].transcript[0]
+        compose.onNodeWithText(first.en, substring = true).assertExists()
+
+        // 点当前句 → 按该句起始时间跳转
+        compose.onNodeWithText(first.en, substring = true).performClick()
+        assertEquals(ExIntent.Seek(first.startMs), intents.last())
+
+        // 切简中：同一句下方出现译文
+        compose.onNodeWithText("简中").performClick()
+        assertEquals(ExIntent.SetTrLang(ExTrLang.Zh), intents.last())
+        compose.onNodeWithText(first.zh, substring = true).assertExists()
+
+        // 进专注模式 / 退出
+        compose.onNodeWithContentDescription("全屏专注").performClick()
+        assertEquals(ExIntent.SetTrFocus(true), intents.last())
+        compose.onNodeWithContentDescription("退出专注").assertExists()
+        compose.onNodeWithContentDescription("退出专注").performClick()
+        assertEquals(ExIntent.SetTrFocus(false), intents.last())
+
+        compose.onNodeWithContentDescription("返回正在播放").performClick()
+        assertEquals(ExIntent.CloseTranscript, intents.last())
+    }
+
+    @Test
+    fun transcript_empty_state_distinguishes_loading_from_no_content() {
+        val noLines = eps.mapIndexed { i, e -> if (i == 0) e.copy(transcript = emptyList()) else e }
+        launch(baseState().copy(view = ExView.Transcript, episodes = noLines, transcriptLoading = true))
+        compose.onNodeWithText("正在加载文字稿…").assertExists()
+
+        compose.runOnIdle { state = state.copy(transcriptLoading = false) }
+        compose.onNodeWithText("暂无文字稿").assertExists()
+        compose.onAllNodesWithText("正在加载文字稿…").assertCountEquals(0)
+    }
+
+    @Test
+    fun settings_renders_real_items_and_dispatches_appearance_style_switches_and_exit() {
+        launch(baseState().copy(view = ExView.Settings))
+        compose.onNodeWithText("外观模式").assertExists()
+        compose.onNodeWithText("封面动态取色").assertExists()
+        compose.onNodeWithText("液态玻璃").assertExists()
+        compose.onNodeWithText("界面动效").assertExists()
+        compose.onNodeWithText("播放页样式").assertExists()
+
+        compose.onNodeWithText("亮色").performClick()
+        assertEquals(ExIntent.SetAppearance(ExAppearance.Light), intents.last())
+        assertEquals(ExAppearance.Light, state.appearance)
+
+        compose.onNodeWithText("圆封面").performClick()
+        assertEquals(ExIntent.SetPlayerStyle(ExPlayerStyle.Circle), intents.last())
+        assertEquals(ExPlayerStyle.Circle, state.playerStyle)
+
+        // 三个开关按出现顺序：封面动态取色 / 液态玻璃 / 界面动效（初始全开）
+        compose.onAllNodes(isToggleable()).assertCountEquals(3)
+        compose.onAllNodes(isToggleable())[0].performClick()
+        assertEquals(ExIntent.SetDynamicColor(false), intents.last())
+        compose.onAllNodes(isToggleable())[1].performClick()
+        assertEquals(ExIntent.SetGlass(false), intents.last())
+        compose.onAllNodes(isToggleable())[2].performClick()
+        assertEquals(ExIntent.SetMotion(false), intents.last())
+
+        compose.onNodeWithText("切换回封面染主题").performScrollTo().performClick()
+        assertTrue(exitCount == 1)
+    }
+}

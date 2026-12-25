@@ -56,6 +56,26 @@ android {
             assets.srcDir(rootProject.file("../assets"))
         }
     }
+
+    // Robolectric 界面测试需要合并后的资源与资产（真实目录/封面资源）。
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+        }
+    }
+}
+
+// 本机已有 Robolectric 的 SDK 36 运行时（~/.m2）时离线解析，避免每次测试再联网拉 210MB 的 android-all；
+// 其他机器缺该文件时回退到 Robolectric 默认联网下载。
+tasks.withType<Test>().configureEach {
+    val roboDir = File(
+        System.getProperty("user.home"),
+        ".m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-2-i7"
+    )
+    if (File(roboDir, "android-all-instrumented-16-robolectric-13921718-2-i7.jar").isFile) {
+        systemProperty("robolectric.offline", "true")
+        systemProperty("robolectric.dependency.dir", roboDir.absolutePath)
+    }
 }
 
 kotlin {
@@ -126,5 +146,15 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
+    // 界面冒烟：Robolectric 跑真实 Compose 组合（本机无可用模拟器/真机时的页面验收证据）。
+    // 只跑 LEGACY 图形模式（语义树/点击断言，不做像素截图），不拉 165MB 的 nativeruntime-dist-compat；
+    // android-all 运行时取本机已有的 SDK 36 instrumented 包（~/.m2），不重复下载。
+    // ui-test-manifest 声明 ComponentActivity，Robolectric 走 debug 合并清单解析宿主 Activity，故挂在 debugImplementation。
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    testImplementation(composeBom)
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("org.robolectric:robolectric:4.18.1") {
+        exclude(group = "org.robolectric", module = "nativeruntime-dist-compat")
+    }
 }
 
