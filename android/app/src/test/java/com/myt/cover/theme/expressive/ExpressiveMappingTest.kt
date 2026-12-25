@@ -3,6 +3,9 @@ package com.myt.cover.theme.expressive
 import com.myt.cover.AppViewModel
 import com.myt.cover.data.AiAnswerState
 import com.myt.cover.data.RadioNowPlaying
+import com.myt.cover.data.RadioLyricLine
+import com.myt.cover.data.RadioLyrics
+import com.myt.cover.data.RadioLyricsVersion
 import com.myt.cover.data.RadioProgram
 import com.myt.cover.data.RadioSchedule
 import com.myt.cover.data.RadioStation
@@ -1572,5 +1575,212 @@ class ExpressiveMappingTest {
         assertEquals("孤岛 — 一期 · 1:05", bare.atLink)
         assertEquals("一期 — 孤岛", bare.title)
         assertEquals("1:05", bare.stamp)
+    }
+
+    /* ------------------------------------------------------------ 电台直播播放页 / 歌词 */
+
+    @Test
+    fun radio_player_maps_subtitle_now_playing_schedule_and_route_count() {
+        val zone = ZoneId.of("Europe/Amsterdam")
+        fun at(hour: Int, minute: Int): Long =
+            ZonedDateTime.of(2026, 12, 26, hour, minute, 0, 0, zone).toInstant().toEpochMilli()
+        val station = RadioStation(
+            id = "fip",
+            name = "FIP",
+            url = "https://ice.example/fip",
+            tags = "音乐 · 爵士",
+            country = "法国",
+            city = "巴黎",
+            altUrls = listOf("https://alt1.example/fip", "https://alt2.example/fip"),
+            lyricsOffsetMs = -1500,
+        )
+        val schedule = RadioSchedule(
+            providerId = "p",
+            providerLabel = "P",
+            zoneId = zone.id,
+            day = "2026-12-26",
+            programs = listOf(
+                RadioProgram(480, 600, "早间新闻", "主播甲"),
+                RadioProgram(600, 720, "文化访谈", "主播乙"),
+            ),
+            fetchedAt = 0L,
+        )
+        val now = RadioNowPlaying(
+            stationId = "fip",
+            title = "So What",
+            artist = "Miles Davis",
+            album = "Kind of Blue",
+            source = "SomaFM",
+            fetchedAt = 123456L,
+        )
+        val rp = ExpressiveMapping.radioPlayer(
+            station = station,
+            isFavorite = true,
+            playing = true,
+            buffering = false,
+            error = null,
+            nowPlaying = now,
+            schedule = schedule,
+            scheduleLoading = true,
+            mediaId = "radio:fip",
+            nowMs = at(10, 30),
+        )
+        assertEquals("fip", rp.station.id)
+        assertTrue(rp.station.isLive)
+        assertTrue(rp.station.isFavorite)
+        assertEquals("法国 · 巴黎 · 音乐 · 爵士", rp.subtitle)
+        assertEquals("So What", rp.nowTitle)
+        assertEquals("Miles Davis", rp.nowArtist)
+        assertEquals("Miles Davis · Kind of Blue", rp.nowSecondary)
+        assertEquals("SomaFM", rp.nowSource)
+        assertEquals(123456L, rp.nowFetchedAt)
+        assertEquals("文化访谈", rp.scheduleCurrent)
+        assertEquals("还有 90 分钟", rp.scheduleLine)
+        assertEquals("", rp.scheduleNext)
+        assertFalse(rp.scheduleLoading) // 已有节目单时不再显示加载态
+        assertEquals(3, rp.routeCount) // 主线路 + 2 条备用线路
+        assertEquals("radio:fip", rp.mediaId)
+        assertEquals(-1500L, rp.lyricsOffsetMs)
+        assertTrue(rp.playing)
+        assertFalse(rp.buffering)
+        assertNull(rp.error)
+
+        // 无节目单 + 加载中 → scheduleLoading；无在播元数据 → 空串；无备用线路 → 1 条；副标题兜底「网络电台」
+        val bare = RadioStation(id = "x", name = "X", url = "https://x.example/live")
+        val loading = ExpressiveMapping.radioPlayer(
+            station = bare,
+            isFavorite = false,
+            playing = false,
+            buffering = true,
+            error = "连接超时",
+            nowPlaying = null,
+            schedule = null,
+            scheduleLoading = true,
+            mediaId = "radio:x",
+            nowMs = at(10, 30),
+        )
+        assertEquals("网络电台", loading.subtitle)
+        assertTrue(loading.scheduleLoading)
+        assertEquals("", loading.scheduleCurrent)
+        assertEquals("", loading.scheduleLine)
+        assertEquals("", loading.scheduleNext)
+        assertEquals("", loading.nowTitle)
+        assertEquals("", loading.nowSecondary)
+        assertEquals(0L, loading.nowFetchedAt)
+        assertEquals(1, loading.routeCount)
+        assertEquals("连接超时", loading.error)
+        assertTrue(loading.buffering)
+
+        // 只有下一档节目（第一档还没开始）→ scheduleNext「即将播出 · HH:mm · 标题」
+        val upcoming = ExpressiveMapping.radioPlayer(
+            station = bare,
+            isFavorite = false,
+            playing = true,
+            buffering = false,
+            error = null,
+            nowPlaying = null,
+            schedule = schedule,
+            scheduleLoading = false,
+            mediaId = "radio:x",
+            nowMs = at(7, 0),
+        )
+        assertEquals("", upcoming.scheduleCurrent)
+        assertEquals("", upcoming.scheduleLine)
+        assertEquals("即将播出 · 08:00 · 早间新闻", upcoming.scheduleNext)
+    }
+
+    @Test
+    fun radio_schedule_summary_handles_current_with_next_upcoming_only_and_empty() {
+        val zone = ZoneId.of("Europe/Amsterdam")
+        fun at(hour: Int, minute: Int): Long =
+            ZonedDateTime.of(2026, 12, 26, hour, minute, 0, 0, zone).toInstant().toEpochMilli()
+        val schedule = RadioSchedule(
+            providerId = "p",
+            providerLabel = "P",
+            zoneId = zone.id,
+            day = "2026-12-26",
+            programs = listOf(
+                RadioProgram(480, 600, "早间新闻", "主播甲"),
+                RadioProgram(600, 720, "文化访谈", "主播乙"),
+            ),
+            fetchedAt = 0L,
+        )
+        // 正在播出第一档 + 下一档：剩余分钟 + 「接下来 HH:mm 标题」
+        assertEquals(
+            Triple("早间新闻", "还有 100 分钟 · 接下来 10:00 文化访谈", ""),
+            ExpressiveMapping.radioScheduleSummary(schedule, at(8, 20)),
+        )
+        // 正在播最后一档：没有下一档，只剩剩余分钟
+        assertEquals(
+            Triple("文化访谈", "还有 90 分钟", ""),
+            ExpressiveMapping.radioScheduleSummary(schedule, at(10, 30)),
+        )
+        // 第一档未开始：只有「即将播出」
+        assertEquals(
+            Triple("", "", "即将播出 · 08:00 · 早间新闻"),
+            ExpressiveMapping.radioScheduleSummary(schedule, at(7, 0)),
+        )
+        // 全部播完：三段空
+        assertEquals(Triple("", "", ""), ExpressiveMapping.radioScheduleSummary(schedule, at(13, 0)))
+        // 无节目单：三段空
+        assertEquals(Triple("", "", ""), ExpressiveMapping.radioScheduleSummary(null, at(10, 30)))
+    }
+
+    @Test
+    fun radio_lyric_key_versions_active_index_and_preferred() {
+        // 匹配键：艺人|歌名转小写并裁空白；无歌名 → 空串；无艺人 → 前导竖线
+        assertEquals("miles davis|so what", ExpressiveMapping.radioLyricKey("Miles Davis", " So What "))
+        assertEquals("|so what", ExpressiveMapping.radioLyricKey(null, "So What"))
+        assertEquals("", ExpressiveMapping.radioLyricKey("Miles Davis", "   "))
+        assertEquals("", ExpressiveMapping.radioLyricKey("Miles Davis", null))
+
+        val synced = RadioLyricsVersion(
+            id = "1",
+            trackName = "So What",
+            artistName = "Miles Davis",
+            albumName = "Kind of Blue",
+            durationSec = 562L,
+            lyrics = RadioLyrics(true, listOf(RadioLyricLine(0L, "a"), RadioLyricLine(2500L, "b"))),
+        )
+        val plain = RadioLyricsVersion(
+            id = "2",
+            trackName = "So What",
+            artistName = "Miles Davis",
+            albumName = "",
+            durationSec = 562L,
+            lyrics = RadioLyrics(false, listOf(RadioLyricLine(0L, "a"))),
+        )
+        val emptyMeta = RadioLyricsVersion(
+            id = "3",
+            trackName = " ",
+            artistName = "",
+            albumName = "",
+            durationSec = 0L,
+            lyrics = RadioLyrics(false, emptyList()),
+        )
+        // 版本标题 / 同步标记 / 行映射
+        val mapped = ExpressiveMapping.radioLyricVersions(listOf(plain, synced, emptyMeta))
+        assertEquals(
+            listOf("So What · Miles Davis", "So What · Miles Davis · Kind of Blue", "歌词版本"),
+            mapped.map { it.title },
+        )
+        assertEquals(listOf(false, true, false), mapped.map { it.synced })
+        assertEquals(listOf("a"), mapped[0].lines.map { it.text })
+        assertEquals(listOf(0L, 2500L), mapped[1].lines.map { it.timeMs })
+        assertTrue(mapped[2].lines.isEmpty())
+
+        // 默认版本：优先同步版（即使不在 0 位）；无同步版取第 0 条；无版本 -1
+        assertEquals(1, ExpressiveMapping.preferredLyricIndex(listOf(plain, synced)))
+        assertEquals(0, ExpressiveMapping.preferredLyricIndex(listOf(plain, emptyMeta)))
+        assertEquals(-1, ExpressiveMapping.preferredLyricIndex(emptyList()))
+
+        // 逐行时间轴当前高亮：最后一条 timeMs ≤ posMs；都在后面为 -1；空列表 -1
+        val lines = mapped[1].lines
+        assertEquals(-1, ExpressiveMapping.activeLyricIndex(lines, -1L))
+        assertEquals(0, ExpressiveMapping.activeLyricIndex(lines, 0L))
+        assertEquals(0, ExpressiveMapping.activeLyricIndex(lines, 2499L))
+        assertEquals(1, ExpressiveMapping.activeLyricIndex(lines, 2500L))
+        assertEquals(1, ExpressiveMapping.activeLyricIndex(lines, 999_999L))
+        assertEquals(-1, ExpressiveMapping.activeLyricIndex(emptyList(), 5000L))
     }
 }

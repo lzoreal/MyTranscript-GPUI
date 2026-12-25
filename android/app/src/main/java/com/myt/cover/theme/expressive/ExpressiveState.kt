@@ -46,7 +46,7 @@ enum class ExNoteTab(val label: String) {
 }
 
 /** 底部 Sheet。 */
-enum class ExSheet { None, Queue, Features, Reader, Line, Word, Share, AddFeed, Station, AddStation }
+enum class ExSheet { None, Queue, Features, Reader, Line, Word, Share, AddFeed, Station, AddStation, RadioSleep, RadioLyrics, RadioMore }
 
 /** 设置页分卡（设置项搜索按卡过滤；顺序与 ExSettingsView 中卡片出现顺序一致）。 */
 enum class ExSettingsCard {
@@ -727,6 +727,72 @@ data class ExStationDetail(
     val schedule: ExRadioScheduleView = ExRadioScheduleView(),
 )
 
+/**
+ * 电台直播播放页（[ExView.Player] 且活动台非空时派生；对应经典 RadioPlayerScreen）。
+ * 直播大封面 / LIVE 状态 / 台名与副标题 / 在播歌曲 / 节目单摘要 / 失败重试 / 实时识别区 / 播控与快捷操作。
+ */
+@Immutable
+data class ExRadioPlayer(
+    val station: ExStation,
+    /** 「国家 · 城市 · 标签」，都空时为「网络电台」。 */
+    val subtitle: String = "",
+    val playing: Boolean = false,
+    val buffering: Boolean = false,
+    /** 当前直播流播放失败原因；非空时播放页显示「播放失败：…」+ 重试。 */
+    val error: String? = null,
+    val nowTitle: String = "",
+    val nowArtist: String = "",
+    /** 「艺人 · 专辑」（无艺人时只留专辑）。 */
+    val nowSecondary: String = "",
+    val nowSource: String = "",
+    /** 在播元数据拉取时间戳（歌词时间基准；0 = 未知，用当前时钟）。 */
+    val nowFetchedAt: Long = 0L,
+    /** 当前节目名（今日节目单正在播出的那一档）；空串 = 无节目单或未匹配。 */
+    val scheduleCurrent: String = "",
+    /** 「还有 N 分钟 · 接下来 HH:mm 节目名」。 */
+    val scheduleLine: String = "",
+    /** 当前无节目、仅下一档时的「即将播出 · HH:mm · 节目名」。 */
+    val scheduleNext: String = "",
+    val scheduleLoading: Boolean = false,
+    /** 可用线路数（>1 时「更多」里显示切换线路）。 */
+    val routeCount: Int = 1,
+    /** 直播流媒体 id（实时识别会话归属判定）。 */
+    val mediaId: String = "",
+    /** 歌词时间偏移（毫秒）。 */
+    val lyricsOffsetMs: Long = 0L,
+)
+
+/** 电台歌词一行（时间毫秒 + 文本）。 */
+@Immutable
+data class ExRadioLyricLine(val timeMs: Long, val text: String)
+
+/** 电台歌词一个版本（标题 + 是否逐行时间轴 + 行）。 */
+@Immutable
+data class ExRadioLyricVersion(val title: String, val synced: Boolean, val lines: List<ExRadioLyricLine> = emptyList())
+
+/**
+ * 电台歌词状态（对应经典 RadioPlayerScreen 内联的 lyricVersions / lyricVersionIndex / lyricQuery / lyricSearch* 本地状态；
+ * 正式产品由桥接维护，预览由 Demo 控制器维护，UI 只渲染与派发意图）。
+ */
+@Immutable
+data class ExRadioLyrics(
+    /** 当前匹配的「艺人|歌名」键；空串 = 当前在播歌曲无歌词。 */
+    val key: String = "",
+    val loading: Boolean = false,
+    /** 是否已走完一次匹配（区分「匹配中」与「没找到」）。 */
+    val fetched: Boolean = false,
+    val versions: List<ExRadioLyricVersion> = emptyList(),
+    val index: Int = 0,
+    /** 搜歌词输入行是否展开。 */
+    val searchOpen: Boolean = false,
+    val query: String = "",
+    val searching: Boolean = false,
+    /** 上一次搜索没有命中。 */
+    val miss: Boolean = false,
+) {
+    val current: ExRadioLyricVersion? get() = versions.getOrNull(index)
+}
+
 /** 电台分类（key 与 ViewModel/目录分类一致）。 */
 enum class ExRadioCat(val key: String, val label: String) {
     All("all", "全部"),
@@ -817,6 +883,12 @@ data class ExUiState(
     /** 「添加电台」浮层草稿（名称 / 直播流地址）；提交失败保留草稿便于改。 */
     val stationAddName: String = "",
     val stationAddUrl: String = "",
+    /** 电台直播播放页数据（[ExView.Player] 且活动台非空时派生）。 */
+    val radioPlayer: ExRadioPlayer? = null,
+    /** 电台播放页歌词状态（桥接 / 预览按在播歌曲匹配并维护）。 */
+    val radioLyrics: ExRadioLyrics = ExRadioLyrics(),
+    /** 进入播放页之前所在的视图（电台播放页收起时回到这里；单集播放页仍按原语义回首页）。 */
+    val playerReturn: ExView = ExView.Home,
     /** 「摘录与笔记」当前分段。 */
     val noteTab: ExNoteTab = ExNoteTab.Excerpts,
     /** 摘录本（仅摘录与笔记视图填充）。 */
@@ -1425,6 +1497,28 @@ sealed interface ExIntent {
     data class OpenStationHomepage(val url: String) : ExIntent
     /** 从「我的电台」移除自建电台（详情浮层里的入口）。 */
     data class RemoveCustomStation(val id: String) : ExIntent
+    /** 打开电台直播播放页（在播卡片 / 电台迷你胶囊点台名区）。 */
+    data object OpenRadioPlayer : ExIntent
+    /** 收起电台直播播放页（顶栏下箭头 / 系统返回）。 */
+    data object CloseRadioPlayer : ExIntent
+    /** 播放失败重试（vm.retryPlayback）。 */
+    data object RetryRadioPlayback : ExIntent
+    /** 切换直播线路（vm.switchRadioRoute；多线路台）。 */
+    data object SwitchRadioRoute : ExIntent
+    /** 分享当前电台（「台名 · 直播流地址」交系统分享）。 */
+    data object ShareStation : ExIntent
+    /** 打开电台库（回到电台页；vm.openRadioLibrary）。 */
+    data object OpenRadioLibraryFromPlayer : ExIntent
+    data object OpenRadioSleep : ExIntent
+    data object OpenRadioLyrics : ExIntent
+    data object OpenRadioMore : ExIntent
+    /** 歌词：换一版（版本下标循环）。 */
+    data object NextRadioLyricVersion : ExIntent
+    /** 歌词：展开 / 收起搜歌词输入行。 */
+    data object ToggleRadioLyricSearch : ExIntent
+    data class SetRadioLyricQuery(val text: String) : ExIntent
+    /** 歌词：提交搜索（桥接 / 宿主异步调 vm.searchRadioLyrics）。 */
+    data object SubmitRadioLyricSearch : ExIntent
     data object OpenSettings : ExIntent
     data object OpenQueue : ExIntent
     data object OpenFeatures : ExIntent

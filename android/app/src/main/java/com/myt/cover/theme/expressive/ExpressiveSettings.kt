@@ -1352,6 +1352,9 @@ fun ExSheetHost(
                     ExSheet.AddFeed -> AddFeedSheetBody(state, send)
                     ExSheet.Station -> StationSheetBody(state, send)
                     ExSheet.AddStation -> AddStationSheetBody(state, send)
+                    ExSheet.RadioSleep -> RadioSleepSheetBody(state, send)
+                    ExSheet.RadioLyrics -> RadioLyricsSheetBody(state, send)
+                    ExSheet.RadioMore -> RadioMoreSheetBody(state, send)
                     ExSheet.None -> Unit
                 }
             }

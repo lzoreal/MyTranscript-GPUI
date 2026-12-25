@@ -4,6 +4,8 @@ import com.myt.cover.data.AiAnswerState
 import com.myt.cover.data.ChartEntry
 import com.myt.cover.data.LocalAudio
 import com.myt.cover.data.ProgramTiming
+import com.myt.cover.data.RadioLyricsRules
+import com.myt.cover.data.RadioLyricsVersion
 import com.myt.cover.data.RadioNowPlaying
 import com.myt.cover.data.RadioParsing
 import com.myt.cover.data.RadioSchedule
@@ -1215,6 +1217,114 @@ object ExpressiveMapping {
             nowMs = nowMs,
         ),
     )
+
+    /**
+     * 电台播放页的节目单摘要三元组（当前节目名 / 「还有 N 分钟 · 接下来 HH:mm 标题」/ 「即将播出 · HH:mm · 标题」）；
+     * 当前无节目且无下一档或节目单为空时三段都为空串。
+     */
+    fun radioScheduleSummary(schedule: RadioSchedule?, nowMs: Long): Triple<String, String, String> {
+        if (schedule == null) return Triple("", "", "")
+        val zone = runCatching { ZoneId.of(schedule.zoneId) }.getOrElse { ZoneId.systemDefault() }
+        val nowMin = RadioScheduleRules.minutesOfDay(nowMs, zone)
+        val current = RadioScheduleRules.currentProgram(schedule, nowMin)
+        val next = RadioScheduleRules.nextProgram(schedule, nowMin)
+        return when {
+            current != null -> {
+                val line = buildString {
+                    append("还有 ").append(RadioScheduleRules.remainingMinutes(schedule, current, nowMin)).append(" 分钟")
+                    if (next != null) {
+                        append(" · 接下来 ").append(RadioScheduleRules.formatClock(next.startMin)).append(" ").append(next.title)
+                    }
+                }
+                Triple(current.title, line, "")
+            }
+            next != null -> Triple("", "", "即将播出 · ${RadioScheduleRules.formatClock(next.startMin)} · ${next.title}")
+            else -> Triple("", "", "")
+        }
+    }
+
+    /** 电台播放页副标题：「国家 · 城市 · 标签」，都空时「网络电台」（对齐经典 RadioPlayerScreen 的 subtitle）。 */
+    fun stationSubtitle(country: String, city: String, tags: String): String =
+        listOf(country.trim(), city.trim(), tags.trim())
+            .filter { it.isNotBlank() }
+            .joinToString(" · ")
+            .ifBlank { "网络电台" }
+
+    /**
+     * 电台直播播放页整体映射（对齐经典 RadioPlayerScreen 的台信息 / LIVE / 在播歌曲 / 节目单摘要）：
+     * 副标题取「国家 · 城市 · 标签」；在播歌曲取 RadioNowPlaying；节目单摘要取正在播出节目 + 剩余分钟 +
+     * 「接下来 HH:mm 标题」，当前无节目时给「即将播出」；无节目单且加载中给 scheduleLoading。
+     */
+    fun radioPlayer(
+        station: RadioStation,
+        isFavorite: Boolean,
+        playing: Boolean,
+        buffering: Boolean,
+        error: String?,
+        nowPlaying: RadioNowPlaying?,
+        schedule: RadioSchedule?,
+        scheduleLoading: Boolean,
+        mediaId: String,
+        nowMs: Long,
+    ): ExRadioPlayer {
+        val (scheduleCurrent, scheduleLine, scheduleNext) = radioScheduleSummary(schedule, nowMs)
+        return ExRadioPlayer(
+            station = station(station, isFavorite, liveId = station.id),
+            subtitle = stationSubtitle(station.country, station.city, station.tags),
+            playing = playing,
+            buffering = buffering,
+            error = error,
+            nowTitle = nowPlaying?.title.orEmpty(),
+            nowArtist = nowPlaying?.artist.orEmpty(),
+            nowSecondary = nowPlaying?.secondary.orEmpty(),
+            nowSource = nowPlaying?.source.orEmpty(),
+            nowFetchedAt = nowPlaying?.fetchedAt ?: 0L,
+            scheduleCurrent = scheduleCurrent,
+            scheduleLine = scheduleLine,
+            scheduleNext = scheduleNext,
+            scheduleLoading = schedule == null && scheduleLoading,
+            routeCount = station.playableUrls.size.coerceAtLeast(1),
+            mediaId = mediaId,
+            lyricsOffsetMs = station.lyricsOffsetMs.toLong(),
+        )
+    }
+
+    /** 电台歌词匹配键（艺人|歌名，小写；歌名为空返回空串表示无歌词可匹配）。 */
+    fun radioLyricKey(artist: String?, title: String?): String {
+        val t = title.orEmpty().trim()
+        if (t.isEmpty()) return ""
+        return artist.orEmpty().trim().lowercase(Locale.ROOT) + "|" + t.lowercase(Locale.ROOT)
+    }
+
+    /** 领域歌词版本 → 主题歌词版本；默认选中版本下标对齐经典（优先同步歌词）。 */
+    fun radioLyricVersions(versions: List<RadioLyricsVersion>): List<ExRadioLyricVersion> =
+        versions.map { v ->
+            ExRadioLyricVersion(
+                title = v.title,
+                synced = v.lyrics.synced,
+                lines = v.lyrics.lines.map { ExRadioLyricLine(it.timeMs, it.text) },
+            )
+        }
+
+    /** 默认选中歌词版本下标：优先同步版，否则第一条；无版本 -1。 */
+    fun preferredLyricIndex(versions: List<RadioLyricsVersion>): Int = RadioLyricsRules.preferredVersionIndex(versions)
+
+    /** 逐行时间轴歌词当前高亮行：posMs 落在最后一条 timeMs ≤ posMs 的行；都在后面返回 -1。 */
+    fun activeLyricIndex(lines: List<ExRadioLyricLine>, posMs: Long): Int {
+        var lo = 0
+        var hi = lines.size - 1
+        var ans = -1
+        while (lo <= hi) {
+            val mid = (lo + hi) ushr 1
+            if (lines[mid].timeMs <= posMs) {
+                ans = mid
+                lo = mid + 1
+            } else {
+                hi = mid - 1
+            }
+        }
+        return ans
+    }
 
     /** 在播一行：曲目 · 艺人 · 专辑（去空去重）；全空返回空串（UI 不占行）。 */
     fun nowPlayingLine(title: String?, artist: String?, album: String? = null): String =

@@ -947,7 +947,239 @@ class ExpressiveDemoController(
         )
     }
 
-    private fun reduce(s: ExUiState, intent: ExIntent): ExUiState {
+    /** 预览里的电台歌词状态（对应桥接的 radioLyrics：按在播歌曲键匹配，搜歌词 / 换一版都在这份上走）。 */
+    private var demoLyrics = ExRadioLyrics()
+
+    /** 预览歌词版本：两版（逐行时间轴 + 纯文本），便于看到「换一版」与时间轴高亮。 */
+    private fun demoLyricVersions(key: String): List<ExRadioLyricVersion> {
+        val title = key.substringAfter("|").ifBlank { "电台在播歌曲" }
+        return listOf(
+            ExRadioLyricVersion(
+                title = "演示歌词 · $title",
+                synced = true,
+                lines = listOf(
+                    ExRadioLyricLine(0L, "第一行歌词在直播里慢慢浮现"),
+                    ExRadioLyricLine(4000L, "第二行跟着节奏往前走"),
+                    ExRadioLyricLine(8000L, "第三行是高亮的那一句"),
+                    ExRadioLyricLine(12000L, "第四行落在下一段旋律"),
+                ),
+            ),
+            ExRadioLyricVersion(
+                title = "纯文本版 · $title",
+                synced = false,
+                lines = listOf(
+                    ExRadioLyricLine(0L, "纯文本歌词第一行"),
+                    ExRadioLyricLine(0L, "纯文本歌词第二行"),
+                    ExRadioLyricLine(0L, "纯文本歌词第三行"),
+                ),
+            ),
+        )
+    }
+
+    /** 由当前预览状态重算电台播放页数据（view == Player 且活动台非空才非空；在播歌曲取节目单外的演示元数据）。 */
+    private fun syncRadio(s: ExUiState): ExUiState {
+        val air = s.radioOnAir
+        val rp: ExRadioPlayer? = if (s.view == ExView.Player && air != null) {
+            val now = if (air.id == "demo-fip") Triple("So What", "Miles Davis", "Kind of Blue") else null
+            val nowMs = System.currentTimeMillis()
+            val (cur, line, next) = ExpressiveMapping.radioScheduleSummary(demoRadioSchedule(), nowMs)
+            ExRadioPlayer(
+                station = air.copy(isLive = true),
+                subtitle = air.meta.ifBlank { "网络电台" },
+                playing = s.isPlaying,
+                buffering = false,
+                error = null,
+                nowTitle = now?.first.orEmpty(),
+                nowArtist = now?.second.orEmpty(),
+                nowSecondary = listOfNotNull(now?.second, now?.third).filter { it.isNotBlank() }.joinToString(" · "),
+                nowSource = if (now != null) "SomaFM" else "",
+                nowFetchedAt = 0L,
+                scheduleCurrent = cur,
+                scheduleLine = line,
+                scheduleNext = next,
+                scheduleLoading = false,
+                routeCount = 2,
+                mediaId = "radio:${air.id}",
+                lyricsOffsetMs = 0L,
+            )
+        } else {
+            null
+        }
+        return s.copy(radioPlayer = rp)
+    }
+
+    /** 歌词状态随在播歌曲键同步：键变才重置（保留 inner 意图里对 demoLyrics 的修改）。 */
+    private fun syncLyrics(s: ExUiState): ExUiState {
+        val key = ExpressiveMapping.radioLyricKey(s.radioPlayer?.nowArtist, s.radioPlayer?.nowTitle)
+        if (key != demoLyrics.key) {
+            demoLyrics = if (key.isEmpty()) ExRadioLyrics() else ExRadioLyrics(
+                key = key,
+                fetched = true,
+                versions = demoLyricVersions(key),
+                index = 0,
+            )
+        }
+        return s.copy(radioLyrics = demoLyrics)
+    }
+
+    private fun reduce(s: ExUiState, intent: ExIntent): ExUiState = syncLyrics(syncRadio(reduceInner(s, intent)))
+
+    /** 电台相关意图（目录 / 播放 / 详情 / 我的电台 / 播放页 / 歌词）；非电台意图返回 null 交回 reduceInner。 */
+    private fun reduceRadio(s: ExUiState, intent: ExIntent): ExUiState? {
+        return when (intent) {
+        ExIntent.OpenRadio -> s.copy(view = ExView.Radio, sheet = ExSheet.None)
+        is ExIntent.SetRadioCategory -> s.copy(
+            radioCategory = intent.key,
+            radioStations = demoRadioList(intent.key, s.radioOnAir?.id),
+        )
+        is ExIntent.PlayStation -> {
+            val st = (catalog + demoCustomStations).firstOrNull { it.id == intent.id } ?: return s
+            val mediaId = "radio:${st.id}"
+            if (s.radioOnAir?.id == st.id) {
+                s.copy(isPlaying = !s.isPlaying)
+            } else {
+                s.copy(
+                    // 起播新台即打开电台直播播放页（对齐经典 playStation 的 isPlayerOpen = true）
+                    view = ExView.Player,
+                    sheet = ExSheet.None,
+                    playerReturn = if (s.view == ExView.Player) s.playerReturn else s.view,
+                    radioOnAir = st.copy(isLive = true),
+                    radioLiveId = mediaId,
+                    radioStations = demoRadioList(s.radioCategory, st.id),
+                    radioNowLine = if (st.id == "demo-fip") "So What · Miles Davis · Kind of Blue" else "",
+                    isPlaying = true,
+                    live = liveAfterMediaChange(s.live, mediaId),
+                )
+            }
+        }
+        is ExIntent.ToggleRadioFavorite -> {
+            val inCatalog = catalog.any { it.id == intent.id }
+            val inCustom = demoCustomStations.any { it.id == intent.id }
+            if (!inCatalog && !inCustom) return s
+            fun ExStation.flip() = if (id == intent.id) copy(isFavorite = !isFavorite) else this
+            val nextCatalog = catalog.map { it.flip() }
+            val nextCustom = demoCustomStations.map { it.flip() }
+            catalog = nextCatalog
+            demoCustomStations.clear()
+            demoCustomStations.addAll(nextCustom)
+            val favNow = (nextCatalog + nextCustom).first { it.id == intent.id }.isFavorite
+            val air = s.radioOnAir
+            s.copy(
+                radioOnAir = if (air != null && air.id == intent.id) air.copy(isFavorite = favNow) else air,
+                radioStations = demoRadioList(s.radioCategory, air?.id),
+                radioDetail = s.radioDetail?.let {
+                    if (it.station.id == intent.id) it.copy(station = it.station.copy(isFavorite = favNow)) else it
+                },
+            )
+        }
+        // 电台详情浮层 / 添加电台浮层（预览：节目单即时生成；自建电台落在 demoCustomStations）
+        is ExIntent.OpenStation -> {
+            val d = demoStationDetail(s, intent.id) ?: return s
+            s.copy(sheet = ExSheet.Station, radioDetailId = intent.id, radioDetail = d)
+        }
+        ExIntent.RetryRadioSchedule -> s
+        is ExIntent.OpenStationHomepage -> s
+        ExIntent.OpenAddStation -> s.copy(sheet = ExSheet.AddStation, stationAddName = "", stationAddUrl = "")
+        is ExIntent.SetStationAddName -> s.copy(stationAddName = intent.text)
+        is ExIntent.SetStationAddUrl -> s.copy(stationAddUrl = intent.text)
+        ExIntent.SubmitAddStation -> {
+            val name = s.stationAddName.trim()
+            val url = s.stationAddUrl.trim()
+            val lower = url.lowercase()
+            if (name.isEmpty() || !(lower.startsWith("http://") || lower.startsWith("https://")) ||
+                (catalog + demoCustomStations).any { it.id.startsWith("custom:") && it.meta == url }
+            ) {
+                s
+            } else {
+                val id = "custom:demo-${demoCustomStations.size + 1}"
+                demoCustomStations.add(ExStation(id = id, name = name, meta = url))
+                s.copy(
+                    sheet = ExSheet.None,
+                    stationAddName = "",
+                    stationAddUrl = "",
+                    radioStations = if (s.radioCategory == ExRadioCat.Mine.key) {
+                        demoRadioList(ExRadioCat.Mine.key, s.radioOnAir?.id)
+                    } else {
+                        s.radioStations
+                    },
+                )
+            }
+        }
+        is ExIntent.RemoveCustomStation -> {
+            val target = demoCustomStations.firstOrNull { it.id == intent.id } ?: return s
+            demoCustomStations.remove(target)
+            val air = s.radioOnAir
+            val wasLive = air?.id == intent.id
+            s.copy(
+                view = if (wasLive && s.view == ExView.Player) s.playerReturn else s.view,
+                radioOnAir = if (wasLive) null else air,
+                radioLiveId = if (wasLive) null else s.radioLiveId,
+                radioNowLine = if (wasLive) "" else s.radioNowLine,
+                isPlaying = if (wasLive) false else s.isPlaying,
+                radioStations = demoRadioList(s.radioCategory, if (wasLive) null else air?.id),
+                sheet = if (s.radioDetailId == intent.id) ExSheet.None else s.sheet,
+                radioDetailId = if (s.radioDetailId == intent.id) null else s.radioDetailId,
+                radioDetail = if (s.radioDetailId == intent.id) null else s.radioDetail,
+            )
+        }
+        ExIntent.ToggleRadioPlay -> s.copy(isPlaying = !s.isPlaying)
+        ExIntent.RetryRadio -> s
+        // 电台直播播放页：打开 / 收起 / 重试 / 换线路 / 分享（预览不联网，重试与换线路是 no-op）/ 回电台库 / 三个浮层
+        ExIntent.OpenRadioPlayer -> if (s.radioOnAir == null) {
+            s
+        } else {
+            s.copy(
+                view = ExView.Player,
+                sheet = ExSheet.None,
+                playerReturn = if (s.view == ExView.Player) s.playerReturn else s.view,
+            )
+        }
+        ExIntent.CloseRadioPlayer -> if (s.view == ExView.Player) s.copy(view = s.playerReturn, sheet = ExSheet.None) else s
+        ExIntent.RetryRadioPlayback, ExIntent.SwitchRadioRoute, ExIntent.ShareStation -> s
+        ExIntent.OpenRadioLibraryFromPlayer -> s.copy(
+            view = ExView.Radio,
+            sheet = ExSheet.None,
+            radioStations = demoRadioList(s.radioCategory, s.radioOnAir?.id),
+        )
+        ExIntent.OpenRadioSleep -> s.copy(sheet = ExSheet.RadioSleep)
+        ExIntent.OpenRadioLyrics -> s.copy(sheet = ExSheet.RadioLyrics)
+        ExIntent.OpenRadioMore -> s.copy(sheet = ExSheet.RadioMore)
+        ExIntent.NextRadioLyricVersion -> {
+            val n = demoLyrics.versions.size
+            if (n > 1) demoLyrics = demoLyrics.copy(index = (demoLyrics.index + 1) % n, miss = false)
+            s
+        }
+        ExIntent.ToggleRadioLyricSearch -> {
+            demoLyrics = demoLyrics.copy(searchOpen = !demoLyrics.searchOpen, miss = false)
+            s
+        }
+        is ExIntent.SetRadioLyricQuery -> {
+            demoLyrics = demoLyrics.copy(query = intent.text, miss = false)
+            s
+        }
+        ExIntent.SubmitRadioLyricSearch -> {
+            val q = demoLyrics.query.trim()
+            if (q.isEmpty() || demoLyrics.searching) {
+                s
+            } else {
+                // 预览不联网：任何非空关键词都直接给两版演示歌词并收起输入行（真实搜索命中 / miss 由桥接调 VM 决定）。
+                demoLyrics = demoLyrics.copy(
+                    searching = false,
+                    miss = false,
+                    versions = demoLyricVersions(demoLyrics.key.ifEmpty { "|$q" }),
+                    index = 0,
+                    fetched = true,
+                    searchOpen = false,
+                )
+                s
+            }
+        }
+        else -> null
+    }
+        }
+
+    private fun reduceInner(s: ExUiState, intent: ExIntent): ExUiState {
+        reduceRadio(s, intent)?.let { return it }
         return when (intent) {
         ExIntent.TogglePlay -> {
             val ns = s.copy(isPlaying = !s.isPlaying)
@@ -1640,100 +1872,6 @@ class ExpressiveDemoController(
                 nowPlayingId = intent.episodeId,
             )
         }
-        ExIntent.OpenRadio -> s.copy(view = ExView.Radio, sheet = ExSheet.None)
-        is ExIntent.SetRadioCategory -> s.copy(
-            radioCategory = intent.key,
-            radioStations = demoRadioList(intent.key, s.radioOnAir?.id),
-        )
-        is ExIntent.PlayStation -> {
-            val st = (catalog + demoCustomStations).firstOrNull { it.id == intent.id } ?: return s
-            val mediaId = "radio:${st.id}"
-            if (s.radioOnAir?.id == st.id) {
-                s.copy(isPlaying = !s.isPlaying)
-            } else {
-                s.copy(
-                    radioOnAir = st.copy(isLive = true),
-                    radioLiveId = mediaId,
-                    radioStations = demoRadioList(s.radioCategory, st.id),
-                    radioNowLine = "",
-                    isPlaying = true,
-                    live = liveAfterMediaChange(s.live, mediaId),
-                )
-            }
-        }
-        is ExIntent.ToggleRadioFavorite -> {
-            val inCatalog = catalog.any { it.id == intent.id }
-            val inCustom = demoCustomStations.any { it.id == intent.id }
-            if (!inCatalog && !inCustom) return s
-            fun ExStation.flip() = if (id == intent.id) copy(isFavorite = !isFavorite) else this
-            val nextCatalog = catalog.map { it.flip() }
-            val nextCustom = demoCustomStations.map { it.flip() }
-            catalog = nextCatalog
-            demoCustomStations.clear()
-            demoCustomStations.addAll(nextCustom)
-            val favNow = (nextCatalog + nextCustom).first { it.id == intent.id }.isFavorite
-            val air = s.radioOnAir
-            s.copy(
-                radioOnAir = if (air != null && air.id == intent.id) air.copy(isFavorite = favNow) else air,
-                radioStations = demoRadioList(s.radioCategory, air?.id),
-                radioDetail = s.radioDetail?.let {
-                    if (it.station.id == intent.id) it.copy(station = it.station.copy(isFavorite = favNow)) else it
-                },
-            )
-        }
-        // 电台详情浮层 / 添加电台浮层（预览：节目单即时生成；自建电台落在 demoCustomStations）
-        is ExIntent.OpenStation -> {
-            val d = demoStationDetail(s, intent.id) ?: return s
-            s.copy(sheet = ExSheet.Station, radioDetailId = intent.id, radioDetail = d)
-        }
-        ExIntent.RetryRadioSchedule -> s
-        is ExIntent.OpenStationHomepage -> s
-        ExIntent.OpenAddStation -> s.copy(sheet = ExSheet.AddStation, stationAddName = "", stationAddUrl = "")
-        is ExIntent.SetStationAddName -> s.copy(stationAddName = intent.text)
-        is ExIntent.SetStationAddUrl -> s.copy(stationAddUrl = intent.text)
-        ExIntent.SubmitAddStation -> {
-            val name = s.stationAddName.trim()
-            val url = s.stationAddUrl.trim()
-            val lower = url.lowercase()
-            if (name.isEmpty() || !(lower.startsWith("http://") || lower.startsWith("https://")) ||
-                (catalog + demoCustomStations).any { it.id.startsWith("custom:") && it.meta == url }
-            ) {
-                s
-            } else {
-                val id = "custom:demo-${demoCustomStations.size + 1}"
-                demoCustomStations.add(ExStation(id = id, name = name, meta = url))
-                s.copy(
-                    sheet = ExSheet.None,
-                    stationAddName = "",
-                    stationAddUrl = "",
-                    radioStations = if (s.radioCategory == ExRadioCat.Mine.key) {
-                        demoRadioList(ExRadioCat.Mine.key, s.radioOnAir?.id)
-                    } else {
-                        s.radioStations
-                    },
-                )
-            }
-        }
-        is ExIntent.RemoveCustomStation -> {
-            val target = demoCustomStations.firstOrNull { it.id == intent.id } ?: return s
-            demoCustomStations.remove(target)
-            val air = s.radioOnAir
-            val wasLive = air?.id == intent.id
-            val next = s.copy(
-                radioOnAir = if (wasLive) null else air,
-                radioLiveId = if (wasLive) null else s.radioLiveId,
-                radioNowLine = if (wasLive) "" else s.radioNowLine,
-                isPlaying = if (wasLive) false else s.isPlaying,
-                radioStations = demoRadioList(s.radioCategory, if (wasLive) null else air?.id),
-                sheet = if (s.radioDetailId == intent.id) ExSheet.None else s.sheet,
-                radioDetailId = if (s.radioDetailId == intent.id) null else s.radioDetailId,
-                radioDetail = if (s.radioDetailId == intent.id) null else s.radioDetail,
-            )
-            next
-        }
-        ExIntent.ToggleRadioPlay -> s.copy(isPlaying = !s.isPlaying)
-        ExIntent.RetryRadio -> s
-        // ---- 学习卡片 ----
         ExIntent.OpenCards -> withCards(
             s.copy(
                 view = ExView.Cards, sheet = ExSheet.None,
@@ -2065,6 +2203,8 @@ class ExpressiveDemoController(
         ExIntent.ToggleLicenses -> s.copy(licensesExpanded = !s.licensesExpanded)
         ExIntent.Back -> when {
             s.sheet != ExSheet.None -> s.copy(sheet = ExSheet.None, lineTarget = null, word = null, shareId = null, share = null, feedInput = "", feedRecommended = emptyList())
+            // 电台直播播放页：收起并回到进来之前那一页（对齐经典关闭 RadioPlayerScreen）
+            s.view == ExView.Player && s.radioOnAir != null -> s.copy(view = s.playerReturn, sheet = ExSheet.None)
             s.view == ExView.LocalFiles && s.localSheet != ExLocalSheet.None -> s.copy(localSheet = ExLocalSheet.None)
             // 视频页：回到进来之前那一页（单集详情 / 播放页 / 首页），清掉舞台与字幕浮层持有
             s.view == ExView.Video -> s.copy(
@@ -2111,6 +2251,7 @@ class ExpressiveDemoController(
             )
             else -> s
         }
+            else -> s
     }
     }
 }

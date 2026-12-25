@@ -128,8 +128,10 @@ import com.myt.cover.loadRadioSchedule
 import com.myt.cover.removeCustomStation
 import com.myt.cover.markInboxRead
 import com.myt.cover.markInboxUnread
+import com.myt.cover.radioLyricVersions
 import com.myt.cover.radioNowPlayingFor
 import com.myt.cover.radioMediaId
+import com.myt.cover.searchRadioLyrics
 import com.myt.cover.reader.Excerpts
 import com.myt.cover.refreshChapters
 import com.myt.cover.removeExcerpt
@@ -215,6 +217,58 @@ class ExpressiveBridge internal constructor(
     private var sharePayload: String = ""
     /** 待分享的节目文案（[shareTicket] 变化时由宿主读取）。 */
     val shareText: String get() = sharePayload
+
+    // ---------- 电台播放页歌词：桥接持有（对应经典 RadioPlayerScreen 内的歌词本地状态），UI 只读 state.radioLyrics ----------
+    private var radioLyrics by mutableStateOf(ExRadioLyrics())
+
+    /** 搜歌词请求计数：宿主观察到变化后调 [runRadioLyricSearch]（挂起调用 VM）。 */
+    var lyricSearchTicket by mutableStateOf(0)
+        private set
+    private var pendingLyricQuery: String = ""
+
+    /**
+     * 电台播放页：在播歌曲变化时按「艺人 + 歌名」匹配歌词（LRCLIB，经 VM）。
+     * 同一个键只匹配一次（已载入 / 正在匹配都跳过）；空键表示当前没有可匹配歌曲，清空歌词状态。
+     */
+    suspend fun loadRadioLyrics(artist: String, title: String) {
+        val key = ExpressiveMapping.radioLyricKey(artist, title)
+        if (key.isEmpty()) {
+            if (radioLyrics.key.isNotEmpty()) radioLyrics = ExRadioLyrics()
+            return
+        }
+        if (radioLyrics.key == key && (radioLyrics.loading || radioLyrics.fetched)) return
+        radioLyrics = ExRadioLyrics(key = key, loading = true)
+        val versions = vm.radioLyricVersions(artist, title)
+        if (radioLyrics.key != key) return
+        radioLyrics = ExRadioLyrics(
+            key = key,
+            loading = false,
+            fetched = true,
+            versions = ExpressiveMapping.radioLyricVersions(versions),
+            index = ExpressiveMapping.preferredLyricIndex(versions).coerceAtLeast(0),
+        )
+    }
+
+    /** 电台播放页：执行一次搜歌词（按最近一次提交的关键词调 VM）；命中替换版本并收起输入，未命中标 miss。 */
+    suspend fun runRadioLyricSearch() {
+        val query = pendingLyricQuery
+        if (query.isBlank()) return
+        val key = radioLyrics.key
+        val found = vm.searchRadioLyrics(query)
+        if (radioLyrics.key != key) return
+        radioLyrics = if (found.isNotEmpty()) {
+            radioLyrics.copy(
+                searching = false,
+                versions = ExpressiveMapping.radioLyricVersions(found),
+                index = ExpressiveMapping.preferredLyricIndex(found).coerceAtLeast(0),
+                fetched = true,
+                searchOpen = false,
+                miss = false,
+            )
+        } else {
+            radioLyrics.copy(searching = false, miss = true)
+        }
+    }
 
     /** 生成分享卡请求：计数驱动宿主加载封面、渲染 1080 分享卡并拉起系统分享。 */
     var shareCardTicket by mutableStateOf(0)
@@ -423,6 +477,29 @@ class ExpressiveBridge internal constructor(
                         scheduleError = if (same) vm.radioScheduleError else null,
                         scheduleUnsupported = same && vm.radioScheduleUnsupported,
                         scheduleFromCache = same && vm.radioScheduleFromCache,
+                        nowMs = System.currentTimeMillis(),
+                    )
+                }
+            }
+            // 电台直播播放页（view == Player 且活动台非空）：从 vm 真实活动台 / 在播 / 节目单派生（对齐经典 RadioPlayerScreen）。
+            var radioPlayer: ExRadioPlayer? = null
+            if (ui.view == ExView.Player) {
+                val live = vm.activeStation
+                if (live != null) {
+                    val pb = vm.playbackState
+                    val media = vm.radioMediaId(live)
+                    val cur = pb.currentMediaId == media
+                    val same = vm.radioScheduleStationId == live.id
+                    radioPlayer = ExpressiveMapping.radioPlayer(
+                        station = live,
+                        isFavorite = vm.radioFavorites.any { it.id == live.id },
+                        playing = cur && pb.isPlaying && !pb.ended,
+                        buffering = cur && pb.isBuffering,
+                        error = if (cur) pb.error else null,
+                        nowPlaying = vm.radioNowPlayingFor(live),
+                        schedule = if (same) vm.radioSchedule else null,
+                        scheduleLoading = same && vm.radioScheduleLoading,
+                        mediaId = media,
                         nowMs = System.currentTimeMillis(),
                     )
                 }
@@ -1013,6 +1090,9 @@ class ExpressiveBridge internal constructor(
                 radioDetailId = ui.radioDetailId,
                 stationAddName = ui.stationAddName,
                 stationAddUrl = ui.stationAddUrl,
+                radioPlayer = radioPlayer,
+                radioLyrics = radioLyrics,
+                playerReturn = ui.playerReturn,
                 appearance = look.appearance,
                 playerStyle = look.playerStyle,
                 trLang = look.trLang,
@@ -1467,7 +1547,17 @@ class ExpressiveBridge internal constructor(
                     loadRadio(intent.key)
                 }
             }
-            is ExIntent.PlayStation -> station(intent.id)?.let { vm.onStationPlayClicked(it) }
+            is ExIntent.PlayStation -> station(intent.id)?.let { st ->
+                val live = vm.activeStation
+                val same = live?.id == st.id && !vm.playbackState.ended
+                vm.onStationPlayClicked(st)
+                // 起播新台（或重播已结束的台）即打开电台直播播放页（对齐经典 playStation 里 isPlayerOpen = true）；
+                // 点同台只是暂停 / 续播，停留在当前页。
+                if (!same && vm.activeStation?.id == st.id) {
+                    val ret = if (ui.view == ExView.Player) ui.playerReturn else ui.view
+                    ui = ui.copy(view = ExView.Player, sheet = ExSheet.None, playerReturn = ret)
+                }
+            }
             is ExIntent.ToggleRadioFavorite -> station(intent.id)?.let { vm.toggleRadioFavorite(it) }
             ExIntent.ToggleRadioPlay -> vm.togglePlay()
             ExIntent.RetryRadio -> loadRadio(ui.radioCategory, force = true)
@@ -1503,6 +1593,44 @@ class ExpressiveBridge internal constructor(
                 vm.removeCustomStation(intent.id)
                 if (ui.sheet == ExSheet.Station && ui.radioDetailId == intent.id) {
                     ui = ui.copy(sheet = ExSheet.None, radioDetailId = null)
+                }
+            }
+            // ---- 电台直播播放页（对齐经典 RadioPlayerScreen 的播控 / 更多 / 睡眠 / 歌词 / 线路切换 / 分享）----
+            ExIntent.OpenRadioPlayer -> if (vm.activeStation != null) {
+                val ret = if (ui.view == ExView.Player) ui.playerReturn else ui.view
+                ui = ui.copy(view = ExView.Player, sheet = ExSheet.None, playerReturn = ret)
+            }
+            ExIntent.CloseRadioPlayer -> if (ui.view == ExView.Player) {
+                vm.closePlayer()
+                ui = ui.copy(view = ui.playerReturn, sheet = ExSheet.None)
+            }
+            ExIntent.RetryRadioPlayback -> vm.retryPlayback()
+            ExIntent.SwitchRadioRoute -> vm.switchRadioRoute()
+            ExIntent.ShareStation -> vm.activeStation?.let { st ->
+                sharePayload = "${st.name} · ${st.url}"
+                shareTicket += 1
+            }
+            ExIntent.OpenRadioLibraryFromPlayer -> {
+                vm.openRadioLibrary()
+                ui = ui.copy(view = ExView.Radio, sheet = ExSheet.None)
+                loadRadio(ui.radioCategory)
+            }
+            ExIntent.OpenRadioSleep -> ui = ui.copy(sheet = ExSheet.RadioSleep)
+            ExIntent.OpenRadioLyrics -> ui = ui.copy(sheet = ExSheet.RadioLyrics)
+            ExIntent.OpenRadioMore -> ui = ui.copy(sheet = ExSheet.RadioMore)
+            // 歌词：换一版 / 搜歌词输入行 / 提交（挂起检索由宿主按 lyricSearchTicket 调桥接执行）
+            ExIntent.NextRadioLyricVersion -> {
+                val n = radioLyrics.versions.size
+                if (n > 1) radioLyrics = radioLyrics.copy(index = (radioLyrics.index + 1) % n, miss = false)
+            }
+            ExIntent.ToggleRadioLyricSearch -> radioLyrics = radioLyrics.copy(searchOpen = !radioLyrics.searchOpen, miss = false)
+            is ExIntent.SetRadioLyricQuery -> radioLyrics = radioLyrics.copy(query = intent.text, miss = false)
+            ExIntent.SubmitRadioLyricSearch -> {
+                val q = radioLyrics.query.trim()
+                if (q.isNotEmpty() && !radioLyrics.searching) {
+                    pendingLyricQuery = q
+                    radioLyrics = radioLyrics.copy(searching = true, miss = false)
+                    lyricSearchTicket += 1
                 }
             }
             // ---- 学习卡片 ----
@@ -1795,6 +1923,11 @@ class ExpressiveBridge internal constructor(
         val s = state
         ui = when {
             s.sheet != ExSheet.None -> ui.copy(sheet = ExSheet.None, lineTarget = null, word = null, shareId = null, share = null, feedInput = "")
+            // 电台直播播放页：收起并回到进来之前那一页（对齐经典关闭 RadioPlayerScreen）
+            s.view == ExView.Player && s.radioPlayer != null -> {
+                vm.closePlayer()
+                ui.copy(view = s.playerReturn, sheet = ExSheet.None)
+            }
             s.view == ExView.Transcript && s.trFocus -> ui.copy(trFocus = false)
             s.view == ExView.Transcript -> ui.copy(view = s.trReturn, trFocus = false, trLookup = false, trJumpSec = null)
             // 离开统计视图时顺手收起明细选中态，下次进来回到默认「今天」
@@ -1999,6 +2132,17 @@ fun ExpressiveThemeHost(
             }
             runCatching { context.startActivity(Intent.createChooser(send, null)) }
         }
+    }
+
+    // 电台播放页歌词：在播歌曲变了就重新匹配（LRCLIB，经 VM）；同一「艺人|歌名」由桥接去重，空歌名清空歌词状态。
+    val radioArtist = state.radioPlayer?.nowArtist.orEmpty()
+    val radioTitle = state.radioPlayer?.nowTitle.orEmpty()
+    LaunchedEffect(state.view, radioArtist, radioTitle) {
+        if (state.view == ExView.Player) bridge.loadRadioLyrics(radioArtist, radioTitle)
+    }
+    // 电台歌词 · 搜歌词：桥接受理提交后按计数挂起调 VM.searchRadioLyrics，结果写回 bridge.radioLyrics。
+    LaunchedEffect(bridge.lyricSearchTicket) {
+        if (bridge.lyricSearchTicket > 0) bridge.runRadioLyricSearch()
     }
 
     // 分享面板「生成分享卡」：宿主取封面 → 渲染 1080 卡并拉起系统分享（成功收面板，失败提示且保留面板）。

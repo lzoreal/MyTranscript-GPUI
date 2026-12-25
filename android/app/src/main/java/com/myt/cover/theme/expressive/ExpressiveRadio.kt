@@ -108,6 +108,7 @@ fun ExRadioView(
                         playing = state.isPlaying,
                         liveAvailable = state.live.moduleOn && liveId != null,
                         liveHere = state.live.on && liveHere,
+                        onOpen = { send(ExIntent.OpenRadioPlayer) },
                         onToggleLive = { send(ExIntent.LiveToggle) },
                         onTogglePlay = { send(ExIntent.ToggleRadioPlay) },
                     )
@@ -204,6 +205,7 @@ private fun ExRadioOnAirCard(
     playing: Boolean,
     liveAvailable: Boolean,
     liveHere: Boolean,
+    onOpen: () -> Unit,
     onToggleLive: () -> Unit,
     onTogglePlay: () -> Unit,
 ) {
@@ -212,7 +214,9 @@ private fun ExRadioOnAirCard(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
             .exGlass(RoundedCornerShape(24.dp), 24.dp, fill = if (playing) p.primaryContainer else null)
+            .exClick(onClick = onOpen, pressScale = 0.99f, highlight = 0f)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -404,7 +408,7 @@ fun ExRadioMiniBar(
             modifier = Modifier
                 .weight(1f)
                 .clip(RoundedCornerShape(50))
-                .exClick(onClick = { send(ExIntent.OpenRadio) }, pressScale = 0.99f, highlight = 0f),
+                .exClick(onClick = { send(ExIntent.OpenRadioPlayer) }, pressScale = 0.99f, highlight = 0f),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ExStationTile(st.name, size = 44.dp, monoSize = 14.sp)

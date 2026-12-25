@@ -60,6 +60,39 @@ class ExpressiveRadioUiTest {
         return ExStationDetail(station = st, place = st.meta, meta = "", isLive = st.isLive)
     }
 
+    /** 电台直播播放页测试数据（默认活动台 = FIP）。 */
+    private fun baseRadioPlayer(
+        station: ExStation = stations[2],
+        playing: Boolean = true,
+        buffering: Boolean = false,
+        error: String? = null,
+        nowTitle: String = "",
+        nowSecondary: String = "",
+        nowSource: String = "",
+        scheduleCurrent: String = "",
+        scheduleLine: String = "",
+        scheduleLoading: Boolean = false,
+        routeCount: Int = 1,
+        lyricsOffsetMs: Long = 0L,
+    ): ExRadioPlayer = ExRadioPlayer(
+        station = station.copy(isLive = true),
+        subtitle = "法国 · 音乐 · 爵士",
+        playing = playing,
+        buffering = buffering,
+        error = error,
+        nowTitle = nowTitle,
+        nowArtist = if (nowTitle.isBlank()) "" else nowSecondary.substringBefore(" · "),
+        nowSecondary = nowSecondary,
+        nowSource = nowSource,
+        nowFetchedAt = 0L,
+        scheduleCurrent = scheduleCurrent,
+        scheduleLine = scheduleLine,
+        scheduleLoading = scheduleLoading,
+        routeCount = routeCount,
+        mediaId = "radio:${station.id}",
+        lyricsOffsetMs = lyricsOffsetMs,
+    )
+
     private fun reduce(s: ExUiState, i: ExIntent): ExUiState = when (i) {
         ExIntent.OpenRadio -> s.copy(view = ExView.Radio, sheet = ExSheet.None)
         is ExIntent.SetRadioCategory -> s.copy(
@@ -86,6 +119,45 @@ class ExpressiveRadioUiTest {
         ExIntent.CloseSheet -> s.copy(sheet = ExSheet.None, radioDetailId = null, radioDetail = null)
         is ExIntent.RemoveCustomStation -> s.copy(sheet = ExSheet.None, radioDetailId = null, radioDetail = null)
         ExIntent.Back -> s.copy(view = ExView.Home)
+        // 电台直播播放页：起播新台 / 点胶囊 → 进 Player（radioPlayer 派生好）；收起回 playerReturn
+        is ExIntent.PlayStation -> {
+            val st = stations.firstOrNull { it.id == i.id } ?: s.radioOnAir
+            when {
+                st == null -> s
+                s.radioOnAir?.id == st.id -> s.copy(isPlaying = !s.isPlaying)
+                else -> s.copy(
+                    view = ExView.Player,
+                    sheet = ExSheet.None,
+                    playerReturn = if (s.view == ExView.Player) s.playerReturn else s.view,
+                    radioOnAir = st.copy(isLive = true),
+                    isPlaying = true,
+                    radioPlayer = baseRadioPlayer(st, playing = true),
+                )
+            }
+        }
+        ExIntent.OpenRadioPlayer -> if (s.radioOnAir != null) {
+            s.copy(
+                view = ExView.Player,
+                sheet = ExSheet.None,
+                playerReturn = if (s.view == ExView.Player) s.playerReturn else s.view,
+                radioPlayer = baseRadioPlayer(s.radioOnAir, playing = s.isPlaying),
+            )
+        } else s
+        ExIntent.CloseRadioPlayer -> s.copy(view = s.playerReturn, sheet = ExSheet.None, radioPlayer = null)
+        ExIntent.ToggleRadioPlay -> s.copy(isPlaying = !s.isPlaying)
+        ExIntent.OpenRadioSleep -> s.copy(sheet = ExSheet.RadioSleep)
+        ExIntent.OpenRadioLyrics -> s.copy(sheet = ExSheet.RadioLyrics)
+        ExIntent.OpenRadioMore -> s.copy(sheet = ExSheet.RadioMore)
+        ExIntent.OpenRadioLibraryFromPlayer -> s.copy(view = ExView.Radio, sheet = ExSheet.None)
+        ExIntent.NextRadioLyricVersion -> {
+            val n = s.radioLyrics.versions.size
+            if (n > 1) s.copy(radioLyrics = s.radioLyrics.copy(index = (s.radioLyrics.index + 1) % n, miss = false)) else s
+        }
+        ExIntent.ToggleRadioLyricSearch -> s.copy(radioLyrics = s.radioLyrics.copy(searchOpen = !s.radioLyrics.searchOpen, miss = false))
+        is ExIntent.SetRadioLyricQuery -> s.copy(radioLyrics = s.radioLyrics.copy(query = i.text, miss = false))
+        ExIntent.SubmitRadioLyricSearch -> if (s.radioLyrics.query.isNotBlank()) {
+            s.copy(radioLyrics = s.radioLyrics.copy(searching = true, miss = false))
+        } else s
         else -> s
     }
 
@@ -120,13 +192,13 @@ class ExpressiveRadioUiTest {
         compose.onNodeWithText("Kind of Blue · Miles Davis").assertExists()
         compose.onNodeWithContentDescription("播放电台").assertExists() // 电台胶囊上的圆键
 
-        // 点胶囊主体 → 回电台页；首页消失后胶囊不叠在电台页上（页内只有在播卡片这一个播放键）
+        // 点胶囊主体 → 电台直播播放页（对齐经典：点电台迷你胶囊打开直播播放页）
         compose.onNodeWithText("FIP").performClick()
-        assertEquals(ExIntent.OpenRadio, intents.last())
-        compose.onAllNodesWithText("电台").assertCountEquals(2) // 页头大标题 + Dock 标签
-        compose.onAllNodesWithContentDescription("播放电台").assertCountEquals(1)
-        compose.onNodeWithText("新闻").assertExists() // 进入的是电台页（分类胶囊就位）
-        compose.onNodeWithText("KEXP 90.3 FM").assertExists() // 目录列表也在
+        assertEquals(ExIntent.OpenRadioPlayer, intents.last())
+        compose.onNodeWithContentDescription("收起电台播放器").assertExists()
+        compose.onNodeWithText("正在直播").assertExists()
+        compose.onNodeWithContentDescription("更多").assertExists()
+        compose.onAllNodesWithText("电台").assertCountEquals(0) // 直播页不叠 Dock 的电台标签
     }
 
     @Test
@@ -162,7 +234,11 @@ class ExpressiveRadioUiTest {
         // 点行尾播放圆键 → 播放；点台一行（非播放键）→ 打开电台详情浮层
         compose.onNodeWithContentDescription("播放 KEXP 90.3 FM").performClick()
         assertEquals(ExIntent.PlayStation("s2"), intents.last())
-        compose.onNodeWithText("KEXP 90.3 FM").performClick()
+        // 起播新台即进入直播播放页（playerReturn = 起播前所在的 Radio 页）；先收起，再测底层电台页其它入口
+        compose.onNodeWithContentDescription("收起电台播放器").performClick()
+        assertEquals(ExIntent.CloseRadioPlayer, intents.last())
+        // 收起后在播卡片换成 KEXP（卡片 + 列表行两处同名）→ 点列表行（页内最后一个）打开详情浮层
+        compose.onAllNodesWithText("KEXP 90.3 FM").onLast().performClick()
         assertEquals(ExIntent.OpenStation("s2"), intents.last())
         assertEquals(ExSheet.Station, state.sheet)
         state = radioState() // 浮层关掉再测底层页的其它按钮
@@ -459,5 +535,322 @@ class ExpressiveRadioUiTest {
         assertEquals(ExIntent.CloseSheet, intents.last())
         assertEquals(ExSheet.None, state.sheet)
         assertFalse(state.sheet == ExSheet.AddStation)
+    }
+
+    /* ------------------------------------------------------------ 电台直播播放页（RadioPlayerScreen） */
+
+    @Test
+    fun radio_player_view_renders_live_info_now_playing_schedule_and_actions() {
+        launch(
+            radioState().copy(
+                view = ExView.Player,
+                isPlaying = true,
+                radioPlayer = baseRadioPlayer(
+                    playing = true,
+                    nowTitle = "So What",
+                    nowSecondary = "Miles Davis · Kind of Blue",
+                    nowSource = "SomaFM",
+                    scheduleCurrent = "文化访谈",
+                    scheduleLine = "还有 25 分钟 · 接下来 15:00 音乐现场",
+                    routeCount = 2,
+                ),
+            )
+        )
+        // 顶栏 / 封面 / 台名 / LIVE 状态
+        compose.onNodeWithContentDescription("收起电台播放器").assertExists()
+        compose.onNodeWithText("正在直播").assertExists()
+        compose.onNodeWithContentDescription("更多").assertExists()
+        compose.onNodeWithText("LIVE").assertExists()
+        compose.onNodeWithText("直播中").assertExists()
+        // 顶栏台名 + 大标题两处出现
+        compose.onAllNodesWithText("FIP").assertCountEquals(2)
+        compose.onNodeWithText("法国 · 音乐 · 爵士").assertExists()
+        // 正在播放歌曲（无障碍描述 + 歌名 / 副行）
+        compose.onNodeWithContentDescription("正在播放 So What · Miles Davis · Kind of Blue · SomaFM").assertExists()
+        compose.onNodeWithText("So What").assertExists()
+        compose.onNodeWithText("Miles Davis · Kind of Blue").assertExists()
+        // 节目单摘要
+        compose.onNodeWithText("正在播出 · 文化访谈").assertExists()
+        compose.onNodeWithText("还有 25 分钟 · 接下来 15:00 音乐现场").assertExists()
+        // 播控与快捷胶囊派发
+        compose.onNodeWithContentDescription("收藏电台").performClick()
+        assertEquals(ExIntent.ToggleRadioFavorite("s3"), intents.last())
+        intents.clear()
+        compose.onNodeWithContentDescription("暂停直播").performClick()
+        assertEquals(ExIntent.ToggleRadioPlay, intents.last())
+        intents.clear()
+        compose.onNodeWithContentDescription("睡眠定时").performClick()
+        assertEquals(ExIntent.OpenRadioSleep, intents.last())
+        intents.clear()
+        // 睡眠浮层已盖在播放页上：关掉浮层再测后面几个快捷胶囊（否则点到 scrim 只会发 CloseSheet）
+        compose.onNodeWithContentDescription("关闭睡眠定时").performClick()
+        assertEquals(ExIntent.CloseSheet, intents.last())
+        intents.clear()
+        compose.onNodeWithText("歌词").performClick()
+        assertEquals(ExIntent.OpenRadioLyrics, intents.last())
+        intents.clear()
+        // 歌词浮层盖上来后先关掉，再继续点其余快捷胶囊
+        compose.onNodeWithContentDescription("关闭歌词").performClick()
+        assertEquals(ExIntent.CloseSheet, intents.last())
+        intents.clear()
+        compose.onNodeWithText("分享").performClick()
+        assertEquals(ExIntent.ShareStation, intents.last())
+        intents.clear()
+        compose.onNodeWithContentDescription("更多").performClick()
+        assertEquals(ExIntent.OpenRadioMore, intents.last())
+        intents.clear()
+        compose.onNodeWithContentDescription("关闭更多").performClick()
+        assertEquals(ExIntent.CloseSheet, intents.last())
+        intents.clear()
+        compose.onNodeWithContentDescription("收起电台播放器").performClick()
+        assertEquals(ExIntent.CloseRadioPlayer, intents.last())
+        assertEquals(ExView.Home, state.view) // 测试初始 playerReturn 默认回首页
+        intents.clear()
+        // 重新打开播放页，测「电台库」快捷胶囊：直接切回电台页（reduce 把 view 改成 Radio）
+        state = radioState().copy(
+            view = ExView.Player,
+            isPlaying = true,
+            radioPlayer = baseRadioPlayer(playing = true),
+        )
+        compose.onNodeWithText("电台库").performClick()
+        assertEquals(ExIntent.OpenRadioLibraryFromPlayer, intents.last())
+        assertEquals(ExView.Radio, state.view)
+        compose.onAllNodesWithText("电台").assertCountEquals(2) // 页头大标题 + Dock 标签
+        compose.onNodeWithText("新闻").assertExists()
+    }
+
+    @Test
+    fun radio_player_view_shows_buffering_paused_error_retry_and_live_section() {
+        // 缓冲中
+        launch(
+            radioState().copy(
+                view = ExView.Player,
+                isPlaying = false,
+                radioPlayer = baseRadioPlayer(playing = false, buffering = true),
+            )
+        )
+        compose.onNodeWithText("缓冲中…").assertExists()
+        compose.onNodeWithContentDescription("播放直播").assertExists()
+
+        // 播放出错：错误提示 + 重试 → RetryRadioPlayback
+        state = radioState().copy(
+            view = ExView.Player,
+            isPlaying = false,
+            radioPlayer = baseRadioPlayer(playing = false, error = "连接超时"),
+        )
+        compose.onNodeWithText("播放出错").assertExists()
+        compose.onNodeWithText("播放失败：连接超时").assertExists()
+        compose.onNodeWithText("重试").performClick()
+        assertEquals(ExIntent.RetryRadioPlayback, intents.last())
+        intents.clear()
+
+        // 已暂停 + 节目单加载中
+        state = radioState().copy(
+            view = ExView.Player,
+            isPlaying = false,
+            radioPlayer = baseRadioPlayer(playing = false, scheduleLoading = true),
+        )
+        compose.onNodeWithText("已暂停").assertExists()
+        compose.onNodeWithText("正在获取今天节目单…").assertExists()
+
+        // 直播实时识别区（会话属于本台）：标题 + 识别行
+        state = radioState().copy(
+            view = ExView.Player,
+            isPlaying = true,
+            live = ExLiveAsr(
+                on = true,
+                episodeId = "radio:s3",
+                stream = true,
+                text = "最新一句识别文本",
+                lines = listOf(ExLiveLine(0.0, "00:00", "最新一句识别文本")),
+                progress = 0.4f,
+                moduleOn = true,
+            ),
+            radioPlayer = baseRadioPlayer(playing = true),
+        )
+        compose.onAllNodesWithText("实时识别").onFirst().assertExists()
+        compose.onAllNodesWithText("最新一句识别文本").onFirst().assertExists()
+    }
+
+    @Test
+    fun radio_player_sleep_and_more_sheets_dispatch_actions() {
+        // 睡眠定时浮层
+        launch(
+            radioState().copy(
+                view = ExView.Player,
+                sleepKey = "15",
+                sleepLabel = "15 分钟",
+                radioPlayer = baseRadioPlayer(),
+                sheet = ExSheet.RadioSleep,
+            )
+        )
+        compose.onNodeWithText("睡眠定时").assertExists()
+        // 「15 分钟」出现两处：播放页睡眠快捷胶囊（带当前所选时长）+ 浮层选项行
+        compose.onAllNodesWithText("15 分钟").assertCountEquals(2)
+        compose.onNodeWithText("播完本集").assertExists()
+        compose.onNodeWithText("30 分钟").performClick()
+        assertEquals(ExIntent.SetSleepKey("30"), intents[intents.size - 2])
+        assertEquals(ExIntent.CloseSheet, intents.last())
+        intents.clear()
+
+        // 更多浮层（直播识别中 / 多线路 / 已收藏 / 播放中）
+        state = radioState().copy(
+            view = ExView.Player,
+            isPlaying = true,
+            sheet = ExSheet.RadioMore,
+            live = ExLiveAsr(on = true, episodeId = "radio:s3", stream = true, moduleOn = true),
+            radioPlayer = baseRadioPlayer(
+                station = stations[2].copy(isFavorite = true),
+                playing = true,
+                routeCount = 2,
+            ),
+        )
+        compose.onNodeWithText("取消收藏电台").assertExists()
+        compose.onNodeWithText("暂停直播").assertExists()
+        compose.onNodeWithText("停止实时识别").assertExists()
+        // 「停止」两处：底层播放页直播识别条的停止键 + 更多浮层的行值
+        compose.onAllNodesWithText("停止").assertCountEquals(2)
+        compose.onNodeWithText("共 2 条").assertExists()
+        compose.onNodeWithText("重试当前直播流").assertExists()
+        compose.onNodeWithText("切换线路").performClick()
+        assertEquals(ExIntent.SwitchRadioRoute, intents[intents.size - 2])
+        assertEquals(ExIntent.CloseSheet, intents.last())
+        intents.clear()
+
+        // 点「打开电台库」→ 收起播放页并切到电台目录（reduce 把浮层收起、view 改成 Radio）
+        state = radioState().copy(
+            view = ExView.Player,
+            isPlaying = true,
+            sheet = ExSheet.RadioMore,
+            live = ExLiveAsr(on = true, episodeId = "radio:s3", stream = true, moduleOn = true),
+            radioPlayer = baseRadioPlayer(
+                station = stations[2].copy(isFavorite = true),
+                playing = true,
+                routeCount = 2,
+            ),
+        )
+        compose.onNodeWithText("打开电台库").performClick()
+        assertEquals(ExIntent.OpenRadioLibraryFromPlayer, intents.last())
+        compose.onAllNodesWithText("电台").assertCountEquals(2) // 已落在电台页（页头 + Dock）
+        intents.clear()
+
+        state = radioState().copy(
+            view = ExView.Player,
+            isPlaying = true,
+            sheet = ExSheet.RadioMore,
+            live = ExLiveAsr(on = true, episodeId = "radio:s3", stream = true, moduleOn = true),
+            radioPlayer = baseRadioPlayer(
+                station = stations[2].copy(isFavorite = true),
+                playing = true,
+                routeCount = 2,
+            ),
+        )
+        compose.onNodeWithText("停止实时识别").performClick()
+        assertEquals(ExIntent.LiveToggle, intents[intents.size - 2])
+        assertEquals(ExIntent.CloseSheet, intents.last())
+
+        // 实时识别模块关闭 → 更多里不出现实时识别行
+        state = radioState().copy(
+            view = ExView.Player,
+            sheet = ExSheet.RadioMore,
+            live = ExLiveAsr(moduleOn = false),
+            radioPlayer = baseRadioPlayer(),
+        )
+        compose.onAllNodesWithText("实时识别").assertCountEquals(0)
+        compose.onAllNodesWithText("切换线路").assertCountEquals(0) // 单线路不显示切换
+    }
+
+    @Test
+    fun radio_lyrics_sheet_states_versions_search_and_highlight() {
+        val lyricLines = listOf(
+            ExRadioLyricLine(0L, "第一行歌词"),
+            ExRadioLyricLine(4000L, "第二行歌词"),
+            ExRadioLyricLine(8000L, "第三行歌词"),
+        )
+        val versions = listOf(
+            ExRadioLyricVersion("专辑版 · Miles Davis", synced = true, lines = lyricLines),
+            ExRadioLyricVersion("现场版 · Miles Davis", synced = false, lines = listOf(ExRadioLyricLine(0L, "纯文本歌词"))),
+        )
+        // 无在播歌曲
+        launch(
+            radioState().copy(
+                view = ExView.Player,
+                sheet = ExSheet.RadioLyrics,
+                radioPlayer = baseRadioPlayer(),
+                radioLyrics = ExRadioLyrics(),
+            )
+        )
+        compose.onNodeWithContentDescription("关闭歌词").assertExists()
+        compose.onNodeWithText("暂无在播歌曲").assertExists()
+
+        // 匹配中（有在播歌曲才会走进歌词区）
+        val onAirPlayer = baseRadioPlayer(nowTitle = "So What", nowSecondary = "Miles Davis · Kind of Blue")
+        state = state.copy(
+            radioPlayer = onAirPlayer,
+            radioLyrics = ExRadioLyrics(key = "miles davis|so what", loading = true),
+        )
+        compose.onNodeWithText("正在匹配歌词…").assertExists()
+
+        // 已匹配但无歌词
+        state = state.copy(
+            radioPlayer = onAirPlayer,
+            radioLyrics = ExRadioLyrics(key = "miles davis|so what", fetched = true),
+        )
+        compose.onNodeWithText("未匹配到歌词").assertExists()
+        compose.onNodeWithText("暂无歌词").assertExists()
+
+        // 两版同步歌词：版本行 / 换一版 / 搜歌词 / 逐行时间轴
+        state = radioState().copy(
+            view = ExView.Player,
+            sheet = ExSheet.RadioLyrics,
+            radioPlayer = baseRadioPlayer(nowTitle = "So What", nowSecondary = "Miles Davis · Kind of Blue"),
+            radioLyrics = ExRadioLyrics(
+                key = "miles davis|so what",
+                fetched = true,
+                versions = versions,
+                index = 0,
+            ),
+        )
+        compose.onNodeWithText("专辑版 · Miles Davis").assertExists()
+        compose.onNodeWithText("版本 1/2").assertExists()
+        compose.onAllNodesWithText("第一行歌词").onFirst().assertExists()
+        compose.onAllNodesWithText("第二行歌词").onFirst().assertExists()
+        compose.onAllNodesWithText("第三行歌词").onFirst().assertExists()
+        compose.onNodeWithText("换一版").performClick()
+        assertEquals(ExIntent.NextRadioLyricVersion, intents.last())
+        intents.clear()
+        compose.onNodeWithText("搜歌词").performClick()
+        assertEquals(ExIntent.ToggleRadioLyricSearch, intents.last())
+        intents.clear()
+
+        // 搜歌词输入行：输入 → 提交 → 无命中提示
+        state = state.copy(radioLyrics = state.radioLyrics.copy(searchOpen = true, query = "kind of blue"))
+        compose.onNodeWithContentDescription("搜索歌词").assertExists()
+        compose.onNodeWithText("搜索").performClick()
+        assertEquals(ExIntent.SubmitRadioLyricSearch, intents.last())
+        intents.clear()
+        state = state.copy(
+            radioLyrics = state.radioLyrics.copy(searching = false, miss = true, versions = emptyList(), fetched = true),
+        )
+        compose.onNodeWithText("没有找到匹配的歌词").assertExists()
+        compose.onNodeWithText("没有找到匹配的歌词，可换个关键词再搜").assertExists()
+    }
+
+    @Test
+    fun playing_a_station_opens_radio_player_and_close_returns_previous_view() {
+        launch(radioState())
+        // 行尾播放圆键 → PlayStation → reduce 起播并进入直播播放页
+        compose.onNodeWithContentDescription("播放 KEXP 90.3 FM").performClick()
+        assertEquals(ExIntent.PlayStation("s2"), intents.last())
+        compose.onNodeWithContentDescription("收起电台播放器").assertExists()
+        compose.onNodeWithText("正在直播").assertExists()
+        compose.onAllNodesWithText("KEXP 90.3 FM").onFirst().assertExists()
+        compose.onAllNodesWithContentDescription("暂停直播").assertCountEquals(1)
+        intents.clear()
+        // 收起 → 回电台页（playerReturn = Radio）
+        compose.onNodeWithContentDescription("收起电台播放器").performClick()
+        assertEquals(ExIntent.CloseRadioPlayer, intents.last())
+        compose.onAllNodesWithText("电台").assertCountEquals(2) // 页头大标题 + Dock 标签
+        compose.onNodeWithText("新闻").assertExists()
     }
 }

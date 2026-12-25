@@ -651,8 +651,106 @@ class ExpressiveThemeTest {
 
         c.send(ExIntent.RetryRadio)
         assertEquals("demo-bbc", c.state.radioOnAir?.id)
+        // 起播新台会进电台直播播放页（playerReturn = 起播时所处的电台页）：第一次 Back 回电台页，再 Back 回首页
+        assertEquals(ExView.Player, c.state.view)
+        assertNotNull(c.state.radioPlayer)
+        c.send(ExIntent.Back)
+        assertEquals(ExView.Radio, c.state.view)
+        assertNull(c.state.radioPlayer)
         c.send(ExIntent.Back)
         assertEquals(ExView.Home, c.state.view)
+    }
+
+    @Test
+    fun demo_radio_player_page_lyrics_sleep_and_more_round_trip() {
+        val c = ExpressiveDemoController(systemDark = { true })
+        c.send(ExIntent.OpenRadio)
+        c.send(ExIntent.PlayStation("demo-fip"))
+        assertEquals(ExView.Player, c.state.view)
+        val rp = c.state.radioPlayer
+        assertNotNull(rp)
+        requireNotNull(rp)
+        // 在播歌曲 + 节目单摘要 + 多线路（演示台 2 条线路）
+        assertEquals("demo-fip", rp.station.id)
+        assertEquals("So What", rp.nowTitle)
+        assertEquals("Miles Davis", rp.nowArtist)
+        assertEquals("Miles Davis · Kind of Blue", rp.nowSecondary)
+        assertEquals("SomaFM", rp.nowSource)
+        assertEquals(2, rp.routeCount)
+        assertTrue(rp.scheduleCurrent.isNotBlank())
+        assertTrue(rp.scheduleLine.startsWith("还有 ") || rp.scheduleLine.startsWith("即将播出"))
+        // 歌词懒加载：进入播放页即匹配到两版演示歌词（第 1 版为同步歌词）
+        assertEquals("miles davis|so what", c.state.radioLyrics.key)
+        assertTrue(c.state.radioLyrics.fetched)
+        assertEquals(2, c.state.radioLyrics.versions.size)
+        assertEquals(0, c.state.radioLyrics.index)
+        assertTrue(c.state.radioLyrics.versions[0].synced)
+        assertFalse(c.state.radioLyrics.versions[1].synced)
+        assertEquals(4, c.state.radioLyrics.versions[0].lines.size)
+        // 换一版：在 2 版之间循环
+        c.send(ExIntent.NextRadioLyricVersion)
+        assertEquals(1, c.state.radioLyrics.index)
+        c.send(ExIntent.NextRadioLyricVersion)
+        assertEquals(0, c.state.radioLyrics.index)
+
+        // 睡眠浮层：选 30 分钟 → SetSleepKey + 收起
+        c.send(ExIntent.OpenRadioSleep)
+        assertEquals(ExSheet.RadioSleep, c.state.sheet)
+        c.send(ExIntent.SetSleepKey("30"))
+        assertEquals("30", c.state.sleepKey)
+        c.send(ExIntent.CloseSheet)
+        assertEquals(ExSheet.None, c.state.sheet)
+
+        // 更多浮层：暂停 → 切换线路 → 重试 → 关闭
+        c.send(ExIntent.OpenRadioMore)
+        assertEquals(ExSheet.RadioMore, c.state.sheet)
+        c.send(ExIntent.ToggleRadioPlay)
+        assertFalse(c.state.isPlaying)
+        c.send(ExIntent.SwitchRadioRoute)
+        assertFalse(c.state.isPlaying)
+        c.send(ExIntent.RetryRadioPlayback)
+        c.send(ExIntent.CloseSheet)
+        assertEquals(ExSheet.None, c.state.sheet)
+
+        // 歌词浮层：打开搜歌词 → 输入关键字 → 提交（演示台不联网，用当前在播键生成演示两版并收起输入行）
+        c.send(ExIntent.OpenRadioLyrics)
+        assertEquals(ExSheet.RadioLyrics, c.state.sheet)
+        c.send(ExIntent.ToggleRadioLyricSearch)
+        assertTrue(c.state.radioLyrics.searchOpen)
+        c.send(ExIntent.SetRadioLyricQuery(" Autumn Leaves "))
+        assertEquals(" Autumn Leaves ", c.state.radioLyrics.query)
+        c.send(ExIntent.SubmitRadioLyricSearch)
+        assertFalse(c.state.radioLyrics.searching)
+        assertFalse(c.state.radioLyrics.miss)
+        assertFalse(c.state.radioLyrics.searchOpen)
+        assertTrue(c.state.radioLyrics.fetched)
+        assertEquals("miles davis|so what", c.state.radioLyrics.key)
+        assertEquals(2, c.state.radioLyrics.versions.size)
+        assertEquals("演示歌词 · so what", c.state.radioLyrics.versions[0].title)
+        assertEquals(0, c.state.radioLyrics.index)
+        // 空关键字提交：不进入搜索、不动歌词版本
+        c.send(ExIntent.ToggleRadioLyricSearch)
+        c.send(ExIntent.SetRadioLyricQuery("   "))
+        c.send(ExIntent.SubmitRadioLyricSearch)
+        assertFalse(c.state.radioLyrics.searching)
+        assertTrue(c.state.radioLyrics.searchOpen)
+        assertEquals(2, c.state.radioLyrics.versions.size)
+
+        // 收起播放页 → 回电台页；再打开播放页（OpenRadioPlayer）→ 再回电台页
+        c.send(ExIntent.CloseRadioPlayer)
+        assertEquals(ExView.Radio, c.state.view)
+        assertNull(c.state.radioPlayer)
+        c.send(ExIntent.OpenRadioPlayer)
+        assertEquals(ExView.Player, c.state.view)
+        assertNotNull(c.state.radioPlayer)
+        c.send(ExIntent.CloseRadioPlayer)
+        assertEquals(ExView.Radio, c.state.view)
+        // 从播放页打开电台库：直接落电台页并清掉播放页
+        c.send(ExIntent.OpenRadioPlayer)
+        c.send(ExIntent.OpenRadioLibraryFromPlayer)
+        assertEquals(ExView.Radio, c.state.view)
+        assertNull(c.state.radioPlayer)
+        assertEquals(ExSheet.None, c.state.sheet)
     }
 
     @Test

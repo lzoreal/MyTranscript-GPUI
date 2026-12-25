@@ -135,11 +135,19 @@ fun ExpressiveApp(
                     ExView.Settings -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
                         ExSettingsView(state = state, send = send, contentPadding = pad, onExitTheme = onExitTheme)
                     }
-                    ExView.Player -> ExPlayerView(
-                        state = state,
-                        send = send,
-                        contentPadding = PaddingValues(top = statusTop, bottom = navBottom + 8.dp),
-                    )
+                    ExView.Player -> if (state.radioPlayer != null) {
+                        ExRadioPlayerView(
+                            state = state,
+                            send = send,
+                            contentPadding = PaddingValues(top = statusTop, bottom = navBottom + 8.dp),
+                        )
+                    } else {
+                        ExPlayerView(
+                            state = state,
+                            send = send,
+                            contentPadding = PaddingValues(top = statusTop, bottom = navBottom + 8.dp),
+                        )
+                    }
                     ExView.Transcript -> ExTranscriptView(state = state, send = send, bass = bass)
                     ExView.Listening -> ExListeningView(
                         state = state,
