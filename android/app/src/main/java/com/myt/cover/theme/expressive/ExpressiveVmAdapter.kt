@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.content.ContextCompat
@@ -104,6 +105,7 @@ import com.myt.cover.startLocalRecording
 import com.myt.cover.stopLocalRecording
 import com.myt.cover.toggleRadioFavorite
 import com.myt.cover.transcribeLocalFiles
+import com.myt.cover.ui.ShareCardRenderer
 import com.myt.cover.feature.ui.GlassQuality
 import com.myt.cover.model.Episode
 import com.myt.cover.model.Show
@@ -156,6 +158,20 @@ class ExpressiveBridge internal constructor(
     private var sharePayload: String = ""
     /** 待分享的节目文案（[shareTicket] 变化时由宿主读取）。 */
     val shareText: String get() = sharePayload
+
+    /** 生成分享卡请求：计数驱动宿主加载封面、渲染 1080 分享卡并拉起系统分享。 */
+    var shareCardTicket by mutableStateOf(0)
+        private set
+    private var shareCardEpisodeId: String = ""
+    private var shareCardPositionSec: Int = 0
+    /** 宿主读取：分享卡目标单集 id 与当前位置秒。 */
+    val shareCardEpisode: String get() = shareCardEpisodeId
+    val shareCardPosition: Int get() = shareCardPositionSec
+
+    /** 分享卡生成并分享成功后收起分享面板（失败时面板保留，对齐经典）。 */
+    internal fun dismissShare() {
+        if (ui.sheet == ExSheet.Share) ui = ui.copy(sheet = ExSheet.None, shareId = null, share = null)
+    }
 
     // ---------- 派生缓存：避免 500ms 进度 tick 反复重建整份单集表 ----------
     private var cachedShows: List<Show>? = null
@@ -675,6 +691,22 @@ class ExpressiveBridge internal constructor(
             } else {
                 null
             }
+            // 单集分享面板：只在分享浮层打开时按目标单集与当前位置派生（链接 / 时间戳 / 时钟 / 标题）。
+            val share = if (ui.sheet == ExSheet.Share) {
+                ui.shareId?.let { id ->
+                    val ep = vm.episode(id)
+                    val show = ep?.let { vm.show(it.showId) }
+                    if (ep == null || show == null) {
+                        null
+                    } else {
+                        val pb = vm.playbackState
+                        val posSec = if (pb.currentMediaId == ep.id) (pb.positionMs / 1000L).toInt() else 0
+                        ExpressiveMapping.share(ep.id, show, ep, posSec)
+                    }
+                }
+            } else {
+                null
+            }
             // 本地文件只在本地文件视图里读（录音期间 500ms 计时只在那一页触发重组）。
             val onLocal = ui.view == ExView.LocalFiles
             val localFiles = if (onLocal) ExpressiveMapping.localFiles(vm.localFiles, vm.localBatchRunning, vm.localActiveId) else emptyList()
@@ -706,6 +738,8 @@ class ExpressiveBridge internal constructor(
                 lineTarget = if (ui.view == ExView.Video) ui.lineTarget else null,
                 trLookup = ui.trLookup,
                 word = word,
+                shareId = ui.shareId,
+                share = share,
                 bilingual = vm.bilingual,
                 readerFontSp = vm.readerFontSp,
                 readerLead = vm.readerLead,
@@ -1022,11 +1056,26 @@ class ExpressiveBridge internal constructor(
                     else -> vm.startDownload(ep)
                 }
             }
+            // 单集分享面板：先收面板（对应经典 vm.openEpisodeShare + closeShare），再按行分流
             is ExIntent.ShareEpisode -> {
-                val ep = vm.episode(intent.id) ?: return
-                val s = vm.show(ep.showId)
-                sharePayload = listOfNotNull(ep.title, s?.name).filter { it.isNotBlank() }.joinToString(" — ")
+                if (vm.episode(intent.id) != null) {
+                    ui = ui.copy(sheet = ExSheet.Share, shareId = intent.id, share = null, word = null, lineTarget = null)
+                }
+            }
+            ExIntent.ShareCopyLink -> finishShare("链接已复制")
+            ExIntent.ShareCopyAt -> finishShare("已复制带时间戳的链接")
+            ExIntent.ShareSystem -> {
+                val s = state.share ?: return
+                sharePayload = s.title
                 shareTicket += 1
+                ui = ui.copy(sheet = ExSheet.None, shareId = null, share = null)
+            }
+            ExIntent.ShareCard -> {
+                // 面板保留：宿主渲染并分享成功后调 [dismissShare] 收起，失败时 toast（与经典一致）
+                val s = state.share ?: return
+                shareCardEpisodeId = s.episodeId
+                shareCardPositionSec = s.positionSec
+                shareCardTicket += 1
             }
             is ExIntent.RefreshEpisodeChapters -> vm.refreshChapters(intent.id)
             is ExIntent.GenerateEpisodeChapters -> vm.generateAiChapters(intent.id)
@@ -1199,7 +1248,7 @@ class ExpressiveBridge internal constructor(
             ExIntent.OpenSettings -> ui = ui.copy(view = ExView.Settings, sheet = ExSheet.None)
             ExIntent.OpenQueue -> ui = ui.copy(sheet = ExSheet.Queue)
             ExIntent.OpenFeatures -> ui = ui.copy(sheet = ExSheet.Features)
-            ExIntent.CloseSheet -> ui = ui.copy(sheet = ExSheet.None, lineTarget = null, word = null)
+            ExIntent.CloseSheet -> ui = ui.copy(sheet = ExSheet.None, lineTarget = null, word = null, shareId = null, share = null)
             ExIntent.OpenTranscript -> ui = ui.copy(view = ExView.Transcript, trFocus = false, trLookup = false, trJumpSec = null, sheet = ExSheet.None, trReturn = ExView.Player)
             ExIntent.CloseTranscript -> ui = ui.copy(view = ui.trReturn, trFocus = false, trLookup = false, trJumpSec = null, sheet = ExSheet.None, word = null)
             is ExIntent.SetTrLang -> ExpressivePrefs.setTrLang(app, intent.lang)
@@ -1236,6 +1285,12 @@ class ExpressiveBridge internal constructor(
             is ExIntent.SetDynamicColor -> ExpressivePrefs.setDynamicColor(app, intent.on)
             ExIntent.Back -> back()
         }
+    }
+
+    /** 分享面板一行完成后：收起面板并提示（空文案不提示）。 */
+    private fun finishShare(message: String) {
+        ui = ui.copy(sheet = ExSheet.None, shareId = null, share = null)
+        if (message.isNotBlank()) vm.toast(message)
     }
 
     /** 拉电台目录；「收藏」是本机列表（VM 约定不联网加载），不发请求。 */
@@ -1294,13 +1349,15 @@ class ExpressiveBridge internal constructor(
             heroId = null,
             trLookup = false,
             word = null,
+            shareId = null,
+            share = null,
         )
     }
 
     private fun back() {
         val s = state
         ui = when {
-            s.sheet != ExSheet.None -> ui.copy(sheet = ExSheet.None, lineTarget = null, word = null)
+            s.sheet != ExSheet.None -> ui.copy(sheet = ExSheet.None, lineTarget = null, word = null, shareId = null, share = null)
             s.view == ExView.Transcript && s.trFocus -> ui.copy(trFocus = false)
             s.view == ExView.Transcript -> ui.copy(view = s.trReturn, trFocus = false, trLookup = false, trJumpSec = null)
             // 离开统计视图时顺手收起明细选中态，下次进来回到默认「今天」
@@ -1449,6 +1506,19 @@ fun ExpressiveThemeHost(
                 putExtra(Intent.EXTRA_TEXT, payload)
             }
             runCatching { context.startActivity(Intent.createChooser(send, null)) }
+        }
+    }
+
+    // 分享面板「生成分享卡」：宿主取封面 → 渲染 1080 卡并拉起系统分享（成功收面板，失败提示且保留面板）。
+    LaunchedEffect(bridge.shareCardTicket) {
+        if (bridge.shareCardTicket > 0) {
+            val ep = vm.episode(bridge.shareCardEpisode) ?: return@LaunchedEffect
+            val show = vm.show(ep.showId) ?: return@LaunchedEffect
+            val cover = runCatching { vm.loadShowCover(show) }.getOrNull()?.asAndroidBitmap()
+            val ok = runCatching {
+                ShareCardRenderer.buildAndShare(context, ep, show, bridge.shareCardPosition, cover)
+            }.getOrDefault(false)
+            if (ok) bridge.dismissShare() else vm.toast("生成分享卡失败")
         }
     }
 

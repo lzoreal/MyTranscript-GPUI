@@ -1354,4 +1354,52 @@ class ExpressiveMappingTest {
         assertTrue(known.saved)
         assertEquals(true, known.existingKnown)
     }
+
+    /* ------------------------------------------------------------ 分享面板 */
+
+    @Test
+    fun share_mapping_builds_title_stamp_links_and_shortens() {
+        val sh = show("s1").copy(feedUrl = "https://example.invalid/feed.xml")
+        val ep = episode("e1", "s1", title = "记忆的傲慢", dur = 600)
+        val a = ExpressiveMapping.share("e1", sh, ep, 125)
+        assertEquals("e1", a.episodeId)
+        assertEquals("记忆的傲慢 — 节目 s1", a.title)
+        assertEquals("2:05", a.stamp)
+        // 音频直链优先
+        assertEquals("https://example.invalid/e1.mp3", a.link)
+        assertEquals(a.link, a.linkShort)
+        assertEquals("https://example.invalid/e1.mp3?t=125", a.atLink)
+        assertEquals(a.atLink, a.atLinkShort)
+        assertEquals(125, a.positionSec)
+        assertTrue(a.episode === ep)
+        assertTrue(a.show === sh)
+
+        // 当前位置夹到 [0, 时长]；负数归 0
+        val over = ExpressiveMapping.share("e1", sh, ep, 9999)
+        assertEquals(600, over.positionSec)
+        assertEquals("10:00", over.stamp)
+        assertEquals("https://example.invalid/e1.mp3?t=600", over.atLink)
+        assertEquals(0, ExpressiveMapping.share("e1", sh, ep, -8).positionSec)
+
+        // 没有音频直链 → 退回节目 feed
+        val noAudio = episode("e2", "s1", title = "无音频", dur = 600).copy(audioUrl = null)
+        val feedOnly = ExpressiveMapping.share("e2", sh, noAudio, 61)
+        assertEquals("https://example.invalid/feed.xml", feedOnly.link)
+        assertEquals("https://example.invalid/feed.xml?t=61", feedOnly.atLink)
+
+        // 链接短显：≤50 原样；>50 截 47 + …
+        assertEquals("x".repeat(50), ExpressiveMapping.shareShort("x".repeat(50)))
+        val long = "https://example.invalid/" + "a".repeat(60)
+        assertEquals(48, ExpressiveMapping.shareShort(long).length)
+        assertEquals(long.take(47) + "…", ExpressiveMapping.shareShort(long))
+
+        // 无任何 URL：链接退回纯文本「节目 — 标题」，带时间戳后缀 · m:ss
+        val bareShow = show("s2").copy(name = "孤岛")
+        val bareEp = episode("e3", "s2", title = "一期", dur = 300).copy(audioUrl = null)
+        val bare = ExpressiveMapping.share("e3", bareShow, bareEp, 65)
+        assertEquals("孤岛 — 一期", bare.link)
+        assertEquals("孤岛 — 一期 · 1:05", bare.atLink)
+        assertEquals("一期 — 孤岛", bare.title)
+        assertEquals("1:05", bare.stamp)
+    }
 }

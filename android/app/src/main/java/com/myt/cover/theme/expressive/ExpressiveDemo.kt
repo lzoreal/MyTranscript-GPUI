@@ -1035,7 +1035,19 @@ class ExpressiveDemoController(
             dlProgress = dlProgress + (ep.id to 0f)
             withEpisode(withDownloads(s))
         }
-        is ExIntent.ShareEpisode -> s
+        // 单集分享面板：按目标单集与当前位置派生四行数据（标题 / 时钟 / 链接 / 时间戳链接）
+        is ExIntent.ShareEpisode -> {
+            val ep = s.episode(intent.id) ?: return s
+            val sec = if (s.nowPlayingId == ep.id) (s.positionMs / 1000L).toInt() else 0
+            s.copy(
+                sheet = ExSheet.Share,
+                shareId = ep.id,
+                share = ExpressiveMapping.share(ep.id, ep.show, ep.episode, sec),
+            )
+        }
+        ExIntent.ShareCopyLink, ExIntent.ShareCopyAt, ExIntent.ShareSystem ->
+            s.copy(sheet = ExSheet.None, shareId = null, share = null)
+        ExIntent.ShareCard -> s
         is ExIntent.RefreshEpisodeChapters -> s
         is ExIntent.GenerateEpisodeChapters -> s
         is ExIntent.PlayChapter -> {
@@ -1517,7 +1529,7 @@ class ExpressiveDemoController(
         ExIntent.OpenSettings -> s.copy(view = ExView.Settings, sheet = ExSheet.None)
         ExIntent.OpenQueue -> s.copy(sheet = ExSheet.Queue)
         ExIntent.OpenFeatures -> s.copy(sheet = ExSheet.Features)
-        ExIntent.CloseSheet -> s.copy(sheet = ExSheet.None, lineTarget = null, word = null)
+        ExIntent.CloseSheet -> s.copy(sheet = ExSheet.None, lineTarget = null, word = null, shareId = null, share = null)
         ExIntent.OpenTranscript -> s.copy(view = ExView.Transcript, trFocus = false, trLookup = false, trJumpSec = null, trReturn = ExView.Player, sheet = ExSheet.None)
         ExIntent.CloseTranscript -> s.copy(view = s.trReturn, trFocus = false, trLookup = false, trJumpSec = null, sheet = ExSheet.None, word = null)
         is ExIntent.SetTrLang -> s.copy(trLang = intent.lang)
@@ -1557,7 +1569,7 @@ class ExpressiveDemoController(
         is ExIntent.SetMotion -> s.copy(motion = intent.on)
         is ExIntent.SetDynamicColor -> s.copy(dynamicColor = intent.on)
         ExIntent.Back -> when {
-            s.sheet != ExSheet.None -> s.copy(sheet = ExSheet.None, lineTarget = null, word = null)
+            s.sheet != ExSheet.None -> s.copy(sheet = ExSheet.None, lineTarget = null, word = null, shareId = null, share = null)
             s.view == ExView.LocalFiles && s.localSheet != ExLocalSheet.None -> s.copy(localSheet = ExLocalSheet.None)
             // 视频页：回到进来之前那一页（单集详情 / 播放页 / 首页），清掉舞台与字幕浮层持有
             s.view == ExView.Video -> s.copy(

@@ -37,7 +37,7 @@ enum class ExNoteTab(val label: String) {
 }
 
 /** 底部 Sheet。 */
-enum class ExSheet { None, Queue, Features, Reader, Line, Word }
+enum class ExSheet { None, Queue, Features, Reader, Line, Word, Share }
 
 enum class ExPlayerStyle(val label: String) {
     Expressive("表现力"),
@@ -630,6 +630,27 @@ data class ExWord(
     val saved: Boolean get() = existingKnown != null
 }
 
+/**
+ * 单集分享面板（对应经典 ui/ShareSheet 的 EpisodeShareSheet）：
+ * 标题 / 当前位置时钟 / 单集链接与带时间戳链接（原文 + 面板内 50 字短显）/ 当前位置秒。
+ */
+@Immutable
+data class ExShare(
+    val episodeId: String,
+    val show: Show,
+    val episode: Episode,
+    /** 「单集标题 — 节目名」。 */
+    val title: String,
+    /** 当前位置时钟（m:ss），已按 [0, 时长] 夹紧。 */
+    val stamp: String,
+    val link: String,
+    val linkShort: String,
+    val atLink: String,
+    val atLinkShort: String,
+    /** 当前位置秒（生成分享卡用，与 [stamp] 同口径夹紧）。 */
+    val positionSec: Int,
+)
+
 /** 直播电台一行（目录项 / 在播台）。 */
 @Immutable
 data class ExStation(
@@ -792,6 +813,10 @@ data class ExUiState(
     val lineTarget: ExLineTarget? = null,
     /** 查词卡目标（[ExSheet.Word] 打开时非空；关闭后为 null）。 */
     val word: ExWord? = null,
+    /** 分享面板目标单集 id（[ExSheet.Share] 打开时非空）；完整卡片数据见 [share]。 */
+    val shareId: String? = null,
+    /** 分享面板数据（[ExSheet.Share] 打开时由桥接按目标 id 与当前位置派生）。 */
+    val share: ExShare? = null,
     /** 阅读 / 字幕设置（与主设置共享，视频页「字幕样式」浮层读写）。 */
     val bilingual: Boolean = true,
     val readerFontSp: Float = 17f,
@@ -953,8 +978,16 @@ sealed interface ExIntent {
     data class AddEpisodeToQueue(val id: String) : ExIntent
     /** 下载该集（无音频 / 已下载 / 下载中各自只给提示，否则 startDownload）。 */
     data class DownloadEpisode(val id: String) : ExIntent
-    /** 分享单集（宿主拉起系统分享面板）。 */
+    /** 打开单集分享面板（对应经典 openEpisodeShare → EpisodeShareSheet：复制链接 / 复制当前时间戳链接 / 系统分享 / 生成分享卡）。 */
     data class ShareEpisode(val id: String) : ExIntent
+    /** 分享面板：复制单集链接（剪贴板由界面写入；桥接提示「链接已复制」并收起面板）。 */
+    data object ShareCopyLink : ExIntent
+    /** 分享面板：复制当前位置的带时间戳链接（剪贴板由界面写入；桥接提示并收起面板）。 */
+    data object ShareCopyAt : ExIntent
+    /** 分享面板：系统分享（宿主拉起系统分享面板，文案「标题 — 节目名」）。 */
+    data object ShareSystem : ExIntent
+    /** 分享面板：生成 1080 分享卡（宿主加载封面、渲染并拉起系统分享；失败提示且面板保留）。 */
+    data object ShareCard : ExIntent
     /** 重抓章节（RSS / 播客章节）。 */
     data class RefreshEpisodeChapters(val id: String) : ExIntent
     /** AI 生成章节。 */

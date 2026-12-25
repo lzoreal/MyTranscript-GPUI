@@ -329,6 +329,10 @@ private fun FootRow(
             selected = ep.isDownloaded,
             onClick = { send(ExIntent.ToggleDownload) },
         )
+        FootAction(
+            text = "分享",
+            onClick = { send(ExIntent.ShareEpisode(ep.id)) },
+        )
     }
 }
 

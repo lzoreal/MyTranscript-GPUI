@@ -232,6 +232,7 @@ fun ExSheetHost(
                     ExSheet.Reader -> ReaderSheetBody(state, send)
                     ExSheet.Line -> LineSheetBody(state, send)
                     ExSheet.Word -> WordSheetBody(state, send, defineWord)
+                    ExSheet.Share -> ShareSheetBody(state, send)
                     ExSheet.None -> Unit
                 }
             }

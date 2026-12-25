@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import com.myt.cover.model.Chapter
 import com.myt.cover.model.Episode
 import com.myt.cover.model.Show
+import com.myt.cover.data.ShareRules
 import com.myt.cover.reader.VocabStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1604,6 +1605,69 @@ class ExpressiveThemeTest {
         assertFalse(c.state.trLookup)
         assertNull(c.state.word)
         assertEquals(ExSheet.None, c.state.sheet)
+    }
+
+    /* ------------------------------------------------------------ 分享面板 */
+
+    @Test
+    fun demo_share_sheet_covers_open_position_links_close_and_row_actions() {
+        val c = ExpressiveDemoController(systemDark = { true })
+        assertNull(c.state.share)
+        assertNull(c.state.shareId)
+
+        // 在播单集：位置取当前进度（125 秒 → 2:05），链接与带时间戳链接走 ShareRules
+        c.send(ExIntent.PlayEpisode("ep-0"))
+        c.send(ExIntent.Seek(125_000L))
+        c.send(ExIntent.ShareEpisode("ep-0"))
+        assertEquals(ExSheet.Share, c.state.sheet)
+        assertEquals("ep-0", c.state.shareId)
+        val ep = c.state.episode("ep-0")!!
+        val sh = c.state.share!!
+        assertEquals("ep-0", sh.episodeId)
+        assertEquals("${ep.episode.title} — ${ep.show.name}", sh.title)
+        assertEquals("2:05", sh.stamp)
+        assertEquals(125, sh.positionSec)
+        val link = ShareRules.episodeLink(ep.episode, ep.show)
+        assertEquals(link, sh.link)
+        assertEquals(ExpressiveMapping.shareShort(link), sh.linkShort)
+        assertEquals(ShareRules.linkAt(ep.episode, ep.show, 125), sh.atLink)
+        assertEquals(ExpressiveMapping.shareShort(sh.atLink), sh.atLinkShort)
+
+        // 系统返回收起面板并清目标
+        c.send(ExIntent.Back)
+        assertEquals(ExSheet.None, c.state.sheet)
+        assertNull(c.state.share)
+        assertNull(c.state.shareId)
+
+        // 不在播的单集：位置 0（0:00），分享卡保留面板
+        c.send(ExIntent.ShareEpisode("ep-1"))
+        assertEquals("0:00", c.state.share!!.stamp)
+        assertEquals(0, c.state.share!!.positionSec)
+        c.send(ExIntent.ShareCard)
+        assertEquals(ExSheet.Share, c.state.sheet)
+
+        // 复制链接 / 复制时间戳链接 / 系统分享：各自收起并清目标
+        c.send(ExIntent.ShareCopyLink)
+        assertEquals(ExSheet.None, c.state.sheet)
+        assertNull(c.state.share)
+        c.send(ExIntent.ShareEpisode("ep-0"))
+        c.send(ExIntent.ShareCopyAt)
+        assertEquals(ExSheet.None, c.state.sheet)
+        assertNull(c.state.share)
+        c.send(ExIntent.ShareEpisode("ep-0"))
+        c.send(ExIntent.ShareSystem)
+        assertEquals(ExSheet.None, c.state.sheet)
+        assertNull(c.state.share)
+
+        // 点遮罩关闭（CloseSheet）同样清目标；不存在的单集不打开面板
+        c.send(ExIntent.ShareEpisode("ep-0"))
+        c.send(ExIntent.CloseSheet)
+        assertEquals(ExSheet.None, c.state.sheet)
+        assertNull(c.state.share)
+        assertNull(c.state.shareId)
+        c.send(ExIntent.ShareEpisode("nope"))
+        assertEquals(ExSheet.None, c.state.sheet)
+        assertNull(c.state.share)
     }
 
     private fun argb(c: Color): Long {

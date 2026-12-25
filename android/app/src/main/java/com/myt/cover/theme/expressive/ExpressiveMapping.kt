@@ -4,6 +4,7 @@ import com.myt.cover.data.AiAnswerState
 import com.myt.cover.data.ChartEntry
 import com.myt.cover.data.LocalAudio
 import com.myt.cover.data.RadioStation
+import com.myt.cover.data.ShareRules
 import com.myt.cover.model.Alternate
 import com.myt.cover.model.Episode
 import com.myt.cover.model.Person
@@ -1002,4 +1003,30 @@ object ExpressiveMapping {
         hint = hint,
         aiConfigured = aiConfigured,
     )
+
+    /** 分享面板链接短显（与经典 ShareSheet.shortForSheet 同口径）：超过 50 字截成 47 + …。 */
+    fun shareShort(text: String): String = if (text.length <= 50) text else text.take(47) + "…"
+
+    /**
+     * 单集分享面板：按经典 EpisodeShareSheet 的口径构造四行所需的全部数据——
+     * 标题「单集 — 节目」、当前位置夹到 [0, 时长] 后的时钟与带时间戳链接（统一走 [ShareRules]）。
+     */
+    fun share(episodeId: String, show: Show, episode: Episode, positionSec: Int): ExShare {
+        val upper = if (episode.durationSec > 0) episode.durationSec else Int.MAX_VALUE
+        val pos = positionSec.coerceAtLeast(0).coerceAtMost(upper)
+        val link = ShareRules.episodeLink(episode, show)
+        val atLink = ShareRules.linkAt(episode, show, pos)
+        return ExShare(
+            episodeId = episodeId,
+            show = show,
+            episode = episode,
+            title = listOf(episode.title, show.name).filter { it.isNotBlank() }.joinToString(" — "),
+            stamp = ShareRules.fmt(pos),
+            link = link,
+            linkShort = shareShort(link),
+            atLink = atLink,
+            atLinkShort = shareShort(atLink),
+            positionSec = pos,
+        )
+    }
 }
