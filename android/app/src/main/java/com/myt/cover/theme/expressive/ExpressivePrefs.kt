@@ -108,6 +108,13 @@ object ExpressivePrefs {
         sp?.edit()?.putBoolean(K_DYNAMIC, on)?.apply()
     }
 
+    /** 仅测试用：清掉进程内缓存，模拟「冷启动重新从磁盘读取」。 */
+    internal fun resetForTests() {
+        sp = null
+        enabled = false
+        look = ExpressiveLook()
+    }
+
     private inline fun <reified T : Enum<T>> enumOr(raw: String?, fallback: T): T =
         enumValues<T>().firstOrNull { it.name == raw } ?: fallback
 }
