@@ -541,6 +541,42 @@ class ExpressiveDemoController(
         return s.copy(showDetail = detail)
     }
 
+    /** 由目录单集 + 预览进度重算单集详情（hero / 主胶囊 / 次动作 / 章节高亮 / 文字稿预览）。 */
+    private fun withEpisode(s: ExUiState): ExUiState {
+        val id = s.episodeId ?: return s.copy(episodeDetail = null)
+        val ex = s.episodes.firstOrNull { it.id == id } ?: return s.copy(episodeDetail = null)
+        val ep = ex.episode
+        val frac = demoProgress[id] ?: 0f
+        val durMs = ep.durationSec * 1000L
+        val isCurrent = s.nowPlayingId == id
+        // 当前集用实时播放位（暂停后主胶囊才能正确变「继续播放」）；其它集用预览进度分数
+        val progressMs = if (isCurrent) s.positionMs.coerceIn(0L, durMs) else (durMs * frac).toLong()
+        val activeChapter = if (!isCurrent || ep.chapters.isEmpty()) {
+            -1
+        } else {
+            ep.chapters.indexOfLast { progressMs >= it.startSec * 1000L }.coerceAtLeast(0)
+        }
+        val detail = ExpressiveMapping.episodeDetail(
+            show = ex.show,
+            ep = ep,
+            favorite = ex.isFavorite,
+            downloaded = ex.isDownloaded,
+            downloading = dlProgress.containsKey(id),
+            isCurrent = isCurrent,
+            playing = isCurrent && s.isPlaying,
+            progressMs = progressMs,
+            chaptersLoading = false,
+            chaptersChecked = true,
+            chapterError = null,
+            aiBusy = false,
+            aiError = null,
+            lines = ex.transcript,
+            bilingual = true,
+            activeChapter = activeChapter,
+        )
+        return s.copy(episodeDetail = detail)
+    }
+
     private fun reduce(s: ExUiState, intent: ExIntent): ExUiState {
         return when (intent) {
         ExIntent.TogglePlay -> s.copy(isPlaying = !s.isPlaying)
@@ -550,7 +586,7 @@ class ExpressiveDemoController(
         ExIntent.NextEpisode -> switchEpisode(s, 1)
         is ExIntent.PlayEpisode -> {
             val target = s.episode(intent.id) ?: return s
-            if (s.nowPlayingId == intent.id) {
+            val next = if (s.nowPlayingId == intent.id) {
                 s.copy(heroId = target.id, sheet = ExSheet.None, view = if (intent.openPlayer) ExView.Player else s.view)
             } else {
                 s.copy(
@@ -564,6 +600,8 @@ class ExpressiveDemoController(
                     view = if (intent.openPlayer) ExView.Player else s.view,
                 )
             }
+            // 停在单集详情上起播时同步刷新详情里的播放态 / 当前章
+            if (next.view == ExView.EpisodeDetail) withEpisode(next) else next
         }
         ExIntent.ToggleLiked -> {
             val next = !s.liked
@@ -730,6 +768,75 @@ class ExpressiveDemoController(
             reduce(s, ExIntent.PlayEpisode(latest, openPlayer = true))
         }
         is ExIntent.ShareShow -> s
+        // ---- 单集详情 ----
+        is ExIntent.OpenEpisodeDetail -> {
+            val from = s.view
+            withEpisode(
+                s.copy(
+                    view = ExView.EpisodeDetail,
+                    sheet = ExSheet.None,
+                    episodeId = intent.id,
+                    episodeReturn = if (from == ExView.EpisodeDetail) s.episodeReturn else from,
+                )
+            )
+        }
+        is ExIntent.ToggleEpisodeFavorite -> {
+            val patched = s.patch(intent.id) { it.copy(isFavorite = !it.isFavorite) }
+            val fav = patched.episode(intent.id)?.isFavorite == true
+            val favs = if (fav) {
+                if (patched.favorites.any { it.id == intent.id }) {
+                    patched.favorites.map { if (it.id == intent.id) patched.episode(intent.id) ?: it else it }
+                } else {
+                    patched.favorites + listOfNotNull(patched.episode(intent.id))
+                }
+            } else {
+                patched.favorites.filterNot { it.id == intent.id }
+            }
+            withEpisode(patched.copy(favorites = favs, liked = if (s.nowPlayingId == intent.id) fav else s.liked))
+        }
+        is ExIntent.AddEpisodeToQueue -> {
+            val ep = s.episode(intent.id) ?: return s
+            if (s.queue.any { it.id == ep.id }) return s
+            s.copy(queue = s.queue + ep, inQueue = s.nowPlayingId == ep.id)
+        }
+        is ExIntent.DownloadEpisode -> {
+            val ep = s.episode(intent.id) ?: return s
+            if (ep.isDownloaded || dlProgress.containsKey(ep.id)) return s
+            dlProgress = dlProgress + (ep.id to 0f)
+            withEpisode(withDownloads(s))
+        }
+        is ExIntent.ShareEpisode -> s
+        is ExIntent.RefreshEpisodeChapters -> s
+        is ExIntent.GenerateEpisodeChapters -> s
+        is ExIntent.PlayChapter -> {
+            val startMs = intent.startSec * 1000L
+            if (s.episode(intent.id) == null) return s
+            if (s.nowPlayingId == intent.id) {
+                s.copy(view = ExView.Player, sheet = ExSheet.None, episodeId = null, episodeDetail = null, positionMs = startMs, isPlaying = true)
+            } else {
+                reduce(s, ExIntent.PlayEpisode(intent.id, openPlayer = true)).copy(positionMs = startMs)
+            }
+        }
+        is ExIntent.PlayEpisodeAction -> if (s.episode(intent.id) == null) {
+            s
+        } else if (s.nowPlayingId == intent.id) {
+            withEpisode(s.copy(isPlaying = !s.isPlaying))
+        } else {
+            reduce(s, ExIntent.PlayEpisode(intent.id, openPlayer = false))
+        }
+        is ExIntent.ReadEpisode -> if (s.episode(intent.id) == null) {
+            s
+        } else {
+            s.copy(
+                view = ExView.Transcript,
+                trFocus = false,
+                trJumpSec = intent.startSec,
+                trReturn = ExView.EpisodeDetail,
+                sheet = ExSheet.None,
+                nowPlayingId = intent.id,
+                positionMs = intent.startSec?.let { (it * 1000.0).toLong() } ?: s.positionMs,
+            )
+        }
         ExIntent.OpenLocalFiles -> s.copy(
             view = ExView.LocalFiles,
             sheet = ExSheet.None,
@@ -806,6 +913,7 @@ class ExpressiveDemoController(
                 view = ExView.Transcript,
                 trFocus = false,
                 trJumpSec = item.startSec,
+                trReturn = ExView.Notes,
                 sheet = ExSheet.None,
                 nowPlayingId = item.episodeId,
                 positionMs = (item.startSec * 1000.0).toLong(),
@@ -820,6 +928,7 @@ class ExpressiveDemoController(
                 view = ExView.Transcript,
                 trFocus = false,
                 trJumpSec = item.startSec,
+                trReturn = ExView.Notes,
                 sheet = ExSheet.None,
                 nowPlayingId = item.episodeId,
                 positionMs = (item.startSec * 1000.0).toLong(),
@@ -831,6 +940,7 @@ class ExpressiveDemoController(
                 view = ExView.Transcript,
                 trFocus = false,
                 trJumpSec = null,
+                trReturn = ExView.Notes,
                 sheet = ExSheet.None,
                 nowPlayingId = intent.episodeId,
             )
@@ -869,8 +979,8 @@ class ExpressiveDemoController(
         ExIntent.OpenQueue -> s.copy(sheet = ExSheet.Queue)
         ExIntent.OpenFeatures -> s.copy(sheet = ExSheet.Features)
         ExIntent.CloseSheet -> s.copy(sheet = ExSheet.None)
-        ExIntent.OpenTranscript -> s.copy(view = ExView.Transcript, trFocus = false, trJumpSec = null, sheet = ExSheet.None)
-        ExIntent.CloseTranscript -> s.copy(view = ExView.Player, trFocus = false, trJumpSec = null)
+        ExIntent.OpenTranscript -> s.copy(view = ExView.Transcript, trFocus = false, trJumpSec = null, trReturn = ExView.Player, sheet = ExSheet.None)
+        ExIntent.CloseTranscript -> s.copy(view = s.trReturn, trFocus = false, trJumpSec = null)
         is ExIntent.SetTrLang -> s.copy(trLang = intent.lang)
         is ExIntent.SetTrFocus -> s.copy(trFocus = intent.on)
         is ExIntent.SetAppearance -> s.copy(appearance = intent.mode)
@@ -883,16 +993,20 @@ class ExpressiveDemoController(
             s.view == ExView.LocalFiles && s.localSheet != ExLocalSheet.None -> s.copy(localSheet = ExLocalSheet.None)
             // 节目详情：回到进来之前那一页，清掉详情持有
             s.view == ExView.ShowDetail -> s.copy(view = s.showReturn, showId = null, showDetail = null)
+            // 单集详情：回到进来之前那一页，清掉详情持有
+            s.view == ExView.EpisodeDetail -> s.copy(view = s.episodeReturn, episodeId = null, episodeDetail = null)
             // 发现页：榜单浮层开着时先收浮层
             s.view == ExView.Discover && s.chartOpen -> s.copy(chartOpen = false)
             s.view == ExView.Transcript && s.trFocus -> s.copy(trFocus = false)
-            s.view == ExView.Transcript -> s.copy(view = ExView.Player, trFocus = false, trJumpSec = null)
+            s.view == ExView.Transcript -> s.copy(view = s.trReturn, trFocus = false, trJumpSec = null)
             s.view != ExView.Home -> s.copy(
                 view = ExView.Home,
                 statsDay = -1,
                 statsDate = "",
                 statsDayDetail = emptyList(),
                 trJumpSec = null,
+                episodeId = null,
+                episodeDetail = null,
             )
             else -> s
         }

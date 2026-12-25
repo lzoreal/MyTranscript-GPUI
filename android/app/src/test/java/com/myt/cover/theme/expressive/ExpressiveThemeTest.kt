@@ -478,7 +478,7 @@ class ExpressiveThemeTest {
         assertEquals(ex.episodeId, c.state.nowPlayingId)
         assertEquals(ex.startSec, c.state.trJumpSec!!, 0.0)
         c.send(ExIntent.Back)
-        assertEquals(ExView.Player, c.state.view)
+        assertEquals(ExView.Notes, c.state.view) // 从摘录跳进文字稿，返回回到摘录与笔记
         assertNull(c.state.trJumpSec)
 
         c.send(ExIntent.OpenNotes)
@@ -883,6 +883,107 @@ class ExpressiveThemeTest {
         c.send(ExIntent.PlayShowLatest(other.id))
         assertEquals(ExView.Player, c.state.view)
         assertEquals(latestOfOther, c.state.nowPlayingId)
+    }
+
+    @Test
+    fun demo_episode_detail_from_player_actions_and_back() {
+        val c = ExpressiveDemoController(systemDark = { true })
+        val eps = c.state.episodes
+        val hero = eps.first()
+        // 播放页顶栏「单集详情」：进入当前在播集的详情，记下来路是播放页
+        c.send(ExIntent.PlayEpisode(hero.id, openPlayer = true))
+        assertEquals(ExView.Player, c.state.view)
+        c.send(ExIntent.OpenEpisodeDetail(hero.id))
+        assertEquals(ExView.EpisodeDetail, c.state.view)
+        assertEquals(hero.id, c.state.episodeId)
+        assertEquals(ExView.Player, c.state.episodeReturn)
+        val d = c.state.episodeDetail!!
+        assertEquals(hero.id, d.id)
+        assertEquals(hero.show.name, d.showName)
+        assertEquals(hero.episode.title, d.title)
+        assertTrue(d.meta.contains(hero.episode.dateLabel))
+        assertTrue(d.meta.contains("${hero.episode.chapters.size} 章"))
+        // 正在播 → 主胶囊「暂停」且 partial（ep-0 预览进度为进行中）
+        assertTrue(d.isCurrent)
+        assertTrue(d.playing)
+        assertEquals("暂停", d.playLabel)
+        assertEquals("已下载", d.downloadLabel)
+        assertEquals(hero.episode.chapters.size, d.chapters.size)
+        // 当前章高亮：高亮章节就是播放进度所在的章（唯一一处）
+        val pos = ExpressiveDemoData.starts.getValue(hero.id)
+        val expectIdx = hero.episode.chapters.indexOfLast { pos >= it.startSec * 1000L }.coerceAtLeast(0)
+        assertEquals(expectIdx, d.chapters.indexOfFirst { it.active })
+        assertEquals(1, d.chapters.count { it.active })
+        // 文字稿预览 + 说明
+        assertEquals(3, d.lines.size)
+        assertEquals(hero.transcript.first().en, d.lines.first().en)
+        assertTrue(d.chaptersStateText.startsWith("章节 · "))
+
+        // 主胶囊（当前集）：播放 ↔ 暂停
+        c.send(ExIntent.PlayEpisodeAction(hero.id))
+        assertFalse(c.state.isPlaying)
+        assertEquals("继续播放", c.state.episodeDetail!!.playLabel)
+        c.send(ExIntent.PlayEpisodeAction(hero.id))
+        assertTrue(c.state.isPlaying)
+        assertEquals("暂停", c.state.episodeDetail!!.playLabel)
+
+        // 收藏切换：已收藏 → 收藏（详情与收藏列表同步移除）
+        c.send(ExIntent.ToggleEpisodeFavorite(hero.id))
+        assertFalse(c.state.episodeDetail!!.isFavorite)
+        assertTrue(c.state.favorites.none { it.id == hero.id })
+        c.send(ExIntent.ToggleEpisodeFavorite(hero.id))
+        assertTrue(c.state.episodeDetail!!.isFavorite)
+
+        // 加入队列（预览初始队列含全部示例单集，先清空；重复加入不叠两份）
+        c.send(ExIntent.ClearQueue)
+        assertTrue(c.state.queue.none { it.id == hero.id })
+        c.send(ExIntent.AddEpisodeToQueue(hero.id))
+        assertTrue(c.state.queue.any { it.id == hero.id })
+        c.send(ExIntent.AddEpisodeToQueue(hero.id))
+        assertEquals(1, c.state.queue.count { it.id == hero.id })
+
+        // 点章节行：当前集 → 定位并回播放页
+        val second = d.chapters[1]
+        c.send(ExIntent.PlayChapter(hero.id, second.startSec))
+        assertEquals(ExView.Player, c.state.view)
+        assertEquals(second.startSec * 1000L, c.state.positionMs)
+        assertNull(c.state.episodeDetail)
+
+        // 从播放页再进：点文字稿某一行 → 进文字稿并记着来路是单集详情，返回回单集详情
+        c.send(ExIntent.OpenEpisodeDetail(hero.id))
+        val line = c.state.episodeDetail!!.lines[1]
+        c.send(ExIntent.ReadEpisode(hero.id, line.startSec))
+        assertEquals(ExView.Transcript, c.state.view)
+        assertEquals(line.startSec, c.state.trJumpSec)
+        assertEquals(ExView.EpisodeDetail, c.state.trReturn)
+        c.send(ExIntent.Back)
+        assertEquals(ExView.EpisodeDetail, c.state.view)
+        assertEquals(ExView.Player, c.state.episodeReturn)
+
+        // 点封面 → 节目详情；从节目详情返回 → 回到单集详情（单集持有还在）
+        val showId = hero.show.id
+        c.send(ExIntent.OpenShow(showId))
+        assertEquals(ExView.ShowDetail, c.state.view)
+        assertEquals(ExView.EpisodeDetail, c.state.showReturn)
+        c.send(ExIntent.Back)
+        assertEquals(ExView.EpisodeDetail, c.state.view)
+        assertEquals(hero.id, c.state.episodeDetail!!.id)
+
+        // 返回：回到播放页并清掉详情持有
+        c.send(ExIntent.Back)
+        assertEquals(ExView.Player, c.state.view)
+        assertNull(c.state.episodeId)
+        assertNull(c.state.episodeDetail)
+
+        // 非当前集：播放键起播该集但不切页；下载键记入下载中
+        val other = eps.first { it.id != hero.id && !it.isDownloaded }
+        c.send(ExIntent.OpenEpisodeDetail(other.id))
+        c.send(ExIntent.PlayEpisodeAction(other.id))
+        assertEquals(other.id, c.state.nowPlayingId)
+        assertEquals(ExView.EpisodeDetail, c.state.view)
+        c.send(ExIntent.DownloadEpisode(other.id))
+        assertEquals("下载中", c.state.episodeDetail!!.downloadLabel)
+        assertTrue(c.state.episodeDetail!!.downloading)
     }
 
     @Test

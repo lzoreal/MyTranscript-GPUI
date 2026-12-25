@@ -27,18 +27,25 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import com.myt.cover.AppViewModel
 import com.myt.cover.addToQueue
+import com.myt.cover.aiChapterError
+import com.myt.cover.aiChaptersBusy
 import com.myt.cover.applyDownloadTranscript
 import com.myt.cover.applyGlassQuality
 import com.myt.cover.applySpeed
 import com.myt.cover.applyWifiOnlyDownload
 import com.myt.cover.cancelLocalRecording
 import com.myt.cover.cancelLocalTranscribe
+import com.myt.cover.chapterError
+import com.myt.cover.chaptersChecked
+import com.myt.cover.chaptersLoading
 import com.myt.cover.clearExcerpts
 import com.myt.cover.clearLocalLinkError
 import com.myt.cover.clearQueue
 import com.myt.cover.data.RadioStation
+import com.myt.cover.ensureChapters
 import com.myt.cover.excerptJump
 import com.myt.cover.exportExcerptsToUri
+import com.myt.cover.generateAiChapters
 import com.myt.cover.importLocalAudio
 import com.myt.cover.importLocalAudioFromLink
 import com.myt.cover.isInQueue
@@ -47,6 +54,7 @@ import com.myt.cover.markInboxRead
 import com.myt.cover.markInboxUnread
 import com.myt.cover.radioNowPlayingFor
 import com.myt.cover.reader.Excerpts
+import com.myt.cover.refreshChapters
 import com.myt.cover.removeExcerpt
 import com.myt.cover.removeFromInbox
 import com.myt.cover.removeFromQueue
@@ -411,6 +419,48 @@ class ExpressiveBridge internal constructor(
             } else {
                 null
             }
+            // 单集详情：只在详情视图里读章节 / 文字稿 / 下载进度（这些状态变化不惊动其它页面）。
+            val onEpisode = ui.view == ExView.EpisodeDetail
+            val episodeDetail = if (onEpisode) {
+                val raw = ui.episodeId?.let { vm.episode(it) }
+                val detailShow = raw?.let { vm.show(it.showId) }
+                if (raw == null || detailShow == null) {
+                    null
+                } else {
+                    val isCur = pb.currentMediaId == raw.id
+                    val progMs = vm.progressMs(raw)
+                    val activeChapter = if (!isCur || raw.chapters.isEmpty()) {
+                        -1
+                    } else {
+                        raw.chapters.indexOfLast { progMs >= it.startSec * 1000L }.coerceAtLeast(0)
+                    }
+                    val trLines = if (vm.isTranscriptReady(raw.id)) {
+                        ExpressiveMapping.transcript(vm.transcriptLines(raw.id))
+                    } else {
+                        emptyList()
+                    }
+                    ExpressiveMapping.episodeDetail(
+                        show = detailShow,
+                        ep = raw,
+                        favorite = raw.id in favorites,
+                        downloaded = vm.isDownloaded(raw.id),
+                        downloading = vm.downloadProgress.containsKey(raw.id),
+                        isCurrent = isCur,
+                        playing = isCur && pb.connected && pb.isPlaying && !pb.ended,
+                        progressMs = progMs,
+                        chaptersLoading = vm.chaptersLoading(raw.id),
+                        chaptersChecked = vm.chaptersChecked(raw.id),
+                        chapterError = vm.chapterError(raw.id),
+                        aiBusy = vm.aiChaptersBusy(raw.id),
+                        aiError = vm.aiChapterError(raw.id),
+                        lines = trLines,
+                        bilingual = vm.bilingual,
+                        activeChapter = activeChapter,
+                    )
+                }
+            } else {
+                null
+            }
             // 本地文件只在本地文件视图里读（录音期间 500ms 计时只在那一页触发重组）。
             val onLocal = ui.view == ExView.LocalFiles
             val localFiles = if (onLocal) ExpressiveMapping.localFiles(vm.localFiles, vm.localBatchRunning, vm.localActiveId) else emptyList()
@@ -427,6 +477,10 @@ class ExpressiveBridge internal constructor(
                 showReturn = ui.showReturn,
                 showTab = ui.showTab,
                 showDetail = showDetail,
+                episodeId = if (onEpisode) ui.episodeId else null,
+                episodeReturn = ui.episodeReturn,
+                episodeDetail = episodeDetail,
+                trReturn = ui.trReturn,
                 downloads = downloads,
                 downloadTotalBytes = downloadTotalBytes,
                 downloadCount = downloadCount,
@@ -617,6 +671,60 @@ class ExpressiveBridge internal constructor(
                 sharePayload = "${s.name} — ${s.host} · ${s.freq} · ${s.cat}"
                 shareTicket += 1
             }
+            // ---- 单集详情 ----
+            is ExIntent.OpenEpisodeDetail -> {
+                val from = ui.view
+                ui = ui.copy(
+                    view = ExView.EpisodeDetail,
+                    sheet = ExSheet.None,
+                    episodeId = intent.id,
+                    episodeReturn = if (from == ExView.EpisodeDetail) ui.episodeReturn else from,
+                )
+            }
+            is ExIntent.ToggleEpisodeFavorite -> vm.toggleFavorite(intent.id)
+            is ExIntent.AddEpisodeToQueue -> vm.episode(intent.id)?.let { vm.addToQueue(it) }
+            is ExIntent.DownloadEpisode -> {
+                val ep = vm.episode(intent.id) ?: return
+                when {
+                    !ep.hasAudio -> vm.toast("该集没有可下载的音频或视频地址")
+                    vm.isDownloaded(ep.id) -> vm.toast("已下载这一集")
+                    vm.downloadFraction(ep.id) != null -> vm.toast("正在下载这一集…")
+                    else -> vm.startDownload(ep)
+                }
+            }
+            is ExIntent.ShareEpisode -> {
+                val ep = vm.episode(intent.id) ?: return
+                val s = vm.show(ep.showId)
+                sharePayload = listOfNotNull(ep.title, s?.name).filter { it.isNotBlank() }.joinToString(" — ")
+                shareTicket += 1
+            }
+            is ExIntent.RefreshEpisodeChapters -> vm.refreshChapters(intent.id)
+            is ExIntent.GenerateEpisodeChapters -> vm.generateAiChapters(intent.id)
+            is ExIntent.PlayChapter -> {
+                val ep = vm.episode(intent.id) ?: return
+                if (!ep.hasAudio) {
+                    vm.toast("该集没有可播放的音频或视频地址")
+                    return
+                }
+                val targetMs = intent.startSec * 1000L
+                if (vm.playbackState.currentMediaId == ep.id) vm.seekTo(targetMs) else vm.playAndSeek(ep, targetMs)
+                vm.openPlayer()
+                ui = ui.copy(view = ExView.Player, sheet = ExSheet.None, episodeId = null, episodeDetail = null)
+            }
+            is ExIntent.PlayEpisodeAction -> vm.episode(intent.id)?.let { vm.onEpisodePlayClicked(it) }
+            is ExIntent.ReadEpisode -> {
+                // 模块关闭时不切页（VM 的 openReader* 自己给提示）
+                if (intent.startSec != null) vm.openReaderAt(intent.id, intent.startSec) else vm.openReader(intent.id)
+                if (vm.moduleTranscript && vm.episode(intent.id) != null) {
+                    ui = ui.copy(
+                        view = ExView.Transcript,
+                        sheet = ExSheet.None,
+                        trFocus = false,
+                        trJumpSec = intent.startSec,
+                        trReturn = ExView.EpisodeDetail,
+                    )
+                }
+            }
             ExIntent.OpenLocalFiles -> ui = ui.copy(view = ExView.LocalFiles, sheet = ExSheet.None, localSheet = ExLocalSheet.None)
             ExIntent.OpenLocalImportSheet -> ui = ui.copy(localSheet = ExLocalSheet.Import)
             ExIntent.OpenLocalLinkSheet -> {
@@ -656,7 +764,7 @@ class ExpressiveBridge internal constructor(
                 // 起播 / seek / 找不到这一集或没有音频的提示都由既有 excerptJump 负责
                 vm.excerptJump(item.episodeId, item.start)
                 if (ep != null && ep.hasAudio) {
-                    ui = ui.copy(view = ExView.Transcript, sheet = ExSheet.None, trFocus = false, trJumpSec = null)
+                    ui = ui.copy(view = ExView.Transcript, sheet = ExSheet.None, trFocus = false, trJumpSec = null, trReturn = ExView.Notes)
                 }
             }
             is ExIntent.RemoveExcerpt -> vm.removeExcerpt(intent.id)
@@ -675,7 +783,7 @@ class ExpressiveBridge internal constructor(
                 // 复用既有阅读入口：切到该集、加载文字稿、记已读；模块关闭时它自己给出提示
                 vm.openReaderAt(item.episodeId, item.startSec)
                 if (vm.moduleTranscript) {
-                    ui = ui.copy(view = ExView.Transcript, sheet = ExSheet.None, trFocus = false, trJumpSec = item.startSec)
+                    ui = ui.copy(view = ExView.Transcript, sheet = ExSheet.None, trFocus = false, trJumpSec = item.startSec, trReturn = ExView.Notes)
                 }
             }
             is ExIntent.OpenNote -> {
@@ -686,7 +794,7 @@ class ExpressiveBridge internal constructor(
                 }
                 vm.openReaderAt(item.episodeId, null)
                 if (vm.moduleTranscript) {
-                    ui = ui.copy(view = ExView.Transcript, sheet = ExSheet.None, trFocus = false, trJumpSec = null)
+                    ui = ui.copy(view = ExView.Transcript, sheet = ExSheet.None, trFocus = false, trJumpSec = null, trReturn = ExView.Notes)
                 }
             }
             ExIntent.OpenRadio -> {
@@ -707,8 +815,8 @@ class ExpressiveBridge internal constructor(
             ExIntent.OpenQueue -> ui = ui.copy(sheet = ExSheet.Queue)
             ExIntent.OpenFeatures -> ui = ui.copy(sheet = ExSheet.Features)
             ExIntent.CloseSheet -> ui = ui.copy(sheet = ExSheet.None)
-            ExIntent.OpenTranscript -> ui = ui.copy(view = ExView.Transcript, trFocus = false, trJumpSec = null, sheet = ExSheet.None)
-            ExIntent.CloseTranscript -> ui = ui.copy(view = ExView.Player, trFocus = false, trJumpSec = null)
+            ExIntent.OpenTranscript -> ui = ui.copy(view = ExView.Transcript, trFocus = false, trJumpSec = null, sheet = ExSheet.None, trReturn = ExView.Player)
+            ExIntent.CloseTranscript -> ui = ui.copy(view = ui.trReturn, trFocus = false, trJumpSec = null)
             is ExIntent.SetTrLang -> ExpressivePrefs.setTrLang(app, intent.lang)
             is ExIntent.SetTrFocus -> ui = ui.copy(trFocus = intent.on)
             is ExIntent.SetAppearance -> ExpressivePrefs.setAppearance(app, intent.mode)
@@ -782,16 +890,24 @@ class ExpressiveBridge internal constructor(
         ui = when {
             s.sheet != ExSheet.None -> ui.copy(sheet = ExSheet.None)
             s.view == ExView.Transcript && s.trFocus -> ui.copy(trFocus = false)
-            s.view == ExView.Transcript -> ui.copy(view = ExView.Player, trFocus = false, trJumpSec = null)
+            s.view == ExView.Transcript -> ui.copy(view = s.trReturn, trFocus = false, trJumpSec = null)
             // 离开统计视图时顺手收起明细选中态，下次进来回到默认「今天」
             s.view == ExView.Stats -> ui.copy(view = ExView.Home, sheet = ExSheet.None, statsDay = -1, statsDate = "")
             // 本地文件页内有浮层时先收浮层（录音浮层由录制状态驱动，不靠这一支）
             s.view == ExView.LocalFiles && s.localSheet != ExLocalSheet.None -> ui.copy(localSheet = ExLocalSheet.None)
-            // 节目详情：回到进来之前那一页（发现 / 搜索 / 首页），清掉详情持有
+            // 节目详情：回到进来之前那一页（发现 / 搜索 / 首页 / 单集详情），清掉详情持有
             s.view == ExView.ShowDetail -> ui.copy(view = s.showReturn, showId = null, showDetail = null, sheet = ExSheet.None)
+            // 单集详情：回到进来之前那一页（播放页等），清掉详情持有
+            s.view == ExView.EpisodeDetail -> ui.copy(view = s.episodeReturn, episodeId = null, episodeDetail = null, sheet = ExSheet.None)
             // 发现页：榜单浮层开着时先收浮层
             s.view == ExView.Discover && s.chartOpen -> ui.copy(chartOpen = false)
-            s.view != ExView.Home -> ui.copy(view = ExView.Home, sheet = ExSheet.None, chartOpen = false)
+            s.view != ExView.Home -> ui.copy(
+                view = ExView.Home,
+                sheet = ExSheet.None,
+                chartOpen = false,
+                episodeId = null,
+                episodeDetail = null,
+            )
             else -> ui
         }
     }
@@ -813,6 +929,14 @@ fun ExpressiveThemeHost(
     LaunchedEffect(state.view, state.nowPlayingId) {
         if (state.view == ExView.Transcript) {
             state.nowPlayingId?.let { vm.ensureTranscript(it) }
+        }
+    }
+    // 进入单集详情时补齐章节与文字稿（与经典 EpisodeScreen 的 LaunchedEffect 同口径）
+    LaunchedEffect(state.view, state.episodeId) {
+        if (state.view == ExView.EpisodeDetail) {
+            val id = state.episodeId ?: return@LaunchedEffect
+            vm.ensureChapters(id)
+            vm.ensureTranscript(id)
         }
     }
 

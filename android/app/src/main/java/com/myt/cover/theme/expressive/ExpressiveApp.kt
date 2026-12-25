@@ -110,6 +110,9 @@ fun ExpressiveApp(
                     ExView.ShowDetail -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
                         ExShowView(state = state, send = send, contentPadding = pad)
                     }
+                    ExView.EpisodeDetail -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
+                        ExEpisodeView(state = state, send = send, contentPadding = pad)
+                    }
                     ExView.LocalFiles -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
                         ExLocalFilesView(state = state, send = send, contentPadding = pad)
                     }

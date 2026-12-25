@@ -379,6 +379,90 @@ object ExpressiveMapping {
         )
     }
 
+/** 单集详情（对应经典 EpisodeScreen）：hero、元信息、主胶囊、下载键、章节四态与高亮、文字稿预览、节目说明。 */
+    fun chaptersStateText(aiBusy: Boolean, loading: Boolean, count: Int, aiOrigin: Boolean): String = when {
+        aiBusy -> "正在用 AI 生成章节…"
+        loading -> "正在加载章节…"
+        count > 0 -> (if (aiOrigin) "AI 章节" else "章节") + " · $count 段"
+        else -> "尚未加载章节"
+    }
+
+    fun episodeDetail(
+        show: Show,
+        ep: Episode,
+        favorite: Boolean,
+        downloaded: Boolean,
+        downloading: Boolean,
+        isCurrent: Boolean,
+        playing: Boolean,
+        progressMs: Long,
+        chaptersLoading: Boolean,
+        chaptersChecked: Boolean,
+        chapterError: String?,
+        aiBusy: Boolean,
+        aiError: String?,
+        lines: List<ExTranscriptLine>,
+        bilingual: Boolean,
+        activeChapter: Int = -1,
+    ): ExEpisodeDetail {
+        val durMs = ep.durationSec * 1000L
+        val partial = progressMs > 3_000L && progressMs < durMs - 15_000L
+        val playLabel = when {
+            playing -> "暂停"
+            partial -> "继续播放"
+            else -> "播放"
+        }
+        val downloadLabel = when {
+            downloaded -> "已下载"
+            downloading -> "下载中"
+            else -> "下载"
+        }
+        val aiOrigin = ep.chaptersOrigin.startsWith("Gemini")
+        val chaptersEmptyChecked = !chaptersLoading && !aiBusy && chaptersChecked && ep.chapters.isEmpty()
+        val meta = buildList {
+            if (ep.dateLabel.isNotBlank()) add(ep.dateLabel)
+            add(ExFormat.durationLabel(ep.durationSec))
+            if (ep.chapters.isNotEmpty()) add("${ep.chapters.size} 章")
+            if (!ep.hasAudio) add("无在线音频")
+        }.joinToString(" · ")
+        val rows = ep.chapters.mapIndexed { i, ch ->
+            ExEpisodeChapter(
+                index = i + 1,
+                title = ch.title,
+                startSec = ch.startSec,
+                clock = ExFormat.chapterClock(ch.startSec),
+                active = isCurrent && i == activeChapter,
+            )
+        }
+        return ExEpisodeDetail(
+            id = ep.id,
+            show = show,
+            showName = show.name,
+            title = ep.title,
+            meta = meta,
+            hasAudio = ep.hasAudio,
+            isFavorite = favorite,
+            downloaded = downloaded,
+            downloading = downloading,
+            downloadLabel = downloadLabel,
+            isCurrent = isCurrent,
+            playing = playing,
+            partial = partial,
+            playLabel = playLabel,
+            chaptersLoading = chaptersLoading,
+            chaptersEmptyChecked = chaptersEmptyChecked,
+            chaptersStateText = chaptersStateText(aiBusy, chaptersLoading, ep.chapters.size, aiOrigin),
+            chapterError = chapterError,
+            aiBusy = aiBusy,
+            aiError = aiError,
+            aiOrigin = aiOrigin,
+            chapters = rows,
+            lines = lines.take(3),
+            bilingual = bilingual,
+            description = ep.description,
+        )
+    }
+
 /** 下载 id 集合：已下载 ∪ 下载中，去重后按字典序（与经典下载页同口径）。 */
     fun downloadIds(downloaded: Set<String>, progressKeys: Set<String>): List<String> =
         (downloaded + progressKeys).distinct().sorted()

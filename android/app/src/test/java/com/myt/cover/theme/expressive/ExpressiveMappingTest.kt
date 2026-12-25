@@ -723,4 +723,83 @@ class ExpressiveMappingTest {
         assertEquals(3, ExpressiveMapping.jumpLineIndex(lines, 600.0))
         assertEquals(0, ExpressiveMapping.jumpLineIndex(emptyList(), 10.0))
     }
+
+    @Test
+    fun episode_detail_mapping_meta_labels_chapters_lines_and_states() {
+        val s = show("rest")
+        val lines = (0..4).map { ExTranscriptLine(it * 10.0, it * 10.0 + 9.0, "line $it", "行 $it") }
+        val chs = listOf(Chapter("开场", 0), Chapter("中段", 120), Chapter("收尾", 600))
+        val ep = episode("ep1", "rest", title = "第一集", dur = 1800).copy(
+            chapters = chs, chaptersOrigin = "Gemini", description = "节目说明正文",
+        )
+        // AI 章节 + 当前播放进行到第二章：元信息拼章数，主胶囊「暂停」，下载键「下载中」，章节高亮第 2 章
+        val d = ExpressiveMapping.episodeDetail(
+            show = s, ep = ep, favorite = true, downloaded = false, downloading = true,
+            isCurrent = true, playing = true, progressMs = 150_000L,
+            chaptersLoading = false, chaptersChecked = true, chapterError = null,
+            aiBusy = false, aiError = null, lines = lines, bilingual = true, activeChapter = 1,
+        )
+        assertEquals("ep1", d.id)
+        assertEquals("节目 rest", d.showName)
+        assertEquals("第一集", d.title)
+        assertEquals("2026/11/13 · 30 分钟 · 3 章", d.meta)
+        assertTrue(d.hasAudio)
+        assertTrue(d.isFavorite)
+        assertFalse(d.downloaded)
+        assertTrue(d.downloading)
+        assertEquals("下载中", d.downloadLabel)
+        assertTrue(d.isCurrent)
+        assertTrue(d.playing)
+        assertTrue(d.partial)
+        assertEquals("暂停", d.playLabel)
+        assertTrue(d.aiOrigin)
+        assertFalse(d.chaptersEmptyChecked)
+        assertEquals("AI 章节 · 3 段", d.chaptersStateText)
+        assertEquals(listOf(1, 2, 3), d.chapters.map { it.index })
+        assertEquals(listOf("开场", "中段", "收尾"), d.chapters.map { it.title })
+        assertEquals(listOf(0, 120, 600), d.chapters.map { it.startSec })
+        assertEquals(listOf("0:00", "2:00", "10:00"), d.chapters.map { it.clock })
+        assertEquals(listOf(false, true, false), d.chapters.map { it.active })
+        assertEquals(3, d.lines.size) // 只预览前三行
+        assertEquals("行 0", d.lines[0].zh)
+        assertEquals("节目说明正文", d.description)
+
+        // 非当前集 / 未播放 / 进度 4 秒：主胶囊「继续播放」；没有章节且已检查 → 空态行；下载键「已下载」
+        val ep2 = episode("ep2", "rest").copy(chapters = emptyList())
+        val d2 = ExpressiveMapping.episodeDetail(
+            show = s, ep = ep2, favorite = false, downloaded = true, downloading = false,
+            isCurrent = false, playing = false, progressMs = 4_000L,
+            chaptersLoading = false, chaptersChecked = true, chapterError = null,
+            aiBusy = false, aiError = null, lines = emptyList(), bilingual = false, activeChapter = 1,
+        )
+        assertEquals("2026/11/13 · 10 分钟", d2.meta)
+        assertEquals("已下载", d2.downloadLabel)
+        assertTrue(d2.partial)
+        assertEquals("继续播放", d2.playLabel)
+        assertFalse(d2.aiOrigin)
+        assertTrue(d2.chaptersEmptyChecked)
+        assertEquals("尚未加载章节", d2.chaptersStateText)
+        assertTrue(d2.chapters.isEmpty())
+        assertTrue(d2.lines.isEmpty())
+
+        // 进度不足 3 秒：主胶囊「播放」；下载键「下载」；无音频追加「无在线音频」；AI 忙碌状态行 + 两条错误各自保留
+        val ep3 = episode("ep3", "rest").copy(audioUrl = "", chapters = chs)
+        val d3 = ExpressiveMapping.episodeDetail(
+            show = s, ep = ep3, favorite = false, downloaded = false, downloading = false,
+            isCurrent = false, playing = false, progressMs = 2_000L,
+            chaptersLoading = false, chaptersChecked = true, chapterError = "超时",
+            aiBusy = true, aiError = "配额不足", lines = emptyList(), bilingual = false,
+        )
+        assertEquals("下载", d3.downloadLabel)
+        assertEquals("播放", d3.playLabel)
+        assertFalse(d3.partial)
+        assertFalse(d3.hasAudio)
+        assertEquals("2026/11/13 · 10 分钟 · 3 章 · 无在线音频", d3.meta)
+        assertEquals("正在用 AI 生成章节…", d3.chaptersStateText)
+        assertEquals("超时", d3.chapterError)
+        assertEquals("配额不足", d3.aiError)
+        assertEquals("正在加载章节…", ExpressiveMapping.chaptersStateText(false, true, 3, false))
+        assertEquals("章节 · 3 段", ExpressiveMapping.chaptersStateText(false, false, 3, false))
+        assertEquals("尚未加载章节", ExpressiveMapping.chaptersStateText(false, false, 0, false))
+    }
 }

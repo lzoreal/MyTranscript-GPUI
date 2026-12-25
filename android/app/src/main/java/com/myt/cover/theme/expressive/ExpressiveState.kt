@@ -8,7 +8,7 @@ import com.myt.cover.model.WordTime
 import java.util.Locale
 
 /** 主题内的一级画面。 */
-enum class ExView { Home, Inbox, History, Stats, Radio, LocalFiles, Notes, Favorites, Downloads, Discover, ShowDetail, Search, Player, Transcript, Settings }
+enum class ExView { Home, Inbox, History, Stats, Radio, LocalFiles, Notes, Favorites, Downloads, Discover, ShowDetail, EpisodeDetail, Search, Player, Transcript, Settings }
 
 /** 节目详情单集筛选（对应经典 ShowScreen 的 最新/最早/未听/已下载 四枚芯片）。 */
 enum class ExShowTab(val label: String) { New("最新"), Old("最早"), Unheard("未听"), Offline("已下载") }
@@ -303,6 +303,54 @@ data class ExShowDetail(
     val emptyText: String,
 )
 
+/** 单集详情里的一章：序号 + 标题 + 起始时间；[active] 为当前播放所在章。 */
+@Immutable
+data class ExEpisodeChapter(
+    val index: Int,
+    val title: String,
+    /** 章节起点（秒），点行跳到这里。 */
+    val startSec: Int,
+    val clock: String,
+    val active: Boolean,
+)
+
+/** 单集详情（仅 EpisodeDetail 视图填充）：对应经典 EpisodeScreen 的首屏与正文。 */
+@Immutable
+data class ExEpisodeDetail(
+    val id: String,
+    val show: Show,
+    val showName: String,
+    val title: String,
+    /** 「2026/11/13 · 10 分钟 · 5 章 · 无在线音频」（有才拼）。 */
+    val meta: String,
+    val hasAudio: Boolean,
+    val isFavorite: Boolean,
+    val downloaded: Boolean,
+    val downloading: Boolean,
+    /** 下载键文案：已下载 / 下载中 / 下载。 */
+    val downloadLabel: String,
+    val isCurrent: Boolean,
+    val playing: Boolean,
+    val partial: Boolean,
+    /** 主胶囊文案：暂停 / 继续播放 / 播放。 */
+    val playLabel: String,
+    val chaptersLoading: Boolean,
+    /** 已检查过且确实没有章节（且不在加载 / AI 生成中）——显示空态行 + AI 生成。 */
+    val chaptersEmptyChecked: Boolean,
+    /** 章节区状态行：「正在用 AI 生成章节…」/「正在加载章节…」/「章节 · 5 段」/「尚未加载章节」。 */
+    val chaptersStateText: String,
+    val chapterError: String?,
+    val aiBusy: Boolean,
+    val aiError: String?,
+    /** 当前章节来自 AI 生成（标题行按钮变为「恢复 RSS / AI 重新生成」）。 */
+    val aiOrigin: Boolean,
+    val chapters: List<ExEpisodeChapter>,
+    /** 文字稿预览（至多 3 行）；点行读那一句。 */
+    val lines: List<ExTranscriptLine>,
+    val bilingual: Boolean,
+    val description: String,
+)
+
 /** 直播电台一行（目录项 / 在播台）。 */
 @Immutable
 data class ExStation(
@@ -433,6 +481,15 @@ data class ExUiState(
     val showReturn: ExView = ExView.Home,
     val showTab: ExShowTab = ExShowTab.New,
     val showDetail: ExShowDetail? = null,
+
+    // ---- 单集详情（仅 EpisodeDetail 视图填充）----
+    /** 当前详情单集 id；离开详情后为 null。 */
+    val episodeId: String? = null,
+    /** 进入单集详情前所在视图（返回时回到这里）。 */
+    val episodeReturn: ExView = ExView.Home,
+    val episodeDetail: ExEpisodeDetail? = null,
+    /** 文字稿视图的返回目标（播放页 / 单集详情 / 摘录与笔记）；默认回播放页。 */
+    val trReturn: ExView = ExView.Player,
 
     /** 文字稿视图一次性的定位秒数（书签「回到原文那一句」）；消费后不再重复滚动。 */
     val trJumpSec: Double? = null,
@@ -574,6 +631,27 @@ sealed interface ExIntent {
     data class PlayShowLatest(val id: String) : ExIntent
     /** 分享节目文案（宿主拉起系统分享）。 */
     data class ShareShow(val id: String) : ExIntent
+    // ---- 单集详情 ----
+    /** 进单集详情（由播放页顶栏「单集详情」进入；返回回原视图）。 */
+    data class OpenEpisodeDetail(val id: String) : ExIntent
+    /** 收藏 / 取消收藏该集（调既有 toggleFavorite）。 */
+    data class ToggleEpisodeFavorite(val id: String) : ExIntent
+    /** 加入播放队列（调既有 addToQueue）。 */
+    data class AddEpisodeToQueue(val id: String) : ExIntent
+    /** 下载该集（无音频 / 已下载 / 下载中各自只给提示，否则 startDownload）。 */
+    data class DownloadEpisode(val id: String) : ExIntent
+    /** 分享单集（宿主拉起系统分享面板）。 */
+    data class ShareEpisode(val id: String) : ExIntent
+    /** 重抓章节（RSS / 播客章节）。 */
+    data class RefreshEpisodeChapters(val id: String) : ExIntent
+    /** AI 生成章节。 */
+    data class GenerateEpisodeChapters(val id: String) : ExIntent
+    /** 点章节行：当前集 seek 到章节起点，否则起播并定位，再进播放页。 */
+    data class PlayChapter(val id: String, val startSec: Int) : ExIntent
+    /** 主胶囊（播放 / 继续播放 / 暂停）：与经典 EpisodePlayPill 同口径走 onEpisodePlayClicked。 */
+    data class PlayEpisodeAction(val id: String) : ExIntent
+    /** 读文字稿 / 读全文 / 读某一行（可选定位秒数）；模块关闭时 VM 自己提示且不切页。 */
+    data class ReadEpisode(val id: String, val startSec: Double? = null) : ExIntent
     data object OpenLocalFiles : ExIntent
     data object OpenLocalImportSheet : ExIntent
     data object OpenLocalLinkSheet : ExIntent

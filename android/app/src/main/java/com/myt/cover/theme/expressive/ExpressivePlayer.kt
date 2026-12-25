@@ -109,6 +109,15 @@ private fun PlayerTopBar(
             iconSize = 21.dp,
             glass = !plain,
         )
+        Spacer(Modifier.width(8.dp))
+        ExIconButton(
+            icon = MpIconKind.Info,
+            contentDescription = "单集详情",
+            onClick = { send(ExIntent.OpenEpisodeDetail(ep.id)) },
+            size = 42.dp,
+            iconSize = 19.dp,
+            glass = !plain,
+        )
         if (!plain) {
             Spacer(Modifier.width(8.dp))
             ExGlyphButton(

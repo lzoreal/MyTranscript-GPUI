@@ -1,0 +1,427 @@
+package com.myt.cover.theme.expressive
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.myt.cover.ui.MpIcon
+import com.myt.cover.ui.MpIconKind
+
+/**
+ * 单集详情（对应经典 EpisodeScreen）：首屏是封面锚点 + 节目标题与元信息，主胶囊「播放 / 继续播放 / 暂停」+
+ * 「读文字稿」并列；次级动作一行无框图标键（加入队列 / 下载 / 收藏 / 分享）；正文为章节（四态 + 当前章高亮）、
+ * 文字稿前三行（点行进阅读页定位那一句）与节目说明。留白与字重分层，不加卡片容器与分隔线。
+ */
+@Composable
+fun ExEpisodeView(
+    state: ExUiState,
+    send: (ExIntent) -> Unit,
+    contentPadding: PaddingValues,
+    modifier: Modifier = Modifier,
+) {
+    val d = state.episodeDetail ?: return
+    val p = exPalette()
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 20.dp,
+            end = 20.dp,
+            top = contentPadding.calculateTopPadding(),
+            bottom = contentPadding.calculateBottomPadding() + 28.dp,
+        ),
+    ) {
+        item(key = "header", contentType = "header") {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ExIconButton(
+                    icon = MpIconKind.Back,
+                    contentDescription = "返回",
+                    onClick = { send(ExIntent.Back) },
+                    size = 42.dp,
+                    iconSize = 20.dp,
+                )
+            }
+        }
+        item(key = "hero", contentType = "hero") {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                ExCover(
+                    show = d.show,
+                    modifier = Modifier
+                        .size(104.dp)
+                        .semantics { contentDescription = "打开节目：${d.showName}" }
+                        .exClick(onClick = { send(ExIntent.OpenShow(d.show.id)) }, pressScale = 0.97f),
+                    shape = RoundedCornerShape(22.dp),
+                    monoSize = 28.sp,
+                )
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    ExText(
+                        text = d.showName.uppercase(),
+                        size = 11.5.sp,
+                        weight = FontWeight.Bold,
+                        letterSpacing = 1.5.sp,
+                        color = p.onSurfaceVariant,
+                    )
+                    ExText(
+                        text = d.title,
+                        size = 22.sp,
+                        weight = FontWeight.ExtraBold,
+                        maxLines = 4,
+                        lineHeight = 27.sp,
+                        letterSpacing = (-0.5).sp,
+                        modifier = Modifier.padding(top = 5.dp),
+                    )
+                    ExText(
+                        text = d.meta,
+                        size = 12.sp,
+                        weight = FontWeight.Medium,
+                        color = p.onSurfaceVariant,
+                        maxLines = 2,
+                        lineHeight = 17.sp,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+            }
+        }
+        item(key = "actions", contentType = "actions") {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(p.primary)
+                        .exClick(onClick = { send(ExIntent.PlayEpisodeAction(d.id)) }, pressScale = 0.96f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    MpIcon(
+                        kind = if (d.playing) MpIconKind.Pause else MpIconKind.Play,
+                        modifier = Modifier.size(17.dp),
+                        tint = p.onPrimary,
+                    )
+                    Spacer(Modifier.width(7.dp))
+                    ExText(text = d.playLabel, size = 15.sp, weight = FontWeight.SemiBold, color = p.onPrimary)
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .exGlass(RoundedCornerShape(50), 24.dp)
+                        .exClick(onClick = { send(ExIntent.ReadEpisode(d.id)) }, pressScale = 0.96f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ExText(text = "读文字稿", size = 15.sp, weight = FontWeight.SemiBold, color = p.onSurface)
+                }
+            }
+        }
+        item(key = "secondary", contentType = "secondary") {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ExGhostAction(MpIconKind.QueueAdd, "加入队列") { send(ExIntent.AddEpisodeToQueue(d.id)) }
+                ExGhostAction(
+                    icon = if (d.downloaded) MpIconKind.Check else MpIconKind.DownloadCircle,
+                    label = d.downloadLabel,
+                    active = d.downloaded,
+                ) { send(ExIntent.DownloadEpisode(d.id)) }
+                ExGhostAction(
+                    icon = if (d.isFavorite) MpIconKind.StarFilled else MpIconKind.Star,
+                    label = if (d.isFavorite) "已收藏" else "收藏",
+                    active = d.isFavorite,
+                ) { send(ExIntent.ToggleEpisodeFavorite(d.id)) }
+                ExGhostAction(MpIconKind.Share, "分享") { send(ExIntent.ShareEpisode(d.id)) }
+            }
+        }
+        item(key = "chapters-head", contentType = "section") {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ExText(
+                    text = "章节",
+                    size = 19.sp,
+                    weight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.5).sp,
+                    modifier = Modifier.weight(1f),
+                )
+                when {
+                    d.aiBusy -> Unit
+                    d.chapterError != null -> {
+                        ExChip(
+                            text = "重试",
+                            onClick = { send(ExIntent.RefreshEpisodeChapters(d.id)) },
+                            height = 32.dp,
+                            horizontalPadding = 11.dp,
+                        )
+                        ExChip(
+                            text = "AI 生成章节",
+                            onClick = { send(ExIntent.GenerateEpisodeChapters(d.id)) },
+                            height = 32.dp,
+                            horizontalPadding = 11.dp,
+                        )
+                    }
+                    d.chaptersEmptyChecked -> ExLinkText("重新检查", primary = false) {
+                        send(ExIntent.RefreshEpisodeChapters(d.id))
+                    }
+                    d.chapters.isNotEmpty() -> {
+                        ExChip(
+                            text = if (d.aiOrigin) "恢复 RSS" else "刷新",
+                            onClick = { send(ExIntent.RefreshEpisodeChapters(d.id)) },
+                            height = 32.dp,
+                            horizontalPadding = 11.dp,
+                        )
+                        ExChip(
+                            text = if (d.aiOrigin) "AI 重新生成" else "AI 生成",
+                            onClick = { send(ExIntent.GenerateEpisodeChapters(d.id)) },
+                            height = 32.dp,
+                            horizontalPadding = 11.dp,
+                        )
+                    }
+                }
+            }
+        }
+        if (d.chaptersEmptyChecked) {
+            item(key = "chapters-empty", contentType = "section") {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ExText(
+                        text = "这一集没有章节",
+                        size = 14.sp,
+                        weight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    ExChip(
+                        text = "AI 生成章节",
+                        onClick = { send(ExIntent.GenerateEpisodeChapters(d.id)) },
+                        height = 34.dp,
+                        horizontalPadding = 12.dp,
+                    )
+                }
+            }
+        } else {
+            item(key = "chapters-state", contentType = "section") {
+                Column(Modifier.padding(top = 6.dp)) {
+                    ExText(
+                        text = d.chaptersStateText,
+                        size = 12.sp,
+                        weight = FontWeight.Medium,
+                        color = p.onSurfaceFaint,
+                    )
+                    if (d.aiError != null) {
+                        ExText(
+                            text = "生成章节失败：${d.aiError}",
+                            size = 12.sp,
+                            weight = FontWeight.Medium,
+                            color = p.onSurfaceVariant,
+                            maxLines = 2,
+                            lineHeight = 17.sp,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                    if (d.chapterError != null) {
+                        ExText(
+                            text = "章节加载失败：${d.chapterError}",
+                            size = 12.sp,
+                            weight = FontWeight.Medium,
+                            color = p.onSurfaceVariant,
+                            maxLines = 2,
+                            lineHeight = 17.sp,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                }
+            }
+            itemsIndexed(
+                items = d.chapters,
+                key = { i, _ -> "ch-$i" },
+                contentType = { _, _ -> "chapter" },
+            ) { _, ch ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .exClick(
+                            onClick = { send(ExIntent.PlayChapter(d.id, ch.startSec)) },
+                            pressScale = 0.99f,
+                            highlight = 0.04f,
+                        )
+                        .padding(vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    ExText(
+                        text = "${ch.index}",
+                        size = 12.5.sp,
+                        weight = FontWeight.Bold,
+                        color = if (ch.active) p.primary else p.onSurfaceVariant,
+                        modifier = Modifier.width(22.dp),
+                    )
+                    ExText(
+                        text = ch.title,
+                        size = 15.sp,
+                        weight = if (ch.active) FontWeight.Bold else FontWeight.Normal,
+                        color = if (ch.active) p.primary else p.onSurface,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f),
+                    )
+                    ExText(
+                        text = ch.clock,
+                        size = 12.sp,
+                        weight = FontWeight.Medium,
+                        color = p.onSurfaceFaint,
+                    )
+                }
+            }
+        }
+        if (d.lines.isNotEmpty()) {
+            item(key = "transcript-head", contentType = "section") {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ExText(
+                        text = "文字稿",
+                        size = 19.sp,
+                        weight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.5).sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    ExLinkText("读全文", primary = true) { send(ExIntent.ReadEpisode(d.id)) }
+                }
+            }
+            itemsIndexed(
+                items = d.lines,
+                key = { i, _ -> "line-$i" },
+                contentType = { _, _ -> "line" },
+            ) { _, line ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .exClick(
+                            onClick = { send(ExIntent.ReadEpisode(d.id, line.startSec)) },
+                            pressScale = 0.99f,
+                            highlight = 0.04f,
+                        )
+                        .padding(vertical = 8.dp),
+                ) {
+                    ExText(
+                        text = line.en,
+                        size = 15.sp,
+                        lineHeight = 22.sp,
+                        maxLines = 6,
+                    )
+                    if (d.bilingual && line.zh.isNotBlank()) {
+                        ExText(
+                            text = line.zh,
+                            size = 12.5.sp,
+                            lineHeight = 19.sp,
+                            color = p.onSurfaceVariant,
+                            maxLines = 4,
+                            modifier = Modifier.padding(top = 3.dp),
+                        )
+                    }
+                }
+            }
+        }
+        if (d.description.isNotBlank()) {
+            item(key = "desc-head", contentType = "section") {
+                ExText(
+                    text = "节目说明",
+                    size = 19.sp,
+                    weight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.5).sp,
+                    modifier = Modifier.padding(top = 22.dp),
+                )
+            }
+            item(key = "desc", contentType = "section") {
+                ExText(
+                    text = d.description,
+                    size = 14.5.sp,
+                    lineHeight = 23.sp,
+                    color = p.onSurfaceVariant,
+                    maxLines = 40,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        }
+    }
+}
+
+/** 无框次级动作：图标 19 + 标签 11.5sp；激活态用主色。 */
+@Composable
+private fun ExGhostAction(
+    icon: MpIconKind,
+    label: String,
+    active: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val p = exPalette()
+    val tint = if (active) p.primary else p.onSurfaceVariant
+    Column(
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .exClick(onClick = onClick, pressScale = 0.94f)
+            .semantics { contentDescription = label }
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        MpIcon(kind = icon, modifier = Modifier.size(19.dp), tint = tint)
+        ExText(
+            text = label,
+            size = 11.5.sp,
+            weight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+            color = tint,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+    }
+}
+
+/** 文字动作键：无容器，靠字重与主色分主次；热区靠内边距撑到 36dp 高。 */
+@Composable
+private fun ExLinkText(label: String, primary: Boolean, onClick: () -> Unit) {
+    val p = exPalette()
+    ExText(
+        text = label,
+        size = 13.sp,
+        weight = FontWeight.SemiBold,
+        color = if (primary) p.primary else p.onSurfaceVariant,
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .exClick(onClick = onClick, pressScale = 0.94f)
+            .padding(horizontal = 8.dp, vertical = 7.dp),
+    )
+}
