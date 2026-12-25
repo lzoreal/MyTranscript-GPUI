@@ -950,6 +950,109 @@ class ExpressiveThemeTest {
     }
 
     @Test
+    fun demo_library_page_lists_subscribed_shows_filters_searches_and_adds_feed() {
+        val c = ExpressiveDemoController(systemDark = { true })
+        val eps = c.state.episodes
+        val shows = eps.map { it.show }.distinctBy { it.id }
+        val first = shows.first()
+        val unreadByShow = c.state.inbox.filter { it.unread }.groupingBy { it.episode.show.id }.eachCount()
+        // 非我的播客页不持有列表
+        assertTrue(c.state.library.isEmpty())
+
+        // 进入我的播客：只列已订阅（预览默认只订阅第一个节目），芯片回「全部」、搜索词空
+        c.send(ExIntent.OpenLibrary)
+        assertEquals(ExView.Library, c.state.view)
+        assertEquals(ExSheet.None, c.state.sheet)
+        assertEquals(ExLibChip.All, c.state.libraryChip)
+        assertEquals("", c.state.libraryQuery)
+        assertEquals(listOf(first.id), c.state.library.map { it.id })
+        val row = c.state.library.single()
+        val firstEps = eps.count { it.show.id == first.id }
+        assertEquals(listOf("$firstEps 集", first.freq).filter { it.isNotBlank() }.joinToString(" · "), row.meta)
+        assertEquals(unreadByShow[first.id] ?: 0, row.unread)
+        assertTrue(row.subscribed)
+
+        // 订阅一个没有未读的节目：我的播客马上多一行（订阅节目库口径）
+        val second = shows.first { it.id != first.id && (unreadByShow[it.id] ?: 0) == 0 }
+        c.send(ExIntent.ToggleSubscribe(second.id))
+        assertEquals(setOf(first.id, second.id), c.state.library.map { it.id }.toSet())
+
+        // 有未读：只留收件箱里有未读的节目（第二个节目零未读 → 被筛掉）
+        assertTrue((unreadByShow[first.id] ?: 0) > 0)
+        c.send(ExIntent.SetLibraryChip(ExLibChip.Unread))
+        assertEquals(ExLibChip.Unread, c.state.libraryChip)
+        assertEquals(listOf(first.id), c.state.library.map { it.id })
+        // 按分类：两档都还在（按分类 + 名称排）
+        c.send(ExIntent.SetLibraryChip(ExLibChip.Cat))
+        assertEquals(setOf(first.id, second.id), c.state.library.map { it.id }.toSet())
+
+        // 搜索：按主播命中第二个节目；乱串 → 空；清空恢复
+        c.send(ExIntent.SetLibraryChip(ExLibChip.All))
+        c.send(ExIntent.SetLibraryQuery(second.host))
+        assertEquals(listOf(second.id), c.state.library.map { it.id })
+        c.send(ExIntent.SetLibraryQuery("没有这个节目 zzz"))
+        assertTrue(c.state.library.isEmpty())
+        c.send(ExIntent.SetLibraryQuery(""))
+        assertEquals(setOf(first.id, second.id), c.state.library.map { it.id }.toSet())
+
+        // 网格 / 列表切换
+        assertFalse(c.state.libraryGrid)
+        c.send(ExIntent.ToggleLibraryView)
+        assertTrue(c.state.libraryGrid)
+        c.send(ExIntent.ToggleLibraryView)
+        assertFalse(c.state.libraryGrid)
+
+        // 点行进节目详情（来路记我的播客）→ 在详情里取消订阅第二个 → 返回时列表已把它移除
+        c.send(ExIntent.OpenShow(second.id))
+        assertEquals(ExView.ShowDetail, c.state.view)
+        assertEquals(ExView.Library, c.state.showReturn)
+        c.send(ExIntent.ToggleSubscribe(second.id))
+        c.send(ExIntent.Back)
+        assertEquals(ExView.Library, c.state.view)
+        assertEquals(listOf(first.id), c.state.library.map { it.id })
+
+        // 添加订阅浮层：推荐订阅有预览目录里的 daily，输入变化保留状态
+        c.send(ExIntent.OpenAddFeed)
+        assertEquals(ExSheet.AddFeed, c.state.sheet)
+        assertEquals("", c.state.feedInput)
+        assertTrue(c.state.feedRecommended.any { it.id == "daily" })
+        c.send(ExIntent.SetFeedInput("不是地址"))
+        c.send(ExIntent.AddFeed("不是地址"))
+        assertEquals(ExSheet.AddFeed, c.state.sheet) // 失败保留浮层与输入
+        assertEquals("不是地址", c.state.feedInput)
+        c.send(ExIntent.SetFeedInput("https://example.com/feed.xml"))
+        c.send(ExIntent.AddFeed("https://example.com/feed.xml"))
+        assertEquals(ExSheet.None, c.state.sheet)
+        assertEquals("", c.state.feedInput)
+        assertTrue(c.state.feedRecommended.isEmpty())
+
+        // OPML 导入：收起浮层并清空输入
+        c.send(ExIntent.OpenAddFeed)
+        c.send(ExIntent.SetFeedInput("https://example.com/opml"))
+        c.send(ExIntent.ImportOpml)
+        assertEquals(ExSheet.None, c.state.sheet)
+        assertEquals("", c.state.feedInput)
+
+        // 关闭浮层同样清空输入
+        c.send(ExIntent.OpenAddFeed)
+        c.send(ExIntent.SetFeedInput("草稿"))
+        c.send(ExIntent.CloseSheet)
+        assertEquals(ExSheet.None, c.state.sheet)
+        assertEquals("", c.state.feedInput)
+
+        // 返回：回首页并清空持有；再进来从「全部」重新开始
+        c.send(ExIntent.SetLibraryChip(ExLibChip.Unread))
+        c.send(ExIntent.Back)
+        assertEquals(ExView.Home, c.state.view)
+        assertTrue(c.state.library.isEmpty())
+        assertEquals(ExLibChip.All, c.state.libraryChip)
+        assertEquals("", c.state.libraryQuery)
+        c.send(ExIntent.OpenLibrary)
+        assertEquals(ExView.Library, c.state.view)
+        assertEquals(listOf(first.id), c.state.library.map { it.id })
+    }
+
+    @Test
     fun demo_episode_detail_from_player_actions_and_back() {
         val c = ExpressiveDemoController(systemDark = { true })
         val eps = c.state.episodes

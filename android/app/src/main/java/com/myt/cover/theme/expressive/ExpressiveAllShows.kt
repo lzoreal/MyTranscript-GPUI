@@ -95,14 +95,14 @@ fun ExAllShowsView(
             }
         }
         items(list, key = { it.id }, contentType = { "show" }) { card ->
-            ExAllShowRow(card, onClick = { send(ExIntent.OpenShow(card.id)) })
+            ExShowListRow(card, onClick = { send(ExIntent.OpenShow(card.id)) })
         }
     }
 }
 
-/** 节目行：封面 + 名称 + 「主播 · 频率 · 分类」+ 未读计数 + 进入箭头。 */
+/** 节目行（全部节目 / 我的播客共用）：封面 + 名称 + 副信息 + 未读计数 + 进入箭头。 */
 @Composable
-private fun ExAllShowRow(
+internal fun ExShowListRow(
     card: ExShowCard,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,

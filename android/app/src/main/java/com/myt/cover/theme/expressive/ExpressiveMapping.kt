@@ -336,6 +336,20 @@ object ExpressiveMapping {
         unread = unread.coerceAtLeast(0),
     )
 
+    /**
+     * 我的播客（订阅节目）一行（对应经典 LibraryListRow / LibraryGridCell）：
+     * 名称 + 「N 集 · 频率」+ 未读计数；行集合由经典同一份 LibraryRules 过滤 / 排序。
+     */
+    fun libraryRow(show: Show, episodeCount: Int, unread: Int, subscribed: Boolean): ExShowCard = ExShowCard(
+        id = show.id,
+        show = show,
+        name = show.name,
+        meta = listOf("${episodeCount.coerceAtLeast(0)} 集", show.freq).filter { it.isNotBlank() }.joinToString(" · "),
+        cat = show.cat,
+        subscribed = subscribed,
+        unread = unread.coerceAtLeast(0),
+    )
+
 /** 榜单条目映射：归类「分类 · 作者」并带上订阅态与查询中标记。 */
     fun chartEntries(
         entries: List<ChartEntry>,

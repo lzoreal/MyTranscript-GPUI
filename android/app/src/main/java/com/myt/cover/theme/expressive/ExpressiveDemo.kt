@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.myt.cover.data.AiAnswerState
+import com.myt.cover.data.LibraryRules
 import com.myt.cover.data.SEED_SHOWS
 import com.myt.cover.data.TintPair
 import com.myt.cover.feature.library.CoverLoader
@@ -615,6 +616,34 @@ class ExpressiveDemoController(
         return s.copy(allShows = rows)
     }
 
+    /**
+     * 我的播客（订阅节目库）：与正式产品同一份 LibraryRules 过滤 / 排序（只看已订阅），
+     * 再拼成「N 集 · 频率」+ 未读计数的行。
+     */
+    private fun withLibrary(s: ExUiState): ExUiState {
+        val unread = s.inbox.filter { it.unread }.groupingBy { it.episode.show.id }.eachCount()
+        val ordered = LibraryRules.apply(
+            shows = demoShows(s),
+            subscribedIds = subs,
+            chip = s.libraryChip.key,
+            query = s.libraryQuery,
+            unreadIds = unread.keys,
+            episodeCount = { id -> s.episodes.count { it.show.id == id } },
+        )
+        val rows = ordered.map { show ->
+            ExpressiveMapping.libraryRow(show, s.episodes.count { it.show.id == show.id }, unread[show.id] ?: 0, true)
+        }
+        return s.copy(library = rows)
+    }
+
+    /** 添加订阅浮层里的「推荐订阅」：对齐经典 AddFeedSheet 的两档目录节目（daily / hidden）。 */
+    private fun demoRecommended(s: ExUiState): List<ExShowCard> {
+        val unread = s.inbox.filter { it.unread }.groupingBy { it.episode.show.id }.eachCount()
+        return listOf("daily", "hidden").mapNotNull { id -> demoShows(s).firstOrNull { it.id == id } }.map { show ->
+            ExpressiveMapping.showRow(show, unread[show.id] ?: 0, show.id in subs)
+        }
+    }
+
 /** 预览榜单：三行按「地区 · 分类」命名，第一行已订阅、第二行查询中（真实数据来自 VM.chartEntries）。 */
     private fun demoChart(region: String, tab: String): List<ExChartEntry> =
         demoChartEntries(listOf("$region · $tab 第 1 名", "$region · $tab 第 2 名", "$region · $tab 第 3 名"))
@@ -998,6 +1027,29 @@ class ExpressiveDemoController(
         ExIntent.OpenDiscover -> withDiscover(s.copy(view = ExView.Discover, sheet = ExSheet.None, chartOpen = false), s.discoverChip)
         is ExIntent.SetDiscoverChip -> if (s.view == ExView.Discover) withDiscover(s, intent.chip) else s
         ExIntent.OpenAllShows -> withAllShows(s.copy(view = ExView.AllShows, sheet = ExSheet.None, chartOpen = false, allShows = emptyList()))
+        // ---- 我的播客（订阅节目库）+ 添加订阅 ----
+        ExIntent.OpenLibrary -> withLibrary(
+            s.copy(
+                view = ExView.Library, sheet = ExSheet.None, chartOpen = false,
+                libraryChip = ExLibChip.All, libraryQuery = "", library = emptyList(),
+            )
+        )
+        is ExIntent.SetLibraryChip -> if (s.view == ExView.Library) withLibrary(s.copy(libraryChip = intent.chip)) else s
+        is ExIntent.SetLibraryQuery -> if (s.view == ExView.Library) withLibrary(s.copy(libraryQuery = intent.query)) else s
+        ExIntent.ToggleLibraryView -> if (s.view == ExView.Library) s.copy(libraryGrid = !s.libraryGrid) else s
+        ExIntent.OpenAddFeed -> s.copy(sheet = ExSheet.AddFeed, feedInput = "", feedRecommended = demoRecommended(s))
+        is ExIntent.SetFeedInput -> s.copy(feedInput = intent.query)
+        is ExIntent.AddFeed -> {
+            // 预览没有网络与 toast：只按 http(s) 前缀模拟成败——成功收起浮层，失败保留输入。
+            val url = intent.url.trim()
+            if (url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)) {
+                s.copy(sheet = ExSheet.None, feedInput = "", feedRecommended = emptyList())
+            } else {
+                s
+            }
+        }
+        // 预览不拉系统文件框：与正式产品一致只收起浮层并清空输入。
+        ExIntent.ImportOpml -> s.copy(sheet = ExSheet.None, feedInput = "", feedRecommended = emptyList())
         ExIntent.OpenChart -> {
             val region = s.chartRegion.ifBlank { "美国" }
             val tab = s.chartTab.ifBlank { "总榜" }
@@ -1029,6 +1081,7 @@ class ExpressiveDemoController(
             when (s.view) {
                 ExView.Discover -> withDiscover(s, s.discoverChip)
                 ExView.AllShows -> withAllShows(s)
+                ExView.Library -> withLibrary(s)
                 ExView.ShowDetail -> withShow(s)
                 else -> s
             }
@@ -1594,7 +1647,7 @@ class ExpressiveDemoController(
         ExIntent.OpenSettings -> s.copy(view = ExView.Settings, sheet = ExSheet.None)
         ExIntent.OpenQueue -> s.copy(sheet = ExSheet.Queue)
         ExIntent.OpenFeatures -> s.copy(sheet = ExSheet.Features)
-        ExIntent.CloseSheet -> s.copy(sheet = ExSheet.None, lineTarget = null, word = null, shareId = null, share = null)
+        ExIntent.CloseSheet -> s.copy(sheet = ExSheet.None, lineTarget = null, word = null, shareId = null, share = null, feedInput = "", feedRecommended = emptyList())
         ExIntent.OpenTranscript -> s.copy(view = ExView.Transcript, trFocus = false, trLookup = false, trJumpSec = null, trReturn = ExView.Player, sheet = ExSheet.None)
         ExIntent.CloseTranscript -> s.copy(view = s.trReturn, trFocus = false, trLookup = false, trJumpSec = null, sheet = ExSheet.None, word = null)
         is ExIntent.SetTrLang -> s.copy(trLang = intent.lang)
@@ -1634,7 +1687,7 @@ class ExpressiveDemoController(
         is ExIntent.SetMotion -> s.copy(motion = intent.on)
         is ExIntent.SetDynamicColor -> s.copy(dynamicColor = intent.on)
         ExIntent.Back -> when {
-            s.sheet != ExSheet.None -> s.copy(sheet = ExSheet.None, lineTarget = null, word = null, shareId = null, share = null)
+            s.sheet != ExSheet.None -> s.copy(sheet = ExSheet.None, lineTarget = null, word = null, shareId = null, share = null, feedInput = "", feedRecommended = emptyList())
             s.view == ExView.LocalFiles && s.localSheet != ExLocalSheet.None -> s.copy(localSheet = ExLocalSheet.None)
             // 视频页：回到进来之前那一页（单集详情 / 播放页 / 首页），清掉舞台与字幕浮层持有
             s.view == ExView.Video -> s.copy(
@@ -1644,8 +1697,11 @@ class ExpressiveDemoController(
                 lineTarget = null,
                 sheet = ExSheet.None,
             )
-            // 节目详情：回到进来之前那一页，清掉详情持有
-            s.view == ExView.ShowDetail -> s.copy(view = s.showReturn, showId = null, showDetail = null)
+            // 节目详情：回到进来之前那一页，清掉详情持有（落回我的播客时按最新订阅态重算）
+            s.view == ExView.ShowDetail -> {
+                val back = s.copy(view = s.showReturn, showId = null, showDetail = null)
+                if (back.view == ExView.Library) withLibrary(back) else back
+            }
             // 学习卡片页：回到进来之前那一页，清掉卡片持有
             s.view == ExView.Cards -> s.copy(view = s.cardsReturn, cards = null)
             // 单集详情：回到进来之前那一页，清掉详情持有
@@ -1654,6 +1710,11 @@ class ExpressiveDemoController(
             s.view == ExView.Discover && s.chartOpen -> s.copy(chartOpen = false)
             // 全部节目页：从发现进来，返回回发现页
             s.view == ExView.AllShows -> withDiscover(s.copy(view = ExView.Discover, sheet = ExSheet.None, allShows = emptyList()), s.discoverChip)
+            // 我的播客：返回首页并清空持有；再进来从「全部」重新开始
+            s.view == ExView.Library -> s.copy(
+                view = ExView.Home, sheet = ExSheet.None,
+                libraryChip = ExLibChip.All, libraryQuery = "", library = emptyList(), feedInput = "",
+            )
             s.view == ExView.Transcript && s.trFocus -> s.copy(trFocus = false)
             s.view == ExView.Transcript -> s.copy(view = s.trReturn, trFocus = false, trLookup = false, trJumpSec = null)
             s.view != ExView.Home -> s.copy(

@@ -178,6 +178,7 @@ fun ExMeView(
         }
         item(key = "browse", contentType = "section") {
             ExMeSection("浏览") {
+                ExMeRow(MpIconKind.List, "我的播客") { send(ExIntent.OpenLibrary) }
                 ExMeRow(MpIconKind.Grid, "发现") { send(ExIntent.OpenDiscover) }
                 ExMeRow(MpIconKind.Radio, "电台") { send(ExIntent.OpenRadio) }
             }

@@ -231,6 +231,7 @@ internal fun FeaturesSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
         exWideRow("我的", MpIconKind.Person) { send(ExIntent.OpenMe) }
         exWideRow("发现", MpIconKind.Grid) { send(ExIntent.OpenDiscover) }
         exWideRow("全部节目", MpIconKind.List) { send(ExIntent.OpenAllShows) }
+        exWideRow("我的播客", MpIconKind.List) { send(ExIntent.OpenLibrary) }
         exWideRow("收藏单集", MpIconKind.Star) { send(ExIntent.OpenFavorites) }
         exWideRow("收听模式", MpIconKind.Play) { send(ExIntent.OpenListening) }
         exWideRow("视频播放", MpIconKind.Play) { send(ExIntent.OpenVideo(null)) }

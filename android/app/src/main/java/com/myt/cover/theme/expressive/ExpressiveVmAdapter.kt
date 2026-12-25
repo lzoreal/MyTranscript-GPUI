@@ -83,6 +83,9 @@ import com.myt.cover.chaptersLoading
 import com.myt.cover.clearExcerpts
 import com.myt.cover.clearLocalLinkError
 import com.myt.cover.clearQueue
+import com.myt.cover.addExternalFeed
+import com.myt.cover.importOpmlFromUri
+import com.myt.cover.data.LibraryRules
 import com.myt.cover.data.RadioStation
 import com.myt.cover.ensureChapters
 import com.myt.cover.excerptJump
@@ -147,6 +150,10 @@ class ExpressiveBridge internal constructor(
 
     /** 本地文件「从文件选择」请求计数：宿主拉起系统音频多选器，选完交 VM 导入。 */
     var pickAudioTicket by mutableStateOf(0)
+        private set
+
+    /** 「从 OPML 导入」请求计数：宿主拉起系统文件选择框，选完交 VM.importOpmlFromUri。 */
+    var opmlTicket by mutableStateOf(0)
         private set
 
     /** 「录一段」请求计数：宿主检查 / 申请麦克风权限后再调 VM 开录。 */
@@ -452,6 +459,37 @@ class ExpressiveBridge internal constructor(
             } else {
                 emptyList()
             }
+            // 我的播客（订阅节目）：只在库视图里按经典同一份 LibraryRules 过滤 / 排序，再拼成行。
+            val library = if (ui.view == ExView.Library) {
+                val unread = cachedUnreadByShow
+                val ordered = LibraryRules.apply(
+                    shows = shows,
+                    subscribedIds = vm.subscriptions,
+                    chip = ui.libraryChip.key,
+                    query = ui.libraryQuery,
+                    unreadIds = unread.keys,
+                    episodeCount = { id -> vm.episodesOf(id).size },
+                )
+                ordered.map { show ->
+                    ExpressiveMapping.libraryRow(
+                        show = show,
+                        episodeCount = vm.episodesOf(show.id).size,
+                        unread = unread[show.id] ?: 0,
+                        subscribed = true,
+                    )
+                }
+            } else {
+                emptyList()
+            }
+            // 添加订阅浮层里的「推荐订阅」：只在浮层打开时读两档目录节目（daily / hidden）。
+            val feedRecommended = if (ui.sheet == ExSheet.AddFeed) {
+                val unread = cachedUnreadByShow
+                listOf("daily", "hidden").mapNotNull { id -> vm.show(id) }.map { show ->
+                    ExpressiveMapping.showRow(show, unread[show.id] ?: 0, vm.isSubscribed(show.id))
+                }
+            } else {
+                emptyList()
+            }
             // 榜单浮层：只在浮层打开时读在线榜单（含每行订阅态 / 查询中标记）。
             val chartEntries = if (onDiscover && ui.chartOpen) {
                 ExpressiveMapping.chartEntries(vm.chartEntries, { vm.isChartSubscribed(it) }, vm.chartSubscribingId)
@@ -732,6 +770,12 @@ class ExpressiveBridge internal constructor(
                 discoverChip = ui.discoverChip,
                 discover = discover,
                 allShows = allShows,
+                libraryChip = ui.libraryChip,
+                libraryQuery = ui.libraryQuery,
+                library = library,
+                libraryGrid = ui.libraryGrid,
+                feedInput = ui.feedInput,
+                feedRecommended = feedRecommended,
                 chartOpen = ui.chartOpen,
                 chartRegion = chartRegion,
                 chartTab = chartTab,
@@ -1015,6 +1059,25 @@ class ExpressiveBridge internal constructor(
             // ---- 发现 ----
             ExIntent.OpenDiscover -> ui = ui.copy(view = ExView.Discover, sheet = ExSheet.None, chartOpen = false)
             ExIntent.OpenAllShows -> ui = ui.copy(view = ExView.AllShows, sheet = ExSheet.None, chartOpen = false, allShows = emptyList())
+            // ---- 我的播客（订阅节目库）：进入时回到「全部」芯片与空搜索词 ----
+            ExIntent.OpenLibrary -> ui = ui.copy(
+                view = ExView.Library, sheet = ExSheet.None,
+                libraryChip = ExLibChip.All, libraryQuery = "", library = emptyList(),
+            )
+            is ExIntent.SetLibraryChip -> if (ui.view == ExView.Library) ui = ui.copy(libraryChip = intent.chip)
+            is ExIntent.SetLibraryQuery -> if (ui.view == ExView.Library) ui = ui.copy(libraryQuery = intent.query)
+            ExIntent.ToggleLibraryView -> if (ui.view == ExView.Library) ui = ui.copy(libraryGrid = !ui.libraryGrid)
+            // ---- 添加订阅（RSS 地址 / 节目链接）----
+            ExIntent.OpenAddFeed -> ui = ui.copy(sheet = ExSheet.AddFeed, feedInput = "")
+            is ExIntent.SetFeedInput -> ui = ui.copy(feedInput = intent.query)
+            is ExIntent.AddFeed -> {
+                // 成功即收起浮层（toast「已添加外部 RSS」由 VM 发）；失败保留输入与浮层，toast 由 VM 说明原因。
+                if (vm.addExternalFeed(intent.url)) ui = ui.copy(sheet = ExSheet.None, feedInput = "")
+            }
+            ExIntent.ImportOpml -> {
+                ui = ui.copy(sheet = ExSheet.None, feedInput = "")
+                opmlTicket += 1
+            }
             is ExIntent.SetDiscoverChip -> ui = ui.copy(discoverChip = intent.chip)
             ExIntent.OpenChart -> {
                 ui = ui.copy(chartOpen = true)
@@ -1269,7 +1332,7 @@ class ExpressiveBridge internal constructor(
             ExIntent.OpenSettings -> ui = ui.copy(view = ExView.Settings, sheet = ExSheet.None)
             ExIntent.OpenQueue -> ui = ui.copy(sheet = ExSheet.Queue)
             ExIntent.OpenFeatures -> ui = ui.copy(sheet = ExSheet.Features)
-            ExIntent.CloseSheet -> ui = ui.copy(sheet = ExSheet.None, lineTarget = null, word = null, shareId = null, share = null)
+            ExIntent.CloseSheet -> ui = ui.copy(sheet = ExSheet.None, lineTarget = null, word = null, shareId = null, share = null, feedInput = "")
             ExIntent.OpenTranscript -> ui = ui.copy(view = ExView.Transcript, trFocus = false, trLookup = false, trJumpSec = null, sheet = ExSheet.None, trReturn = ExView.Player)
             ExIntent.CloseTranscript -> ui = ui.copy(view = ui.trReturn, trFocus = false, trLookup = false, trJumpSec = null, sheet = ExSheet.None, word = null)
             is ExIntent.SetTrLang -> ExpressivePrefs.setTrLang(app, intent.lang)
@@ -1378,7 +1441,7 @@ class ExpressiveBridge internal constructor(
     private fun back() {
         val s = state
         ui = when {
-            s.sheet != ExSheet.None -> ui.copy(sheet = ExSheet.None, lineTarget = null, word = null, shareId = null, share = null)
+            s.sheet != ExSheet.None -> ui.copy(sheet = ExSheet.None, lineTarget = null, word = null, shareId = null, share = null, feedInput = "")
             s.view == ExView.Transcript && s.trFocus -> ui.copy(trFocus = false)
             s.view == ExView.Transcript -> ui.copy(view = s.trReturn, trFocus = false, trLookup = false, trJumpSec = null)
             // 离开统计视图时顺手收起明细选中态，下次进来回到默认「今天」
@@ -1402,6 +1465,11 @@ class ExpressiveBridge internal constructor(
             s.view == ExView.Discover && s.chartOpen -> ui.copy(chartOpen = false)
             // 全部节目页：从发现进来，返回回发现页
             s.view == ExView.AllShows -> ui.copy(view = ExView.Discover, sheet = ExSheet.None, allShows = emptyList())
+            // 我的播客：返回首页并清空持有；再进来从「全部」重新开始
+            s.view == ExView.Library -> ui.copy(
+                view = ExView.Home, sheet = ExSheet.None,
+                libraryChip = ExLibChip.All, libraryQuery = "", library = emptyList(), feedInput = "",
+            )
             s.view != ExView.Home -> ui.copy(
                 view = ExView.Home,
                 sheet = ExSheet.None,
@@ -1512,6 +1580,13 @@ fun ExpressiveThemeHost(
     }
     LaunchedEffect(bridge.pickAudioTicket) {
         if (bridge.pickAudioTicket > 0) audioPicker.launch(arrayOf("audio/*"))
+    }
+    // 添加订阅浮层「从 OPML 导入」：系统文件选择框（OPML 后缀的 mime 不统一，放开 */*），选完交既有导入逻辑。
+    val opmlPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.importOpmlFromUri(uri)
+    }
+    LaunchedEffect(bridge.opmlTicket) {
+        if (bridge.opmlTicket > 0) opmlPicker.launch(arrayOf("*/*"))
     }
     LaunchedEffect(bridge.recordTicket) {
         if (bridge.recordTicket > 0) {

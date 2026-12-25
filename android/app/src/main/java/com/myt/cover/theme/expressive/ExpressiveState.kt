@@ -8,10 +8,18 @@ import com.myt.cover.model.WordTime
 import java.util.Locale
 
 /** 主题内的一级画面。 */
-enum class ExView { Home, Me, Inbox, History, Stats, Radio, LocalFiles, Notes, Favorites, Downloads, Discover, AllShows, ShowDetail, EpisodeDetail, Search, Player, Transcript, Listening, Video, Cards, Settings }
+enum class ExView { Home, Me, Inbox, History, Stats, Radio, LocalFiles, Notes, Favorites, Downloads, Discover, AllShows, Library, ShowDetail, EpisodeDetail, Search, Player, Transcript, Listening, Video, Cards, Settings }
 
 /** 节目详情单集筛选（对应经典 ShowScreen 的 最新/最早/未听/已下载 四枚芯片）。 */
 enum class ExShowTab(val label: String) { New("最新"), Old("最早"), Unheard("未听"), Offline("已下载") }
+
+/** 我的播客（订阅节目）筛选芯片：逐字对齐经典 LibraryScreen 的 全部 / 最近更新 / 有未读 / 按分类。 */
+enum class ExLibChip(val key: String, val label: String) {
+    All("all", "全部"),
+    Recent("recent", "最近更新"),
+    Unread("unread", "有未读"),
+    Cat("cat", "按分类"),
+}
 
 /** 本地文件页内的浮层：导入方式选择 / 从链接导入（录音浮层由录制状态自动撑起）。 */
 enum class ExLocalSheet { None, Import, Link }
@@ -37,7 +45,7 @@ enum class ExNoteTab(val label: String) {
 }
 
 /** 底部 Sheet。 */
-enum class ExSheet { None, Queue, Features, Reader, Line, Word, Share }
+enum class ExSheet { None, Queue, Features, Reader, Line, Word, Share, AddFeed }
 
 enum class ExPlayerStyle(val label: String) {
     Expressive("表现力"),
@@ -774,6 +782,19 @@ data class ExUiState(
     val discover: ExDiscover = ExDiscover(),
     /** 全部节目页（对应封面墙「全部」分段）：整份节目目录，每行带「主播 · 频率 · 分类」与未读数。 */
     val allShows: List<ExShowCard> = emptyList(),
+    // ---- 我的播客（对应经典 LibraryScreen：订阅节目 + 库内搜索 + 四枚筛选芯片）----
+    /** 我的播客当前筛选芯片。 */
+    val libraryChip: ExLibChip = ExLibChip.All,
+    /** 我的播客库内搜索词（只匹配节目名 / 主播）。 */
+    val libraryQuery: String = "",
+    /** 我的播客列表（按 [ExLibChip] 与 [libraryQuery] 过滤 / 排序后的订阅节目行）。 */
+    val library: List<ExShowCard> = emptyList(),
+    /** 我的播客视图：false = 列表行，true = 双列封面网格（对应经典 vm.libraryView 的 list / grid）。 */
+    val libraryGrid: Boolean = false,
+    /** 添加订阅浮层里正在输入的 RSS 地址 / 节目链接。 */
+    val feedInput: String = "",
+    /** 添加订阅浮层里的「推荐订阅」：与经典 AddFeedSheet 同两份（daily / hidden 在目录里的节目）。 */
+    val feedRecommended: List<ExShowCard> = emptyList(),
     /** 榜单浮层（发现页内）：对应经典 vm.discoverChartOpen + ChartSheet。 */
     val chartOpen: Boolean = false,
     val chartRegion: String = "",
@@ -956,6 +977,19 @@ sealed interface ExIntent {
     data object OpenDiscover : ExIntent
     /** 打开全部节目页（发现页本站目录的「全部」、全部功能的「全部节目」）。 */
     data object OpenAllShows : ExIntent
+    /** 打开我的播客（订阅节目）页：从全部 / 重置为「全部」芯片与空搜索词进入。 */
+    data object OpenLibrary : ExIntent
+    data class SetLibraryChip(val chip: ExLibChip) : ExIntent
+    data class SetLibraryQuery(val query: String) : ExIntent
+    /** 我的播客 列表 ↔ 网格。 */
+    data object ToggleLibraryView : ExIntent
+    /** 添加订阅浮层（RSS 地址 / 节目链接）。 */
+    data object OpenAddFeed : ExIntent
+    data class SetFeedInput(val query: String) : ExIntent
+    /** 订阅输入框里的地址：成功收起浮层，失败保留输入（错误由 VM toast 提示）。 */
+    data class AddFeed(val url: String) : ExIntent
+    /** 从 OPML 导入订阅：系统文件选择框由宿主拉起，选好交 VM.importOpmlFromUri。 */
+    data object ImportOpml : ExIntent
     /** 点分类芯片：同名再点取消（传 null 直接取消）。 */
     data class SetDiscoverChip(val chip: String?) : ExIntent
     data object OpenChart : ExIntent

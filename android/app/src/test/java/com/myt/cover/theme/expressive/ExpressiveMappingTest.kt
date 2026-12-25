@@ -524,6 +524,26 @@ class ExpressiveMappingTest {
     }
 
     @Test
+    fun library_row_mapping_builds_episode_count_freq_and_unread() {
+        val base = show("a").copy(freq = "每周一")
+        val full = ExpressiveMapping.libraryRow(base, episodeCount = 12, unread = 4, subscribed = true)
+        assertEquals("a", full.id)
+        assertEquals(base, full.show)
+        assertEquals("节目 a", full.name)
+        // 「N 集 · 频率」两段都在
+        assertEquals("12 集 · 每周一", full.meta)
+        assertTrue(full.subscribed)
+        assertEquals(4, full.unread)
+        assertEquals(0, full.rank)
+        // 没有频率 → 只留集数，不出现孤立的「 · 」
+        assertEquals("3 集", ExpressiveMapping.libraryRow(base.copy(freq = ""), episodeCount = 3, unread = 0, subscribed = true).meta)
+        // 负值夹到 0
+        val clamped = ExpressiveMapping.libraryRow(base, episodeCount = -1, unread = -5, subscribed = true)
+        assertEquals("0 集 · 每周一", clamped.meta)
+        assertEquals(0, clamped.unread)
+    }
+
+    @Test
     fun chart_entries_mapping_meta_subscribed_and_busy() {
         val e1 = com.myt.cover.data.ChartEntry("1", "硬核 Podcast", "硬件茶谈", "科技", "", "https://apple/1")
         val e2 = com.myt.cover.data.ChartEntry("2", "无名节目", "某作者", "", "", "https://apple/2")
