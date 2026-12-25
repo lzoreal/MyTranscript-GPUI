@@ -63,6 +63,7 @@ import com.myt.cover.ui.CoverImage
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
 import com.myt.cover.ui.motion.motionPress
+import com.myt.cover.ui.motion.motionPressCombined
 import com.myt.cover.ui.mtGlassSurface
 import kotlin.math.PI
 import kotlin.math.max
@@ -94,6 +95,28 @@ fun Modifier.exClick(
         pressScale = pressScale,
         highlight = highlight,
         onClick = onClick,
+    )
+}
+
+/** 同 [exClick]，额外支持长按（底栏标签 / 迷你胶囊 → 长按上下文菜单，对齐经典 motionPressCombined）。 */
+@Composable
+fun Modifier.exLongClick(
+    onLongClick: () -> Unit,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    role: Role? = Role.Button,
+    pressScale: Float = 0.97f,
+    highlight: Float = 0.06f,
+): Modifier {
+    val source = remember { MutableInteractionSource() }
+    return this.motionPressCombined(
+        source = source,
+        enabled = enabled,
+        role = role,
+        pressScale = pressScale,
+        highlight = highlight,
+        onClick = onClick,
+        onLongClick = onLongClick,
     )
 }
 

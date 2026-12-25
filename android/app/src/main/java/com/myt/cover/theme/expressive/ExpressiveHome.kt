@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -378,7 +379,13 @@ fun ExMiniBar(
             modifier = Modifier
                 .weight(1f)
                 .clip(RoundedCornerShape(50))
-                .exClick(onClick = { send(ExIntent.PlayEpisode(ep.id, openPlayer = true)) }, pressScale = 0.99f, highlight = 0f),
+                .exLongClick(
+                onLongClick = { send(ExIntent.OpenDockMenu(ExDockMenu.Player)) },
+                onClick = { send(ExIntent.PlayEpisode(ep.id, openPlayer = true)) },
+                pressScale = 0.99f,
+                highlight = 0f,
+            )
+            .testTag("ex-mini-bar-main"),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ExCover(show = ep.show, modifier = Modifier.size(44.dp), shape = RoundedCornerShape(12.dp), monoSize = 13.sp)
@@ -427,6 +434,7 @@ fun ExDock(
 ) {
     val p = exPalette()
     val shape = RoundedCornerShape(30.dp)
+    val hasPlaying = state.nowPlaying != null || state.radioOnAir != null
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -444,6 +452,8 @@ fun ExDock(
             icon = { tint -> ExGlyph(ExGlyphKind.Headphones, Modifier, tint, 20.dp) },
             tint = if (onHome) p.primary else p.onSurfaceVariant,
             labelColor = if (onHome) p.onSurface else p.onSurfaceVariant,
+            tag = "ex-dock-podcasts",
+            onLongClick = { send(ExIntent.OpenDockMenu(ExDockMenu.Library)) },
         )
         ExDockTab(
             label = "电台",
@@ -453,6 +463,8 @@ fun ExDock(
             icon = { tint -> MpIcon(MpIconKind.Radio, Modifier.size(19.dp), tint) },
             tint = if (state.view == ExView.Radio) p.primary else p.onSurfaceVariant,
             labelColor = if (state.view == ExView.Radio) p.onSurface else p.onSurfaceVariant,
+            tag = "ex-dock-radio",
+            onLongClick = { send(ExIntent.OpenDockMenu(ExDockMenu.Radio)) },
         )
         ExDockTab(
             label = "搜索",
@@ -462,6 +474,8 @@ fun ExDock(
             icon = { tint -> MpIcon(MpIconKind.Search, Modifier.size(19.dp), tint) },
             tint = if (state.view == ExView.Search) p.primary else p.onSurfaceVariant,
             labelColor = if (state.view == ExView.Search) p.onSurface else p.onSurfaceVariant,
+            tag = "ex-dock-search",
+            onLongClick = { send(ExIntent.OpenDockMenu(ExDockMenu.Search)) },
         )
         ExDockTab(
             label = "全部功能",
@@ -471,6 +485,9 @@ fun ExDock(
             icon = { tint -> MpIcon(MpIconKind.Grid, Modifier.size(19.dp), tint) },
             tint = if (state.sheet == ExSheet.Features) p.primary else p.onSurfaceVariant,
             labelColor = if (state.sheet == ExSheet.Features) p.onSurface else p.onSurfaceVariant,
+            tag = "ex-dock-features",
+            // 长按「全部功能」= 正在播放菜单（无在播内容时不挂长按，避免弹出空菜单）。
+            onLongClick = if (hasPlaying) { { send(ExIntent.OpenDockMenu(ExDockMenu.Player)) } } else null,
         )
     }
 }
@@ -484,14 +501,27 @@ private fun ExDockTab(
     icon: @Composable (Color) -> Unit,
     tint: Color,
     labelColor: Color,
+    tag: String = "",
+    onLongClick: (() -> Unit)? = null,
 ) {
     val p = exPalette()
+    val base = modifier
+        .height(50.dp)
+        .clip(RoundedCornerShape(22.dp))
+        .then(if (active) Modifier.background(p.onSurface.copy(alpha = 0.06f)) else Modifier)
+    val interaction = if (onLongClick != null) {
+        base.exLongClick(
+            onLongClick = onLongClick,
+            onClick = onClick,
+            role = androidx.compose.ui.semantics.Role.Tab,
+            pressScale = 0.95f,
+            highlight = 0.05f,
+        )
+    } else {
+        base.exClick(onClick = onClick, role = androidx.compose.ui.semantics.Role.Tab, pressScale = 0.95f, highlight = 0.05f)
+    }
     Column(
-        modifier = modifier
-            .height(50.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .then(if (active) Modifier.background(p.onSurface.copy(alpha = 0.06f)) else Modifier)
-            .exClick(onClick = onClick, role = androidx.compose.ui.semantics.Role.Tab, pressScale = 0.95f, highlight = 0.05f),
+        modifier = interaction.then(if (tag.isNotEmpty()) Modifier.testTag(tag) else Modifier),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {

@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -408,7 +409,13 @@ fun ExRadioMiniBar(
             modifier = Modifier
                 .weight(1f)
                 .clip(RoundedCornerShape(50))
-                .exClick(onClick = { send(ExIntent.OpenRadioPlayer) }, pressScale = 0.99f, highlight = 0f),
+                .exLongClick(
+                onLongClick = { send(ExIntent.OpenDockMenu(ExDockMenu.Player)) },
+                onClick = { send(ExIntent.OpenRadioPlayer) },
+                pressScale = 0.99f,
+                highlight = 0f,
+            )
+            .testTag("ex-radio-mini-bar-main"),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ExStationTile(st.name, size = 44.dp, monoSize = 14.sp)

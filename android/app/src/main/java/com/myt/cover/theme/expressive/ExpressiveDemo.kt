@@ -1274,7 +1274,16 @@ class ExpressiveDemoController(
      * 单独拆出，避免预览 reducer 的单方法字节码超过 JVM 上限（Method too large）。
      */
     private fun reduceTranscript(s: ExUiState, intent: ExIntent): ExUiState? = when (intent) {
-        ExIntent.OpenTranscript -> s.copy(view = ExView.Transcript, trFocus = false, trLookup = false, trJumpSec = null, trReturn = ExView.Player, sheet = ExSheet.None, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
+        // 返回页：正在播放 / 视频页固定回播放页；其它页（底栏长按菜单「看文字稿」等）回原页；已在文字稿里则保持原 trReturn。
+        ExIntent.OpenTranscript -> s.copy(
+            view = ExView.Transcript, trFocus = false, trLookup = false, trJumpSec = null,
+            trReturn = when (s.view) {
+                ExView.Player, ExView.Video -> ExView.Player
+                ExView.Transcript -> s.trReturn
+                else -> s.view
+            },
+            sheet = ExSheet.None, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList(),
+        )
         ExIntent.CloseTranscript -> s.copy(view = s.trReturn, trFocus = false, trLookup = false, trJumpSec = null, sheet = ExSheet.None, word = null, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
         is ExIntent.SetTrLang -> s.copy(trLang = intent.lang)
         is ExIntent.SetTrFocus -> if (intent.on) s.copy(trFocus = true, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList()) else s.copy(trFocus = false)
@@ -1391,6 +1400,13 @@ class ExpressiveDemoController(
     /** 搜索页意图（打开 / 范围 / 提交 / 删记录 / 停顿后在线检索 / 订阅在线命中）；非搜索意图返回 null 交回 reduceInner。 */
     private fun reduceSearch(s: ExUiState, intent: ExIntent): ExUiState? = when (intent) {
         is ExIntent.SetSearchQuery -> s.copy(searchQuery = intent.query)
+        // 底栏长按上下文菜单：打开 / 收起 / 清空最近搜索（非搜索视图只改菜单与最近记录，syncSearch 会同步 searchRecent）。
+        is ExIntent.OpenDockMenu -> s.copy(dockMenu = intent.menu)
+        ExIntent.CloseDockMenu -> s.copy(dockMenu = null)
+        ExIntent.ClearRecentSearch -> {
+            recentSearches = emptyList()
+            s
+        }
         ExIntent.OpenSearch -> s.copy(
             view = ExView.Search, sheet = ExSheet.None, searchQuery = "", searchScope = ExSearchScope.All,
         )
@@ -1426,10 +1442,36 @@ class ExpressiveDemoController(
         else -> null
     }
 
+    /** 榜单浮层（从发现页或底栏长按菜单打开 / 切地区 / 切榜 / 刷新 / 订阅 / 外链）。 */
+    private fun reduceChart(s: ExUiState, intent: ExIntent): ExUiState? = when (intent) {
+            // 对齐经典 openDiscover(chart = true)：从任何页（发现页 / 底栏长按菜单）都切到发现页再开榜单浮层。
+            ExIntent.OpenChart -> {
+                val region = s.chartRegion.ifBlank { "美国" }
+                val tab = s.chartTab.ifBlank { "总榜" }
+                withDiscover(
+                    s.copy(
+                        view = ExView.Discover, sheet = ExSheet.None, dockMenu = null,
+                        chartOpen = true, chartRegion = region, chartTab = tab,
+                        chartLoading = false, chartError = null,
+                        chartEntries = if (s.chartEntries.isEmpty()) demoChart(region, tab) else s.chartEntries,
+                    ),
+                    s.discoverChip,
+                )
+            }
+            ExIntent.CloseChart -> s.copy(chartOpen = false)
+            is ExIntent.SelectChartRegion -> if (intent.region == s.chartRegion) s else s.copy(chartRegion = intent.region, chartEntries = demoChart(intent.region, s.chartTab))
+            is ExIntent.SelectChartTab -> if (intent.tab == s.chartTab) s else s.copy(chartTab = intent.tab, chartEntries = demoChart(s.chartRegion, intent.tab))
+            ExIntent.RefreshChart -> s.copy(chartEntries = demoChart(s.chartRegion, s.chartTab), chartError = null, chartLoading = false)
+            is ExIntent.SubscribeChart -> s.copy(chartEntries = s.chartEntries.map { if (it.appleId == intent.appleId) it.copy(busy = false, subscribed = true) else it })
+            is ExIntent.OpenChartLink -> s
+        else -> null
+    }
+
     private fun reduceInner(s: ExUiState, intent: ExIntent): ExUiState {
         reduceRadio(s, intent)?.let { return it }
         reduceTranscript(s, intent)?.let { return it }
         reduceSearch(s, intent)?.let { return it }
+        reduceChart(s, intent)?.let { return it }
         return when (intent) {
         ExIntent.TogglePlay -> {
             val ns = s.copy(isPlaying = !s.isPlaying)
@@ -1617,21 +1659,6 @@ class ExpressiveDemoController(
         }
         // 预览不拉系统文件框：与正式产品一致只收起浮层并清空输入。
         ExIntent.ImportOpml -> s.copy(sheet = ExSheet.None, feedInput = "", feedRecommended = emptyList())
-        ExIntent.OpenChart -> {
-            val region = s.chartRegion.ifBlank { "美国" }
-            val tab = s.chartTab.ifBlank { "总榜" }
-            s.copy(
-                chartOpen = true, chartRegion = region, chartTab = tab,
-                chartLoading = false, chartError = null,
-                chartEntries = if (s.chartEntries.isEmpty()) demoChart(region, tab) else s.chartEntries,
-            )
-        }
-        ExIntent.CloseChart -> s.copy(chartOpen = false)
-        is ExIntent.SelectChartRegion -> if (intent.region == s.chartRegion) s else s.copy(chartRegion = intent.region, chartEntries = demoChart(intent.region, s.chartTab))
-        is ExIntent.SelectChartTab -> if (intent.tab == s.chartTab) s else s.copy(chartTab = intent.tab, chartEntries = demoChart(s.chartRegion, intent.tab))
-        ExIntent.RefreshChart -> s.copy(chartEntries = demoChart(s.chartRegion, s.chartTab), chartError = null, chartLoading = false)
-        is ExIntent.SubscribeChart -> s.copy(chartEntries = s.chartEntries.map { if (it.appleId == intent.appleId) it.copy(busy = false, subscribed = true) else it })
-        is ExIntent.OpenChartLink -> s
         // ---- 节目详情 ----
         is ExIntent.OpenShow -> {
             val from = s.view
@@ -2444,6 +2471,8 @@ class ExpressiveDemoController(
         ExIntent.OpenProjectHomepage -> s
         ExIntent.ToggleLicenses -> s.copy(licensesExpanded = !s.licensesExpanded)
         ExIntent.Back -> when {
+            // 底栏长按菜单开着：返回键先收起菜单（与经典一致）
+            s.dockMenu != null -> s.copy(dockMenu = null)
             s.sheet != ExSheet.None -> s.copy(sheet = ExSheet.None, lineTarget = null, word = null, shareId = null, share = null, feedInput = "", feedRecommended = emptyList())
             // 电台直播播放页：收起并回到进来之前那一页（对齐经典关闭 RadioPlayerScreen）
             s.view == ExView.Player && s.radioOnAir != null -> s.copy(view = s.playerReturn, sheet = ExSheet.None)

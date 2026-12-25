@@ -1492,7 +1492,8 @@ class ExpressiveBridge internal constructor(
             }
             is ExIntent.SetDiscoverChip -> ui = ui.copy(discoverChip = intent.chip)
             ExIntent.OpenChart -> {
-                ui = ui.copy(chartOpen = true)
+                // 对齐经典 openDiscover(chart = true)：无论从哪页（发现页 / 底栏长按菜单）都切到发现页再开榜单浮层。
+                ui = ui.copy(view = ExView.Discover, sheet = ExSheet.None, dockMenu = null, chartOpen = true)
                 // 与经典 ChartSheet 的 LaunchedEffect 同口径：没数据、没在加载、没出错时才自动拉一次
                 if (!vm.chartLoading && vm.chartEntries.isEmpty() && vm.chartError == null) vm.loadChart()
             }
@@ -1981,11 +1982,23 @@ class ExpressiveBridge internal constructor(
             }
             ExIntent.OpenQueue -> ui = ui.copy(sheet = ExSheet.Queue)
             ExIntent.OpenFeatures -> ui = ui.copy(sheet = ExSheet.Features)
+            // 底栏长按上下文菜单（对齐经典 DockMenu）：打开 / 收起 / 清空最近搜索。
+            is ExIntent.OpenDockMenu -> ui = ui.copy(dockMenu = intent.menu)
+            ExIntent.CloseDockMenu -> ui = ui.copy(dockMenu = null)
+            ExIntent.ClearRecentSearch -> vm.clearRecentSearches()
             ExIntent.CloseSheet -> ui = ui.copy(sheet = ExSheet.None, lineTarget = null, word = null, shareId = null, share = null, feedInput = "", radioDetailId = null)
-            ExIntent.OpenTranscript -> ui = ui.copy(
-                view = ExView.Transcript, trFocus = false, trLookup = false, trJumpSec = null, sheet = ExSheet.None, trReturn = ExView.Player,
-                trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList(),
-            )
+            // 返回页：正在播放 / 视频页固定回播放页；其它页（如底栏长按菜单的「看文字稿」）回原页；在文字稿里再发则保持原 trReturn。
+            ExIntent.OpenTranscript -> {
+                val ret = when (ui.view) {
+                    ExView.Player, ExView.Video -> ExView.Player
+                    ExView.Transcript -> ui.trReturn
+                    else -> ui.view
+                }
+                ui = ui.copy(
+                    view = ExView.Transcript, trFocus = false, trLookup = false, trJumpSec = null, sheet = ExSheet.None, trReturn = ret,
+                    trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList(),
+                )
+            }
             ExIntent.CloseTranscript -> ui = ui.copy(
                 view = ui.trReturn, trFocus = false, trLookup = false, trJumpSec = null, sheet = ExSheet.None, word = null,
                 trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList(),
@@ -2214,6 +2227,8 @@ class ExpressiveBridge internal constructor(
     private fun back() {
         val s = state
         ui = when {
+            // 底栏长按菜单开着：返回键先收起菜单（与经典一致）
+            s.dockMenu != null -> ui.copy(dockMenu = null)
             s.sheet != ExSheet.None -> ui.copy(sheet = ExSheet.None, lineTarget = null, word = null, shareId = null, share = null, feedInput = "")
             // 电台直播播放页：收起并回到进来之前那一页（对齐经典关闭 RadioPlayerScreen）
             s.view == ExView.Player && s.radioPlayer != null -> {

@@ -848,8 +848,10 @@ class ExpressiveThemeTest {
         assertEquals("", c.state.trSearchQuery)
         assertEquals(0, c.state.trSearchActive)
         assertTrue(c.state.trSearchHits.isEmpty())
+        // 字幕页是从首页（未经过播放页）进入的：返回回到进入前的页面（首页）
+        assertTrue(!c.state.trSearchOpen)
         c.send(ExIntent.Back)
-        assertEquals(ExView.Player, c.state.view)
+        assertEquals(ExView.Home, c.state.view)
     }
 
     @Test
@@ -3023,6 +3025,53 @@ class ExpressiveThemeTest {
         assertTrue(c.state.searchOnlineHits.isEmpty())
         assertEquals("", c.state.searchOnlineQuery)
         assertTrue(c.state.searchEpisodeHits == null)
+    }
+
+    @Test
+    fun demo_dock_menu_open_close_back_and_menu_actions() {
+        val c = ExpressiveDemoController(systemDark = { true })
+        // 长按菜单打开；返回键先收起菜单、不切页；关闭意图同样收起
+        c.send(ExIntent.OpenDockMenu(ExDockMenu.Library))
+        assertEquals(ExDockMenu.Library, c.state.dockMenu)
+        c.send(ExIntent.Back)
+        assertNull(c.state.dockMenu)
+        assertEquals(ExView.Home, c.state.view)
+        c.send(ExIntent.OpenDockMenu(ExDockMenu.Radio))
+        c.send(ExIntent.CloseDockMenu)
+        assertNull(c.state.dockMenu)
+
+        // 搜索菜单「清空最近搜索」：最近搜索清空，推荐词恢复为完整清单（去重不再扣掉最近的词）
+        c.send(ExIntent.OpenSearch)
+        c.send(ExIntent.SubmitSearch("Light"))
+        assertEquals(listOf("Light", "剧本", "排练", "地铁图"), c.state.searchRecent)
+        c.send(ExIntent.OpenDockMenu(ExDockMenu.Search))
+        c.send(ExIntent.ClearRecentSearch)
+        assertTrue(c.state.searchRecent.isEmpty())
+        assertEquals(ExpressiveMapping.SEARCH_TRIES, c.state.searchTries)
+
+        // 菜单「排行榜」：从任意页（含长按菜单）都切到发现页并打开榜单浮层、顺手收起菜单
+        c.send(ExIntent.OpenDockMenu(ExDockMenu.Radio))
+        c.send(ExIntent.OpenChart)
+        assertEquals(ExView.Discover, c.state.view)
+        assertNull(c.state.dockMenu)
+        assertTrue(c.state.chartOpen)
+        assertTrue(c.state.chartEntries.isNotEmpty())
+
+        // 菜单「看文字稿」：非播放页进入文字稿，返回回到原页（发现页）
+        c.send(ExIntent.OpenTranscript)
+        assertEquals(ExView.Transcript, c.state.view)
+        assertEquals(ExView.Discover, c.state.trReturn)
+        c.send(ExIntent.CloseTranscript)
+        assertEquals(ExView.Discover, c.state.view)
+
+        // 从播放页看文字稿：返回仍回播放页（既有行为不变）
+        c.send(ExIntent.PlayEpisode("ep-1", openPlayer = true))
+        assertEquals(ExView.Player, c.state.view)
+        c.send(ExIntent.OpenTranscript)
+        assertEquals(ExView.Transcript, c.state.view)
+        assertEquals(ExView.Player, c.state.trReturn)
+        c.send(ExIntent.CloseTranscript)
+        assertEquals(ExView.Player, c.state.view)
     }
 
     private fun argb(c: Color): Long {

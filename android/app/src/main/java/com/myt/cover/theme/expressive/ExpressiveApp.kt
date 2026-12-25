@@ -201,5 +201,7 @@ private fun ExTabScaffold(
             if (hasBar) ExMiniBar(state = state, send = send)
             ExDock(state = state, send = send)
         }
+        // 底栏长按上下文菜单：画在底栏之上、Sheet 之下（Sheet 在根层，会盖住它）。
+        ExDockMenuLayer(state = state, send = send, navBottom = navBottom)
     }
 }

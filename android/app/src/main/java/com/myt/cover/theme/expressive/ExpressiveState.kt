@@ -59,6 +59,17 @@ enum class ExSheet {
     ReaderAsk, ReaderAd, ReaderAsr,
 }
 
+/**
+ * 底栏长按上下文菜单的四类（对齐经典 DockMenu）：
+ * 播客标签 → 浏览；电台标签 → 电台；搜索标签 → 搜索；迷你胶囊 / 全部功能标签 → 正在播放（直播电台或单集）。
+ */
+enum class ExDockMenu(val title: String) {
+    Library("浏览"),
+    Radio("电台"),
+    Search("搜索"),
+    Player("正在播放"),
+}
+
 /** 设置页分卡（设置项搜索按卡过滤；顺序与 ExSettingsView 中卡片出现顺序一致）。 */
 enum class ExSettingsCard {
     Appearance, LiveAsr, Playback, Subtitle, Modules, SkipAds, Refresh,
@@ -127,6 +138,8 @@ data class ExEpisode(
 ) {
     val id: String get() = episode.id
     val durationMs: Long get() = episode.durationSec * 1000L
+    /** 单集带视频源（播放 / 视频单集菜单与视频页入口的文案按它切换）。 */
+    val hasVideo: Boolean get() = episode.hasVideo
 }
 
 /** 文字稿一行：英文原文（可带词级时间）+ 简中译文 + 拼音音译。 */
@@ -868,6 +881,8 @@ enum class ExRadioCat(val key: String, val label: String) {
 data class ExUiState(
     val view: ExView = ExView.Home,
     val sheet: ExSheet = ExSheet.None,
+    /** 底栏长按上下文菜单（null = 未打开）；点空白 / 关闭 / 返回键 / 选中任一行后收起。 */
+    val dockMenu: ExDockMenu? = null,
     val appearance: ExAppearance = ExAppearance.Dark,
     val systemDark: Boolean = true,
     val playerStyle: ExPlayerStyle = ExPlayerStyle.Expressive,
@@ -1636,6 +1651,11 @@ sealed interface ExIntent {
     data object OpenQueue : ExIntent
     data object OpenFeatures : ExIntent
     data object CloseSheet : ExIntent
+    /** 长按底栏标签 / 迷你胶囊：打开对应上下文菜单（对齐经典 DockMenu）。 */
+    data class OpenDockMenu(val menu: ExDockMenu) : ExIntent
+    data object CloseDockMenu : ExIntent
+    /** 搜索菜单「清空最近搜索」（桥接调 vm.clearRecentSearches）。 */
+    data object ClearRecentSearch : ExIntent
     data object OpenTranscript : ExIntent
     data object CloseTranscript : ExIntent
     data class SetTrLang(val lang: ExTrLang) : ExIntent
