@@ -101,6 +101,20 @@ private fun PlayerTopBar(
         } else {
             Spacer(Modifier.weight(1f))
         }
+        // 实时识别入口（对齐经典播放页「更多工具」里的实时识别行）：模块关闭时不渲染；识别中主色高亮。
+        if (state.live.moduleOn) {
+            val liveHere = state.live.here(ep.id)
+            ExIconButton(
+                icon = MpIconKind.Mic,
+                contentDescription = if (liveHere) "停止实时识别" else "实时识别",
+                onClick = { send(ExIntent.LiveToggle) },
+                size = 42.dp,
+                iconSize = 19.dp,
+                glass = !plain,
+                tint = if (liveHere) p.primary else null,
+            )
+            Spacer(Modifier.width(8.dp))
+        }
         ExIconButton(
             icon = MpIconKind.QueueAdd,
             contentDescription = "播放队列",
@@ -469,6 +483,8 @@ private fun ExPlayerExpressive(
                 }
                 Spacer(Modifier.height(8.dp))
                 FootRow(state, send, includeTranscript = false)
+                Spacer(Modifier.height(6.dp))
+                ExPlayerLiveSection(state, send, ep.id, Modifier.padding(horizontal = 2.dp).padding(bottom = 4.dp))
                 Spacer(Modifier.height(10.dp))
             }
         }
@@ -530,6 +546,8 @@ private fun ExPlayerClassic(
                 FiveKeyTransport(state, send)
                 Spacer(Modifier.height(14.dp))
                 FootRow(state, send, includeTranscript = false)
+                Spacer(Modifier.height(6.dp))
+                ExPlayerLiveSection(state, send, ep.id, Modifier.padding(horizontal = 2.dp).padding(bottom = 4.dp))
                 Spacer(Modifier.height(10.dp))
             }
         }
@@ -619,6 +637,8 @@ private fun ExPlayerCircle(
                 FiveKeyTransport(state, send)
                 Spacer(Modifier.height(12.dp))
                 FootRow(state, send, includeTranscript = false)
+                Spacer(Modifier.height(6.dp))
+                ExPlayerLiveSection(state, send, ep.id, Modifier.padding(horizontal = 2.dp).padding(bottom = 4.dp))
                 Spacer(Modifier.height(10.dp))
             }
         }
@@ -727,6 +747,8 @@ private fun ExPlayerImmersive(
                 )
                 Spacer(Modifier.height(14.dp))
                 FootRow(state, send, includeTranscript = true)
+                Spacer(Modifier.height(6.dp))
+                ExPlayerLiveSection(state, send, ep.id, Modifier.padding(horizontal = 2.dp).padding(bottom = 4.dp))
                 Spacer(Modifier.height(10.dp))
             }
         }

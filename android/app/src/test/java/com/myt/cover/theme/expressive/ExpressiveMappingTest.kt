@@ -16,6 +16,7 @@ import com.myt.cover.playback.ListenDayBar
 import com.myt.cover.playback.ListenMonthCard
 import com.myt.cover.playback.ListenOverview
 import com.myt.cover.playback.ListeningSummary
+import com.myt.cover.playback.LiveLine
 import com.myt.cover.playback.ShowListening
 import com.myt.cover.reader.AdRange
 import com.myt.cover.reader.AskHit
@@ -1125,6 +1126,82 @@ class ExpressiveMappingTest {
         val bare = ExpressiveMapping.episodePanels(ad = null, ask = ask2, extras = null, asr = asr3)
         assertNull(bare.ad)
         assertNull(bare.extras)
+    }
+
+    /* ------------------------------------------------------------ 实时识别 */
+
+    @Test
+    fun live_asr_mapping_covers_lines_paused_clamps_and_labels() {
+        assertEquals("跟随播放", ExpressiveMapping.advanceLabel(0))
+        assertEquals("15 秒", ExpressiveMapping.advanceLabel(15))
+        assertEquals("1 分钟", ExpressiveMapping.advanceLabel(60))
+        assertEquals("5 分钟", ExpressiveMapping.advanceLabel(300))
+        assertEquals("45 秒", ExpressiveMapping.advanceLabel(45))
+        assertEquals(listOf(0, 15, 30, 60, 120, 300), ExpressiveMapping.ADVANCE_OPTIONS.map { it.first })
+
+        // 单集实时识别（stream=false）：行带 m:ss 时钟；提前量保留；进度夹紧；直播暂停判定不生效
+        val running = ExpressiveMapping.liveAsr(
+            on = true, episodeId = "ep-0", stream = false, err = false,
+            text = "So the question is whether…",
+            lines = listOf(
+                LiveLine(atSec = 0.0, text = "First line."),
+                LiveLine(atSec = 65.4, text = "Second line."),
+                LiveLine(atSec = 3725.0, text = "Third line."),
+            ),
+            aheadSec = 60.0, progress = 1.4f, playbackStalledPaused = true,
+            leadSecs = 60, moduleOn = true,
+        )
+        assertTrue(running.on)
+        assertTrue(running.visible)
+        assertFalse(running.err)
+        assertFalse(running.paused) // 非直播流不标「已暂停」
+        assertEquals(listOf("0:00", "1:05", "62:05"), running.lines.map { it.clock })
+        assertEquals(listOf(0.0, 65.4, 3725.0), running.lines.map { it.atSec })
+        assertEquals("Third line.", running.lines.last().text)
+        assertEquals(60.0, running.aheadSec, 0.0001)
+        assertEquals(1f, running.progress, 0.0001f)
+        assertEquals(60, running.leadSecs)
+        assertTrue(running.here("ep-0"))
+        assertFalse(running.here("ep-1"))
+        assertFalse(running.here(null))
+
+        // 直播流 + 普通暂停 → paused；提前量负数夹到 0；进度负数夹到 0
+        val streamPaused = ExpressiveMapping.liveAsr(
+            on = true, episodeId = "radio:r1", stream = true, err = false, text = "",
+            lines = emptyList(), aheadSec = -3.0, progress = -0.2f, playbackStalledPaused = true,
+            leadSecs = 9999, moduleOn = true,
+        )
+        assertTrue(streamPaused.stream)
+        assertTrue(streamPaused.paused)
+        assertEquals(0.0, streamPaused.aheadSec, 0.0001)
+        assertEquals(0f, streamPaused.progress, 0.0001f)
+        assertEquals(600, streamPaused.leadSecs)
+        assertTrue(streamPaused.here("radio:r1"))
+        assertFalse(
+            ExpressiveMapping.liveAsr(
+                on = true, episodeId = "radio:r1", stream = true, err = false, text = "",
+                lines = emptyList(), aheadSec = 0.0, progress = 0.5f, playbackStalledPaused = false,
+                leadSecs = 0, moduleOn = true,
+            ).paused
+        )
+
+        // 错误态：进度归零、不可见判定为 true（出错但会话仍在时条要出现）；停止且无错 → 不可见
+        val failed = ExpressiveMapping.liveAsr(
+            on = true, episodeId = "ep-0", stream = false, err = true, text = "模型文件缺失",
+            lines = emptyList(), aheadSec = 10.0, progress = 0.8f, playbackStalledPaused = false,
+            leadSecs = 30, moduleOn = true,
+        )
+        assertTrue(failed.visible)
+        assertEquals(0f, failed.progress, 0.0001f)
+        assertTrue(failed.here("ep-0")) // 出错但会话仍在（on=true）：与经典 live-on 同口径，仍接管文字稿区
+
+        val idle = ExpressiveMapping.liveAsr(
+            on = false, episodeId = null, stream = false, err = false, text = "",
+            lines = emptyList(), aheadSec = 0.0, progress = 0f, playbackStalledPaused = false,
+            leadSecs = 60, moduleOn = false,
+        )
+        assertFalse(idle.visible)
+        assertFalse(idle.moduleOn)
     }
 
     /* ------------------------------------------------------------ 学习卡片 */

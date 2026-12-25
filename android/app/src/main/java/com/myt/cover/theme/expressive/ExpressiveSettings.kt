@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -105,6 +106,34 @@ fun ExSettingsView(
                     trackHeight = 40.dp,
                     contentDescription = "播放页样式",
                 )
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        // 实时识别：模块开关 + 实时字幕提前量（改动对运行中的识别立即生效）。
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .exGlass(RoundedCornerShape(26.dp), 26.dp)
+                .padding(horizontal = 18.dp, vertical = 6.dp),
+        ) {
+            ExSwitchRow("实时识别", state.live.moduleOn, onCheckedChange = { send(ExIntent.SetModuleLiveAsr(it)) })
+            Column(Modifier.padding(top = 6.dp, bottom = 12.dp)) {
+                ExText("实时字幕提前量", size = 15.sp, weight = FontWeight.Medium)
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ExpressiveMapping.ADVANCE_OPTIONS.forEach { (sec, label) ->
+                        ExChip(
+                            text = label,
+                            selected = state.live.leadSecs == sec,
+                            onClick = { send(ExIntent.SetAdvanceSecs(sec)) },
+                            height = 34.dp,
+                            horizontalPadding = 12.dp,
+                        )
+                    }
+                }
             }
         }
         Spacer(Modifier.height(16.dp))

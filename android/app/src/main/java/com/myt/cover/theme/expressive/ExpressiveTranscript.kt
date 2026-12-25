@@ -78,16 +78,22 @@ private fun ExTranscriptNormal(
         ExAmbient(ExAmbientMode.Transcript, Modifier.matchParentSize(), bass = bass)
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             TranscriptHeader(state, send)
-            TranscriptLines(
-                state = state,
-                send = send,
-                listState = listState,
-                lines = lines,
-                current = current,
-                focus = false,
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 96.dp),
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-            )
+            // 实时识别开启（对齐真壳 .live-on）：隐藏原文字稿，只显示识别条与本次识别行。
+            if (state.live.here(state.nowPlayingId)) {
+                ExLiveAsrBar(state, send, Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp))
+                ExLiveTranscript(state, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp))
+            } else {
+                TranscriptLines(
+                    state = state,
+                    send = send,
+                    listState = listState,
+                    lines = lines,
+                    current = current,
+                    focus = false,
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 96.dp),
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
+            }
         }
         // 迷你胶囊悬浮在文字稿底部（专注时隐藏）。
         ExMiniBar(

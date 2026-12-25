@@ -453,6 +453,37 @@ data class ExAsrPanel(
     val hasAudio: Boolean,
 )
 
+/** 实时识别一条识别行：起始秒 + 显示时钟（m:ss）+ 文本。 */
+@Immutable
+data class ExLiveLine(val atSec: Double, val clock: String, val text: String)
+
+/**
+ * 实时识别状态（对应经典 ui/LiveAsrUi 的 LiveAsrBar / LiveAsrTranscript）：
+ * [on]=false 且 [err]=false 时整条不显示；[stream]=直播流跟随播放无提前量；[paused]=直播会话遇普通暂停；
+ * [err]=错误态（圆点变红、无复制/进度条、动作变「关闭」）；[leadSecs]=实时字幕提前量（0 = 跟随播放）；
+ * [moduleOn]=「实时识别」模块开关（关掉后播放器顶栏不再给入口，设置页可重开）。
+ */
+@Immutable
+data class ExLiveAsr(
+    val on: Boolean = false,
+    val episodeId: String? = null,
+    val stream: Boolean = false,
+    val err: Boolean = false,
+    val text: String = "",
+    val lines: List<ExLiveLine> = emptyList(),
+    val aheadSec: Double = 0.0,
+    val progress: Float = 0f,
+    val paused: Boolean = false,
+    val leadSecs: Int = 60,
+    val moduleOn: Boolean = true,
+) {
+    /** 这一集（当前在播单集）是否正由实时识别接管文字稿。 */
+    fun here(episodeId: String?): Boolean = on && episodeId != null && this.episodeId == episodeId
+
+    /** 条是否应该出现（识别中或出错）。 */
+    val visible: Boolean get() = on || err
+}
+
 /** 学习卡片页的一张卡：从当前集文字稿里挑出的一句中英（带句索引与起始时钟）。 */
 @Immutable
 data class ExCardLine(
@@ -745,6 +776,8 @@ data class ExUiState(
     val moduleNotes: Boolean = true,
     /** 学习卡片插件开关（设置页可关；卡片页停用态可一键重新打开）。 */
     val cardsEnabled: Boolean = true,
+    /** 实时识别（播放页 / 字幕页共用；模块开关与提前量也在设置页读写）。 */
+    val live: ExLiveAsr = ExLiveAsr(),
 
     /** 文字稿视图一次性的定位秒数（书签「回到原文那一句」）；消费后不再重复滚动。 */
     val trJumpSec: Double? = null,
@@ -948,6 +981,16 @@ sealed interface ExIntent {
     data object EnablePluginCards : ExIntent
     /** 设置页「学习卡片」开关：开启 / 关闭插件。 */
     data class SetPluginCards(val enabled: Boolean) : ExIntent
+    /** 播放器顶栏 / 更多入口：开始或停止实时识别（对当前在播单集）。 */
+    data object LiveToggle : ExIntent
+    /** 实时识别条「停止 / 关闭」。 */
+    data object LiveStop : ExIntent
+    /** 实时识别条「复制」全部带时间戳行。 */
+    data object LiveCopy : ExIntent
+    /** 设置页「实时识别」模块开关（关掉时同时静默停止进行中的会话）。 */
+    data class SetModuleLiveAsr(val on: Boolean) : ExIntent
+    /** 设置页「实时字幕提前量」：0 跟随播放 / 15 / 30 / 60 / 120 / 300 秒。 */
+    data class SetAdvanceSecs(val secs: Int) : ExIntent
     /** 点「去听」：定位到该句起点并起播、打开播放页。 */
     data class PlayCard(val id: String, val startSec: Double) : ExIntent
     /** 舞台中央播放键：视频模式内切换播放 / 暂停（非视频模式从进度处起播）。 */

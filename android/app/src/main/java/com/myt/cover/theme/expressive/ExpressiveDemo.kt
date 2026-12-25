@@ -18,6 +18,7 @@ import com.myt.cover.model.Episode
 import com.myt.cover.model.Person
 import com.myt.cover.model.Show
 import com.myt.cover.model.TranscriptLine
+import com.myt.cover.playback.LiveAsrRules
 import com.myt.cover.reader.AdRange
 import com.myt.cover.reader.AskCue
 import com.myt.cover.reader.AskHit
@@ -400,6 +401,10 @@ class ExpressiveDemoController(
     private var asrModelReady = false
     private val asrResults: MutableMap<String, Int> = mutableMapOf()
 
+    /** 实时识别静默停止：保留模块开关与提前量，清掉会话内容（换集 / 模块关闭 / 停止时用）。 */
+    private fun stoppedLive(prev: ExLiveAsr, moduleOn: Boolean = prev.moduleOn): ExLiveAsr =
+        ExLiveAsr(moduleOn = moduleOn, leadSecs = prev.leadSecs)
+
     private fun demoBytes(e: ExEpisode): Long = (e.durationMs / 1000L) * 16_000L
 
     /** 由当前单集的 isDownloaded + 演示进度重算下载页的全部展示位（正式产品由桥接从 VM 实时读取）。 */
@@ -522,6 +527,8 @@ class ExpressiveDemoController(
             liked = target.isFavorite,
             inQueue = target.id in q.map { it.id },
             isPlaying = true,
+            // 换集自动静默停止实时识别（对齐经典 LiveAsrController 的换集行为）
+            live = if (target.id != s.nowPlayingId) stoppedLive(s.live) else s.live,
         )
     }
 
@@ -792,6 +799,7 @@ class ExpressiveDemoController(
                     inQueue = s.queue.any { it.id == target.id },
                     sheet = ExSheet.None,
                     view = if (intent.openPlayer) ExView.Player else s.view,
+                    live = stoppedLive(s.live),
                 )
             }
             // 停在单集详情上起播时同步刷新详情里的播放态 / 当前章
@@ -1422,6 +1430,45 @@ class ExpressiveDemoController(
         )
         is ExIntent.ReloadCardsTranscript -> s
         ExIntent.EnablePluginCards -> reduce(s, ExIntent.SetPluginCards(true))
+        is ExIntent.SetAdvanceSecs -> {
+            val secs = intent.secs.coerceIn(0, 600)
+            val live = s.live
+            // 运行中的识别每轮动态读取提前量，改完立即生效（提前量标签同步刷新）。
+            s.copy(live = live.copy(leadSecs = secs, aheadSec = if (live.on && !live.stream) secs.toDouble() else live.aheadSec))
+        }
+        // ---- 实时识别 ----
+        ExIntent.LiveToggle -> {
+            val curId = s.nowPlayingId
+            when {
+                !s.live.moduleOn || curId == null -> s
+                s.live.on -> s.copy(live = stoppedLive(s.live))
+                else -> {
+                    val raw = s.episode(curId)?.transcript.orEmpty().take(3)
+                    val lines = raw.map { ExLiveLine(it.startSec, LiveAsrRules.formatClock(it.startSec), it.en) }
+                    val lead = s.live.leadSecs
+                    s.copy(
+                        live = s.live.copy(
+                            on = true,
+                            episodeId = curId,
+                            stream = false,
+                            err = false,
+                            paused = false,
+                            text = lines.lastOrNull()?.text ?: "",
+                            lines = lines,
+                            aheadSec = lead.toDouble(),
+                            progress = 0.42f,
+                            moduleOn = true,
+                        )
+                    )
+                }
+            }
+        }
+        ExIntent.LiveStop -> s.copy(live = stoppedLive(s.live))
+        ExIntent.LiveCopy -> s
+        is ExIntent.SetModuleLiveAsr -> {
+            val next = if (!intent.on) stoppedLive(s.live, moduleOn = false) else s.live.copy(moduleOn = true)
+            s.copy(live = next)
+        }
         is ExIntent.SetPluginCards -> {
             val next = s.copy(cardsEnabled = intent.enabled)
             if (next.view == ExView.Cards) withCards(next) else next

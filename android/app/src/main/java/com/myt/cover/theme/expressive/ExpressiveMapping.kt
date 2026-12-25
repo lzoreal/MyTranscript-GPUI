@@ -14,6 +14,8 @@ import com.myt.cover.playback.LastPlayed
 import com.myt.cover.playback.ListenLog
 import com.myt.cover.playback.ListenOverview
 import com.myt.cover.playback.ListeningSummary
+import com.myt.cover.playback.LiveAsrRules
+import com.myt.cover.playback.LiveLine
 import com.myt.cover.playback.ShowListening
 import com.myt.cover.reader.AdRange
 import com.myt.cover.reader.AdScan
@@ -747,7 +749,52 @@ object ExpressiveMapping {
         asr: ExAsrPanel,
     ): ExEpisodePanels = ExEpisodePanels(ad = ad, ask = ask, extras = extras, asr = asr)
 
-/**
+/** 实时字幕提前量选项（秒 → 文案），与经典设置的「实时字幕提前量」一致。 */
+    val ADVANCE_OPTIONS: List<Pair<Int, String>> = listOf(
+        0 to "跟随播放",
+        15 to "15 秒",
+        30 to "30 秒",
+        60 to "1 分钟",
+        120 to "2 分钟",
+        300 to "5 分钟",
+    )
+
+    /** 提前量当前值的短标签：命中选项用选项文案，否则「N 秒」。 */
+    fun advanceLabel(secs: Int): String =
+        ADVANCE_OPTIONS.firstOrNull { it.first == secs }?.second ?: "${secs} 秒"
+
+    /**
+     * 实时识别：领域状态 → 主题状态。
+     * [playbackStalledPaused]=播放器处于「非播放、非缓冲、未结束、无错误、非空闲」的普通暂停态（直播会话据此标「已暂停」）。
+     * 错误态清零进度与提前量展示；进度与提前量做边界夹紧；识别行附带 m:ss 时钟。
+     */
+    fun liveAsr(
+        on: Boolean,
+        episodeId: String?,
+        stream: Boolean,
+        err: Boolean,
+        text: String,
+        lines: List<LiveLine>,
+        aheadSec: Double,
+        progress: Float,
+        playbackStalledPaused: Boolean,
+        leadSecs: Int,
+        moduleOn: Boolean,
+    ): ExLiveAsr = ExLiveAsr(
+        on = on,
+        episodeId = episodeId,
+        stream = stream,
+        err = err,
+        text = text,
+        lines = lines.map { ExLiveLine(atSec = it.atSec, clock = LiveAsrRules.formatClock(it.atSec), text = it.text) },
+        aheadSec = aheadSec.coerceAtLeast(0.0),
+        progress = if (err) 0f else progress.coerceIn(0f, 1f),
+        paused = stream && on && playbackStalledPaused,
+        leadSecs = leadSecs.coerceIn(0, 600),
+        moduleOn = moduleOn,
+    )
+
+    /**
      * 学习卡片页：插件停用 → enabled=false；无在播单集 → episodeId=null；
      * 否则按当前集文字稿三态（加载中 / 失败 / 就绪），就绪时从文字稿里按 [StudyCards.pick] 挑 4 句中英文完整的句子。
      */

@@ -1439,6 +1439,79 @@ class ExpressiveThemeTest {
         assertFalse(c.state.cards!!.enabled)
     }
 
+    @Test
+    fun demo_live_asr_covers_toggle_lead_stop_module_gate_and_episode_switch() {
+        val c = ExpressiveDemoController(systemDark = { true })
+        assertFalse(c.state.live.on)
+        assertFalse(c.state.live.visible)
+        assertEquals(60, c.state.live.leadSecs)
+        assertTrue(c.state.live.moduleOn)
+
+        // 开启：当前在播 ep-0，取文字稿前 3 句作为识别行，提前量 = 当前设置（60 秒）
+        c.send(ExIntent.LiveToggle)
+        val live = c.state.live
+        assertTrue(live.on)
+        assertTrue(live.visible)
+        assertEquals("ep-0", live.episodeId)
+        assertFalse(live.stream)
+        assertFalse(live.err)
+        assertEquals(3, live.lines.size)
+        assertTrue(live.here("ep-0"))
+        assertFalse(live.here("ep-1"))
+        assertEquals(live.lines.last().text, live.text)
+        assertEquals(60.0, live.aheadSec, 0.0001)
+        assertEquals(0.42f, live.progress, 0.0001f)
+        assertTrue(live.lines.all { it.clock.isNotBlank() && it.text.isNotBlank() })
+        assertTrue(live.lines.zipWithNext().all { (a, b) -> a.atSec < b.atSec })
+
+        // 改提前量：立即刷新提前量标签；跟随播放（0 秒）→ ahead 0；超出范围夹到 600
+        c.send(ExIntent.SetAdvanceSecs(0))
+        assertEquals(0, c.state.live.leadSecs)
+        assertEquals(0.0, c.state.live.aheadSec, 0.0001)
+        assertTrue(c.state.live.on)
+        c.send(ExIntent.SetAdvanceSecs(30))
+        assertEquals(30, c.state.live.leadSecs)
+        assertEquals(30.0, c.state.live.aheadSec, 0.0001)
+        c.send(ExIntent.SetAdvanceSecs(9999))
+        assertEquals(600, c.state.live.leadSecs)
+
+        // 复制不改状态；停止清会话但保留开关与提前量
+        c.send(ExIntent.LiveCopy)
+        assertTrue(c.state.live.on)
+        c.send(ExIntent.LiveStop)
+        assertFalse(c.state.live.on)
+        assertFalse(c.state.live.visible)
+        assertTrue(c.state.live.lines.isEmpty())
+        assertEquals("", c.state.live.text)
+        assertNull(c.state.live.episodeId)
+        assertEquals(600, c.state.live.leadSecs)
+        assertTrue(c.state.live.moduleOn)
+
+        // 再开启 → 换到另一集：自动静默停止（保留提前量，不开着跑）
+        c.send(ExIntent.LiveToggle)
+        assertTrue(c.state.live.on)
+        c.send(ExIntent.PlayEpisode("ep-1"))
+        assertEquals("ep-1", c.state.nowPlayingId)
+        assertFalse(c.state.live.on)
+        assertNull(c.state.live.episodeId)
+        assertTrue(c.state.live.lines.isEmpty())
+        assertEquals(600, c.state.live.leadSecs)
+
+        // 模块关闭：同时静默停止，且开关关闭时 LiveToggle 无效；重开后恢复
+        c.send(ExIntent.LiveToggle)
+        assertTrue(c.state.live.on)
+        c.send(ExIntent.SetModuleLiveAsr(false))
+        assertFalse(c.state.live.moduleOn)
+        assertFalse(c.state.live.on)
+        c.send(ExIntent.LiveToggle)
+        assertFalse(c.state.live.on)
+        c.send(ExIntent.SetModuleLiveAsr(true))
+        assertTrue(c.state.live.moduleOn)
+        c.send(ExIntent.LiveToggle)
+        assertTrue(c.state.live.on)
+        assertTrue(c.state.live.here(c.state.nowPlayingId))
+    }
+
     private fun argb(c: Color): Long {
         val r = (c.red * 255f + 0.5f).toInt().toLong()
         val g = (c.green * 255f + 0.5f).toInt().toLong()

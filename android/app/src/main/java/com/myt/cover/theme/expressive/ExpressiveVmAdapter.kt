@@ -43,8 +43,13 @@ import com.myt.cover.aiChaptersBusy
 import com.myt.cover.applyAutoScroll
 import com.myt.cover.applyBilingual
 import com.myt.cover.applyDownloadTranscript
+import com.myt.cover.applyAdvanceSecs
+import com.myt.cover.applyModuleLiveAsr
 import com.myt.cover.applyGlassQuality
 import com.myt.cover.applyPluginCards
+import com.myt.cover.liveCopy
+import com.myt.cover.liveStop
+import com.myt.cover.liveToggle
 import com.myt.cover.applyReaderFont
 import com.myt.cover.applyReaderLead
 import com.myt.cover.applySkipLevel
@@ -614,6 +619,22 @@ class ExpressiveBridge internal constructor(
             } else {
                 null
             }
+            // 实时识别：直播会话遇普通暂停（非播放、非缓冲、未结束、无错误、非空闲）时标「已暂停」。
+            val playRaw = vm.playbackState
+            val live = ExpressiveMapping.liveAsr(
+                on = vm.liveOn,
+                episodeId = vm.liveEpisodeId,
+                stream = vm.liveStream,
+                err = vm.liveErr,
+                text = vm.liveText,
+                lines = vm.liveLines,
+                aheadSec = vm.liveAheadSec,
+                progress = vm.liveProgress,
+                playbackStalledPaused = !playRaw.isPlaying && !playRaw.isBuffering && !playRaw.ended &&
+                    playRaw.error == null && !playRaw.idle,
+                leadSecs = vm.advanceSecs,
+                moduleOn = vm.moduleLiveAsr,
+            )
             // 学习卡片：只在卡片视图里派生（插件停用 / 无在播 / 文字稿三态 / 挑 4 句卡片）。
             val cards = if (ui.view == ExView.Cards) {
                 val curEp = vm.currentEpisode()
@@ -664,6 +685,7 @@ class ExpressiveBridge internal constructor(
                 readerAutoScroll = vm.autoScroll,
                 moduleNotes = vm.moduleNotes,
                 cardsEnabled = vm.pluginCardsEnabled,
+                live = live,
                 downloads = downloads,
                 downloadTotalBytes = downloadTotalBytes,
                 downloadCount = downloadCount,
@@ -1133,6 +1155,12 @@ class ExpressiveBridge internal constructor(
             is ExIntent.ReloadCardsTranscript -> vm.loadTranscript(intent.id, force = true)
             ExIntent.EnablePluginCards -> vm.applyPluginCards(true)
             is ExIntent.SetPluginCards -> vm.applyPluginCards(intent.enabled)
+            // ---- 实时识别 ----
+            ExIntent.LiveToggle -> vm.liveToggle()
+            ExIntent.LiveStop -> vm.liveStop()
+            ExIntent.LiveCopy -> vm.liveCopy()
+            is ExIntent.SetModuleLiveAsr -> vm.applyModuleLiveAsr(intent.on)
+            is ExIntent.SetAdvanceSecs -> vm.applyAdvanceSecs(intent.secs)
             is ExIntent.PlayCard -> {
                 val ep = vm.episode(intent.id) ?: return
                 val ms = (intent.startSec.coerceAtLeast(0.0) * 1000.0).toLong()
