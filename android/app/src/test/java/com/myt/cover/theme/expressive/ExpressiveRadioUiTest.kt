@@ -200,4 +200,54 @@ class ExpressiveRadioUiTest {
         assertEquals(ExIntent.SetRadioCategory(ExRadioCat.Favorites.key), intents.last())
         compose.onNodeWithText("还没有收藏电台").assertExists()
     }
+
+    @Test
+    fun radio_on_air_live_asr_entry_bar_and_panel() {
+        val liveId = "radio:s3"
+        // 模块开 + 活动台：在播卡片有实时识别入口，点按发 LiveToggle；未识别时不显示停止键与识别面板
+        launch(radioState().copy(radioLiveId = liveId))
+        compose.onNodeWithContentDescription("实时识别").performClick()
+        assertEquals(ExIntent.LiveToggle, intents.last())
+        compose.onAllNodesWithContentDescription("停止实时识别").assertCountEquals(0)
+        compose.onAllNodesWithText("跟随直播").assertCountEquals(0)
+        compose.onAllNodesWithContentDescription("实时识别状态条").assertCountEquals(0)
+
+        // 直播识别中：入口变「停止实时识别」（再点发 LiveToggle），页内出现识别条（跟随直播 + 最新文本 + 复制 / 停止）与识别行面板
+        val lines = listOf(
+            ExLiveLine(0.0, "0:00", "这里是 FIP，正在直播。"),
+            ExLiveLine(4.0, "0:04", "接下来这首歌来自新专辑。"),
+        )
+        state = radioState().copy(
+            radioLiveId = liveId,
+            live = ExLiveAsr(on = true, episodeId = liveId, stream = true, text = lines.last().text, lines = lines),
+        )
+        compose.onNodeWithContentDescription("停止实时识别").assertExists().performClick()
+        assertEquals(ExIntent.LiveToggle, intents.last())
+        compose.onNodeWithContentDescription("实时识别状态条").assertExists()
+        compose.onNodeWithText("跟随直播").assertExists()
+        compose.onNodeWithText(lines.last().text).assertExists() // 识别条最新文本
+        compose.onAllNodesWithText(lines.first().text).assertCountEquals(1) // 识别行面板第一行
+        compose.onNodeWithContentDescription("复制本次实时识别的全部行（带时间戳）").assertExists()
+        compose.onNodeWithText("停止").assertExists()
+
+        // 会话属于其它媒体（单集的实时识别）：电台页不显示识别条与识别行
+        state = radioState().copy(
+            radioLiveId = liveId,
+            live = ExLiveAsr(
+                on = true,
+                episodeId = "ep-0",
+                stream = false,
+                text = "另一集的识别",
+                lines = listOf(ExLiveLine(0.0, "0:00", "另一集的识别行")),
+            ),
+        )
+        compose.onAllNodesWithContentDescription("实时识别状态条").assertCountEquals(0)
+        compose.onAllNodesWithText("另一集的识别行").assertCountEquals(0)
+        compose.onAllNodesWithText("跟随直播").assertCountEquals(0)
+
+        // 模块关闭：在播卡片不再给入口
+        state = radioState().copy(radioLiveId = liveId, live = ExLiveAsr(moduleOn = false))
+        compose.onAllNodesWithContentDescription("实时识别").assertCountEquals(0)
+        compose.onAllNodesWithContentDescription("停止实时识别").assertCountEquals(0)
+    }
 }

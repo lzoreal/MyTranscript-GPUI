@@ -1515,6 +1515,79 @@ class ExpressiveThemeTest {
         assertTrue(c.state.live.here(c.state.nowPlayingId))
     }
 
+    @Test
+    fun demo_radio_live_asr_targets_station_stream_and_stops_on_media_switch() {
+        val c = ExpressiveDemoController(systemDark = { true })
+        c.send(ExIntent.OpenRadio)
+        assertNull(c.state.radioLiveId)
+        c.send(ExIntent.PlayStation("demo-fip"))
+        assertEquals("radio:demo-fip", c.state.radioLiveId)
+        assertTrue(c.state.isPlaying)
+        // 同台再点 = 暂停；暂停时开实时识别 → 先起播电台，会话挂在电台媒体 id 上，跟随直播、无提前量
+        c.send(ExIntent.PlayStation("demo-fip"))
+        assertFalse(c.state.isPlaying)
+        c.send(ExIntent.LiveToggle)
+        val live = c.state.live
+        assertTrue(c.state.isPlaying)
+        assertTrue(live.on)
+        assertTrue(live.stream)
+        assertFalse(live.err)
+        assertEquals("radio:demo-fip", live.episodeId)
+        assertTrue(live.here("radio:demo-fip"))
+        assertFalse(live.here("ep-0"))
+        assertEquals(3, live.lines.size)
+        assertEquals(0.0, live.aheadSec, 0.0001)
+        assertEquals(live.lines.last().text, live.text)
+        assertTrue(live.lines.zipWithNext().all { (a, b) -> a.atSec < b.atSec })
+
+        // 再点入口 = 停止（保留模块开关）
+        c.send(ExIntent.LiveToggle)
+        assertFalse(c.state.live.on)
+        assertNull(c.state.live.episodeId)
+        assertTrue(c.state.live.moduleOn)
+
+        // 再开 → 换台：旧会话静默停止，radioLiveId 随活动台更新
+        c.send(ExIntent.LiveToggle)
+        assertTrue(c.state.live.on)
+        c.send(ExIntent.PlayStation("demo-bbc"))
+        assertEquals("radio:demo-bbc", c.state.radioLiveId)
+        assertFalse(c.state.live.on)
+        assertNull(c.state.live.episodeId)
+
+        // 再开 → 点播单集：直播会话静默停止，活动台退出（对齐 RadioController.stopSession）
+        c.send(ExIntent.LiveToggle)
+        assertTrue(c.state.live.on)
+        assertEquals("radio:demo-bbc", c.state.live.episodeId)
+        c.send(ExIntent.PlayEpisode("ep-1"))
+        assertFalse(c.state.live.on)
+        assertNull(c.state.live.episodeId)
+        assertNull(c.state.radioOnAir)
+        assertNull(c.state.radioLiveId)
+        assertTrue(c.state.radioStations.none { it.isLive })
+
+        // 没有活动台时 LiveToggle 回到单集：会话挂在当前集上（非直播流）
+        c.send(ExIntent.LiveToggle)
+        assertEquals("ep-1", c.state.live.episodeId)
+        assertFalse(c.state.live.stream)
+        assertFalse(c.state.live.here("radio:demo-bbc"))
+
+        // 停止后点台再开：LiveToggle 指向电台直播流
+        c.send(ExIntent.LiveStop)
+        c.send(ExIntent.OpenRadio)
+        c.send(ExIntent.PlayStation("demo-kexp"))
+        c.send(ExIntent.LiveToggle)
+        assertEquals("radio:demo-kexp", c.state.live.episodeId)
+        assertTrue(c.state.live.stream)
+        assertTrue(c.state.isPlaying)
+
+        // 停止后关模块：入口不再开启
+        c.send(ExIntent.LiveStop)
+        c.send(ExIntent.SetModuleLiveAsr(false))
+        c.send(ExIntent.LiveToggle)
+        assertFalse(c.state.live.on)
+        assertFalse(c.state.live.visible)
+    }
+
     /* ------------------------------------------------------------ 查词 */
 
     @Test

@@ -742,6 +742,8 @@ data class ExUiState(
     val radioOnAir: ExStation? = null,
     /** 在播一行（曲目 / 节目，来源台方元数据）；空串 = 暂无。 */
     val radioNowLine: String = "",
+    /** 活动直播台的播放器媒体 id（`radio:<id>`）；实时识别会话的 [ExLiveAsr.episodeId] 等于它即属于这个电台。 */
+    val radioLiveId: String? = null,
     /** 「摘录与笔记」当前分段。 */
     val noteTab: ExNoteTab = ExNoteTab.Excerpts,
     /** 摘录本（仅摘录与笔记视图填充）。 */

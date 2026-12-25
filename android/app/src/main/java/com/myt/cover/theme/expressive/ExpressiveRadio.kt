@@ -83,12 +83,21 @@ fun ExRadioView(
                 val air = state.radioOnAir
                 if (air != null) {
                     Spacer(Modifier.height(14.dp))
+                    val liveId = state.radioLiveId
+                    val liveHere = liveId != null && state.live.episodeId == liveId && (state.live.on || state.live.err)
                     ExRadioOnAirCard(
                         station = air,
                         nowLine = state.radioNowLine,
                         playing = state.isPlaying,
+                        liveAvailable = state.live.moduleOn && liveId != null,
+                        liveHere = state.live.on && liveHere,
+                        onToggleLive = { send(ExIntent.LiveToggle) },
                         onTogglePlay = { send(ExIntent.ToggleRadioPlay) },
                     )
+                    if (liveHere) {
+                        Spacer(Modifier.height(12.dp))
+                        ExRadioLiveSection(state, send)
+                    }
                 }
 
                 Spacer(Modifier.height(14.dp))
@@ -166,12 +175,15 @@ private fun ExRadioErrorRow(
     }
 }
 
-/** 在播卡片：活动台 + 在播曲目/标签 + 播放/暂停。播放中整卡用主色容器，暂停回到玻璃底。 */
+/** 在播卡片：活动台 + 在播曲目/标签 + 实时识别入口 + 播放/暂停。播放中整卡用主色容器，暂停回到玻璃底。 */
 @Composable
 private fun ExRadioOnAirCard(
     station: ExStation,
     nowLine: String,
     playing: Boolean,
+    liveAvailable: Boolean,
+    liveHere: Boolean,
+    onToggleLive: () -> Unit,
     onTogglePlay: () -> Unit,
 ) {
     val p = exPalette()
@@ -211,6 +223,23 @@ private fun ExRadioOnAirCard(
             }
         }
         Spacer(Modifier.width(10.dp))
+        if (liveAvailable) {
+            // 直播实时识别入口（对齐经典电台播放页「更多」里的实时识别）：直播流跟随播放，识别中主色高亮。
+            ExIconButton(
+                icon = MpIconKind.Mic,
+                contentDescription = if (liveHere) "停止实时识别" else "实时识别",
+                onClick = onToggleLive,
+                size = 42.dp,
+                iconSize = 19.dp,
+                glass = !playing,
+                tint = when {
+                    liveHere -> if (playing) p.onPrimary else p.primary
+                    playing -> p.onPrimaryContainer
+                    else -> null
+                },
+            )
+            Spacer(Modifier.width(6.dp))
+        }
         ExIconButton(
             icon = if (playing) MpIconKind.Pause else MpIconKind.Play,
             contentDescription = if (playing) "暂停电台" else "播放电台",
@@ -220,6 +249,23 @@ private fun ExRadioOnAirCard(
             glass = false,
             container = p.primary,
             tint = p.onPrimary,
+        )
+    }
+}
+
+/** 直播电台的实时识别区（对齐经典 RadioPlayerScreen）：识别条 + 240dp 识别行面板，只在会话属于这个电台时渲染。 */
+@Composable
+private fun ExRadioLiveSection(state: ExUiState, send: (ExIntent) -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        ExLiveAsrBar(state, send)
+        Spacer(Modifier.height(8.dp))
+        ExLiveTranscript(
+            state = state,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(240.dp)
+                .exGlass(RoundedCornerShape(22.dp), 22.dp)
+                .padding(horizontal = 6.dp, vertical = 6.dp),
         )
     }
 }

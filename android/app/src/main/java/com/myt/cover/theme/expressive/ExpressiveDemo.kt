@@ -346,6 +346,13 @@ object ExpressiveDemoData {
         ExStation(id = "demo-r4", name = "BBC Radio 4", meta = "英国 · 谈话 · 文化"),
         ExStation(id = "demo-test", name = "Test Radio", meta = "测试 · 320k"),
     )
+
+    /** 预览直播电台的实时识别行（正式产品来自音频抽头识别结果，跟随直播播放逐行追加）。 */
+    fun radioLiveLines(stationName: String): List<ExLiveLine> = listOf(
+        0.0 to "$stationName，正在直播。",
+        4.0 to "接下来这首曲子来自今年的新专辑。",
+        9.0 to "整点新闻稍后回来。",
+    ).map { (sec, text) -> ExLiveLine(sec, LiveAsrRules.formatClock(sec), text) }
 }
 
 /** 预览页封面加载：直接读 `assets/covers/<show.id>.jpg`（与 App 的 AndroidCoverLoader 接口一致）。 */
@@ -426,9 +433,26 @@ class ExpressiveDemoController(
         )
     }
 
-    /** 实时识别静默停止：保留模块开关与提前量，清掉会话内容（换集 / 模块关闭 / 停止时用）。 */
+    /** 实时识别静默停止：保留模块开关与提前量，清掉会话内容（换集 / 换台 / 模块关闭 / 停止时用）。 */
     private fun stoppedLive(prev: ExLiveAsr, moduleOn: Boolean = prev.moduleOn): ExLiveAsr =
         ExLiveAsr(moduleOn = moduleOn, leadSecs = prev.leadSecs)
+
+    /** 媒体切换时的实时识别收尾：会话属于新媒体则保留，否则静默停止（对齐 VM 换集 / 换台行为）。 */
+    private fun liveAfterMediaChange(live: ExLiveAsr, nextMediaId: String?): ExLiveAsr =
+        if (!live.on || live.episodeId == nextMediaId) live else stoppedLive(live)
+
+    /** 切回单集时清掉活动台与「在播」标记（对齐 RadioController.stopSession：切回单集 / 视频即退出电台会话）。 */
+    private fun ExUiState.clearRadio(): ExUiState =
+        if (radioOnAir == null && radioLiveId == null) {
+            this
+        } else {
+            copy(
+                radioOnAir = null,
+                radioLiveId = null,
+                radioNowLine = "",
+                radioStations = radioStations.map { if (it.isLive) it.copy(isLive = false) else it },
+            )
+        }
 
     private fun demoBytes(e: ExEpisode): Long = (e.durationMs / 1000L) * 16_000L
 
@@ -553,9 +577,9 @@ class ExpressiveDemoController(
             inQueue = target.id in q.map { it.id },
             isPlaying = true,
             // 换集自动静默停止实时识别（对齐经典 LiveAsrController 的换集行为），并退出查词模式
-            live = if (target.id != s.nowPlayingId) stoppedLive(s.live) else s.live,
+            live = liveAfterMediaChange(s.live, target.id),
             trLookup = if (target.id != s.nowPlayingId) false else s.trLookup,
-        )
+        ).clearRadio()
     }
 
     /** 预览订阅态：默认把示例里第一个节目设为已订阅，方便同时看到「已订阅 / 订阅」两种态。 */
@@ -814,7 +838,12 @@ class ExpressiveDemoController(
         is ExIntent.PlayEpisode -> {
             val target = s.episode(intent.id) ?: return s
             val next = if (s.nowPlayingId == intent.id) {
-                s.copy(heroId = target.id, sheet = ExSheet.None, view = if (intent.openPlayer) ExView.Player else s.view)
+                s.copy(
+                    heroId = target.id,
+                    sheet = ExSheet.None,
+                    view = if (intent.openPlayer) ExView.Player else s.view,
+                    live = liveAfterMediaChange(s.live, target.id),
+                )
             } else {
                 s.copy(
                     nowPlayingId = target.id,
@@ -829,7 +858,7 @@ class ExpressiveDemoController(
                     trLookup = false,
                     word = null,
                 )
-            }
+            }.clearRadio()
             // 停在单集详情上起播时同步刷新详情里的播放态 / 当前章
             if (next.view == ExView.EpisodeDetail) withEpisode(next) else next
         }
@@ -1442,14 +1471,17 @@ class ExpressiveDemoController(
         )
         is ExIntent.PlayStation -> {
             val st = catalog.firstOrNull { it.id == intent.id } ?: return s
+            val mediaId = "radio:${st.id}"
             if (s.radioOnAir?.id == st.id) {
                 s.copy(isPlaying = !s.isPlaying)
             } else {
                 s.copy(
                     radioOnAir = st.copy(isLive = true),
+                    radioLiveId = mediaId,
                     radioStations = demoRadioList(s.radioCategory, st.id),
                     radioNowLine = "",
                     isPlaying = true,
+                    live = liveAfterMediaChange(s.live, mediaId),
                 )
             }
         }
@@ -1482,10 +1514,32 @@ class ExpressiveDemoController(
         }
         // ---- 实时识别 ----
         ExIntent.LiveToggle -> {
+            val air = s.radioOnAir
+            val radioId = s.radioLiveId
             val curId = s.nowPlayingId
             when {
-                !s.live.moduleOn || curId == null -> s
+                !s.live.moduleOn -> s
                 s.live.on -> s.copy(live = stoppedLive(s.live))
+                // 有活动直播台：识别目标就是电台直播流（跟随直播、无提前量），不在播时先起播
+                air != null && radioId != null -> {
+                    val lines = ExpressiveDemoData.radioLiveLines(air.name)
+                    s.copy(
+                        isPlaying = true,
+                        live = s.live.copy(
+                            on = true,
+                            episodeId = radioId,
+                            stream = true,
+                            err = false,
+                            paused = false,
+                            text = lines.lastOrNull()?.text ?: "",
+                            lines = lines,
+                            aheadSec = 0.0,
+                            progress = 0.34f,
+                            moduleOn = true,
+                        ),
+                    )
+                }
+                curId == null -> s
                 else -> {
                     val raw = s.episode(curId)?.transcript.orEmpty().take(3)
                     val lines = raw.map { ExLiveLine(it.startSec, LiveAsrRules.formatClock(it.startSec), it.en) }

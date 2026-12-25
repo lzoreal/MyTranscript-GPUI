@@ -95,6 +95,7 @@ import com.myt.cover.loadRadio
 import com.myt.cover.markInboxRead
 import com.myt.cover.markInboxUnread
 import com.myt.cover.radioNowPlayingFor
+import com.myt.cover.radioMediaId
 import com.myt.cover.reader.Excerpts
 import com.myt.cover.refreshChapters
 import com.myt.cover.removeExcerpt
@@ -309,6 +310,7 @@ class ExpressiveBridge internal constructor(
             var radioStations = emptyList<ExStation>()
             var radioOnAir: ExStation? = null
             var radioNowLine = ""
+            var radioLiveId: String? = null
             if (ui.view != ExView.Player && ui.view != ExView.Transcript) {
                 val live = vm.activeStation
                 val favs = vm.radioFavorites
@@ -325,6 +327,7 @@ class ExpressiveBridge internal constructor(
                 }
                 if (live != null) {
                     radioOnAir = ExpressiveMapping.station(live, favs.any { it.id == live.id }, live.id)
+                    radioLiveId = vm.radioMediaId(live)
                     val np = vm.radioNowPlayingFor(live)
                     radioNowLine = if (np == null) "" else ExpressiveMapping.nowPlayingLine(np.title, np.artist, np.album)
                 }
@@ -785,6 +788,7 @@ class ExpressiveBridge internal constructor(
                 radioError = if (ui.view == ExView.Radio) vm.radioError else null,
                 radioOnAir = radioOnAir,
                 radioNowLine = radioNowLine,
+                radioLiveId = radioLiveId,
                 appearance = look.appearance,
                 playerStyle = look.playerStyle,
                 trLang = look.trLang,
