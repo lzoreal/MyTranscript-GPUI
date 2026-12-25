@@ -114,6 +114,8 @@ pub struct Ui {
     disc_ye_year: i32,
     disc_ye_outlet: String,
     disc_ye_lang: String,
+    /// 年度榜单来源类型：`editorial` / `platform_chart` / `audience_choice` 等，空串为全部。
+    disc_ye_source: String,
     /// 监控主题年度档案：是否选中「全部年份」目录（与 year=0 分开，0 表示默认最新年份）。
     disc_ye_all: bool,
     /// 监控主题当前聚焦的原榜 id、分区与分页（每页 10 条）。
@@ -422,6 +424,7 @@ impl Ui {
             disc_ye_year: 0,
             disc_ye_outlet: String::new(),
             disc_ye_lang: String::new(),
+            disc_ye_source: String::new(),
             disc_ye_all: false,
             disc_ye_list: String::new(),
             disc_ye_section: 0,
@@ -842,6 +845,12 @@ impl Ui {
     }
     pub fn disc_ye_lang_mut(&mut self) -> &mut String {
         &mut self.disc_ye_lang
+    }
+    pub fn disc_ye_source(&self) -> &str {
+        &self.disc_ye_source
+    }
+    pub fn disc_ye_source_mut(&mut self) -> &mut String {
+        &mut self.disc_ye_source
     }
     pub fn disc_ye_all(&self) -> bool {
         self.disc_ye_all

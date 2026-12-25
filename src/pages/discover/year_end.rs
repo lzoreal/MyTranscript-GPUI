@@ -15,7 +15,7 @@ use crate::state::ui::{PodcastPreview, PodcastPreviewStatus};
 use crate::theme::{Pack, Palette};
 use crate::ui;
 use gpui::{Div, FontWeight, div, px};
-use mt_core::year_end::{Archive, ArchiveShow, YearList, is_subscribable};
+use mt_core::year_end::{Archive, ArchiveShow, YearList, is_subscribable, source_type_label};
 
 impl AppState {
     /// 自定义主题（液态玻璃 / glass2 / 极简放大 / 单色终端）没有发现页标签条，
@@ -74,6 +74,7 @@ impl AppState {
         let archive = crate::data::year_end();
         let years = archive.years();
         let lang = self.ui.disc_ye_lang().to_string();
+        let source = self.ui.disc_ye_source().to_string();
         let all_years = self.ui.disc_ye_all();
         let raw_year = self.ui.disc_ye_year();
         let current_year = if !all_years && raw_year != 0 && years.contains(&raw_year) {
@@ -84,7 +85,10 @@ impl AppState {
         let filtered_total = archive
             .lists
             .iter()
-            .filter(|l| lang.is_empty() || l.language == lang)
+            .filter(|l| {
+                (lang.is_empty() || l.language == lang)
+                    && (source.is_empty() || l.source_type == source)
+            })
             .count();
 
         let embedded = ye_embedded(p);
@@ -94,12 +98,16 @@ impl AppState {
             (self.ui.page_h() - 414.).clamp(410., 760.)
         };
         let stage_content = if all_years {
-            self.ye_directory(p, archive, &years, &lang, cx)
+            self.ye_directory(p, archive, &years, &lang, &source, cx)
         } else {
             let rail: Vec<&YearList> = archive
                 .lists
                 .iter()
-                .filter(|l| l.year == current_year && (lang.is_empty() || l.language == lang))
+                .filter(|l| {
+                    l.year == current_year
+                        && (lang.is_empty() || l.language == lang)
+                        && (source.is_empty() || l.source_type == source)
+                })
                 .collect();
             if rail.is_empty() {
                 div()
@@ -111,7 +119,7 @@ impl AppState {
                     .font_family(ye_meta_font(p))
                     .text_size(px(11.))
                     .text_color(p.dim)
-                    .child("该语言下暂无原榜")
+                    .child("该筛选下暂无原榜")
             } else {
                 let stored = self.ui.disc_ye_list().to_string();
                 let sel_idx = rail.iter().position(|l| l.id == stored).unwrap_or(0);
@@ -200,6 +208,7 @@ impl AppState {
                 all_years,
                 current_year,
                 &lang,
+                &source,
                 filtered_total,
                 cx,
             ))
@@ -352,6 +361,7 @@ impl AppState {
         all_years: bool,
         current_year: i32,
         lang: &str,
+        source: &str,
         filtered_total: usize,
         cx: &mut gpui::Context<Self>,
     ) -> Div {
@@ -420,7 +430,11 @@ impl AppState {
             let count = archive
                 .lists
                 .iter()
-                .filter(|l| l.year == y && (lang.is_empty() || l.language == lang))
+                .filter(|l| {
+                    l.year == y
+                        && (lang.is_empty() || l.language == lang)
+                        && (source.is_empty() || l.source_type == source)
+                })
                 .count();
             let tab = div()
                 .id(format!("ye-year-{y}"))
@@ -464,6 +478,67 @@ impl AppState {
             bar = bar.child(tab);
         }
 
+        // 来源类型筛选：只列出当前数据里出现的类型，顺序固定。
+        let types: Vec<(&str, &str)> = [
+            "editorial",
+            "platform_chart",
+            "audience_choice",
+            "industry_award",
+            "genre_selection",
+        ]
+        .into_iter()
+        .filter(|v| archive.lists.iter().any(|l| l.source_type == *v))
+        .map(|v| (v, source_type_label(v)))
+        .collect();
+        if !types.is_empty() {
+            bar = bar
+                .child(div().w(px(1.)).h(px(12.)).bg(p.line).mx(px(6.)))
+                .child(label("类型"));
+            for (value, text) in std::iter::once(("", "全部")).chain(types) {
+                let active = source == value;
+                let value_owned = value.to_string();
+                let type_tab = div()
+                    .id(format!("ye-type-{value}"))
+                    .flex()
+                    .items_center()
+                    .h(px(24.))
+                    .px(px(6.))
+                    .cursor_pointer()
+                    .text_size(px(10.5))
+                    .font_weight(if active {
+                        FontWeight::BOLD
+                    } else {
+                        FontWeight::NORMAL
+                    })
+                    .text_color(if active { p.accent } else { p.muted })
+                    .whitespace_nowrap()
+                    .when(active, |d| d.border_b_2().border_color(p.accent))
+                    .child(text)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let next = value_owned.clone();
+                        let cur_list = this.ui.disc_ye_list().to_string();
+                        let all_flag = this.ui.disc_ye_all();
+                        let raw_year = this.ui.disc_ye_year();
+                        let check_year = if all_flag { 0 } else { raw_year };
+                        let cur_lang = this.ui.disc_ye_lang().to_string();
+                        let keep_list = crate::data::year_end().lists.iter().any(|l| {
+                            l.id == cur_list
+                                && (next.is_empty() || l.source_type == next)
+                                && (cur_lang.is_empty() || l.language == cur_lang)
+                                && (all_flag || l.year == check_year)
+                        });
+                        *this.ui.disc_ye_source_mut() = next;
+                        if !keep_list && !all_flag {
+                            this.ui.disc_ye_list_mut().clear();
+                        }
+                        *this.ui.disc_ye_section_mut() = 0;
+                        *this.ui.disc_ye_page_mut() = 0;
+                        cx.notify();
+                    }));
+                bar = bar.child(type_tab);
+            }
+        }
+
         let mut right = div()
             .flex()
             .items_center()
@@ -496,9 +571,11 @@ impl AppState {
                     let all_flag = this.ui.disc_ye_all();
                     let raw_year = this.ui.disc_ye_year();
                     let check_year = if all_flag { 0 } else { raw_year };
+                    let cur_source = this.ui.disc_ye_source().to_string();
                     let keep_list = crate::data::year_end().lists.iter().any(|l| {
                         l.id == cur_list
                             && (next.is_empty() || l.language == next)
+                            && (cur_source.is_empty() || l.source_type == cur_source)
                             && (all_flag || l.year == check_year)
                     });
                     *this.ui.disc_ye_lang_mut() = next;
@@ -868,8 +945,9 @@ impl AppState {
                     .text_color(p.muted)
                     .whitespace_nowrap()
                     .child(format!(
-                        "{} · {} · ",
+                        "{} · {} · {} · ",
                         list.language_label(),
+                        list.source_type_label(),
                         list.kind_label()
                     )),
             )
@@ -1437,6 +1515,7 @@ impl AppState {
         archive: &Archive,
         years: &[i32],
         lang: &str,
+        source: &str,
         cx: &mut gpui::Context<Self>,
     ) -> Div {
         let motion = self.rt.motion();
@@ -1455,7 +1534,11 @@ impl AppState {
             let lists: Vec<&YearList> = archive
                 .lists
                 .iter()
-                .filter(|l| l.year == year && (lang.is_empty() || l.language == lang))
+                .filter(|l| {
+                    l.year == year
+                        && (lang.is_empty() || l.language == lang)
+                        && (source.is_empty() || l.source_type == source)
+                })
                 .collect();
             let mut rows = div()
                 .id(format!("ye-dir-rows-{year}"))
@@ -1544,7 +1627,11 @@ impl AppState {
                                     .font_family(meta_font)
                                     .text_size(px(8.))
                                     .text_color(if partial { p.accent } else { p.dim })
-                                    .child(format!("{} · {sub}", l.kind_label())),
+                                    .child(format!(
+                                        "{} · {} · {sub}",
+                                        l.source_type_label(),
+                                        l.kind_label()
+                                    )),
                             )
                             .child(
                                 div()
@@ -1572,7 +1659,7 @@ impl AppState {
                         .font_family(meta_font)
                         .text_size(px(10.))
                         .text_color(p.dim)
-                        .child("该语言下暂无原榜"),
+                        .child("该筛选下暂无原榜"),
                 );
             }
 

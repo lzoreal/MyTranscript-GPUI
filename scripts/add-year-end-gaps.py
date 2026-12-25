@@ -117,6 +117,19 @@ def show_unresolved(listed: str) -> dict:
     }
 
 
+def source_type_for(list_id: str, outlet: str, title: str) -> str:
+    """榜单类型：editorial / platform_chart / audience_choice / industry_award / genre_selection。"""
+    lid = (list_id or "").lower()
+    text = f"{outlet} {title}".lower()
+    if lid.startswith(("apple-", "spotify-", "harmonyos-")):
+        return "platform_chart"
+    if lid.startswith(("xiaoyuzhou-", "douban-")):
+        return "audience_choice"
+    if any(k in text for k in ("award", "ambies", "webby", "signal awards")):
+        return "industry_award"
+    return "editorial"
+
+
 def add_alias(show: dict, listed: str) -> None:
     if not listed:
         return
@@ -267,7 +280,9 @@ def main() -> int:
             })
         new_lists.append({
             "id": l["id"], "outlet": l["outlet"], "year": l["year"], "title": l["title"], "url": l["url"],
-            "language": l["language"], "kind": l["kind"], "completeness": l["completeness"],
+            "language": l["language"], "kind": l["kind"],
+            "sourceType": source_type_for(l["id"], l.get("outlet", ""), l.get("title", "")),
+            "completeness": l["completeness"],
             "coverage": {"collected": len(entries), "total": len(entries)},
             "note": l.get("note") or "",
             "sections": [{"name": "overall", "title": "", "ranked": bool(l["ranked"]), "entries": entries}],
@@ -285,6 +300,8 @@ def main() -> int:
     for y in years:
         merged_lists.extend([l for _, l in sorted(existing_order.get(y, []), key=lambda x: x[0])])
         merged_lists.extend(new_by_year.get(y, []))
+    for l in merged_lists:
+        l.setdefault("sourceType", source_type_for(l.get("id", ""), l.get("outlet", ""), l.get("title", "")))
 
     all_shows = list(base_shows) + [shows_by_id[sid] for sid in new_show_ids]
     archive["generatedAt"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

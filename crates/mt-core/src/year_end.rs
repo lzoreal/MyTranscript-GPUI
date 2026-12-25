@@ -49,6 +49,9 @@ pub struct YearList {
     /// `ranked` / `unranked` / `alphabetical`
     #[serde(default)]
     pub kind: String,
+    /// `editorial` / `industry_award` / `platform_chart` / `audience_choice` / `genre_selection`
+    #[serde(default)]
+    pub source_type: String,
     /// `complete` / `partial`
     #[serde(default)]
     pub completeness: String,
@@ -218,6 +221,10 @@ impl YearList {
     pub fn language_label(&self) -> &'static str {
         language_label(&self.language)
     }
+
+    pub fn source_type_label(&self) -> &'static str {
+        source_type_label(&self.source_type)
+    }
 }
 
 impl ListSection {
@@ -237,6 +244,7 @@ pub struct ArchiveFilter<'a> {
     pub year: Option<i32>,
     pub outlet: Option<&'a str>,
     pub language: Option<&'a str>,
+    pub source_type: Option<&'a str>,
 }
 
 impl ArchiveFilter<'_> {
@@ -244,6 +252,7 @@ impl ArchiveFilter<'_> {
         self.year.is_none_or(|y| list.year == y)
             && self.outlet.is_none_or(|o| list.outlet == o)
             && self.language.is_none_or(|l| list.language == l)
+            && self.source_type.is_none_or(|s| list.source_type == s)
     }
 }
 
@@ -281,6 +290,17 @@ pub fn language_label(lang: &str) -> &'static str {
     }
 }
 
+pub fn source_type_label(source_type: &str) -> &'static str {
+    match source_type {
+        "editorial" | "" => "媒体评选",
+        "industry_award" => "行业奖项",
+        "platform_chart" => "平台榜单",
+        "audience_choice" => "听众选择",
+        "genre_selection" => "类型精选",
+        _ => "其他",
+    }
+}
+
 /// 原榜里排名的展示文本；不排名 / 字母序返回占位符。
 pub fn rank_label(entry: &Entry, section: &ListSection, list: &YearList) -> String {
     if let Some(r) = entry.rank {
@@ -303,8 +323,8 @@ mod tests {
       "schemaVersion": 1,
       "generatedAt": "2026-12-24T00:00:00Z",
       "lists": [
-        {"id":"a","outlet":"小宇宙","year":2025,"title":"2025 小宇宙年度播客","url":"https://example.com/a","language":"zh","kind":"unranked","completeness":"complete","coverage":{"collected":2,"total":2},"note":"","sections":[{"name":"年度新播客","title":"年度新播客","ranked":false,"entries":[{"rank":null,"name":"节目甲","showId":"s1"},{"rank":null,"name":"节目乙","showId":"s2"}]}]},
-        {"id":"b","outlet":"TIME","year":2024,"title":"The 10 Best Podcasts of 2024","url":"https://example.com/b","language":"en","kind":"ranked","completeness":"complete","coverage":{"collected":1,"total":1},"note":"","sections":[{"name":"overall","title":"","ranked":true,"entries":[{"rank":1,"name":"Show A","showId":"s3"}]}]},
+        {"id":"a","outlet":"小宇宙","year":2025,"title":"2025 小宇宙年度播客","url":"https://example.com/a","language":"zh","kind":"unranked","sourceType":"audience_choice","completeness":"complete","coverage":{"collected":2,"total":2},"note":"","sections":[{"name":"年度新播客","title":"年度新播客","ranked":false,"entries":[{"rank":null,"name":"节目甲","showId":"s1"},{"rank":null,"name":"节目乙","showId":"s2"}]}]},
+        {"id":"b","outlet":"TIME","year":2024,"title":"The 10 Best Podcasts of 2024","url":"https://example.com/b","language":"en","kind":"ranked","sourceType":"editorial","completeness":"complete","coverage":{"collected":1,"total":1},"note":"","sections":[{"name":"overall","title":"","ranked":true,"entries":[{"rank":1,"name":"Show A","showId":"s3"}]}]},
         {"id":"c","outlet":"BBC","year":2025,"title":"Partial","url":"","language":"en","kind":"unranked","completeness":"partial","coverage":{"collected":3,"total":10},"note":"仅收录公开摘要","sections":[{"name":"overall","title":"","ranked":false,"entries":[{"rank":null,"name":"Show B","showId":"s4"}]}]}
       ],
       "shows": [
@@ -375,6 +395,32 @@ mod tests {
         );
         assert_eq!(time.len(), 1);
         assert_eq!(time[0].title, "The 10 Best Podcasts of 2024");
+        let audience = filter_lists(
+            &a,
+            &ArchiveFilter {
+                source_type: Some("audience_choice"),
+                ..Default::default()
+            },
+        );
+        assert_eq!(audience.iter().map(|l| l.id.as_str()).collect::<Vec<_>>(), vec!["a"]);
+        let editorial = filter_lists(
+            &a,
+            &ArchiveFilter {
+                source_type: Some("editorial"),
+                ..Default::default()
+            },
+        );
+        assert_eq!(editorial.iter().map(|l| l.id.as_str()).collect::<Vec<_>>(), vec!["b"]);
+        // 缺 sourceType 的旧快照按 editorial 展示，空串也可用于筛选。
+        assert_eq!(a.lists[2].source_type_label(), "媒体评选");
+        let legacy = filter_lists(
+            &a,
+            &ArchiveFilter {
+                source_type: Some(""),
+                ..Default::default()
+            },
+        );
+        assert_eq!(legacy.iter().map(|l| l.id.as_str()).collect::<Vec<_>>(), vec!["c"]);
     }
 
     #[test]
@@ -383,6 +429,12 @@ mod tests {
         let bbc = &a.lists[2];
         assert_eq!(bbc.kind_label(), "不排名");
         assert_eq!(bbc.language_label(), "英文");
+        assert_eq!(bbc.source_type_label(), "媒体评选");
+        assert_eq!(a.lists[0].source_type_label(), "听众选择");
+        assert_eq!(source_type_label("platform_chart"), "平台榜单");
+        assert_eq!(source_type_label("industry_award"), "行业奖项");
+        assert_eq!(source_type_label("genre_selection"), "类型精选");
+        assert_eq!(source_type_label("unknown"), "其他");
         assert_eq!(bbc.coverage_text(), "3 / 10 条");
         assert_eq!(a.lists[1].coverage_text(), "1 条");
         assert_eq!(a.lists[0].sections[0].display_title(), Some("年度新播客"));
@@ -397,9 +449,25 @@ mod tests {
     fn real_snapshot_is_valid_and_respects_invariants() {
         let text = include_str!("../../../data/year-end-lists.json");
         let a = Archive::parse(text).expect("bundled year-end snapshot must parse");
-        assert_eq!(a.lists.len(), 17);
-        assert_eq!(a.shows.len(), 266);
-        assert_eq!(a.entry_count(), 445);
+        assert_eq!(a.lists.len(), 84);
+        assert_eq!(a.shows.len(), 759);
+        assert_eq!(a.entry_count(), 1392);
+        assert_eq!(
+            a.lists.iter().filter(|l| l.source_type == "editorial").count(),
+            63
+        );
+        assert_eq!(
+            a.lists.iter().filter(|l| l.source_type == "platform_chart").count(),
+            17
+        );
+        assert_eq!(
+            a.lists.iter().filter(|l| l.source_type == "audience_choice").count(),
+            4
+        );
+        assert!(
+            a.lists.iter().all(|l| !l.source_type.is_empty() && l.source_type_label() != "其他"),
+            "每份榜单都要有已知 sourceType"
+        );
         let ids: HashSet<&str> = a.shows.iter().map(|s| s.id.as_str()).collect();
         for list in &a.lists {
             for sec in &list.sections {
