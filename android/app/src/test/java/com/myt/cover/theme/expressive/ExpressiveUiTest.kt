@@ -213,6 +213,14 @@ class ExpressiveUiTest {
                 if (s.builtInShows.firstOrNull { it.id == i.id }?.subscribed == true) -1 else 1
             ),
         )
+        // 插件：内置入口在界面测试里不切页；安装不读写文件；已安装插件开关 / 移除
+        ExIntent.OpenBuiltInReader, ExIntent.OpenPluginCards, ExIntent.InstallPluginFromFile -> s
+        is ExIntent.ToggleInstalledPlugin -> s.copy(
+            installedPlugins = s.installedPlugins.map { if (it.id == i.id) it.copy(enabled = !it.enabled) else it },
+        )
+        is ExIntent.RemoveInstalledPlugin -> s.copy(
+            installedPlugins = s.installedPlugins.filterNot { it.id == i.id },
+        )
         else -> s
     }
 
@@ -828,5 +836,38 @@ class ExpressiveUiTest {
         assertEquals("mirror", state.proxyMode)
         assertEquals("https://mirror.example.com/{url}", state.mirrorBase)
         compose.onNodeWithText("当前：自建镜像").assertExists()
+    }
+
+    @Test
+    fun settings_plugin_card_builtin_entries_install_and_installed_plugin_controls() {
+        launch(
+            baseState().copy(
+                view = ExView.Settings,
+                cardsEnabled = true,
+                installedPlugins = listOf(
+                    ExInstalledPlugin("p1", "朗读卡片", "1.0.0", enabled = true, capabilities = "读取当前单集文字稿"),
+                    ExInstalledPlugin("p2", "笔记导出", "0.9.0", enabled = false, capabilities = ""),
+                ),
+            )
+        )
+        compose.onNodeWithText("切换回封面染主题").performScrollTo()
+        // 内置插件入口：文字稿库 / 打开学习卡片 / 安装插件
+        compose.onNodeWithText("文字稿库").scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.OpenBuiltInReader, intents.last())
+        compose.onNodeWithText("打开学习卡片").scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.OpenPluginCards, intents.last())
+        compose.onNodeWithText("安装插件").scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.InstallPluginFromFile, intents.last())
+
+        // 已安装外部插件：版本 / 宿主能力 / 开关 / 移除
+        compose.onNodeWithText("已安装插件（2）").scrollIntoSafeZone().assertExists()
+        compose.onNodeWithText("朗读卡片 · v1.0.0").scrollIntoSafeZone().assertExists()
+        compose.onNodeWithText("宿主能力：读取当前单集文字稿").assertExists()
+        compose.onNodeWithText("朗读卡片 · v1.0.0").scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.ToggleInstalledPlugin("p1"), intents.last())
+        assertFalse(state.installedPlugins.first { it.id == "p1" }.enabled)
+        compose.onAllNodesWithText("移除")[0].scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.RemoveInstalledPlugin("p1"), intents.last())
+        assertEquals(1, state.installedPlugins.size)
     }
 }

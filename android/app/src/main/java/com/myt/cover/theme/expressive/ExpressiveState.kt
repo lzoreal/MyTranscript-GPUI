@@ -938,6 +938,8 @@ data class ExUiState(
     val mirrorInput: String = "",
     val builtInShows: List<ExSettingsShow> = emptyList(),
     val builtInShowsExpanded: Boolean = false,
+    // ---- 设置：插件（内置插件入口 / 安装外部插件 / 已安装外部插件，对应经典「插件」面板）----
+    val installedPlugins: List<ExInstalledPlugin> = emptyList(),
 
     /** 文字稿视图一次性的定位秒数（书签「回到原文那一句」）；消费后不再重复滚动。 */
     val trJumpSec: Double? = null,
@@ -1025,6 +1027,15 @@ data class ExSettingsShow(
     val id: String,
     val name: String,
     val subscribed: Boolean,
+)
+
+/** 设置 · 插件：已安装的外部插件（名称 / 版本 / 开关态 / 宿主能力摘要）。 */
+data class ExInstalledPlugin(
+    val id: String,
+    val name: String,
+    val version: String,
+    val enabled: Boolean,
+    val capabilities: String = "",
 )
 
 private fun ExHomeFilter.matches(e: ExEpisode): Boolean = when (this) {
@@ -1246,6 +1257,12 @@ sealed interface ExIntent {
     data class SetMirrorInput(val text: String) : ExIntent
     data object SaveMirrorBase : ExIntent
     data object ToggleBuiltInShows : ExIntent
+    // ---- 设置：插件（内置插件入口 / 安装外部插件 / 已安装外部插件）----
+    data object OpenBuiltInReader : ExIntent
+    data object OpenPluginCards : ExIntent
+    data object InstallPluginFromFile : ExIntent
+    data class ToggleInstalledPlugin(val id: String) : ExIntent
+    data class RemoveInstalledPlugin(val id: String) : ExIntent
     /** 点「去听」：定位到该句起点并起播、打开播放页。 */
     data class PlayCard(val id: String, val startSec: Double) : ExIntent
     /** 舞台中央播放键：视频模式内切换播放 / 暂停（非视频模式从进度处起播）。 */

@@ -798,6 +798,64 @@ fun ExSettingsView(
             }
         }
         Spacer(Modifier.height(16.dp))
+        // 插件：对应经典「插件」面板（内置插件入口 / 安装外部插件 / 已安装外部插件开关与移除）。
+        // 悬浮字幕与学习卡片的开关已在「模块」与「外观」卡片，这里只补经典插件面板里独有的入口。
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .exGlass(RoundedCornerShape(26.dp), 26.dp)
+                .padding(horizontal = 18.dp, vertical = 6.dp),
+        ) {
+            ExActionRow(
+                label = "文字稿库",
+                value = "内置 · 已启用",
+                onClick = { send(ExIntent.OpenBuiltInReader) },
+            )
+            ExActionRow(
+                label = "打开学习卡片",
+                value = if (state.cardsEnabled) "打开" else "已停用",
+                valueColor = if (state.cardsEnabled) p.onSurfaceVariant else p.onSurfaceFaint,
+                onClick = { send(ExIntent.OpenPluginCards) },
+            )
+            ExActionRow(
+                label = "安装插件",
+                value = "从文件",
+                onClick = { send(ExIntent.InstallPluginFromFile) },
+            )
+            if (state.installedPlugins.isNotEmpty()) {
+                ExText(
+                    text = "已安装插件（${state.installedPlugins.size}）",
+                    size = 12.5.sp,
+                    weight = FontWeight.SemiBold,
+                    color = p.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
+                )
+                state.installedPlugins.forEach { plugin ->
+                    ExSwitchRow(
+                        label = "${plugin.name} · v${plugin.version}",
+                        checked = plugin.enabled,
+                        onCheckedChange = { send(ExIntent.ToggleInstalledPlugin(plugin.id)) },
+                    )
+                    if (plugin.capabilities.isNotBlank()) {
+                        ExText(
+                            text = "宿主能力：${plugin.capabilities}",
+                            size = 12.sp,
+                            weight = FontWeight.Medium,
+                            color = p.onSurfaceVariant,
+                            maxLines = 2,
+                            modifier = Modifier.padding(bottom = 4.dp),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        ExPillButton("移除") { send(ExIntent.RemoveInstalledPlugin(plugin.id)) }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
         ExPaletteStrip(modifier = Modifier.padding(horizontal = 2.dp))
         if (onExitTheme != null) {
             Spacer(Modifier.height(16.dp))

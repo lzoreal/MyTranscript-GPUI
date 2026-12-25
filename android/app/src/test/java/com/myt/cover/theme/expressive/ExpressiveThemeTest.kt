@@ -1469,6 +1469,75 @@ class ExpressiveThemeTest {
     }
 
     @Test
+    fun plugin_row_mapping_summarizes_host_capabilities() {
+        val p = com.myt.cover.data.InstalledPlugin(
+            id = "md-export",
+            name = "文字稿 Markdown 导出",
+            version = "1.2.0",
+            capabilities = listOf("transcript.read", "notes.read"),
+            enabled = false,
+        )
+        val row = ExpressiveMapping.pluginRow(p)
+        assertEquals("md-export", row.id)
+        assertEquals("文字稿 Markdown 导出", row.name)
+        assertEquals("1.2.0", row.version)
+        assertFalse(row.enabled)
+        assertEquals("读取当前单集文字稿 / 读取笔记与书签", row.capabilities)
+        // 未申请能力时与经典 PluginRules.capabilitySummary 同文案
+        val bare = ExpressiveMapping.pluginRow(p.copy(capabilities = emptyList()))
+        assertEquals("未申请宿主能力（仅展示清单信息）", bare.capabilities)
+    }
+
+    @Test
+    fun demo_settings_plugin_card_installed_controls_and_builtin_entries() {
+        val c = ExpressiveDemoController(systemDark = { true })
+        // 初值：预置一个已安装外部插件示例（与预览初始状态一致）
+        assertEquals(1, c.state.installedPlugins.size)
+        val plugin = c.state.installedPlugins.first()
+        assertTrue(plugin.enabled)
+        assertTrue(plugin.capabilities.isNotBlank())
+
+        c.send(ExIntent.OpenSettings)
+        // 安装插件在预览里不读写文件（系统文件框由宿主拉起）
+        val before = c.state
+        c.send(ExIntent.InstallPluginFromFile)
+        assertEquals(before, c.state)
+        // 已安装插件：开关与移除
+        c.send(ExIntent.ToggleInstalledPlugin(plugin.id))
+        assertFalse(c.state.installedPlugins.first().enabled)
+        c.send(ExIntent.ToggleInstalledPlugin(plugin.id))
+        assertTrue(c.state.installedPlugins.first().enabled)
+        c.send(ExIntent.RemoveInstalledPlugin(plugin.id))
+        assertTrue(c.state.installedPlugins.isEmpty())
+
+        // 打开学习卡片：启用时进 Cards 且返回回设置页；停用时停在设置页（对齐 VM toast 不切页）
+        assertTrue(c.state.cardsEnabled)
+        c.send(ExIntent.OpenPluginCards)
+        assertEquals(ExView.Cards, c.state.view)
+        assertEquals(ExView.Settings, c.state.cardsReturn)
+        c.send(ExIntent.Back)
+        assertEquals(ExView.Settings, c.state.view)
+        c.send(ExIntent.SetPluginCards(false))
+        c.send(ExIntent.OpenPluginCards)
+        assertEquals(ExView.Settings, c.state.view)
+        c.send(ExIntent.EnablePluginCards)
+        c.send(ExIntent.OpenPluginCards)
+        assertEquals(ExView.Cards, c.state.view)
+        c.send(ExIntent.Back)
+
+        // 文字稿库：文字稿模块开启时进阅读页，返回回设置页；模块关闭时不切页
+        assertTrue(c.state.moduleTranscript)
+        c.send(ExIntent.OpenBuiltInReader)
+        assertEquals(ExView.Transcript, c.state.view)
+        assertEquals(ExView.Settings, c.state.trReturn)
+        c.send(ExIntent.CloseTranscript)
+        assertEquals(ExView.Settings, c.state.view)
+        c.send(ExIntent.SetModuleTranscript(false))
+        c.send(ExIntent.OpenBuiltInReader)
+        assertEquals(ExView.Settings, c.state.view)
+    }
+
+    @Test
     fun sync_time_label_matches_classic_format() {
         assertEquals("尚未同步", ExpressiveMapping.syncTimeLabel(0L))
         assertEquals("尚未同步", ExpressiveMapping.syncTimeLabel(-1L))

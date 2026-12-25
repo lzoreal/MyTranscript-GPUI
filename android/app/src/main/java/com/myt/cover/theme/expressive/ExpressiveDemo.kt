@@ -537,6 +537,16 @@ class ExpressiveDemoController(
             },
             proxyMode = "direct",
             proxyLabel = "直连",
+            // 插件：预置一个已安装外部插件示例（能力摘要与 PluginRules.capabilitySummary 同文案）。
+            installedPlugins = listOf(
+                ExInstalledPlugin(
+                    id = "md-export",
+                    name = "文字稿 Markdown 导出",
+                    version = "1.2.0",
+                    enabled = true,
+                    capabilities = "读取当前单集文字稿 / 读取笔记与书签",
+                ),
+            ),
         )
     )
         private set
@@ -1894,6 +1904,30 @@ class ExpressiveDemoController(
             }
         }
         ExIntent.ToggleBuiltInShows -> s.copy(builtInShowsExpanded = !s.builtInShowsExpanded)
+        // ---- 设置：插件（内置插件入口 / 安装外部插件 / 已安装外部插件）----
+        // 安装插件在预览里不读写文件（系统文件框由宿主拉起）；停用学习卡片 / 关闭文字稿模块时不切页（对齐 VM toast）。
+        ExIntent.InstallPluginFromFile -> s
+        ExIntent.OpenPluginCards -> if (s.cardsEnabled) reduce(s, ExIntent.OpenCards) else s
+        ExIntent.OpenBuiltInReader -> if (!s.moduleTranscript) {
+            s
+        } else {
+            s.copy(
+                view = ExView.Transcript,
+                sheet = ExSheet.None,
+                trFocus = false,
+                trLookup = false,
+                trJumpSec = null,
+                trReturn = ExView.Settings,
+            )
+        }
+        is ExIntent.ToggleInstalledPlugin -> s.copy(
+            installedPlugins = s.installedPlugins.map {
+                if (it.id == intent.id) it.copy(enabled = !it.enabled) else it
+            },
+        )
+        is ExIntent.RemoveInstalledPlugin -> s.copy(
+            installedPlugins = s.installedPlugins.filterNot { it.id == intent.id },
+        )
         ExIntent.Back -> when {
             s.sheet != ExSheet.None -> s.copy(sheet = ExSheet.None, lineTarget = null, word = null, shareId = null, share = null, feedInput = "", feedRecommended = emptyList())
             s.view == ExView.LocalFiles && s.localSheet != ExLocalSheet.None -> s.copy(localSheet = ExLocalSheet.None)

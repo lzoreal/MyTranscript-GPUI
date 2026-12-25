@@ -810,6 +810,15 @@ object ExpressiveMapping {
     val SEEK_FORWARD_OPTIONS: List<Int> = listOf(30, 45)
 
     /** 同步时间文案（与经典设置同格式「上次同步：MM-dd HH:mm」；从未同步 →「尚未同步」）。 */
+    /** 设置 · 已安装外部插件行：能力摘要直接复用 PluginRules.capabilitySummary，与经典面板同文案。 */
+    fun pluginRow(plugin: com.myt.cover.data.InstalledPlugin): ExInstalledPlugin = ExInstalledPlugin(
+        id = plugin.id,
+        name = plugin.name,
+        version = plugin.version,
+        enabled = plugin.enabled,
+        capabilities = com.myt.cover.data.PluginRules.capabilitySummary(plugin),
+    )
+
     /** 设置 · 外部 RSS 源行：名称回退主机名；状态与经典面板同口径（加载中… / 失败 / 已解析）。 */
     fun feedRow(url: String, showName: String, loading: Boolean, error: String?, episodeCount: Int): ExFeedRow {
         val host = url.substringAfter("://").substringBefore("/")
