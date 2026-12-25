@@ -45,6 +45,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.AppViewModel
+import com.myt.cover.data.NetMode
 import com.myt.cover.reader.SkipLevel
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
@@ -598,6 +599,205 @@ fun ExSettingsView(
             )
         }
         Spacer(Modifier.height(16.dp))
+        // 订阅与 RSS：对应经典「订阅与 RSS」+「代理与镜像」面板（OPML / 外部 RSS 源 / 内置节目订阅 / 网络路由）。
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .exGlass(RoundedCornerShape(26.dp), 26.dp)
+                .padding(horizontal = 18.dp, vertical = 6.dp),
+        ) {
+            ExActionRow(
+                label = "导出 OPML",
+                value = "${state.subscriptionsCount} 个节目",
+                onClick = { send(ExIntent.ExportOpml) },
+            )
+            ExActionRow(
+                label = "导入 OPML",
+                value = "从文件",
+                onClick = { send(ExIntent.ImportOpml) },
+            )
+            ExActionRow(
+                label = "内置节目订阅",
+                value = "${state.builtInShows.count { it.subscribed }}/${state.builtInShows.size}",
+                onClick = { send(ExIntent.ToggleBuiltInShows) },
+            )
+            if (state.builtInShowsExpanded) {
+                state.builtInShows.forEach { show ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .exClick(
+                                onClick = { send(ExIntent.ToggleSubscribe(show.id)) },
+                                pressScale = 0.98f,
+                                highlight = 0.04f,
+                            )
+                            .padding(horizontal = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ExText(
+                            text = show.name,
+                            size = 14.5.sp,
+                            weight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        ExText(
+                            text = if (show.subscribed) "已订阅" else "未订阅",
+                            size = 12.5.sp,
+                            weight = FontWeight.Medium,
+                            color = if (show.subscribed) p.primary else p.onSurfaceFaint,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+            }
+            ExText(
+                text = "外部 RSS 源",
+                size = 12.5.sp,
+                weight = FontWeight.SemiBold,
+                color = p.onSurfaceVariant,
+                modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp)
+                    .height(48.dp)
+                    .exGlass(RoundedCornerShape(50), 24.dp)
+                    .padding(start = 16.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.weight(1f)) {
+                    if (state.settingsFeedInput.isEmpty()) {
+                        ExText(
+                            text = "https://example.com/feed.xml",
+                            size = 13.5.sp,
+                            weight = FontWeight.Medium,
+                            color = p.onSurfaceFaint,
+                            maxLines = 1,
+                        )
+                    }
+                    BasicTextField(
+                        value = state.settingsFeedInput,
+                        onValueChange = { send(ExIntent.SetSettingsFeedInput(it)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                        textStyle = TextStyle(color = p.onSurface, fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
+                        cursorBrush = SolidColor(p.primary),
+                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "外部 RSS 地址" },
+                    )
+                }
+                val canAdd = state.settingsFeedInput.isNotBlank()
+                Box(
+                    modifier = Modifier
+                        .height(40.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (canAdd) p.primary else p.primary.copy(alpha = 0.35f))
+                        .exClick(onClick = { send(ExIntent.AddSettingsFeed) }, enabled = canAdd, pressScale = 0.95f)
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ExText("添加", size = 13.sp, weight = FontWeight.Bold, color = p.onPrimary)
+                }
+            }
+            state.externalFeeds.forEach { feed ->
+                Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ExText(
+                            text = feed.name,
+                            size = 14.5.sp,
+                            weight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (feed.status.isNotEmpty()) {
+                            Spacer(Modifier.width(10.dp))
+                            ExText(
+                                text = feed.status,
+                                size = 12.5.sp,
+                                weight = FontWeight.Medium,
+                                color = if (feed.error != null) p.onSurfaceVariant else p.primary,
+                            )
+                        }
+                    }
+                    feed.error?.let { err ->
+                        ExText(
+                            text = "失败原因：$err",
+                            size = 12.sp,
+                            weight = FontWeight.Medium,
+                            color = p.onSurfaceVariant,
+                            maxLines = 2,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.padding(top = 7.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ExPillButton("刷新") { send(ExIntent.RefreshFeed(feed.url)) }
+                        ExPillButton("移除") { send(ExIntent.RemoveFeed(feed.url)) }
+                    }
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            ExSettingsChoice(
+                label = "代理与镜像",
+                options = NetMode.entries.map { it.key to it.label },
+                selected = state.proxyMode,
+                onSelect = { send(ExIntent.SetNetMode(it)) },
+            )
+            ExText(
+                text = "当前：${state.proxyLabel}",
+                size = 12.5.sp,
+                weight = FontWeight.Medium,
+                color = p.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 2.dp),
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp, bottom = 10.dp)
+                    .height(48.dp)
+                    .exGlass(RoundedCornerShape(50), 24.dp)
+                    .padding(start = 16.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.weight(1f)) {
+                    if (state.mirrorInput.isEmpty()) {
+                        ExText(
+                            text = "https://mirror.example.com/{url}",
+                            size = 13.5.sp,
+                            weight = FontWeight.Medium,
+                            color = p.onSurfaceFaint,
+                            maxLines = 1,
+                        )
+                    }
+                    BasicTextField(
+                        value = state.mirrorInput,
+                        onValueChange = { send(ExIntent.SetMirrorInput(it)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                        textStyle = TextStyle(color = p.onSurface, fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
+                        cursorBrush = SolidColor(p.primary),
+                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "镜像网关地址" },
+                    )
+                }
+                val canSaveMirror = state.mirrorInput.isNotBlank()
+                Box(
+                    modifier = Modifier
+                        .height(40.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (canSaveMirror) p.primary else p.primary.copy(alpha = 0.35f))
+                        .exClick(onClick = { send(ExIntent.SaveMirrorBase) }, enabled = canSaveMirror, pressScale = 0.95f)
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ExText("保存", size = 13.sp, weight = FontWeight.Bold, color = p.onPrimary)
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
         ExPaletteStrip(modifier = Modifier.padding(horizontal = 2.dp))
         if (onExitTheme != null) {
             Spacer(Modifier.height(16.dp))
@@ -685,6 +885,22 @@ private fun <T> ExSettingsChoice(
                 )
             }
         }
+    }
+}
+
+/** 设置项 · 小玻璃胶囊按钮（外部 RSS 源行的「刷新 / 移除」）。 */
+@Composable
+private fun ExPillButton(label: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .height(32.dp)
+            .clip(RoundedCornerShape(50))
+            .exGlass(RoundedCornerShape(50), 18.dp)
+            .exClick(onClick = onClick, pressScale = 0.95f)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        ExText(label, size = 12.5.sp, weight = FontWeight.Medium, color = exPalette().onSurfaceVariant)
     }
 }
 

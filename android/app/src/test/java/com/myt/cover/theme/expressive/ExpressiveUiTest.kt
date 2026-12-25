@@ -164,6 +164,55 @@ class ExpressiveUiTest {
         } else {
             s
         }
+        // 订阅与 RSS：OPML 在界面测试里不改状态；外部源与网络路由按 VM 同源规则落状态
+        ExIntent.ExportOpml -> s
+        is ExIntent.SetSettingsFeedInput -> s.copy(settingsFeedInput = i.text)
+        ExIntent.AddSettingsFeed -> if (s.settingsFeedInput.isNotBlank()) {
+            val url = s.settingsFeedInput.trim()
+            s.copy(
+                settingsFeedInput = "",
+                externalFeeds = s.externalFeeds + ExFeedRow(url, "feeds.example.com", "已解析"),
+                externalFeedCount = s.externalFeedCount + 1,
+            )
+        } else {
+            s
+        }
+        is ExIntent.RefreshFeed -> s.copy(
+            externalFeeds = s.externalFeeds.map { if (it.url == i.url) it.copy(status = "已解析", error = null) else it },
+        )
+        is ExIntent.RemoveFeed -> s.copy(
+            externalFeeds = s.externalFeeds.filterNot { it.url == i.url },
+            externalFeedCount = maxOf(0, s.externalFeedCount - 1),
+        )
+        is ExIntent.SetNetMode -> {
+            val target = com.myt.cover.data.NetMode.entries.firstOrNull { it.key == i.key } ?: com.myt.cover.data.NetMode.DIRECT
+            if (target == com.myt.cover.data.NetMode.MIRROR &&
+                com.myt.cover.data.NetRouteRules.normalizeMirrorBase(s.mirrorBase) == null
+            ) {
+                s
+            } else {
+                s.copy(
+                    proxyMode = target.key,
+                    proxyLabel = com.myt.cover.data.NetRouteRules.describe(target.key, s.mirrorBase),
+                )
+            }
+        }
+        is ExIntent.SetMirrorInput -> s.copy(mirrorInput = i.text)
+        ExIntent.SaveMirrorBase -> com.myt.cover.data.NetRouteRules.normalizeMirrorBase(s.mirrorInput)?.let { base ->
+            s.copy(
+                mirrorBase = base,
+                mirrorInput = base,
+                proxyMode = "mirror",
+                proxyLabel = com.myt.cover.data.NetRouteRules.describe("mirror", base),
+            )
+        } ?: s
+        ExIntent.ToggleBuiltInShows -> s.copy(builtInShowsExpanded = !s.builtInShowsExpanded)
+        is ExIntent.ToggleSubscribe -> s.copy(
+            builtInShows = s.builtInShows.map { if (it.id == i.id) it.copy(subscribed = !it.subscribed) else it },
+            subscriptionsCount = s.subscriptionsCount + (
+                if (s.builtInShows.firstOrNull { it.id == i.id }?.subscribed == true) -1 else 1
+            ),
+        )
         else -> s
     }
 
@@ -540,21 +589,18 @@ class ExpressiveUiTest {
         compose.onNodeWithText("未配置在线模型").assertExists()
 
         // 空输入：保存按钮禁用，点了也不派发；测试连接仍派发（由 VM / 预览给出未配置结果）
-        compose.onNodeWithText("保存").performClick()
+        compose.onAllNodesWithText("保存")[0].scrollIntoSafeZone().performClick()
         assertTrue(intents.none { it == ExIntent.SaveAiKey })
-        toEnd()
-        compose.onNodeWithText("测试连接").performClick()
+        compose.onNodeWithText("测试连接").scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.TestAiConnection, intents.last())
-        toEnd()
         compose.onNodeWithText("先保存 Gemini API Key").assertExists()
 
         // 输入密钥 → 保存：状态行只露末四位 + 模型名，草稿清空，出现「清除密钥」
-        compose.onNodeWithContentDescription("Gemini API Key").performTextInput("AIzaSyD1234567890abcd")
+        compose.onNodeWithContentDescription("Gemini API Key").scrollIntoSafeZone().performTextInput("AIzaSyD1234567890abcd")
         assertEquals(ExIntent.SetAiKeyInput("AIzaSyD1234567890abcd"), intents.last())
-        compose.onNodeWithText("保存").performClick()
+        compose.onAllNodesWithText("保存")[0].scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.SaveAiKey, intents.last())
         assertTrue(state.aiConfigured)
-        toEnd()
         compose.onNodeWithText("已配置 · …abcd · gemini-2.5-flash").assertExists()
         compose.onNodeWithText("清除密钥").assertExists()
 
@@ -600,9 +646,8 @@ class ExpressiveUiTest {
         compose.onNodeWithText("48 张 · 9.0 MB").assertExists()
 
         // 清空缓存 → 派发意图，预览按同一口径归零
-        compose.onNodeWithText("清空缓存").performClick()
+        compose.onNodeWithText("清空缓存").scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.ClearAllCaches, intents.last())
-        toEnd()
         compose.onNodeWithText("0 个 · 0 B").assertExists()
         compose.onNodeWithText("0 张 · 0 B").assertExists()
     }
@@ -629,38 +674,30 @@ class ExpressiveUiTest {
         compose.onNodeWithText("14 天").assertExists()
         compose.onNodeWithText("笔记与书签 Markdown").assertExists()
         compose.onNodeWithText("4 笔记 · 6 书签").assertExists()
-        compose.onNodeWithText("导出全部数据").performClick()
+        compose.onNodeWithText("导出全部数据").scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.ExportAllData, intents.last())
-        toEnd()
-        compose.onNodeWithText("收听记录 CSV").performClick()
+        compose.onNodeWithText("收听记录 CSV").scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.ExportListenCsv, intents.last())
-        toEnd()
-        compose.onNodeWithText("笔记与书签 Markdown").performClick()
+        compose.onNodeWithText("笔记与书签 Markdown").scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.ExportNotesMd, intents.last())
-        toEnd()
-        compose.onNodeWithText("导入数据并合并").performClick()
+        compose.onNodeWithText("导入数据并合并").scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.ImportData, intents.last())
 
         // 清除收听记录：先出二次确认，取消不执行；确认才发 ConfirmWipe
-        toEnd()
-        compose.onNodeWithText("清除收听记录").performClick()
+        compose.onNodeWithText("清除收听记录").scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.RequestWipe("listen"), intents.last())
-        toEnd()
         compose.onNodeWithText("将清除全部收听进度与统计。").assertExists()
-        compose.onNodeWithText("取消").performClick()
+        compose.onNodeWithText("取消").scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.CancelWipe, intents.last())
         assertNull(state.wipeConfirm)
 
         // 清除全部数据：确认按钮带「全部数据」文案，确认后回到选择态
-        toEnd()
-        compose.onNodeWithText("清除全部数据").performClick()
+        compose.onNodeWithText("清除全部数据").scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.RequestWipe("all"), intents.last())
-        toEnd()
         compose.onNodeWithText("将清空全部本地数据，且无法恢复；应用会立即重启。").assertExists()
-        compose.onNodeWithText("确认清除全部数据").performClick()
+        compose.onNodeWithText("确认清除全部数据").scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.ConfirmWipe, intents.last())
         assertNull(state.wipeConfirm)
-        toEnd()
         compose.onNodeWithText("清除全部数据").assertExists()
     }
 
@@ -713,5 +750,83 @@ class ExpressiveUiTest {
         assertEquals(ExIntent.SyncNow, intents.last())
         toEnd()
         compose.onNodeWithText("远端为空，已上传本机数据").assertExists()
+    }
+
+    @Test
+    fun settings_subscriptions_card_opml_external_feeds_and_net_route() {
+        launch(
+            baseState().copy(
+                view = ExView.Settings,
+                subscriptionsCount = 3,
+                externalFeeds = listOf(
+                    ExFeedRow("https://feeds.example.com/rss.xml", "示例节目", "已解析"),
+                    ExFeedRow("https://bad.example.com/x.xml", "bad.example.com", "失败", error = "timed out"),
+                ),
+                externalFeedCount = 2,
+                builtInShows = listOf(
+                    ExSettingsShow("s1", "节目一", subscribed = true),
+                    ExSettingsShow("s2", "节目二", subscribed = false),
+                ),
+                proxyMode = "direct",
+                proxyLabel = "直连",
+            )
+        )
+        fun toEnd() {
+            compose.onNodeWithText("切换回封面染主题").performScrollTo()
+        }
+        toEnd()
+        // OPML 导入导出与内置节目订阅
+        compose.onNodeWithText("导出 OPML").scrollIntoSafeZone().assertExists()
+        compose.onNodeWithText("3 个节目").assertExists()
+        compose.onNodeWithText("导出 OPML").scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.ExportOpml, intents.last())
+        compose.onNodeWithText("导入 OPML").scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.ImportOpml, intents.last())
+        compose.onNodeWithText("内置节目订阅").scrollIntoSafeZone().assertExists()
+        compose.onNodeWithText("1/2").assertExists()
+        compose.onNodeWithText("内置节目订阅").scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.ToggleBuiltInShows, intents.last())
+        // 展开内置节目：未订阅行可点 → ToggleSubscribe，计数与订阅态同步
+        compose.onNodeWithText("节目二").scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.ToggleSubscribe("s2"), intents.last())
+        compose.onNodeWithText("2/2").assertExists()
+        compose.onAllNodesWithText("已订阅").assertCountEquals(2)
+
+        // 外部 RSS 源：已有列表（名称 / 状态 / 失败原因），刷新与移除
+        compose.onNodeWithText("示例节目").scrollIntoSafeZone().assertExists()
+        compose.onNodeWithText("已解析").assertExists()
+        compose.onNodeWithText("失败原因：timed out").assertExists()
+        compose.onAllNodesWithText("刷新")[0].scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.RefreshFeed("https://feeds.example.com/rss.xml"), intents.last())
+        compose.onAllNodesWithText("移除")[0].scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.RemoveFeed("https://feeds.example.com/rss.xml"), intents.last())
+        assertEquals(1, state.externalFeeds.size)
+
+        // 添加外部源：输入 → 添加 → 入列，草稿清空
+        compose.onNodeWithContentDescription("外部 RSS 地址").scrollIntoSafeZone()
+            .performTextInput("https://new.example.com/feed.xml")
+        assertEquals(ExIntent.SetSettingsFeedInput("https://new.example.com/feed.xml"), intents.last())
+        compose.onNodeWithText("添加").scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.AddSettingsFeed, intents.last())
+        assertEquals("", state.settingsFeedInput)
+        assertEquals(2, state.externalFeeds.size)
+
+        // 代理与镜像：直连 → 走系统代理 → 自建镜像（镜像未配置时不生效）→ 保存镜像地址后生效
+        compose.onNodeWithText("直连").scrollIntoSafeZone().assertExists()
+        compose.onNodeWithText("走系统代理").scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.SetNetMode("system"), intents.last())
+        assertEquals("system", state.proxyMode)
+        compose.onNodeWithText("自建镜像").scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.SetNetMode("mirror"), intents.last())
+        assertEquals("system", state.proxyMode)
+        compose.onNodeWithContentDescription("镜像网关地址").scrollIntoSafeZone()
+            .performTextInput("https://mirror.example.com/{url}")
+        assertEquals(ExIntent.SetMirrorInput("https://mirror.example.com/{url}"), intents.last())
+        // 页面里有两个「保存」（在线模型 / 镜像网关；WebDAV 配置未展开）
+        compose.onAllNodesWithText("保存")[1].scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.SaveMirrorBase, intents.last())
+        assertEquals("mirror", state.proxyMode)
+        assertEquals("https://mirror.example.com/{url}", state.mirrorBase)
+        compose.onNodeWithText("当前：自建镜像").assertExists()
     }
 }

@@ -928,6 +928,16 @@ data class ExUiState(
     val webDavUrlInput: String = "",
     val webDavUserInput: String = "",
     val webDavPassInput: String = "",
+    // ---- 设置：订阅与 RSS（OPML / 外部源 / 代理与镜像 / 内置节目订阅，对应经典「订阅与 RSS」+「代理与镜像」面板）----
+    val subscriptionsCount: Int = 0,
+    val externalFeeds: List<ExFeedRow> = emptyList(),
+    val settingsFeedInput: String = "",
+    val proxyMode: String = "direct",
+    val proxyLabel: String = "直连",
+    val mirrorBase: String = "",
+    val mirrorInput: String = "",
+    val builtInShows: List<ExSettingsShow> = emptyList(),
+    val builtInShowsExpanded: Boolean = false,
 
     /** 文字稿视图一次性的定位秒数（书签「回到原文那一句」）；消费后不再重复滚动。 */
     val trJumpSec: Double? = null,
@@ -1001,6 +1011,21 @@ data class ExUiState(
 
     val chapters: List<Chapter> get() = nowPlaying?.chapters.orEmpty()
 }
+
+/** 设置 · 订阅与 RSS：外部 RSS 源行（名称优先用解析到的节目名，未解析时显示主机名）。 */
+data class ExFeedRow(
+    val url: String,
+    val name: String,
+    val status: String = "",
+    val error: String? = null,
+)
+
+/** 设置 · 订阅与 RSS：内置节目订阅行（名字 + 已订阅 / 未订阅）。 */
+data class ExSettingsShow(
+    val id: String,
+    val name: String,
+    val subscribed: Boolean,
+)
 
 private fun ExHomeFilter.matches(e: ExEpisode): Boolean = when (this) {
     ExHomeFilter.All -> true
@@ -1211,6 +1236,16 @@ sealed interface ExIntent {
     data class SetWebDavPass(val text: String) : ExIntent
     data object SaveWebDavConfig : ExIntent
     data object SyncNow : ExIntent
+    // ---- 设置：订阅与 RSS（OPML / 外部源 / 代理与镜像 / 内置节目订阅）----
+    data object ExportOpml : ExIntent
+    data class SetSettingsFeedInput(val text: String) : ExIntent
+    data object AddSettingsFeed : ExIntent
+    data class RefreshFeed(val url: String) : ExIntent
+    data class RemoveFeed(val url: String) : ExIntent
+    data class SetNetMode(val key: String) : ExIntent
+    data class SetMirrorInput(val text: String) : ExIntent
+    data object SaveMirrorBase : ExIntent
+    data object ToggleBuiltInShows : ExIntent
     /** 点「去听」：定位到该句起点并起播、打开播放页。 */
     data class PlayCard(val id: String, val startSec: Double) : ExIntent
     /** 舞台中央播放键：视频模式内切换播放 / 暂停（非视频模式从进度处起播）。 */

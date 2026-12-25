@@ -810,6 +810,27 @@ object ExpressiveMapping {
     val SEEK_FORWARD_OPTIONS: List<Int> = listOf(30, 45)
 
     /** 同步时间文案（与经典设置同格式「上次同步：MM-dd HH:mm」；从未同步 →「尚未同步」）。 */
+    /** 设置 · 外部 RSS 源行：名称回退主机名；状态与经典面板同口径（加载中… / 失败 / 已解析）。 */
+    fun feedRow(url: String, showName: String, loading: Boolean, error: String?, episodeCount: Int): ExFeedRow {
+        val host = url.substringAfter("://").substringBefore("/")
+        val name = showName.takeIf { it.isNotBlank() } ?: host
+        return ExFeedRow(
+            url = url,
+            name = name,
+            status = when {
+                loading -> "加载中…"
+                error != null -> "失败"
+                episodeCount > 0 -> "已解析"
+                else -> ""
+            },
+            error = error,
+        )
+    }
+
+    /** 设置 · 内置节目订阅行：只保留节目名与订阅态，主机 / 分类信息由发现页与节目详情承载。 */
+    fun settingsShow(show: Show, subscribed: Boolean): ExSettingsShow =
+        ExSettingsShow(id = show.id, name = show.name, subscribed = subscribed)
+
     fun syncTimeLabel(lastSyncAt: Long): String {
         if (lastSyncAt <= 0L) return "尚未同步"
         return "上次同步：" + java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(lastSyncAt))

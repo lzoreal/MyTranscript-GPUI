@@ -530,6 +530,13 @@ class ExpressiveDemoController(
             exportListenDays = 14,
             exportNotesCount = ExpressiveDemoData.notes().size,
             exportBookmarksCount = ExpressiveDemoData.bookmarks().size,
+            // 订阅与 RSS：预览默认第一个节目已订阅（与 subs 初值一致）；网络路由默认直连。
+            subscriptionsCount = 1,
+            builtInShows = episodes.map { it.show }.distinctBy { it.id }.map {
+                ExpressiveMapping.settingsShow(it, it.id == first.show.id)
+            },
+            proxyMode = "direct",
+            proxyLabel = "直连",
         )
     )
         private set
@@ -595,7 +602,11 @@ class ExpressiveDemoController(
         ).clearRadio()
     }
 
-    /** 预览订阅态：默认把示例里第一个节目设为已订阅，方便同时看到「已订阅 / 订阅」两种态。 */
+    /** 设置 · 内置节目订阅行：按当前预览订阅态（subs）重算。 */
+    private fun demoBuiltInShows(s: ExUiState): List<ExSettingsShow> =
+        demoShows(s).map { ExpressiveMapping.settingsShow(it, it.id in subs) }
+
+/** 预览订阅态：默认把示例里第一个节目设为已订阅，方便同时看到「已订阅 / 订阅」两种态。 */
     private val subs: MutableSet<String> = mutableSetOf(ExpressiveDemoData.episodes().first().show.id)
 
     /** 预览收听进度（分数）：ep-1 听完、ep-4 进行中，其余未听；当前播放集由 nowPlayingId 单独标出。 */
@@ -1090,11 +1101,13 @@ class ExpressiveDemoController(
         is ExIntent.SetShowTab -> if (s.view == ExView.ShowDetail) withShow(s.copy(showTab = intent.tab)) else s
         is ExIntent.ToggleSubscribe -> {
             if (intent.id in subs) subs.remove(intent.id) else subs.add(intent.id)
+            val synced = s.copy(subscriptionsCount = subs.size)
             when (s.view) {
                 ExView.Discover -> withDiscover(s, s.discoverChip)
                 ExView.AllShows -> withAllShows(s)
                 ExView.Library -> withLibrary(s)
                 ExView.ShowDetail -> withShow(s)
+                ExView.Settings -> synced.copy(builtInShows = demoBuiltInShows(synced))
                 else -> s
             }
         }
@@ -1661,7 +1674,13 @@ class ExpressiveDemoController(
                 reduce(s, ExIntent.PlayEpisode(ep.id, openPlayer = true)).copy(positionMs = ms, cards = null)
             }
         }
-        ExIntent.OpenSettings -> s.copy(view = ExView.Settings, sheet = ExSheet.None)
+        ExIntent.OpenSettings -> s.copy(
+            view = ExView.Settings,
+            sheet = ExSheet.None,
+            builtInShows = demoBuiltInShows(s),
+            subscriptionsCount = subs.size,
+            mirrorInput = s.mirrorBase,
+        )
         ExIntent.OpenQueue -> s.copy(sheet = ExSheet.Queue)
         ExIntent.OpenFeatures -> s.copy(sheet = ExSheet.Features)
         ExIntent.CloseSheet -> s.copy(sheet = ExSheet.None, lineTarget = null, word = null, shareId = null, share = null, feedInput = "", feedRecommended = emptyList())
@@ -1818,6 +1837,63 @@ class ExpressiveDemoController(
                 backupCount = maxOf(s.backupCount, 1),
             )
         }
+        // ---- 设置：订阅与 RSS（OPML / 外部源 / 代理与镜像 / 内置节目订阅）----
+        ExIntent.ExportOpml -> s // 导出 OPML 在预览里不写文件
+        is ExIntent.SetSettingsFeedInput -> s.copy(settingsFeedInput = intent.text)
+        ExIntent.AddSettingsFeed -> {
+            val url = s.settingsFeedInput.trim()
+            if (url.isEmpty()) {
+                s
+            } else if (s.externalFeeds.any { it.url == url }) {
+                s.copy(settingsFeedInput = "")
+            } else {
+                // 预览没有网络：新源按「已解析」示例态入列，真实解析由 VM / ExternalFeedsController 完成。
+                s.copy(
+                    settingsFeedInput = "",
+                    externalFeeds = s.externalFeeds + ExpressiveMapping.feedRow(url, "", false, null, 3),
+                    externalFeedCount = s.externalFeedCount + 1,
+                )
+            }
+        }
+        is ExIntent.RefreshFeed -> s.copy(
+            externalFeeds = s.externalFeeds.map {
+                if (it.url == intent.url) it.copy(status = "已解析", error = null) else it
+            },
+        )
+        is ExIntent.RemoveFeed -> s.copy(
+            externalFeeds = s.externalFeeds.filterNot { it.url == intent.url },
+            externalFeedCount = maxOf(0, s.externalFeedCount - 1),
+        )
+        is ExIntent.SetNetMode -> {
+            // 与 SettingsController.applyNetMode 同规则：未配置镜像时不能启用自建镜像。
+            val target = com.myt.cover.data.NetMode.entries.firstOrNull { it.key == intent.key }
+                ?: com.myt.cover.data.NetMode.DIRECT
+            if (target == com.myt.cover.data.NetMode.MIRROR &&
+                com.myt.cover.data.NetRouteRules.normalizeMirrorBase(s.mirrorBase) == null
+            ) {
+                s
+            } else {
+                s.copy(
+                    proxyMode = target.key,
+                    proxyLabel = com.myt.cover.data.NetRouteRules.describe(target.key, s.mirrorBase),
+                )
+            }
+        }
+        is ExIntent.SetMirrorInput -> s.copy(mirrorInput = intent.text)
+        ExIntent.SaveMirrorBase -> {
+            val normalized = com.myt.cover.data.NetRouteRules.normalizeMirrorBase(s.mirrorInput)
+            if (normalized == null) {
+                s
+            } else {
+                s.copy(
+                    mirrorBase = normalized,
+                    mirrorInput = normalized,
+                    proxyMode = "mirror",
+                    proxyLabel = com.myt.cover.data.NetRouteRules.describe("mirror", normalized),
+                )
+            }
+        }
+        ExIntent.ToggleBuiltInShows -> s.copy(builtInShowsExpanded = !s.builtInShowsExpanded)
         ExIntent.Back -> when {
             s.sheet != ExSheet.None -> s.copy(sheet = ExSheet.None, lineTarget = null, word = null, shareId = null, share = null, feedInput = "", feedRecommended = emptyList())
             s.view == ExView.LocalFiles && s.localSheet != ExLocalSheet.None -> s.copy(localSheet = ExLocalSheet.None)

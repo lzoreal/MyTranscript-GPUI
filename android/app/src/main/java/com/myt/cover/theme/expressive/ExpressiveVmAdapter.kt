@@ -102,7 +102,12 @@ import com.myt.cover.clearExcerpts
 import com.myt.cover.clearLocalLinkError
 import com.myt.cover.clearQueue
 import com.myt.cover.addExternalFeed
+import com.myt.cover.applyMirrorBase
+import com.myt.cover.applyNetMode
+import com.myt.cover.exportOpmlToUri
 import com.myt.cover.importOpmlFromUri
+import com.myt.cover.refreshExternalFeed
+import com.myt.cover.removeExternalFeed
 import com.myt.cover.data.LibraryRules
 import com.myt.cover.data.RadioStation
 import com.myt.cover.ensureChapters
@@ -172,6 +177,10 @@ class ExpressiveBridge internal constructor(
 
     /** 「从 OPML 导入」请求计数：宿主拉起系统文件选择框，选完交 VM.importOpmlFromUri。 */
     var opmlTicket by mutableStateOf(0)
+        private set
+
+    /** 「导出 OPML」请求计数：宿主拉起系统「保存为 OPML」框，选好落点交 VM.exportOpmlToUri。 */
+    var opmlExportTicket by mutableStateOf(0)
         private set
 
     /** 数据导出 / 导入请求计数：宿主按计数拉起系统保存 / 选择框（JSON / CSV / Markdown）。 */
@@ -885,6 +894,24 @@ class ExpressiveBridge internal constructor(
                 webDavLabel = vm.webDavLabel,
                 webDavExpanded = ui.webDavExpanded,
                 webDavUrlInput = ui.webDavUrlInput,
+                subscriptionsCount = vm.subscriptions.size,
+                externalFeeds = vm.externalFeedUrls.map { url ->
+                    val st = vm.externalFeedStates[url]
+                    ExpressiveMapping.feedRow(
+                        url = url,
+                        showName = st?.showName.orEmpty(),
+                        loading = st?.loading == true,
+                        error = st?.error,
+                        episodeCount = st?.episodeCount ?: 0,
+                    )
+                },
+                settingsFeedInput = ui.settingsFeedInput,
+                proxyMode = vm.proxyMode,
+                proxyLabel = vm.proxyLabel,
+                mirrorBase = vm.mirrorBase,
+                mirrorInput = ui.mirrorInput,
+                builtInShows = vm.shows.filterNot { it.external }.map { ExpressiveMapping.settingsShow(it, vm.isSubscribed(it.id)) },
+                builtInShowsExpanded = ui.builtInShowsExpanded,
                 webDavUserInput = ui.webDavUserInput,
                 webDavPassInput = ui.webDavPassInput,
                 downloads = downloads,
@@ -1485,6 +1512,24 @@ class ExpressiveBridge internal constructor(
                 }
             }
             ExIntent.SyncNow -> vm.syncNow()
+            // ---- 设置：订阅与 RSS（OPML / 外部源 / 代理与镜像 / 内置节目订阅）----
+            ExIntent.ExportOpml -> opmlExportTicket += 1
+            is ExIntent.SetSettingsFeedInput -> ui = ui.copy(settingsFeedInput = intent.text)
+            ExIntent.AddSettingsFeed -> {
+                if (ui.settingsFeedInput.isNotBlank() && vm.addExternalFeed(ui.settingsFeedInput)) {
+                    ui = ui.copy(settingsFeedInput = "")
+                }
+            }
+            is ExIntent.RefreshFeed -> vm.refreshExternalFeed(intent.url)
+            is ExIntent.RemoveFeed -> vm.removeExternalFeed(intent.url)
+            is ExIntent.SetNetMode -> vm.applyNetMode(intent.key)
+            is ExIntent.SetMirrorInput -> ui = ui.copy(mirrorInput = intent.text)
+            ExIntent.SaveMirrorBase -> {
+                if (vm.applyMirrorBase(ui.mirrorInput)) {
+                    ui = ui.copy(mirrorInput = com.myt.cover.data.NetRouteRules.normalizeMirrorBase(ui.mirrorInput) ?: ui.mirrorInput)
+                }
+            }
+            ExIntent.ToggleBuiltInShows -> ui = ui.copy(builtInShowsExpanded = !ui.builtInShowsExpanded)
             is ExIntent.PlayCard -> {
                 val ep = vm.episode(intent.id) ?: return
                 val ms = (intent.startSec.coerceAtLeast(0.0) * 1000.0).toLong()
@@ -1493,9 +1538,9 @@ class ExpressiveBridge internal constructor(
                 ui = ui.copy(view = ExView.Player, sheet = ExSheet.None)
             }
             ExIntent.OpenSettings -> {
-                // 进设置页即刷新缓存占用（对齐经典「缓存」面板进入时刷新）。
+                // 进设置页即刷新缓存占用（对齐经典「缓存」面板进入时刷新）；镜像输入取当前已保存地址。
                 vm.refreshCacheInfo()
-                ui = ui.copy(view = ExView.Settings, sheet = ExSheet.None)
+                ui = ui.copy(view = ExView.Settings, sheet = ExSheet.None, mirrorInput = vm.mirrorBase)
             }
             ExIntent.OpenQueue -> ui = ui.copy(sheet = ExSheet.Queue)
             ExIntent.OpenFeatures -> ui = ui.copy(sheet = ExSheet.Features)
@@ -1754,6 +1799,13 @@ fun ExpressiveThemeHost(
     }
     LaunchedEffect(bridge.opmlTicket) {
         if (bridge.opmlTicket > 0) opmlPicker.launch(arrayOf("*/*"))
+    }
+    // 设置 · 订阅与 RSS：导出 OPML（系统保存框，选好落点交 exportOpmlToUri 写文件）。
+    val opmlExportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/x-opml"),
+    ) { uri -> if (uri != null) vm.exportOpmlToUri(uri) }
+    LaunchedEffect(bridge.opmlExportTicket) {
+        if (bridge.opmlExportTicket > 0) opmlExportLauncher.launch("myt-subscriptions.opml")
     }
     // 设置 · 数据：导出全部数据（JSON）/ 收听记录（CSV）/ 笔记与书签（Markdown）、导入 JSON 合并。
     val jsonExportLauncher = rememberLauncherForActivityResult(

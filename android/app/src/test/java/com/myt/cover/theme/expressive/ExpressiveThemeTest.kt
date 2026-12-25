@@ -1368,6 +1368,107 @@ class ExpressiveThemeTest {
     }
 
     @Test
+    fun feed_row_mapping_matches_classic_states() {
+        // 名称回退主机名；状态与经典「订阅与 RSS」面板同口径（加载中… / 失败 / 已解析 / 无）
+        val loading = ExpressiveMapping.feedRow("https://feeds.example.com/rss.xml", "", true, null, 0)
+        assertEquals("feeds.example.com", loading.name)
+        assertEquals("加载中…", loading.status)
+        val parsed = ExpressiveMapping.feedRow("https://feeds.example.com/rss.xml", "示例节目", false, null, 5)
+        assertEquals("示例节目", parsed.name)
+        assertEquals("已解析", parsed.status)
+        assertNull(parsed.error)
+        val failed = ExpressiveMapping.feedRow("https://bad.example.com/x.xml", "", false, "timed out", 0)
+        assertEquals("bad.example.com", failed.name)
+        assertEquals("失败", failed.status)
+        assertEquals("timed out", failed.error)
+        val fresh = ExpressiveMapping.feedRow("https://new.example.com/feed.xml", "", false, null, 0)
+        assertEquals("new.example.com", fresh.name)
+        assertEquals("", fresh.status)
+    }
+
+    @Test
+    fun demo_settings_subscriptions_and_net_route_round_trip() {
+        val c = ExpressiveDemoController(systemDark = { true })
+        // 初值：直连、未配置镜像、默认第一个节目已订阅
+        assertEquals("direct", c.state.proxyMode)
+        assertEquals("直连", c.state.proxyLabel)
+        assertEquals("", c.state.mirrorInput)
+        assertEquals(1, c.state.subscriptionsCount)
+        assertTrue(c.state.builtInShows.isNotEmpty())
+        assertEquals(1, c.state.builtInShows.count { it.subscribed })
+        assertFalse(c.state.builtInShowsExpanded)
+
+        c.send(ExIntent.OpenSettings)
+        assertEquals(ExView.Settings, c.state.view)
+        val builtIn = c.state.builtInShows
+        c.send(ExIntent.ToggleBuiltInShows)
+        assertTrue(c.state.builtInShowsExpanded)
+
+        // 内置节目订阅：切未订阅项 → 订阅数、行状态、OPML 摘要计数同步；再切回
+        val target = builtIn.first { !it.subscribed }
+        c.send(ExIntent.ToggleSubscribe(target.id))
+        assertEquals(2, c.state.subscriptionsCount)
+        assertTrue(c.state.builtInShows.first { it.id == target.id }.subscribed)
+        c.send(ExIntent.ToggleSubscribe(target.id))
+        assertEquals(1, c.state.subscriptionsCount)
+        assertFalse(c.state.builtInShows.first { it.id == target.id }.subscribed)
+
+        // 导出 OPML 在预览里不写文件，不改状态
+        val beforeExport = c.state
+        c.send(ExIntent.ExportOpml)
+        assertEquals(beforeExport, c.state)
+
+        // 外部 RSS 源：添加 / 去重 / 刷新 / 移除；外部源计数同步
+        assertTrue(c.state.externalFeeds.isEmpty())
+        c.send(ExIntent.SetSettingsFeedInput("https://feeds.example.com/rss.xml"))
+        assertEquals("https://feeds.example.com/rss.xml", c.state.settingsFeedInput)
+        c.send(ExIntent.AddSettingsFeed)
+        assertEquals(1, c.state.externalFeeds.size)
+        assertEquals("feeds.example.com", c.state.externalFeeds.first().name)
+        assertEquals("已解析", c.state.externalFeeds.first().status)
+        assertEquals(1, c.state.externalFeedCount)
+        assertEquals("", c.state.settingsFeedInput)
+        c.send(ExIntent.SetSettingsFeedInput("https://feeds.example.com/rss.xml"))
+        c.send(ExIntent.AddSettingsFeed)
+        assertEquals(1, c.state.externalFeeds.size)
+        assertEquals("", c.state.settingsFeedInput)
+        c.send(ExIntent.RefreshFeed("https://feeds.example.com/rss.xml"))
+        assertEquals("已解析", c.state.externalFeeds.first().status)
+        assertNull(c.state.externalFeeds.first().error)
+        c.send(ExIntent.RemoveFeed("https://feeds.example.com/rss.xml"))
+        assertTrue(c.state.externalFeeds.isEmpty())
+        assertEquals(0, c.state.externalFeedCount)
+
+        // 网络路由：未配置镜像不能启用自建镜像（对齐 SettingsController.applyNetMode）
+        c.send(ExIntent.SetNetMode("mirror"))
+        assertEquals("direct", c.state.proxyMode)
+        c.send(ExIntent.SetNetMode("system"))
+        assertEquals("system", c.state.proxyMode)
+        assertEquals("走系统代理", c.state.proxyLabel)
+        // 保存镜像：无效地址不改状态；有效地址归一化并自动切到自建镜像（对齐 applyMirrorBase）
+        c.send(ExIntent.SetMirrorInput("ftp://mirror.example.com"))
+        c.send(ExIntent.SaveMirrorBase)
+        assertEquals("", c.state.mirrorBase)
+        assertEquals("system", c.state.proxyMode)
+        c.send(ExIntent.SetMirrorInput("https://mirror.example.com/{url}/"))
+        assertEquals("https://mirror.example.com/{url}/", c.state.mirrorInput)
+        c.send(ExIntent.SaveMirrorBase)
+        assertEquals("https://mirror.example.com/{url}", c.state.mirrorBase)
+        assertEquals("https://mirror.example.com/{url}", c.state.mirrorInput)
+        assertEquals("mirror", c.state.proxyMode)
+        assertEquals("自建镜像", c.state.proxyLabel)
+        c.send(ExIntent.SetNetMode("direct"))
+        assertEquals("direct", c.state.proxyMode)
+        assertEquals("直连", c.state.proxyLabel)
+        c.send(ExIntent.SetNetMode("mirror"))
+        assertEquals("mirror", c.state.proxyMode)
+        // 再次进设置页：镜像输入回填已保存地址（对齐经典 remember(vm.mirrorBase)）
+        c.send(ExIntent.SetMirrorInput("草稿未保存"))
+        c.send(ExIntent.OpenSettings)
+        assertEquals("https://mirror.example.com/{url}", c.state.mirrorInput)
+    }
+
+    @Test
     fun sync_time_label_matches_classic_format() {
         assertEquals("尚未同步", ExpressiveMapping.syncTimeLabel(0L))
         assertEquals("尚未同步", ExpressiveMapping.syncTimeLabel(-1L))
