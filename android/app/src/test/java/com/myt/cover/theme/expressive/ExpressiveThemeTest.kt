@@ -1034,6 +1034,40 @@ class ExpressiveThemeTest {
     }
 
     @Test
+    fun demo_listening_mode_derives_from_now_playing_and_follows_toggle_play() {
+        val c = ExpressiveDemoController(systemDark = { true })
+        val first = ExpressiveDemoData.episodes().first()
+        c.send(ExIntent.OpenFeatures)
+        c.send(ExIntent.OpenListening)
+        assertEquals(ExView.Listening, c.state.view)
+        assertEquals(ExSheet.None, c.state.sheet)
+        val l = c.state.listening!!
+        assertEquals(first.episode.title, l.title)
+        assertEquals(first.show.name, l.showName)
+        assertEquals(first.durationMs, l.durationMs)
+        assertEquals(c.state.positionMs, l.positionMs)
+        assertTrue(l.playing)
+
+        // 暂停：播放态跟着翻转，标题 / 进度不变
+        c.send(ExIntent.TogglePlay)
+        assertFalse(c.state.isPlaying)
+        assertFalse(c.state.listening!!.playing)
+        assertEquals(l.positionMs, c.state.listening!!.positionMs)
+        // 再播：恢复播放态
+        c.send(ExIntent.TogglePlay)
+        assertTrue(c.state.listening!!.playing)
+        // 返回首页
+        c.send(ExIntent.Back)
+        assertEquals(ExView.Home, c.state.view)
+
+        // 切到别的单集后再进收听模式：标题跟随新的在播单集
+        val second = ExpressiveDemoData.episodes()[1]
+        c.send(ExIntent.PlayEpisode(second.id, openPlayer = false))
+        c.send(ExIntent.OpenListening)
+        assertEquals(second.episode.title, c.state.listening!!.title)
+    }
+
+    @Test
     fun demo_data_is_complete_and_consistent() {
         val eps = ExpressiveDemoData.episodes()
         assertEquals(6, eps.size)

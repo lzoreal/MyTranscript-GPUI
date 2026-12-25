@@ -131,6 +131,11 @@ fun ExpressiveApp(
                         contentPadding = PaddingValues(top = statusTop, bottom = navBottom + 8.dp),
                     )
                     ExView.Transcript -> ExTranscriptView(state = state, send = send, bass = bass)
+                    ExView.Listening -> ExListeningView(
+                        state = state,
+                        send = send,
+                        contentPadding = PaddingValues(top = statusTop, bottom = navBottom + 8.dp),
+                    )
                 }
             }
             ExSheetHost(state, send)

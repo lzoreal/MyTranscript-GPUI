@@ -199,6 +199,7 @@ fun ExMeView(
         }
         item(key = "tools", contentType = "section") {
             ExMeSection("工具") {
+                ExMeRow(MpIconKind.Play, "收听模式") { send(ExIntent.OpenListening) }
                 ExMeRow(MpIconKind.Folder, "本地文件") { send(ExIntent.OpenLocalFiles) }
                 ExMeRow(MpIconKind.More, "全部功能") { send(ExIntent.OpenFeatures) }
             }

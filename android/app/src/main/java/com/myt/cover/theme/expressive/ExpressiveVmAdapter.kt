@@ -484,6 +484,21 @@ class ExpressiveBridge internal constructor(
             } else {
                 null
             }
+            // 收听模式：只在收听模式视图里派生在播单集（位置 / 时长由播放引擎回传）。
+            val listening = if (ui.view == ExView.Listening) {
+                vm.currentEpisode()?.let { ep ->
+                    val st = vm.playbackState
+                    ExpressiveMapping.listening(
+                        title = ep.title,
+                        showName = vm.show(ep.showId)?.name ?: "",
+                        positionMs = vm.progressMs(ep),
+                        durationMs = ep.durationSec * 1000L,
+                        playing = st.isPlaying && st.currentMediaId == ep.id,
+                    )
+                }
+            } else {
+                null
+            }
             // 本地文件只在本地文件视图里读（录音期间 500ms 计时只在那一页触发重组）。
             val onLocal = ui.view == ExView.LocalFiles
             val localFiles = if (onLocal) ExpressiveMapping.localFiles(vm.localFiles, vm.localBatchRunning, vm.localActiveId) else emptyList()
@@ -505,6 +520,7 @@ class ExpressiveBridge internal constructor(
                 episodeDetail = episodeDetail,
                 trReturn = ui.trReturn,
                 me = me,
+                listening = listening,
                 downloads = downloads,
                 downloadTotalBytes = downloadTotalBytes,
                 downloadCount = downloadCount,
@@ -630,6 +646,7 @@ class ExpressiveBridge internal constructor(
             }
             ExIntent.OpenNotes -> ui = ui.copy(view = ExView.Notes, sheet = ExSheet.None)
             ExIntent.OpenMe -> ui = ui.copy(view = ExView.Me, sheet = ExSheet.None)
+            ExIntent.OpenListening -> ui = ui.copy(view = ExView.Listening, sheet = ExSheet.None)
             is ExIntent.OpenNotesAt -> ui = ui.copy(view = ExView.Notes, sheet = ExSheet.None, noteTab = intent.tab)
             ExIntent.OpenFavorites -> ui = ui.copy(view = ExView.Favorites, sheet = ExSheet.None)
             // 取消收藏走 VM 既有 toggleFavorite（自带「已取消收藏」toast 与落盘）

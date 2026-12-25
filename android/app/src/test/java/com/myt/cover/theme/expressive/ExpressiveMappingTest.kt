@@ -851,4 +851,29 @@ class ExpressiveMappingTest {
         assertEquals("2 分", m2.weekLabel)
         assertFalse(m2.statsEnabled)
     }
+
+    @Test
+    fun listening_mapping_clamps_position_and_formats_clock() {
+        val l = ExpressiveMapping.listening("第一集：开场", "信号与噪声", 65_000L, 3_725_000L, playing = true)
+        assertEquals("第一集：开场", l.title)
+        assertEquals("信号与噪声", l.showName)
+        assertEquals(65_000L, l.positionMs)
+        assertEquals(3_725_000L, l.durationMs)
+        assertTrue(l.playing)
+
+        // 进度越界夹到 0..时长；时长 0 至少按 1ms 保护
+        val over = ExpressiveMapping.listening("t", "s", 9_999_999L, 60_000L, playing = false)
+        assertEquals(60_000L, over.positionMs)
+        assertFalse(over.playing)
+        val zero = ExpressiveMapping.listening("t", "s", -5_000L, 0L, playing = false)
+        assertEquals(0L, zero.positionMs)
+        assertEquals(1L, zero.durationMs)
+
+        // 时钟：不足一小时 m:ss；满一小时 h:mm:ss
+        assertEquals("0:00", exListeningClock(0L))
+        assertEquals("1:05", exListeningClock(65_000L))
+        assertEquals("3:45", exListeningClock(225_000L))
+        assertEquals("1:02:03", exListeningClock(3_723_000L))
+        assertEquals("0:00", exListeningClock(-100L))
+    }
 }

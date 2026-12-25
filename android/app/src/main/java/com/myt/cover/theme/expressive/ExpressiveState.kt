@@ -8,7 +8,7 @@ import com.myt.cover.model.WordTime
 import java.util.Locale
 
 /** 主题内的一级画面。 */
-enum class ExView { Home, Me, Inbox, History, Stats, Radio, LocalFiles, Notes, Favorites, Downloads, Discover, ShowDetail, EpisodeDetail, Search, Player, Transcript, Settings }
+enum class ExView { Home, Me, Inbox, History, Stats, Radio, LocalFiles, Notes, Favorites, Downloads, Discover, ShowDetail, EpisodeDetail, Search, Player, Transcript, Listening, Settings }
 
 /** 节目详情单集筛选（对应经典 ShowScreen 的 最新/最早/未听/已下载 四枚芯片）。 */
 enum class ExShowTab(val label: String) { New("最新"), Old("最早"), Unheard("未听"), Offline("已下载") }
@@ -382,6 +382,16 @@ data class ExMe(
     val statsEnabled: Boolean,
 )
 
+/** 收听模式（仅 Listening 视图填充）：收起其余界面，只留标题、节目名、进度、播放键。 */
+@Immutable
+data class ExListening(
+    val title: String,
+    val showName: String,
+    val positionMs: Long,
+    val durationMs: Long,
+    val playing: Boolean,
+)
+
 /** 直播电台一行（目录项 / 在播台）。 */
 @Immutable
 data class ExStation(
@@ -523,6 +533,8 @@ data class ExUiState(
     val trReturn: ExView = ExView.Player,
     /** 「我的」页（仅 Me 视图填充）。 */
     val me: ExMe? = null,
+    /** 收听模式（仅 Listening 视图填充；无在播单集时为空）。 */
+    val listening: ExListening? = null,
 
     /** 文字稿视图一次性的定位秒数（书签「回到原文那一句」）；消费后不再重复滚动。 */
     val trJumpSec: Double? = null,
@@ -689,6 +701,8 @@ sealed interface ExIntent {
     data object OpenMe : ExIntent
     /** 打开「摘录与笔记」并直接落在指定分段（摘录 / 书签 / 笔记）。 */
     data class OpenNotesAt(val tab: ExNoteTab) : ExIntent
+    // ---- 收听模式 ----
+    data object OpenListening : ExIntent
     data object OpenLocalFiles : ExIntent
     data object OpenLocalImportSheet : ExIntent
     data object OpenLocalLinkSheet : ExIntent

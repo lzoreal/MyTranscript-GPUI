@@ -454,9 +454,10 @@ class ExpressiveDemoController(
             if (dur <= 0L) continue
             val next = s.positionMs + (dt * s.speed).toLong()
             if (next >= dur) {
-                state = switchEpisode(s, 1)
+                state = switchEpisode(s, 1).let { if (it.view == ExView.Listening) withListening(it) else it }
             } else {
-                state = s.copy(positionMs = next)
+                val ns = s.copy(positionMs = next)
+                state = if (ns.view == ExView.Listening) withListening(ns) else ns
             }
         }
     }
@@ -596,10 +597,24 @@ class ExpressiveDemoController(
         )
     )
 
+    /** 由当前在播单集实时重算收听模式（标题 / 节目名 / 进度 / 播放态）。 */
+    private fun withListening(s: ExUiState): ExUiState {
+        val ep = s.episodes.firstOrNull { it.id == s.nowPlayingId }
+        return s.copy(
+            listening = ep?.let { ExpressiveMapping.listening(it.episode.title, it.show.name, s.positionMs, it.durationMs, s.isPlaying) }
+        )
+    }
+
     private fun reduce(s: ExUiState, intent: ExIntent): ExUiState {
         return when (intent) {
-        ExIntent.TogglePlay -> s.copy(isPlaying = !s.isPlaying)
-        is ExIntent.Seek -> s.copy(positionMs = intent.positionMs.coerceIn(0L, s.durationMs))
+        ExIntent.TogglePlay -> {
+            val ns = s.copy(isPlaying = !s.isPlaying)
+            if (ns.view == ExView.Listening) withListening(ns) else ns
+        }
+        is ExIntent.Seek -> {
+            val ns = s.copy(positionMs = intent.positionMs.coerceIn(0L, s.durationMs))
+            if (ns.view == ExView.Listening) withListening(ns) else ns
+        }
         is ExIntent.SkipBy -> s.copy(positionMs = (s.positionMs + intent.seconds * 1000L).coerceIn(0L, s.durationMs))
         ExIntent.PrevEpisode -> switchEpisode(s, -1)
         ExIntent.NextEpisode -> switchEpisode(s, 1)
@@ -926,6 +941,7 @@ class ExpressiveDemoController(
             notes = ExpressiveDemoData.notes(),
         )
         // ---- 我的 ----
+        ExIntent.OpenListening -> withListening(s.copy(view = ExView.Listening, sheet = ExSheet.None))
         ExIntent.OpenMe -> withMe(s.copy(view = ExView.Me, sheet = ExSheet.None))
         is ExIntent.OpenNotesAt -> s.copy(
             view = ExView.Notes,
