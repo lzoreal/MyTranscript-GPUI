@@ -1,0 +1,111 @@
+package com.myt.cover.theme.expressive
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+/** 主题自有外观偏好（明暗 / 播放页样式 / 文字稿语言 / 动效 / 动态取色）。 */
+data class ExpressiveLook(
+    val appearance: ExAppearance = ExAppearance.Dark,
+    val playerStyle: ExPlayerStyle = ExPlayerStyle.Expressive,
+    val trLang: ExTrLang = ExTrLang.En,
+    val motion: Boolean = true,
+    val dynamicColor: Boolean = true,
+)
+
+/**
+ * 表现力主题开关与外观偏好的唯一持有者，落在独立 SharedPreferences 文件（`myt_expressive`）。
+ *
+ * 只存主题自己的东西：是否启用、明暗模式、播放页样式、文字稿语言、界面动效、封面动态取色。
+ * 液态玻璃不另存一份，直接复用主设置里的 `glassQuality`（关 = OFF，开 = AUTO），避免两处开关打架。
+ * 整包删除本主题时这个文件自然失效，不会残留脏数据到主偏好。
+ */
+object ExpressivePrefs {
+    const val THEME_CLASSIC = "classic"
+    const val THEME_EXPRESSIVE = "expressive"
+
+    private const val FILE = "myt_expressive"
+    private const val K_THEME = "theme"
+    private const val K_APPEARANCE = "appearance"
+    private const val K_STYLE = "player_style"
+    private const val K_TR_LANG = "tr_lang"
+    private const val K_MOTION = "motion"
+    private const val K_DYNAMIC = "dynamic_color"
+
+    private var sp: SharedPreferences? = null
+
+    /** 主题是否启用（表现力接管整屏）；Compose 状态，设置页切换后 AppRoot 立即响应。 */
+    var enabled by mutableStateOf(false)
+        private set
+
+    /** 外观偏好；Compose 状态，改动即落盘。 */
+    var look by mutableStateOf(ExpressiveLook())
+        private set
+
+    /** 进程内首次读取磁盘偏好；重复调用无副作用。 */
+    fun ensure(context: Context) {
+        if (sp != null) return
+        val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        sp = prefs
+        enabled = prefs.getString(K_THEME, THEME_CLASSIC) == THEME_EXPRESSIVE
+        look = ExpressiveLook(
+            appearance = enumOr(prefs.getString(K_APPEARANCE, null), ExAppearance.Dark),
+            playerStyle = enumOr(prefs.getString(K_STYLE, null), ExPlayerStyle.Expressive),
+            trLang = enumOr(prefs.getString(K_TR_LANG, null), ExTrLang.En),
+            motion = prefs.getBoolean(K_MOTION, true),
+            dynamicColor = prefs.getBoolean(K_DYNAMIC, true),
+        )
+    }
+
+    fun enable(context: Context) {
+        ensure(context)
+        enabled = true
+        sp?.edit()?.putString(K_THEME, THEME_EXPRESSIVE)?.apply()
+    }
+
+    fun disable(context: Context) {
+        ensure(context)
+        enabled = false
+        sp?.edit()?.putString(K_THEME, THEME_CLASSIC)?.apply()
+    }
+
+    fun setAppearance(context: Context, mode: ExAppearance) {
+        ensure(context)
+        if (look.appearance == mode) return
+        look = look.copy(appearance = mode)
+        sp?.edit()?.putString(K_APPEARANCE, mode.name)?.apply()
+    }
+
+    fun setPlayerStyle(context: Context, style: ExPlayerStyle) {
+        ensure(context)
+        if (look.playerStyle == style) return
+        look = look.copy(playerStyle = style)
+        sp?.edit()?.putString(K_STYLE, style.name)?.apply()
+    }
+
+    fun setTrLang(context: Context, lang: ExTrLang) {
+        ensure(context)
+        if (look.trLang == lang) return
+        look = look.copy(trLang = lang)
+        sp?.edit()?.putString(K_TR_LANG, lang.name)?.apply()
+    }
+
+    fun setMotion(context: Context, on: Boolean) {
+        ensure(context)
+        if (look.motion == on) return
+        look = look.copy(motion = on)
+        sp?.edit()?.putBoolean(K_MOTION, on)?.apply()
+    }
+
+    fun setDynamicColor(context: Context, on: Boolean) {
+        ensure(context)
+        if (look.dynamicColor == on) return
+        look = look.copy(dynamicColor = on)
+        sp?.edit()?.putBoolean(K_DYNAMIC, on)?.apply()
+    }
+
+    private inline fun <reified T : Enum<T>> enumOr(raw: String?, fallback: T): T =
+        enumValues<T>().firstOrNull { it.name == raw } ?: fallback
+}

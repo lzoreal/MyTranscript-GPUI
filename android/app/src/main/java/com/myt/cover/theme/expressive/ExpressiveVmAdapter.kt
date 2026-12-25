@@ -1,0 +1,318 @@
+package com.myt.cover.theme.expressive
+
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import com.myt.cover.AppViewModel
+import com.myt.cover.applyGlassQuality
+import com.myt.cover.applySpeed
+import com.myt.cover.feature.ui.GlassQuality
+import com.myt.cover.feature.ui.LocalGlassBackdrop
+import com.myt.cover.feature.ui.LocalGlassSheetHost
+import com.myt.cover.model.Episode
+import com.myt.cover.model.Show
+import com.myt.cover.model.TranscriptLine
+import com.myt.cover.model.TranscriptUiState
+import com.myt.cover.playback.PlaybackService
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * 迁移桥：把既有 [AppViewModel] 映射成 [ExUiState]，把 [ExIntent] 路由回 ViewModel 的既有方法。
+ *
+ * - 业务状态（单集、播放、进度、收藏、下载、倍速、睡眠定时、玻璃档位）全部实时取自 VM，不复制一份；
+ * - 主题自有外观（明暗 / 播放页样式 / 语言 / 动效 / 动态取色）落在 [ExpressivePrefs]；
+ * - 视图栈 / 浮层 / 搜索词 / 筛选是纯 UI 状态，留在本类里。
+ * 主题 UI 包本身不引用 VM；要整包回退时删掉 `theme/expressive` 并去掉 AppRoot / SettingsScreen 的两处挂点即可。
+ */
+class ExpressiveBridge internal constructor(
+    private val vm: AppViewModel,
+    private val app: Context,
+) {
+    init {
+        ExpressivePrefs.ensure(app)
+    }
+
+    private val dateLabel: String = SimpleDateFormat("M月d日 EEEE", Locale.CHINESE).format(Date())
+
+    /** 主题自己的界面状态（视图栈 / 浮层 / 搜索词 / 筛选）。 */
+    private var ui by mutableStateOf(ExUiState())
+
+    // ---------- 派生缓存：避免 500ms 进度 tick 反复重建整份单集表 ----------
+    private var cachedShows: List<Show>? = null
+    private var cachedData: Any? = null
+    private var cachedFavorites: Set<String>? = null
+    private var cachedDownloaded: Set<String>? = null
+    private var cachedInboxKey: List<Any?>? = null
+    private var cachedEpisodes: List<ExEpisode> = emptyList()
+    private var cachedById: Map<String, ExEpisode> = emptyMap()
+
+    private var linesSource: List<TranscriptLine>? = null
+    private var linesEpisodeId: String? = null
+    private var mappedLines: List<ExTranscriptLine> = emptyList()
+
+    private var enrichedFor: String? = null
+    private var enrichedRich: Episode? = null
+    private var enrichedLines: List<ExTranscriptLine>? = null
+    private var enrichedBase: List<ExEpisode>? = null
+    private var enrichedResult: List<ExEpisode> = emptyList()
+
+    /**
+     * 当前完整 UI 状态。读的是 Compose 快照状态（VM 的 mutableStateOf / 主题偏好），
+     * 在组合期调用会自动订阅；在 [send] 里调用只取快照。
+     */
+    val state: ExUiState
+        get() {
+            val look = ExpressivePrefs.look
+            val shows = vm.shows
+            val data = vm.data
+            val favorites = vm.favorites
+            val downloaded = vm.downloadedIds
+            // 新单集标记与首页「新」角标同源：收件箱条目里尚未标已读的那几集（受订阅 / 自动收件箱 / 已移除影响）。
+            val inboxKey: List<Any?> = listOf(
+                data, vm.externalFeedStates, vm.subscriptions, vm.inboxReadIds,
+                vm.inboxRemovedIds, vm.autoInbox, vm.inboxSubsOnly,
+            )
+            if (shows !== cachedShows || data !== cachedData || favorites !== cachedFavorites ||
+                downloaded !== cachedDownloaded || inboxKey != cachedInboxKey
+            ) {
+                val read = vm.inboxReadIds
+                val newIds = vm.inboxItems().asSequence()
+                    .map { it.first.id }
+                    .filter { it !in read }
+                    .toSet()
+                val list = ExpressiveMapping.episodes(shows, { id -> vm.episodesOf(id) }, favorites, downloaded, newIds)
+                cachedShows = shows
+                cachedData = data
+                cachedFavorites = favorites
+                cachedDownloaded = downloaded
+                cachedInboxKey = inboxKey
+                cachedEpisodes = list
+                cachedById = list.associateBy { it.id }
+            }
+
+            val pb = vm.playbackState
+            val nowId = pb.currentMediaId ?: vm.selectedEpisodeId
+            val tState = vm.transcriptState
+
+            // 当前集：换成带章节覆盖（真实章节 > AI 章节）的完整单集，并挂上已就绪的文字稿。
+            val rawLines = if (nowId != null && tState is TranscriptUiState.Ready) vm.transcriptLines(nowId) else emptyList()
+            val lines = if (nowId != null && rawLines.isNotEmpty()) {
+                if (linesSource === rawLines && linesEpisodeId == nowId) {
+                    mappedLines
+                } else {
+                    linesSource = rawLines
+                    linesEpisodeId = nowId
+                    mappedLines = ExpressiveMapping.transcript(rawLines)
+                    mappedLines
+                }
+            } else {
+                emptyList()
+            }
+            val rich = if (nowId != null) vm.episode(nowId) else null
+            var episodes = cachedEpisodes
+            if (nowId != null && (rich != null || lines.isNotEmpty())) {
+                if (enrichedFor != nowId || enrichedRich != rich || enrichedLines !== lines || enrichedBase !== cachedEpisodes) {
+                    enrichedFor = nowId
+                    enrichedRich = rich
+                    enrichedLines = lines
+                    enrichedBase = cachedEpisodes
+                    enrichedResult = if (cachedById[nowId] == null) cachedEpisodes else cachedEpisodes.map { e ->
+                        if (e.id != nowId) {
+                            e
+                        } else {
+                            e.copy(
+                                episode = rich ?: e.episode,
+                                chapters = rich?.chapters ?: e.chapters,
+                                transcript = if (lines.isNotEmpty()) lines else e.transcript,
+                            )
+                        }
+                    }
+                }
+                episodes = enrichedResult
+            }
+
+            // 播放队列就是主设置里用户手动排的那份（queueIds）；不拿全量单集冒充队列。
+            val queue = vm.queueIds.mapNotNull { cachedById[it] }
+            val hasMedia = nowId != null && pb.currentMediaId == nowId
+            val playing = pb.connected && pb.isPlaying && !pb.ended
+            return ui.copy(
+                appearance = look.appearance,
+                playerStyle = look.playerStyle,
+                trLang = look.trLang,
+                motion = look.motion,
+                dynamicColor = look.dynamicColor,
+                glass = vm.glassQualityMode != GlassQuality.OFF,
+                episodes = episodes,
+                queue = queue,
+                nowPlayingId = nowId,
+                positionMs = if (hasMedia) pb.positionMs else 0L,
+                isPlaying = playing,
+                speed = vm.speed,
+                sleepTimerMin = ExpressiveMapping.sleepMinutesFromKey(vm.sleepKey),
+                liked = nowId != null && nowId in favorites,
+                dateLabel = dateLabel,
+                transcriptLoading = nowId != null && tState is TranscriptUiState.Loading,
+            )
+        }
+
+    /** 是否还有主题内的层级可退（浮层 / 非首页 / 专注模式）；false 时交给系统处理返回键。 */
+    val canGoBack: Boolean
+        get() {
+            val s = state
+            return s.sheet != ExSheet.None || s.view != ExView.Home || s.trFocus
+        }
+
+    /** 意图唯一入口：全部转成对 VM 既有方法的调用或主题偏好 / 界面状态更新。 */
+    fun send(intent: ExIntent) {
+        when (intent) {
+            ExIntent.TogglePlay -> {
+                if (vm.playbackState.currentMediaId == null) {
+                    // 还没起播：把首页 Hero 当"当前集"起播（与既有 togglePlay 无当前集时的语义对齐）
+                    val hero = state.hero ?: return
+                    if (hero.episode.hasAudio) vm.playEpisode(hero.episode)
+                } else {
+                    vm.togglePlay()
+                }
+            }
+            is ExIntent.Seek -> vm.seekTo(intent.positionMs)
+            is ExIntent.SkipBy -> vm.seekBy(intent.seconds * 1000L)
+            ExIntent.PrevEpisode -> vm.skipEpisode(-1)
+            ExIntent.NextEpisode -> vm.skipEpisode(1)
+            is ExIntent.PlayEpisode -> openEpisode(intent)
+            ExIntent.ToggleLiked -> state.nowPlayingId?.let { vm.toggleFavorite(it) }
+            ExIntent.CycleSpeed -> vm.applySpeed(ExpressiveMapping.nextSpeedIn(AppViewModel.SPEED_OPTIONS, vm.speed))
+            ExIntent.ToggleSleepTimer -> vm.setSleep(ExpressiveMapping.nextSleepKey(vm.sleepKey))
+            ExIntent.ToggleDownload -> {
+                val ep = state.nowPlaying ?: return
+                if (ep.isDownloaded) vm.deleteDownload(ep.id) else vm.startDownload(ep.episode)
+            }
+            is ExIntent.SetFilter -> ui = ui.copy(homeFilter = intent.filter)
+            is ExIntent.SetSearchQuery -> ui = ui.copy(searchQuery = intent.query)
+            ExIntent.OpenSearch -> ui = ui.copy(view = ExView.Search, sheet = ExSheet.None)
+            ExIntent.OpenSettings -> ui = ui.copy(view = ExView.Settings, sheet = ExSheet.None)
+            ExIntent.OpenQueue -> ui = ui.copy(sheet = ExSheet.Queue)
+            ExIntent.OpenFeatures -> ui = ui.copy(sheet = ExSheet.Features)
+            ExIntent.CloseSheet -> ui = ui.copy(sheet = ExSheet.None)
+            ExIntent.OpenTranscript -> ui = ui.copy(view = ExView.Transcript, trFocus = false, sheet = ExSheet.None)
+            ExIntent.CloseTranscript -> ui = ui.copy(view = ExView.Player, trFocus = false)
+            is ExIntent.SetTrLang -> ExpressivePrefs.setTrLang(app, intent.lang)
+            is ExIntent.SetTrFocus -> ui = ui.copy(trFocus = intent.on)
+            is ExIntent.SetAppearance -> ExpressivePrefs.setAppearance(app, intent.mode)
+            is ExIntent.SetPlayerStyle -> ExpressivePrefs.setPlayerStyle(app, intent.style)
+            // 液态玻璃复用主设置档位：开 → 自动档（按设备能力收敛），关 → OFF。
+            is ExIntent.SetGlass -> vm.applyGlassQuality(if (intent.on) GlassQuality.AUTO.key else GlassQuality.OFF.key)
+            is ExIntent.SetMotion -> ExpressivePrefs.setMotion(app, intent.on)
+            is ExIntent.SetDynamicColor -> ExpressivePrefs.setDynamicColor(app, intent.on)
+            ExIntent.Back -> back()
+        }
+    }
+
+    private fun openEpisode(intent: ExIntent.PlayEpisode) {
+        val target = state.episode(intent.id) ?: return
+        if (vm.playbackState.currentMediaId != target.id && target.episode.hasAudio) {
+            // 交给既有起播编排：断点续播、已下载文件优先、进度落库都在 VM 内完成
+            vm.playEpisode(target.episode)
+        }
+        ui = ui.copy(
+            sheet = ExSheet.None,
+            view = if (intent.openPlayer) ExView.Player else ui.view,
+            heroId = null,
+        )
+    }
+
+    private fun back() {
+        val s = state
+        ui = when {
+            s.sheet != ExSheet.None -> ui.copy(sheet = ExSheet.None)
+            s.view == ExView.Transcript && s.trFocus -> ui.copy(trFocus = false)
+            s.view == ExView.Transcript -> ui.copy(view = ExView.Player, trFocus = false)
+            s.view != ExView.Home -> ui.copy(view = ExView.Home, sheet = ExSheet.None)
+            else -> ui
+        }
+    }
+}
+
+/** 组合入口：桥接 [AppViewModel] 到表现力主题；整屏由主题接管（含返回键与系统栏图标）。 */
+@Composable
+fun ExpressiveThemeHost(
+    vm: AppViewModel,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val appContext = context.applicationContext
+    val bridge = remember(vm, appContext) { ExpressiveBridge(vm, appContext) }
+    val sysDark = isSystemInDarkTheme()
+    val state = bridge.state.copy(systemDark = sysDark)
+
+    // 进入文字稿视图时按当前集加载文字稿（复用既有 TranscriptCacheController，不重复造缓存）
+    LaunchedEffect(state.view, state.nowPlayingId) {
+        if (state.view == ExView.Transcript) {
+            state.nowPlayingId?.let { vm.ensureTranscript(it) }
+        }
+    }
+
+    // 低音包络来源：正在播放且播放服务已透出音频会话号时挂真实 Visualizer；否则交给合成包络。
+    val bassSource = remember(state.isPlaying, state.nowPlayingId) {
+        if (!state.isPlaying) {
+            null
+        } else {
+            val sessionId = runCatching { PlaybackService.audioSessionId }.getOrDefault(0)
+            if (sessionId != 0) VisualizerBass(sessionId) else null
+        }
+    }
+    DisposableEffect(bassSource) {
+        onDispose { bassSource?.close() }
+    }
+
+    // 系统栏图标跟随主题明暗；离开主题时恢复深色底（原有封面染主题恒为深色栏）。
+    val view = LocalView.current
+    val dark = state.dark
+    DisposableEffect(dark) {
+        val window = (view.context as? Activity)?.window ?: view.context.findActivity()?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+        controller?.isAppearanceLightStatusBars = !dark
+        controller?.isAppearanceLightNavigationBars = !dark
+        onDispose {
+            controller?.isAppearanceLightStatusBars = false
+            controller?.isAppearanceLightNavigationBars = false
+        }
+    }
+
+    BackHandler(enabled = bridge.canGoBack) { bridge.send(ExIntent.Back) }
+
+    // 表现力主题自己画氛围底，不复用封面染主题的实时玻璃快照（否则切换主题后会采样到旧画面的快照）。
+    CompositionLocalProvider(
+        LocalGlassBackdrop provides null,
+        LocalGlassSheetHost provides null,
+    ) {
+        ExpressiveApp(
+            state = state,
+            send = bridge::send,
+            modifier = modifier,
+            bassSource = bassSource,
+            onExitTheme = { ExpressivePrefs.disable(appContext) },
+        )
+    }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
