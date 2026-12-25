@@ -116,27 +116,51 @@ class ExpressiveMappingTest {
     /* ------------------------------------------------------------ 睡眠 / 倍速档位 */
 
     @Test
-    fun sleep_minutes_maps_only_real_minute_keys() {
-        assertEquals(15, ExpressiveMapping.sleepMinutesFromKey("15"))
-        assertEquals(30, ExpressiveMapping.sleepMinutesFromKey("30"))
-        assertEquals(60, ExpressiveMapping.sleepMinutesFromKey("60"))
-        assertNull(ExpressiveMapping.sleepMinutesFromKey("off"))
-        assertNull("end = 播完本集，不是分钟数", ExpressiveMapping.sleepMinutesFromKey("end"))
-        assertNull(ExpressiveMapping.sleepMinutesFromKey(""))
+    fun sleep_label_covers_every_real_app_sleep_key() {
+        assertEquals("15 分钟", ExpressiveMapping.sleepLabelFromKey("15"))
+        assertEquals("30 分钟", ExpressiveMapping.sleepLabelFromKey("30"))
+        assertEquals("1 小时", ExpressiveMapping.sleepLabelFromKey("60"))
+        assertEquals("播完本集", ExpressiveMapping.sleepLabelFromKey("end"))
+        assertNull(ExpressiveMapping.sleepLabelFromKey("off"))
+        assertNull(ExpressiveMapping.sleepLabelFromKey(""))
+        assertNull(ExpressiveMapping.sleepLabelFromKey("bogus"))
     }
 
     @Test
-    fun next_sleep_cycles_off_15_30_60_and_folds_unknown_to_off() {
+    fun next_sleep_cycles_all_app_keys_off_15_30_60_end_and_folds_unknown_to_off() {
         assertEquals("15", ExpressiveMapping.nextSleepKey("off"))
         assertEquals("15", ExpressiveMapping.nextSleepKey(""))
         assertEquals("30", ExpressiveMapping.nextSleepKey("15"))
         assertEquals("60", ExpressiveMapping.nextSleepKey("30"))
-        assertEquals("off", ExpressiveMapping.nextSleepKey("60"))
+        assertEquals("end", ExpressiveMapping.nextSleepKey("60"))
         assertEquals("off", ExpressiveMapping.nextSleepKey("end"))
-        // 走一整圈回到原点
+        assertEquals("off", ExpressiveMapping.nextSleepKey("bogus"))
+        // 走一整圈（5 档）回到原点
         var key = "off"
-        repeat(4) { key = ExpressiveMapping.nextSleepKey(key) }
+        repeat(5) { key = ExpressiveMapping.nextSleepKey(key) }
         assertEquals("off", key)
+    }
+
+    @Test
+    fun queue_neighbor_walks_manual_queue_and_skips_unplayable_entries() {
+        val ids = listOf("a", "b", "c", "d")
+        val playable = setOf("a", "c", "d") // b 无音频
+        // 正向：b 跳过 → c；c → d；d 到头 → null
+        assertEquals("c", ExpressiveMapping.queueNeighbor(ids, "a", 1) { it in playable })
+        assertEquals("d", ExpressiveMapping.queueNeighbor(ids, "c", 1) { it in playable })
+        assertNull(ExpressiveMapping.queueNeighbor(ids, "d", 1) { it in playable })
+        // 反向：d 跳过 b → c；a 到队首 → null
+        assertEquals("c", ExpressiveMapping.queueNeighbor(ids, "d", -1) { it in playable })
+        assertNull(ExpressiveMapping.queueNeighbor(ids, "a", -1) { it in playable })
+        // 当前集不在队列 / 当前集为空 / 步长为 0 → null（调用方退回本节目内切集）
+        assertNull(ExpressiveMapping.queueNeighbor(ids, "x", 1))
+        assertNull(ExpressiveMapping.queueNeighbor(ids, null, 1))
+        assertNull(ExpressiveMapping.queueNeighbor(ids, "a", 0))
+        assertNull(ExpressiveMapping.queueNeighbor(emptyList(), "a", 1))
+        // 队列里重复出现当前集时不会被当成下一集
+        assertEquals("b", ExpressiveMapping.queueNeighbor(listOf("a", "a", "b"), "a", 1))
+        // 默认 playable 全部可播
+        assertEquals("b", ExpressiveMapping.queueNeighbor(ids, "a", 1))
     }
 
     @Test

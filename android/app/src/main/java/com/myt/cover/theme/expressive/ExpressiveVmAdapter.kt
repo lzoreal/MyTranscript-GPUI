@@ -171,7 +171,7 @@ class ExpressiveBridge internal constructor(
                 positionMs = if (hasMedia) pb.positionMs else savedMs,
                 isPlaying = playing,
                 speed = vm.speed,
-                sleepTimerMin = ExpressiveMapping.sleepMinutesFromKey(vm.sleepKey),
+                sleepLabel = ExpressiveMapping.sleepLabelFromKey(vm.sleepKey),
                 liked = nowId != null && nowId in favorites,
                 dateLabel = dateLabel,
                 transcriptLoading = nowId != null && tState is TranscriptUiState.Loading,
@@ -201,8 +201,8 @@ class ExpressiveBridge internal constructor(
             }
             is ExIntent.Seek -> vm.seekTo(intent.positionMs)
             is ExIntent.SkipBy -> vm.seekBy(intent.seconds * 1000L)
-            ExIntent.PrevEpisode -> vm.skipEpisode(-1)
-            ExIntent.NextEpisode -> vm.skipEpisode(1)
+            ExIntent.PrevEpisode -> skipEpisode(-1)
+            ExIntent.NextEpisode -> skipEpisode(1)
             is ExIntent.PlayEpisode -> openEpisode(intent)
             ExIntent.ToggleLiked -> state.nowPlayingId?.let { vm.toggleFavorite(it) }
             ExIntent.CycleSpeed -> vm.applySpeed(ExpressiveMapping.nextSpeedIn(AppViewModel.SPEED_OPTIONS, vm.speed))
@@ -224,11 +224,39 @@ class ExpressiveBridge internal constructor(
             is ExIntent.SetTrFocus -> ui = ui.copy(trFocus = intent.on)
             is ExIntent.SetAppearance -> ExpressivePrefs.setAppearance(app, intent.mode)
             is ExIntent.SetPlayerStyle -> ExpressivePrefs.setPlayerStyle(app, intent.style)
-            // 液态玻璃复用主设置档位：开 → 自动档（按设备能力收敛），关 → OFF。
-            is ExIntent.SetGlass -> vm.applyGlassQuality(if (intent.on) GlassQuality.AUTO.key else GlassQuality.OFF.key)
+            is ExIntent.SetGlass -> toggleGlass(intent.on)
             is ExIntent.SetMotion -> ExpressivePrefs.setMotion(app, intent.on)
             is ExIntent.SetDynamicColor -> ExpressivePrefs.setDynamicColor(app, intent.on)
             ExIntent.Back -> back()
+        }
+    }
+
+    /**
+     * 上/下一集：当前集在手动队列（[AppViewModel.queueIds]）里时先按队列顺序找相邻可播集，
+     * 队列到头 / 不在队列里 / 相邻集无音频时退回 VM 既定语义 [AppViewModel.skipEpisode]（本节目内切集）。
+     */
+    private fun skipEpisode(delta: Int) {
+        val s = state
+        val targetId = ExpressiveMapping.queueNeighbor(vm.queueIds, s.nowPlayingId, delta) { id ->
+            s.episode(id)?.episode?.hasAudio == true
+        }
+        val target = targetId?.let { s.episode(it) }
+        if (target != null && target.episode.hasAudio) vm.playEpisode(target.episode) else vm.skipEpisode(delta)
+    }
+
+    /**
+     * 液态玻璃复用主设置里的 `glassQuality` 档位：关时记下当前非 OFF 档位再写 OFF，
+     * 开时恢复上次记下的档位（没记过或已失效 → 自动档，由设备能力收敛）。
+     */
+    private fun toggleGlass(on: Boolean) {
+        val current = vm.glassQualityMode
+        if (on) {
+            val restore = ExpressivePrefs.lastGlassQuality(app)
+            val valid = restore != null && GlassQuality.fromKey(restore).key == restore
+            vm.applyGlassQuality(if (valid) restore!! else GlassQuality.AUTO.key)
+        } else {
+            ExpressivePrefs.setLastGlassQuality(app, current.key)
+            vm.applyGlassQuality(GlassQuality.OFF.key)
         }
     }
 

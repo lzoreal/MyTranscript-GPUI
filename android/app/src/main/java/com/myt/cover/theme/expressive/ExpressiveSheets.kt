@@ -151,7 +151,7 @@ internal fun FeaturesSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
             FeatureCell("倍速 ${ExFormat.speedLabel(state.speed)}", { tint -> MpIcon(MpIconKind.Speed, Modifier.size(22.dp), tint) }, Modifier.weight(1f)) {
                 send(ExIntent.CycleSpeed)
             }
-            FeatureCell(state.sleepTimerMin?.let { "$it 分钟" } ?: "睡眠定时", { tint -> MpIcon(MpIconKind.Sleep, Modifier.size(22.dp), tint) }, Modifier.weight(1f), selected = state.sleepTimerMin != null) {
+            FeatureCell(state.sleepLabel ?: "睡眠定时", { tint -> MpIcon(MpIconKind.Sleep, Modifier.size(22.dp), tint) }, Modifier.weight(1f), selected = state.sleepLabel != null) {
                 send(ExIntent.ToggleSleepTimer)
             }
             FeatureCell(if (ep?.isDownloaded == true) "已下载" else "下载", { tint -> MpIcon(MpIconKind.Download, Modifier.size(22.dp), tint) }, Modifier.weight(1f), selected = ep?.isDownloaded == true) {

@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -75,6 +76,29 @@ class ExpressivePrefsTest {
                 !disk.getBoolean("motion", true) &&
                 !disk.getBoolean("dynamic_color", true)
         }
+    }
+
+    @Test
+    fun last_glass_quality_remembers_only_real_non_off_tiers_across_restart() {
+        // 从未记过 → null（桥里回落自动档）
+        assertNull(ExpressivePrefs.lastGlassQuality(app))
+        // off / 空串是「关」本身，不能当成可恢复档位记下来
+        ExpressivePrefs.setLastGlassQuality(app, "off")
+        ExpressivePrefs.setLastGlassQuality(app, "")
+        assertNull(ExpressivePrefs.lastGlassQuality(app))
+
+        ExpressivePrefs.setLastGlassQuality(app, "high")
+        assertEquals("high", ExpressivePrefs.lastGlassQuality(app))
+        awaitDisk("glass_last=high") { sp().getString("glass_last", null) == "high" }
+
+        // 冷启动后仍能恢复上次档位
+        ExpressivePrefs.resetForTests()
+        ExpressivePrefs.ensure(app)
+        assertEquals("high", ExpressivePrefs.lastGlassQuality(app))
+
+        // 标准档同样可记（不是只有极致一档）
+        ExpressivePrefs.setLastGlassQuality(app, "standard")
+        assertEquals("standard", ExpressivePrefs.lastGlassQuality(app))
     }
 
     @Test

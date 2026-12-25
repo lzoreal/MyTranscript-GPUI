@@ -7,6 +7,7 @@ import com.myt.cover.model.Show
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -149,10 +150,10 @@ class ExpressiveThemeTest {
         repeat(5) { s = ExFormat.nextSpeed(s); seen += s }
         assertEquals(listOf(1f, 1.25f, 1.5f, 2f, 0.75f, 1f), seen)
 
-        var t: Int? = null
+        var t: String? = null
         val sleeps = mutableListOf(t)
         repeat(4) { t = ExFormat.nextSleep(t); sleeps += t }
-        assertEquals(listOf(null, 15, 30, 45, null), sleeps)
+        assertEquals(listOf(null, "15 分钟", "30 分钟", "45 分钟", null), sleeps)
 
         assertEquals(listOf(-15, 30), ExFormat.SKIP_STEPS_SEC.toList())
     }
@@ -285,7 +286,11 @@ class ExpressiveThemeTest {
         c.send(ExIntent.CycleSpeed)
         assertEquals(1.25f, c.state.speed, 1e-4f)
         c.send(ExIntent.ToggleSleepTimer)
-        assertEquals(15, c.state.sleepTimerMin)
+        assertEquals("15 分钟", c.state.sleepLabel)
+        repeat(2) { c.send(ExIntent.ToggleSleepTimer) }
+        assertEquals("45 分钟", c.state.sleepLabel)
+        c.send(ExIntent.ToggleSleepTimer)
+        assertNull(c.state.sleepLabel)
 
         // Sheet 与视图跳转
         c.send(ExIntent.OpenFeatures)

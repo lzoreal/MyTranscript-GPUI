@@ -19,7 +19,8 @@ data class ExpressiveLook(
  * 表现力主题开关与外观偏好的唯一持有者，落在独立 SharedPreferences 文件（`myt_expressive`）。
  *
  * 只存主题自己的东西：是否启用、明暗模式、播放页样式、文字稿语言、界面动效、封面动态取色。
- * 液态玻璃不另存一份，直接复用主设置里的 `glassQuality`（关 = OFF，开 = AUTO），避免两处开关打架。
+ * 液态玻璃不另存一份开关，直接复用主设置里的 `glassQuality`（关 = OFF，开 = 恢复上次档位，未记录则 AUTO），避免两处开关打架；
+ * 这里只额外记一个 `glass_last` 作为「关 → 开」时的档位恢复提示。
  * 整包删除本主题时这个文件自然失效，不会残留脏数据到主偏好。
  */
 object ExpressivePrefs {
@@ -33,6 +34,8 @@ object ExpressivePrefs {
     private const val K_TR_LANG = "tr_lang"
     private const val K_MOTION = "motion"
     private const val K_DYNAMIC = "dynamic_color"
+    /** 液态玻璃被主题关掉之前用户选的非 OFF 档位（只在主题里「关 → 开」时用于恢复原档）。 */
+    private const val K_LAST_GLASS = "glass_last"
 
     private var sp: SharedPreferences? = null
 
@@ -71,6 +74,19 @@ object ExpressivePrefs {
         ExpressiveUiHolder.reset()
         enabled = false
         sp?.edit()?.putString(K_THEME, THEME_CLASSIC)?.apply()
+    }
+
+    /** 上次被主题关掉的玻璃档位（"auto" / "high" / "standard"）；没有记录或为 off 时返回 null（恢复时回落自动档）。 */
+    fun lastGlassQuality(context: Context): String? {
+        ensure(context)
+        val raw = sp?.getString(K_LAST_GLASS, null) ?: return null
+        return raw.takeIf { it.isNotEmpty() && it != "off" }
+    }
+
+    fun setLastGlassQuality(context: Context, key: String) {
+        ensure(context)
+        if (key.isEmpty() || key == "off") return
+        sp?.edit()?.putString(K_LAST_GLASS, key)?.apply()
     }
 
     fun setAppearance(context: Context, mode: ExAppearance) {

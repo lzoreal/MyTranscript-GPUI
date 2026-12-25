@@ -97,7 +97,8 @@ data class ExUiState(
     val isPlaying: Boolean = false,
     val positionMs: Long = 0L,
     val speed: Float = 1f,
-    val sleepTimerMin: Int? = null,
+    /** 睡眠定时状态文案；null = 未开启，非空即开启（如「15 分钟」「1 小时」「播完本集」）。 */
+    val sleepLabel: String? = null,
     val liked: Boolean = false,
     val dateLabel: String = "",
     val searchQuery: String = "",
@@ -196,7 +197,7 @@ sealed interface ExIntent {
 
 object ExFormat {
     private val SPEEDS = floatArrayOf(1f, 1.25f, 1.5f, 2f, 0.75f)
-    private val SLEEP_STEPS = intArrayOf(15, 30, 45)
+    private val SLEEP_LABELS = listOf("15 分钟", "30 分钟", "45 分钟")
     val SKIP_STEPS_SEC = intArrayOf(-15, 30)
 
     fun nextSpeed(current: Float): Float {
@@ -204,10 +205,10 @@ object ExFormat {
         return SPEEDS[(i + 1) % SPEEDS.size]
     }
 
-    fun nextSleep(current: Int?): Int? {
-        if (current == null) return SLEEP_STEPS.first()
-        val i = SLEEP_STEPS.indexOf(current)
-        return if (i < 0 || i == SLEEP_STEPS.lastIndex) null else SLEEP_STEPS[i + 1]
+    fun nextSleep(current: String?): String? {
+        if (current == null) return SLEEP_LABELS.first()
+        val i = SLEEP_LABELS.indexOf(current)
+        return if (i < 0 || i == SLEEP_LABELS.lastIndex) null else SLEEP_LABELS[i + 1]
     }
 
     fun speedLabel(speed: Float): String {

@@ -55,20 +55,44 @@ object ExpressiveMapping {
         }
     }
 
-    /** App 的睡眠 key（off / 15 / 30 / 60 / end）→ 主题显示的分钟数；`end`（播完本集）与 `off` 显示为空。 */
-    fun sleepMinutesFromKey(key: String): Int? = when (key) {
-        "15" -> 15
-        "30" -> 30
-        "60" -> 60
+    /** App 的睡眠 key（off / 15 / 30 / 60 / end）→ 主题显示文案；`off` 与未知值返回 null（未开启）。 */
+    fun sleepLabelFromKey(key: String): String? = when (key) {
+        "15" -> "15 分钟"
+        "30" -> "30 分钟"
+        "60" -> "1 小时"
+        "end" -> "播完本集"
         else -> null
     }
 
-    /** 主题的「睡眠定时」按钮在 App 档位间循环：off → 15 → 30 → 60 → off。 */
+    /** 主题的「睡眠定时」按钮按 App 真实档位循环：off → 15 → 30 → 60 → end → off。 */
     fun nextSleepKey(current: String): String = when (current) {
         "off", "" -> "15"
         "15" -> "30"
         "30" -> "60"
+        "60" -> "end"
         else -> "off"
+    }
+
+    /**
+     * 队列里的相邻可播集：当前集在 [ids] 中时，沿 [delta]（+1 下一集 / -1 上一集）找最近一个 [playable] 的条目；
+     * 当前集不在队列里、队列到头或方向上没有可播条目时返回 null（调用方退回本节目内切集）。
+     */
+    fun queueNeighbor(
+        ids: List<String>,
+        currentId: String?,
+        delta: Int,
+        playable: (String) -> Boolean = { true },
+    ): String? {
+        if (currentId == null || delta == 0) return null
+        val start = ids.indexOf(currentId)
+        if (start < 0) return null
+        var i = start + delta
+        while (i in ids.indices) {
+            val id = ids[i]
+            if (id != currentId && playable(id)) return id
+            i += delta
+        }
+        return null
     }
 
     /** 倍速在 App 的档位表里循环，当前值不在表内时回落到第一档。 */

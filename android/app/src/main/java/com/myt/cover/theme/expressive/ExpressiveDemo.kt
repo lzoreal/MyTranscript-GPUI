@@ -336,7 +336,7 @@ class ExpressiveDemoController(
             s.copy(liked = next).patch(s.nowPlayingId) { it.copy(isFavorite = next) }
         }
         ExIntent.CycleSpeed -> s.copy(speed = ExFormat.nextSpeed(s.speed))
-        ExIntent.ToggleSleepTimer -> s.copy(sleepTimerMin = ExFormat.nextSleep(s.sleepTimerMin))
+        ExIntent.ToggleSleepTimer -> s.copy(sleepLabel = ExFormat.nextSleep(s.sleepLabel))
         ExIntent.ToggleDownload -> {
             val ep = s.nowPlaying ?: return s
             s.patch(ep.id) { it.copy(isDownloaded = !ep.isDownloaded) }

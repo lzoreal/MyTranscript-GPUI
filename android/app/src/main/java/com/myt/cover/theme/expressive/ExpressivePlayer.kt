@@ -297,8 +297,8 @@ private fun FootRow(
             onClick = { send(ExIntent.CycleSpeed) },
         )
         FootAction(
-            text = state.sleepTimerMin?.let { "$it 分钟" } ?: "睡眠定时",
-            selected = state.sleepTimerMin != null,
+            text = state.sleepLabel ?: "睡眠定时",
+            selected = state.sleepLabel != null,
             onClick = { send(ExIntent.ToggleSleepTimer) },
         )
         FootAction(
@@ -426,8 +426,8 @@ private fun ExPlayerExpressive(
                         onClick = { send(ExIntent.CycleSpeed) },
                     )
                     ExChip(
-                        text = state.sleepTimerMin?.let { "$it 分钟" } ?: "睡眠定时",
-                        selected = state.sleepTimerMin != null,
+                        text = state.sleepLabel ?: "睡眠定时",
+                        selected = state.sleepLabel != null,
                         onClick = { send(ExIntent.ToggleSleepTimer) },
                     )
                     ExChip(

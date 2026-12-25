@@ -239,6 +239,18 @@ class ExpressiveUiTest {
     }
 
     @Test
+    fun sleep_timer_label_shows_in_player_foot_and_features_sheet() {
+        // 「播完本集」这类非分钟档位也要原样显示，不再只剩「睡眠定时」
+        launch(baseState().copy(view = ExView.Player, sleepLabel = "播完本集"))
+        compose.onAllNodesWithText("播完本集")[0].performClick()
+        assertEquals(ExIntent.ToggleSleepTimer, intents.last())
+
+        compose.runOnIdle { state = state.copy(sheet = ExSheet.Features) }
+        compose.onAllNodesWithText("播完本集")[0].assertExists()
+        compose.onAllNodesWithText("睡眠定时").assertCountEquals(0)
+    }
+
+    @Test
     fun player_classic_five_key_transport_dispatches_prev_next() {
         launch(baseState().copy(view = ExView.Player, playerStyle = ExPlayerStyle.Classic))
         compose.onNodeWithContentDescription("上一集").performClick()
