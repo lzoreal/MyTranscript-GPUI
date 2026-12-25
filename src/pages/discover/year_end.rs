@@ -1529,7 +1529,24 @@ impl AppState {
             .w_full()
             .h_full()
             .p(px(11.));
-        for (yi, &year) in years.iter().enumerate() {
+        // 只展示当前语言/类型筛选下确实有榜单的年份，避免出现整列空占位。
+        let active_years: Vec<i32> = years
+            .iter()
+            .copied()
+            .filter(|&y| {
+                archive.lists.iter().any(|l| {
+                    l.year == y
+                        && (lang.is_empty() || l.language == lang)
+                        && (source.is_empty() || l.source_type == source)
+                })
+            })
+            .collect();
+        let active_years = if active_years.is_empty() {
+            years.to_vec()
+        } else {
+            active_years
+        };
+        for (yi, &year) in active_years.iter().enumerate() {
             let current = yi == 0;
             let lists: Vec<&YearList> = archive
                 .lists
