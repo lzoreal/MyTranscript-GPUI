@@ -228,6 +228,7 @@ internal fun FeaturesSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
                 )
             }
         }
+        exWideRow("我的", MpIconKind.Person) { send(ExIntent.OpenMe) }
         exWideRow("发现", MpIconKind.Grid) { send(ExIntent.OpenDiscover) }
         exWideRow("收藏单集", MpIconKind.Star) { send(ExIntent.OpenFavorites) }
         exWideRow("摘录与笔记", MpIconKind.Quote) { send(ExIntent.OpenNotes) }

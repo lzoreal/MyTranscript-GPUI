@@ -403,6 +403,9 @@ class ExpressiveDemoController(
             radioStations = catalog,
             inbox = episodes.take(4).mapIndexed { i, e -> ExInboxItem(e, unread = i < 2) },
             inboxUnread = 2,
+            excerpts = ExpressiveDemoData.excerpts(),
+            bookmarks = ExpressiveDemoData.bookmarks(),
+            notes = ExpressiveDemoData.notes(),
             history = listOf(
                 ExHistoryItem(
                     id = "ep-0", episode = episodes[0], title = episodes[0].episode.title,
@@ -576,6 +579,22 @@ class ExpressiveDemoController(
         )
         return s.copy(episodeDetail = detail)
     }
+
+    /** 由当前目录与预览计数重算「我的」页（正式产品由桥接从 VM 实时派生）。 */
+    private fun withMe(s: ExUiState): ExUiState = s.copy(
+        me = ExpressiveMapping.me(
+            stats = ExpressiveDemoData.stats(),
+            inboxUnread = s.inboxUnread,
+            queueCount = s.queue.size,
+            historyCount = s.history.size,
+            downloadCount = (s.episodes.filter { it.isDownloaded }.map { it.id } + dlProgress.keys).distinct().size,
+            favoriteCount = s.episodes.count { it.isFavorite },
+            excerptCount = s.excerpts.size,
+            bookmarkCount = s.bookmarks.size,
+            noteCount = s.notes.size,
+            statsEnabled = s.statsEnabled,
+        )
+    )
 
     private fun reduce(s: ExUiState, intent: ExIntent): ExUiState {
         return when (intent) {
@@ -905,6 +924,16 @@ class ExpressiveDemoController(
             excerpts = ExpressiveDemoData.excerpts(),
             bookmarks = ExpressiveDemoData.bookmarks(),
             notes = ExpressiveDemoData.notes(),
+        )
+        // ---- 我的 ----
+        ExIntent.OpenMe -> withMe(s.copy(view = ExView.Me, sheet = ExSheet.None))
+        is ExIntent.OpenNotesAt -> s.copy(
+            view = ExView.Notes,
+            sheet = ExSheet.None,
+            noteTab = intent.tab,
+            excerpts = s.excerpts.ifEmpty { ExpressiveDemoData.excerpts() },
+            bookmarks = s.bookmarks.ifEmpty { ExpressiveDemoData.bookmarks() },
+            notes = s.notes.ifEmpty { ExpressiveDemoData.notes() },
         )
         is ExIntent.SetNoteTab -> s.copy(noteTab = intent.tab)
         is ExIntent.OpenExcerpt -> {

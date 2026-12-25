@@ -987,6 +987,53 @@ class ExpressiveThemeTest {
     }
 
     @Test
+    fun demo_me_counts_shortcut_to_notes_tab_and_back() {
+        val c = ExpressiveDemoController(systemDark = { true })
+        c.send(ExIntent.OpenFeatures)
+        c.send(ExIntent.OpenMe)
+        assertEquals(ExView.Me, c.state.view)
+        assertEquals(ExSheet.None, c.state.sheet)
+        val me = c.state.me!!
+        // 本月 9 小时 0 分、本周 3 时 30 分、听完 12 / 连续 5 / 读过 4
+        assertEquals(9, me.monthHours)
+        assertEquals(0, me.monthMinutes)
+        assertEquals("3时30分", me.weekLabel)
+        assertEquals(12, me.monthFinished)
+        assertEquals(5, me.streakDays)
+        assertEquals(4, me.monthRead)
+        assertEquals(7, me.weekBars.size)
+        assertTrue(me.weekBars.last().today)
+        // 本机计数：收件箱未读 2、队列 6、历史 3、已下载 3、收藏 5、摘录 / 书签 / 笔记各 2
+        assertEquals(2, me.inboxUnread)
+        assertEquals(6, me.queueCount)
+        assertEquals(3, me.historyCount)
+        assertEquals(4, me.downloadCount)
+        assertEquals(5, me.favoriteCount)
+        assertEquals(2, me.excerptCount)
+        assertEquals(2, me.bookmarkCount)
+        assertEquals(2, me.noteCount)
+        assertTrue(me.statsEnabled)
+
+        // 摘录 / 书签 / 笔记各行直接落在对应分段
+        c.send(ExIntent.OpenMe)
+        c.send(ExIntent.OpenNotesAt(ExNoteTab.Bookmarks))
+        assertEquals(ExView.Notes, c.state.view)
+        assertEquals(ExNoteTab.Bookmarks, c.state.noteTab)
+        c.send(ExIntent.Back)
+        assertEquals(ExView.Home, c.state.view)
+
+        // 清除摘录后回「我的」，摘录计数归零
+        c.send(ExIntent.OpenNotes)
+        c.send(ExIntent.ClearExcerpts)
+        c.send(ExIntent.Back)
+        c.send(ExIntent.OpenMe)
+        assertEquals(0, c.state.me!!.excerptCount)
+        assertEquals(2, c.state.me!!.bookmarkCount)
+        c.send(ExIntent.Back)
+        assertEquals(ExView.Home, c.state.view)
+    }
+
+    @Test
     fun demo_data_is_complete_and_consistent() {
         val eps = ExpressiveDemoData.episodes()
         assertEquals(6, eps.size)

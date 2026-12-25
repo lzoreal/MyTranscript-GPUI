@@ -379,6 +379,57 @@ object ExpressiveMapping {
         )
     }
 
+/**
+     * 「我的」页（对应经典 MeScreen）：复用统计映射里的本月总时长 / 7 日柱 / 听完 / 连续 / 读过，
+     * 再拼上收件箱未读、队列、历史、下载、收藏、摘录、书签、笔记这些本机计数。
+     */
+    fun me(
+        stats: ExStats,
+        inboxUnread: Int,
+        queueCount: Int,
+        historyCount: Int,
+        downloadCount: Int,
+        favoriteCount: Int,
+        excerptCount: Int,
+        bookmarkCount: Int,
+        noteCount: Int,
+        statsEnabled: Boolean,
+    ): ExMe {
+        val totalMinutes = Math.round(stats.monthTotalMs / 60_000.0)
+        val hours = (totalMinutes / 60L).toInt()
+        val minutes = (totalMinutes % 60L).toInt()
+        val maxMs = stats.weekBars.maxOfOrNull { it.totalMs }?.coerceAtLeast(1L) ?: 1L
+        val weekTotal = stats.weekBars.sumOf { it.totalMs }
+        val weekHours = weekTotal / 3_600_000L
+        val weekMinutes = ((weekTotal % 3_600_000L) / 60_000L).toInt()
+        val weekLabel = if (weekHours > 0) "${weekHours}时${weekMinutes}分" else "${weekMinutes} 分"
+        val bars = stats.weekBars.map { bar ->
+            ExMeBar(
+                label = bar.label,
+                fraction = (bar.totalMs.toFloat() / maxMs.toFloat()).coerceIn(0f, 1f),
+                today = bar.today,
+            )
+        }
+        return ExMe(
+            monthHours = hours,
+            monthMinutes = minutes,
+            weekBars = bars,
+            weekLabel = weekLabel,
+            monthFinished = stats.monthFinished,
+            streakDays = stats.streakDays,
+            monthRead = stats.monthRead,
+            inboxUnread = inboxUnread,
+            queueCount = queueCount,
+            historyCount = historyCount,
+            downloadCount = downloadCount,
+            favoriteCount = favoriteCount,
+            excerptCount = excerptCount,
+            bookmarkCount = bookmarkCount,
+            noteCount = noteCount,
+            statsEnabled = statsEnabled,
+        )
+    }
+
 /** 单集详情（对应经典 EpisodeScreen）：hero、元信息、主胶囊、下载键、章节四态与高亮、文字稿预览、节目说明。 */
     fun chaptersStateText(aiBusy: Boolean, loading: Boolean, count: Int, aiOrigin: Boolean): String = when {
         aiBusy -> "正在用 AI 生成章节…"

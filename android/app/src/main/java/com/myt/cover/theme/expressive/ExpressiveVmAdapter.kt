@@ -461,6 +461,29 @@ class ExpressiveBridge internal constructor(
             } else {
                 null
             }
+            // 「我的」页：只在我的视图里算（本月概览 + 本机各项计数）。
+            val me = if (ui.view == ExView.Me) {
+                val st = ExpressiveMapping.stats(
+                    overview = vm.listenOverview(),
+                    summary = vm.listeningSummary(),
+                    progressCount = vm.progress.size,
+                    showOf = { vm.show(it) },
+                )
+                ExpressiveMapping.me(
+                    stats = st,
+                    inboxUnread = cachedUnreadCount,
+                    queueCount = vm.queueIds.size,
+                    historyCount = vm.listenHistory().size,
+                    downloadCount = vm.downloadedIds.size,
+                    favoriteCount = favorites.size,
+                    excerptCount = vm.excerpts.size,
+                    bookmarkCount = vm.bookmarks.size,
+                    noteCount = vm.notes.size,
+                    statsEnabled = vm.moduleStats,
+                )
+            } else {
+                null
+            }
             // 本地文件只在本地文件视图里读（录音期间 500ms 计时只在那一页触发重组）。
             val onLocal = ui.view == ExView.LocalFiles
             val localFiles = if (onLocal) ExpressiveMapping.localFiles(vm.localFiles, vm.localBatchRunning, vm.localActiveId) else emptyList()
@@ -481,6 +504,7 @@ class ExpressiveBridge internal constructor(
                 episodeReturn = ui.episodeReturn,
                 episodeDetail = episodeDetail,
                 trReturn = ui.trReturn,
+                me = me,
                 downloads = downloads,
                 downloadTotalBytes = downloadTotalBytes,
                 downloadCount = downloadCount,
@@ -605,6 +629,8 @@ class ExpressiveBridge internal constructor(
                 }
             }
             ExIntent.OpenNotes -> ui = ui.copy(view = ExView.Notes, sheet = ExSheet.None)
+            ExIntent.OpenMe -> ui = ui.copy(view = ExView.Me, sheet = ExSheet.None)
+            is ExIntent.OpenNotesAt -> ui = ui.copy(view = ExView.Notes, sheet = ExSheet.None, noteTab = intent.tab)
             ExIntent.OpenFavorites -> ui = ui.copy(view = ExView.Favorites, sheet = ExSheet.None)
             // 取消收藏走 VM 既有 toggleFavorite（自带「已取消收藏」toast 与落盘）
             is ExIntent.Unfavorite -> vm.toggleFavorite(intent.id)

@@ -802,4 +802,53 @@ class ExpressiveMappingTest {
         assertEquals("章节 · 3 段", ExpressiveMapping.chaptersStateText(false, false, 3, false))
         assertEquals("尚未加载章节", ExpressiveMapping.chaptersStateText(false, false, 0, false))
     }
+
+    @Test
+    fun me_mapping_month_buckets_week_bars_week_label_and_counts() {
+        val m = ExpressiveMapping.me(
+            stats = ExpressiveDemoData.stats(),
+            inboxUnread = 2, queueCount = 6, historyCount = 3, downloadCount = 1,
+            favoriteCount = 4, excerptCount = 2, bookmarkCount = 3, noteCount = 1,
+            statsEnabled = true,
+        )
+        // 9 小时 0 分
+        assertEquals(9, m.monthHours)
+        assertEquals(0, m.monthMinutes)
+        // 7 日脉冲：当天（周六 5.4M）最高 = 1f，零时长平凡日 = 0f，其余按比例
+        assertEquals(7, m.weekBars.size)
+        assertEquals(listOf(false, false, false, false, false, false, true), m.weekBars.map { it.today })
+        assertEquals(1f, m.weekBars.last().fraction, 0.0001f)
+        assertEquals(0f, m.weekBars[0].fraction, 0.0001f)
+        assertEquals(600_000f / 5_400_000f, m.weekBars[1].fraction, 0.0001f)
+        assertEquals("3时30分", m.weekLabel)
+        assertEquals(12, m.monthFinished)
+        assertEquals(5, m.streakDays)
+        assertEquals(4, m.monthRead)
+        // 本机计数直传
+        assertEquals(2, m.inboxUnread)
+        assertEquals(6, m.queueCount)
+        assertEquals(3, m.historyCount)
+        assertEquals(1, m.downloadCount)
+        assertEquals(4, m.favoriteCount)
+        assertEquals(2, m.excerptCount)
+        assertEquals(3, m.bookmarkCount)
+        assertEquals(1, m.noteCount)
+        assertTrue(m.statsEnabled)
+
+        // 不足一小时：分钟四舍五入进位；本周合计不足一小时 → 「N 分」；全零周 → 0f；模块关闭
+        val small = ExpressiveDemoData.stats().copy(
+            monthTotalMs = 125_000L,
+            weekBars = listOf(
+                ExStatBar("a", "一", 1, 0L, today = false),
+                ExStatBar("b", "二", 2, 125_000L, today = true),
+            ),
+        )
+        val m2 = ExpressiveMapping.me(small, 0, 0, 0, 0, 0, 0, 0, 0, statsEnabled = false)
+        assertEquals(0, m2.monthHours)
+        assertEquals(2, m2.monthMinutes)
+        assertEquals(0f, m2.weekBars[0].fraction, 0.0001f)
+        assertEquals(1f, m2.weekBars[1].fraction, 0.0001f)
+        assertEquals("2 分", m2.weekLabel)
+        assertFalse(m2.statsEnabled)
+    }
 }

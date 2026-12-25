@@ -8,7 +8,7 @@ import com.myt.cover.model.WordTime
 import java.util.Locale
 
 /** 主题内的一级画面。 */
-enum class ExView { Home, Inbox, History, Stats, Radio, LocalFiles, Notes, Favorites, Downloads, Discover, ShowDetail, EpisodeDetail, Search, Player, Transcript, Settings }
+enum class ExView { Home, Me, Inbox, History, Stats, Radio, LocalFiles, Notes, Favorites, Downloads, Discover, ShowDetail, EpisodeDetail, Search, Player, Transcript, Settings }
 
 /** 节目详情单集筛选（对应经典 ShowScreen 的 最新/最早/未听/已下载 四枚芯片）。 */
 enum class ExShowTab(val label: String) { New("最新"), Old("最早"), Unheard("未听"), Offline("已下载") }
@@ -351,6 +351,37 @@ data class ExEpisodeDetail(
     val description: String,
 )
 
+/** 「我的」页主视觉里的一根 7 日脉冲（当天用主色）。 */
+@Immutable
+data class ExMeBar(
+    val label: String,
+    /** 相对本周最高一天的归一化高度 0..1。 */
+    val fraction: Float,
+    val today: Boolean,
+)
+
+/** 「我的」页（仅 Me 视图填充）：本月收听大数字 + 7 日脉冲 + 四列摘要 + 四个数字捷径 + 各资料计数。 */
+@Immutable
+data class ExMe(
+    val monthHours: Int,
+    val monthMinutes: Int,
+    val weekBars: List<ExMeBar>,
+    /** 「3时5分」/「5 分」（本周合计）。 */
+    val weekLabel: String,
+    val monthFinished: Int,
+    val streakDays: Int,
+    val monthRead: Int,
+    val inboxUnread: Int,
+    val queueCount: Int,
+    val historyCount: Int,
+    val downloadCount: Int,
+    val favoriteCount: Int,
+    val excerptCount: Int,
+    val bookmarkCount: Int,
+    val noteCount: Int,
+    val statsEnabled: Boolean,
+)
+
 /** 直播电台一行（目录项 / 在播台）。 */
 @Immutable
 data class ExStation(
@@ -490,6 +521,8 @@ data class ExUiState(
     val episodeDetail: ExEpisodeDetail? = null,
     /** 文字稿视图的返回目标（播放页 / 单集详情 / 摘录与笔记）；默认回播放页。 */
     val trReturn: ExView = ExView.Player,
+    /** 「我的」页（仅 Me 视图填充）。 */
+    val me: ExMe? = null,
 
     /** 文字稿视图一次性的定位秒数（书签「回到原文那一句」）；消费后不再重复滚动。 */
     val trJumpSec: Double? = null,
@@ -652,6 +685,10 @@ sealed interface ExIntent {
     data class PlayEpisodeAction(val id: String) : ExIntent
     /** 读文字稿 / 读全文 / 读某一行（可选定位秒数）；模块关闭时 VM 自己提示且不切页。 */
     data class ReadEpisode(val id: String, val startSec: Double? = null) : ExIntent
+    // ---- 我的 ----
+    data object OpenMe : ExIntent
+    /** 打开「摘录与笔记」并直接落在指定分段（摘录 / 书签 / 笔记）。 */
+    data class OpenNotesAt(val tab: ExNoteTab) : ExIntent
     data object OpenLocalFiles : ExIntent
     data object OpenLocalImportSheet : ExIntent
     data object OpenLocalLinkSheet : ExIntent
