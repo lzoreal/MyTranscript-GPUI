@@ -261,6 +261,20 @@ class ExpressiveDemoController(
             radioStations = catalog,
             inbox = episodes.take(4).mapIndexed { i, e -> ExInboxItem(e, unread = i < 2) },
             inboxUnread = 2,
+            history = listOf(
+                ExHistoryItem(
+                    id = "ep-0", episode = episodes[0], title = episodes[0].episode.title,
+                    showName = episodes[0].show.name, positionMs = 1_692_000L, finished = false,
+                ),
+                ExHistoryItem(
+                    id = "ep-1", episode = episodes[1], title = episodes[1].episode.title,
+                    showName = episodes[1].show.name, positionMs = 4_159_000L, finished = true,
+                ),
+                ExHistoryItem(
+                    id = "ep-gone", episode = null, title = "已下架的一集",
+                    showName = "旧节目", positionMs = 120_000L, finished = false,
+                ),
+            ),
             heroId = first.id,
             nowPlayingId = first.id,
             queue = episodes,
@@ -380,6 +394,7 @@ class ExpressiveDemoController(
         is ExIntent.SetSearchQuery -> s.copy(searchQuery = intent.query)
         ExIntent.OpenSearch -> s.copy(view = ExView.Search, sheet = ExSheet.None)
         ExIntent.OpenInbox -> s.copy(view = ExView.Inbox, sheet = ExSheet.None)
+        ExIntent.OpenHistory -> s.copy(view = ExView.History, sheet = ExSheet.None)
         is ExIntent.OpenInboxItem -> {
             val entry = s.inbox.firstOrNull { it.episode.id == intent.id } ?: return s
             val target = s.episode(intent.id) ?: return s

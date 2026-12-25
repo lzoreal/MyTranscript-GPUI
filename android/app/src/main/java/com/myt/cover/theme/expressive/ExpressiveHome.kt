@@ -77,6 +77,16 @@ fun ExHomeView(
                     }
                     Box {
                         ExIconButton(
+                            icon = MpIconKind.Clock,
+                            contentDescription = "收听历史",
+                            onClick = { send(ExIntent.OpenHistory) },
+                            size = 42.dp,
+                            iconSize = 19.dp,
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Box {
+                        ExIconButton(
                             icon = MpIconKind.Inbox,
                             contentDescription = if (state.inboxUnread > 0) "收件箱，${state.inboxUnread} 条未读" else "收件箱",
                             onClick = { send(ExIntent.OpenInbox) },

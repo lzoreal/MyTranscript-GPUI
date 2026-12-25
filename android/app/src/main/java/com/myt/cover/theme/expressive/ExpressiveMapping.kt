@@ -4,6 +4,8 @@ import com.myt.cover.data.RadioStation
 import com.myt.cover.model.Episode
 import com.myt.cover.model.Show
 import com.myt.cover.model.TranscriptLine
+import com.myt.cover.playback.LastPlayed
+import com.myt.cover.playback.ListenLog
 import java.util.Locale
 
 /**
@@ -102,6 +104,34 @@ object ExpressiveMapping {
         if (options.isEmpty()) return current
         val i = options.indexOfFirst { kotlin.math.abs(it - current) < 0.005f }
         return options[(i + 1) % options.size]
+    }
+
+    /**
+     * 收听历史：本机日志条目（已按最近收听倒序）→ 主题行。
+     * 本地目录里还在的集挂上完整 [ExEpisode]（可点开续播）；只剩日志的集 [ExHistoryItem.episode] 为 null。
+     * 「已听完」与经典历史页同口径：`durationMs > 0 && positionMs >= durationMs - FINISH_MARGIN_MS`。
+     */
+    fun history(
+        entries: List<LastPlayed>,
+        episodeOf: (String) -> Episode?,
+        showOf: (String) -> Show?,
+        favorites: Set<String>,
+        downloaded: Set<String>,
+    ): List<ExHistoryItem> = entries.map { e ->
+        val ep = episodeOf(e.episodeId)
+        val show = ep?.let { showOf(it.showId) }
+        ExHistoryItem(
+            id = e.episodeId,
+            episode = if (ep != null && show != null) {
+                toExEpisode(show, ep, ep.id in favorites, ep.id in downloaded)
+            } else {
+                null
+            },
+            title = e.episodeTitle.ifBlank { ep?.title.orEmpty() },
+            showName = show?.name ?: e.showName,
+            positionMs = e.positionMs,
+            finished = e.durationMs > 0L && e.positionMs >= e.durationMs - ListenLog.FINISH_MARGIN_MS,
+        )
     }
 
     /** 收件箱：VM 的 inboxItems()（每节目最新一集）× 已读集合 → 主题行；保留原顺序。 */

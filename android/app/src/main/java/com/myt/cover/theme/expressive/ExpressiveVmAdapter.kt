@@ -35,6 +35,7 @@ import com.myt.cover.model.Episode
 import com.myt.cover.model.Show
 import com.myt.cover.model.TranscriptLine
 import com.myt.cover.model.TranscriptUiState
+import com.myt.cover.playback.ListenLog
 import com.myt.cover.playback.PlaybackService
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -89,6 +90,10 @@ class ExpressiveBridge internal constructor(
     private var stationLive: RadioStation? = null
     private var stationCatKey: String? = null
     private var stationMapped: List<ExStation> = emptyList()
+
+    // 收听历史派生缓存：日志对象没换时不重查目录。
+    private var cachedLog: ListenLog? = null
+    private var cachedHistory: List<ExHistoryItem> = emptyList()
 
     /**
      * 当前完整 UI 状态。读的是 Compose 快照状态（VM 的 mutableStateOf / 主题偏好），
@@ -210,10 +215,30 @@ class ExpressiveBridge internal constructor(
             } else {
                 emptyList()
             }
+            // 收听历史同样只在历史视图里读（listenLog 变化不触发其它视图重组）。
+            val history = if (ui.view == ExView.History) {
+                val log = vm.listenLog
+                if (log === cachedLog) {
+                    cachedHistory
+                } else {
+                    cachedLog = log
+                    cachedHistory = ExpressiveMapping.history(
+                        entries = vm.listenHistory(),
+                        episodeOf = { vm.episode(it) },
+                        showOf = { vm.show(it) },
+                        favorites = favorites,
+                        downloaded = downloaded,
+                    )
+                    cachedHistory
+                }
+            } else {
+                emptyList()
+            }
             return ui.copy(
+                history = history,
+                inboxUnread = cachedUnreadCount,
                 inbox = inbox,
                 inboxAuto = ui.view == ExView.Inbox && vm.autoInbox,
-                inboxUnread = cachedUnreadCount,
                 radioStations = radioStations,
                 radioLoading = ui.view == ExView.Radio && vm.radioLoading,
                 radioError = if (ui.view == ExView.Radio) vm.radioError else null,
@@ -292,6 +317,7 @@ class ExpressiveBridge internal constructor(
                 if (intent.id in vm.inboxReadIds) vm.markInboxUnread(intent.id) else vm.markInboxRead(intent.id)
             }
             is ExIntent.RemoveInboxItem -> vm.removeFromInbox(intent.id)
+            ExIntent.OpenHistory -> ui = ui.copy(view = ExView.History, sheet = ExSheet.None)
             ExIntent.OpenRadio -> {
                 ui = ui.copy(view = ExView.Radio, sheet = ExSheet.None)
                 loadRadio(ui.radioCategory)

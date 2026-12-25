@@ -7,6 +7,7 @@ import com.myt.cover.model.Episode
 import com.myt.cover.model.Show
 import com.myt.cover.model.TranscriptLine
 import com.myt.cover.model.WordTime
+import com.myt.cover.playback.LastPlayed
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -214,6 +215,51 @@ class ExpressiveMappingTest {
         assertEquals(mapped, state.transcript)
         assertEquals(0, state.copy(positionMs = 500L).currentLine) // 还没到第二句起点
         assertEquals("文字稿为空的另一集不携带旧集的稿", emptyList<ExTranscriptLine>(), state.copy(nowPlayingId = null).transcript)
+    }
+
+    /* ------------------------------------------------------------ 收听历史 */
+
+    @Test
+    fun history_mapping_marks_finished_and_keeps_log_only_entries() {
+        val sh = show("a")
+        val ep = episode("a1", "a", title = "目录里的标题", dur = 600)
+        val entries = listOf(
+            // 距结尾恰好 15s → 已听完；在库的集挂上 ExEpisode，节目名取目录、标题取日志
+            LastPlayed("a1", "日志标题", "a", "旧节目名", positionMs = 585_000L, durationMs = 600_000L, atMs = 4L),
+            // 目录里已没有的集：不给 ExEpisode（不可点），标题/节目名回落日志
+            LastPlayed("gone", "日志标题", "x", "日志节目名", positionMs = 125_000L, durationMs = 600_000L, atMs = 3L),
+            // 差 1ms 到「听完」阈值 → 仍在听；日志标题为空时回落目录标题
+            LastPlayed("a1", " ", "a", "", positionMs = 584_999L, durationMs = 600_000L, atMs = 2L),
+            // 时长未知（0）→ 不算听完；位置 0
+            LastPlayed("a1", "日志标题", "a", "", positionMs = 0L, durationMs = 0L, atMs = 1L),
+        )
+        val mapped = ExpressiveMapping.history(
+            entries = entries,
+            episodeOf = { id -> if (id == "a1") ep else null },
+            showOf = { id -> if (id == "a") sh else null },
+            favorites = setOf("a1"),
+            downloaded = emptySet(),
+        )
+        assertEquals(listOf("a1", "gone", "a1", "a1"), mapped.map { it.id }) // 保持日志顺序
+        assertEquals(listOf(true, false, false, false), mapped.map { it.finished })
+        assertEquals(listOf(585_000L, 125_000L, 584_999L, 0L), mapped.map { it.positionMs })
+
+        val first = mapped[0]
+        assertEquals("日志标题", first.title)
+        assertEquals("节目 a", first.showName) // 目录里的节目名优先
+        assertEquals("a1", first.episode?.id)
+        assertEquals(sh, first.episode?.show)
+        assertTrue(first.episode?.isFavorite == true)
+        assertFalse(first.episode?.isDownloaded == true)
+
+        val gone = mapped[1]
+        assertNull(gone.episode)
+        assertEquals("日志标题", gone.title)
+        assertEquals("日志节目名", gone.showName)
+
+        assertEquals("目录里的标题", mapped[2].title) // 日志标题空白 → 回落目录标题
+        assertEquals("节目 a", mapped[2].showName) // 日志节目名空白 → 回落目录
+        assertTrue(ExpressiveMapping.history(emptyList(), { null }, { null }, emptySet(), emptySet()).isEmpty())
     }
 
     /* ------------------------------------------------------------ 收件箱 */

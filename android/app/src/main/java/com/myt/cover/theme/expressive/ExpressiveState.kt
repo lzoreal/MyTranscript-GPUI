@@ -8,7 +8,7 @@ import com.myt.cover.model.WordTime
 import java.util.Locale
 
 /** 主题内的一级画面。 */
-enum class ExView { Home, Inbox, Radio, Search, Player, Transcript, Settings }
+enum class ExView { Home, Inbox, History, Radio, Search, Player, Transcript, Settings }
 
 /** 底部 Sheet。 */
 enum class ExSheet { None, Queue, Features }
@@ -75,6 +75,20 @@ data class ExTranscriptLine(
 data class ExInboxItem(
     val episode: ExEpisode,
     val unread: Boolean,
+)
+
+/**
+ * 收听历史一行：来自本机收听日志（按最近收听时间倒序）。
+ * [episode] 为本地目录里还在的集（有封面 / 期号 / 可点开续播）；已不在目录的集为 null，只展示日志里的标题与节目名。
+ */
+@Immutable
+data class ExHistoryItem(
+    val id: String,
+    val episode: ExEpisode?,
+    val title: String,
+    val showName: String,
+    val positionMs: Long,
+    val finished: Boolean,
 )
 
 /** 直播电台一行（目录项 / 在播台）。 */
@@ -144,6 +158,8 @@ data class ExUiState(
     val inboxAuto: Boolean = true,
     /** 收件箱未读数（首页入口角标；与「新单集」标记同源）。 */
     val inboxUnread: Int = 0,
+    /** 收听历史（仅历史视图填充）：最近收听倒序。 */
+    val history: List<ExHistoryItem> = emptyList(),
     /** 电台当前分类 key（见 [ExRadioCat]）。 */
     val radioCategory: String = ExRadioCat.All.key,
     /** 当前分类下的电台列表（「收藏」= 本机收藏）。 */
@@ -235,6 +251,7 @@ sealed interface ExIntent {
     data object OpenSearch : ExIntent
     data object OpenRadio : ExIntent
     data object OpenInbox : ExIntent
+    data object OpenHistory : ExIntent
     /** 点收件箱一行：标已读并起播该集。 */
     data class OpenInboxItem(val id: String) : ExIntent
     /** 未读 ↔ 已读 切换（桥接按当前已读集合决定调 markInboxRead 还是 markInboxUnread）。 */

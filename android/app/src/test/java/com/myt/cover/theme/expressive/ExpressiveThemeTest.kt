@@ -364,6 +364,24 @@ class ExpressiveThemeTest {
     }
 
     @Test
+    fun demo_history_view_lists_log_entries_and_plays_catalog_episode() {
+        val c = ExpressiveDemoController(systemDark = { true })
+        c.send(ExIntent.OpenHistory)
+        assertEquals(ExView.History, c.state.view)
+        assertEquals(listOf("ep-0", "ep-1", "ep-gone"), c.state.history.map { it.id })
+        assertTrue(c.state.history[0].episode != null)
+        assertEquals("旧节目", c.state.history[2].showName)
+        assertNull(c.state.history[2].episode) // 目录里已没有的集不可点
+
+        // 历史里的在库单集走既有 PlayEpisode → 播放页
+        c.send(ExIntent.PlayEpisode("ep-1", openPlayer = true))
+        assertEquals(ExView.Player, c.state.view)
+        assertEquals("ep-1", c.state.nowPlayingId)
+        c.send(ExIntent.Back)
+        assertEquals(ExView.Home, c.state.view)
+    }
+
+    @Test
     fun demo_inbox_read_toggle_open_and_remove() {
         val c = ExpressiveDemoController(systemDark = { true })
         assertEquals(4, c.state.inbox.size)

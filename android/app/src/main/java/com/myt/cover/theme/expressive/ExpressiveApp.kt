@@ -74,6 +74,9 @@ fun ExpressiveApp(
                     ExView.Inbox -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
                         ExInboxView(state = state, send = send, contentPadding = pad)
                     }
+                    ExView.History -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
+                        ExHistoryView(state = state, send = send, contentPadding = pad)
+                    }
                     ExView.Radio -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
                         ExRadioView(state = state, send = send, contentPadding = pad)
                     }
