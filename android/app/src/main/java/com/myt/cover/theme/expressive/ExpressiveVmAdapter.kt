@@ -28,6 +28,10 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import com.myt.cover.AppViewModel
+import com.myt.cover.applyAiModel
+import com.myt.cover.clearAiKey
+import com.myt.cover.saveAiKey
+import com.myt.cover.testAiConnection
 import com.myt.cover.addLineBookmark
 import com.myt.cover.addLineNote
 import com.myt.cover.addToQueue
@@ -835,6 +839,13 @@ class ExpressiveBridge internal constructor(
                 autoDownloadLatest = vm.autoDownloadLatest,
                 refreshHours = vm.refreshHours,
                 externalFeedCount = vm.externalFeedUrls.size,
+                aiKeyInput = ui.aiKeyInput,
+                aiConfigured = vm.aiConfigured,
+                aiKeyMask = vm.aiKeyMask,
+                aiModel = vm.aiModel,
+                aiKeySaving = vm.aiKeySaving,
+                aiTesting = vm.aiTesting,
+                aiTestMessage = vm.aiTestMessage,
                 downloads = downloads,
                 downloadTotalBytes = downloadTotalBytes,
                 downloadCount = downloadCount,
@@ -1365,6 +1376,18 @@ class ExpressiveBridge internal constructor(
             is ExIntent.SetAutoInbox -> vm.applyAutoInbox(intent.on)
             is ExIntent.SetInboxSubsOnly -> vm.applyInboxSubsOnly(intent.on)
             is ExIntent.SetAutoDownloadLatest -> vm.applyAutoDownloadLatest(intent.on)
+            // ---- 设置：在线模型（Gemini）----
+            is ExIntent.SetAiKeyInput -> ui = ui.copy(aiKeyInput = intent.text)
+            ExIntent.SaveAiKey -> {
+                // 与经典面板同口径：格式无效 / 正在保存时 VM 自己 toast，输入框保留；受理后清空草稿。
+                if (!vm.aiKeySaving && vm.saveAiKey(ui.aiKeyInput)) ui = ui.copy(aiKeyInput = "")
+            }
+            ExIntent.ClearAiKey -> {
+                vm.clearAiKey()
+                ui = ui.copy(aiKeyInput = "")
+            }
+            is ExIntent.SetAiModel -> vm.applyAiModel(intent.model)
+            ExIntent.TestAiConnection -> vm.testAiConnection()
             is ExIntent.PlayCard -> {
                 val ep = vm.episode(intent.id) ?: return
                 val ms = (intent.startSec.coerceAtLeast(0.0) * 1000.0).toLong()

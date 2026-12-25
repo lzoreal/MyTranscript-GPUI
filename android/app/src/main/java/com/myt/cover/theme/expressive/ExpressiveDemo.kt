@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.myt.cover.data.AiAnswerState
+import com.myt.cover.data.AiKeyRules
 import com.myt.cover.data.LibraryRules
 import com.myt.cover.data.SEED_SHOWS
 import com.myt.cover.data.TintPair
@@ -1703,6 +1704,24 @@ class ExpressiveDemoController(
         is ExIntent.SetAutoInbox -> s.copy(autoInbox = intent.on)
         is ExIntent.SetInboxSubsOnly -> s.copy(inboxSubsOnly = intent.on)
         is ExIntent.SetAutoDownloadLatest -> s.copy(autoDownloadLatest = intent.on)
+        // ---- 设置：在线模型（Gemini）——预览不联网：保存复用正式产品同一套 AiKeyRules 校验与掩码 ----
+        is ExIntent.SetAiKeyInput -> s.copy(aiKeyInput = intent.text)
+        ExIntent.SaveAiKey -> {
+            val key = AiKeyRules.normalize(s.aiKeyInput) ?: return s
+            s.copy(aiKeyInput = "", aiConfigured = true, aiKeyMask = AiKeyRules.mask(key), aiTestMessage = null)
+        }
+        ExIntent.ClearAiKey -> s.copy(
+            aiKeyInput = "",
+            aiConfigured = false,
+            aiKeyMask = AiKeyRules.mask(null),
+            aiTestMessage = null,
+        )
+        is ExIntent.SetAiModel -> s.copy(aiModel = intent.model, aiTestMessage = null)
+        ExIntent.TestAiConnection -> if (s.aiConfigured) {
+            s.copy(aiTesting = false, aiTestMessage = "连接成功 · ${s.aiModel}")
+        } else {
+            s.copy(aiTestMessage = "未配置在线模型")
+        }
         ExIntent.Back -> when {
             s.sheet != ExSheet.None -> s.copy(sheet = ExSheet.None, lineTarget = null, word = null, shareId = null, share = null, feedInput = "", feedRecommended = emptyList())
             s.view == ExView.LocalFiles && s.localSheet != ExLocalSheet.None -> s.copy(localSheet = ExLocalSheet.None)

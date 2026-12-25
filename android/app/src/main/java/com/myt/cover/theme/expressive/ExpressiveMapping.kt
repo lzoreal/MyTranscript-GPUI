@@ -812,13 +812,6 @@ object ExpressiveMapping {
     /** 设置 · 在线模型（Gemini）模型清单（与经典 GeminiProtocol.MODELS 同源）。 */
     val AI_MODELS: List<String> = listOf("gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash")
 
-    /** 设置 · 在线模型选项的短标签：默认 / Pro / 轻量（与经典「模型」分组说明一致）。 */
-    fun aiModelLabel(model: String): String = when (model) {
-        "gemini-2.5-flash" -> "默认"
-        "gemini-2.5-pro" -> "Pro"
-        else -> "轻量"
-    }
-
     /** 提前量当前值的短标签：命中选项用选项文案，否则「N 秒」。 */
     fun advanceLabel(secs: Int): String =
         ADVANCE_OPTIONS.firstOrNull { it.first == secs }?.second ?: "${secs} 秒"

@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,8 +33,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.AppViewModel
@@ -220,6 +228,124 @@ fun ExSettingsView(
             ExSwitchRow("新单集进收件箱", state.autoInbox, onCheckedChange = { send(ExIntent.SetAutoInbox(it)) })
             ExSwitchRow("只推我订阅的节目", state.inboxSubsOnly, onCheckedChange = { send(ExIntent.SetInboxSubsOnly(it)) })
             ExSwitchRow("新单集自动下载", state.autoDownloadLatest, onCheckedChange = { send(ExIntent.SetAutoDownloadLatest(it)) })
+        }
+        Spacer(Modifier.height(16.dp))
+        // 在线模型 · Gemini：对应经典设置「在线模型 · Gemini」面板（状态 / 密钥掩码输入 / 清除 / 模型 / 测试连接）。
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .exGlass(RoundedCornerShape(26.dp), 26.dp)
+                .padding(horizontal = 18.dp, vertical = 6.dp),
+        ) {
+            Column(Modifier.padding(top = 12.dp, bottom = 4.dp)) {
+                ExText("在线模型", size = 15.sp, weight = FontWeight.Medium)
+                Spacer(Modifier.height(4.dp))
+                // 与经典面板同口径：已配置「已配置 · …末四位 · 模型」，未配置「未配置」。
+                ExText(
+                    text = if (state.aiConfigured) "${state.aiKeyMask} · ${state.aiModel}" else "未配置",
+                    size = 12.5.sp,
+                    weight = FontWeight.SemiBold,
+                    color = if (state.aiConfigured) p.primary else p.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .exGlass(RoundedCornerShape(50), 25.dp)
+                    .padding(start = 16.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.weight(1f)) {
+                    if (state.aiKeyInput.isEmpty()) {
+                        ExText(
+                            text = "粘贴 Gemini API Key",
+                            size = 14.sp,
+                            weight = FontWeight.Medium,
+                            color = p.onSurfaceFaint,
+                            maxLines = 1,
+                        )
+                    }
+                    BasicTextField(
+                        value = state.aiKeyInput,
+                        onValueChange = { send(ExIntent.SetAiKeyInput(it)) },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        textStyle = TextStyle(color = p.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium),
+                        cursorBrush = SolidColor(p.primary),
+                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Gemini API Key" },
+                    )
+                }
+                val canSave = state.aiKeyInput.isNotBlank() && !state.aiKeySaving
+                Box(
+                    modifier = Modifier
+                        .height(40.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (canSave) p.primary else p.primary.copy(alpha = 0.35f))
+                        .exClick(onClick = { send(ExIntent.SaveAiKey) }, enabled = canSave, pressScale = 0.95f)
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ExText(
+                        text = if (state.aiKeySaving) "保存中…" else "保存",
+                        size = 13.sp,
+                        weight = FontWeight.Bold,
+                        color = p.onPrimary,
+                    )
+                }
+            }
+            if (state.aiConfigured) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                        .height(46.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .exClick(onClick = { send(ExIntent.ClearAiKey) }, pressScale = 0.98f, highlight = 0.04f)
+                        .padding(horizontal = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ExText("清除密钥", size = 15.sp, weight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                    ExText("清除", size = 12.5.sp, weight = FontWeight.Medium, color = p.onSurfaceFaint)
+                }
+            }
+            ExSettingsChoice(
+                label = "模型",
+                options = ExpressiveMapping.AI_MODELS.map { it to it },
+                selected = state.aiModel,
+                onSelect = { send(ExIntent.SetAiModel(it)) },
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp)
+                    .height(46.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .exClick(onClick = { send(ExIntent.TestAiConnection) }, pressScale = 0.98f, highlight = 0.04f)
+                    .padding(horizontal = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ExText("测试连接", size = 15.sp, weight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                ExText(
+                    text = if (state.aiTesting) "测试中…" else "测试",
+                    size = 12.5.sp,
+                    weight = FontWeight.Medium,
+                    color = if (state.aiTesting) p.onSurfaceFaint else p.onSurfaceVariant,
+                )
+            }
+            state.aiTestMessage?.let { msg ->
+                ExText(
+                    text = msg,
+                    size = 12.5.sp,
+                    weight = FontWeight.Medium,
+                    color = if (msg.startsWith("连接成功")) p.primary else p.onSurfaceVariant,
+                    maxLines = 2,
+                    modifier = Modifier.padding(bottom = 10.dp),
+                )
+            }
+            Spacer(Modifier.height(4.dp))
         }
         Spacer(Modifier.height(16.dp))
         ExPaletteStrip(modifier = Modifier.padding(horizontal = 2.dp))

@@ -4,6 +4,8 @@ import androidx.compose.ui.graphics.Color
 import com.myt.cover.model.Chapter
 import com.myt.cover.model.Episode
 import com.myt.cover.model.Show
+import com.myt.cover.data.AiKeyRules
+import com.myt.cover.data.GeminiProtocol
 import com.myt.cover.data.ShareRules
 import com.myt.cover.reader.VocabStore
 import org.junit.Assert.assertEquals
@@ -1122,6 +1124,62 @@ class ExpressiveThemeTest {
         assertEquals(listOf("off", "15", "30", "60", "end"), ExpressiveMapping.SLEEP_OPTIONS.map { it.first })
         assertEquals(listOf(15, 30), ExpressiveMapping.SEEK_BACK_OPTIONS)
         assertEquals(listOf(30, 45), ExpressiveMapping.SEEK_FORWARD_OPTIONS)
+    }
+
+    @Test
+    fun demo_settings_ai_key_model_and_connection_test_round_trip() {
+        // 初值与正式产品（VM 默认）对齐
+        val first = ExpressiveDemoController(systemDark = { true })
+        assertFalse(first.state.aiConfigured)
+        assertTrue(first.state.aiKeyInput.isEmpty())
+        assertEquals("gemini-2.5-flash", first.state.aiModel)
+        assertFalse(first.state.aiKeySaving)
+        assertFalse(first.state.aiTesting)
+        assertNull(first.state.aiTestMessage)
+
+        val c = ExpressiveDemoController(systemDark = { true })
+        c.send(ExIntent.OpenSettings)
+
+        // 未配置就点测试：只回未配置结果，不改已配置状态
+        c.send(ExIntent.TestAiConnection)
+        assertEquals("未配置在线模型", c.state.aiTestMessage)
+        assertFalse(c.state.aiConfigured)
+
+        // 非法 Key（太短 / 含空格）：保存被拒，草稿保留、仍为未配置
+        c.send(ExIntent.SetAiKeyInput("short key"))
+        assertEquals("short key", c.state.aiKeyInput)
+        c.send(ExIntent.SaveAiKey)
+        assertFalse(c.state.aiConfigured)
+        assertEquals("short key", c.state.aiKeyInput)
+
+        // 合法 Key：复用正式产品同一套 AiKeyRules 校验与掩码（只露末四位），草稿清空、旧测试结果清掉
+        c.send(ExIntent.SetAiKeyInput("  AIzaSyDemoKey1234abcd  "))
+        c.send(ExIntent.SaveAiKey)
+        assertTrue(c.state.aiConfigured)
+        assertEquals(AiKeyRules.mask("AIzaSyDemoKey1234abcd"), c.state.aiKeyMask)
+        assertEquals("已配置 · …abcd", c.state.aiKeyMask)
+        assertTrue(c.state.aiKeyInput.isEmpty())
+        assertNull(c.state.aiTestMessage)
+
+        // 切模型清测试结果；已配置时测试回执带当前模型名
+        c.send(ExIntent.SetAiModel("gemini-2.5-pro"))
+        assertEquals("gemini-2.5-pro", c.state.aiModel)
+        assertNull(c.state.aiTestMessage)
+        c.send(ExIntent.TestAiConnection)
+        assertEquals("连接成功 · gemini-2.5-pro", c.state.aiTestMessage)
+        assertFalse(c.state.aiTesting)
+
+        // 清除：回未配置，输入 / 掩码 / 结果清空，模型选择保留
+        c.send(ExIntent.ClearAiKey)
+        assertFalse(c.state.aiConfigured)
+        assertEquals(AiKeyRules.mask(null), c.state.aiKeyMask)
+        assertTrue(c.state.aiKeyInput.isEmpty())
+        assertNull(c.state.aiTestMessage)
+        assertEquals("gemini-2.5-pro", c.state.aiModel)
+
+        // 模型清单与经典 GeminiProtocol.MODELS 同源
+        assertEquals(GeminiProtocol.MODELS, ExpressiveMapping.AI_MODELS)
+        assertEquals(listOf("gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"), ExpressiveMapping.AI_MODELS)
     }
 
     @Test

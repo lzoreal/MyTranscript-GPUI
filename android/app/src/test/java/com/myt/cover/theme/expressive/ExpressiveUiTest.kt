@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import com.myt.cover.data.AiKeyRules
 import com.myt.cover.feature.library.CoverLoader
 import com.myt.cover.model.Show
 import com.myt.cover.ui.LocalCoverLoader
@@ -90,6 +91,23 @@ class ExpressiveUiTest {
         is ExIntent.SetGlass -> s.copy(glass = i.on)
         is ExIntent.SetMotion -> s.copy(motion = i.on)
         is ExIntent.SetDynamicColor -> s.copy(dynamicColor = i.on)
+        // 在线模型 · Gemini：按正式产品口径（AiKeyRules 校验与掩码）落状态，驱动整张卡片的界面回路
+        is ExIntent.SetAiKeyInput -> s.copy(aiKeyInput = i.text)
+        ExIntent.SaveAiKey -> AiKeyRules.normalize(s.aiKeyInput)?.let {
+            s.copy(aiKeyInput = "", aiConfigured = true, aiKeyMask = AiKeyRules.mask(it), aiTestMessage = null)
+        } ?: s
+        ExIntent.ClearAiKey -> s.copy(
+            aiKeyInput = "",
+            aiConfigured = false,
+            aiKeyMask = AiKeyRules.mask(null),
+            aiTestMessage = null,
+        )
+        is ExIntent.SetAiModel -> s.copy(aiModel = i.model, aiTestMessage = null)
+        ExIntent.TestAiConnection -> if (s.aiConfigured) {
+            s.copy(aiTestMessage = "连接成功 · ${s.aiModel}")
+        } else {
+            s.copy(aiTestMessage = "未配置在线模型")
+        }
         else -> s
     }
 
@@ -423,5 +441,53 @@ class ExpressiveUiTest {
 
         compose.onNodeWithText("切换回封面染主题").performScrollTo().performClick()
         assertTrue(exitCount == 1)
+    }
+
+    @Test
+    fun settings_ai_model_card_saves_masked_key_switches_model_tests_and_clears() {
+        launch(baseState().copy(view = ExView.Settings))
+        // 页面很长，底部还压着悬浮迷你条 + 导航：先把滚动贴到最后一个块，在线模型卡片整张落在安全区内再点。
+        fun toEnd() {
+            compose.onNodeWithText("切换回封面染主题").performScrollTo()
+        }
+        toEnd()
+        compose.onNodeWithText("在线模型").assertExists()
+        compose.onNodeWithText("未配置").assertExists()
+
+        // 空输入：保存按钮禁用，点了也不派发；测试连接仍派发（由 VM / 预览给出未配置结果）
+        compose.onNodeWithText("保存").performClick()
+        assertTrue(intents.none { it == ExIntent.SaveAiKey })
+        toEnd()
+        compose.onNodeWithText("测试连接").performClick()
+        assertEquals(ExIntent.TestAiConnection, intents.last())
+        toEnd()
+        compose.onNodeWithText("未配置在线模型").assertExists()
+
+        // 输入密钥 → 保存：状态行只露末四位 + 模型名，草稿清空，出现「清除密钥」
+        compose.onNodeWithContentDescription("Gemini API Key").performTextInput("AIzaSyD1234567890abcd")
+        assertEquals(ExIntent.SetAiKeyInput("AIzaSyD1234567890abcd"), intents.last())
+        compose.onNodeWithText("保存").performClick()
+        assertEquals(ExIntent.SaveAiKey, intents.last())
+        assertTrue(state.aiConfigured)
+        toEnd()
+        compose.onNodeWithText("已配置 · …abcd · gemini-2.5-flash").assertExists()
+        compose.onNodeWithText("清除密钥").assertExists()
+
+        // 切模型芯片 → 旧测试结果清掉，再测回执带新模型名
+        compose.onNodeWithText("gemini-2.5-pro").performClick()
+        assertEquals(ExIntent.SetAiModel("gemini-2.5-pro"), intents.last())
+        assertEquals("gemini-2.5-pro", state.aiModel)
+        toEnd()
+        compose.onNodeWithText("测试连接").performClick()
+        toEnd()
+        compose.onNodeWithText("连接成功 · gemini-2.5-pro").assertExists()
+
+        // 清除密钥 → 回未配置，输入与结果清空，模型选择保留
+        compose.onNodeWithText("清除密钥").performClick()
+        assertEquals(ExIntent.ClearAiKey, intents.last())
+        toEnd()
+        compose.onNodeWithText("未配置").assertExists()
+        compose.onNodeWithText("gemini-2.5-flash").assertExists()
+        compose.onNodeWithText("gemini-2.5-pro").assertExists()
     }
 }

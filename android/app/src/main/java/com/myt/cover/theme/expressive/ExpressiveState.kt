@@ -878,6 +878,17 @@ data class ExUiState(
     val refreshHours: Int = 0,
     /** 外部 RSS 源数量（「立即刷新全部订阅」旁显示）。 */
     val externalFeedCount: Int = 0,
+    // ---- 设置：在线模型（Gemini，对应经典设置「在线模型 · Gemini」面板）----
+    /** API Key 输入草稿（输入时掩码；保存成功才清空）。 */
+    val aiKeyInput: String = "",
+    val aiConfigured: Boolean = false,
+    /** 已保存密钥的掩码（只露末四位）；未配置时为空串。 */
+    val aiKeyMask: String = "",
+    val aiModel: String = "gemini-2.5-flash",
+    val aiKeySaving: Boolean = false,
+    val aiTesting: Boolean = false,
+    /** 连接测试结果：「连接成功…」或失败原因；未测试 / 换模型后为 null。 */
+    val aiTestMessage: String? = null,
 
     /** 文字稿视图一次性的定位秒数（书签「回到原文那一句」）；消费后不再重复滚动。 */
     val trJumpSec: Double? = null,
@@ -1132,6 +1143,12 @@ sealed interface ExIntent {
     data class SetAutoInbox(val on: Boolean) : ExIntent
     data class SetInboxSubsOnly(val on: Boolean) : ExIntent
     data class SetAutoDownloadLatest(val on: Boolean) : ExIntent
+    // ---- 设置：在线模型（Gemini）----
+    data class SetAiKeyInput(val text: String) : ExIntent
+    data object SaveAiKey : ExIntent
+    data object ClearAiKey : ExIntent
+    data class SetAiModel(val model: String) : ExIntent
+    data object TestAiConnection : ExIntent
     /** 点「去听」：定位到该句起点并起播、打开播放页。 */
     data class PlayCard(val id: String, val startSec: Double) : ExIntent
     /** 舞台中央播放键：视频模式内切换播放 / 暂停（非视频模式从进度处起播）。 */
