@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-25T05:38:56Z",
+  "generatedAt": "2026-12-25T06:25:28Z",
   "lists": [
     {
       "id": "podcastreview-2026",
@@ -2311,7 +2311,7 @@
             {
               "rank": null,
               "name": "Commute Podcast · The Moth Radio Hour",
-              "showId": "the-moth-radio-hour"
+              "showId": "the-moth"
             },
             {
               "rank": null,
@@ -2506,7 +2506,7 @@
             {
               "rank": null,
               "name": "Crime & Justice (Limited-Series & Specials) · Who Took Misty Copsey?",
-              "showId": "who-took-misty-copsey"
+              "showId": "who-killed-angel-harris"
             },
             {
               "rank": null,
@@ -2516,7 +2516,7 @@
             {
               "rank": null,
               "name": "Diversity, Equity, Inclusion & Belonging (Limited-Series & Specials) · We're Doing The Wiz",
-              "showId": "we-re-doing-the-wiz"
+              "showId": "radiotopia-presents-we-re-doing-the-wiz"
             },
             {
               "rank": null,
@@ -4621,7 +4621,7 @@
             {
               "rank": 9,
               "name": "Pipeline: Left To Die",
-              "showId": "pipeline-left-to-die"
+              "showId": "pipeline"
             },
             {
               "rank": 10,
@@ -4891,7 +4891,7 @@
             {
               "rank": null,
               "name": "Green · TED Climate",
-              "showId": "ted-climate"
+              "showId": "speed-scale"
             },
             {
               "rank": null,
@@ -5171,7 +5171,7 @@
             {
               "rank": null,
               "name": "Sports · A Touch More with Sue Bird & Megan Rapinoe",
-              "showId": "a-touch-more-with-sue-bird-megan-rapinoe"
+              "showId": "why-are-you-like-this-with-megan-rapinoe"
             },
             {
               "rank": null,
@@ -7618,7 +7618,7 @@
             {
               "rank": null,
               "name": "Best Podcast for Kids · The Cat in the Hat Cast",
-              "showId": "the-cat-in-the-hat-cast"
+              "showId": "the-cat-in-the-hat-podcast"
             },
             {
               "rank": null,
@@ -7903,7 +7903,7 @@
             {
               "rank": null,
               "name": "Technology · How to Fix the Internet",
-              "showId": "how-to-fix-the-internet"
+              "showId": "show-4b59028e41"
             }
           ]
         }
@@ -7983,7 +7983,7 @@
             {
               "rank": null,
               "name": "Documentary · Think Twice",
-              "showId": "think-twice"
+              "showId": "think-twice-michael-jackson"
             },
             {
               "rank": null,
@@ -9965,7 +9965,7 @@
             {
               "rank": null,
               "name": "I’m Not a Monster",
-              "showId": "im-not-a-monster"
+              "showId": "i-m-not-a-monster-presents-where-is-austin-tice"
             },
             {
               "rank": null,
@@ -10275,7 +10275,7 @@
             {
               "rank": null,
               "name": "Green · TED Climate",
-              "showId": "ted-climate"
+              "showId": "speed-scale"
             },
             {
               "rank": null,
@@ -10350,7 +10350,7 @@
             {
               "rank": null,
               "name": "Diversity, Equity & Inclusion · The Black Fatherhood Podcast",
-              "showId": "the-black-fatherhood-podcast"
+              "showId": "the-black-fathers-pulse-podcast"
             },
             {
               "rank": null,
@@ -10360,7 +10360,7 @@
             {
               "rank": null,
               "name": "Education · Good Night Stories for Rebel Girls",
-              "showId": "good-night-stories-for-rebel-girls"
+              "showId": "rebel-girls"
             },
             {
               "rank": null,
@@ -10375,7 +10375,7 @@
             {
               "rank": null,
               "name": "Health & Wellness · Ten Percent Happier with Dan Harris",
-              "showId": "ten-percent-happier-with-dan-harris"
+              "showId": "10-happier-with-dan-harris"
             },
             {
               "rank": null,
@@ -10455,7 +10455,7 @@
             {
               "rank": null,
               "name": "Diversity, Equity, Inclusion & Belonging · BEING Trans / BEING Golden",
-              "showId": "being-trans-being-golden"
+              "showId": "being-trans"
             },
             {
               "rank": null,
@@ -10510,7 +10510,7 @@
             {
               "rank": null,
               "name": "News & Politics · Intercepted",
-              "showId": "intercepted"
+              "showId": "the-intercept-briefing"
             },
             {
               "rank": null,
@@ -12070,7 +12070,7 @@
             {
               "rank": null,
               "name": "Smokescreen: Puppy Kingpin",
-              "showId": "smokescreen-puppy-kingpin"
+              "showId": "puppy-kingpin"
             },
             {
               "rank": null,
@@ -12105,7 +12105,7 @@
             {
               "rank": null,
               "name": "Run Hide Repeat",
-              "showId": "run-hide-repeat"
+              "showId": "personally"
             }
           ]
         }
@@ -12655,7 +12655,7 @@
             {
               "rank": null,
               "name": "Advice & How-To · Truth Be Told w/ Tonya Mosley",
-              "showId": "truth-be-told-w-tonya-mosley"
+              "showId": "truth-be-told-time-to-thrive"
             },
             {
               "rank": null,
@@ -12715,7 +12715,7 @@
             {
               "rank": null,
               "name": "Health, Science & Education (Limited-Series & Specials) · Apple Fitness+: Time to Walk",
-              "showId": "apple-fitness-time-to-walk"
+              "showId": "time-to-walk"
             },
             {
               "rank": null,
@@ -17691,7 +17691,9 @@
       "id": "i-m-not-a-monster-presents-where-is-austin-tice",
       "name": "I'm Not a Monster Presents: Where Is Austin Tice?",
       "language": "en",
-      "aliases": [],
+      "aliases": [
+        "I’m Not a Monster"
+      ],
       "feedUrl": "https://podcasts.files.bbci.co.uk/p08yblkf.rss",
       "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/cf/ad/15/cfad15a1-cfa7-20d1-7f8c-c3fd28c7edeb/mza_7118491075845801878.jpg/600x600bb.jpg",
       "author": "BBC Sounds",
@@ -22519,17 +22521,19 @@
       "id": "think-twice-michael-jackson",
       "name": "Think Twice: Michael Jackson",
       "language": "en",
-      "aliases": [],
+      "aliases": [
+        "Think Twice"
+      ],
       "feedUrl": null,
-      "artwork": null,
-      "author": null,
-      "genre": null,
+      "artwork": "https://m.media-amazon.com/images/I/51jjHbB15qL._SL500_.jpg",
+      "author": "Prologue Projects | Audible Originals",
+      "genre": "Society & Culture",
       "episodeCount": 0,
       "appleId": null,
-      "appleName": null,
-      "appleUrl": null,
-      "resolution": "unresolved",
-      "resolutionNote": "unresolved"
+      "appleName": "Think Twice: Michael Jackson",
+      "appleUrl": "https://www.audible.com/podcast/Think-Twice-Michael-Jackson/B0C1HN7117",
+      "resolution": "manual",
+      "resolutionNote": "Audible Original"
     },
     {
       "id": "rylan-how-to-be",
@@ -23531,7 +23535,8 @@
       "name": "BEING Trans",
       "language": "en",
       "aliases": [
-        "BEING Golden"
+        "BEING Golden",
+        "BEING Trans / BEING Golden"
       ],
       "feedUrl": "https://feeds.megaphone.fm/LEME2452369055",
       "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/dd/17/4a/dd174a25-1b5d-7c62-5471-8329e56699ba/mza_8091880466840255263.jpg/600x600bb.jpg",
@@ -25195,15 +25200,15 @@
       "language": "en",
       "aliases": [],
       "feedUrl": null,
-      "artwork": null,
-      "author": null,
-      "genre": null,
+      "artwork": "https://m.media-amazon.com/images/I/51Y9rAF37WL._SL500_.jpg",
+      "author": "Sesame Workshop | Audible Originals",
+      "genre": "Kids & Family",
       "episodeCount": 0,
       "appleId": null,
-      "appleName": null,
-      "appleUrl": null,
-      "resolution": "unresolved",
-      "resolutionNote": "unresolved"
+      "appleName": "Sesame Street: Cookie Monster Mysteries",
+      "appleUrl": "https://www.audible.com/pd/Cookie-Monster-Mysteries-Audiobook/B0FFQJZZ8H",
+      "resolution": "manual",
+      "resolutionNote": "Audible Original"
     },
     {
       "id": "the-indicator-from-planet-money",
@@ -25439,15 +25444,15 @@
       "language": "en",
       "aliases": [],
       "feedUrl": null,
-      "artwork": null,
-      "author": null,
-      "genre": null,
+      "artwork": "https://m.media-amazon.com/images/I/51gvox2aU4L._SL500_.jpg",
+      "author": "Broadway Video | Audible Originals",
+      "genre": "Comedy",
       "episodeCount": 0,
       "appleId": null,
-      "appleName": null,
-      "appleUrl": null,
-      "resolution": "unresolved",
-      "resolutionNote": "unresolved"
+      "appleName": "Murder at the Patel Motel",
+      "appleUrl": "https://www.audible.com/pd/Murder-at-the-Patel-Motel-Audiobook/B0F4L1ZYRY",
+      "resolution": "manual",
+      "resolutionNote": "Audible Original"
     },
     {
       "id": "pardon-my-take",
@@ -25700,20 +25705,22 @@
       "resolutionNote": "manual:1498802610"
     },
     {
-      "id": "the-moth-radio-hour",
-      "name": "The Moth Radio Hour",
+      "id": "the-moth",
+      "name": "The Moth",
       "language": "en",
-      "aliases": [],
-      "feedUrl": null,
-      "artwork": null,
-      "author": null,
-      "genre": null,
-      "episodeCount": 0,
-      "appleId": null,
-      "appleName": null,
-      "appleUrl": null,
-      "resolution": "unresolved",
-      "resolutionNote": "unresolved"
+      "aliases": [
+        "The Moth Radio Hour"
+      ],
+      "feedUrl": "http://feeds.feedburner.com/themothpodcast",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/16/39/63/1639632d-7ad2-d87b-d4f7-d0ec95eff386/mza_8915289722686017414.jpg/600x600bb.jpg",
+      "author": "The Moth",
+      "genre": "Performing Arts",
+      "episodeCount": 504,
+      "appleId": 275699983,
+      "appleName": "The Moth",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-moth/id275699983?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "manual:275699983"
     },
     {
       "id": "african-tales",
@@ -26182,20 +26189,22 @@
       "resolutionNote": "us:Dateline: Missing in America:exact:100"
     },
     {
-      "id": "who-took-misty-copsey",
-      "name": "Who Took Misty Copsey?",
+      "id": "who-killed-angel-harris",
+      "name": "Who Killed Angel Harris?",
       "language": "en",
-      "aliases": [],
-      "feedUrl": null,
-      "artwork": null,
-      "author": null,
-      "genre": null,
-      "episodeCount": 0,
-      "appleId": null,
-      "appleName": null,
-      "appleUrl": null,
-      "resolution": "unresolved",
-      "resolutionNote": "unresolved"
+      "aliases": [
+        "Who Took Misty Copsey?"
+      ],
+      "feedUrl": "https://rss.introcast.io/1667930013/feeds.acast.com/public/shows/63caf95ebd286200114183ae",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/61/61/fd/6161fdbf-6059-65cf-e2e6-e1aa3b12a811/mza_14397350632020980879.jpeg/600x600bb.jpg",
+      "author": "ID",
+      "genre": "True Crime",
+      "episodeCount": 40,
+      "appleId": 1667930013,
+      "appleName": "Who Killed Angel Harris?",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/who-killed-angel-harris/id1667930013?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "manual:1667930013"
     },
     {
       "id": "undistracted-with-brittany-packnett-cunningham",
@@ -26214,20 +26223,22 @@
       "resolutionNote": "us:UNDISTRACTED With Brittany Packnett Cunningham:exact:100"
     },
     {
-      "id": "we-re-doing-the-wiz",
-      "name": "We're Doing The Wiz",
+      "id": "radiotopia-presents-we-re-doing-the-wiz",
+      "name": "Radiotopia Presents: We're Doing the Wiz",
       "language": "en",
-      "aliases": [],
-      "feedUrl": null,
-      "artwork": null,
-      "author": null,
-      "genre": null,
-      "episodeCount": 0,
-      "appleId": null,
-      "appleName": null,
-      "appleUrl": null,
-      "resolution": "unresolved",
-      "resolutionNote": "unresolved"
+      "aliases": [
+        "We're Doing The Wiz"
+      ],
+      "feedUrl": "https://rss.pdrl.fm/13579d/feeds.feedburner.com/radiotopia-showcase",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/4a/9c/9a/4a9c9a3a-2701-7fea-abec-7d947ed45ee2/mza_4633208039293798092.jpg/600x600bb.jpg",
+      "author": "Radiotopia",
+      "genre": "Society & Culture",
+      "episodeCount": 165,
+      "appleId": 1260747339,
+      "appleName": "Radiotopia Presents: We're Doing the Wiz",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/radiotopia-presents-were-doing-the-wiz/id1260747339?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "manual:1260747339"
     },
     {
       "id": "something-was-wrong",
@@ -26825,20 +26836,22 @@
       "resolutionNote": "us:Dear Rachelle:exact:100"
     },
     {
-      "id": "pipeline-left-to-die",
-      "name": "Pipeline: Left To Die",
+      "id": "pipeline",
+      "name": "Pipeline",
       "language": "en",
-      "aliases": [],
-      "feedUrl": null,
-      "artwork": null,
-      "author": null,
-      "genre": null,
-      "episodeCount": 0,
-      "appleId": null,
-      "appleName": null,
-      "appleUrl": null,
-      "resolution": "unresolved",
-      "resolutionNote": "unresolved"
+      "aliases": [
+        "Pipeline: Left To Die"
+      ],
+      "feedUrl": "https://feeds.acast.com/public/shows/68543ced412e0f0fbf520462",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/7b/4d/ab/7b4dab0b-f4cf-c7d8-a084-dd5e05cf135c/mza_2342380784499684036.jpeg/600x600bb.jpg",
+      "author": "Daily Mail",
+      "genre": "Documentary",
+      "episodeCount": 7,
+      "appleId": 1813374370,
+      "appleName": "Pipeline",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/pipeline/id1813374370?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "manual:1813374370"
     },
     {
       "id": "delve",
@@ -26978,7 +26991,9 @@
       "id": "10-happier-with-dan-harris",
       "name": "10% Happier with Dan Harris",
       "language": "en",
-      "aliases": [],
+      "aliases": [
+        "Ten Percent Happier with Dan Harris"
+      ],
       "feedUrl": "https://rss.libsyn.com/shows/570160/destinations/4933335.xml",
       "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/79/04/87/79048703-d88c-acc2-c319-a8f2534b9ae5/mza_15018160844227259170.jpg/600x600bb.jpg",
       "author": "10% Happier",
@@ -27190,20 +27205,22 @@
       "resolutionNote": "us:JUMP with Traveling Jackie:exact:100"
     },
     {
-      "id": "ted-climate",
-      "name": "TED Climate",
+      "id": "speed-scale",
+      "name": "Speed & Scale",
       "language": "en",
-      "aliases": [],
-      "feedUrl": null,
-      "artwork": null,
-      "author": null,
-      "genre": null,
-      "episodeCount": 0,
-      "appleId": null,
-      "appleName": null,
-      "appleUrl": null,
-      "resolution": "unresolved",
-      "resolutionNote": "unresolved"
+      "aliases": [
+        "TED Climate"
+      ],
+      "feedUrl": "https://feeds.acast.com/public/shows/6704588fa77002bfdd05b1a0",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/00/f6/62/00f662aa-b7dc-e4c1-da4d-f9c90510bc15/mza_3989008124825545742.jpeg/600x600bb.jpg",
+      "author": "TED",
+      "genre": "Nature",
+      "episodeCount": 76,
+      "appleId": 1534967020,
+      "appleName": "Speed & Scale",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/speed-scale/id1534967020?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "manual:1534967020"
     },
     {
       "id": "oprah-s-super-soul",
@@ -27727,31 +27744,33 @@
       "language": "en",
       "aliases": [],
       "feedUrl": null,
-      "artwork": null,
-      "author": null,
-      "genre": null,
+      "artwork": "https://m.media-amazon.com/images/I/51Q4bVdHu9L._SL500_.jpg",
+      "author": "Granny Eats Wolf | Audible Originals",
+      "genre": "Fiction",
       "episodeCount": 0,
       "appleId": null,
-      "appleName": null,
-      "appleUrl": null,
-      "resolution": "unresolved",
-      "resolutionNote": "unresolved"
+      "appleName": "George Orwell’s 1984",
+      "appleUrl": "https://www.audible.com/pd/George-Orwells-1984-Audiobook/B0CRS2YMLQ",
+      "resolution": "manual",
+      "resolutionNote": "Audible Original"
     },
     {
-      "id": "a-touch-more-with-sue-bird-megan-rapinoe",
-      "name": "A Touch More with Sue Bird & Megan Rapinoe",
+      "id": "why-are-you-like-this-with-megan-rapinoe",
+      "name": "Why Are You Like This? with Megan Rapinoe",
       "language": "en",
-      "aliases": [],
-      "feedUrl": null,
-      "artwork": null,
-      "author": null,
-      "genre": null,
-      "episodeCount": 0,
-      "appleId": null,
-      "appleName": null,
-      "appleUrl": null,
-      "resolution": "unresolved",
-      "resolutionNote": "unresolved"
+      "aliases": [
+        "A Touch More with Sue Bird & Megan Rapinoe"
+      ],
+      "feedUrl": "https://feeds.megaphone.fm/BLU4105848842",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/1e/fd/5c/1efd5cb8-a2f6-87d9-e638-8f5ada337a1d/mza_13276909699921352891.jpg/600x600bb.jpg",
+      "author": "Vox Media Podcast Network",
+      "genre": "Society & Culture",
+      "episodeCount": 124,
+      "appleId": 1510142364,
+      "appleName": "Why Are You Like This? with Megan Rapinoe",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/why-are-you-like-this-with-megan-rapinoe/id1510142364?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "manual:1510142364"
     },
     {
       "id": "politico-energy",
@@ -27875,15 +27894,15 @@
       "language": "en",
       "aliases": [],
       "feedUrl": null,
-      "artwork": null,
-      "author": null,
-      "genre": null,
+      "artwork": "https://m.media-amazon.com/images/I/514U2XhFF5L._SL500_.jpg",
+      "author": "Prologue Projects | Audible Originals",
+      "genre": "Society & Culture",
       "episodeCount": 0,
       "appleId": null,
-      "appleName": null,
-      "appleUrl": null,
-      "resolution": "unresolved",
-      "resolutionNote": "unresolved"
+      "appleName": "Backfired: The Vaping Wars",
+      "appleUrl": "https://www.audible.com/pd/Backfired-The-Vaping-Wars-Audiobook/B0D23Y5KXP",
+      "resolution": "manual",
+      "resolutionNote": "Audible Original"
     },
     {
       "id": "the-man-who-calculated-death",
@@ -27907,15 +27926,15 @@
       "language": "en",
       "aliases": [],
       "feedUrl": null,
-      "artwork": null,
-      "author": null,
-      "genre": null,
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/67/d5/37/67d537b9-b27e-240b-b9a2-43c13bdfd7fb/mza_4163719876671560348.jpeg/600x600bb.jpg",
+      "author": "The New Yorker | In The Dark",
+      "genre": "News",
       "episodeCount": 0,
       "appleId": null,
-      "appleName": null,
-      "appleUrl": null,
-      "resolution": "unresolved",
-      "resolutionNote": "unresolved"
+      "appleName": "The Runaway Princesses",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/in-the-dark/id1148175292",
+      "resolution": "manual",
+      "resolutionNote": "In The Dark 第 5 季，保持独立标题，沿用母节目封面"
     },
     {
       "id": "radical",
@@ -28075,15 +28094,15 @@
       "language": "en",
       "aliases": [],
       "feedUrl": null,
-      "artwork": null,
-      "author": null,
-      "genre": null,
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/ff/76/54/ff765402-dd4e-c7c7-73a6-9ed923e22688/mza_14713126269419177925.jpeg/600x600bb.jpg",
+      "author": "Melanie Reid | newsroom.co.nz",
+      "genre": "True Crime",
       "episodeCount": 0,
       "appleId": null,
-      "appleName": null,
-      "appleUrl": null,
-      "resolution": "unresolved",
-      "resolutionNote": "unresolved"
+      "appleName": "The Boy in the Water",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/delve/id1691056155",
+      "resolution": "manual",
+      "resolutionNote": "DELVE 第 3 季调查系列，保持独立标题，沿用母节目封面"
     },
     {
       "id": "who-trolled-amber",
@@ -28171,31 +28190,33 @@
       "language": "en",
       "aliases": [],
       "feedUrl": null,
-      "artwork": null,
-      "author": null,
-      "genre": null,
+      "artwork": "https://m.media-amazon.com/images/I/51pfCIS-KGL._SL500_.jpg",
+      "author": "Sonoro | Audible Originals",
+      "genre": "Fiction",
       "episodeCount": 0,
       "appleId": null,
-      "appleName": null,
-      "appleUrl": null,
-      "resolution": "unresolved",
-      "resolutionNote": "unresolved"
+      "appleName": "Previa: a Tech Heist",
+      "appleUrl": "https://www.audible.com/pd/PREVIA-A-Tech-Heist-Audiobook/B0C4ZRP8QC",
+      "resolution": "manual",
+      "resolutionNote": "Audible Original"
     },
     {
-      "id": "the-cat-in-the-hat-cast",
-      "name": "The Cat in the Hat Cast",
+      "id": "the-cat-in-the-hat-podcast",
+      "name": "The Cat In The Hat Podcast",
       "language": "en",
-      "aliases": [],
-      "feedUrl": null,
-      "artwork": null,
-      "author": null,
-      "genre": null,
-      "episodeCount": 0,
-      "appleId": null,
-      "appleName": null,
-      "appleUrl": null,
-      "resolution": "unresolved",
-      "resolutionNote": "unresolved"
+      "aliases": [
+        "The Cat in the Hat Cast"
+      ],
+      "feedUrl": "https://rss.art19.com/cat-in-the-hat-cast",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/80/18/74/801874de-bf21-edfe-6782-0dec9ec5baff/mza_15279232664889884719.jpeg/600x600bb.jpg",
+      "author": "Audible Original",
+      "genre": "Kids & Family",
+      "episodeCount": 22,
+      "appleId": 1700518187,
+      "appleName": "The Cat In The Hat Podcast",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-cat-in-the-hat-podcast/id1700518187?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "manual:1700518187"
     },
     {
       "id": "darknet-diaries",
@@ -28578,20 +28599,22 @@
       "resolutionNote": "manual:306106212"
     },
     {
-      "id": "how-to-fix-the-internet",
-      "name": "How to Fix the Internet",
+      "id": "show-4b59028e41",
+      "name": "Privacy's Defenders: Stories From the Fights for Digital Rights",
       "language": "en",
-      "aliases": [],
-      "feedUrl": null,
-      "artwork": null,
-      "author": null,
-      "genre": null,
-      "episodeCount": 0,
-      "appleId": null,
-      "appleName": null,
-      "appleUrl": null,
-      "resolution": "unresolved",
-      "resolutionNote": "unresolved"
+      "aliases": [
+        "How to Fix the Internet"
+      ],
+      "feedUrl": "https://feeds.eff.org/howtofixtheinternet",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/a1/d2/52/a1d25234-c407-02cd-62d0-a56900186b05/mza_17093979931338308259.jpg/600x600bb.jpg",
+      "author": "Electronic Frontier Foundation (EFF)",
+      "genre": "Technology",
+      "episodeCount": 72,
+      "appleId": 1539719568,
+      "appleName": "Privacy's Defenders: Stories From the Fights for Digital Rights",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/privacys-defenders-stories-from-the-fights-for/id1539719568?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "manual:1539719568"
     },
     {
       "id": "michelle-obama",
@@ -28696,22 +28719,6 @@
       "appleUrl": "https://podcasts.apple.com/us/podcast/american-genocide/id1676122919?uo=4",
       "resolution": "apple",
       "resolutionNote": "us:AMERICAN GENOCIDE:exact:100"
-    },
-    {
-      "id": "think-twice",
-      "name": "Think Twice",
-      "language": "en",
-      "aliases": [],
-      "feedUrl": null,
-      "artwork": null,
-      "author": null,
-      "genre": null,
-      "episodeCount": 0,
-      "appleId": null,
-      "appleName": null,
-      "appleUrl": null,
-      "resolution": "unresolved",
-      "resolutionNote": "unresolved"
     },
     {
       "id": "show-d1df49b633",
@@ -28851,15 +28858,15 @@
       "language": "en",
       "aliases": [],
       "feedUrl": null,
-      "artwork": null,
-      "author": null,
-      "genre": null,
+      "artwork": "https://m.media-amazon.com/images/I/511P02Z905L._SL500_.jpg",
+      "author": "Nickelodeon Podcasts | Audible Originals",
+      "genre": "Kids & Family",
       "episodeCount": 0,
       "appleId": null,
-      "appleName": null,
-      "appleUrl": null,
-      "resolution": "unresolved",
-      "resolutionNote": "unresolved"
+      "appleName": "Are You Afraid of the Dark? The Official Podcast",
+      "appleUrl": "https://www.audible.com/podcast/Are-You-Afraid-of-the-Dark-The-Official-Podcast/B0CG6XFQQD",
+      "resolution": "manual",
+      "resolutionNote": "Audible Original"
     },
     {
       "id": "diversity-work",
@@ -28926,22 +28933,6 @@
       "appleUrl": "https://podcasts.apple.com/us/podcast/witnessed-borderlands/id1627341262?uo=4",
       "resolution": "apple",
       "resolutionNote": "us:Witnessed: Borderlands:result_base:95"
-    },
-    {
-      "id": "im-not-a-monster",
-      "name": "I’m Not a Monster",
-      "language": "en",
-      "aliases": [],
-      "feedUrl": null,
-      "artwork": null,
-      "author": null,
-      "genre": null,
-      "episodeCount": 0,
-      "appleId": null,
-      "appleName": null,
-      "appleUrl": null,
-      "resolution": "unresolved",
-      "resolutionNote": "unresolved"
     },
     {
       "id": "suspect",
@@ -29506,20 +29497,22 @@
       "resolutionNote": "manual:354668519"
     },
     {
-      "id": "the-black-fatherhood-podcast",
-      "name": "The Black Fatherhood Podcast",
+      "id": "the-black-fathers-pulse-podcast",
+      "name": "The Black Fathers' Pulse Podcast",
       "language": "en",
-      "aliases": [],
-      "feedUrl": null,
-      "artwork": null,
-      "author": null,
-      "genre": null,
-      "episodeCount": 0,
-      "appleId": null,
-      "appleName": null,
-      "appleUrl": null,
-      "resolution": "unresolved",
-      "resolutionNote": "unresolved"
+      "aliases": [
+        "The Black Fatherhood Podcast"
+      ],
+      "feedUrl": "https://rss.libsyn.com/shows/555072/destinations/4837525.xml",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/20/86/c6/2086c6a1-f651-fc2d-19c7-8b16c12f0612/mza_13022542424104424045.jpeg/600x600bb.jpg",
+      "author": "Dr. Alvin Thomas",
+      "genre": "Kids & Family",
+      "episodeCount": 86,
+      "appleId": 1779171940,
+      "appleName": "The Black Fathers' Pulse Podcast",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-black-fathers-pulse-podcast/id1779171940?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "manual:1779171940"
     },
     {
       "id": "admissible-shreds-of-evidence",
@@ -29538,20 +29531,22 @@
       "resolutionNote": "manual:1668887025"
     },
     {
-      "id": "good-night-stories-for-rebel-girls",
-      "name": "Good Night Stories for Rebel Girls",
+      "id": "rebel-girls",
+      "name": "Rebel Girls",
       "language": "en",
-      "aliases": [],
-      "feedUrl": null,
-      "artwork": null,
-      "author": null,
-      "genre": null,
-      "episodeCount": 0,
-      "appleId": null,
-      "appleName": null,
-      "appleUrl": null,
-      "resolution": "unresolved",
-      "resolutionNote": "unresolved"
+      "aliases": [
+        "Good Night Stories for Rebel Girls"
+      ],
+      "feedUrl": "https://feeds.megaphone.fm/RGS8260109708",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/c1/26/61/c126615e-d3ab-4aea-194b-5617c3dca3b4/mza_13125617115317187187.jpeg/600x600bb.jpg",
+      "author": "Rebel Girls",
+      "genre": "Stories for Kids",
+      "episodeCount": 566,
+      "appleId": 1350594046,
+      "appleName": "Rebel Girls",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/rebel-girls/id1350594046?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "manual:1350594046"
     },
     {
       "id": "a-hot-dog-is-a-sandwich",
@@ -29584,22 +29579,6 @@
       "appleUrl": "https://podcasts.apple.com/us/podcast/tales-from-the-stinky-dragon/id1563814788?uo=4",
       "resolution": "apple",
       "resolutionNote": "manual:1563814788"
-    },
-    {
-      "id": "ten-percent-happier-with-dan-harris",
-      "name": "Ten Percent Happier with Dan Harris",
-      "language": "en",
-      "aliases": [],
-      "feedUrl": null,
-      "artwork": null,
-      "author": null,
-      "genre": null,
-      "episodeCount": 0,
-      "appleId": null,
-      "appleName": null,
-      "appleUrl": null,
-      "resolution": "unresolved",
-      "resolutionNote": "unresolved"
     },
     {
       "id": "mobituaries-with-mo-rocca",
@@ -29702,36 +29681,20 @@
       "resolutionNote": "us:Broken Doors:exact:100"
     },
     {
-      "id": "being-trans-being-golden",
-      "name": "BEING Trans / BEING Golden",
-      "language": "en",
-      "aliases": [],
-      "feedUrl": null,
-      "artwork": null,
-      "author": null,
-      "genre": null,
-      "episodeCount": 0,
-      "appleId": null,
-      "appleName": null,
-      "appleUrl": null,
-      "resolution": "unresolved",
-      "resolutionNote": "unresolved"
-    },
-    {
       "id": "pink-card",
       "name": "Pink Card",
       "language": "en",
       "aliases": [],
       "feedUrl": null,
-      "artwork": null,
-      "author": null,
-      "genre": null,
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/cf/92/db/cf92db5e-937c-da6b-60ec-c16443f0f112/mza_11017366135574542073.jpg/600x600bb.jpg",
+      "author": "ESPN | 30 for 30 Podcasts",
+      "genre": "Sports",
       "episodeCount": 0,
       "appleId": null,
-      "appleName": null,
-      "appleUrl": null,
-      "resolution": "unresolved",
-      "resolutionNote": "unresolved"
+      "appleName": "Pink Card",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/30-for-30-podcasts/id1244784611",
+      "resolution": "manual",
+      "resolutionNote": "ESPN 30 for 30 Podcasts 第 10 季，保持独立标题，沿用母节目封面"
     },
     {
       "id": "finding-tamika",
@@ -29739,15 +29702,15 @@
       "language": "en",
       "aliases": [],
       "feedUrl": null,
-      "artwork": null,
-      "author": null,
-      "genre": null,
+      "artwork": "https://m.media-amazon.com/images/I/61lYxeQ7iuL._SL500_.jpg",
+      "author": "SBH Productions | Audible Originals",
+      "genre": "True Crime",
       "episodeCount": 0,
       "appleId": null,
-      "appleName": null,
-      "appleUrl": null,
-      "resolution": "unresolved",
-      "resolutionNote": "unresolved"
+      "appleName": "Finding Tamika",
+      "appleUrl": "https://www.audible.com.au/pd/Finding-Tamika-Audiobook/B09R5417R9",
+      "resolution": "manual",
+      "resolutionNote": "Audible Original"
     },
     {
       "id": "reclaimed",
@@ -29773,15 +29736,15 @@
       "language": "en",
       "aliases": [],
       "feedUrl": null,
-      "artwork": null,
-      "author": null,
-      "genre": null,
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/d8/c8/39/d8c839e8-9ad2-e260-d99a-602a7d7b290f/mza_17204377400575465837.jpeg/600x600bb.jpg",
+      "author": "Nature Podcast",
+      "genre": "Science",
       "episodeCount": 0,
       "appleId": null,
-      "appleName": null,
-      "appleUrl": null,
-      "resolution": "unresolved",
-      "resolutionNote": "unresolved"
+      "appleName": "Racism in Health: the harms of biased medicine",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/nature-podcast/id81934659",
+      "resolution": "manual",
+      "resolutionNote": "Nature Podcast 2022 专题，保持独立标题，沿用母节目封面"
     },
     {
       "id": "million-bazillion",
@@ -29832,20 +29795,22 @@
       "resolutionNote": "us:The Almanac of Rap:exact:100"
     },
     {
-      "id": "intercepted",
-      "name": "Intercepted",
+      "id": "the-intercept-briefing",
+      "name": "The Intercept Briefing",
       "language": "en",
-      "aliases": [],
-      "feedUrl": null,
-      "artwork": null,
-      "author": null,
-      "genre": null,
-      "episodeCount": 0,
-      "appleId": null,
-      "appleName": null,
-      "appleUrl": null,
-      "resolution": "unresolved",
-      "resolutionNote": "unresolved"
+      "aliases": [
+        "Intercepted"
+      ],
+      "feedUrl": "https://feeds.acast.com/public/shows/f5b64019-68c3-57d4-b70b-043e63e5cbf6",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/25/2a/a9/252aa991-1c53-8056-1d85-f189652424eb/mza_12094206990240944788.jpeg/600x600bb.jpg",
+      "author": "The Intercept",
+      "genre": "Politics",
+      "episodeCount": 429,
+      "appleId": 1195206601,
+      "appleName": "The Intercept Briefing",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-intercept-briefing/id1195206601?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "manual:1195206601"
     },
     {
       "id": "into-america",
@@ -30002,20 +29967,22 @@
       "resolutionNote": "us:The Letter:exact:100"
     },
     {
-      "id": "smokescreen-puppy-kingpin",
-      "name": "Smokescreen: Puppy Kingpin",
+      "id": "puppy-kingpin",
+      "name": "Puppy Kingpin",
       "language": "en",
-      "aliases": [],
-      "feedUrl": null,
-      "artwork": null,
-      "author": null,
-      "genre": null,
-      "episodeCount": 0,
-      "appleId": null,
-      "appleName": null,
-      "appleUrl": null,
-      "resolution": "unresolved",
-      "resolutionNote": "unresolved"
+      "aliases": [
+        "Smokescreen: Puppy Kingpin"
+      ],
+      "feedUrl": "https://rss.pdrl.fm/c214db/feeds.megaphone.fm/smokescreenpuppykingpin",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/b6/07/be/b607be47-5f44-ae58-694f-be65bcbed797/mza_137075412276573120.jpeg/600x600bb.jpg",
+      "author": "Sony Music Entertainment",
+      "genre": "True Crime",
+      "episodeCount": 11,
+      "appleId": 1671238671,
+      "appleName": "Puppy Kingpin",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/puppy-kingpin/id1671238671?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "manual:1671238671"
     },
     {
       "id": "accused",
@@ -30036,20 +30003,22 @@
       "resolutionNote": "us:Accused:exact:100"
     },
     {
-      "id": "run-hide-repeat",
-      "name": "Run Hide Repeat",
+      "id": "personally",
+      "name": "Personally",
       "language": "en",
-      "aliases": [],
-      "feedUrl": null,
-      "artwork": null,
-      "author": null,
-      "genre": null,
-      "episodeCount": 0,
-      "appleId": null,
-      "appleName": null,
-      "appleUrl": null,
-      "resolution": "unresolved",
-      "resolutionNote": "unresolved"
+      "aliases": [
+        "Run Hide Repeat"
+      ],
+      "feedUrl": "https://www.cbc.ca/podcasting/includes/runhiderepeat.xml",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/95/df/d9/95dfd94f-dbd5-b442-bc1b-cf62aaaa4d5b/mza_6203770471144018057.jpg/600x600bb.jpg",
+      "author": "CBC",
+      "genre": "Documentary",
+      "episodeCount": 73,
+      "appleId": 1651894021,
+      "appleName": "Personally",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/personally/id1651894021?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "manual:1651894021"
     },
     {
       "id": "straightiolab",
@@ -30319,15 +30288,15 @@
       "language": "en",
       "aliases": [],
       "feedUrl": null,
-      "artwork": null,
-      "author": null,
-      "genre": null,
+      "artwork": "https://m.media-amazon.com/images/I/81Vvz-dfUhL._SL500_.jpg",
+      "author": "Rebecca Carroll | Audible Originals",
+      "genre": "Society & Culture",
       "episodeCount": 0,
       "appleId": null,
-      "appleName": null,
+      "appleName": "Billie Was a Black Woman",
       "appleUrl": null,
-      "resolution": "unresolved",
-      "resolutionNote": "unresolved"
+      "resolution": "manual",
+      "resolutionNote": "Audible Original"
     },
     {
       "id": "back-issue",
@@ -30706,20 +30675,22 @@
       "resolutionNote": "manual:1485757121"
     },
     {
-      "id": "truth-be-told-w-tonya-mosley",
-      "name": "Truth Be Told w/ Tonya Mosley",
+      "id": "truth-be-told-time-to-thrive",
+      "name": "Truth Be Told: Time to Thrive",
       "language": "en",
-      "aliases": [],
-      "feedUrl": null,
-      "artwork": null,
-      "author": null,
-      "genre": null,
-      "episodeCount": 0,
-      "appleId": null,
-      "appleName": null,
-      "appleUrl": null,
-      "resolution": "unresolved",
-      "resolutionNote": "unresolved"
+      "aliases": [
+        "Truth Be Told w/ Tonya Mosley"
+      ],
+      "feedUrl": "https://feeds.publicradio.org/public_feeds/truth-be-told",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/e2/8f/9a/e28f9a2e-9ece-def6-064f-a4cd940127fb/mza_17163316528185329560.jpg/600x600bb.jpg",
+      "author": "American Public Media",
+      "genre": "Personal Journals",
+      "episodeCount": 87,
+      "appleId": 1462216572,
+      "appleName": "Truth Be Told: Time to Thrive",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/truth-be-told-time-to-thrive/id1462216572?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "manual:1462216572"
     },
     {
       "id": "brown-ambition",
@@ -30775,15 +30746,15 @@
       "language": "en",
       "aliases": [],
       "feedUrl": null,
-      "artwork": null,
-      "author": null,
-      "genre": null,
+      "artwork": "https://image.simplecastcdn.com/images/66a92839-6dce-416e-906d-9362eb76bfed/abd052be-203f-4287-980c-1354be59fee6/allmusicisblackmusic-1920x1920-sxmbug.jpg",
+      "author": "SiriusXM | Smithsonian NMAAHC",
+      "genre": "Music",
       "episodeCount": 0,
       "appleId": null,
-      "appleName": null,
-      "appleUrl": null,
-      "resolution": "unresolved",
-      "resolutionNote": "unresolved"
+      "appleName": "All Music Is Black Music",
+      "appleUrl": "https://all-music-is-black-music.simplecast.com/",
+      "resolution": "manual",
+      "resolutionNote": "SiriusXM / Smithsonian 原创播客，封面取自官方 Simplecast 站点"
     },
     {
       "id": "toxic",
@@ -30820,20 +30791,22 @@
       "resolutionNote": "us:Wild Things: Siegfried & Roy:exact:100"
     },
     {
-      "id": "apple-fitness-time-to-walk",
-      "name": "Apple Fitness+: Time to Walk",
+      "id": "time-to-walk",
+      "name": "Time to Walk",
       "language": "en",
-      "aliases": [],
+      "aliases": [
+        "Apple Fitness+: Time to Walk"
+      ],
       "feedUrl": null,
-      "artwork": null,
-      "author": null,
-      "genre": null,
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/34/fe/fd/34fefd10-2039-380d-7015-dbc28b79f625/mza_7380566725793754773.jpg/600x600bb.jpg",
+      "author": "Apple Fitness+",
+      "genre": "Fitness",
       "episodeCount": 0,
-      "appleId": null,
-      "appleName": null,
-      "appleUrl": null,
-      "resolution": "unresolved",
-      "resolutionNote": "unresolved"
+      "appleId": 1709355553,
+      "appleName": "Time to Walk",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/time-to-walk/id1709355553",
+      "resolution": "manual",
+      "resolutionNote": "Apple Fitness+; Apple lookup 未返回该节目，封面取自 Apple Podcasts 节目页"
     },
     {
       "id": "start-here",
@@ -30907,15 +30880,15 @@
       "language": "en",
       "aliases": [],
       "feedUrl": null,
-      "artwork": null,
-      "author": null,
-      "genre": null,
+      "artwork": "https://m.media-amazon.com/images/I/61W1y-bepnS._SL500_.jpg",
+      "author": "Treefort Media | Audible Originals",
+      "genre": "True Crime",
       "episodeCount": 0,
       "appleId": null,
-      "appleName": null,
-      "appleUrl": null,
-      "resolution": "unresolved",
-      "resolutionNote": "unresolved"
+      "appleName": "Killing Hollywood: The Cotton Club Murder",
+      "appleUrl": "https://www.audible.com/pd/Killing-Hollywood-The-Cotton-Club-Murder-Audiobook/B0932MSB78",
+      "resolution": "manual",
+      "resolutionNote": "Audible Original"
     },
     {
       "id": "we-stay-looking",

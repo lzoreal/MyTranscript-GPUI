@@ -450,7 +450,7 @@ mod tests {
         let text = include_str!("../../../data/year-end-lists.json");
         let a = Archive::parse(text).expect("bundled year-end snapshot must parse");
         assert_eq!(a.lists.len(), 113);
-        assert_eq!(a.shows.len(), 1110);
+        assert_eq!(a.shows.len(), 1106);
         assert_eq!(a.entry_count(), 1977);
         assert_eq!(
             a.lists.iter().filter(|l| l.source_type == "editorial").count(),

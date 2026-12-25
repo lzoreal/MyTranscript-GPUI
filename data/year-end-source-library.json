@@ -1,6 +1,6 @@
 {
  "schemaVersion": 1,
- "generatedAt": "2026-12-25T05:39:04Z",
+ "generatedAt": "2026-12-25T06:25:36Z",
  "scope": "2022–2026 annual podcast lists; Year-End Lists index audit + existing archive cross-check",
  "methodology": "原始链接、发布日期、条目数来自 Year-End Lists 详情页、媒体官网与官方 API；奖项与类型榜（iHeartPodcast Awards、The Ambies、Webby Awards、Signal Awards、Crime Writers On、No Road Long Enough、DeadAnt、Vulture 类型榜）于 2026-12-25 逐届核验并入档。Year-End Lists 会给所有条目按顺序编号，不等于原媒体声明了排名。",
  "stats": {
@@ -564,6 +564,36 @@
       "indexNumbered": true,
       "inArchive": false,
       "archiveListIds": []
+     },
+     {
+      "title": "The Best Comedy Podcasts of 2022",
+      "published": null,
+      "originalUrl": "https://www.vulture.com/article/best-comedy-podcasts-2022.html",
+      "indexUrl": null,
+      "entryCount": 10,
+      "indexNumbered": false,
+      "inArchive": true,
+      "archiveListIds": [
+       "vulture-comedy-2022"
+      ],
+      "sourceType": "genre_selection",
+      "scopeNote": "类型年度精选：喜剧。",
+      "listSourceType": "genre_selection"
+     },
+     {
+      "title": "The Best True-Crime Podcasts of 2022",
+      "published": null,
+      "originalUrl": "https://www.vulture.com/article/best-true-crime-podcasts-2022.html",
+      "indexUrl": null,
+      "entryCount": 10,
+      "indexNumbered": false,
+      "inArchive": true,
+      "archiveListIds": [
+       "vulture-truecrime-2022"
+      ],
+      "sourceType": "genre_selection",
+      "scopeNote": "类型年度精选：真实犯罪。",
+      "listSourceType": "genre_selection"
      },
      {
       "title": "The Best Comedy Podcasts of 2022",
