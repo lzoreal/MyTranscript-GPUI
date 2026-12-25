@@ -448,6 +448,130 @@ class ExpressiveMappingTest {
         assertTrue(ExpressiveMapping.favorites(listOf(s1, s2), { catalog[it].orEmpty() }, emptySet()).isEmpty())
     }
 
+    /* ------------------------------------------------------------ 发现 */
+
+    @Test
+    fun discover_mapping_ranks_collections_catalog_and_chip_filter() {
+        fun s(id: String, cat: String) = show(id).copy(cat = cat)
+        val shows = listOf(s("a", "科技"), s("b", "科技"), s("c", "历史"), s("d", "外部源"), s("e", "科技"))
+        val counts = mapOf("a" to 2, "b" to 1, "c" to 3, "d" to 5, "e" to 0)
+        val subscribed = setOf("a", "c")
+
+        val d = ExpressiveMapping.discover(shows, { counts[it] ?: 0 }, { it in subscribed }, chip = null)
+        // 排行榜：排除「外部源」，按单集数降序（同数保持目录顺序），名次从 1 起
+        assertEquals(listOf("c", "a", "b", "e"), d.ranked.map { it.id })
+        assertEquals(listOf(1, 2, 3, 4), d.ranked.map { it.rank })
+        assertEquals(listOf(true, true, false, false), d.ranked.map { it.subscribed })
+        assertEquals("节目 c", d.ranked.first().name)
+        assertEquals("主播 · 历史", d.ranked.first().meta)
+        // 精选合集：按分类节目数取前 2，各带前 3 个节目
+        assertEquals(listOf("科技", "历史"), d.collections.map { it.category })
+        assertEquals(listOf(3, 1), d.collections.map { it.count })
+        assertEquals(listOf("a", "b", "e"), d.collections[0].shows.map { it.id })
+        assertEquals(listOf("c"), d.collections[1].shows.map { it.id })
+        // 本站目录：未选芯片 = 全部（排除外部源）取前 4
+        assertEquals(listOf("a", "b", "c", "e"), d.catalog.map { it.id })
+        assertEquals(listOf(true, false, true, false), d.catalog.map { it.subscribed })
+        assertEquals(listOf(0, 0, 0, 0), d.catalog.map { it.rank })
+
+        // 选分类芯片：只收窄本站目录，排行与合集仍按全量
+        val hist = ExpressiveMapping.discover(shows, { counts[it] ?: 0 }, { it in subscribed }, chip = "历史")
+        assertEquals(listOf("c"), hist.catalog.map { it.id })
+        assertEquals(listOf("c", "a", "b", "e"), hist.ranked.map { it.id })
+        // 芯片无匹配 → 目录回退全部
+        val none = ExpressiveMapping.discover(shows, { counts[it] ?: 0 }, { it in subscribed }, chip = "不存在")
+        assertEquals(listOf("a", "b", "c", "e"), none.catalog.map { it.id })
+        // 全部节目都是外部源 → 回退整表（不能变成空页）
+        val onlyExt = ExpressiveMapping.discover(listOf(s("d", "外部源")), { 1 }, { false }, chip = null)
+        assertEquals(listOf("d"), onlyExt.ranked.map { it.id })
+        assertEquals(listOf("d"), onlyExt.catalog.map { it.id })
+        assertEquals(listOf("外部源"), onlyExt.collections.map { it.category })
+    }
+
+    @Test
+    fun chart_entries_mapping_meta_subscribed_and_busy() {
+        val e1 = com.myt.cover.data.ChartEntry("1", "硬核 Podcast", "硬件茶谈", "科技", "", "https://apple/1")
+        val e2 = com.myt.cover.data.ChartEntry("2", "无名节目", "某作者", "", "", "https://apple/2")
+        val out = ExpressiveMapping.chartEntries(listOf(e1, e2), { it.appleId == "1" }, busyId = "2")
+        assertEquals(listOf("1", "2"), out.map { it.appleId })
+        assertEquals("硬核 Podcast", out[0].name)
+        assertEquals("科技 · 硬件茶谈", out[0].meta)
+        assertEquals("https://apple/1", out[0].link)
+        assertTrue(out[0].subscribed)
+        assertFalse(out[0].busy) // 已订阅且不在查询中
+        // 分类为空时只留作者，不留孤立分隔符
+        assertEquals("某作者", out[1].meta)
+        assertFalse(out[1].subscribed)
+        assertTrue(out[1].busy)
+        // 没有查询中条目时 busy 全为 false
+        assertTrue(ExpressiveMapping.chartEntries(listOf(e1), { false }, busyId = null).none { it.busy || it.subscribed })
+        assertTrue(ExpressiveMapping.chartEntries(emptyList(), { false }, busyId = null).isEmpty())
+    }
+
+    /* ------------------------------------------------------------ 节目详情 */
+
+    @Test
+    fun show_detail_mapping_tabs_meta_flags_and_empty_texts() {
+        val s = show("rest").copy(cat = "历史")
+        val e1 = episode("e1", "rest", "第一集", dur = 600)
+        val e2 = episode("e2", "rest", "第二集", dur = 5400).copy(transcriptUrl = "https://example.invalid/t.json")
+        val e3 = episode("e3", "rest", "第三集", dur = 3599)
+        val flags = mapOf(
+            "e1" to ExEpisodeFlags(finished = true, fraction = 1f, downloaded = true),
+            "e2" to ExEpisodeFlags(isCurrent = true, playing = true, partial = true, fraction = 0.4f),
+            "e3" to ExEpisodeFlags(downloaded = true, fraction = 0.2f),
+        )
+
+        val fresh = ExpressiveMapping.showDetail(s, listOf(e1, e2, e3), ExShowTab.New, subscribed = true, latestId = "e1") { flags.getValue(it.id) }
+        assertEquals("rest", fresh.id)
+        assertEquals("历史", fresh.cat)
+        assertEquals("主播 · 每周一", fresh.meta)
+        assertTrue(fresh.subscribed)
+        assertEquals("e1", fresh.latestId)
+        assertEquals(ExShowTab.New, fresh.tab)
+        assertEquals(listOf("e1", "e2", "e3"), fresh.episodes.map { it.id })
+        // 行：月份日期 + 时长文案
+        assertEquals("2026/11/13 · 10 分钟", fresh.episodes[0].meta)
+        assertEquals("2026/11/13 · 1 小时 30 分", fresh.episodes[1].meta)
+        assertEquals("2026/11/13 · 1 小时", fresh.episodes[2].meta)
+        assertFalse(fresh.episodes[0].hasTranscript)
+        assertTrue(fresh.episodes[1].hasTranscript)
+        assertTrue(fresh.episodes[0].finished)
+        assertFalse(fresh.episodes[1].finished)
+        assertTrue(fresh.episodes[1].partial)
+        assertEquals(0.4f, fresh.episodes[1].fraction, 1e-6f)
+        assertTrue(fresh.episodes[1].isCurrent)
+        assertTrue(fresh.episodes[1].playing)
+
+        // 最早：倒序
+        val old = ExpressiveMapping.showDetail(s, listOf(e1, e2, e3), ExShowTab.Old, false, "e1") { flags.getValue(it.id) }
+        assertEquals(listOf("e3", "e2", "e1"), old.episodes.map { it.id })
+        // 未听：进度分数 < 0.999
+        val unheard = ExpressiveMapping.showDetail(s, listOf(e1, e2, e3), ExShowTab.Unheard, false, "e1") { flags.getValue(it.id) }
+        assertEquals(listOf("e2", "e3"), unheard.episodes.map { it.id })
+        assertEquals("没有未听完的单集", unheard.emptyText)
+        // 已下载：只留 downloaded
+        val offline = ExpressiveMapping.showDetail(s, listOf(e1, e2, e3), ExShowTab.Offline, false, "e1") { flags.getValue(it.id) }
+        assertEquals(listOf("e1", "e3"), offline.episodes.map { it.id })
+        assertEquals("还没有下载这一集的音频", offline.emptyText)
+        // 空节目
+        val blank = ExpressiveMapping.showDetail(s, emptyList(), ExShowTab.New, false, latestId = null)
+        assertTrue(blank.episodes.isEmpty())
+        assertEquals("这个节目还没有单集", blank.emptyText)
+        assertNull(blank.latestId)
+    }
+
+    @Test
+    fun duration_label_rounds_to_minutes_and_splits_hours() {
+        assertEquals("0 分钟", ExFormat.durationLabel(0))
+        assertEquals("0 分钟", ExFormat.durationLabel(-5))
+        assertEquals("1 分钟", ExFormat.durationLabel(30)) // 30 秒进位到 1 分钟
+        assertEquals("10 分钟", ExFormat.durationLabel(600))
+        assertEquals("1 小时", ExFormat.durationLabel(3599))
+        assertEquals("1 小时 30 分", ExFormat.durationLabel(5400))
+        assertEquals("2 小时", ExFormat.durationLabel(7200))
+    }
+
     /* ------------------------------------------------------------ 下载管理 */
 
     @Test

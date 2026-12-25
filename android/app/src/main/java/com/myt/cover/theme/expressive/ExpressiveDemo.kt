@@ -486,6 +486,61 @@ class ExpressiveDemoController(
         )
     }
 
+    /** 预览订阅态：默认把示例里第一个节目设为已订阅，方便同时看到「已订阅 / 订阅」两种态。 */
+    private val subs: MutableSet<String> = mutableSetOf(ExpressiveDemoData.episodes().first().show.id)
+
+    /** 预览收听进度（分数）：ep-1 听完、ep-4 进行中，其余未听；当前播放集由 nowPlayingId 单独标出。 */
+    private val demoProgress: Map<String, Float> = mapOf("ep-1" to 1f, "ep-4" to 0.42f)
+
+    private fun demoShows(s: ExUiState): List<com.myt.cover.model.Show> = s.episodes.map { it.show }.distinctBy { it.id }
+
+    /** 由当前目录 + 预览订阅态重算发现页三块（正式产品由桥接从 VM 实时派生）。 */
+    private fun withDiscover(s: ExUiState, chip: String?): ExUiState {
+        val discover = ExpressiveMapping.discover(
+            shows = demoShows(s),
+            episodesCount = { id -> s.episodes.count { it.show.id == id } },
+            subscribed = { it in subs },
+            chip = chip,
+        )
+        return s.copy(
+            discover = discover,
+            discoverChip = chip,
+            chartRegion = s.chartRegion.ifBlank { "美国" },
+            chartTab = s.chartTab.ifBlank { "总榜" },
+        )
+    }
+
+    /** 预览榜单：三行按「地区 · 分类」命名，第一行已订阅、第二行查询中（真实数据来自 VM.chartEntries）。 */
+    private fun demoChart(region: String, tab: String): List<ExChartEntry> =
+        demoChartEntries(listOf("$region · $tab 第 1 名", "$region · $tab 第 2 名", "$region · $tab 第 3 名"))
+
+    /** 由目录单集 + 预览进度重算节目详情（hero / 筛选后的单集行）。 */
+    private fun withShow(s: ExUiState): ExUiState {
+        val id = s.showId ?: return s.copy(showDetail = null)
+        val show = s.episodes.firstOrNull { it.show.id == id }?.show ?: return s.copy(showDetail = null)
+        val all = s.episodes.filter { it.show.id == id }.map { it.episode }
+        val detail = ExpressiveMapping.showDetail(
+            show = show,
+            all = all,
+            tab = s.showTab,
+            subscribed = id in subs,
+            latestId = all.firstOrNull()?.id,
+            flags = { ep ->
+                val frac = demoProgress[ep.id] ?: 0f
+                val isCurrent = s.nowPlayingId == ep.id
+                ExEpisodeFlags(
+                    isCurrent = isCurrent,
+                    playing = isCurrent && s.isPlaying,
+                    finished = frac >= 0.999f,
+                    partial = frac > 0.001f && frac < 0.999f,
+                    fraction = frac,
+                    downloaded = s.episodes.firstOrNull { it.id == ep.id }?.isDownloaded == true,
+                )
+            },
+        )
+        return s.copy(showDetail = detail)
+    }
+
     private fun reduce(s: ExUiState, intent: ExIntent): ExUiState {
         return when (intent) {
         ExIntent.TogglePlay -> s.copy(isPlaying = !s.isPlaying)
@@ -633,6 +688,48 @@ class ExpressiveDemoController(
                 )
             )
         }
+        // ---- 发现 ----
+        ExIntent.OpenDiscover -> withDiscover(s.copy(view = ExView.Discover, sheet = ExSheet.None, chartOpen = false), s.discoverChip)
+        is ExIntent.SetDiscoverChip -> if (s.view == ExView.Discover) withDiscover(s, intent.chip) else s
+        ExIntent.OpenChart -> {
+            val region = s.chartRegion.ifBlank { "美国" }
+            val tab = s.chartTab.ifBlank { "总榜" }
+            s.copy(
+                chartOpen = true, chartRegion = region, chartTab = tab,
+                chartLoading = false, chartError = null,
+                chartEntries = if (s.chartEntries.isEmpty()) demoChart(region, tab) else s.chartEntries,
+            )
+        }
+        ExIntent.CloseChart -> s.copy(chartOpen = false)
+        is ExIntent.SelectChartRegion -> if (intent.region == s.chartRegion) s else s.copy(chartRegion = intent.region, chartEntries = demoChart(intent.region, s.chartTab))
+        is ExIntent.SelectChartTab -> if (intent.tab == s.chartTab) s else s.copy(chartTab = intent.tab, chartEntries = demoChart(s.chartRegion, intent.tab))
+        ExIntent.RefreshChart -> s.copy(chartEntries = demoChart(s.chartRegion, s.chartTab), chartError = null, chartLoading = false)
+        is ExIntent.SubscribeChart -> s.copy(chartEntries = s.chartEntries.map { if (it.appleId == intent.appleId) it.copy(busy = false, subscribed = true) else it })
+        is ExIntent.OpenChartLink -> s
+        // ---- 节目详情 ----
+        is ExIntent.OpenShow -> {
+            val from = s.view
+            withShow(
+                s.copy(
+                    view = ExView.ShowDetail, sheet = ExSheet.None, chartOpen = false, showId = intent.id,
+                    showReturn = if (from == ExView.ShowDetail) s.showReturn else from, showTab = ExShowTab.New,
+                )
+            )
+        }
+        is ExIntent.SetShowTab -> if (s.view == ExView.ShowDetail) withShow(s.copy(showTab = intent.tab)) else s
+        is ExIntent.ToggleSubscribe -> {
+            if (intent.id in subs) subs.remove(intent.id) else subs.add(intent.id)
+            when (s.view) {
+                ExView.Discover -> withDiscover(s, s.discoverChip)
+                ExView.ShowDetail -> withShow(s)
+                else -> s
+            }
+        }
+        is ExIntent.PlayShowLatest -> {
+            val latest = s.episodes.firstOrNull { it.show.id == intent.id }?.id ?: return s
+            reduce(s, ExIntent.PlayEpisode(latest, openPlayer = true))
+        }
+        is ExIntent.ShareShow -> s
         ExIntent.OpenLocalFiles -> s.copy(
             view = ExView.LocalFiles,
             sheet = ExSheet.None,
@@ -784,6 +881,10 @@ class ExpressiveDemoController(
         ExIntent.Back -> when {
             s.sheet != ExSheet.None -> s.copy(sheet = ExSheet.None)
             s.view == ExView.LocalFiles && s.localSheet != ExLocalSheet.None -> s.copy(localSheet = ExLocalSheet.None)
+            // 节目详情：回到进来之前那一页，清掉详情持有
+            s.view == ExView.ShowDetail -> s.copy(view = s.showReturn, showId = null, showDetail = null)
+            // 发现页：榜单浮层开着时先收浮层
+            s.view == ExView.Discover && s.chartOpen -> s.copy(chartOpen = false)
             s.view == ExView.Transcript && s.trFocus -> s.copy(trFocus = false)
             s.view == ExView.Transcript -> s.copy(view = ExView.Player, trFocus = false, trJumpSec = null)
             s.view != ExView.Home -> s.copy(

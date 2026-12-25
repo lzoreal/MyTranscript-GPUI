@@ -205,83 +205,34 @@ internal fun FeaturesSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
                 send(ExIntent.ToggleLiked)
             }
         }
-        // 宽条入口：承接经典的「我的 → 资料」二级页（收藏 / 摘录与笔记 / 本地文件）。
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 2.dp)
-                .height(50.dp)
-                .exGlass(RoundedCornerShape(25.dp), 25.dp)
-                .exClick(onClick = { send(ExIntent.OpenFavorites) }, pressScale = 0.97f)
-                .padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            MpIcon(MpIconKind.Star, Modifier.size(19.dp), p.onSurface)
-            Spacer(Modifier.size(11.dp))
-            ExText("收藏单集", size = 14.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            MpIcon(
-                MpIconKind.ChevronDown,
-                Modifier.size(16.dp).graphicsLayer { rotationZ = -90f },
-                p.onSurfaceFaint,
-            )
+        // 宽条入口：承接经典的「我的 → 资料」二级页（发现 / 收藏单集 / 摘录与笔记 / 本地文件 / 下载管理）。
+        @Composable
+        fun exWideRow(label: String, icon: MpIconKind, onClick: () -> Unit) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp)
+                    .height(50.dp)
+                    .exGlass(RoundedCornerShape(25.dp), 25.dp)
+                    .exClick(onClick = onClick, pressScale = 0.97f)
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                MpIcon(icon, Modifier.size(19.dp), p.onSurface)
+                Spacer(Modifier.size(11.dp))
+                ExText(label, size = 14.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                MpIcon(
+                    MpIconKind.ChevronDown,
+                    Modifier.size(16.dp).graphicsLayer { rotationZ = -90f },
+                    p.onSurfaceFaint,
+                )
+            }
         }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 2.dp)
-                .height(50.dp)
-                .exGlass(RoundedCornerShape(25.dp), 25.dp)
-                .exClick(onClick = { send(ExIntent.OpenNotes) }, pressScale = 0.97f)
-                .padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            MpIcon(MpIconKind.Quote, Modifier.size(19.dp), p.onSurface)
-            Spacer(Modifier.size(11.dp))
-            ExText("摘录与笔记", size = 14.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            MpIcon(
-                MpIconKind.ChevronDown,
-                Modifier.size(16.dp).graphicsLayer { rotationZ = -90f },
-                p.onSurfaceFaint,
-            )
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 2.dp)
-                .height(50.dp)
-                .exGlass(RoundedCornerShape(25.dp), 25.dp)
-                .exClick(onClick = { send(ExIntent.OpenLocalFiles) }, pressScale = 0.97f)
-                .padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            MpIcon(MpIconKind.Folder, Modifier.size(19.dp), p.onSurface)
-            Spacer(Modifier.size(11.dp))
-            ExText("本地文件", size = 14.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            MpIcon(
-                MpIconKind.ChevronDown,
-                Modifier.size(16.dp).graphicsLayer { rotationZ = -90f },
-                p.onSurfaceFaint,
-            )
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 2.dp)
-                .height(50.dp)
-                .exGlass(RoundedCornerShape(25.dp), 25.dp)
-                .exClick(onClick = { send(ExIntent.OpenDownloads) }, pressScale = 0.97f)
-                .padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            MpIcon(MpIconKind.Download, Modifier.size(19.dp), p.onSurface)
-            Spacer(Modifier.size(11.dp))
-            ExText("下载管理", size = 14.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            MpIcon(
-                MpIconKind.ChevronDown,
-                Modifier.size(16.dp).graphicsLayer { rotationZ = -90f },
-                p.onSurfaceFaint,
-            )
-        }
+        exWideRow("发现", MpIconKind.Grid) { send(ExIntent.OpenDiscover) }
+        exWideRow("收藏单集", MpIconKind.Star) { send(ExIntent.OpenFavorites) }
+        exWideRow("摘录与笔记", MpIconKind.Quote) { send(ExIntent.OpenNotes) }
+        exWideRow("本地文件", MpIconKind.Folder) { send(ExIntent.OpenLocalFiles) }
+        exWideRow("下载管理", MpIconKind.Download) { send(ExIntent.OpenDownloads) }
     }
 }
 

@@ -20,9 +20,21 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.dp
+
+/** 在线榜单封面的异步加载来源（宿主用 `vm.chartArtwork` 实现；演示页与测试用默认实现 → 落字母封面）。 */
+fun interface ArtworkSource {
+    suspend fun load(url: String): ImageBitmap?
+}
+
+/**
+ * 主题包不直接碰 ViewModel，图片解码能力经这个组合局部传入。
+ */
+val LocalExpressiveArtwork = staticCompositionLocalOf<ArtworkSource> { ArtworkSource { null } }
 
 /**
  * 表现力主题根节点：[state] 唯一数据源，[send] 唯一出口。
@@ -92,6 +104,12 @@ fun ExpressiveApp(
                     ExView.Downloads -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
                         ExDownloadsView(state = state, send = send, contentPadding = pad)
                     }
+                    ExView.Discover -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
+                        ExDiscoverView(state = state, send = send, contentPadding = pad)
+                    }
+                    ExView.ShowDetail -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
+                        ExShowView(state = state, send = send, contentPadding = pad)
+                    }
                     ExView.LocalFiles -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
                         ExLocalFilesView(state = state, send = send, contentPadding = pad)
                     }
@@ -111,6 +129,7 @@ fun ExpressiveApp(
             }
             ExSheetHost(state, send)
             if (state.view == ExView.LocalFiles) ExLocalFilesSheet(state, send)
+            if (state.view == ExView.Discover && state.chartOpen) ExChartSheet(state, send)
         }
     }
 }

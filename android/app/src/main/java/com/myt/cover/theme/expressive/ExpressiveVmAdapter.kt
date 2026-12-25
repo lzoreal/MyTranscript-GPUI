@@ -4,12 +4,15 @@ import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -17,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.content.ContextCompat
@@ -96,6 +100,13 @@ class ExpressiveBridge internal constructor(
     /** 「录一段」请求计数：宿主检查 / 申请麦克风权限后再调 VM 开录。 */
     var recordTicket by mutableStateOf(0)
         private set
+
+    /** 节目分享请求：计数驱动宿主拉起系统分享面板，[sharePayload] 是待分享文案。 */
+    var shareTicket by mutableStateOf(0)
+        private set
+    private var sharePayload: String = ""
+    /** 待分享的节目文案（[shareTicket] 变化时由宿主读取）。 */
+    val shareText: String get() = sharePayload
 
     // ---------- 派生缓存：避免 500ms 进度 tick 反复重建整份单集表 ----------
     private var cachedShows: List<Show>? = null
@@ -346,10 +357,76 @@ class ExpressiveBridge internal constructor(
             val downloadTranscript = onDownloads && vm.downloadTranscript
             val wifiOnlyDownload = onDownloads && vm.wifiOnlyDownload
             val downloadCurrentEnabled = onDownloads && vm.currentEpisode()?.hasAudio == true
+            // 发现页：排行榜（按单集数）、精选合集、本站目录都由目录实时派生；仅发现视图读取，其它页面不订阅。
+            val onDiscover = ui.view == ExView.Discover
+            val discover = if (onDiscover) {
+                ExpressiveMapping.discover(
+                    shows = shows,
+                    episodesCount = { id -> vm.episodesOf(id).size },
+                    subscribed = { id -> vm.isSubscribed(id) },
+                    chip = ui.discoverChip,
+                )
+            } else {
+                ExDiscover()
+            }
+            // 榜单浮层：只在浮层打开时读在线榜单（含每行订阅态 / 查询中标记）。
+            val chartEntries = if (onDiscover && ui.chartOpen) {
+                ExpressiveMapping.chartEntries(vm.chartEntries, { vm.isChartSubscribed(it) }, vm.chartSubscribingId)
+            } else {
+                emptyList()
+            }
+            val chartRegion = if (onDiscover) vm.chartRegion else ""
+            val chartTab = if (onDiscover) vm.chartTab else ""
+            val chartLoading = onDiscover && ui.chartOpen && vm.chartLoading
+            val chartError = if (onDiscover && ui.chartOpen) vm.chartError else null
+            // 节目详情：只在详情视图里按当前筛选芯片拼单集行（进度 / 播放态 / 已下载都在这里派生）。
+            val showDetail = if (ui.view == ExView.ShowDetail) {
+                val detailShow = ui.showId?.let { vm.show(it) }
+                if (detailShow == null) {
+                    null
+                } else {
+                    val all = vm.episodesOf(detailShow.id)
+                    ExpressiveMapping.showDetail(
+                        show = detailShow,
+                        all = all,
+                        tab = ui.showTab,
+                        subscribed = vm.isSubscribed(detailShow.id),
+                        latestId = all.firstOrNull()?.id,
+                        flags = { ep ->
+                            val progressMs = vm.progressMs(ep)
+                            val durMs = ep.durationSec * 1000L
+                            val finished = durMs > 0 && progressMs >= durMs - 15_000L
+                            val isCurrent = pb.currentMediaId == ep.id
+                            ExEpisodeFlags(
+                                isCurrent = isCurrent,
+                                playing = isCurrent && pb.connected && pb.isPlaying && !pb.ended,
+                                finished = finished,
+                                partial = progressMs > 3_000L && !finished,
+                                fraction = if (durMs > 0) (progressMs.toFloat() / durMs).coerceIn(0f, 1f) else 0f,
+                                downloaded = vm.isDownloaded(ep.id),
+                            )
+                        },
+                    )
+                }
+            } else {
+                null
+            }
             // 本地文件只在本地文件视图里读（录音期间 500ms 计时只在那一页触发重组）。
             val onLocal = ui.view == ExView.LocalFiles
             val localFiles = if (onLocal) ExpressiveMapping.localFiles(vm.localFiles, vm.localBatchRunning, vm.localActiveId) else emptyList()
             return ui.copy(
+                discoverChip = ui.discoverChip,
+                discover = discover,
+                chartOpen = ui.chartOpen,
+                chartRegion = chartRegion,
+                chartTab = chartTab,
+                chartLoading = chartLoading,
+                chartError = chartError,
+                chartEntries = chartEntries,
+                showId = if (ui.view == ExView.ShowDetail) ui.showId else null,
+                showReturn = ui.showReturn,
+                showTab = ui.showTab,
+                showDetail = showDetail,
                 downloads = downloads,
                 downloadTotalBytes = downloadTotalBytes,
                 downloadCount = downloadCount,
@@ -497,6 +574,49 @@ class ExpressiveBridge internal constructor(
                 vm.deleteDownload(intent.id)
             }
             ExIntent.ClearDownloads -> vm.clearDownloads()
+            // ---- 发现 ----
+            ExIntent.OpenDiscover -> ui = ui.copy(view = ExView.Discover, sheet = ExSheet.None, chartOpen = false)
+            is ExIntent.SetDiscoverChip -> ui = ui.copy(discoverChip = intent.chip)
+            ExIntent.OpenChart -> {
+                ui = ui.copy(chartOpen = true)
+                // 与经典 ChartSheet 的 LaunchedEffect 同口径：没数据、没在加载、没出错时才自动拉一次
+                if (!vm.chartLoading && vm.chartEntries.isEmpty() && vm.chartError == null) vm.loadChart()
+            }
+            ExIntent.CloseChart -> ui = ui.copy(chartOpen = false)
+            is ExIntent.SelectChartRegion -> vm.selectChartRegion(intent.region)
+            is ExIntent.SelectChartTab -> vm.selectChartTab(intent.tab)
+            ExIntent.RefreshChart -> vm.loadChart(force = true)
+            is ExIntent.SubscribeChart -> vm.chartEntries.firstOrNull { it.appleId == intent.appleId }?.let { vm.subscribeChartEntry(it) }
+            is ExIntent.OpenChartLink -> {
+                val link = vm.chartEntries.firstOrNull { it.appleId == intent.appleId }?.link?.takeIf { it.isNotBlank() } ?: return
+                runCatching {
+                    app.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            }
+            // ---- 节目详情 ----
+            is ExIntent.OpenShow -> {
+                val from = ui.view
+                ui = ui.copy(
+                    view = ExView.ShowDetail,
+                    sheet = ExSheet.None,
+                    chartOpen = false,
+                    showId = intent.id,
+                    showReturn = if (from == ExView.ShowDetail) ui.showReturn else from,
+                    showTab = ExShowTab.New,
+                )
+            }
+            is ExIntent.SetShowTab -> ui = ui.copy(showTab = intent.tab)
+            is ExIntent.ToggleSubscribe -> vm.toggleSubscription(intent.id)
+            is ExIntent.PlayShowLatest -> {
+                vm.playShowLatest(intent.id)
+                // 没有单集时 playShowLatest 自己 toast，不切页
+                if (vm.episodesOf(intent.id).isNotEmpty()) ui = ui.copy(view = ExView.Player, sheet = ExSheet.None)
+            }
+            is ExIntent.ShareShow -> {
+                val s = vm.show(intent.id) ?: return
+                sharePayload = "${s.name} — ${s.host} · ${s.freq} · ${s.cat}"
+                shareTicket += 1
+            }
             ExIntent.OpenLocalFiles -> ui = ui.copy(view = ExView.LocalFiles, sheet = ExSheet.None, localSheet = ExLocalSheet.None)
             ExIntent.OpenLocalImportSheet -> ui = ui.copy(localSheet = ExLocalSheet.Import)
             ExIntent.OpenLocalLinkSheet -> {
@@ -667,7 +787,11 @@ class ExpressiveBridge internal constructor(
             s.view == ExView.Stats -> ui.copy(view = ExView.Home, sheet = ExSheet.None, statsDay = -1, statsDate = "")
             // 本地文件页内有浮层时先收浮层（录音浮层由录制状态驱动，不靠这一支）
             s.view == ExView.LocalFiles && s.localSheet != ExLocalSheet.None -> ui.copy(localSheet = ExLocalSheet.None)
-            s.view != ExView.Home -> ui.copy(view = ExView.Home, sheet = ExSheet.None)
+            // 节目详情：回到进来之前那一页（发现 / 搜索 / 首页），清掉详情持有
+            s.view == ExView.ShowDetail -> ui.copy(view = s.showReturn, showId = null, showDetail = null, sheet = ExSheet.None)
+            // 发现页：榜单浮层开着时先收浮层
+            s.view == ExView.Discover && s.chartOpen -> ui.copy(chartOpen = false)
+            s.view != ExView.Home -> ui.copy(view = ExView.Home, sheet = ExSheet.None, chartOpen = false)
             else -> ui
         }
     }
@@ -749,13 +873,31 @@ fun ExpressiveThemeHost(
         }
     }
 
-    ExpressiveApp(
-        state = state,
-        send = bridge::send,
-        modifier = modifier,
-        bassSource = bassSource,
-        onExitTheme = { ExpressivePrefs.disable(appContext) },
-    )
+    LaunchedEffect(bridge.shareTicket) {
+        if (bridge.shareTicket > 0) {
+            val payload = bridge.shareText
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, payload)
+            }
+            runCatching { context.startActivity(Intent.createChooser(send, null)) }
+        }
+    }
+
+    val artworkLoader = remember(vm) {
+        object : ArtworkSource {
+            override suspend fun load(url: String): ImageBitmap? = vm.chartArtwork(url)
+        }
+    }
+    CompositionLocalProvider(LocalExpressiveArtwork provides artworkLoader) {
+        ExpressiveApp(
+            state = state,
+            send = bridge::send,
+            modifier = modifier,
+            bassSource = bassSource,
+            onExitTheme = { ExpressivePrefs.disable(appContext) },
+        )
+    }
 }
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {

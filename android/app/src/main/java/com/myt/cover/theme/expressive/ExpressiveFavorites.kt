@@ -70,13 +70,24 @@ fun ExFavoritesView(
             }
             if (items.isEmpty()) {
                 item(key = "empty") {
-                    ExText(
-                        text = "还没有收藏的单集",
-                        size = 14.sp,
-                        weight = FontWeight.Medium,
-                        color = p.onSurfaceFaint,
-                        modifier = Modifier.padding(top = 26.dp),
-                    )
+                    Column(Modifier.padding(top = 26.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        ExText(
+                            text = "还没有收藏的单集",
+                            size = 14.sp,
+                            weight = FontWeight.Medium,
+                            color = p.onSurfaceFaint,
+                        )
+                        Row(
+                            modifier = Modifier
+                                .height(36.dp)
+                                .exGlass(RoundedCornerShape(50), 18.dp)
+                                .exClick(onClick = { send(ExIntent.OpenDiscover) }, pressScale = 0.96f)
+                                .padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ExText("去发现", size = 13.sp, weight = FontWeight.SemiBold, color = p.primary)
+                        }
+                    }
                 }
             } else {
                 item(key = "gap") { Spacer(Modifier.height(8.dp)) }

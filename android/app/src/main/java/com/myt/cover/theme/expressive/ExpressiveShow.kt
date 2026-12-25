@@ -1,0 +1,294 @@
+package com.myt.cover.theme.expressive
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.myt.cover.ui.MpIcon
+import com.myt.cover.ui.MpIconKind
+
+/**
+ * 节目详情（对应经典 ShowScreen）：封面 hero + 分类 / 名称 / 主播 · 频率、最新一集与订阅、
+ * 最新 / 最早 / 未听 / 已下载 四枚筛选芯片、单集行（日期 · 时长 · 文字稿等标记、播放态、进行中进度条）。
+ * 用留白与字重分层，不加卡片容器与分隔线。
+ */
+@Composable
+fun ExShowView(
+    state: ExUiState,
+    send: (ExIntent) -> Unit,
+    contentPadding: PaddingValues,
+    modifier: Modifier = Modifier,
+) {
+    val detail = state.showDetail ?: return
+    val p = exPalette()
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 20.dp,
+            end = 20.dp,
+            top = contentPadding.calculateTopPadding(),
+            bottom = contentPadding.calculateBottomPadding() + 28.dp,
+        ),
+    ) {
+        item(key = "header", contentType = "header") {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ExIconButton(
+                    icon = MpIconKind.Back,
+                    contentDescription = "返回",
+                    onClick = { send(ExIntent.Back) },
+                    size = 42.dp,
+                    iconSize = 20.dp,
+                )
+                Spacer(Modifier.weight(1f))
+                ExIconButton(
+                    icon = MpIconKind.Share,
+                    contentDescription = "分享节目",
+                    onClick = { send(ExIntent.ShareShow(detail.id)) },
+                    size = 42.dp,
+                    iconSize = 18.dp,
+                    glass = false,
+                    tint = p.onSurfaceVariant,
+                )
+            }
+        }
+        item(key = "hero", contentType = "hero") {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                ExCover(
+                    show = detail.show,
+                    modifier = Modifier.size(112.dp),
+                    shape = RoundedCornerShape(24.dp),
+                    monoSize = 30.sp,
+                )
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    ExText(
+                        text = detail.cat.uppercase(),
+                        size = 11.5.sp,
+                        weight = FontWeight.Bold,
+                        letterSpacing = 1.5.sp,
+                        color = p.onSurfaceVariant,
+                    )
+                    ExText(
+                        text = detail.show.name,
+                        size = 26.sp,
+                        weight = FontWeight.ExtraBold,
+                        maxLines = 3,
+                        lineHeight = 30.sp,
+                        letterSpacing = (-0.6).sp,
+                        modifier = Modifier.padding(top = 5.dp),
+                    )
+                    ExText(
+                        text = detail.meta,
+                        size = 12.5.sp,
+                        weight = FontWeight.Medium,
+                        color = p.onSurfaceVariant,
+                        maxLines = 2,
+                        lineHeight = 18.sp,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+            }
+        }
+        item(key = "actions", contentType = "actions") {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                val canPlay = detail.latestId != null
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (canPlay) p.primary else p.onSurface.copy(alpha = 0.10f))
+                        .exClick(enabled = canPlay, onClick = { send(ExIntent.PlayShowLatest(detail.id)) }, pressScale = 0.96f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    MpIcon(MpIconKind.Play, Modifier.size(16.dp), if (canPlay) p.onPrimary else p.onSurfaceFaint)
+                    Spacer(Modifier.width(6.dp))
+                    ExText(
+                        text = "最新一集",
+                        size = 14.sp,
+                        weight = FontWeight.SemiBold,
+                        color = if (canPlay) p.onPrimary else p.onSurfaceFaint,
+                    )
+                }
+                val subscribed = detail.subscribed
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(44.dp)
+                        .then(
+                            if (subscribed) Modifier.clip(RoundedCornerShape(50)).background(p.primaryContainer)
+                            else Modifier.exGlass(RoundedCornerShape(50), 22.dp)
+                        )
+                        .exClick(onClick = { send(ExIntent.ToggleSubscribe(detail.id)) }, pressScale = 0.96f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ExText(
+                        text = if (subscribed) "已订阅" else "订阅",
+                        size = 14.sp,
+                        weight = FontWeight.SemiBold,
+                        color = if (subscribed) p.onPrimaryContainer else p.onSurface,
+                    )
+                }
+            }
+        }
+        item(key = "chips", contentType = "chips") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ExShowTab.entries.forEach { tab ->
+                    ExChip(
+                        text = tab.label,
+                        selected = detail.tab == tab,
+                        height = 34.dp,
+                        onClick = { send(ExIntent.SetShowTab(tab)) },
+                    )
+                }
+            }
+        }
+        if (detail.episodes.isEmpty()) {
+            item(key = "empty") {
+                ExText(
+                    text = detail.emptyText,
+                    size = 14.sp,
+                    weight = FontWeight.Medium,
+                    color = p.onSurfaceFaint,
+                    modifier = Modifier.padding(top = 26.dp),
+                )
+            }
+        } else {
+            item(key = "gap") { Spacer(Modifier.height(4.dp)) }
+            items(detail.episodes, key = { it.id }, contentType = { "episode" }) { ep ->
+                ExShowEpisodeRow(ep, send)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExShowEpisodeRow(ep: ExShowEpisode, send: (ExIntent) -> Unit) {
+    val p = exPalette()
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .exClick(onClick = { send(ExIntent.PlayEpisode(ep.id, openPlayer = true)) }, pressScale = 0.99f, highlight = 0.04f)
+            .padding(vertical = 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ExText(text = ep.meta, size = 11.5.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant, maxLines = 1)
+                    if (ep.hasTranscript) {
+                        ExText(" · 文字稿", size = 11.5.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant, maxLines = 1)
+                    }
+                    if (ep.isSample) {
+                        ExText(" · 无在线音频", size = 11.5.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant, maxLines = 1)
+                    }
+                    if (ep.finished) {
+                        ExText(" · 已听完", size = 11.5.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant, maxLines = 1)
+                    }
+                    if (ep.playing) {
+                        Spacer(Modifier.width(8.dp))
+                        ExEqBars(playing = true, height = 11.dp)
+                    }
+                }
+                ExText(
+                    text = ep.title,
+                    size = 15.sp,
+                    weight = FontWeight.SemiBold,
+                    maxLines = 3,
+                    lineHeight = 21.sp,
+                    letterSpacing = (-0.2).sp,
+                    color = if (ep.isCurrent) p.primary else p.onSurface,
+                    modifier = Modifier.padding(top = 5.dp, end = 6.dp),
+                )
+                if (ep.partial) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 9.dp, end = 56.dp)
+                            .height(2.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(p.onSurface.copy(alpha = 0.12f))
+                    ) {
+                        if (ep.fraction > 0.001f) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth(ep.fraction)
+                                    .fillMaxHeight()
+                                    .background(p.primary)
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            val playingThis = ep.isCurrent && ep.playing
+            val cd = when {
+                playingThis -> "暂停 ${ep.title}"
+                ep.partial -> "继续播放 ${ep.title}"
+                else -> "播放 ${ep.title}"
+            }
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(if (ep.isCurrent) p.primary else p.onSurface.copy(alpha = 0.08f))
+                    .exClick(
+                        onClick = {
+                            if (ep.isCurrent) send(ExIntent.TogglePlay)
+                            else send(ExIntent.PlayEpisode(ep.id, openPlayer = true))
+                        },
+                        pressScale = 0.92f,
+                    )
+                    .semantics { contentDescription = cd },
+                contentAlignment = Alignment.Center,
+            ) {
+                MpIcon(
+                    kind = if (playingThis) MpIconKind.Pause else MpIconKind.Play,
+                    modifier = Modifier.size(17.dp),
+                    tint = if (ep.isCurrent) p.onPrimary else p.onSurface,
+                )
+            }
+        }
+    }
+}

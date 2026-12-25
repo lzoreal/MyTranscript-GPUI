@@ -8,7 +8,10 @@ import com.myt.cover.model.WordTime
 import java.util.Locale
 
 /** 主题内的一级画面。 */
-enum class ExView { Home, Inbox, History, Stats, Radio, LocalFiles, Notes, Favorites, Downloads, Search, Player, Transcript, Settings }
+enum class ExView { Home, Inbox, History, Stats, Radio, LocalFiles, Notes, Favorites, Downloads, Discover, ShowDetail, Search, Player, Transcript, Settings }
+
+/** 节目详情单集筛选（对应经典 ShowScreen 的 最新/最早/未听/已下载 四枚芯片）。 */
+enum class ExShowTab(val label: String) { New("最新"), Old("最早"), Unheard("未听"), Offline("已下载") }
 
 /** 本地文件页内的浮层：导入方式选择 / 从链接导入（录音浮层由录制状态自动撑起）。 */
 enum class ExLocalSheet { None, Import, Link }
@@ -226,6 +229,80 @@ data class ExDownloadItem(
     val done: Boolean,
 )
 
+/** 节目卡片（发现页排行榜 / 本站目录 / 订阅态共用）：封面 + 名称 + 「主播 · 分类」+ 订阅态。 */
+@Immutable
+data class ExShowCard(
+    val id: String,
+    val show: Show,
+    val name: String,
+    /** 「主播 · 分类」（目录行）或分类名（排行卡另带 cat）。 */
+    val meta: String,
+    val cat: String,
+    val subscribed: Boolean,
+    /** 排行榜名次（1 起）；目录行为 0。 */
+    val rank: Int = 0,
+)
+
+/** 精选合集：分类名 + 该分类节目数 + 前三个节目。 */
+@Immutable
+data class ExCollection(
+    val category: String,
+    val count: Int,
+    val shows: List<Show>,
+)
+
+/** 发现页一次派生出的三块：排行榜（最多 8）、精选合集（最多 2）、本站目录（最多 4）。 */
+@Immutable
+data class ExDiscover(
+    val ranked: List<ExShowCard> = emptyList(),
+    val collections: List<ExCollection> = emptyList(),
+    val catalog: List<ExShowCard> = emptyList(),
+)
+
+/** Apple Podcasts 榜单一行（在线榜单浮层）：名次 + 名称 + 「分类 · 作者」+ 订阅/查询中。 */
+@Immutable
+data class ExChartEntry(
+    val appleId: String,
+    val name: String,
+    val meta: String,
+    val link: String,
+    val artworkUrl: String,
+    val subscribed: Boolean,
+    val busy: Boolean,
+)
+
+/** 节目详情里的一条单集：标题 + 「日期 · 时长」+ 文字稿等标记 + 收听进度与播放态。 */
+@Immutable
+data class ExShowEpisode(
+    val id: String,
+    val title: String,
+    val meta: String,
+    val hasTranscript: Boolean,
+    val isSample: Boolean,
+    val finished: Boolean,
+    val partial: Boolean,
+    val fraction: Float,
+    val isCurrent: Boolean,
+    val playing: Boolean,
+)
+
+/** 节目详情（仅 ShowDetail 视图填充）：hero + 订阅态 + 当前筛选下的单集列表。 */
+@Immutable
+data class ExShowDetail(
+    val id: String,
+    val show: Show,
+    val cat: String,
+    /** 「主播 · 更新频率」。 */
+    val meta: String,
+    val subscribed: Boolean,
+    /** 目录里第一集的 id（「最新一集」按钮起播目标）；没有单集时为 null。 */
+    val latestId: String?,
+    val tab: ExShowTab,
+    val episodes: List<ExShowEpisode>,
+    /** 当前筛选下的空态文案。 */
+    val emptyText: String,
+)
+
 /** 直播电台一行（目录项 / 在播台）。 */
 @Immutable
 data class ExStation(
@@ -337,6 +414,26 @@ data class ExUiState(
     val wifiOnlyDownload: Boolean = false,
     /** 「下载当前单集」是否可点：当前集存在且有音频。 */
     val downloadCurrentEnabled: Boolean = false,
+    // ---- 发现（仅 Discover 视图读取；charts 只在榜单浮层打开时填）----
+    /** 发现页选中的分类芯片（null = 全部）。 */
+    val discoverChip: String? = null,
+    val discover: ExDiscover = ExDiscover(),
+    /** 榜单浮层（发现页内）：对应经典 vm.discoverChartOpen + ChartSheet。 */
+    val chartOpen: Boolean = false,
+    val chartRegion: String = "",
+    val chartTab: String = "",
+    val chartLoading: Boolean = false,
+    val chartError: String? = null,
+    val chartEntries: List<ExChartEntry> = emptyList(),
+
+    // ---- 节目详情（仅 ShowDetail 视图填充）----
+    /** 当前详情节目 id；离开详情后为 null。 */
+    val showId: String? = null,
+    /** 进入详情前所在视图（返回时回到这里）。 */
+    val showReturn: ExView = ExView.Home,
+    val showTab: ExShowTab = ExShowTab.New,
+    val showDetail: ExShowDetail? = null,
+
     /** 文字稿视图一次性的定位秒数（书签「回到原文那一句」）；消费后不再重复滚动。 */
     val trJumpSec: Double? = null,
     /** 本地文件列表（仅本地文件视图填充）：首两字母封面 + 「时长 · 转写状态」。 */
@@ -454,6 +551,29 @@ sealed interface ExIntent {
     /** 尾部 ✕：下载中取消，已下载删除（由桥接按实时状态分派）。 */
     data class RemoveDownload(val id: String) : ExIntent
     data object ClearDownloads : ExIntent
+    // ---- 发现 ----
+    data object OpenDiscover : ExIntent
+    /** 点分类芯片：同名再点取消（传 null 直接取消）。 */
+    data class SetDiscoverChip(val chip: String?) : ExIntent
+    data object OpenChart : ExIntent
+    data object CloseChart : ExIntent
+    data class SelectChartRegion(val region: String) : ExIntent
+    data class SelectChartTab(val tab: String) : ExIntent
+    /** 刷新榜单（经典 loadChart(force = true)；首次打开榜单浮层时也会自动加载）。 */
+    data object RefreshChart : ExIntent
+    /** 订阅榜单条目（经典 subscribeChartEntry：查询 RSS 后并入目录）。 */
+    data class SubscribeChart(val appleId: String) : ExIntent
+    /** 用外部浏览器打开榜单条目的 Apple 链接。 */
+    data class OpenChartLink(val appleId: String) : ExIntent
+    // ---- 节目详情 ----
+    data class OpenShow(val id: String) : ExIntent
+    data class SetShowTab(val tab: ExShowTab) : ExIntent
+    /** 订阅 / 取消订阅节目（调既有 toggleSubscription）。 */
+    data class ToggleSubscribe(val id: String) : ExIntent
+    /** 起播该节目最新一集（调既有 playShowLatest）。 */
+    data class PlayShowLatest(val id: String) : ExIntent
+    /** 分享节目文案（宿主拉起系统分享）。 */
+    data class ShareShow(val id: String) : ExIntent
     data object OpenLocalFiles : ExIntent
     data object OpenLocalImportSheet : ExIntent
     data object OpenLocalLinkSheet : ExIntent
@@ -585,6 +705,16 @@ object ExFormat {
             h > 0 -> "$h 小时"
             else -> "$m 分钟"
         }
+    }
+
+    /** 单集时长文案，与经典 `formatDurationLabel` 同口径：分钟取整（30 秒进位）、到小时拆「X 小时 Y 分」。 */
+    fun durationLabel(durationSec: Int): String {
+        if (durationSec <= 0) return "0 分钟"
+        val minutes = (durationSec + 30) / 60
+        if (minutes < 60) return "${minutes.coerceAtLeast(1)} 分钟"
+        val hours = minutes / 60
+        val rem = minutes % 60
+        return if (rem == 0) "$hours 小时" else "$hours 小时 $rem 分"
     }
 
     /** 录音时长 MM:SS（与经典录音浮层同口径）。 */

@@ -1,5 +1,6 @@
 package com.myt.cover.theme.expressive
 
+import com.myt.cover.data.ChartEntry
 import com.myt.cover.data.LocalAudio
 import com.myt.cover.data.RadioStation
 import com.myt.cover.model.Episode
@@ -18,6 +19,16 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+/** 单集收听标记（节目详情行用）：由 VM 的进度 / 播放态派生，纯数据便于单测。 */
+data class ExEpisodeFlags(
+    val isCurrent: Boolean = false,
+    val playing: Boolean = false,
+    val finished: Boolean = false,
+    val partial: Boolean = false,
+    val fraction: Float = 0f,
+    val downloaded: Boolean = false,
+)
 
 /**
  * 领域模型 → 表现力主题状态 的纯映射（桥接层与单测共用；不碰 Android、不碰 ViewModel）。
@@ -260,7 +271,115 @@ object ExpressiveMapping {
         )
     }
 
-    /** 下载 id 集合：已下载 ∪ 下载中，去重后按字典序（与经典下载页同口径）。 */
+    /**
+     * 发现页派生（对应经典 DiscoverScreen）：
+     * - 池子排除「外部源」节目；若全被排除则回退整表；
+     * - 排行榜：全部节目按单集数降序取前 8（同数保持目录顺序）；
+     * - 精选合集：按分类节目数取前 2 个分类，各带前 3 个节目；
+     * - 本站目录：分类芯片过滤（无结果回退全部）后取前 4 个节目。
+     */
+    fun discover(
+        shows: List<Show>,
+        episodesCount: (String) -> Int,
+        subscribed: (String) -> Boolean,
+        chip: String?,
+        featured: Int = 8,
+        collectionLimit: Int = 2,
+        catalogLimit: Int = 4,
+    ): ExDiscover {
+        val all = shows.filter { it.cat != "外部源" }.ifEmpty { shows }
+        val filtered = if (chip == null) all else all.filter { it.cat == chip }
+        val pool = filtered.ifEmpty { all }
+        val ranked = all.sortedByDescending { episodesCount(it.id) }.take(featured).mapIndexed { index, show ->
+            ExShowCard(
+                id = show.id, show = show, name = show.name,
+                meta = listOf(show.host, show.cat).filter { it.isNotBlank() }.joinToString(" · "),
+                cat = show.cat, subscribed = subscribed(show.id), rank = index + 1,
+            )
+        }
+        val collections = all.groupBy { it.cat }.entries.sortedByDescending { it.value.size }.take(collectionLimit).map { entry ->
+            ExCollection(category = entry.key, count = entry.value.size, shows = entry.value.take(3))
+        }
+        val catalog = pool.take(catalogLimit).map { show ->
+            ExShowCard(
+                id = show.id, show = show, name = show.name,
+                meta = listOf(show.host, show.cat).filter { it.isNotBlank() }.joinToString(" · "),
+                cat = show.cat, subscribed = subscribed(show.id),
+            )
+        }
+        return ExDiscover(ranked = ranked, collections = collections, catalog = catalog)
+    }
+
+/** 榜单条目映射：归类「分类 · 作者」并带上订阅态与查询中标记。 */
+    fun chartEntries(
+        entries: List<ChartEntry>,
+        subscribed: (ChartEntry) -> Boolean,
+        busyId: String?,
+    ): List<ExChartEntry> = entries.map { e ->
+        ExChartEntry(
+            appleId = e.appleId,
+            name = e.name,
+            meta = listOf(e.genre, e.artist).filter { it.isNotBlank() }.joinToString(" · "),
+            link = e.link,
+            artworkUrl = e.artworkUrl,
+            subscribed = subscribed(e),
+            busy = busyId == e.appleId,
+        )
+    }
+
+/**
+     * 节目详情（对应经典 ShowScreen）：
+     * 按筛选芯片取单集（最新=目录序 / 最早=倒序 / 未听=进度分数 < 0.999 / 已下载），
+     * 行带「日期 · 时长」、文字稿标记、无在线音频标记、听完/进行中/播放态。
+     */
+    fun showDetail(
+        show: Show,
+        all: List<Episode>,
+        tab: ExShowTab,
+        subscribed: Boolean,
+        latestId: String?,
+        flags: (Episode) -> ExEpisodeFlags = { ExEpisodeFlags() },
+    ): ExShowDetail {
+        val filtered = when (tab) {
+            ExShowTab.New -> all
+            ExShowTab.Old -> all.reversed()
+            ExShowTab.Unheard -> all.filter { flags(it).fraction < 0.999f }
+            ExShowTab.Offline -> all.filter { flags(it).downloaded }
+        }
+        val rows = filtered.map { ep ->
+            val f = flags(ep)
+            ExShowEpisode(
+                id = ep.id,
+                title = ep.title,
+                meta = listOf(ep.dateLabel, ExFormat.durationLabel(ep.durationSec)).filter { it.isNotBlank() }.joinToString(" · "),
+                hasTranscript = !ep.transcriptAsset.isNullOrBlank() || !ep.transcriptUrl.isNullOrBlank(),
+                isSample = ep.isSample,
+                finished = f.finished,
+                partial = f.partial,
+                fraction = f.fraction.coerceIn(0f, 1f),
+                isCurrent = f.isCurrent,
+                playing = f.playing,
+            )
+        }
+        val emptyText = when (tab) {
+            ExShowTab.Unheard -> "没有未听完的单集"
+            ExShowTab.Offline -> "还没有下载这一集的音频"
+            else -> "这个节目还没有单集"
+        }
+        return ExShowDetail(
+            id = show.id,
+            show = show,
+            cat = show.cat,
+            meta = listOf(show.host, show.freq).filter { it.isNotBlank() }.joinToString(" · "),
+            subscribed = subscribed,
+            latestId = latestId,
+            tab = tab,
+            episodes = rows,
+            emptyText = emptyText,
+        )
+    }
+
+/** 下载 id 集合：已下载 ∪ 下载中，去重后按字典序（与经典下载页同口径）。 */
     fun downloadIds(downloaded: Set<String>, progressKeys: Set<String>): List<String> =
         (downloaded + progressKeys).distinct().sorted()
 

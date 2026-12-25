@@ -760,6 +760,132 @@ class ExpressiveThemeTest {
     }
 
     @Test
+    fun demo_discover_chart_sheet_and_show_detail() {
+        val c = ExpressiveDemoController(systemDark = { true })
+        val eps = c.state.episodes
+        val shows = eps.map { it.show }.distinctBy { it.id }
+        fun count(id: String) = eps.count { it.show.id == id }
+        val firstShowId = eps.first().show.id
+
+        // 全部功能 → 发现
+        c.send(ExIntent.OpenFeatures)
+        c.send(ExIntent.OpenDiscover)
+        assertEquals(ExView.Discover, c.state.view)
+        assertEquals(ExSheet.None, c.state.sheet)
+        val d = c.state.discover
+        // 排行榜：按单集数降序、名次从 1 起；默认只有第一个节目已订阅
+        assertEquals(shows.sortedByDescending { count(it.id) }.take(8).map { it.id }, d.ranked.map { it.id })
+        assertEquals((1..d.ranked.size).toList(), d.ranked.map { it.rank })
+        assertEquals(listOf(firstShowId), d.ranked.filter { it.subscribed }.map { it.id })
+        // 精选合集：分类节目数前 2，各带前 3 个节目
+        val catGroups = shows.groupBy { it.cat }.entries.sortedByDescending { it.value.size }.take(2)
+        assertEquals(catGroups.map { it.key }, d.collections.map { it.category })
+        assertEquals(catGroups[0].value.size, d.collections[0].count)
+        assertEquals(catGroups[0].value.take(3).map { it.id }, d.collections[0].shows.map { it.id })
+        // 本站目录：目录顺序前 4
+        assertEquals(shows.take(4).map { it.id }, d.catalog.map { it.id })
+
+        // 分类芯片：只收窄本站目录；再点同一枚取消
+        val cat = eps.first().show.cat
+        c.send(ExIntent.SetDiscoverChip(cat))
+        assertEquals(cat, c.state.discoverChip)
+        assertEquals(shows.filter { it.cat == cat }.take(4).map { it.id }, c.state.discover.catalog.map { it.id })
+        c.send(ExIntent.SetDiscoverChip(null))
+        assertEquals(shows.take(4).map { it.id }, c.state.discover.catalog.map { it.id })
+
+        // 榜单浮层：打开即补齐默认地区/分类与三行示例
+        c.send(ExIntent.OpenChart)
+        assertTrue(c.state.chartOpen)
+        assertEquals("美国", c.state.chartRegion)
+        assertEquals("总榜", c.state.chartTab)
+        assertEquals(3, c.state.chartEntries.size)
+        assertEquals("美国 · 总榜 第 1 名", c.state.chartEntries[0].name)
+        assertEquals(listOf(true, false, false), c.state.chartEntries.map { it.subscribed })
+        assertEquals(listOf(false, true, false), c.state.chartEntries.map { it.busy })
+        // 订阅第二行：查询中 → 已订阅
+        c.send(ExIntent.SubscribeChart(c.state.chartEntries[1].appleId))
+        assertTrue(c.state.chartEntries[1].subscribed)
+        assertFalse(c.state.chartEntries[1].busy)
+        // 切地区 / 切分类会重新生成榜单行；同值再点不动
+        c.send(ExIntent.SelectChartRegion("日本"))
+        assertEquals("日本", c.state.chartRegion)
+        assertEquals("日本 · 总榜 第 1 名", c.state.chartEntries[0].name)
+        c.send(ExIntent.SelectChartTab("科技"))
+        assertEquals("科技", c.state.chartTab)
+        assertEquals("日本 · 科技 第 1 名", c.state.chartEntries[0].name)
+        c.send(ExIntent.SelectChartRegion("日本"))
+        c.send(ExIntent.RefreshChart)
+        assertEquals("日本 · 科技 第 1 名", c.state.chartEntries[0].name)
+
+        // 返回：先收榜单浮层，仍在发现页
+        c.send(ExIntent.Back)
+        assertFalse(c.state.chartOpen)
+        assertEquals(ExView.Discover, c.state.view)
+
+        // 点排行榜第一张卡 → 节目详情
+        val target = d.ranked[0].id
+        c.send(ExIntent.OpenShow(target))
+        assertEquals(ExView.ShowDetail, c.state.view)
+        assertEquals(target, c.state.showId)
+        assertEquals(ExView.Discover, c.state.showReturn)
+        assertEquals(ExShowTab.New, c.state.showTab)
+        val det = c.state.showDetail!!
+        assertEquals(target, det.id)
+        assertEquals(shows.first { it.id == target }.name, det.show.name)
+        assertEquals(target == firstShowId, det.subscribed) // 只有第一个节目默认已订阅
+        assertTrue(det.meta.contains(" · "))
+        val allOfShow = eps.filter { it.show.id == target }
+        assertEquals(allOfShow.map { it.id }, det.episodes.map { it.id })
+        assertEquals(allOfShow.first().id, det.latestId)
+        assertTrue(det.episodes.all { it.meta.contains(" · ") })
+        // ep-1 在预览进度里是听完的；ep-4 是进行中
+        val ep1 = det.episodes.firstOrNull { it.id == "ep-1" }
+        if (ep1 != null) assertTrue(ep1.finished)
+        val ep4 = det.episodes.firstOrNull { it.id == "ep-4" }
+        if (ep4 != null) {
+            assertTrue(ep4.partial)
+            assertEquals(0.42f, ep4.fraction, 1e-6f)
+        }
+
+        // 四枚筛选芯片
+        c.send(ExIntent.SetShowTab(ExShowTab.Old))
+        assertEquals(allOfShow.map { it.id }.reversed(), c.state.showDetail!!.episodes.map { it.id })
+        c.send(ExIntent.SetShowTab(ExShowTab.Unheard))
+        assertEquals(allOfShow.filterNot { it.id == "ep-1" }.map { it.id }, c.state.showDetail!!.episodes.map { it.id })
+        c.send(ExIntent.SetShowTab(ExShowTab.Offline))
+        assertEquals(allOfShow.filter { it.isDownloaded }.map { it.id }, c.state.showDetail!!.episodes.map { it.id })
+        c.send(ExIntent.SetShowTab(ExShowTab.New))
+
+        // 详情页订阅切换（切过去再切回来）
+        val beforeSub = det.subscribed
+        c.send(ExIntent.ToggleSubscribe(target))
+        assertEquals(!beforeSub, c.state.showDetail!!.subscribed)
+        c.send(ExIntent.ToggleSubscribe(target))
+        assertEquals(beforeSub, c.state.showDetail!!.subscribed)
+
+        // 返回：回到进来之前的发现页，详情持有清空
+        c.send(ExIntent.Back)
+        assertEquals(ExView.Discover, c.state.view)
+        assertNull(c.state.showId)
+        assertNull(c.state.showDetail)
+
+        // 从首页进另一个节目 → 返回首页
+        c.send(ExIntent.Back)
+        assertEquals(ExView.Home, c.state.view)
+        val other = shows.first { it.id != target }
+        c.send(ExIntent.OpenShow(other.id))
+        assertEquals(ExView.Home, c.state.showReturn)
+        assertEquals(other.id, c.state.showDetail!!.id)
+        assertEquals(other.id == firstShowId, c.state.showDetail!!.subscribed)
+
+        // 最新一集：起播目录里第一集并进入播放页
+        val latestOfOther = eps.first { it.show.id == other.id }.id
+        c.send(ExIntent.PlayShowLatest(other.id))
+        assertEquals(ExView.Player, c.state.view)
+        assertEquals(latestOfOther, c.state.nowPlayingId)
+    }
+
+    @Test
     fun demo_data_is_complete_and_consistent() {
         val eps = ExpressiveDemoData.episodes()
         assertEquals(6, eps.size)

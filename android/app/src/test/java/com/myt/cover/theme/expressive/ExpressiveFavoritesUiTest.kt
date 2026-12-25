@@ -82,6 +82,9 @@ class ExpressiveFavoritesUiTest {
         compose.onAllNodesWithText("收藏").assertCountEquals(1)
         compose.onNodeWithText("还没有收藏的单集").assertExists()
         compose.onAllNodesWithContentDescription("取消收藏").assertCountEquals(0)
+        // 空态「去发现」→ 发起进发现页
+        compose.onNodeWithText("去发现").performClick()
+        assertEquals(ExIntent.OpenDiscover, intents.last())
     }
 
     @Test

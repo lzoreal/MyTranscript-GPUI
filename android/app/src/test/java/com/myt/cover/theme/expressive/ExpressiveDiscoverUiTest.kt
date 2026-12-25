@@ -1,0 +1,251 @@
+package com.myt.cover.theme.expressive
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import com.myt.cover.ui.LocalCoverLoader
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * 表现力主题「发现」界面验收：全部功能里的入口 / 搜索入口 / 分类芯片 / 排行榜卡（名次、名称、分类、订阅）/
+ * 精选合集封面 / 本站目录行 / 榜单浮层四态（加载中、失败重试、空榜、榜单行）与关闭键。
+ * 全部用例保持 isPlaying=false；真实榜单数据来自 VM，这里只验意图与呈现。
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.LEGACY)
+@Config(sdk = [36], qualifiers = "w411dp-h915dp-xxhdpi")
+class ExpressiveDiscoverUiTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val eps = ExpressiveDemoData.episodes()
+    private val shows = eps.map { it.show }.distinctBy { it.id }
+    private val intents = mutableListOf<ExIntent>()
+    private var state by mutableStateOf(ExUiState())
+
+    private fun discover(chip: String? = null, subscribed: Set<String> = emptySet()) = ExpressiveMapping.discover(
+        shows = shows,
+        episodesCount = { id -> eps.count { it.show.id == id } },
+        subscribed = { it in subscribed },
+        chip = chip,
+    )
+
+    /** 只落导航、芯片、榜单浮层这几类可观察状态；业务意图全部记录。 */
+    private fun reduce(s: ExUiState, i: ExIntent): ExUiState = when (i) {
+        ExIntent.OpenDiscover -> s.copy(
+            view = ExView.Discover, sheet = ExSheet.None, chartOpen = false,
+            discover = discover(s.discoverChip), chartRegion = "美国", chartTab = "总榜",
+        )
+        is ExIntent.SetDiscoverChip -> s.copy(discoverChip = i.chip, discover = discover(i.chip))
+        ExIntent.OpenSearch -> s.copy(view = ExView.Search)
+        ExIntent.OpenChart -> s.copy(chartOpen = true, chartLoading = true, chartError = null, chartEntries = emptyList())
+        ExIntent.CloseChart -> s.copy(chartOpen = false)
+        ExIntent.RefreshChart -> s.copy(chartLoading = true, chartError = null, chartEntries = emptyList())
+        is ExIntent.SelectChartRegion -> s.copy(chartRegion = i.region)
+        is ExIntent.SelectChartTab -> s.copy(chartTab = i.tab)
+        ExIntent.Back -> s.copy(view = ExView.Home, chartOpen = false)
+        else -> s
+    }
+
+    private fun launch(initial: ExUiState) {
+        state = initial
+        intents.clear()
+        compose.setContent {
+            CompositionLocalProvider(LocalCoverLoader provides NullCoverLoader) {
+                ExpressiveApp(
+                    state = state,
+                    send = { intent ->
+                        intents += intent
+                        state = reduce(state, intent)
+                    },
+                )
+            }
+        }
+    }
+
+    @Test
+    fun features_sheet_entry_opens_discover_sections_and_search() {
+        launch(ExUiState(view = ExView.Home, sheet = ExSheet.Features, episodes = eps, nowPlayingId = eps[0].id))
+        compose.onNodeWithText("发现").performClick()
+        assertEquals(ExIntent.OpenDiscover, intents.last())
+        assertEquals(ExView.Discover, state.view)
+        // 标题只此一处（全部功能 Sheet 已收）
+        compose.onAllNodesWithText("发现").assertCountEquals(1)
+        compose.onNodeWithText("搜索节目、单集、主题").assertExists()
+        // 八个分类芯片全部在
+        EX_DISC_CHIPS.forEach { compose.onAllNodesWithText(it).onFirst().assertExists() }
+        // 三块：排行榜 / 精选合集 / 本站目录
+        compose.onNodeWithText("排行榜").assertExists()
+        compose.onNodeWithText("精选合集").assertExists()
+        compose.onNodeWithText("本站目录").assertExists()
+        // 排行榜前两名与卡片名（名次即数字文本）
+        compose.onAllNodesWithText("1").onFirst().assertExists()
+        compose.onAllNodesWithText("2").onFirst().assertExists()
+        compose.onAllNodesWithText(shows.first().name).onFirst().assertExists()
+        // 精选合集：两个分类合集标题 + 节目数
+        val cats = shows.groupBy { it.cat }.entries.sortedByDescending { it.value.size }.take(2)
+        cats.forEach { compose.onNodeWithText("${it.key}精选").assertExists() }
+        val countLabel = "${shows.groupBy { it.cat }[cats[0].key]!!.size} 个节目"
+        compose.onAllNodesWithText(countLabel).onFirst().assertExists()
+
+        // 搜索入口
+        compose.onNodeWithText("搜索节目、单集、主题").performClick()
+        assertEquals(ExIntent.OpenSearch, intents.last())
+        assertEquals(ExView.Search, state.view)
+    }
+
+    @Test
+    fun chip_filters_catalog_only_and_toggles_off() {
+        launch(ExUiState(view = ExView.Discover, episodes = eps, discover = discover(), chartRegion = "美国", chartTab = "总榜"))
+        val allCatalog = shows.take(4)
+        // 未选芯片：本站目录前 4 个节目都在（排行卡 + 目录行各一次）
+        allCatalog.forEach { compose.onAllNodesWithText(it.name).onFirst().assertExists() }
+        // 点分类芯片：下发分类，目录收窄到该分类
+        val cat = shows.first().cat
+        compose.onAllNodesWithText(cat).onFirst().performClick()
+        assertEquals(ExIntent.SetDiscoverChip(cat), intents.last())
+        compose.waitForIdle()
+        assertEquals(cat, state.discoverChip)
+        val expectCatalog = shows.filter { it.cat == cat }.take(4)
+        assertEquals(expectCatalog.map { it.id }, state.discover.catalog.map { it.id })
+        expectCatalog.forEach { compose.onAllNodesWithText(it.name).onFirst().assertExists() }
+        // 不在该分类的节目（若有）不再出现在本站目录
+        val outside = shows.firstOrNull { it.cat != cat }
+        if (outside != null) {
+            assertTrue(state.discover.catalog.none { it.id == outside.id })
+        }
+        // 再点同一枚取消：目录恢复前 4
+        compose.onAllNodesWithText(cat).onFirst().performClick()
+        assertEquals(ExIntent.SetDiscoverChip(null), intents.last())
+        compose.waitForIdle()
+        assertEquals(null, state.discoverChip)
+        allCatalog.forEach { compose.onAllNodesWithText(it.name).onFirst().assertExists() }
+    }
+
+    @Test
+    fun rank_card_collection_cover_and_catalog_emit_open_and_subscribe() {
+        val d = discover()
+        launch(ExUiState(view = ExView.Discover, episodes = eps, discover = d, chartRegion = "美国", chartTab = "总榜"))
+        // 排行榜卡：点名称进节目详情；点「订阅」芯片发订阅
+        val top = d.ranked[0]
+        compose.onAllNodesWithText(top.name).onFirst().performClick()
+        assertEquals(ExIntent.OpenShow(top.id), intents.last())
+        val before = intents.size
+        compose.onAllNodesWithText("订阅").onFirst().performClick()
+        assertEquals(before + 1, intents.size)
+        assertTrue(intents.last() is ExIntent.ToggleSubscribe)
+        // 精选合集：封面带无障碍名，点了进节目详情
+        val lead = d.collections[0].shows[0]
+        compose.onNodeWithContentDescription("打开节目：${lead.name}").performClick()
+        assertEquals(ExIntent.OpenShow(lead.id), intents.last())
+        // 本站目录：点目录行（名称）进详情
+        val cat0 = d.catalog[0]
+        compose.onAllNodesWithText(cat0.name).onLast().performClick()
+        assertEquals(ExIntent.OpenShow(cat0.id), intents.last())
+    }
+
+    @Test
+    fun chart_sheet_shows_loading_rows_actions_and_emits() {
+        val ready = demoChartEntries(listOf("甲节目", "乙节目", "丙节目"))
+        launch(
+            ExUiState(
+                view = ExView.Discover, episodes = eps, discover = discover(),
+                chartRegion = "美国", chartTab = "总榜",
+            ),
+        )
+        // 榜单入口显示当前地区 · 分类
+        compose.onNodeWithText("美国 · 总榜").assertExists()
+        compose.onNodeWithContentDescription("打开在线榜单").performClick()
+        assertEquals(ExIntent.OpenChart, intents.last())
+        compose.waitForIdle()
+        assertTrue(state.chartOpen)
+        // 浮层标题 + 页面分区标题各一处
+        compose.onAllNodesWithText("排行榜").assertCountEquals(2)
+        compose.onNodeWithText("正在加载 美国 · 总榜 榜单…").assertExists()
+        compose.onNodeWithText("Apple Podcasts · 美国 · 总榜").assertExists()
+
+        // 换成加载完成的榜单再验行与动作
+        compose.runOnIdle {
+            state = state.copy(
+                chartLoading = false, chartError = null, chartEntries = ready,
+            )
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("甲节目").assertExists()
+        compose.onNodeWithText("乙节目").assertExists()
+        compose.onNodeWithText("丙节目").assertExists()
+        compose.onNodeWithText("科技 · 作者 0").assertExists()
+        compose.onNodeWithText("已订阅").assertExists()
+        compose.onNodeWithText("查询中").assertExists()
+        // 行点击 → 外部链接
+        compose.onNodeWithText("乙节目").performClick()
+        assertEquals(ExIntent.OpenChartLink("apple-1"), intents.last())
+        // 已订阅 / 查询中的按钮禁用：点了不发意图
+        val beforeDisabled = intents.size
+        compose.onNodeWithText("已订阅").performClick()
+        compose.onNodeWithText("查询中").performClick()
+        assertEquals(beforeDisabled, intents.size)
+        // 第三行未订阅 → 发 SubscribeChart，成功后变已订阅
+        compose.onAllNodesWithText("订阅").onLast().performClick()
+        assertEquals(ExIntent.SubscribeChart("apple-2"), intents.last())
+        // 刷新
+        compose.onNodeWithText("刷新").performClick()
+        assertEquals(ExIntent.RefreshChart, intents.last())
+        compose.waitForIdle()
+        compose.onNodeWithText("正在加载 美国 · 总榜 榜单…").assertExists()
+        // 地区 / 分类芯片（取页面芯片里没有的词，避免歧义）
+        compose.onNodeWithText("日本").performClick()
+        assertEquals(ExIntent.SelectChartRegion("日本"), intents.last())
+        compose.onNodeWithText("喜剧").performClick()
+        assertEquals(ExIntent.SelectChartTab("喜剧"), intents.last())
+        // 关闭键先收起浮层
+        compose.onNodeWithContentDescription("关闭排行榜").performClick()
+        assertEquals(ExIntent.CloseChart, intents.last())
+        compose.waitForIdle()
+        assertFalse(state.chartOpen)
+        compose.onAllNodesWithText("排行榜").assertCountEquals(1)
+    }
+
+    @Test
+    fun chart_sheet_error_retry_empty_and_scrim_close() {
+        launch(
+            ExUiState(
+                view = ExView.Discover, episodes = eps, discover = discover(),
+                chartRegion = "美国", chartTab = "总榜", chartOpen = true,
+                chartLoading = false, chartError = "网络不通", chartEntries = emptyList(),
+            ),
+        )
+        compose.onNodeWithText("榜单加载失败：网络不通").assertExists()
+        compose.onNodeWithText("重试").performClick()
+        assertEquals(ExIntent.RefreshChart, intents.last())
+        // 空榜
+        compose.runOnIdle { state = state.copy(chartLoading = false, chartError = null, chartEntries = emptyList()) }
+        compose.waitForIdle()
+        compose.onNodeWithText("该榜单暂时没有节目").assertExists()
+        compose.onAllNodesWithText("重试").assertCountEquals(0)
+        // 空目录：发现页三块都不画，只留空态
+        compose.runOnIdle {
+            state = state.copy(chartOpen = false, discover = ExDiscover())
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("目录里还没有节目").assertExists()
+        compose.onAllNodesWithText("精选合集").assertCountEquals(0)
+    }
+}

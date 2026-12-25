@@ -1,0 +1,591 @@
+package com.myt.cover.theme.expressive
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.myt.cover.data.ChartCatalog
+import com.myt.cover.ui.MpIcon
+import com.myt.cover.ui.MpIconKind
+
+/** 发现页分类芯片，逐字对齐经典 `DISC_CHIPS`（即 cover-tint-2026 data.js）。 */
+internal val EX_DISC_CHIPS = listOf("科技", "设计", "心理", "历史", "犯罪", "商业", "科学", "音乐")
+
+/**
+ * 发现（对应经典 DiscoverScreen）：标题 + 搜索入口、分类芯片、排行榜横滑、精选合集、本站目录。
+ * 所有卡片都可点进节目详情；订阅芯片直接订阅 / 取消订阅。榜单浮层另由 [ExChartSheet] 挂在根层。
+ */
+@Composable
+fun ExDiscoverView(
+    state: ExUiState,
+    send: (ExIntent) -> Unit,
+    contentPadding: PaddingValues,
+    modifier: Modifier = Modifier,
+) {
+    val p = exPalette()
+    val discover = state.discover
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            top = contentPadding.calculateTopPadding(),
+            bottom = contentPadding.calculateBottomPadding() + 28.dp,
+        ),
+    ) {
+        item(key = "header", contentType = "header") {
+            ExText(
+                text = "发现",
+                size = 30.sp,
+                weight = FontWeight.ExtraBold,
+                letterSpacing = (-0.6).sp,
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp),
+            )
+        }
+        item(key = "search", contentType = "search") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(top = 12.dp)
+                    .height(44.dp)
+                    .exGlass(RoundedCornerShape(50), 22.dp)
+                    .exClick(onClick = { send(ExIntent.OpenSearch) }, pressScale = 0.985f, highlight = 0.04f)
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                MpIcon(MpIconKind.Search, Modifier.size(16.dp), p.onSurfaceVariant)
+                ExText("搜索节目、单集、主题", size = 13.5.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant)
+            }
+        }
+        item(key = "chips", contentType = "chips") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp)
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                EX_DISC_CHIPS.forEach { c ->
+                    val selected = state.discoverChip == c
+                    ExChip(
+                        text = c,
+                        selected = selected,
+                        height = 34.dp,
+                        onClick = { send(ExIntent.SetDiscoverChip(if (selected) null else c)) },
+                    )
+                }
+            }
+        }
+        if (discover.ranked.isEmpty() && discover.collections.isEmpty() && discover.catalog.isEmpty()) {
+            item(key = "empty") {
+                ExText(
+                    text = "目录里还没有节目",
+                    size = 14.sp,
+                    weight = FontWeight.Medium,
+                    color = p.onSurfaceFaint,
+                    modifier = Modifier.padding(start = 20.dp, top = 26.dp),
+                )
+            }
+        }
+        if (discover.ranked.isNotEmpty()) {
+            item(key = "rank-title", contentType = "section") {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 20.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ExText("排行榜", size = 13.sp, weight = FontWeight.SemiBold, color = p.onSurfaceVariant, modifier = Modifier.weight(1f))
+                    val region = state.chartRegion.ifBlank { "在线榜单" }
+                    val tab = state.chartTab
+                    Row(
+                        modifier = Modifier
+                            .height(34.dp)
+                            .exClick(onClick = { send(ExIntent.OpenChart) }, pressScale = 0.95f, highlight = 0.05f)
+                            .semantics { contentDescription = "打开在线榜单" }
+                            .padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        ExText(
+                            text = if (tab.isBlank()) region else "$region · $tab",
+                            size = 12.sp,
+                            weight = FontWeight.SemiBold,
+                            color = p.primary,
+                        )
+                        MpIcon(
+                            MpIconKind.ChevronDown,
+                            Modifier.size(13.dp).graphicsLayer { rotationZ = -90f },
+                            p.primary,
+                        )
+                    }
+                }
+            }
+            item(key = "rank-row", contentType = "rank-row") {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(discover.ranked, key = { "rank:${it.id}" }, contentType = { "rank-card" }) { card ->
+                        ExRankCard(card, send)
+                    }
+                }
+            }
+        }
+        if (discover.collections.isNotEmpty()) {
+            item(key = "collect-title", contentType = "section") {
+                ExText(
+                    "精选合集",
+                    size = 13.sp,
+                    weight = FontWeight.SemiBold,
+                    color = p.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 8.dp),
+                )
+            }
+            itemsIndexed(discover.collections, key = { _, c -> "collect:${c.category}" }, contentType = { _, _ -> "collect" }) { _, col ->
+                ExCollectionRow(col, send)
+            }
+        }
+        if (discover.catalog.isNotEmpty()) {
+            item(key = "catalog-title", contentType = "section") {
+                ExText(
+                    "本站目录",
+                    size = 13.sp,
+                    weight = FontWeight.SemiBold,
+                    color = p.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 4.dp),
+                )
+            }
+            items(discover.catalog, key = { "cat:${it.id}" }, contentType = { "catalog" }) { card ->
+                ExCatalogRow(card, send)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExRankCard(card: ExShowCard, send: (ExIntent) -> Unit) {
+    val p = exPalette()
+    Column(Modifier.width(132.dp)) {
+        ExCover(
+            show = card.show,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(132.dp)
+                .exClick(onClick = { send(ExIntent.OpenShow(card.id)) }, pressScale = 0.97f, highlight = 0.05f),
+            shape = RoundedCornerShape(22.dp),
+            monoSize = 30.sp,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 7.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            ExText(
+                text = "${card.rank}",
+                size = 11.5.sp,
+                weight = FontWeight.Bold,
+                color = p.primary,
+                modifier = Modifier.padding(top = 1.dp),
+            )
+            ExText(
+                text = card.name,
+                size = 12.5.sp,
+                weight = FontWeight.SemiBold,
+                maxLines = 2,
+                lineHeight = 16.5.sp,
+                letterSpacing = (-0.1).sp,
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 33.dp)
+                    .exClick(onClick = { send(ExIntent.OpenShow(card.id)) }, pressScale = 0.98f, highlight = 0.04f),
+            )
+        }
+        ExText(
+            text = card.cat,
+            size = 11.5.sp,
+            weight = FontWeight.Medium,
+            color = p.onSurfaceVariant,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+        Row(Modifier.padding(top = 7.dp)) {
+            ExChip(
+                text = if (card.subscribed) "已订阅" else "订阅",
+                selected = card.subscribed,
+                height = 30.dp,
+                horizontalPadding = 12.dp,
+                onClick = { send(ExIntent.ToggleSubscribe(card.id)) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ExCollectionRow(col: ExCollection, send: (ExIntent) -> Unit) {
+    val p = exPalette()
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            col.shows.firstOrNull()?.let { lead ->
+                ExCover(show = lead, modifier = Modifier.size(42.dp), shape = RoundedCornerShape(12.dp), monoSize = 14.sp)
+            }
+            Column(Modifier.weight(1f)) {
+                ExText("${col.category}精选", size = 14.5.sp, weight = FontWeight.Bold)
+                ExText("${col.count} 个节目", size = 11.5.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant, modifier = Modifier.padding(top = 1.dp))
+            }
+        }
+        Row(
+            modifier = Modifier.padding(top = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            col.shows.forEach { show ->
+                ExCover(
+                    show = show,
+                    modifier = Modifier
+                        .size(56.dp)
+                        .semantics { contentDescription = "打开节目：${show.name}" }
+                        .exClick(onClick = { send(ExIntent.OpenShow(show.id)) }, pressScale = 0.95f, highlight = 0.05f),
+                    shape = RoundedCornerShape(16.dp),
+                    monoSize = 17.sp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExCatalogRow(card: ExShowCard, send: (ExIntent) -> Unit) {
+    val p = exPalette()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 5.dp)
+            .exClick(onClick = { send(ExIntent.OpenShow(card.id)) }, pressScale = 0.985f, highlight = 0.04f)
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        ExCover(show = card.show, modifier = Modifier.size(48.dp), shape = RoundedCornerShape(14.dp), monoSize = 15.sp)
+        Column(Modifier.weight(1f)) {
+            ExText(card.name, size = 14.5.sp, weight = FontWeight.SemiBold, letterSpacing = (-0.15).sp, maxLines = 1)
+            ExText(card.meta, size = 11.5.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+        }
+        ExChip(
+            text = if (card.subscribed) "已订阅" else "订阅",
+            selected = card.subscribed,
+            height = 30.dp,
+            horizontalPadding = 12.dp,
+            onClick = { send(ExIntent.ToggleSubscribe(card.id)) },
+        )
+    }
+}
+
+/**
+ * 在线榜单浮层（对应经典 ChartSheet）：地区 / 分类两排芯片、来源行 + 刷新、
+ * 加载中 / 加载失败（重试）/ 空榜 / 榜单行（名次、封面、名称、分类 · 作者、订阅 / 查询中）。
+ * 挂根层（页签壳 Dock 之上），面板自身吃掉点击，点遮罩或关闭键收起。
+ */
+@Composable
+internal fun ExChartSheet(state: ExUiState, send: (ExIntent) -> Unit) {
+    val p = exPalette()
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .background(p.scrim)
+                .exClick(onClick = { send(ExIntent.CloseChart) }, role = null, pressScale = 1f, highlight = 0f)
+        )
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .exGlass(
+                    RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
+                    30.dp,
+                    fill = if (p.dark) Color.White.copy(alpha = 0.10f) else p.sheet,
+                )
+                .exClick(onClick = {}, role = null, pressScale = 1f, highlight = 0f)
+                .navigationBarsPadding()
+                .padding(bottom = 10.dp),
+        ) {
+            Box(
+                Modifier
+                    .padding(top = 10.dp)
+                    .align(Alignment.CenterHorizontally)
+                    .size(width = 38.dp, height = 4.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(p.onSurface.copy(alpha = 0.26f))
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 10.dp, top = 4.dp).height(52.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ExText("排行榜", size = 22.sp, weight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                ExIconButton(
+                    icon = MpIconKind.Close,
+                    contentDescription = "关闭排行榜",
+                    onClick = { send(ExIntent.CloseChart) },
+                    size = 40.dp,
+                    iconSize = 18.dp,
+                    glass = false,
+                    tint = p.onSurfaceVariant,
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ChartCatalog.regions.forEach { region ->
+                    ExChip(
+                        text = region,
+                        selected = state.chartRegion == region,
+                        height = 34.dp,
+                        onClick = { send(ExIntent.SelectChartRegion(region)) },
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp)
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ChartCatalog.tabs.forEach { tab ->
+                    ExChip(
+                        text = tab,
+                        selected = state.chartTab == tab,
+                        height = 34.dp,
+                        onClick = { send(ExIntent.SelectChartTab(tab)) },
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ExText(
+                    text = "Apple Podcasts · ${state.chartRegion} · ${state.chartTab}",
+                    size = 11.5.sp,
+                    weight = FontWeight.Medium,
+                    color = p.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                Box(
+                    modifier = Modifier
+                        .height(32.dp)
+                        .clip(RoundedCornerShape(50))
+                        .exClick(onClick = { send(ExIntent.RefreshChart) }, pressScale = 0.95f, highlight = 0.05f)
+                        .padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ExText("刷新", size = 12.5.sp, weight = FontWeight.SemiBold, color = p.primary)
+                }
+            }
+            when {
+                state.chartLoading -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 36.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CircularProgressIndicator(color = p.primary, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(10.dp))
+                        ExText("正在加载 ${state.chartRegion} · ${state.chartTab} 榜单…", size = 13.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant)
+                    }
+                }
+                state.chartError != null -> {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        ExText(
+                            text = "榜单加载失败：${state.chartError}",
+                            size = 13.sp,
+                            weight = FontWeight.Medium,
+                            color = p.onSurfaceVariant,
+                            maxLines = 3,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier
+                                .height(36.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(p.primary)
+                                .exClick(onClick = { send(ExIntent.RefreshChart) }, pressScale = 0.96f)
+                                .padding(horizontal = 18.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ExText("重试", size = 13.sp, weight = FontWeight.Bold, color = p.onPrimary)
+                        }
+                    }
+                }
+                state.chartEntries.isEmpty() -> {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 30.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        ExText("该榜单暂时没有节目", size = 14.sp, weight = FontWeight.Medium, color = p.onSurfaceFaint)
+                    }
+                }
+                else -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
+                    ) {
+                        itemsIndexed(state.chartEntries, key = { _, e -> e.appleId }, contentType = { _, _ -> "chart" }) { index, entry ->
+                            ExChartRow(rank = index + 1, entry = entry, send = send)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExChartRow(rank: Int, entry: ExChartEntry, send: (ExIntent) -> Unit) {
+    val p = exPalette()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        ExText(
+            text = "$rank",
+            size = 12.5.sp,
+            weight = FontWeight.Bold,
+            color = if (rank <= 3) p.primary else p.onSurfaceVariant,
+            modifier = Modifier.width(22.dp),
+        )
+        // 只有封面 + 文字区点击去 Apple Podcasts；订阅键是独立命中区，禁用（已订阅 / 查询中）时不误触链接
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .exClick(onClick = { send(ExIntent.OpenChartLink(entry.appleId)) }, pressScale = 0.985f, highlight = 0.04f)
+                .padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ExChartArtwork(entry)
+            Column(Modifier.weight(1f)) {
+                ExText(entry.name, size = 14.sp, weight = FontWeight.SemiBold, maxLines = 1, letterSpacing = (-0.1).sp)
+                ExText(entry.meta, size = 11.5.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant, maxLines = 1, modifier = Modifier.padding(top = 1.dp))
+            }
+        }
+        val label = when {
+            entry.busy -> "查询中"
+            entry.subscribed -> "已订阅"
+            else -> "订阅"
+        }
+        val enabled = !entry.busy && !entry.subscribed
+        Box(
+            modifier = Modifier
+                .height(30.dp)
+                .then(
+                    if (entry.subscribed) Modifier.clip(RoundedCornerShape(50)).background(p.primaryContainer)
+                    else Modifier.exGlass(RoundedCornerShape(50), 15.dp)
+                )
+                .exClick(enabled = enabled, onClick = { send(ExIntent.SubscribeChart(entry.appleId)) }, pressScale = 0.95f)
+                .padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            ExText(
+                text = label,
+                size = 12.sp,
+                weight = FontWeight.SemiBold,
+                color = when {
+                    entry.subscribed -> p.onPrimaryContainer
+                    entry.busy -> p.onSurfaceFaint
+                    else -> p.onSurface
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ExChartArtwork(entry: ExChartEntry) {
+    val p = exPalette()
+    val loader = LocalExpressiveArtwork.current
+    val art by produceState<ImageBitmap?>(initialValue = null, key1 = entry.artworkUrl) {
+        value = if (entry.artworkUrl.isBlank()) null else runCatching { loader.load(entry.artworkUrl) }.getOrNull()
+    }
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        modifier = Modifier.size(44.dp).clip(shape).background(p.primaryContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        val image = art
+        if (image != null) {
+            Image(
+                bitmap = image,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            ExText(
+                text = entry.name.trim().take(2).uppercase().ifBlank { "AU" },
+                color = p.onPrimaryContainer,
+                size = 13.sp,
+                weight = FontWeight.ExtraBold,
+            )
+        }
+    }
+}
+
+/** 测试与预览用的本地榜单条目（真实数据来自 VM.chartEntries）。 */
+internal fun demoChartEntries(names: List<String>): List<ExChartEntry> = names.mapIndexed { i, name ->
+    ExChartEntry(
+        appleId = "apple-$i",
+        name = name,
+        meta = "科技 · 作者 $i",
+        link = "https://podcasts.apple.com/podcast/id$i",
+        artworkUrl = "",
+        subscribed = i == 0,
+        busy = i == 1,
+    )
+}
