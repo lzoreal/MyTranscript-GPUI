@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -19,14 +20,18 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -48,6 +53,7 @@ fun ExRadioView(
     val err = state.radioError
     val stations = state.radioStations
     val favCategory = state.radioCategory == ExRadioCat.Favorites.key
+    val mineCategory = state.radioCategory == ExRadioCat.Mine.key
     // 真实目录单分类可达数百台：必须懒加载。
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -71,13 +77,24 @@ fun ExRadioView(
                         letterSpacing = (-0.6).sp,
                         modifier = Modifier.weight(1f),
                     )
-                    ExIconButton(
-                        icon = MpIconKind.Refresh,
-                        contentDescription = "刷新电台目录",
-                        onClick = { send(ExIntent.RetryRadio) },
-                        size = 42.dp,
-                        iconSize = 19.dp,
-                    )
+                    // 「我的电台」分类的入口是「添加电台」；收藏 / 我的电台都是本机列表，不显示目录刷新键。
+                    if (mineCategory) {
+                        ExIconButton(
+                            icon = MpIconKind.Plus,
+                            contentDescription = "添加电台",
+                            onClick = { send(ExIntent.OpenAddStation) },
+                            size = 42.dp,
+                            iconSize = 19.dp,
+                        )
+                    } else if (!favCategory) {
+                        ExIconButton(
+                            icon = MpIconKind.Refresh,
+                            contentDescription = "刷新电台目录",
+                            onClick = { send(ExIntent.RetryRadio) },
+                            size = 42.dp,
+                            iconSize = 19.dp,
+                        )
+                    }
                 }
 
                 val air = state.radioOnAir
@@ -127,7 +144,11 @@ fun ExRadioView(
                         modifier = Modifier.padding(top = 6.dp, bottom = 4.dp),
                     )
                     stations.isEmpty() -> ExText(
-                        text = if (favCategory) "还没有收藏电台" else "暂无电台",
+                        text = when {
+                            favCategory -> "还没有收藏电台"
+                            mineCategory -> "还没有自建电台"
+                            else -> "暂无电台"
+                        },
                         size = 14.sp,
                         weight = FontWeight.Medium,
                         color = p.onSurfaceFaint,
@@ -142,8 +163,8 @@ fun ExRadioView(
                 ExRadioRow(
                     station = st,
                     playing = state.isPlaying,
-                    onClick = { send(ExIntent.PlayStation(st.id)) },
-                    onToggleFavorite = { send(ExIntent.ToggleRadioFavorite(st.id)) },
+                    onClick = { send(ExIntent.OpenStation(st.id)) },
+                    onPlay = { send(ExIntent.PlayStation(st.id)) },
                 )
             }
         }
@@ -270,13 +291,13 @@ private fun ExRadioLiveSection(state: ExUiState, send: (ExIntent) -> Unit) {
     }
 }
 
-/** 电台行：首两字圆标 + 台名 + 国家·标签 + 收藏键；当前活动台台名用主色并在右侧显示跳动条。 */
+/** 电台行：首字圆标 + 台名 + 国家·标签 + 播放圆键（对齐经典 RadioStationRow）；点整行打开电台详情浮层。 */
 @Composable
 fun ExRadioRow(
     station: ExStation,
     playing: Boolean,
     onClick: () -> Unit,
-    onToggleFavorite: () -> Unit,
+    onPlay: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val p = exPalette()
@@ -320,14 +341,15 @@ fun ExRadioRow(
             ExEqBars(playing = playing, tint = p.primary, height = 16.dp)
             Spacer(Modifier.width(4.dp))
         }
-        ExGlyphButton(
-            glyph = if (station.isFavorite) ExGlyphKind.HeartFilled else ExGlyphKind.Heart,
-            contentDescription = if (station.isFavorite) "取消收藏 ${station.name}" else "收藏 ${station.name}",
-            onClick = onToggleFavorite,
+        ExIconButton(
+            icon = if (station.isLive && playing) MpIconKind.Pause else MpIconKind.Play,
+            contentDescription = if (station.isLive && playing) "暂停 ${station.name}" else "播放 ${station.name}",
+            onClick = onPlay,
             size = 40.dp,
-            iconSize = 19.dp,
+            iconSize = 17.dp,
             glass = false,
-            tint = if (station.isFavorite) p.primary else p.onSurfaceVariant,
+            container = if (station.isLive) p.primary else p.primaryContainer,
+            tint = if (station.isLive) p.onPrimary else p.onPrimaryContainer,
         )
     }
 }
@@ -406,5 +428,456 @@ fun ExRadioMiniBar(
                 .semantics { contentDescription = if (playing) "暂停电台" else "播放电台" },
             contentAlignment = Alignment.Center,
         ) { MpIcon(if (playing) MpIconKind.Pause else MpIconKind.Play, Modifier.size(19.dp), p.onPrimary) }
+    }
+}
+
+/* ------------------------------------------------------------------ 电台详情浮层 */
+
+/**
+ * 电台详情浮层（对应经典 StationSheet）：
+ * 台信息 / 收听·暂停直播 / 收藏 / 从我的电台移除 / 打开电台主页 / 正在播放 / 今天节目单（EPG）。
+ * 节目单的加载、缓存兜底与「暂无节目单」都来自 VM（radioSchedule* 字段），本层只渲染。
+ */
+@Composable
+internal fun StationSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
+    val p = exPalette()
+    val d = state.radioDetail ?: return
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = 560.dp)
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = 8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 12.dp, top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ExText(
+                text = d.station.name,
+                size = 22.sp,
+                weight = FontWeight.ExtraBold,
+                letterSpacing = (-0.3).sp,
+                maxLines = 2,
+                lineHeight = 28.sp,
+                modifier = Modifier.weight(1f),
+            )
+            ExIconButton(
+                icon = MpIconKind.Close,
+                contentDescription = "关闭电台详情",
+                onClick = { send(ExIntent.CloseSheet) },
+                size = 40.dp,
+                iconSize = 18.dp,
+            )
+        }
+        // 台信息：首字圆标 + 地点 + 标签 · codec · 码率
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(top = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ExStationTile(d.station.name, size = 64.dp, monoSize = 21.sp)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                ExText(d.place, size = 14.5.sp, weight = FontWeight.SemiBold, maxLines = 1)
+                if (d.meta.isNotBlank()) {
+                    Spacer(Modifier.height(3.dp))
+                    ExText(
+                        text = d.meta,
+                        size = 12.sp,
+                        weight = FontWeight.Medium,
+                        color = p.onSurfaceVariant,
+                        maxLines = 2,
+                        lineHeight = 17.sp,
+                    )
+                }
+            }
+        }
+        // 主行动：收听 / 暂停直播 + 收藏
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(top = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ExRadioSheetPill(
+                text = when {
+                    d.isLive && d.isPlaying -> "暂停直播"
+                    d.isLive -> "继续直播"
+                    else -> "收听直播"
+                },
+                primary = true,
+                modifier = Modifier.weight(1f),
+            ) {
+                if (d.isLive) {
+                    send(ExIntent.ToggleRadioPlay)
+                } else {
+                    send(ExIntent.PlayStation(d.station.id))
+                    send(ExIntent.CloseSheet)
+                }
+            }
+            ExRadioSheetPill(
+                text = if (d.station.isFavorite) "已收藏" else "收藏",
+                primary = false,
+                modifier = Modifier.weight(1f),
+            ) { send(ExIntent.ToggleRadioFavorite(d.station.id)) }
+        }
+        if (d.isCustom) {
+            ExRadioSheetPill(
+                text = "从我的电台移除",
+                primary = false,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(top = 8.dp),
+            ) { send(ExIntent.RemoveCustomStation(d.station.id)) }
+        }
+        val homepage = d.homepage
+        if (homepage != null) {
+            ExRadioSheetPill(
+                text = "打开电台主页",
+                primary = false,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(top = 8.dp),
+            ) { send(ExIntent.OpenStationHomepage(homepage)) }
+        }
+        // 正在播放（仅活动台且有台方 / ICY 元数据时出现）
+        if (d.nowTitle.isNotBlank()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 22.dp, vertical = 10.dp)
+                    .semantics {
+                        contentDescription = buildString {
+                            append("正在播放 ").append(d.nowTitle)
+                            if (d.nowSecondary.isNotBlank()) append(" · ").append(d.nowSecondary)
+                            if (d.nowSource.isNotBlank()) append(" · ").append(d.nowSource)
+                        }
+                    },
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(p.primary))
+                    ExText("正在播放", size = 11.5.sp, weight = FontWeight.Bold, color = p.primary, letterSpacing = 0.4.sp)
+                    if (d.nowSource.isNotBlank()) {
+                        ExText(
+                            text = "· ${d.nowSource}",
+                            size = 11.5.sp,
+                            weight = FontWeight.Medium,
+                            color = p.onSurfaceFaint,
+                            maxLines = 1,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                ExText(
+                    text = d.nowTitle,
+                    size = 15.sp,
+                    weight = FontWeight.Bold,
+                    maxLines = 2,
+                    lineHeight = 20.sp,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                if (d.nowSecondary.isNotBlank()) {
+                    ExText(
+                        text = d.nowSecondary,
+                        size = 12.sp,
+                        weight = FontWeight.Medium,
+                        color = p.onSurfaceVariant,
+                        maxLines = 2,
+                        lineHeight = 17.sp,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+            }
+        }
+        ExText(
+            text = "今天节目单",
+            size = 14.5.sp,
+            weight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 10.dp, bottom = 4.dp),
+        )
+        val sc = d.schedule
+        when {
+            sc.unsupported -> ExText(
+                text = "暂无节目单",
+                size = 12.5.sp,
+                weight = FontWeight.Medium,
+                color = p.onSurfaceFaint,
+                modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp),
+            )
+            sc.programs.isEmpty() && sc.loading -> ExText(
+                text = "正在加载节目单…",
+                size = 12.5.sp,
+                weight = FontWeight.Medium,
+                color = p.onSurfaceFaint,
+                modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp),
+            )
+            sc.programs.isEmpty() && sc.error != null -> Column(
+                Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 4.dp),
+            ) {
+                ExText(
+                    text = "节目单获取失败：${sc.error}",
+                    size = 12.5.sp,
+                    weight = FontWeight.Medium,
+                    color = exLiveErrColor(p),
+                    lineHeight = 18.sp,
+                )
+                ExChip(
+                    text = "重试",
+                    onClick = { send(ExIntent.RetryRadioSchedule) },
+                    height = 34.dp,
+                    horizontalPadding = 14.dp,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+            sc.programs.isNotEmpty() -> {
+                if (sc.providerLine.isNotBlank()) {
+                    ExText(
+                        text = sc.providerLine,
+                        size = 11.5.sp,
+                        weight = FontWeight.Medium,
+                        color = p.onSurfaceFaint,
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 2.dp),
+                    )
+                }
+                if (sc.currentTitle.isNotBlank()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 5.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(p.primaryContainer)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Box(Modifier.size(6.dp).clip(CircleShape).background(p.primary))
+                            ExText("正在播出", size = 11.5.sp, weight = FontWeight.Bold, color = p.primary, letterSpacing = 0.3.sp)
+                            if (sc.currentRemaining.isNotBlank()) {
+                                ExText(
+                                    text = sc.currentRemaining,
+                                    size = 11.5.sp,
+                                    weight = FontWeight.Medium,
+                                    color = p.onSurfaceVariant,
+                                    textAlign = TextAlign.End,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                        ExText(
+                            text = sc.currentTitle,
+                            size = 14.5.sp,
+                            weight = FontWeight.Bold,
+                            lineHeight = 20.sp,
+                            maxLines = 2,
+                            modifier = Modifier.padding(top = 3.dp),
+                        )
+                        if (sc.currentPresenter.isNotBlank()) {
+                            ExText(
+                                text = sc.currentPresenter,
+                                size = 12.sp,
+                                weight = FontWeight.Medium,
+                                color = p.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
+                    }
+                } else if (sc.nextLine.isNotBlank()) {
+                    ExText(
+                        text = sc.nextLine,
+                        size = 12.5.sp,
+                        weight = FontWeight.Medium,
+                        color = p.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp),
+                    )
+                }
+                Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp)) {
+                    sc.programs.forEach { row ->
+                        val isNow = row.timing == 1
+                        val isPast = row.timing == 2
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 1.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (isNow) p.primaryContainer.copy(alpha = 0.7f) else Color.Transparent)
+                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ExText(
+                                text = row.time,
+                                size = 11.5.sp,
+                                weight = if (isNow) FontWeight.Bold else FontWeight.SemiBold,
+                                color = if (isNow) p.primary else p.onSurfaceFaint,
+                                modifier = Modifier.width(46.dp),
+                            )
+                            Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                                ExText(
+                                    text = row.title,
+                                    size = 13.5.sp,
+                                    weight = if (isNow) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isPast) p.onSurfaceFaint else p.onSurface,
+                                    maxLines = 2,
+                                    lineHeight = 19.sp,
+                                )
+                                if (row.presenter.isNotBlank()) {
+                                    ExText(
+                                        text = row.presenter,
+                                        size = 11.5.sp,
+                                        weight = FontWeight.Medium,
+                                        color = p.onSurfaceFaint,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(top = 1.dp),
+                                    )
+                                }
+                            }
+                            if (row.status.isNotBlank()) {
+                                ExText(
+                                    text = row.status,
+                                    size = 11.5.sp,
+                                    weight = if (isNow) FontWeight.Bold else FontWeight.Medium,
+                                    color = when {
+                                        isNow -> p.primary
+                                        isPast -> p.onSurfaceFaint
+                                        else -> p.onSurfaceVariant
+                                    },
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(start = 8.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 电台浮层胶囊按钮（主行动 = 实底主色；次行动 = 实底 surfaceHigh，不叠半透明玻璃）。 */
+@Composable
+private fun ExRadioSheetPill(
+    text: String,
+    primary: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val p = exPalette()
+    Box(
+        modifier = modifier
+            .height(44.dp)
+            .clip(RoundedCornerShape(50))
+            .background(if (primary) p.primary else p.surfaceHigh)
+            .exClick(onClick = onClick, pressScale = 0.97f)
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        ExText(
+            text = text,
+            size = 13.5.sp,
+            weight = FontWeight.Bold,
+            color = if (primary) p.onPrimary else p.onSurfaceVariant,
+        )
+    }
+}
+
+/**
+ * 添加电台浮层（对应经典 AddStationSheet）：名称 + 直播流地址 + 取消 / 添加。
+ * 校验（必填 / http(s) 前缀 / 重复地址）与 toast 由 vm.addCustomStation 负责，失败时保留草稿。
+ */
+@Composable
+internal fun AddStationSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
+    val p = exPalette()
+    val canAdd = state.stationAddName.isNotBlank() && state.stationAddUrl.isNotBlank()
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 12.dp, top = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ExText(
+            text = "添加电台",
+            size = 22.sp,
+            weight = FontWeight.ExtraBold,
+            letterSpacing = (-0.3).sp,
+            modifier = Modifier.weight(1f),
+        )
+        ExIconButton(
+            icon = MpIconKind.Close,
+            contentDescription = "关闭添加电台",
+            onClick = { send(ExIntent.CloseSheet) },
+            size = 40.dp,
+            iconSize = 18.dp,
+        )
+    }
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        ExRadioAddField(
+            value = state.stationAddName,
+            placeholder = "电台名称",
+            onChange = { send(ExIntent.SetStationAddName(it)) },
+        )
+        ExRadioAddField(
+            value = state.stationAddUrl,
+            placeholder = "https://… 直播流地址",
+            onChange = { send(ExIntent.SetStationAddUrl(it)) },
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ExRadioSheetPill(text = "取消", primary = false, modifier = Modifier.weight(1f)) {
+                send(ExIntent.CloseSheet)
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(if (canAdd) p.primary else p.primary.copy(alpha = 0.35f))
+                    .exClick(onClick = { send(ExIntent.SubmitAddStation) }, enabled = canAdd, pressScale = 0.97f),
+                contentAlignment = Alignment.Center,
+            ) {
+                ExText(
+                    text = "添加",
+                    size = 13.5.sp,
+                    weight = FontWeight.Bold,
+                    color = if (canAdd) p.onPrimary else p.onPrimary.copy(alpha = 0.75f),
+                )
+            }
+        }
+    }
+}
+
+/** 添加电台浮层输入框：玻璃胶囊 + 占位；有内容时右侧清除钮。 */
+@Composable
+private fun ExRadioAddField(value: String, placeholder: String, onChange: (String) -> Unit) {
+    val p = exPalette()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(50.dp)
+            .exGlass(RoundedCornerShape(50), 25.dp)
+            .padding(start = 16.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.weight(1f)) {
+            if (value.isEmpty()) {
+                ExText(text = placeholder, size = 14.sp, weight = FontWeight.Medium, color = p.onSurfaceFaint)
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onChange,
+                singleLine = true,
+                textStyle = TextStyle(color = p.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium),
+                cursorBrush = SolidColor(p.primary),
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = placeholder },
+            )
+        }
+        if (value.isNotEmpty()) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .exClick(onClick = { onChange("") }, pressScale = 0.92f, highlight = 0.05f)
+                    .semantics { contentDescription = "清空$placeholder" },
+                contentAlignment = Alignment.Center,
+            ) {
+                MpIcon(MpIconKind.Close, Modifier.size(14.dp), p.onSurfaceVariant)
+            }
+        }
     }
 }

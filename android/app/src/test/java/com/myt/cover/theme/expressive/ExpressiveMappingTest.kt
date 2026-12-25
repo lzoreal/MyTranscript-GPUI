@@ -2,7 +2,11 @@ package com.myt.cover.theme.expressive
 
 import com.myt.cover.AppViewModel
 import com.myt.cover.data.AiAnswerState
+import com.myt.cover.data.RadioNowPlaying
+import com.myt.cover.data.RadioProgram
+import com.myt.cover.data.RadioSchedule
 import com.myt.cover.data.RadioStation
+import java.time.ZonedDateTime
 import com.myt.cover.model.Alternate
 import com.myt.cover.model.Chapter
 import com.myt.cover.model.Episode
@@ -346,6 +350,127 @@ class ExpressiveMappingTest {
         assertEquals(listOf(true, false), list.map { it.isFavorite })
         assertEquals(listOf(false, true), list.map { it.isLive })
         assertTrue(ExpressiveMapping.stations(emptyList(), emptySet()).isEmpty())
+    }
+
+    @Test
+    fun station_detail_place_meta_and_homepage_validation() {
+        assertEquals("英国 · 伦敦", ExpressiveMapping.stationPlace("英国", "伦敦"))
+        assertEquals("伦敦", ExpressiveMapping.stationPlace(" ", "伦敦"))
+        assertEquals("网络电台", ExpressiveMapping.stationPlace("", "  "))
+
+        assertEquals("news · MP3 · 128 kbps", ExpressiveMapping.stationDetailMeta("news", "MP3", 128))
+        assertEquals("news", ExpressiveMapping.stationDetailMeta("news", " ", 0))
+        assertEquals("", ExpressiveMapping.stationDetailMeta("", "", 0))
+
+        fun station(id: String = "r1", homepage: String = "") = RadioStation(
+            id = id,
+            name = "KEXP",
+            url = "https://stream.example/live",
+            tags = "indie",
+            country = "美国",
+            city = "旧金山",
+            codec = "MP3",
+            bitrate = 128,
+            homepage = homepage,
+        )
+        val detail = ExpressiveMapping.stationDetail(
+            station = station(homepage = "https://kexp.org/about"),
+            isFavorite = true,
+            liveId = "r1",
+            isPlaying = true,
+            nowPlaying = RadioNowPlaying(stationId = "r1", title = "So What", artist = "Miles Davis", album = "Kind of Blue", source = "SomaFM"),
+            schedule = null,
+            scheduleLoading = true,
+            scheduleError = null,
+            scheduleUnsupported = false,
+            scheduleFromCache = false,
+            nowMs = 0L,
+        )
+        assertEquals("美国 · 旧金山", detail.place)
+        assertEquals("indie · MP3 · 128 kbps", detail.meta)
+        assertFalse(detail.isCustom)
+        assertTrue(detail.isLive)
+        assertTrue(detail.isPlaying)
+        assertEquals("https://kexp.org/about", detail.homepage)
+        assertEquals("So What", detail.nowTitle)
+        assertEquals("Miles Davis · Kind of Blue", detail.nowSecondary)
+        assertEquals("SomaFM", detail.nowSource)
+        assertTrue(detail.schedule.loading)
+
+        // 非法主页地址不暴露入口；自建台标 isCustom；未活动台没有在播
+        val custom = ExpressiveMapping.stationDetail(
+            station = station(id = "custom:abc", homepage = "ftp://bad"),
+            isFavorite = false,
+            liveId = null,
+            isPlaying = false,
+            nowPlaying = null,
+            schedule = null,
+            scheduleLoading = false,
+            scheduleError = null,
+            scheduleUnsupported = true,
+            scheduleFromCache = false,
+            nowMs = 0L,
+        )
+        assertTrue(custom.isCustom)
+        assertFalse(custom.isLive)
+        assertFalse(custom.isPlaying)
+        assertNull(custom.homepage)
+        assertEquals("", custom.nowTitle)
+        assertTrue(custom.schedule.unsupported)
+    }
+
+    @Test
+    fun radio_schedule_view_maps_current_next_programs_and_states() {
+        val zone = ZoneId.of("Europe/Amsterdam")
+        fun at(hour: Int, minute: Int): Long =
+            ZonedDateTime.of(2026, 12, 26, hour, minute, 0, 0, zone).toInstant().toEpochMilli()
+
+        val schedule = RadioSchedule(
+            providerId = "NPO1",
+            providerLabel = "NPO Radio 1",
+            zoneId = zone.id,
+            day = "2026-12-26",
+            programs = listOf(
+                RadioProgram(480, 600, "早间新闻", "主播甲"),
+                RadioProgram(600, 720, "文化访谈", "主播乙"),
+            ),
+            fetchedAt = 0L,
+        )
+
+        // 正在播出第二档：第一档「已播出」，第二档「正在播出」并带剩余分钟
+        val live = ExpressiveMapping.radioScheduleView(schedule, false, null, false, true, at(10, 30))
+        assertEquals("NPO Radio 1 · 荷兰时间 · 缓存", live.providerLine)
+        assertEquals("文化访谈", live.currentTitle)
+        assertEquals("主播乙", live.currentPresenter)
+        assertEquals("还有 90 分钟", live.currentRemaining)
+        assertEquals("", live.nextLine)
+        assertEquals(listOf("08:00", "10:00"), live.programs.map { it.time })
+        assertEquals(listOf("已播出", "正在播出"), live.programs.map { it.status })
+        assertEquals(listOf(2, 1), live.programs.map { it.timing })
+        assertEquals("主播甲", live.programs[0].presenter)
+
+        // 正在播出第一档：第二档显示「– HH:mm」
+        val first = ExpressiveMapping.radioScheduleView(schedule, true, null, false, false, at(8, 20))
+        assertEquals("NPO Radio 1 · 荷兰时间 · 刷新中…", first.providerLine)
+        assertTrue(first.refreshing)
+        assertEquals("早间新闻", first.currentTitle)
+        assertEquals("还有 100 分钟", first.currentRemaining)
+        assertEquals("– 12:00", first.programs[1].status)
+        assertEquals(0, first.programs[1].timing)
+
+        // 今天第一档还没开始：没有当前节目 → 「即将播出」行
+        val before = ExpressiveMapping.radioScheduleView(schedule, false, null, false, false, at(7, 0))
+        assertEquals("", before.currentTitle)
+        assertEquals("即将播出 · 08:00 · 早间新闻", before.nextLine)
+
+        // 空数据三态：不支持 / 加载中 / 失败
+        val unsupported = ExpressiveMapping.radioScheduleView(null, false, null, true, false, 0L)
+        assertTrue(unsupported.unsupported)
+        val loading = ExpressiveMapping.radioScheduleView(null, true, null, false, false, 0L)
+        assertTrue(loading.loading)
+        val failed = ExpressiveMapping.radioScheduleView(null, false, "HTTP 500", false, false, 0L)
+        assertEquals("HTTP 500", failed.error)
+        assertTrue(failed.programs.isEmpty())
     }
 
     @Test

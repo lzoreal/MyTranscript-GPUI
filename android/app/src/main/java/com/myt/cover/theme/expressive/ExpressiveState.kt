@@ -46,7 +46,7 @@ enum class ExNoteTab(val label: String) {
 }
 
 /** 底部 Sheet。 */
-enum class ExSheet { None, Queue, Features, Reader, Line, Word, Share, AddFeed }
+enum class ExSheet { None, Queue, Features, Reader, Line, Word, Share, AddFeed, Station, AddStation }
 
 /** 设置页分卡（设置项搜索按卡过滤；顺序与 ExSettingsView 中卡片出现顺序一致）。 */
 enum class ExSettingsCard {
@@ -679,10 +679,59 @@ data class ExStation(
     val isLive: Boolean = false,
 )
 
+/** 电台节目单一行（电台详情浮层的「今天节目单」）。 */
+@Immutable
+data class ExProgramRow(
+    val time: String,
+    val title: String,
+    val presenter: String = "",
+    /** 「正在播出」/「已播出」/「– HH:mm」。 */
+    val status: String = "",
+    /** 0 未播 / 1 正在播出 / 2 已播出（对应 ProgramTiming 序数）。 */
+    val timing: Int = 0,
+)
+
+/** 电台今日节目单视图（电台详情浮层）：来源行 + 当前节目 / 下一档 + 全天节目列表。 */
+@Immutable
+data class ExRadioScheduleView(
+    /** 「NPO Radio 1 · 荷兰时间」，可带「· 缓存 · 刷新中…」。 */
+    val providerLine: String = "",
+    val loading: Boolean = false,
+    val refreshing: Boolean = false,
+    val error: String? = null,
+    val unsupported: Boolean = false,
+    val fromCache: Boolean = false,
+    val currentTitle: String = "",
+    val currentPresenter: String = "",
+    val currentRemaining: String = "",
+    val nextLine: String = "",
+    val programs: List<ExProgramRow> = emptyList(),
+)
+
+/** 电台详情浮层数据（[ExSheet.Station] 打开时非空；按 vm 真实电台 / 收藏 / 在播 / 节目单派生）。 */
+@Immutable
+data class ExStationDetail(
+    val station: ExStation,
+    /** 「国家 · 城市」，都空时为「网络电台」。 */
+    val place: String = "",
+    /** 「标签 · codec · 128 kbps」。 */
+    val meta: String = "",
+    val isCustom: Boolean = false,
+    val isLive: Boolean = false,
+    val isPlaying: Boolean = false,
+    /** 校验通过的电台主页 URL；null 不显示「打开电台主页」。 */
+    val homepage: String? = null,
+    val nowTitle: String = "",
+    val nowSecondary: String = "",
+    val nowSource: String = "",
+    val schedule: ExRadioScheduleView = ExRadioScheduleView(),
+)
+
 /** 电台分类（key 与 ViewModel/目录分类一致）。 */
 enum class ExRadioCat(val key: String, val label: String) {
     All("all", "全部"),
     Favorites("fav", "收藏"),
+    Mine("mine", "我的电台"),
     News("news", "新闻"),
     Music("music", "音乐"),
     Talk("talk", "谈话"),
@@ -761,6 +810,13 @@ data class ExUiState(
     val radioNowLine: String = "",
     /** 活动直播台的播放器媒体 id（`radio:<id>`）；实时识别会话的 [ExLiveAsr.episodeId] 等于它即属于这个电台。 */
     val radioLiveId: String? = null,
+    /** 电台详情浮层数据（[ExSheet.Station] 打开时由第 12 处派生）。 */
+    val radioDetail: ExStationDetail? = null,
+    /** 电台详情浮层目标电台 id（[ExSheet.Station] 打开期间有效）。 */
+    val radioDetailId: String? = null,
+    /** 「添加电台」浮层草稿（名称 / 直播流地址）；提交失败保留草稿便于改。 */
+    val stationAddName: String = "",
+    val stationAddUrl: String = "",
     /** 「摘录与笔记」当前分段。 */
     val noteTab: ExNoteTab = ExNoteTab.Excerpts,
     /** 摘录本（仅摘录与笔记视图填充）。 */
@@ -1351,10 +1407,24 @@ sealed interface ExIntent {
     data class SetRadioCategory(val key: String) : ExIntent
     /** 点台：同一直播台切换播放/暂停，否则切到该台。 */
     data class PlayStation(val id: String) : ExIntent
+    /** 点电台一行（非播放键）：打开该台详情浮层并拉取今日节目单。 */
+    data class OpenStation(val id: String) : ExIntent
     data class ToggleRadioFavorite(val id: String) : ExIntent
     /** 在播卡片上的播放 / 暂停。 */
     data object ToggleRadioPlay : ExIntent
     data object RetryRadio : ExIntent
+    /** 打开「添加电台」浮层（「我的电台」分类顶部入口）。 */
+    data object OpenAddStation : ExIntent
+    data class SetStationAddName(val text: String) : ExIntent
+    data class SetStationAddUrl(val text: String) : ExIntent
+    /** 提交自建电台（校验与 toast 走 vm.addCustomStation）。 */
+    data object SubmitAddStation : ExIntent
+    /** 详情浮层里重试拉取节目单（force）。 */
+    data object RetryRadioSchedule : ExIntent
+    /** 详情浮层里「打开电台主页」。 */
+    data class OpenStationHomepage(val url: String) : ExIntent
+    /** 从「我的电台」移除自建电台（详情浮层里的入口）。 */
+    data class RemoveCustomStation(val id: String) : ExIntent
     data object OpenSettings : ExIntent
     data object OpenQueue : ExIntent
     data object OpenFeatures : ExIntent

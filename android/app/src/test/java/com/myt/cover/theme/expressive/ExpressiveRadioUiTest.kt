@@ -8,11 +8,17 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import com.myt.cover.ui.LocalCoverLoader
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,7 +41,7 @@ class ExpressiveRadioUiTest {
     private var state by mutableStateOf(ExUiState())
 
     private val stations = listOf(
-        ExStation(id = "s1", name = "BBC Radio 4", meta = "英国 · 谈话 · 文化", isFavorite = true),
+        ExStation(id = "s1", name = "BBC Radio 4", meta = "英国 · 谈话 · 文化"),
         ExStation(id = "s2", name = "KEXP 90.3 FM", meta = "美国 · 独立音乐"),
         ExStation(id = "s3", name = "FIP", meta = "法国 · 音乐 · 爵士", isLive = true),
     )
@@ -48,10 +54,37 @@ class ExpressiveRadioUiTest {
         radioNowLine = "Kind of Blue · Miles Davis",
     )
 
-    /** 只落导航/分类这类界面态；业务意图（点台 / 收藏 / 播放）只记录，由断言核对。 */
+    /** 只落导航/分类/浮层这类界面态；业务意图（点台 / 收藏 / 播放 / 节目单）只记录，由断言核对。 */
+    private fun baseDetail(id: String): ExStationDetail? {
+        val st = stations.firstOrNull { it.id == id } ?: return null
+        return ExStationDetail(station = st, place = st.meta, meta = "", isLive = st.isLive)
+    }
+
     private fun reduce(s: ExUiState, i: ExIntent): ExUiState = when (i) {
         ExIntent.OpenRadio -> s.copy(view = ExView.Radio, sheet = ExSheet.None)
-        is ExIntent.SetRadioCategory -> s.copy(radioCategory = i.key)
+        is ExIntent.SetRadioCategory -> s.copy(
+            radioCategory = i.key,
+            radioStations = when (i.key) {
+                ExRadioCat.Favorites.key -> stations.filter { it.isFavorite }
+                ExRadioCat.Mine.key -> stations.filter { it.id.startsWith("custom:") }
+                else -> stations
+            },
+        )
+        is ExIntent.OpenStation -> s.copy(
+            sheet = ExSheet.Station,
+            radioDetailId = i.id,
+            radioDetail = s.radioDetail?.takeIf { it.station.id == i.id } ?: baseDetail(i.id),
+        )
+        ExIntent.OpenAddStation -> s.copy(sheet = ExSheet.AddStation, stationAddName = "", stationAddUrl = "")
+        is ExIntent.SetStationAddName -> s.copy(stationAddName = i.text)
+        is ExIntent.SetStationAddUrl -> s.copy(stationAddUrl = i.text)
+        ExIntent.SubmitAddStation -> if (s.stationAddName.isNotBlank() && s.stationAddUrl.startsWith("http")) {
+            s.copy(sheet = ExSheet.None, stationAddName = "", stationAddUrl = "")
+        } else {
+            s
+        }
+        ExIntent.CloseSheet -> s.copy(sheet = ExSheet.None, radioDetailId = null, radioDetail = null)
+        is ExIntent.RemoveCustomStation -> s.copy(sheet = ExSheet.None, radioDetailId = null, radioDetail = null)
         ExIntent.Back -> s.copy(view = ExView.Home)
         else -> s
     }
@@ -109,13 +142,13 @@ class ExpressiveRadioUiTest {
         compose.onAllNodesWithText("FIP").assertCountEquals(2)
         compose.onNodeWithText("Kind of Blue · Miles Davis").assertExists()
         compose.onNodeWithContentDescription("播放电台").assertExists()
-        // 台列表：台名、副标题、收藏键（已收藏 / 未收藏两种文案）
+        // 台列表：台名、副标题、播放圆键（对齐经典行：收藏改在详情浮层里）
         compose.onNodeWithText("BBC Radio 4").assertExists()
         compose.onNodeWithText("英国 · 谈话 · 文化").assertExists()
         compose.onNodeWithText("KEXP 90.3 FM").assertExists()
         compose.onNodeWithText("美国 · 独立音乐").assertExists()
-        compose.onNodeWithContentDescription("取消收藏 BBC Radio 4").assertExists()
-        compose.onNodeWithContentDescription("收藏 KEXP 90.3 FM").assertExists()
+        compose.onNodeWithContentDescription("播放 BBC Radio 4").assertExists()
+        compose.onNodeWithContentDescription("播放 KEXP 90.3 FM").assertExists()
         // 刷新键
         compose.onNodeWithContentDescription("刷新电台目录").assertExists()
     }
@@ -126,14 +159,13 @@ class ExpressiveRadioUiTest {
         // 切分类
         compose.onNodeWithText("音乐").performClick()
         assertEquals(ExIntent.SetRadioCategory(ExRadioCat.Music.key), intents.last())
-        // 点台 → 播放
-        compose.onNodeWithText("KEXP 90.3 FM").performClick()
+        // 点行尾播放圆键 → 播放；点台一行（非播放键）→ 打开电台详情浮层
+        compose.onNodeWithContentDescription("播放 KEXP 90.3 FM").performClick()
         assertEquals(ExIntent.PlayStation("s2"), intents.last())
-        // 收藏 / 取消收藏
-        compose.onNodeWithContentDescription("收藏 KEXP 90.3 FM").performClick()
-        assertEquals(ExIntent.ToggleRadioFavorite("s2"), intents.last())
-        compose.onNodeWithContentDescription("取消收藏 BBC Radio 4").performClick()
-        assertEquals(ExIntent.ToggleRadioFavorite("s1"), intents.last())
+        compose.onNodeWithText("KEXP 90.3 FM").performClick()
+        assertEquals(ExIntent.OpenStation("s2"), intents.last())
+        assertEquals(ExSheet.Station, state.sheet)
+        state = radioState() // 浮层关掉再测底层页的其它按钮
         // 在播卡片播放键
         compose.onNodeWithContentDescription("播放电台").performClick()
         assertEquals(ExIntent.ToggleRadioPlay, intents.last())
@@ -249,5 +281,183 @@ class ExpressiveRadioUiTest {
         state = radioState().copy(radioLiveId = liveId, live = ExLiveAsr(moduleOn = false))
         compose.onAllNodesWithContentDescription("实时识别").assertCountEquals(0)
         compose.onAllNodesWithContentDescription("停止实时识别").assertCountEquals(0)
+    }
+
+    @Test
+    fun radio_mine_category_shows_add_action_and_empty_state() {
+        launch(radioState().copy(radioStations = emptyList(), radioOnAir = null, radioNowLine = ""))
+        compose.onNodeWithText("我的电台").performClick()
+        assertEquals(ExIntent.SetRadioCategory(ExRadioCat.Mine.key), intents.last())
+        assertEquals(ExRadioCat.Mine.key, state.radioCategory)
+        // 空态文案 + 顶部「添加电台」入口；本机列表不显示目录刷新键
+        compose.onNodeWithText("还没有自建电台").assertExists()
+        compose.onAllNodesWithContentDescription("刷新电台目录").assertCountEquals(0)
+        compose.onNodeWithContentDescription("添加电台").performClick()
+        assertEquals(ExIntent.OpenAddStation, intents.last())
+        assertEquals(ExSheet.AddStation, state.sheet)
+    }
+
+    @Test
+    fun station_detail_sheet_shows_info_actions_now_playing_and_schedule() {
+        val detail = ExStationDetail(
+            station = stations[1].copy(isFavorite = false),
+            place = "美国 · 旧金山",
+            meta = "独立音乐 · MP3 · 128 kbps",
+            isCustom = false,
+            isLive = false,
+            isPlaying = false,
+            homepage = "https://kexp.org",
+            schedule = ExRadioScheduleView(
+                providerLine = "NPO Radio 1 · 荷兰时间 · 缓存",
+                currentTitle = "文化访谈",
+                currentPresenter = "主播乙",
+                currentRemaining = "还有 90 分钟",
+                programs = listOf(
+                    ExProgramRow("08:00", "早间新闻", "主播甲", "已播出", 2),
+                    ExProgramRow("10:00", "文化访谈", "主播乙", "正在播出", 1),
+                ),
+            ),
+        )
+        launch(radioState().copy(sheet = ExSheet.Station, radioDetailId = "s2", radioDetail = detail))
+        // 台名标题 + 台信息
+        compose.onNodeWithText("美国 · 旧金山").assertExists()
+        compose.onNodeWithText("独立音乐 · MP3 · 128 kbps").assertExists()
+        // 主行动：非活动台显示「收听直播」/「收藏」；自建台专属的移除不出现
+        compose.onNodeWithText("收听直播").assertExists()
+        compose.onAllNodesWithText("收藏").assertCountEquals(2) // 底层分类胶囊 + 浮层按钮
+        compose.onAllNodesWithText("收藏").onLast().performClick()
+        assertEquals(ExIntent.ToggleRadioFavorite("s2"), intents.last())
+        compose.onAllNodesWithText("从我的电台移除").assertCountEquals(0)
+        compose.onNodeWithText("打开电台主页").assertExists()
+        // 节目单：来源行 + 正在播出卡 + 全天行
+        compose.onNodeWithText("今天节目单").assertExists()
+        compose.onNodeWithText("NPO Radio 1 · 荷兰时间 · 缓存").assertExists()
+        compose.onAllNodesWithText("正在播出").assertCountEquals(2) // 正在播出卡 + 当前节目行状态
+        compose.onNodeWithText("还有 90 分钟").assertExists()
+        compose.onAllNodesWithText("文化访谈").assertCountEquals(2) // 正在播出卡 + 节目行
+        compose.onNodeWithText("早间新闻").assertExists()
+        compose.onNodeWithText("已播出").assertExists()
+
+        // 操作派发（浮层在底层电台页之上：遍历顺序里浮层节点在前，取第一个）
+        compose.onNodeWithText("打开电台主页").performClick()
+        assertEquals(ExIntent.OpenStationHomepage("https://kexp.org"), intents.last())
+        // 关闭键
+        compose.onNodeWithContentDescription("关闭电台详情").performClick()
+        assertEquals(ExIntent.CloseSheet, intents.last())
+        assertEquals(ExSheet.None, state.sheet)
+
+        // 重新打开：点「收听直播」→ 播放这个台并收起浮层
+        state = radioState().copy(sheet = ExSheet.Station, radioDetailId = "s2", radioDetail = detail)
+        compose.onNodeWithText("收听直播").performClick()
+        assertEquals(listOf(ExIntent.PlayStation("s2"), ExIntent.CloseSheet), intents.takeLast(2))
+        assertEquals(ExSheet.None, state.sheet)
+    }
+
+    @Test
+    fun station_detail_live_playing_custom_and_schedule_error_variants() {
+        val customStation = ExStation(id = "custom:1", name = "我的电台", meta = "https://stream.example/live")
+        val liveDetail = ExStationDetail(
+            station = customStation,
+            place = "网络电台",
+            meta = "",
+            isCustom = true,
+            isLive = true,
+            isPlaying = true,
+            homepage = null,
+            nowTitle = "So What",
+            nowSecondary = "Miles Davis · Kind of Blue",
+            nowSource = "SomaFM",
+            schedule = ExRadioScheduleView(error = "HTTP 500"),
+        )
+        launch(
+            radioState().copy(
+                radioStations = listOf(customStation),
+                radioCategory = ExRadioCat.Mine.key,
+                radioOnAir = customStation.copy(isLive = true),
+                radioLiveId = "radio:custom:1",
+                isPlaying = true,
+                radioNowLine = "So What",
+                sheet = ExSheet.Station,
+                radioDetailId = "custom:1",
+                radioDetail = liveDetail,
+            )
+        )
+        // 活动且播放中：主按钮变「暂停直播」；自建台可移除；无主页
+        compose.onNodeWithText("暂停直播").assertExists()
+        compose.onNodeWithText("从我的电台移除").assertExists()
+        compose.onAllNodesWithText("打开电台主页").assertCountEquals(0)
+        // 在播元数据
+        compose.onNodeWithText("正在播放").assertExists()
+        compose.onNodeWithText("· SomaFM").assertExists()
+        compose.onAllNodesWithText("So What").onFirst().assertExists() // 迷你胶囊 + 浮层在播块
+        compose.onNodeWithText("Miles Davis · Kind of Blue").assertExists()
+        // 节目单失败态：错误文案 + 重试
+        compose.onNodeWithText("节目单获取失败：HTTP 500").assertExists()
+        compose.onNodeWithText("重试").performClick()
+        assertEquals(ExIntent.RetryRadioSchedule, intents.last())
+        // 暂停直播 → ToggleRadioPlay
+        compose.onNodeWithText("暂停直播").performClick()
+        assertEquals(ExIntent.ToggleRadioPlay, intents.last())
+        // 移除自建台 → RemoveCustomStation 并收起浮层
+        compose.onNodeWithText("从我的电台移除").performClick()
+        assertEquals(ExIntent.RemoveCustomStation("custom:1"), intents.last())
+        assertEquals(ExSheet.None, state.sheet)
+        assertNull(state.radioDetail)
+
+        // 活动但已暂停 → 「继续直播」；节目单加载中 → 状态文案
+        state = radioState().copy(
+            sheet = ExSheet.Station,
+            radioDetailId = "s3",
+            radioDetail = ExStationDetail(
+                station = stations[2],
+                place = "法国",
+                isLive = true,
+                isPlaying = false,
+                schedule = ExRadioScheduleView(loading = true),
+            ),
+        )
+        compose.onNodeWithText("继续直播").assertExists()
+        compose.onNodeWithText("正在加载节目单…").assertExists()
+
+        // 不支持节目单 → 「暂无节目单」
+        state = radioState().copy(
+            sheet = ExSheet.Station,
+            radioDetailId = "s3",
+            radioDetail = ExStationDetail(station = stations[2], place = "法国", schedule = ExRadioScheduleView(unsupported = true)),
+        )
+        compose.onNodeWithText("暂无节目单").assertExists()
+        compose.onAllNodesWithText("正在加载节目单…").assertCountEquals(0)
+    }
+
+    @Test
+    fun add_station_sheet_inputs_submit_and_cancel() {
+        launch(radioState().copy(sheet = ExSheet.AddStation))
+        // 标题 + 关闭键
+        compose.onNodeWithText("添加电台").assertExists()
+        compose.onNodeWithContentDescription("关闭添加电台").assertExists()
+        // 输入名称：草稿落到状态；清空键发空串
+        compose.onNodeWithContentDescription("电台名称").performClick()
+        compose.onNodeWithContentDescription("电台名称").performTextInput("我的电台")
+        assertEquals(ExIntent.SetStationAddName("我的电台"), intents.last())
+        assertEquals("我的电台", state.stationAddName)
+        compose.onNodeWithContentDescription("清空电台名称").performClick()
+        assertEquals(ExIntent.SetStationAddName(""), intents.last())
+        assertEquals("", state.stationAddName)
+        // 再填名称与地址后提交 → 收起浮层并清空草稿
+        compose.onNodeWithContentDescription("电台名称").performTextInput("我的电台")
+        compose.onNodeWithContentDescription("https://… 直播流地址").performClick()
+        compose.onNodeWithContentDescription("https://… 直播流地址").performTextInput("https://stream.example/live")
+        assertEquals(ExIntent.SetStationAddUrl("https://stream.example/live"), intents.last())
+        compose.onNodeWithText("添加").performClick()
+        assertEquals(ExIntent.SubmitAddStation, intents.last())
+        assertEquals(ExSheet.None, state.sheet)
+        assertTrue(state.stationAddName.isEmpty() && state.stationAddUrl.isEmpty())
+
+        // 取消 → CloseSheet
+        state = radioState().copy(sheet = ExSheet.AddStation, stationAddName = "草稿")
+        compose.onNodeWithText("取消").performClick()
+        assertEquals(ExIntent.CloseSheet, intents.last())
+        assertEquals(ExSheet.None, state.sheet)
+        assertFalse(state.sheet == ExSheet.AddStation)
     }
 }

@@ -3,6 +3,11 @@ package com.myt.cover.theme.expressive
 import com.myt.cover.data.AiAnswerState
 import com.myt.cover.data.ChartEntry
 import com.myt.cover.data.LocalAudio
+import com.myt.cover.data.ProgramTiming
+import com.myt.cover.data.RadioNowPlaying
+import com.myt.cover.data.RadioParsing
+import com.myt.cover.data.RadioSchedule
+import com.myt.cover.data.RadioScheduleRules
 import com.myt.cover.data.RadioStation
 import com.myt.cover.data.ShareRules
 import com.myt.cover.model.Alternate
@@ -1103,6 +1108,113 @@ object ExpressiveMapping {
         favorites: Set<String>,
         liveId: String? = null,
     ): List<ExStation> = list.map { station(it, it.id in favorites, liveId) }
+
+    /** 电台详情 · 地点行：「国家 · 城市」，都空时「网络电台」。 */
+    fun stationPlace(country: String, city: String): String =
+        listOf(country.trim(), city.trim()).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "网络电台" }
+
+    /** 电台详情 · 元信息行：「标签 · codec · 128 kbps」。 */
+    fun stationDetailMeta(tags: String, codec: String, bitrate: Int): String = buildList {
+        if (tags.isNotBlank()) add(tags.trim())
+        if (codec.isNotBlank()) add(codec.trim())
+        if (bitrate > 0) add("$bitrate kbps")
+    }.joinToString(" · ")
+
+    /**
+     * 电台今日节目单视图（详情浮层用）：对齐经典 StationSheet 的节目单段落。
+     * 数据为空且不支持 → unsupported；加载中无数据 → loading；失败无数据 → error；
+     * 有节目单 → 来源行（来源 · 时区，可带「· 缓存」「· 刷新中…」）、正在播出（剩余分钟 + 主持人）、
+     * 无当前节目时的「即将播出」行，以及全天节目行（时间 / 标题 / 主持人 / 状态文字）。
+     */
+    fun radioScheduleView(
+        schedule: RadioSchedule?,
+        loading: Boolean,
+        error: String?,
+        unsupported: Boolean,
+        fromCache: Boolean,
+        nowMs: Long,
+    ): ExRadioScheduleView {
+        if (schedule == null) {
+            return when {
+                unsupported -> ExRadioScheduleView(unsupported = true)
+                loading -> ExRadioScheduleView(loading = true)
+                error != null -> ExRadioScheduleView(error = error)
+                else -> ExRadioScheduleView()
+            }
+        }
+        val zone = ZoneId.of(schedule.zoneId)
+        val nowMin = RadioScheduleRules.minutesOfDay(nowMs, zone)
+        val current = RadioScheduleRules.currentProgram(schedule, nowMin)
+        val next = RadioScheduleRules.nextProgram(schedule, nowMin)
+        val providerLine = buildString {
+            append(schedule.providerLabel).append(" · ")
+            append(RadioScheduleRules.zoneLabel(schedule.zoneId))
+            if (fromCache) append(" · 缓存")
+            if (loading) append(" · 刷新中…")
+        }
+        val nextLine = if (current == null && next != null) {
+            "即将播出 · ${RadioScheduleRules.formatClock(next.startMin)} · ${next.title}"
+        } else {
+            ""
+        }
+        return ExRadioScheduleView(
+            providerLine = providerLine,
+            loading = loading,
+            refreshing = loading,
+            fromCache = fromCache,
+            currentTitle = current?.title.orEmpty(),
+            currentPresenter = current?.presenter.orEmpty(),
+            currentRemaining = current?.let { "还有 ${RadioScheduleRules.remainingMinutes(schedule, it, nowMin)} 分钟" }.orEmpty(),
+            nextLine = nextLine,
+            programs = schedule.programs.map { program ->
+                ExProgramRow(
+                    time = RadioScheduleRules.formatClock(program.startMin),
+                    title = program.title,
+                    presenter = program.presenter,
+                    status = RadioScheduleRules.statusText(schedule, program, nowMin),
+                    timing = when (RadioScheduleRules.timing(schedule, program, nowMin)) {
+                        ProgramTiming.CURRENT -> 1
+                        ProgramTiming.PAST -> 2
+                        ProgramTiming.UPCOMING -> 0
+                    },
+                )
+            },
+        )
+    }
+
+    /** 电台详情浮层整体映射（详情数据全部来自 vm 真实电台条目的字段）。 */
+    fun stationDetail(
+        station: RadioStation,
+        isFavorite: Boolean,
+        liveId: String?,
+        isPlaying: Boolean,
+        nowPlaying: RadioNowPlaying?,
+        schedule: RadioSchedule?,
+        scheduleLoading: Boolean,
+        scheduleError: String?,
+        scheduleUnsupported: Boolean,
+        scheduleFromCache: Boolean,
+        nowMs: Long,
+    ): ExStationDetail = ExStationDetail(
+        station = station(station, isFavorite, liveId),
+        place = stationPlace(station.country, station.city),
+        meta = stationDetailMeta(station.tags, station.codec, station.bitrate),
+        isCustom = station.id.startsWith("custom:"),
+        isLive = station.id == liveId,
+        isPlaying = station.id == liveId && isPlaying,
+        homepage = RadioParsing.homepageUrl(station.homepage),
+        nowTitle = nowPlaying?.title.orEmpty(),
+        nowSecondary = nowPlaying?.secondary.orEmpty(),
+        nowSource = nowPlaying?.source.orEmpty(),
+        schedule = radioScheduleView(
+            schedule = schedule,
+            loading = scheduleLoading,
+            error = scheduleError,
+            unsupported = scheduleUnsupported,
+            fromCache = scheduleFromCache,
+            nowMs = nowMs,
+        ),
+    )
 
     /** 在播一行：曲目 · 艺人 · 专辑（去空去重）；全空返回空串（UI 不占行）。 */
     fun nowPlayingLine(title: String?, artist: String?, album: String? = null): String =

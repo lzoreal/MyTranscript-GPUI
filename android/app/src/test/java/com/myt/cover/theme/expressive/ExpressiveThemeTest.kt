@@ -656,6 +656,78 @@ class ExpressiveThemeTest {
     }
 
     @Test
+    fun demo_radio_station_detail_mine_and_add_station_round_trip() {
+        val c = ExpressiveDemoController(systemDark = { true })
+        c.send(ExIntent.OpenRadio)
+        // 详情浮层：打开已有台 → 节目单三档、位置 / 标签来自站点 meta，非自建台无移除入口
+        c.send(ExIntent.OpenStation("demo-fip"))
+        assertEquals(ExSheet.Station, c.state.sheet)
+        assertEquals("demo-fip", c.state.radioDetailId)
+        val detail = c.state.radioDetail!!
+        assertEquals("demo-fip", detail.station.id)
+        assertFalse(detail.isCustom)
+        assertTrue(detail.place.isNotBlank())
+        assertEquals(3, detail.schedule.programs.size)
+        assertTrue(detail.schedule.currentTitle.isNotBlank())
+        assertTrue(detail.schedule.currentRemaining.startsWith("还有 "))
+        assertTrue(detail.schedule.programs.any { it.timing == 1 })
+
+        // 详情里点收藏：列表 / 详情同步；重试节目单与打开主页在预览里是 no-op
+        val wasFav = detail.station.isFavorite
+        c.send(ExIntent.ToggleRadioFavorite("demo-fip"))
+        assertEquals(!wasFav, c.state.radioDetail?.station?.isFavorite)
+        assertEquals(!wasFav, c.state.radioStations.first { it.id == "demo-fip" }.isFavorite)
+        c.send(ExIntent.RetryRadioSchedule)
+        assertEquals(ExSheet.Station, c.state.sheet)
+        c.send(ExIntent.OpenStationHomepage("https://example.com"))
+        assertEquals(ExSheet.Station, c.state.sheet)
+        c.send(ExIntent.CloseSheet)
+        assertEquals(ExSheet.None, c.state.sheet)
+        assertNull(c.state.radioDetailId)
+
+        // 「我的电台」起初为空；打开添加浮层 → 非法地址不提交（保留草稿）
+        c.send(ExIntent.SetRadioCategory(ExRadioCat.Mine.key))
+        assertTrue(c.state.radioStations.isEmpty())
+        c.send(ExIntent.OpenAddStation)
+        assertEquals(ExSheet.AddStation, c.state.sheet)
+        c.send(ExIntent.SetStationAddName("我的电台"))
+        c.send(ExIntent.SetStationAddUrl("ftp://bad"))
+        c.send(ExIntent.SubmitAddStation)
+        assertEquals(ExSheet.AddStation, c.state.sheet)
+        assertEquals("ftp://bad", c.state.stationAddUrl)
+
+        // 改成合法地址 → 提交成功：收起并清空草稿，「我的电台」列表出现自建台
+        c.send(ExIntent.SetStationAddUrl("https://stream.example/live.m3u8"))
+        c.send(ExIntent.SubmitAddStation)
+        assertEquals(ExSheet.None, c.state.sheet)
+        assertEquals("", c.state.stationAddName)
+        assertEquals("", c.state.stationAddUrl)
+        assertEquals(1, c.state.radioStations.size)
+        val customId = c.state.radioStations.first().id
+        assertTrue(customId.startsWith("custom:"))
+
+        // 打开自建台详情：可移除；起播后在播卡片挂上它；移除 → 浮层收起、列表清空、在播清掉
+        c.send(ExIntent.OpenStation(customId))
+        val customDetail = c.state.radioDetail!!
+        assertTrue(customDetail.isCustom)
+        assertEquals("我的电台", customDetail.station.name)
+        assertEquals(3, customDetail.schedule.programs.size)
+        c.send(ExIntent.CloseSheet)
+        c.send(ExIntent.PlayStation(customId))
+        assertEquals(customId, c.state.radioOnAir?.id)
+        assertTrue(c.state.isPlaying)
+        c.send(ExIntent.OpenStation(customId))
+        assertTrue(c.state.radioDetail!!.isLive)
+        assertTrue(c.state.radioDetail!!.isPlaying)
+        c.send(ExIntent.RemoveCustomStation(customId))
+        assertEquals(ExSheet.None, c.state.sheet)
+        assertNull(c.state.radioDetailId)
+        assertTrue(c.state.radioStations.isEmpty())
+        assertNull(c.state.radioOnAir)
+        assertFalse(c.state.isPlaying)
+    }
+
+    @Test
     fun demo_favorites_list_unfavorite_and_open_episode() {
         val c = ExpressiveDemoController(systemDark = { true })
         c.send(ExIntent.OpenFeatures)

@@ -1350,6 +1350,8 @@ fun ExSheetHost(
                     ExSheet.Word -> WordSheetBody(state, send, defineWord)
                     ExSheet.Share -> ShareSheetBody(state, send)
                     ExSheet.AddFeed -> AddFeedSheetBody(state, send)
+                    ExSheet.Station -> StationSheetBody(state, send)
+                    ExSheet.AddStation -> AddStationSheetBody(state, send)
                     ExSheet.None -> Unit
                 }
             }
