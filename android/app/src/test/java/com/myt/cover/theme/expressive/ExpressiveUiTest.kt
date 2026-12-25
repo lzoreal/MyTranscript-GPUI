@@ -242,6 +242,11 @@ class ExpressiveUiTest {
             asrModelSizeLabel = "",
             asrModelDeleting = false,
         )
+        // 字幕样式：读写与设置页同源字段
+        is ExIntent.SetReaderFont -> s.copy(readerFontSp = i.sp)
+        is ExIntent.SetReaderLead -> s.copy(readerLead = i.multiplier)
+        is ExIntent.SetBilingual -> s.copy(bilingual = i.value)
+        ExIntent.ToggleReaderAutoScroll -> s.copy(readerAutoScroll = !s.readerAutoScroll)
         else -> s
     }
 
@@ -537,10 +542,11 @@ class ExpressiveUiTest {
         assertEquals(ExIntent.SetPlayerStyle(ExPlayerStyle.Circle), intents.last())
         assertEquals(ExPlayerStyle.Circle, state.playerStyle)
 
-        // 十六个开关按出现顺序：外观卡 4（封面动态取色 / 液态玻璃 / 界面动效 / 学习卡片）+ 实时识别卡 1 +
-        // 播放卡 3（自动连播 / 无缝接续 / 跳过片头）+ 模块卡 4（文字稿与字幕 / 笔记与书签 / 统计与回顾 / 悬浮字幕）+
+        // 二十个开关按出现顺序：外观卡 4（封面动态取色 / 液态玻璃 / 界面动效 / 学习卡片）+ 实时识别卡 1 +
+        // 播放卡 3（自动连播 / 无缝接续 / 跳过片头）+ 字幕样式卡 2（双语并排 / 跟随播放自动滚动）+
+        // 模块卡 4（文字稿与字幕 / 笔记与书签 / 统计与回顾 / 悬浮字幕）+
         // 广告区间跳过卡 1（广告区间跳过）+ 自动刷新卡 3（新单集进收件箱 / 只推订阅 / 新单集自动下载）
-        compose.onAllNodes(isToggleable()).assertCountEquals(18)
+        compose.onAllNodes(isToggleable()).assertCountEquals(20)
         compose.onAllNodes(isToggleable())[0].performClick()
         assertEquals(ExIntent.SetDynamicColor(false), intents.last())
         compose.onAllNodes(isToggleable())[1].performClick()
@@ -558,20 +564,24 @@ class ExpressiveUiTest {
         compose.onAllNodes(isToggleable())[7].performScrollTo().performClick()
         assertEquals(ExIntent.SetSkipIntro(true), intents.last())
         compose.onAllNodes(isToggleable())[8].performScrollTo().performClick()
-        assertEquals(ExIntent.SetModuleTranscript(false), intents.last())
+        assertEquals(ExIntent.SetBilingual(false), intents.last())
         compose.onAllNodes(isToggleable())[9].performScrollTo().performClick()
-        assertEquals(ExIntent.SetModuleNotes(false), intents.last())
+        assertEquals(ExIntent.ToggleReaderAutoScroll, intents.last())
         compose.onAllNodes(isToggleable())[10].performScrollTo().performClick()
-        assertEquals(ExIntent.SetModuleStats(false), intents.last())
+        assertEquals(ExIntent.SetModuleTranscript(false), intents.last())
         compose.onAllNodes(isToggleable())[11].performScrollTo().performClick()
-        assertEquals(ExIntent.SetModuleFloat(true), intents.last())
+        assertEquals(ExIntent.SetModuleNotes(false), intents.last())
         compose.onAllNodes(isToggleable())[12].performScrollTo().performClick()
-        assertEquals(ExIntent.SetSkipAds(true), intents.last())
+        assertEquals(ExIntent.SetModuleStats(false), intents.last())
         compose.onAllNodes(isToggleable())[13].performScrollTo().performClick()
-        assertEquals(ExIntent.SetAutoInbox(false), intents.last())
+        assertEquals(ExIntent.SetModuleFloat(true), intents.last())
         compose.onAllNodes(isToggleable())[14].performScrollTo().performClick()
-        assertEquals(ExIntent.SetInboxSubsOnly(true), intents.last())
+        assertEquals(ExIntent.SetSkipAds(true), intents.last())
         compose.onAllNodes(isToggleable())[15].performScrollTo().performClick()
+        assertEquals(ExIntent.SetAutoInbox(false), intents.last())
+        compose.onAllNodes(isToggleable())[16].performScrollTo().performClick()
+        assertEquals(ExIntent.SetInboxSubsOnly(true), intents.last())
+        compose.onAllNodes(isToggleable())[17].performScrollTo().performClick()
         assertEquals(ExIntent.SetAutoDownloadLatest(true), intents.last())
 
         // 广告区间跳过 · 跳过级别芯片：仅广告 / 广告 + 推广 / 广告 + 推广 + 寒暄
@@ -596,6 +606,8 @@ class ExpressiveUiTest {
         assertEquals(ExIntent.SetSeekBack(30), intents.last())
         compose.onAllNodesWithText("30 秒")[2].scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.SetSeekForward(30), intents.last())
+        // 设置页新增字幕样式卡后更长：先贴底再点自动刷新卡（从快进行跳转大跨度后点击会落空）
+        compose.onNodeWithText("切换回封面染主题").performScrollTo()
         compose.onNodeWithText("定时刷新订阅").scrollIntoSafeZone().assertExists()
         compose.onNodeWithText("每 6 小时").scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.SetRefreshHours(6), intents.last())
@@ -946,5 +958,24 @@ class ExpressiveUiTest {
         compose.onNodeWithText("重试下载模型").scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.DownloadAsrModel, intents.last())
         assertTrue(state.asrModelReady)
+    }
+
+    @Test
+    fun settings_subtitle_style_card_changes_reader_font_lead_and_flags() {
+        launch(baseState().copy(view = ExView.Settings))
+        compose.onNodeWithText("切换回封面染主题").performScrollTo()
+        compose.onNodeWithText("字幕样式").scrollIntoSafeZone().assertExists()
+        compose.onNodeWithText("标准 · 20 pt").scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.SetReaderFont(20f), intents.last())
+        assertEquals(20f, state.readerFontSp)
+        compose.onNodeWithText("宽松 · 1.65 倍").scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.SetReaderLead(1.65f), intents.last())
+        assertEquals(1.65f, state.readerLead)
+        compose.onNodeWithText("双语并排").scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.SetBilingual(false), intents.last())
+        assertFalse(state.bilingual)
+        compose.onNodeWithText("跟随播放自动滚动").scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.ToggleReaderAutoScroll, intents.last())
+        assertFalse(state.readerAutoScroll)
     }
 }

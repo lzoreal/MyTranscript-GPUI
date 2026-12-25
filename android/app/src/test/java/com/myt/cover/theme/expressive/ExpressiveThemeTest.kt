@@ -1618,6 +1618,21 @@ class ExpressiveThemeTest {
     }
 
     @Test
+    fun demo_settings_subtitle_style_round_trip_updates_reader_fields() {
+        val c = ExpressiveDemoController(systemDark = { true })
+        c.send(ExIntent.OpenSettings)
+        c.send(ExIntent.SetReaderFont(24f))
+        assertEquals(24f, c.state.readerFontSp)
+        c.send(ExIntent.SetReaderLead(1.65f))
+        assertEquals(1.65f, c.state.readerLead)
+        c.send(ExIntent.SetBilingual(false))
+        assertFalse(c.state.bilingual)
+        val before = c.state.readerAutoScroll
+        c.send(ExIntent.ToggleReaderAutoScroll)
+        assertEquals(!before, c.state.readerAutoScroll)
+    }
+
+    @Test
     fun sync_time_label_matches_classic_format() {
         assertEquals("尚未同步", ExpressiveMapping.syncTimeLabel(0L))
         assertEquals("尚未同步", ExpressiveMapping.syncTimeLabel(-1L))

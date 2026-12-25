@@ -46,7 +46,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.AppViewModel
 import com.myt.cover.data.NetMode
+import com.myt.cover.reader.ReaderStyle
 import com.myt.cover.reader.SkipLevel
+import kotlin.math.abs
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
 import com.myt.cover.ui.formatCacheSize
@@ -185,6 +187,67 @@ fun ExSettingsView(
                 onSelect = { send(ExIntent.SetSeekForward(it)) },
             )
             Spacer(Modifier.height(6.dp))
+        }
+        Spacer(Modifier.height(16.dp))
+        // 字幕样式：对应经典设置「播放与阅读 · 文字稿与字幕 · 双语并排 · 字号」面板（字号 / 行距 / 双语 / 自动滚动），
+        // 与阅读页右上角 Aa 的 ReaderSheetBody 读写同一组字段。
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .exGlass(RoundedCornerShape(26.dp), 26.dp)
+                .padding(horizontal = 18.dp, vertical = 6.dp),
+        ) {
+            Column(Modifier.padding(top = 12.dp, bottom = 2.dp)) {
+                ExText("字幕样式", size = 15.sp, weight = FontWeight.Medium)
+            }
+            ExText(
+                text = "字号",
+                size = 11.5.sp,
+                weight = FontWeight.Bold,
+                letterSpacing = 1.4.sp,
+                color = p.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp, bottom = 6.dp),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ReaderStyle.FONT_OPTIONS.forEach { opt ->
+                    ExChip(
+                        text = "${opt.label} · ${opt.sp.toInt()} pt",
+                        onClick = { send(ExIntent.SetReaderFont(opt.sp)) },
+                        selected = abs(state.readerFontSp - opt.sp) < 0.01f,
+                    )
+                }
+            }
+            ExText(
+                text = "行距",
+                size = 11.5.sp,
+                weight = FontWeight.Bold,
+                letterSpacing = 1.4.sp,
+                color = p.onSurfaceVariant,
+                modifier = Modifier.padding(top = 10.dp, bottom = 6.dp),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ReaderStyle.LEAD_OPTIONS.forEach { opt ->
+                    ExChip(
+                        text = "${opt.label} · ${opt.multiplier} 倍",
+                        onClick = { send(ExIntent.SetReaderLead(opt.multiplier)) },
+                        selected = abs(state.readerLead - opt.multiplier) < 0.01f,
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            ExSwitchRow("双语并排", state.bilingual, onCheckedChange = { send(ExIntent.SetBilingual(it)) })
+            ExSwitchRow(
+                "跟随播放自动滚动",
+                state.readerAutoScroll,
+                onCheckedChange = { send(ExIntent.ToggleReaderAutoScroll) },
+            )
+            Spacer(Modifier.height(4.dp))
         }
         Spacer(Modifier.height(16.dp))
         // 模块：对应经典设置「模块开关」里本主题会用到的三项（实时识别与学习卡片各有独立开关）。
