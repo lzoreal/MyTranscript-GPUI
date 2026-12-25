@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-25T03:19:07Z",
+  "generatedAt": "2026-12-25T03:49:00Z",
   "lists": [
     {
       "id": "podcastreview-2026",
@@ -74,7 +74,8 @@
             }
           ]
         }
-      ]
+      ],
+      "sourceType": "editorial"
     },
     {
       "id": "conversation-2026",
@@ -148,7 +149,8 @@
             }
           ]
         }
-      ]
+      ],
+      "sourceType": "editorial"
     },
     {
       "id": "guardian-2026",
@@ -272,7 +274,8 @@
             }
           ]
         }
-      ]
+      ],
+      "sourceType": "editorial"
     },
     {
       "id": "apple-cn-2026",
@@ -346,7 +349,8 @@
             }
           ]
         }
-      ]
+      ],
+      "sourceType": "platform_chart"
     },
     {
       "id": "apple-us-2026",
@@ -420,7 +424,8 @@
             }
           ]
         }
-      ]
+      ],
+      "sourceType": "platform_chart"
     },
     {
       "id": "newyorker-2026",
@@ -494,7 +499,8 @@
             }
           ]
         }
-      ]
+      ],
+      "sourceType": "editorial"
     },
     {
       "id": "atlantic-2026",
@@ -608,7 +614,8 @@
             }
           ]
         }
-      ]
+      ],
+      "sourceType": "editorial"
     },
     {
       "id": "apple-cn-popular-2026",
@@ -682,7 +689,8 @@
             }
           ]
         }
-      ]
+      ],
+      "sourceType": "platform_chart"
     },
     {
       "id": "apple-cn-new-2026",
@@ -756,7 +764,8 @@
             }
           ]
         }
-      ]
+      ],
+      "sourceType": "platform_chart"
     },
     {
       "id": "apple-cn-subscribe-2026",
@@ -830,7 +839,8 @@
             }
           ]
         }
-      ]
+      ],
+      "sourceType": "platform_chart"
     },
     {
       "id": "apple-cn-art-2026",
@@ -904,7 +914,8 @@
             }
           ]
         }
-      ]
+      ],
+      "sourceType": "platform_chart"
     },
     {
       "id": "apple-cn-business-2026",
@@ -978,7 +989,8 @@
             }
           ]
         }
-      ]
+      ],
+      "sourceType": "platform_chart"
     },
     {
       "id": "apple-cn-comedy-2026",
@@ -1052,7 +1064,8 @@
             }
           ]
         }
-      ]
+      ],
+      "sourceType": "platform_chart"
     },
     {
       "id": "apple-cn-culture-2026",
@@ -1126,7 +1139,8 @@
             }
           ]
         }
-      ]
+      ],
+      "sourceType": "platform_chart"
     },
     {
       "id": "apple-us-new-2026",
@@ -1200,7 +1214,8 @@
             }
           ]
         }
-      ]
+      ],
+      "sourceType": "platform_chart"
     },
     {
       "id": "apple-us-video-2026",
@@ -1274,7 +1289,8 @@
             }
           ]
         }
-      ]
+      ],
+      "sourceType": "platform_chart"
     },
     {
       "id": "apple-us-series-2026",
@@ -1348,7 +1364,8 @@
             }
           ]
         }
-      ]
+      ],
+      "sourceType": "platform_chart"
     },
     {
       "id": "apple-us-followed-2026",
@@ -1422,7 +1439,8 @@
             }
           ]
         }
-      ]
+      ],
+      "sourceType": "platform_chart"
     },
     {
       "id": "spotify-global-2026",
@@ -1496,7 +1514,8 @@
             }
           ]
         }
-      ]
+      ],
+      "sourceType": "platform_chart"
     },
     {
       "id": "spotify-us-2026",
@@ -1570,7 +1589,8 @@
             }
           ]
         }
-      ]
+      ],
+      "sourceType": "platform_chart"
     },
     {
       "id": "harmonyos-2026",
@@ -1644,7 +1664,8 @@
             }
           ]
         }
-      ]
+      ],
+      "sourceType": "platform_chart"
     },
     {
       "id": "nio-radio-2026",
@@ -1718,7 +1739,8 @@
             }
           ]
         }
-      ]
+      ],
+      "sourceType": "editorial"
     },
     {
       "id": "bbc-2026",
@@ -1728,6 +1750,7 @@
       "url": "https://www.bbc.com/culture/article/20260318-the-best-podcasts-of-2026",
       "language": "en",
       "kind": "unranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 26,
@@ -1882,6 +1905,7 @@
       "url": "https://www.economist.com/culture/2026/12/18/the-best-podcasts-of-2026",
       "language": "en",
       "kind": "unranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 10,
@@ -2020,7 +2044,8 @@
             }
           ]
         }
-      ]
+      ],
+      "sourceType": "editorial"
     },
     {
       "id": "podcastreview-2025",
@@ -2094,7 +2119,8 @@
             }
           ]
         }
-      ]
+      ],
+      "sourceType": "editorial"
     },
     {
       "id": "vulture-2025",
@@ -2168,7 +2194,8 @@
             }
           ]
         }
-      ]
+      ],
+      "sourceType": "editorial"
     },
     {
       "id": "bbc-2025-midyear",
@@ -2207,7 +2234,8 @@
             }
           ]
         }
-      ]
+      ],
+      "sourceType": "editorial"
     },
     {
       "id": "apple-cn-2025",
@@ -2281,7 +2309,8 @@
             }
           ]
         }
-      ]
+      ],
+      "sourceType": "platform_chart"
     },
     {
       "id": "xiaoyuzhou-2025",
@@ -2865,7 +2894,8 @@
             }
           ]
         }
-      ]
+      ],
+      "sourceType": "audience_choice"
     },
     {
       "id": "atlantic-2025",
@@ -2875,6 +2905,7 @@
       "url": "https://www.theatlantic.com/culture/2025/12/20-best-podcasts-2025/685010/",
       "language": "en",
       "kind": "unranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 20,
@@ -2999,6 +3030,7 @@
       "url": "https://www.economist.com/culture/2025/12/18/the-best-podcasts-of-2025",
       "language": "en",
       "kind": "unranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 10,
@@ -3073,6 +3105,7 @@
       "url": "https://www.esquire.com/entertainment/g69837930/best-podcasts-2025/",
       "language": "en",
       "kind": "unranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 20,
@@ -3197,6 +3230,7 @@
       "url": "https://www.theguardian.com/tv-and-radio/ng-interactive/2025/dec/24/the-20-best-podcasts-of-2025",
       "language": "en",
       "kind": "ranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 20,
@@ -3321,6 +3355,7 @@
       "url": "https://www.huffpost.com/entry/best-podcasts-2025_n_693b2bd0e4b0455a071078b2",
       "language": "en",
       "kind": "unranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 10,
@@ -3395,6 +3430,7 @@
       "url": "https://lifehacker.com/entertainment/essential-podcasts-of-2025",
       "language": "en",
       "kind": "unranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 20,
@@ -3519,6 +3555,7 @@
       "url": "https://lithub.com/the-years-best-literary-podcasts/",
       "language": "en",
       "kind": "unranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 6,
@@ -3573,6 +3610,7 @@
       "url": "https://www.newyorker.com/culture/2025-in-review/the-best-podcasts-of-2025",
       "language": "en",
       "kind": "unranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 11,
@@ -3652,6 +3690,7 @@
       "url": "https://www.nytimes.com/2025/12/30/arts/podcasts-2025-heavyweight-gilmore.html",
       "language": "en",
       "kind": "unranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 9,
@@ -3785,7 +3824,8 @@
             }
           ]
         }
-      ]
+      ],
+      "sourceType": "editorial"
     },
     {
       "id": "podcastreview-2024",
@@ -3859,7 +3899,8 @@
             }
           ]
         }
-      ]
+      ],
+      "sourceType": "editorial"
     },
     {
       "id": "huffpost-2024",
@@ -3933,7 +3974,8 @@
             }
           ]
         }
-      ]
+      ],
+      "sourceType": "editorial"
     },
     {
       "id": "conversation-2024",
@@ -4007,7 +4049,8 @@
             }
           ]
         }
-      ]
+      ],
+      "sourceType": "editorial"
     },
     {
       "id": "xiaoyuzhou-2024",
@@ -4510,7 +4553,8 @@
             }
           ]
         }
-      ]
+      ],
+      "sourceType": "audience_choice"
     },
     {
       "id": "douban-2024",
@@ -4812,7 +4856,8 @@
             }
           ]
         }
-      ]
+      ],
+      "sourceType": "audience_choice"
     },
     {
       "id": "atlantic-2024",
@@ -4822,6 +4867,7 @@
       "url": "https://www.theatlantic.com/culture/archive/2024/12/20-best-podcasts-2024/680853/",
       "language": "en",
       "kind": "unranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 20,
@@ -4946,6 +4992,7 @@
       "url": "https://www.economist.com/culture/2024/11/15/the-best-podcasts-of-2024-as-picked-by-the-economist",
       "language": "en",
       "kind": "unranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 10,
@@ -5020,6 +5067,7 @@
       "url": "https://www.esquire.com/entertainment/g60114421/best-podcasts-2024/",
       "language": "en",
       "kind": "unranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 26,
@@ -5174,6 +5222,7 @@
       "url": "https://www.theguardian.com/tv-and-radio/2024/dec/24/the-20-best-podcasts-of-2024",
       "language": "en",
       "kind": "ranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 20,
@@ -5298,6 +5347,7 @@
       "url": "https://lifehacker.com/entertainment/the-best-new-podcasts-of-2024",
       "language": "en",
       "kind": "unranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 10,
@@ -5372,6 +5422,7 @@
       "url": "https://www.newyorker.com/culture/2024-in-review/the-best-podcasts-of-2024",
       "language": "en",
       "kind": "unranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 10,
@@ -5446,6 +5497,7 @@
       "url": "https://www.nytimes.com/2024/12/06/arts/best-podcasts-of-2024.html",
       "language": "en",
       "kind": "unranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 10,
@@ -5520,6 +5572,7 @@
       "url": "https://www.pastemagazine.com/media/podcasts/best-podcasts-2024-feel-good",
       "language": "en",
       "kind": "unranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 5,
@@ -5569,6 +5622,7 @@
       "url": "https://www.townandcountrymag.com/leisure/arts-and-culture/g63118719/best-podcasts-2024/",
       "language": "en",
       "kind": "unranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 16,
@@ -5673,6 +5727,7 @@
       "url": "https://www.vogue.com/article/best-podcasts-2024",
       "language": "en",
       "kind": "unranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 15,
@@ -5772,6 +5827,7 @@
       "url": "https://www.vulture.com/article/new-best-podcasts-2024.html",
       "language": "en",
       "kind": "ranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 10,
@@ -5910,7 +5966,8 @@
             }
           ]
         }
-      ]
+      ],
+      "sourceType": "editorial"
     },
     {
       "id": "huffpost-2023",
@@ -5984,7 +6041,8 @@
             }
           ]
         }
-      ]
+      ],
+      "sourceType": "editorial"
     },
     {
       "id": "xiaoyuzhou-2023",
@@ -6385,7 +6443,8 @@
             }
           ]
         }
-      ]
+      ],
+      "sourceType": "audience_choice"
     },
     {
       "id": "atlantic-2023",
@@ -6395,6 +6454,7 @@
       "url": "https://www.theatlantic.com/culture/archive/2023/12/25-best-podcasts-2023/676935/",
       "language": "en",
       "kind": "unranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 25,
@@ -6544,6 +6604,7 @@
       "url": "https://www.economist.com/culture/2023/11/24/these-are-the-economists-favourite-podcasts-of-2023",
       "language": "en",
       "kind": "unranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 14,
@@ -6638,6 +6699,7 @@
       "url": "https://www.ft.com/content/84cd52c4-9b25-4d88-8eea-793b6574aad8",
       "language": "en",
       "kind": "unranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 10,
@@ -6712,6 +6774,7 @@
       "url": "https://lifehacker.com/entertainment/best-podcasts-2023",
       "language": "en",
       "kind": "unranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 25,
@@ -6861,6 +6924,7 @@
       "url": "https://mashable.com/article/best-podcasts-2023",
       "language": "en",
       "kind": "unranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 11,
@@ -6940,6 +7004,7 @@
       "url": "https://www.newyorker.com/culture/2023-in-review/the-best-podcasts-of-2023",
       "language": "en",
       "kind": "unranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 11,
@@ -7019,6 +7084,7 @@
       "url": "https://www.nytimes.com/2023/12/04/arts/best-podcasts-2023.html",
       "language": "en",
       "kind": "unranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 10,
@@ -7093,6 +7159,7 @@
       "url": "https://www.pastemagazine.com/media/podcasts/the-best-podcasts-of-2023",
       "language": "en",
       "kind": "unranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 24,
@@ -7237,6 +7304,7 @@
       "url": "https://www.vogue.com/article/best-podcasts-2023",
       "language": "en",
       "kind": "unranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 24,
@@ -7381,6 +7449,7 @@
       "url": "https://www.vulture.com/article/best-podcasts-of-2023.html",
       "language": "en",
       "kind": "ranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 9,
@@ -7450,6 +7519,7 @@
       "url": "https://www.vulture.com/article/best-podcasts-industry-survey-2023.html",
       "language": "en",
       "kind": "ranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 23,
@@ -7589,6 +7659,7 @@
       "url": "https://www.wbez.org/stories/the-best-podcasts-of-2023-nerdettes-picks/264af340-6028-4901-9325-d8e324a0e3c7",
       "language": "en",
       "kind": "unranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 8,
@@ -7717,7 +7788,8 @@
             }
           ]
         }
-      ]
+      ],
+      "sourceType": "editorial"
     },
     {
       "id": "globeandmail-2022",
@@ -7791,7 +7863,8 @@
             }
           ]
         }
-      ]
+      ],
+      "sourceType": "editorial"
     },
     {
       "id": "atlantic-2022",
@@ -7801,6 +7874,7 @@
       "url": "https://www.theatlantic.com/culture/archive/2022/12/best-podcasts-2022/672613/",
       "language": "en",
       "kind": "unranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 36,
@@ -8005,6 +8079,7 @@
       "url": "https://www.economist.com/culture/2022/11/25/the-best-podcasts-of-2022",
       "language": "en",
       "kind": "unranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 10,
@@ -8079,6 +8154,7 @@
       "url": "https://www.esquire.com/entertainment/g40152468/best-podcasts-of-2022/",
       "language": "en",
       "kind": "unranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 30,
@@ -8253,6 +8329,7 @@
       "url": "https://www.ft.com/content/d6351f2c-0944-412f-a3b9-c0ffeda3753c",
       "language": "en",
       "kind": "unranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 10,
@@ -8327,6 +8404,7 @@
       "url": "https://lifehacker.com/the-12-best-podcasts-of-2022-1849879055",
       "language": "en",
       "kind": "unranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 13,
@@ -8416,6 +8494,7 @@
       "url": "https://www.newyorker.com/culture/2022-in-review/the-best-podcasts-of-2022",
       "language": "en",
       "kind": "unranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 10,
@@ -8490,6 +8569,7 @@
       "url": "https://www.nytimes.com/2022/12/08/arts/best-podcasts-2022.html",
       "language": "en",
       "kind": "unranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 10,
@@ -8564,6 +8644,7 @@
       "url": "https://time.com/6219470/best-podcasts-2022/",
       "language": "en",
       "kind": "ranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 10,
@@ -8638,6 +8719,7 @@
       "url": "https://variety.com/lists/best-new-podcasts-2022/the-sunshine-place-cadence13/",
       "language": "en",
       "kind": "unranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 20,
@@ -8762,6 +8844,7 @@
       "url": "https://www.vulture.com/article/best-podcasts-of-2022.html",
       "language": "en",
       "kind": "ranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 32,
@@ -8946,6 +9029,7 @@
       "url": "https://www.vulture.com/article/best-podcasts-industry-survey-2022.html",
       "language": "en",
       "kind": "ranked",
+      "sourceType": "editorial",
       "completeness": "complete",
       "coverage": {
         "collected": 20,
@@ -15504,15 +15588,15 @@
       "language": "en",
       "aliases": [],
       "feedUrl": null,
-      "artwork": null,
-      "author": null,
-      "genre": null,
+      "artwork": "https://m.media-amazon.com/images/I/81FMF4EIvaL.jpg",
+      "author": "Diana Keough | Audible Originals",
+      "genre": "Biography & Memoir",
       "episodeCount": 0,
       "appleId": null,
-      "appleName": null,
-      "appleUrl": null,
-      "resolution": "unresolved",
-      "resolutionNote": "unresolved"
+      "appleName": "Not from a Nice Family",
+      "appleUrl": "https://www.audible.com/pd/Not-from-a-Nice-Family-Audiobook/B0HG1YMFNR",
+      "resolution": "manual",
+      "resolutionNote": "Audible Original"
     },
     {
       "id": "a-great-book-with-barack-obama",
@@ -17428,15 +17512,15 @@
       "language": "en",
       "aliases": [],
       "feedUrl": null,
-      "artwork": null,
-      "author": null,
-      "genre": null,
+      "artwork": "https://hips.hearstapps.com/hmg-prod/images/ab6765630000ba8a05d0a0690d365ee437a12abf.jpeg",
+      "author": "Jason Concepcion & Shea Serrano | Wondery",
+      "genre": "Sports",
       "episodeCount": 0,
       "appleId": null,
-      "appleName": null,
-      "appleUrl": null,
-      "resolution": "unresolved",
-      "resolutionNote": "unresolved"
+      "appleName": "Six Trophies with Jason Concepcion and Shea Serrano",
+      "appleUrl": "https://www.audible.com.au/pd/Six-Trophies-with-Jason-Concepcion-and-Shea-Serrano-Podcast/episodes/B0CJWY1V5R",
+      "resolution": "manual",
+      "resolutionNote": "Wondery (Apple listing unavailable)"
     },
     {
       "id": "hard-feelings-with-jennette-mccurdy",
@@ -21116,15 +21200,15 @@
       "language": "en",
       "aliases": [],
       "feedUrl": null,
-      "artwork": null,
-      "author": null,
-      "genre": null,
+      "artwork": "https://i.scdn.co/image/ab6765630000ba8ad66d962cf3f0e023dd15c655",
+      "author": "David S. Goyer | DC / Warner Bros. / Spotify Studios",
+      "genre": "Fiction",
       "episodeCount": 0,
       "appleId": null,
-      "appleName": null,
-      "appleUrl": null,
-      "resolution": "unresolved",
-      "resolutionNote": "unresolved"
+      "appleName": "Batman Unburied",
+      "appleUrl": "https://open.spotify.com/episode/6SULCT3IOq1Kq6MEPLGwj9",
+      "resolution": "manual",
+      "resolutionNote": "Spotify Original (no RSS)"
     },
     {
       "id": "trials-to-triumphs",
