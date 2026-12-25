@@ -1,6 +1,7 @@
 package com.myt.cover.theme.expressive
 
 import com.myt.cover.AppViewModel
+import com.myt.cover.data.RadioStation
 import com.myt.cover.model.Chapter
 import com.myt.cover.model.Episode
 import com.myt.cover.model.Show
@@ -213,5 +214,53 @@ class ExpressiveMappingTest {
         assertEquals(mapped, state.transcript)
         assertEquals(0, state.copy(positionMs = 500L).currentLine) // 还没到第二句起点
         assertEquals("文字稿为空的另一集不携带旧集的稿", emptyList<ExTranscriptLine>(), state.copy(nowPlayingId = null).transcript)
+    }
+
+    /* ------------------------------------------------------------ 电台 */
+
+    @Test
+    fun station_mapping_builds_monogram_meta_and_flags() {
+        // 首字标：取前两个字母数字汉字并大写；纯符号回落空串
+        assertEquals("BB", ExpressiveMapping.stationMonogram("BBC Radio 1"))
+        assertEquals("广州", ExpressiveMapping.stationMonogram("广州交通电台"))
+        assertEquals("HT", ExpressiveMapping.stationMonogram("http://stream.example/radio"))
+        assertEquals("", ExpressiveMapping.stationMonogram("  -  "))
+
+        // 副标题：国家（空则城市）· 标签，去空去重
+        assertEquals("美国 · jazz", ExpressiveMapping.stationMeta("美国", "纽约", "jazz"))
+        assertEquals("北京", ExpressiveMapping.stationMeta("", "北京", " "))
+        assertEquals("美国", ExpressiveMapping.stationMeta("美国", "纽约", "美国"))
+        assertEquals("", ExpressiveMapping.stationMeta("", "", "  "))
+
+        val bbc = RadioStation(id = "r1", name = "BBC Radio 4", url = "http://a.invalid/live", tags = "talk", country = "英国")
+        val ex = ExpressiveMapping.station(bbc, isFavorite = true, liveId = "r1")
+        assertEquals("r1", ex.id)
+        assertEquals("BBC Radio 4", ex.name)
+        assertEquals("英国 · talk", ex.meta)
+        assertTrue(ex.isFavorite)
+        assertTrue(ex.isLive)
+
+        // 无台名（部分自建台只有地址）回落 URL；id 不同不标活动
+        val unnamed = RadioStation(id = "r2", name = " ", url = "http://stream.example/live")
+        val exUnnamed = ExpressiveMapping.station(unnamed, isFavorite = false, liveId = "r1")
+        assertEquals("http://stream.example/live", exUnnamed.name)
+        assertFalse(exUnnamed.isFavorite)
+        assertFalse(exUnnamed.isLive)
+
+        val list = ExpressiveMapping.stations(listOf(bbc, unnamed), setOf("r1"), liveId = "r2")
+        assertEquals(listOf(true, false), list.map { it.isFavorite })
+        assertEquals(listOf(false, true), list.map { it.isLive })
+        assertTrue(ExpressiveMapping.stations(emptyList(), emptySet()).isEmpty())
+    }
+
+    @Test
+    fun now_playing_line_drops_blanks_and_dedupes_album() {
+        assertEquals("Kind of Blue", ExpressiveMapping.nowPlayingLine("Kind of Blue", "", ""))
+        assertEquals(
+            "Kind of Blue · Miles Davis",
+            ExpressiveMapping.nowPlayingLine(" Kind of Blue ", "Miles Davis", "kind of blue"),
+        )
+        assertEquals("", ExpressiveMapping.nowPlayingLine(" ", null, null))
+        assertEquals("午间新闻 · 新闻综合", ExpressiveMapping.nowPlayingLine("午间新闻", "新闻综合", ""))
     }
 }

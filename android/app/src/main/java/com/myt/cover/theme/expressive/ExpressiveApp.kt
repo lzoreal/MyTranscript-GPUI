@@ -71,6 +71,9 @@ fun ExpressiveApp(
                     ExView.Home -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
                         ExHomeView(state = state, send = send, contentPadding = pad)
                     }
+                    ExView.Radio -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
+                        ExRadioView(state = state, send = send, contentPadding = pad)
+                    }
                     ExView.Search -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
                         ExSearchView(state = state, send = send, contentPadding = pad)
                     }
@@ -99,7 +102,9 @@ private fun ExTabScaffold(
     navBottom: androidx.compose.ui.unit.Dp,
     content: @Composable (PaddingValues) -> Unit,
 ) {
-    val hasBar = state.nowPlaying != null
+    // 单集胶囊优先（电台停在后台或已切回单集时由单集胶囊接管）；否则有活动台时显示电台胶囊。
+    // 电台页自身有在播卡片，不再叠一条胶囊。
+    val hasBar = state.nowPlaying != null || (state.radioOnAir != null && state.view != ExView.Radio)
     Box(Modifier.fillMaxSize()) {
         ExAmbient(ExAmbientMode.Page, Modifier.matchParentSize())
         val reserved = 62.dp + 10.dp + (if (hasBar) 62.dp + 10.dp else 0.dp) + 12.dp

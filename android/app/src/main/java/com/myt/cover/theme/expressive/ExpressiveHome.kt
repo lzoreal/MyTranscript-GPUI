@@ -404,7 +404,12 @@ fun ExMiniBar(
     modifier: Modifier = Modifier,
 ) {
     val p = exPalette()
-    val ep = state.nowPlaying ?: return
+    val ep = state.nowPlaying
+    if (ep == null) {
+        // 播放器被电台占用（无当前单集）时这里显示电台胶囊
+        ExRadioMiniBar(state = state, send = send, modifier = modifier)
+        return
+    }
     val shape = RoundedCornerShape(50)
     Row(
         modifier = modifier
@@ -458,7 +463,7 @@ fun ExMiniBar(
     }
 }
 
-/** 底部导航：播客 / 搜索 / 全部功能（三个入口都有真实落点，不摆占位）。 */
+/** 底部导航：播客 / 电台 / 搜索 / 全部功能（四个入口都有真实落点，不摆占位）。 */
 @Composable
 fun ExDock(
     state: ExUiState,
@@ -484,6 +489,15 @@ fun ExDock(
             icon = { tint -> ExGlyph(ExGlyphKind.Headphones, Modifier, tint, 20.dp) },
             tint = if (onHome) p.primary else p.onSurfaceVariant,
             labelColor = if (onHome) p.onSurface else p.onSurfaceVariant,
+        )
+        ExDockTab(
+            label = "电台",
+            active = state.view == ExView.Radio,
+            onClick = { send(ExIntent.OpenRadio) },
+            modifier = Modifier.weight(1f),
+            icon = { tint -> MpIcon(MpIconKind.Radio, Modifier.size(19.dp), tint) },
+            tint = if (state.view == ExView.Radio) p.primary else p.onSurfaceVariant,
+            labelColor = if (state.view == ExView.Radio) p.onSurface else p.onSurfaceVariant,
         )
         ExDockTab(
             label = "搜索",

@@ -1,8 +1,10 @@
 package com.myt.cover.theme.expressive
 
+import com.myt.cover.data.RadioStation
 import com.myt.cover.model.Episode
 import com.myt.cover.model.Show
 import com.myt.cover.model.TranscriptLine
+import java.util.Locale
 
 /**
  * 领域模型 → 表现力主题状态 的纯映射（桥接层与单测共用；不碰 Android、不碰 ViewModel）。
@@ -101,6 +103,41 @@ object ExpressiveMapping {
         val i = options.indexOfFirst { kotlin.math.abs(it - current) < 0.005f }
         return options[(i + 1) % options.size]
     }
+
+    /** 电台首字标：取名称里前两个字母/数字/汉字并大写（"BBC Radio 1" → "BB"，"广州交通电台" → "广州"）。 */
+    fun stationMonogram(name: String): String =
+        name.filter { it.isLetterOrDigit() }.take(2).uppercase(Locale.ROOT)
+
+    /** 电台一行副标题：国家（无则城市）· 标签，去空去重。 */
+    fun stationMeta(country: String, city: String, tags: String): String =
+        listOf(country.ifBlank { city }, tags)
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinctBy { it.lowercase() }
+            .joinToString(" · ")
+
+    /** 电台目录项 → 主题行；名称空（部分自建台只有 URL）时回落地址。 */
+    fun station(station: RadioStation, isFavorite: Boolean, liveId: String? = null): ExStation = ExStation(
+        id = station.id,
+        name = station.name.trim().ifBlank { station.url },
+        meta = stationMeta(station.country, station.city, station.tags),
+        isFavorite = isFavorite,
+        isLive = station.id == liveId,
+    )
+
+    fun stations(
+        list: List<RadioStation>,
+        favorites: Set<String>,
+        liveId: String? = null,
+    ): List<ExStation> = list.map { station(it, it.id in favorites, liveId) }
+
+    /** 在播一行：曲目 · 艺人 · 专辑（去空去重）；全空返回空串（UI 不占行）。 */
+    fun nowPlayingLine(title: String?, artist: String?, album: String? = null): String =
+        listOf(title.orEmpty(), artist.orEmpty(), album.orEmpty())
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinctBy { it.lowercase() }
+            .joinToString(" · ")
 
     /** 领域文字稿行 → 主题行。领域模型暂无拼音（ro）字段，留空后 UI 自动不渲染该行。 */
     fun transcript(lines: List<TranscriptLine>): List<ExTranscriptLine> = lines.map {

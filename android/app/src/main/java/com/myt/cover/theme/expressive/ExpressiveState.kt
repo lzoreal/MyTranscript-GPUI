@@ -7,8 +7,8 @@ import com.myt.cover.model.Show
 import com.myt.cover.model.WordTime
 import java.util.Locale
 
-/** 主题内的四个一级画面。 */
-enum class ExView { Home, Search, Player, Transcript, Settings }
+/** 主题内的一级画面。 */
+enum class ExView { Home, Radio, Search, Player, Transcript, Settings }
 
 /** 底部 Sheet。 */
 enum class ExSheet { None, Queue, Features }
@@ -70,6 +70,32 @@ data class ExTranscriptLine(
     val startMs: Long get() = (startSec * 1000.0).toLong()
 }
 
+/** 直播电台一行（目录项 / 在播台）。 */
+@Immutable
+data class ExStation(
+    val id: String,
+    val name: String,
+    val meta: String = "",
+    val isFavorite: Boolean = false,
+    /** 是否为当前活动直播台（已选中，可能暂停中；播放态以 [ExUiState.isPlaying] 为准）。 */
+    val isLive: Boolean = false,
+)
+
+/** 电台分类（key 与 ViewModel/目录分类一致）。 */
+enum class ExRadioCat(val key: String, val label: String) {
+    All("all", "全部"),
+    Favorites("fav", "收藏"),
+    News("news", "新闻"),
+    Music("music", "音乐"),
+    Talk("talk", "谈话"),
+    Sports("sports", "体育"),
+    Culture("culture", "文化"),
+    Lifestyle("lifestyle", "生活"),
+    Religion("religion", "宗教"),
+    Entertainment("entertainment", "娱乐"),
+    Kids("kids", "少儿"),
+}
+
 /**
  * 表现力主题的完整 UI 状态（唯一数据源）。
  *
@@ -105,6 +131,16 @@ data class ExUiState(
     val dateLabel: String = "",
     val searchQuery: String = "",
     val transcriptLoading: Boolean = false,
+    /** 电台当前分类 key（见 [ExRadioCat]）。 */
+    val radioCategory: String = ExRadioCat.All.key,
+    /** 当前分类下的电台列表（「收藏」= 本机收藏）。 */
+    val radioStations: List<ExStation> = emptyList(),
+    val radioLoading: Boolean = false,
+    val radioError: String? = null,
+    /** 当前活动直播台；null = 未选台。 */
+    val radioOnAir: ExStation? = null,
+    /** 在播一行（曲目 / 节目，来源台方元数据）；空串 = 暂无。 */
+    val radioNowLine: String = "",
 ) {
     val dark: Boolean
         get() = when (appearance) {
@@ -184,6 +220,14 @@ sealed interface ExIntent {
     data class SetFilter(val filter: ExHomeFilter) : ExIntent
     data class SetSearchQuery(val query: String) : ExIntent
     data object OpenSearch : ExIntent
+    data object OpenRadio : ExIntent
+    data class SetRadioCategory(val key: String) : ExIntent
+    /** 点台：同一直播台切换播放/暂停，否则切到该台。 */
+    data class PlayStation(val id: String) : ExIntent
+    data class ToggleRadioFavorite(val id: String) : ExIntent
+    /** 在播卡片上的播放 / 暂停。 */
+    data object ToggleRadioPlay : ExIntent
+    data object RetryRadio : ExIntent
     data object OpenSettings : ExIntent
     data object OpenQueue : ExIntent
     data object OpenFeatures : ExIntent

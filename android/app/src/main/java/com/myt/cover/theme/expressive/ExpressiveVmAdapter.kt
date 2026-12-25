@@ -21,8 +21,12 @@ import com.myt.cover.addToQueue
 import com.myt.cover.applyGlassQuality
 import com.myt.cover.applySpeed
 import com.myt.cover.clearQueue
+import com.myt.cover.data.RadioStation
 import com.myt.cover.isInQueue
+import com.myt.cover.loadRadio
+import com.myt.cover.radioNowPlayingFor
 import com.myt.cover.removeFromQueue
+import com.myt.cover.toggleRadioFavorite
 import com.myt.cover.feature.ui.GlassQuality
 import com.myt.cover.model.Episode
 import com.myt.cover.model.Show
@@ -74,6 +78,13 @@ class ExpressiveBridge internal constructor(
     private var enrichedLines: List<ExTranscriptLine>? = null
     private var enrichedBase: List<ExEpisode>? = null
     private var enrichedResult: List<ExEpisode> = emptyList()
+
+    // ---------- 电台派生缓存：目录列表 / 收藏列表 / 活动台没换时不重映射 ----------
+    private var stationSrc: List<RadioStation>? = null
+    private var stationFav: List<RadioStation>? = null
+    private var stationLive: RadioStation? = null
+    private var stationCatKey: String? = null
+    private var stationMapped: List<ExStation> = emptyList()
 
     /**
      * 当前完整 UI 状态。读的是 Compose 快照状态（VM 的 mutableStateOf / 主题偏好），
@@ -162,7 +173,38 @@ class ExpressiveBridge internal constructor(
                 val cur = episodes.firstOrNull { it.id == nowId }
                 if (cur != null) vm.progressMs(cur.episode).coerceIn(0L, cur.durationMs) else 0L
             }
+            // 电台：只在带 Dock 的视图里读 radioState（其它视图不订阅目录加载，避免后台加载触发整树重组）；
+// 电台页要目录 + 在播卡片，首页 / 搜索 / 设置要「正在播的电台」迷你胶囊。
+            val radioCat = ui.radioCategory
+            var radioStations = emptyList<ExStation>()
+            var radioOnAir: ExStation? = null
+            var radioNowLine = ""
+            if (ui.view != ExView.Player && ui.view != ExView.Transcript) {
+                val live = vm.activeStation
+                val favs = vm.radioFavorites
+                val src = if (radioCat == ExRadioCat.Favorites.key) favs else vm.radioStations
+                if (src === stationSrc && favs === stationFav && live === stationLive && radioCat == stationCatKey) {
+                    radioStations = stationMapped
+                } else {
+                    stationSrc = src
+                    stationFav = favs
+                    stationLive = live
+                    stationCatKey = radioCat
+                    stationMapped = ExpressiveMapping.stations(src, favs.mapTo(HashSet()) { it.id }, live?.id)
+                    radioStations = stationMapped
+                }
+                if (live != null) {
+                    radioOnAir = ExpressiveMapping.station(live, favs.any { it.id == live.id }, live.id)
+                    val np = vm.radioNowPlayingFor(live)
+                    radioNowLine = if (np == null) "" else ExpressiveMapping.nowPlayingLine(np.title, np.artist, np.album)
+                }
+            }
             return ui.copy(
+                radioStations = radioStations,
+                radioLoading = ui.view == ExView.Radio && vm.radioLoading,
+                radioError = if (ui.view == ExView.Radio) vm.radioError else null,
+                radioOnAir = radioOnAir,
+                radioNowLine = radioNowLine,
                 appearance = look.appearance,
                 playerStyle = look.playerStyle,
                 trLang = look.trLang,
@@ -226,6 +268,20 @@ class ExpressiveBridge internal constructor(
             is ExIntent.SetFilter -> ui = ui.copy(homeFilter = intent.filter)
             is ExIntent.SetSearchQuery -> ui = ui.copy(searchQuery = intent.query)
             ExIntent.OpenSearch -> ui = ui.copy(view = ExView.Search, sheet = ExSheet.None)
+            ExIntent.OpenRadio -> {
+                ui = ui.copy(view = ExView.Radio, sheet = ExSheet.None)
+                loadRadio(ui.radioCategory)
+            }
+            is ExIntent.SetRadioCategory -> {
+                if (intent.key != ui.radioCategory && ExRadioCat.entries.any { it.key == intent.key }) {
+                    ui = ui.copy(radioCategory = intent.key)
+                    loadRadio(intent.key)
+                }
+            }
+            is ExIntent.PlayStation -> station(intent.id)?.let { vm.onStationPlayClicked(it) }
+            is ExIntent.ToggleRadioFavorite -> station(intent.id)?.let { vm.toggleRadioFavorite(it) }
+            ExIntent.ToggleRadioPlay -> vm.togglePlay()
+            ExIntent.RetryRadio -> loadRadio(ui.radioCategory, force = true)
             ExIntent.OpenSettings -> ui = ui.copy(view = ExView.Settings, sheet = ExSheet.None)
             ExIntent.OpenQueue -> ui = ui.copy(sheet = ExSheet.Queue)
             ExIntent.OpenFeatures -> ui = ui.copy(sheet = ExSheet.Features)
@@ -241,6 +297,21 @@ class ExpressiveBridge internal constructor(
             is ExIntent.SetDynamicColor -> ExpressivePrefs.setDynamicColor(app, intent.on)
             ExIntent.Back -> back()
         }
+    }
+
+    /** 拉电台目录；「收藏」是本机列表（VM 约定不联网加载），不发请求。 */
+    private fun loadRadio(category: String, force: Boolean = false) {
+        if (category != ExRadioCat.Favorites.key) vm.loadRadio(category, force)
+    }
+
+    /** 意图只带 id：从当前列表（收藏分类看收藏列表）和活动台里找回真实条目。 */
+    private fun station(id: String): RadioStation? {
+        if (ui.radioCategory == ExRadioCat.Favorites.key) {
+            vm.radioFavorites.firstOrNull { it.id == id }?.let { return it }
+        }
+        return vm.radioStations.firstOrNull { it.id == id }
+            ?: vm.radioFavorites.firstOrNull { it.id == id }
+            ?: vm.activeStation?.takeIf { it.id == id }
     }
 
     /**

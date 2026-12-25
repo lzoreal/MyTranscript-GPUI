@@ -364,6 +364,52 @@ class ExpressiveThemeTest {
     }
 
     @Test
+    fun demo_radio_categories_favorites_and_playback() {
+        val c = ExpressiveDemoController(systemDark = { true })
+        c.send(ExIntent.OpenRadio)
+        assertEquals(ExView.Radio, c.state.view)
+        assertEquals(6, c.state.radioStations.size)
+        assertTrue(c.state.radioStations.none { it.isLive })
+
+        // 收藏分类只显示收藏台
+        c.send(ExIntent.SetRadioCategory(ExRadioCat.Favorites.key))
+        assertEquals(listOf("demo-news"), c.state.radioStations.map { it.id })
+        c.send(ExIntent.SetRadioCategory(ExRadioCat.Music.key))
+        assertEquals(6, c.state.radioStations.size)
+
+        // 点台：起播并标记活动台
+        c.send(ExIntent.PlayStation("demo-fip"))
+        assertEquals("demo-fip", c.state.radioOnAir?.id)
+        assertTrue(c.state.isPlaying)
+        assertTrue(c.state.radioStations.first { it.id == "demo-fip" }.isLive)
+        // 同台再点 → 暂停；在播卡片播放键 → 续播
+        c.send(ExIntent.PlayStation("demo-fip"))
+        assertFalse(c.state.isPlaying)
+        c.send(ExIntent.ToggleRadioPlay)
+        assertTrue(c.state.isPlaying)
+
+        // 收藏切换同时写回列表与在播卡片，切到收藏分类仍保留
+        c.send(ExIntent.ToggleRadioFavorite("demo-fip"))
+        assertTrue(c.state.radioOnAir?.isFavorite == true)
+        assertTrue(c.state.radioStations.first { it.id == "demo-fip" }.isFavorite)
+        c.send(ExIntent.SetRadioCategory(ExRadioCat.Favorites.key))
+        assertEquals(setOf("demo-news", "demo-fip"), c.state.radioStations.map { it.id }.toSet())
+        assertTrue(c.state.radioStations.first { it.id == "demo-fip" }.isLive)
+
+        // 切到另一台：旧的 isLive 清掉
+        c.send(ExIntent.SetRadioCategory(ExRadioCat.All.key))
+        c.send(ExIntent.PlayStation("demo-bbc"))
+        assertEquals("demo-bbc", c.state.radioOnAir?.id)
+        assertTrue(c.state.radioStations.none { it.id == "demo-fip" && it.isLive })
+        assertEquals(6, c.state.radioStations.size)
+
+        c.send(ExIntent.RetryRadio)
+        assertEquals("demo-bbc", c.state.radioOnAir?.id)
+        c.send(ExIntent.Back)
+        assertEquals(ExView.Home, c.state.view)
+    }
+
+    @Test
     fun demo_data_is_complete_and_consistent() {
         val eps = ExpressiveDemoData.episodes()
         assertEquals(6, eps.size)

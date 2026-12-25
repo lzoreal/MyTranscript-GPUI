@@ -205,6 +205,16 @@ object ExpressiveDemoData {
         )
         return listOf(ep0, ep1, ep2, ep3, ep4, ep5)
     }
+
+    /** 预览用电台目录（正式产品里来自 RadioController 的在线目录 + 本机收藏）。 */
+    fun stations(): List<ExStation> = listOf(
+        ExStation(id = "demo-news", name = "NPR News Now", meta = "美国 · 新闻", isFavorite = true),
+        ExStation(id = "demo-bbc", name = "BBC World Service", meta = "英国 · 新闻 · 谈话"),
+        ExStation(id = "demo-kexp", name = "KEXP 90.3 FM", meta = "美国 · 独立音乐"),
+        ExStation(id = "demo-fip", name = "FIP", meta = "法国 · 音乐 · 爵士"),
+        ExStation(id = "demo-r4", name = "BBC Radio 4", meta = "英国 · 谈话 · 文化"),
+        ExStation(id = "demo-test", name = "Test Radio", meta = "测试 · 320k"),
+    )
 }
 
 /** 预览页封面加载：直接读 `assets/covers/<show.id>.jpg`（与 App 的 AndroidCoverLoader 接口一致）。 */
@@ -240,12 +250,15 @@ class ExpressiveDemoController(
 ) {
     private val episodes = ExpressiveDemoData.episodes()
     private val first = episodes.first()
+    /** 预览电台总表：分类切换与收藏切换都在这份上派生，避免切分类后收藏态丢失。 */
+    private var catalog: List<ExStation> = ExpressiveDemoData.stations()
 
     var state by mutableStateOf(
         ExUiState(
             appearance = ExAppearance.Dark,
             systemDark = systemDark(),
             episodes = episodes,
+            radioStations = catalog,
             heroId = first.id,
             nowPlayingId = first.id,
             queue = episodes,
@@ -286,6 +299,11 @@ class ExpressiveDemoController(
             }
         }
     }
+
+    /** 预览分类过滤：收藏只显示收藏台，其余分类在预览里共用同一份示例目录。 */
+    private fun demoRadioList(category: String, liveId: String?): List<ExStation> =
+        (if (category == ExRadioCat.Favorites.key) catalog.filter { it.isFavorite } else catalog)
+            .map { it.copy(isLive = it.id == liveId) }
 
     private fun ExUiState.patch(id: String?, transform: (ExEpisode) -> ExEpisode): ExUiState {
         if (id == null) return this
@@ -359,6 +377,36 @@ class ExpressiveDemoController(
         is ExIntent.SetFilter -> s.copy(homeFilter = intent.filter)
         is ExIntent.SetSearchQuery -> s.copy(searchQuery = intent.query)
         ExIntent.OpenSearch -> s.copy(view = ExView.Search, sheet = ExSheet.None)
+        ExIntent.OpenRadio -> s.copy(view = ExView.Radio, sheet = ExSheet.None)
+        is ExIntent.SetRadioCategory -> s.copy(
+            radioCategory = intent.key,
+            radioStations = demoRadioList(intent.key, s.radioOnAir?.id),
+        )
+        is ExIntent.PlayStation -> {
+            val st = catalog.firstOrNull { it.id == intent.id } ?: return s
+            if (s.radioOnAir?.id == st.id) {
+                s.copy(isPlaying = !s.isPlaying)
+            } else {
+                s.copy(
+                    radioOnAir = st.copy(isLive = true),
+                    radioStations = demoRadioList(s.radioCategory, st.id),
+                    radioNowLine = "",
+                    isPlaying = true,
+                )
+            }
+        }
+        is ExIntent.ToggleRadioFavorite -> {
+            if (catalog.none { it.id == intent.id }) return s
+            val fav = !(catalog.first { it.id == intent.id }.isFavorite)
+            catalog = catalog.map { if (it.id == intent.id) it.copy(isFavorite = fav) else it }
+            val air = s.radioOnAir
+            s.copy(
+                radioOnAir = if (air != null && air.id == intent.id) air.copy(isFavorite = fav) else air,
+                radioStations = demoRadioList(s.radioCategory, air?.id),
+            )
+        }
+        ExIntent.ToggleRadioPlay -> s.copy(isPlaying = !s.isPlaying)
+        ExIntent.RetryRadio -> s
         ExIntent.OpenSettings -> s.copy(view = ExView.Settings, sheet = ExSheet.None)
         ExIntent.OpenQueue -> s.copy(sheet = ExSheet.Queue)
         ExIntent.OpenFeatures -> s.copy(sheet = ExSheet.Features)
