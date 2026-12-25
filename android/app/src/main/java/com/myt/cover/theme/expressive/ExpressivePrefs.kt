@@ -61,12 +61,14 @@ object ExpressivePrefs {
 
     fun enable(context: Context) {
         ensure(context)
+        ExpressiveUiHolder.reset()
         enabled = true
         sp?.edit()?.putString(K_THEME, THEME_EXPRESSIVE)?.apply()
     }
 
     fun disable(context: Context) {
         ensure(context)
+        ExpressiveUiHolder.reset()
         enabled = false
         sp?.edit()?.putString(K_THEME, THEME_CLASSIC)?.apply()
     }

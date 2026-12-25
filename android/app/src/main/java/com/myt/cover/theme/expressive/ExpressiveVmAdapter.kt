@@ -47,8 +47,10 @@ class ExpressiveBridge internal constructor(
 
     private val dateLabel: String = SimpleDateFormat("M月d日 EEEE", Locale.CHINESE).format(Date())
 
-    /** 主题自己的界面状态（视图栈 / 浮层 / 搜索词 / 筛选）。 */
-    private var ui by mutableStateOf(ExUiState())
+    /** 主题自己的界面状态（视图栈 / 浮层 / 搜索词 / 筛选），进程内保留，见 [ExpressiveUiHolder]。 */
+    private var ui: ExUiState
+        get() = ExpressiveUiHolder.ui
+        set(value) { ExpressiveUiHolder.ui = value }
 
     // ---------- 派生缓存：避免 500ms 进度 tick 反复重建整份单集表 ----------
     private var cachedShows: List<Show>? = null
@@ -148,6 +150,14 @@ class ExpressiveBridge internal constructor(
             val queue = vm.queueIds.mapNotNull { cachedById[it] }
             val hasMedia = nowId != null && pb.currentMediaId == nowId
             val playing = pb.connected && pb.isPlaying && !pb.ended
+            // 当前集尚未装载进播放器（冷启动 / 从列表刚选中）时沿用主设置里存的收听进度，
+            // 让「继续收听」进度条与播放页时间不归零；电台等非单集媒体占着播放器时 nowPlaying 为空，这里落 0。
+            val savedMs = if (hasMedia) {
+                0L
+            } else {
+                val cur = episodes.firstOrNull { it.id == nowId }
+                if (cur != null) vm.progressMs(cur.episode).coerceIn(0L, cur.durationMs) else 0L
+            }
             return ui.copy(
                 appearance = look.appearance,
                 playerStyle = look.playerStyle,
@@ -158,7 +168,7 @@ class ExpressiveBridge internal constructor(
                 episodes = episodes,
                 queue = queue,
                 nowPlayingId = nowId,
-                positionMs = if (hasMedia) pb.positionMs else 0L,
+                positionMs = if (hasMedia) pb.positionMs else savedMs,
                 isPlaying = playing,
                 speed = vm.speed,
                 sleepTimerMin = ExpressiveMapping.sleepMinutesFromKey(vm.sleepKey),
@@ -179,9 +189,11 @@ class ExpressiveBridge internal constructor(
     fun send(intent: ExIntent) {
         when (intent) {
             ExIntent.TogglePlay -> {
-                if (vm.playbackState.currentMediaId == null) {
-                    // 还没起播：把首页 Hero 当"当前集"起播（与既有 togglePlay 无当前集时的语义对齐）
-                    val hero = state.hero ?: return
+                val s = state
+                if (vm.playbackState.currentMediaId == null || s.nowPlaying == null) {
+                    // 播放器空着，或正被电台等非单集媒体占用：把首页 Hero 当"当前集"起播
+                    // （与既有 togglePlay 无当前集时的语义对齐，避免往暂停电台上按播放）
+                    val hero = s.hero ?: return
                     if (hero.episode.hasAudio) vm.playEpisode(hero.episode)
                 } else {
                     vm.togglePlay()
@@ -306,4 +318,18 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+/**
+ * 主题界面状态（视图栈 / 浮层 / 搜索词 / 筛选）的进程内持有者。
+ *
+ * 进程存活期间：Activity 因系统明暗切换等配置变化重建时，当前停在哪个画面、搜索词、浮层不丢；
+ * 视图/浮层不含业务数据，业务状态仍全部实时来自 [AppViewModel]。
+ * 切回封面染主题或重新启用表现力主题时由 [ExpressivePrefs] 重置回首页。
+ */
+internal object ExpressiveUiHolder {
+    var ui by mutableStateOf(ExUiState())
+    fun reset() {
+        ui = ExUiState()
+    }
 }
