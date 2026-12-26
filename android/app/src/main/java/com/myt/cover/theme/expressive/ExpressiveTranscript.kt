@@ -3,6 +3,7 @@ package com.myt.cover.theme.expressive
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.drawBehind
@@ -476,14 +477,14 @@ val metrics = remember(state.readerFontSp, state.readerLead) { exReaderMetrics(s
         } else {
             latestCurrent
         }
-        runCatching { centerItem(listState, target) }
+        runCatching { centerItem(listState, target, motionOn) }
     }
     // 本集查找：当前命中变化（输入 / 上一处 / 下一处）时把命中行滚到视口中心。
     val activeHit = state.trSearchCurrentHit
     LaunchedEffect(searchLive, state.trSearchActive, activeHit) {
         if (!searchLive || activeHit == null || lines.isEmpty()) return@LaunchedEffect
         val target = activeHit.lineIndex.coerceIn(lines.indices)
-        runCatching { centerItem(listState, target) }
+        runCatching { centerItem(listState, target, motionOn) }
     }
     val rangesEn = state.trSearchRangesEn
     val rangesZh = state.trSearchRangesZh
@@ -492,7 +493,7 @@ val metrics = remember(state.readerFontSp, state.readerLead) { exReaderMetrics(s
     // 时间投影：拖动时间条时，把对应句滚到视口中央（与查找/自动跟随互不干扰，松开即恢复）。
     LaunchedEffect(projectedIndex, previewSec != null) {
         if (previewSec != null && projectedIndex in lines.indices) {
-            runCatching { centerItem(listState, projectedIndex) }
+            runCatching { centerItem(listState, projectedIndex, motionOn) }
         }
     }
     LazyColumn(
@@ -631,6 +632,7 @@ internal fun TranscriptLineItem(
                     lineHeight = metrics.focusEnLineSp.sp,
                     letterSpacing = (-0.3).sp,
                     large = true,
+                    motionOn = motionOn,
                 )
             } else {
                 ExText(
@@ -715,6 +717,7 @@ Box(Modifier.fillMaxWidth().then(wrapperModifier)) {
                         lineHeight = if (isCurrent) metrics.currentEnLineSp.sp else metrics.normalEnLineSp.sp,
                         letterSpacing = (-0.3).sp,
                         large = false,
+                        motionOn = motionOn,
                     )
                 } else if (rangesEn.isNotEmpty()) {
                     HighlightedLineText(
@@ -754,6 +757,7 @@ Box(Modifier.fillMaxWidth().then(wrapperModifier)) {
                         lineHeight = if (isCurrent) metrics.zhCurrentEnLineSp.sp else metrics.zhNormalEnLineSp.sp,
                         letterSpacing = (-0.2).sp,
                         large = false,
+                        motionOn = motionOn,
                     )
                 } else if (rangesEn.isNotEmpty()) {
                     HighlightedLineText(
@@ -858,6 +862,7 @@ private fun WordTimedLineText(
     letterSpacing: TextUnit,
     large: Boolean,
     nextSec: Double = line.endSec,
+    motionOn: Boolean = true,
 ) {
     // 无词表时对齐 Windows 真壳按空格切词兜底（句内进度均匀点亮）；词表存在时原样使用。
     val words = remember(line) {
@@ -940,12 +945,12 @@ private fun WordTimedLineText(
     val highlightRect = remember(line) { Animatable(Rect.Zero, Rect.VectorConverter) }
     val highlightAlpha = animateFloatAsState(
         targetValue = if (targetRect != null) 1f else 0f,
-        animationSpec = tween(durationMillis = Motion.PRESS),
+        animationSpec = if (motionOn) tween(durationMillis = Motion.PRESS) else snap(),
         label = "exWordHighlightAlpha",
     )
-    LaunchedEffect(targetRect) {
+    LaunchedEffect(targetRect, motionOn) {
         val target = targetRect ?: return@LaunchedEffect
-        if (highlightRect.value.width <= 0f) {
+        if (!motionOn || highlightRect.value.width <= 0f) {
             highlightRect.snapTo(target)
         } else {
             highlightRect.animateTo(
@@ -1279,17 +1284,19 @@ private fun EnLineText(
     )
 }
 
-/** 把 [index] 这一行滚到视口垂直中心：先定位到该行，量出真实行高后再补偏移。 */
-internal suspend fun centerItem(state: LazyListState, index: Int) {
+/** 把 [index] 这一行滚到视口垂直中心：先定位到该行，量出真实行高后再补偏移；关闭界面动效时直接落位。 */
+internal suspend fun centerItem(state: LazyListState, index: Int, motion: Boolean = true) {
     if (index < 0) return
     // 等当前帧布局完成后再读取行高：当前行字号放大后行高会变化，先量再算位移避免用旧高度来回抖。
     withFrameNanos { }
     val info = state.layoutInfo
     val visible = info.visibleItemsInfo.firstOrNull { it.index == index }
     if (visible != null) {
-        // 目标行已可见：只做一次平移动画，不再先跳顶再回拉（两段滚动是字幕页抖动的来源）。
+        // 目标行已可见：只做一次平移，不再先跳顶再回拉（两段滚动是字幕页抖动的来源）。
         val shift = (info.viewportSize.height - visible.size) / 2f - visible.offset
-        if (kotlin.math.abs(shift) > 1f) state.animateScrollBy(-shift)
+        if (kotlin.math.abs(shift) > 1f) {
+            if (motion) state.animateScrollBy(-shift) else state.scrollBy(-shift)
+        }
         return
     }
     // 目标不在视口内：先瞬时定位到行，再用同一帧补偿把行拉到视口中心（全程不播第二段动画）。

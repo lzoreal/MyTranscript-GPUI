@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.graphicsLayer
@@ -84,21 +85,33 @@ object Motion {
         val SnappyDp = spring<Dp>(dampingRatio = 0.78f, stiffness = 700f)
     }
 
-    /** 系统关闭动画（开发者选项动画缩放 0 / 无障碍减弱动效）时保留状态变化、去掉位移与回弹。 */
+    /**
+     * 系统关闭动画（开发者选项动画缩放 0 / 无障碍减弱动效）时保留状态变化、去掉位移与回弹。
+     * 主题也可通过 [LocalMotionEnabled] 细化为自己的「界面动效」开关（如表现力主题），
+     * 关闭后按压反馈等 Motion 驱动的微动效同步回退为无动画。
+     */
     @Composable
     fun enabled(): Boolean {
+        val themeOverride = LocalMotionEnabled.current
         val context = LocalContext.current
-        return remember(context) {
-            runCatching {
-                AndroidSettings.Global.getFloat(
-                    context.contentResolver,
-                    AndroidSettings.Global.ANIMATOR_DURATION_SCALE,
-                    1f,
-                ) > 0f
-            }.getOrDefault(true)
+        return remember(context, themeOverride) {
+            if (themeOverride != null) {
+                themeOverride
+            } else {
+                runCatching {
+                    AndroidSettings.Global.getFloat(
+                        context.contentResolver,
+                        AndroidSettings.Global.ANIMATOR_DURATION_SCALE,
+                        1f,
+                    ) > 0f
+                }.getOrDefault(true)
+            }
         }
     }
 }
+
+/** 主题级「界面动效」覆盖：非空时优先于系统动画缩放；未设置的主题沿用系统判断。 */
+val LocalMotionEnabled = staticCompositionLocalOf<Boolean?> { null }
 
 /** 路由深度对齐原型 motion.js（tab=0，一级=1，详情=2，阅读/视频=3）。 */
 fun Screen.motionDepth(): Int = when (this) {

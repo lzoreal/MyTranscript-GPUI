@@ -165,11 +165,16 @@ private fun ExLiveBarAction(
 @Composable
 fun ExLiveTranscript(state: ExUiState, modifier: Modifier = Modifier) {
     val p = exPalette()
+    val motionOn = LocalExpressiveMotion.current
     val live = state.live
     val lines = live.lines
     val listState = rememberLazyListState()
-    LaunchedEffect(lines.size) {
-        if (lines.isNotEmpty()) runCatching { listState.animateScrollToItem(lines.lastIndex) }
+    LaunchedEffect(lines.size, motionOn) {
+        if (lines.isNotEmpty()) {
+            runCatching {
+                if (motionOn) listState.animateScrollToItem(lines.lastIndex) else listState.scrollToItem(lines.lastIndex)
+            }
+        }
     }
     Column(modifier = modifier.fillMaxSize()) {
         if (live.err && live.text.isNotBlank()) {

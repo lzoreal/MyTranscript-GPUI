@@ -3,6 +3,8 @@
 package com.myt.cover.theme.expressive
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -28,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.dp
+import com.myt.cover.ui.LocalMotionEnabled
 
 /** 在线榜单封面的异步加载来源（宿主用 `vm.chartArtwork` 实现；演示页与测试用默认实现 → 落字母封面）。 */
 fun interface ArtworkSource {
@@ -80,6 +83,7 @@ fun ExpressiveApp(
         LocalExpressiveChrome provides chrome,
         LocalExpressiveMotion provides state.motion,
         LocalExpressiveMatter provides matterOn,
+        LocalMotionEnabled provides state.motion,
         LocalExTuckAnchors provides tuckAnchors,
     ) {
         Box(modifier.fillMaxSize().background(palette.surface)) {
@@ -91,7 +95,14 @@ fun ExpressiveApp(
                 Box(Modifier.fillMaxSize()) {
                     AnimatedContent(
                         targetState = state.view,
-                        transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(140)) },
+                        transitionSpec = {
+                            // 关闭「界面动效」时页面直接切换，不做淡入淡出。
+                            if (state.motion) {
+                                fadeIn(tween(200)) togetherWith fadeOut(tween(140))
+                            } else {
+                                EnterTransition.None togetherWith ExitTransition.None
+                            }
+                        },
                         label = "exView",
                     ) { view ->
                         // 这里的接收者 AnimatedContentScope 就是当前页面的 AnimatedVisibilityScope。

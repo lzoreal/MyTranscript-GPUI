@@ -308,8 +308,9 @@ private fun LyricsTranscriptLines(
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
-    LaunchedEffect(lines.size, current, focus) {
-        if (current >= 0) runCatching { centerItem(listState, current) }
+    val motionOn = LocalExpressiveMotion.current
+    LaunchedEffect(lines.size, current, focus, motionOn) {
+        if (current >= 0) runCatching { centerItem(listState, current, motionOn) }
     }
     LazyColumn(
         state = listState,

@@ -1,6 +1,8 @@
 package com.myt.cover.theme.expressive
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
@@ -826,12 +828,13 @@ fun ExYearEndShowSheet(
     navBottom: Dp,
 ) {
     val p = exPalette()
+    val motionOn = LocalExpressiveMotion.current
     var lastPreview by remember { mutableStateOf<ExYearPreview?>(null) }
     state.yearPreview?.let { lastPreview = it }
     AnimatedVisibility(
         visible = state.yearPreview != null,
-        enter = fadeIn(tween(180)),
-        exit = fadeOut(tween(150)),
+        enter = if (motionOn) fadeIn(tween(180)) else EnterTransition.None,
+        exit = if (motionOn) fadeOut(tween(150)) else ExitTransition.None,
     ) {
         val preview = state.yearPreview ?: lastPreview ?: return@AnimatedVisibility
         val archive = state.yearEndArchive

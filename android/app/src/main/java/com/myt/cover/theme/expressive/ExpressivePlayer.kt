@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -394,10 +395,11 @@ private fun ExpressiveTransportRow(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) { MpIcon(MpIconKind.Back15, Modifier.size(23.dp), p.onSecondaryContainer) }
-        // 播放键：主色胶囊，圆角随播放态在 22dp（播放中）↔ 34dp（暂停）间形变。
+        // 播放键：主色胶囊，圆角随播放态在 22dp（播放中）↔ 34dp（暂停）间形变；关闭界面动效时直接切换。
+        val motionOn = LocalExpressiveMotion.current
         val playCorner by animateDpAsState(
             targetValue = if (state.isPlaying) 22.dp else 34.dp,
-            animationSpec = tween(260),
+            animationSpec = if (motionOn) tween(260) else snap(),
             label = "exPlayCorner",
         )
         Row(
