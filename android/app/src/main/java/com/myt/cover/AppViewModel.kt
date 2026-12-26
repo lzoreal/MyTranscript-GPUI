@@ -76,6 +76,7 @@ import com.myt.cover.feature.playback.AndroidTranscriptCacheGateway
 import com.myt.cover.feature.library.ListenStatsController
 import com.myt.cover.feature.ui.ProgressController
 import com.myt.cover.feature.playback.TranscriptCacheController
+import com.myt.cover.feature.playback.TranscriptCacheState
 import com.myt.cover.feature.library.LibraryResolver
 import com.myt.cover.feature.playback.PlaybackFlowController
 import com.myt.cover.feature.playback.SleepTimerState
@@ -690,7 +691,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             gateway = floatingGateway, prefs = floatingPrefs,
             playbackState = { playbackState }, episodeById = { id -> episode(id) },
             currentEpisode = { currentEpisode() }, showNameOf = { id -> show(id)?.name.orEmpty() },
-            transcriptEpisodeId = { transcriptCacheController.state.episodeId },
+            transcriptEpisodeId = { transcriptCacheState.episodeId },
             transcriptState = { transcriptState }, transcriptLines = { id -> transcriptLinesFor(id) },
             ensureTranscript = { id -> ensureTranscript(id) }, elapsedSec = { ep -> elapsedSecFor(ep) },
             bilingual = { bilingual }, toast = { msg -> toast(msg) },
@@ -927,9 +928,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    val transcriptState: TranscriptUiState get() = transcriptCacheController.state.transcriptState
-    val transcriptCacheInfo: CacheInfo get() = transcriptCacheController.state.transcriptCacheInfo
-    val coverCacheInfo: CacheInfo get() = transcriptCacheController.state.coverCacheInfo
+    // 字幕状态快照：TranscriptCacheController 的 onChange 写回 Compose 状态，加载完成/失败才能即时刷新界面。
+    private var transcriptCacheState by mutableStateOf(TranscriptCacheState())
+    val transcriptState: TranscriptUiState get() = transcriptCacheState.transcriptState
+    val transcriptCacheInfo: CacheInfo get() = transcriptCacheState.transcriptCacheInfo
+    val coverCacheInfo: CacheInfo get() = transcriptCacheState.coverCacheInfo
 
 
     private val listenStatsController: ListenStatsController by lazy {
@@ -951,7 +954,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         TranscriptCacheController(
             scope = viewModelScope, gateway = AndroidTranscriptCacheGateway(transcriptRepository, coverRepository),
             episodeById = { episode(it) }, toast = { msg -> toast(msg) },
-            onClearAsrMemo = { asrController.clearCacheMemo() }, onChange = {},
+            onClearAsrMemo = { asrController.clearCacheMemo() }, onChange = { transcriptCacheState = it },
             postMain = { block -> mainHandler.post(block) },
         )
     }
@@ -1804,7 +1807,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun asrResultFor(episodeId: String): TranscriptResult? {
         val state = transcriptState
-        return if (transcriptCacheController.state.episodeId == episodeId && state is TranscriptUiState.Ready && state.result.source == com.myt.cover.model.TranscriptSource.ASR) {
+        return if (transcriptCacheState.episodeId == episodeId && state is TranscriptUiState.Ready && state.result.source == com.myt.cover.model.TranscriptSource.ASR) {
             state.result
         } else null
     }
@@ -1895,11 +1898,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun transcriptLines(episodeId: String): List<TranscriptLine> = transcriptLinesFor(episodeId)
 
     fun isTranscriptReady(episodeId: String): Boolean =
-        transcriptCacheController.state.episodeId == episodeId && transcriptState is TranscriptUiState.Ready
+        transcriptCacheState.episodeId == episodeId && transcriptState is TranscriptUiState.Ready
 
     private fun transcriptLinesFor(episodeId: String): List<TranscriptLine> {
         val state = transcriptState
-        return if (transcriptCacheController.state.episodeId == episodeId && state is TranscriptUiState.Ready) state.result.lines else emptyList()
+        return if (transcriptCacheState.episodeId == episodeId && state is TranscriptUiState.Ready) state.result.lines else emptyList()
     }
 
     private fun elapsedSecFor(ep: Episode): Double {
