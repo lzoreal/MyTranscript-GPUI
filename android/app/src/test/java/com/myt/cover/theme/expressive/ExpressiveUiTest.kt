@@ -13,11 +13,13 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -320,8 +322,8 @@ class ExpressiveUiTest {
         compose.onAllNodesWithContentDescription("收件箱").assertCountEquals(0)
         compose.onNodeWithText("全部 6").assertExists()
         compose.onNodeWithText("继续收听").assertExists()
-        // 首页列表里渲染出真实单集标题（LazyColumn 懒加载项）
-        compose.onNodeWithText(eps[1].episode.title, substring = true).assertExists()
+        // 同一集可能同时出现在「接下来播放」队列条与新单集横滑里，取首个匹配即可
+        compose.onAllNodesWithText(eps[1].episode.title, substring = true).onFirst().assertExists()
         // 底部导航与悬浮迷你胶囊都在（底栏第三格改为「发现」，「全部功能」入口在「我的」页）
         compose.onNodeWithText("发现").assertExists()
         compose.onAllNodesWithText("全部功能").assertCountEquals(0)
@@ -331,14 +333,17 @@ class ExpressiveUiTest {
     fun home_layers_sections_instead_of_flat_episode_list() {
         launch()
         compose.onNodeWithText("新单集").assertExists()
-        compose.onNodeWithText(eps[1].episode.title, substring = true).assertExists()
-        // 向下滑动：出现「收藏」横滑（示例数据里 ep4 未被新单集占用）与节目级「你的节目」横滑
-        compose.onNodeWithTag("ex-home-list").performScrollToNode(hasText("收藏"))
-        compose.onNodeWithText("收藏").assertExists()
-        compose.onNodeWithText(eps[4].episode.title, substring = true).assertExists()
+        compose.onNodeWithText("接下来播放").assertExists()
+        compose.onAllNodesWithText(eps[1].episode.title, substring = true).onFirst().assertExists()
+        // 向下滑动：出现节目级「你的节目」横滑；收藏 / 已下载收成紧凑数字快捷入口
         compose.onNodeWithTag("ex-home-list").performScrollToNode(hasText("你的节目"))
         compose.onNodeWithText("你的节目").assertExists()
+        compose.onNodeWithTag("ex-home-list").performScrollToNode(hasTestTag("ex-home-fav-shortcut"))
+        compose.onNodeWithTag("ex-home-fav-shortcut").performScrollTo().assertExists()
+        compose.onNodeWithTag("ex-home-fav-shortcut").performClick()
+        assertEquals(ExIntent.OpenFavorites, intents.last())
         // 分区标题的「全部」直达全部节目（旧版平铺首页不会出现「你的节目」分区）；直接触发语义点击避开悬浮底栏
+        compose.onNodeWithTag("ex-home-list").performScrollToNode(hasText("你的节目"))
         compose.onAllNodesWithText("全部").onLast().performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(ExIntent.OpenAllShows, intents.last())
     }
@@ -360,8 +365,84 @@ class ExpressiveUiTest {
     @Test
     fun episode_row_click_dispatches_PlayEpisode() {
         launch()
-        compose.onNodeWithText(eps[1].episode.title, substring = true).performClick()
+        compose.onAllNodesWithText(eps[1].episode.title, substring = true).onFirst().performClick()
         assertEquals(ExIntent.PlayEpisode(eps[1].id, openPlayer = true), intents.last())
+    }
+
+    @Test
+    fun home_hero_priority_and_progress_helpers_follow_state() {
+        val inProgress = listOf(
+            ExHistoryItem("ep-4", eps[4], eps[4].episode.title, eps[4].show.name, 600_000L, finished = false),
+        )
+        // 正在播放的新单集优先于续播
+        val playing = ExUiState(episodes = eps, nowPlayingId = "ep-2", heroId = "ep-2", positionMs = 0L, isPlaying = false, history = inProgress)
+        assertEquals("ep-2", playing.hero?.id)
+        assertEquals(ExHeroReason.New, playing.heroReason)
+        // 没有在播 / 显式 Hero：回落到收听日志里听到一半的那一集，并带上进度
+        val resumed = playing.copy(nowPlayingId = null, heroId = null)
+        assertEquals("ep-4", resumed.hero?.id)
+        assertEquals(ExHeroReason.Resume, resumed.heroReason)
+        assertEquals(600_000L, resumed.progressMsOf(eps[4]))
+        assertTrue(resumed.progressOf(eps[4]) > 0.15f)
+        // 没有续播：最新未读新单集
+        val fresh = resumed.copy(history = emptyList())
+        assertEquals("ep-0", fresh.hero?.id)
+        assertEquals(ExHeroReason.New, fresh.heroReason)
+        // 没有在播 / 续播 / 新单集：最近更新首集
+        val settled = ExUiState(episodes = eps.map { it.copy(isNew = false) })
+        assertEquals("ep-0", settled.hero?.id)
+        assertEquals(ExHeroReason.Latest, settled.heroReason)
+        assertNull(ExUiState().hero)
+    }
+
+    @Test
+    fun home_resume_shelf_shows_progress_and_queue_strip_dispatches() {
+        val history = listOf(
+            ExHistoryItem("ep-1", eps[1], eps[1].episode.title, eps[1].show.name, 4_159_000L, finished = true),
+            ExHistoryItem("ep-4", eps[4], eps[4].episode.title, eps[4].show.name, 1_500_000L, finished = false),
+        )
+        launch(baseState().copy(history = history))
+        compose.onNodeWithTag("ex-home-resume").assertExists()
+        // 已听完的 ep-1 不进继续收听；半途的 ep-4 显示剩余时长
+        compose.onNodeWithText(ExFormat.remaining(eps[4].durationMs - 1_500_000L)).assertExists()
+        compose.onNodeWithText(eps[4].episode.title).performClick()
+        assertEquals(ExIntent.PlayEpisode("ep-4", openPlayer = true), intents.last())
+        // 紧凑队列条：点队列项即播
+        compose.onNodeWithTag("ex-home-queue").assertExists()
+        compose.onAllNodesWithText(eps[2].episode.title, substring = true).onFirst().performClick()
+        assertEquals(ExIntent.PlayEpisode("ep-2", openPlayer = true), intents.last())
+        compose.onNodeWithText("队列").performClick()
+        assertEquals(ExIntent.OpenQueue, intents.last())
+    }
+
+    @Test
+    fun home_inbox_summary_and_shortcuts_open_lists() {
+        launch(baseState().copy(inboxUnread = 3))
+        compose.onNodeWithTag("ex-home-list").performScrollToNode(hasText("5 个节目有 3 集未听"))
+        compose.onNodeWithText("5 个节目有 3 集未听").performClick()
+        assertEquals(ExIntent.OpenInbox, intents.last())
+
+        compose.onNodeWithTag("ex-home-list").performScrollToNode(hasTestTag("ex-home-fav-shortcut"))
+        compose.onNodeWithTag("ex-home-fav-shortcut").performClick()
+        assertEquals(ExIntent.OpenFavorites, intents.last())
+        compose.onNodeWithTag("ex-home-dl-shortcut").performClick()
+        assertEquals(ExIntent.OpenDownloads, intents.last())
+        compose.onNodeWithTag("ex-home-list").performScrollToNode(hasTestTag("ex-home-discover"))
+        compose.onNodeWithTag("ex-home-discover").performClick()
+        assertEquals(ExIntent.OpenDiscover, intents.last())
+    }
+
+    @Test
+    fun home_empty_states_distinguish_unsubscribed_from_empty_catalog() {
+        launch(ExUiState(episodes = emptyList(), nowPlayingId = null, isPlaying = false, subscriptionsCount = 0))
+        compose.onNodeWithText("还没有订阅节目").assertExists()
+        compose.onNodeWithText("发现节目").performClick()
+        assertEquals(ExIntent.OpenDiscover, intents.last())
+
+        compose.runOnIdle { state = state.copy(view = ExView.Home, subscriptionsCount = 2) }
+        compose.onNodeWithText("已订阅的节目暂无单集").assertExists()
+        compose.onNodeWithText("全部节目").performClick()
+        assertEquals(ExIntent.OpenAllShows, intents.last())
     }
 
     @Test

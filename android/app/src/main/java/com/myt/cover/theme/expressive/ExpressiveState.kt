@@ -112,6 +112,9 @@ enum class ExHomeFilter(val label: String) {
     Downloaded("已下载"),
 }
 
+/** 首页 Hero 当前选片的来源：决定 Hero 状态标签与进度条取数。 */
+enum class ExHeroReason { Playing, Resume, New, Latest }
+
 /** 搜索范围芯片：只保留真实可过滤的范围（对齐经典 SEARCH_TABS，不摆没有索引的假范围）。 */
 enum class ExSearchScope(val key: String, val label: String) {
     All("all", "全部"),
@@ -1306,7 +1309,58 @@ data class ExUiState(
 
     val nowPlaying: ExEpisode? get() = episode(nowPlayingId)
 
-    val hero: ExEpisode? get() = episode(heroId) ?: nowPlaying ?: episodes.firstOrNull()
+    /** 首页「继续收听」：收听历史里听到一半（> 3 秒且未听完）的在库单集，最近收听在前。 */
+    val resumeHistory: List<ExHistoryItem>
+        get() = history.filter { it.episode != null && !it.finished && it.positionMs > 3_000L }
+
+    /** 已听完的在库单集（首页「再听一遍」），按历史顺序去重。 */
+    val replayEpisodes: List<ExEpisode>
+        get() = history.asSequence().filter { it.finished }.mapNotNull { it.episode }.distinctBy { it.id }.toList()
+
+    /** 每个节目目录里的第一集（保持目录顺序）。 */
+    val latestEpisodes: List<ExEpisode>
+        get() = episodes.groupBy { it.show.id }.values.mapNotNull { it.firstOrNull() }
+
+    private val resumeHero: ExEpisode?
+        get() = resumeHistory.firstNotNullOfOrNull { it.episode }
+
+    /** Hero 选片优先级：显式指定 → 正在播放 → 有进度的续播 → 最新未读新单集 → 最近更新首集。 */
+    val hero: ExEpisode?
+        get() = episode(heroId) ?: episode(nowPlayingId) ?: resumeHero
+            ?: episodes.firstOrNull { it.isNew } ?: latestEpisodes.firstOrNull()
+
+    val heroReason: ExHeroReason
+        get() {
+            val h = hero ?: return ExHeroReason.Latest
+            val fromNow = h.id == nowPlayingId
+            val partialNow = h.durationMs > 0L && positionMs < h.durationMs - 15_000L
+            return when {
+                fromNow && positionMs > 0L && partialNow -> ExHeroReason.Resume
+                fromNow && isPlaying -> ExHeroReason.Playing
+                h.id == episode(heroId)?.id -> if (h.isNew) ExHeroReason.New else ExHeroReason.Latest
+                fromNow -> if (h.isNew) ExHeroReason.New else ExHeroReason.Latest
+                resumeHero?.id == h.id -> ExHeroReason.Resume
+                h.isNew -> ExHeroReason.New
+                else -> ExHeroReason.Latest
+            }
+        }
+
+    /** 某集已听毫秒：当前播放集取实时进度，其余取收听日志里的半途进度（没有则 0）。 */
+    fun progressMsOf(episode: ExEpisode): Long {
+        val ms = if (episode.id == nowPlayingId) {
+            positionMs
+        } else {
+            resumeHistory.firstOrNull { it.id == episode.id }?.positionMs ?: 0L
+        }
+        return ms.coerceIn(0L, episode.durationMs.coerceAtLeast(0L))
+    }
+
+    /** 某集收听进度（0–1）；当前播放集已听完（进入片尾 15 秒）时不再显示进度条。 */
+    fun progressOf(episode: ExEpisode): Float {
+        if (episode.durationMs <= 0L) return 0f
+        if (episode.id == nowPlayingId && positionMs >= episode.durationMs - 15_000L) return 0f
+        return (progressMsOf(episode).toFloat() / episode.durationMs).coerceIn(0f, 1f)
+    }
 
     val durationMs: Long get() = nowPlaying?.durationMs ?: 0L
 

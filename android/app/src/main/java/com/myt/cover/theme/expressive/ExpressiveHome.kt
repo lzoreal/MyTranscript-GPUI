@@ -59,9 +59,10 @@ private val PageShape = RoundedCornerShape(28.dp)
 
 /**
  * 首页，对齐 SimpMusic HomeScreen 骨架：
- * 56dp 顶栏（左头像圆钮 → 我的、中间横向滚动筛选胶囊、右圆形外观键，无大标题）
- * + 320dp 全出血封面 Hero（底部 scrim、20sp Bold 标题、13sp 副标题、右下 48dp 播放键）
- * + 分层内容架（全部：新单集 / 收藏 / 已下载 / 最近更新 / 你的节目；筛选：对应全量单集行）。
+ * 56dp 顶栏（头像 → 我的、筛选胶囊、外观切换）
+ * + Hero（正在播放 / 继续收听 / 新单集 / 最近更新，按状态自动选片）
+ * + 继续收听 / 接下来播放 / 待听聚合 / 新单集 / 你的节目 / 最近更新 / 再听一遍
+ * + 收藏与已下载快捷入口 / 发现新节目；筛选态进入对应全量单集列表（仍懒加载）。
  */
 @Composable
 fun ExHomeView(
@@ -72,20 +73,28 @@ fun ExHomeView(
 ) {
     val p = exPalette()
     val hero = state.hero
-    // 全部：分层首页（新单集 / 收藏 / 已下载 / 最近更新 / 你的节目），不再把整库单集平铺成一长条；
-    // 新单集 / 收藏 / 已下载筛选：明确进入对应全量列表（仍懒加载）。
     val all = state.episodes
     val heroId = hero?.id
     val newEps = all.filter { it.isNew && it.id != heroId }
     val used = HashSet<String>().apply {
         heroId?.let(::add)
-        newEps.forEach { add(it.id) }
     }
-    val favEps = all.filter { it.isFavorite && it.id !in used }.also { list -> list.forEach { used += it.id } }
-    val dlEps = all.filter { it.isDownloaded && it.id !in used }.also { list -> list.forEach { used += it.id } }
-    val latest = all.groupBy { it.show.id }.values.mapNotNull { group -> group.firstOrNull { it.id !in used } }
-        .take(6)
+    // 继续收听：收听日志里听到一半的在库单集，按最近收听倒序最多 5 条（不含 Hero 已在推的那一集）。
+    val resumeItems = state.resumeHistory.mapNotNull { it.episode }.filter { it.id !in used }.take(5)
+    // 接下来播放：队列里当前集之后的条目（到队尾则从头补），最多 3 条。
+    val queueNext = run {
+        val q = state.queue
+        val curIdx = q.indexOfFirst { it.id == state.nowPlayingId }
+        val after = if (curIdx >= 0) q.drop(curIdx + 1) else q
+        (after + q.take(curIdx.coerceAtLeast(0))).filter { it.id != state.nowPlayingId }.distinctBy { it.id }.take(3)
+    }
+    val newShelf = newEps.take(10).also { list -> list.forEach { used += it.id } }
     val shows = all.map { it.show }.distinctBy { it.id }
+    val latest = all.groupBy { it.show.id }.values.mapNotNull { group -> group.firstOrNull { it.id !in used } }.take(6)
+    val replay = state.replayEpisodes.filter { it.id !in used && it.id != heroId }.take(5)
+    val newShowCount = all.filter { it.isNew }.map { it.show.id }.distinct().size
+    val favCount = state.count(ExHomeFilter.Favorites)
+    val dlCount = state.count(ExHomeFilter.Downloaded)
     val filtered = state.homeEpisodes
     // 底栏再点「播客」：列表回到顶部（不重建状态）。
     val listState = rememberLazyListState()
@@ -168,7 +177,10 @@ fun ExHomeView(
                         episode = hero,
                         state = state,
                         onClick = { send(ExIntent.PlayEpisode(hero.id, openPlayer = true)) },
-                        onTogglePlay = { send(ExIntent.TogglePlay) },
+                        onTogglePlay = {
+                            if (hero.id == state.nowPlayingId) send(ExIntent.TogglePlay)
+                            else send(ExIntent.PlayEpisode(hero.id, openPlayer = false))
+                        },
                     )
                 }
             }
@@ -197,22 +209,51 @@ fun ExHomeView(
                     episode = ep,
                     active = active,
                     playing = active && state.isPlaying,
+                    progress = state.progressOf(ep),
                     modifier = Modifier.padding(horizontal = 15.dp),
                     onClick = { send(ExIntent.PlayEpisode(ep.id, openPlayer = true)) },
                 )
             }
         } else if (all.isEmpty()) {
             item(key = "empty", contentType = "section") {
-                ExText(
-                    "暂无单集",
-                    color = p.onSurfaceFaint,
-                    size = 13.sp,
-                    weight = FontWeight.Normal,
-                    modifier = Modifier.padding(horizontal = 15.dp, vertical = 24.dp),
-                )
+                ExHomeEmpty(state, send)
             }
         } else {
-            if (newEps.isNotEmpty()) {
+            if (resumeItems.isNotEmpty()) {
+                item(key = "resume-head", contentType = "section") {
+                    ExSectionHeader(
+                        title = "继续收听",
+                        modifier = Modifier.padding(horizontal = 5.dp),
+                        trailing = { ExSectionAction("历史", onClick = { send(ExIntent.OpenHistory) }) },
+                    )
+                }
+                item(key = "resume-shelf", contentType = "shelf") {
+                    ExHomeResumeShelf(resumeItems, state, send)
+                }
+            }
+            if (queueNext.isNotEmpty()) {
+                item(key = "queue-head", contentType = "section") {
+                    ExSectionHeader(
+                        title = "接下来播放",
+                        modifier = Modifier.padding(horizontal = 5.dp),
+                        trailing = { ExSectionAction("队列", onClick = { send(ExIntent.OpenQueue) }) },
+                    )
+                }
+                item(key = "queue-strip", contentType = "card") {
+                    ExHomeQueueStrip(queueNext, send)
+                }
+            }
+            if (state.inboxUnread > 0 && newShowCount > 0) {
+                item(key = "inbox-card", contentType = "card") {
+                    ExHomeInboxCard(
+                        shows = newShowCount,
+                        unread = state.inboxUnread,
+                        onClick = { send(ExIntent.OpenInbox) },
+                        modifier = Modifier.padding(horizontal = 15.dp),
+                    )
+                }
+            }
+            if (newShelf.isNotEmpty()) {
                 item(key = "new-head", contentType = "section") {
                     ExSectionHeader(
                         title = "新单集",
@@ -221,50 +262,7 @@ fun ExHomeView(
                     )
                 }
                 item(key = "new-shelf", contentType = "shelf") {
-                    ExHomeEpisodeShelf(newEps, state, send)
-                }
-            }
-            if (favEps.isNotEmpty()) {
-                item(key = "fav-head", contentType = "section") {
-                    ExSectionHeader(
-                        title = "收藏",
-                        modifier = Modifier.padding(horizontal = 5.dp),
-                        trailing = { ExSectionAction("全部", onClick = { send(ExIntent.OpenFavorites) }) },
-                    )
-                }
-                item(key = "fav-shelf", contentType = "shelf") {
-                    ExHomeEpisodeShelf(favEps, state, send)
-                }
-            }
-            if (dlEps.isNotEmpty()) {
-                item(key = "dl-head", contentType = "section") {
-                    ExSectionHeader(
-                        title = "已下载",
-                        modifier = Modifier.padding(horizontal = 5.dp),
-                        trailing = { ExSectionAction("全部", onClick = { send(ExIntent.OpenDownloads) }) },
-                    )
-                }
-                item(key = "dl-shelf", contentType = "shelf") {
-                    ExHomeEpisodeShelf(dlEps, state, send)
-                }
-            }
-            if (latest.isNotEmpty()) {
-                item(key = "latest-head", contentType = "section") {
-                    ExSectionHeader(
-                        title = "最近更新",
-                        modifier = Modifier.padding(horizontal = 5.dp),
-                        trailing = { ExSectionAction("全部节目", onClick = { send(ExIntent.OpenAllShows) }) },
-                    )
-                }
-                itemsIndexed(latest, key = { _, ep -> "latest-${ep.id}" }, contentType = { _, _ -> "episode" }) { _, ep ->
-                    val active = ep.id == state.nowPlayingId
-                    ExEpisodeRow(
-                        episode = ep,
-                        active = active,
-                        playing = active && state.isPlaying,
-                        modifier = Modifier.padding(horizontal = 15.dp),
-                        onClick = { send(ExIntent.PlayEpisode(ep.id, openPlayer = true)) },
-                    )
+                    ExHomeEpisodeShelf(newShelf, state, send)
                 }
             }
             if (shows.isNotEmpty()) {
@@ -279,11 +277,308 @@ fun ExHomeView(
                     ExHomeShowShelf(shows, send)
                 }
             }
+            if (latest.isNotEmpty()) {
+                item(key = "latest-head", contentType = "section") {
+                    ExSectionHeader(
+                        title = "最近更新",
+                        modifier = Modifier.padding(horizontal = 5.dp),
+                        trailing = { ExSectionAction("全部", onClick = { send(ExIntent.OpenAllShows) }) },
+                    )
+                }
+                itemsIndexed(latest, key = { _, ep -> "latest-${ep.id}" }, contentType = { _, _ -> "episode" }) { _, ep ->
+                    val active = ep.id == state.nowPlayingId
+                    ExEpisodeRow(
+                        episode = ep,
+                        active = active,
+                        playing = active && state.isPlaying,
+                        progress = state.progressOf(ep),
+                        modifier = Modifier.padding(horizontal = 15.dp),
+                        onClick = { send(ExIntent.PlayEpisode(ep.id, openPlayer = true)) },
+                    )
+                }
+            }
+            if (replay.isNotEmpty()) {
+                item(key = "replay-head", contentType = "section") {
+                    ExSectionHeader(
+                        title = "再听一遍",
+                        modifier = Modifier.padding(horizontal = 5.dp),
+                    )
+                }
+                item(key = "replay-shelf", contentType = "shelf") {
+                    ExHomeEpisodeShelf(replay, state, send)
+                }
+            }
+            if (favCount > 0 || dlCount > 0) {
+                item(key = "shortcuts", contentType = "card") {
+                    ExHomeShortcuts(
+                        favorites = favCount,
+                        downloads = dlCount,
+                        onFavorites = { send(ExIntent.OpenFavorites) },
+                        onDownloads = { send(ExIntent.OpenDownloads) },
+                        modifier = Modifier.padding(horizontal = 15.dp),
+                    )
+                }
+            }
+            item(key = "discover", contentType = "card") {
+                ExHomeDiscoverEntry(
+                    onClick = { send(ExIntent.OpenDiscover) },
+                    modifier = Modifier.padding(horizontal = 15.dp),
+                )
+            }
         }
     }
 }
 
-/** 首页横向单集卡（新单集 / 收藏 / 已下载）：封面 + 两行标题 + 节目与日期。 */
+/** 首页空态：未订阅 → 去发现；已订阅但目录暂无单集 → 全部节目。 */
+@Composable
+private fun ExHomeEmpty(state: ExUiState, send: (ExIntent) -> Unit) {
+    val p = exPalette()
+    val unsubscribed = state.subscriptionsCount == 0
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        ExText(
+            text = if (unsubscribed) "还没有订阅节目" else "已订阅的节目暂无单集",
+            size = 15.sp,
+            weight = FontWeight.SemiBold,
+            color = p.onSurface,
+        )
+        Spacer(Modifier.height(12.dp))
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(p.primary)
+                .exClick(
+                    onClick = { send(if (unsubscribed) ExIntent.OpenDiscover else ExIntent.OpenAllShows) },
+                    pressScale = 0.96f,
+                )
+                .padding(horizontal = 18.dp, vertical = 9.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            ExText(
+                text = if (unsubscribed) "发现节目" else "全部节目",
+                size = 13.sp,
+                weight = FontWeight.SemiBold,
+                color = p.onPrimary,
+            )
+        }
+    }
+}
+
+/** 首页「继续收听」横滑卡：封面 + 标题 + 进度条 + 剩余时长，点击续播。 */
+@Composable
+private fun ExHomeResumeShelf(
+    items: List<ExEpisode>,
+    state: ExUiState,
+    send: (ExIntent) -> Unit,
+) {
+    val p = exPalette()
+    LazyRow(
+        modifier = Modifier.fillMaxWidth().testTag("ex-home-resume"),
+        contentPadding = PaddingValues(horizontal = 15.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        items(items, key = { it.id }, contentType = { "resume" }) { ep ->
+            val progress = state.progressOf(ep)
+            val elapsed = state.progressMsOf(ep)
+            val remain = (ep.durationMs - elapsed).coerceAtLeast(0L)
+            val active = ep.id == state.nowPlayingId
+            Column(
+                modifier = Modifier
+                    .width(220.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (active) p.surfaceTop else p.surfaceHigh)
+                    .exClick(onClick = { send(ExIntent.PlayEpisode(ep.id, openPlayer = true)) }, pressScale = 0.97f, highlight = 0.04f)
+                    .padding(10.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ExCover(
+                        show = ep.show,
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier.size(52.dp),
+                        monoSize = 13.sp,
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        ExText(ep.episode.title, size = 13.sp, weight = FontWeight.SemiBold, maxLines = 2, lineHeight = 17.sp)
+                        Spacer(Modifier.height(2.dp))
+                        ExText(ep.show.name, size = 11.sp, color = p.onSurfaceVariant, maxLines = 1)
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50)).background(p.surfaceTop)) {
+                    Box(
+                        Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(3.dp)
+                            .clip(RoundedCornerShape(50)).background(p.primary)
+                    )
+                }
+                Spacer(Modifier.height(5.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ExText(
+                        text = if (progress > 0f) ExFormat.remaining(remain) else ExFormat.clock(ep.durationMs),
+                        size = 11.sp,
+                        weight = FontWeight.Medium,
+                        color = p.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    if (ep.isDownloaded) {
+                        MpIcon(
+                            MpIconKind.Download,
+                            Modifier.size(12.dp).semantics { contentDescription = "已下载" },
+                            p.primary,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 接下来播放：队列紧凑条（最多 3 条），点任意一条即播。 */
+@Composable
+private fun ExHomeQueueStrip(items: List<ExEpisode>, send: (ExIntent) -> Unit) {
+    val p = exPalette()
+    Column(
+        modifier = Modifier
+            .padding(horizontal = 15.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(p.surfaceLow)
+            .testTag("ex-home-queue")
+            .padding(vertical = 4.dp),
+    ) {
+        items.forEach { ep ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .exClick(onClick = { send(ExIntent.PlayEpisode(ep.id, openPlayer = true)) }, pressScale = 0.99f, highlight = 0.04f)
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ExCover(
+                    show = ep.show,
+                    shape = RoundedCornerShape(4.dp),
+                    modifier = Modifier.size(32.dp),
+                    monoSize = 10.sp,
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    ExText(ep.episode.title, size = 13.sp, weight = FontWeight.SemiBold, maxLines = 1)
+                    ExText(ep.show.name, size = 11.sp, color = p.onSurfaceVariant, maxLines = 1)
+                }
+                Spacer(Modifier.width(8.dp))
+                ExText(ExFormat.clock(ep.durationMs), size = 11.sp, color = p.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/** 待听聚合卡：订阅节目里的未读新集总数，点开收件箱。 */
+@Composable
+private fun ExHomeInboxCard(
+    shows: Int,
+    unread: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val p = exPalette()
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(p.secondaryContainer)
+            .exClick(onClick = onClick, pressScale = 0.98f, highlight = 0.04f)
+            .testTag("ex-home-inbox")
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ExText(
+            text = "$shows 个节目有 $unread 集未听",
+            size = 14.sp,
+            weight = FontWeight.SemiBold,
+            color = p.onSecondaryContainer,
+            maxLines = 2,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(10.dp))
+        ExText("查看", size = 12.sp, weight = FontWeight.Bold, color = p.primary)
+    }
+}
+
+/** 收藏 / 已下载的紧凑数字快捷入口（替代原先两条等宽大横滑架；筛选胶囊仍保留全量列表入口）。 */
+@Composable
+private fun ExHomeShortcuts(
+    favorites: Int,
+    downloads: Int,
+    onFavorites: () -> Unit,
+    onDownloads: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        ExHomeShortcut(
+            count = favorites,
+            label = "收藏",
+            tag = "ex-home-fav-shortcut",
+            onClick = onFavorites,
+            modifier = Modifier.weight(1f),
+        )
+        ExHomeShortcut(
+            count = downloads,
+            label = "已下载",
+            tag = "ex-home-dl-shortcut",
+            onClick = onDownloads,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun ExHomeShortcut(
+    count: Int,
+    label: String,
+    tag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val p = exPalette()
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(p.surfaceHigh)
+            .exClick(onClick = onClick, pressScale = 0.97f, highlight = 0.04f)
+            .testTag(tag)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ExText(count.toString(), size = 22.sp, weight = FontWeight.Bold, color = p.onSurface)
+        Spacer(Modifier.width(8.dp))
+        ExText(label, size = 12.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant, modifier = Modifier.weight(1f))
+    }
+}
+
+/** 发现新节目入口卡。 */
+@Composable
+private fun ExHomeDiscoverEntry(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val p = exPalette()
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(p.surfaceHigh)
+            .exClick(onClick = onClick, pressScale = 0.98f, highlight = 0.04f)
+            .testTag("ex-home-discover")
+            .padding(horizontal = 14.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MpIcon(MpIconKind.Grid, Modifier.size(18.dp), p.primary)
+        Spacer(Modifier.width(10.dp))
+        ExText("发现新节目", size = 14.sp, weight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f))
+        ExText("浏览", size = 12.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant)
+    }
+}
+
+/** 首页横向单集卡（新单集 / 再听一遍）：封面 + 标题 + 节目与日期 + 状态（未读点 / 剩余或时长 / 已下载）。 */
 @Composable
 private fun ExHomeEpisodeShelf(
     episodes: List<ExEpisode>,
@@ -299,6 +594,9 @@ private fun ExHomeEpisodeShelf(
         items(episodes, key = { it.id }, contentType = { "card" }) { ep ->
             val active = ep.id == state.nowPlayingId
             val playing = active && state.isPlaying
+            val progress = state.progressOf(ep)
+            val elapsed = state.progressMsOf(ep)
+            val remain = (ep.durationMs - elapsed).coerceAtLeast(0L)
             Column(
                 modifier = Modifier
                     .width(140.dp)
@@ -307,6 +605,20 @@ private fun ExHomeEpisodeShelf(
             ) {
                 Box(Modifier.size(140.dp)) {
                     ExCover(show = ep.show, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxSize(), monoSize = 24.sp)
+                    if (progress > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .height(3.dp)
+                                .background(Color.Black.copy(alpha = 0.28f))
+                        ) {
+                            Box(
+                                Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(3.dp)
+                                    .background(p.primary)
+                            )
+                        }
+                    }
                     if (active) {
                         Box(
                             modifier = Modifier
@@ -342,6 +654,31 @@ private fun ExHomeEpisodeShelf(
                     maxLines = 1,
                     modifier = Modifier.padding(top = 3.dp),
                 )
+                Row(
+                    modifier = Modifier.padding(top = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (ep.isNew) {
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(p.primary))
+                        Spacer(Modifier.width(5.dp))
+                    }
+                    ExText(
+                        text = if (progress > 0f) ExFormat.remaining(remain) else ExFormat.clock(ep.durationMs),
+                        size = 11.sp,
+                        weight = FontWeight.Medium,
+                        color = p.onSurfaceVariant,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (ep.isDownloaded) {
+                        Spacer(Modifier.width(6.dp))
+                        MpIcon(
+                            MpIconKind.Download,
+                            Modifier.size(12.dp).semantics { contentDescription = "已下载" },
+                            p.primary,
+                        )
+                    }
+                }
             }
         }
     }
@@ -376,7 +713,10 @@ private fun ExHomeShowShelf(shows: List<Show>, send: (ExIntent) -> Unit) {
     }
 }
 
-/** Hero 轮播主卡：全出血封面 + 底部 scrim + 20sp Bold 标题/13sp 副标题 + 右下 48dp 播放键。 */
+/**
+ * Hero 主卡：全出血封面 + 底部 scrim + 状态行（正在播放 / 继续收听 / 新单集 / 最近更新，带进度条与剩余时长）
+ * + 20sp Bold 标题/13sp 副标题 + 右下 48dp 播放键。
+ */
 @Composable
 private fun ExHeroCard(
     episode: ExEpisode,
@@ -386,10 +726,18 @@ private fun ExHeroCard(
 ) {
     val p = exPalette()
     val playingThis = episode.id == state.nowPlayingId
+    val playing = playingThis && state.isPlaying
     val show = episode.show
-    val progress = if (playingThis) state.progress else 0f
-    val elapsed = if (playingThis) state.positionMs else 0L
-    val remain = episode.durationMs - elapsed
+    val elapsed = state.progressMsOf(episode)
+    val progress = state.progressOf(episode)
+    val remain = (episode.durationMs - elapsed).coerceAtLeast(0L)
+    val reason = state.heroReason
+    val label = when (reason) {
+        ExHeroReason.Playing -> "正在播放"
+        ExHeroReason.Resume -> "继续收听"
+        ExHeroReason.New -> "新单集"
+        ExHeroReason.Latest -> "最近更新"
+    }
     val heroShape = RoundedCornerShape(28.dp)
     Box(
         modifier = Modifier
@@ -417,22 +765,22 @@ private fun ExHeroCard(
                 .fillMaxWidth()
                 .padding(start = 20.dp, end = 76.dp, bottom = 20.dp),
         ) {
-            if (playingThis && progress > 0f) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ExText(
-                        "继续收听",
-                        color = Color.White.copy(alpha = 0.82f),
-                        size = 13.sp,
-                        weight = FontWeight.Normal,
-                    )
-                    Spacer(Modifier.weight(1f))
-                    ExText(
-                        ExFormat.clock(elapsed) + " · " + ExFormat.remaining(remain),
-                        color = Color.White.copy(alpha = 0.82f),
-                        size = 11.sp,
-                        weight = FontWeight.Normal,
-                    )
-                }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ExText(
+                    label,
+                    color = Color.White.copy(alpha = 0.82f),
+                    size = 13.sp,
+                    weight = FontWeight.Normal,
+                )
+                Spacer(Modifier.weight(1f))
+                ExText(
+                    text = if (progress > 0f) ExFormat.clock(elapsed) + " · " + ExFormat.remaining(remain) else ExFormat.clock(episode.durationMs),
+                    color = Color.White.copy(alpha = 0.82f),
+                    size = 11.sp,
+                    weight = FontWeight.Normal,
+                )
+            }
+            if (progress > 0f) {
                 Spacer(Modifier.height(6.dp))
                 Box(
                     Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50))
@@ -443,8 +791,8 @@ private fun ExHeroCard(
                             .clip(RoundedCornerShape(50)).background(p.primary)
                     )
                 }
-                Spacer(Modifier.height(10.dp))
             }
+            Spacer(Modifier.height(10.dp))
             ExText(
                 text = episode.episode.title,
                 color = Color.White,
@@ -471,11 +819,11 @@ private fun ExHeroCard(
                 .clip(CircleShape)
                 .background(p.primary)
                 .exClick(onClick = onTogglePlay, pressScale = 0.94f)
-                .semantics { contentDescription = if (playingThis && state.isPlaying) "暂停这一集" else "播放这一集" },
+                .semantics { contentDescription = if (playing) "暂停这一集" else "播放这一集" },
             contentAlignment = Alignment.Center,
         ) {
             MpIcon(
-                kind = if (playingThis && state.isPlaying) MpIconKind.Pause else MpIconKind.Play,
+                kind = if (playing) MpIconKind.Pause else MpIconKind.Play,
                 modifier = Modifier.size(22.dp),
                 tint = p.onPrimary,
             )
@@ -483,13 +831,17 @@ private fun ExHeroCard(
     }
 }
 
-/** 单集行，对齐 SimpMusic PodcastEpisodeFullWidthItem：50dp 封面、16sp Bold 标题一行、13sp 副标题一行。 */
+/**
+ * 单集行，对齐 SimpMusic PodcastEpisodeFullWidthItem：50dp 封面、16sp Bold 标题一行、13sp 副标题一行；
+ * 未读新集带主色圆点，下载态带下载图标，有半途进度时在副标题下显示进度条。
+ */
 @Composable
 fun ExEpisodeRow(
     episode: ExEpisode,
     active: Boolean,
     playing: Boolean,
     modifier: Modifier = Modifier,
+    progress: Float = 0f,
     onClick: () -> Unit,
 ) {
     val p = exPalette()
@@ -505,21 +857,47 @@ fun ExEpisodeRow(
         }
         Spacer(Modifier.width(20.dp))
         Column(Modifier.weight(1f)) {
-            ExText(
-                text = episode.episode.title,
-                size = 16.sp,
-                weight = FontWeight.Bold,
-                maxLines = 1,
-                color = if (active) p.primary else p.onSurface,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (episode.isNew && !active) {
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(p.primary))
+                    Spacer(Modifier.width(6.dp))
+                }
+                ExText(
+                    text = episode.episode.title,
+                    size = 16.sp,
+                    weight = FontWeight.Bold,
+                    maxLines = 1,
+                    color = if (active) p.primary else p.onSurface,
+                )
+            }
             Spacer(Modifier.height(1.dp))
-            ExText(
-                text = episode.show.name + (if (episode.episode.dateLabel.isNotEmpty()) " • ${episode.episode.dateLabel}" else ""),
-                size = 13.sp,
-                weight = FontWeight.Normal,
-                color = p.onSurfaceVariant,
-                maxLines = 1,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ExText(
+                    text = episode.show.name + (if (episode.episode.dateLabel.isNotEmpty()) " • ${episode.episode.dateLabel}" else ""),
+                    size = 13.sp,
+                    weight = FontWeight.Normal,
+                    color = p.onSurfaceVariant,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (episode.isDownloaded) {
+                    Spacer(Modifier.width(6.dp))
+                    MpIcon(
+                        MpIconKind.Download,
+                        Modifier.size(12.dp).semantics { contentDescription = "已下载" },
+                        p.primary,
+                    )
+                }
+            }
+            if (progress > 0.001f) {
+                Spacer(Modifier.height(5.dp))
+                Box(Modifier.fillMaxWidth().height(2.dp).clip(RoundedCornerShape(50)).background(p.surfaceTop)) {
+                    Box(
+                        Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(2.dp)
+                            .clip(RoundedCornerShape(50)).background(p.primary)
+                    )
+                }
+            }
         }
         Spacer(Modifier.width(10.dp))
         if (active) {

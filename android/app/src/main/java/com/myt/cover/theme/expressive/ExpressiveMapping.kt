@@ -1113,13 +1113,14 @@ object ExpressiveMapping {
         showOf: (String) -> Show?,
         favorites: Set<String>,
         downloaded: Set<String>,
+        newIds: Set<String> = emptySet(),
     ): List<ExHistoryItem> = entries.map { e ->
         val ep = episodeOf(e.episodeId)
         val show = ep?.let { showOf(it.showId) }
         ExHistoryItem(
             id = e.episodeId,
             episode = if (ep != null && show != null) {
-                toExEpisode(show, ep, ep.id in favorites, ep.id in downloaded)
+                toExEpisode(show, ep, ep.id in favorites, ep.id in downloaded, ep.id in newIds)
             } else {
                 null
             },

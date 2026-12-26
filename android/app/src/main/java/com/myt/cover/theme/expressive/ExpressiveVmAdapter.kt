@@ -360,6 +360,7 @@ class ExpressiveBridge internal constructor(
     // 收听历史派生缓存：日志对象没换时不重查目录。
     private var cachedLog: ListenLog? = null
     private var cachedHistory: List<ExHistoryItem> = emptyList()
+    private var cachedUnreadIds: Set<String> = emptySet()
 
     // 收听统计派生缓存：日志 / 目录 / 进度任一没换时不重算 overview + summary。
     private var statsLog: ListenLog? = null
@@ -454,6 +455,7 @@ class ExpressiveBridge internal constructor(
                 cachedFavoriteEpisodes = ExpressiveMapping.favorites(shows, { id -> vm.episodesOf(id) }, favorites, downloaded)
                 cachedById = list.associateBy { it.id }
                 cachedUnreadCount = newIds.size
+                cachedUnreadIds = newIds
                 cachedUnreadByShow = unreadByShow
             }
 
@@ -649,8 +651,8 @@ class ExpressiveBridge internal constructor(
             } else {
                 emptyList()
             }
-            // 收听历史同样只在历史视图里读（listenLog 变化不触发其它视图重组）。
-            val history = if (ui.view == ExView.History) {
+            // 收听历史：历史视图读全量；首页读同一份日志派生「继续收听」与单集进度。
+            val history = if (ui.view == ExView.History || ui.view == ExView.Home) {
                 val log = vm.listenLog
                 if (log === cachedLog) {
                     cachedHistory
@@ -662,6 +664,7 @@ class ExpressiveBridge internal constructor(
                         showOf = { vm.show(it) },
                         favorites = favorites,
                         downloaded = downloaded,
+                        newIds = cachedUnreadIds,
                     )
                     cachedHistory
                 }
