@@ -220,6 +220,10 @@ class ExpressiveShowUiTest {
             ),
         )
         compose.onNodeWithText(longIntro).assertExists()
+        // 首屏操作行排在长简介之前，避免被底部悬浮迷你条 / 底栏盖住。
+        val actionTop = compose.onNodeWithText("最新一集").fetchSemanticsNode().boundsInRoot.top
+        val introTop = compose.onNodeWithText(longIntro).fetchSemanticsNode().boundsInRoot.top
+        assertTrue("操作行应位于节目简介之前：actionTop=$actionTop introTop=$introTop", actionTop < introTop)
         compose.onNodeWithText("展开").performClick()
         compose.onNodeWithText("收起").assertExists()
         compose.onNodeWithText("收起").performClick()

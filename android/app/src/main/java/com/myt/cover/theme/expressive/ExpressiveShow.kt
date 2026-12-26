@@ -57,6 +57,7 @@ fun ExShowView(
 ) {
     val detail = state.showDetail ?: return
     val p = exPalette()
+    val intro = detail.show.description.trim()
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -119,8 +120,6 @@ fun ExShowView(
                         lineHeight = 18.sp,
                         modifier = Modifier.padding(top = 4.dp),
                     )
-                    val intro = detail.show.description.trim()
-                    if (intro.isNotEmpty()) ExShowIntro(intro)
                 }
             }
         }
@@ -169,6 +168,14 @@ fun ExShowView(
                         weight = FontWeight.Medium,
                         color = if (subscribed) p.onPrimary else p.onSurfaceVariant,
                     )
+                }
+            }
+        }
+        // 操作行紧邻节目信息：长简介折叠放在其后，避免首屏主操作被悬浮迷你条 / 底栏盖住。
+        if (intro.isNotEmpty()) {
+            item(key = "intro", contentType = "intro") {
+                Column(Modifier.padding(start = 32.dp, end = 32.dp)) {
+                    ExShowIntro(intro)
                 }
             }
         }
