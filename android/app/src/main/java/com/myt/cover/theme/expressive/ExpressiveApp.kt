@@ -243,7 +243,7 @@ fun ExpressiveApp(
                     ExSheetHost(state, send, defineWord = defineWord)
                     if (state.view == ExView.LocalFiles) ExLocalFilesSheet(state, send)
                     if (state.view == ExView.Discover) ExChartSheet(state, send)
-                    if (state.view == ExView.YearEnd) {
+                    if (state.view == ExView.YearEnd || state.view == ExView.Discover || state.yearPreview != null) {
                         ExYearEndShowSheet(state = state, send = send, navBottom = navBottom)
                     }
                 }

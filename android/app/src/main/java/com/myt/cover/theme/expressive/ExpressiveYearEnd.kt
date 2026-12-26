@@ -788,7 +788,7 @@ private fun ExYeDirectoryRow(list: YearEndList, send: (ExIntent) -> Unit, modifi
 
 /** 档案节目封面：有 http artwork 走统一封面加载源；加载中 / 无图落首两字母圆角标。 */
 @Composable
-private fun ExYeCover(url: String?, name: String, size: Dp, radius: Dp, large: Boolean) {
+internal fun ExYeCover(url: String?, name: String, size: Dp, radius: Dp, large: Boolean) {
     val p = exPalette()
     val loader = LocalExpressiveArtwork.current
     val art by produceState<ImageBitmap?>(initialValue = null, key1 = url) {

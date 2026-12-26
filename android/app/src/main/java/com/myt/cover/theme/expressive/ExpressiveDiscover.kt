@@ -49,6 +49,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.data.ChartCatalog
+import com.myt.cover.feature.yearend.YearEndArchive
+import com.myt.cover.feature.yearend.YearEndShow
+import com.myt.cover.feature.yearend.pickDiscoverYearEndShows
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
 
@@ -68,6 +71,14 @@ fun ExDiscoverView(
 ) {
     val p = exPalette()
     val discover = state.discover
+    val archive = state.yearEndArchive
+    val randomYearShows = remember(archive, state.discoverRandomShows) {
+        archive?.let { a ->
+            val selected = state.discoverRandomShows.filter { a.show(it) != null }
+            val ids = selected.ifEmpty { pickDiscoverYearEndShows(a, emptyList()) }
+            ids.mapNotNull { a.show(it) }
+        }.orEmpty()
+    }
     LazyColumn(
         modifier = modifier.fillMaxSize().testTag("ex-discover-list"),
         contentPadding = PaddingValues(
@@ -178,6 +189,19 @@ fun ExDiscoverView(
                 )
             }
         }
+        if (randomYearShows.isNotEmpty() && archive != null) {
+            item(key = "year-end-row", contentType = "year-end-row") {
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp).testTag("ye-discover-random-row"),
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(randomYearShows, key = { "ye-random:${it.id}" }, contentType = { "ye-random-card" }) { show ->
+                        ExDiscoverYearEndCard(show, archive, send)
+                    }
+                }
+            }
+        }
         if (discover.ranked.isEmpty() && discover.collections.isEmpty() && discover.catalog.isEmpty()) {
             item(key = "empty") {
                 ExText(
@@ -259,6 +283,46 @@ fun ExDiscoverView(
             items(discover.catalog, key = { "cat:${it.id}" }, contentType = { "catalog" }) { card ->
                 ExCatalogRow(card, send)
             }
+        }
+    }
+}
+
+/** 年度榜单随机播客卡：封面 + 节目名 + 一条上榜记录，点开与档案页一致的只读节目预览。 */
+@Composable
+private fun ExDiscoverYearEndCard(show: YearEndShow, archive: YearEndArchive, send: (ExIntent) -> Unit) {
+    val p = exPalette()
+    val open = { send(ExIntent.OpenYearEndShow(show.id)) }
+    val rank = remember(archive, show.id) { archive.ranksFor(show.id, limit = 1).firstOrNull() }
+    Column(Modifier.width(132.dp).testTag("ye-random-card-${show.id}")) {
+        Box(
+            Modifier
+                .exClick(onClick = open, pressScale = 0.97f, highlight = 0.05f)
+                .semantics { contentDescription = "年度榜单节目：${show.name}" },
+        ) {
+            ExYeCover(url = show.artwork, name = show.name, size = 132.dp, radius = 4.dp, large = true)
+        }
+        ExText(
+            text = show.name,
+            size = 12.5.sp,
+            weight = FontWeight.SemiBold,
+            maxLines = 2,
+            lineHeight = 16.5.sp,
+            letterSpacing = (-0.1).sp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 7.dp)
+                .heightIn(min = 33.dp)
+                .exClick(onClick = open, pressScale = 0.98f, highlight = 0.04f),
+        )
+        if (!rank.isNullOrBlank()) {
+            ExText(
+                text = rank,
+                size = 11.5.sp,
+                weight = FontWeight.Medium,
+                color = p.onSurfaceVariant,
+                maxLines = 1,
+                modifier = Modifier.padding(top = 3.dp),
+            )
         }
     }
 }

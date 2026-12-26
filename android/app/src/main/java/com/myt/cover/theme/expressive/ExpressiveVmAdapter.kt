@@ -33,6 +33,7 @@ import com.myt.cover.subscribeYearEndFeed
 import com.myt.cover.data.ExternalFeedMapper
 import com.myt.cover.feature.yearend.YearEndArchive
 import com.myt.cover.feature.yearend.YearEndList
+import com.myt.cover.feature.yearend.pickDiscoverYearEndShows
 import com.myt.cover.feature.ui.LocalGlassQuality
 import com.myt.cover.applyAiModel
 import com.myt.cover.clearAiKey
@@ -1551,7 +1552,11 @@ class ExpressiveBridge internal constructor(
             ExIntent.ClearDownloads -> vm.clearDownloads()
             // ---- 发现 ----
             ExIntent.OpenDiscover -> {
-                ui = ui.copy(view = ExView.Discover, sheet = ExSheet.None, chartOpen = false)
+                ui = ui.copy(view = ExView.Discover, sheet = ExSheet.None, chartOpen = false, yearPreview = null)
+                // 发现页「年度榜单」每次进入都换一批随机节目；首次还没有档案时等加载完成再抽。
+                val archiveNow = vm.yearEndController.cached() ?: ui.yearEndArchive
+                val shuffled = archiveNow?.let { pickDiscoverYearEndShows(it, ui.discoverRandomShows) }.orEmpty()
+                if (shuffled.isNotEmpty()) ui = ui.copy(discoverRandomShows = shuffled)
                 // 发现页「年度榜单」入口要显示年份范围与原榜数：进页即加载/同步档案（一次进程）。
                 val cached = vm.yearEndController.cached()
                 if (cached != null) {
@@ -1560,7 +1565,10 @@ class ExpressiveBridge internal constructor(
                 } else {
                     vm.loadYearEndArchive { loaded ->
                         if (loaded != null) {
-                            ui = ui.copy(yearEndArchive = loaded)
+                            ui = ui.copy(
+                                yearEndArchive = loaded,
+                                discoverRandomShows = pickDiscoverYearEndShows(loaded, ui.discoverRandomShows),
+                            )
                             vm.syncYearEndArchive(loaded) { newer -> ui = ui.copy(yearEndArchive = newer) }
                         }
                     }
@@ -1735,7 +1743,7 @@ class ExpressiveBridge internal constructor(
                     view = ExView.ShowDetail,
                     sheet = ExSheet.None,
                     chartOpen = false,
-                    yearPreview = if (from == ExView.YearEnd) null else ui.yearPreview,
+                    yearPreview = null,
                     showId = intent.id,
                     showReturn = if (from == ExView.ShowDetail) ui.showReturn else from,
                     showTab = ExShowTab.New,
@@ -2524,12 +2532,21 @@ class ExpressiveBridge internal constructor(
                 ui.copy(view = s.playerReturn, sheet = ExSheet.None)
             }
             s.view == ExView.Transcript && s.trFocus -> ui.copy(trFocus = false)
-            // 年度榜单：节目预览浮层开着时先收浮层，再退回发现页
-            s.view == ExView.YearEnd && s.yearPreview != null -> {
+            // 年度榜单：节目预览浮层开着时（无论从年度档案还是发现页随机卡进入）先收浮层。
+            s.yearPreview != null -> {
                 vm.cancelYearEndPreview()
                 ui.copy(yearPreview = null)
             }
-            s.view == ExView.YearEnd -> ui.copy(view = ExView.Discover, sheet = ExSheet.None, yearPreview = null)
+            // 年度档案退回发现页时也重新抽一批年度榜单随机节目。
+            s.view == ExView.YearEnd -> {
+                val next = s.yearEndArchive?.let { pickDiscoverYearEndShows(it, s.discoverRandomShows) }.orEmpty()
+                ui.copy(
+                    view = ExView.Discover,
+                    sheet = ExSheet.None,
+                    yearPreview = null,
+                    discoverRandomShows = next.ifEmpty { s.discoverRandomShows },
+                )
+            }
             // 字幕页查找到半：返回键先收起查找栏（保留页面），再退页面。
             s.view == ExView.Transcript && s.trSearchOpen -> ui.copy(trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
             s.view == ExView.Transcript -> ui.copy(view = s.trReturn, trRadioLyrics = false, trFocus = false, trLookup = false, trJumpSec = null, trTab = ExTrTab.Text, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())

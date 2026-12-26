@@ -20,6 +20,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import com.myt.cover.feature.yearend.YearEndArchive
+import com.myt.cover.feature.yearend.YearEndEntry
+import com.myt.cover.feature.yearend.YearEndList
+import com.myt.cover.feature.yearend.YearEndSection
+import com.myt.cover.feature.yearend.YearEndShow
 import com.myt.cover.ui.LocalCoverLoader
 import org.json.JSONArray
 import org.json.JSONObject
@@ -500,6 +504,67 @@ class ExpressiveYearEndUiTest {
         compose.onNodeWithTag("ye-loading").assertDoesNotExist()
         compose.onNodeWithTag("ex-skeleton").assertDoesNotExist()
         compose.onNodeWithText("年度档案").assertExists()
+    }
+
+    @Test
+    fun discover_year_end_strip_shows_selected_random_podcasts_and_opens_preview() {
+        val archive = YearEndArchive(
+            lists = listOf(
+                YearEndList(
+                    id = "best",
+                    outlet = "Test Radio",
+                    year = 2025,
+                    title = "Best Podcasts",
+                    language = "en",
+                    kind = "ranked",
+                    sourceType = "editorial",
+                    sections = listOf(
+                        YearEndSection(
+                            name = "overall",
+                            ranked = true,
+                            entries = listOf(
+                                YearEndEntry(rank = 1, name = "Alpha Pod", showId = "a"),
+                                YearEndEntry(rank = 2, name = "Beta Pod", showId = "b"),
+                                YearEndEntry(rank = 3, name = "Gamma Pod", showId = "c"),
+                            ),
+                        )
+                    ),
+                )
+            ),
+            shows = listOf(
+                YearEndShow(id = "a", name = "Alpha Pod", language = "en", artwork = "https://example.invalid/a.jpg"),
+                YearEndShow(id = "b", name = "Beta Pod", language = "en", artwork = "https://example.invalid/b.jpg"),
+                YearEndShow(id = "c", name = "Gamma Pod", language = "en", artwork = "https://example.invalid/c.jpg"),
+            ),
+        )
+        launch(
+            ExUiState(
+                view = ExView.Discover,
+                yearEndArchive = archive,
+                discoverRandomShows = listOf("a", "b"),
+                discover = ExpressiveMapping.discover(
+                    shows = emptyList(),
+                    episodesCount = { 0 },
+                    subscribed = { false },
+                    chip = null,
+                ),
+            )
+        )
+        compose.onNodeWithTag("ye-discover-random-row").assertExists()
+        compose.onNodeWithTag("ye-random-card-a").assertExists()
+        compose.onNodeWithTag("ye-random-card-b").assertExists()
+        compose.onNodeWithTag("ye-random-card-c").assertDoesNotExist()
+        compose.onNodeWithText("Alpha Pod").assertExists()
+        compose.onNodeWithText("Test Radio 2025 · 第 1 名").assertExists()
+        compose.onNodeWithContentDescription("年度榜单节目：Alpha Pod").performClick()
+        assertTrue(intents.lastOrNull() == ExIntent.OpenYearEndShow("a"))
+        // 状态里换一批随机 id，界面立即换成新的节目卡（每次进入发现页由 VM 重新抽取）。
+        state = state.copy(discoverRandomShows = listOf("c"))
+        compose.waitForIdle()
+        compose.onNodeWithTag("ye-random-card-a").assertDoesNotExist()
+        compose.onNodeWithTag("ye-random-card-b").assertDoesNotExist()
+        compose.onNodeWithTag("ye-random-card-c").assertExists()
+        compose.onNodeWithText("Gamma Pod").assertExists()
     }
 
     @Test

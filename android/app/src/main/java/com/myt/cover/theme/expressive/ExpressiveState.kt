@@ -1088,6 +1088,8 @@ data class ExUiState(
     /** 发现页选中的分类芯片（null = 全部）。 */
     val discoverChip: String? = null,
     val discover: ExDiscover = ExDiscover(),
+    /** 发现页「年度榜单」当前随机展示的节目 id；每次进入发现页重新抽取一批。 */
+    val discoverRandomShows: List<String> = emptyList(),
     /** 全部节目页（对应封面墙「全部」分段）：整份节目目录，每行带「主播 · 频率 · 分类」与未读数。 */
     val allShows: List<ExShowCard> = emptyList(),
     // ---- 我的播客（对应经典 LibraryScreen：订阅节目 + 库内搜索 + 四枚筛选芯片）----
