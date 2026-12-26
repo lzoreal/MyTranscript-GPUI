@@ -956,7 +956,7 @@ private fun StationSheet(vm: AppViewModel, station: RadioStation, onDismiss: () 
     val scheduleUnsupported = vm.radioScheduleStationId == station.id && vm.radioScheduleUnsupported
     val scheduleFromCache = vm.radioScheduleStationId == station.id && vm.radioScheduleFromCache
     val nowPlaying = if (isLive) vm.radioNowPlayingFor(station) else null
-    val artwork = rememberRadioArtwork(nowPlaying?.coverUrl?.takeIf { it.isNotBlank() } ?: station.favicon)
+    val artwork = rememberRadioNowArtwork(station.favicon, nowPlaying?.coverUrl, nowPlaying?.title, nowPlaying?.artist)
     LaunchedEffect(station.id) { vm.loadRadioSchedule(station) }
     var clockMs by remember(station.id) { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(station.id) {

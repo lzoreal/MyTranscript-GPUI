@@ -919,8 +919,7 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
     val schedule = if (vm.radioScheduleStationId == station.id) vm.radioSchedule else null
     val scheduleLoading = vm.radioScheduleStationId == station.id && vm.radioScheduleLoading
     val nowPlaying = vm.radioNowPlayingFor(station)
-    val artworkUrl = nowPlaying?.coverUrl?.takeIf { it.isNotBlank() } ?: station.favicon
-    val artwork = rememberRadioArtwork(artworkUrl)
+    val artwork = rememberRadioNowArtwork(station.favicon, nowPlaying?.coverUrl, nowPlaying?.title, nowPlaying?.artist)
     val artworkTint by produceState<TintPair?>(initialValue = null, key1 = artwork) {
         value = if (artwork == null) null else withContext(Dispatchers.Default) { tintRadioArtwork(artwork) }
     }
