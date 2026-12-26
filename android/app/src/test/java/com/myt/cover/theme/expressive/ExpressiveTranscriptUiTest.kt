@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -23,6 +24,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import com.myt.cover.model.WordTime
 import com.myt.cover.reader.SearchField
 import com.myt.cover.reader.SearchHit
@@ -41,7 +43,7 @@ import org.robolectric.annotation.GraphicsMode
  * 表现力主题「字幕与文字稿」界面验收（对应经典 ReaderScreen）：
  * - 本集内查找：查找栏（输入 / 清除 / 取消）、状态行（占位 / 无匹配 / 命中计数）、上一处 / 下一处（循环步进）、命中行内高亮；
  * - 长按句子 → 句子操作浮层（复制 / 记一条笔记 / 书签 / 从这一句朗读 / 跳到这一句）；
- * - 底部时间条（当前时间 · 进度轨 · 剩余时间，点按定位；无音频不可拖）；
+ * - 底部时间条（当前时间 · 粗圆角进度轨 · 总时长 · 右侧小播放键，点按定位；无音频不可拖）；
  * - 实时识别占用正文时隐藏查找入口与时间条；
  * - 查词与查找互斥（由 reducer 规则落盘）。
  */
@@ -326,13 +328,14 @@ class ExpressiveTranscriptUiTest {
     /* ------------------------------------------------------------ 底部时间条 */
 
     @Test
-    fun time_bar_shows_clock_and_remaining_and_tap_seeks() {
+    fun time_bar_shows_clock_and_total_and_tap_seeks() {
         launch(base(positionMs = 28_000L))
         compose.onNodeWithContentDescription("播放进度").assertExists()
-        // 底部只剩时间细条 + 右侧播放键，不再有悬浮迷你胶囊的时钟
+        // 底部只剩时间条 + 右侧小播放键，不再有悬浮迷你胶囊的时钟
         compose.onAllNodesWithText("0:28").assertCountEquals(1)
-        // ep-0 时长 2393s = 39:53 → 剩余 39:25
-        compose.onNodeWithText("−39:25").assertExists()
+        // ep-0 时长 2393s = 39:53（对齐系统媒体卡片：右侧显示总时长而非倒计时）
+        compose.onNodeWithText("39:53").assertExists()
+        compose.onAllNodesWithText("−39:25").assertCountEquals(0)
 
         compose.onNodeWithContentDescription("播放进度").performTouchInput { click(center) }
         compose.waitForIdle()
@@ -350,6 +353,14 @@ class ExpressiveTranscriptUiTest {
         // 原悬浮迷你胶囊会再渲染一份节目名；现在页头标题是唯一一份
         compose.onAllNodesWithText(eps[0].show.name).assertCountEquals(1)
         compose.onNodeWithTag("ex-tr-play").assertExists()
+        // 小号图标键：保持紧凑尺寸，不再是大号实心圆按钮；进度条占满其余宽度。
+        val keyBounds = compose.onNodeWithTag("ex-tr-play").getUnclippedBoundsInRoot()
+        val keyW = keyBounds.right - keyBounds.left
+        val keyH = keyBounds.bottom - keyBounds.top
+        assertTrue("小播放键应保持紧凑，实际 ${keyW}x${keyH}", keyW <= 36.dp && keyH <= 36.dp)
+        val barBounds = compose.onNodeWithContentDescription("播放进度").getUnclippedBoundsInRoot()
+        assertTrue("进度条应占满主宽度，实际 ${barBounds.right - barBounds.left}",
+            barBounds.right - barBounds.left >= 300.dp)
         compose.onNodeWithContentDescription("播放").assertExists()
         compose.onNodeWithTag("ex-tr-play").performClick()
         assertEquals(ExIntent.TogglePlay, intents.last())

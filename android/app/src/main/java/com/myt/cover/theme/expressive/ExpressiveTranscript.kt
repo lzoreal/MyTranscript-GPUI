@@ -43,7 +43,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -87,7 +86,6 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -96,7 +94,6 @@ import com.myt.cover.reader.SearchField
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
 import com.myt.cover.ui.cleanCombinedClick
-import kotlin.math.roundToInt
 
 /**
  * 字幕 / 文字稿排版尺寸，由主设置的「字号」（readerFontSp）与「行距」（readerLead）统一派生。
@@ -286,7 +283,7 @@ private fun ExTranscriptNormal(
                         }
                     },
                 )
-                // 底部只留细时间条 + 右侧播放/暂停键（取代原悬浮迷你胶囊；实时识别占用正文时不显示）。
+                // 底部只留圆角进度条 + 右侧小播放/暂停键（取代原悬浮迷你胶囊；实时识别占用正文时不显示）。
                 ExTranscriptTimeBar(state, send, onPreviewSec = { previewSec = it })
             }
         }
@@ -1206,8 +1203,9 @@ private fun TranscriptEmptyNotice(
 }
 
 /**
- * 字幕页底部细时间条 + 右侧播放/暂停键（替代原悬浮迷你胶囊）。
- * 轨道可拖动 / 点按定位，按住时拇指放大、轨道变粗；右侧按钮按住缩放，松手切换播放。
+ * 字幕页底部圆角进度条 + 右侧小播放/暂停图标键（替代原悬浮迷你胶囊）。
+ * 对齐系统媒体卡片：粗圆角轨道与纯色填充、无拇指圆点，下方左右为当前/总时长；
+ * 轨道可拖动 / 点按定位，按住拖动时轨道略微变粗；右侧小按钮按住缩放，松手切换播放。
  */
 @Composable
 private fun ExTranscriptTimeBar(
@@ -1225,30 +1223,25 @@ private fun ExTranscriptTimeBar(
     var dragFraction by remember { mutableStateOf<Float?>(null) }
     val dragging = dragFraction != null
     val shown = (dragFraction ?: state.progress).coerceIn(0f, 1f)
-    val thumbScale by animateFloatAsState(
-        targetValue = if (dragging) 1.55f else 1f,
-        animationSpec = if (motionOn) Motion.Spring.Snappy else snap(),
-        label = "exTrThumbScale",
-    )
     val trackHeight by animateDpAsState(
-        targetValue = if (dragging) 4.dp else 2.dp,
+        targetValue = if (dragging) 9.dp else 6.dp,
         animationSpec = if (motionOn) Motion.Spring.SnappyDp else snap(),
         label = "exTrTrackHeight",
     )
-    val thumbOffsetPx = with(LocalDensity.current) { 5.dp.roundToPx() }
-    Row(
+    Column(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(start = 22.dp, end = 16.dp)
-            .padding(top = 6.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+            .padding(top = 4.dp, bottom = 6.dp),
     ) {
-        Column(Modifier.weight(1f)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .weight(1f)
                     .height(28.dp)
                     .onSizeChanged { widthPx = it.width }
                     .then(
@@ -1289,64 +1282,50 @@ private fun ExTranscriptTimeBar(
                     },
                 contentAlignment = Alignment.CenterStart,
             ) {
+                // 对齐系统媒体卡片的进度条：整条厚圆角轨道 + 纯色填充，不画拇指圆点；按住拖动时轨道略微变厚。
                 Box(
                     Modifier.fillMaxWidth().height(trackHeight).clip(RoundedCornerShape(50))
-                        .background(p.onSurface.copy(alpha = 0.16f))
+                        .background(p.onSurface.copy(alpha = 0.20f))
                 )
                 Box(
                     Modifier.fillMaxWidth(shown).height(trackHeight).clip(RoundedCornerShape(50))
-                        .background(p.primary)
+                        .background(p.onSurface)
                 )
-                if (canSeek) {
-                    Box(
-                        Modifier
-                            .offset { IntOffset((shown * widthPx - thumbOffsetPx).roundToInt(), 0) }
-                            .size(10.dp)
-                            .graphicsLayer {
-                                scaleX = thumbScale
-                                scaleY = thumbScale
-                            }
-                            .clip(CircleShape)
-                            .background(p.onSurface)
-                    )
-                }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+            Spacer(Modifier.width(6.dp))
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .testTag("ex-tr-play")
+                    .exClick(onClick = { send(ExIntent.TogglePlay) }, pressScale = 0.82f, highlight = 0f)
+                    .semantics { contentDescription = if (state.isPlaying) "暂停" else "播放" },
+                contentAlignment = Alignment.Center,
             ) {
-                ExText(
-                    text = ExFormat.clock((shown * durationMs).toLong()),
-                    size = 10.5.sp,
-                    weight = FontWeight.Medium,
-                    color = p.onSurfaceVariant,
-                    maxLines = 1,
-                )
-                ExText(
-                    text = "−" + ExFormat.clock((durationMs - (shown * durationMs).toLong()).coerceAtLeast(0L)),
-                    size = 10.5.sp,
-                    weight = FontWeight.Medium,
-                    color = p.onSurfaceFaint,
-                    maxLines = 1,
+                MpIcon(
+                    if (state.isPlaying) MpIconKind.Pause else MpIconKind.Play,
+                    Modifier.size(19.dp),
+                    p.onSurface,
                 )
             }
         }
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .testTag("ex-tr-play")
-                // 按压缩放放在裁切 / 背景之前，让整个圆形按钮一起缩放；关闭矩形高亮避免溢出圆角。
-                .exClick(onClick = { send(ExIntent.TogglePlay) }, pressScale = 0.88f, highlight = 0f)
-                .clip(CircleShape)
-                .background(p.primary)
-                .semantics { contentDescription = if (state.isPlaying) "暂停" else "播放" },
-            contentAlignment = Alignment.Center,
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 1.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            MpIcon(
-                if (state.isPlaying) MpIconKind.Pause else MpIconKind.Play,
-                Modifier.size(20.dp),
-                p.onPrimary,
+            ExText(
+                text = ExFormat.clock((shown * durationMs).toLong()),
+                size = 11.sp,
+                weight = FontWeight.Medium,
+                color = p.onSurfaceVariant,
+                maxLines = 1,
+            )
+            ExText(
+                text = ExFormat.clock(durationMs),
+                size = 11.sp,
+                weight = FontWeight.Medium,
+                color = p.onSurfaceVariant,
+                maxLines = 1,
             )
         }
     }
