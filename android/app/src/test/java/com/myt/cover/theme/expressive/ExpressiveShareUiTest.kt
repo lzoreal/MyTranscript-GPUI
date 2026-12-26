@@ -96,6 +96,11 @@ class ExpressiveShareUiTest {
             compose.onNodeWithText("分享").performClick()
             assertEquals("样式 $style", ExIntent.ShareEpisode("ep-0"), intents.last())
         }
+
+        // Apple Music 风的分享入口在标题行最右的 ⋮（contentDescription = 分享）
+        swap(base(ExView.Player).copy(playerStyle = ExPlayerStyle.AppleMusic))
+        compose.onNodeWithContentDescription("分享").performClick()
+        assertEquals("样式 AppleMusic", ExIntent.ShareEpisode("ep-0"), intents.last())
     }
 
     @Test

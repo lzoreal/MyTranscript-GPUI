@@ -86,6 +86,7 @@ enum class ExSettingsCard {
 }
 
 enum class ExPlayerStyle(val label: String) {
+    AppleMusic("Apple"),
     Expressive("表现力"),
     Classic("经典"),
     Circle("圆封面"),
@@ -905,7 +906,7 @@ data class ExUiState(
     val dockMenu: ExDockMenu? = null,
     val appearance: ExAppearance = ExAppearance.Dark,
     val systemDark: Boolean = true,
-    val playerStyle: ExPlayerStyle = ExPlayerStyle.Expressive,
+    val playerStyle: ExPlayerStyle = ExPlayerStyle.AppleMusic,
     /** 设置页待直达的分区（如全部功能 → 内置插件 / 关于与诊断）；滚动到位后由 ClearSettingsFocus 清空。 */
     val settingsFocus: ExSettingsCard? = null,
     val trLang: ExTrLang = ExTrLang.En,

@@ -57,6 +57,22 @@ class ExpressivePrefsTest {
     }
 
     @Test
+    fun legacy_expressive_style_migrates_to_apple_music_default_but_explicit_styles_keep() {
+        // 旧默认样式 Expressive 迁移成新默认 AppleMusic 并改写磁盘
+        sp().edit().putString("player_style", ExPlayerStyle.Expressive.name).commit()
+        ExpressivePrefs.resetForTests()
+        ExpressivePrefs.ensure(app)
+        assertEquals(ExPlayerStyle.AppleMusic, ExpressivePrefs.look.playerStyle)
+        assertTrue(sp().getString("player_style", null) == ExPlayerStyle.AppleMusic.name)
+
+        // 用户明确选过的其他样式（圆封面）保持不动
+        ExpressivePrefs.setPlayerStyle(app, ExPlayerStyle.Circle)
+        ExpressivePrefs.resetForTests()
+        ExpressivePrefs.ensure(app)
+        assertEquals(ExPlayerStyle.Circle, ExpressivePrefs.look.playerStyle)
+    }
+
+    @Test
     fun look_updates_write_through_to_disk() {
         ExpressivePrefs.setAppearance(app, ExAppearance.Light)
         ExpressivePrefs.setPlayerStyle(app, ExPlayerStyle.Circle)
@@ -119,14 +135,14 @@ class ExpressivePrefsTest {
         )
         assertTrue(ExpressivePrefs.enabled)
         assertEquals(
-            ExpressiveLook(appearance = ExAppearance.Dark, playerStyle = ExPlayerStyle.Expressive, motion = false, dynamicColor = false),
+            ExpressiveLook(appearance = ExAppearance.Dark, playerStyle = ExPlayerStyle.AppleMusic, motion = false, dynamicColor = false),
             ExpressivePrefs.look,
         )
         awaitDisk("imported legacy sync flushed as expressive") {
             val disk = sp()
             disk.getString("theme", null) == ExpressivePrefs.THEME_EXPRESSIVE &&
                 disk.getString("appearance", null) == "Dark" &&
-                disk.getString("player_style", null) == "Expressive" &&
+                disk.getString("player_style", null) == "AppleMusic" &&
                 !disk.getBoolean("motion", true) &&
                 !disk.getBoolean("dynamic_color", true)
         }

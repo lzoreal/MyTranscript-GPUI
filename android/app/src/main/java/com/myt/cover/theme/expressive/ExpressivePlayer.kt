@@ -64,6 +64,7 @@ fun ExPlayerView(
 ) {
     val ep = state.nowPlaying ?: return
     when (state.playerStyle) {
+        ExPlayerStyle.AppleMusic -> ExPlayerAppleMusic(state, ep, send, contentPadding, modifier)
         ExPlayerStyle.Expressive -> ExPlayerExpressive(state, ep, send, contentPadding, modifier)
         ExPlayerStyle.Classic -> ExPlayerClassic(state, ep, send, contentPadding, modifier)
         ExPlayerStyle.Circle -> ExPlayerCircle(state, ep, send, contentPadding, modifier)

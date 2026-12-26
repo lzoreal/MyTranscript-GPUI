@@ -62,6 +62,9 @@ class ExpressivePlayerBilingualUiTest {
     }
 
     @Test
+    fun apple_music_style_chip_toggles_bilingual() = verifyToggle(ExPlayerStyle.AppleMusic)
+
+    @Test
     fun expressive_style_chip_toggles_bilingual() = verifyToggle(ExPlayerStyle.Expressive)
 
     @Test

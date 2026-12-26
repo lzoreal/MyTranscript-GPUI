@@ -1,0 +1,93 @@
+package com.myt.cover.theme.expressive
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import com.myt.cover.ui.LocalCoverLoader
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Apple Music 风播放页：作为默认播放样式，标题行动作、三键播控、音量条与底部停靠行都接真实意图。 */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.LEGACY)
+@Config(sdk = [36], qualifiers = "w411dp-h915dp-xxhdpi")
+class ExpressiveApplePlayerUiTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val eps = ExpressiveDemoData.episodes()
+    private val intents = mutableListOf<ExIntent>()
+    private var state by mutableStateOf(ExUiState())
+
+    private fun launch() {
+        state = ExUiState(
+            view = ExView.Player,
+            episodes = eps,
+            queue = eps.take(3),
+            nowPlayingId = "ep-0",
+            positionMs = 125_000L,
+            isPlaying = false,
+            dateLabel = "12月26日 星期六",
+        )
+        assert(state.playerStyle == ExPlayerStyle.AppleMusic)
+        compose.setContent {
+            CompositionLocalProvider(LocalCoverLoader provides NullCoverLoader) {
+                ExpressiveApp(state = state, send = { intents += it })
+            }
+        }
+    }
+
+    @Test
+    fun apple_music_is_the_default_style_with_expected_layout() {
+        launch()
+        compose.onNodeWithText(eps[0].episode.title, substring = true).assertExists()
+        compose.onNodeWithText(eps[0].show.name, substring = true).assertExists()
+        // 音质行（播客没有码率时显示集号 · 音频）与系统媒体音量条
+        compose.onNodeWithText("音频", substring = true).assertExists()
+        compose.onNodeWithContentDescription("媒体音量").assertExists()
+        // 无同步歌词时占位圆点（歌词条可点开文字稿）
+        compose.onNodeWithContentDescription("当前歌词").assertExists()
+    }
+
+    @Test
+    fun apple_music_title_actions_dispatch_queue_like_and_share() {
+        launch()
+        compose.onNodeWithContentDescription("加入队列").performClick()
+        assertEquals(ExIntent.ToggleQueue, intents.last())
+        compose.onNodeWithContentDescription("喜欢").performClick()
+        assertEquals(ExIntent.ToggleLiked, intents.last())
+        compose.onNodeWithContentDescription("分享").performClick()
+        assertEquals(ExIntent.ShareEpisode("ep-0"), intents.last())
+    }
+
+    @Test
+    fun apple_music_transport_and_dock_dispatch_playback_intents() {
+        launch()
+        compose.onNodeWithContentDescription("后退 15 秒").performClick()
+        assertEquals(ExIntent.SkipBy(-15), intents.last())
+        compose.onNodeWithContentDescription("前进 30 秒").performClick()
+        assertEquals(ExIntent.SkipBy(30), intents.last())
+        compose.onNodeWithContentDescription("播放").performClick()
+        assertEquals(ExIntent.TogglePlay, intents.last())
+        compose.onNodeWithContentDescription("播放速度 1.0×").performClick()
+        assertEquals(ExIntent.CycleSpeed, intents.last())
+        compose.onNodeWithContentDescription("单集详情").performClick()
+        assertEquals(ExIntent.OpenEpisodeDetail("ep-0"), intents.last())
+        compose.onNodeWithContentDescription("本集笔记").performClick()
+        assertEquals(ExIntent.OpenNotesAt(ExNoteTab.Notes), intents.last())
+        compose.onNodeWithContentDescription("字幕与文字稿").performClick()
+        assertEquals(ExIntent.OpenTranscript, intents.last())
+        compose.onNodeWithContentDescription("播放队列").performClick()
+        assertEquals(ExIntent.OpenQueue, intents.last())
+    }
+}

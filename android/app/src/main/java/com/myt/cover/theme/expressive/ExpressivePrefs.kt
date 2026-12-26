@@ -9,7 +9,7 @@ import androidx.compose.runtime.setValue
 /** 主题自有外观偏好（明暗 / 播放页样式 / 文字稿语言 / 动效 / 动态取色）。 */
 data class ExpressiveLook(
     val appearance: ExAppearance = ExAppearance.Dark,
-    val playerStyle: ExPlayerStyle = ExPlayerStyle.Expressive,
+    val playerStyle: ExPlayerStyle = ExPlayerStyle.AppleMusic,
     val trLang: ExTrLang = ExTrLang.En,
     val motion: Boolean = true,
     val dynamicColor: Boolean = true,
@@ -57,9 +57,17 @@ object ExpressivePrefs {
         if (prefs.getString(K_THEME, null) != THEME_EXPRESSIVE) {
             prefs.edit().putString(K_THEME, THEME_EXPRESSIVE).apply()
         }
+        // Apple Music 成为默认播放样式：旧版未显式改过样式时磁盘里存的是旧默认 Expressive，一并迁移。
+        val savedStyle = prefs.getString(K_STYLE, null)
+        val migratedStyle = if (savedStyle == null || savedStyle == ExPlayerStyle.Expressive.name) {
+            if (savedStyle != null) prefs.edit().putString(K_STYLE, ExPlayerStyle.AppleMusic.name).apply()
+            ExPlayerStyle.AppleMusic
+        } else {
+            enumOr(savedStyle, ExPlayerStyle.AppleMusic)
+        }
         look = ExpressiveLook(
             appearance = enumOr(prefs.getString(K_APPEARANCE, null), ExAppearance.Dark),
-            playerStyle = enumOr(prefs.getString(K_STYLE, null), ExPlayerStyle.Expressive),
+            playerStyle = migratedStyle,
             trLang = enumOr(prefs.getString(K_TR_LANG, null), ExTrLang.En),
             motion = prefs.getBoolean(K_MOTION, true),
             dynamicColor = prefs.getBoolean(K_DYNAMIC, true),
@@ -134,7 +142,7 @@ object ExpressivePrefs {
         enabled = true
         val next = ExpressiveLook(
             appearance = enumOr(appearance, ExAppearance.Dark),
-            playerStyle = enumOr(playerStyle, ExPlayerStyle.Expressive),
+            playerStyle = enumOr(playerStyle, ExPlayerStyle.AppleMusic),
             trLang = enumOr(trLang, ExTrLang.En),
             motion = motion,
             dynamicColor = dynamicColor,

@@ -426,7 +426,7 @@ class ExpressiveUiTest {
 
     @Test
     fun player_renders_expressive_style_and_transport_dispatches_intents() {
-        launch(baseState().copy(view = ExView.Player))
+        launch(baseState().copy(view = ExView.Player, playerStyle = ExPlayerStyle.Expressive))
         compose.onNodeWithText("正在播放").assertExists()
         compose.onNodeWithText(eps[0].episode.title, substring = true).assertExists()
 
@@ -449,7 +449,7 @@ class ExpressiveUiTest {
     @Test
     fun sleep_timer_label_shows_in_player_foot_and_features_sheet() {
         // 「播完本集」这类非分钟档位也要原样显示，不再只剩「睡眠定时」
-        launch(baseState().copy(view = ExView.Player, sleepLabel = "播完本集"))
+        launch(baseState().copy(view = ExView.Player, playerStyle = ExPlayerStyle.Expressive, sleepLabel = "播完本集"))
         compose.onAllNodesWithText("播完本集")[0].performClick()
         assertEquals(ExIntent.ToggleSleepTimer, intents.last())
 
@@ -478,6 +478,10 @@ class ExpressiveUiTest {
                 // 沉浸样式顶栏是 plain：不显示「正在播放」标题与文字稿入口
                 compose.onAllNodesWithText("正在播放").assertCountEquals(0)
                 compose.onAllNodesWithContentDescription("字幕与文字稿").assertCountEquals(0)
+            } else if (style == ExPlayerStyle.AppleMusic) {
+                // Apple Music 风没有顶栏标题，文字稿入口在底部停靠行
+                compose.onAllNodesWithText("正在播放").assertCountEquals(0)
+                compose.onNodeWithContentDescription("字幕与文字稿").assertExists()
             } else {
                 compose.onNodeWithText("正在播放").assertExists()
                 compose.onNodeWithContentDescription("字幕与文字稿").assertExists()
