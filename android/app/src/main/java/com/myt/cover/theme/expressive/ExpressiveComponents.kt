@@ -121,8 +121,9 @@ fun Modifier.exLongClick(
 }
 
 /**
- * 表现力玻璃面：开启「液态玻璃」时走既有 [com.myt.cover.ui.mtGlassSurface]（Android 13+ 的 AGSL 高光玻璃）；
- * 关闭时落同色相实底 [ExpressivePalette.surfaceHigh]，不叠半透明卡。
+ * 表现力面板底：对齐 SimpMusic 的实底胶囊/卡片——同色相实底 + 极轻顶部高光 + 细描边。
+ * 不再走 AGSL 半透明玻璃：列表/封面透出会让底栏、迷你胶囊和 Sheet 上的文字不可读。
+ * 「液态玻璃」开关在表现力里只影响描边亮度，不再改变面的不透明度。
  */
 @Composable
 fun Modifier.exGlass(
@@ -133,23 +134,17 @@ fun Modifier.exGlass(
 ): Modifier {
     val chrome = LocalExpressiveChrome.current
     val p = chrome.palette
-    val clipped = this.clip(shape)
-    return if (chrome.glass) {
-        clipped.then(
-            Modifier.mtGlassSurface(
-                quality = LocalGlassQuality.current,
-                cornerRadius = cornerRadius,
-                circle = circle,
-                fill = fill ?: p.glassFill,
-                bevelAlpha = 0.24f,
-                fallback = p.surfaceHigh,
+    val base = fill?.let { opaqueOver(it, p.surfaceHigh) } ?: p.surfaceHigh
+    return this
+        .clip(shape)
+        .background(base)
+        .background(
+            Brush.verticalGradient(
+                0f to Color.White.copy(alpha = if (p.dark) 0.045f else 0.30f),
+                0.5f to Color.Transparent,
             )
         )
-    } else {
-        clipped
-            .background(fill?.let { opaqueOver(it, p.surfaceHigh) } ?: p.surfaceHigh)
-            .border(0.75.dp, p.onSurface.copy(alpha = 0.07f), shape)
-    }
+        .border(0.75.dp, p.onSurface.copy(alpha = if (chrome.glass) 0.09f else 0.06f), shape)
 }
 
 /** 半透明玻璃色在关闭玻璃后的近似实底（按 alpha 混到目标底上）。 */
@@ -478,16 +473,17 @@ fun ExAmbient(
         val h = size.height
         when (mode) {
             ExAmbientMode.Page -> {
+                // 只做极轻的顶部环境染色：对齐 SimpMusic 的近黑中性底，不再整屏蓝雾。
                 drawRect(
                     Brush.verticalGradient(
-                        0f to p.glowA.copy(alpha = 0.46f * strength),
-                        0.34f to p.glowB.copy(alpha = 0.28f * strength),
-                        0.66f to Color.Transparent,
+                        0f to p.glowA.copy(alpha = 0.16f * strength),
+                        0.26f to p.glowB.copy(alpha = 0.07f * strength),
+                        0.46f to Color.Transparent,
                     )
                 )
                 drawRect(
                     Brush.radialGradient(
-                        colors = listOf(p.glowB.copy(alpha = 0.34f * strength), Color.Transparent),
+                        colors = listOf(p.glowB.copy(alpha = 0.10f * strength), Color.Transparent),
                         center = Offset(w * 0.92f, h * 0.82f),
                         radius = w * 0.95f,
                     )

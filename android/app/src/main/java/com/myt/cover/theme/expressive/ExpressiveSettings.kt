@@ -1355,7 +1355,7 @@ fun ExSheetHost(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .exGlass(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp), 30.dp, fill = if (p.dark) Color.White.copy(alpha = 0.10f) else p.sheet)
+                    .exGlass(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp), 30.dp, fill = p.sheet)
                     .navigationBarsPadding()
                     .padding(bottom = 10.dp),
             ) {

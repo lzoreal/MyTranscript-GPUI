@@ -249,7 +249,7 @@ private fun ExHeroCard(
                 modifier = Modifier.fillMaxWidth(0.72f),
             )
             Spacer(Modifier.weight(1f))
-            Row(verticalAlignment = Alignment.Bottom) {
+            Row(Modifier.fillMaxWidth(0.64f), verticalAlignment = Alignment.Bottom) {
                 Column(Modifier.weight(1f)) {
                     Box(
                         Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50))

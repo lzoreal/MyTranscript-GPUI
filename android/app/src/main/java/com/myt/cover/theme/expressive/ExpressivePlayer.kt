@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -394,8 +395,10 @@ private fun ExPlayerExpressive(
     val p = exPalette()
     val epTitle = ep.episode.title
     val showLine = listOf(ep.show.name, ep.numberLabel).filter { it.isNotEmpty() }.joinToString(" · ")
-    Box(modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier.fillMaxSize()) {
         ExAmbient(ExAmbientMode.Page, Modifier.matchParentSize())
+        // 短屏（360×640dp 一类）按高度收缩封面，保证标题/芯片/进度/主播放键首屏可见。
+        val artSize = minOf(maxWidth - 32.dp, maxHeight * 0.34f)
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -411,12 +414,10 @@ private fun ExPlayerExpressive(
                 shape = artShape,
                 monoSize = 44.sp,
                 modifier = Modifier
-                    .padding(horizontal = 16.dp)
-                    .fillMaxWidth()
-                    .aspectRatio(1f)
+                    .size(artSize)
                     .shadow(26.dp, artShape, clip = false, spotColor = p.primary.copy(alpha = 0.30f)),
             )
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(18.dp))
             Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                     Column(Modifier.weight(1f)) {

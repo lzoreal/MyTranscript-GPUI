@@ -156,8 +156,10 @@ object ExpressivePalettes {
                 onPrimaryContainer = color(0.930f, 0.035f, hue),
                 glowA = color(0.620f, 0.170f, hue),
                 glowB = color(0.400f, 0.110f, hue2),
-                glassFill = Color.White.copy(alpha = 0.085f),
-                glassEdge = Color.White.copy(alpha = 0.20f),
+                // 浮层底（Dock / 迷你胶囊 / 图标键）：同色相实底为主、留极轻透明给玻璃高光，
+                // 避免列表文字透出后底栏不可读（对齐 SimpMusic 的实底胶囊）。
+                glassFill = color(0.185f, 0.034f, hue).copy(alpha = 0.95f),
+                glassEdge = Color.White.copy(alpha = 0.16f),
                 cardFill = Color.White.copy(alpha = 0.055f),
                 scrim = color(0.055f, 0.020f, hue).copy(alpha = 0.62f),
                 sheet = color(0.165f, 0.030f, hue),
@@ -179,7 +181,7 @@ object ExpressivePalettes {
                 onPrimaryContainer = color(0.300f, 0.075f, hue),
                 glowA = color(0.760f, 0.140f, hue),
                 glowB = color(0.850f, 0.090f, hue2),
-                glassFill = Color.White.copy(alpha = 0.46f),
+                glassFill = Color.White.copy(alpha = 0.88f),
                 glassEdge = Color.White.copy(alpha = 0.72f),
                 cardFill = Color.White.copy(alpha = 0.58f),
                 scrim = color(0.150f, 0.040f, hue).copy(alpha = 0.34f),
