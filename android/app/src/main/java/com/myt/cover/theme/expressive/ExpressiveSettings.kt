@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -1539,10 +1540,12 @@ fun ExSheetHost(
     var lastSheet by remember { mutableStateOf(ExSheet.Queue) }
     if (state.sheet != ExSheet.None) lastSheet = state.sheet
     val visible = state.sheet != ExSheet.None
+    val drag = rememberExSheetDragState(onDismiss = { send(ExIntent.CloseSheet) })
     val progress = remember { Animatable(if (visible) 1f else 0f) }
     var present by remember { mutableStateOf(visible) }
     var lastVisible by remember { mutableStateOf(visible) }
     LaunchedEffect(visible) {
+        if (!visible) drag.reset()
         if (visible == lastVisible) return@LaunchedEffect
         lastVisible = visible
         if (visible) {
@@ -1587,8 +1590,11 @@ fun ExSheetHost(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .testTag("ex-sheet")
+                    .exSheetDrag(drag)
                     .graphicsLayer {
                         val v = progress.value
+                        val dragPx = drag.offsetY
                         if (matterOn) {
                             val frame = Matter.tuckFrame(v, anchor?.y ?: sheetBottom, sheetBottom)
                             transformOrigin = TransformOrigin(
@@ -1597,12 +1603,12 @@ fun ExSheetHost(
                             )
                             scaleX = frame.scaleX
                             scaleY = frame.scaleY
-                            translationY = frame.translationY
+                            translationY = frame.translationY + dragPx
                             alpha = frame.alpha
                         } else {
                             // 朴素回退：不高出锚点、不缩放变形，只淡入 + 12dp 上浮。
                             transformOrigin = TransformOrigin(0.5f, 1f)
-                            translationY = (1f - v) * 12.dp.toPx()
+                            translationY = (1f - v) * 12.dp.toPx() + dragPx
                             alpha = v.coerceIn(0f, 1f)
                         }
                     }

@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -55,6 +56,10 @@ internal fun ExOverlaySheet(
 ) {
     val p = exPalette()
     val motionOn = LocalExpressiveMotion.current
+    val drag = rememberExSheetDragState(onDismiss = onDismiss)
+    androidx.compose.runtime.LaunchedEffect(visible) {
+        if (!visible) drag.reset()
+    }
     Box(modifier.fillMaxSize()) {
         AnimatedVisibility(
             visible = visible,
@@ -91,7 +96,14 @@ internal fun ExOverlaySheet(
             },
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-                content()
+                Box(
+                    modifier = Modifier
+                        .testTag("ex-overlay-sheet")
+                        .exSheetDrag(drag)
+                        .graphicsLayer { translationY = drag.offsetY },
+                ) {
+                    content()
+                }
             }
         }
     }

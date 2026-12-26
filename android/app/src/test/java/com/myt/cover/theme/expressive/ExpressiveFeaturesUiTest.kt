@@ -4,16 +4,20 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import com.myt.cover.ui.LocalCoverLoader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -46,6 +50,7 @@ class ExpressiveFeaturesUiTest {
     private fun reduce(s: ExUiState, i: ExIntent): ExUiState = when (i) {
         // 业务跳转只记录意图、不真正换页，便于同一用例里连续点多个入口；定位清空要落状态驱动重组。
         ExIntent.ClearSettingsFocus -> s.copy(settingsFocus = null)
+        ExIntent.CloseSheet -> s.copy(sheet = ExSheet.None)
         else -> s
     }
 
@@ -67,6 +72,18 @@ class ExpressiveFeaturesUiTest {
         view = ExView.Home,
         sheet = ExSheet.Features,
     )
+
+    @Test
+    fun features_sheet_dismisses_on_downward_swipe() {
+        launch(featuresState())
+        compose.onNodeWithTag("ex-sheet").assertExists()
+        compose.onNodeWithTag("ex-sheet").performTouchInput {
+            swipe(start = center, end = center + Offset(0f, 700f), durationMillis = 220)
+        }
+        compose.waitForIdle()
+        assertEquals(ExIntent.CloseSheet, intents.last())
+        assertEquals(ExSheet.None, state.sheet)
+    }
 
     @Test
     fun features_sheet_has_all_classic_extra_entries() {

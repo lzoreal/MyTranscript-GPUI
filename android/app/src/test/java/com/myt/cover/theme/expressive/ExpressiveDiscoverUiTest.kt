@@ -295,4 +295,21 @@ class ExpressiveDiscoverUiTest {
         compose.onNodeWithText("目录里还没有节目").assertExists()
         compose.onAllNodesWithText("精选合集").assertCountEquals(0)
     }
+
+    @Test
+    fun chart_overlay_sheet_dismisses_on_downward_swipe() {
+        launch(
+            ExUiState(
+                view = ExView.Discover, episodes = eps, discover = discover(),
+                chartRegion = "美国", chartTab = "总榜", chartOpen = true,
+                chartEntries = demoChartEntries(listOf("榜一", "榜二")),
+            ),
+        )
+        compose.onNodeWithTag("ex-overlay-sheet").performTouchInput {
+            swipe(start = center, end = center + Offset(0f, 700f), durationMillis = 220)
+        }
+        compose.waitForIdle()
+        assertEquals(ExIntent.CloseChart, intents.last())
+        assertFalse(state.chartOpen)
+    }
 }
