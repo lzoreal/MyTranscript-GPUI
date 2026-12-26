@@ -1,8 +1,15 @@
 package com.myt.cover.theme.expressive
 
 import android.os.Build
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,6 +27,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
@@ -27,6 +39,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -40,8 +53,12 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -54,9 +71,10 @@ import kotlin.math.roundToInt
 
 /**
  * Apple Music 风播放页（对齐 SimpMusic v2.9.0 的 Apple Music 播放样式）：
- * 全宽方形封面从上缘融入整屏模糊封面色；标题行右侧 + / ★ / ⋮；
- * 歌词（或等待圆点）贴进度条；细进度条下居中音质行；三键播控；
- * 底部歌词 /（输出·一起听·评论等效入口）/ 队列停靠行。
+ * 状态栏后透出模糊封面色 + 与封面顶部亮度联动的暗洗；状态栏下居中 36×5 抓手；
+ * 全宽方形封面上下缘都溶进背景；标题行右侧 + / ★ / ⋮；
+ * 歌词（或等待圆点）贴 8.4dp 无拇指粗圆角进度条（按住膨胀 16.8dp）；细进度条下居中音质行；五键播控；
+ * 底部歌词 /（倍速·详情·笔记）/ 队列停靠行。
  *
  * 只使用主题既有状态与意图，不新增业务逻辑。
  */
@@ -80,7 +98,17 @@ internal fun ExPlayerAppleMusic(
         else -> current.en
     }
     val qualityLine = listOfNotNull(ep.numberLabel.takeIf { it.isNotBlank() }, "音频").joinToString(" · ")
-    val blurSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val motionOn = LocalExpressiveMotion.current
+    val artworkLoader = LocalExpressiveArtwork.current
+    // 状态栏顶部暗洗强度跟封面顶部实际亮度走（亮封面加深、暗封面几乎不动），与 SimpMusic 的 mesh.topLuminance 同口径。
+    val loadedLum by produceState<Float?>(initialValue = null, key1 = ep.show.id, key2 = ep.show.imageUrl) {
+        val url = ep.show.imageUrl
+        value = if (url.isBlank()) null else runCatching { artworkLoader.load(url) }.getOrNull()?.exTopLuminance()
+    }
+    val fallbackLum = remember(ep.show.id) {
+        ((ep.show.c1Color.luminance() + ep.show.c2Color.luminance()) / 2f).coerceIn(0f, 1f)
+    }
+    val topLuminance = loadedLum ?: fallbackLum
 
     BoxWithConstraints(
         modifier
@@ -93,52 +121,18 @@ internal fun ExPlayerAppleMusic(
         // 因此小屏（如 360×640dp）也能一眼看到完整播控与底部停靠行，而不是把底栏挤出屏幕。
         val artSide = minOf(maxWidth, (maxHeight - topInset) * 0.62f)
 
-        // 整屏底层：放大后的同款封面做高斯模糊（Android 12+），低版本退成暗纹。
-        ExCover(
+        // 整屏底层：放大后的同款封面做高斯模糊（Android 12+），低版本退成暗纹；顶部不预先压暗，
+        // 由 ExAppleTopWash 按封面顶部亮度接管，保持状态栏通透。
+        ExApplePodcastBackdrop(
+            modifier = Modifier.matchParentSize(),
             show = ep.show,
-            shape = RectangleShape,
-            monoSize = 46.sp,
-            modifier = Modifier
-                .matchParentSize()
-                .graphicsLayer {
-                    scaleX = 1.32f
-                    scaleY = 1.32f
-                    alpha = if (blurSupported) 0.86f else 0.34f
-                }
-                .then(if (blurSupported) Modifier.blur(74.dp, BlurredEdgeTreatment.Unbounded) else Modifier),
+            immersiveTop = true,
         )
-        Box(
-            Modifier
-                .matchParentSize()
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color.Transparent,
-                        0.28f to Color.Black.copy(alpha = 0.08f),
-                        0.56f to Color.Black.copy(alpha = 0.52f),
-                        0.78f to Color.Black.copy(alpha = 0.84f),
-                        1f to Color.Black.copy(alpha = 0.95f),
-                    )
-                )
+        ExAppleTopWash(
+            topInset = topInset,
+            luminance = topLuminance,
+            modifier = Modifier.align(Alignment.TopCenter),
         )
-        // 与 SimpMusic 同构的顶部托底带：状态栏高度内维持一层封面暗洗，再在下方 32dp 淡出；
-        // 封面仍从状态栏后方透出，白图标在亮封面上也有足够对比。
-        val topWashHeight = topInset + 32.dp
-        if (topInset > 0.dp) {
-            val topHold = (topInset / topWashHeight).coerceIn(0.15f, 0.92f)
-            Box(
-                Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .height(topWashHeight)
-                    .background(
-                        Brush.verticalGradient(
-                            0f to Color.Black.copy(alpha = 0.46f),
-                            topHold to Color.Black.copy(alpha = 0.40f),
-                            1f to Color.Black.copy(alpha = 0f),
-                        )
-                    )
-            )
-        }
 
         // 全宽方形封面：上缘压在状态栏下，下缘溶进模糊底色。
         Box(
@@ -160,56 +154,21 @@ internal fun ExPlayerAppleMusic(
                     Modifier
                         .fillMaxSize()
                         .exCoverMorph(shown.show)
-                        // 离屏层内用 DstIn 按 alpha 渐隐，封面下缘直接溶进底层模糊封面（无硬边接缝）。
-                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                        .drawWithContent {
-                            drawContent()
-                            drawRect(
-                                brush = Brush.verticalGradient(
-                                    0.46f to Color.Black,
-                                    1f to Color.Transparent,
-                                ),
-                                blendMode = BlendMode.DstIn,
-                            )
-                        }
+                        // 与 SimpMusic 一致：上缘在状态栏高度内溶进模糊封面色，下缘再渐隐进控件区。
+                        .exAppleCoverMask(
+                            topFadeFraction = if (artSide > 0.dp) (topInset / artSide) else 0f,
+                        )
                 },
             )
-            // 左上收起键：落在封面里面，保持页面极简（无整条顶栏）。
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(start = 12.dp, top = 8.dp)
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.24f))
-                    .exClick(onClick = { send(ExIntent.Back) }, pressScale = 0.92f, highlight = 0.06f)
-                    .semantics { contentDescription = "收起播放页" },
-                contentAlignment = Alignment.Center,
-            ) {
-                MpIcon(MpIconKind.ChevronDown, Modifier.size(22.dp), white)
-            }
-            // 实时识别入口（模块关闭不渲染；识别中高亮）。
-            if (state.live.moduleOn) {
-                val liveHere = state.live.here(ep.id)
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(end = 12.dp, top = 8.dp)
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.24f))
-                        .exClick(onClick = { send(ExIntent.LiveToggle) }, pressScale = 0.92f, highlight = 0.06f)
-                        .semantics { contentDescription = if (liveHere) "停止实时识别" else "实时识别" },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    MpIcon(
-                        MpIconKind.Mic,
-                        Modifier.size(19.dp),
-                        if (liveHere) white else white.copy(alpha = 0.78f),
-                    )
-                }
-            }
         }
+        // 顶部居中抓手（36×5）：替代左上角收起圆键；点按 / 系统返回收起播放页。
+        ExAppleGrabber(
+            description = "收起播放页",
+            onClick = { send(ExIntent.Back) },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = topInset),
+        )
 
         // 控件组底部遮罩：让标题/歌词叠在封面下缘时仍清晰，同时抹平封面底边与模糊底的接缝。
         Box(
@@ -264,6 +223,16 @@ internal fun ExPlayerAppleMusic(
                     }
                     Spacer(Modifier.width(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        // 实时识别入口（模块关闭不渲染；识别中高亮）——与 SimpMusic 一样收进标题行动作，不挡封面顶部。
+                        if (state.live.moduleOn) {
+                            val liveHere = state.live.here(ep.id)
+                            AppleMusicTap(
+                                description = if (liveHere) "停止实时识别" else "实时识别",
+                                size = 36.dp,
+                                tint = if (liveHere) white else white.copy(alpha = 0.72f),
+                                onClick = { send(ExIntent.LiveToggle) },
+                            ) { tint -> MpIcon(MpIconKind.Mic, Modifier.size(19.dp), tint) }
+                        }
                         AppleMusicTap(
                             description = if (state.inQueue) "移出队列" else "加入队列",
                             size = 36.dp,
@@ -344,15 +313,15 @@ internal fun ExPlayerAppleMusic(
 
                 Spacer(Modifier.height(2.dp))
 
-                ExSeekBar(
-                    progress = state.progress,
-                    onSeek = { f -> send(ExIntent.Seek((state.durationMs * f).toLong())) },
-                    trackHeight = 4.dp,
-                    fill = white,
-                    track = Color.White.copy(alpha = 0.20f),
-                    thumb = white,
-                    thumbSize = 11.dp,
-                    touchHeight = 24.dp,
+                // 与 SimpMusic 完全同构：常态 8.4dp、按压/拖动 16.8dp 的粗圆角细条，无拇指圆点；
+                // 已播段右缘竖切、左缘跟随外框圆角。
+                AppleMusicThinSlider(
+                    value = state.progress,
+                    onValueChange = { f -> send(ExIntent.Seek((state.durationMs * f).toLong())) },
+                    activeColor = white.copy(alpha = 0.92f),
+                    trackColor = white.copy(alpha = 0.26f),
+                    motionOn = motionOn,
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(2.dp))
 
@@ -459,10 +428,79 @@ internal fun ExPlayerAppleMusic(
 
 /* ------------------------------------------------------------------ 组件 */
 
-private enum class AppleGlyph { PlusCircle, MoreVert, Rewind, Forward }
+internal enum class AppleGlyph { PlusCircle, MoreVert, Rewind, Forward }
+
+/** SimpMusic `AppleMusicThinSlider` 同款：8.4dp 细圆角轨道、无拇指圆点，按住 / 拖动膨胀到 16.8dp。 */
+@Composable
+internal fun AppleMusicThinSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    activeColor: Color = Color.White.copy(alpha = 0.92f),
+    trackColor: Color = Color.White.copy(alpha = 0.26f),
+    enabled: Boolean = true,
+    motionOn: Boolean = LocalExpressiveMotion.current,
+    description: String = "播放进度",
+) {
+    val fraction = value.coerceIn(0f, 1f)
+    var pressed by remember { mutableStateOf(false) }
+    val height by animateDpAsState(
+        targetValue = if (pressed) 16.8.dp else 8.4.dp,
+        animationSpec = if (motionOn) {
+            spring(dampingRatio = 0.5f, stiffness = 300f)
+        } else {
+            snap()
+        },
+        label = "exAppleThinSliderHeight",
+    )
+    Box(
+        modifier = modifier
+            .height(18.dp)
+            .testTag("ex-apple-thin-slider")
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    pressed = true
+                    val width = size.width.coerceAtLeast(1)
+                    onValueChange((down.position.x / width).coerceIn(0f, 1f))
+                    try {
+                        drag(down.id) { change ->
+                            change.consume()
+                            onValueChange((change.position.x / width).coerceIn(0f, 1f))
+                        }
+                    } finally {
+                        pressed = false
+                    }
+                }
+            }
+            .semantics {
+                contentDescription = description
+                progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(height)
+                .clip(RoundedCornerShape(percent = 50))
+                .background(trackColor),
+        ) {
+            if (fraction > 0f) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(fraction)
+                        .fillMaxHeight()
+                        .background(activeColor),
+                )
+            }
+        }
+    }
+}
 
 @Composable
-private fun AppleMusicGlyph(kind: AppleGlyph, tint: Color, size: Dp) {
+internal fun AppleMusicGlyph(kind: AppleGlyph, tint: Color, size: Dp) {
     Canvas(Modifier.size(size)) {
         val s = this.size.minDimension / 24f
         if (s <= 0f) return@Canvas
@@ -495,9 +533,10 @@ private fun AppleMusicGlyph(kind: AppleGlyph, tint: Color, size: Dp) {
 }
 
 @Composable
-private fun AppleMusicTap(
+internal fun AppleMusicTap(
     description: String,
     size: Dp,
+    tint: Color = Color.White.copy(alpha = 0.90f),
     onClick: () -> Unit,
     content: @Composable (Color) -> Unit,
 ) {
@@ -508,12 +547,12 @@ private fun AppleMusicTap(
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        content(Color.White.copy(alpha = 0.90f))
+        content(tint)
     }
 }
 
 @Composable
-private fun AppleMusicDots(tint: Color) {
+internal fun AppleMusicDots(tint: Color) {
     ExLoadingDots(
         tint = tint,
         modifier = Modifier.testTag("ex-player-wait-dots"),
@@ -580,12 +619,32 @@ private fun AppleMusicDockRow(
 }
 
 @Composable
-private fun AppleMusicDockButton(
+internal fun AppleMusicDockButton(
     description: String,
     active: Boolean,
     onClick: () -> Unit,
+    label: String? = null,
     content: @Composable (Color) -> Unit,
 ) {
+    val tint = Color.White.copy(alpha = if (active) 1f else 0.86f)
+    if (label != null) {
+        Column(
+            modifier = Modifier
+                .height(44.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (active) Color.White.copy(alpha = 0.16f) else Color.Transparent)
+                .exClick(onClick = onClick, pressScale = 0.92f, highlight = 0.06f)
+                .semantics { contentDescription = description }
+                .padding(horizontal = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            content(tint)
+            Spacer(Modifier.height(1.dp))
+            ExText(label, size = 10.sp, weight = FontWeight.Medium, color = tint, maxLines = 1)
+        }
+        return
+    }
     Box(
         modifier = Modifier
             .size(40.dp)
@@ -595,30 +654,40 @@ private fun AppleMusicDockButton(
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        content(Color.White.copy(alpha = if (active) 1f else 0.86f))
+        content(tint)
     }
 }
 
 @Composable
-private fun AppleMusicCapsuleSegment(
+internal fun AppleMusicCapsuleSegment(
     description: String,
     onClick: () -> Unit,
+    label: String? = null,
     content: @Composable (Color) -> Unit,
 ) {
+    val tint = Color.White.copy(alpha = 0.86f)
     Box(
         modifier = Modifier
-            .width(58.dp)
             .height(40.dp)
+            .let { if (label == null) it.width(58.dp) else it.padding(horizontal = 12.dp) }
             .exClick(onClick = onClick, pressScale = 0.92f, highlight = 0.06f)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        content(Color.White.copy(alpha = 0.86f))
+        if (label == null) {
+            content(tint)
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                content(tint)
+                Spacer(Modifier.width(5.dp))
+                ExText(label, size = 11.5.sp, weight = FontWeight.Medium, color = tint, maxLines = 1)
+            }
+        }
     }
 }
 
 @Composable
-private fun AppleMusicCapsuleDivider() {
+internal fun AppleMusicCapsuleDivider() {
     Box(
         Modifier
             .width(1.dp)

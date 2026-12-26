@@ -4,13 +4,17 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import com.myt.cover.ui.LocalCoverLoader
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -60,6 +64,23 @@ class ExpressiveApplePlayerUiTest {
         // 无同步歌词时占位圆点（歌词条可点开文字稿）；圆点是带呼吸动画的加载指示
         compose.onNodeWithContentDescription("当前歌词").assertExists()
         compose.onNodeWithTag("ex-player-wait-dots", useUnmergedTree = true).assertExists()
+        // 进度条对齐 SimpMusic ThinSlider：无拇指粗圆角轨道
+        compose.onNodeWithTag("ex-apple-thin-slider").assertExists()
+    }
+
+    @Test
+    fun apple_music_thin_slider_drag_dispatches_seek() {
+        launch()
+        val duration = state.durationMs
+        assertTrue(duration > 0L)
+        compose.onNodeWithTag("ex-apple-thin-slider").performTouchInput {
+            click(Offset(width * 0.5f, height / 2f))
+        }
+        compose.waitForIdle()
+        val seek = intents.lastOrNull { it is ExIntent.Seek } as? ExIntent.Seek
+        assertTrue("拖动进度条应派发 Seek", seek != null)
+        val delta = kotlin.math.abs(seek!!.positionMs - (duration * 0.5f).toLong())
+        assertTrue("seek 位置应接近轨道中点，实际 ${seek.positionMs} / $duration", delta <= duration * 0.06f)
     }
 
     @Test

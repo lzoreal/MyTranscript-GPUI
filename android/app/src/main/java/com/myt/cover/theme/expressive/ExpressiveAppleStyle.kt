@@ -1,22 +1,38 @@
 package com.myt.cover.theme.expressive
 
 import android.os.Build
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -87,6 +103,8 @@ internal fun ExApplePodcastBackdrop(
     show: Show? = null,
     artwork: ImageBitmap? = null,
     blurDp: Dp = 74.dp,
+    /** 播放页模式：顶部不预先压暗，由与封面顶部亮度联动的 [ExAppleTopWash] 接管，贴近 SimpMusic 的沉浸状态栏。 */
+    immersiveTop: Boolean = false,
 ) {
     val blurSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     Box(modifier.background(Color(0xFF090A0C))) {
@@ -122,16 +140,129 @@ internal fun ExApplePodcastBackdrop(
             Modifier
                 .matchParentSize()
                 .background(
-                    // 字幕/电台页没有整块不透明封面压底，顶栏与小字直接叠在模糊封面上；
-                    // 比播客播放页更早压暗顶部，保证亮封面上的白色标题与按钮仍有足够对比。
-                    Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = 0.58f),
-                        0.24f to Color.Black.copy(alpha = 0.42f),
-                        0.52f to Color.Black.copy(alpha = 0.56f),
-                        0.78f to Color.Black.copy(alpha = 0.86f),
-                        1f to Color.Black.copy(alpha = 0.96f),
-                    )
+                    if (immersiveTop) {
+                        // 与 SimpMusic 播放页一致：顶部保持封面模糊本色，仅在中下部渐变压暗托住控件。
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            0.28f to Color.Black.copy(alpha = 0.08f),
+                            0.56f to Color.Black.copy(alpha = 0.52f),
+                            0.78f to Color.Black.copy(alpha = 0.84f),
+                            1f to Color.Black.copy(alpha = 0.95f),
+                        )
+                    } else {
+                        // 字幕/电台页没有整块不透明封面压底，顶栏与小字直接叠在模糊封面上；
+                        // 比播客播放页更早压暗顶部，保证亮封面上的白色标题与按钮仍有足够对比。
+                        Brush.verticalGradient(
+                            0f to Color.Black.copy(alpha = 0.58f),
+                            0.24f to Color.Black.copy(alpha = 0.42f),
+                            0.52f to Color.Black.copy(alpha = 0.56f),
+                            0.78f to Color.Black.copy(alpha = 0.86f),
+                            1f to Color.Black.copy(alpha = 0.96f),
+                        )
+                    }
                 )
+        )
+    }
+}
+
+/** 从封面上部采样平均亮度（0–1），给顶部暗洗强度做自适应；采样失败退回中性灰。 */
+internal fun ImageBitmap.exTopLuminance(): Float = runCatching {
+    val bitmap = asAndroidBitmap()
+    val w = bitmap.width
+    val h = bitmap.height
+    if (w <= 0 || h <= 0) return@runCatching 0.55f
+    val ys = intArrayOf((h * 0.03f).toInt(), (h * 0.10f).toInt(), (h * 0.18f).toInt(), (h * 0.26f).toInt())
+    val xs = floatArrayOf(0.12f, 0.32f, 0.5f, 0.68f, 0.88f)
+    var sum = 0f
+    var count = 0
+    for (y in ys) {
+        val yy = y.coerceIn(0, h - 1)
+        for (fx in xs) {
+            val xx = (w * fx).toInt().coerceIn(0, w - 1)
+            val px = bitmap.getPixel(xx, yy)
+            val r = ((px ushr 16) and 0xFF) / 255f
+            val g = ((px ushr 8) and 0xFF) / 255f
+            val b = (px and 0xFF) / 255f
+            sum += 0.2126f * r + 0.7152f * g + 0.0722f * b
+            count += 1
+        }
+    }
+    if (count == 0) 0.55f else (sum / count).coerceIn(0f, 1f)
+}.getOrDefault(0.55f)
+
+/** SimpMusic 同款顶部暗洗：24 段渐变，状态栏处最实，32dp 拖尾平滑淡出；亮封面自动加深、暗封面几乎不动。 */
+internal fun exAppleTopWashBrush(alpha: Float): Brush {
+    val steps = 24
+    val stops = Array(steps + 1) { i ->
+        val p = i / steps.toFloat()
+        p to Color.Black.copy(alpha = alpha * (1f - p).let { it * it * kotlin.math.sqrt(it) })
+    }
+    return Brush.verticalGradient(*stops)
+}
+
+@Composable
+internal fun ExAppleTopWash(
+    topInset: Dp,
+    luminance: Float,
+    modifier: Modifier = Modifier,
+) {
+    if (topInset <= 0.dp) return
+    val alpha by animateFloatAsState(
+        targetValue = 0.16f + 0.49f * luminance.coerceIn(0f, 1f),
+        animationSpec = tween(900),
+        label = "exAppleTopWash",
+    )
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(topInset + 32.dp)
+            .background(exAppleTopWashBrush(alpha)),
+    )
+}
+
+/** 封面顶部 / 底部双向 DstIn 渐隐：上缘溶进状态栏后的模糊封面色，下缘溶进控件区。 */
+internal fun Modifier.exAppleCoverMask(topFadeFraction: Float, bottomStart: Float = 0.46f): Modifier =
+    this
+        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            val fade = topFadeFraction.coerceIn(0f, (bottomStart - 0.01f).coerceAtLeast(0f))
+            val stops = if (fade > 0f) {
+                arrayOf(
+                    0f to Color.Transparent,
+                    fade to Color.Black,
+                    bottomStart to Color.Black,
+                    1f to Color.Transparent,
+                )
+            } else {
+                arrayOf(bottomStart to Color.Black, 1f to Color.Transparent)
+            }
+            drawRect(
+                brush = Brush.verticalGradient(*stops),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+
+/** 播放页顶部居中抓手（36×5，白色 35%，64×28 点击区）；与 SimpMusic 的 Android ModalBottomSheet 抓手一致。 */
+@Composable
+internal fun ExAppleGrabber(
+    description: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .size(width = 64.dp, height = 28.dp)
+            .clip(RoundedCornerShape(50))
+            .exClick(onClick = onClick, pressScale = 0.94f, highlight = 0.06f)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .size(width = 36.dp, height = 5.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Color.White.copy(alpha = 0.35f))
         )
     }
 }
