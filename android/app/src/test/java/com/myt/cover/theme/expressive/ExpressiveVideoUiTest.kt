@@ -4,6 +4,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import com.myt.cover.ui.LocalCoverLoader
 import org.junit.Assert.assertEquals
@@ -232,11 +234,12 @@ class ExpressiveVideoUiTest {
     @Test
     fun reader_sheet_emits_font_lead_bilingual_autoscroll_and_closes() {
         launch(videoState(video(), sheet = ExSheet.Reader, bilingual = true, readerFontSp = 20f, readerLead = 1.45f))
-        // 字号四档，当前档选中；点「大 · 24 pt」→ SetReaderFont(24)
-        compose.onNodeWithText("大 · 24 pt").performClick()
+        // 字号/行距改为自由滑块：细粒度字号与行距，不再局限四档/三档芯片。
+        compose.onNodeWithContentDescription("字号")
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(24f) }
         assertEquals(ExIntent.SetReaderFont(24f), intents.last())
-        // 行距三档；点「宽松 · 1.65 倍」→ SetReaderLead(1.65)
-        compose.onNodeWithText("宽松 · 1.65 倍").performClick()
+        compose.onNodeWithContentDescription("行距")
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(1.65f) }
         assertEquals(ExIntent.SetReaderLead(1.65f), intents.last())
         // 两个开关：双语 / 跟随播放自动滚动
         compose.onAllNodes(isToggleable()).onFirst().performClick()

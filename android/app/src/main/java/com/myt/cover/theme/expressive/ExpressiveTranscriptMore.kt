@@ -141,7 +141,7 @@ internal fun ReaderMoreSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
             send(ExIntent.CloseSheet)
             send(ExIntent.OpenTrSearch)
         }
-        ReaderSheetRow(label = "阅读设置", value = "${state.readerFontSp.toInt()} sp") {
+        ReaderSheetRow(label = "阅读设置", value = exReaderFontText(state.readerFontSp)) {
             send(ExIntent.OpenReaderStyle)
         }
         ReaderSheetLabel("本集文字稿")

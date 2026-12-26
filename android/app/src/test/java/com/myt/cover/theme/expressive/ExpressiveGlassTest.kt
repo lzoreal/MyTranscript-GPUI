@@ -81,35 +81,48 @@ class ExpressiveGlassTest {
     }
 
     @Test
-    fun backdrop_glass_look_maps_clear_to_tinted_and_is_inactive_at_zero() {
+    fun backdrop_glass_look_scales_every_layer_linearly_with_strength() {
         val full = resolveExGlassLook(dark = true, enabled = true, effective = GlassQuality.HIGH, strength = 100)
         assertTrue(full.active)
-        assertEquals(1f, full.tint, 1e-4f)
-        assertEquals(0f, full.clearing, 1e-4f)
-        assertEquals(1f, full.frosting, 1e-4f)
-        assertEquals(4f, full.blurFactor, 1e-4f)
+        assertEquals(1f, full.strength, 1e-4f)
+        assertEquals(1.5f, full.blurFactor, 1e-4f)
+        assertEquals(18f, full.blurDp, 1e-4f)
+        assertEquals(0.12f, full.veilAlpha, 1e-4f)
+        assertEquals(0.30f, full.frostAlpha, 1e-4f)
+        assertEquals(0.58f, full.highlightAlpha, 1e-4f)
+        assertEquals(0.20f, full.innerShadowAlpha, 1e-4f)
+        assertEquals(1f, full.lensScale, 1e-4f)
 
         val mid = resolveExGlassLook(dark = true, enabled = true, effective = GlassQuality.HIGH, strength = 50)
         assertTrue(mid.active)
-        assertEquals(0f, mid.clearing, 1e-4f)
-        assertEquals(0f, mid.frosting, 1e-4f)
-        assertEquals(1f, mid.blurFactor, 1e-4f)
+        assertEquals(0.5f, mid.strength, 1e-4f)
+        assertEquals(11f, mid.blurDp, 1e-4f)
+        assertEquals(0.09f, mid.veilAlpha, 1e-4f)
+        assertEquals(0.15f, mid.frostAlpha, 1e-4f)
+        assertEquals(0.377f, mid.highlightAlpha, 1e-4f)
+        assertEquals(0.13f, mid.innerShadowAlpha, 1e-4f)
+        assertEquals(0.70f, mid.lensScale, 1e-4f)
 
-        val clear = resolveExGlassLook(dark = true, enabled = true, effective = GlassQuality.HIGH, strength = 25)
-        assertTrue(clear.active)
-        assertEquals(0.5f, clear.clearing, 1e-4f)
-        assertEquals(0f, clear.frosting, 1e-4f)
-        assertEquals(0.625f, clear.blurFactor, 1e-4f)
+        val lightFull = resolveExGlassLook(dark = false, enabled = true, effective = GlassQuality.HIGH, strength = 100)
+        assertEquals(0.85f, lightFull.veilAlpha, 1e-4f)
+        assertEquals(0f, lightFull.frostAlpha, 1e-4f)
+        assertEquals(0.82f, lightFull.highlightAlpha, 1e-4f)
+        assertEquals(0.10f, lightFull.innerShadowAlpha, 1e-4f)
 
         assertFalse(resolveExGlassLook(true, true, GlassQuality.HIGH, 0).active)
         assertFalse(resolveExGlassLook(true, false, GlassQuality.HIGH, 100).active)
         assertFalse(resolveExGlassLook(true, true, GlassQuality.OFF, 100).active)
 
-        // 实际模糊半径随强度增长但封顶 18dp，避免部分 GPU 在高半径下退化。
-        assertEquals(12f, exGlassBlurDp(mid), 1e-4f)
-        assertTrue(exGlassBlurDp(full) <= 18f + 1e-4f)
+        // 同一暗/亮主题下，滑块进度越小材质越薄：模糊、铺纱、高光、内阴影、折射全部单调递增。
+        val quarter = resolveExGlassLook(dark = false, enabled = true, effective = GlassQuality.HIGH, strength = 25)
+        assertTrue(exGlassBlurDp(full) > exGlassBlurDp(mid))
+        assertTrue(exGlassBlurDp(mid) > exGlassBlurDp(quarter))
         assertEquals(18f, exGlassBlurDp(full), 1e-4f)
-        assertTrue(exGlassBlurDp(full) > exGlassBlurDp(resolveExGlassLook(true, true, GlassQuality.HIGH, 55)))
+        assertEquals(7.5f, exGlassBlurDp(quarter), 1e-4f)
+        assertTrue(lightFull.veilAlpha > quarter.veilAlpha)
+        assertTrue(full.highlightAlpha > mid.highlightAlpha)
+        assertTrue(full.innerShadowAlpha > mid.innerShadowAlpha)
+        assertTrue(full.lensScale > mid.lensScale)
     }
 
     @Test

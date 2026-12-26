@@ -135,7 +135,7 @@ class ExpressiveTranscriptMoreUiTest {
         compose.onNodeWithText("逐词").assertExists()
         compose.onNodeWithText("本集内查找").assertExists()
         compose.onNodeWithText("阅读设置").assertExists()
-        compose.onNodeWithText("17 sp").assertExists()
+        compose.onNodeWithText("17 pt").assertExists()
         compose.onNodeWithText("本集文字稿").assertExists()
         compose.onNodeWithText("复制全文").assertExists()
         compose.onAllNodesWithText("当前没有可复制的文字稿").assertCountEquals(0)

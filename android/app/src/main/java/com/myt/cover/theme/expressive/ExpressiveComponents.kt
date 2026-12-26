@@ -199,7 +199,7 @@ fun Modifier.exGlass(
                 highlight = {
                     Highlight(
                         width = 0.75.dp,
-                        alpha = if (p.dark) 0.58f else 0.82f,
+                        alpha = look.highlightAlpha,
                     )
                 },
                 shadow = null,
@@ -207,7 +207,7 @@ fun Modifier.exGlass(
                     InnerShadow(
                         radius = if (large) 10.dp else 4.dp,
                         offset = DpOffset(0.dp, if (large) 2.dp else 1.dp),
-                        color = Color.Black.copy(alpha = if (p.dark) 0.20f else 0.10f),
+                        color = Color.Black.copy(alpha = look.innerShadowAlpha),
                     )
                 },
                 effects = { exGlassEffects(look, large, shape) },

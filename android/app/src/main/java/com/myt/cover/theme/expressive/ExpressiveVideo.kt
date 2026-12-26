@@ -41,11 +41,9 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
-import com.myt.cover.reader.ReaderStyle
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
 import com.myt.cover.ui.cleanCombinedClick
-import kotlin.math.abs
 
 private val VideoBadgeBg = Color.Black.copy(alpha = 0.52f)
 private val VideoProgressScrim = Brush.verticalGradient(
@@ -395,32 +393,7 @@ private fun StageBadge(icon: MpIconKind, text: String, modifier: Modifier = Modi
 internal fun ReaderSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
     ExSheetTitle(title = "字幕样式", closeContentDescription = "关闭字幕样式", onClose = { send(ExIntent.CloseSheet) })
     Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(bottom = 10.dp)) {
-        ExSheetLabel("字号")
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            ReaderStyle.FONT_OPTIONS.forEach { opt ->
-                ExChip(
-                    text = "${opt.label} · ${opt.sp.toInt()} pt",
-                    onClick = { send(ExIntent.SetReaderFont(opt.sp)) },
-                    selected = abs(state.readerFontSp - opt.sp) < 0.01f,
-                )
-            }
-        }
-        ExSheetLabel("行距")
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            ReaderStyle.LEAD_OPTIONS.forEach { opt ->
-                ExChip(
-                    text = "${opt.label} · ${opt.multiplier} 倍",
-                    onClick = { send(ExIntent.SetReaderLead(opt.multiplier)) },
-                    selected = abs(state.readerLead - opt.multiplier) < 0.01f,
-                )
-            }
-        }
+        ExReaderStyleControls(state = state, send = send)
         ExSheetLabel("字幕")
         ExSwitchRow(label = "双语", checked = state.bilingual, onCheckedChange = { send(ExIntent.SetBilingual(it)) })
         ExSheetLabel("同步")

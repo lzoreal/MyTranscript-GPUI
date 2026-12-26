@@ -2,6 +2,7 @@ package com.myt.cover.reader
 
 import com.myt.cover.rust.RustCore
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 data class ReaderFontOption(val label: String, val sp: Float)
 
@@ -25,6 +26,9 @@ object ReaderStyle {
     const val MAX_FONT_SP = 28f
     const val MIN_LEAD = 1.3f
     const val MAX_LEAD = 1.65f
+    /** 滑块细粒度：字号 0.5sp 一档，行距 0.05 倍一档；不再受预设四档/三档限制。 */
+    const val FONT_STEP = 0.5f
+    const val LEAD_STEP = 0.05f
 
     val FONT_OPTIONS = listOf(
         ReaderFontOption("小", 16f),
@@ -42,6 +46,10 @@ object ReaderStyle {
     fun clampFont(sp: Float): Float = sp.coerceIn(MIN_FONT_SP, MAX_FONT_SP)
 
     fun clampLead(lead: Float): Float = lead.coerceIn(MIN_LEAD, MAX_LEAD)
+
+    fun snapFont(sp: Float): Float = ((clampFont(sp) / FONT_STEP).roundToInt() * 5) / 10f
+
+    fun snapLead(lead: Float): Float = ((clampLead(lead) / LEAD_STEP).roundToInt() * 5) / 100f
 
     /** 原型 .tl-next.d2/d3/d4：离焦点句越远越轻微虚化，跳过/过去句不虚化。 */
     fun distantBlurDp(distance: Int): Float = when {

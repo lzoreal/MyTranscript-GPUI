@@ -35,6 +35,16 @@ class ReaderStyleTest {
     }
 
     @Test
+    fun snapFontAndLeadRoundToFineSliderSteps() {
+        assertEquals(20.5f, ReaderStyle.snapFont(20.3f), 1e-6f)
+        assertEquals(16f, ReaderStyle.snapFont(1f), 1e-6f)
+        assertEquals(28f, ReaderStyle.snapFont(99f), 1e-6f)
+        assertEquals(1.55f, ReaderStyle.snapLead(1.53f), 1e-6f)
+        assertEquals(1.3f, ReaderStyle.snapLead(0.1f), 1e-6f)
+        assertEquals(1.65f, ReaderStyle.snapLead(9f), 1e-6f)
+    }
+
+    @Test
     fun labelsMatchPresetOptions() {
         assertEquals("标准", ReaderStyle.fontLabel(20f))
         assertEquals("大", ReaderStyle.fontLabel(24f))

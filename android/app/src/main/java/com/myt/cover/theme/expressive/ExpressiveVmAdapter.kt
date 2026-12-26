@@ -2651,14 +2651,29 @@ fun ExpressiveThemeHost(
         onDispose { bassSource?.close() }
     }
 
-    // 系统栏图标跟随主题明暗；离开主题时恢复深色底（原有封面染主题恒为深色栏）。
+    // 系统栏图标：跟随主题明暗；Apple 播放/字幕页恒为暗底，即使全局亮色也给浅色图标。
+    // 同时显式保持透明状态栏/导航栏并关闭系统对比度蒙版，让播放页真正沉浸到状态栏下方。
     val view = LocalView.current
     val dark = state.dark
-    DisposableEffect(dark) {
+    val appleDarkPage = isApplePodcastStyle(state.playerStyle) &&
+        (state.view == ExView.Player || state.view == ExView.Transcript)
+    val useDarkIcons = !dark && !appleDarkPage
+    DisposableEffect(dark, appleDarkPage) {
         val window = (view.context as? Activity)?.window ?: view.context.findActivity()?.window
+        if (window != null) {
+            WindowCompat.setDecorFitsSystemWindows(window, false)
+            @Suppress("DEPRECATION")
+            window.statusBarColor = android.graphics.Color.TRANSPARENT
+            @Suppress("DEPRECATION")
+            window.navigationBarColor = android.graphics.Color.TRANSPARENT
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                window.isStatusBarContrastEnforced = false
+                window.isNavigationBarContrastEnforced = false
+            }
+        }
         val controller = window?.let { WindowCompat.getInsetsController(it, view) }
-        controller?.isAppearanceLightStatusBars = !dark
-        controller?.isAppearanceLightNavigationBars = !dark
+        controller?.isAppearanceLightStatusBars = useDarkIcons
+        controller?.isAppearanceLightNavigationBars = useDarkIcons
         onDispose {
             controller?.isAppearanceLightStatusBars = false
             controller?.isAppearanceLightNavigationBars = false

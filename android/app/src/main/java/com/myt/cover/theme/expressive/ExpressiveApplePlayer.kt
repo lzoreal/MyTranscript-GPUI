@@ -374,23 +374,27 @@ internal fun ExPlayerAppleMusic(
 
                 Spacer(Modifier.height(4.dp))
 
-                // 三键播控：快退 / 播放暂停 / 快进（秒数跟随设置里的快退与快进步长）。
+                // 五键播控：上一集 / 快退 / 播放暂停 / 快进 / 下一集（秒数跟随设置里的快退与快进步长）。
                 val backSec = state.seekBackSec.coerceAtLeast(1)
                 val forwardSec = state.seekForwardSec.coerceAtLeast(1)
                 Row(
                     modifier = Modifier.fillMaxWidth().height(68.dp),
-                    horizontalArrangement = Arrangement.Center,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     AppleMusicTap(
+                        description = "上一集",
+                        size = 44.dp,
+                        onClick = { send(ExIntent.PrevEpisode) },
+                    ) { tint -> MpIcon(MpIconKind.SkipPrev, Modifier.size(27.dp), tint) }
+                    AppleMusicTap(
                         description = "后退 $backSec 秒",
-                        size = 52.dp,
+                        size = 46.dp,
                         onClick = { send(ExIntent.SkipBy(-backSec)) },
-                    ) { tint -> AppleMusicGlyph(AppleGlyph.Rewind, tint, 34.dp) }
-                    Spacer(Modifier.width(30.dp))
+                    ) { tint -> AppleMusicGlyph(AppleGlyph.Rewind, tint, 32.dp) }
                     Box(
                         modifier = Modifier
-                            .size(66.dp)
+                            .size(64.dp)
                             .clip(CircleShape)
                             .exClick(onClick = { send(ExIntent.TogglePlay) }, pressScale = 0.92f, highlight = 0.06f)
                             .semantics { contentDescription = if (state.isPlaying) "暂停" else "播放" },
@@ -398,16 +402,20 @@ internal fun ExPlayerAppleMusic(
                     ) {
                         MpIcon(
                             if (state.isPlaying) MpIconKind.Pause else MpIconKind.Play,
-                            Modifier.size(52.dp),
+                            Modifier.size(50.dp),
                             white,
                         )
                     }
-                    Spacer(Modifier.width(30.dp))
                     AppleMusicTap(
                         description = "前进 $forwardSec 秒",
-                        size = 52.dp,
+                        size = 46.dp,
                         onClick = { send(ExIntent.SkipBy(forwardSec)) },
-                    ) { tint -> AppleMusicGlyph(AppleGlyph.Forward, tint, 34.dp) }
+                    ) { tint -> AppleMusicGlyph(AppleGlyph.Forward, tint, 32.dp) }
+                    AppleMusicTap(
+                        description = "下一集",
+                        size = 44.dp,
+                        onClick = { send(ExIntent.NextEpisode) },
+                    ) { tint -> MpIcon(MpIconKind.SkipNext, Modifier.size(27.dp), tint) }
                 }
 
                 Spacer(Modifier.height(8.dp))
@@ -432,7 +440,7 @@ internal fun ExPlayerAppleMusic(
 
 /* ------------------------------------------------------------------ 组件 */
 
-private enum class AppleGlyph { PlusCircle, MoreVert, Rewind, Forward, Lyrics, People, Comment, Queue }
+private enum class AppleGlyph { PlusCircle, MoreVert, Rewind, Forward }
 
 @Composable
 private fun AppleMusicGlyph(kind: AppleGlyph, tint: Color, size: Dp) {
@@ -441,12 +449,7 @@ private fun AppleMusicGlyph(kind: AppleGlyph, tint: Color, size: Dp) {
         if (s <= 0f) return@Canvas
         val stroke = 1.8f
         val cap = StrokeCap.Round
-        val join = StrokeJoin.Round
-        fun line(x1: Float, y1: Float, x2: Float, y2: Float, w: Float = stroke) {
-            drawLine(tint, Offset(x1, y1), Offset(x2, y2), strokeWidth = w, cap = cap)
-        }
         fun filled(path: Path) = drawPath(path, tint)
-        fun stroked(path: Path) = drawPath(path, tint, style = Stroke(width = stroke, cap = cap, join = join))
         scale(s, s, pivot = Offset.Zero) {
             when (kind) {
                 AppleGlyph.PlusCircle -> {
@@ -466,45 +469,6 @@ private fun AppleMusicGlyph(kind: AppleGlyph, tint: Color, size: Dp) {
                 AppleGlyph.Forward -> {
                     filled(Path().apply { moveTo(12.5f, 5f); lineTo(20.5f, 12f); lineTo(12.5f, 19f); close() })
                     filled(Path().apply { moveTo(3f, 5f); lineTo(11f, 12f); lineTo(3f, 19f); close() })
-                }
-                AppleGlyph.Lyrics -> {
-                    drawRoundRect(
-                        tint,
-                        topLeft = Offset(2.5f, 4f),
-                        size = Size(19f, 14f),
-                        cornerRadius = CornerRadius(4f, 4f),
-                        style = Stroke(width = stroke),
-                    )
-                    stroked(Path().apply { moveTo(7f, 18f); lineTo(5f, 21f); lineTo(11f, 18f) })
-                    drawCircle(tint, 1.9f, Offset(14.5f, 14f))
-                    drawLine(tint, Offset(16.2f, 14f), Offset(16.2f, 8f), strokeWidth = stroke, cap = cap)
-                    drawLine(tint, Offset(16.2f, 8f), Offset(19f, 8.8f), strokeWidth = stroke, cap = cap)
-                }
-                AppleGlyph.People -> {
-                    drawCircle(tint, 2.3f, Offset(8.5f, 8.2f), style = Stroke(width = stroke))
-                    drawCircle(tint, 2.0f, Offset(16f, 9.4f), style = Stroke(width = stroke))
-                    stroked(Path().apply { moveTo(3.6f, 19f); cubicTo(3.8f, 14.6f, 5.6f, 13.4f, 8.5f, 13.4f); cubicTo(11.4f, 13.4f, 13.2f, 14.6f, 13.4f, 19f) })
-                    stroked(Path().apply { moveTo(13.6f, 14.4f); cubicTo(15f, 13.4f, 18.3f, 13.8f, 19.2f, 16f); lineTo(19.6f, 19f) })
-                }
-                AppleGlyph.Comment -> {
-                    drawRoundRect(
-                        tint,
-                        topLeft = Offset(2.5f, 4f),
-                        size = Size(19f, 14f),
-                        cornerRadius = CornerRadius(4f, 4f),
-                        style = Stroke(width = stroke),
-                    )
-                    stroked(Path().apply { moveTo(8f, 18f); lineTo(6f, 21f); lineTo(12f, 18f) })
-                    line(7f, 9f, 17f, 9f, 1.6f)
-                    line(7f, 13f, 14f, 13f, 1.6f)
-                }
-                AppleGlyph.Queue -> {
-                    line(3f, 6f, 14f, 6f, 1.8f)
-                    line(3f, 11.5f, 14f, 11.5f, 1.8f)
-                    line(3f, 17f, 11f, 17f, 1.8f)
-                    drawCircle(tint, 2.1f, Offset(18f, 15.8f))
-                    drawLine(tint, Offset(19.9f, 15.8f), Offset(19.9f, 8.2f), strokeWidth = stroke, cap = cap)
-                    drawLine(tint, Offset(19.9f, 8.2f), Offset(22f, 9f), strokeWidth = stroke, cap = cap)
                 }
             }
         }
@@ -537,7 +501,7 @@ private fun AppleMusicDots(tint: Color) {
     )
 }
 
-/** 底部停靠行：歌词（文字稿）· 胶囊（倍速 / 单集详情 / 本集笔记）· 播放队列。 */
+/** 底部停靠行：字幕（Captions）· 胶囊（倍速数值 / 详情 Info / 笔记 Note）· 播放队列。 */
 @Composable
 private fun AppleMusicDockRow(
     state: ExUiState,
@@ -555,7 +519,7 @@ private fun AppleMusicDockRow(
             description = "字幕与文字稿",
             active = state.view == ExView.Transcript,
             onClick = { send(ExIntent.OpenTranscript) },
-        ) { tint -> AppleMusicGlyph(AppleGlyph.Lyrics, tint, 22.dp) }
+        ) { tint -> ExGlyph(ExGlyphKind.Captions, Modifier, tint, 22.dp) }
 
         Row(
             modifier = Modifier
@@ -567,24 +531,32 @@ private fun AppleMusicDockRow(
             AppleMusicCapsuleSegment(
                 description = "播放速度 ${ExFormat.speedLabel(state.speed)}",
                 onClick = { send(ExIntent.CycleSpeed) },
-            ) { tint -> ExGlyph(ExGlyphKind.Headphones, Modifier, tint, 21.dp) }
+            ) { tint ->
+                ExText(
+                    text = ExFormat.speedLabel(state.speed),
+                    size = 12.sp,
+                    weight = FontWeight.SemiBold,
+                    color = tint,
+                    maxLines = 1,
+                )
+            }
             AppleMusicCapsuleDivider()
             AppleMusicCapsuleSegment(
                 description = "单集详情",
                 onClick = { send(ExIntent.OpenEpisodeDetail(ep.id)) },
-            ) { tint -> AppleMusicGlyph(AppleGlyph.People, tint, 22.dp) }
+            ) { tint -> MpIcon(MpIconKind.Info, Modifier.size(21.dp), tint) }
             AppleMusicCapsuleDivider()
             AppleMusicCapsuleSegment(
                 description = "本集笔记",
                 onClick = { send(ExIntent.OpenNotesAt(ExNoteTab.Notes)) },
-            ) { tint -> AppleMusicGlyph(AppleGlyph.Comment, tint, 22.dp) }
+            ) { tint -> MpIcon(MpIconKind.Note, Modifier.size(20.dp), tint) }
         }
 
         AppleMusicDockButton(
             description = "播放队列",
             active = state.sheet == ExSheet.Queue,
             onClick = { send(ExIntent.OpenQueue) },
-        ) { tint -> AppleMusicGlyph(AppleGlyph.Queue, tint, 22.dp) }
+        ) { tint -> MpIcon(MpIconKind.QueueAdd, Modifier.size(22.dp), tint) }
     }
 }
 

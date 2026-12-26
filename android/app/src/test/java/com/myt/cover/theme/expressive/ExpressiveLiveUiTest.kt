@@ -4,6 +4,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import com.myt.cover.ui.LocalCoverLoader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -231,6 +233,7 @@ class ExpressiveLiveUiTest {
     fun settings_live_switch_and_advance_chips_dispatch() {
         // 设置页只需验证开关与提前量：抹掉正在播放态避免悬浮迷你条盖住下方设置卡片，点按坐标才稳定。
         launch(base(ExView.Settings).copy(nowPlayingId = null, live = liveOn().copy(on = false)))
+        compose.onNodeWithContentDescription("设置分类 全部").performSemanticsAction(SemanticsActions.OnClick)
         compose.onNodeWithText("实时识别").performScrollTo().assertExists()
         compose.onNodeWithText("实时字幕提前量").performScrollTo().assertExists()
         // 开关数量：外观卡 5（含拟物动效）+ 实时识别 1 + 播放卡 3 + 字幕样式卡 2 + 模块卡 4 + 广告区间跳过 1 + 自动刷新卡 3（本用例只会动静止的实时识别开关）

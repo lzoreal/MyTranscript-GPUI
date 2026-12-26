@@ -59,16 +59,32 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.myt.cover.AppViewModel
 import com.myt.cover.data.NetMode
 import com.myt.cover.reader.ReaderStyle
 import com.myt.cover.reader.SkipLevel
+import java.util.Locale
 import kotlin.math.abs
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
 import com.myt.cover.ui.Motion
 import com.myt.cover.ui.motion.Matter
 import com.myt.cover.ui.formatCacheSize
+
+/** 设置页一级分组：默认只露出常用 4 张卡，其余按主题分页；「全部」保留完整长页供搜索/查找。 */
+internal enum class ExSettingsGroup(val label: String, val cards: Set<ExSettingsCard>) {
+    All("全部", ExSettingsCard.entries.toSet()),
+    Common("常用", setOf(ExSettingsCard.Appearance, ExSettingsCard.Playback, ExSettingsCard.Subtitle, ExSettingsCard.Modules)),
+    Content("内容与订阅", setOf(ExSettingsCard.LiveAsr, ExSettingsCard.SkipAds, ExSettingsCard.Refresh, ExSettingsCard.Subs)),
+    Ai("AI 与转写", setOf(ExSettingsCard.AiModel, ExSettingsCard.AsrModel)),
+    Data("数据", setOf(ExSettingsCard.Cache, ExSettingsCard.Data, ExSettingsCard.Sync)),
+    System("系统", setOf(ExSettingsCard.Plugins, ExSettingsCard.About)),
+}
+
+internal fun ExSettingsCard.settingsGroup(): ExSettingsGroup =
+    ExSettingsGroup.entries.firstOrNull { it != ExSettingsGroup.All && this in it.cards } ?: ExSettingsGroup.Common
 
 /** 设置：只保留本主题真正生效的项，不摆占位分类与假入口。 */
 @Composable
@@ -81,14 +97,22 @@ fun ExSettingsView(
     val p = exPalette()
     // 设置项搜索：页面内局部状态（与经典设置页同为 UI 本地过滤，不进 VM）。
     var query by remember { mutableStateOf("") }
+    var group by remember { mutableStateOf(ExSettingsGroup.Common) }
     val q = query.trim()
-    fun show(card: ExSettingsCard): Boolean = ExpressiveMapping.settingsCardMatches(card, q)
-    // 分区直达（全部功能 → 内置插件 / 关于与诊断；主题外观 → 外观）：滚到对应卡片后清空定位。
+    val searching = q.isNotEmpty()
+    fun show(card: ExSettingsCard): Boolean =
+        if (searching) ExpressiveMapping.settingsCardMatches(card, q)
+        else group == ExSettingsGroup.All || card.settingsGroup() == group
+    // 分区直达（全部功能 → 内置插件 / 关于与诊断；主题外观 → 外观）：先切到目标分组，滚到对应卡片后清空定位。
     val appearanceReq = remember { BringIntoViewRequester() }
     val pluginsReq = remember { BringIntoViewRequester() }
     val aboutReq = remember { BringIntoViewRequester() }
-    LaunchedEffect(state.settingsFocus, q) {
+    LaunchedEffect(state.settingsFocus, q, group) {
         val target = state.settingsFocus ?: return@LaunchedEffect
+        if (!searching && target.settingsGroup() != group) {
+            group = target.settingsGroup()
+            return@LaunchedEffect
+        }
         val req = when (target) {
             ExSettingsCard.Appearance -> appearanceReq
             ExSettingsCard.Plugins -> pluginsReq
@@ -96,6 +120,7 @@ fun ExSettingsView(
             else -> null
         }
         if (req != null) {
+            withFrameNanos { }
             withFrameNanos { }
             req.bringIntoView()
         }
@@ -130,6 +155,31 @@ fun ExSettingsView(
         Spacer(Modifier.height(6.dp))
         // 设置项搜索：对齐经典设置页顶部「搜索设置项」——按关键词过滤分卡，无匹配时给空态与清除入口。
         ExSettingsSearchField(value = query, onChange = { query = it })
+        Spacer(Modifier.height(12.dp))
+        if (!searching) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ExSettingsGroup.entries.forEach { g ->
+                    ExChip(
+                        text = g.label,
+                        selected = g == group,
+                        onClick = { group = g },
+                        modifier = Modifier.semantics { contentDescription = "设置分类 ${g.label}" },
+                    )
+                }
+            }
+        } else {
+            ExText(
+                text = "搜索全部设置",
+                size = 11.5.sp,
+                weight = FontWeight.Bold,
+                letterSpacing = 1.4.sp,
+                color = p.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
         Spacer(Modifier.height(16.dp))
         if (show(ExSettingsCard.Appearance)) {
         Column(
@@ -260,46 +310,7 @@ fun ExSettingsView(
             Column(Modifier.padding(top = 12.dp, bottom = 2.dp)) {
                 ExText("字幕样式", size = 16.sp, weight = FontWeight.Bold)
             }
-            ExText(
-                text = "字号",
-                size = 11.5.sp,
-                weight = FontWeight.Bold,
-                letterSpacing = 1.4.sp,
-                color = p.onSurfaceVariant,
-                modifier = Modifier.padding(top = 8.dp, bottom = 6.dp),
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ReaderStyle.FONT_OPTIONS.forEach { opt ->
-                    ExChip(
-                        text = "${opt.label} · ${opt.sp.toInt()} pt",
-                        onClick = { send(ExIntent.SetReaderFont(opt.sp)) },
-                        selected = abs(state.readerFontSp - opt.sp) < 0.01f,
-                    )
-                }
-            }
-            ExText(
-                text = "行距",
-                size = 11.5.sp,
-                weight = FontWeight.Bold,
-                letterSpacing = 1.4.sp,
-                color = p.onSurfaceVariant,
-                modifier = Modifier.padding(top = 10.dp, bottom = 6.dp),
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ReaderStyle.LEAD_OPTIONS.forEach { opt ->
-                    ExChip(
-                        text = "${opt.label} · ${opt.multiplier} 倍",
-                        onClick = { send(ExIntent.SetReaderLead(opt.multiplier)) },
-                        selected = abs(state.readerLead - opt.multiplier) < 0.01f,
-                    )
-                }
-            }
+            ExReaderStyleControls(state = state, send = send)
             Spacer(Modifier.height(6.dp))
             ExSwitchRow("双语并排", state.bilingual, onCheckedChange = { send(ExIntent.SetBilingual(it)) })
             ExSwitchRow(
@@ -1115,8 +1126,8 @@ fun ExSettingsView(
                 }
             }
         }
-        Spacer(Modifier.height(16.dp))
         }
+        Spacer(Modifier.height(16.dp))
         // 空态：没有任何设置卡命中关键词（对齐经典「没有匹配「q」的设置项。」+ 清除搜索）。
         if (ExSettingsCard.entries.none { show(it) }) {
             Column(
@@ -1158,6 +1169,65 @@ private fun ExCollapse(visible: Boolean, content: @Composable () -> Unit) {
 }
 
 /**
+ * 字幕样式 · 字号/行距双滑块（设置页与字幕页「字幕样式」浮层共用）：
+ * 字号 16–28sp 每 0.5sp 一档，行距 1.30–1.65 倍每 0.05 一档，实时写回同一组阅读偏好。
+ */
+@Composable
+internal fun ExReaderStyleControls(
+    state: ExUiState,
+    send: (ExIntent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val p = exPalette()
+    val font = ReaderStyle.snapFont(state.readerFontSp)
+    val lead = ReaderStyle.snapLead(state.readerLead)
+    val fontText = exReaderFontText(font)
+    val leadText = String.format(Locale.US, "%.2f 倍", lead)
+    Column(modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            ExText("字号", size = 14.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant)
+            ExText(fontText, size = 14.sp, weight = FontWeight.SemiBold, color = p.primary)
+        }
+        ExSlider(
+            value = font,
+            onValueChange = { send(ExIntent.SetReaderFont(ReaderStyle.snapFont(it))) },
+            contentDescription = "字号",
+            stateDescription = fontText,
+            modifier = Modifier.fillMaxWidth(),
+            valueRange = ReaderStyle.MIN_FONT_SP..ReaderStyle.MAX_FONT_SP,
+            steps = 23,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            ExText("行距", size = 14.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant)
+            ExText(leadText, size = 14.sp, weight = FontWeight.SemiBold, color = p.primary)
+        }
+        ExSlider(
+            value = lead,
+            onValueChange = { send(ExIntent.SetReaderLead(ReaderStyle.snapLead(it))) },
+            contentDescription = "行距",
+            stateDescription = leadText,
+            modifier = Modifier.fillMaxWidth(),
+            valueRange = ReaderStyle.MIN_LEAD..ReaderStyle.MAX_LEAD,
+            steps = 6,
+        )
+    }
+}
+
+/** 阅读字号显示：整数省略小数，半档保留 1 位小数。 */
+internal fun exReaderFontText(sp: Float): String {
+    val v = ReaderStyle.clampFont(sp)
+    return if (abs(v - v.toInt()) < 0.01f) "${v.toInt()} pt" else String.format(Locale.US, "%.1f pt", v)
+}
+
+/**
  * 液态玻璃强度：只在液态玻璃开启时出现；滑块走应用同一套 [ExSlider] 视觉与无障碍语义，
  * 0–100 按 5% 步进归一（不画刻度线）；下方材质样张随强度即时联动，关闭开关时整体收起并保留原值。
  */
@@ -1195,7 +1265,7 @@ private fun ExGlassStrengthControl(
     }
 }
 
-/** 材质样张：彩色底板中央放一枚 Aa 玻璃圆片，直接反馈当前强度；与设置页卡片共用同一材质实现。 */
+/** 材质样张：彩色底板中央放一枚 Aa 玻璃圆片，直接反馈当前强度；与底栏/迷你条共用真实 backdrop 路径。 */
 @Composable
 private fun ExGlassSample(strength: Int) {
     val p = exPalette()
@@ -1204,22 +1274,31 @@ private fun ExGlassSample(strength: Int) {
         chrome.copy(glass = true, glassStrength = strength)
     }
     val shape = RoundedCornerShape(18.dp)
-    CompositionLocalProvider(LocalExpressiveChrome provides sampleChrome) {
+    val sampleBackdrop = rememberLayerBackdrop()
+    CompositionLocalProvider(
+        LocalExpressiveChrome provides sampleChrome,
+        LocalExBackdrop provides sampleBackdrop,
+    ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(56.dp)
                 .clip(shape)
-                .background(
-                    Brush.linearGradient(
-                        0f to p.primary.copy(alpha = 0.86f),
-                        0.55f to p.secondaryContainer,
-                        1f to p.surfaceHigh,
-                    )
-                )
                 .semantics(mergeDescendants = true) { contentDescription = "液态玻璃强度预览" },
             contentAlignment = Alignment.Center,
         ) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .layerBackdrop(sampleBackdrop)
+                    .background(
+                        Brush.linearGradient(
+                            0f to p.primary.copy(alpha = 0.86f),
+                            0.55f to p.secondaryContainer,
+                            1f to p.surfaceHigh,
+                        )
+                    )
+            )
             Box(
                 modifier = Modifier
                     .exGlass(RoundedCornerShape(16.dp), 16.dp, fill = p.surfaceLow)
