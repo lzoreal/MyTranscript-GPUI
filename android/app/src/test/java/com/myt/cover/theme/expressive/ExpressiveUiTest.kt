@@ -18,6 +18,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -291,7 +292,8 @@ class ExpressiveUiTest {
         launch()
         // 「播客」同时出现在页头大标题与底部 Dock 标签
         compose.onAllNodesWithText("播客").assertCountEquals(2)
-        compose.onNodeWithText("12月26日 星期六").assertExists()
+        // 页头不再堆日期副标题，筛选与 Hero 直接跟在标题下
+        compose.onNodeWithText("12月26日 星期六").assertDoesNotExist()
         compose.onNodeWithText("全部 6").assertExists()
         compose.onNodeWithText("继续收听").assertExists()
         // 首页列表里渲染出真实单集标题（LazyColumn 懒加载项）
@@ -324,7 +326,7 @@ class ExpressiveUiTest {
     @Test
     fun dock_search_opens_search_and_typing_filters_results() {
         launch()
-        compose.onNodeWithText("搜索").performClick()
+        compose.onNodeWithTag("ex-dock-search").performClick()
         assertEquals(ExIntent.OpenSearch, intents.last())
         compose.onNodeWithText("搜索节目、单集、电台").assertExists()
 
@@ -351,8 +353,9 @@ class ExpressiveUiTest {
         // ep-0 已是下载态
         compose.onNodeWithText("已下载").assertExists()
         compose.onNodeWithText("喜欢").assertExists()
-        // 「搜索」在 Dock 标签与全部功能网格各出现一次
-        compose.onAllNodesWithText("搜索").assertCountEquals(2)
+        // 「搜索」为独立圆形搜索钮（无文字标签），只在全部功能网格出现一次
+        compose.onNodeWithTag("ex-dock-search").assertExists()
+        compose.onAllNodesWithText("搜索").assertCountEquals(1)
         // 全部功能 3×3：当前集（ep-0）初始不在队列 → 显示「加入队列」
         compose.onNodeWithText("加入队列").assertExists()
 
@@ -612,7 +615,9 @@ class ExpressiveUiTest {
         compose.onNodeWithText("立即刷新全部订阅").scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.RefreshFeedsNow, intents.last())
 
-        compose.onNodeWithText("切换回封面染主题").performScrollTo().performClick()
+        // 最后一项落在底栏安全区之上再点，避免被悬浮 Dock 拦截
+        // 先滚进视口再移到安全区，最后一项才不会被悬浮 Dock 拦截
+        compose.onNodeWithText("切换回封面染主题").performScrollTo().scrollIntoSafeZone().performClick()
         assertTrue(exitCount == 1)
     }
 

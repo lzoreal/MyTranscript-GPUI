@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,6 +28,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,60 +67,61 @@ fun ExHomeView(
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        ExText("播客", size = 30.sp, weight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp)
-                        if (state.dateLabel.isNotEmpty()) {
-                            ExText(
-                                text = state.dateLabel,
-                                size = 12.5.sp,
-                                weight = FontWeight.Medium,
-                                color = p.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 3.dp),
-                            )
-                        }
-                    }
+                    ExText(
+                        "播客",
+                        size = 30.sp,
+                        weight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.6).sp,
+                        modifier = Modifier.weight(1f),
+                    )
                     Box {
                         ExIconButton(
                             icon = MpIconKind.Clock,
                             contentDescription = "收听历史",
                             onClick = { send(ExIntent.OpenHistory) },
-                            size = 42.dp,
+                            size = 40.dp,
                             iconSize = 19.dp,
+                            glass = false,
+                            tint = p.onSurfaceVariant,
                         )
                     }
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(4.dp))
                     if (state.statsEnabled) {
                         Box {
                             ExIconButton(
                                 icon = MpIconKind.Chart,
                                 contentDescription = "收听统计",
                                 onClick = { send(ExIntent.OpenStats) },
-                                size = 42.dp,
+                                size = 40.dp,
                                 iconSize = 19.dp,
+                                glass = false,
+                                tint = p.onSurfaceVariant,
                             )
                         }
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(4.dp))
                     }
                     Box {
                         ExIconButton(
                             icon = MpIconKind.Inbox,
                             contentDescription = if (state.inboxUnread > 0) "收件箱，${state.inboxUnread} 条未读" else "收件箱",
                             onClick = { send(ExIntent.OpenInbox) },
-                            size = 42.dp,
+                            size = 40.dp,
                             iconSize = 19.dp,
+                            glass = false,
+                            tint = p.onSurfaceVariant,
                         )
                         if (state.inboxUnread > 0) {
                             Box(
                                 Modifier
                                     .align(Alignment.TopEnd)
-                                    .padding(top = 7.dp, end = 7.dp)
-                                    .size(8.dp)
+                                    .padding(top = 8.dp, end = 8.dp)
+                                    .size(7.dp)
                                     .clip(CircleShape)
                                     .background(p.primary)
                             )
                         }
                     }
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(4.dp))
                     ExGlyphButton(
                         glyph = if (state.dark) ExGlyphKind.Sun else ExGlyphKind.Moon,
                         contentDescription = if (state.dark) "切换到亮色" else "切换到暗色",
@@ -128,8 +132,10 @@ fun ExHomeView(
                                 )
                             )
                         },
-                        size = 42.dp,
+                        size = 40.dp,
                         iconSize = 20.dp,
+                        glass = false,
+                        tint = p.onSurfaceVariant,
                     )
                 }
 
@@ -191,40 +197,20 @@ private fun ExHeroCard(
     val progress = if (playingThis) state.progress else 0f
     val elapsed = if (playingThis) state.positionMs else 0L
     val remain = episode.durationMs - elapsed
-    Box(
+    // 实底深灰卡 + 右侧圆角封面（无倾斜、无封面色渐变铺底），对齐 SimpMusic 的卡片材质。
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(198.dp)
-            .clip(PageShape)
-            .background(Brush.linearGradient(listOf(show.c1Color, show.c2Color)))
-            .exClick(onClick = onClick, pressScale = 0.985f, highlight = 0.04f),
+            .height(188.dp)
+            .exGlass(PageShape, 28.dp)
+            .exClick(onClick = onClick, pressScale = 0.985f, highlight = 0.04f)
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        ExCover(
-            show = show,
-            shape = RoundedCornerShape(24.dp),
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .size(168.dp)
-                .graphicsLayer {
-                    translationX = 26.dp.toPx()
-                    translationY = -6.dp.toPx()
-                    rotationZ = 8f
-                    alpha = 0.92f
-                },
-        )
-        Box(
-            Modifier.matchParentSize().background(
-                Brush.horizontalGradient(
-                    0f to Color.Black.copy(alpha = 0.58f),
-                    0.58f to Color.Black.copy(alpha = 0.22f),
-                    1f to Color.Black.copy(alpha = 0.06f),
-                )
-            )
-        )
-        Column(Modifier.fillMaxSize().padding(18.dp)) {
+        Column(Modifier.weight(1f).fillMaxHeight()) {
             ExText(
                 text = if (playingThis) "继续收听" else "最新单集",
-                color = Color.White.copy(alpha = 0.78f),
+                color = p.onSurfaceVariant,
                 size = 11.5.sp,
                 weight = FontWeight.SemiBold,
                 letterSpacing = 0.8.sp,
@@ -232,44 +218,42 @@ private fun ExHeroCard(
             Spacer(Modifier.height(6.dp))
             ExText(
                 text = episode.episode.title,
-                color = Color.White,
-                size = 20.sp,
+                color = p.onSurface,
+                size = 19.sp,
                 weight = FontWeight.Bold,
                 maxLines = 2,
-                lineHeight = 25.sp,
-                modifier = Modifier.fillMaxWidth(0.72f),
+                lineHeight = 24.sp,
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(5.dp))
             ExText(
                 text = listOf(show.name, episode.numberLabel).filter { it.isNotEmpty() }.joinToString(" · "),
-                color = Color.White.copy(alpha = 0.74f),
+                color = p.onSurfaceVariant,
                 size = 12.5.sp,
                 weight = FontWeight.Medium,
                 maxLines = 1,
-                modifier = Modifier.fillMaxWidth(0.72f),
             )
             Spacer(Modifier.weight(1f))
-            Row(Modifier.fillMaxWidth(0.64f), verticalAlignment = Alignment.Bottom) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Box(
                         Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50))
-                            .background(Color.White.copy(alpha = 0.22f))
+                            .background(p.onSurface.copy(alpha = 0.16f))
                     ) {
                         Box(
                             Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(3.dp)
                                 .clip(RoundedCornerShape(50)).background(p.primary)
                         )
                     }
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(7.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        ExText(ExFormat.clock(elapsed), color = Color.White.copy(alpha = 0.86f), size = 11.5.sp, weight = FontWeight.SemiBold)
-                        ExText(ExFormat.remaining(remain), color = Color.White.copy(alpha = 0.72f), size = 11.5.sp, weight = FontWeight.SemiBold)
+                        ExText(ExFormat.clock(elapsed), color = p.onSurface.copy(alpha = 0.86f), size = 11.5.sp, weight = FontWeight.SemiBold)
+                        ExText(ExFormat.remaining(remain), color = p.onSurfaceVariant, size = 11.5.sp, weight = FontWeight.SemiBold)
                     }
                 }
-                Spacer(Modifier.width(14.dp))
+                Spacer(Modifier.width(12.dp))
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(44.dp)
                         .clip(CircleShape)
                         .background(p.primary)
                         .exClick(onClick = onTogglePlay, pressScale = 0.94f),
@@ -277,12 +261,18 @@ private fun ExHeroCard(
                 ) {
                     MpIcon(
                         kind = if (playingThis && state.isPlaying) MpIconKind.Pause else MpIconKind.Play,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(21.dp),
                         tint = p.onPrimary,
                     )
                 }
             }
         }
+        Spacer(Modifier.width(14.dp))
+        ExCover(
+            show = show,
+            shape = RoundedCornerShape(22.dp),
+            modifier = Modifier.size(118.dp),
+        )
     }
 }
 
@@ -425,7 +415,7 @@ fun ExMiniBar(
     }
 }
 
-/** 底部导航：播客 / 电台 / 搜索 / 全部功能（四个入口都有真实落点，不摆占位）。 */
+/** 底部导航：主标签胶囊（播客 / 电台 / 全部功能）+ 独立圆形搜索钮，对齐 SimpMusic 底栏轮廓。 */
 @Composable
 fun ExDock(
     state: ExUiState,
@@ -436,59 +426,76 @@ fun ExDock(
     val shape = RoundedCornerShape(30.dp)
     val hasPlaying = state.nowPlaying != null || state.radioOnAir != null
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(62.dp)
-            .exGlass(shape, 30.dp)
-            .padding(horizontal = 6.dp),
+        modifier = modifier.fillMaxWidth().height(62.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        val onHome = state.view == ExView.Home
-        ExDockTab(
-            label = "播客",
-            active = onHome,
-            onClick = { send(ExIntent.Back) },
-            modifier = Modifier.weight(1f),
-            icon = { tint -> ExGlyph(ExGlyphKind.Headphones, Modifier, tint, 20.dp) },
-            tint = if (onHome) p.primary else p.onSurfaceVariant,
-            labelColor = if (onHome) p.onSurface else p.onSurfaceVariant,
-            tag = "ex-dock-podcasts",
-            onLongClick = { send(ExIntent.OpenDockMenu(ExDockMenu.Library)) },
-        )
-        ExDockTab(
-            label = "电台",
-            active = state.view == ExView.Radio,
-            onClick = { send(ExIntent.OpenRadio) },
-            modifier = Modifier.weight(1f),
-            icon = { tint -> MpIcon(MpIconKind.Radio, Modifier.size(19.dp), tint) },
-            tint = if (state.view == ExView.Radio) p.primary else p.onSurfaceVariant,
-            labelColor = if (state.view == ExView.Radio) p.onSurface else p.onSurfaceVariant,
-            tag = "ex-dock-radio",
-            onLongClick = { send(ExIntent.OpenDockMenu(ExDockMenu.Radio)) },
-        )
-        ExDockTab(
-            label = "搜索",
-            active = state.view == ExView.Search,
-            onClick = { send(ExIntent.OpenSearch) },
-            modifier = Modifier.weight(1f),
-            icon = { tint -> MpIcon(MpIconKind.Search, Modifier.size(19.dp), tint) },
-            tint = if (state.view == ExView.Search) p.primary else p.onSurfaceVariant,
-            labelColor = if (state.view == ExView.Search) p.onSurface else p.onSurfaceVariant,
-            tag = "ex-dock-search",
-            onLongClick = { send(ExIntent.OpenDockMenu(ExDockMenu.Search)) },
-        )
-        ExDockTab(
-            label = "全部功能",
-            active = state.sheet == ExSheet.Features,
-            onClick = { send(ExIntent.OpenFeatures) },
-            modifier = Modifier.weight(1f),
-            icon = { tint -> MpIcon(MpIconKind.Grid, Modifier.size(19.dp), tint) },
-            tint = if (state.sheet == ExSheet.Features) p.primary else p.onSurfaceVariant,
-            labelColor = if (state.sheet == ExSheet.Features) p.onSurface else p.onSurfaceVariant,
-            tag = "ex-dock-features",
-            // 长按「全部功能」= 正在播放菜单（无在播内容时不挂长按，避免弹出空菜单）。
-            onLongClick = if (hasPlaying) { { send(ExIntent.OpenDockMenu(ExDockMenu.Player)) } } else null,
-        )
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .height(62.dp)
+                .exGlass(shape, 30.dp)
+                .padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val onHome = state.view == ExView.Home
+            ExDockTab(
+                label = "播客",
+                active = onHome,
+                onClick = { send(ExIntent.Back) },
+                modifier = Modifier.weight(1f),
+                icon = { tint -> ExGlyph(ExGlyphKind.Headphones, Modifier, tint, 20.dp) },
+                tint = if (onHome) p.primary else p.onSurfaceVariant,
+                labelColor = if (onHome) p.onSurface else p.onSurfaceVariant,
+                tag = "ex-dock-podcasts",
+                onLongClick = { send(ExIntent.OpenDockMenu(ExDockMenu.Library)) },
+            )
+            ExDockTab(
+                label = "电台",
+                active = state.view == ExView.Radio,
+                onClick = { send(ExIntent.OpenRadio) },
+                modifier = Modifier.weight(1f),
+                icon = { tint -> MpIcon(MpIconKind.Radio, Modifier.size(19.dp), tint) },
+                tint = if (state.view == ExView.Radio) p.primary else p.onSurfaceVariant,
+                labelColor = if (state.view == ExView.Radio) p.onSurface else p.onSurfaceVariant,
+                tag = "ex-dock-radio",
+                onLongClick = { send(ExIntent.OpenDockMenu(ExDockMenu.Radio)) },
+            )
+            ExDockTab(
+                label = "全部功能",
+                active = state.sheet == ExSheet.Features,
+                onClick = { send(ExIntent.OpenFeatures) },
+                modifier = Modifier.weight(1f),
+                icon = { tint -> MpIcon(MpIconKind.Grid, Modifier.size(19.dp), tint) },
+                tint = if (state.sheet == ExSheet.Features) p.primary else p.onSurfaceVariant,
+                labelColor = if (state.sheet == ExSheet.Features) p.onSurface else p.onSurfaceVariant,
+                tag = "ex-dock-features",
+                // 长按「全部功能」= 正在播放菜单（无在播内容时不挂长按，避免弹出空菜单）。
+                onLongClick = if (hasPlaying) { { send(ExIntent.OpenDockMenu(ExDockMenu.Player)) } } else null,
+            )
+        }
+        val searchOn = state.view == ExView.Search
+        Box(
+            modifier = Modifier
+                .size(62.dp)
+                .exGlass(CircleShape, 31.dp, circle = true)
+                .exLongClick(
+                    onLongClick = { send(ExIntent.OpenDockMenu(ExDockMenu.Search)) },
+                    onClick = { send(ExIntent.OpenSearch) },
+                    role = androidx.compose.ui.semantics.Role.Tab,
+                    pressScale = 0.94f,
+                    highlight = 0.05f,
+                )
+                .testTag("ex-dock-search")
+                .semantics { contentDescription = "搜索" },
+            contentAlignment = Alignment.Center,
+        ) {
+            MpIcon(
+                MpIconKind.Search,
+                Modifier.size(21.dp),
+                if (searchOn) p.primary else p.onSurface,
+            )
+        }
     }
 }
 
