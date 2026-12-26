@@ -802,16 +802,17 @@ class ExpressiveBridge internal constructor(
             } else {
                 emptyList()
             }
-            // 榜单浮层：只在浮层打开时读在线榜单（含每行订阅态 / 查询中标记）。
-            val chartEntries = if (onDiscover && ui.chartOpen) {
+            // 在线榜单：发现页「排行榜」横排与榜单浮层共用同一份真实榜单（不再用内置目录节目充数），
+            // 只在发现页读取，其它页面不订阅。
+            val chartEntries = if (onDiscover) {
                 ExpressiveMapping.chartEntries(vm.chartEntries, { vm.isChartSubscribed(it) }, vm.chartSubscribingId)
             } else {
                 emptyList()
             }
             val chartRegion = if (onDiscover) vm.chartRegion else ""
             val chartTab = if (onDiscover) vm.chartTab else ""
-            val chartLoading = onDiscover && ui.chartOpen && vm.chartLoading
-            val chartError = if (onDiscover && ui.chartOpen) vm.chartError else null
+            val chartLoading = onDiscover && vm.chartLoading
+            val chartError = if (onDiscover) vm.chartError else null
             // 节目详情：只在详情视图里按当前筛选芯片拼单集行（进度 / 播放态 / 已下载都在这里派生）。
             val showDetail = if (ui.view == ExView.ShowDetail) {
                 val detailShow = ui.showId?.let { vm.show(it) }
@@ -1545,7 +1546,15 @@ class ExpressiveBridge internal constructor(
             ExIntent.ClearDownloads -> vm.clearDownloads()
             // ---- 发现 ----
             ExIntent.OpenDiscover -> {
-                ui = ui.copy(view = ExView.Discover, sheet = ExSheet.None, chartOpen = false, yearPreview = null)
+                ui = ui.copy(
+                    view = ExView.Discover,
+                    sheet = ExSheet.None,
+                    chartOpen = false,
+                    chartPreviewId = null,
+                    yearPreview = null,
+                )
+                // 发现页「排行榜」直接用真实在线榜单：进页即拉一次（没数据、没在加载、没出错时）。
+                if (!vm.chartLoading && vm.chartEntries.isEmpty() && vm.chartError == null) vm.loadChart()
                 // 发现页「年度榜单」每次进入都换一批随机节目；首次还没有档案时等加载完成再抽。
                 val archiveNow = vm.yearEndController.cached() ?: ui.yearEndArchive
                 val shuffled = archiveNow?.let { pickDiscoverYearEndShows(it, ui.discoverRandomShows) }.orEmpty()
@@ -1590,11 +1599,27 @@ class ExpressiveBridge internal constructor(
             is ExIntent.SetDiscoverChip -> ui = ui.copy(discoverChip = intent.chip)
             ExIntent.OpenChart -> {
                 // 对齐经典 openDiscover(chart = true)：无论从哪页（发现页 / 底栏长按菜单）都切到发现页再开榜单浮层。
-                ui = ui.copy(view = ExView.Discover, sheet = ExSheet.None, dockMenu = null, chartOpen = true)
+                ui = ui.copy(
+                    view = ExView.Discover,
+                    sheet = ExSheet.None,
+                    dockMenu = null,
+                    chartOpen = true,
+                    chartPreviewId = null,
+                )
                 // 与经典 ChartSheet 的 LaunchedEffect 同口径：没数据、没在加载、没出错时才自动拉一次
                 if (!vm.chartLoading && vm.chartEntries.isEmpty() && vm.chartError == null) vm.loadChart()
             }
-            ExIntent.CloseChart -> ui = ui.copy(chartOpen = false)
+            is ExIntent.OpenChartEntry -> {
+                ui = ui.copy(
+                    view = ExView.Discover,
+                    sheet = ExSheet.None,
+                    dockMenu = null,
+                    chartOpen = true,
+                    chartPreviewId = intent.appleId,
+                )
+                if (!vm.chartLoading && vm.chartEntries.isEmpty() && vm.chartError == null) vm.loadChart()
+            }
+            ExIntent.CloseChart -> ui = ui.copy(chartOpen = false, chartPreviewId = null)
             is ExIntent.SelectChartRegion -> vm.selectChartRegion(intent.region)
             is ExIntent.SelectChartTab -> vm.selectChartTab(intent.tab)
             ExIntent.RefreshChart -> vm.loadChart(force = true)
@@ -2565,7 +2590,7 @@ class ExpressiveBridge internal constructor(
             // 单集详情：回到进来之前那一页（播放页等），清掉详情持有
             s.view == ExView.EpisodeDetail -> ui.copy(view = s.episodeReturn, episodeId = null, episodeDetail = null, sheet = ExSheet.None)
             // 发现页：榜单浮层开着时先收浮层
-            s.view == ExView.Discover && s.chartOpen -> ui.copy(chartOpen = false)
+            s.view == ExView.Discover && s.chartOpen -> ui.copy(chartOpen = false, chartPreviewId = null)
             // 全部节目页：从发现进来，返回回发现页
             s.view == ExView.AllShows -> ui.copy(view = ExView.Discover, sheet = ExSheet.None, allShows = emptyList())
             // 我的播客：返回首页并清空持有；再进来从「全部」重新开始

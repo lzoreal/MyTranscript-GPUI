@@ -1,5 +1,10 @@
 package com.myt.cover.theme.expressive
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -28,6 +33,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -42,6 +48,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -213,14 +220,15 @@ fun ExDiscoverView(
                 )
             }
         }
-        if (discover.ranked.isNotEmpty()) {
+        val showChart = state.chartEntries.isNotEmpty() || state.chartLoading || state.chartError != null
+        if (showChart) {
             item(key = "rank-title", contentType = "section") {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 20.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ExText("排行榜", size = 13.sp, weight = FontWeight.SemiBold, color = p.onSurfaceVariant, modifier = Modifier.weight(1f))
-                    val region = state.chartRegion.ifBlank { "在线榜单" }
+                    val region = state.chartRegion.ifBlank { "Apple Podcasts" }
                     val tab = state.chartTab
                     Row(
                         modifier = Modifier
@@ -245,13 +253,49 @@ fun ExDiscoverView(
                     }
                 }
             }
-            item(key = "rank-row", contentType = "rank-row") {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    items(discover.ranked, key = { "rank:${it.id}" }, contentType = { "rank-card" }) { card ->
-                        ExRankCard(card, send)
+            if (!state.chartOpen) when {
+                state.chartEntries.isNotEmpty() -> item(key = "rank-row", contentType = "rank-row") {
+                    LazyRow(
+                        modifier = Modifier.testTag("ex-chart-rank-row"),
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        itemsIndexed(state.chartEntries, key = { _, e -> "rank:${e.appleId}" }, contentType = { _, _ -> "rank-card" }) { index, entry ->
+                            ExChartRankCard(entry, index + 1, send)
+                        }
+                    }
+                }
+                state.chartLoading -> item(key = "rank-loading", contentType = "rank-row") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        repeat(3) { ExChartRankSkeleton() }
+                    }
+                }
+                else -> if (!state.chartOpen) item(key = "rank-error", contentType = "rank-row") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.weight(1f)) {
+                            ExText(
+                                text = "排行榜暂时无法加载",
+                                size = 12.5.sp,
+                                weight = FontWeight.Medium,
+                                color = p.onSurfaceVariant,
+                            )
+                        }
+                        ExText(
+                            text = "重试",
+                            size = 12.5.sp,
+                            weight = FontWeight.SemiBold,
+                            color = p.primary,
+                            modifier = Modifier
+                                .exClick(onClick = { send(ExIntent.RefreshChart) }, pressScale = 0.94f, highlight = 0.05f)
+                                .semantics { contentDescription = "重试加载排行榜" }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                        )
                     }
                 }
             }
@@ -383,6 +427,111 @@ private fun ExRankCard(card: ExShowCard, send: (ExIntent) -> Unit) {
     }
 }
 
+/** 发现页「排行榜」真实在线榜单卡片：真实封面（ExYeCover）+ 名次徽标 + 名称 / 分类·作者。 */
+@Composable
+private fun ExChartRankCard(entry: ExChartEntry, rank: Int, send: (ExIntent) -> Unit) {
+    val p = exPalette()
+    val open = { send(ExIntent.OpenChartEntry(entry.appleId)) }
+    Column(Modifier.width(132.dp).testTag("ex-chart-rank-${entry.appleId}")) {
+        Box(
+            modifier = Modifier
+                .size(132.dp)
+                .semantics { contentDescription = "排行榜第 $rank 名：${entry.name}" }
+                .exClick(onClick = open, pressScale = 0.96f, highlight = 0.05f),
+        ) {
+            ExYeCover(url = entry.artworkUrl, name = entry.name, size = 132.dp, radius = 4.dp, large = true, decorative = true)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(6.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(Color.Black.copy(alpha = 0.58f))
+                    .clearAndSetSemantics {}
+                    .padding(horizontal = 5.dp, vertical = 1.dp),
+            ) {
+                ExText("$rank", size = 11.sp, weight = FontWeight.Bold, color = Color.White)
+            }
+        }
+        ExText(
+            text = entry.name,
+            size = 12.5.sp,
+            weight = FontWeight.SemiBold,
+            maxLines = 2,
+            lineHeight = 16.5.sp,
+            letterSpacing = (-0.1).sp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 6.dp)
+                .heightIn(min = 33.dp)
+                .exClick(onClick = open, pressScale = 0.98f, highlight = 0.04f),
+        )
+        if (entry.meta.isNotBlank()) {
+            ExText(
+                text = entry.meta,
+                size = 11.5.sp,
+                weight = FontWeight.Medium,
+                color = p.onSurfaceVariant,
+                maxLines = 1,
+                modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+            )
+        }
+        if (entry.subscribed) {
+            ExText(
+                text = "已订阅",
+                size = 11.sp,
+                weight = FontWeight.SemiBold,
+                color = p.primary,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+    }
+}
+
+/** 排行榜加载骨架：封面色块 + 两行文字，随加载态呼吸（关闭动效时静态）。 */
+@Composable
+private fun ExChartRankSkeleton() {
+    val p = exPalette()
+    val motionOn = LocalExpressiveMotion.current
+    val pulse: State<Float>? = if (motionOn) {
+        val transition = rememberInfiniteTransition(label = "exRankSkeleton")
+        transition.animateFloat(
+            initialValue = 0.55f,
+            targetValue = 0.85f,
+            animationSpec = infiniteRepeatable(tween(1200), repeatMode = RepeatMode.Reverse),
+            label = "exRankSkeletonPulse",
+        )
+    } else {
+        null
+    }
+    Column(Modifier.width(132.dp).testTag("ex-rank-skeleton")) {
+        Box(
+            Modifier
+                .size(132.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(p.onSurface.copy(alpha = 0.06f))
+                .graphicsLayer { alpha = pulse?.value ?: 0.7f },
+        )
+        Spacer(Modifier.height(10.dp))
+        Box(
+            Modifier
+                .fillMaxWidth(0.92f)
+                .height(11.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(p.onSurface.copy(alpha = 0.06f))
+                .graphicsLayer { alpha = pulse?.value ?: 0.7f },
+        )
+        Spacer(Modifier.height(7.dp))
+        Box(
+            Modifier
+                .fillMaxWidth(0.58f)
+                .height(11.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(p.onSurface.copy(alpha = 0.06f))
+                .graphicsLayer { alpha = pulse?.value ?: 0.7f },
+        )
+    }
+}
+
 @Composable
 private fun ExCollectionRow(col: ExCollection, send: (ExIntent) -> Unit) {
     val p = exPalette()
@@ -451,10 +600,14 @@ private fun ExCatalogRow(card: ExShowCard, send: (ExIntent) -> Unit) {
 internal fun ExChartSheet(state: ExUiState, send: (ExIntent) -> Unit) {
     val p = exPalette()
     // 榜单节目站内预览：点行先看详情与订阅，不再强制跳出应用打开外部网页。
-    var previewId by remember { mutableStateOf<String?>(null) }
+    // 支持从发现页真实排行榜卡片直接带着目标节目打开（state.chartPreviewId）。
+    var previewId by remember { mutableStateOf(state.chartPreviewId) }
     var lastPreview by remember { mutableStateOf<ExChartEntry?>(null) }
     val preview = previewId?.let { id -> state.chartEntries.firstOrNull { it.appleId == id } }
     if (preview != null) lastPreview = preview
+    LaunchedEffect(state.chartPreviewId) {
+        if (state.chartPreviewId != null) previewId = state.chartPreviewId
+    }
     LaunchedEffect(state.chartOpen) {
         if (!state.chartOpen) previewId = null
     }

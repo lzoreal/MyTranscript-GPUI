@@ -60,13 +60,16 @@ class ExpressiveDiscoverUiTest {
     /** 只落导航、芯片、榜单浮层这几类可观察状态；业务意图全部记录。 */
     private fun reduce(s: ExUiState, i: ExIntent): ExUiState = when (i) {
         ExIntent.OpenDiscover -> s.copy(
-            view = ExView.Discover, sheet = ExSheet.None, chartOpen = false,
+            view = ExView.Discover, sheet = ExSheet.None, chartOpen = false, chartPreviewId = null,
             discover = discover(s.discoverChip), chartRegion = "美国", chartTab = "总榜",
+            chartLoading = false, chartError = null,
+            chartEntries = demoChartEntries(listOf("榜一", "榜二")),
         )
         is ExIntent.SetDiscoverChip -> s.copy(discoverChip = i.chip, discover = discover(i.chip))
         ExIntent.OpenSearch -> s.copy(view = ExView.Search)
-        ExIntent.OpenChart -> s.copy(chartOpen = true, chartLoading = true, chartError = null, chartEntries = emptyList())
-        ExIntent.CloseChart -> s.copy(chartOpen = false)
+        ExIntent.OpenChart -> s.copy(chartOpen = true, chartPreviewId = null, chartLoading = true, chartError = null, chartEntries = emptyList())
+        is ExIntent.OpenChartEntry -> s.copy(chartOpen = true, chartPreviewId = i.appleId)
+        ExIntent.CloseChart -> s.copy(chartOpen = false, chartPreviewId = null)
         ExIntent.RefreshChart -> s.copy(chartLoading = true, chartError = null, chartEntries = emptyList())
         is ExIntent.SelectChartRegion -> s.copy(chartRegion = i.region)
         is ExIntent.SelectChartTab -> s.copy(chartTab = i.tab)
@@ -106,10 +109,12 @@ class ExpressiveDiscoverUiTest {
         compose.onNodeWithText("排行榜").assertExists()
         compose.onNodeWithText("精选合集").assertExists()
         compose.onNodeWithText("本站目录").assertExists()
-        // 排行榜前两名与卡片名（名次即数字文本）
-        compose.onAllNodesWithText("1").onFirst().assertExists()
-        compose.onAllNodesWithText("2").onFirst().assertExists()
-        compose.onAllNodesWithText(shows.first().name).onFirst().assertExists()
+        // 真实在线榜单前两名：封面卡带名次无障碍描述，名称来自榜单而不是内置目录
+        compose.onNodeWithContentDescription("排行榜第 1 名：榜一").assertExists()
+        compose.onNodeWithContentDescription("排行榜第 2 名：榜二").assertExists()
+        compose.onNodeWithTag("ex-chart-rank-apple-0").assertExists()
+        compose.onNodeWithText("榜一").assertExists()
+        compose.onNodeWithText("榜二").assertExists()
         // 精选合集：两个分类合集标题 + 节目数
         val cats = shows.groupBy { it.cat }.entries.sortedByDescending { it.value.size }.take(2)
         cats.forEach { compose.onNodeWithText("${it.key}精选").assertExists() }
@@ -161,16 +166,26 @@ class ExpressiveDiscoverUiTest {
     @Test
     fun rank_card_collection_cover_and_catalog_emit_open_and_subscribe() {
         val d = discover()
-        launch(ExUiState(view = ExView.Discover, episodes = eps, discover = d, chartRegion = "美国", chartTab = "总榜"))
-        // 排行榜卡：点名称进节目详情；点「订阅」芯片发订阅（先滚进视口，避免被底部导航遮挡点击落点）
-        val top = d.ranked[0]
-        compose.onNodeWithTag("ex-discover-list").performScrollToNode(hasText(top.name))
-        compose.onAllNodesWithText(top.name).onFirst().performClick()
-        assertEquals(ExIntent.OpenShow(top.id), intents.last())
-        val before = intents.size
-        compose.onAllNodesWithText("订阅").onFirst().performClick()
-        assertEquals(before + 1, intents.size)
-        assertTrue(intents.last() is ExIntent.ToggleSubscribe)
+        val chartReady = demoChartEntries(listOf("榜一", "榜二", "榜三"))
+        launch(
+            ExUiState(
+                view = ExView.Discover, episodes = eps, discover = d,
+                chartRegion = "美国", chartTab = "总榜", chartEntries = chartReady,
+            ),
+        )
+        // 排行榜卡来自真实在线榜单：点卡进入榜单浮层并直达该条目的站内预览
+        compose.onNodeWithTag("ex-discover-list").performScrollToNode(hasText("榜一"))
+        compose.onNodeWithContentDescription("排行榜第 1 名：榜一").performClick()
+        assertEquals(ExIntent.OpenChartEntry("apple-0"), intents.last())
+        compose.waitForIdle()
+        assertTrue(state.chartOpen)
+        compose.onNodeWithText("榜单节目").assertExists()
+        compose.onNodeWithContentDescription("关闭节目预览").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("关闭排行榜").performClick()
+        compose.waitForIdle()
+        assertFalse(state.chartOpen)
+        intents.clear()
         // 精选合集：封面带无障碍名，点了进节目详情
         val lead = d.collections[0].shows[0]
         compose.onNodeWithTag("ex-discover-list")
@@ -195,7 +210,7 @@ class ExpressiveDiscoverUiTest {
         launch(
             ExUiState(
                 view = ExView.Discover, episodes = eps, discover = discover(),
-                chartRegion = "美国", chartTab = "总榜",
+                chartRegion = "美国", chartTab = "总榜", chartEntries = ready,
             ),
         )
         // 榜单入口显示当前地区 · 分类

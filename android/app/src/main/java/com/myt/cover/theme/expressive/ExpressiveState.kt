@@ -1117,6 +1117,8 @@ data class ExUiState(
     val chartLoading: Boolean = false,
     val chartError: String? = null,
     val chartEntries: List<ExChartEntry> = emptyList(),
+    /** 打开榜单浮层时直接进入某条节目的站内预览（发现页排行榜真封面卡片点按）。 */
+    val chartPreviewId: String? = null,
 
     // ---- 年度榜单档案（发现页入口 → ExView.YearEnd；与 Windows「年度档案」同口径）----
     /** 当前快照（本地缓存 / 内置 / 远程更新后）；null = 正在加载。 */
@@ -1574,6 +1576,8 @@ sealed interface ExIntent {
     /** 点分类芯片：同名再点取消（传 null 直接取消）。 */
     data class SetDiscoverChip(val chip: String?) : ExIntent
     data object OpenChart : ExIntent
+    /** 从发现页「排行榜」真封面卡进入榜单浮层并直接展开该条目的站内预览。 */
+    data class OpenChartEntry(val appleId: String) : ExIntent
     data object CloseChart : ExIntent
     data class SelectChartRegion(val region: String) : ExIntent
     data class SelectChartTab(val tab: String) : ExIntent

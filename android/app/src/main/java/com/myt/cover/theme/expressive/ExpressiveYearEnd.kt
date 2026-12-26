@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -788,7 +789,14 @@ private fun ExYeDirectoryRow(list: YearEndList, send: (ExIntent) -> Unit, modifi
 
 /** 档案节目封面：有 http artwork 走统一封面加载源；加载中 / 无图落首两字母圆角标。 */
 @Composable
-internal fun ExYeCover(url: String?, name: String, size: Dp, radius: Dp, large: Boolean) {
+internal fun ExYeCover(
+    url: String?,
+    name: String,
+    size: Dp,
+    radius: Dp,
+    large: Boolean,
+    decorative: Boolean = false,
+) {
     val p = exPalette()
     val loader = LocalExpressiveArtwork.current
     val art by produceState<ImageBitmap?>(initialValue = null, key1 = url) {
@@ -800,6 +808,7 @@ internal fun ExYeCover(url: String?, name: String, size: Dp, radius: Dp, large: 
     }
     Box(
         modifier = Modifier
+            .then(if (decorative) Modifier.clearAndSetSemantics {} else Modifier)
             .size(size)
             .clip(RoundedCornerShape(radius))
             .background(p.surfaceHigh),
