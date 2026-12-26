@@ -119,13 +119,13 @@ class TranscriptRepository(private val context: Context) {
             return@withContext asr
         }
 
-        val fallback = if (episode.transcriptAsset == null && episode.transcriptUrl == null) {
-            TranscriptParser.SAMPLE
-        } else {
-            TranscriptParser.SAMPLE.copy(note = "网络不可用，暂时显示示例文字稿 · 点右上角重试")
-        }
-        if (!force) remember(episode.id, fallback)
-        fallback
+        // 没有文字稿或加载失败时返回空稿，由 UI 显示真实空态；绝不回退到无关的示例文字稿。
+        val hasSource = !episode.transcriptAsset.isNullOrBlank() || !episode.transcriptUrl.isNullOrBlank()
+        TranscriptResult(
+            lines = emptyList(),
+            source = TranscriptSource.LOCAL,
+            note = if (hasSource) "文字稿加载失败 · 点重试" else "本集暂无文字稿",
+        )
     }
 
     fun cacheInfo(): CacheInfo {
