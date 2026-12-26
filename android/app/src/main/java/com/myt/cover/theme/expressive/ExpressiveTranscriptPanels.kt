@@ -140,6 +140,7 @@ private fun ExTranscriptPanelBody(
                             item = v,
                             onToggle = { send(ExIntent.ToggleWordKnown(v.word)) },
                             onRemove = { send(ExIntent.RemoveWord(v.word)) },
+                            modifier = exAnimateItem(),
                         )
                     }
                 }
@@ -283,10 +284,15 @@ private fun ExReaderMarkRow(mark: ExBookmarkItem, onSeek: (Double) -> Unit) {
 }
 
 @Composable
-private fun ExReaderVocabRow(item: ExVocabItem, onToggle: () -> Unit, onRemove: () -> Unit) {
+private fun ExReaderVocabRow(
+    item: ExVocabItem,
+    onToggle: () -> Unit,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val p = exPalette()
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .exClick(onClick = onToggle, pressScale = 0.99f, highlight = 0.04f)
             .padding(vertical = 6.dp),

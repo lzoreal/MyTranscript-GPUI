@@ -161,7 +161,7 @@ fun ExLocalFilesView(
             } else {
                 item(key = "gap") { Spacer(Modifier.height(8.dp)) }
                 items(files, key = { it.id }, contentType = { "local" }) { item ->
-                    ExLocalFileRow(item, send)
+                    ExLocalFileRow(item, send, modifier = exAnimateItem())
                 }
             }
         }
@@ -194,10 +194,10 @@ internal fun ExLocalFilesSheet(state: ExUiState, send: (ExIntent) -> Unit) {
 private enum class ExLocalOverlay { Record, Import, Link }
 
 @Composable
-private fun ExLocalFileRow(item: ExLocalFile, send: (ExIntent) -> Unit) {
+private fun ExLocalFileRow(item: ExLocalFile, send: (ExIntent) -> Unit, modifier: Modifier = Modifier) {
     val p = exPalette()
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp),
+        modifier = modifier.fillMaxWidth().padding(vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
