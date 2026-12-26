@@ -230,6 +230,34 @@ class RadioNowPlayingTest {
         assertNull(RadioNowPlayingRules.merge(null, null))
     }
 
+    @Test fun repeatedPollKeepsFirstObservedAnchorForSameTrack() {
+        val first = RadioNowPlaying("s", "The City", "Mark–Almond", fetchedAt = 1_000L)
+        val second = RadioNowPlaying("s", "The City", "Mark–Almond", fetchedAt = 31_000L)
+        assertEquals(1_000L, RadioNowPlayingRules.withAnchor(first, second)?.fetchedAt)
+
+        // 只有一方带观测时间时沿用有效锚点；换歌才使用新的观测时刻。
+        val noAnchor = first.copy(fetchedAt = 0L)
+        assertEquals(1_000L, RadioNowPlayingRules.withAnchor(first, noAnchor)?.fetchedAt)
+        assertEquals(1_000L, RadioNowPlayingRules.withAnchor(noAnchor, first)?.fetchedAt)
+        val nextSong = RadioNowPlaying("s", "Another Song", "Mark–Almond", fetchedAt = 61_000L)
+        assertEquals(61_000L, RadioNowPlayingRules.withAnchor(first, nextSong)?.fetchedAt)
+        assertNull(RadioNowPlayingRules.withAnchor(first, null))
+    }
+
+    @Test fun sameTrackAllowsArtistFilledLaterButRejectsDifferentArtist() {
+        val api = RadioNowPlaying("s", "The City", "", fetchedAt = 1_000L)
+        val icy = RadioNowPlaying("s", "The City", "Mark–Almond", fetchedAt = 2_000L)
+        assertTrue(RadioNowPlayingRules.sameTrack(api, icy))
+        // API 与 ICY 是同一首歌时用更早的观测时间，合并后仍保留 ICY 补全的艺人。
+        val merged = RadioNowPlayingRules.merge(api, icy)
+        assertEquals(1_000L, merged?.fetchedAt)
+        assertEquals("Mark–Almond", merged?.artist)
+
+        val otherArtist = RadioNowPlaying("s", "The City", "Someone Else", fetchedAt = 5_000L)
+        assertFalse(RadioNowPlayingRules.sameTrack(icy, otherArtist))
+        assertEquals(5_000L, RadioNowPlayingRules.withAnchor(icy, otherArtist)?.fetchedAt)
+    }
+
     @Test fun httpsUrlValidationRejectsInsecureAndWhitespace() {
         assertTrue(RadioNowPlayingRules.isHttpsUrl("https://img.example.com/a.jpg"))
         assertFalse(RadioNowPlayingRules.isHttpsUrl("http://img.example.com/a.jpg"))

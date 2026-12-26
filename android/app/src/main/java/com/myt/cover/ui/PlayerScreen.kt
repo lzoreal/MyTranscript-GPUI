@@ -1479,7 +1479,8 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                                     tickMs = System.currentTimeMillis()
                                 }
                             }
-                            val base = np.fetchedAt.takeIf { it > 0 } ?: tickMs
+                            val fallbackBase = remember(lyricKey) { System.currentTimeMillis() }
+                            val base = np.fetchedAt.takeIf { it > 0 } ?: fallbackBase
                             val posMs = (tickMs - base).coerceAtLeast(0L) + station.lyricsOffsetMs
                             val active = if (lyricsSynced) RadioLyricsRules.activeIndex(lyricLines, posMs) else -1
                             val start = if (lyricsSynced) (active - 2).coerceAtLeast(0) else 0

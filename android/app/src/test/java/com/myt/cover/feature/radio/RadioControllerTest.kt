@@ -3,6 +3,7 @@ package com.myt.cover.feature.radio
 import com.myt.cover.data.RadioNowPlaying
 import com.myt.cover.data.RadioScheduleResult
 import com.myt.cover.data.RadioStation
+import com.myt.cover.playback.IcyMetadataBus
 import com.myt.cover.playback.PlaybackUiState
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineDispatcher
@@ -64,6 +65,7 @@ class RadioControllerTest {
         val prefs = prefs
         val queue = QueueDispatcher()
         val toasts = mutableListOf<String>()
+        var nowMs = 1_700_000_000_000L
         val controller = RadioController(
             scope = CoroutineScope(SupervisorJob() + queue),
             gateway = gateway,
@@ -71,7 +73,7 @@ class RadioControllerTest {
             io = queue,
             toast = { toasts += it },
             onChange = {},
-            now = { 1_700_000_000_000L },
+            now = { nowMs },
             pollMs = 30_000L,
         )
     }
@@ -164,6 +166,35 @@ class RadioControllerTest {
         val active = PlaybackUiState(currentMediaId = "ep1")
         h.controller.syncIcyMetadata(active, active)
         assertNull(h.controller.state.icyNowPlaying)
+    }
+
+    @Test fun syncIcyMetadataAnchorsLyricClockAndKeepsItForSameTrack() {
+        val h = Harness()
+        val s = station("s1")
+        h.controller.activate(s)
+        val mediaId = h.controller.mediaId(s)
+        val playback = PlaybackUiState(currentMediaId = mediaId)
+        try {
+            IcyMetadataBus.publish(mediaId, "Artist - First Song")
+            h.controller.syncIcyMetadata(playback, playback)
+            val first = h.controller.state.icyNowPlaying
+            assertNotNull(first)
+            assertEquals(h.nowMs, first?.fetchedAt)
+
+            // 同一首歌的再次回调（分隔符不同但解析为同曲）保留首次观测时间。
+            h.nowMs += 7_000L
+            IcyMetadataBus.publish(mediaId, "Artist – First Song")
+            h.controller.syncIcyMetadata(playback, playback)
+            assertEquals(first?.fetchedAt, h.controller.state.icyNowPlaying?.fetchedAt)
+
+            // 换歌后采用新的观测时间。
+            h.nowMs += 30_000L
+            IcyMetadataBus.publish(mediaId, "Artist - Second Song")
+            h.controller.syncIcyMetadata(playback, playback)
+            assertEquals(h.nowMs, h.controller.state.icyNowPlaying?.fetchedAt)
+        } finally {
+            IcyMetadataBus.clear()
+        }
     }
 
     @Test fun cancelAllCancelsInFlightLoad() {

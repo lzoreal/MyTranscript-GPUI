@@ -75,7 +75,9 @@ internal fun ExRadioLyricsTranscript(
             tickMs = System.currentTimeMillis()
         }
     }
-    val base = rp?.nowFetchedAt?.takeIf { it > 0L } ?: tickMs
+    // 元数据未带观测时间（0）时也要按本曲首次展示时刻锁定基准，不能在每次 tick 重置回 0。
+    val fallbackBase = remember(rp?.nowArtist, rp?.nowTitle) { System.currentTimeMillis() }
+    val base = rp?.nowFetchedAt?.takeIf { it > 0L } ?: fallbackBase
     val posMs = if (rp != null) (tickMs - base).coerceAtLeast(0L) + rp.lyricsOffsetMs else 0L
     val active = if (synced && rawLines.isNotEmpty()) ExpressiveMapping.activeLyricIndex(rawLines, posMs) else -1
     val lines = remember(rawLines) {

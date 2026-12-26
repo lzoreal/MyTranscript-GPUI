@@ -302,7 +302,10 @@ class RadioController(
                     withContext(io) { gateway.fetchNowPlaying(station) }
                 }.getOrNull()
                 if (state.activeStation?.id != station.id) return@launch
-                if (fetched != null) emit(state.copy(apiNowPlaying = fetched))
+                // 同一首歌重复轮询只更新标题/封面等元数据，不重置歌词时间基准；换歌才换锚点。
+                if (fetched != null) {
+                    emit(state.copy(apiNowPlaying = RadioNowPlayingRules.withAnchor(state.apiNowPlaying, fetched)))
+                }
                 delay(intervalMs)
             }
         }
@@ -337,8 +340,9 @@ class RadioController(
             return
         }
         lastIcyRaw = raw
-        val parsed = if (raw != null) RadioNowPlayingRules.fromIcy(live, raw) else null
-        if (parsed != state.icyNowPlaying) emit(state.copy(icyNowPlaying = parsed))
+        val parsed = if (raw != null) RadioNowPlayingRules.fromIcy(live, raw, now()) else null
+        val anchored = RadioNowPlayingRules.withAnchor(state.icyNowPlaying, parsed)
+        if (anchored != state.icyNowPlaying) emit(state.copy(icyNowPlaying = anchored))
     }
 
     fun cancelAll() {

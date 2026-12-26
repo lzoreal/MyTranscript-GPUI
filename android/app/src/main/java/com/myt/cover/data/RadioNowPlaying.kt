@@ -213,13 +213,44 @@ object RadioNowPlayingRules {
         )
     }
 
+    private val TRACK_PUNCT = Regex("[^\\p{L}\\p{N}]+")
+
+    private fun trackText(raw: String): String = cleanText(raw).lowercase().replace(TRACK_PUNCT, "")
+
+    /** 两条在播元数据是否描述同一首歌：标题归一后相同，艺人相同或一方暂缺/包含另一方。 */
+    fun sameTrack(a: RadioNowPlaying, b: RadioNowPlaying): Boolean {
+        val ta = trackText(a.title)
+        val tb = trackText(b.title)
+        if (ta.isEmpty() || ta != tb) return false
+        val aa = trackText(a.artist)
+        val ba = trackText(b.artist)
+        return aa == ba || aa.isEmpty() || ba.isEmpty() || aa.contains(ba) || ba.contains(aa)
+    }
+
+    private fun earliestAnchor(a: Long, b: Long): Long = listOf(a, b).filter { it > 0L }.minOrNull() ?: 0L
+
+    /**
+     * 同一首歌被重复观测（轮询刷新 / ICY 再次回调 / API 与 ICY 合并）时保留最早的首次观测时刻，
+     * 让歌词时间基准稳定前进；只有换歌或换台才采用新的观测时间。
+     */
+    fun withAnchor(previous: RadioNowPlaying?, incoming: RadioNowPlaying?): RadioNowPlaying? {
+        if (incoming == null) return null
+        if (previous == null || previous.stationId != incoming.stationId || !sameTrack(previous, incoming)) {
+            return incoming
+        }
+        return incoming.copy(fetchedAt = earliestAnchor(previous.fetchedAt, incoming.fetchedAt))
+    }
+
     /** 台方 API 与 ICY 合并：API 有结构化标题/专辑/封面时优先，ICY 只补缺失的艺人。 */
     fun merge(api: RadioNowPlaying?, icy: RadioNowPlaying?): RadioNowPlaying? {
         if (api == null) return icy
         if (icy == null) return api
+        val same = sameTrack(api, icy)
+        val anchor = if (same) earliestAnchor(api.fetchedAt, icy.fetchedAt) else api.fetchedAt.takeIf { it > 0L } ?: icy.fetchedAt
         return api.copy(
             artist = api.artist.ifBlank { icy.artist },
             raw = api.raw.ifBlank { icy.raw },
+            fetchedAt = anchor,
         )
     }
 
