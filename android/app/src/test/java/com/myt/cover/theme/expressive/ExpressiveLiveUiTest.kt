@@ -229,18 +229,21 @@ class ExpressiveLiveUiTest {
 
     @Test
     fun settings_live_switch_and_advance_chips_dispatch() {
-        launch(base(ExView.Settings).copy(live = liveOn().copy(on = false)))
+        // 设置页只需验证开关与提前量：抹掉正在播放态避免悬浮迷你条盖住下方设置卡片，点按坐标才稳定。
+        launch(base(ExView.Settings).copy(nowPlayingId = null, live = liveOn().copy(on = false)))
         compose.onNodeWithText("实时识别").performScrollTo().assertExists()
         compose.onNodeWithText("实时字幕提前量").performScrollTo().assertExists()
         // 开关数量：外观卡 5（含拟物动效）+ 实时识别 1 + 播放卡 3 + 字幕样式卡 2 + 模块卡 4 + 广告区间跳过 1 + 自动刷新卡 3（本用例只会动静止的实时识别开关）
         compose.onAllNodes(isToggleable()).assertCountEquals(21)
-        compose.onAllNodes(isToggleable())[5].performClick()
+        compose.onAllNodes(isToggleable())[5].performScrollTo().performClick()
         assertEquals(ExIntent.SetModuleLiveAsr(false), intents.last())
         // 提前量选项（当前 60 秒 = 1 分钟）：点「15 秒」发 SetAdvanceSecs(15)
-        // 「15 秒」也出现在下方「快退」芯片组里，按出现顺序第一枚是提前量
-        compose.onAllNodesWithText("15 秒").onFirst().performScrollTo().performClick()
+        // 「15 秒」也出现在下方「快退」芯片组里，按出现顺序第一枚是提前量；先把下一张卡带入视口，
+        // 保证提前量行滚到悬浮迷你条/底栏之上再点，避免点到覆盖层。
+        compose.onNodeWithText("自动连播下一集").performScrollTo()
+        compose.onAllNodesWithText("15 秒").onFirst().performClick()
         assertEquals(ExIntent.SetAdvanceSecs(15), intents.last())
-        compose.onNodeWithText("跟随播放").performScrollTo().performClick()
+        compose.onNodeWithText("跟随播放").performClick()
         assertEquals(ExIntent.SetAdvanceSecs(0), intents.last())
         assertTrue(intents.isNotEmpty())
     }

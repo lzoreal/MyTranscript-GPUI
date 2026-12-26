@@ -1,6 +1,10 @@
 package com.myt.cover.theme.expressive
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -28,6 +32,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +42,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
@@ -148,6 +154,13 @@ fun ExSettingsView(
             }
             ExSwitchRow("封面动态取色", state.dynamicColor, onCheckedChange = { send(ExIntent.SetDynamicColor(it)) })
             ExSwitchRow("液态玻璃", state.glass, onCheckedChange = { send(ExIntent.SetGlass(it)) })
+            AnimatedVisibility(
+                visible = state.glass,
+                enter = if (state.motion) fadeIn(tween(160)) + expandVertically(tween(180)) else EnterTransition.None,
+                exit = if (state.motion) fadeOut(tween(120)) + shrinkVertically(tween(140)) else ExitTransition.None,
+            ) {
+                ExGlassStrengthControl(strength = state.glassStrength, send = send)
+            }
             ExSwitchRow("界面动效", state.motion, onCheckedChange = { send(ExIntent.SetMotion(it)) })
             ExSwitchRow("拟物动效", state.matter, onCheckedChange = { send(ExIntent.SetMatter(it)) })
             ExSwitchRow("学习卡片", state.cardsEnabled, onCheckedChange = { send(ExIntent.SetPluginCards(it)) })
@@ -1125,6 +1138,80 @@ fun ExSettingsView(
 }
 
 /** 设置项 · 顶部搜索框：玻璃胶囊 + 放大镜 + 占位「搜索设置项」+ 有内容时右侧清除钮（对齐经典设置页顶部搜索框）。 */
+/**
+ * 液态玻璃强度：只在液态玻璃开启时出现；滑块走应用同一套 [ExSlider] 视觉与无障碍语义，
+ * 0–100 按 5% 步进归一（不画刻度线）；下方材质样张随强度即时联动，关闭开关时整体收起并保留原值。
+ */
+@Composable
+private fun ExGlassStrengthControl(
+    strength: Int,
+    send: (ExIntent) -> Unit,
+) {
+    val p = exPalette()
+    val clamped = strength.coerceIn(0, 100)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(28.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            ExText("液态玻璃强度", size = 14.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant)
+            ExText("$clamped%", size = 14.sp, weight = FontWeight.SemiBold, color = p.primary)
+        }
+        ExSlider(
+            value = clamped.toFloat(),
+            onValueChange = { send(ExIntent.SetGlassStrength(ExpressiveMapping.snapGlassStrength(it))) },
+            contentDescription = "液态玻璃强度",
+            stateDescription = "$clamped%",
+            modifier = Modifier.fillMaxWidth(),
+            valueRange = 0f..100f,
+            steps = 19,
+        )
+        Spacer(Modifier.height(4.dp))
+        ExGlassSample(strength = clamped)
+    }
+}
+
+/** 材质样张：彩色底板中央放一枚 Aa 玻璃圆片，直接反馈当前强度；与设置页卡片共用同一材质实现。 */
+@Composable
+private fun ExGlassSample(strength: Int) {
+    val p = exPalette()
+    val chrome = LocalExpressiveChrome.current
+    val sampleChrome = remember(chrome.palette, strength) {
+        chrome.copy(glass = true, glassStrength = strength)
+    }
+    val shape = RoundedCornerShape(18.dp)
+    CompositionLocalProvider(LocalExpressiveChrome provides sampleChrome) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+                .clip(shape)
+                .background(
+                    Brush.linearGradient(
+                        0f to p.primary.copy(alpha = 0.86f),
+                        0.55f to p.secondaryContainer,
+                        1f to p.surfaceHigh,
+                    )
+                )
+                .semantics(mergeDescendants = true) { contentDescription = "液态玻璃强度预览" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .exGlass(RoundedCornerShape(16.dp), 16.dp, fill = p.surfaceLow)
+                    .padding(horizontal = 16.dp, vertical = 9.dp),
+            ) {
+                ExText("Aa", size = 17.sp, weight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
 @Composable
 private fun ExSettingsSearchField(value: String, onChange: (String) -> Unit) {
     val p = exPalette()

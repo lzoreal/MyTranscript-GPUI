@@ -101,6 +101,7 @@ class ExpressiveUiTest {
         is ExIntent.SetAppearance -> s.copy(appearance = i.mode)
         is ExIntent.SetPlayerStyle -> s.copy(playerStyle = i.style)
         is ExIntent.SetGlass -> s.copy(glass = i.on)
+        is ExIntent.SetGlassStrength -> s.copy(glassStrength = ExpressiveMapping.snapGlassStrength(i.value))
         is ExIntent.SetMotion -> s.copy(motion = i.on)
         is ExIntent.SetMatter -> s.copy(matter = i.on)
         is ExIntent.SetDynamicColor -> s.copy(dynamicColor = i.on)
@@ -561,6 +562,35 @@ class ExpressiveUiTest {
         compose.runOnIdle { state = state.copy(transcriptLoading = false) }
         compose.onNodeWithText("暂无文字稿").assertExists()
         compose.onAllNodesWithText("正在加载文字稿…").assertCountEquals(0)
+    }
+
+    @Test
+    fun settings_glass_strength_slider_drives_preview_and_remembers_across_switch() {
+        launch(baseState().copy(view = ExView.Settings, glass = true, glassStrength = 100))
+        compose.onNodeWithText("液态玻璃强度").assertExists()
+        compose.onNodeWithText("100%").assertExists()
+        compose.onNodeWithContentDescription("液态玻璃强度预览").assertExists()
+
+        // 滑块走读屏进度语义（SetProgress）也按 5% 归一：52 → 50，并立即回写界面态与样张读数。
+        compose.onNodeWithContentDescription("液态玻璃强度")
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(52f) }
+        assertEquals(ExIntent.SetGlassStrength(50), intents.last())
+        assertEquals(50, state.glassStrength)
+        compose.onNodeWithText("50%").assertExists()
+
+        // 关掉液态玻璃：强度控件收起，但原值保留；重新打开后恢复 50% 与预览。
+        compose.onAllNodes(isToggleable())[1].performClick()
+        compose.waitForIdle()
+        assertEquals(ExIntent.SetGlass(false), intents.last())
+        assertFalse(state.glass)
+        compose.onAllNodesWithContentDescription("液态玻璃强度").assertCountEquals(0)
+        assertEquals(50, state.glassStrength)
+
+        compose.onAllNodes(isToggleable())[1].performClick()
+        compose.waitForIdle()
+        assertTrue(state.glass)
+        compose.onNodeWithContentDescription("液态玻璃强度").assertExists()
+        compose.onNodeWithText("50%").assertExists()
     }
 
     @Test
