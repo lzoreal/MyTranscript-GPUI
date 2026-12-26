@@ -15,19 +15,33 @@ class ChartParsingTest {
     @Test fun catalogMatchesPrototypeDimensions() {
         assertEquals(22, ChartCatalog.regions.size)
         assertEquals(11, ChartCatalog.tabs.size)
-        assertEquals("美国", ChartCatalog.regions.first())
-        assertEquals("芬兰", ChartCatalog.regions.last())
+        // 对齐 Windows 桌面端 STORES / CATS：中国大陆居首，新西兰收尾；10 个分类。
+        assertEquals("中国大陆", ChartCatalog.regions.first())
+        assertEquals("新西兰", ChartCatalog.regions.last())
+        assertEquals(listOf("阿联酋", "南非", "新西兰"), ChartCatalog.regions.takeLast(3))
         assertEquals("总榜", ChartCatalog.tabs.first())
-        assertEquals("喜剧", ChartCatalog.tabs.last())
+        assertEquals("艺术", ChartCatalog.tabs.last())
+        assertEquals("cn", ChartCatalog.regionCode("中国大陆"))
         assertEquals("us", ChartCatalog.regionCode("美国"))
         assertEquals("tw", ChartCatalog.regionCode("中国台湾"))
         assertEquals("hk", ChartCatalog.regionCode("中国香港"))
+        assertEquals("ae", ChartCatalog.regionCode("阿联酋"))
+        assertEquals("nz", ChartCatalog.regionCode("新西兰"))
         assertEquals("https://itunes.apple.com/us/rss/toppodcasts/limit=50/json", ChartCatalog.chartUrl("美国", "总榜"))
         assertEquals(
-            "https://itunes.apple.com/cn/rss/toppodcasts/limit=25/genre=1318/json",
-            ChartCatalog.chartUrl("中国", "科技"),
+            "https://itunes.apple.com/cn/rss/toppodcasts/limit=50/genre=1318/json",
+            ChartCatalog.chartUrl("中国大陆", "科技"),
         )
-        assertEquals(1512, ChartCatalog.genreId("心理"))
+        assertEquals(1318, ChartCatalog.genreId("科技"))
+        assertEquals(1321, ChartCatalog.genreId("商业"))
+        assertEquals(1303, ChartCatalog.genreId("喜剧"))
+        assertEquals(1489, ChartCatalog.genreId("新闻"))
+        assertEquals(1324, ChartCatalog.genreId("社会与文化"))
+        assertEquals(1533, ChartCatalog.genreId("科学"))
+        assertEquals(1512, ChartCatalog.genreId("健康"))
+        assertEquals(1487, ChartCatalog.genreId("历史"))
+        assertEquals(1488, ChartCatalog.genreId("真实犯罪"))
+        assertEquals(1301, ChartCatalog.genreId("艺术"))
         assertTrue(ChartCatalog.tabs.drop(1).all { ChartCatalog.genreId(it) != null })
     }
 
@@ -120,7 +134,7 @@ class ChartParsingTest {
             ChartParsing.decodeFeedMap("""{"7":"https://ok.example.com/feed","8":"javascript:x","9":""}"""),
         )
         assertEquals("us-top.json", ChartCatalog.cacheKey("美国", "总榜"))
-        assertEquals("cn-g1318.json", ChartCatalog.cacheKey("中国", "科技"))
+        assertEquals("cn-g1318.json", ChartCatalog.cacheKey("中国大陆", "科技"))
     }
 
     @Test fun chartCacheFallsBackToDiskOnNetworkFailure() {
@@ -144,7 +158,7 @@ class ChartParsingTest {
             assertEquals("The Daily", emptyFallback[0].name)
 
             // 无缓存且网络失败：抛错交给界面显示错误态。
-            val missing = ChartCache.file(dir, "中国", "科技")
+            val missing = ChartCache.file(dir, "中国大陆", "科技")
             var threw = false
             try {
                 ChartCache.load(missing) { throw IOException("offline") }
@@ -191,5 +205,41 @@ class ChartParsingTest {
         }
         val hits = ChartParsing.parseSearchHits("""{"results":[$items]}""")
         assertEquals(ChartParsing.MAX_SEARCH_HITS, hits.size)
+    }
+    @Test fun enrichParsesLookupAndMergesWindowsFields() {
+        val raw = """
+            {"resultCount":2,"results":[
+              {"collectionId":1502871393,"artistName":"All-In Podcast, LLC","primaryGenreName":"Technology",
+               "trackCount":210,"feedUrl":"https://feeds.example.com/all-in.xml","artworkUrl600":"https://is1.mzstatic.com/a/600x600bb.jpg"},
+              {"collectionId":42,"artistName":"","primaryGenreName":"Comedy","trackCount":12,"feedUrl":"ftp://bad/feed"}
+            ]}
+        """.trimIndent()
+        val enrich = ChartParsing.parseEnrich(raw)
+        assertEquals(2, enrich.size)
+        assertEquals("科技", enrich.getValue("1502871393").genre)
+        assertEquals(210, enrich.getValue("1502871393").count)
+        assertEquals("https://feeds.example.com/all-in.xml", enrich.getValue("1502871393").feed)
+        assertEquals("", enrich.getValue("42").feed)
+        val entries = listOf(
+            ChartEntry("1502871393", "All-In Podcast", "Old", "", "https://a/170x170bb.jpg", "https://apple/1"),
+            ChartEntry("42", "Comedy Show", "Somebody", "喜剧", "", ""),
+            ChartEntry("99", "Unknown", "Host", "历史", "", ""),
+        )
+        val merged = ChartParsing.applyEnrich(entries, enrich)
+        assertEquals("All-In Podcast, LLC", merged[0].artist)
+        assertEquals("科技", merged[0].genre)
+        assertEquals(210, merged[0].count)
+        assertEquals("https://feeds.example.com/all-in.xml", merged[0].feed)
+        assertEquals("https://is1.mzstatic.com/a/600x600bb.jpg", merged[0].artworkUrl)
+        // 已有分类保留，不覆盖；空 author 保留原值
+        assertEquals("喜剧", merged[1].genre)
+        assertEquals("Somebody", merged[1].artist)
+        assertEquals(12, merged[1].count)
+        assertEquals("", merged[1].feed)
+        // 未命中条目原样保留
+        assertEquals(entries[2], merged[2])
+        assertEquals("feeds.example.com", ChartParsing.showHost("https://www.feeds.example.com/a/b?x=1"))
+        assertEquals("", ChartParsing.showHost("  "))
+        assertEquals("https://is1.mzstatic.com/a/600x600bb.jpg", ChartParsing.upgradeArtwork600("https://is1.mzstatic.com/a/100x100bb.jpg"))
     }
 }

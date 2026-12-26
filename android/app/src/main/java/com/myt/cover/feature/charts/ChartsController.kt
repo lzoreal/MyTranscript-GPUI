@@ -13,7 +13,7 @@ data class ChartsState(
     val entries: List<ChartEntry> = emptyList(),
     val loading: Boolean = false,
     val error: String? = null,
-    val region: String = "美国",
+    val region: String = "中国大陆",
     val tab: String = "总榜",
     val subscribingId: String? = null,
     val feedMap: Map<String, String> = emptyMap(),
@@ -92,7 +92,8 @@ class ChartsController(
     }
 
     fun selectChartRegion(region: String) {
-        if (region != state.region) loadChart(region = region, tab = state.tab)
+        // 对齐 Windows 桌面端：切换地区回到总榜（disc_cat 清零）。
+        if (region != state.region) loadChart(region = region, tab = "总榜")
     }
 
     fun selectChartTab(tab: String) {
@@ -116,7 +117,9 @@ class ChartsController(
         }
         emit(state.copy(subscribingId = entry.appleId))
         scope.launch {
-            val result = runCatching { gateway.lookupFeedUrl(entry.appleId) }
+            // 榜单批量 lookup 已补到 RSS 时直接用，免二次查询（对齐 Windows 榜单行 feed）。
+            val knownFeed = entry.feed.trim().takeIf { it.startsWith("http://") || it.startsWith("https://") }
+            val result = if (knownFeed != null) Result.success(knownFeed) else runCatching { gateway.lookupFeedUrl(entry.appleId) }
             val feed = result.getOrNull().orEmpty()
             emit(state.copy(subscribingId = null))
             if (feed.isBlank()) {

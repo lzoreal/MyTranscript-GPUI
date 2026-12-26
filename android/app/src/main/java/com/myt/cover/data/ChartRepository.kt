@@ -33,33 +33,44 @@ data class ChartEntry(
     val genre: String,
     val artworkUrl: String,
     val link: String,
+    /** 节目总集数（Apple lookup trackCount；0 = 尚未补全）。 */
+    val count: Int = 0,
+    /** RSS feedUrl（Apple lookup 补全；空 = 订阅时再查）。 */
+    val feed: String = "",
 )
 
-/** 22 个地区与 11 个分类，逐字对齐 cover-tint-2026 原型的 CHART_REGIONS / CHART_TABS。 */
+/** iTunes lookup 补全的节目资料（作者 / 中文分类 / 600 封面 / 集数 / RSS）。 */
+data class ChartEnrichment(
+    val artist: String = "",
+    val genre: String = "",
+    val artworkUrl: String = "",
+    val count: Int = 0,
+    val feed: String = "",
+)
+
+/** 22 个地区与 11 个分类，逐项对齐 Windows 桌面端 `src/pages/discover/chart.rs` 的 STORES / CATS。 */
 object ChartCatalog {
     val regions = listOf(
-        "美国", "中国", "英国", "日本", "德国", "法国", "加拿大", "澳大利亚", "印度", "巴西", "墨西哥",
-        "西班牙", "意大利", "荷兰", "韩国", "新加坡", "中国台湾", "中国香港", "瑞典", "挪威", "丹麦", "芬兰",
+        "中国大陆", "美国", "英国", "日本", "韩国", "中国香港", "中国台湾", "新加坡", "加拿大", "澳大利亚",
+        "德国", "法国", "西班牙", "意大利", "荷兰", "瑞典", "巴西", "墨西哥", "印度", "阿联酋", "南非", "新西兰",
     )
-    val tabs = listOf("总榜", "科技", "设计", "心理", "历史", "犯罪", "商业", "科学", "音乐", "社会", "喜剧")
+    val tabs = listOf("总榜", "科技", "商业", "喜剧", "新闻", "社会与文化", "科学", "健康", "历史", "真实犯罪", "艺术")
 
     private val regionCodes = mapOf(
-        "美国" to "us", "中国" to "cn", "英国" to "gb", "日本" to "jp", "德国" to "de", "法国" to "fr",
-        "加拿大" to "ca", "澳大利亚" to "au", "印度" to "in", "巴西" to "br", "墨西哥" to "mx",
-        "西班牙" to "es", "意大利" to "it", "荷兰" to "nl", "韩国" to "kr", "新加坡" to "sg",
-        "中国台湾" to "tw", "中国香港" to "hk", "瑞典" to "se", "挪威" to "no", "丹麦" to "dk", "芬兰" to "fi",
+        "中国大陆" to "cn", "美国" to "us", "英国" to "gb", "日本" to "jp", "韩国" to "kr",
+        "中国香港" to "hk", "中国台湾" to "tw", "新加坡" to "sg", "加拿大" to "ca", "澳大利亚" to "au",
+        "德国" to "de", "法国" to "fr", "西班牙" to "es", "意大利" to "it", "荷兰" to "nl",
+        "瑞典" to "se", "巴西" to "br", "墨西哥" to "mx", "印度" to "in", "阿联酋" to "ae",
+        "南非" to "za", "新西兰" to "nz",
     )
 
-    /** 总榜为 null；其余为 Apple Podcasts 分类 genre id（已逐项用公开 RSS 接口验证过）。 */
+    /** 总榜为 null；其余为 Apple Podcasts 分类 genre id（与桌面端 `disc_genre` 一一对应）。 */
     private val tabGenres = mapOf(
-        "科技" to 1318, "设计" to 1402,
-        // Apple 播客没有独立的「心理」分类榜，心理内容归在 Health & Fitness（1512）。
-        "心理" to 1512,
-        "历史" to 1487, "犯罪" to 1488, "商业" to 1321, "科学" to 1533,
-        "音乐" to 1310, "社会" to 1324, "喜剧" to 1303,
+        "科技" to 1318, "商业" to 1321, "喜剧" to 1303, "新闻" to 1489, "社会与文化" to 1324,
+        "科学" to 1533, "健康" to 1512, "历史" to 1487, "真实犯罪" to 1488, "艺术" to 1301,
     )
 
-    fun regionCode(label: String): String = regionCodes[label] ?: "us"
+    fun regionCode(label: String): String = regionCodes[label] ?: "cn"
 
     fun genreId(tab: String): Int? = tabGenres[tab]
 
@@ -69,7 +80,7 @@ object ChartCatalog {
         return if (genre == null) {
             "https://itunes.apple.com/$code/rss/toppodcasts/limit=50/json"
         } else {
-            "https://itunes.apple.com/$code/rss/toppodcasts/limit=25/genre=$genre/json"
+            "https://itunes.apple.com/$code/rss/toppodcasts/limit=50/genre=$genre/json"
         }
     }
 
@@ -172,6 +183,77 @@ object ChartParsing {
         Regex("/\\d+x\\d+bb\\.(jpg|jpeg|png|webp)", RegexOption.IGNORE_CASE)
             .replace(url, "/300x300bb.\$1")
 
+    /** 把 Apple 的 100x100 / 170x170 缩略图换成 600x600bb，封面/播放页大图用。 */
+    fun upgradeArtwork600(url: String): String =
+        Regex("/\\d+x\\d+bb\\.(jpg|jpeg|png|webp)", RegexOption.IGNORE_CASE)
+            .replace(url, "/600x600bb.\$1")
+
+    /** 源站域名：去掉协议、路径与 www.（对齐 Windows `show_host`）。 */
+    fun showHost(feed: String): String {
+        val s = feed.trim()
+        if (s.isEmpty()) return ""
+        val afterScheme = s.split("://").getOrNull(1) ?: s
+        val host = afterScheme.split('/', '?', '#').firstOrNull().orEmpty()
+        return host.removePrefix("www.")
+    }
+
+    private fun zhGenre(en: String): String = when (en) {
+        "Technology" -> "科技"
+        "Business" -> "商业"
+        "Entrepreneurship" -> "创业"
+        "Comedy" -> "喜剧"
+        "News" -> "新闻"
+        "Society & Culture" -> "社会与文化"
+        "Science" -> "科学"
+        "Health & Fitness" -> "健康"
+        "History" -> "历史"
+        "True Crime" -> "真实犯罪"
+        "Arts" -> "艺术"
+        "Music" -> "音乐"
+        "Education" -> "教育"
+        "Kids & Family" -> "儿童与家庭"
+        "Leisure" -> "休闲"
+        "Sports" -> "体育"
+        "TV & Film" -> "影视"
+        "Fiction" -> "小说"
+        else -> en
+    }
+
+    /** 批量 lookup JSON（`?id=a,b&entity=podcast`）→ collectionId 到补全资料。 */
+    fun parseEnrich(raw: String): Map<String, ChartEnrichment> {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return emptyMap()
+        val results = runCatching { JSONObject(trimmed).optJSONArray("results") }.getOrNull() ?: return emptyMap()
+        val out = HashMap<String, ChartEnrichment>()
+        for (i in 0 until results.length()) {
+            val obj = results.optJSONObject(i) ?: continue
+            val id = obj.opt("collectionId")?.toString()?.trim().orEmpty()
+            if (id.isEmpty()) continue
+            val feed = obj.optString("feedUrl").trim().takeIf { it.startsWith("http://") || it.startsWith("https://") }.orEmpty()
+            out[id] = ChartEnrichment(
+                artist = obj.optString("artistName").trim(),
+                genre = zhGenre(obj.optString("primaryGenreName").trim()),
+                artworkUrl = obj.optString("artworkUrl600").trim().let { if (it.isEmpty()) "" else upgradeArtwork600(it) },
+                count = obj.optInt("trackCount", 0).coerceAtLeast(0),
+                feed = feed,
+            )
+        }
+        return out
+    }
+
+    /** 把 lookup 结果并回榜单条目（对齐 Windows `enrich_lookup`：只在有值时覆盖/补齐）。 */
+    fun applyEnrich(entries: List<ChartEntry>, enrich: Map<String, ChartEnrichment>): List<ChartEntry> =
+        entries.map { e ->
+            val hit = enrich[e.appleId] ?: return@map e
+            e.copy(
+                artist = hit.artist.ifEmpty { e.artist },
+                genre = e.genre.ifEmpty { hit.genre },
+                artworkUrl = hit.artworkUrl.ifEmpty { e.artworkUrl },
+                count = hit.count,
+                feed = hit.feed.ifEmpty { e.feed },
+            )
+        }
+
     /** 榜单离线缓存（纯 JSON）：编码 / 解码，损坏或空内容返回空列表。 */
     fun encodeCache(entries: List<ChartEntry>): String {
         val arr = JSONArray()
@@ -183,7 +265,9 @@ object ChartParsing {
                     .put("artist", e.artist)
                     .put("genre", e.genre)
                     .put("artworkUrl", e.artworkUrl)
-                    .put("link", e.link),
+                    .put("link", e.link)
+                    .put("count", e.count)
+                    .put("feed", e.feed),
             )
         }
         return JSONObject().put("version", 1).put("entries", arr).toString()
@@ -209,6 +293,8 @@ object ChartParsing {
                     genre = obj.optString("genre").trim(),
                     artworkUrl = obj.optString("artworkUrl").trim(),
                     link = obj.optString("link").trim(),
+                    count = obj.optInt("count", 0).coerceAtLeast(0),
+                    feed = obj.optString("feed").trim().takeIf { it.startsWith("http://") || it.startsWith("https://") }.orEmpty(),
                 )
             )
         }
@@ -283,6 +369,7 @@ internal object ChartCache {
         file: File?,
         force: Boolean = false,
         maxAgeMs: Long = DEFAULT_MAX_AGE_MS,
+        transform: (List<ChartEntry>) -> List<ChartEntry> = { it },
         fetchText: () -> String,
     ): List<ChartEntry> {
         val cached = { read(file)?.takeIf { it.isNotEmpty() } }
@@ -290,7 +377,7 @@ internal object ChartCache {
             cached()?.let { return it }
         }
         try {
-            val entries = ChartParsing.parseEntries(fetchText())
+            val entries = transform(ChartParsing.parseEntries(fetchText()))
             if (entries.isNotEmpty()) {
                 write(file, entries)
                 return entries
@@ -318,8 +405,22 @@ class ChartRepository(cacheRoot: File? = null) {
     suspend fun fetch(regionLabel: String, tab: String, force: Boolean = false): List<ChartEntry> =
         withContext(Dispatchers.IO) {
             val cacheFile = ChartCache.file(chartDir, regionLabel, tab)
-            ChartCache.load(cacheFile, force = force) { getText(ChartCatalog.chartUrl(regionLabel, tab)) }
+            ChartCache.load(
+                cacheFile,
+                force = force,
+                transform = { entries -> enrich(entries, ChartCatalog.regionCode(regionLabel)) },
+            ) { getText(ChartCatalog.chartUrl(regionLabel, tab)) }
         }
+
+    /** 用一次批量 lookup 补齐作者 / 中文分类 / 600 封面 / 集数 / RSS（对齐 Windows `enrich_lookup`）；失败保持原条目。 */
+    private fun enrich(entries: List<ChartEntry>, regionCode: String): List<ChartEntry> {
+        val ids = entries.map { it.appleId }.filter { it.isNotBlank() && !it.startsWith("chart-") }
+        if (ids.isEmpty()) return entries
+        return runCatching {
+            val url = "https://itunes.apple.com/lookup?id=${ids.joinToString(",")}&entity=podcast&country=$regionCode"
+            ChartParsing.applyEnrich(entries, ChartParsing.parseEnrich(getText(url)))
+        }.getOrDefault(entries)
+    }
 
     suspend fun lookupFeedUrl(appleId: String): String = withContext(Dispatchers.IO) {
         if (appleId.isBlank()) return@withContext ""

@@ -410,7 +410,11 @@ internal fun ExChartSheet(state: ExUiState, send: (ExIntent) -> Unit) {
                     ExChip(
                         text = tab,
                         selected = state.chartTab == tab,
-                        onClick = { send(ExIntent.SelectChartTab(tab)) },
+                        // 对齐 Windows：再点当前分类取消分类回到总榜。
+                        onClick = {
+                            val next = if (state.chartTab == tab && tab != "总榜") "总榜" else tab
+                            send(ExIntent.SelectChartTab(next))
+                        },
                     )
                 }
             }
@@ -419,7 +423,11 @@ internal fun ExChartSheet(state: ExUiState, send: (ExIntent) -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ExText(
-                    text = "Apple Podcasts · ${state.chartRegion} · ${state.chartTab}",
+                    text = if (state.chartTab == "总榜") {
+                        "Apple Podcasts 总榜 · ${state.chartRegion} · 前 50"
+                    } else {
+                        "Apple Podcasts 分类榜 · ${state.chartRegion} · ${state.chartTab} · 前 50"
+                    },
                     size = 11.5.sp,
                     weight = FontWeight.Medium,
                     color = p.onSurfaceVariant,

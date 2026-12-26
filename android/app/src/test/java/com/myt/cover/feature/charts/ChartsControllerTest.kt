@@ -117,10 +117,10 @@ class ChartsControllerTest {
     @Test fun loadChartSuccessSetsEntriesAndClearsLoading() {
         val h = Harness()
         h.gateway.fetched = listOf(entry)
-        h.controller.loadChart("中国", "科技")
-        assertEquals(listOf("中国|科技|false"), h.gateway.regions)
+        h.controller.loadChart("中国大陆", "科技")
+        assertEquals(listOf("中国大陆|科技|false"), h.gateway.regions)
         assertEquals(listOf(entry), h.controller.state.entries)
-        assertEquals("中国", h.controller.state.region)
+        assertEquals("中国大陆", h.controller.state.region)
         assertEquals("科技", h.controller.state.tab)
         assertFalse(h.controller.state.loading)
         assertNull(h.controller.state.error)

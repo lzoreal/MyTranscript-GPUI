@@ -191,7 +191,7 @@ class ExpressiveDiscoverUiTest {
         // 浮层标题 + 页面分区标题各一处
         compose.onAllNodesWithText("排行榜").assertCountEquals(2)
         compose.onNodeWithText("正在加载 美国 · 总榜 榜单…").assertExists()
-        compose.onNodeWithText("Apple Podcasts · 美国 · 总榜").assertExists()
+        compose.onNodeWithText("Apple Podcasts 总榜 · 美国 · 前 50").assertExists()
 
         // 换成加载完成的榜单再验行与动作
         compose.runOnIdle {
