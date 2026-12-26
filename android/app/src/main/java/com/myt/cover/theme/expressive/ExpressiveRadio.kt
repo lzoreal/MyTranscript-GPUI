@@ -451,7 +451,14 @@ private fun ExStationSwitch(
                 },
         ) {
             val basePx = with(density) { (maxWidth / 2 + disc / 2 - Signature.NEIGHBOR_PEEK_DP.dp).toPx() }
-            Box(Modifier.align(Alignment.Center).size(disc)) {
+            // 自研「连续实体」：焦点圆标与直播播放页头部封面共用 ex-entity-radio-<id>，起播时圆标连续放大成封面。
+            Box(
+                Modifier
+                    .align(Alignment.Center)
+                    .size(disc)
+                    .then(if (motionOn) Modifier.exEntityMorph("radio-${st.id}") else Modifier)
+                    .testTag("ex-radio-morph"),
+            ) {
                 ExReelDisc(
                     station = st,
                     focused = true,

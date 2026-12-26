@@ -41,13 +41,25 @@ fun Modifier.exCoverMorph(
     show: Show,
     enabled: Boolean = true,
     motion: Boolean = LocalExpressiveMotion.current,
+): Modifier = exEntityMorph("cover-${show.id}", enabled = enabled, motion = motion)
+
+/**
+ * 自研母题「连续实体」的通用共享接力：同一 [key] 的实体在两页之间只移动与缩放（[Matter.Settle] 落位），
+ * 不交叉淡入淡出。用于封面接力（`cover-<showId>`）与电台焦点圆标→直播播放页封面（`radio-<stationId>`）。
+ * 关闭界面动效或缺少共享作用域时原样返回。
+ */
+@Composable
+fun Modifier.exEntityMorph(
+    key: String,
+    enabled: Boolean = true,
+    motion: Boolean = LocalExpressiveMotion.current,
 ): Modifier {
     if (!enabled || !motion) return this
     val shared = LocalExSharedTransition.current ?: return this
     val scope = LocalExTransitionScope.current ?: return this
     return with(shared) {
-        this@exCoverMorph.sharedBounds(
-            sharedContentState = rememberSharedContentState("ex-cover-${show.id}"),
+        this@exEntityMorph.sharedBounds(
+            sharedContentState = rememberSharedContentState("ex-entity-$key"),
             animatedVisibilityScope = scope,
             enter = EnterTransition.None,
             exit = ExitTransition.None,

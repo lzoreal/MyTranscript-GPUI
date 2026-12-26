@@ -273,6 +273,8 @@ class ExpressiveRadioUiTest {
         launch(radioState().copy(matter = false))
         compose.onAllNodesWithTag("ex-station-reel").assertCountEquals(0)
         compose.onNodeWithTag("ex-station-switch").assertExists()
+        // 自研连续实体：焦点圆标挂共享接力 key，与直播播放页头部封面同源
+        compose.onNodeWithTag("ex-radio-morph").assertExists()
         compose.onNodeWithContentDescription("换台，第 3 台，共 3 台").assertExists()
         // 焦点落在在播台 FIP，左右邻标只在屏缘露边
         compose.onNodeWithContentDescription("切到 KEXP 90.3 FM").assertExists()
@@ -303,6 +305,10 @@ class ExpressiveRadioUiTest {
         compose.onNodeWithTag("ex-station-switch").assertExists()
         compose.onNodeWithContentDescription("播放 KEXP 90.3 FM").performClick()
         assertEquals(ExIntent.PlayStation("s2"), intents.last())
+        // 起播后进入电台直播播放页：头部封面接住同一共享 key（圆标连续放大成封面）
+        compose.waitForIdle()
+        compose.onNodeWithTag("ex-radio-player-cover").assertExists()
+        compose.onNodeWithText("正在直播").assertExists()
     }
 
     @Test

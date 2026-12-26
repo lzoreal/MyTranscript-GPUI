@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -116,8 +117,12 @@ fun ExRadioPlayerView(
                 artist = rp.nowArtist,
             )
             val artShape = RoundedCornerShape(30.dp)
+            // 自研「连续实体」：与电台页焦点圆标（ex-radio-morph）共用同一 key，起播时圆标连续放大落位成头部封面。
+            val morphOn = LocalExpressiveMotion.current && state.motion
             Box(
                 modifier = Modifier
+                    .then(if (morphOn) Modifier.exEntityMorph("radio-${air.id}") else Modifier)
+                    .testTag("ex-radio-player-cover")
                     .size(232.dp)
                     .shadow(26.dp, artShape, clip = false, spotColor = p.primary.copy(alpha = 0.30f))
                     .clip(artShape)
