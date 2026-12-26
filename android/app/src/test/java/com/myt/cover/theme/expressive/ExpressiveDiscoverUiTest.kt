@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -89,12 +90,6 @@ class ExpressiveDiscoverUiTest {
         }
     }
 
-    /** 上滑刚好一层：拖拽步长 = 盘径 148dp × 0.30 = 44.4dp，多给一点越过触发阈值。 */
-    private fun TouchInjectionScope.swipeUpOneLayer() {
-        val dy = 58.dp.toPx()
-        swipe(start = center, end = Offset(center.x, center.y - dy), durationMillis = 160)
-    }
-
     @Test
     fun features_sheet_entry_opens_discover_sections_and_search() {
         launch(ExUiState(view = ExView.Home, sheet = ExSheet.Features, episodes = eps, nowPlayingId = eps[0].id))
@@ -166,8 +161,9 @@ class ExpressiveDiscoverUiTest {
     fun rank_card_collection_cover_and_catalog_emit_open_and_subscribe() {
         val d = discover()
         launch(ExUiState(view = ExView.Discover, episodes = eps, discover = d, chartRegion = "美国", chartTab = "总榜"))
-        // 排行榜卡：点名称进节目详情；点「订阅」芯片发订阅
+        // 排行榜卡：点名称进节目详情；点「订阅」芯片发订阅（先滚进视口，避免被底部导航遮挡点击落点）
         val top = d.ranked[0]
+        compose.onNodeWithTag("ex-discover-list").performScrollToNode(hasText(top.name))
         compose.onAllNodesWithText(top.name).onFirst().performClick()
         assertEquals(ExIntent.OpenShow(top.id), intents.last())
         val before = intents.size
@@ -176,10 +172,18 @@ class ExpressiveDiscoverUiTest {
         assertTrue(intents.last() is ExIntent.ToggleSubscribe)
         // 精选合集：封面带无障碍名，点了进节目详情
         val lead = d.collections[0].shows[0]
+        compose.onNodeWithTag("ex-discover-list")
+            .performScrollToNode(hasContentDescription("打开节目：${lead.name}"))
         compose.onNodeWithContentDescription("打开节目：${lead.name}").performClick()
         assertEquals(ExIntent.OpenShow(lead.id), intents.last())
         // 本站目录：点目录行（名称）进详情
         val cat0 = d.catalog[0]
+        compose.onNodeWithTag("ex-discover-list").performScrollToNode(hasText(cat0.name))
+        // 目录行滚到视口底边时仍压在悬浮底栏下：再上滑一段把它抬到底栏上方再点。
+        compose.onNodeWithTag("ex-discover-list").performTouchInput {
+            swipe(start = center, end = center + Offset(0f, -320f), durationMillis = 200)
+        }
+        compose.waitForIdle()
         compose.onAllNodesWithText(cat0.name).onLast().performClick()
         assertEquals(ExIntent.OpenShow(cat0.id), intents.last())
     }
@@ -204,38 +208,28 @@ class ExpressiveDiscoverUiTest {
         compose.onNodeWithText("正在加载 美国 · 总榜 榜单…").assertExists()
         compose.onNodeWithText("Apple Podcasts 总榜 · 美国 · 前 50").assertExists()
 
-        // 换成加载完成的榜单再验：硬币堆焦点行 + 拖动换层 + 各动作
+        // 换成加载完成的榜单再验行与动作
         compose.runOnIdle {
             state = state.copy(
                 chartLoading = false, chartError = null, chartEntries = ready,
             )
         }
         compose.waitForIdle()
-        // 初始焦点在第 1 名
-        compose.onNodeWithText("第 1 名").assertExists()
         compose.onNodeWithText("甲节目").assertExists()
+        compose.onNodeWithText("乙节目").assertExists()
+        compose.onNodeWithText("丙节目").assertExists()
         compose.onNodeWithText("科技 · 作者 0").assertExists()
         compose.onNodeWithText("已订阅").assertExists()
-        // 已订阅按钮禁用：点了不发意图
-        val beforeDisabled = intents.size
-        compose.onNodeWithText("已订阅").performClick()
-        assertEquals(beforeDisabled, intents.size)
-        // 上滑一层 → 焦点到第 2 名（查询中）；查询中按钮禁用，点名称去外部链接
-        compose.onNodeWithTag("ex-chart-stack", useUnmergedTree = true).performTouchInput { swipeUpOneLayer() }
-        compose.waitForIdle()
-        compose.onNodeWithText("第 2 名").assertExists()
-        compose.onNodeWithText("乙节目").assertExists()
         compose.onNodeWithText("查询中").assertExists()
-        compose.onNodeWithText("查询中").performClick()
-        assertEquals(beforeDisabled, intents.size)
+        // 行点击 → 外部链接
         compose.onNodeWithText("乙节目").performClick()
         assertEquals(ExIntent.OpenChartLink("apple-1"), intents.last())
-        // 再上滑一层 → 第 3 名未订阅 → 发 SubscribeChart
-        compose.onNodeWithTag("ex-chart-stack", useUnmergedTree = true).performTouchInput { swipeUpOneLayer() }
-        compose.waitForIdle()
-        compose.onNodeWithText("第 3 名").assertExists()
-        compose.onNodeWithText("丙节目").assertExists()
-        // 发现页榜单卡也有「订阅」，取浮层里最后渲染的那一个
+        // 已订阅 / 查询中的按钮禁用：点了不发意图
+        val beforeDisabled = intents.size
+        compose.onNodeWithText("已订阅").performClick()
+        compose.onNodeWithText("查询中").performClick()
+        assertEquals(beforeDisabled, intents.size)
+        // 第三行未订阅 → 发 SubscribeChart，成功后变已订阅
         compose.onAllNodesWithText("订阅").onLast().performClick()
         assertEquals(ExIntent.SubscribeChart("apple-2"), intents.last())
         // 刷新

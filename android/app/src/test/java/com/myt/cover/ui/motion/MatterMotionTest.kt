@@ -5,59 +5,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MatterMotionTest {
-    @Test fun focusFrameIsIdentity() {
-        val f = Matter.coinFrame(0f)
-        assertEquals(0f, f.offsetY, 0.0001f)
-        assertEquals(1f, f.scale, 0.0001f)
-        assertEquals(0f, f.tiltX, 0.0001f)
-        assertEquals(0f, f.blurDp, 0.0001f)
-        assertEquals(1f, f.alpha, 0.0001f)
-        assertEquals(0f, f.zIndex, 0.0001f)
-    }
-
-    @Test fun stackIsSymmetricAroundFocus() {
-        val above = Matter.coinFrame(-2f)
-        val below = Matter.coinFrame(2f)
-        assertEquals(-below.offsetY, above.offsetY, 0.0001f)
-        assertEquals(-below.tiltX, above.tiltX, 0.0001f)
-        assertEquals(below.scale, above.scale, 0.0001f)
-        assertEquals(below.blurDp, above.blurDp, 0.0001f)
-        assertEquals(below.alpha, above.alpha, 0.0001f)
-    }
-
-    @Test fun deeperLayersShrinkBlurAndFadeMonotonically() {
-        var lastScale = Float.MAX_VALUE
-        var lastBlur = -1f
-        var lastAlpha = Float.MAX_VALUE
-        for (d in 1..8) {
-            val f = Matter.coinFrame(d.toFloat())
-            assertTrue("scale 应随深度递减", f.scale < lastScale)
-            assertTrue("blur 应随深度递增或封顶", f.blurDp >= lastBlur)
-            assertTrue("alpha 应随深度递减（到下限后不再变）", f.alpha <= lastAlpha && f.alpha >= Matter.MIN_ALPHA)
-            assertTrue("zIndex 应随深度递减", f.zIndex < 0f)
-            lastScale = f.scale
-            lastBlur = f.blurDp
-            lastAlpha = f.alpha
-        }
-    }
-
-    @Test fun blurTiltAlphaAndShadowAreCapped() {
-        val far = Matter.coinFrame(20f)
-        assertEquals(Matter.MAX_BLUR_DP, far.blurDp, 0.0001f)
-        assertEquals(Matter.MAX_TILT_DEG, far.tiltX, 0.0001f)
-        assertEquals(Matter.MIN_ALPHA, far.alpha, 0.0001f)
-        assertEquals(8f + 2f * 6f, far.shadowDp, 0.0001f)
-    }
-
-    @Test fun followStaggerGrowsThenStopsAtMax() {
-        assertEquals(0, Matter.followDelayMs(0))
-        assertEquals(36, Matter.followDelayMs(3))
-        assertEquals(Matter.FOLLOW_MAX * Matter.FOLLOW_STEP_MS, Matter.followDelayMs(Matter.FOLLOW_MAX + 5))
-        assertTrue(Matter.followDampingRatio(1) < Matter.followDampingRatio(0))
-        assertEquals(0.71f * 0.94f * 0.94f, Matter.followDampingRatio(2), 0.0001f)
-        assertTrue("阻尼下限兜底", Matter.followDampingRatio(80) >= 0.30f)
-    }
-
     @Test fun dragAndSettleClampToRange() {
         assertEquals(0f, Matter.focusAfterDrag(0, -500f, 50f, 10), 0.0001f)
         assertEquals(9f, Matter.focusAfterDrag(0, 500f, 50f, 10), 0.0001f)
@@ -82,5 +29,51 @@ class MatterMotionTest {
         // 400dp 高的视口，视场角 78°：D = 200 / tan(39°) ≈ 246.9dp
         assertEquals(246.9f, Matter.cameraDistance(400f), 0.5f)
         assertTrue("视口越高相机越远", Matter.cameraDistance(800f) > Matter.cameraDistance(400f))
+    }
+
+    @Test fun reelFrameCentersAndTiltsNeighbors() {
+        val center = reelFrame(0f)
+        assertEquals(0f, center.offsetX, 0.001f)
+        assertEquals(1f, center.scale, 0.001f)
+        assertEquals(0f, center.rotationY, 0.001f)
+        assertEquals(1f, center.alpha, 0.001f)
+
+        // 右邻：156dp 跨度按 1-e^-1.35 压缩 ≈ 115.6dp，缩放 1/1.3 ≈ 0.769，侧转封顶前 44°
+        val right = reelFrame(1f)
+        assertEquals(115.6f, right.offsetX, 0.2f)
+        assertEquals(0.769f, right.scale, 0.002f)
+        assertEquals(Matter.REEL_TILT_PER_LEVEL_DEG, right.rotationY, 0.01f)
+        assertEquals(0.82f, right.alpha, 0.001f)
+        // 左侧镜像
+        val left = reelFrame(-1f)
+        assertEquals(-right.offsetX, left.offsetX, 0.001f)
+        assertEquals(-right.rotationY, left.rotationY, 0.001f)
+
+        // 越远越靠里、越小、越淡，倾斜与透明度都有上限/下限
+        val far = reelFrame(3f)
+        assertTrue("远处偏移更靠边", far.offsetX > right.offsetX && far.offsetX < Matter.REEL_SPAN_DP)
+        assertTrue("远处更小", far.scale < right.scale)
+        assertEquals(Matter.REEL_TILT_DEG, far.rotationY, 0.01f)
+        assertEquals(0.40f, reelFrame(8f).alpha, 0.001f)
+    }
+
+    @Test fun tuckFrameGrowsFromAnchorToRest() {
+        val start = Matter.tuckFrame(0f, anchorY = 1800f, sheetBottom = 2400f)
+        assertEquals(0.08f, start.scaleX, 0.001f)
+        assertEquals(0.05f, start.scaleY, 0.001f)
+        assertEquals(-600f, start.translationY, 0.001f) // 顶条从锚点（更高处）起步
+        assertEquals(0f, start.alpha, 0.001f)
+
+        val mid = Matter.tuckFrame(0.5f, anchorY = 1800f, sheetBottom = 2400f)
+        assertEquals(0.54f, mid.scaleX, 0.001f)
+        assertEquals(0.525f, mid.scaleY, 0.001f)
+        assertEquals(-300f, mid.translationY, 0.001f)
+        assertEquals(1f, mid.alpha, 0.001f) // 前 35% 就淡入到位
+
+        val end = Matter.tuckFrame(1f, anchorY = 1800f, sheetBottom = 2400f)
+        assertEquals(1f, end.scaleX, 0.001f)
+        assertEquals(1f, end.scaleY, 0.001f)
+        assertEquals(0f, end.translationY, 0.001f)
+        assertEquals(1f, end.alpha, 0.001f)
     }
 }
