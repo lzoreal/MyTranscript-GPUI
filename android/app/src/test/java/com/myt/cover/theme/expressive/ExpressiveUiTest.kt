@@ -351,6 +351,21 @@ class ExpressiveUiTest {
     }
 
     @Test
+    fun home_shortcuts_and_discover_keep_gap_aligned_with_other_cards() {
+        launch()
+        compose.onNodeWithTag("ex-home-list").performScrollToNode(hasTestTag("ex-home-discover"))
+        val fav = compose.onNodeWithTag("ex-home-fav-shortcut").fetchSemanticsNode().boundsInRoot
+        val discover = compose.onNodeWithTag("ex-home-discover").fetchSemanticsNode().boundsInRoot
+        // 收藏 / 已下载两张卡与「发现新节目」入口卡之间要留 ≥10dp（xxhdpi=30px），不能上下贴合；
+        // 入口卡左缘与快捷卡对齐（都为 15dp 边距）。
+        assertTrue(
+            "发现新节目与上方快捷卡间距过小：${discover.top - fav.bottom}px",
+            discover.top - fav.bottom >= 30f,
+        )
+        assertEquals("发现新节目左缘未对齐快捷卡", fav.left, discover.left, 0.5f)
+    }
+
+    @Test
     fun home_layers_sections_instead_of_flat_episode_list() {
         launch()
         compose.onNodeWithText("新单集").assertExists()

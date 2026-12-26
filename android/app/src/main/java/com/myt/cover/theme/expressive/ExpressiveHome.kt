@@ -308,21 +308,22 @@ fun ExHomeView(
                     ExHomeEpisodeShelf(replay, state, send)
                 }
             }
-            if (favCount > 0 || dlCount > 0) {
+            val showShortcuts = favCount > 0 || dlCount > 0
+            if (showShortcuts) {
                 item(key = "shortcuts", contentType = "card") {
                     ExHomeShortcuts(
                         favorites = favCount,
                         downloads = dlCount,
                         onFavorites = { send(ExIntent.OpenFavorites) },
                         onDownloads = { send(ExIntent.OpenDownloads) },
-                        modifier = Modifier.padding(horizontal = 15.dp),
+                        modifier = Modifier.padding(start = 15.dp, end = 15.dp, top = 12.dp),
                     )
                 }
             }
             item(key = "discover", contentType = "card") {
                 ExHomeDiscoverEntry(
                     onClick = { send(ExIntent.OpenDiscover) },
-                    modifier = Modifier.padding(horizontal = 15.dp),
+                    modifier = Modifier.padding(start = 15.dp, end = 15.dp, top = if (showShortcuts) 10.dp else 12.dp),
                 )
             }
         }
