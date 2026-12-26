@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -17,9 +18,12 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import com.myt.cover.ui.motion.Matter
 import com.myt.cover.ui.LocalCoverLoader
@@ -238,10 +242,16 @@ class ExpressiveRadioUiTest {
         compose.onNodeWithText("收藏").assertExists()
         compose.onNodeWithText("新闻").assertExists()
         compose.onNodeWithText("音乐").assertExists()
-        // 在播卡片（活动台 FIP 同时是转盘初始焦点）：卡片台名 + 焦点盘下方台名
-        compose.onAllNodesWithText("FIP").assertCountEquals(2)
+        // 在播卡片（活动台 FIP 同时是转盘初始焦点+全部电台列表行）：卡片台名 + 焦点盘下方台名 + 列表行台名
+        compose.onAllNodesWithText("FIP").assertCountEquals(3)
         compose.onNodeWithText("Kind of Blue · Miles Davis").assertExists()
         compose.onNodeWithContentDescription("播放电台").assertExists()
+        // 分层分区：换台焦点 / 我的收藏（无收藏时不出现）/ 全部电台列表
+        compose.onNodeWithText("换台").assertExists()
+        compose.onNodeWithText("全部电台").assertExists()
+        compose.onNodeWithText("共 3 家").assertExists()
+        compose.onAllNodesWithTag("ex-radio-fav-shelf").assertCountEquals(0)
+        compose.onNodeWithTag("ex-station-row-s1").assertExists()
         // 转盘：初始焦点落在在播台 FIP（第 3 项）；克制版只显示焦点与相邻一台（KEXP），更远的台不组合同台盘
         compose.onNodeWithTag("ex-station-reel").assertExists()
         compose.onNodeWithContentDescription("转盘，第 3 项，共 3 项").assertExists()
@@ -253,14 +263,14 @@ class ExpressiveRadioUiTest {
         compose.onNodeWithContentDescription("播放 FIP").assertExists()
         // 点邻台盘面 → 焦点切到该台，下方信息随之更新
         clickReelPrevious()
-        compose.onNodeWithText("KEXP 90.3 FM").assertExists()
+        compose.onAllNodesWithText("KEXP 90.3 FM").onFirst().assertExists()
         compose.onNodeWithText("美国 · 独立音乐").assertExists()
         compose.onNodeWithContentDescription("播放 KEXP 90.3 FM").assertExists()
         compose.onNodeWithContentDescription("转盘，第 2 项，共 3 项").assertExists()
         assertEquals("点邻台盘面只挪焦点、不直接开台", null, intents.lastOrNull())
         // 横向拖动转盘 → 落位到上一台
         swipeReelToPrevious()
-        compose.onNodeWithText("BBC Radio 4").assertExists()
+        compose.onAllNodesWithText("BBC Radio 4").onFirst().assertExists()
         compose.onNodeWithText("英国 · 谈话 · 文化").assertExists()
         compose.onNodeWithContentDescription("播放 BBC Radio 4").assertExists()
         // 刷新键
@@ -288,7 +298,7 @@ class ExpressiveRadioUiTest {
         }
         compose.waitForIdle()
         compose.onNodeWithContentDescription("换台，第 1 台，共 3 台").assertExists()
-        compose.onNodeWithText("BBC Radio 4").assertExists()
+        compose.onAllNodesWithText("BBC Radio 4").onFirst().assertExists()
         assertEquals(null, intents.lastOrNull())
         // 左滑一格 → 焦点切到 KEXP
         compose.onNodeWithTag("ex-station-switch").performTouchInput {
@@ -312,11 +322,111 @@ class ExpressiveRadioUiTest {
     }
 
     @Test
+    fun radio_layered_sections_show_metadata_favorites_shelf_and_row_actions() {
+        // 真实目录元数据带来的层次：焦点徽标 / 我的收藏横架 / 全部电台信息行（地区·规格 / 标签 / 收藏 / 播放）
+        val rich = listOf(
+            ExStation(
+                id = "s1", name = "NPR News Now", meta = "美国 · 新闻", isFavorite = true, isLive = true,
+                country = "美国", city = "Washington, D.C.", tags = "新闻 · 谈话", codec = "MP3", bitrate = 128,
+                streamCount = 2, hq = true,
+            ),
+            ExStation(
+                id = "s2", name = "KEXP 90.3 FM", meta = "美国 · 独立音乐", isFavorite = true,
+                country = "美国", city = "Seattle", tags = "独立音乐 · 另类摇滚", codec = "AAC", bitrate = 160,
+                streamCount = 2, hq = true,
+            ),
+            ExStation(
+                id = "s3", name = "FIP", meta = "法国 · 音乐 · 爵士",
+                country = "法国", city = "Paris", tags = "爵士 · 电子", codec = "AAC", bitrate = 192, streamCount = 3,
+            ),
+        )
+        val page = radioState().copy(
+            matter = false,
+            radioStations = rich,
+            radioOnAir = rich[0],
+            radioNowLine = "Morning Edition",
+        )
+        launch(page)
+        compose.onNodeWithTag("ex-radio-list").assertExists()
+        compose.onNodeWithTag("ex-station-focus").assertExists()
+        // 焦点徽标：LIVE / 已收藏 / 高音质 / 2 条线路（达到上限前 4 个；编码码率不挤进来）
+        listOf("LIVE", "已收藏", "高音质", "2 条线路").forEach { label ->
+            compose.onAllNodesWithText(label).onFirst().assertExists()
+        }
+        // 我的收藏横架只展示收藏台，点卡片打开对应电台详情
+        compose.onNodeWithText("我的收藏").assertExists()
+        compose.onNodeWithTag("ex-radio-fav-shelf").assertExists()
+        compose.onNodeWithTag("ex-radio-fav-s1").assertExists()
+        compose.onNodeWithTag("ex-radio-fav-s2").assertExists()
+        compose.onAllNodesWithTag("ex-radio-fav-s3").assertCountEquals(0)
+        // 收藏横架在首屏下缘时先把整架滚进可点区域（卡片本身在横向 LazyRow 里），避免命中底部 dock
+        compose.onNodeWithTag("ex-radio-fav-shelf").performScrollTo()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("打开收藏 KEXP 90.3 FM").performClick()
+        assertEquals(ExIntent.OpenStation("s2"), intents.last())
+        assertEquals(ExSheet.Station, state.sheet)
+
+        // 收起详情，滚到列表里的 KEXP 信息行核对元数据拆行
+        state = page
+        compose.waitForIdle()
+        // 上滑让信息行离开底部 dock 的悬浮区再操作
+        compose.onNodeWithTag("ex-radio-list").performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        compose.onNodeWithText("美国 · Seattle · AAC 160k").assertExists()
+        compose.onNodeWithText("独立音乐 · 另类摇滚").assertExists()
+        compose.onAllNodesWithText("高音质").onFirst().assertExists()
+        // 点整行 → 打开详情浮层（行内只留播放键，收藏态由星标/收藏横架表达）
+        intents.clear()
+        compose.onNodeWithTag("ex-station-row-s2").performClick()
+        assertEquals(ExIntent.OpenStation("s2"), intents.last())
+        // 收起详情，点行内播放键 → 起播该台
+        state = page
+        compose.waitForIdle()
+        compose.onNodeWithTag("ex-radio-list").performScrollToNode(hasTestTag("ex-station-row-s2"))
+        if (!compose.onNodeWithTag("ex-station-row-s2").fetchSemanticsNode().boundsInRoot.run {
+                val dock = compose.onNodeWithTag("ex-dock-radio").fetchSemanticsNode().boundsInRoot
+                bottom <= dock.top
+            }) {
+            compose.onNodeWithTag("ex-radio-list").performTouchInput { swipeUp() }
+            compose.waitForIdle()
+        }
+        intents.clear()
+        compose.onNodeWithContentDescription("播放电台 KEXP 90.3 FM").performClick()
+        assertEquals(ExIntent.PlayStation("s2"), intents.last())
+    }
+
+    @Test
+    fun radio_onair_card_shows_live_status_and_schedule_summary() {
+        launch(
+            radioState().copy(
+                isPlaying = true,
+                radioPlayer = baseRadioPlayer(
+                    playing = true,
+                    scheduleCurrent = "文化访谈",
+                    scheduleLine = "还有 25 分钟 · 接下来 15:00 音乐现场",
+                ),
+            ),
+        )
+        compose.onNodeWithTag("ex-radio-onair").assertExists()
+        compose.onNodeWithText("直播中").assertExists()
+        compose.onNodeWithText("正在播出 · 文化访谈").assertExists()
+        compose.onNodeWithText("还有 25 分钟 · 接下来 15:00 音乐现场").assertExists()
+        compose.onNodeWithContentDescription("暂停电台").assertExists()
+
+        // 节目单尚未拉回 → 卡片内显示加载态
+        state = state.copy(radioPlayer = baseRadioPlayer(scheduleLoading = true))
+        compose.waitForIdle()
+        compose.onNodeWithText("正在获取今天节目单…").assertExists()
+        compose.onAllNodesWithText("正在播出 · 文化访谈").assertCountEquals(0)
+    }
+
+    @Test
     fun radio_actions_dispatch_real_intents() {
         launch(radioState())
         // 切分类
         compose.onNodeWithText("音乐").performClick()
         assertEquals(ExIntent.SetRadioCategory(ExRadioCat.Music.key), intents.last())
+        compose.onNodeWithText("音乐电台").assertExists()
         // 转盘切到 KEXP 后点播放圆键 → 播放
         clickReelPrevious()
         compose.onNodeWithContentDescription("播放 KEXP 90.3 FM").performClick()

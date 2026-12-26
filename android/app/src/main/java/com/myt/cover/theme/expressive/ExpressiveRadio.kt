@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -51,8 +53,12 @@ import androidx.compose.ui.unit.sp
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
 import com.myt.cover.ui.motion.Signature
+import java.util.Locale
 
-/** 电台：标题 + 在播卡片 + 分类胶囊 + 台列表；文案只留分类名、台名与加载/错误/空态。 */
+/**
+ * 电台：在播主卡（含节目单摘要）+ 分类胶囊 + 换台焦点 + 收藏横架 + 分层电台列表。
+ * 目录项的地区 / 标签 / 编码 / 码率 / 线路数都来自 [ExStation] 真实字段，不编造额外数据。
+ */
 @Composable
 fun ExRadioView(
     state: ExUiState,
@@ -65,21 +71,22 @@ fun ExRadioView(
     val stations = state.radioStations
     val favCategory = state.radioCategory == ExRadioCat.Favorites.key
     val mineCategory = state.radioCategory == ExRadioCat.Mine.key
+    val allCategory = state.radioCategory == ExRadioCat.All.key
     val matterOn = LocalExpressiveMatter.current
-    // 真实目录单分类可达数百台：必须懒加载。
+    val favorites = remember(stations) { stations.filter { it.isFavorite } }
+    val playingId = state.radioOnAir?.takeIf { state.isPlaying }?.id
+    // 真实目录单分类可达数百台：必须懒加载；横向架子不放在同一滚动列里，避免整表组合。
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().testTag("ex-radio-list"),
         contentPadding = PaddingValues(
-            start = 20.dp,
-            end = 20.dp,
             top = contentPadding.calculateTopPadding(),
             bottom = contentPadding.calculateBottomPadding() + 28.dp,
         ),
     ) {
         item(key = "header", contentType = "header") {
-            Column {
+            Column(Modifier.fillMaxWidth()) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().height(56.dp),
+                    modifier = Modifier.fillMaxWidth().height(56.dp).padding(start = 20.dp, end = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ExText(
@@ -114,29 +121,37 @@ fun ExRadioView(
 
                 val air = state.radioOnAir
                 if (air != null) {
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(8.dp))
                     val liveId = state.radioLiveId
                     val liveHere = liveId != null && state.live.episodeId == liveId && (state.live.on || state.live.err)
-                    ExRadioOnAirCard(
-                        station = air,
-                        nowLine = state.radioNowLine,
-                        playing = state.isPlaying,
-                        liveAvailable = state.live.moduleOn && liveId != null,
-                        liveHere = state.live.on && liveHere,
-                        onOpen = { send(ExIntent.OpenRadioPlayer) },
-                        onToggleLive = { send(ExIntent.LiveToggle) },
-                        onTogglePlay = { send(ExIntent.ToggleRadioPlay) },
-                    )
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                        ExRadioOnAirCard(
+                            station = air,
+                            nowLine = state.radioNowLine,
+                            player = state.radioPlayer?.takeIf { it.station.id == air.id },
+                            playing = state.isPlaying,
+                            liveAvailable = state.live.moduleOn && liveId != null,
+                            liveHere = state.live.on && liveHere,
+                            onOpen = { send(ExIntent.OpenRadioPlayer) },
+                            onToggleLive = { send(ExIntent.LiveToggle) },
+                            onTogglePlay = { send(ExIntent.ToggleRadioPlay) },
+                        )
+                    }
                     if (liveHere) {
                         Spacer(Modifier.height(12.dp))
-                        ExRadioLiveSection(state, send)
+                        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                            ExRadioLiveSection(state, send)
+                        }
                     }
                 }
 
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(12.dp))
                 Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     ExRadioCat.entries.forEach { cat ->
                         ExChip(
@@ -146,16 +161,18 @@ fun ExRadioView(
                         )
                     }
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(6.dp))
 
                 when {
-                    err != null -> ExRadioErrorRow(message = err, onRetry = { send(ExIntent.RetryRadio) })
+                    err != null -> Box(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
+                        ExRadioErrorRow(message = err, onRetry = { send(ExIntent.RetryRadio) })
+                    }
                     stations.isEmpty() && state.radioLoading -> ExText(
                         text = "正在加载电台目录…",
                         size = 14.sp,
                         weight = FontWeight.Medium,
                         color = p.onSurfaceFaint,
-                        modifier = Modifier.padding(top = 6.dp, bottom = 4.dp),
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 4.dp),
                     )
                     stations.isEmpty() -> ExText(
                         text = when {
@@ -166,24 +183,82 @@ fun ExRadioView(
                         size = 14.sp,
                         weight = FontWeight.Medium,
                         color = p.onSurfaceFaint,
-                        modifier = Modifier.padding(top = 6.dp, bottom = 4.dp),
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 4.dp),
                     )
                     else -> Spacer(Modifier.height(2.dp))
                 }
             }
         }
         if (err == null && stations.isNotEmpty()) {
-            if (matterOn) {
-                item(key = "reel", contentType = "reel") {
+            // 换台焦点：保留转盘 / 自研换台母题，并在其下方补齐收藏态、线路与音质徽标。
+            item(key = "spotlight-head", contentType = "section") {
+                ExSectionHeader(
+                    title = "换台",
+                    modifier = Modifier.padding(horizontal = 6.dp),
+                    trailing = {
+                        ExText(radioCountText(stations.size), size = 12.sp, weight = FontWeight.Medium, color = p.onSurfaceFaint)
+                    },
+                )
+            }
+            item(key = "spotlight", contentType = "spotlight") {
+                if (matterOn) {
                     ExStationReel(stations = stations, state = state, send = send)
-                }
-            } else {
-                // 自研母题「电台换台」（默认形态，非拟物）：焦点圆标 + 左右屏缘各露 12dp 邻标。
-                item(key = "switch", contentType = "switch") {
+                } else {
+                    // 自研母题「电台换台」（默认形态，非拟物）：焦点圆标 + 左右屏缘各露 12dp 邻标。
                     ExStationSwitch(stations = stations, state = state, send = send)
                 }
             }
+            if (allCategory && favorites.isNotEmpty()) {
+                item(key = "fav-head", contentType = "section") {
+                    ExSectionHeader(
+                        title = "我的收藏",
+                        modifier = Modifier.padding(horizontal = 6.dp),
+                        trailing = {
+                            ExText("${favorites.size} 家", size = 12.sp, weight = FontWeight.Medium, color = p.onSurfaceFaint)
+                        },
+                    )
+                }
+                item(key = "fav-shelf", contentType = "shelf") {
+                    ExRadioFavoriteShelf(stations = favorites, playingId = playingId, send = send)
+                }
+            }
+            item(key = "list-head", contentType = "section") {
+                ExSectionHeader(
+                    title = radioListTitle(state.radioCategory),
+                    modifier = Modifier.padding(horizontal = 6.dp),
+                    trailing = {
+                        ExText("共 ${radioCountText(stations.size)}", size = 12.sp, weight = FontWeight.Medium, color = p.onSurfaceFaint)
+                    },
+                )
+            }
+            items(stations, key = { "station-${it.id}" }, contentType = { "station" }) { st ->
+                ExRadioStationRow(
+                    station = st,
+                    playing = st.id == playingId,
+                    send = send,
+                )
+            }
+            item(key = "list-foot", contentType = "foot") { Spacer(Modifier.height(4.dp)) }
         }
+    }
+}
+
+/** 台数显示：上万级别目录（真实目录 3 万+ 台）折算为「3.8 万家」，避免长串数字撑乱分区标题。 */
+private fun radioCountText(n: Int): String {
+    if (n < 10_000) return "$n 家"
+    val wan = n / 10_000f
+    val text = if (wan >= 100f) "%.0f".format(Locale.US, wan) else "%.1f".format(Locale.US, wan)
+    return "${text.trimEnd('0').trimEnd('.')} 万家"
+}
+
+/** 列表分区标题：All / 收藏 / 我的 / 其它分类都不与分类胶囊文字重复。 */
+private fun radioListTitle(categoryKey: String): String = when (categoryKey) {
+    ExRadioCat.All.key -> "全部电台"
+    ExRadioCat.Favorites.key -> "收藏的电台"
+    ExRadioCat.Mine.key -> "我的电台"
+    else -> {
+        val label = ExRadioCat.entries.firstOrNull { it.key == categoryKey }?.label.orEmpty()
+        if (label.isBlank()) "电台目录" else "${label}电台"
     }
 }
 
@@ -212,11 +287,15 @@ private fun ExRadioErrorRow(
     }
 }
 
-/** 在播卡片：活动台 + 在播曲目/标签 + 实时识别入口 + 播放/暂停。播放中整卡用主色容器，暂停回到玻璃底。 */
+/**
+ * 在播主卡：直播状态 + 台标台名 + 在播曲目/台副标题 + 节目单摘要（正在播出 / 剩余与下一档）
+ * + 实时识别入口 + 播放/暂停。播放中整卡用主色容器，暂停回到玻璃底。
+ */
 @Composable
 private fun ExRadioOnAirCard(
     station: ExStation,
     nowLine: String,
+    player: ExRadioPlayer?,
     playing: Boolean,
     liveAvailable: Boolean,
     liveHere: Boolean,
@@ -226,70 +305,130 @@ private fun ExRadioOnAirCard(
 ) {
     val p = exPalette()
     val sub = nowLine.ifBlank { station.meta }
-    Row(
+    val scheduleCurrent = player?.scheduleCurrent.orEmpty()
+    val scheduleDetail = player?.scheduleLine?.takeIf { it.isNotBlank() } ?: player?.scheduleNext.orEmpty()
+    val scheduleLoading = player?.scheduleLoading == true
+    val showSchedule = scheduleCurrent.isNotBlank() || scheduleDetail.isNotBlank() || scheduleLoading
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .exGlass(RoundedCornerShape(20.dp), 20.dp, fill = if (playing) p.surfaceTop else null)
+            .clip(RoundedCornerShape(22.dp))
+            .exGlass(RoundedCornerShape(22.dp), 22.dp, fill = if (playing) p.surfaceTop else null)
             .exClick(onClick = onOpen, pressScale = 0.99f, highlight = 0f)
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .testTag("ex-radio-onair")
+            .padding(14.dp),
     ) {
-        ExStationTile(
-            name = station.name,
-            size = 50.dp,
-            monoSize = 17.sp,
-            container = if (playing) p.primary else p.surfaceTop,
-            content = if (playing) p.onPrimary else p.onSurface,
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            ExText(
-                text = station.name,
-                size = 15.5.sp,
-                weight = FontWeight.Bold,
-                color = p.onSurface,
-                maxLines = 1,
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ExStationTile(
+                name = station.name,
+                size = 54.dp,
+                monoSize = 18.sp,
+                container = if (playing) p.primary else p.surfaceTop,
+                content = if (playing) p.onPrimary else p.onSurface,
             )
-            if (sub.isNotBlank()) {
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(if (playing) p.primary else p.onSurfaceFaint))
+                    ExText(
+                        text = if (playing) "直播中" else "已暂停",
+                        size = 11.sp,
+                        weight = FontWeight.Bold,
+                        color = if (playing) p.primary else p.onSurfaceFaint,
+                        letterSpacing = 0.4.sp,
+                    )
+                }
                 Spacer(Modifier.height(3.dp))
                 ExText(
-                    text = sub,
-                    size = 12.sp,
-                    weight = FontWeight.Medium,
-                    color = p.onSurfaceVariant,
+                    text = station.name,
+                    size = 16.5.sp,
+                    weight = FontWeight.Bold,
+                    color = p.onSurface,
                     maxLines = 1,
                 )
+                if (sub.isNotBlank()) {
+                    Spacer(Modifier.height(3.dp))
+                    ExText(
+                        text = sub,
+                        size = 12.5.sp,
+                        weight = if (nowLine.isNotBlank()) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (nowLine.isNotBlank()) p.onSurface else p.onSurfaceVariant,
+                        maxLines = 2,
+                        lineHeight = 17.sp,
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            if (liveAvailable) {
+                // 直播实时识别入口（对齐经典电台播放页「更多」里的实时识别）：直播流跟随播放，识别中主色高亮。
+                ExIconButton(
+                    icon = MpIconKind.Mic,
+                    contentDescription = if (liveHere) "停止实时识别" else "实时识别",
+                    onClick = onToggleLive,
+                    size = 42.dp,
+                    iconSize = 19.dp,
+                    glass = !playing,
+                    tint = when {
+                        liveHere -> if (playing) p.onPrimary else p.primary
+                        playing -> p.onSurface
+                        else -> null
+                    },
+                )
+                Spacer(Modifier.width(6.dp))
+            }
+            ExIconButton(
+                icon = if (playing) MpIconKind.Pause else MpIconKind.Play,
+                contentDescription = if (playing) "暂停电台" else "播放电台",
+                onClick = onTogglePlay,
+                size = 44.dp,
+                iconSize = 20.dp,
+                glass = false,
+                container = p.primary,
+                tint = p.onPrimary,
+            )
+        }
+        if (showSchedule) {
+            Spacer(Modifier.height(10.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (playing) p.surfaceHigh else p.surfaceTop)
+                    .padding(horizontal = 11.dp, vertical = 8.dp),
+            ) {
+                if (scheduleCurrent.isNotBlank()) {
+                    ExText(
+                        text = "正在播出 · $scheduleCurrent",
+                        size = 12.sp,
+                        weight = FontWeight.SemiBold,
+                        color = p.onSurface,
+                        maxLines = 1,
+                    )
+                } else if (scheduleLoading) {
+                    ExText(
+                        text = "正在获取今天节目单…",
+                        size = 12.sp,
+                        weight = FontWeight.Medium,
+                        color = p.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+                if (scheduleDetail.isNotBlank()) {
+                    ExText(
+                        text = scheduleDetail,
+                        size = 11.5.sp,
+                        weight = FontWeight.Medium,
+                        color = p.onSurfaceVariant,
+                        maxLines = 2,
+                        lineHeight = 16.sp,
+                        modifier = if (scheduleCurrent.isNotBlank()) Modifier.padding(top = 2.dp) else Modifier,
+                    )
+                }
             }
         }
-        Spacer(Modifier.width(10.dp))
-        if (liveAvailable) {
-            // 直播实时识别入口（对齐经典电台播放页「更多」里的实时识别）：直播流跟随播放，识别中主色高亮。
-            ExIconButton(
-                icon = MpIconKind.Mic,
-                contentDescription = if (liveHere) "停止实时识别" else "实时识别",
-                onClick = onToggleLive,
-                size = 42.dp,
-                iconSize = 19.dp,
-                glass = !playing,
-                tint = when {
-                    liveHere -> if (playing) p.onPrimary else p.primary
-                    playing -> p.onSurface
-                    else -> null
-                },
-            )
-            Spacer(Modifier.width(6.dp))
-        }
-        ExIconButton(
-            icon = if (playing) MpIconKind.Pause else MpIconKind.Play,
-            contentDescription = if (playing) "暂停电台" else "播放电台",
-            onClick = onTogglePlay,
-            size = 44.dp,
-            iconSize = 20.dp,
-            glass = false,
-            container = p.primary,
-            tint = p.onPrimary,
-        )
     }
 }
 
@@ -337,8 +476,8 @@ private fun ExStationReel(
             count = stations.size,
             focus = safeFocus,
             onFocusChange = { focus = it },
-            modifier = Modifier.fillMaxWidth().height(252.dp),
-            discSize = 188.dp,
+            modifier = Modifier.fillMaxWidth().height(150.dp),
+            discSize = 124.dp,
             visibleRadius = 1,
             tag = "ex-station-reel",
         ) { index, focused ->
@@ -349,12 +488,12 @@ private fun ExStationReel(
                 onClick = { if (focused) send(ExIntent.OpenStation(s.id)) else focus = index },
             )
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
         ExStationFocusInfo(st = st, state = state, send = send)
     }
 }
 
-/** 焦点台的台名 / 副标题与播放圆键：转盘与换台两种形态共用。 */
+/** 焦点台的台名 / 副标题 / 元数据徽标与播放圆键：转盘与换台两种形态共用。 */
 @Composable
 private fun ExStationFocusInfo(
     st: ExStation,
@@ -362,43 +501,276 @@ private fun ExStationFocusInfo(
     send: (ExIntent) -> Unit,
 ) {
     val p = exPalette()
-    Column(
+    val badges = stationBadges(st)
+    val livePlaying = st.isLive && state.isPlaying
+    Row(
         modifier = Modifier
-            .exClick(onClick = { send(ExIntent.OpenStation(st.id)) }, pressScale = 0.98f, highlight = 0f)
-            .padding(horizontal = 12.dp, vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .exClick(onClick = { send(ExIntent.OpenStation(st.id)) }, pressScale = 0.98f, highlight = 0.03f)
+            .testTag("ex-station-focus")
+            .padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        ExText(
-            text = st.name,
-            size = 18.sp,
-            weight = FontWeight.Bold,
-            color = if (st.isLive) p.primary else p.onSurface,
-            maxLines = 1,
-        )
-        if (st.meta.isNotBlank()) {
-            Spacer(Modifier.height(3.dp))
+        Column(Modifier.weight(1f)) {
             ExText(
-                text = st.meta,
-                size = 12.5.sp,
-                weight = FontWeight.Medium,
-                color = p.onSurfaceVariant,
+                text = st.name,
+                size = 16.sp,
+                weight = FontWeight.ExtraBold,
+                color = if (st.isLive) p.primary else p.onSurface,
                 maxLines = 1,
             )
+            if (st.meta.isNotBlank()) {
+                Spacer(Modifier.height(1.dp))
+                ExText(
+                    text = st.meta,
+                    size = 11.5.sp,
+                    weight = FontWeight.Medium,
+                    color = p.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+            if (badges.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    badges.take(4).forEach { ExRadioBadge(it, highlight = it == "LIVE" || it == "已收藏") }
+                }
+            }
+        }
+        Spacer(Modifier.width(6.dp))
+        ExIconButton(
+            icon = if (livePlaying) MpIconKind.Pause else MpIconKind.Play,
+            contentDescription = if (livePlaying) "暂停 ${st.name}" else "播放 ${st.name}",
+            onClick = { send(ExIntent.PlayStation(st.id)) },
+            size = 44.dp,
+            iconSize = 19.dp,
+            glass = false,
+            container = if (st.isLive) p.primary else p.surfaceTop,
+            tint = if (st.isLive) p.onPrimary else p.onSurface,
+        )
+    }
+    Spacer(Modifier.height(4.dp))
+}
+
+/** 电台徽标：LIVE / 已收藏 / 高音质 / 线路数 / 编码码率。 */
+@Composable
+private fun ExRadioBadge(text: String, highlight: Boolean = false) {
+    val p = exPalette()
+    ExText(
+        text = text,
+        size = 10.sp,
+        weight = FontWeight.Bold,
+        color = if (highlight) p.onPrimary else p.primary,
+        letterSpacing = 0.2.sp,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(RoundedCornerShape(7.dp))
+            .background(if (highlight) p.primary else p.primary.copy(alpha = 0.14f))
+            .padding(horizontal = 6.dp, vertical = 2.5.dp),
+    )
+}
+
+/** 焦点台与列表行共用的元数据徽标；顺序固定，信息不足自动省略。 */
+private fun stationBadges(st: ExStation): List<String> = buildList {
+    if (st.isLive) add("LIVE")
+    if (st.isFavorite) add("已收藏")
+    if (st.hq) add("高音质")
+    if (st.streamCount > 1) add("${st.streamCount} 条线路")
+    when {
+        st.codec.isNotBlank() && st.bitrate > 0 -> add("${st.codec} · ${st.bitrate} kbps")
+        st.codec.isNotBlank() -> add(st.codec)
+        st.bitrate > 0 -> add("${st.bitrate} kbps")
+    }
+}
+
+/** 列表行的地区行：优先真实国家/城市；旧数据只有 meta 时取第一段，避免与焦点 meta 整行重复。 */
+private fun stationPlaceLine(st: ExStation): String {
+    val place = listOf(st.country.trim(), st.city.trim()).filter { it.isNotBlank() }.joinToString(" · ")
+    if (place.isNotBlank()) return place
+    return st.meta.substringBefore(" · ").trim()
+}
+
+/** 列表行的风格标签行：优先真实 tags；旧数据把 meta 的第二段作为标签兜底。 */
+private fun stationTagLine(st: ExStation): String {
+    if (st.tags.isNotBlank()) return st.tags.trim()
+    if (st.country.isBlank() && st.city.isBlank()) return st.meta.substringAfter(" · ", "").trim()
+    return ""
+}
+
+/**
+ * 列表行的地区 / 规格行：优先真实国家/城市，再接紧凑技术规格（编码 + 码率，如 `AAC 320k`）。
+ * 旧数据只有 meta 时取第一段；线路数等高阶信息留在焦点徽标与详情浮层，避免 360dp 宽度下被截断。
+ */
+private fun stationRowDetail(st: ExStation): String {
+    val place = stationPlaceLine(st)
+    val tech = buildList {
+        if (st.codec.isNotBlank()) add(st.codec.trim())
+        if (st.bitrate > 0) add("${st.bitrate}k")
+    }.joinToString(" ")
+    return listOf(place, tech).filter { it.isNotBlank() }.joinToString(" · ")
+}
+
+/** 「我的收藏」横架（All 分类下）：圆标 + 台名 + 地区/规格，点开电台详情浮层。 */
+@Composable
+private fun ExRadioFavoriteShelf(
+    stations: List<ExStation>,
+    playingId: String?,
+    send: (ExIntent) -> Unit,
+) {
+    val p = exPalette()
+    LazyRow(
+        modifier = Modifier.fillMaxWidth().testTag("ex-radio-fav-shelf"),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(stations, key = { "fav-${it.id}" }, contentType = { "fav-station" }) { st ->
+            val playing = st.id == playingId
+            Column(
+                modifier = Modifier
+                    .width(104.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .exClick(onClick = { send(ExIntent.OpenStation(st.id)) }, pressScale = 0.97f, highlight = 0.03f)
+                    .semantics { contentDescription = "打开收藏 ${st.name}" }
+                    .testTag("ex-radio-fav-${st.id}")
+                    .padding(vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(contentAlignment = Alignment.BottomEnd) {
+                    ExStationTile(
+                        name = st.name,
+                        size = 68.dp,
+                        monoSize = 22.sp,
+                        container = if (playing) p.primary else p.surfaceTop,
+                        content = if (playing) p.onPrimary else p.onSurface,
+                    )
+                    if (st.isLive) {
+                        Box(
+                            modifier = Modifier
+                                .size(14.dp)
+                                .clip(CircleShape)
+                                .background(p.surface)
+                                .padding(3.dp)
+                                .clip(CircleShape)
+                                .background(p.primary),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(7.dp))
+                ExText(
+                    text = st.name,
+                    size = 12.5.sp,
+                    weight = FontWeight.SemiBold,
+                    color = p.onSurface,
+                    maxLines = 2,
+                    lineHeight = 16.sp,
+                    textAlign = TextAlign.Center,
+                )
+                val sub = stationPlaceLine(st)
+                if (sub.isNotBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    ExText(
+                        text = sub,
+                        size = 10.5.sp,
+                        weight = FontWeight.Medium,
+                        color = p.onSurfaceFaint,
+                        maxLines = 1,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
         }
     }
-    Spacer(Modifier.height(10.dp))
-    val livePlaying = st.isLive && state.isPlaying
-    ExIconButton(
-        icon = if (livePlaying) MpIconKind.Pause else MpIconKind.Play,
-        contentDescription = if (livePlaying) "暂停 ${st.name}" else "播放 ${st.name}",
-        onClick = { send(ExIntent.PlayStation(st.id)) },
-        size = 48.dp,
-        iconSize = 21.dp,
-        glass = false,
-        container = if (st.isLive) p.primary else p.surfaceTop,
-        tint = if (st.isLive) p.onPrimary else p.onSurface,
-    )
-    Spacer(Modifier.height(8.dp))
+}
+
+/** 全部电台列表行：台标 + 台名（收藏星标 / 高音质徽标）+ 地区/规格 + 标签 + 播放快捷操作。 */
+@Composable
+private fun ExRadioStationRow(
+    station: ExStation,
+    playing: Boolean,
+    send: (ExIntent) -> Unit,
+) {
+    val p = exPalette()
+    val detailLine = stationRowDetail(station)
+    val tagLine = stationTagLine(station)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .then(if (playing) Modifier.background(p.surfaceTop) else Modifier)
+            .exClick(onClick = { send(ExIntent.OpenStation(station.id)) }, pressScale = 0.99f, highlight = 0.03f)
+            .testTag("ex-station-row-${station.id}")
+            .padding(start = 8.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ExStationTile(
+            name = station.name,
+            size = 46.dp,
+            monoSize = 15.sp,
+            container = if (playing) p.primary else p.surfaceHigh,
+            content = if (playing) p.onPrimary else p.onSurface,
+        )
+        Spacer(Modifier.width(11.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (station.isLive) {
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(p.primary))
+                    Spacer(Modifier.width(5.dp))
+                }
+                ExText(
+                    text = station.name,
+                    size = 14.5.sp,
+                    weight = FontWeight.SemiBold,
+                    color = p.onSurface,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (station.isFavorite) {
+                    Spacer(Modifier.width(5.dp))
+                    MpIcon(MpIconKind.StarFilled, Modifier.size(13.dp), p.primary)
+                }
+                if (station.hq) {
+                    Spacer(Modifier.width(6.dp))
+                    ExRadioBadge("高音质")
+                }
+            }
+            if (detailLine.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                ExText(
+                    text = detailLine,
+                    size = 11.sp,
+                    weight = FontWeight.Medium,
+                    color = p.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+            if (tagLine.isNotBlank()) {
+                Spacer(Modifier.height(1.dp))
+                ExText(
+                    text = tagLine,
+                    size = 11.sp,
+                    weight = FontWeight.Normal,
+                    color = p.onSurfaceFaint,
+                    maxLines = 1,
+                )
+            }
+        }
+        Spacer(Modifier.width(6.dp))
+        ExIconButton(
+            icon = if (playing) MpIconKind.Pause else MpIconKind.Play,
+            contentDescription = if (playing) "暂停电台 ${station.name}" else "播放电台 ${station.name}",
+            onClick = { send(ExIntent.PlayStation(station.id)) },
+            size = 40.dp,
+            iconSize = 17.dp,
+            glass = false,
+            container = if (playing) p.primary else p.surfaceHigh,
+            tint = if (playing) p.onPrimary else p.onSurface,
+        )
+    }
 }
 
 /**
@@ -424,14 +796,14 @@ private fun ExStationSwitch(
     val prev = stations[(safeFocus - 1 + n) % n].takeIf { n > 1 }
     val next = stations[(safeFocus + 1) % n].takeIf { n > 1 }
     val advance = rememberNeighborAdvance(safeFocus, motionOn)
-    val disc = 176.dp
+    val disc = 116.dp
     val density = LocalDensity.current
     val dragPx = with(density) { 44.dp.toPx() }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(236.dp)
+                .height(138.dp)
                 .testTag("ex-station-switch")
                 .semantics { contentDescription = "换台，第 ${safeFocus + 1} 台，共 $n 台" }
                 .pointerInput(n, safeFocus) {
@@ -523,7 +895,7 @@ private fun ExStationSwitch(
                 )
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
         ExStationFocusInfo(st = st, state = state, send = send)
     }
 }
@@ -553,7 +925,7 @@ private fun ExReelDisc(
         ExText(
             text = remember(station.name) { ExpressiveMapping.stationMonogram(station.name) },
             color = if (station.isLive) p.onPrimary else p.onSurface,
-            size = if (focused) 48.sp else 40.sp,
+            size = if (focused) 38.sp else 31.sp,
             weight = FontWeight.ExtraBold,
             letterSpacing = 0.4.sp,
             maxLines = 1,
