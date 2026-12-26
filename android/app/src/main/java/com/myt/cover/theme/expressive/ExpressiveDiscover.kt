@@ -24,13 +24,18 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.activity.compose.BackHandler
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -380,6 +385,10 @@ private fun ExCatalogRow(card: ExShowCard, send: (ExIntent) -> Unit) {
 @Composable
 internal fun ExChartSheet(state: ExUiState, send: (ExIntent) -> Unit) {
     val p = exPalette()
+    // 榜单节目站内预览：点行先看详情与订阅，不再强制跳出应用打开外部网页。
+    var previewId by remember { mutableStateOf<String?>(null) }
+    val preview = previewId?.let { id -> state.chartEntries.firstOrNull { it.appleId == id } }
+    BackHandler(enabled = preview != null) { previewId = null }
     Box(Modifier.fillMaxSize()) {
         Box(
             Modifier
@@ -537,9 +546,141 @@ internal fun ExChartSheet(state: ExUiState, send: (ExIntent) -> Unit) {
                         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
                     ) {
                         itemsIndexed(state.chartEntries, key = { _, e -> e.appleId }, contentType = { _, _ -> "chart" }) { index, entry ->
-                            ExChartRow(rank = index + 1, entry = entry, send = send)
+                            ExChartRow(rank = index + 1, entry = entry, send = send, onPreview = { previewId = entry.appleId })
                         }
                     }
+                }
+            }
+        }
+        if (preview != null) {
+            val rank = state.chartEntries.indexOfFirst { it.appleId == preview.appleId } + 1
+            ExChartPreview(
+                entry = preview,
+                rank = rank,
+                region = state.chartRegion,
+                send = send,
+                onClose = { previewId = null },
+            )
+        }
+    }
+}
+
+/** 榜单节目站内预览：封面/名称/分类作者/名次 + 站内订阅，外部 Apple 链接仅作次级入口。 */
+@Composable
+private fun ExChartPreview(
+    entry: ExChartEntry,
+    rank: Int,
+    region: String,
+    send: (ExIntent) -> Unit,
+    onClose: () -> Unit,
+) {
+    val p = exPalette()
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .background(p.scrim)
+                .exClick(onClick = onClose, role = null, pressScale = 1f, highlight = 0f)
+        )
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .exGlass(
+                    RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
+                    30.dp,
+                    fill = if (p.dark) Color.White.copy(alpha = 0.10f) else p.sheet,
+                )
+                .exClick(onClick = {}, role = null, pressScale = 1f, highlight = 0f)
+                .navigationBarsPadding()
+                .padding(bottom = 18.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 10.dp, top = 10.dp).height(48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ExText("榜单节目", size = 13.sp, weight = FontWeight.SemiBold, color = p.onSurfaceVariant, modifier = Modifier.weight(1f))
+                ExIconButton(
+                    icon = MpIconKind.Close,
+                    contentDescription = "关闭节目预览",
+                    onClick = onClose,
+                    size = 40.dp,
+                    iconSize = 18.dp,
+                    glass = false,
+                    tint = p.onSurfaceVariant,
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                ExChartArtwork(entry, size = 104.dp, corner = 8.dp, monoSize = 30.sp)
+                Column(Modifier.weight(1f)) {
+                    ExText(entry.name, size = 20.sp, weight = FontWeight.Bold, maxLines = 3, lineHeight = 26.sp, letterSpacing = (-0.3).sp)
+                    ExText(
+                        text = entry.meta,
+                        size = 13.sp,
+                        weight = FontWeight.Medium,
+                        color = p.onSurfaceVariant,
+                        maxLines = 2,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                    ExText(
+                        text = "Apple Podcasts · $region · 第 $rank 名",
+                        size = 12.sp,
+                        weight = FontWeight.Medium,
+                        color = p.onSurfaceFaint,
+                        maxLines = 1,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(top = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                val enabled = !entry.busy && !entry.subscribed
+                val label = when {
+                    entry.busy -> "订阅中…"
+                    entry.subscribed -> "已订阅"
+                    else -> "订阅节目"
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(46.dp)
+                        .then(
+                            if (entry.subscribed) Modifier.clip(RoundedCornerShape(50)).background(p.primary)
+                            else Modifier.clip(RoundedCornerShape(50)).background(p.surfaceHigh)
+                        )
+                        .exClick(enabled = enabled, onClick = { send(ExIntent.SubscribeChart(entry.appleId)) }, pressScale = 0.96f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ExText(
+                        text = label,
+                        size = 15.sp,
+                        weight = FontWeight.SemiBold,
+                        color = when {
+                            entry.subscribed -> p.onPrimary
+                            entry.busy -> p.onSurfaceFaint
+                            else -> p.onSurface
+                        },
+                    )
+                }
+                if (entry.link.isNotBlank()) {
+                    ExText(
+                        text = "Apple Podcasts",
+                        size = 12.5.sp,
+                        weight = FontWeight.SemiBold,
+                        color = p.onSurfaceVariant,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .exClick(onClick = { send(ExIntent.OpenChartLink(entry.appleId)) }, pressScale = 0.95f)
+                            .semantics { contentDescription = "在 Apple Podcasts 打开" }
+                            .padding(horizontal = 10.dp, vertical = 12.dp),
+                    )
                 }
             }
         }
@@ -547,7 +688,12 @@ internal fun ExChartSheet(state: ExUiState, send: (ExIntent) -> Unit) {
 }
 
 @Composable
-private fun ExChartRow(rank: Int, entry: ExChartEntry, send: (ExIntent) -> Unit) {
+private fun ExChartRow(
+    rank: Int,
+    entry: ExChartEntry,
+    send: (ExIntent) -> Unit,
+    onPreview: () -> Unit = {},
+) {
     val p = exPalette()
     Row(
         modifier = Modifier
@@ -563,11 +709,11 @@ private fun ExChartRow(rank: Int, entry: ExChartEntry, send: (ExIntent) -> Unit)
             color = if (rank <= 3) p.primary else p.onSurfaceVariant,
             modifier = Modifier.width(22.dp),
         )
-        // 只有封面 + 文字区点击去 Apple Podcasts；订阅键是独立命中区，禁用（已订阅 / 查询中）时不误触链接
+        // 封面 + 文字区点击打开站内节目预览（看详情 / 订阅），不再强制跳外部链接；订阅键独立命中区。
         Row(
             modifier = Modifier
                 .weight(1f)
-                .exClick(onClick = { send(ExIntent.OpenChartLink(entry.appleId)) }, pressScale = 0.985f, highlight = 0.04f)
+                .exClick(onClick = onPreview, pressScale = 0.985f, highlight = 0.04f)
                 .padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -610,15 +756,20 @@ private fun ExChartRow(rank: Int, entry: ExChartEntry, send: (ExIntent) -> Unit)
 }
 
 @Composable
-private fun ExChartArtwork(entry: ExChartEntry) {
+private fun ExChartArtwork(
+    entry: ExChartEntry,
+    size: Dp = 44.dp,
+    corner: Dp = 4.dp,
+    monoSize: androidx.compose.ui.unit.TextUnit = 13.sp,
+) {
     val p = exPalette()
     val loader = LocalExpressiveArtwork.current
     val art by produceState<ImageBitmap?>(initialValue = null, key1 = entry.artworkUrl) {
         value = if (entry.artworkUrl.isBlank()) null else runCatching { loader.load(entry.artworkUrl) }.getOrNull()
     }
-    val shape = RoundedCornerShape(4.dp)
+    val shape = RoundedCornerShape(corner)
     Box(
-        modifier = Modifier.size(44.dp).clip(shape).background(p.surfaceTop),
+        modifier = Modifier.size(size).clip(shape).background(p.surfaceTop),
         contentAlignment = Alignment.Center,
     ) {
         val image = art
@@ -633,7 +784,7 @@ private fun ExChartArtwork(entry: ExChartEntry) {
             ExText(
                 text = entry.name.trim().take(2).uppercase().ifBlank { "AU" },
                 color = p.onSurface,
-                size = 13.sp,
+                size = monoSize,
                 weight = FontWeight.ExtraBold,
             )
         }

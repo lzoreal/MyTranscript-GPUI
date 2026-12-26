@@ -221,9 +221,28 @@ class ExpressiveDiscoverUiTest {
         compose.onNodeWithText("科技 · 作者 0").assertExists()
         compose.onNodeWithText("已订阅").assertExists()
         compose.onNodeWithText("查询中").assertExists()
-        // 行点击 → 外部链接
+        // 行点击 → 站内节目预览，不强制跳外部链接
         compose.onNodeWithText("乙节目").performClick()
-        assertEquals(ExIntent.OpenChartLink("apple-1"), intents.last())
+        compose.onNodeWithText("榜单节目").assertExists()
+        compose.onNodeWithText("Apple Podcasts · 美国 · 第 2 名").assertExists()
+        compose.onAllNodesWithText("科技 · 作者 1").assertCountEquals(2)
+        compose.onNodeWithText("订阅中…").assertExists()
+        assertTrue(intents.none { it is ExIntent.OpenChartLink })
+        compose.onNodeWithContentDescription("关闭节目预览").performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText("榜单节目").assertCountEquals(0)
+
+        // 未订阅节目预览：可站内订阅，外部链接只是次级入口
+        compose.onNodeWithText("丙节目").performClick()
+        compose.onNodeWithText("Apple Podcasts · 美国 · 第 3 名").assertExists()
+        compose.onNodeWithText("订阅节目").performClick()
+        assertEquals(ExIntent.SubscribeChart("apple-2"), intents.last())
+        compose.onNodeWithContentDescription("在 Apple Podcasts 打开").performClick()
+        assertEquals(ExIntent.OpenChartLink("apple-2"), intents.last())
+        compose.onNodeWithContentDescription("关闭节目预览").performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText("榜单节目").assertCountEquals(0)
+
         // 已订阅 / 查询中的按钮禁用：点了不发意图
         val beforeDisabled = intents.size
         compose.onNodeWithText("已订阅").performClick()
