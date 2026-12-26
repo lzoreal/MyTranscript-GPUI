@@ -380,6 +380,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val seekForwardSec: Int get() = settingsState.seekForwardSec
     val readerFontSp: Float get() = settingsState.readerFontSp
     val readerLead: Float get() = settingsState.readerLead
+    val readerParaDp: Float get() = settingsState.readerParaDp
     val autoScroll: Boolean get() = settingsState.autoScroll
     val wallCols: Int get() = settingsState.wallCols
     val wallpaper: String get() = settingsState.wallpaper

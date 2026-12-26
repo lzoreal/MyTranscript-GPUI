@@ -19,6 +19,7 @@ class SettingsControllerTest {
         override var advanceSecs: Int = 60
         override var readerFontSp: Float = 17f
         override var readerLead: Float = 1.5f
+        override var readerParaDp: Float = 18f
         override var autoScroll: Boolean = true
         override var wallCols: Int = 4
         override var wallpaper: String = "tint"

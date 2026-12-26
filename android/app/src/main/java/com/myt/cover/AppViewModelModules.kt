@@ -278,6 +278,7 @@ fun AppViewModel.applySeekBack(sec: Int) = settingsController.applySeekBack(sec)
 fun AppViewModel.applySeekForward(sec: Int) = settingsController.applySeekForward(sec)
 fun AppViewModel.applyReaderFont(sp: Float) = settingsController.applyReaderFont(sp)
 fun AppViewModel.applyReaderLead(lead: Float) = settingsController.applyReaderLead(lead)
+fun AppViewModel.applyReaderPara(dp: Float) = settingsController.applyReaderPara(dp)
 fun AppViewModel.applyAutoScroll(value: Boolean) = settingsController.applyAutoScroll(value)
 fun AppViewModel.applyBilingual(value: Boolean) = settingsController.applyBilingual(value)
 

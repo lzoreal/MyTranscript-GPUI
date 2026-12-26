@@ -86,6 +86,7 @@ import com.myt.cover.liveStop
 import com.myt.cover.liveToggle
 import com.myt.cover.applyReaderFont
 import com.myt.cover.applyReaderLead
+import com.myt.cover.applyReaderPara
 import com.myt.cover.applySkipLevel
 import com.myt.cover.applySpeed
 import com.myt.cover.applyWifiOnlyDownload
@@ -1136,6 +1137,7 @@ class ExpressiveBridge internal constructor(
                 bilingual = vm.bilingual,
                 readerFontSp = vm.readerFontSp,
                 readerLead = vm.readerLead,
+                readerParaDp = vm.readerParaDp,
                 readerAutoScroll = vm.autoScroll,
                 intensive = intensive,
                 repeat = repeat,
@@ -1440,6 +1442,7 @@ class ExpressiveBridge internal constructor(
             ExIntent.OpenReaderStyle -> ui = ui.copy(sheet = ExSheet.Reader)
             is ExIntent.SetReaderFont -> vm.applyReaderFont(intent.sp)
             is ExIntent.SetReaderLead -> vm.applyReaderLead(intent.multiplier)
+            is ExIntent.SetReaderPara -> vm.applyReaderPara(intent.dp)
             is ExIntent.SetBilingual -> {
                 vm.applyBilingual(intent.value)
                 // 关掉双语后文字稿只能看英文，顶栏语言段控回到 EN，避免停在「简中」却什么都不显示。

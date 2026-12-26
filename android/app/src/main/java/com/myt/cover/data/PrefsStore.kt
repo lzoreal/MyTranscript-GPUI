@@ -1,6 +1,7 @@
 package com.myt.cover.data
 
 import android.content.Context
+import com.myt.cover.reader.ReaderStyle
 import org.json.JSONObject
 
 class PrefsStore(context: Context) {
@@ -81,6 +82,11 @@ class PrefsStore(context: Context) {
     var readerLead: Float
         get() = sp.getFloat("reader_lead", 1.45f)
         set(value) = sp.edit().putFloat("reader_lead", value).apply()
+
+    /** 字幕/文字稿段间距（dp）；独立于行距，默认 18dp 与原版式一致。 */
+    var readerParaDp: Float
+        get() = sp.getFloat("reader_para_dp", ReaderStyle.DEFAULT_PARA_DP)
+        set(value) = sp.edit().putFloat("reader_para_dp", value).apply()
 
     var autoScroll: Boolean
         get() = sp.getBoolean("auto_scroll", true)

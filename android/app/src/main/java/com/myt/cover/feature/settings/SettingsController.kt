@@ -21,6 +21,7 @@ data class SettingsState(
     val advanceSecs: Int = 60,
     val readerFontSp: Float = 17f,
     val readerLead: Float = 1.5f,
+    val readerParaDp: Float = ReaderStyle.DEFAULT_PARA_DP,
     val autoScroll: Boolean = true,
     val wallCols: Int = 4,
     val wallpaper: String = "tint",
@@ -49,6 +50,7 @@ interface SettingsPrefs {
     var advanceSecs: Int
     var readerFontSp: Float
     var readerLead: Float
+    var readerParaDp: Float
     var autoScroll: Boolean
     var wallCols: Int
     var wallpaper: String
@@ -92,6 +94,7 @@ class SettingsController(
         advanceSecs = prefs.advanceSecs.coerceIn(0, 600),
         readerFontSp = ReaderStyle.clampFont(prefs.readerFontSp),
         readerLead = ReaderStyle.clampLead(prefs.readerLead),
+        readerParaDp = ReaderStyle.clampPara(prefs.readerParaDp),
         autoScroll = prefs.autoScroll,
         wallCols = prefs.wallCols,
         wallpaper = prefs.wallpaper,
@@ -309,6 +312,12 @@ class SettingsController(
         val v = ReaderStyle.clampLead(lead)
         prefs.readerLead = v
         emit(state.copy(readerLead = v))
+    }
+
+    fun applyReaderPara(dp: Float) {
+        val v = ReaderStyle.clampPara(dp)
+        prefs.readerParaDp = v
+        emit(state.copy(readerParaDp = v))
     }
 
     fun applyAutoScroll(value: Boolean) {

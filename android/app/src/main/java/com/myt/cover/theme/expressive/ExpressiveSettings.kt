@@ -1169,8 +1169,8 @@ private fun ExCollapse(visible: Boolean, content: @Composable () -> Unit) {
 }
 
 /**
- * 字幕样式 · 字号/行距双滑块（设置页与字幕页「字幕样式」浮层共用）：
- * 字号 16–28sp 每 0.5sp 一档，行距 1.30–1.65 倍每 0.05 一档，实时写回同一组阅读偏好。
+ * 字幕样式 · 字号/行距/段间距三滑块（设置页与字幕页「字幕样式」浮层共用）：
+ * 字号 16–28sp 每 0.5sp 一档，行距 1.30–1.65 倍每 0.05 一档，段间距 6–36dp 每 1dp 一档，实时写回同一组阅读偏好。
  */
 @Composable
 internal fun ExReaderStyleControls(
@@ -1181,8 +1181,10 @@ internal fun ExReaderStyleControls(
     val p = exPalette()
     val font = ReaderStyle.snapFont(state.readerFontSp)
     val lead = ReaderStyle.snapLead(state.readerLead)
+    val para = ReaderStyle.snapPara(state.readerParaDp)
     val fontText = exReaderFontText(font)
     val leadText = String.format(Locale.US, "%.2f 倍", lead)
+    val paraText = ReaderStyle.paraLabel(para)
     Column(modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
@@ -1217,6 +1219,23 @@ internal fun ExReaderStyleControls(
             modifier = Modifier.fillMaxWidth(),
             valueRange = ReaderStyle.MIN_LEAD..ReaderStyle.MAX_LEAD,
             steps = 6,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            ExText("段间距", size = 14.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant)
+            ExText(paraText, size = 14.sp, weight = FontWeight.SemiBold, color = p.primary)
+        }
+        ExSlider(
+            value = para,
+            onValueChange = { send(ExIntent.SetReaderPara(ReaderStyle.snapPara(it))) },
+            contentDescription = "段间距",
+            stateDescription = paraText,
+            modifier = Modifier.fillMaxWidth(),
+            valueRange = ReaderStyle.MIN_PARA_DP..ReaderStyle.MAX_PARA_DP,
+            steps = (ReaderStyle.MAX_PARA_DP - ReaderStyle.MIN_PARA_DP).toInt() / ReaderStyle.PARA_STEP.toInt() - 1,
         )
     }
 }

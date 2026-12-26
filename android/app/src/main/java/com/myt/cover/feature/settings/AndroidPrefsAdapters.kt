@@ -49,6 +49,9 @@ class AndroidSettingsPrefs(private val p: PrefsStore) : SettingsPrefs {
     override var readerLead: Float
         get() = p.readerLead
         set(value) { p.readerLead = value }
+    override var readerParaDp: Float
+        get() = p.readerParaDp
+        set(value) { p.readerParaDp = value }
     override var autoScroll: Boolean
         get() = p.autoScroll
         set(value) { p.autoScroll = value }

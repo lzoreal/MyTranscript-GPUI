@@ -104,6 +104,8 @@ import kotlin.math.roundToInt
 internal data class ExReaderMetrics(
     val scale: Float,
     val leadScale: Float,
+    /** 句/段间垂直留白（dp），独立于行距；默认 18dp 与原版式一致。 */
+    val paragraphGapDp: Float,
     val currentEnSp: Float,
     val normalEnSp: Float,
     val focusEnSp: Float,
@@ -122,9 +124,14 @@ internal data class ExReaderMetrics(
     val focusZhLineSp: Float,
 )
 
-internal fun exReaderMetrics(fontSp: Float, lead: Float): ExReaderMetrics {
+internal fun exReaderMetrics(
+    fontSp: Float,
+    lead: Float,
+    paraDp: Float = ReaderStyle.DEFAULT_PARA_DP,
+): ExReaderMetrics {
     val f = ReaderStyle.clampFont(fontSp)
     val l = ReaderStyle.clampLead(lead)
+    val gap = ReaderStyle.clampPara(paraDp)
     val scale = f / 17f
     val leadScale = l / 1.5f
     val normalEn = (f - 2.5f).coerceAtLeast(12f)
@@ -138,6 +145,7 @@ internal fun exReaderMetrics(fontSp: Float, lead: Float): ExReaderMetrics {
     return ExReaderMetrics(
         scale = scale,
         leadScale = leadScale,
+        paragraphGapDp = gap,
         currentEnSp = currentEn,
         normalEnSp = normalEn,
         focusEnSp = focusEn,
@@ -348,7 +356,9 @@ private fun ExTranscriptFocus(
     modifier: Modifier = Modifier,
 ) {
     val p = exPalette()
-    val metrics = remember(state.readerFontSp, state.readerLead) { exReaderMetrics(state.readerFontSp, state.readerLead) }
+    val metrics = remember(state.readerFontSp, state.readerLead, state.readerParaDp) {
+        exReaderMetrics(state.readerFontSp, state.readerLead, state.readerParaDp)
+    }
     val lines = state.transcript
     val active = state.transcriptActiveLine
     // 句间静音 / 稿尾：保留上一句作为专注中心，避免整屏失去当前句；逐词高亮只在真正处于句内时开启。
@@ -405,7 +415,7 @@ val zh = state.trLang == ExTrLang.Zh && state.bilingual
             ) {
                 lines.getOrNull(current - 1)?.let { prev ->
                     ExFocusContextLine(line = prev, zhMode = zh, metrics = metrics)
-                    Spacer(Modifier.height(26.dp * metrics.leadScale))
+                    Spacer(Modifier.height((metrics.paragraphGapDp * 1.45f).dp))
                 }
                 TranscriptLineItem(
                     line = line,
@@ -426,7 +436,7 @@ metrics = metrics,
                     modifier = Modifier.semantics { contentDescription = "当前句：${line.en}" },
                 )
                 lines.getOrNull(current + 1)?.let { next ->
-                    Spacer(Modifier.height(26.dp * metrics.leadScale))
+                    Spacer(Modifier.height((metrics.paragraphGapDp * 1.45f).dp))
                     ExFocusContextLine(line = next, zhMode = zh, metrics = metrics)
                 }
             }
@@ -497,7 +507,9 @@ private fun TranscriptLines(
     freshBookmarkSec: Double? = null,
 ) {
     val p = exPalette()
-val metrics = remember(state.readerFontSp, state.readerLead) { exReaderMetrics(state.readerFontSp, state.readerLead) }
+val metrics = remember(state.readerFontSp, state.readerLead, state.readerParaDp) {
+        exReaderMetrics(state.readerFontSp, state.readerLead, state.readerParaDp)
+    }
     val autoScroll = state.readerAutoScroll
     val motionOn = LocalExpressiveMotion.current && state.motion
     // 自研「句带换气」：换句时整条文字带 ≤6dp 轻跟位再回落（只在绘制阶段读，不触发重组）。
@@ -543,7 +555,7 @@ val metrics = remember(state.readerFontSp, state.readerLead) { exReaderMetrics(s
         state = listState,
 modifier = modifier.testTag("ex-tr-list").graphicsLayer { translationY = breath.value.dp.toPx() },
         contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy((if (focus) 20.dp else 18.dp) * metrics.leadScale),
+        verticalArrangement = Arrangement.spacedBy(metrics.paragraphGapDp.dp),
     ) {
         if (lines.isEmpty()) {
             item(key = "empty") {

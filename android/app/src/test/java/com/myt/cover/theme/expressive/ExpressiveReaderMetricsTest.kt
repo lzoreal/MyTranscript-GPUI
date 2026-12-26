@@ -61,4 +61,28 @@ class ExpressiveReaderMetricsTest {
         assertEquals(max.currentEnSp, high.currentEnSp, 0.001f)
         assertEquals(max.currentEnLineSp, high.currentEnLineSp, 0.001f)
     }
+
+    @Test
+    fun paragraph_gap_is_independent_from_font_and_lead() {
+        val base = exReaderMetrics(20f, 1.5f, 18f)
+        val wideGap = exReaderMetrics(20f, 1.5f, 32f)
+        val tightLead = exReaderMetrics(20f, 1.3f, 18f)
+        assertEquals(18f, base.paragraphGapDp, 0.001f)
+        assertEquals(32f, wideGap.paragraphGapDp, 0.001f)
+        // 段间距只改句/段间留白，不改字号与行内行高。
+        assertEquals(base.currentEnSp, wideGap.currentEnSp, 0.001f)
+        assertEquals(base.currentEnLineSp, wideGap.currentEnLineSp, 0.001f)
+        assertTrue(tightLead.leadScale < base.leadScale)
+        assertTrue(tightLead.currentEnLineSp < base.currentEnLineSp)
+        assertEquals(18f, tightLead.paragraphGapDp, 0.001f)
+    }
+
+    @Test
+    fun paragraph_gap_clamps_and_snaps() {
+        assertEquals(ReaderStyle.MIN_PARA_DP, exReaderMetrics(17f, 1.5f, 0f).paragraphGapDp, 0.001f)
+        assertEquals(ReaderStyle.MAX_PARA_DP, exReaderMetrics(17f, 1.5f, 999f).paragraphGapDp, 0.001f)
+        assertEquals(22f, ReaderStyle.snapPara(21.6f), 0.001f)
+        assertEquals(18f, ReaderStyle.snapPara(18.2f), 0.001f)
+        assertEquals("18 dp", ReaderStyle.paraLabel(18.2f))
+    }
 }

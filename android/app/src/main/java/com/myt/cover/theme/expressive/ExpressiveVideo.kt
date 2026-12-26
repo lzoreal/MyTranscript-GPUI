@@ -67,7 +67,7 @@ fun ExVideoView(
 ) {
     val p = exPalette()
     val v = state.video
-    val readerMetrics = exReaderMetrics(state.readerFontSp, state.readerLead)
+    val readerMetrics = exReaderMetrics(state.readerFontSp, state.readerLead, state.readerParaDp)
     val fontScale = readerMetrics.scale
     val leadScale = readerMetrics.leadScale
     Column(modifier = modifier.fillMaxSize().padding(contentPadding)) {

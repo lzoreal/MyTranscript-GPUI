@@ -2153,6 +2153,7 @@ class ExpressiveDemoController(
         ExIntent.OpenReaderStyle -> s.copy(sheet = ExSheet.Reader)
         is ExIntent.SetReaderFont -> s.copy(readerFontSp = intent.sp)
         is ExIntent.SetReaderLead -> s.copy(readerLead = intent.multiplier)
+        is ExIntent.SetReaderPara -> s.copy(readerParaDp = intent.dp)
         is ExIntent.SetBilingual -> withVideo(s.copy(bilingual = intent.value))
         ExIntent.ToggleReaderAutoScroll -> s.copy(readerAutoScroll = !s.readerAutoScroll)
         is ExIntent.ReloadVideoTranscript -> s

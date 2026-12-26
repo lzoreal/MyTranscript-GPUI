@@ -1177,6 +1177,8 @@ data class ExUiState(
     val bilingual: Boolean = true,
     val readerFontSp: Float = 17f,
     val readerLead: Float = 1.5f,
+    /** 字幕句/段之间的垂直间距（dp），与字号、行距相互独立。 */
+    val readerParaDp: Float = 18f,
     val readerAutoScroll: Boolean = true,
     /** 字幕页精听四步（null = 已收起，不渲染面板；对应经典 `!vm.intensiveCollapsed`）。 */
     val intensive: ExIntensive? = null,
@@ -1769,6 +1771,7 @@ sealed interface ExIntent {
     data object OpenReaderStyle : ExIntent
     data class SetReaderFont(val sp: Float) : ExIntent
     data class SetReaderLead(val multiplier: Float) : ExIntent
+    data class SetReaderPara(val dp: Float) : ExIntent
     data class SetBilingual(val value: Boolean) : ExIntent
     data object ToggleReaderAutoScroll : ExIntent
     /** 字幕加载失败后的「重新加载字幕」。 */

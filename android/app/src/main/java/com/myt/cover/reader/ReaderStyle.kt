@@ -26,9 +26,14 @@ object ReaderStyle {
     const val MAX_FONT_SP = 28f
     const val MIN_LEAD = 1.3f
     const val MAX_LEAD = 1.65f
+    /** 字幕段间距（dp）：独立于行距控制句子/段落之间的垂直留白。 */
+    const val MIN_PARA_DP = 6f
+    const val MAX_PARA_DP = 36f
+    const val DEFAULT_PARA_DP = 18f
     /** 滑块细粒度：字号 0.5sp 一档，行距 0.05 倍一档；不再受预设四档/三档限制。 */
     const val FONT_STEP = 0.5f
     const val LEAD_STEP = 0.05f
+    const val PARA_STEP = 1f
 
     val FONT_OPTIONS = listOf(
         ReaderFontOption("小", 16f),
@@ -50,6 +55,10 @@ object ReaderStyle {
     fun snapFont(sp: Float): Float = ((clampFont(sp) / FONT_STEP).roundToInt() * 5) / 10f
 
     fun snapLead(lead: Float): Float = ((clampLead(lead) / LEAD_STEP).roundToInt() * 5) / 100f
+
+    fun clampPara(dp: Float): Float = dp.coerceIn(MIN_PARA_DP, MAX_PARA_DP)
+
+    fun snapPara(dp: Float): Float = ((clampPara(dp) / PARA_STEP).roundToInt() * PARA_STEP)
 
     /** 原型 .tl-next.d2/d3/d4：离焦点句越远越轻微虚化，跳过/过去句不虚化。 */
     fun distantBlurDp(distance: Int): Float = when {
@@ -92,4 +101,6 @@ object ReaderStyle {
         return LEAD_OPTIONS.firstOrNull { abs(it.multiplier - value) < 0.01f }?.label
             ?: "${(value * 10).toInt() / 10f} 倍"
     }
+
+    fun paraLabel(dp: Float): String = "${snapPara(dp).roundToInt()} dp"
 }
