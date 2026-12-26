@@ -358,8 +358,7 @@ fun ExMiniBar(
         modifier = modifier
             .fillMaxWidth()
             .height(56.dp)
-            .clip(shape)
-            .background(p.surfaceLow)
+            .exGlass(shape, 28.dp, fill = p.surfaceLow)
             .padding(start = 8.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -476,8 +475,7 @@ fun ExDock(
             modifier = Modifier
                 .weight(1f)
                 .height(64.dp)
-                .clip(shape)
-                .background(p.surfaceLow)
+                .exGlass(shape, 32.dp, fill = p.surfaceLow)
                 .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -521,8 +519,7 @@ fun ExDock(
         Box(
             modifier = Modifier
                 .size(56.dp)
-                .clip(CircleShape)
-                .background(if (searchOn) p.surfaceTop else p.surfaceLow)
+                .exGlass(CircleShape, 28.dp, circle = true, fill = if (searchOn) p.surfaceTop else p.surfaceLow)
                 .exLongClick(
                     onLongClick = { send(ExIntent.OpenDockMenu(ExDockMenu.Search)) },
                     onClick = { send(ExIntent.OpenSearch) },

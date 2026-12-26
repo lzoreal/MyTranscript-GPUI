@@ -69,7 +69,9 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.R
+import com.myt.cover.feature.ui.GlassQuality
 import com.myt.cover.feature.ui.LocalGlassQuality
+import com.myt.cover.feature.ui.resolveGlassQuality
 import com.myt.cover.model.Show
 import com.myt.cover.ui.CoverImage
 import com.myt.cover.ui.MpIcon
@@ -145,9 +147,8 @@ fun Modifier.exLongClick(
 }
 
 /**
- * 表现力面板底：对齐 SimpMusic 的实底胶囊/卡片——同色相实底 + 极轻顶部高光 + 细描边。
- * 不再走 AGSL 半透明玻璃：列表/封面透出会让底栏、迷你胶囊和 Sheet 上的文字不可读。
- * 「液态玻璃」开关在表现力里只影响描边亮度，不再改变面的不透明度。
+ * 表现力面板底：实底同色相打底保证文字可读；「液态玻璃」开启且档位非 OFF 时在其上叠加
+ * AGSL 高光/倒角 + 通透填充 + 斜向镜面高光与玻璃描边，关闭时退回纯实底 + 弱描边，开/关肉眼可辨。
  */
 @Composable
 fun Modifier.exGlass(
@@ -158,17 +159,62 @@ fun Modifier.exGlass(
 ): Modifier {
     val chrome = LocalExpressiveChrome.current
     val p = chrome.palette
+    val quality = LocalGlassQuality.current
+    val effective = resolveGlassQuality(quality)
     val base = fill?.let { opaqueOver(it, p.surfaceHigh) } ?: p.surfaceHigh
+    if (!chrome.glass || effective == GlassQuality.OFF) {
+        return this
+            .clip(shape)
+            .background(base)
+            .background(
+                Brush.verticalGradient(
+                    0f to Color.White.copy(alpha = if (p.dark) 0.045f else 0.30f),
+                    0.5f to Color.Transparent,
+                )
+            )
+            .border(0.75.dp, p.onSurface.copy(alpha = 0.06f), shape)
+    }
+    val topAlpha = when {
+        p.dark && effective == GlassQuality.HIGH -> 0.22f
+        p.dark -> 0.15f
+        effective == GlassQuality.HIGH -> 0.62f
+        else -> 0.46f
+    }
+    val edgeAlpha = if (effective == GlassQuality.HIGH) 0.42f else 0.26f
+    val glassFill = if (p.dark) {
+        p.glassFill.copy(alpha = if (effective == GlassQuality.HIGH) 0.20f else 0.13f)
+    } else {
+        p.glassFill.copy(alpha = if (effective == GlassQuality.HIGH) 0.42f else 0.30f)
+    }
     return this
         .clip(shape)
         .background(base)
+        .mtGlassSurface(
+            quality = quality,
+            cornerRadius = cornerRadius,
+            circle = circle,
+            fill = glassFill,
+            bevelAlpha = if (effective == GlassQuality.HIGH) 0.46f else 0.30f,
+            fallback = base,
+        )
         .background(
-            Brush.verticalGradient(
-                0f to Color.White.copy(alpha = if (p.dark) 0.045f else 0.30f),
-                0.5f to Color.Transparent,
+            Brush.linearGradient(
+                0f to Color.White.copy(alpha = topAlpha),
+                0.36f to Color.Transparent,
+                0.72f to Color.Transparent,
+                1f to p.glassEdge.copy(alpha = if (p.dark) 0.06f else 0.20f),
             )
         )
-        .border(0.75.dp, p.onSurface.copy(alpha = if (chrome.glass) 0.09f else 0.06f), shape)
+        .border(
+            1.dp,
+            Brush.linearGradient(
+                0f to p.glassEdge.copy(alpha = edgeAlpha + 0.18f),
+                0.4f to p.glassEdge.copy(alpha = edgeAlpha * 0.35f),
+                0.65f to p.glassEdge.copy(alpha = edgeAlpha * 0.25f),
+                1f to p.glassEdge.copy(alpha = edgeAlpha),
+            ),
+            shape,
+        )
 }
 
 /** 半透明玻璃色在关闭玻璃后的近似实底（按 alpha 混到目标底上）。 */

@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import com.myt.cover.AppViewModel
+import com.myt.cover.feature.ui.LocalGlassQuality
 import com.myt.cover.applyAiModel
 import com.myt.cover.clearAiKey
 import com.myt.cover.saveAiKey
@@ -2540,14 +2541,16 @@ fun ExpressiveThemeHost(
         val fn: suspend (ExWord) -> Result<String> = { w -> vm.aiDefineWord(w.word, w.sentenceEn, w.sentenceZh) }
         fn
     }
-    CompositionLocalProvider(LocalExpressiveArtwork provides artworkLoader) {
+    CompositionLocalProvider(
+        LocalExpressiveArtwork provides artworkLoader,
+        LocalGlassQuality provides vm.glassQualityMode,
+    ) {
         ExpressiveApp(
             state = state,
             send = bridge::send,
             modifier = modifier,
             bassSource = bassSource,
-            onExitTheme = { ExpressivePrefs.disable(appContext) },
-            videoPlayer = videoPlayer,
+                        videoPlayer = videoPlayer,
             defineWord = defineWord,
         )
     }
