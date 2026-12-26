@@ -126,7 +126,7 @@ fun ExLibraryView(
                             value = state.libraryQuery,
                             onValueChange = { send(ExIntent.SetLibraryQuery(it)) },
                             singleLine = true,
-                            textStyle = TextStyle(color = p.onSurface, fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
+                            textStyle = TextStyle(fontFamily = ExFontFamily, color = p.onSurface, fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
                             cursorBrush = SolidColor(p.primary),
                             modifier = Modifier.fillMaxWidth().semantics { contentDescription = "在我的播客中搜索" },
                         )
@@ -209,7 +209,7 @@ private fun ExLibraryGridCell(
             ExCover(
                 show = card.show,
                 modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(4.dp),
                 monoSize = 28.sp,
             )
             if (card.unread > 0) {
@@ -295,7 +295,7 @@ internal fun AddFeedSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
                     value = state.feedInput,
                     onValueChange = { send(ExIntent.SetFeedInput(it)) },
                     singleLine = true,
-                    textStyle = TextStyle(color = p.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium),
+                    textStyle = TextStyle(fontFamily = ExFontFamily, color = p.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium),
                     cursorBrush = SolidColor(p.primary),
                     modifier = Modifier.fillMaxWidth().semantics { contentDescription = "粘贴 RSS 地址或节目链接" },
                 )
@@ -371,7 +371,7 @@ internal fun AddFeedSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                ExCover(show = card.show, modifier = Modifier.size(44.dp), shape = RoundedCornerShape(13.dp), monoSize = 15.sp)
+                ExCover(show = card.show, modifier = Modifier.size(44.dp), shape = RoundedCornerShape(4.dp), monoSize = 15.sp)
                 Column(Modifier.weight(1f)) {
                     ExText(text = card.name, size = 14.5.sp, weight = FontWeight.SemiBold)
                     if (card.meta.isNotBlank()) {

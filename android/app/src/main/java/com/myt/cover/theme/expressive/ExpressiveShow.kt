@@ -87,7 +87,7 @@ fun ExShowView(
                 ExCover(
                     show = detail.show,
                     modifier = Modifier.size(112.dp),
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(4.dp),
                     monoSize = 30.sp,
                 )
                 Spacer(Modifier.width(16.dp))

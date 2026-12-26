@@ -237,6 +237,7 @@ private fun ExLiveRow(line: ExLiveLine, active: Boolean, accent: Color) {
             fontSize = if (active) 21.sp else 14.5.sp,
             lineHeight = if (active) 27.sp else 21.sp,
             fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
+            fontFamily = ExFontFamily,
             modifier = Modifier.weight(1f),
         )
     }

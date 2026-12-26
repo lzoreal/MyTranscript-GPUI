@@ -232,7 +232,7 @@ private fun ExRankCard(card: ExShowCard, send: (ExIntent) -> Unit) {
                 .fillMaxWidth()
                 .height(132.dp)
                 .exClick(onClick = { send(ExIntent.OpenShow(card.id)) }, pressScale = 0.97f, highlight = 0.05f),
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(4.dp),
             monoSize = 30.sp,
         )
         Row(
@@ -284,7 +284,7 @@ private fun ExCollectionRow(col: ExCollection, send: (ExIntent) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             col.shows.firstOrNull()?.let { lead ->
-                ExCover(show = lead, modifier = Modifier.size(42.dp), shape = RoundedCornerShape(12.dp), monoSize = 14.sp)
+                ExCover(show = lead, modifier = Modifier.size(42.dp), shape = RoundedCornerShape(4.dp), monoSize = 14.sp)
             }
             Column(Modifier.weight(1f)) {
                 ExText("${col.category}精选", size = 14.5.sp, weight = FontWeight.Bold)
@@ -302,7 +302,7 @@ private fun ExCollectionRow(col: ExCollection, send: (ExIntent) -> Unit) {
                         .size(56.dp)
                         .semantics { contentDescription = "打开节目：${show.name}" }
                         .exClick(onClick = { send(ExIntent.OpenShow(show.id)) }, pressScale = 0.95f, highlight = 0.05f),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(4.dp),
                     monoSize = 17.sp,
                 )
             }
@@ -322,7 +322,7 @@ private fun ExCatalogRow(card: ExShowCard, send: (ExIntent) -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        ExCover(show = card.show, modifier = Modifier.size(48.dp), shape = RoundedCornerShape(14.dp), monoSize = 15.sp)
+        ExCover(show = card.show, modifier = Modifier.size(48.dp), shape = RoundedCornerShape(4.dp), monoSize = 15.sp)
         Column(Modifier.weight(1f)) {
             ExText(card.name, size = 14.5.sp, weight = FontWeight.SemiBold, letterSpacing = (-0.15).sp, maxLines = 1)
             ExText(card.meta, size = 11.5.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
@@ -575,7 +575,7 @@ private fun ExChartArtwork(entry: ExChartEntry) {
     val art by produceState<ImageBitmap?>(initialValue = null, key1 = entry.artworkUrl) {
         value = if (entry.artworkUrl.isBlank()) null else runCatching { loader.load(entry.artworkUrl) }.getOrNull()
     }
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(4.dp)
     Box(
         modifier = Modifier.size(44.dp).clip(shape).background(p.surfaceTop),
         contentAlignment = Alignment.Center,

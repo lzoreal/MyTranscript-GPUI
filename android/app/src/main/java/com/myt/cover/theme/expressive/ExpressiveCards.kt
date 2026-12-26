@@ -123,7 +123,7 @@ fun ExCardsView(
                             modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            ExCover(show, Modifier.size(56.dp), RoundedCornerShape(16.dp), 13.sp)
+                            ExCover(show, Modifier.size(56.dp), RoundedCornerShape(4.dp), 13.sp)
                             Spacer(Modifier.width(14.dp))
                             Column(Modifier.weight(1f)) {
                                 ExText(

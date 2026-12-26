@@ -116,7 +116,7 @@ internal fun ExShowListRow(
             .padding(vertical = 8.dp, horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ExCover(show = card.show, modifier = Modifier.size(56.dp), shape = RoundedCornerShape(16.dp), monoSize = 17.sp)
+        ExCover(show = card.show, modifier = Modifier.size(56.dp), shape = RoundedCornerShape(4.dp), monoSize = 17.sp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             ExText(

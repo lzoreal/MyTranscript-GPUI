@@ -77,7 +77,7 @@ fun ExEpisodeView(
                         .size(104.dp)
                         .semantics { contentDescription = "打开节目：${d.showName}" }
                         .exClick(onClick = { send(ExIntent.OpenShow(d.show.id)) }, pressScale = 0.97f),
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(4.dp),
                     monoSize = 28.sp,
                 )
                 Spacer(Modifier.width(16.dp))

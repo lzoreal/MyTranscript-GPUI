@@ -404,7 +404,7 @@ fun ExSettingsView(
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        textStyle = TextStyle(color = p.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium),
+                        textStyle = TextStyle(fontFamily = ExFontFamily, color = p.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium),
                         cursorBrush = SolidColor(p.primary),
                         modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Gemini API Key" },
                     )
@@ -863,7 +863,7 @@ fun ExSettingsView(
                         onValueChange = { send(ExIntent.SetSettingsFeedInput(it)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                        textStyle = TextStyle(color = p.onSurface, fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
+                        textStyle = TextStyle(fontFamily = ExFontFamily, color = p.onSurface, fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
                         cursorBrush = SolidColor(p.primary),
                         modifier = Modifier.fillMaxWidth().semantics { contentDescription = "外部 RSS 地址" },
                     )
@@ -957,7 +957,7 @@ fun ExSettingsView(
                         onValueChange = { send(ExIntent.SetMirrorInput(it)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                        textStyle = TextStyle(color = p.onSurface, fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
+                        textStyle = TextStyle(fontFamily = ExFontFamily, color = p.onSurface, fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
                         cursorBrush = SolidColor(p.primary),
                         modifier = Modifier.fillMaxWidth().semantics { contentDescription = "镜像网关地址" },
                     )
@@ -1154,7 +1154,7 @@ private fun ExSettingsSearchField(value: String, onChange: (String) -> Unit) {
                 value = value,
                 onValueChange = onChange,
                 singleLine = true,
-                textStyle = TextStyle(color = p.onSurface, fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
+                textStyle = TextStyle(fontFamily = ExFontFamily, color = p.onSurface, fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
                 cursorBrush = SolidColor(p.primary),
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = "搜索设置项" },
             )
@@ -1202,7 +1202,7 @@ private fun ExGlassInput(
             singleLine = true,
             visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-            textStyle = TextStyle(color = p.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium),
+            textStyle = TextStyle(fontFamily = ExFontFamily, color = p.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium),
             cursorBrush = SolidColor(p.primary),
             modifier = Modifier.fillMaxWidth().semantics { contentDescription = contentDesc },
         )

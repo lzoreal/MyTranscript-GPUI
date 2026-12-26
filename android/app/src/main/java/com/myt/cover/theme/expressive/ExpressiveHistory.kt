@@ -122,10 +122,10 @@ private fun ExHistoryRow(
     ) {
         val ep = item.episode
         if (ep != null) {
-            ExCover(show = ep.show, modifier = Modifier.size(60.dp), shape = RoundedCornerShape(16.dp), monoSize = 17.sp)
+            ExCover(show = ep.show, modifier = Modifier.size(60.dp), shape = RoundedCornerShape(4.dp), monoSize = 17.sp)
         } else {
             Box(
-                modifier = Modifier.size(60.dp).clip(RoundedCornerShape(16.dp)).background(p.surfaceTop),
+                modifier = Modifier.size(60.dp).clip(RoundedCornerShape(4.dp)).background(p.surfaceTop),
                 contentAlignment = Alignment.Center,
             ) {
                 ExText(

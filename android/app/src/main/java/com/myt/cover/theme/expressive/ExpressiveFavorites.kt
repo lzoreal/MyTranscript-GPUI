@@ -119,7 +119,7 @@ private fun ExFavoriteRow(
             .padding(vertical = 8.dp, horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ExCover(show = item.show, modifier = Modifier.size(50.dp), shape = RoundedCornerShape(14.dp), monoSize = 15.sp)
+        ExCover(show = item.show, modifier = Modifier.size(50.dp), shape = RoundedCornerShape(4.dp), monoSize = 15.sp)
         Spacer(Modifier.size(12.dp))
         Column(Modifier.weight(1f)) {
             ExText(

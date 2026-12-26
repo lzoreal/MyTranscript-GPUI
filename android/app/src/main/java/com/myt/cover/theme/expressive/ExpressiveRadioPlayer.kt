@@ -652,7 +652,7 @@ internal fun RadioLyricsSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
                         value = lyrics.query,
                         onValueChange = { send(ExIntent.SetRadioLyricQuery(it)) },
                         singleLine = true,
-                        textStyle = TextStyle(color = p.onSurface, fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
+                        textStyle = TextStyle(fontFamily = ExFontFamily, color = p.onSurface, fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
                         cursorBrush = SolidColor(p.primary),
                         modifier = Modifier.fillMaxWidth().semantics { contentDescription = "搜索歌词" },
                     )

@@ -192,7 +192,7 @@ internal fun WordSheetBody(
                 BasicTextField(
                     value = meaning,
                     onValueChange = { meaning = it },
-                    textStyle = TextStyle(color = p.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium, lineHeight = 21.sp),
+                    textStyle = TextStyle(fontFamily = ExFontFamily, color = p.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium, lineHeight = 21.sp),
                     cursorBrush = SolidColor(p.primary),
                     modifier = Modifier.fillMaxWidth().semantics { contentDescription = "写一句自己的释义" },
                 )

@@ -350,7 +350,7 @@ internal fun ExIntensivePanel(state: ExUiState, send: (ExIntent) -> Unit, modifi
                             value = panel.note,
                             onValueChange = { send(ExIntent.SetIntensiveNote(it)) },
                             singleLine = true,
-                            textStyle = TextStyle(color = p.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium),
+                            textStyle = TextStyle(fontFamily = ExFontFamily, color = p.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium),
                             cursorBrush = SolidColor(p.primary),
                             modifier = Modifier.fillMaxWidth().semantics { contentDescription = "复述这一句" },
                         )

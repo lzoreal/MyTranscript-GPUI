@@ -2,7 +2,11 @@ package com.myt.cover.theme.expressive
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -32,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -44,12 +49,17 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,6 +67,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.myt.cover.R
 import com.myt.cover.feature.ui.LocalGlassQuality
 import com.myt.cover.model.Show
 import com.myt.cover.ui.CoverImage
@@ -68,6 +79,18 @@ import com.myt.cover.ui.mtGlassSurface
 import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.sin
+
+/**
+ * 表现力主题统一字体：Poppins Medium（SIL OFL）。
+ * 对齐 SimpMusic：整套界面只有这一个字体文件，所有字重都映射到它（不做字重切换，仅靠字号与颜色分层）。
+ */
+val ExFontFamily: FontFamily = FontFamily(
+    Font(R.font.poppins_medium, FontWeight.Normal),
+    Font(R.font.poppins_medium, FontWeight.Medium),
+    Font(R.font.poppins_medium, FontWeight.SemiBold),
+    Font(R.font.poppins_medium, FontWeight.Bold),
+    Font(R.font.poppins_medium, FontWeight.ExtraBold),
+)
 
 @Composable
 fun exPalette(): ExpressivePalette = LocalExpressiveChrome.current.palette
@@ -171,8 +194,9 @@ fun ExIconButton(
     container: Color? = null,
     tint: Color? = null,
     enabled: Boolean = true,
+    shape: Shape = CircleShape,
 ) {
-    ExIconButtonShell(contentDescription, onClick, modifier, size, glass, container, enabled) {
+    ExIconButtonShell(contentDescription, onClick, modifier, size, glass, container, enabled, shape) {
         MpIcon(icon, Modifier.size(iconSize), tint ?: exPalette().onSurface)
     }
 }
@@ -190,8 +214,9 @@ fun ExGlyphButton(
     container: Color? = null,
     tint: Color? = null,
     enabled: Boolean = true,
+    shape: Shape = CircleShape,
 ) {
-    ExIconButtonShell(contentDescription, onClick, modifier, size, glass, container, enabled) {
+    ExIconButtonShell(contentDescription, onClick, modifier, size, glass, container, enabled, shape) {
         ExGlyph(glyph, Modifier, tint ?: exPalette().onSurface, iconSize)
     }
 }
@@ -205,11 +230,11 @@ private fun ExIconButtonShell(
     glass: Boolean,
     container: Color?,
     enabled: Boolean,
+    shape: Shape = CircleShape,
     content: @Composable () -> Unit,
 ) {
-    val shape = CircleShape
     val bg = if (glass) {
-        Modifier.exGlass(shape, size / 2, circle = true, fill = container)
+        Modifier.exGlass(shape, size / 2, circle = shape == CircleShape, fill = container)
     } else {
         Modifier.clip(shape).background(container ?: Color.Transparent)
     }
@@ -240,7 +265,8 @@ fun ExChip(
     val bg = if (selected) {
         Modifier.clip(shape).background(p.primary)
     } else {
-        Modifier.exGlass(shape, height / 2)
+        // SimpMusic 未选胶囊：透明底 + 1dp 轮廓线，而不是一块实底玻璃。
+        Modifier.clip(shape).border(1.dp, p.onSurface.copy(alpha = if (p.dark) 0.16f else 0.14f), shape)
     }
     Row(
         modifier = modifier
@@ -254,9 +280,10 @@ fun ExChip(
         if (leading != null) leading()
         Text(
             text = text,
-            color = if (selected) p.onPrimary else p.onSurface,
+            color = if (selected) p.onPrimary else p.onSurfaceVariant,
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
+            fontFamily = ExFontFamily,
             maxLines = 1,
             softWrap = false,
         )
@@ -305,6 +332,7 @@ fun <T> ExSegment(
                     color = if (on) p.onPrimary else p.onSurfaceVariant,
                     fontSize = 12.5.sp,
                     fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold,
+                    fontFamily = ExFontFamily,
                     maxLines = 1,
                     softWrap = false,
                 )
@@ -330,7 +358,7 @@ fun ExSwitchRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(text = label, color = p.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        Text(text = label, color = p.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium, fontFamily = ExFontFamily)
         Switch(
             checked = checked,
             onCheckedChange = null,
@@ -407,12 +435,111 @@ fun ExSeekBar(
     }
 }
 
-/** 封面（复用既有 CoverImage / CoverLoader 链路）；圆封面传 CircleShape。 */
+/**
+ * 波浪进度条（对齐 SimpMusic M3 Expressive 的 WavySeekBar 行为，自行实现绘制）：
+ * 播放中进度线呈缓慢流动的正弦波、暂停时拉平；拖动时滑块从 Ø14dp 圆点拉长为 6×22dp 圆角柱。
+ * 触控区高 40dp，进度语义与 [ExSeekBar] 一致（contentDescription「播放进度」）。
+ */
+@Composable
+fun ExWavySeekBar(
+    progress: Float,
+    onSeek: (Float) -> Unit,
+    playing: Boolean,
+    modifier: Modifier = Modifier,
+    activeColor: Color = exPalette().primary,
+    trackColor: Color = exPalette().secondaryContainer,
+    thumbColor: Color = exPalette().primary,
+    enabled: Boolean = true,
+    contentDescription: String = "播放进度",
+) {
+    val motion = LocalExpressiveMotion.current
+    var widthPx by remember { mutableIntStateOf(0) }
+    var dragging by remember { mutableStateOf(false) }
+    val seek by rememberUpdatedState(onSeek)
+    val clamped = progress.coerceIn(0f, 1f)
+    val transition = rememberInfiniteTransition(label = "exWavySeek")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart),
+        label = "exWavyPhase",
+    )
+    val waveAmp by animateFloatAsState(if (playing && motion) 1f else 0f, tween(220), label = "exWavyAmp")
+    val thumbMorph by animateFloatAsState(if (dragging) 1f else 0f, tween(130), label = "exWavyThumb")
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(40.dp)
+            .onSizeChanged { widthPx = it.width }
+            .semantics { this.contentDescription = contentDescription }
+            .then(
+                if (enabled && widthPx > 0) {
+                    Modifier.pointerInput(widthPx) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            dragging = true
+                            seek((down.position.x / widthPx).coerceIn(0f, 1f))
+                            drag(down.id) { change ->
+                                seek((change.position.x / widthPx).coerceIn(0f, 1f))
+                                change.consume()
+                            }
+                            dragging = false
+                        }
+                    }
+                } else Modifier
+            ),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val cy = h / 2f
+            val th = 4.dp.toPx()
+            val pad = 7.dp.toPx()
+            val end = (w - pad).coerceAtLeast(pad)
+            val lineEnd = (pad + (end - pad) * clamped).coerceIn(pad, end)
+            val waveLen = 15.dp.toPx()
+            val ampPx = 3.2.dp.toPx() * waveAmp
+            // 轨道：次级容器色（非透明中性灰），静息线而非装饰描边。
+            drawLine(trackColor, Offset(pad, cy), Offset(end, cy), strokeWidth = th, cap = StrokeCap.Round)
+            // 已播段：正弦波随相位向左流动，暂停时振幅归零拉平成直线。
+            if (lineEnd > pad + 0.5f) {
+                val path = Path()
+                var x = pad
+                var first = true
+                while (x <= lineEnd) {
+                    val y = cy + sin((x / waveLen) * 2f * PI.toFloat() + phase.toFloat()) * ampPx
+                    if (first) {
+                        path.moveTo(x, y)
+                        first = false
+                    } else {
+                        path.lineTo(x, y)
+                    }
+                    x += 2f
+                }
+                val yEnd = cy + sin((lineEnd / waveLen) * 2f * PI.toFloat() + phase.toFloat()) * ampPx
+                path.lineTo(lineEnd, yEnd)
+                drawPath(path, activeColor, style = Stroke(width = th, cap = StrokeCap.Round))
+            }
+            // 滑块：圆点 ↔ 拖拽圆角柱。
+            val tw = (14f + (6f - 14f) * thumbMorph).dp.toPx()
+            val thh = (14f + (22f - 14f) * thumbMorph).dp.toPx()
+            drawRoundRect(
+                color = thumbColor,
+                topLeft = Offset(lineEnd - tw / 2f, cy - thh / 2f),
+                size = Size(tw, thh),
+                cornerRadius = CornerRadius(minOf(tw, thh) / 2f, minOf(tw, thh) / 2f),
+            )
+        }
+    }
+}
+
+/** 封面（复用既有 CoverImage / CoverLoader 链路）；默认 4dp 圆角（SimpMusic ArtworkShape），圆封面传 CircleShape。 */
 @Composable
 fun ExCover(
     show: Show,
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(18.dp),
+    shape: Shape = RoundedCornerShape(4.dp),
     monoSize: TextUnit = 22.sp,
 ) {
     CoverImage(show = show, modifier = modifier, shape = shape, monoSize = monoSize)
@@ -540,6 +667,7 @@ fun ExText(
         color = color,
         fontSize = size,
         fontWeight = weight,
+        fontFamily = ExFontFamily,
         maxLines = maxLines,
         lineHeight = lineHeight,
         letterSpacing = letterSpacing,

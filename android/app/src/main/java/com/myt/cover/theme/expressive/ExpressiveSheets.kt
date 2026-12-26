@@ -78,7 +78,7 @@ internal fun QueueSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
                 .padding(start = 24.dp, end = 16.dp, top = 4.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ExCover(show = now.show, modifier = Modifier.size(46.dp), shape = RoundedCornerShape(12.dp), monoSize = 13.sp)
+            ExCover(show = now.show, modifier = Modifier.size(46.dp), shape = RoundedCornerShape(4.dp), monoSize = 13.sp)
             Spacer(Modifier.size(12.dp))
             Column(Modifier.weight(1f)) {
                 ExText(
@@ -136,7 +136,7 @@ internal fun QueueSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
         itemsIndexed(state.queue, key = { _, item -> item.id }, contentType = { _, _ -> "queue" }) { idx, item ->
             val active = item.id == state.nowPlayingId
             val rowBg = if (active) {
-                Modifier.clip(RoundedCornerShape(18.dp)).background(p.surfaceTop)
+                Modifier.clip(RoundedCornerShape(4.dp)).background(p.surfaceTop)
             } else {
                 Modifier.clip(RoundedCornerShape(18.dp))
             }
@@ -148,7 +148,7 @@ internal fun QueueSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
                     .padding(horizontal = 10.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ExCover(show = item.show, modifier = Modifier.size(46.dp), shape = RoundedCornerShape(12.dp), monoSize = 13.sp)
+                ExCover(show = item.show, modifier = Modifier.size(46.dp), shape = RoundedCornerShape(4.dp), monoSize = 13.sp)
                 Spacer(Modifier.size(12.dp))
                 Column(Modifier.weight(1f)) {
                     ExText(

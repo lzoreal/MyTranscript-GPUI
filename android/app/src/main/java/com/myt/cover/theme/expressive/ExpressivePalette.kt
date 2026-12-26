@@ -35,6 +35,9 @@ data class ExpressivePalette(
     val onPrimary: Color,
     val primaryContainer: Color,
     val onPrimaryContainer: Color,
+    /** 次级容器（对齐 SimpMusic M3 Expressive 传输键 / 波浪进度轨的色调面）。 */
+    val secondaryContainer: Color,
+    val onSecondaryContainer: Color,
     val glowA: Color,
     val glowB: Color,
     val glassFill: Color,
@@ -156,6 +159,8 @@ object ExpressivePalettes {
                 onPrimary = color(0.205f, 0.045f, hue),
                 primaryContainer = color(0.360f, 0.100f, hue),
                 onPrimaryContainer = color(0.930f, 0.035f, hue),
+                secondaryContainer = color(0.305f, 0.030f, hue),
+                onSecondaryContainer = color(0.905f, 0.022f, hue),
                 glowA = color(0.620f, 0.170f, hue),
                 glowB = color(0.400f, 0.110f, hue2),
                 // 浮层底（Dock / 迷你胶囊 / 图标键）：同色相实底为主、留极轻透明给玻璃高光，
@@ -181,6 +186,8 @@ object ExpressivePalettes {
                 onPrimary = color(0.990f, 0.010f, hue),
                 primaryContainer = color(0.900f, 0.058f, hue),
                 onPrimaryContainer = color(0.300f, 0.075f, hue),
+                secondaryContainer = color(0.895f, 0.045f, hue),
+                onSecondaryContainer = color(0.285f, 0.050f, hue),
                 glowA = color(0.760f, 0.140f, hue),
                 glowB = color(0.850f, 0.090f, hue2),
                 glassFill = Color.White.copy(alpha = 0.88f),

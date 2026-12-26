@@ -224,7 +224,7 @@ fun ExVideoView(
                         ExCover(
                             show = v.show,
                             modifier = Modifier.size(118.dp),
-                            shape = RoundedCornerShape(24.dp),
+                            shape = RoundedCornerShape(4.dp),
                             monoSize = 30.sp,
                         )
                         StageBadge(MpIconKind.Info, "无视频", Modifier.align(Alignment.TopStart).padding(12.dp))

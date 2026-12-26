@@ -116,7 +116,7 @@ fun ExSearchView(
                         value = state.searchQuery,
                         onValueChange = { send(ExIntent.SetSearchQuery(it)) },
                         singleLine = true,
-                        textStyle = TextStyle(color = p.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium),
+                        textStyle = TextStyle(fontFamily = ExFontFamily, color = p.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = {
                             if (q.isNotEmpty()) send(ExIntent.SubmitSearch(state.searchQuery))
@@ -222,7 +222,7 @@ fun ExSearchView(
                         tag = "节目",
                         onClick = { send(ExIntent.OpenShow(card.id)) },
                         leading = {
-                            ExCover(show = card.show, modifier = Modifier.size(44.dp), shape = RoundedCornerShape(12.dp), monoSize = 13.sp)
+                            ExCover(show = card.show, modifier = Modifier.size(44.dp), shape = RoundedCornerShape(4.dp), monoSize = 13.sp)
                         },
                     )
                 }
@@ -236,7 +236,7 @@ fun ExSearchView(
                         titleMaxLines = 2,
                         onClick = { send(ExIntent.OpenEpisodeDetail(ep.id)) },
                         leading = {
-                            ExCover(show = ep.show, modifier = Modifier.size(44.dp), shape = RoundedCornerShape(12.dp), monoSize = 13.sp)
+                            ExCover(show = ep.show, modifier = Modifier.size(44.dp), shape = RoundedCornerShape(4.dp), monoSize = 13.sp)
                         },
                     )
                 }
@@ -447,7 +447,7 @@ private fun OnlineHitArt(hit: ExOnlineHit) {
         value = if (hit.artworkUrl.isBlank()) null else runCatching { loader.load(hit.artworkUrl) }.getOrNull()
     }
     Box(
-        modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(p.surfaceTop),
+        modifier = Modifier.size(44.dp).clip(RoundedCornerShape(4.dp)).background(p.surfaceTop),
         contentAlignment = Alignment.Center,
     ) {
         val image = art

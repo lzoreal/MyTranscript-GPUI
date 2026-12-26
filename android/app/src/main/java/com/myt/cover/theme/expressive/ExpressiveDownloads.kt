@@ -174,10 +174,10 @@ private fun ExDownloadRow(item: ExDownloadItem, send: (ExIntent) -> Unit) {
     ) {
         val show = item.show
         if (show != null) {
-            ExCover(show = show, modifier = Modifier.size(48.dp), shape = RoundedCornerShape(14.dp), monoSize = 15.sp)
+            ExCover(show = show, modifier = Modifier.size(48.dp), shape = RoundedCornerShape(4.dp), monoSize = 15.sp)
         } else {
             Box(
-                modifier = Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(p.surfaceTop),
+                modifier = Modifier.size(48.dp).clip(RoundedCornerShape(4.dp)).background(p.surfaceTop),
                 contentAlignment = Alignment.Center,
             ) {
                 ExText(

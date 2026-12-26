@@ -132,7 +132,7 @@ private fun ExInboxRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(60.dp)) {
-            ExCover(show = ep.show, modifier = Modifier.fillMaxSize(), shape = RoundedCornerShape(16.dp), monoSize = 17.sp)
+            ExCover(show = ep.show, modifier = Modifier.fillMaxSize(), shape = RoundedCornerShape(4.dp), monoSize = 17.sp)
             if (item.unread) {
                 Box(
                     Modifier

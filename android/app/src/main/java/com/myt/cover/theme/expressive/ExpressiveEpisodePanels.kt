@@ -356,7 +356,7 @@ internal fun ExAskPanelItem(ask: ExAskPanel, episodeId: String, send: (ExIntent)
                     value = ask.query,
                     onValueChange = { send(ExIntent.AskQueryChange(episodeId, it)) },
                     singleLine = true,
-                    textStyle = TextStyle(color = p.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium),
+                    textStyle = TextStyle(fontFamily = ExFontFamily, color = p.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium),
                     cursorBrush = SolidColor(p.primary),
                     modifier = Modifier.fillMaxWidth().semantics { contentDescription = "问这一集" },
                 )
@@ -507,6 +507,7 @@ internal fun ExAskPanelItem(ask: ExAskPanel, episodeId: String, send: (ExIntent)
                             color = p.onSurface,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium,
+                            fontFamily = ExFontFamily,
                             lineHeight = 21.sp,
                             maxLines = 3,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,

@@ -391,7 +391,7 @@ private fun ExLinkSheet(state: ExUiState, send: (ExIntent) -> Unit) {
                     value = state.localLinkInput,
                     onValueChange = { send(ExIntent.SetLocalLinkInput(it)) },
                     singleLine = true,
-                    textStyle = TextStyle(color = p.onSurface, fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
+                    textStyle = TextStyle(fontFamily = ExFontFamily, color = p.onSurface, fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
                     cursorBrush = SolidColor(p.primary),
                     modifier = Modifier
                         .fillMaxWidth()
