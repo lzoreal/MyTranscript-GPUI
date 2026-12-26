@@ -1,5 +1,10 @@
 package com.myt.cover.theme.expressive
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -35,6 +40,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -47,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
+import com.myt.cover.ui.Motion
 import com.myt.cover.ui.rememberRadioNowArtwork
 import kotlinx.coroutines.delay
 
@@ -187,8 +194,25 @@ private fun ExRadioPlayerBody(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    val buffering = rp.buffering && rp.error == null
+                    val bufferPulse = if (buffering && LocalExpressiveMotion.current) {
+                        val transition = rememberInfiniteTransition(label = "radioBufferPulse")
+                        transition.animateFloat(
+                            initialValue = 0.30f,
+                            targetValue = 1f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(620, easing = Motion.Std),
+                                repeatMode = RepeatMode.Reverse,
+                            ),
+                            label = "radioBufferAlpha",
+                        )
+                    } else {
+                        null
+                    }
                     Box(
-                        Modifier.size(7.dp).clip(CircleShape)
+                        Modifier.size(7.dp)
+                            .graphicsLayer { alpha = bufferPulse?.value ?: 1f }
+                            .clip(CircleShape)
                             .background(if (rp.playing && rp.error == null) p.primary else p.onSurfaceFaint)
                     )
                     ExText("LIVE", size = 11.5.sp, weight = FontWeight.Bold, letterSpacing = 0.8.sp)

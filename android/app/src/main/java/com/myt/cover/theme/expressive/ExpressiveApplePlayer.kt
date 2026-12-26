@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -530,11 +531,10 @@ private fun AppleMusicTap(
 
 @Composable
 private fun AppleMusicDots(tint: Color) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        repeat(3) {
-            Box(Modifier.size(4.5.dp).clip(CircleShape).background(tint))
-        }
-    }
+    ExLoadingDots(
+        tint = tint,
+        modifier = Modifier.testTag("ex-player-wait-dots"),
+    )
 }
 
 /** 底部停靠行：歌词（文字稿）· 胶囊（倍速 / 单集详情 / 本集笔记）· 播放队列。 */

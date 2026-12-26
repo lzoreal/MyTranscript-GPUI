@@ -57,8 +57,9 @@ class ExpressiveApplePlayerUiTest {
         compose.onNodeWithText("音频", substring = true).assertExists()
         // 播放页不再提供应用内音量条（音量统一由系统媒体键控制）
         compose.onNodeWithContentDescription("媒体音量").assertDoesNotExist()
-        // 无同步歌词时占位圆点（歌词条可点开文字稿）
+        // 无同步歌词时占位圆点（歌词条可点开文字稿）；圆点是带呼吸动画的加载指示
         compose.onNodeWithContentDescription("当前歌词").assertExists()
+        compose.onNodeWithTag("ex-player-wait-dots", useUnmergedTree = true).assertExists()
     }
 
     @Test
