@@ -8,6 +8,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Metadata
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -53,7 +54,10 @@ class PlaybackService : MediaSessionService() {
             val headers = RadioStreamRules.requestHeaders(dataSpec.uri.toString())
             if (headers.isEmpty()) dataSpec else dataSpec.withRequestHeaders(headers)
         }
-        val mediaSourceFactory = DefaultMediaSourceFactory(routingFactory)
+        // 按 scheme 分流：http/https 走可定制请求头的 HttpDataSource，file/content 等本地源走 FileDataSource/ContentDataSource；
+        // 直接拿 ResolvingDataSource 包 HttpDataSource 会把已下载单集的 file: 地址误送进 HttpURLConnection。
+        val dataSourceFactory = DefaultDataSource.Factory(this, routingFactory)
+        val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
         val player = ExoPlayer.Builder(this, renderersFactory)
             .setMediaSourceFactory(mediaSourceFactory)
             .setAudioAttributes(audioAttributes, true)
