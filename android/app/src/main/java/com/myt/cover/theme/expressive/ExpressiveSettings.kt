@@ -95,24 +95,28 @@ fun ExSettingsView(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(contentPadding)
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 16.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ExText("设置", size = 32.sp, weight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp, modifier = Modifier.weight(1f))
-            ExGlyphButton(
-                glyph = if (state.dark) ExGlyphKind.Sun else ExGlyphKind.Moon,
-                contentDescription = if (state.dark) "切换到亮色" else "切换到暗色",
-                onClick = {
-                    send(ExIntent.SetAppearance(if (state.dark) ExAppearance.Light else ExAppearance.Dark))
-                },
-                size = 42.dp,
-                iconSize = 20.dp,
-            )
-        }
-        Spacer(Modifier.height(12.dp))
+        // 对齐 SimpMusic SettingTopBar：透明 TopAppBar，18sp SemiBold 标题 + 32dp 返回键；右挂外观键。
+        ExTopBar(
+            title = "设置",
+            backContentDescription = "返回",
+            onBack = { send(ExIntent.Back) },
+            trailing = {
+                ExGlyphButton(
+                    glyph = if (state.dark) ExGlyphKind.Sun else ExGlyphKind.Moon,
+                    contentDescription = if (state.dark) "切换到亮色" else "切换到暗色",
+                    onClick = {
+                        send(ExIntent.SetAppearance(if (state.dark) ExAppearance.Light else ExAppearance.Dark))
+                    },
+                    size = 40.dp,
+                    iconSize = 19.dp,
+                    glass = false,
+                    tint = exPalette().onSurfaceVariant,
+                )
+            },
+        )
+        Spacer(Modifier.height(6.dp))
         // 设置项搜索：对齐经典设置页顶部「搜索设置项」——按关键词过滤分卡，无匹配时给空态与清除入口。
         ExSettingsSearchField(value = query, onChange = { query = it })
         Spacer(Modifier.height(16.dp))
@@ -121,11 +125,11 @@ fun ExSettingsView(
             modifier = Modifier
                 .fillMaxWidth()
                 .bringIntoViewRequester(appearanceReq)
-                .exGlass(RoundedCornerShape(26.dp), 26.dp)
-                .padding(horizontal = 18.dp, vertical = 6.dp),
+                .exGlass(RoundedCornerShape(20.dp), 20.dp)
+                .padding(horizontal = 16.dp, vertical = 6.dp),
         ) {
             Column(Modifier.padding(vertical = 10.dp)) {
-                ExText("外观模式", size = 15.sp, weight = FontWeight.Medium)
+                ExText("外观模式", size = 16.sp, weight = FontWeight.Bold)
                 Spacer(Modifier.height(10.dp))
                 ExSegment(
                     options = ExAppearance.entries,
@@ -142,7 +146,7 @@ fun ExSettingsView(
             ExSwitchRow("界面动效", state.motion, onCheckedChange = { send(ExIntent.SetMotion(it)) })
             ExSwitchRow("学习卡片", state.cardsEnabled, onCheckedChange = { send(ExIntent.SetPluginCards(it)) })
             Column(Modifier.padding(top = 8.dp, bottom = 12.dp)) {
-                ExText("播放页样式", size = 15.sp, weight = FontWeight.Medium)
+                ExText("播放页样式", size = 16.sp, weight = FontWeight.Bold)
                 Spacer(Modifier.height(10.dp))
                 ExSegment(
                     options = ExPlayerStyle.entries,
@@ -162,12 +166,12 @@ fun ExSettingsView(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .exGlass(RoundedCornerShape(26.dp), 26.dp)
-                .padding(horizontal = 18.dp, vertical = 6.dp),
+                .exGlass(RoundedCornerShape(20.dp), 20.dp)
+                .padding(horizontal = 16.dp, vertical = 6.dp),
         ) {
             ExSwitchRow("实时识别", state.live.moduleOn, onCheckedChange = { send(ExIntent.SetModuleLiveAsr(it)) })
             Column(Modifier.padding(top = 6.dp, bottom = 12.dp)) {
-                ExText("实时字幕提前量", size = 15.sp, weight = FontWeight.Medium)
+                ExText("实时字幕提前量", size = 16.sp, weight = FontWeight.Bold)
                 Spacer(Modifier.height(10.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -192,8 +196,8 @@ fun ExSettingsView(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .exGlass(RoundedCornerShape(26.dp), 26.dp)
-                .padding(horizontal = 18.dp, vertical = 6.dp),
+                .exGlass(RoundedCornerShape(20.dp), 20.dp)
+                .padding(horizontal = 16.dp, vertical = 6.dp),
         ) {
             ExSwitchRow("自动连播下一集", state.autoNext, onCheckedChange = { send(ExIntent.SetAutoNext(it)) })
             ExSwitchRow("无缝接续（跳过片尾）", state.gapless, onCheckedChange = { send(ExIntent.SetGapless(it)) })
@@ -232,11 +236,11 @@ fun ExSettingsView(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .exGlass(RoundedCornerShape(26.dp), 26.dp)
-                .padding(horizontal = 18.dp, vertical = 6.dp),
+                .exGlass(RoundedCornerShape(20.dp), 20.dp)
+                .padding(horizontal = 16.dp, vertical = 6.dp),
         ) {
             Column(Modifier.padding(top = 12.dp, bottom = 2.dp)) {
-                ExText("字幕样式", size = 15.sp, weight = FontWeight.Medium)
+                ExText("字幕样式", size = 16.sp, weight = FontWeight.Bold)
             }
             ExText(
                 text = "字号",
@@ -294,8 +298,8 @@ fun ExSettingsView(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .exGlass(RoundedCornerShape(26.dp), 26.dp)
-                .padding(horizontal = 18.dp, vertical = 6.dp),
+                .exGlass(RoundedCornerShape(20.dp), 20.dp)
+                .padding(horizontal = 16.dp, vertical = 6.dp),
         ) {
             ExSwitchRow("文字稿与字幕", state.moduleTranscript, onCheckedChange = { send(ExIntent.SetModuleTranscript(it)) })
             ExSwitchRow("笔记与书签", state.moduleNotes, onCheckedChange = { send(ExIntent.SetModuleNotes(it)) })
@@ -309,8 +313,8 @@ fun ExSettingsView(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .exGlass(RoundedCornerShape(26.dp), 26.dp)
-                .padding(horizontal = 18.dp, vertical = 6.dp),
+                .exGlass(RoundedCornerShape(20.dp), 20.dp)
+                .padding(horizontal = 16.dp, vertical = 6.dp),
         ) {
             ExSwitchRow("广告区间跳过", state.skipAds, onCheckedChange = { send(ExIntent.SetSkipAds(it)) })
             ExSettingsChoice(
@@ -328,8 +332,8 @@ fun ExSettingsView(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .exGlass(RoundedCornerShape(26.dp), 26.dp)
-                .padding(horizontal = 18.dp, vertical = 6.dp),
+                .exGlass(RoundedCornerShape(20.dp), 20.dp)
+                .padding(horizontal = 16.dp, vertical = 6.dp),
         ) {
             ExSettingsChoice(
                 label = "定时刷新订阅",
@@ -346,7 +350,7 @@ fun ExSettingsView(
                     .padding(horizontal = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ExText("立即刷新全部订阅", size = 15.sp, weight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                ExText("立即刷新全部订阅", size = 16.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 ExText(
                     text = "${state.externalFeedCount} 个外部源",
                     size = 12.5.sp,
@@ -365,11 +369,11 @@ fun ExSettingsView(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .exGlass(RoundedCornerShape(26.dp), 26.dp)
-                .padding(horizontal = 18.dp, vertical = 6.dp),
+                .exGlass(RoundedCornerShape(20.dp), 20.dp)
+                .padding(horizontal = 16.dp, vertical = 6.dp),
         ) {
             Column(Modifier.padding(top = 12.dp, bottom = 4.dp)) {
-                ExText("在线模型", size = 15.sp, weight = FontWeight.Medium)
+                ExText("在线模型", size = 16.sp, weight = FontWeight.Bold)
                 Spacer(Modifier.height(4.dp))
                 // 与经典面板同口径：已配置「已配置 · …末四位 · 模型」，未配置「未配置」。
                 ExText(
@@ -438,7 +442,7 @@ fun ExSettingsView(
                         .padding(horizontal = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ExText("清除密钥", size = 15.sp, weight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                    ExText("清除密钥", size = 16.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     ExText("清除", size = 12.5.sp, weight = FontWeight.Medium, color = p.onSurfaceFaint)
                 }
             }
@@ -458,7 +462,7 @@ fun ExSettingsView(
                     .padding(horizontal = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ExText("测试连接", size = 15.sp, weight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                ExText("测试连接", size = 16.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 ExText(
                     text = if (state.aiTesting) "测试中…" else "测试",
                     size = 12.5.sp,
@@ -485,11 +489,11 @@ fun ExSettingsView(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .exGlass(RoundedCornerShape(26.dp), 26.dp)
-                .padding(horizontal = 18.dp, vertical = 6.dp),
+                .exGlass(RoundedCornerShape(20.dp), 20.dp)
+                .padding(horizontal = 16.dp, vertical = 6.dp),
         ) {
             Column(Modifier.padding(top = 12.dp, bottom = 4.dp)) {
-                ExText("离线语音转写", size = 15.sp, weight = FontWeight.Medium)
+                ExText("离线语音转写", size = 16.sp, weight = FontWeight.Bold)
                 Spacer(Modifier.height(4.dp))
                 ExText(
                     text = ExpressiveMapping.asrModelStatus(
@@ -547,14 +551,14 @@ fun ExSettingsView(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .exGlass(RoundedCornerShape(26.dp), 26.dp)
-                .padding(horizontal = 18.dp, vertical = 6.dp),
+                .exGlass(RoundedCornerShape(20.dp), 20.dp)
+                .padding(horizontal = 16.dp, vertical = 6.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ExText("文字稿 / 译文缓存", size = 15.sp, weight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                ExText("文字稿 / 译文缓存", size = 16.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 ExText(
                     text = "${state.transcriptCacheFiles} 个 · ${formatCacheSize(state.transcriptCacheBytes)}",
                     size = 12.5.sp,
@@ -566,7 +570,7 @@ fun ExSettingsView(
                 modifier = Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ExText("封面临时文件", size = 15.sp, weight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                ExText("封面临时文件", size = 16.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 ExText(
                     text = "${state.coverCacheFiles} 张 · ${formatCacheSize(state.coverCacheBytes)}",
                     size = 12.5.sp,
@@ -583,7 +587,7 @@ fun ExSettingsView(
                     .padding(horizontal = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ExText("清空缓存", size = 15.sp, weight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                ExText("清空缓存", size = 16.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 ExText("清空", size = 12.5.sp, weight = FontWeight.Medium, color = p.onSurfaceFaint)
             }
         }
@@ -594,8 +598,8 @@ fun ExSettingsView(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .exGlass(RoundedCornerShape(26.dp), 26.dp)
-                .padding(horizontal = 18.dp, vertical = 6.dp),
+                .exGlass(RoundedCornerShape(20.dp), 20.dp)
+                .padding(horizontal = 16.dp, vertical = 6.dp),
         ) {
             ExActionRow(
                 label = "导出全部数据",
@@ -680,8 +684,8 @@ fun ExSettingsView(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .exGlass(RoundedCornerShape(26.dp), 26.dp)
-                .padding(horizontal = 18.dp, vertical = 6.dp),
+                .exGlass(RoundedCornerShape(20.dp), 20.dp)
+                .padding(horizontal = 16.dp, vertical = 6.dp),
         ) {
             ExSwitchRow("自动备份", state.autoBackup, onCheckedChange = { send(ExIntent.SetAutoBackup(it)) })
             ExSwitchRow("跨设备同步", state.syncEnabled, onCheckedChange = { send(ExIntent.SetSyncEnabled(it)) })
@@ -747,7 +751,7 @@ fun ExSettingsView(
                     .padding(horizontal = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ExText("立即同步", size = 15.sp, weight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                ExText("立即同步", size = 16.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 ExText(
                     text = when {
                         state.syncBusy -> "同步中…"
@@ -782,8 +786,8 @@ fun ExSettingsView(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .exGlass(RoundedCornerShape(26.dp), 26.dp)
-                .padding(horizontal = 18.dp, vertical = 6.dp),
+                .exGlass(RoundedCornerShape(20.dp), 20.dp)
+                .padding(horizontal = 16.dp, vertical = 6.dp),
         ) {
             ExActionRow(
                 label = "导出 OPML",
@@ -985,8 +989,8 @@ fun ExSettingsView(
             modifier = Modifier
                 .fillMaxWidth()
                 .bringIntoViewRequester(pluginsReq)
-                .exGlass(RoundedCornerShape(26.dp), 26.dp)
-                .padding(horizontal = 18.dp, vertical = 6.dp),
+                .exGlass(RoundedCornerShape(20.dp), 20.dp)
+                .padding(horizontal = 16.dp, vertical = 6.dp),
         ) {
             ExActionRow(
                 label = "文字稿库",
@@ -1045,8 +1049,8 @@ fun ExSettingsView(
             modifier = Modifier
                 .fillMaxWidth()
                 .bringIntoViewRequester(aboutReq)
-                .exGlass(RoundedCornerShape(26.dp), 26.dp)
-                .padding(horizontal = 18.dp, vertical = 6.dp),
+                .exGlass(RoundedCornerShape(20.dp), 20.dp)
+                .padding(horizontal = 16.dp, vertical = 6.dp),
         ) {
             Column(Modifier.padding(top = 12.dp, bottom = 4.dp)) {
                 ExText("MyTranscript", size = 16.sp, weight = FontWeight.Bold)
@@ -1113,14 +1117,14 @@ fun ExSettingsView(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp)
-                    .exGlass(RoundedCornerShape(26.dp), 26.dp)
+                    .exGlass(RoundedCornerShape(20.dp), 20.dp)
                     .exClick(onClick = onExitTheme, pressScale = 0.98f)
                     .padding(horizontal = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 MpIcon(MpIconKind.Palette, Modifier.size(19.dp), p.onSurfaceVariant)
                 Spacer(Modifier.width(12.dp))
-                ExText("切换回封面染主题", size = 15.sp, weight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                ExText("切换回封面染主题", size = 16.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 MpIcon(
                     MpIconKind.ChevronDown,
                     Modifier.size(16.dp).graphicsLayer { rotationZ = -90f },
@@ -1218,7 +1222,7 @@ private fun <T> ExSettingsChoice(
     onSelect: (T) -> Unit,
 ) {
     Column(Modifier.padding(top = 10.dp, bottom = 8.dp)) {
-        ExText(label, size = 15.sp, weight = FontWeight.Medium)
+        ExText(label, size = 16.sp, weight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -1294,7 +1298,7 @@ private fun ExActionRow(
             .padding(horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ExText(label, size = 15.sp, weight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        ExText(label, size = 16.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
         ExText(
             text = value,
             size = 12.5.sp,
