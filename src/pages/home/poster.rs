@@ -1139,13 +1139,16 @@ impl AppState {
         let enter_start = self.ui.poster_enter_at().unwrap_or(now_render);
         let enter_ms_elapsed = now_render.duration_since(enter_start).as_secs_f32() * 1000.;
         let enter_active = enter_ms_elapsed < 800.;
-        // 刚移出 hover 的瓦片各自保留 560ms 缩回/斜光淡出（真壳每张卡独立 transition）
+        // 刚移出 hover 的瓦片各自保留 300ms 弹簧窗口，让封面/文字/斜光同一条弹簧来得及收位。
         let hover_out = self.ui.poster_hover_out().to_vec();
         let hover_out_seq = |key: usize| -> Option<u64> {
             hover_out
                 .iter()
                 .rev()
-                .find(|(k, t0, _)| *k == key && now_render.duration_since(*t0).as_secs_f32() < 0.70)
+                .find(|(k, t0, _)| {
+                    *k == key
+                        && now_render.duration_since(*t0).as_secs_f32() < crate::motion::HOVER_SETTLE_SECS
+                })
                 .map(|(_, _, seq)| *seq)
         };
         let open_pan = self
@@ -1655,7 +1658,7 @@ impl AppState {
                             10.
                         };
                         let hovered = hover == Some(key);
-                        // 真壳 `:not(.wall-scrolling)`：滚轮/惯性/拖拽/相机滑行时暂停 hover 推近（560ms 缩回），
+                        // 真壳 `:not(.wall-scrolling)`：滚轮/惯性/拖拽/相机滑行时暂停 hover 推近（弹簧收回），
                         // 墙停稳后若指针仍压在卡上再推近，避免整墙移动时像在「拖着放大卡」。
                         let wall_busy = self.ui.poster_wall_anim()
                             || self.ui.poster_wall_drag().is_some()
@@ -1765,8 +1768,8 @@ impl AppState {
                                 && ((open_swap && peek_t < 0.86)
                                     || (close_swap && peek_close_t < 0.86)));
                         // 真壳最新样式：`#homeRecommended .pod-card { filter:none }`，hover 已无整卡提亮；
-                        // 只有封面真实推近 1.055（560ms cubic-bezier(.2,.76,.22,1)）、标题/元信息上抬 4px（320ms）、
-                        // 斜光从 -18% 扫到 0（460ms）。移出时同样平滑缩回（hover_out 记录 560ms 窗口）。
+                        // 封面、标题/元信息、斜光统一由同一条近临界阻尼弹簧驱动（约 200ms 落位），
+                        // 目标切换时保留当前速度与位置，移出/回扫可中途接管，不再拆成 560/320/460/180 四轨。
                         let hover_fx = hovered
                             && !wall_busy
                             && !peek_in_flight
@@ -1778,13 +1781,8 @@ impl AppState {
                             && !peek_in_flight
                             && !expanded
                             && !is_playing_tile;
-                        let hover_motion_gen = if hover_fx {
-                            hover_gen
-                        } else if let Some(seq) = hover_out_seq {
-                            seq
-                        } else {
-                            hover_gen
-                        };
+                        let hover_keep = hover_fx || hover_out_active;
+                        let hover_target = if hover_fx { 1. } else { 0. };
                         let item_visible = col_left + x < avail
                             && col_left + x + w > 0.
                             && y < vh_now
@@ -1841,26 +1839,18 @@ impl AppState {
                                     },
                                 )
                                 .into_any_element()
-                        } else if hover_fx || hover_out_active {
-                            let dir_in = hover_fx;
+                        } else if hover_keep {
+                            // 封面、文字上抬、斜光共用一条近临界阻尼弹簧：目标 0/1 随时翻转，
+                            // SpringAnimationElement 保留当前位置与速度，中途移出/回扫不会跳回起点。
                             let art_e = art_c.clone();
                             let init_e = initial_c.clone();
                             let slug_e = slug_c.clone();
-                            let anim_id = gpui::ElementId::Name(
-                                format!(
-                                    "poster-art-{}-{key}-{hover_motion_gen}",
-                                    if dir_in { "in" } else { "out" }
-                                )
-                                .into(),
-                            );
                             div()
-                                .with_animation(
-                                    anim_id,
-                                    Animation::new(crate::motion::anim_dur(560))
-                                        .with_easing(cover_zoom_ease),
-                                    move |el, t| {
-                                        let k = if dir_in { t } else { 1. - t };
-                                        let s = 1. + 0.055 * k;
+                                .with_spring(
+                                    ("poster-art-hover", key),
+                                    crate::motion::spring(hover_target),
+                                    move |el, v| {
+                                        let s = 1. + 0.055 * v;
                                         let (cw, ch) = (px_w, px_h);
                                         el.absolute()
                                             .left(px(-cw * (s - 1.) * 0.5))
@@ -2095,28 +2085,14 @@ impl AppState {
                                         .child(meta),
                                 )
                             });
-                        // 真壳最新：`.pod-card-main::before` / 标题 / 元信息统一由 --poster-lift 上抬 4px（320ms）。
-                        // hover 进入时 0→4px；移出时 4px→0（hover_out 窗口内）；首次挂载保持静止，不再从 4px 滑入。
-                        let content: gpui::AnyElement = if hover_fx {
+                        // 真壳最新：`.pod-card-main::before` / 标题 / 元信息统一由 --poster-lift 上抬 4px。
+                        // 与封面、斜光共用同一条弹簧进度，0→4px / 4px→0 可中途接管。
+                        let content: gpui::AnyElement = if hover_keep {
                             content
-                                .with_animation(
-                                    gpui::ElementId::Name(
-                                        format!("poster-lift-in-{key}-{hover_motion_gen}").into(),
-                                    ),
-                                    Animation::new(crate::motion::anim_dur(320))
-                                        .with_easing(poster_ease),
-                                    move |el, t| el.bottom(px(4. * t)),
-                                )
-                                .into_any_element()
-                        } else if hover_out_active {
-                            content
-                                .with_animation(
-                                    gpui::ElementId::Name(
-                                        format!("poster-lift-out-{key}-{hover_motion_gen}").into(),
-                                    ),
-                                    Animation::new(crate::motion::anim_dur(320))
-                                        .with_easing(poster_ease),
-                                    move |el, t| el.bottom(px(4. * (1. - t))),
+                                .with_spring(
+                                    ("poster-lift", key),
+                                    crate::motion::spring(hover_target),
+                                    move |el, v| el.bottom(px(4. * v)),
                                 )
                                 .into_any_element()
                         } else {
@@ -2177,18 +2153,19 @@ impl AppState {
                                 if *on {
                                     if cur != Some(key) {
                                         *this.ui.poster_hover_tile_mut() = Some(key);
-                                        // 不清上一张卡的退出记录：让它继续走完 560ms 缩回；
+                                        // 不清上一张卡的退出记录：让它继续走完 300ms 弹簧窗口；
                                         // 同时把同 key 的旧记录替换掉并清掉过期项，避免队列无限增长。
                                         this.ui.poster_hover_out_mut().retain(|(k, t0, _)| {
                                             *k != key
-                                                && now.duration_since(*t0).as_secs_f32() < 0.70
+                                                && now.duration_since(*t0).as_secs_f32()
+                                                    < crate::motion::HOVER_SETTLE_SECS
                                         });
                                         *this.ui.poster_hover_gen_mut() += 1;
                                         cx.notify();
                                     }
                                 } else if cur == Some(key) {
                                     *this.ui.poster_hover_tile_mut() = None;
-                                    // 记录移出时刻与独立动画序号：封面 560ms 真实缩回 / 斜光 180ms 淡出 / 文字 320ms 落回。
+                                    // 记录移出时刻与独立动画序号：封面/文字/斜光同一条约 200ms 弹簧收位，300ms 挂载窗口足够。
                                     // 其他瓦片随后移入只会推进全局 hover_gen，不会改写这里的序号而重启退出动画。
                                     let seq = {
                                         let g = this.ui.poster_hover_gen_mut();
@@ -2196,7 +2173,9 @@ impl AppState {
                                         *g
                                     };
                                     this.ui.poster_hover_out_mut().retain(|(k, t0, _)| {
-                                        *k != key && now.duration_since(*t0).as_secs_f32() < 0.70
+                                        *k != key
+                                            && now.duration_since(*t0).as_secs_f32()
+                                                < crate::motion::HOVER_SETTLE_SECS
                                     });
                                     this.ui.poster_hover_out_mut().push((key, now, seq));
                                     cx.notify();
@@ -2310,9 +2289,9 @@ impl AppState {
                             }))
                             .child(cover_node)
                             .child(overlay)
-                            // 真壳最新 `.pod-art::after` 斜光：hover 从 -18% 扫到 0（460ms，透明度 180ms 淡入）；
-                            // 移出时 180ms 淡出。
-                            .when(hover_fx, |d| {
+                            // 真壳最新 `.pod-art::after` 斜光：从 -18% 扫到 0，与封面/文字共用同一条近临界阻尼弹簧；
+                            // 移出时沿同一条曲线回到 -18%，中途回扫由弹簧状态机接管。
+                            .when(hover_keep, |d| {
                                 d.child(
                                     div()
                                         .absolute()
@@ -2331,50 +2310,12 @@ impl AppState {
                                                 0.42,
                                             ),
                                         ))
-                                        .with_animation(
-                                            gpui::ElementId::Name(
-                                                format!("poster-sweep-in-{key}-{hover_motion_gen}")
-                                                    .into(),
-                                            ),
-                                            Animation::new(crate::motion::anim_dur(460))
-                                                .with_easing(poster_ease),
-                                            move |el, t| {
-                                                let op =
-                                                    ((t * 460. / 180.).clamp(0., 1.)).powf(0.7);
-                                                el.left(px(-w * 0.18 * (1. - t))).opacity(op)
+                                        .with_spring(
+                                            ("poster-sweep", key),
+                                            crate::motion::spring(hover_target),
+                                            move |el, v| {
+                                                el.left(px(-w * 0.18 * (1. - v))).opacity(v)
                                             },
-                                        ),
-                                )
-                            })
-                            .when(hover_out_active, |d| {
-                                d.child(
-                                    div()
-                                        .absolute()
-                                        .top(px(0.))
-                                        .left(px(0.))
-                                        .w(px(w * 1.16))
-                                        .h(px(h))
-                                        .bg(linear_gradient(
-                                            116.,
-                                            linear_color_stop(
-                                                crate::theme::tokens::fixed_rgba_fff8e22e(),
-                                                0.,
-                                            ),
-                                            linear_color_stop(
-                                                crate::theme::tokens::fixed_rgba_fff8e200(),
-                                                0.42,
-                                            ),
-                                        ))
-                                        .with_animation(
-                                            gpui::ElementId::Name(
-                                                format!(
-                                                    "poster-sweep-out-{key}-{hover_motion_gen}"
-                                                )
-                                                .into(),
-                                            ),
-                                            Animation::new(crate::motion::anim_dur(180))
-                                                .with_easing(gpui::ease_out_quint()),
-                                            move |el, t| el.opacity(1. - t),
                                         ),
                                 )
                             })
@@ -2576,7 +2517,7 @@ impl AppState {
                             card = card.child(
                                 act.with_animation(
                                     gpui::ElementId::Name(
-                                        format!("poster-act-in-{variant}-{n}-{hover_motion_gen}")
+                                        format!("poster-act-in-{variant}-{n}-{hover_gen}")
                                             .into(),
                                     ),
                                     Animation::new(crate::motion::anim_dur(180))
@@ -3001,8 +2942,8 @@ mod tests {
         assert_eq!(cubic_bezier(1., 0.2, 0.76, 0.22, 1.), 1.);
         let mut prev = 0.;
         for i in 1..=10 {
-            let v = poster_ease(i as f32 / 10.);
-            assert!(v >= prev, "poster_ease must be monotonic");
+            let v = poster_enter_ease(i as f32 / 10.);
+            assert!(v >= prev, "poster_enter_ease must be monotonic");
             prev = v;
         }
         assert!(poster_enter_ease(0.5) > 0.8);

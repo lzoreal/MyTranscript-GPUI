@@ -291,7 +291,7 @@ pub struct Ui {
     poster_locate_seq: u64,
     /// 海报墙当前唯一在播瓦片 key（真壳 `syncPlayingTiles` 只标一张；墙上有同节目副本时也只展开/显示歌词一份）
     poster_playing_key: Option<usize>,
-    /// 刚移出 hover 的瓦片 `(key, 时刻, 动画序号)`：每张卡各自保留 560ms 缩回/斜光淡出，
+    /// 刚移出 hover 的瓦片 `(key, 时刻, 动画序号)`：每张卡保留 300ms 窗口让同一条弹簧收位，
     /// 移动到下一张卡时不会把上一张的退出动画掐断成瞬间复位。
     poster_hover_out: Vec<(usize, std::time::Instant, u64)>,
     /// hover 状态切换代次：GPUI 动画 id 会缓存完成态，每次移入/移出都要换新 id 才会重播

@@ -58,13 +58,7 @@ pub(super) fn cubic_bezier(t: f32, x1: f32, y1: f32, x2: f32, y2: f32) -> f32 {
     bez(y1, y2, u)
 }
 
-/// Folia 海报墙动效曲线。
-pub(super) fn poster_ease(t: f32) -> f32 {
-    if crate::motion::reduced_motion() {
-        return 1.;
-    }
-    cubic_bezier(t, 0.2, 0.76, 0.22, 1.0)
-}
+/// Folia 海报墙入场曲线（建墙 reveal）。
 pub(super) fn poster_enter_ease(t: f32) -> f32 {
     if crate::motion::reduced_motion() {
         return 1.;

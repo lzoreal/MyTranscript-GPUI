@@ -98,6 +98,17 @@ fn anim_ms_with(ms: u64, reduced: bool) -> u64 {
 pub const WALL_SPRING_STIFFNESS: f32 = 300.;
 pub const WALL_SPRING_DAMPING: f32 = 34.;
 
+/// hover 弹簧参数（质量 1）：刚度 520 / 阻尼 46 → 阻尼比约 1.01，无过冲，约 200ms 落位。
+pub const HOVER_SPRING_STIFFNESS: f32 = 520.;
+pub const HOVER_SPRING_DAMPING: f32 = 46.;
+
+/// 表驱动 hover 渐变（描边/字色/图标）的时间常数：与 hover 弹簧同速，99% 在约 200ms 内到位。
+/// 之前是 90ms 指数常数，实际要 ~480ms 才落位，与洗底弹簧明显不同步。
+const HOVER_FADE_TAU_SECS: f32 = 0.044;
+
+/// hover 弹簧与表驱动渐变的统一收尾窗口：残差 < 0.5%，移出后挂载/清理最长保留到此刻。
+pub const HOVER_SETTLE_SECS: f32 = 0.30;
+
 /// 弹簧阶跃响应（0→1）：`secs` 为经过的秒数，返回 0..1。
 /// 刚度 300 / 阻尼 34 → 阻尼比约 0.98，几乎不回弹；320ms 走到 97.9%，400ms 走到 99.4%。
 pub fn spring_step(secs: f32) -> f32 {
@@ -286,7 +297,7 @@ impl Motion {
         target
     }
 
-    /// 只推进 `active` 里的 key：`dt` 秒，指数逼近，约 180ms 收敛。
+    /// 只推进 `active` 里的 key：`dt` 秒，指数逼近，约 200ms 落位（与 hover 弹簧同速）。
     /// 返回「还有元素在动」——驱动循环据此决定是否继续下一帧。
     pub fn advance(&self, dt: f32) -> bool {
         let mut t = self.table();
@@ -319,7 +330,7 @@ impl Motion {
             if let Some(v) = t.fade.get_mut(&k) {
                 let d = target - *v;
                 if d.abs() > 0.004 {
-                    *v += d * (dt / 0.09).min(1.0);
+                    *v += d * (dt / HOVER_FADE_TAU_SECS).min(1.0);
                     if (target - *v).abs() <= 0.004 {
                         *v = target;
                         done = true;
@@ -355,7 +366,7 @@ impl Motion {
         tween(from.into(), to.into(), self.fade(key.as_ref()))
     }
 
-    /// 当前进度对应的数值：给透明度 / 位移这类非颜色属性用（`fade` 同一条 180ms 曲线）。
+    /// 当前进度对应的数值：给透明度 / 位移这类非颜色属性用（`fade` 同一条约 200ms 曲线）。
     /// 用法：配合 `hover_probe`（或已带探针的 `hover_wash`）读，`from` 为常态值、`to` 为 hover 值。
     pub fn hover_lerp(&self, key: impl AsRef<str>, from: f32, to: f32) -> f32 {
         from + (to - from) * self.fade(key.as_ref())
@@ -475,14 +486,18 @@ impl Motion {
     }
 }
 
-/// 统一弹簧：临界阻尼附近（k=520 / c=46 / m=1），约 180ms 收敛，不回弹过冲。
+/// 统一弹簧：临界阻尼附近（k=520 / c=46 / m=1），约 200ms 收敛，不回弹过冲。
 /// 过冲会扫到相邻元素，叠图门禁对像素漂移很敏感，所以刻意选「不弹」的参数。
 /// reduced-motion 下用 Completed 直接落目标值：即使调用方没有把 `App::set_reduce_motion`
 /// 同步到 GPUI，hover 洗底与导航激活底也不会再跑弹簧。
 pub fn spring(target: f32) -> SpringAnimation<f32> {
-    let anim = SpringAnimation::new(SpringConfig::new(520., 46., 1.))
-        .to(target)
-        .from(0.);
+    let anim = SpringAnimation::new(SpringConfig::new(
+        HOVER_SPRING_STIFFNESS,
+        HOVER_SPRING_DAMPING,
+        1.,
+    ))
+    .to(target)
+    .from(0.);
     if reduced_motion() {
         anim.playback(gpui::SpringPlayback::Completed)
     } else {
@@ -542,8 +557,10 @@ mod tests {
         let mut steps = 0;
         while m.advance(0.016) {
             steps += 1;
-            assert!(steps < 40, "hover 渐变应在约 180ms 内收敛");
+            assert!(steps < 18, "hover 渐变应在约 200ms 内收敛，实际 {steps} 帧");
         }
+        // 16ms 驱动帧 + 首帧推进：落位应 ≤ 240ms（标准 150–300ms）
+        assert!((steps + 1) as f32 * 0.016 <= 0.24, "steps={steps}");
         assert_eq!(m.fade("card"), 1.0);
         assert!(!m.animating());
         assert!(m.set_hovered("card", false));
@@ -626,6 +643,19 @@ mod tests {
         // 清理定时器与动画共用同一毫秒口径
         assert_eq!(anim_ms(250), 250);
         assert_eq!(anim_dur(180), std::time::Duration::from_millis(180));
+    }
+
+    /// hover 弹簧与表驱动渐变必须同速：阻尼比接近 1（不弹跳），300ms 内残差 < 0.5%。
+    #[test]
+    fn hover_spring_is_near_critically_damped_and_unified() {
+        let w0 = HOVER_SPRING_STIFFNESS.sqrt();
+        let zeta = HOVER_SPRING_DAMPING / (2. * w0);
+        assert!((zeta - 1.).abs() < 0.05, "hover zeta={zeta}");
+        let tail = (-zeta * w0 * HOVER_SETTLE_SECS).exp();
+        assert!(tail < 0.005, "300ms 后弹簧残差过大：{tail}");
+        // 表驱动指数渐变在 300ms 后残差 < 0.5%
+        let fade_tail = (-HOVER_SETTLE_SECS / HOVER_FADE_TAU_SECS).exp();
+        assert!(fade_tail < 0.005, "fade 300ms 残差 {fade_tail}");
     }
 
     /// `spring_fill`：整条弹簧压缩进动画窗口。端点精确（0→0、1→1），窗口 9 成处已到 98%+，
