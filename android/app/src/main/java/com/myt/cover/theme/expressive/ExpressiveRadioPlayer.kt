@@ -10,11 +10,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -39,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
@@ -78,6 +81,463 @@ fun ExRadioPlayerView(
     }
 }
 
+/**
+ * 电台直播播放页的 Apple Podcasts 样式：与 [ExPlayerAppleMusic] 同一套版式骨架
+ * （顶部居中抓手 + 状态栏联动暗洗 + 全宽封面上下渐隐 + 底部锚定控件组），
+ * 针对直播把「进度 / 时间 / 播控 / 停靠行」替换成节目进度、LIVE 标识与电台意图：
+ * 标题行（台名 / 地区与直播态 / 实时识别·收藏·更多）→ 当前曲目或节目一行 →
+ * 8.4dp 无拇指细条（节目进度，只读）→ 左留空 / 居中音质 / 右 LIVE →
+ * 居中播放大键 → 歌词 ·（睡眠 | 电台库）· 分享停靠行 → 实时识别区 → 节目单脚注。
+ */
+@Composable
+private fun ExRadioAppleBody(
+    state: ExUiState,
+    send: (ExIntent) -> Unit,
+    rp: ExRadioPlayer,
+    coverArt: ImageBitmap?,
+    liveHere: Boolean,
+    contentPadding: PaddingValues,
+    modifier: Modifier = Modifier,
+) {
+    val white = Color.White
+    val secondary = Color.White.copy(alpha = 0.68f)
+    val motionOn = LocalExpressiveMotion.current
+    val air = rp.station
+    val liveStatus = when {
+        rp.error != null -> "播放出错"
+        rp.buffering -> "缓冲中…"
+        rp.playing -> "" // 直播中由时间行右侧 LIVE 徽标承担，不再在副标题重复
+        else -> "已暂停"
+    }
+    val nowPlayingDescription = listOf(rp.nowTitle, rp.nowSecondary, rp.nowSource)
+        .filter { it.isNotBlank() }
+        .joinToString(" · ")
+        .let { if (it.isBlank()) "电台歌词" else "正在播放 $it" }
+    val hasTrack = rp.nowTitle.isNotBlank() || rp.nowSecondary.isNotBlank()
+    val fallbackNow = rp.scheduleCurrent.takeIf { it.isNotBlank() }
+    val qualityLine = listOf(
+        air.codec.takeIf { it.isNotBlank() },
+        if (air.bitrate > 0) "${air.bitrate} kbps" else null,
+    ).filterNotNull().joinToString(" · ").ifEmpty { "直播" }
+    val scheduleCurrentLine = rp.scheduleCurrent.takeIf { it.isNotBlank() }?.let { "正在播出 · $it" }
+    val scheduleFooterLine = rp.scheduleLine?.takeIf { it.isNotBlank() }
+    val scheduleLoadingLine = if (rp.scheduleLoading) "正在获取今天节目单…" else null
+    val sleepOn = state.sleepKey != "off"
+    val sleepText = if (sleepOn) state.sleepLabel?.takeIf { it.isNotBlank() } ?: "睡眠" else "睡眠"
+    val coverLum = remember(coverArt) { coverArt?.exTopLuminance() ?: 0.55f }
+
+    BoxWithConstraints(
+        modifier
+            .fillMaxSize()
+            .background(Color(0xFF090A0C))
+            .testTag("ex-radio-apple"),
+    ) {
+        val topInset = contentPadding.calculateTopPadding()
+        val bottomInset = contentPadding.calculateBottomPadding()
+        val artSide = minOf(maxWidth, (maxHeight - topInset) * 0.56f)
+
+        ExApplePodcastBackdrop(
+            modifier = Modifier.matchParentSize(),
+            artwork = coverArt,
+            immersiveTop = true,
+        )
+        ExAppleTopWash(
+            topInset = topInset,
+            luminance = coverLum,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
+
+        // 全宽方形封面（在播封面位图；无图时用台名首字渐变占位），上下缘双向溶进背景。
+        Box(
+            Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = topInset)
+                .fillMaxWidth()
+                .height(artSide)
+                .exAppleCoverMask(
+                    topFadeFraction = if (artSide > 0.dp) (topInset / artSide) else 0f,
+                ),
+        ) {
+            if (coverArt != null) {
+                Image(
+                    bitmap = coverArt,
+                    contentDescription = "电台封面",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().testTag("ex-radio-player-cover"),
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.linearGradient(
+                                listOf(Color(0xFF2C2C30), Color(0xFF151517)),
+                            )
+                        )
+                        .testTag("ex-radio-player-cover"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ExText(
+                        text = air.name.trim().take(2).uppercase().ifBlank { "FM" },
+                        size = 64.sp,
+                        weight = FontWeight.ExtraBold,
+                        color = white.copy(alpha = 0.86f),
+                    )
+                }
+            }
+        }
+
+        // 顶部居中抓手：点按收起电台播放页。
+        ExAppleGrabber(
+            description = "收起电台播放器",
+            onClick = { send(ExIntent.CloseRadioPlayer) },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = topInset),
+        )
+
+        // 底部控件区遮罩：形成与播客 Apple 播放页一致的暗底。
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .fillMaxHeight(0.58f)
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        0.22f to Color(0xFF090A0C).copy(alpha = 0.52f),
+                        0.48f to Color(0xFF090A0C).copy(alpha = 0.86f),
+                        0.72f to Color(0xFF090A0C).copy(alpha = 0.94f),
+                        1f to Color(0xFF090A0C).copy(alpha = 0.97f),
+                    )
+                )
+        )
+
+        // 控件组锚定底部；小屏或实时识别展开时允许内部纵向滚动，不把播控挤出屏幕。
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = bottomInset + 4.dp),
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+            ) {
+                Spacer(Modifier.height(4.dp))
+
+                // 标题行：台名 / 地区与直播态 + 实时识别 / 收藏 / 更多。
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        ExText(
+                            text = air.name,
+                            size = 22.sp,
+                            weight = FontWeight.Bold,
+                            color = white,
+                            maxLines = 2,
+                            lineHeight = 27.sp,
+                        )
+                        if (rp.subtitle.isNotBlank() || liveStatus.isNotBlank()) {
+                            Spacer(Modifier.height(2.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (rp.subtitle.isNotBlank()) {
+                                    ExText(
+                                        text = rp.subtitle,
+                                        size = 15.sp,
+                                        weight = FontWeight.Normal,
+                                        color = secondary,
+                                        maxLines = 1,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    if (liveStatus.isNotBlank()) {
+                                        Spacer(Modifier.width(6.dp))
+                                        ExText(
+                                            text = "·",
+                                            size = 15.sp,
+                                            weight = FontWeight.Normal,
+                                            color = secondary.copy(alpha = 0.55f),
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                    }
+                                }
+                                if (liveStatus.isNotBlank()) {
+                                    ExText(
+                                        text = liveStatus,
+                                        size = 15.sp,
+                                        weight = FontWeight.Normal,
+                                        color = secondary,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (state.live.moduleOn) {
+                            AppleMusicTap(
+                                description = if (liveHere) "停止实时识别" else "实时识别",
+                                size = 36.dp,
+                                tint = if (liveHere) white else white.copy(alpha = 0.72f),
+                                onClick = { send(ExIntent.LiveToggle) },
+                            ) { tint -> MpIcon(MpIconKind.Mic, Modifier.size(19.dp), tint) }
+                        }
+                        AppleMusicTap(
+                            description = if (air.isFavorite) "取消收藏电台" else "收藏电台",
+                            size = 36.dp,
+                            onClick = { send(ExIntent.ToggleRadioFavorite(air.id)) },
+                        ) { tint ->
+                            MpIcon(
+                                if (air.isFavorite) MpIconKind.StarFilled else MpIconKind.Star,
+                                Modifier.size(21.dp),
+                                tint,
+                            )
+                        }
+                        AppleMusicTap(
+                            description = "更多",
+                            size = 36.dp,
+                            onClick = { send(ExIntent.OpenRadioMore) },
+                        ) { tint -> AppleMusicGlyph(AppleGlyph.MoreVert, tint, 22.dp) }
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                // 当前曲目 / 节目行：对齐播客 Apple 播放页的「歌词条」位置，点按进入电台歌词整页。
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 28.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .exClick(
+                                onClick = { send(ExIntent.OpenRadioLyrics) },
+                                pressScale = 0.99f,
+                                highlight = 0f,
+                            )
+                            .semantics { contentDescription = nowPlayingDescription },
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        if (hasTrack) {
+                            ExText(
+                                text = rp.nowTitle,
+                                size = 14.sp,
+                                weight = FontWeight.SemiBold,
+                                color = white.copy(alpha = 0.90f),
+                                maxLines = 1,
+                            )
+                            if (rp.nowSecondary.isNotBlank()) {
+                                ExText(
+                                    text = rp.nowSecondary,
+                                    size = 12.sp,
+                                    weight = FontWeight.Medium,
+                                    color = white.copy(alpha = 0.58f),
+                                    maxLines = 1,
+                                )
+                            }
+                        } else if (fallbackNow != null) {
+                            ExText(
+                                text = fallbackNow,
+                                size = 14.sp,
+                                weight = FontWeight.SemiBold,
+                                color = white.copy(alpha = 0.90f),
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(2.dp))
+
+                // 与播客页同一根 8.4dp 无拇指细条；直播用当前节目进度只读展示。
+                AppleMusicThinSlider(
+                    value = rp.scheduleProgress.coerceIn(0f, 1f),
+                    onValueChange = {},
+                    enabled = false,
+                    activeColor = white.copy(alpha = 0.92f),
+                    trackColor = white.copy(alpha = 0.26f),
+                    motionOn = motionOn,
+                    description = "节目进度",
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(2.dp))
+
+                // 左留空 / 居中音质 / 右 LIVE（与 SimpMusic 直播态的 TimesRow 一致）。
+                Box(Modifier.fillMaxWidth().height(20.dp)) {
+                    Row(
+                        modifier = Modifier.align(Alignment.Center),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ExGlyph(ExGlyphKind.Headphones, Modifier, white.copy(alpha = 0.45f), 13.dp)
+                        Spacer(Modifier.width(4.dp))
+                        ExText(
+                            qualityLine,
+                            size = 12.sp,
+                            weight = FontWeight.Medium,
+                            color = white.copy(alpha = 0.45f),
+                            maxLines = 1,
+                        )
+                    }
+                    ExText(
+                        "LIVE",
+                        size = 12.sp,
+                        weight = FontWeight.Bold,
+                        color = white.copy(alpha = 0.72f),
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .semantics { contentDescription = if (rp.playing && rp.error == null) "正在直播" else "直播" },
+                    )
+                }
+
+                if (rp.error != null) {
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(32.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ExText(
+                            text = "播放失败：${rp.error}",
+                            size = 12.5.sp,
+                            weight = FontWeight.Medium,
+                            color = white.copy(alpha = 0.72f),
+                            maxLines = 1,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(white.copy(alpha = 0.14f))
+                                .exClick(onClick = { send(ExIntent.RetryRadioPlayback) }, pressScale = 0.94f)
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                                .semantics { contentDescription = "重试直播" },
+                        ) {
+                            ExText("重试", size = 12.sp, weight = FontWeight.SemiBold, color = white)
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(4.dp))
+
+                // 播控：直播没有上一集 / 下一集，居中一枚播放大键（与播客页同尺寸）。
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(68.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clip(CircleShape)
+                            .exClick(onClick = { send(ExIntent.ToggleRadioPlay) }, pressScale = 0.92f, highlight = 0.06f)
+                            .semantics { contentDescription = if (rp.playing) "暂停直播" else "播放直播" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (rp.buffering) {
+                            StackedLoadingDots(white.copy(alpha = 0.9f))
+                        } else {
+                            MpIcon(
+                                if (rp.playing) MpIconKind.Pause else MpIconKind.Play,
+                                Modifier.size(50.dp),
+                                white,
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                // 停靠行：电台歌词 ·（睡眠定时 | 电台库）胶囊 · 分享。
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(44.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AppleMusicDockButton(
+                        description = "电台歌词",
+                        label = "歌词",
+                        active = state.view == ExView.Transcript && state.trRadioLyrics,
+                        onClick = { send(ExIntent.OpenRadioLyrics) },
+                    ) { tint -> MpIcon(MpIconKind.List, Modifier.size(22.dp), tint) }
+
+                    Row(
+                        modifier = Modifier
+                            .height(40.dp)
+                            .clip(CircleShape)
+                            .background(white.copy(alpha = 0.12f)),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AppleMusicCapsuleSegment(
+                            description = if (sleepOn) "关闭睡眠定时" else "睡眠定时",
+                            label = sleepText,
+                            onClick = { send(ExIntent.OpenRadioSleep) },
+                        ) { tint ->
+                            MpIcon(
+                                MpIconKind.Sleep,
+                                Modifier.size(19.dp),
+                                if (sleepOn) white else tint,
+                            )
+                        }
+                        AppleMusicCapsuleDivider()
+                        AppleMusicCapsuleSegment(
+                            description = "电台库",
+                            label = "电台库",
+                            onClick = { send(ExIntent.OpenRadioLibraryFromPlayer) },
+                        ) { tint -> MpIcon(MpIconKind.Radio, Modifier.size(19.dp), tint) }
+                    }
+
+                    AppleMusicDockButton(
+                        description = "分享电台",
+                        label = "分享",
+                        active = false,
+                        onClick = { send(ExIntent.ShareStation) },
+                    ) { tint -> MpIcon(MpIconKind.Share, Modifier.size(21.dp), tint) }
+                }
+
+                Spacer(Modifier.height(4.dp))
+
+                ExPlayerLiveSection(
+                    state = state,
+                    send = send,
+                    episodeId = rp.mediaId,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
+
+                val footerLines = listOfNotNull(scheduleLoadingLine, scheduleCurrentLine, scheduleFooterLine)
+                if (footerLines.isNotEmpty()) {
+                    Spacer(Modifier.height(2.dp))
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        footerLines.forEach { line ->
+                            ExText(
+                                text = line,
+                                size = 11.5.sp,
+                                weight = FontWeight.Medium,
+                                color = white.copy(alpha = 0.45f),
+                                maxLines = 2,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(4.dp))
+            }
+        }
+    }
+}
+
+/** 电台页缓冲态的三点等待动画（复用主题加载点样式，避免静态假缓冲）。 */
+@Composable
+private fun StackedLoadingDots(tint: Color) {
+    ExLoadingDots(tint = tint)
+}
+
 @Composable
 private fun ExRadioPlayerBody(
     state: ExUiState,
@@ -97,6 +557,10 @@ private fun ExRadioPlayerBody(
         title = rp.nowTitle,
         artist = rp.nowArtist,
     )
+    if (apple) {
+        ExRadioAppleBody(state, send, rp, coverArt, liveHere, contentPadding, modifier)
+        return
+    }
     Box(
         modifier
             .fillMaxSize()

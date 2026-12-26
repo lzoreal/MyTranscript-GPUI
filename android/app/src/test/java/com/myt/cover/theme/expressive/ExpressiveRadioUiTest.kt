@@ -214,7 +214,8 @@ class ExpressiveRadioUiTest {
         compose.onNodeWithText("FIP").performClick()
         assertEquals(ExIntent.OpenRadioPlayer, intents.last())
         compose.onNodeWithContentDescription("收起电台播放器").assertExists()
-        compose.onNodeWithText("正在直播").assertExists()
+        // 首页未起播时打开电台播放页：状态为已暂停（起播后才是正在直播）
+        compose.onNodeWithText("已暂停").assertExists()
         compose.onNodeWithContentDescription("更多").assertExists()
         compose.onAllNodesWithText("电台").assertCountEquals(0) // 直播页不叠 Dock 的电台标签
     }
@@ -342,7 +343,7 @@ class ExpressiveRadioUiTest {
         // 起播后进入电台直播播放页：头部封面接住同一共享 key（圆标连续放大成封面）
         compose.waitForIdle()
         compose.onNodeWithTag("ex-radio-player-cover").assertExists()
-        compose.onNodeWithText("正在直播").assertExists()
+        compose.onNodeWithContentDescription("正在直播").assertExists()
     }
 
     @Test
@@ -795,12 +796,11 @@ class ExpressiveRadioUiTest {
         )
         // 顶栏 / 封面 / 台名 / LIVE 状态
         compose.onNodeWithContentDescription("收起电台播放器").assertExists()
-        compose.onNodeWithText("正在直播").assertExists()
+        compose.onNodeWithContentDescription("正在直播").assertExists()
         compose.onNodeWithContentDescription("更多").assertExists()
         compose.onNodeWithText("LIVE").assertExists()
-        compose.onNodeWithText("直播中").assertExists()
-        // 顶栏台名 + 大标题两处出现
-        compose.onAllNodesWithText("FIP").assertCountEquals(2)
+        // 台名：Apple 播放页只保留大标题一处（无旧版顶栏）
+        compose.onAllNodesWithText("FIP").assertCountEquals(1)
         compose.onNodeWithText("法国 · 音乐 · 爵士").assertExists()
         // 正在播放歌曲（无障碍描述 + 歌名 / 副行）
         compose.onNodeWithContentDescription("正在播放 So What · Miles Davis · Kind of Blue · SomaFM").assertExists()
@@ -1081,7 +1081,7 @@ class ExpressiveRadioUiTest {
         compose.onNodeWithContentDescription("播放 KEXP 90.3 FM").performClick()
         assertEquals(ExIntent.PlayStation("s2"), intents.last())
         compose.onNodeWithContentDescription("收起电台播放器").assertExists()
-        compose.onNodeWithText("正在直播").assertExists()
+        compose.onNodeWithContentDescription("正在直播").assertExists()
         compose.onAllNodesWithText("KEXP 90.3 FM").onFirst().assertExists()
         compose.onAllNodesWithContentDescription("暂停直播").assertCountEquals(1)
         intents.clear()
