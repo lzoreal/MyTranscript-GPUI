@@ -40,6 +40,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
@@ -138,12 +139,13 @@ internal fun ExPlayerAppleMusic(
                 monoSize = 48.sp,
                 modifier = Modifier
                     .fillMaxSize()
-                    // 封面下缘按 alpha 渐隐，直接溶进底层模糊封面（无硬边接缝）。
+                    // 离屏层内用 DstIn 按 alpha 渐隐，封面下缘直接溶进底层模糊封面（无硬边接缝）。
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                     .drawWithContent {
                         drawContent()
                         drawRect(
                             brush = Brush.verticalGradient(
-                                0.52f to Color.Black,
+                                0.46f to Color.Black,
                                 1f to Color.Transparent,
                             ),
                             blendMode = BlendMode.DstIn,
