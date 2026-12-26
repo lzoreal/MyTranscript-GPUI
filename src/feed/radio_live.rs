@@ -2284,22 +2284,24 @@ mod tests {
     fn live_network_smoke() {
         let zj = crate::feed::station_by_id("cooltv:1322_f9facebd").expect("1322 seed");
         let cnr = crate::feed::station_by_id("cooltv:1144_a5d72e93").expect("1144 seed");
-        println!("[seed] {} / {}", zj.name, cnr.name);
+        crate::log_info!("radio_live", "[seed] {} / {}", zj.name, cnr.name);
 
         let np = fetch_now_playing(&zj);
-        println!("[now_playing 1322] {:?}", np);
+        crate::log_info!("radio_live", "[now_playing 1322] {:?}", np);
         let np_cnr = fetch_now_playing(&cnr);
-        println!("[now_playing 1144] {:?}", np_cnr);
+        crate::log_info!("radio_live", "[now_playing 1144] {:?}", np_cnr);
 
         let now = now_ms();
         let sched = fetch_epg(&cnr, now);
-        println!(
+        crate::log_info!(
+            "radio_live",
             "[epg 1144] {:?}",
             sched.as_ref().map(|s| (s.day.as_str(), s.programs.len()))
         );
 
         let ly = fetch_lyrics("Ed Sheeran", "Shape of You");
-        println!(
+        crate::log_info!(
+            "radio_live",
             "[lyrics] {:?}",
             ly.as_ref().map(|l| (l.synced, l.lines.len()))
         );
