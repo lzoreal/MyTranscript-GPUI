@@ -2381,6 +2381,7 @@ class ExpressiveDemoController(
         is ExIntent.SetPlayerStyle -> s.copy(playerStyle = intent.style)
         is ExIntent.SetGlass -> s.copy(glass = intent.on)
         is ExIntent.SetMotion -> s.copy(motion = intent.on)
+        is ExIntent.SetMatter -> s.copy(matter = intent.on)
         is ExIntent.SetDynamicColor -> s.copy(dynamicColor = intent.on)
         else -> null
         }

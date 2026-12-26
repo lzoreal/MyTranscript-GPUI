@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -59,6 +60,7 @@ fun ExRadioView(
     val stations = state.radioStations
     val favCategory = state.radioCategory == ExRadioCat.Favorites.key
     val mineCategory = state.radioCategory == ExRadioCat.Mine.key
+    val matterOn = LocalExpressiveMatter.current
     // 真实目录单分类可达数百台：必须懒加载。
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -166,8 +168,15 @@ fun ExRadioView(
             }
         }
         if (err == null && stations.isNotEmpty()) {
-            item(key = "reel", contentType = "reel") {
-                ExStationReel(stations = stations, state = state, send = send)
+            if (matterOn) {
+                item(key = "reel", contentType = "reel") {
+                    ExStationReel(stations = stations, state = state, send = send)
+                }
+            } else {
+                // 未开拟物动效（默认）：朴素台列表，逐行交给 LazyColumn 懒加载（目录 280+ 台不能一次性组合）。
+                items(stations, key = { "station-${it.id}" }, contentType = { "station" }) { s ->
+                    ExStationRow(station = s, state = state, send = send)
+                }
             }
         }
     }
@@ -299,6 +308,7 @@ private fun ExRadioLiveSection(state: ExUiState, send: (ExIntent) -> Unit) {
 /**
  * 电台转盘（实体动效语言·转盘 Reel）：台标圆盘排成一圈横向转盘，左右拖切台，
  * 选中台抬起为下方台名/副标题与播放键；点盘面或台名打开电台详情浮层。
+ * 未开拟物动效时退回朴素台列表：[ExStationRow]。
  */
 @Composable
 private fun ExStationReel(
@@ -372,6 +382,64 @@ private fun ExStationReel(
             tint = if (st.isLive) p.onPrimary else p.onSurface,
         )
         Spacer(Modifier.height(8.dp))
+    }
+}
+
+/** 朴素台列表的一行（未开拟物动效时的默认形态）：圆标 + 台名/副标题 + 播放键，点行打开详情。 */
+@Composable
+private fun ExStationRow(
+    station: ExStation,
+    state: ExUiState,
+    send: (ExIntent) -> Unit,
+) {
+    val p = exPalette()
+    val s = station
+    val livePlaying = s.isLive && state.isPlaying
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 60.dp)
+            .exClick(onClick = { send(ExIntent.OpenStation(s.id)) }, pressScale = 0.98f, highlight = 0.04f)
+            .testTag("ex-station-row-${s.id}")
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ExStationTile(
+            name = s.name,
+            size = 44.dp,
+            monoSize = 15.sp,
+            container = if (s.isLive) p.primary else p.surfaceTop,
+            content = if (s.isLive) p.onPrimary else p.onSurface,
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            ExText(
+                text = s.name,
+                size = 15.sp,
+                weight = FontWeight.SemiBold,
+                color = if (s.isLive) p.primary else p.onSurface,
+                maxLines = 1,
+            )
+            if (s.meta.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                ExText(
+                    text = s.meta,
+                    size = 12.5.sp,
+                    weight = FontWeight.Medium,
+                    color = p.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+        }
+        ExIconButton(
+            icon = if (livePlaying) MpIconKind.Pause else MpIconKind.Play,
+            contentDescription = if (livePlaying) "暂停 ${s.name}" else "播放 ${s.name}",
+            onClick = { send(ExIntent.PlayStation(s.id)) },
+            size = 40.dp,
+            iconSize = 18.dp,
+            glass = false,
+            tint = if (s.isLive) p.primary else p.onSurface,
+        )
     }
 }
 

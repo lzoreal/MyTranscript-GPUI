@@ -149,6 +149,7 @@ fun ExSettingsView(
             ExSwitchRow("封面动态取色", state.dynamicColor, onCheckedChange = { send(ExIntent.SetDynamicColor(it)) })
             ExSwitchRow("液态玻璃", state.glass, onCheckedChange = { send(ExIntent.SetGlass(it)) })
             ExSwitchRow("界面动效", state.motion, onCheckedChange = { send(ExIntent.SetMotion(it)) })
+            ExSwitchRow("拟物动效", state.matter, onCheckedChange = { send(ExIntent.SetMatter(it)) })
             ExSwitchRow("学习卡片", state.cardsEnabled, onCheckedChange = { send(ExIntent.SetPluginCards(it)) })
             Column(Modifier.padding(top = 8.dp, bottom = 12.dp)) {
                 ExText("播放页样式", size = 16.sp, weight = FontWeight.Bold)
@@ -1318,7 +1319,7 @@ private fun ExPaletteStrip(modifier: Modifier = Modifier) {
 /**
  * 底部 Sheet：播放队列 / 全部功能。所有入口都有真实行为（由 [ExUiState] / [ExIntent] 驱动）。
  * 收纳（Tuck）：出现时顶条从 Dock 对应图标的位置长出并展开成整张浮层，关闭时沿同一点收回；
- * 关闭动画期间保留上一个 Sheet 的内容，避免退场闪空；关闭界面动效时直接出现/消失。
+ * 关闭界面动效时直接出现/消失；开界面动效但未开拟物动效时只做轻微淡入上浮。
  */
 @Composable
 fun ExSheetHost(
@@ -1329,6 +1330,7 @@ fun ExSheetHost(
 ) {
     val p = exPalette()
     val motionOn = LocalExpressiveMotion.current
+    val matterOn = motionOn && LocalExpressiveMatter.current
     val anchors = LocalExTuckAnchors.current
     var lastSheet by remember { mutableStateOf(ExSheet.Queue) }
     if (state.sheet != ExSheet.None) lastSheet = state.sheet
@@ -1341,9 +1343,12 @@ fun ExSheetHost(
         lastVisible = visible
         if (visible) {
             present = true
-            if (motionOn) {
+            if (matterOn) {
                 progress.snapTo(0f)
                 progress.animateTo(1f, Matter.Enter)
+            } else if (motionOn) {
+                progress.snapTo(0f)
+                progress.animateTo(1f, tween(Motion.SLOW, easing = Motion.Decel))
             } else {
                 progress.snapTo(1f)
             }
@@ -1379,15 +1384,23 @@ fun ExSheetHost(
                 modifier = Modifier
                     .fillMaxWidth()
                     .graphicsLayer {
-                        val frame = Matter.tuckFrame(progress.value, anchor?.y ?: sheetBottom, sheetBottom)
-                        transformOrigin = TransformOrigin(
-                            if (anchor != null) (anchor.x / sheetWidth).coerceIn(0f, 1f) else 0.5f,
-                            1f,
-                        )
-                        scaleX = frame.scaleX
-                        scaleY = frame.scaleY
-                        translationY = frame.translationY
-                        alpha = frame.alpha
+                        val v = progress.value
+                        if (matterOn) {
+                            val frame = Matter.tuckFrame(v, anchor?.y ?: sheetBottom, sheetBottom)
+                            transformOrigin = TransformOrigin(
+                                if (anchor != null) (anchor.x / sheetWidth).coerceIn(0f, 1f) else 0.5f,
+                                1f,
+                            )
+                            scaleX = frame.scaleX
+                            scaleY = frame.scaleY
+                            translationY = frame.translationY
+                            alpha = frame.alpha
+                        } else {
+                            // 朴素回退：不高出锚点、不缩放变形，只淡入 + 12dp 上浮。
+                            transformOrigin = TransformOrigin(0.5f, 1f)
+                            translationY = (1f - v) * 12.dp.toPx()
+                            alpha = v.coerceIn(0f, 1f)
+                        }
                     }
                     .exGlass(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp), 30.dp, fill = p.sheet)
                     .navigationBarsPadding()

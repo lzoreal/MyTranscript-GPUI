@@ -35,7 +35,7 @@ import kotlin.math.roundToInt
  *
  * 一列同质圆盘排在一条横轴上：焦点盘正对镜头，左右各一台邻盘只做轻微缩小、侧转与淡化（由 [reelFrame] 派生），
  * 克制表达「还有上一台 / 下一台」。左右拖动跟手转盘（左滑看下一台），
- * 松手用 [Matter.Drag] 落位到最近一档；关闭界面动效时直接跳档。
+ * 松手用 [Matter.Drag] 落位到最近一档；关闭拟物动效时直接跳档。
  *
  * [content] 只负责画一枚圆盘（直径 [discSize]，由调用方 clip），几何变换由本组件施加。
  */
@@ -50,7 +50,7 @@ fun ExReel(
     tag: String = "ex-reel",
     content: @Composable (index: Int, focused: Boolean) -> Unit,
 ) {
-    val motionOn = LocalExpressiveMotion.current
+    val motionOn = LocalExpressiveMatter.current
     val density = LocalDensity.current
     val dragStepDp = discSize.value * Matter.REEL_DRAG_STEP_RATIO
     val safeFocus = if (count <= 0) 0 else focus.coerceIn(0, count - 1)

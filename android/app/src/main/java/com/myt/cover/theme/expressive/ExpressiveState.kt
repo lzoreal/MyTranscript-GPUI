@@ -955,6 +955,8 @@ data class ExUiState(
     val trSearchHits: List<SearchHit> = emptyList(),
     val glass: Boolean = true,
     val motion: Boolean = true,
+    /** 拟物（实体）动效：默认关，由用户显式开启（不强制启用）。 */
+    val matter: Boolean = false,
     val dynamicColor: Boolean = true,
     val episodes: List<ExEpisode> = emptyList(),
     val homeFilter: ExHomeFilter = ExHomeFilter.All,
@@ -1848,6 +1850,7 @@ sealed interface ExIntent {
     data class SetPlayerStyle(val style: ExPlayerStyle) : ExIntent
     data class SetGlass(val on: Boolean) : ExIntent
     data class SetMotion(val on: Boolean) : ExIntent
+    data class SetMatter(val on: Boolean) : ExIntent
     data class SetDynamicColor(val on: Boolean) : ExIntent
     data object Back : ExIntent
 }

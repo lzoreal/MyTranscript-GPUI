@@ -642,7 +642,7 @@ private fun ExPlayerCircle(
     modifier: Modifier = Modifier,
 ) {
     val p = exPalette()
-    val motion = LocalExpressiveMotion.current
+    val motion = LocalExpressiveMatter.current
     val rotation = remember { Animatable(0f) }
     LaunchedEffect(state.isPlaying, motion) {
         if (!motion) {

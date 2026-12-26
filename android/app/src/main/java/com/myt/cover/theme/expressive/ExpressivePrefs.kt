@@ -14,6 +14,8 @@ data class ExpressiveLook(
     /** 文字稿逐词高亮（对齐 Windows prefs.word_mode；默认逐词）。 */
     val wordMode: Boolean = true,
     val motion: Boolean = true,
+    /** 拟物（实体）动效：封面共享形变、浮层自 Dock 长出、电台转盘、波浪进度、唱片旋转、跳动条、低音呼吸。默认关，不强制启用。 */
+    val matter: Boolean = false,
     val dynamicColor: Boolean = true,
 )
 
@@ -35,6 +37,7 @@ object ExpressivePrefs {
     private const val K_TR_LANG = "tr_lang"
     private const val K_WORD_MODE = "word_mode"
     private const val K_MOTION = "motion"
+    private const val K_MATTER = "matter"
     private const val K_DYNAMIC = "dynamic_color"
     /** 液态玻璃被主题关掉之前用户选的非 OFF 档位（只在主题里「关 → 开」时用于恢复原档）。 */
     private const val K_LAST_GLASS = "glass_last"
@@ -74,6 +77,7 @@ object ExpressivePrefs {
             trLang = enumOr(prefs.getString(K_TR_LANG, null), ExTrLang.En),
             wordMode = prefs.getBoolean(K_WORD_MODE, true),
             motion = prefs.getBoolean(K_MOTION, true),
+            matter = prefs.getBoolean(K_MATTER, false),
             dynamicColor = prefs.getBoolean(K_DYNAMIC, true),
         )
     }
@@ -127,6 +131,13 @@ object ExpressivePrefs {
         sp?.edit()?.putBoolean(K_MOTION, on)?.apply()
     }
 
+    fun setMatter(context: Context, on: Boolean) {
+        ensure(context)
+        if (look.matter == on) return
+        look = look.copy(matter = on)
+        sp?.edit()?.putBoolean(K_MATTER, on)?.apply()
+    }
+
     fun setDynamicColor(context: Context, on: Boolean) {
         ensure(context)
         if (look.dynamicColor == on) return
@@ -157,6 +168,8 @@ object ExpressivePrefs {
             trLang = enumOr(trLang, ExTrLang.En),
             wordMode = look.wordMode,
             motion = motion,
+            // 拟物动效是本机开关，不随同步快照改写。
+            matter = look.matter,
             dynamicColor = dynamicColor,
         )
         if (look == next && !storedClassic) return
@@ -167,6 +180,7 @@ object ExpressivePrefs {
             ?.putString(K_STYLE, next.playerStyle.name)
             ?.putString(K_TR_LANG, next.trLang.name)
             ?.putBoolean(K_MOTION, next.motion)
+            ?.putBoolean(K_MATTER, next.matter)
             ?.putBoolean(K_DYNAMIC, next.dynamicColor)
             ?.apply()
     }

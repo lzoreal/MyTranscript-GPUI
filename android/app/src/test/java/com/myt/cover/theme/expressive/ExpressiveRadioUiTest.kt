@@ -10,6 +10,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -56,6 +57,8 @@ class ExpressiveRadioUiTest {
     private fun radioState() = ExUiState(
         view = ExView.Radio,
         isPlaying = false,
+        // 转盘属于拟物动效：转盘相关测试显式开启（默认关，不强制启用）
+        matter = true,
         radioStations = stations,
         radioOnAir = stations[2],
         radioNowLine = "Kind of Blue · Miles Davis",
@@ -262,6 +265,26 @@ class ExpressiveRadioUiTest {
         compose.onNodeWithContentDescription("播放 BBC Radio 4").assertExists()
         // 刷新键
         compose.onNodeWithContentDescription("刷新电台目录").assertExists()
+    }
+
+    @Test
+    fun radio_without_matter_falls_back_to_plain_station_list() {
+        // 默认（matter = false）不强制启用拟物动效：没有转盘，换成朴素台列表，功能不减。
+        launch(radioState().copy(matter = false))
+        compose.onAllNodesWithTag("ex-station-reel").assertCountEquals(0)
+        compose.onNodeWithTag("ex-station-row-s1").assertExists()
+        compose.onNodeWithText("BBC Radio 4").assertExists()
+        compose.onNodeWithText("KEXP 90.3 FM").assertExists()
+        compose.onNodeWithText("Kind of Blue · Miles Davis").assertExists()
+        // 点行打开详情浮层
+        compose.onNodeWithTag("ex-station-row-s1").performClick()
+        assertEquals(ExIntent.OpenStation("s1"), intents.last())
+        assertEquals(ExSheet.Station, state.sheet)
+        state = radioState().copy(matter = false) // 收起浮层再测行内播放键
+        compose.onNodeWithTag("ex-station-row-s2").assertExists()
+        // 行内播放键直接起播
+        compose.onNodeWithContentDescription("播放 KEXP 90.3 FM").performClick()
+        assertEquals(ExIntent.PlayStation("s2"), intents.last())
     }
 
     @Test

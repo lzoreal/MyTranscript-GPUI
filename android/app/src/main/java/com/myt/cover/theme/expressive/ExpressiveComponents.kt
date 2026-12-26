@@ -102,6 +102,13 @@ fun exPalette(): ExpressivePalette = LocalExpressiveChrome.current.palette
 val LocalExpressiveMotion = staticCompositionLocalOf { true }
 
 /**
+ * 主题「拟物动效」开关（用户可选，默认关）：封面共享形变、浮层自 Dock 长出、电台转盘、
+ * 波浪进度、唱片旋转、跳动条、低音呼吸这些实体/拟物类动效都挂在它下面。
+ * 关闭时退回朴素界面：直接切换、直线进度条、静止跳动条、平铺电台列表。
+ */
+val LocalExpressiveMatter = staticCompositionLocalOf { false }
+
+/**
  * 统一按压反馈：复用现有 [motionPress]（流驱动、draw 期读值、0 重组）。
  * 触控热区由各控件自身尺寸守门（图标键 ≥44dp、主按钮 ≥48dp）。
  */
@@ -500,7 +507,7 @@ fun ExWavySeekBar(
     enabled: Boolean = true,
     contentDescription: String = "播放进度",
 ) {
-    val motion = LocalExpressiveMotion.current
+    val motion = LocalExpressiveMatter.current
     var widthPx by remember { mutableIntStateOf(0) }
     var dragging by remember { mutableStateOf(false) }
     val seek by rememberUpdatedState(onSeek)
@@ -601,7 +608,7 @@ fun ExEqBars(
     tint: Color = exPalette().primary,
     height: Dp = 14.dp,
 ) {
-    val motion = LocalExpressiveMotion.current
+    val motion = LocalExpressiveMatter.current
     val phase = remember { Animatable(0f) }
     LaunchedEffect(playing, motion) {
         if (playing && motion) {

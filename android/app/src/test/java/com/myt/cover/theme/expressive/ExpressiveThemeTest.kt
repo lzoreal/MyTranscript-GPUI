@@ -357,6 +357,12 @@ class ExpressiveThemeTest {
         assertFalse(c.state.glass)
         c.send(ExIntent.SetMotion(false))
         assertFalse(c.state.motion)
+        // 拟物动效默认关、不强制启用；只由用户显式打开
+        assertFalse(c.state.matter)
+        c.send(ExIntent.SetMatter(true))
+        assertTrue(c.state.matter)
+        c.send(ExIntent.SetMatter(false))
+        assertFalse(c.state.matter)
         c.send(ExIntent.SetDynamicColor(false))
         assertFalse(c.state.dynamicColor)
         c.send(ExIntent.Back)

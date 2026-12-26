@@ -1290,6 +1290,7 @@ class ExpressiveBridge internal constructor(
                 playerStyle = look.playerStyle,
                 trLang = look.trLang,
                 motion = look.motion,
+                matter = look.matter,
                 dynamicColor = look.dynamicColor,
                 glass = vm.glassQualityMode != GlassQuality.OFF,
                 episodes = episodes,
@@ -2392,6 +2393,7 @@ class ExpressiveBridge internal constructor(
             is ExIntent.SetPlayerStyle -> ExpressivePrefs.setPlayerStyle(app, intent.style)
             is ExIntent.SetGlass -> toggleGlass(intent.on)
             is ExIntent.SetMotion -> ExpressivePrefs.setMotion(app, intent.on)
+            is ExIntent.SetMatter -> ExpressivePrefs.setMatter(app, intent.on)
             is ExIntent.SetDynamicColor -> ExpressivePrefs.setDynamicColor(app, intent.on)
             ExIntent.Back -> back()
         }

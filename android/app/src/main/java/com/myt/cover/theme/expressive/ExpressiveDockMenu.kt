@@ -59,6 +59,7 @@ fun ExDockMenuLayer(
     val stateMenu = state.dockMenu
     val p = exPalette()
     val motionOn = LocalExpressiveMotion.current
+    val matterOn = motionOn && LocalExpressiveMatter.current
     val anchors = LocalExTuckAnchors.current
     val ep = state.nowPlaying
     val live = state.radioOnAir?.takeIf { ep == null }
@@ -77,9 +78,12 @@ fun ExDockMenuLayer(
         lastVisible = visible
         if (visible) {
             present = true
-            if (motionOn) {
+            if (matterOn) {
                 progress.snapTo(0f)
                 progress.animateTo(1f, Matter.Enter)
+            } else if (motionOn) {
+                progress.snapTo(0f)
+                progress.animateTo(1f, tween(Motion.SLOW, easing = Motion.Decel))
             } else {
                 progress.snapTo(1f)
             }
@@ -131,15 +135,22 @@ fun ExDockMenuLayer(
                 modifier = Modifier
                     .fillMaxWidth()
                     .graphicsLayer {
-                        val frame = Matter.tuckFrame(progress.value, anchor?.y ?: cardBottom, cardBottom)
-                        transformOrigin = TransformOrigin(
-                            if (anchor != null) (anchor.x / cardWidth).coerceIn(0f, 1f) else 0.5f,
-                            1f,
-                        )
-                        scaleX = frame.scaleX
-                        scaleY = frame.scaleY
-                        translationY = frame.translationY
-                        alpha = frame.alpha
+                        val v = progress.value
+                        if (matterOn) {
+                            val frame = Matter.tuckFrame(v, anchor?.y ?: cardBottom, cardBottom)
+                            transformOrigin = TransformOrigin(
+                                if (anchor != null) (anchor.x / cardWidth).coerceIn(0f, 1f) else 0.5f,
+                                1f,
+                            )
+                            scaleX = frame.scaleX
+                            scaleY = frame.scaleY
+                            translationY = frame.translationY
+                            alpha = frame.alpha
+                        } else {
+                            transformOrigin = TransformOrigin(0.5f, 1f)
+                            translationY = (1f - v) * 10.dp.toPx()
+                            alpha = v.coerceIn(0f, 1f)
+                        }
                     }
                     .exGlass(RoundedCornerShape(20.dp), 20.dp)
                     .testTag("ex-dock-menu")

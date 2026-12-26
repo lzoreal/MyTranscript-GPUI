@@ -71,13 +71,15 @@ fun ExpressiveApp(
     val chrome = remember(palette, state.glass) { ExpressiveChrome(palette, state.glass) }
     // 收纳锚点：Dock 图标位置，浮层与底栏长按菜单从对应图标长出/收回。
     val tuckAnchors = remember { ExTuckAnchors() }
-    // 低音包络只在文字稿视图需要：播放中跟真实音频（或合成包络），关闭界面动效时固定 0.5，其余归 0。
-    val bassActive = state.view == ExView.Transcript && state.isPlaying && state.motion
-    val bass = rememberBassLevel(active = bassActive, still = !state.motion, source = bassSource)
+    // 低音包络只在文字稿视图需要：播放中跟真实音频（或合成包络）；关闭界面动效或未开拟物动效时固定 0.5。
+    val matterOn = state.motion && state.matter
+    val bassActive = state.view == ExView.Transcript && state.isPlaying && matterOn
+    val bass = rememberBassLevel(active = bassActive, still = !matterOn, source = bassSource)
 
     CompositionLocalProvider(
         LocalExpressiveChrome provides chrome,
         LocalExpressiveMotion provides state.motion,
+        LocalExpressiveMatter provides matterOn,
         LocalExTuckAnchors provides tuckAnchors,
     ) {
         Box(modifier.fillMaxSize().background(palette.surface)) {
