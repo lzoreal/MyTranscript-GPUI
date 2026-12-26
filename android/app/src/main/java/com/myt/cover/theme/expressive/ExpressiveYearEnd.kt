@@ -1,5 +1,8 @@
 package com.myt.cover.theme.expressive
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -56,6 +59,7 @@ import com.myt.cover.feature.yearend.yearEndCardRank
 import com.myt.cover.feature.yearend.yearEndDomain
 import com.myt.cover.feature.yearend.yearEndIsNumericRank
 import com.myt.cover.feature.yearend.yearEndShowMeta
+import com.myt.cover.ui.Motion
 import com.myt.cover.ui.MpIconKind
 import java.util.Locale
 
@@ -141,7 +145,7 @@ fun ExYearEndView(
                             ExYeDirectoryHeader(y, rows.size)
                         }
                         items(rows, key = { "dir-${it.id}" }) { list ->
-                            ExYeDirectoryRow(list, send)
+                            ExYeDirectoryRow(list, send, modifier = exAnimateItem())
                         }
                     }
                 }
@@ -216,7 +220,7 @@ fun ExYearEndView(
         }
         // 仅当前页最多 10 条进入组合并各自异步加载封面，切页/切榜不会预取其它榜单。
         item(key = "cards-${list.id}-$secIdx-$page") {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).testTag("ye-cards")) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).testTag("ye-cards").then(exAnimateItem())) {
                 pageEntries.forEachIndexed { offset, entry ->
                     val globalIdx = start + offset
                     ExYeCard(
@@ -409,12 +413,25 @@ private fun ExYeRail(
         items(rail, key = { "ye-rail-${it.id}" }) { list ->
             val idx = rail.indexOf(list)
             val active = idx == selIdx
+            val motionOn = LocalExpressiveMotion.current
+            val spec = if (motionOn) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap()
+            val bg by animateColorAsState(
+                targetValue = if (active) p.primary.copy(alpha = 0.14f) else Color.Transparent,
+                animationSpec = spec,
+                label = "yeRailBg",
+            )
+            val titleTint by animateColorAsState(
+                targetValue = if (active) p.onSurface else p.onSurfaceVariant,
+                animationSpec = spec,
+                label = "yeRailTitle",
+            )
             Column(
                 modifier = Modifier
+                    .then(exAnimateItem())
                     .widthIn(min = 128.dp, max = 168.dp)
                     .heightIn(min = 58.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(if (active) p.primary.copy(alpha = 0.14f) else Color.Transparent)
+                    .background(bg)
                     .exClick(
                         onClick = { send(ExIntent.SelectYearEndList(list.id)) },
                         pressScale = 0.97f,
@@ -450,7 +467,7 @@ private fun ExYeRail(
                     text = list.title.ifBlank { "${list.outlet} $year" },
                     size = 12.5.sp,
                     weight = FontWeight.SemiBold,
-                    color = if (active) p.onSurface else p.onSurfaceVariant,
+                    color = titleTint,
                     maxLines = 2,
                     lineHeight = 16.sp,
                 )
@@ -728,10 +745,10 @@ private fun ExYeDirectoryHeader(year: Int, count: Int) {
 }
 
 @Composable
-private fun ExYeDirectoryRow(list: YearEndList, send: (ExIntent) -> Unit) {
+private fun ExYeDirectoryRow(list: YearEndList, send: (ExIntent) -> Unit, modifier: Modifier = Modifier) {
     val p = exPalette()
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .exClick(
                 onClick = { send(ExIntent.SelectYearEndList(list.id)) },
