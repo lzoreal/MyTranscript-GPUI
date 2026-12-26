@@ -650,6 +650,8 @@ impl AppState {
                     titlebar: None,
                     // 真正无边框：去掉 WS_THICKFRAME/WS_CAPTION，窗口矩形 = 内容矩形（不再有 7px 透明框）
                     is_resizable: false,
+                    // 截图/非交互验收：SW_SHOWNOACTIVATE 起窗，不抢当前前台焦点。
+                    focus: !crate::probe::on("MYT_NO_FOCUS"),
                     ..Default::default()
                 },
                 move |window, cx| {
