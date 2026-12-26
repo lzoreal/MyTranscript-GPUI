@@ -76,10 +76,17 @@ pub fn set_reduced_motion(pref_on: bool) {
     REDUCED.store(if eff { 2 } else { 1 }, Ordering::Relaxed);
 }
 
+/// reduced-motion 下的毫秒口径：开关打开时压到 1ms，否则原样、但至少 1ms。
+/// 既给 `with_animation` 用，也给那些「按动画时长挂清理定时器」的地方用，
+/// 避免动效已经落位后，不可见的残影层还继续挂着等 200ms+。
+pub fn anim_ms(ms: u64) -> u64 {
+    anim_ms_with(ms, reduced_motion())
+}
+
 /// `with_animation` 时长的唯一出口：reduced-motion 时压到 1ms（动画直接落终态），
 /// 否则原样、但至少 1ms（GPUI 的 `Animation::new(0)` 首帧会留下未应用样式的残影）。
 pub fn anim_dur(ms: u64) -> std::time::Duration {
-    std::time::Duration::from_millis(anim_ms_with(ms, reduced_motion()))
+    std::time::Duration::from_millis(anim_ms(ms))
 }
 
 fn anim_ms_with(ms: u64, reduced: bool) -> u64 {
@@ -470,10 +477,17 @@ impl Motion {
 
 /// 统一弹簧：临界阻尼附近（k=520 / c=46 / m=1），约 180ms 收敛，不回弹过冲。
 /// 过冲会扫到相邻元素，叠图门禁对像素漂移很敏感，所以刻意选「不弹」的参数。
+/// reduced-motion 下用 Completed 直接落目标值：即使调用方没有把 `App::set_reduce_motion`
+/// 同步到 GPUI，hover 洗底与导航激活底也不会再跑弹簧。
 pub fn spring(target: f32) -> SpringAnimation<f32> {
-    SpringAnimation::new(SpringConfig::new(520., 46., 1.))
+    let anim = SpringAnimation::new(SpringConfig::new(520., 46., 1.))
         .to(target)
-        .from(0.)
+        .from(0.);
+    if reduced_motion() {
+        anim.playback(gpui::SpringPlayback::Completed)
+    } else {
+        anim
+    }
 }
 
 /// 稳定 element id：`with_spring` 靠它保存弹簧状态，前缀区分「洗底 / 当前页底色」两类弹簧。
@@ -609,7 +623,8 @@ mod tests {
         assert_eq!(anim_ms_with(0, false), 1);
         assert_eq!(anim_ms_with(240, true), 1);
         assert_eq!(anim_ms_with(0, true), 1);
-        // 默认环境（未设 MYT_REDUCED_MOTION）走原时长
+        // 清理定时器与动画共用同一毫秒口径
+        assert_eq!(anim_ms(250), 250);
         assert_eq!(anim_dur(180), std::time::Duration::from_millis(180));
     }
 

@@ -478,6 +478,7 @@ impl AppState {
                                     let favs = saved.favorites.len();
                                     let notes = saved.notes.len();
                                     this.restore_from(saved);
+                                    cx.set_reduce_motion(crate::motion::reduced_motion());
                                     this.save();
                                     format!("已合并：{subs} 档订阅、{favs} 条收藏、{notes} 条笔记")
                                 }

@@ -281,6 +281,7 @@ impl AppState {
                 let on = !self.prefs.reduced_motion();
                 *self.prefs.reduced_motion_mut() = on;
                 crate::motion::set_reduced_motion(on);
+                cx.set_reduce_motion(crate::motion::reduced_motion());
                 self.toast(
                     if on {
                         "已开启减弱动效：过渡与弹簧会直接到位。"

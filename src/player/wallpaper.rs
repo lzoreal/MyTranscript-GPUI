@@ -693,7 +693,8 @@ impl AppState {
                 } else if active {
                     let frac = frac_of(t, cue, duration);
                     let words = synth_words(cue);
-                    let ws = words::Words::new(&words, t, frac);
+                    let ws = words::Words::new(&words, t, frac)
+                        .with_reduced(crate::motion::reduced_motion());
                     let idx = ws.index();
                     let mut row = div()
                         .flex()
@@ -855,7 +856,8 @@ impl AppState {
                 if active {
                     let frac = frac_of(t, cue, duration);
                     let words = synth_words(cue);
-                    let ws = words::Words::new(&words, t, frac);
+                    let ws = words::Words::new(&words, t, frac)
+                        .with_reduced(crate::motion::reduced_motion());
                     let widx = ws.index();
                     let pl = match look.bar {
                         BarKind::Number | BarKind::Prompt => 46.,

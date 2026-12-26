@@ -167,6 +167,9 @@ impl AppState {
             rt,
         };
         this.restore();
+        // 把落盘/环境变量决定的减弱动效同步给 GPUI：with_animation / with_spring
+        // 与 SVG 定时变换都读 App::reduce_motion，不接的话设置页开关只影响手写补间。
+        cx.set_reduce_motion(crate::motion::reduced_motion());
         // 封面：先用已落盘的（同步），缺的后台补拉，下载完 tick 里重绘
         let mut art_items: Vec<(String, String, String)> = this
             .library

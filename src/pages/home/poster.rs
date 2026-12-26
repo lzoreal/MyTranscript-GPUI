@@ -2457,9 +2457,12 @@ impl AppState {
                                 .duration_since(std::time::UNIX_EPOCH)
                                 .map(|d| d.as_secs_f32())
                                 .unwrap_or(0.);
-                            let pulse = 1.
-                                - 0.38
-                                    * ((clock / 1.6).rem_euclid(1.) * std::f32::consts::PI).sin();
+                            let pulse = if crate::motion::reduced_motion() {
+                                1.
+                            } else {
+                                1. - 0.38
+                                    * ((clock / 1.6).rem_euclid(1.) * std::f32::consts::PI).sin()
+                            };
                             card = card.child(
                                 div()
                                     .absolute()

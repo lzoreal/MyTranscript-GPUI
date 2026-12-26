@@ -410,7 +410,8 @@ impl AppState {
                 } else {
                     0.
                 };
-                let wstate = words::Words::new(words, t, frac);
+                let wstate =
+                    words::Words::new(words, t, frac).with_reduced(crate::motion::reduced_motion());
                 // 逐句模式（设置里关掉逐词）：整句点亮、不画词级下划线
                 let idx = if is_active && word_mode {
                     wstate.index()

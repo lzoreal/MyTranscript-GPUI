@@ -521,7 +521,7 @@ impl AppState {
         cx.notify();
         cx.spawn(async move |this, cx| {
             cx.background_executor()
-                .timer(std::time::Duration::from_millis(250))
+                .timer(crate::motion::anim_dur(250))
                 .await;
             let _ = this.update(cx, |this, cx| {
                 if !this.ui.poster_top_open()
@@ -598,7 +598,7 @@ impl AppState {
                 cx.notify();
                 cx.spawn(async move |this, cx| {
                     cx.background_executor()
-                        .timer(std::time::Duration::from_millis(FADE_MS))
+                        .timer(crate::motion::anim_dur(FADE_MS))
                         .await;
                     let _ = this.update(cx, |this, cx| {
                         if !this.ui.poster_dock_open() && this.ui.poster_dock_gen() == dock_gen {
@@ -2161,18 +2161,22 @@ impl AppState {
         // （实测静置时 Home 以 ~56fps 重建，单核吃掉 30%）。改为按墙钟取相位，
         // 播放时由主 tick（30fps）顺带刷新；暂停时保持静态，不再空转。
         let playing = self.library.playing();
+        let reduced = crate::motion::reduced_motion();
         let clock = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs_f32())
             .unwrap_or(0.);
         for (h, delay) in [(7., 0.0f32), (13., 0.16), (9., 0.42)].into_iter() {
             let phase = delay / 0.9 * std::f32::consts::TAU;
-            let w = if playing {
+            let w = if !playing {
+                0.
+            } else if reduced {
+                // 减弱动效：在播时保持静态满高，不用跳动表达状态。
+                1.
+            } else {
                 0.5 + 0.5
                     * ((clock / 0.9) * std::f32::consts::TAU + phase - std::f32::consts::FRAC_PI_2)
                         .sin()
-            } else {
-                0.
             };
             let k = 0.55 + 0.45 * w;
             bars = bars.child(
@@ -2253,7 +2257,7 @@ impl AppState {
         cx.notify();
         cx.spawn(async move |this, cx| {
             cx.background_executor()
-                .timer(std::time::Duration::from_millis(220))
+                .timer(crate::motion::anim_dur(220))
                 .await;
             let _ = this.update(cx, |this, cx| {
                 if matches!(this.ui.poster_cover_stage_close(), Some((_, _, g)) if *g == stage_gen)
@@ -2279,7 +2283,13 @@ impl AppState {
             (s.to_string(), false, self.ui.poster_cover_stage_gen(), None)
         } else if let Some((s, t0, g)) = self.ui.poster_cover_stage_close().cloned() {
             // 淡出期间继续画最后一帧；超过 220ms 由定时器卸载，兜底这里也不再返回。
-            if t0.elapsed().as_secs_f32() > 0.24 {
+            // 减弱动效下退场是瞬时落位，兜底阈值同步压到 0，不再挂残影。
+            let stale_after = if crate::motion::reduced_motion() {
+                0.
+            } else {
+                0.24
+            };
+            if t0.elapsed().as_secs_f32() > stale_after {
                 return None;
             }
             (s, true, g, Some(t0))
@@ -2499,7 +2509,11 @@ impl AppState {
         let layer = if let (true, Some(t0)) = (closing, close_t0) {
             let elapsed = t0.elapsed().as_secs_f32() * 1000.;
             let start = (elapsed / 180.).clamp(0., 1.);
-            let base = 1. - start;
+            let base = if crate::motion::reduced_motion() {
+                0.
+            } else {
+                1. - start
+            };
             layer
                 .child(
                     div()

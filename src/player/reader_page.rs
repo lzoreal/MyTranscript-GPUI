@@ -620,7 +620,8 @@ impl AppState {
                     mt_core::study_ai::match_terms(&plain, &terms)
                 };
                 // 逐词口径同 `reader_full`：当前词 = 最后一个起点已过的词，换词 160ms 渐亮
-                let wstate = words::Words::new(words, self.library.elapsed(), frac);
+                let wstate = words::Words::new(words, self.library.elapsed(), frac)
+                    .with_reduced(crate::motion::reduced_motion());
                 let idx = if is_active && self.prefs.word_mode() {
                     wstate.index()
                 } else {

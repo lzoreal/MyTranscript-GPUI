@@ -28,6 +28,8 @@ pub struct Words<'a> {
     t: f32,
     /// 句内进度 0..1（句首到下一句句首）。只在缺词级时间时兜底用。
     frac: f32,
+    /// 减弱动效：不做 160ms 渐亮/逐词扫过，当前词直接满亮。
+    reduced: bool,
 }
 
 impl<'a> Words<'a> {
@@ -36,7 +38,14 @@ impl<'a> Words<'a> {
             words,
             t,
             frac: frac.clamp(0., 1.),
+            reduced: false,
         }
+    }
+
+    /// 渲染层把当前「减弱动效」开关传进来；逻辑本身保持纯函数，不读全局状态。
+    pub fn with_reduced(mut self, reduced: bool) -> Self {
+        self.reduced = reduced;
+        self
     }
 
     /// 这份稿子有没有真的词级时间（`e > 0`）。
@@ -64,6 +73,14 @@ impl<'a> Words<'a> {
     /// - 有词级时间：从它的起点开始 160ms 线性到 1（对齐真壳的 `transition .16s linear`）；
     /// - 没词级时间：句内进度扫过第 `i` 个词时 0→1，形成连续的逐词推进。
     pub fn level(&self, i: usize) -> f32 {
+        if self.reduced {
+            // 不播 160ms 渐亮，也不做逐词扫过：当前词及之前直接满亮，之后全暗。
+            return if self.index().is_some_and(|cur| i <= cur) {
+                1.
+            } else {
+                0.
+            };
+        }
         if self.timed() {
             let s = self.words.get(i).map(|w| w.s).unwrap_or(0.);
             (((self.t as f64) - s) / FADE).clamp(0., 1.) as f32
@@ -168,6 +185,29 @@ mod tests {
         let ws = Words::new(&words, 0., 0.35);
         assert!(ws.level(0) > 0.9, "扫过的词要满亮");
         assert!(ws.level(1) < 0.6, "没扫到的词还没亮透");
+    }
+
+    /// 减弱动效：取消 160ms 渐亮与逐词扫过，当前词及之前直接满亮，之后全暗。
+    #[test]
+    fn reduced_motion_snaps_word_levels_without_fade() {
+        let words = vec![w("a", 1.0, 1.2), w("b", 1.2, 1.4)];
+        let ws = Words::new(&words, 1.08, 0.).with_reduced(true);
+        assert_eq!(ws.level(0), 1.);
+        assert_eq!(ws.level(1), 0.);
+        let ws = Words::new(&words, 1.4, 0.).with_reduced(true);
+        assert_eq!(ws.level(0), 1.);
+        assert_eq!(ws.level(1), 1.);
+        // 无词级时间：当前词直接满亮，后续未读词仍为 0
+        let untimed = vec![
+            w("a", 0., 0.),
+            w("b", 0., 0.),
+            w("c", 0., 0.),
+            w("d", 0., 0.),
+        ];
+        let ws = Words::new(&untimed, 0., 0.35).with_reduced(true);
+        assert_eq!(ws.level(0), 1.);
+        assert_eq!(ws.level(1), 1.);
+        assert_eq!(ws.level(2), 0.);
     }
 
     #[test]

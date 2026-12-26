@@ -39,7 +39,7 @@ impl Render for AppState {
             {
                 let g = self.ui.sheet_gen();
                 *self.ui.sheet_closing_mut() = Some((prev_kind, g));
-                let ms = sheet_close_ms(prev_kind) + 40;
+                let ms = crate::motion::anim_ms(sheet_close_ms(prev_kind) + 40);
                 cx.spawn(async move |this, cx| {
                     cx.background_executor()
                         .timer(std::time::Duration::from_millis(ms))
