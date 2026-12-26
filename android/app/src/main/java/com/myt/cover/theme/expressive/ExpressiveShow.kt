@@ -151,7 +151,7 @@ fun ExShowView(
                         .weight(1f)
                         .height(44.dp)
                         .then(
-                            if (subscribed) Modifier.clip(RoundedCornerShape(50)).background(p.primaryContainer)
+                            if (subscribed) Modifier.clip(RoundedCornerShape(50)).background(p.primary)
                             else Modifier.exGlass(RoundedCornerShape(50), 22.dp)
                         )
                         .exClick(onClick = { send(ExIntent.ToggleSubscribe(detail.id)) }, pressScale = 0.96f),
@@ -161,7 +161,7 @@ fun ExShowView(
                         text = if (subscribed) "已订阅" else "订阅",
                         size = 14.sp,
                         weight = FontWeight.SemiBold,
-                        color = if (subscribed) p.onPrimaryContainer else p.onSurface,
+                        color = if (subscribed) p.onPrimary else p.onSurface,
                     )
                 }
             }

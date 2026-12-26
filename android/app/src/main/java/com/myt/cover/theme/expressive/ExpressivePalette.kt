@@ -139,30 +139,32 @@ object ExpressivePalettes {
         val hue2 = if (dynamic) deep.h else FALLBACK_HUE
         val seed = if (dynamic) max(top.c, deep.c) else 0.06f
         val primaryChroma = (0.135f + seed * 0.32f).coerceIn(0.12f, 0.17f)
+        // 暗色主色对齐 SimpMusic：低彩度浅蓝（约 #A8D8F8）+ 深字，而不是中蓝底白字。
+        val pastelChroma = (0.068f + seed * 0.14f).coerceIn(0.060f, 0.095f)
         return if (dark) {
             ExpressivePalette(
                 dark = true,
                 hue = hue,
-                surface = color(0.105f, 0.022f + seed * 0.10f, hue),
-                surfaceLow = color(0.145f, 0.028f + seed * 0.08f, hue),
-                surfaceHigh = color(0.195f, 0.034f, hue),
-                surfaceTop = color(0.245f, 0.038f, hue),
-                onSurface = color(0.955f, 0.012f, hue),
-                onSurfaceVariant = color(0.800f, 0.030f, hue),
-                onSurfaceFaint = color(0.660f, 0.028f, hue),
-                primary = color(0.745f, primaryChroma, hue),
-                onPrimary = color(0.200f, 0.050f, hue),
+                surface = color(0.105f, 0.006f + seed * 0.030f, hue),
+                surfaceLow = color(0.142f, 0.008f + seed * 0.030f, hue),
+                surfaceHigh = color(0.192f, 0.010f, hue),
+                surfaceTop = color(0.240f, 0.012f, hue),
+                onSurface = color(0.955f, 0.006f, hue),
+                onSurfaceVariant = color(0.795f, 0.014f, hue),
+                onSurfaceFaint = color(0.650f, 0.014f, hue),
+                primary = color(0.825f, pastelChroma, hue),
+                onPrimary = color(0.205f, 0.045f, hue),
                 primaryContainer = color(0.360f, 0.100f, hue),
                 onPrimaryContainer = color(0.930f, 0.035f, hue),
                 glowA = color(0.620f, 0.170f, hue),
                 glowB = color(0.400f, 0.110f, hue2),
                 // 浮层底（Dock / 迷你胶囊 / 图标键）：同色相实底为主、留极轻透明给玻璃高光，
                 // 避免列表文字透出后底栏不可读（对齐 SimpMusic 的实底胶囊）。
-                glassFill = color(0.185f, 0.034f, hue).copy(alpha = 0.95f),
+                glassFill = color(0.184f, 0.010f, hue).copy(alpha = 0.95f),
                 glassEdge = Color.White.copy(alpha = 0.16f),
                 cardFill = Color.White.copy(alpha = 0.055f),
-                scrim = color(0.055f, 0.020f, hue).copy(alpha = 0.62f),
-                sheet = color(0.165f, 0.030f, hue),
+                scrim = color(0.065f, 0.008f, hue).copy(alpha = 0.62f),
+                sheet = color(0.168f, 0.010f, hue),
             )
         } else {
             ExpressivePalette(

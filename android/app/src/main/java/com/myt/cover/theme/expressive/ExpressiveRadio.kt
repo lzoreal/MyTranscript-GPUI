@@ -84,16 +84,20 @@ fun ExRadioView(
                             icon = MpIconKind.Plus,
                             contentDescription = "添加电台",
                             onClick = { send(ExIntent.OpenAddStation) },
-                            size = 42.dp,
-                            iconSize = 19.dp,
+                            size = 40.dp,
+                            iconSize = 20.dp,
+                            glass = false,
+                            tint = p.onSurfaceVariant,
                         )
                     } else if (!favCategory) {
                         ExIconButton(
                             icon = MpIconKind.Refresh,
                             contentDescription = "刷新电台目录",
                             onClick = { send(ExIntent.RetryRadio) },
-                            size = 42.dp,
-                            iconSize = 19.dp,
+                            size = 40.dp,
+                            iconSize = 20.dp,
+                            glass = false,
+                            tint = p.onSurfaceVariant,
                         )
                     }
                 }
@@ -216,7 +220,7 @@ private fun ExRadioOnAirCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
-            .exGlass(RoundedCornerShape(24.dp), 24.dp, fill = if (playing) p.primaryContainer else null)
+            .exGlass(RoundedCornerShape(24.dp), 24.dp, fill = if (playing) p.surfaceTop else null)
             .exClick(onClick = onOpen, pressScale = 0.99f, highlight = 0f)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -225,8 +229,8 @@ private fun ExRadioOnAirCard(
             name = station.name,
             size = 50.dp,
             monoSize = 17.sp,
-            container = if (playing) p.primary else p.primaryContainer,
-            content = if (playing) p.onPrimary else p.onPrimaryContainer,
+            container = if (playing) p.primary else p.surfaceTop,
+            content = if (playing) p.onPrimary else p.onSurface,
         )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -234,7 +238,7 @@ private fun ExRadioOnAirCard(
                 text = station.name,
                 size = 15.5.sp,
                 weight = FontWeight.Bold,
-                color = if (playing) p.onPrimaryContainer else p.onSurface,
+                color = p.onSurface,
                 maxLines = 1,
             )
             if (sub.isNotBlank()) {
@@ -243,7 +247,7 @@ private fun ExRadioOnAirCard(
                     text = sub,
                     size = 12.sp,
                     weight = FontWeight.Medium,
-                    color = if (playing) p.onPrimaryContainer.copy(alpha = 0.78f) else p.onSurfaceVariant,
+                    color = p.onSurfaceVariant,
                     maxLines = 1,
                 )
             }
@@ -260,7 +264,7 @@ private fun ExRadioOnAirCard(
                 glass = !playing,
                 tint = when {
                     liveHere -> if (playing) p.onPrimary else p.primary
-                    playing -> p.onPrimaryContainer
+                    playing -> p.onSurface
                     else -> null
                 },
             )
@@ -318,8 +322,8 @@ fun ExRadioRow(
             name = station.name,
             size = 52.dp,
             monoSize = 17.sp,
-            container = if (station.isLive) p.primary else p.primaryContainer,
-            content = if (station.isLive) p.onPrimary else p.onPrimaryContainer,
+            container = if (station.isLive) p.primary else p.surfaceTop,
+            content = if (station.isLive) p.onPrimary else p.onSurface,
         )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -353,8 +357,8 @@ fun ExRadioRow(
             size = 40.dp,
             iconSize = 17.dp,
             glass = false,
-            container = if (station.isLive) p.primary else p.primaryContainer,
-            tint = if (station.isLive) p.onPrimary else p.onPrimaryContainer,
+            container = if (station.isLive) p.primary else p.surfaceTop,
+            tint = if (station.isLive) p.onPrimary else p.onSurface,
         )
     }
 }
@@ -366,8 +370,8 @@ fun ExStationTile(
     modifier: Modifier = Modifier,
     size: Dp = 52.dp,
     monoSize: TextUnit = 17.sp,
-    container: Color = exPalette().primaryContainer,
-    content: Color = exPalette().onPrimaryContainer,
+    container: Color = exPalette().surfaceTop,
+    content: Color = exPalette().onSurface,
 ) {
     val mono = remember(name) { ExpressiveMapping.stationMonogram(name) }
     Box(
@@ -653,7 +657,7 @@ internal fun StationSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 5.dp)
                             .clip(RoundedCornerShape(18.dp))
-                            .background(p.primaryContainer)
+                            .background(p.surfaceTop)
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -706,7 +710,7 @@ internal fun StationSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
                                 .fillMaxWidth()
                                 .padding(vertical = 1.dp)
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(if (isNow) p.primaryContainer.copy(alpha = 0.7f) else Color.Transparent)
+                                .background(if (isNow) p.surfaceTop else Color.Transparent)
                                 .padding(horizontal = 8.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {

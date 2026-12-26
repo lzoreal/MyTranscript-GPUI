@@ -112,14 +112,14 @@ fun ExRadioPlayerView(
                     .size(232.dp)
                     .shadow(26.dp, artShape, clip = false, spotColor = p.primary.copy(alpha = 0.30f))
                     .clip(artShape)
-                    .background(Brush.linearGradient(listOf(p.primaryContainer, p.surfaceHigh))),
+                    .background(Brush.linearGradient(listOf(p.surfaceTop, p.surfaceHigh))),
                 contentAlignment = Alignment.Center,
             ) {
                 ExText(
                     text = remember(air.name) { ExpressiveMapping.stationMonogram(air.name) },
                     size = 68.sp,
                     weight = FontWeight.ExtraBold,
-                    color = p.onPrimaryContainer,
+                    color = p.onSurface,
                     letterSpacing = (-1.5).sp,
                     maxLines = 1,
                     textAlign = TextAlign.Center,
@@ -322,8 +322,8 @@ fun ExRadioPlayerView(
                     size = 48.dp,
                     iconSize = 22.dp,
                     glass = false,
-                    container = if (air.isFavorite) p.primaryContainer else p.surfaceHigh,
-                    tint = if (air.isFavorite) p.onPrimaryContainer else p.onSurface,
+                    container = if (air.isFavorite) p.primary else p.surfaceHigh,
+                    tint = if (air.isFavorite) p.onPrimary else p.onSurface,
                 )
                 RadioPlayButton(
                     playing = rp.playing,
@@ -336,8 +336,8 @@ fun ExRadioPlayerView(
                     size = 48.dp,
                     iconSize = 22.dp,
                     glass = false,
-                    container = if (state.sleepKey != "off") p.primaryContainer else p.surfaceHigh,
-                    tint = if (state.sleepKey != "off") p.onPrimaryContainer else p.onSurface,
+                    container = if (state.sleepKey != "off") p.primary else p.surfaceHigh,
+                    tint = if (state.sleepKey != "off") p.onPrimary else p.onSurface,
                 )
             }
 
@@ -372,7 +372,7 @@ fun ExRadioPlayerView(
                         height = 38.dp,
                         horizontalPadding = 13.dp,
                         leading = {
-                            MpIcon(icon, Modifier.size(15.dp), if (selected) p.onPrimaryContainer else p.onSurfaceVariant)
+                            MpIcon(icon, Modifier.size(15.dp), if (selected) p.onPrimary else p.onSurfaceVariant)
                         },
                     )
                 }

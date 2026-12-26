@@ -87,9 +87,10 @@ private fun PlayerTopBar(
             icon = MpIconKind.ChevronDown,
             contentDescription = "收起播放页",
             onClick = { send(ExIntent.Back) },
-            size = 42.dp,
+            size = 40.dp,
             iconSize = 21.dp,
-            glass = !plain,
+            glass = false,
+            tint = p.onSurface,
         )
         if (!plain) {
             Column(
@@ -109,38 +110,42 @@ private fun PlayerTopBar(
                 icon = MpIconKind.Mic,
                 contentDescription = if (liveHere) "停止实时识别" else "实时识别",
                 onClick = { send(ExIntent.LiveToggle) },
-                size = 42.dp,
+                size = 40.dp,
                 iconSize = 19.dp,
-                glass = !plain,
-                tint = if (liveHere) p.primary else null,
+                glass = false,
+                tint = if (liveHere) p.primary else p.onSurfaceVariant,
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(6.dp))
         }
         ExIconButton(
             icon = MpIconKind.QueueAdd,
             contentDescription = "播放队列",
             onClick = { send(ExIntent.OpenQueue) },
-            size = 42.dp,
+            size = 40.dp,
             iconSize = 21.dp,
-            glass = !plain,
+            glass = false,
+            tint = p.onSurfaceVariant,
         )
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(6.dp))
         ExIconButton(
             icon = MpIconKind.Info,
             contentDescription = "单集详情",
             onClick = { send(ExIntent.OpenEpisodeDetail(ep.id)) },
-            size = 42.dp,
+            size = 40.dp,
             iconSize = 19.dp,
-            glass = !plain,
+            glass = false,
+            tint = p.onSurfaceVariant,
         )
         if (!plain) {
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(6.dp))
             ExGlyphButton(
                 glyph = ExGlyphKind.Captions,
                 contentDescription = "字幕与文字稿",
                 onClick = { send(ExIntent.OpenTranscript) },
-                size = 42.dp,
+                size = 40.dp,
                 iconSize = 21.dp,
+                glass = false,
+                tint = p.onSurfaceVariant,
             )
         }
     }
@@ -448,7 +453,7 @@ private fun ExPlayerExpressive(
                             ExGlyph(
                                 if (state.liked) ExGlyphKind.HeartFilled else ExGlyphKind.Heart,
                                 Modifier,
-                                if (state.liked) p.onPrimaryContainer else p.onSurface,
+                                if (state.liked) p.onPrimary else p.onSurface,
                                 15.dp,
                             )
                         },
@@ -475,7 +480,7 @@ private fun ExPlayerExpressive(
                             MpIcon(
                                 MpIconKind.Download,
                                 Modifier.size(15.dp),
-                                if (ep.isDownloaded) p.onPrimaryContainer else p.onSurface,
+                                if (ep.isDownloaded) p.onPrimary else p.onSurface,
                             )
                         },
                     )

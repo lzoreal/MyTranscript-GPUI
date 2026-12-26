@@ -547,7 +547,7 @@ private fun ExChartRow(rank: Int, entry: ExChartEntry, send: (ExIntent) -> Unit)
             modifier = Modifier
                 .height(30.dp)
                 .then(
-                    if (entry.subscribed) Modifier.clip(RoundedCornerShape(50)).background(p.primaryContainer)
+                    if (entry.subscribed) Modifier.clip(RoundedCornerShape(50)).background(p.primary)
                     else Modifier.exGlass(RoundedCornerShape(50), 15.dp)
                 )
                 .exClick(enabled = enabled, onClick = { send(ExIntent.SubscribeChart(entry.appleId)) }, pressScale = 0.95f)
@@ -559,7 +559,7 @@ private fun ExChartRow(rank: Int, entry: ExChartEntry, send: (ExIntent) -> Unit)
                 size = 12.sp,
                 weight = FontWeight.SemiBold,
                 color = when {
-                    entry.subscribed -> p.onPrimaryContainer
+                    entry.subscribed -> p.onPrimary
                     entry.busy -> p.onSurfaceFaint
                     else -> p.onSurface
                 },
@@ -577,7 +577,7 @@ private fun ExChartArtwork(entry: ExChartEntry) {
     }
     val shape = RoundedCornerShape(12.dp)
     Box(
-        modifier = Modifier.size(44.dp).clip(shape).background(p.primaryContainer),
+        modifier = Modifier.size(44.dp).clip(shape).background(p.surfaceTop),
         contentAlignment = Alignment.Center,
     ) {
         val image = art
@@ -591,7 +591,7 @@ private fun ExChartArtwork(entry: ExChartEntry) {
         } else {
             ExText(
                 text = entry.name.trim().take(2).uppercase().ifBlank { "AU" },
-                color = p.onPrimaryContainer,
+                color = p.onSurface,
                 size = 13.sp,
                 weight = FontWeight.ExtraBold,
             )

@@ -136,7 +136,7 @@ internal fun QueueSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
         itemsIndexed(state.queue, key = { _, item -> item.id }, contentType = { _, _ -> "queue" }) { idx, item ->
             val active = item.id == state.nowPlayingId
             val rowBg = if (active) {
-                Modifier.clip(RoundedCornerShape(18.dp)).background(p.primaryContainer)
+                Modifier.clip(RoundedCornerShape(18.dp)).background(p.surfaceTop)
             } else {
                 Modifier.clip(RoundedCornerShape(18.dp))
             }
@@ -156,7 +156,7 @@ internal fun QueueSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
                         size = 14.sp,
                         weight = FontWeight.SemiBold,
                         maxLines = 1,
-                        color = if (active) p.onPrimaryContainer else p.onSurface,
+                        color = p.onSurface,
                     )
                     Spacer(Modifier.height(3.dp))
                     ExText(
@@ -165,19 +165,19 @@ internal fun QueueSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
                             .joinToString(" · "),
                         size = 12.sp,
                         weight = FontWeight.Medium,
-                        color = if (active) p.onPrimaryContainer.copy(alpha = 0.78f) else p.onSurfaceVariant,
+                        color = p.onSurfaceVariant,
                     )
                 }
                 Spacer(Modifier.size(8.dp))
                 if (active) {
-                    ExEqBars(playing = state.isPlaying, tint = p.onPrimaryContainer, height = 16.dp)
+                    ExEqBars(playing = state.isPlaying, tint = p.primary, height = 16.dp)
                     Spacer(Modifier.size(2.dp))
                 }
                 // 上移 / 下移：对齐经典 QueueScreen 的行内重排；首尾置灰禁用。
                 val canUp = idx > 0
                 val canDown = idx < state.queue.lastIndex
-                val arrowTint = if (active) p.onPrimaryContainer else p.onSurfaceVariant
-                val dimTint = if (active) p.onPrimaryContainer.copy(alpha = 0.30f) else p.onSurfaceFaint.copy(alpha = 0.45f)
+                val arrowTint = if (active) p.onSurface else p.onSurfaceVariant
+                val dimTint = if (active) p.onSurface.copy(alpha = 0.30f) else p.onSurfaceFaint.copy(alpha = 0.45f)
                 ExIconButton(
                     icon = MpIconKind.ChevronDown,
                     contentDescription = "上移 ${item.episode.title}",
@@ -206,7 +206,7 @@ internal fun QueueSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
                     size = 34.dp,
                     iconSize = 15.dp,
                     glass = false,
-                    tint = if (active) p.onPrimaryContainer.copy(alpha = 0.72f) else p.onSurfaceVariant,
+                    tint = if (active) p.onSurface.copy(alpha = 0.72f) else p.onSurfaceVariant,
                 )
             }
         }
@@ -348,12 +348,12 @@ private fun FeatureCell(
             modifier = Modifier
                 .size(52.dp)
                 .then(
-                    if (selected) Modifier.clip(CircleShape).background(p.primaryContainer)
+                    if (selected) Modifier.clip(CircleShape).background(p.primary)
                     else Modifier.exGlass(CircleShape, 26.dp, circle = true)
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            icon(if (selected) p.onPrimaryContainer else p.onSurface)
+            icon(if (selected) p.onPrimary else p.onSurface)
         }
         Spacer(Modifier.height(7.dp))
         ExText(

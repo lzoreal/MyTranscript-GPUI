@@ -139,7 +139,7 @@ internal fun ExShowListRow(
                 modifier = Modifier
                     .defaultMinSize(minWidth = 22.dp, minHeight = 20.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(p.primaryContainer)
+                    .background(p.primary)
                     .padding(horizontal = 7.dp, vertical = 2.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -147,7 +147,7 @@ internal fun ExShowListRow(
                     text = card.unread.toString(),
                     size = 11.5.sp,
                     weight = FontWeight.Bold,
-                    color = p.onPrimaryContainer,
+                    color = p.onPrimary,
                 )
             }
             Spacer(Modifier.width(6.dp))

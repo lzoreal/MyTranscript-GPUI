@@ -203,7 +203,7 @@ private fun ExLocalFileRow(item: ExLocalFile, send: (ExIntent) -> Unit) {
             modifier = Modifier
                 .size(48.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .background(if (item.done) p.primaryContainer else p.onSurface.copy(alpha = 0.08f)),
+                .background(if (item.done) p.primary else p.onSurface.copy(alpha = 0.08f)),
             contentAlignment = Alignment.Center,
         ) {
             ExText(
@@ -211,7 +211,7 @@ private fun ExLocalFileRow(item: ExLocalFile, send: (ExIntent) -> Unit) {
                 size = 15.sp,
                 weight = FontWeight.ExtraBold,
                 letterSpacing = 0.4.sp,
-                color = if (item.done) p.onPrimaryContainer else p.onSurfaceVariant,
+                color = if (item.done) p.onPrimary else p.onSurfaceVariant,
             )
         }
         Spacer(Modifier.size(12.dp))

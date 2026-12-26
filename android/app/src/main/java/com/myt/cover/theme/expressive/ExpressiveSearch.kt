@@ -101,9 +101,9 @@ fun ExSearchView(
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .height(46.dp)
-                    .exGlass(RoundedCornerShape(50), 23.dp)
-                    .padding(start = 14.dp, end = 4.dp),
+                    .height(52.dp)
+                    .exGlass(RoundedCornerShape(18.dp), 18.dp)
+                    .padding(start = 16.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 MpIcon(MpIconKind.Search, Modifier.size(18.dp), p.onSurfaceVariant)
@@ -251,8 +251,8 @@ fun ExSearchView(
                                 name = station.name,
                                 size = 44.dp,
                                 monoSize = 15.sp,
-                                container = if (station.isLive) p.primary else p.primaryContainer,
-                                content = if (station.isLive) p.onPrimary else p.onPrimaryContainer,
+                                container = if (station.isLive) p.primary else p.surfaceTop,
+                                content = if (station.isLive) p.onPrimary else p.onSurface,
                             )
                         },
                     )
@@ -447,7 +447,7 @@ private fun OnlineHitArt(hit: ExOnlineHit) {
         value = if (hit.artworkUrl.isBlank()) null else runCatching { loader.load(hit.artworkUrl) }.getOrNull()
     }
     Box(
-        modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(p.primaryContainer),
+        modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(p.surfaceTop),
         contentAlignment = Alignment.Center,
     ) {
         val image = art
@@ -463,7 +463,7 @@ private fun OnlineHitArt(hit: ExOnlineHit) {
                 text = hit.name.trim().take(2).uppercase().ifBlank { "ON" },
                 size = 13.sp,
                 weight = FontWeight.Bold,
-                color = p.onPrimaryContainer,
+                color = p.onSurface,
                 maxLines = 1,
             )
         }

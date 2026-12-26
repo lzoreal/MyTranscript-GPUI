@@ -177,12 +177,12 @@ private fun ExDownloadRow(item: ExDownloadItem, send: (ExIntent) -> Unit) {
             ExCover(show = show, modifier = Modifier.size(48.dp), shape = RoundedCornerShape(14.dp), monoSize = 15.sp)
         } else {
             Box(
-                modifier = Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(p.primaryContainer),
+                modifier = Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(p.surfaceTop),
                 contentAlignment = Alignment.Center,
             ) {
                 ExText(
                     text = ExpressiveMapping.localFileInitials(item.title),
-                    color = p.onPrimaryContainer,
+                    color = p.onSurface,
                     size = 15.sp,
                     weight = FontWeight.ExtraBold,
                     letterSpacing = 0.2.sp,

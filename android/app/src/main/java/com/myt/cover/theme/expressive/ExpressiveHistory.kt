@@ -125,12 +125,12 @@ private fun ExHistoryRow(
             ExCover(show = ep.show, modifier = Modifier.size(60.dp), shape = RoundedCornerShape(16.dp), monoSize = 17.sp)
         } else {
             Box(
-                modifier = Modifier.size(60.dp).clip(RoundedCornerShape(16.dp)).background(p.primaryContainer),
+                modifier = Modifier.size(60.dp).clip(RoundedCornerShape(16.dp)).background(p.surfaceTop),
                 contentAlignment = Alignment.Center,
             ) {
                 ExText(
                     text = ExpressiveMapping.stationMonogram(item.title),
-                    color = p.onPrimaryContainer,
+                    color = p.onSurface,
                     size = 17.sp,
                     weight = FontWeight.ExtraBold,
                     letterSpacing = 0.2.sp,

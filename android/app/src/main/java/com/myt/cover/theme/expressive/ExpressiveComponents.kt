@@ -223,7 +223,7 @@ private fun ExIconButtonShell(
     ) { content() }
 }
 
-/** 胶囊小键：筛选、快捷操作、页脚操作。选中态 = primaryContainer 实底。 */
+/** 胶囊小键：筛选、快捷操作、页脚操作。选中态 = 浅蓝 primary 实底 + 深字（对齐 SimpMusic 胶囊）。 */
 @Composable
 fun ExChip(
     text: String,
@@ -238,7 +238,7 @@ fun ExChip(
     val p = exPalette()
     val shape = RoundedCornerShape(50)
     val bg = if (selected) {
-        Modifier.clip(shape).background(p.primaryContainer)
+        Modifier.clip(shape).background(p.primary)
     } else {
         Modifier.exGlass(shape, height / 2)
     }
@@ -254,7 +254,7 @@ fun ExChip(
         if (leading != null) leading()
         Text(
             text = text,
-            color = if (selected) p.onPrimaryContainer else p.onSurface,
+            color = if (selected) p.onPrimary else p.onSurface,
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
@@ -473,17 +473,17 @@ fun ExAmbient(
         val h = size.height
         when (mode) {
             ExAmbientMode.Page -> {
-                // 只做极轻的顶部环境染色：对齐 SimpMusic 的近黑中性底，不再整屏蓝雾。
+                // 顶部环境染色再压低一档：SimpMusic 是近乎纯平的近黑底，只留极弱色相记忆。
                 drawRect(
                     Brush.verticalGradient(
-                        0f to p.glowA.copy(alpha = 0.16f * strength),
-                        0.26f to p.glowB.copy(alpha = 0.07f * strength),
-                        0.46f to Color.Transparent,
+                        0f to p.glowA.copy(alpha = 0.10f * strength),
+                        0.24f to p.glowB.copy(alpha = 0.045f * strength),
+                        0.42f to Color.Transparent,
                     )
                 )
                 drawRect(
                     Brush.radialGradient(
-                        colors = listOf(p.glowB.copy(alpha = 0.10f * strength), Color.Transparent),
+                        colors = listOf(p.glowB.copy(alpha = 0.05f * strength), Color.Transparent),
                         center = Offset(w * 0.92f, h * 0.82f),
                         radius = w * 0.95f,
                     )
