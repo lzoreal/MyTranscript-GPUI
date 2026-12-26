@@ -768,6 +768,34 @@ class ExpressiveMappingTest {
     }
 
     @Test
+    fun show_detail_paginates_and_sorts_ascending_and_descending() {
+        val s = show("long")
+        val all = (1..45).map { episode("e$it", "long", "第${it}集") }
+        val first = ExpressiveMapping.showDetail(
+            s, all, ExShowTab.New, subscribed = false, latestId = "e1", limit = EX_SHOW_PAGE_SIZE,
+            feedLoading = true, feedError = "timeout",
+        )
+        assertEquals(20, first.episodes.size)
+        assertEquals(45, first.totalCount)
+        assertTrue(first.hasMore)
+        assertTrue(first.feedLoading)
+        assertEquals("timeout", first.feedError)
+
+        val more = ExpressiveMapping.showDetail(s, all, ExShowTab.New, false, "e1", limit = 40)
+        assertEquals(40, more.episodes.size)
+        assertTrue(more.hasMore)
+
+        val asc = ExpressiveMapping.showDetail(s, all, ExShowTab.Old, false, "e1", limit = 20)
+        assertEquals((45 downTo 26).map { "e$it" }, asc.episodes.map { it.id })
+        assertEquals(45, asc.totalCount)
+        assertTrue(asc.hasMore)
+
+        val tail = ExpressiveMapping.showDetail(s, all, ExShowTab.Old, false, "e1", limit = 60)
+        assertEquals("e1", tail.episodes.last().id)
+        assertFalse(tail.hasMore)
+    }
+
+    @Test
     fun duration_label_rounds_to_minutes_and_splits_hours() {
         assertEquals("0 分钟", ExFormat.durationLabel(0))
         assertEquals("0 分钟", ExFormat.durationLabel(-5))

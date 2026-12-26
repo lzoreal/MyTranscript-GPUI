@@ -1793,10 +1793,13 @@ class ExpressiveDemoController(
                 s.copy(
                     view = ExView.ShowDetail, sheet = ExSheet.None, chartOpen = false, showId = intent.id,
                     showReturn = if (from == ExView.ShowDetail) s.showReturn else from, showTab = ExShowTab.New,
+                    showLimit = EX_SHOW_PAGE_SIZE,
                 )
             )
         }
-        is ExIntent.SetShowTab -> if (s.view == ExView.ShowDetail) withShow(s.copy(showTab = intent.tab)) else s
+        is ExIntent.SetShowTab -> if (s.view == ExView.ShowDetail) withShow(s.copy(showTab = intent.tab, showLimit = EX_SHOW_PAGE_SIZE)) else s
+        ExIntent.LoadMoreShowEpisodes -> if (s.view == ExView.ShowDetail) withShow(s.copy(showLimit = s.showLimit + EX_SHOW_PAGE_SIZE)) else s
+        ExIntent.ReloadShowFeed -> s
         is ExIntent.ToggleSubscribe -> {
             if (intent.id in subs) subs.remove(intent.id) else subs.add(intent.id)
             val synced = s.copy(subscriptionsCount = subs.size)

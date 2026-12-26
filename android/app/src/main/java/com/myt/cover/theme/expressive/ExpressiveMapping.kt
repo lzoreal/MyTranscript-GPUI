@@ -439,6 +439,10 @@ object ExpressiveMapping {
         tab: ExShowTab,
         subscribed: Boolean,
         latestId: String?,
+        /** 只映射前 [limit] 集（下滑懒加载），其余仍计入 totalCount 用于判断 hasMore。 */
+        limit: Int = Int.MAX_VALUE,
+        feedLoading: Boolean = false,
+        feedError: String? = null,
         flags: (Episode) -> ExEpisodeFlags = { ExEpisodeFlags() },
     ): ExShowDetail {
         val filtered = when (tab) {
@@ -447,7 +451,8 @@ object ExpressiveMapping {
             ExShowTab.Unheard -> all.filter { flags(it).fraction < 0.999f }
             ExShowTab.Offline -> all.filter { flags(it).downloaded }
         }
-        val rows = filtered.map { ep ->
+        val visible = if (limit >= filtered.size) filtered else filtered.take(limit.coerceAtLeast(0))
+        val rows = visible.map { ep ->
             val f = flags(ep)
             ExShowEpisode(
                 id = ep.id,
@@ -477,6 +482,9 @@ object ExpressiveMapping {
             tab = tab,
             episodes = rows,
             emptyText = emptyText,
+            totalCount = filtered.size,
+            feedLoading = feedLoading,
+            feedError = feedError,
         )
     }
 

@@ -23,6 +23,9 @@ class LibraryResolver(
     private val subscriptions: () -> Set<String>,
     private val favorites: () -> Set<String>,
     private val externalFeedUrls: () -> List<String>,
+    /** 节目详情按需拉取的完整 RSS 集数（只在打开过详情的节目上存在，优先于目录快照）。 */
+    private val fullFeedEpisodesByShow: () -> Map<String, List<Episode>> = { emptyMap() },
+    private val fullFeedEpisodesById: () -> Map<String, Episode> = { emptyMap() },
 ) {
     private var showsCacheData: AppData? = null
     private var showsCacheExternal: List<Show>? = null
@@ -45,7 +48,7 @@ class LibraryResolver(
         data()?.showsById?.get(id) ?: externalShows().firstOrNull { it.id == id }
 
     fun episodeOrNull(id: String): Episode? =
-        data()?.episodesById?.get(id) ?: externalEpisodesById()[id]
+        data()?.episodesById?.get(id) ?: externalEpisodesById()[id] ?: fullFeedEpisodesById()[id]
 
     fun episode(id: String): Episode? {
         val base = episodeOrNull(id) ?: return null
@@ -67,7 +70,9 @@ class LibraryResolver(
     }
 
     fun episodesOf(showId: String): List<Episode> =
-        data()?.episodesByShow?.get(showId) ?: externalEpisodesByShow()[showId].orEmpty()
+        // 内置目录只随包 20 集；打开过详情并拉到完整 RSS 后以完整列表为准。
+        fullFeedEpisodesByShow()[showId]
+            ?: (data()?.episodesByShow?.get(showId) ?: externalEpisodesByShow()[showId].orEmpty())
 
     fun currentEpisode(): Episode? = selectedEpisodeId()?.let(::episode)
     fun currentShow(): Show? = currentEpisode()?.let { show(it.showId) }

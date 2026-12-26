@@ -18,6 +18,9 @@ enum class ExView { Home, Me, Inbox, History, Stats, Radio, LocalFiles, Notes, F
 /** 节目详情单集筛选（对应经典 ShowScreen 的 最新/最早/未听/已下载 四枚芯片）。 */
 enum class ExShowTab(val label: String) { New("最新"), Old("最早"), Unheard("未听"), Offline("已下载") }
 
+/** 节目详情每次滚到底追加的集数；首屏先显示同数量的缓存条目，不一次铺完整个 feed。 */
+const val EX_SHOW_PAGE_SIZE = 20
+
 /** 我的播客（订阅节目）筛选芯片：逐字对齐经典 LibraryScreen 的 全部 / 最近更新 / 有未读 / 按分类。 */
 enum class ExLibChip(val key: String, val label: String) {
     All("all", "全部"),
@@ -387,7 +390,15 @@ data class ExShowDetail(
     val episodes: List<ExShowEpisode>,
     /** 当前筛选下的空态文案。 */
     val emptyText: String,
-)
+    /** 当前筛选下（未分页前）的总集数；[episodes] 只含已展开的分页。 */
+    val totalCount: Int = episodes.size,
+    /** 完整集数 RSS 仍在拉取。 */
+    val feedLoading: Boolean = false,
+    /** 完整集数拉取失败的原因；已有目录集数继续可用。 */
+    val feedError: String? = null,
+) {
+    val hasMore: Boolean get() = episodes.size < totalCount
+}
 
 /** 单集详情里的一章：序号 + 标题 + 起始时间；[active] 为当前播放所在章。 */
 @Immutable
@@ -1127,6 +1138,8 @@ data class ExUiState(
     /** 进入详情前所在视图（返回时回到这里）。 */
     val showReturn: ExView = ExView.Home,
     val showTab: ExShowTab = ExShowTab.New,
+    /** 节目详情已展开的集数上限；滚到底由 [ExIntent.LoadMoreShowEpisodes] 按 [EX_SHOW_PAGE_SIZE] 追加。 */
+    val showLimit: Int = EX_SHOW_PAGE_SIZE,
     val showDetail: ExShowDetail? = null,
 
     // ---- 单集详情（仅 EpisodeDetail 视图填充）----
@@ -1586,6 +1599,10 @@ sealed interface ExIntent {
     // ---- 节目详情 ----
     data class OpenShow(val id: String) : ExIntent
     data class SetShowTab(val tab: ExShowTab) : ExIntent
+    /** 节目详情滚到底：追加下一页已拉取到的集数。 */
+    data object LoadMoreShowEpisodes : ExIntent
+    /** 完整集数拉取失败后点按重试。 */
+    data object ReloadShowFeed : ExIntent
     /** 订阅 / 取消订阅节目（调既有 toggleSubscription）。 */
     data class ToggleSubscribe(val id: String) : ExIntent
     /** 起播该节目最新一集（调既有 playShowLatest）。 */

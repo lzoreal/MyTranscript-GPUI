@@ -147,6 +147,7 @@ import com.myt.cover.data.OfflineAsrRepository
 import com.myt.cover.data.OpmlCodec
 import com.myt.cover.data.OpmlFeed
 import com.myt.cover.data.PodcastFeedRepository
+import com.myt.cover.data.ShowFeedMapper
 import com.myt.cover.data.PodcastRss
 import com.myt.cover.data.PrefsStore
 import com.myt.cover.data.RadioNowPlaying
@@ -450,6 +451,61 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val externalEpisodesByShow: Map<String, List<Episode>> get() = externalFeedsState.episodesByShow
     private val externalEpisodesById: Map<String, Episode> get() = externalFeedsState.episodesById
     private val chapterStates: Map<String, ChapterLoadState> get() = externalFeedsState.chapters
+
+    // ---------- 节目详情完整集数（打开详情时按需拉取节目 RSS，目录快照只带最近 20 集） ----------
+    private data class ShowFeedStatus(val loading: Boolean = false, val error: String? = null)
+    private var showFeedStates by mutableStateOf<Map<String, ShowFeedStatus>>(emptyMap())
+    private var fullFeedEpisodesByShow by mutableStateOf<Map<String, List<Episode>>>(emptyMap())
+    private var fullFeedEpisodesById by mutableStateOf<Map<String, Episode>>(emptyMap())
+    private val showFeedJobs = HashMap<String, Job>()
+    private val showFeedOrder = ArrayDeque<String>()
+
+    fun showFeedLoading(showId: String): Boolean = showFeedStates[showId]?.loading == true
+
+    fun showFeedError(showId: String): String? = showFeedStates[showId]?.error
+
+    /**
+     * 拉取节目 RSS 的全部集数（磁盘缓存 6h 内直接读盘）。失败时保留目录已有集数并暴露错误供重试；
+     * 成功后用 [ShowFeedMapper] 并回目录快照，并让最近访问的 3 个节目驻留内存。
+     */
+    fun loadShowFeed(showId: String, force: Boolean = false) {
+        val show = show(showId) ?: return
+        val url = show.feedUrl.trim()
+        if (!url.startsWith("http://") && !url.startsWith("https://")) return
+        val status = showFeedStates[showId]
+        if (!force && (status?.loading == true || fullFeedEpisodesByShow.containsKey(showId))) return
+        showFeedJobs[showId]?.cancel()
+        showFeedStates = showFeedStates + (showId to ShowFeedStatus(loading = true))
+        val base = episodesOf(showId)
+        showFeedJobs[showId] = viewModelScope.launch {
+            try {
+                val episodes = withContext(Dispatchers.IO) {
+                    val feed = feedRepository.loadFeed(url, force = force, maxItems = MAX_SHOW_FEED_ITEMS)
+                    ShowFeedMapper.merge(show, feed, base)
+                }
+                if (episodes.isEmpty()) {
+                    showFeedStates = showFeedStates + (showId to ShowFeedStatus(error = "未找到可播放的单集"))
+                    return@launch
+                }
+                showFeedOrder.remove(showId)
+                showFeedOrder.addLast(showId)
+                while (showFeedOrder.size > MAX_CACHED_SHOW_FEEDS) {
+                    val evicted = showFeedOrder.removeFirst()
+                    val old = fullFeedEpisodesByShow[evicted].orEmpty()
+                    fullFeedEpisodesByShow = fullFeedEpisodesByShow - evicted
+                    fullFeedEpisodesById = fullFeedEpisodesById - old.map { it.id }.toSet()
+                    showFeedStates = showFeedStates - evicted
+                }
+                fullFeedEpisodesByShow = fullFeedEpisodesByShow + (showId to episodes)
+                fullFeedEpisodesById = fullFeedEpisodesById + episodes.associateBy { it.id }
+                showFeedStates = showFeedStates - showId
+            } catch (c: CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                showFeedStates = showFeedStates + (showId to ShowFeedStatus(error = t.message ?: "加载失败"))
+            }
+        }
+    }
 
     // ---------- 年度榜单档案（发现页「年度榜单」）：随包快照 + 远程同步 + 节目 RSS 预览 ----------
     internal val yearEndController by lazy {
@@ -1138,6 +1194,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             selectedEpisodeId = { selectedEpisodeId }, playbackState = { playbackState },
             progress = { progress }, subscriptions = { subscriptions },
             favorites = { favorites }, externalFeedUrls = { externalFeedUrls },
+            fullFeedEpisodesByShow = { fullFeedEpisodesByShow },
+            fullFeedEpisodesById = { fullFeedEpisodesById },
         )
     }
     val shows: List<Show> get() = libraryResolver.shows
@@ -2030,6 +2088,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     companion object {
+        private const val MAX_SHOW_FEED_ITEMS = 2000
+        private const val MAX_CACHED_SHOW_FEEDS = 3
         val SPEED_OPTIONS = listOf(0.8f, 1.0f, 1.2f, 1.5f, 1.8f, 2.0f)
         val SEEK_BACK_OPTIONS = listOf(15, 30)
         val SEEK_FORWARD_OPTIONS = listOf(30, 45)

@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -203,6 +204,48 @@ fun ExShowView(
             item(key = "gap") { Spacer(Modifier.height(4.dp)) }
             items(detail.episodes, key = { it.id }, contentType = { "episode" }) { ep ->
                 ExShowEpisodeRow(ep, send, modifier = exAnimateItem())
+            }
+            // 懒加载：滚动到底才追加下一页已拉取到的集数；页脚只在真正进入视口时触发一次。
+            if (detail.hasMore) {
+                item(key = "more-${detail.episodes.size}", contentType = "more") {
+                    LaunchedEffect(detail.tab, detail.episodes.size) {
+                        send(ExIntent.LoadMoreShowEpisodes)
+                    }
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ExLoadingDots(tint = p.onSurfaceVariant.copy(alpha = 0.55f))
+                    }
+                }
+            }
+            if (detail.feedLoading && !detail.hasMore) {
+                item(key = "feed-loading", contentType = "feed-state") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ExLoadingDots(tint = p.primary)
+                        Spacer(Modifier.width(10.dp))
+                        ExText("正在加载全部集数", size = 13.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant)
+                    }
+                }
+            }
+            if (detail.feedError != null && !detail.feedLoading) {
+                item(key = "feed-error", contentType = "feed-state") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp, bottom = 8.dp)
+                            .clip(RoundedCornerShape(50))
+                            .exClick(onClick = { send(ExIntent.ReloadShowFeed) }, pressScale = 0.97f, highlight = 0.04f)
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ExText("全部集数加载失败 · 重试", size = 13.sp, weight = FontWeight.SemiBold, color = p.primary)
+                    }
+                }
             }
         }
     }

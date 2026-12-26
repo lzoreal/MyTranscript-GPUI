@@ -821,6 +821,9 @@ class ExpressiveBridge internal constructor(
                         tab = ui.showTab,
                         subscribed = vm.isSubscribed(detailShow.id),
                         latestId = all.firstOrNull()?.id,
+                        limit = ui.showLimit,
+                        feedLoading = vm.showFeedLoading(detailShow.id),
+                        feedError = vm.showFeedError(detailShow.id),
                         flags = { ep ->
                             val progressMs = vm.progressMs(ep)
                             val durMs = ep.durationSec * 1000L
@@ -1730,9 +1733,13 @@ class ExpressiveBridge internal constructor(
                     showId = intent.id,
                     showReturn = if (from == ExView.ShowDetail) ui.showReturn else from,
                     showTab = ExShowTab.New,
+                    showLimit = EX_SHOW_PAGE_SIZE,
                 )
+                vm.loadShowFeed(intent.id)
             }
-            is ExIntent.SetShowTab -> ui = ui.copy(showTab = intent.tab)
+            is ExIntent.SetShowTab -> ui = ui.copy(showTab = intent.tab, showLimit = EX_SHOW_PAGE_SIZE)
+            ExIntent.LoadMoreShowEpisodes -> ui = ui.copy(showLimit = ui.showLimit + EX_SHOW_PAGE_SIZE)
+            ExIntent.ReloadShowFeed -> ui.showId?.let { vm.loadShowFeed(it, force = true) }
             is ExIntent.ToggleSubscribe -> vm.toggleSubscription(intent.id)
             is ExIntent.PlayShowLatest -> {
                 vm.playShowLatest(intent.id)
