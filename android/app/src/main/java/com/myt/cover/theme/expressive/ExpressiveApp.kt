@@ -2,6 +2,7 @@
 
 package com.myt.cover.theme.expressive
 
+import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
@@ -38,6 +39,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.myt.cover.feature.ui.GlassQuality
+import com.myt.cover.feature.ui.LocalGlassQuality
+import com.myt.cover.feature.ui.resolveGlassQuality
 import com.myt.cover.ui.LocalMotionEnabled
 import com.myt.cover.ui.motion.Matter
 import com.myt.cover.ui.motion.typed
@@ -90,8 +96,11 @@ fun ExpressiveApp(
     val matterOn = state.motion && state.matter
     val bassActive = state.view == ExView.Transcript && state.isPlaying && matterOn
     val bass = rememberBassLevel(active = bassActive, still = !matterOn, source = bassSource)
+    // 页面内容录进 LayerBackdrop：底栏 / 迷你条 / 浮层与页内玻璃面采样真实后景做模糊、折射与铺纱。
+    val exBackdrop = rememberLayerBackdrop()
 
     CompositionLocalProvider(
+        LocalExBackdrop provides exBackdrop,
         LocalExpressiveChrome provides chrome,
         LocalExpressiveMotion provides state.motion,
         LocalExpressiveMatter provides matterOn,
@@ -286,10 +295,21 @@ private fun ExTabScaffold(
     // 单集胶囊优先（电台停在后台或已切回单集时由单集胶囊接管）；否则有活动台时显示电台胶囊。
     // 电台页自身有在播卡片，不再叠一条胶囊。
     val hasBar = state.nowPlaying != null || (state.radioOnAir != null && state.view != ExView.Radio)
+    val backdrop = LocalExBackdrop.current
+    val effectiveGlass = resolveGlassQuality(LocalGlassQuality.current)
+    val recordBackdrop = state.glass && state.glassStrength > 0 && effectiveGlass != GlassQuality.OFF &&
+        backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     Box(Modifier.fillMaxSize()) {
-        ExAmbient(ExAmbientMode.Page, Modifier.matchParentSize())
-        val reserved = 64.dp + 10.dp + (if (hasBar) 56.dp + 10.dp else 0.dp) + 12.dp
-        content(PaddingValues(top = statusTop, bottom = navBottom + reserved))
+        // 只录制「氛围底 + 页面内容」；迷你胶囊/底栏在录制层之外，才能采样到真实页面内容。
+        Box(
+            Modifier
+                .fillMaxSize()
+                .then(if (recordBackdrop) Modifier.layerBackdrop(backdrop!!) else Modifier)
+        ) {
+            ExAmbient(ExAmbientMode.Page, Modifier.matchParentSize())
+            val reserved = 64.dp + 10.dp + (if (hasBar) 56.dp + 10.dp else 0.dp) + 12.dp
+            content(PaddingValues(top = statusTop, bottom = navBottom + reserved))
+        }
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)

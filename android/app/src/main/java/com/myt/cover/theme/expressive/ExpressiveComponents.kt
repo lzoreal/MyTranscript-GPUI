@@ -1,5 +1,6 @@
 package com.myt.cover.theme.expressive
 
+import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -76,9 +77,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.shadow.InnerShadow
 import com.myt.cover.R
 import com.myt.cover.feature.ui.GlassQuality
 import com.myt.cover.ui.Motion
@@ -182,6 +187,33 @@ fun Modifier.exGlass(
     val quality = LocalGlassQuality.current
     val effective = resolveGlassQuality(quality)
     val base = fill?.let { opaqueOver(it, p.surfaceHigh) } ?: p.surfaceHigh
+    val look = resolveExGlassLook(p.dark, chrome.glass, effective, chrome.glassStrength)
+    val backdrop = LocalExBackdrop.current
+    if (look.active && backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        // 卡片/Sheet 用浅而宽的折射带，避免大面被中心透镜扭成凹槽；胶囊/圆键用尺寸比例。
+        val large = !circle && cornerRadius >= 14.dp && cornerRadius < 32.dp
+        return this
+            .drawBackdrop(
+                backdrop = backdrop,
+                shape = { shape },
+                highlight = {
+                    Highlight(
+                        width = 0.75.dp,
+                        alpha = if (p.dark) 0.58f else 0.82f,
+                    )
+                },
+                shadow = null,
+                innerShadow = {
+                    InnerShadow(
+                        radius = if (large) 10.dp else 4.dp,
+                        offset = DpOffset(0.dp, if (large) 2.dp else 1.dp),
+                        color = Color.Black.copy(alpha = if (p.dark) 0.20f else 0.10f),
+                    )
+                },
+                effects = { exGlassEffects(look, large, shape) },
+                onDrawSurface = { drawExGlassVeil(p.dark, look, fill) },
+            )
+    }
     val layers = resolveExGlassLayers(p.dark, effective, chrome.glass, chrome.glassStrength)
     if (!layers.active) {
         return this

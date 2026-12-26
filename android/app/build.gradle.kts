@@ -135,6 +135,8 @@ dependencies {
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
+    // 真实液态玻璃后景采样/模糊/折射/内阴影管线（Apache-2.0，版本按当前 Compose 1.9.4 对齐）。
+    implementation("io.github.kyant0:backdrop:1.0.0")
 
     implementation("androidx.media3:media3-exoplayer:1.8.1")
     // HLS 电台流（.m3u8）：DefaultMediaSourceFactory 通过反射加载 HlsMediaSource，缺模块会 ClassNotFoundException。
