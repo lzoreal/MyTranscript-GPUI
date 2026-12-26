@@ -1,5 +1,12 @@
 package com.myt.cover.theme.expressive
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -28,8 +35,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.myt.cover.ui.Motion
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
 import kotlinx.coroutines.delay
@@ -166,120 +176,187 @@ fun ExSearchView(
                 )
             }
         }
-        LazyColumn(
-            modifier = Modifier.fillMaxWidth().weight(1f),
-            contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
+        val motionOn = LocalExpressiveMotion.current
+        // 最近搜索 ↔ 结果列表、范围芯片切换：内容区交叉淡化 + 轻微纵向换位；关闭「界面动效」时直切。
+        val bodyKey = if (q.isEmpty()) "recent" else "results:${state.searchScope.key}"
+        var lastQuery by remember { mutableStateOf(q) }
+        if (q.isNotEmpty()) lastQuery = q
+        val bodyModifier = Modifier.fillMaxWidth().weight(1f)
+        if (!motionOn) {
             if (q.isEmpty()) {
-                item(key = "recent-label", contentType = "label") { SearchSectionLabel("最近搜索") }
-                if (state.searchRecent.isEmpty()) {
-                    item(key = "recent-empty", contentType = "status") { SearchStatus("还没有搜索记录") }
+                SearchRecentList(state, send, bodyModifier)
+            } else {
+                SearchResultList(state, send, q, state.searchScope, bodyModifier)
+            }
+        } else {
+            AnimatedContent(
+                targetState = bodyKey,
+                modifier = bodyModifier,
+                transitionSpec = {
+                    (
+                        fadeIn(tween(Motion.BASE, easing = Motion.Decel)) +
+                            slideInVertically(tween(Motion.BASE, easing = Motion.Decel)) { it / 28 }
+                        ) togetherWith (
+                        fadeOut(tween(Motion.EXIT, easing = Motion.Accel)) +
+                            slideOutVertically(tween(Motion.EXIT, easing = Motion.Accel)) { -it / 36 }
+                        )
+                },
+                label = "exSearchBody",
+            ) { key ->
+                if (key == "recent") {
+                    SearchRecentList(state, send, Modifier.fillMaxSize())
                 } else {
-                    items(state.searchRecent, key = { "recent:$it" }, contentType = { "recent" }) { term ->
-                        SearchRecentRow(
-                            term = term,
+                    val scope = ExSearchScope.entries.firstOrNull { it.key == key.removePrefix("results:") } ?: state.searchScope
+                    SearchResultList(state, send, lastQuery, scope, Modifier.fillMaxSize())
+                }
+            }
+        }
+    }
+}
+
+/** 空关键词：最近搜索（可单条删除）+ 试试搜索芯片。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SearchRecentList(
+    state: ExUiState,
+    send: (ExIntent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        item(key = "recent-label", contentType = "label") { SearchSectionLabel("最近搜索") }
+        if (state.searchRecent.isEmpty()) {
+            item(key = "recent-empty", contentType = "status") { SearchStatus("还没有搜索记录") }
+        } else {
+            items(state.searchRecent, key = { "recent:$it" }, contentType = { "recent" }) { term ->
+                SearchRecentRow(
+                    term = term,
+                    onClick = { send(ExIntent.SubmitSearch(term)) },
+                    onDelete = { send(ExIntent.DeleteRecentSearch(term)) },
+                    modifier = exAnimateItem(),
+                )
+            }
+        }
+        if (state.searchTries.isNotEmpty()) {
+            item(key = "tries-label", contentType = "label") { SearchSectionLabel("试试搜索") }
+            item(key = "tries-chips", contentType = "tries") {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.Top,
+                ) {
+                    state.searchTries.forEach { term ->
+                        ExChip(
+                            text = term,
                             onClick = { send(ExIntent.SubmitSearch(term)) },
-                            onDelete = { send(ExIntent.DeleteRecentSearch(term)) },
+                            height = 32.dp,
+                            horizontalPadding = 12.dp,
                         )
                     }
                 }
-                if (state.searchTries.isNotEmpty()) {
-                    item(key = "tries-label", contentType = "label") { SearchSectionLabel("试试搜索") }
-                    item(key = "tries-chips", contentType = "tries") {
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.Top,
-                        ) {
-                            state.searchTries.forEach { term ->
-                                ExChip(
-                                    text = term,
-                                    onClick = { send(ExIntent.SubmitSearch(term)) },
-                                    height = 32.dp,
-                                    horizontalPadding = 12.dp,
-                                )
-                            }
-                        }
-                    }
-                }
-            } else {
-                val scope = state.searchScope
-                val showsVisible = if (scope == ExSearchScope.All || scope == ExSearchScope.Podcasts) state.searchShows else emptyList()
-                val episodesVisible = if (scope == ExSearchScope.All || scope == ExSearchScope.Episodes) {
-                    state.searchEpisodeHits ?: state.searchResults
-                } else {
-                    emptyList()
-                }
-                val stationsVisible = if (scope == ExSearchScope.All || scope == ExSearchScope.Radio) state.searchStations else emptyList()
-                val onlineVisible = if (scope == ExSearchScope.All || scope == ExSearchScope.Online) state.searchOnlineHits else emptyList()
-                val localEmpty = showsVisible.isEmpty() && episodesVisible.isEmpty() && stationsVisible.isEmpty()
-                val onlineWaiting = state.searchOnlineWaiting
-                val onlineError = state.searchOnlineError
-
-                items(showsVisible, key = { "show:${it.id}" }, contentType = { "show" }) { card ->
-                    SearchHitRow(
-                        title = card.name,
-                        meta = card.meta,
-                        tag = "节目",
-                        onClick = { send(ExIntent.OpenShow(card.id)) },
-                        leading = {
-                            ExCover(show = card.show, modifier = Modifier.size(48.dp), shape = RoundedCornerShape(4.dp), monoSize = 13.sp)
-                        },
-                    )
-                }
-                items(episodesVisible, key = { "ep:${it.id}" }, contentType = { "episode" }) { ep ->
-                    SearchHitRow(
-                        title = ep.episode.title,
-                        meta = listOf(ep.show.name, ep.episode.dateLabel, ExFormat.clock(ep.durationMs))
-                            .filter { it.isNotBlank() }
-                            .joinToString(" · "),
-                        tag = "单集",
-                        titleMaxLines = 2,
-                        onClick = { send(ExIntent.OpenEpisodeDetail(ep.id)) },
-                        leading = {
-                            ExCover(show = ep.show, modifier = Modifier.size(48.dp), shape = RoundedCornerShape(4.dp), monoSize = 13.sp)
-                        },
-                    )
-                }
-                items(stationsVisible, key = { "radio:${it.id}" }, contentType = { "radio" }) { station ->
-                    SearchHitRow(
-                        title = station.name,
-                        meta = station.meta.ifBlank { "网络电台" },
-                        tag = "电台",
-                        onClick = { send(ExIntent.PlayStation(station.id)) },
-                        leading = {
-                            ExStationTile(
-                                name = station.name,
-                                size = 48.dp,
-                                monoSize = 15.sp,
-                                container = if (station.isLive) p.primary else p.surfaceTop,
-                                content = if (station.isLive) p.onPrimary else p.onSurface,
-                            )
-                        },
-                    )
-                }
-                if ((scope == ExSearchScope.All || scope == ExSearchScope.Online) && onlineVisible.isNotEmpty()) {
-                    item(key = "online-label", contentType = "label") { SearchSectionLabel("在线节目") }
-                }
-                if (onlineWaiting && (scope == ExSearchScope.Online || localEmpty)) {
-                    item(key = "online-loading", contentType = "status") { SearchStatus("正在检索在线目录「$q」…") }
-                } else if (onlineError != null && (scope == ExSearchScope.Online || localEmpty)) {
-                    item(key = "online-error", contentType = "status") { SearchStatus("在线检索失败：$onlineError") }
-                }
-                items(onlineVisible, key = { "online:${it.feedUrl}" }, contentType = { "online" }) { hit ->
-                    OnlineHitRow(hit = hit, onSubscribe = { send(ExIntent.SubscribeOnline(hit.feedUrl)) })
-                }
-                val allEmpty = localEmpty && onlineVisible.isEmpty() && !onlineWaiting && onlineError == null
-                val emptyInScope = when (scope) {
-                    ExSearchScope.Online -> onlineVisible.isEmpty() && !onlineWaiting && onlineError == null
-                    ExSearchScope.All -> allEmpty
-                    else -> localEmpty
-                }
-                if (emptyInScope) {
-                    item(key = "empty", contentType = "status") { SearchStatus("没有匹配「$q」的结果") }
-                }
             }
+        }
+    }
+}
+
+/** 有词结果：按范围过滤的本地命中（节目 / 单集 / 电台）+ 在线命中与等待/失败/空态。 */
+@Composable
+private fun SearchResultList(
+    state: ExUiState,
+    send: (ExIntent) -> Unit,
+    query: String,
+    scope: ExSearchScope,
+    modifier: Modifier = Modifier,
+) {
+    val p = exPalette()
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        val showsVisible = if (scope == ExSearchScope.All || scope == ExSearchScope.Podcasts) state.searchShows else emptyList()
+        val episodesVisible = if (scope == ExSearchScope.All || scope == ExSearchScope.Episodes) {
+            state.searchEpisodeHits ?: state.searchResults
+        } else {
+            emptyList()
+        }
+        val stationsVisible = if (scope == ExSearchScope.All || scope == ExSearchScope.Radio) state.searchStations else emptyList()
+        val onlineVisible = if (scope == ExSearchScope.All || scope == ExSearchScope.Online) state.searchOnlineHits else emptyList()
+        val localEmpty = showsVisible.isEmpty() && episodesVisible.isEmpty() && stationsVisible.isEmpty()
+        val onlineWaiting = state.searchOnlineWaiting
+        val onlineError = state.searchOnlineError
+
+        items(showsVisible, key = { "show:${it.id}" }, contentType = { "show" }) { card ->
+            SearchHitRow(
+                title = card.name,
+                meta = card.meta,
+                tag = "节目",
+                onClick = { send(ExIntent.OpenShow(card.id)) },
+                modifier = exAnimateItem(),
+                leading = {
+                    ExCover(show = card.show, modifier = Modifier.size(48.dp), shape = RoundedCornerShape(4.dp), monoSize = 13.sp)
+                },
+            )
+        }
+        items(episodesVisible, key = { "ep:${it.id}" }, contentType = { "episode" }) { ep ->
+            SearchHitRow(
+                title = ep.episode.title,
+                meta = listOf(ep.show.name, ep.episode.dateLabel, ExFormat.clock(ep.durationMs))
+                    .filter { it.isNotBlank() }
+                    .joinToString(" · "),
+                tag = "单集",
+                titleMaxLines = 2,
+                onClick = { send(ExIntent.OpenEpisodeDetail(ep.id)) },
+                modifier = exAnimateItem(),
+                leading = {
+                    ExCover(show = ep.show, modifier = Modifier.size(48.dp), shape = RoundedCornerShape(4.dp), monoSize = 13.sp)
+                },
+            )
+        }
+        items(stationsVisible, key = { "radio:${it.id}" }, contentType = { "radio" }) { station ->
+            SearchHitRow(
+                title = station.name,
+                meta = station.meta.ifBlank { "网络电台" },
+                tag = "电台",
+                onClick = { send(ExIntent.PlayStation(station.id)) },
+                modifier = exAnimateItem(),
+                leading = {
+                    ExStationTile(
+                        name = station.name,
+                        size = 48.dp,
+                        monoSize = 15.sp,
+                        container = if (station.isLive) p.primary else p.surfaceTop,
+                        content = if (station.isLive) p.onPrimary else p.onSurface,
+                    )
+                },
+            )
+        }
+        if ((scope == ExSearchScope.All || scope == ExSearchScope.Online) && onlineVisible.isNotEmpty()) {
+            item(key = "online-label", contentType = "label") { SearchSectionLabel("在线节目") }
+        }
+        if (onlineWaiting && (scope == ExSearchScope.Online || localEmpty)) {
+            item(key = "online-loading", contentType = "status") { SearchStatus("正在检索在线目录「$query」…") }
+        } else if (onlineError != null && (scope == ExSearchScope.Online || localEmpty)) {
+            item(key = "online-error", contentType = "status") { SearchStatus("在线检索失败：$onlineError") }
+        }
+        items(onlineVisible, key = { "online:${it.feedUrl}" }, contentType = { "online" }) { hit ->
+            OnlineHitRow(
+                hit = hit,
+                onSubscribe = { send(ExIntent.SubscribeOnline(hit.feedUrl)) },
+                modifier = exAnimateItem(),
+            )
+        }
+        val allEmpty = localEmpty && onlineVisible.isEmpty() && !onlineWaiting && onlineError == null
+        val emptyInScope = when (scope) {
+            ExSearchScope.Online -> onlineVisible.isEmpty() && !onlineWaiting && onlineError == null
+            ExSearchScope.All -> allEmpty
+            else -> localEmpty
+        }
+        if (emptyInScope) {
+            item(key = "empty", contentType = "status") { SearchStatus("没有匹配「$query」的结果") }
         }
     }
 }
@@ -328,10 +405,15 @@ private fun SearchStatus(text: String) {
 
 /** 最近搜索行：时钟 + 词 + 删除键；点行立即搜索。 */
 @Composable
-private fun SearchRecentRow(term: String, onClick: () -> Unit, onDelete: () -> Unit) {
+private fun SearchRecentRow(
+    term: String,
+    onClick: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val p = exPalette()
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(14.dp))
@@ -368,11 +450,12 @@ private fun SearchHitRow(
     tag: String,
     onClick: () -> Unit,
     leading: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
     titleMaxLines: Int = 1,
 ) {
     val p = exPalette()
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .clip(RoundedCornerShape(16.dp))
@@ -395,11 +478,11 @@ private fun SearchHitRow(
 
 /** 在线目录命中行：首两字母圆角标 + 名称 + 作者大写 + 右侧「订阅 / 订阅中 / 已订阅」；点整行等同点订阅。 */
 @Composable
-private fun OnlineHitRow(hit: ExOnlineHit, onSubscribe: () -> Unit) {
+private fun OnlineHitRow(hit: ExOnlineHit, onSubscribe: () -> Unit, modifier: Modifier = Modifier) {
     val p = exPalette()
     val canSubscribe = !hit.subscribed && !hit.busy
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .clip(RoundedCornerShape(16.dp))
