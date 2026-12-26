@@ -7,14 +7,13 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.SharedTransitionScope.ResizeMode
-import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import com.myt.cover.model.Show
-import com.myt.cover.ui.motion.Matter
-import com.myt.cover.ui.motion.typed
+import com.myt.cover.ui.Motion
 
 /** 根节点 [androidx.compose.animation.SharedTransitionLayout] 的作用域；演示/单测未包时返回 null，封面退回静态绘制。 */
 val LocalExSharedTransition = staticCompositionLocalOf<SharedTransitionScope?> { null }
@@ -22,7 +21,12 @@ val LocalExSharedTransition = staticCompositionLocalOf<SharedTransitionScope?> {
 /** 当前页面的 [AnimatedVisibilityScope]（由 ExpressiveApp 的 AnimatedContent 传入），共享元素进出场必须挂靠它。 */
 val LocalExTransitionScope = staticCompositionLocalOf<AnimatedVisibilityScope?> { null }
 
-private val CoverBoundsSpring: SpringSpec<Rect> = Matter.Settle.typed()
+/**
+ * 共享封面包络与播放页淡入共享同一时长（[Motion.BASE]），收尾时包络与页面同帧落定，
+ * 不会出现共享封面先停住、整页再追上来的收尾融合跳变。
+ */
+private fun coverBoundsSpec(): androidx.compose.animation.core.TweenSpec<Rect> =
+    tween(durationMillis = Motion.BASE, easing = Motion.Decel)
 
 /**
  * 封面连续形变（实体动效语言·牵引 Pull）。
@@ -63,7 +67,7 @@ fun Modifier.exEntityMorph(
             animatedVisibilityScope = scope,
             enter = EnterTransition.None,
             exit = ExitTransition.None,
-            boundsTransform = { _, _ -> CoverBoundsSpring },
+            boundsTransform = { _, _ -> coverBoundsSpec() },
             resizeMode = ResizeMode.ScaleToBounds(),
             renderInOverlayDuringTransition = true,
         )

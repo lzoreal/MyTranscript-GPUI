@@ -45,6 +45,7 @@ import com.myt.cover.feature.ui.GlassQuality
 import com.myt.cover.feature.ui.LocalGlassQuality
 import com.myt.cover.feature.ui.resolveGlassQuality
 import com.myt.cover.ui.LocalMotionEnabled
+import com.myt.cover.ui.Motion
 import com.myt.cover.ui.motion.Matter
 import com.myt.cover.ui.motion.typed
 
@@ -127,8 +128,15 @@ fun ExpressiveApp(
                             }
                             val fromDepth = sheetDepth(initialState)
                             val toDepth = sheetDepth(targetState)
+                            val fromPlayer = initialState == ExView.Player
+                            val toPlayer = targetState == ExView.Player
                             when {
                                 !state.motion -> EnterTransition.None togetherWith ExitTransition.None
+                                // 播放页与普通页之间改走淡入淡出：共享封面在 [Motion.BASE] 内从原位滑到落位，
+                                // 若整页再上滑，收尾时 sheet 追上已停住的共享封面会出现一帧「融合」跳变。
+                                // 淡入淡出与共享包络同长（220ms），两者同帧收束。
+                                (toPlayer && fromDepth < 0) || (fromPlayer && toDepth < 0) ->
+                                    fadeIn(tween(durationMillis = Motion.BASE)) togetherWith fadeOut(tween(durationMillis = Motion.EXIT))
                                 toDepth >= 0 && (fromDepth < 0 || toDepth >= fromDepth) -> (
                                     slideInVertically(
                                         animationSpec = Matter.Enter.typed(),
@@ -204,7 +212,7 @@ fun ExpressiveApp(
                     ExView.Settings -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
                         ExSettingsView(state = state, send = send, contentPadding = pad)
                     }
-                    ExView.Player -> ExPlayerSheet {
+                    ExView.Player -> ExPlayerSheet(flat = true) {
                         if (state.radioPlayer != null) {
                             ExRadioPlayerView(
                                 state = state,
@@ -259,11 +267,14 @@ fun ExpressiveApp(
     }
 }
 
-/** 沉浸式页面（播放 / 字幕 / 听读 / 视频 / 学习卡片）的底部上滑转场外壳：滑入时顶部 28dp 圆角随落位收平，滑出时重新起圆角；静止态全屏无圆角。 */
+/**
+ * 沉浸式页面（播放 / 字幕 / 听读 / 视频 / 学习卡片）的底部上滑转场外壳：滑入时顶部 28dp 圆角随落位收平，滑出时重新起圆角；静止态全屏无圆角。
+ * 播放页跨普通页走淡入淡出（[flat] = true）时始终保持 0dp 圆角，与共享封面接力对齐、避免收尾再次收角。
+ */
 @Composable
-private fun ExPlayerSheet(content: @Composable () -> Unit) {
+private fun ExPlayerSheet(flat: Boolean = false, content: @Composable () -> Unit) {
     val scope = LocalExTransitionScope.current
-    val radius = if (scope == null) {
+    val radius = if (scope == null || flat) {
         0.dp
     } else {
         val r by scope.transition.animateDp(
