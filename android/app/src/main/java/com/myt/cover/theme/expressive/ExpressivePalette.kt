@@ -203,11 +203,13 @@ object ExpressivePalettes {
         from(show.c1, show.c2, dark, dynamic)
 }
 
-/** 整套表现力主题的视觉环境：色板 + 液态玻璃开关（来自设置项，随主题一起下发）。 */
+/** 整套表现力主题的视觉环境：色板 + 液态玻璃开关与强度（来自设置项，随主题一起下发）。 */
 @Immutable
 data class ExpressiveChrome(
     val palette: ExpressivePalette,
     val glass: Boolean = true,
+    /** 0–100；0 等同关闭材质，100 为满强度。 */
+    val glassStrength: Int = 100,
 )
 
 val LocalExpressiveChrome = staticCompositionLocalOf {

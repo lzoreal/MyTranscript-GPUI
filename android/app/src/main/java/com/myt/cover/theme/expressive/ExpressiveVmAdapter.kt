@@ -1293,6 +1293,7 @@ class ExpressiveBridge internal constructor(
                 matter = look.matter,
                 dynamicColor = look.dynamicColor,
                 glass = vm.glassQualityMode != GlassQuality.OFF,
+                glassStrength = look.glassStrength,
                 episodes = episodes,
                 queue = queue,
                 nowPlayingId = nowId,
@@ -2404,6 +2405,7 @@ class ExpressiveBridge internal constructor(
             is ExIntent.SetAppearance -> ExpressivePrefs.setAppearance(app, intent.mode)
             is ExIntent.SetPlayerStyle -> ExpressivePrefs.setPlayerStyle(app, intent.style)
             is ExIntent.SetGlass -> toggleGlass(intent.on)
+            is ExIntent.SetGlassStrength -> ExpressivePrefs.setGlassStrength(app, intent.value)
             is ExIntent.SetMotion -> ExpressivePrefs.setMotion(app, intent.on)
             is ExIntent.SetMatter -> ExpressivePrefs.setMatter(app, intent.on)
             is ExIntent.SetDynamicColor -> ExpressivePrefs.setDynamicColor(app, intent.on)
@@ -2447,8 +2449,9 @@ class ExpressiveBridge internal constructor(
     }
 
     /**
-     * 液态玻璃复用主设置里的 `glassQuality` 档位：关时记下当前非 OFF 档位再写 OFF，
-     * 开时恢复上次记下的档位（没记过或已失效 → 自动档，由设备能力收敛）。
+     * 液态玻璃开关复用主设置里的 `glassQuality` 档位：关时记下当前非 OFF 档位再写 OFF，
+     * 开时恢复上次记下的档位（没记过或已失效 → 自动档，由设备能力收敛）；
+     * 强度（0–100）单独存 ExpressivePrefs，关开关不丢值，重开沿用。
      */
     private fun toggleGlass(on: Boolean) {
         val current = vm.glassQualityMode

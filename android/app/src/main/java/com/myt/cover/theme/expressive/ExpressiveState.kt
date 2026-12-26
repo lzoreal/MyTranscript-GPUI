@@ -966,6 +966,8 @@ data class ExUiState(
     val trSearchActive: Int = 0,
     val trSearchHits: List<SearchHit> = emptyList(),
     val glass: Boolean = true,
+    /** 液态玻璃强度（0–100，5% 步进），开关关闭时仍保留以便恢复。 */
+    val glassStrength: Int = 100,
     val motion: Boolean = true,
     /** 拟物（实体）动效：默认关，由用户显式开启（不强制启用）。 */
     val matter: Boolean = false,
@@ -1861,6 +1863,7 @@ sealed interface ExIntent {
     data class SetAppearance(val mode: ExAppearance) : ExIntent
     data class SetPlayerStyle(val style: ExPlayerStyle) : ExIntent
     data class SetGlass(val on: Boolean) : ExIntent
+    data class SetGlassStrength(val value: Int) : ExIntent
     data class SetMotion(val on: Boolean) : ExIntent
     data class SetMatter(val on: Boolean) : ExIntent
     data class SetDynamicColor(val on: Boolean) : ExIntent

@@ -355,6 +355,11 @@ class ExpressiveThemeTest {
         assertEquals(ExPlayerStyle.Immersive, c.state.playerStyle)
         c.send(ExIntent.SetGlass(false))
         assertFalse(c.state.glass)
+        c.send(ExIntent.SetGlassStrength(52))
+        assertEquals(50, c.state.glassStrength)
+        c.send(ExIntent.SetGlass(true))
+        assertTrue(c.state.glass)
+        assertEquals(50, c.state.glassStrength)
         c.send(ExIntent.SetMotion(false))
         assertFalse(c.state.motion)
         // 拟物动效默认关、不强制启用；只由用户显式打开

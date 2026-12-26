@@ -98,6 +98,47 @@ class ExpressivePrefsTest {
     }
 
     @Test
+    fun glass_strength_defaults_100_snaps_to_5_and_survives_restart() {
+        assertEquals(100, ExpressivePrefs.look.glassStrength)
+        ExpressivePrefs.setGlassStrength(app, 52)
+        assertEquals(50, ExpressivePrefs.look.glassStrength)
+        awaitDisk("glass_strength=50") { sp().getInt("glass_strength", -1) == 50 }
+
+        // 越界夹紧、负值归 0；0 也允许（等同关闭材质），由开关决定是否显示控件
+        ExpressivePrefs.setGlassStrength(app, 999)
+        assertEquals(100, ExpressivePrefs.look.glassStrength)
+        ExpressivePrefs.setGlassStrength(app, -20)
+        assertEquals(0, ExpressivePrefs.look.glassStrength)
+        ExpressivePrefs.setGlassStrength(app, 35)
+        assertEquals(35, ExpressivePrefs.look.glassStrength)
+
+        // 冷启动重新从磁盘读取仍保持
+        ExpressivePrefs.resetForTests()
+        ExpressivePrefs.ensure(app)
+        assertEquals(35, ExpressivePrefs.look.glassStrength)
+    }
+
+    @Test
+    fun glass_strength_is_local_look_preference_and_survives_imported_sync() {
+        ExpressivePrefs.setGlassStrength(app, 45)
+        ExpressivePrefs.applyImportedSync(
+            app,
+            theme = "expressive",
+            appearance = "Light",
+            playerStyle = "Immersive",
+            trLang = "Zh",
+            motion = false,
+            dynamicColor = false,
+        )
+        assertEquals(45, ExpressivePrefs.look.glassStrength)
+        assertEquals(ExAppearance.Light, ExpressivePrefs.look.appearance)
+        awaitDisk("glass_strength kept after sync") {
+            val disk = sp()
+            disk.getInt("glass_strength", -1) == 45 && disk.getString("appearance", null) == "Light"
+        }
+    }
+
+    @Test
     fun last_glass_quality_remembers_only_real_non_off_tiers_across_restart() {
         // 从未记过 → null（桥里回落自动档）
         assertNull(ExpressivePrefs.lastGlassQuality(app))

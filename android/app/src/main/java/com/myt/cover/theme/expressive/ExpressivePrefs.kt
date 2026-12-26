@@ -17,14 +17,16 @@ data class ExpressiveLook(
     /** 拟物（实体）动效：封面共享形变、浮层自 Dock 长出、电台转盘、波浪进度、唱片旋转、跳动条、低音呼吸。默认关，不强制启用。 */
     val matter: Boolean = false,
     val dynamicColor: Boolean = true,
+    /** 液态玻璃强度（0–100，5% 步进）：0 等同关闭材质，100 保持满强度；开关复用主设置 glassQuality。 */
+    val glassStrength: Int = 100,
 )
 
 /**
  * 外观偏好与主题迁移的唯一持有者，落在独立 SharedPreferences 文件（`myt_expressive`）。
  *
  * 封面染主题已删除：App 只保留表现力主题，冷启动时把旧版本残留的 `theme=classic` 一次性改写成 `expressive`。
- * 液态玻璃不另存一份开关，直接复用主设置里的 `glassQuality`（关 = OFF，开 = 恢复上次档位，未记录则 AUTO），
- * 这里只额外记一个 `glass_last` 作为「关 → 开」时的档位恢复提示。
+ * 液态玻璃开关不另存一份，直接复用主设置里的 `glassQuality`（关 = OFF，开 = 恢复上次档位，未记录则 AUTO）；
+ * 这里额外记 `glass_last` 作「关 → 开」的档位恢复提示，以及本机外观偏好 `glass_strength`（0–100，关时保留当前值）。
  */
 object ExpressivePrefs {
     /** 同步载荷兼容旧版本仍会出现 `classic`，本地不再存在该主题。 */
@@ -39,6 +41,8 @@ object ExpressivePrefs {
     private const val K_MOTION = "motion"
     private const val K_MATTER = "matter"
     private const val K_DYNAMIC = "dynamic_color"
+    /** 液态玻璃开启时的强度百分比（0–100）；关闭开关后仍保留，重开时恢复。 */
+    private const val K_GLASS_STRENGTH = "glass_strength"
     /** 液态玻璃被主题关掉之前用户选的非 OFF 档位（只在主题里「关 → 开」时用于恢复原档）。 */
     private const val K_LAST_GLASS = "glass_last"
 
@@ -79,6 +83,7 @@ object ExpressivePrefs {
             motion = prefs.getBoolean(K_MOTION, true),
             matter = prefs.getBoolean(K_MATTER, false),
             dynamicColor = prefs.getBoolean(K_DYNAMIC, true),
+            glassStrength = ExpressiveMapping.snapGlassStrength(prefs.getInt(K_GLASS_STRENGTH, 100)),
         )
     }
 
@@ -145,6 +150,14 @@ object ExpressivePrefs {
         sp?.edit()?.putBoolean(K_DYNAMIC, on)?.apply()
     }
 
+    fun setGlassStrength(context: Context, value: Int) {
+        ensure(context)
+        val next = ExpressiveMapping.snapGlassStrength(value)
+        if (look.glassStrength == next) return
+        look = look.copy(glassStrength = next)
+        sp?.edit()?.putInt(K_GLASS_STRENGTH, next)?.apply()
+    }
+
     /**
      * 导入同步快照 / 云端回填：主题开关与外观偏好一次性落盘并立即生效。
      * 只有开关真的变化时才重置界面状态（避免清掉当前页内状态）；未知档位回落默认值。
@@ -168,9 +181,10 @@ object ExpressivePrefs {
             trLang = enumOr(trLang, ExTrLang.En),
             wordMode = look.wordMode,
             motion = motion,
-            // 拟物动效是本机开关，不随同步快照改写。
+            // 拟物动效与玻璃强度是本机外观偏好，不随同步快照改写。
             matter = look.matter,
             dynamicColor = dynamicColor,
+            glassStrength = look.glassStrength,
         )
         if (look == next && !storedClassic) return
         look = next
@@ -182,6 +196,7 @@ object ExpressivePrefs {
             ?.putBoolean(K_MOTION, next.motion)
             ?.putBoolean(K_MATTER, next.matter)
             ?.putBoolean(K_DYNAMIC, next.dynamicColor)
+            ?.putInt(K_GLASS_STRENGTH, next.glassStrength)
             ?.apply()
     }
 

@@ -9,6 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
@@ -52,11 +53,20 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -152,8 +162,9 @@ fun Modifier.exLongClick(
 }
 
 /**
- * 表现力面板底：实底同色相打底保证文字可读；「液态玻璃」开启且档位非 OFF 时在其上叠加
- * AGSL 高光/倒角 + 通透填充 + 斜向镜面高光与玻璃描边，关闭时退回纯实底 + 弱描边，开/关肉眼可辨。
+ * 表现力面板底：实底同色相打底保证文字始终可读；「液态玻璃」开启且强度 > 0 时按强度比例叠加
+ * AGSL 高光/倒角 + 通透填充 + 斜向镜面高光与玻璃描边。0% 或关闭时退回纯实底 + 弱描边；
+ * 100% 与既有满强度一致（不因调低强度破坏列表不透字底线）。
  */
 @Composable
 fun Modifier.exGlass(
@@ -167,7 +178,8 @@ fun Modifier.exGlass(
     val quality = LocalGlassQuality.current
     val effective = resolveGlassQuality(quality)
     val base = fill?.let { opaqueOver(it, p.surfaceHigh) } ?: p.surfaceHigh
-    if (!chrome.glass || effective == GlassQuality.OFF) {
+    val layers = resolveExGlassLayers(p.dark, effective, chrome.glass, chrome.glassStrength)
+    if (!layers.active) {
         return this
             .clip(shape)
             .background(base)
@@ -179,47 +191,94 @@ fun Modifier.exGlass(
             )
             .border(0.75.dp, p.onSurface.copy(alpha = 0.06f), shape)
     }
-    val topAlpha = when {
-        p.dark && effective == GlassQuality.HIGH -> 0.22f
-        p.dark -> 0.15f
-        effective == GlassQuality.HIGH -> 0.62f
-        else -> 0.46f
-    }
-    val edgeAlpha = if (effective == GlassQuality.HIGH) 0.42f else 0.26f
-    val glassFill = if (p.dark) {
-        p.glassFill.copy(alpha = if (effective == GlassQuality.HIGH) 0.20f else 0.13f)
-    } else {
-        p.glassFill.copy(alpha = if (effective == GlassQuality.HIGH) 0.42f else 0.30f)
-    }
     return this
         .clip(shape)
         .background(base)
+        // 与关闭态同一层基线高光/弱描边保底，保证强度从 1% 往上时质感单调增强，不会低于 0% 的实底观感。
+        .background(
+            Brush.verticalGradient(
+                0f to Color.White.copy(alpha = if (p.dark) 0.045f else 0.30f),
+                0.5f to Color.Transparent,
+            )
+        )
         .mtGlassSurface(
             quality = quality,
             cornerRadius = cornerRadius,
             circle = circle,
-            fill = glassFill,
-            bevelAlpha = if (effective == GlassQuality.HIGH) 0.46f else 0.30f,
+            fill = p.glassFill.copy(alpha = layers.fillAlpha),
+            bevelAlpha = layers.bevelAlpha,
             fallback = base,
         )
         .background(
             Brush.linearGradient(
-                0f to Color.White.copy(alpha = topAlpha),
+                0f to Color.White.copy(alpha = layers.topAlpha),
                 0.36f to Color.Transparent,
                 0.72f to Color.Transparent,
-                1f to p.glassEdge.copy(alpha = if (p.dark) 0.06f else 0.20f),
+                1f to p.glassEdge.copy(alpha = layers.bottomWashAlpha),
             )
         )
+        .border(0.75.dp, p.onSurface.copy(alpha = 0.06f), shape)
         .border(
             1.dp,
             Brush.linearGradient(
-                0f to p.glassEdge.copy(alpha = edgeAlpha + 0.18f),
-                0.4f to p.glassEdge.copy(alpha = edgeAlpha * 0.35f),
-                0.65f to p.glassEdge.copy(alpha = edgeAlpha * 0.25f),
-                1f to p.glassEdge.copy(alpha = edgeAlpha),
+                0f to p.glassEdge.copy(alpha = layers.edgeStartAlpha),
+                0.4f to p.glassEdge.copy(alpha = layers.edgeAlpha * 0.35f),
+                0.65f to p.glassEdge.copy(alpha = layers.edgeAlpha * 0.25f),
+                1f to p.glassEdge.copy(alpha = layers.edgeAlpha),
             ),
             shape,
         )
+}
+
+/** exGlass 的强度层参数（纯函数，便于单测核对 0 / 50 / 100 与暗亮两套）。 */
+internal data class ExGlassLayers(
+    val active: Boolean,
+    val topAlpha: Float,
+    val edgeStartAlpha: Float,
+    val edgeAlpha: Float,
+    val fillAlpha: Float,
+    val bottomWashAlpha: Float,
+    val bevelAlpha: Float,
+) {
+    companion object {
+        val Inactive = ExGlassLayers(false, 0f, 0f, 0f, 0f, 0f, 0f)
+    }
+}
+
+/** 按强度百分比对满强度玻璃层做线性插值；0 或玻璃关/设备不支持时返回 [ExGlassLayers.Inactive]。 */
+internal fun resolveExGlassLayers(
+    dark: Boolean,
+    effective: GlassQuality,
+    enabled: Boolean,
+    strength: Int,
+): ExGlassLayers {
+    val s = strength.coerceIn(0, 100) / 100f
+    if (!enabled || effective == GlassQuality.OFF || s <= 0f) return ExGlassLayers.Inactive
+    val high = effective == GlassQuality.HIGH
+    val top = when {
+        dark && high -> 0.22f
+        dark -> 0.15f
+        high -> 0.62f
+        else -> 0.46f
+    }
+    val edge = if (high) 0.42f else 0.26f
+    val fill = when {
+        dark && high -> 0.20f
+        dark -> 0.13f
+        high -> 0.42f
+        else -> 0.30f
+    }
+    val bevel = if (high) 0.46f else 0.30f
+    val wash = if (dark) 0.06f else 0.20f
+    return ExGlassLayers(
+        active = true,
+        topAlpha = top * s,
+        edgeStartAlpha = (edge + 0.18f) * s,
+        edgeAlpha = edge * s,
+        fillAlpha = fill * s,
+        bottomWashAlpha = wash * s,
+        bevelAlpha = bevel * s,
+    )
 }
 
 /** 半透明玻璃色在关闭玻璃后的近似实底（按 alpha 混到目标底上）。 */
@@ -483,6 +542,107 @@ fun ExSeekBar(
                 val cx = (w * clamped).coerceIn(tr, w - tr)
                 drawCircle(thumb, tr, Offset(cx, cy))
             }
+        }
+    }
+}
+
+/**
+ * 设置用滑块：与播放进度条同一视觉语言（4dp 圆头轨道 + 14dp 圆拇指，不画刻度与端点噪点），
+ * 触控高 48dp；语义里提供 ProgressBarRangeInfo / SetProgress / 百分比状态，并支持方向键按步长调整。
+ */
+@Composable
+fun ExSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    steps: Int = 0,
+    enabled: Boolean = true,
+    stateDescription: String? = null,
+) {
+    val p = exPalette()
+    var widthPx by remember { mutableIntStateOf(0) }
+    val onChange by rememberUpdatedState(onValueChange)
+    val span = (valueRange.endInclusive - valueRange.start).takeIf { it > 0f } ?: 1f
+    val fraction = ((value - valueRange.start) / span).coerceIn(0f, 1f)
+    val stepSize = span / (steps + 1).coerceAtLeast(1)
+    val trackColor = p.secondaryContainer
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .onSizeChanged { widthPx = it.width }
+            .focusable(enabled = enabled)
+            .onKeyEvent { event ->
+                if (!enabled || event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                val delta = when (event.key) {
+                    Key.DirectionLeft, Key.DirectionDown -> -stepSize
+                    Key.DirectionRight, Key.DirectionUp -> stepSize
+                    else -> return@onKeyEvent false
+                }
+                onChange((value + delta).coerceIn(valueRange.start, valueRange.endInclusive))
+                true
+            }
+            .semantics {
+                this.contentDescription = contentDescription
+                if (stateDescription != null) this.stateDescription = stateDescription
+                progressBarRangeInfo = ProgressBarRangeInfo(value, valueRange, steps)
+                if (enabled) {
+                    setProgress { target ->
+                        onChange(target.coerceIn(valueRange.start, valueRange.endInclusive))
+                        true
+                    }
+                }
+            }
+            .then(
+                if (enabled && widthPx > 0) {
+                    Modifier.pointerInput(widthPx, valueRange, steps) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            fun emit(x: Float) {
+                                val pad = 7.dp.toPx()
+                                val usable = (widthPx - pad * 2f).coerceAtLeast(1f)
+                                val frac = ((x - pad) / usable).coerceIn(0f, 1f)
+                                onChange(valueRange.start + span * frac)
+                            }
+                            emit(down.position.x)
+                            drag(down.id) { change ->
+                                emit(change.position.x)
+                                change.consume()
+                            }
+                        }
+                    }
+                } else Modifier
+            ),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val w = size.width
+            val cy = size.height / 2f
+            val th = 4.dp.toPx()
+            val pad = 7.dp.toPx()
+            val usable = (w - pad * 2f).coerceAtLeast(1f)
+            drawRoundRect(
+                color = trackColor,
+                topLeft = Offset(pad, cy - th / 2f),
+                size = Size(usable, th),
+                cornerRadius = CornerRadius(th / 2f, th / 2f),
+            )
+            val fillW = usable * fraction
+            if (fillW > 0.5f) {
+                drawRoundRect(
+                    color = p.primary,
+                    topLeft = Offset(pad, cy - th / 2f),
+                    size = Size(max(th, fillW), th),
+                    cornerRadius = CornerRadius(th / 2f, th / 2f),
+                )
+            }
+            drawCircle(
+                color = if (enabled) p.primary else p.onSurfaceFaint,
+                radius = 7.dp.toPx(),
+                center = Offset(pad + fillW, cy),
+            )
         }
     }
 }

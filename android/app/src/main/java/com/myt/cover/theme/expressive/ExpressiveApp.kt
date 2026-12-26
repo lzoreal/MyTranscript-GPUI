@@ -71,7 +71,9 @@ fun ExpressiveApp(
             ExpressivePalettes.from(0xFF1E3E59, 0xFF0B1F2E, dark, state.dynamicColor)
         }
     }
-    val chrome = remember(palette, state.glass) { ExpressiveChrome(palette, state.glass) }
+    val chrome = remember(palette, state.glass, state.glassStrength) {
+        ExpressiveChrome(palette, state.glass, state.glassStrength)
+    }
     // 收纳锚点：Dock 图标位置，浮层与底栏长按菜单从对应图标长出/收回。
     val tuckAnchors = remember { ExTuckAnchors() }
     // 低音包络只在文字稿视图需要：播放中跟真实音频（或合成包络）；关闭界面动效或未开拟物动效时固定 0.5。

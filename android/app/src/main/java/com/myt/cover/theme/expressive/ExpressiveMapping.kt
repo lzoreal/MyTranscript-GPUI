@@ -33,6 +33,7 @@ import com.myt.cover.reader.AskHit
 import com.myt.cover.reader.BookmarkItem
 import com.myt.cover.reader.EpisodeAsk
 import com.myt.cover.reader.Excerpt
+import kotlin.math.roundToInt
 import com.myt.cover.reader.NoteItem
 import com.myt.cover.reader.PodcastExtras
 import com.myt.cover.reader.StudyCards
@@ -941,7 +942,7 @@ object ExpressiveMapping {
     private val SETTINGS_CARD_KEYWORDS: Map<ExSettingsCard, List<String>> = mapOf(
         ExSettingsCard.Appearance to listOf(
             "外观", "外观模式", "主题", "暗色", "亮色", "跟随系统", "深色", "浅色",
-            "封面动态取色", "动态取色", "液态玻璃", "玻璃", "界面动效", "动效", "学习卡片",
+            "封面动态取色", "动态取色", "液态玻璃", "玻璃", "玻璃强度", "强度", "通透", "透明", "界面动效", "动效", "学习卡片",
             "播放器样式", "表现力", "经典", "圆封面", "沉浸",
         ),
         ExSettingsCard.LiveAsr to listOf("实时识别", "实时字幕", "提前量", "悬浮字幕", "字幕"),
@@ -988,6 +989,12 @@ object ExpressiveMapping {
     /** 提前量当前值的短标签：命中选项用选项文案，否则「N 秒」。 */
     fun advanceLabel(secs: Int): String =
         ADVANCE_OPTIONS.firstOrNull { it.first == secs }?.second ?: "${secs} 秒"
+
+    /** 液态玻璃强度：0–100，按 5% 步进取整（滑块不画刻度线，落盘与 demo 共用同一口径）。 */
+    fun snapGlassStrength(value: Number): Int {
+        val raw = value.toFloat().coerceIn(0f, 100f)
+        return ((raw / 5f).roundToInt() * 5).coerceIn(0, 100)
+    }
 
     /**
      * 实时识别：领域状态 → 主题状态。
