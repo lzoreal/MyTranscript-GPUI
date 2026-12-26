@@ -21,13 +21,19 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.ui.MpIcon
@@ -109,6 +115,8 @@ fun ExShowView(
                         lineHeight = 18.sp,
                         modifier = Modifier.padding(top = 4.dp),
                     )
+                    val intro = detail.show.description.trim()
+                    if (intro.isNotEmpty()) ExShowIntro(intro)
                 }
             }
         }
@@ -193,6 +201,41 @@ fun ExShowView(
             items(detail.episodes, key = { it.id }, contentType = { "episode" }) { ep ->
                 ExShowEpisodeRow(ep, send)
             }
+        }
+    }
+}
+
+/** 节目简介：默认折叠 4 行，超出可展开；不加卡片容器与标题。 */
+@Composable
+private fun ExShowIntro(text: String) {
+    val p = exPalette()
+    var expanded by remember(text) { mutableStateOf(false) }
+    var overflow by remember(text) { mutableStateOf(false) }
+    Column(Modifier.padding(top = 10.dp)) {
+        Text(
+            text = text,
+            color = p.onSurfaceVariant,
+            fontSize = 13.5.sp,
+            lineHeight = 21.sp,
+            fontFamily = ExFontFamily,
+            maxLines = if (expanded) Int.MAX_VALUE else 4,
+            overflow = TextOverflow.Ellipsis,
+            onTextLayout = { if (!expanded) overflow = it.hasVisualOverflow },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        val collapsible = overflow || text.length > 200
+        if (collapsible || expanded) {
+            ExText(
+                text = if (expanded) "收起" else "展开",
+                size = 13.sp,
+                weight = FontWeight.SemiBold,
+                color = p.primary,
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .exClick(onClick = { expanded = !expanded }, pressScale = 0.94f)
+                    .padding(horizontal = 2.dp, vertical = 5.dp),
+            )
         }
     }
 }

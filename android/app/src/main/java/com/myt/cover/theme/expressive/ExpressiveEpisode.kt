@@ -17,21 +17,28 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
+import androidx.compose.material3.Text
+import androidx.compose.ui.text.style.TextAlign
 
 /**
  * 单集详情（对应经典 EpisodeScreen）：首屏是封面锚点 + 节目标题与元信息，主胶囊「播放 / 继续播放 / 暂停」+
- * 「读文字稿」并列；次级动作一行无框图标键（加入队列 / 下载 / 收藏 / 分享 / 视频）；正文为章节（四态 + 当前章高亮）、
- * 文字稿前三行（点行进阅读页定位那一句）、广告区间 / Podcasting 2.0 / 本集问答 / 离线语音转写四面板与节目说明。
+ * 「读文字稿」并列；次级动作一行无框图标键（加入队列 / 下载 / 收藏 / 分享 / 视频）；正文先给单集简介，再排章节（四态 + 当前章高亮）、
+ * 文字稿前三行（点行进阅读页定位那一句）、广告区间 / Podcasting 2.0 / 本集问答 / 离线语音转写四面板。
  * 留白与字重分层，不加卡片容器与分隔线。
  */
 @Composable
@@ -158,6 +165,20 @@ fun ExEpisodeView(
                 if (d.hasVideo) {
                     ExGhostAction(MpIconKind.Play, "视频") { send(ExIntent.OpenVideo(d.id)) }
                 }
+            }
+        }
+        if (d.description.isNotBlank()) {
+            item(key = "desc-head", contentType = "section") {
+                ExText(
+                    text = "单集简介",
+                    size = 19.sp,
+                    weight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.5).sp,
+                    modifier = Modifier.padding(top = 20.dp),
+                )
+            }
+            item(key = "desc", contentType = "section") {
+                ExSynopsis(text = d.description)
             }
         }
         item(key = "chapters-head", contentType = "section") {
@@ -366,26 +387,30 @@ fun ExEpisodeView(
         if (panels?.asr != null) {
             item(key = "asr-panel", contentType = "panel") { ExAsrPanelItem(panels.asr, d.id, send) }
         }
-        if (d.description.isNotBlank()) {
-            item(key = "desc-head", contentType = "section") {
-                ExText(
-                    text = "节目说明",
-                    size = 19.sp,
-                    weight = FontWeight.ExtraBold,
-                    letterSpacing = (-0.5).sp,
-                    modifier = Modifier.padding(top = 22.dp),
-                )
-            }
-            item(key = "desc", contentType = "section") {
-                ExText(
-                    text = d.description,
-                    size = 14.5.sp,
-                    lineHeight = 23.sp,
-                    color = p.onSurfaceVariant,
-                    maxLines = 40,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-            }
+        }
+}
+
+/** 单集简介正文：默认折叠 6 行，超出时给「展开 / 收起」；不加卡片容器。 */
+@Composable
+private fun ExSynopsis(text: String) {
+    val p = exPalette()
+    var expanded by remember(text) { mutableStateOf(false) }
+    var overflow by remember(text) { mutableStateOf(false) }
+    Column(Modifier.padding(top = 8.dp)) {
+        Text(
+            text = text,
+            color = p.onSurfaceVariant,
+            fontSize = 14.5.sp,
+            lineHeight = 23.sp,
+            fontFamily = ExFontFamily,
+            maxLines = if (expanded) Int.MAX_VALUE else 6,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Start,
+            onTextLayout = { if (!expanded) overflow = it.hasVisualOverflow },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (overflow || expanded) {
+            ExLinkText(if (expanded) "收起" else "展开", primary = false) { expanded = !expanded }
         }
     }
 }

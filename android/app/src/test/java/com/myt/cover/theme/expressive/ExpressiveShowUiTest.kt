@@ -208,4 +208,21 @@ class ExpressiveShowUiTest {
         assertEquals(ExIntent.Back, intents.last())
         assertEquals(ExView.Home, state.view)
     }
+
+    @Test
+    fun show_intro_renders_and_toggles_expand() {
+        val longIntro = "这是一档关于好奇心与日常观察的播客，".repeat(12)
+        val withIntro = detail().let { it.copy(show = it.show.copy(description = longIntro)) }
+        launch(
+            ExUiState(
+                view = ExView.ShowDetail, episodes = eps, showId = show0.id, showReturn = ExView.Home,
+                showDetail = withIntro, nowPlayingId = null, isPlaying = false,
+            ),
+        )
+        compose.onNodeWithText(longIntro).assertExists()
+        compose.onNodeWithText("展开").performClick()
+        compose.onNodeWithText("收起").assertExists()
+        compose.onNodeWithText("收起").performClick()
+        compose.onNodeWithText("展开").assertExists()
+    }
 }

@@ -22,7 +22,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * 表现力主题「单集详情」界面验收：hero、主胶囊（播放 / 暂停 / 继续播放）、读文字稿、四个次级动作、
- * 章节四态（正常 / 空态 / 错误 / AI 忙碌）、当前章高亮样式入口、文字稿预览点行定位、节目说明与返回。
+ * 章节四态（正常 / 空态 / 错误 / AI 忙碌）、当前章高亮样式入口、文字稿预览点行定位、单集简介与返回。
  * 全部用例保持 isPlaying=false。
  */
 @RunWith(RobolectricTestRunner::class)
@@ -141,8 +141,8 @@ class ExpressiveEpisodeUiTest {
         assertEquals(ExIntent.ReadEpisode("ep-x", null), intents.last())
         compose.onNodeWithText("Second line.").performClick()
         assertEquals(ExIntent.ReadEpisode("ep-x", 8.0), intents.last())
-        // 节目说明
-        compose.onNodeWithText("节目说明").assertExists()
+        // 单集简介
+        compose.onNodeWithText("单集简介").assertExists()
         compose.onNodeWithText("节目说明正文").assertExists()
         // 返回：回到进来之前那一页
         compose.onNodeWithContentDescription("返回").performClick()
@@ -209,9 +209,9 @@ class ExpressiveEpisodeUiTest {
         compose.onNodeWithText("重新检查").performClick()
         assertEquals(ExIntent.RefreshEpisodeChapters("ep-x"), intents.last())
         compose.onAllNodesWithText("刷新").assertCountEquals(0)
-        // 没有文字稿预览与节目说明：两段整段不占位
+        // 没有文字稿预览与单集简介：两段整段不占位
         compose.onAllNodesWithText("读全文").assertCountEquals(0)
-        compose.onAllNodesWithText("节目说明").assertCountEquals(0)
+        compose.onAllNodesWithText("单集简介").assertCountEquals(0)
         // 返回首页
         compose.onNodeWithContentDescription("返回").performClick()
         assertEquals(ExView.Home, state.view)
