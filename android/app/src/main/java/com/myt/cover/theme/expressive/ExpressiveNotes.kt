@@ -303,11 +303,11 @@ private fun ExClearExcerptsConfirm(
             modifier = Modifier
                 .padding(horizontal = 28.dp)
                 .fillMaxWidth()
-                .exGlass(RoundedCornerShape(28.dp), 28.dp)
+                .exGlass(RoundedCornerShape(20.dp), 20.dp)
                 .exClick(onClick = {}, role = null, pressScale = 1f, highlight = 0f)
                 .padding(horizontal = 22.dp, vertical = 20.dp),
         ) {
-            ExText("清空 $count 条摘录？", size = 17.sp, weight = FontWeight.Bold)
+            ExText("清空 $count 条摘录？", size = 18.sp, weight = FontWeight.SemiBold)
             ExText(
                 text = "清空后不可恢复。",
                 size = 13.sp,

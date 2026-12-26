@@ -337,7 +337,7 @@ private fun FeatureCell(
     val p = exPalette()
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(20.dp))
             .exClick(onClick = onClick, pressScale = 0.95f, highlight = 0.05f)
             .padding(vertical = 9.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

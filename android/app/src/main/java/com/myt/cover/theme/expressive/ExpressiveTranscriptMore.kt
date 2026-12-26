@@ -57,9 +57,8 @@ private fun ReaderSheetHeader(title: String, closeDescription: String, onClose: 
     ) {
         ExText(
             text = title,
-            size = 21.sp,
-            weight = FontWeight.ExtraBold,
-            letterSpacing = (-0.3).sp,
+            size = 18.sp,
+            weight = FontWeight.SemiBold,
             maxLines = 1,
             modifier = Modifier.weight(1f),
         )

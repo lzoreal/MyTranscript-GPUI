@@ -78,7 +78,7 @@ fun ExDockMenuLayer(
                 .padding(bottom = navBottom + 80.dp)
                 .widthIn(max = 320.dp)
                 .fillMaxWidth()
-                .exGlass(RoundedCornerShape(26.dp), 26.dp)
+                .exGlass(RoundedCornerShape(20.dp), 20.dp)
                 .testTag("ex-dock-menu")
                 // 吞掉卡片空白处的点按，避免穿透到背后的点按层把菜单关掉。
                 .exClick(onClick = {}, role = null, pressScale = 1f, highlight = 0f)

@@ -217,8 +217,8 @@ private fun ExRadioOnAirCard(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .exGlass(RoundedCornerShape(24.dp), 24.dp, fill = if (playing) p.surfaceTop else null)
+            .clip(RoundedCornerShape(20.dp))
+            .exGlass(RoundedCornerShape(20.dp), 20.dp, fill = if (playing) p.surfaceTop else null)
             .exClick(onClick = onOpen, pressScale = 0.99f, highlight = 0f)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,

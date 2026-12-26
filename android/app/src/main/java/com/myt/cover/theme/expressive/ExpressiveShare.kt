@@ -35,9 +35,8 @@ internal fun ShareSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
         ) {
             ExText(
                 text = "分享",
-                size = 21.sp,
-                weight = FontWeight.ExtraBold,
-                letterSpacing = (-0.3).sp,
+                size = 18.sp,
+                weight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
             ExIconButton(

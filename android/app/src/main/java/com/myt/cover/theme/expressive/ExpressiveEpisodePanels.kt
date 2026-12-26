@@ -57,9 +57,8 @@ private fun PanelHead(title: String, state: String? = null) {
     ) {
         ExText(
             text = title,
-            size = 19.sp,
-            weight = FontWeight.ExtraBold,
-            letterSpacing = (-0.5).sp,
+            size = 18.sp,
+            weight = FontWeight.SemiBold,
             modifier = Modifier.weight(1f),
         )
         if (!state.isNullOrBlank()) {
@@ -340,7 +339,7 @@ internal fun ExAskPanelItem(ask: ExAskPanel, episodeId: String, send: (ExIntent)
                 .fillMaxWidth()
                 .padding(top = 10.dp)
                 .height(46.dp)
-                .exGlass(RoundedCornerShape(23.dp), 23.dp)
+                .exGlass(RoundedCornerShape(20.dp), 20.dp)
                 .padding(start = 16.dp, end = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
