@@ -11,7 +11,6 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
-import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -150,11 +149,6 @@ class MainActivity : ComponentActivity() {
         StartupTrace.mark("Activity.onCreate")
         // 数据（目录 + 偏好水合后的首屏）未就绪前保持系统 Splash，避免闪白/闪空列表。
         splashScreen.setKeepOnScreenCondition { vm.isLoading }
-        // 发布包禁止截屏与最近任务缩略图，避免文字稿/笔记/偏好等隐私内容被系统截图或侧栏暴露；
-        // Debug 包保留截图能力，确保 adb/screencap 页面验收与设计对照有真实画面证据。
-        if (!BuildConfig.DEBUG) {
-            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
