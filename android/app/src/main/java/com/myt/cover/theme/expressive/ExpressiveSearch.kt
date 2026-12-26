@@ -84,39 +84,43 @@ fun ExSearchView(
         modifier = modifier
             .fillMaxSize()
             .padding(contentPadding)
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 16.dp),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             ExIconButton(
                 icon = MpIconKind.Back,
                 contentDescription = "关闭搜索",
                 onClick = { send(ExIntent.Back) },
-                size = 42.dp,
+                size = 48.dp,
                 iconSize = 20.dp,
+                glass = false,
+                tint = p.onSurface,
             )
+            // 对齐 SimpMusic SearchBar：56dp 高、8dp 圆角、surfaceContainerHigh 实底；占位 labelMedium 16sp Bold。
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .height(52.dp)
-                    .exGlass(RoundedCornerShape(18.dp), 18.dp)
-                    .padding(start = 16.dp, end = 4.dp),
+                    .height(56.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(p.surfaceHigh)
+                    .padding(start = 12.dp, end = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                MpIcon(MpIconKind.Search, Modifier.size(18.dp), p.onSurfaceVariant)
-                Spacer(Modifier.width(8.dp))
+                MpIcon(MpIconKind.Search, Modifier.size(20.dp), p.onSurfaceVariant)
+                Spacer(Modifier.width(10.dp))
                 Box(Modifier.weight(1f)) {
                     if (state.searchQuery.isEmpty()) {
-                        ExText("搜索节目、单集、电台", size = 14.sp, weight = FontWeight.Medium, color = p.onSurfaceFaint)
+                        ExText("搜索节目、单集、电台", size = 16.sp, weight = FontWeight.Bold, color = p.onSurfaceVariant)
                     }
                     BasicTextField(
                         value = state.searchQuery,
                         onValueChange = { send(ExIntent.SetSearchQuery(it)) },
                         singleLine = true,
-                        textStyle = TextStyle(fontFamily = ExFontFamily, color = p.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium),
+                        textStyle = TextStyle(fontFamily = ExFontFamily, color = p.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Normal),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = {
                             if (q.isNotEmpty()) send(ExIntent.SubmitSearch(state.searchQuery))
@@ -133,7 +137,7 @@ fun ExSearchView(
                         icon = MpIconKind.Close,
                         contentDescription = "清除搜索",
                         onClick = { send(ExIntent.SetSearchQuery("")) },
-                        size = 36.dp,
+                        size = 48.dp,
                         iconSize = 16.dp,
                         glass = false,
                         tint = p.onSurfaceVariant,
@@ -144,13 +148,13 @@ fun ExSearchView(
                 send(ExIntent.SubmitSearch(state.searchQuery))
             }
         }
-        // 范围芯片：只列真实可过滤的五档
+        // 范围芯片：只列真实可过滤的五档（对齐 SimpMusic 搜索筛选行：top 10、横向 4dp 间距）。
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
                 .padding(top = 10.dp, bottom = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ExSearchScope.entries.forEach { scope ->
@@ -159,8 +163,6 @@ fun ExSearchView(
                     onClick = { send(ExIntent.SearchScope(scope)) },
                     modifier = Modifier.testTag("ex-search-scope-${scope.key}"),
                     selected = state.searchScope == scope,
-                    height = 32.dp,
-                    horizontalPadding = 12.dp,
                 )
             }
         }
@@ -222,7 +224,7 @@ fun ExSearchView(
                         tag = "节目",
                         onClick = { send(ExIntent.OpenShow(card.id)) },
                         leading = {
-                            ExCover(show = card.show, modifier = Modifier.size(44.dp), shape = RoundedCornerShape(4.dp), monoSize = 13.sp)
+                            ExCover(show = card.show, modifier = Modifier.size(48.dp), shape = RoundedCornerShape(4.dp), monoSize = 13.sp)
                         },
                     )
                 }
@@ -236,7 +238,7 @@ fun ExSearchView(
                         titleMaxLines = 2,
                         onClick = { send(ExIntent.OpenEpisodeDetail(ep.id)) },
                         leading = {
-                            ExCover(show = ep.show, modifier = Modifier.size(44.dp), shape = RoundedCornerShape(4.dp), monoSize = 13.sp)
+                            ExCover(show = ep.show, modifier = Modifier.size(48.dp), shape = RoundedCornerShape(4.dp), monoSize = 13.sp)
                         },
                     )
                 }
@@ -249,7 +251,7 @@ fun ExSearchView(
                         leading = {
                             ExStationTile(
                                 name = station.name,
-                                size = 44.dp,
+                                size = 48.dp,
                                 monoSize = 15.sp,
                                 container = if (station.isLive) p.primary else p.surfaceTop,
                                 content = if (station.isLive) p.onPrimary else p.onSurface,
@@ -381,10 +383,10 @@ private fun SearchHitRow(
     ) {
         leading()
         Column(Modifier.weight(1f)) {
-            ExText(text = title, size = 14.5.sp, weight = FontWeight.SemiBold, maxLines = titleMaxLines, lineHeight = 19.5.sp)
+            ExText(text = title, size = 13.sp, weight = FontWeight.SemiBold, maxLines = titleMaxLines, lineHeight = 18.sp)
             if (meta.isNotBlank()) {
                 Spacer(Modifier.height(2.dp))
-                ExText(text = meta, size = 12.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant, maxLines = 1)
+                ExText(text = meta, size = 11.sp, weight = FontWeight.Normal, color = p.onSurfaceVariant, maxLines = 1)
             }
         }
         ExText(text = tag, size = 11.5.sp, weight = FontWeight.SemiBold, color = p.onSurfaceFaint, maxLines = 1)
@@ -408,10 +410,10 @@ private fun OnlineHitRow(hit: ExOnlineHit, onSubscribe: () -> Unit) {
     ) {
         OnlineHitArt(hit)
         Column(Modifier.weight(1f)) {
-            ExText(text = hit.name, size = 14.5.sp, weight = FontWeight.SemiBold, maxLines = 2, lineHeight = 19.5.sp)
+            ExText(text = hit.name, size = 13.sp, weight = FontWeight.SemiBold, maxLines = 2, lineHeight = 18.sp)
             if (hit.artist.isNotBlank()) {
                 Spacer(Modifier.height(2.dp))
-                ExText(text = hit.artist.uppercase(), size = 11.5.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant, maxLines = 1)
+                ExText(text = hit.artist.uppercase(), size = 11.sp, weight = FontWeight.Normal, color = p.onSurfaceVariant, maxLines = 1)
             }
         }
         if (hit.subscribed) {
@@ -447,7 +449,7 @@ private fun OnlineHitArt(hit: ExOnlineHit) {
         value = if (hit.artworkUrl.isBlank()) null else runCatching { loader.load(hit.artworkUrl) }.getOrNull()
     }
     Box(
-        modifier = Modifier.size(44.dp).clip(RoundedCornerShape(4.dp)).background(p.surfaceTop),
+        modifier = Modifier.size(48.dp).clip(RoundedCornerShape(4.dp)).background(p.surfaceTop),
         contentAlignment = Alignment.Center,
     ) {
         val image = art

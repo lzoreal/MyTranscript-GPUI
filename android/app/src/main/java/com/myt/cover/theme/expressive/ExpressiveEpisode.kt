@@ -53,18 +53,11 @@ fun ExEpisodeView(
         ),
     ) {
         item(key = "header", contentType = "header") {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ExIconButton(
-                    icon = MpIconKind.Back,
-                    contentDescription = "返回",
-                    onClick = { send(ExIntent.Back) },
-                    size = 42.dp,
-                    iconSize = 20.dp,
-                )
-            }
+            ExTopBar(
+                title = "",
+                backContentDescription = "返回",
+                onBack = { send(ExIntent.Back) },
+            )
         }
         item(key = "hero", contentType = "hero") {
             Row(
@@ -84,28 +77,27 @@ fun ExEpisodeView(
                 Column(Modifier.weight(1f)) {
                     ExText(
                         text = d.showName.uppercase(),
-                        size = 11.5.sp,
-                        weight = FontWeight.Bold,
-                        letterSpacing = 1.5.sp,
-                        color = p.onSurfaceVariant,
+                        size = 14.sp,
+                        weight = FontWeight.SemiBold,
+                        letterSpacing = 0.4.sp,
+                        color = p.onSurface,
                     )
                     ExText(
                         text = d.title,
-                        size = 22.sp,
-                        weight = FontWeight.ExtraBold,
+                        size = 25.sp,
+                        weight = FontWeight.Bold,
                         maxLines = 4,
-                        lineHeight = 27.sp,
-                        letterSpacing = (-0.5).sp,
-                        modifier = Modifier.padding(top = 5.dp),
+                        lineHeight = 31.sp,
+                        modifier = Modifier.padding(top = 4.dp),
                     )
                     ExText(
                         text = d.meta,
-                        size = 12.sp,
-                        weight = FontWeight.Medium,
+                        size = 13.sp,
+                        weight = FontWeight.Normal,
                         color = p.onSurfaceVariant,
                         maxLines = 2,
-                        lineHeight = 17.sp,
-                        modifier = Modifier.padding(top = 6.dp),
+                        lineHeight = 18.sp,
+                        modifier = Modifier.padding(top = 4.dp),
                     )
                 }
             }

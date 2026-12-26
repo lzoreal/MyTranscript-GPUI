@@ -70,50 +70,46 @@ fun ExDiscoverView(
         ),
     ) {
         item(key = "header", contentType = "header") {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ExText(
-                    text = "发现",
-                    size = 30.sp,
-                    weight = FontWeight.ExtraBold,
-                    letterSpacing = (-0.6).sp,
-                    modifier = Modifier.weight(1f),
-                )
-                // 全部节目入口（对应封面墙「全部」分段）：本站目录只摆前几档，整份节目目录在这里展开。
-                Row(
-                    modifier = Modifier
-                        .exClick(onClick = { send(ExIntent.OpenAllShows) }, pressScale = 0.95f, highlight = 0.05f)
-                        .semantics { contentDescription = "全部节目" }
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    ExText("全部节目", size = 12.5.sp, weight = FontWeight.SemiBold, color = p.primary)
-                    MpIcon(
-                        MpIconKind.ChevronDown,
-                        Modifier.size(13.dp).graphicsLayer { rotationZ = -90f },
-                        p.primary,
-                    )
-                }
-            }
+            ExTopBar(
+                title = "发现",
+                backContentDescription = "返回",
+                onBack = { send(ExIntent.Back) },
+                trailing = {
+                    // 全部节目入口（对应封面墙「全部」分段）：本站目录只摆前几档，整份节目目录在这里展开。
+                    Row(
+                        modifier = Modifier
+                            .exClick(onClick = { send(ExIntent.OpenAllShows) }, pressScale = 0.95f, highlight = 0.05f)
+                            .semantics { contentDescription = "全部节目" }
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        ExText("全部节目", size = 13.sp, weight = FontWeight.SemiBold, color = p.primary)
+                        MpIcon(
+                            MpIconKind.ChevronDown,
+                            Modifier.size(13.dp).graphicsLayer { rotationZ = -90f },
+                            p.primary,
+                        )
+                    }
+                },
+            )
         }
         item(key = "search", contentType = "search") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(top = 12.dp)
-                    .height(44.dp)
-                    .exGlass(RoundedCornerShape(50), 22.dp)
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 6.dp)
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(p.surfaceHigh)
                     .exClick(onClick = { send(ExIntent.OpenSearch) }, pressScale = 0.985f, highlight = 0.04f)
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                MpIcon(MpIconKind.Search, Modifier.size(16.dp), p.onSurfaceVariant)
-                ExText("搜索节目、单集、主题", size = 13.5.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant)
+                MpIcon(MpIconKind.Search, Modifier.size(18.dp), p.onSurfaceVariant)
+                ExText("搜索节目、单集、主题", size = 14.sp, weight = FontWeight.Normal, color = p.onSurfaceVariant)
             }
         }
         item(key = "chips", contentType = "chips") {
@@ -122,8 +118,8 @@ fun ExDiscoverView(
                     .fillMaxWidth()
                     .padding(top = 10.dp)
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 EX_DISC_CHIPS.forEach { c ->
@@ -131,7 +127,6 @@ fun ExDiscoverView(
                     ExChip(
                         text = c,
                         selected = selected,
-                        height = 34.dp,
                         onClick = { send(ExIntent.SetDiscoverChip(if (selected) null else c)) },
                     )
                 }

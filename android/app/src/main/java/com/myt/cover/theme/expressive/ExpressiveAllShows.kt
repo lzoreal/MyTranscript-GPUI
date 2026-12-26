@@ -52,34 +52,21 @@ fun ExAllShowsView(
     ) {
         item(key = "header", contentType = "header") {
             Column {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    ExIconButton(
-                        icon = MpIconKind.Back,
-                        contentDescription = "返回",
-                        onClick = { send(ExIntent.Back) },
-                        size = 42.dp,
-                        iconSize = 20.dp,
-                    )
-                    ExText(
-                        text = "全部节目",
-                        size = 30.sp,
-                        weight = FontWeight.ExtraBold,
-                        letterSpacing = (-0.6).sp,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (list.isNotEmpty()) {
-                        ExText(
-                            text = "${list.size} 档",
-                            size = 12.5.sp,
-                            weight = FontWeight.Bold,
-                            color = p.onSurfaceVariant,
-                        )
-                    }
-                }
+                ExTopBar(
+                    title = "全部节目",
+                    backContentDescription = "返回",
+                    onBack = { send(ExIntent.Back) },
+                    trailing = {
+                        if (list.isNotEmpty()) {
+                            ExText(
+                                text = "${list.size} 档",
+                                size = 14.sp,
+                                weight = FontWeight.SemiBold,
+                                color = p.onSurfaceVariant,
+                            )
+                        }
+                    },
+                )
                 Spacer(Modifier.height(12.dp))
                 if (list.isEmpty()) {
                     ExText(
@@ -113,23 +100,23 @@ internal fun ExShowListRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             .exClick(onClick = onClick, pressScale = 0.985f, highlight = 0.04f)
-            .padding(vertical = 8.dp, horizontal = 2.dp),
+            .padding(vertical = 10.dp, horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ExCover(show = card.show, modifier = Modifier.size(56.dp), shape = RoundedCornerShape(4.dp), monoSize = 17.sp)
-        Spacer(Modifier.width(12.dp))
+        ExCover(show = card.show, modifier = Modifier.size(50.dp), shape = RoundedCornerShape(4.dp), monoSize = 14.sp)
+        Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             ExText(
                 text = card.name,
-                size = 14.5.sp,
-                weight = FontWeight.SemiBold,
+                size = 16.sp,
+                weight = FontWeight.Bold,
                 maxLines = 1,
             )
-            Spacer(Modifier.height(3.dp))
+            Spacer(Modifier.height(1.dp))
             ExText(
                 text = card.meta,
-                size = 12.sp,
-                weight = FontWeight.Medium,
+                size = 13.sp,
+                weight = FontWeight.Normal,
                 color = p.onSurfaceVariant,
                 maxLines = 1,
             )

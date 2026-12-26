@@ -67,66 +67,58 @@ fun ExLibraryView(
     ) {
         item(key = "header", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
             Column {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ExIconButton(
-                        icon = MpIconKind.Back,
-                        contentDescription = "返回",
-                        onClick = { send(ExIntent.Back) },
-                        size = 42.dp,
-                        iconSize = 20.dp,
-                    )
-                    ExText(
-                        text = "我的播客",
-                        size = 30.sp,
-                        weight = FontWeight.ExtraBold,
-                        letterSpacing = (-0.6).sp,
-                        modifier = Modifier.weight(1f),
-                    )
-                    ExIconButton(
-                        icon = if (grid) MpIconKind.List else MpIconKind.Grid,
-                        contentDescription = "切换视图",
-                        onClick = { send(ExIntent.ToggleLibraryView) },
-                        size = 42.dp,
-                        iconSize = 19.dp,
-                    )
-                    ExIconButton(
-                        icon = MpIconKind.Plus,
-                        contentDescription = "添加播客",
-                        onClick = { send(ExIntent.OpenAddFeed) },
-                        size = 42.dp,
-                        iconSize = 19.dp,
-                    )
-                }
-                Spacer(Modifier.height(12.dp))
+                // 对齐 SimpMusic LibraryScreen：透明 TopAppBar，标题 titleMedium 18sp SemiBold，右挂 2 个 40dp 动作键。
+                ExTopBar(
+                    title = "我的播客",
+                    backContentDescription = "返回",
+                    onBack = { send(ExIntent.Back) },
+                    trailing = {
+                        ExIconButton(
+                            icon = if (grid) MpIconKind.List else MpIconKind.Grid,
+                            contentDescription = "切换视图",
+                            onClick = { send(ExIntent.ToggleLibraryView) },
+                            size = 40.dp,
+                            iconSize = 19.dp,
+                            glass = false,
+                            tint = p.onSurface,
+                        )
+                        ExIconButton(
+                            icon = MpIconKind.Plus,
+                            contentDescription = "添加播客",
+                            onClick = { send(ExIntent.OpenAddFeed) },
+                            size = 40.dp,
+                            iconSize = 19.dp,
+                            glass = false,
+                            tint = p.onSurface,
+                        )
+                    },
+                )
                 // 库内搜索：只匹配节目名 / 主播（口径由 LibraryRules 与经典共用）。
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(44.dp)
-                        .exGlass(RoundedCornerShape(50), 22.dp)
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(p.surfaceHigh)
                         .padding(start = 14.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(9.dp),
                 ) {
-                    MpIcon(MpIconKind.Search, Modifier.size(15.dp), p.onSurfaceVariant)
+                    MpIcon(MpIconKind.Search, Modifier.size(17.dp), p.onSurfaceVariant)
                     Box(Modifier.weight(1f)) {
                         if (state.libraryQuery.isEmpty()) {
                             ExText(
                                 text = "在我的播客中搜索",
-                                size = 13.5.sp,
-                                weight = FontWeight.Medium,
-                                color = p.onSurfaceFaint,
+                                size = 14.sp,
+                                weight = FontWeight.Normal,
+                                color = p.onSurfaceVariant,
                             )
                         }
                         BasicTextField(
                             value = state.libraryQuery,
                             onValueChange = { send(ExIntent.SetLibraryQuery(it)) },
                             singleLine = true,
-                            textStyle = TextStyle(fontFamily = ExFontFamily, color = p.onSurface, fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
+                            textStyle = TextStyle(fontFamily = ExFontFamily, color = p.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Normal),
                             cursorBrush = SolidColor(p.primary),
                             modifier = Modifier.fillMaxWidth().semantics { contentDescription = "在我的播客中搜索" },
                         )
@@ -134,34 +126,33 @@ fun ExLibraryView(
                     if (state.libraryQuery.isNotEmpty()) {
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(40.dp)
                                 .exClick(onClick = { send(ExIntent.SetLibraryQuery("")) }, pressScale = 0.92f, highlight = 0.05f)
                                 .semantics { contentDescription = "清除搜索" },
                             contentAlignment = Alignment.Center,
                         ) {
-                            MpIcon(MpIconKind.Close, Modifier.size(14.dp), p.onSurfaceVariant)
+                            MpIcon(MpIconKind.Close, Modifier.size(15.dp), p.onSurfaceVariant)
                         }
                     }
                 }
-                // 四枚筛选芯片：全部 / 最近更新 / 有未读 / 按分类。
+                // 四枚筛选芯片：全部 / 最近更新 / 有未读 / 按分类（SimpMusic 筛选行：间距 4dp）。
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 10.dp)
                         .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ExLibChip.entries.forEach { chip ->
                         ExChip(
                             text = chip.label,
                             selected = state.libraryChip == chip,
-                            height = 34.dp,
                             onClick = { send(ExIntent.SetLibraryChip(chip)) },
                         )
                     }
                 }
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(8.dp))
             }
         }
         if (list.isEmpty()) {
@@ -234,16 +225,16 @@ private fun ExLibraryGridCell(
         }
         ExText(
             text = card.name,
-            size = 13.5.sp,
+            size = 14.sp,
             weight = FontWeight.SemiBold,
             maxLines = 2,
-            lineHeight = 17.sp,
+            lineHeight = 18.sp,
             modifier = Modifier.padding(top = 8.dp),
         )
         ExText(
             text = card.meta,
-            size = 11.5.sp,
-            weight = FontWeight.Medium,
+            size = 11.sp,
+            weight = FontWeight.Normal,
             color = p.onSurfaceVariant,
             modifier = Modifier.padding(top = 2.dp),
         )

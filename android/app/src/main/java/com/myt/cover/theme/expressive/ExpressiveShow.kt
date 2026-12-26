@@ -1,6 +1,7 @@
 package com.myt.cover.theme.expressive
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,80 +57,72 @@ fun ExShowView(
         ),
     ) {
         item(key = "header", contentType = "header") {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ExIconButton(
-                    icon = MpIconKind.Back,
-                    contentDescription = "返回",
-                    onClick = { send(ExIntent.Back) },
-                    size = 42.dp,
-                    iconSize = 20.dp,
-                )
-                Spacer(Modifier.weight(1f))
-                ExIconButton(
-                    icon = MpIconKind.Share,
-                    contentDescription = "分享节目",
-                    onClick = { send(ExIntent.ShareShow(detail.id)) },
-                    size = 42.dp,
-                    iconSize = 18.dp,
-                    glass = false,
-                    tint = p.onSurfaceVariant,
-                )
-            }
+            ExTopBar(
+                title = "",
+                backContentDescription = "返回",
+                onBack = { send(ExIntent.Back) },
+                trailing = {
+                    ExIconButton(
+                        icon = MpIconKind.Share,
+                        contentDescription = "分享节目",
+                        onClick = { send(ExIntent.ShareShow(detail.id)) },
+                        size = 40.dp,
+                        iconSize = 18.dp,
+                        glass = false,
+                        tint = p.onSurfaceVariant,
+                    )
+                },
+            )
         }
         item(key = "hero", contentType = "hero") {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                verticalAlignment = Alignment.Top,
+            // 对齐 SimpMusic PodcastScreen：4dp 封面居中、25sp Bold 标题、14sp SemiBold 分类、13sp Normal 信息行。
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
             ) {
                 ExCover(
                     show = detail.show,
-                    modifier = Modifier.size(112.dp),
+                    modifier = Modifier.align(Alignment.CenterHorizontally).size(180.dp),
                     shape = RoundedCornerShape(4.dp),
-                    monoSize = 30.sp,
+                    monoSize = 44.sp,
                 )
-                Spacer(Modifier.width(16.dp))
-                Column(Modifier.weight(1f)) {
-                    ExText(
-                        text = detail.cat.uppercase(),
-                        size = 11.5.sp,
-                        weight = FontWeight.Bold,
-                        letterSpacing = 1.5.sp,
-                        color = p.onSurfaceVariant,
-                    )
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
                     ExText(
                         text = detail.show.name,
-                        size = 26.sp,
-                        weight = FontWeight.ExtraBold,
-                        maxLines = 3,
-                        lineHeight = 30.sp,
-                        letterSpacing = (-0.6).sp,
-                        modifier = Modifier.padding(top = 5.dp),
+                        size = 25.sp,
+                        weight = FontWeight.Bold,
+                        maxLines = 2,
+                        lineHeight = 31.sp,
+                    )
+                    ExText(
+                        text = detail.cat,
+                        size = 14.sp,
+                        weight = FontWeight.SemiBold,
+                        color = p.onSurface,
+                        modifier = Modifier.padding(top = 8.dp),
                     )
                     ExText(
                         text = detail.meta,
-                        size = 12.5.sp,
-                        weight = FontWeight.Medium,
+                        size = 13.sp,
+                        weight = FontWeight.Normal,
                         color = p.onSurfaceVariant,
                         maxLines = 2,
                         lineHeight = 18.sp,
-                        modifier = Modifier.padding(top = 6.dp),
+                        modifier = Modifier.padding(top = 4.dp),
                     )
                 }
             }
         }
         item(key = "actions", contentType = "actions") {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 val canPlay = detail.latestId != null
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .height(44.dp)
+                        .height(40.dp)
                         .clip(RoundedCornerShape(50))
                         .background(if (canPlay) p.primary else p.onSurface.copy(alpha = 0.10f))
                         .exClick(enabled = canPlay, onClick = { send(ExIntent.PlayShowLatest(detail.id)) }, pressScale = 0.96f),
@@ -141,7 +134,7 @@ fun ExShowView(
                     ExText(
                         text = "最新一集",
                         size = 14.sp,
-                        weight = FontWeight.SemiBold,
+                        weight = FontWeight.Medium,
                         color = if (canPlay) p.onPrimary else p.onSurfaceFaint,
                     )
                 }
@@ -149,10 +142,11 @@ fun ExShowView(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(44.dp)
+                        .height(40.dp)
                         .then(
                             if (subscribed) Modifier.clip(RoundedCornerShape(50)).background(p.primary)
-                            else Modifier.exGlass(RoundedCornerShape(50), 22.dp)
+                            else Modifier.clip(RoundedCornerShape(50))
+                                .border(1.dp, p.onSurface.copy(alpha = if (p.dark) 0.16f else 0.14f), RoundedCornerShape(50))
                         )
                         .exClick(onClick = { send(ExIntent.ToggleSubscribe(detail.id)) }, pressScale = 0.96f),
                     contentAlignment = Alignment.Center,
@@ -160,8 +154,8 @@ fun ExShowView(
                     ExText(
                         text = if (subscribed) "已订阅" else "订阅",
                         size = 14.sp,
-                        weight = FontWeight.SemiBold,
-                        color = if (subscribed) p.onPrimary else p.onSurface,
+                        weight = FontWeight.Medium,
+                        color = if (subscribed) p.onPrimary else p.onSurfaceVariant,
                     )
                 }
             }
@@ -170,16 +164,15 @@ fun ExShowView(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 12.dp)
+                    .padding(top = 10.dp)
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ExShowTab.entries.forEach { tab ->
                     ExChip(
                         text = tab.label,
                         selected = detail.tab == tab,
-                        height = 34.dp,
                         onClick = { send(ExIntent.SetShowTab(tab)) },
                     )
                 }
@@ -211,20 +204,20 @@ private fun ExShowEpisodeRow(ep: ExShowEpisode, send: (ExIntent) -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .exClick(onClick = { send(ExIntent.PlayEpisode(ep.id, openPlayer = true)) }, pressScale = 0.99f, highlight = 0.04f)
-            .padding(vertical = 12.dp),
+            .padding(vertical = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    ExText(text = ep.meta, size = 11.5.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant, maxLines = 1)
+                    ExText(text = ep.meta, size = 13.sp, weight = FontWeight.Normal, color = p.onSurfaceVariant, maxLines = 1)
                     if (ep.hasTranscript) {
-                        ExText(" · 文字稿", size = 11.5.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant, maxLines = 1)
+                        ExText(" · 文字稿", size = 13.sp, weight = FontWeight.Normal, color = p.onSurfaceVariant, maxLines = 1)
                     }
                     if (ep.isSample) {
-                        ExText(" · 无在线音频", size = 11.5.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant, maxLines = 1)
+                        ExText(" · 无在线音频", size = 13.sp, weight = FontWeight.Normal, color = p.onSurfaceVariant, maxLines = 1)
                     }
                     if (ep.finished) {
-                        ExText(" · 已听完", size = 11.5.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant, maxLines = 1)
+                        ExText(" · 已听完", size = 13.sp, weight = FontWeight.Normal, color = p.onSurfaceVariant, maxLines = 1)
                     }
                     if (ep.playing) {
                         Spacer(Modifier.width(8.dp))
@@ -233,13 +226,12 @@ private fun ExShowEpisodeRow(ep: ExShowEpisode, send: (ExIntent) -> Unit) {
                 }
                 ExText(
                     text = ep.title,
-                    size = 15.sp,
-                    weight = FontWeight.SemiBold,
-                    maxLines = 3,
+                    size = 16.sp,
+                    weight = FontWeight.Bold,
+                    maxLines = 2,
                     lineHeight = 21.sp,
-                    letterSpacing = (-0.2).sp,
                     color = if (ep.isCurrent) p.primary else p.onSurface,
-                    modifier = Modifier.padding(top = 5.dp, end = 6.dp),
+                    modifier = Modifier.padding(top = 2.dp, end = 6.dp),
                 )
                 if (ep.partial) {
                     Box(

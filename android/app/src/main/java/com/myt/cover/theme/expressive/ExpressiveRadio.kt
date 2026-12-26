@@ -69,14 +69,13 @@ fun ExRadioView(
         item(key = "header", contentType = "header") {
             Column {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    modifier = Modifier.fillMaxWidth().height(56.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ExText(
                         text = "电台",
-                        size = 30.sp,
-                        weight = FontWeight.ExtraBold,
-                        letterSpacing = (-0.6).sp,
+                        size = 18.sp,
+                        weight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f),
                     )
                     // 「我的电台」分类的入口是「添加电台」；收藏 / 我的电台都是本机列表，不显示目录刷新键。
@@ -127,15 +126,13 @@ fun ExRadioView(
                 Spacer(Modifier.height(14.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     ExRadioCat.entries.forEach { cat ->
                         ExChip(
                             text = cat.label,
                             selected = state.radioCategory == cat.key,
                             onClick = { send(ExIntent.SetRadioCategory(cat.key)) },
-                            height = 34.dp,
-                            horizontalPadding = 12.dp,
                         )
                     }
                 }
