@@ -22,10 +22,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +44,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -83,8 +87,14 @@ fun ExHomeView(
         .take(6)
     val shows = all.map { it.show }.distinctBy { it.id }
     val filtered = state.homeEpisodes
+    // 底栏再点「播客」：列表回到顶部（不重建状态）。
+    val listState = rememberLazyListState()
+    LaunchedEffect(state.homeScrollTopTick) {
+        if (state.homeScrollTopTick > 0) runCatching { listState.scrollToItem(0) }
+    }
     // 真实目录 14 节目 × 20 集 = 280 集：必须懒加载，不能整表组合。
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxSize().testTag("ex-home-list"),
         contentPadding = PaddingValues(
             top = contentPadding.calculateTopPadding(),
@@ -655,7 +665,7 @@ fun ExMiniBar(
     }
 }
 
-/** 底部导航：主标签胶囊（播客 / 电台 / 全部功能）+ 独立圆形搜索钮，对齐 SimpMusic 底栏轮廓。 */
+/** 底部导航：主标签胶囊（播客 / 电台 / 发现）+ 独立圆形搜索钮，对齐 SimpMusic 底栏轮廓。 */
 @Composable
 fun ExDock(
     state: ExUiState,
@@ -664,7 +674,12 @@ fun ExDock(
 ) {
     val p = exPalette()
     val shape = RoundedCornerShape(32.dp)
-    val hasPlaying = state.nowPlaying != null || state.radioOnAir != null
+    val onHome = state.view == ExView.Home
+    val onRadio = state.view == ExView.Radio
+    val onDiscover = state.view == ExView.Discover
+    val onSearch = state.view == ExView.Search
+    val radioLive = state.radioOnAir != null && state.isPlaying
+    val unread = state.inboxUnread
     // 收纳锚点：底栏各图标在根坐标里的位置，浮层与长按菜单从对应图标长出/收回。
     val anchors = LocalExTuckAnchors.current
     // 对齐 SimpMusic 平底栏：64dp 胶囊 + 6dp 横向内边距 + 56dp 实底选中指示器；右侧 56dp 圆形搜索钮。
@@ -678,51 +693,54 @@ fun ExDock(
                 .weight(1f)
                 .height(64.dp)
                 .exGlass(shape, 32.dp, fill = p.surfaceLow)
+                .selectableGroup()
                 .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val onHome = state.view == ExView.Home
             ExDockTab(
                 label = "播客",
                 active = onHome,
-                onClick = { send(ExIntent.Back) },
+                onClick = { send(ExIntent.OpenHome) },
                 modifier = Modifier.weight(1f).exTuckAnchor(anchors, "podcasts"),
                 icon = { tint -> ExGlyph(ExGlyphKind.Headphones, Modifier, tint, 20.dp) },
                 tint = if (onHome) p.primary else p.onSurfaceVariant,
                 labelColor = if (onHome) p.primary else p.onSurfaceVariant,
                 tag = "ex-dock-podcasts",
+                dot = unread > 0,
+                contentDescription = if (unread > 0) "播客，有 $unread 集未听" else "播客",
                 onLongClick = { send(ExIntent.OpenDockMenu(ExDockMenu.Library)) },
             )
             ExDockTab(
                 label = "电台",
-                active = state.view == ExView.Radio,
+                active = onRadio,
                 onClick = { send(ExIntent.OpenRadio) },
                 modifier = Modifier.weight(1f).exTuckAnchor(anchors, "radio"),
                 icon = { tint -> MpIcon(MpIconKind.Radio, Modifier.size(19.dp), tint) },
-                tint = if (state.view == ExView.Radio) p.primary else p.onSurfaceVariant,
-                labelColor = if (state.view == ExView.Radio) p.primary else p.onSurfaceVariant,
+                tint = if (onRadio) p.primary else p.onSurfaceVariant,
+                labelColor = if (onRadio) p.primary else p.onSurfaceVariant,
                 tag = "ex-dock-radio",
+                dot = radioLive,
+                contentDescription = if (radioLive) "电台，正在播放" else "电台",
                 onLongClick = { send(ExIntent.OpenDockMenu(ExDockMenu.Radio)) },
             )
+            // 「全部功能」从底栏移到「我的」页（仍保留完整入口浮层），底栏第三格给「发现」直达。
             ExDockTab(
-                label = "全部功能",
-                active = state.sheet == ExSheet.Features,
-                onClick = { send(ExIntent.OpenFeatures) },
-                modifier = Modifier.weight(1f).exTuckAnchor(anchors, "features"),
+                label = "发现",
+                active = onDiscover,
+                onClick = { send(ExIntent.OpenDiscover) },
+                modifier = Modifier.weight(1f).exTuckAnchor(anchors, "discover"),
                 icon = { tint -> MpIcon(MpIconKind.Grid, Modifier.size(19.dp), tint) },
-                tint = if (state.sheet == ExSheet.Features) p.primary else p.onSurfaceVariant,
-                labelColor = if (state.sheet == ExSheet.Features) p.primary else p.onSurfaceVariant,
-                tag = "ex-dock-features",
-                // 长按「全部功能」= 正在播放菜单（无在播内容时不挂长按，避免弹出空菜单）。
-                onLongClick = if (hasPlaying) { { send(ExIntent.OpenDockMenu(ExDockMenu.Player)) } } else null,
+                tint = if (onDiscover) p.primary else p.onSurfaceVariant,
+                labelColor = if (onDiscover) p.primary else p.onSurfaceVariant,
+                tag = "ex-dock-discover",
+                contentDescription = "发现",
             )
         }
-        val searchOn = state.view == ExView.Search
         Box(
             modifier = Modifier
                 .size(56.dp)
                 .exTuckAnchor(anchors, "search")
-                .exGlass(CircleShape, 28.dp, circle = true, fill = if (searchOn) p.surfaceTop else p.surfaceLow)
+                .exGlass(CircleShape, 28.dp, circle = true, fill = if (onSearch) p.surfaceTop else p.surfaceLow)
                 .exLongClick(
                     onLongClick = { send(ExIntent.OpenDockMenu(ExDockMenu.Search)) },
                     onClick = { send(ExIntent.OpenSearch) },
@@ -731,13 +749,16 @@ fun ExDock(
                     highlight = 0.05f,
                 )
                 .testTag("ex-dock-search")
-                .semantics { contentDescription = "搜索" },
+                .semantics {
+                    contentDescription = "搜索"
+                    selected = onSearch
+                },
             contentAlignment = Alignment.Center,
         ) {
             MpIcon(
                 MpIconKind.Search,
                 Modifier.size(22.dp),
-                if (searchOn) p.primary else p.onSurfaceVariant,
+                if (onSearch) p.primary else p.onSurfaceVariant,
             )
         }
     }
@@ -754,11 +775,17 @@ private fun ExDockTab(
     labelColor: Color,
     tag: String = "",
     onLongClick: (() -> Unit)? = null,
+    dot: Boolean = false,
+    contentDescription: String? = null,
 ) {
     val p = exPalette()
     val base = modifier
         .height(56.dp)
         .clip(RoundedCornerShape(28.dp))
+        .semantics {
+            selected = active
+            if (contentDescription != null) this.contentDescription = contentDescription
+        }
         .then(if (active) Modifier.background(p.surfaceTop) else Modifier)
     val interaction = if (onLongClick != null) {
         base.exLongClick(
@@ -776,7 +803,12 @@ private fun ExDockTab(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        icon(tint)
+        Box(contentAlignment = Alignment.TopEnd) {
+            icon(tint)
+            if (dot) {
+                Box(Modifier.size(6.dp).clip(CircleShape).background(p.primary))
+            }
+        }
         Spacer(Modifier.height(3.dp))
         ExText(
             text = label,

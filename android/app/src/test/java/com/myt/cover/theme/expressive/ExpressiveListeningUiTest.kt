@@ -122,8 +122,7 @@ class ExpressiveListeningUiTest {
 
     @Test
     fun features_sheet_and_me_tools_have_listening_entry() {
-        launch(ExUiState(view = ExView.Home, episodes = emptyList(), nowPlayingId = null, isPlaying = false))
-        compose.onNodeWithText("全部功能").performClick()
+        launch(ExUiState(view = ExView.Home, sheet = ExSheet.Features, episodes = emptyList(), nowPlayingId = null, isPlaying = false))
         // 全部功能浮层内区可滚动：先滚到「收听模式」所在行再点
         compose.onAllNodesWithText("收听模式").onFirst().performScrollTo().performClick()
         assertEquals(ExIntent.OpenListening, intents.last())

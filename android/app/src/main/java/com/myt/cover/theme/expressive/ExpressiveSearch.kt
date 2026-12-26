@@ -71,9 +71,9 @@ fun ExSearchView(
 ) {
     val p = exPalette()
     val q = state.searchQuery.trim()
-    // 进入搜索页即聚焦输入框（对齐经典 SearchOverlay 的 FocusRequester）。
+    // 进入搜索页或再次点底栏搜索钮（tick 递增）时聚焦输入框（对齐经典 SearchOverlay 的 FocusRequester）。
     val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
+    LaunchedEffect(state.searchFocusTick) { runCatching { focusRequester.requestFocus() } }
     // 输入停顿 420ms 自动在线检索：已对齐（含刚提交 / 点了最近词）或空词时不重复发起。
     LaunchedEffect(q, state.searchOnlineMatched) {
         if (q.isEmpty() || state.searchOnlineMatched) return@LaunchedEffect

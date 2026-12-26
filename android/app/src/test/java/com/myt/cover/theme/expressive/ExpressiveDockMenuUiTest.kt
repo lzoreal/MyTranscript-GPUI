@@ -216,9 +216,9 @@ class ExpressiveDockMenuUiTest {
         assertEquals(listOf<ExIntent>(ExIntent.CloseDockMenu, ExIntent.OpenTranscript), intents)
         compose.onNodeWithTag("ex-dock-menu").assertDoesNotExist()
 
-        // 重新打开菜单（长按「全部功能」标签），点「单集详情」
+        // 重新打开菜单（长按迷你胶囊），点「单集详情」
         intents.clear()
-        longClickDock("ex-dock-features")
+        compose.onNodeWithTag("ex-mini-bar-main").performTouchInput { longClick() }
         assertEquals(listOf<ExIntent>(ExIntent.OpenDockMenu(ExDockMenu.Player)), intents)
         compose.onNodeWithTag("ex-dock-menu").assertExists()
         clickRow("单集详情")
@@ -291,7 +291,7 @@ class ExpressiveDockMenuUiTest {
     @Test
     fun features_tab_long_press_only_available_while_something_is_playing() {
         launch(base(nowPlayingId = null))
-        compose.onNodeWithTag("ex-dock-features")
+        compose.onNodeWithTag("ex-dock-discover")
             .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnLongClick))
         compose.onNodeWithTag("ex-dock-podcasts")
             .assert(SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick))

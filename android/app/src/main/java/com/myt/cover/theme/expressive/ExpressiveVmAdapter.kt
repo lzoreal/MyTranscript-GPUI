@@ -1351,13 +1351,20 @@ class ExpressiveBridge internal constructor(
             ExIntent.ClearQueue -> vm.clearQueue()
             is ExIntent.SetFilter -> ui = ui.copy(homeFilter = intent.filter)
             is ExIntent.SetSearchQuery -> ui = ui.copy(searchQuery = intent.query)
-            // 打开搜索与经典 SearchOverlay 同口径：每次进入都是空关键词 + 「全部」范围。
-            ExIntent.OpenSearch -> ui = ui.copy(
-                view = ExView.Search,
-                sheet = ExSheet.None,
-                searchQuery = "",
-                searchScope = ExSearchScope.All,
-            )
+            // 已从「全部功能」移出底栏（入口保留在「我的」页）；发现页直接进入。
+            ExIntent.OpenSearch -> if (ui.view == ExView.Search) {
+                // 已在搜索页：不清关键词 / 范围，只请求重新聚焦输入框。
+                ui = ui.copy(searchFocusTick = ui.searchFocusTick + 1)
+            } else {
+                // 打开搜索与经典 SearchOverlay 同口径：每次进入都是空关键词 + 「全部」范围。
+                ui = ui.copy(
+                    view = ExView.Search,
+                    sheet = ExSheet.None,
+                    searchQuery = "",
+                    searchScope = ExSearchScope.All,
+                    searchFocusTick = ui.searchFocusTick + 1,
+                )
+            }
             is ExIntent.SearchScope -> ui = ui.copy(searchScope = intent.scope)
             // 提交搜索（点「搜索」/ 键盘搜索键 / 点最近搜索词）：记录最近搜索 + 立即发起在线目录检索。
             is ExIntent.SubmitSearch -> {
@@ -1913,7 +1920,22 @@ class ExpressiveBridge internal constructor(
                     ui = ui.copy(view = ExView.Transcript, trRadioLyrics = false, sheet = ExSheet.None, trFocus = false, trLookup = false, trJumpSec = null, trReturn = ExView.Notes, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
                 }
             }
-            ExIntent.OpenRadio -> {
+            // 底栏「播客」：切回首页并收浮层 / 菜单；已在首页则重置筛选并滚回顶部（不重复清空其它页面状态）。
+            ExIntent.OpenHome -> {
+                val already = ui.view == ExView.Home
+                ui = ui.copy(
+                    view = ExView.Home,
+                    sheet = ExSheet.None,
+                    dockMenu = null,
+                    chartOpen = false,
+                    homeFilter = if (already) ExHomeFilter.All else ui.homeFilter,
+                    homeScrollTopTick = ui.homeScrollTopTick + 1,
+                )
+            }
+            ExIntent.OpenRadio -> if (ui.view == ExView.Radio) {
+                // 已在电台页：不重载目录，只把列表滚回顶部并收浮层。
+                ui = ui.copy(sheet = ExSheet.None, radioScrollTopTick = ui.radioScrollTopTick + 1)
+            } else {
                 ui = ui.copy(view = ExView.Radio, sheet = ExSheet.None)
                 loadRadio(ui.radioCategory)
             }

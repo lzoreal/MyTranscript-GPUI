@@ -101,9 +101,8 @@ class ExpressiveMeUiTest {
 
     @Test
     fun features_sheet_entry_into_me_shows_month_big_numbers_bars_and_summary() {
-        launch(ExUiState(view = ExView.Home, episodes = emptyList(), nowPlayingId = null, isPlaying = false, me = sampleMe()))
-        // 首页底栏「全部功能」→ 浮层里新增「我的」入口
-        compose.onNodeWithText("全部功能").performClick()
+        launch(ExUiState(view = ExView.Home, sheet = ExSheet.Features, episodes = emptyList(), nowPlayingId = null, isPlaying = false, me = sampleMe()))
+        // 全部功能浮层里新增「我的」入口（底栏已无「全部功能」标签，由「我的」页入口进入本浮层）
         compose.onNodeWithText("我的").performClick()
         assertEquals(ExIntent.OpenMe, intents.last())
         assertEquals(ExView.Me, state.view)
@@ -126,9 +125,9 @@ class ExpressiveMeUiTest {
         compose.onNodeWithText("读过").assertExists()
         // 7 日脉冲标签
         for (label in listOf("日", "一", "二", "三", "四", "五", "六")) compose.onNodeWithText(label).assertExists()
-        // 首屏分组
+        // 首屏分组（底栏第三格也叫「发现」，内容行在前）
         compose.onNodeWithText("浏览").assertExists()
-        compose.onNodeWithText("发现").assertExists()
+        compose.onAllNodesWithText("发现").onFirst().assertExists()
         compose.onAllNodesWithText("电台").onFirst().assertExists() // 分组行 + 底栏「电台」
     }
 
@@ -149,7 +148,8 @@ class ExpressiveMeUiTest {
     @Test
     fun section_rows_emit_discover_radio_favorites_notes_tabs_stats_local_and_settings() {
         launch(ExUiState(view = ExView.Me, episodes = emptyList(), nowPlayingId = null, isPlaying = false, me = sampleMe()))
-        compose.onNodeWithText("发现").performClick()
+        // 底栏第三格也是「发现」（内容行在前）
+        compose.onAllNodesWithText("发现").onFirst().performClick()
         assertEquals(ExIntent.OpenDiscover, intents.last())
         compose.onAllNodesWithText("电台").onFirst().performClick()
         assertEquals(ExIntent.OpenRadio, intents.last())

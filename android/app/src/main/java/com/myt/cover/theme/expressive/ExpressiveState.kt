@@ -976,6 +976,12 @@ data class ExUiState(
     val homeFilter: ExHomeFilter = ExHomeFilter.All,
     val heroId: String? = null,
     val nowPlayingId: String? = null,
+    /** 首页底栏再点「播客」：回首页并回到顶部（+1 触发列表滚顶）。 */
+    val homeScrollTopTick: Int = 0,
+    /** 电台底栏再点「电台」：不重载目录，列表回到顶部（+1 触发）。 */
+    val radioScrollTopTick: Int = 0,
+    /** 搜索底栏再点搜索钮：已在搜索页时只聚焦输入框（+1 触发），不清关键词 / 范围。 */
+    val searchFocusTick: Int = 0,
     val queue: List<ExEpisode> = emptyList(),
     val isPlaying: Boolean = false,
     val positionMs: Long = 0L,
@@ -1438,6 +1444,8 @@ sealed interface ExIntent {
     data class SearchOnline(val query: String) : ExIntent
     /** 点在线目录命中：订阅该播客（已订阅 / 订阅中由桥接忽略）。 */
     data class SubscribeOnline(val feedUrl: String) : ExIntent
+    /** 底栏「播客」：从任意页回首页；已在首页则重置筛选并回到顶部。 */
+    data object OpenHome : ExIntent
     data object OpenRadio : ExIntent
     data object OpenInbox : ExIntent
     data object OpenHistory : ExIntent

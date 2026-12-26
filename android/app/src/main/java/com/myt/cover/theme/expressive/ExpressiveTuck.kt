@@ -24,23 +24,23 @@ class ExTuckAnchors {
         centers.remove(key)
     }
 
-    /** 浮层对应的 Dock 锚点：全部功能/队列从「全部功能」长出，电台相关浮层从「电台」长出。 */
+    /** 浮层 / 长按菜单对应的 Dock 锚点：电台相关浮层从「电台」长出，其余从第三格「发现」长出。 */
     fun anchorFor(sheet: ExSheet): Offset? = centers[anchorKey(sheet)]
 
-    /** 底栏长按菜单对应被长按的那个图标（正在播放菜单挂在「全部功能」上）。 */
+    /** 底栏长按菜单对应被长按的图标（正在播放菜单挂在迷你胶囊对应的第三格中心）。 */
     fun anchorFor(menu: ExDockMenu): Offset? = centers[menuKey(menu)]
 
     companion object {
         fun anchorKey(sheet: ExSheet): String = when (sheet) {
             ExSheet.Station, ExSheet.AddStation, ExSheet.RadioSleep, ExSheet.RadioLyrics, ExSheet.RadioMore -> "radio"
-            else -> "features"
+            else -> "discover"
         }
 
         fun menuKey(menu: ExDockMenu): String = when (menu) {
             ExDockMenu.Library -> "podcasts"
             ExDockMenu.Radio -> "radio"
             ExDockMenu.Search -> "search"
-            ExDockMenu.Player -> "features"
+            ExDockMenu.Player -> "discover"
         }
     }
 }

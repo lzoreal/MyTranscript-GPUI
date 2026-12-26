@@ -93,11 +93,12 @@ class ExpressiveDiscoverUiTest {
     @Test
     fun features_sheet_entry_opens_discover_sections_and_search() {
         launch(ExUiState(view = ExView.Home, sheet = ExSheet.Features, episodes = eps, nowPlayingId = eps[0].id))
-        compose.onNodeWithText("发现").performClick()
+        // 底栏第三格也叫「发现」，浮层在根层后组合（取最后）
+        compose.onAllNodesWithText("发现").onLast().performClick()
         assertEquals(ExIntent.OpenDiscover, intents.last())
         assertEquals(ExView.Discover, state.view)
-        // 标题只此一处（全部功能 Sheet 已收）
-        compose.onAllNodesWithText("发现").assertCountEquals(1)
+        // 标题 + 底栏「发现」标签各一处（全部功能 Sheet 已收）
+        compose.onAllNodesWithText("发现").assertCountEquals(2)
         compose.onNodeWithText("搜索节目、单集、主题").assertExists()
         // 八个分类芯片全部在
         EX_DISC_CHIPS.forEach { compose.onAllNodesWithText(it).onFirst().assertExists() }

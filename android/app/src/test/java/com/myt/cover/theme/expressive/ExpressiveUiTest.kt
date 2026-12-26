@@ -83,7 +83,25 @@ class ExpressiveUiTest {
     private fun reduce(s: ExUiState, i: ExIntent): ExUiState = when (i) {
         is ExIntent.SetFilter -> s.copy(homeFilter = i.filter)
         is ExIntent.SetSearchQuery -> s.copy(searchQuery = i.query)
-        ExIntent.OpenSearch -> s.copy(view = ExView.Search, sheet = ExSheet.None, searchQuery = "", searchScope = ExSearchScope.All)
+        ExIntent.OpenSearch -> if (s.view == ExView.Search) {
+            s.copy(searchFocusTick = s.searchFocusTick + 1)
+        } else {
+            s.copy(view = ExView.Search, sheet = ExSheet.None, searchQuery = "", searchScope = ExSearchScope.All, searchFocusTick = s.searchFocusTick + 1)
+        }
+        ExIntent.OpenHome -> {
+            val already = s.view == ExView.Home
+            s.copy(
+                view = ExView.Home, sheet = ExSheet.None,
+                homeFilter = if (already) ExHomeFilter.All else s.homeFilter,
+                homeScrollTopTick = s.homeScrollTopTick + 1,
+            )
+        }
+        ExIntent.OpenRadio -> if (s.view == ExView.Radio) {
+            s.copy(sheet = ExSheet.None, radioScrollTopTick = s.radioScrollTopTick + 1)
+        } else {
+            s.copy(view = ExView.Radio, sheet = ExSheet.None)
+        }
+        ExIntent.OpenDiscover -> s.copy(view = ExView.Discover, sheet = ExSheet.None)
         ExIntent.OpenSettings -> s.copy(view = ExView.Settings, sheet = ExSheet.None)
         ExIntent.OpenQueue -> s.copy(sheet = ExSheet.Queue)
         ExIntent.OpenFeatures -> s.copy(sheet = ExSheet.Features)
@@ -304,8 +322,9 @@ class ExpressiveUiTest {
         compose.onNodeWithText("继续收听").assertExists()
         // 首页列表里渲染出真实单集标题（LazyColumn 懒加载项）
         compose.onNodeWithText(eps[1].episode.title, substring = true).assertExists()
-        // 底部导航与悬浮迷你胶囊都在
-        compose.onNodeWithText("全部功能").assertExists()
+        // 底部导航与悬浮迷你胶囊都在（底栏第三格改为「发现」，「全部功能」入口在「我的」页）
+        compose.onNodeWithText("发现").assertExists()
+        compose.onAllNodesWithText("全部功能").assertCountEquals(0)
     }
 
     @Test
@@ -362,11 +381,9 @@ class ExpressiveUiTest {
 
     @Test
     fun dock_features_opens_sheet_and_every_entry_dispatches_intent() {
-        launch()
-        compose.onNodeWithText("全部功能").performClick()
-        assertEquals(ExIntent.OpenFeatures, intents.last())
-        // Dock 标签 + Sheet 标题
-        compose.onAllNodesWithText("全部功能").assertCountEquals(2)
+        launch(baseState().copy(sheet = ExSheet.Features))
+        // Dock 已无「全部功能」标签，本体只剩 Sheet 标题一处
+        compose.onAllNodesWithText("全部功能").assertCountEquals(1)
         compose.onNodeWithText("播放队列").assertExists()
         compose.onNodeWithText("文字稿").assertExists()
         compose.onNodeWithText("设置").assertExists()

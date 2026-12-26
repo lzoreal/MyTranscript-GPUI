@@ -1161,7 +1161,11 @@ class ExpressiveDemoController(
     /** 电台相关意图（目录 / 播放 / 详情 / 我的电台 / 播放页 / 歌词）；非电台意图返回 null 交回 reduceInner。 */
     private fun reduceRadio(s: ExUiState, intent: ExIntent): ExUiState? {
         return when (intent) {
-        ExIntent.OpenRadio -> s.copy(view = ExView.Radio, sheet = ExSheet.None)
+        ExIntent.OpenRadio -> if (s.view == ExView.Radio) {
+            s.copy(sheet = ExSheet.None, radioScrollTopTick = s.radioScrollTopTick + 1)
+        } else {
+            s.copy(view = ExView.Radio, sheet = ExSheet.None)
+        }
         is ExIntent.SetRadioCategory -> s.copy(
             radioCategory = intent.key,
             radioStations = demoRadioList(intent.key, s.radioOnAir?.id),
@@ -1466,9 +1470,14 @@ class ExpressiveDemoController(
             recentSearches = emptyList()
             s
         }
-        ExIntent.OpenSearch -> s.copy(
-            view = ExView.Search, sheet = ExSheet.None, searchQuery = "", searchScope = ExSearchScope.All,
-        )
+        ExIntent.OpenSearch -> if (s.view == ExView.Search) {
+            s.copy(searchFocusTick = s.searchFocusTick + 1)
+        } else {
+            s.copy(
+                view = ExView.Search, sheet = ExSheet.None, searchQuery = "", searchScope = ExSearchScope.All,
+                searchFocusTick = s.searchFocusTick + 1,
+            )
+        }
         is ExIntent.SearchScope -> s.copy(searchScope = intent.scope)
         // 提交搜索（点「搜索」/ 键盘 / 点最近搜索词）：记录最近搜索（去重、最近在前、最多 8 条）+ 立即在线检索 + 回到「全部」。
         is ExIntent.SubmitSearch -> {
@@ -1548,6 +1557,16 @@ class ExpressiveDemoController(
             s
         } else {
             s.copy(view = ExView.Player, sheet = ExSheet.None, videoId = null)
+        }
+        ExIntent.OpenHome -> {
+            val already = s.view == ExView.Home
+            s.copy(
+                view = ExView.Home,
+                sheet = ExSheet.None,
+                dockMenu = null,
+                homeFilter = if (already) ExHomeFilter.All else s.homeFilter,
+                homeScrollTopTick = s.homeScrollTopTick + 1,
+            )
         }
         ExIntent.OpenQueue -> s.copy(sheet = ExSheet.Queue)
         ExIntent.OpenFeatures -> s.copy(sheet = ExSheet.Features)
