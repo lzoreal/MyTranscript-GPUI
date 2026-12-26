@@ -490,6 +490,19 @@ class ExpressiveYearEndUiTest {
     }
 
     @Test
+    fun loading_state_uses_animated_skeleton_until_archive_arrives() {
+        launch(ExUiState(view = ExView.YearEnd, yearEndArchive = null))
+        compose.onNodeWithTag("ye-loading").assertExists()
+        compose.onNodeWithTag("ex-skeleton").assertExists()
+        compose.onAllNodesWithText("正在加载年度档案…").assertCountEquals(0)
+        state = state.copy(yearEndArchive = yearEndArchive())
+        compose.waitForIdle()
+        compose.onNodeWithTag("ye-loading").assertDoesNotExist()
+        compose.onNodeWithTag("ex-skeleton").assertDoesNotExist()
+        compose.onNodeWithText("年度档案").assertExists()
+    }
+
+    @Test
     fun discover_entry_opens_year_end() {
         launch(
             ExUiState(

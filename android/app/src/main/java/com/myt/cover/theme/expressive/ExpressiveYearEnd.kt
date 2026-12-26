@@ -98,13 +98,22 @@ fun ExYearEndView(
         }
         if (archive == null) {
             item(key = "loading") {
-                ExText(
-                    text = "正在加载年度档案…",
-                    size = 14.sp,
-                    weight = FontWeight.Medium,
-                    color = p.onSurfaceFaint,
-                    modifier = Modifier.padding(start = 20.dp, top = 28.dp),
-                )
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .padding(top = 10.dp)
+                        .testTag("ye-loading")
+                        .semantics { contentDescription = "正在加载年度档案" },
+                ) {
+                    ExSkeletonLines(
+                        modifier = Modifier.fillMaxWidth(),
+                        lineCount = 6,
+                        lineHeight = 16.dp,
+                        lineSpacing = 14.dp,
+                        widths = listOf(0.46f, 0.82f, 0.96f, 0.58f, 1f, 0.88f),
+                    )
+                }
             }
             return@LazyColumn
         }
