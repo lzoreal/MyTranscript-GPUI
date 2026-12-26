@@ -326,6 +326,8 @@ private fun LyricsTranscriptLines(
                 onClick = {},
                 onLongClick = {},
                 showTime = synced && !focus,
+                // 电台歌词保持整行点亮（对齐播客「逐句」样式），逐词仅用于播客文字稿。
+                wordMode = false,
             )
         }
     }

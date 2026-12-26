@@ -11,6 +11,8 @@ data class ExpressiveLook(
     val appearance: ExAppearance = ExAppearance.Dark,
     val playerStyle: ExPlayerStyle = ExPlayerStyle.AppleMusic,
     val trLang: ExTrLang = ExTrLang.En,
+    /** 文字稿逐词高亮（对齐 Windows prefs.word_mode；默认逐词）。 */
+    val wordMode: Boolean = true,
     val motion: Boolean = true,
     val dynamicColor: Boolean = true,
 )
@@ -31,6 +33,7 @@ object ExpressivePrefs {
     private const val K_APPEARANCE = "appearance"
     private const val K_STYLE = "player_style"
     private const val K_TR_LANG = "tr_lang"
+    private const val K_WORD_MODE = "word_mode"
     private const val K_MOTION = "motion"
     private const val K_DYNAMIC = "dynamic_color"
     /** 液态玻璃被主题关掉之前用户选的非 OFF 档位（只在主题里「关 → 开」时用于恢复原档）。 */
@@ -69,6 +72,7 @@ object ExpressivePrefs {
             appearance = enumOr(prefs.getString(K_APPEARANCE, null), ExAppearance.Dark),
             playerStyle = migratedStyle,
             trLang = enumOr(prefs.getString(K_TR_LANG, null), ExTrLang.En),
+            wordMode = prefs.getBoolean(K_WORD_MODE, true),
             motion = prefs.getBoolean(K_MOTION, true),
             dynamicColor = prefs.getBoolean(K_DYNAMIC, true),
         )
@@ -109,6 +113,13 @@ object ExpressivePrefs {
         sp?.edit()?.putString(K_TR_LANG, lang.name)?.apply()
     }
 
+    fun setWordMode(context: Context, on: Boolean) {
+        ensure(context)
+        if (look.wordMode == on) return
+        look = look.copy(wordMode = on)
+        sp?.edit()?.putBoolean(K_WORD_MODE, on)?.apply()
+    }
+
     fun setMotion(context: Context, on: Boolean) {
         ensure(context)
         if (look.motion == on) return
@@ -144,6 +155,7 @@ object ExpressivePrefs {
             appearance = enumOr(appearance, ExAppearance.Dark),
             playerStyle = enumOr(playerStyle, ExPlayerStyle.AppleMusic),
             trLang = enumOr(trLang, ExTrLang.En),
+            wordMode = look.wordMode,
             motion = motion,
             dynamicColor = dynamicColor,
         )

@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import com.myt.cover.model.WordTime
 import com.myt.cover.reader.SearchField
 import com.myt.cover.reader.SearchHit
 import com.myt.cover.reader.TranscriptSearch
@@ -52,6 +53,7 @@ class ExpressiveTranscriptUiTest {
         lineTarget: ExLineTarget? = null,
         trLookup: Boolean = false,
         trFocus: Boolean = false,
+        trWordMode: Boolean = true,
         trLang: ExTrLang = ExTrLang.En,
         trSearchOpen: Boolean = false,
         trSearchQuery: String = "",
@@ -70,6 +72,7 @@ class ExpressiveTranscriptUiTest {
         isPlaying = false,
         dateLabel = "12月26日 星期六",
         trFocus = trFocus,
+        trWordMode = trWordMode,
         trLang = trLang,
         trLookup = trLookup,
         trSearchOpen = trSearchOpen,
@@ -129,6 +132,7 @@ class ExpressiveTranscriptUiTest {
         is ExIntent.LineBookmarkToggle -> s.copy(lineTarget = s.lineTarget?.let { it.copy(bookmarked = !it.bookmarked) })
         is ExIntent.LineJump -> s.copy(sheet = ExSheet.None, lineTarget = null)
         ExIntent.CloseSheet -> s.copy(sheet = ExSheet.None, lineTarget = null)
+        is ExIntent.SetTrWordMode -> s.copy(trWordMode = i.on)
         else -> s
     }
 
@@ -353,6 +357,90 @@ class ExpressiveTranscriptUiTest {
         swap(base(trFocus = true, trSearchOpen = true, trSearchQuery = "plates", trSearchHits = scan(eps[0].transcript, "plates")))
         compose.onAllNodesWithContentDescription("在本集里查找").assertCountEquals(0)
         compose.onAllNodesWithContentDescription("播放进度").assertCountEquals(0)
+        compose.onNodeWithContentDescription("退出专注").assertExists()
+    }
+
+    /* ------------------------------------------------------------ 逐词高亮行 / 逐词·逐句开关 */
+
+    @Test
+    fun word_mode_chip_toggles_and_word_timed_line_renders_joined_words() {
+        val wordLines = listOf(
+            ExTranscriptLine(
+                startSec = 0.0,
+                endSec = 2.0,
+                en = "Hello brave world",
+                zh = "你好，勇敢的世界",
+                words = listOf(
+                    WordTime("Hello", 0.0, 0.4),
+                    WordTime("brave", 0.4, 1.0),
+                    WordTime("world", 1.0, 1.6),
+                ),
+            ),
+            ExTranscriptLine(startSec = 2.5, endSec = 4.0, en = "Second line", zh = "第二句"),
+        )
+        val ep = eps[0].copy(transcript = wordLines)
+        launch(base(positionMs = 200L, episodes = listOf(ep, eps[1]), nowPlayingId = ep.id, trWordMode = true))
+        // 词级时间拼出的整行文本（单空格）与开关初始态
+        compose.onNodeWithText("Hello brave world").assertExists()
+        compose.onNodeWithText("逐词").assertExists()
+        compose.onAllNodesWithText("逐句").assertCountEquals(0)
+
+        // 切逐句：发意图并由 reducer 落回 trWordMode=false，芯片变「逐句」，正文仍按整句展示
+        compose.onNodeWithText("逐词").performClick()
+        assertEquals(ExIntent.SetTrWordMode(false), intents.last())
+        assertEquals(false, state.trWordMode)
+        compose.waitForIdle()
+        compose.onNodeWithText("逐句").assertExists()
+        compose.onAllNodesWithText("逐词").assertCountEquals(0)
+        compose.onNodeWithText("Hello brave world").assertExists()
+
+        // 再切回逐词
+        compose.onNodeWithText("逐句").performClick()
+        assertEquals(ExIntent.SetTrWordMode(true), intents.last())
+        assertEquals(true, state.trWordMode)
+        compose.waitForIdle()
+        compose.onNodeWithText("逐词").assertExists()
+        compose.onNodeWithText("Hello brave world").assertExists()
+    }
+
+    @Test
+    fun word_mode_falls_back_to_split_words_when_line_has_no_word_timings() {
+        val plainLines = listOf(
+            ExTranscriptLine(startSec = 0.0, endSec = 2.0, en = "Plain words fallback", zh = "无词级时间的兜底"),
+            ExTranscriptLine(startSec = 2.5, endSec = 4.0, en = "Second line", zh = "第二句"),
+        )
+        val ep = eps[0].copy(transcript = plainLines)
+        launch(base(positionMs = 500L, episodes = listOf(ep, eps[1]), nowPlayingId = ep.id, trWordMode = true))
+        // 无词级时间的当前句按空格切词兜底（对齐 Windows），正文仍完整可读
+        compose.onNodeWithText("Plain words fallback").assertExists()
+        compose.onNodeWithText("逐词").assertExists()
+        // 切逐句后同一行文本保持一致，不因模式切换而丢字或变样
+        compose.onNodeWithText("逐词").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("逐句").assertExists()
+        compose.onNodeWithText("Plain words fallback").assertExists()
+    }
+
+    @Test
+    fun word_mode_toggle_hidden_in_focus_and_word_line_still_renders_without_toggle() {
+        val wordLines = listOf(
+            ExTranscriptLine(
+                startSec = 0.0,
+                endSec = 2.0,
+                en = "Focus words here",
+                words = listOf(
+                    WordTime("Focus", 0.0, 0.5),
+                    WordTime("words", 0.5, 1.0),
+                    WordTime("here", 1.0, 1.5),
+                ),
+            ),
+        )
+        val ep = eps[0].copy(transcript = wordLines)
+        launch(base(positionMs = 600L, episodes = listOf(ep), nowPlayingId = ep.id, trFocus = true, trWordMode = true))
+        // 专注模式无芯片行，但逐词行正常呈现
+        compose.onAllNodesWithText("逐词").assertCountEquals(0)
+        compose.onAllNodesWithText("逐句").assertCountEquals(0)
+        compose.onAllNodesWithText("Focus words here").assertCountEquals(1)
         compose.onNodeWithContentDescription("退出专注").assertExists()
     }
 }

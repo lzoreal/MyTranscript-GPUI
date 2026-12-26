@@ -915,6 +915,8 @@ data class ExUiState(
     val settingsFocus: ExSettingsCard? = null,
     val trLang: ExTrLang = ExTrLang.En,
     val trFocus: Boolean = false,
+    /** 文字稿逐词高亮（true = 逐词，false = 逐句整句点亮）；对齐 Windows prefs.word_mode。 */
+    val trWordMode: Boolean = true,
     /** 字幕页当前展示电台歌词（复用文字稿版式）；为 true 时 trReturn 回到电台播放页。 */
     val trRadioLyrics: Boolean = false,
     /** 字幕页当前分段（文字稿 / 笔记 / 书签 / 生词 / 章节）；进字幕页与返回都回到文字稿。 */
@@ -1308,6 +1310,13 @@ data class ExUiState(
             }
             return idx
         }
+
+    /**
+     * 字幕页当前高亮句（对齐 Windows `locateCue`）：取最后一条已开始的句子，读完（最后词终点否则下一句起点 + 0.35s）后返回 -1，
+     * 避免播到稿尾或句间长静音时最后一句/下一句前空档仍一直亮着、逐词高亮停在最后一个词。
+     */
+    val transcriptActiveLine: Int
+        get() = activeTranscriptLineIndex(transcript, positionMs / 1000.0)
 
     val chapters: List<Chapter> get() = nowPlaying?.chapters.orEmpty()
 }
@@ -1704,6 +1713,8 @@ sealed interface ExIntent {
     /** 字幕页：切换本集分段（文字稿 / 笔记 / 书签 / 生词 / 章节）。 */
     data class SetTrTab(val tab: ExTrTab) : ExIntent
     data class SetTrFocus(val on: Boolean) : ExIntent
+    /** 字幕页：逐词/逐句高亮切换（持久化，对齐 Windows prefs.word_mode）。 */
+    data class SetTrWordMode(val on: Boolean) : ExIntent
     /** 开 / 关文字稿查词模式。 */
     data class SetTrLookup(val on: Boolean) : ExIntent
     /** 字幕页：展开本集内查找（与查词模式互斥）。 */

@@ -166,6 +166,26 @@ class ExpressivePrefsTest {
     }
 
     @Test
+    fun word_mode_defaults_on_persists_switch_and_survives_import_sync() {
+        // 默认逐词高亮
+        assertTrue(ExpressivePrefs.look.wordMode)
+        ExpressivePrefs.setWordMode(app, false)
+        assertFalse(ExpressivePrefs.look.wordMode)
+        awaitDisk("word_mode flushed false") {
+            !sp().getBoolean("word_mode", true)
+        }
+        // 重启恢复为逐句
+        ExpressivePrefs.resetForTests()
+        ExpressivePrefs.ensure(app)
+        assertFalse(ExpressivePrefs.look.wordMode)
+
+        // 主题备份导入同步不覆盖本机逐词/逐句偏好
+        ExpressivePrefs.applyImportedSync(app, "expressive", "Light", "Circle", "Zh", true, true)
+        assertFalse(ExpressivePrefs.look.wordMode)
+        assertTrue(ExpressivePrefs.look.motion)
+    }
+
+    @Test
     fun cold_start_rereads_persisted_look() {
         ExpressivePrefs.setAppearance(app, ExAppearance.Light)
         ExpressivePrefs.setPlayerStyle(app, ExPlayerStyle.Immersive)

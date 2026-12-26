@@ -1085,6 +1085,7 @@ class ExpressiveBridge internal constructor(
                 video = video,
                 lineTarget = if (ui.view == ExView.Video || ui.view == ExView.Transcript) ui.lineTarget else null,
                 trLookup = ui.trLookup,
+                trWordMode = ExpressivePrefs.look.wordMode,
                 word = word,
                 shareId = ui.shareId,
                 share = share,
@@ -2058,6 +2059,7 @@ class ExpressiveBridge internal constructor(
                 // 进全屏专注时收起查找栏（专注只留当前句），回到普通模式不自动弹回。
                 ui.copy(trFocus = true, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
             } else ui.copy(trFocus = false)
+            is ExIntent.SetTrWordMode -> ExpressivePrefs.setWordMode(app, intent.on)
             // 查词模式 / 查词卡：与经典 WordLookupSheet 同一套生词本方法（addOrUpdateVocab / toggleVocabKnown / removeVocab 自带 toast）
             is ExIntent.SetTrLookup -> ui = if (intent.on) {
                 ui.copy(trLookup = true, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())

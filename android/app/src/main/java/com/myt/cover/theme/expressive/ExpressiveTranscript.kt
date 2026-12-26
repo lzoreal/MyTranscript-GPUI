@@ -1,6 +1,18 @@
 package com.myt.cover.theme.expressive
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.text.withStyle
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableDoubleStateOf
+import com.myt.cover.model.WordTime
+import com.myt.cover.ui.Motion
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -102,7 +114,7 @@ private fun ExTranscriptNormal(
 ) {
     val listState = rememberLazyListState()
     val lines = state.transcript
-    val current = state.currentLine
+    val current = state.transcriptActiveLine
     Box(modifier.fillMaxSize()) {
         ExAmbient(ExAmbientMode.Transcript, Modifier.matchParentSize(), bass = bass)
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -126,6 +138,13 @@ private fun ExTranscriptNormal(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
+                        ExChip(
+                            text = if (state.trWordMode) "逐词" else "逐句",
+                            onClick = { send(ExIntent.SetTrWordMode(!state.trWordMode)) },
+                            selected = state.trWordMode,
+                            height = 32.dp,
+                            horizontalPadding = 12.dp,
+                        )
                         ExChip(
                             text = if (state.trLookup) "退出查词" else "查词",
                             onClick = { send(ExIntent.SetTrLookup(!state.trLookup)) },
@@ -238,7 +257,7 @@ private fun ExTranscriptFocus(
     val p = exPalette()
     val listState = rememberLazyListState()
     val lines = state.transcript
-    val current = state.currentLine
+    val current = state.transcriptActiveLine
     BoxWithConstraints(modifier.fillMaxSize()) {
         val viewport = maxHeight
         val pad = viewport * 0.44f
@@ -345,6 +364,11 @@ private fun TranscriptLines(
                 rangesZh = if (searchLive) rangesZh[i].orEmpty() else emptyList(),
                 activeEn = if (hitLine && activeHit?.field == SearchField.EN) activeHit.range else null,
                 activeZh = if (hitLine && activeHit?.field == SearchField.ZH) activeHit.range else null,
+                wordMode = state.trWordMode,
+                wordBaseMs = state.positionMs,
+                wordPlaying = state.isPlaying,
+                wordSpeed = state.speed,
+                wordNextSec = lines.getOrNull(i + 1)?.startSec ?: line.endSec,
             )
         }
     }
@@ -366,9 +390,22 @@ internal fun TranscriptLineItem(
     activeZh: IntRange? = null,
     /** 普通模式左侧时间列；电台歌词等非时间轴文本可关闭。 */
     showTime: Boolean = true,
+    /** 逐词高亮开关 / 当前播放进度（毫秒）/ 是否在播 / 倍速（逐词时钟按帧插值，500ms 桥接进度间不卡词）。 */
+    wordMode: Boolean = true,
+    wordBaseMs: Long = 0L,
+    wordPlaying: Boolean = false,
+    wordSpeed: Float = 1f,
+    /** 当前句的推进截止点（下一句起点 / 末句终点）：无词级时间时按句内进度均匀点亮。 */
+    wordNextSec: Double = 0.0,
 ) {
     val p = exPalette()
     val dim = !isCurrent
+    // 对齐 Windows `reader_full.rs`：词级稿以 words 拼成单空格正文；无词表时按空格切词兜底。
+    val plainEn = remember(line.words, line.en) {
+        if (line.words.isEmpty()) line.en else line.words.joinToString(" ") { it.text }
+    }
+    val wordActive = isCurrent && wordMode && (line.words.isNotEmpty() || line.en.isNotBlank()) &&
+        !lookup && rangesEn.isEmpty()
     val stateModifier = if (focus && dim) {
         Modifier.graphicsLayer {
             alpha = 0.30f
@@ -387,15 +424,33 @@ internal fun TranscriptLineItem(
     }
     if (focus) {
         Column(Modifier.fillMaxWidth().then(clickModifier).then(stateModifier)) {
-            ExText(
-                text = line.en,
-                size = 28.sp,
-                weight = FontWeight.Bold,
-                maxLines = Int.MAX_VALUE,
-                lineHeight = 34.sp,
-                letterSpacing = (-0.3).sp,
-                color = p.onSurface,
-            )
+            if (wordActive) {
+                WordTimedLineText(
+                    line = line,
+                    baseMs = wordBaseMs,
+                    playing = wordPlaying,
+                    speed = wordSpeed,
+                    nextSec = wordNextSec,
+                    color = p.onSurface,
+                    pendingColor = p.onSurface.copy(alpha = 0.38f),
+                    pillColor = p.primary.copy(alpha = 0.22f),
+                    size = 28.sp,
+                    weight = FontWeight.Bold,
+                    lineHeight = 34.sp,
+                    letterSpacing = (-0.3).sp,
+                    large = true,
+                )
+            } else {
+                ExText(
+                    text = plainEn,
+                    size = 28.sp,
+                    weight = FontWeight.Bold,
+                    maxLines = Int.MAX_VALUE,
+                    lineHeight = 34.sp,
+                    letterSpacing = (-0.3).sp,
+                    color = p.onSurface,
+                )
+            }
             if (zhMode && line.zh.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
                 ExText(
@@ -437,7 +492,23 @@ internal fun TranscriptLineItem(
         Column(Modifier.weight(1f)) {
             val enColor = if (isCurrent) p.onSurface else p.onSurfaceVariant.copy(alpha = 0.74f)
             if (!zhMode) {
-                if (rangesEn.isNotEmpty()) {
+                if (wordActive) {
+                    WordTimedLineText(
+                        line = line,
+                        baseMs = wordBaseMs,
+                        playing = wordPlaying,
+                        speed = wordSpeed,
+                        nextSec = wordNextSec,
+                        color = p.onSurface,
+                        pendingColor = p.onSurface.copy(alpha = 0.40f),
+                        pillColor = p.primary.copy(alpha = 0.20f),
+                        size = 23.sp,
+                        weight = FontWeight.Bold,
+                        lineHeight = 29.sp,
+                        letterSpacing = (-0.3).sp,
+                        large = false,
+                    )
+                } else if (rangesEn.isNotEmpty()) {
                     HighlightedLineText(
                         text = line.en, ranges = rangesEn, active = activeEn,
                         color = enColor,
@@ -448,7 +519,7 @@ internal fun TranscriptLineItem(
                     )
                 } else {
                     EnLineText(
-                        text = line.en,
+                        text = if (lookup) line.en else plainEn,
                         lookup = lookup,
                         onWordTap = onWordTap,
                         onLongClick = onLongClick,
@@ -460,7 +531,23 @@ internal fun TranscriptLineItem(
                     )
                 }
             } else {
-                if (rangesEn.isNotEmpty()) {
+                if (wordActive) {
+                    WordTimedLineText(
+                        line = line,
+                        baseMs = wordBaseMs,
+                        playing = wordPlaying,
+                        speed = wordSpeed,
+                        nextSec = wordNextSec,
+                        color = p.onSurface,
+                        pendingColor = p.onSurface.copy(alpha = 0.40f),
+                        pillColor = p.primary.copy(alpha = 0.20f),
+                        size = 20.sp,
+                        weight = FontWeight.Bold,
+                        lineHeight = 26.sp,
+                        letterSpacing = (-0.2).sp,
+                        large = false,
+                    )
+                } else if (rangesEn.isNotEmpty()) {
                     HighlightedLineText(
                         text = line.en, ranges = rangesEn, active = activeEn,
                         color = enColor,
@@ -471,7 +558,7 @@ internal fun TranscriptLineItem(
                     )
                 } else {
                     EnLineText(
-                        text = line.en,
+                        text = if (lookup) line.en else plainEn,
                         lookup = lookup,
                         onWordTap = onWordTap,
                         onLongClick = onLongClick,
@@ -520,6 +607,148 @@ internal fun TranscriptLineItem(
             }
         }
     }
+}
+
+/**
+ * 逐词高亮行（对齐 Windows `reader_full.rs` / 经典 `ReaderScreen` 的 Apple Podcasts 式词级高亮）：
+ * - 活跃词 = 最后一个已开始的词（与 `WordHighlight.layout` 同口径）；已读与当前词用主文字色，未读词降透明度；
+ * - 播放中用 `withFrameNanos` 在 500ms 桥接进度之间按倍速插值，词边界即时切换不卡顿；暂停时用快照进度；
+ * - 当前词字形框由 `TextLayoutResult` 的基线与字号计算，圆角高亮块用 Animatable 平移，切词约 110ms 缓动。
+ * 文本内容由 `line.words` 以单空格拼接（与词级时间切分同源），所以高亮区间与字形严格对应。
+ */
+@Composable
+private fun WordTimedLineText(
+    line: ExTranscriptLine,
+    baseMs: Long,
+    playing: Boolean,
+    speed: Float,
+    color: Color,
+    pendingColor: Color,
+    pillColor: Color,
+    size: TextUnit,
+    weight: FontWeight,
+    lineHeight: TextUnit,
+    letterSpacing: TextUnit,
+    large: Boolean,
+    nextSec: Double = line.endSec,
+) {
+    // 无词表时对齐 Windows 真壳按空格切词兜底（句内进度均匀点亮）；词表存在时原样使用。
+    val words = remember(line) {
+        if (line.words.isNotEmpty()) {
+            line.words
+        } else {
+            line.en.split(' ').filter { it.isNotEmpty() }.map { WordTime(it, 0.0, 0.0) }
+        }
+    }
+    val offsets = remember(words) {
+        var cursor = 0
+        words.map { w ->
+            val s = cursor
+            cursor += w.text.length
+            val e = cursor
+            cursor += 1 // 词间一个空格
+            s to e
+        }
+    }
+    var clockSec by remember(line) { mutableDoubleStateOf(baseMs / 1000.0) }
+    LaunchedEffect(line, baseMs, playing, speed) {
+        clockSec = baseMs / 1000.0
+        if (!playing) return@LaunchedEffect
+        val sp = clampWordSpeed(speed)
+        var originNs = 0L
+        while (true) {
+            withFrameNanos { now ->
+                if (originNs == 0L) originNs = now
+                val elapsedMs = (now - originNs) / 1_000_000.0
+                clockSec = wordClockSec(baseMs, elapsedMs, sp)
+            }
+        }
+    }
+    val sentenceEnd = if (nextSec > line.startSec) nextSec else line.endSec
+    // 只在跨过词边界时改变（派生状态），避免每帧都重建 AnnotatedString 触发整段重排。
+    val activeIndex by remember(words, line.startSec, sentenceEnd) {
+        derivedStateOf { activeWordIndex(words, clockSec, line.startSec, sentenceEnd) }
+    }
+    val annotated = remember(words, activeIndex, color, pendingColor) {
+        buildAnnotatedString {
+            words.forEachIndexed { i, w ->
+                if (i > 0) append(" ")
+                val c = if (activeIndex < 0 || i > activeIndex) pendingColor else color
+                withStyle(SpanStyle(color = c)) { append(w.text) }
+            }
+        }
+    }
+    var layout by remember(line) { mutableStateOf<TextLayoutResult?>(null) }
+    val density = LocalDensity.current
+    val padH = with(density) { 4.dp.toPx() }
+    val radius = with(density) { (if (large) 9.dp else 7.dp).toPx() }
+    val fontPx = with(density) { size.toPx() }
+    val activeSpan = offsets.getOrNull(activeIndex)
+    // 按字形框收紧到约 1.26em（基线上 0.92em / 基线下 0.34em），Apple 式高亮贴近文字而不是整行行高。
+    val targetRect: Rect? = remember(layout, activeIndex, activeSpan, fontPx, padH) {
+        val l = layout
+        val span = activeSpan
+        if (l == null || span == null) {
+            null
+        } else {
+            val textLength = l.layoutInput.text.length
+            val start = span.first.coerceIn(0, textLength)
+            val end = span.second.coerceIn(0, textLength)
+            if (end <= start) {
+                null
+            } else {
+                val first = l.getBoundingBox(start)
+                val last = l.getBoundingBox(end - 1)
+                val lineIndex = l.getLineForOffset(start)
+                val baseline = l.getLineBaseline(lineIndex)
+                val top = baseline - fontPx * 0.92f
+                val bottom = baseline + fontPx * 0.34f
+                val sameLine = first.top == last.top && first.bottom == last.bottom
+                val left = if (sameLine) minOf(first.left, last.left) else first.left
+                val right = if (sameLine) maxOf(first.right, last.right) else first.right
+                Rect(left = left - padH, top = top, right = right + padH, bottom = bottom)
+            }
+        }
+    }
+    val highlightRect = remember(line) { Animatable(Rect.Zero, Rect.VectorConverter) }
+    val highlightAlpha = animateFloatAsState(
+        targetValue = if (targetRect != null) 1f else 0f,
+        animationSpec = tween(durationMillis = Motion.PRESS),
+        label = "exWordHighlightAlpha",
+    )
+    LaunchedEffect(targetRect) {
+        val target = targetRect ?: return@LaunchedEffect
+        if (highlightRect.value.width <= 0f) {
+            highlightRect.snapTo(target)
+        } else {
+            highlightRect.animateTo(
+                targetValue = target,
+                animationSpec = tween(durationMillis = Motion.PRESS, easing = Motion.Decel),
+            )
+        }
+    }
+    Text(
+        text = annotated,
+        modifier = Modifier.fillMaxWidth().drawBehind {
+            val r = highlightRect.value
+            val alpha = highlightAlpha.value
+            if (alpha > 0.01f && r.width > 0f) {
+                drawRoundRect(
+                    color = pillColor.copy(alpha = pillColor.alpha * alpha),
+                    topLeft = r.topLeft,
+                    size = r.size,
+                    cornerRadius = CornerRadius(radius, radius),
+                )
+            }
+        },
+        onTextLayout = { layout = it },
+        color = color,
+        fontSize = size,
+        fontWeight = weight,
+        fontFamily = ExFontFamily,
+        lineHeight = lineHeight,
+        letterSpacing = letterSpacing,
+    )
 }
 
 /** 查找命中高亮文本：命中区间铺主色底，当前命中更亮；其余排版参数与 [ExText] 同口径。 */
