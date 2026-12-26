@@ -1,5 +1,17 @@
 package com.myt.cover.theme.expressive
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -52,6 +64,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.myt.cover.ui.Motion
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
 import com.myt.cover.ui.motion.Signature
@@ -134,34 +147,29 @@ fun ExRadioView(
                 }
 
                 val air = state.radioOnAir
-                if (air != null) {
-                    Spacer(Modifier.height(8.dp))
-                    val liveId = state.radioLiveId
-                    val liveHere = liveId != null && state.live.episodeId == liveId && (state.live.on || state.live.err)
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                        ExRadioOnAirCard(
-                            station = air,
-                            nowLine = state.radioNowLine,
-                            player = state.radioPlayer?.takeIf { it.station.id == air.id },
-                            playing = state.isPlaying,
-                            liveAvailable = state.live.moduleOn && liveId != null,
-                            liveHere = state.live.on && liveHere,
-                            onOpen = { send(ExIntent.OpenRadioPlayer) },
-                            onToggleLive = { send(ExIntent.LiveToggle) },
-                            onTogglePlay = { send(ExIntent.ToggleRadioPlay) },
-                        )
-                    }
-                    if (liveHere) {
-                        Spacer(Modifier.height(12.dp))
-                        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                            ExRadioLiveSection(state, send)
+                val motionOn = LocalExpressiveMotion.current
+                // 在播卡 ↔ 继续收听回落卡：换台时淡入并轻微上移；关闭「界面动效」时直切。
+                if (air != null || hero != null) {
+                    val top = if (air != null) RadioTopStation(onAir = true, station = air) else RadioTopStation(onAir = false, station = hero!!)
+                    if (!motionOn) {
+                        RadioTopCard(top, state, send)
+                    } else {
+                        AnimatedContent(
+                            targetState = top,
+                            contentKey = { "${it.onAir}:${it.station.id}" },
+                            transitionSpec = {
+                                (
+                                    fadeIn(tween(Motion.BASE, easing = Motion.Decel)) +
+                                        slideInVertically(tween(Motion.BASE, easing = Motion.Decel)) { it / 20 }
+                                    ) togetherWith (
+                                    fadeOut(tween(Motion.EXIT, easing = Motion.Accel)) +
+                                        slideOutVertically(tween(Motion.EXIT, easing = Motion.Accel)) { -it / 28 }
+                                    )
+                            },
+                            label = "exRadioTop",
+                        ) { shown ->
+                            RadioTopCard(shown, state, send)
                         }
-                    }
-                } else if (hero != null) {
-                    // 没有活动台：不摆空 Hero，回落到收藏 / 自建 / 目录首台「继续收听」。
-                    Spacer(Modifier.height(8.dp))
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                        ExRadioResumeHero(station = hero, send = send)
                     }
                 }
 
@@ -316,6 +324,7 @@ fun ExRadioView(
                     station = st,
                     playing = st.id == playingId,
                     send = send,
+                    modifier = exAnimateItem(),
                 )
             }
             item(key = "list-foot", contentType = "foot") { Spacer(Modifier.height(4.dp)) }
@@ -339,6 +348,49 @@ private fun radioListTitle(categoryKey: String): String = when (categoryKey) {
     else -> {
         val label = ExRadioCat.entries.firstOrNull { it.key == categoryKey }?.label.orEmpty()
         if (label.isBlank()) "电台目录" else "${label}电台"
+    }
+}
+
+/** 电台页顶部主卡数据：活动台（在播卡）或回落站（继续收听卡）。 */
+private data class RadioTopStation(val onAir: Boolean, val station: ExStation)
+
+/** 电台页顶部主卡：有活动台显示在播卡 + 可展开的实时识别区，否则回落为「继续收听」卡。 */
+@Composable
+private fun RadioTopCard(top: RadioTopStation, state: ExUiState, send: (ExIntent) -> Unit) {
+    val motionOn = LocalExpressiveMotion.current
+    val liveId = state.radioLiveId
+    val liveHere = liveId != null && state.live.episodeId == liveId && (state.live.on || state.live.err)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        if (top.onAir) {
+            val station = top.station
+            Spacer(Modifier.height(8.dp))
+            ExRadioOnAirCard(
+                station = station,
+                nowLine = state.radioNowLine,
+                player = state.radioPlayer?.takeIf { it.station.id == station.id },
+                playing = state.isPlaying,
+                liveAvailable = state.live.moduleOn && liveId != null,
+                liveHere = state.live.on && liveHere,
+                onOpen = { send(ExIntent.OpenRadioPlayer) },
+                onToggleLive = { send(ExIntent.LiveToggle) },
+                onTogglePlay = { send(ExIntent.ToggleRadioPlay) },
+            )
+            if (motionOn) {
+                AnimatedVisibility(
+                    visible = liveHere,
+                    enter = fadeIn(tween(Motion.BASE)) + expandVertically(tween(Motion.BASE)),
+                    exit = fadeOut(tween(Motion.EXIT)) + shrinkVertically(tween(Motion.EXIT)),
+                ) {
+                    Box(Modifier.padding(top = 12.dp)) { ExRadioLiveSection(state, send) }
+                }
+            } else if (liveHere) {
+                Box(Modifier.padding(top = 12.dp)) { ExRadioLiveSection(state, send) }
+            }
+        } else {
+            // 没有活动台：不摆空 Hero，回落到收藏 / 自建 / 目录首台「继续收听」。
+            Spacer(Modifier.height(8.dp))
+            ExRadioResumeHero(station = top.station, send = send)
+        }
     }
 }
 
@@ -1018,12 +1070,13 @@ private fun ExRadioStationRow(
     station: ExStation,
     playing: Boolean,
     send: (ExIntent) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val p = exPalette()
     val detailLine = stationRowDetail(station)
     val tagLine = stationTagLine(station)
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 2.dp)
             .clip(RoundedCornerShape(18.dp))
