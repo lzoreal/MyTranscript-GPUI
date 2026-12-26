@@ -135,17 +135,14 @@ internal fun ExAdPanelItem(ad: ExAdPanel, episodeId: String, send: (ExIntent) ->
                 text = if (ad.autoSkip) "自动跳过 · 开" else "自动跳过 · 关",
                 onClick = { send(ExIntent.ToggleAdAutoSkip) },
                 selected = ad.autoSkip,
-                height = 34.dp,
             )
             ExChip(
                 text = "级别：${ad.levelLabel}",
                 onClick = { send(ExIntent.CycleAdSkipLevel) },
-                height = 34.dp,
             )
             ExChip(
                 text = aiLabel,
                 onClick = { if (!ad.aiBusy) send(ExIntent.AdScanWithAi(episodeId)) },
-                height = 34.dp,
             )
         }
         if (!ad.aiConfigured) {
@@ -247,7 +244,6 @@ internal fun ExAdPanelItem(ad: ExAdPanel, episodeId: String, send: (ExIntent) ->
             ExChip(
                 text = "从当前时间标记广告",
                 onClick = { send(ExIntent.AdMarkBegin) },
-                height = 34.dp,
                 modifier = Modifier.padding(top = 12.dp),
             )
         } else {
@@ -376,7 +372,6 @@ internal fun ExAskPanelItem(ask: ExAskPanel, episodeId: String, send: (ExIntent)
             ExChip(
                 text = "检索原话",
                 onClick = { send(ExIntent.AskSearchNow(episodeId)) },
-                height = 34.dp,
                 horizontalPadding = 13.dp,
             )
         }
@@ -389,7 +384,6 @@ internal fun ExAskPanelItem(ask: ExAskPanel, episodeId: String, send: (ExIntent)
             ExChip(
                 text = if (aiLoading) "AI 回答中…" else "AI 回答",
                 onClick = { if (!aiLoading) send(ExIntent.AskAiNow(episodeId)) },
-                height = 34.dp,
             )
             val hint = when {
                 !ask.aiConfigured -> "需先配置 Gemini"
@@ -577,7 +571,6 @@ internal fun ExAsrPanelItem(asr: ExAsrPanel, episodeId: String, send: (ExIntent)
                     ExChip(
                         text = "暂停下载",
                         onClick = { send(ExIntent.CancelAsrModelDownload) },
-                        height = 34.dp,
                     )
                     ExText("约 42 MB", size = 11.5.sp, weight = FontWeight.Medium, color = p.onSurfaceFaint)
                 }
@@ -601,7 +594,6 @@ internal fun ExAsrPanelItem(asr: ExAsrPanel, episodeId: String, send: (ExIntent)
                     ExChip(
                         text = if (asr.modelError != null) "重试下载模型" else "下载离线模型",
                         onClick = { send(ExIntent.DownloadAsrModel) },
-                        height = 34.dp,
                         leading = { MpIcon(MpIconKind.Download, Modifier.size(14.dp), p.onSurface) },
                     )
                     ExText("约 42 MB", size = 11.5.sp, weight = FontWeight.Medium, color = p.onSurfaceFaint)
@@ -630,7 +622,6 @@ internal fun ExAsrPanelItem(asr: ExAsrPanel, episodeId: String, send: (ExIntent)
                 ExChip(
                     text = if (asr.hasAudio) "下载本集音频" else "本集没有可下载音频",
                     onClick = { if (asr.hasAudio) send(ExIntent.DownloadEpisode(episodeId)) },
-                    height = 34.dp,
                     modifier = Modifier.padding(top = 10.dp),
                 )
             }
@@ -648,7 +639,6 @@ internal fun ExAsrPanelItem(asr: ExAsrPanel, episodeId: String, send: (ExIntent)
             ExChip(
                 text = "取消转写",
                 onClick = { send(ExIntent.CancelTranscribe(episodeId)) },
-                height = 34.dp,
                 modifier = Modifier.padding(top = 10.dp),
             )
             return@Column
@@ -679,7 +669,6 @@ internal fun ExAsrPanelItem(asr: ExAsrPanel, episodeId: String, send: (ExIntent)
         ExChip(
             text = if (asr.resultCount != null || asr.hasCache) "重新转写" else "离线转写本集",
             onClick = { send(ExIntent.TranscribeOffline(episodeId)) },
-            height = 34.dp,
             modifier = Modifier.padding(top = 10.dp),
             leading = { MpIcon(MpIconKind.Mic, Modifier.size(14.dp), p.onSurface) },
         )

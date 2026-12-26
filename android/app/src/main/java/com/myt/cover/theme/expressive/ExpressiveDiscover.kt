@@ -394,7 +394,6 @@ internal fun ExChartSheet(state: ExUiState, send: (ExIntent) -> Unit) {
                     ExChip(
                         text = region,
                         selected = state.chartRegion == region,
-                        height = 34.dp,
                         onClick = { send(ExIntent.SelectChartRegion(region)) },
                     )
                 }
@@ -411,7 +410,6 @@ internal fun ExChartSheet(state: ExUiState, send: (ExIntent) -> Unit) {
                     ExChip(
                         text = tab,
                         selected = state.chartTab == tab,
-                        height = 34.dp,
                         onClick = { send(ExIntent.SelectChartTab(tab)) },
                     )
                 }

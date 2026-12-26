@@ -224,7 +224,6 @@ fun ExEpisodeView(
                     ExChip(
                         text = "AI 生成章节",
                         onClick = { send(ExIntent.GenerateEpisodeChapters(d.id)) },
-                        height = 34.dp,
                         horizontalPadding = 12.dp,
                     )
                 }

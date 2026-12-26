@@ -636,7 +636,6 @@ internal fun StationSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
                 ExChip(
                     text = "重试",
                     onClick = { send(ExIntent.RetryRadioSchedule) },
-                    height = 34.dp,
                     horizontalPadding = 14.dp,
                     modifier = Modifier.padding(top = 6.dp),
                 )

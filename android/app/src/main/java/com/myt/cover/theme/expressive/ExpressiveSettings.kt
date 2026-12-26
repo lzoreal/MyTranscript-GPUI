@@ -182,7 +182,6 @@ fun ExSettingsView(
                             text = label,
                             selected = state.live.leadSecs == sec,
                             onClick = { send(ExIntent.SetAdvanceSecs(sec)) },
-                            height = 34.dp,
                             horizontalPadding = 12.dp,
                         )
                     }
@@ -1233,7 +1232,6 @@ private fun <T> ExSettingsChoice(
                     text = text,
                     selected = value == selected,
                     onClick = { onSelect(value) },
-                    height = 34.dp,
                     horizontalPadding = 12.dp,
                 )
             }
