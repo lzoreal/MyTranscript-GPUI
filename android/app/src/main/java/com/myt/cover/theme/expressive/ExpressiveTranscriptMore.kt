@@ -113,7 +113,7 @@ private fun ReaderSheetRow(
 
 /**
  * 字幕页「更多」浮层（对齐经典 ReaderScreen moreSheet）：
- * 阅读（阅读设置）/ 本集文字稿（复制全文 · 导出 SRT/JSON · 重新加载）/ 学习工具（精听 · 查词 · 复读 · 本集问答 ·
+ * 阅读（逐词高亮 · 本集内查找 · 阅读设置）/ 本集文字稿（复制全文 · 导出 SRT/JSON · 重新加载）/ 学习工具（精听 · 查词 · 复读 · 本集问答 ·
  * 广告区间 · 摘录当前句 · 打开摘录本）/ 离线（离线转写 Vosk）。
  */
 @Composable
@@ -129,6 +129,18 @@ internal fun ReaderMoreSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
     ) {
         ReaderSheetHeader("更多", "关闭更多", onClose = { send(ExIntent.CloseSheet) })
         ReaderSheetLabel("阅读")
+        ReaderSheetRow(
+            label = "逐词高亮",
+            value = if (state.trWordMode) "逐词" else "逐句",
+            selected = state.trWordMode,
+        ) {
+            send(ExIntent.SetTrWordMode(!state.trWordMode))
+            send(ExIntent.CloseSheet)
+        }
+        ReaderSheetRow(label = "本集内查找") {
+            send(ExIntent.CloseSheet)
+            send(ExIntent.OpenTrSearch)
+        }
         ReaderSheetRow(label = "阅读设置", value = "${state.readerFontSp.toInt()} sp") {
             send(ExIntent.OpenReaderStyle)
         }

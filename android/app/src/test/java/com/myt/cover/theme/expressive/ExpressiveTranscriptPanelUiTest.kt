@@ -109,15 +109,18 @@ class ExpressiveTranscriptPanelUiTest {
         for (label in listOf("文字稿", "笔记", "书签", "生词", "章节")) {
             compose.onNode(hasText(label) and hasClickAction()).assertExists()
         }
-        compose.onNodeWithText("查词").assertExists()
+        compose.onNodeWithContentDescription("更多").assertExists()
+        compose.onAllNodesWithText("查词").assertCountEquals(0)
+        compose.onAllNodesWithText("查找").assertCountEquals(0)
 
-        // 笔记：本集笔记（ep-0 的引用句 + 正文），文字稿专属控件隐藏
+        // 笔记：本集笔记（ep-0 的引用句 + 正文），朗读模式入口隐藏
         clickChip("笔记")
         assertEquals(ExTrTab.Notes, state.trTab)
         compose.onNodeWithText("“先问是什么，再问为什么。”").assertExists()
         compose.onNodeWithText("听到这里暂停了一下：先描述现象，不急着解释；解释得越早，看到的越少。", substring = true).assertExists()
-        assertNoText("查词")
-        assertNoText("查找")
+        assertNoText("查看查词模式")
+        compose.onAllNodesWithText("查词").assertCountEquals(0)
+        compose.onAllNodesWithText("查找").assertCountEquals(0)
 
         // 书签：本集书签
         clickChip("书签")
@@ -149,8 +152,9 @@ class ExpressiveTranscriptPanelUiTest {
         compose.onNode(hasText("“先问是什么，再问为什么。”") and hasClickAction()).performClick()
         assertTrue(intents.contains(ExIntent.SetTrTab(ExTrTab.Text)))
         assertEquals(ExTrTab.Text, state.trTab)
-        // 回到文字稿：查词 / 查找 / 更多 行重新出现
-        compose.onNodeWithText("查词").assertExists()
+        // 回到文字稿：顶栏「更多」入口重新出现，一级不再展开文字芯片
+        compose.onNodeWithContentDescription("更多").assertExists()
+        compose.onAllNodesWithText("查词").assertCountEquals(0)
     }
 
     @Test
@@ -239,10 +243,11 @@ class ExpressiveTranscriptPanelUiTest {
     fun switching_back_to_text_restores_transcript_controls() {
         launch(base(tab = ExTrTab.Notes))
         assertNoText("查词")
+        assertNoText("查找")
         compose.onNode(hasText("文字稿") and hasClickAction()).performClick()
         assertEquals(ExTrTab.Text, state.trTab)
-        compose.onNodeWithText("查词").assertExists()
-        compose.onNodeWithText("查找").assertExists()
-        compose.onNodeWithText("更多").assertExists()
+        compose.onNodeWithContentDescription("更多").assertExists()
+        compose.onAllNodesWithText("查词").assertCountEquals(0)
+        compose.onAllNodesWithText("查找").assertCountEquals(0)
     }
 }

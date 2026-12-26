@@ -43,7 +43,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -85,8 +87,8 @@ import kotlin.math.roundToInt
 
 /**
  * 字幕 / 文字稿：
- * - 普通：顶栏（返回 / 语言段控 EN·简中 / 展开）+ 当前句放大 + 底部迷你胶囊；
- * - 全屏专注：隐去顶栏与迷你胶囊，当前句 31sp 居中，邻句 30% 透明 + 3.4dp 模糊，上下渐隐，右上玻璃退出钮；
+ * - 普通：顶栏（返回 / 语言段控 EN·简中 / 更多 / 展开）+ 当前句放大 + 底部迷你胶囊；
+ * - 全屏专注：隐去顶栏与迷你胶囊，当前句 28sp 居中、上一句/下一句低对比作上下文，右上退出钮；
  * - 背景 [ExAmbient] 随低音包络 [bass] 呼吸；
  * - 简中模式每句追加译文与拼音音译（字段为空时该行自动省略）。
  */
@@ -128,39 +130,20 @@ private fun ExTranscriptNormal(
                 ExLiveAsrBar(state, send, Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp))
                 ExLiveTranscript(state, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp))
             } else {
-                // 查词模式 / 本集内查找：与经典一致，两者互斥（开查找自动退查词，开查词自动收查找）。
+                // 查词 / 本集内查找：与经典一致，两者互斥（开查找自动退查词，开查词自动收查找）。
+                // 一级页面只留查询栏或查词退出条；逐词/查词/查找入口都收进顶栏「更多」。
                 if (state.trSearchOpen) {
                     TranscriptSearchBar(state, send)
                     if (state.trSearchQuery.trim().isNotEmpty()) TranscriptSearchStatus(state, send)
-                } else {
+                } else if (state.trLookup) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp).padding(bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         ExChip(
-                            text = if (state.trWordMode) "逐词" else "逐句",
-                            onClick = { send(ExIntent.SetTrWordMode(!state.trWordMode)) },
-                            selected = state.trWordMode,
-                            height = 32.dp,
-                            horizontalPadding = 12.dp,
-                        )
-                        ExChip(
-                            text = if (state.trLookup) "退出查词" else "查词",
-                            onClick = { send(ExIntent.SetTrLookup(!state.trLookup)) },
-                            selected = state.trLookup,
-                            height = 32.dp,
-                            horizontalPadding = 12.dp,
-                        )
-                        ExChip(
-                            text = "查找",
-                            onClick = { send(ExIntent.OpenTrSearch) },
-                            height = 32.dp,
-                            horizontalPadding = 12.dp,
-                        )
-                        ExChip(
-                            text = "更多",
-                            onClick = { send(ExIntent.OpenTrMore) },
+                            text = "退出查词",
+                            onClick = { send(ExIntent.SetTrLookup(false)) },
+                            selected = true,
                             height = 32.dp,
                             horizontalPadding = 12.dp,
                         )
@@ -213,9 +196,9 @@ private fun TranscriptHeader(state: ExUiState, send: (ExIntent) -> Unit) {
     val p = exPalette()
     val ep = state.nowPlaying
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(52.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(52.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         ExIconButton(
             icon = MpIconKind.Back,
@@ -233,9 +216,16 @@ private fun TranscriptHeader(state: ExUiState, send: (ExIntent) -> Unit) {
             selected = state.trLang,
             onSelect = { send(ExIntent.SetTrLang(it)) },
             label = { it.label },
-            modifier = Modifier.width(106.dp),
-            trackHeight = 38.dp,
+            modifier = Modifier.width(88.dp),
+            trackHeight = 36.dp,
             contentDescription = "字幕语言",
+        )
+        ExIconButton(
+            icon = MpIconKind.More,
+            contentDescription = "更多",
+            onClick = { send(ExIntent.OpenTrMore) },
+            size = 42.dp,
+            iconSize = 20.dp,
         )
         ExGlyphButton(
             glyph = ExGlyphKind.Expand,
@@ -255,32 +245,64 @@ private fun ExTranscriptFocus(
     modifier: Modifier = Modifier,
 ) {
     val p = exPalette()
-    val listState = rememberLazyListState()
     val lines = state.transcript
-    val current = state.transcriptActiveLine
-    BoxWithConstraints(modifier.fillMaxSize()) {
-        val viewport = maxHeight
-        val pad = viewport * 0.44f
+    val active = state.transcriptActiveLine
+    // 句间静音 / 稿尾：保留上一句作为专注中心，避免整屏失去当前句；逐词高亮只在真正处于句内时开启。
+    var held by remember(state.nowPlayingId, lines.size) { mutableIntStateOf(-1) }
+    if (active >= 0) held = active
+    val current = when {
+        lines.isEmpty() -> -1
+        active >= 0 -> active
+        held >= 0 -> held
+        else -> state.currentLine.coerceIn(0, lines.lastIndex)
+    }
+    Box(modifier.fillMaxSize()) {
         ExAmbient(ExAmbientMode.TranscriptFocus, Modifier.matchParentSize(), bass = bass)
-        TranscriptLines(
-            state = state,
-            send = send,
-            listState = listState,
-            lines = lines,
-            current = current,
-            focus = true,
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = pad, bottom = pad),
-            modifier = Modifier.fillMaxSize(),
-        )
-        // 上 / 下渐隐（让居中句两侧自然沉入背景）。
-        Box(
-            Modifier.align(Alignment.TopCenter).fillMaxWidth().height(132.dp).statusBarsPadding()
-                .background(Brush.verticalGradient(listOf(p.surface.copy(alpha = 0.92f), Color.Transparent)))
-        )
-        Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(150.dp).navigationBarsPadding()
-                .background(Brush.verticalGradient(listOf(Color.Transparent, p.surface.copy(alpha = 0.94f))))
-        )
+        if (current < 0) {
+            // 空稿 / 加载中：居中空态，不渲染空列表或假稿。
+            val empty = if (state.transcriptLoading) "正在加载文字稿…" else "暂无文字稿"
+            ExText(
+                text = empty,
+                size = 14.sp,
+                weight = FontWeight.Medium,
+                color = p.onSurfaceFaint,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.align(Alignment.Center),
+            )
+        } else {
+            val line = lines[current]
+            val zh = state.trLang == ExTrLang.Zh
+            Column(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp, vertical = 96.dp),
+            ) {
+                lines.getOrNull(current - 1)?.let { prev ->
+                    ExFocusContextLine(line = prev, zhMode = zh)
+                    Spacer(Modifier.height(26.dp))
+                }
+                TranscriptLineItem(
+                    line = line,
+                    isCurrent = true,
+                    focus = true,
+                    zhMode = zh,
+                    onClick = { send(ExIntent.Seek(line.startMs)) },
+                    onLongClick = { send(ExIntent.TrLineLongPress(current)) },
+                    wordMode = state.trWordMode && active >= 0,
+                    wordBaseMs = state.positionMs,
+                    wordPlaying = state.isPlaying,
+                    wordSpeed = state.speed,
+                    wordNextSec = lines.getOrNull(current + 1)?.startSec ?: line.endSec,
+                    modifier = Modifier.semantics { contentDescription = "当前句：${line.en}" },
+                )
+                lines.getOrNull(current + 1)?.let { next ->
+                    Spacer(Modifier.height(26.dp))
+                    ExFocusContextLine(line = next, zhMode = zh)
+                }
+            }
+        }
         ExIconButton(
             icon = MpIconKind.ChevronDown,
             contentDescription = "退出专注",
@@ -289,6 +311,37 @@ private fun ExTranscriptFocus(
             iconSize = 22.dp,
             modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 14.dp, end = 16.dp),
         )
+    }
+}
+
+/** 专注模式上下邻句：低对比作阅读上下文，不做高斯模糊（避免整屏糊成一团与额外离屏开销）。 */
+@Composable
+private fun ExFocusContextLine(line: ExTranscriptLine, zhMode: Boolean) {
+    val p = exPalette()
+    val plainEn = remember(line.words, line.en) {
+        if (line.words.isEmpty()) line.en else line.words.joinToString(" ") { it.text }
+    }
+    Column(Modifier.fillMaxWidth()) {
+        ExText(
+            text = plainEn,
+            size = 15.sp,
+            weight = FontWeight.Medium,
+            maxLines = 2,
+            lineHeight = 21.sp,
+            letterSpacing = (-0.1).sp,
+            color = p.onSurfaceVariant.copy(alpha = 0.34f),
+        )
+        if (zhMode && line.zh.isNotEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            ExText(
+                text = line.zh,
+                size = 12.5.sp,
+                weight = FontWeight.Medium,
+                maxLines = 2,
+                lineHeight = 18.sp,
+                color = p.onSurfaceVariant.copy(alpha = 0.26f),
+            )
+        }
     }
 }
 
@@ -304,6 +357,8 @@ private fun TranscriptLines(
     modifier: Modifier = Modifier,
     lookup: Boolean = false,
     onWordTap: (ExTranscriptLine, String) -> Unit = { _, _ -> },
+    /** 真正处于句内、可走逐词时钟的句下标（专注模式句间静音时沿用 [current] 居中但不再是 [wordCurrent]）。 */
+    wordCurrent: Int = current,
 ) {
     val p = exPalette()
     // 自动居中：当前句变化 / 切换专注 / 切换语言 时把当前句滚到视口中心。
@@ -364,7 +419,7 @@ private fun TranscriptLines(
                 rangesZh = if (searchLive) rangesZh[i].orEmpty() else emptyList(),
                 activeEn = if (hitLine && activeHit?.field == SearchField.EN) activeHit.range else null,
                 activeZh = if (hitLine && activeHit?.field == SearchField.ZH) activeHit.range else null,
-                wordMode = state.trWordMode,
+                wordMode = state.trWordMode && i == wordCurrent,
                 wordBaseMs = state.positionMs,
                 wordPlaying = state.isPlaying,
                 wordSpeed = state.speed,
@@ -397,6 +452,7 @@ internal fun TranscriptLineItem(
     wordSpeed: Float = 1f,
     /** 当前句的推进截止点（下一句起点 / 末句终点）：无词级时间时按句内进度均匀点亮。 */
     wordNextSec: Double = 0.0,
+    modifier: Modifier = Modifier,
 ) {
     val p = exPalette()
     val dim = !isCurrent
@@ -423,7 +479,7 @@ internal fun TranscriptLineItem(
         Modifier.fillMaxWidth().cleanCombinedClick(pressScale = press, highlight = 0f, onClick = onClick, onLongClick = onLongClick)
     }
     if (focus) {
-        Column(Modifier.fillMaxWidth().then(clickModifier).then(stateModifier)) {
+        Column(Modifier.fillMaxWidth().then(clickModifier).then(stateModifier).then(modifier)) {
             if (wordActive) {
                 WordTimedLineText(
                     line = line,
@@ -479,7 +535,7 @@ internal fun TranscriptLineItem(
         return
     }
     // 普通模式：时间列 + 文本列；当前句放大加粗，邻句降调；查找命中行内高亮（当前命中更亮）。
-    Row(Modifier.fillMaxWidth().then(clickModifier).padding(vertical = 2.dp)) {
+    Row(Modifier.fillMaxWidth().then(clickModifier).padding(vertical = 2.dp).then(modifier)) {
         if (showTime) {
             ExText(
                 text = ExFormat.clock(line.startMs),

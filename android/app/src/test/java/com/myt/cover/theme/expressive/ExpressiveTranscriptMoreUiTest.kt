@@ -54,6 +54,7 @@ class ExpressiveTranscriptMoreUiTest {
         readerFontSp: Float = 17f,
         trLookup: Boolean = false,
         trFocus: Boolean = false,
+        trWordMode: Boolean = true,
         episodes: List<ExEpisode> = eps,
         nowPlayingId: String? = "ep-0",
     ) = ExUiState(
@@ -69,6 +70,7 @@ class ExpressiveTranscriptMoreUiTest {
         readerFontSp = readerFontSp,
         trFocus = trFocus,
         trLookup = trLookup,
+        trWordMode = trWordMode,
         intensive = intensive,
         repeat = repeat,
         readerPanels = readerPanels,
@@ -106,12 +108,13 @@ class ExpressiveTranscriptMoreUiTest {
     /* ------------------------------------------------------------ 「更多」入口与浮层 */
 
     @Test
-    fun more_chip_opens_reader_more_and_every_row_sends_its_intent() {
+    fun more_entry_opens_reader_more_and_every_row_sends_its_intent() {
         launch(base())
-        // 普通模式：查词 / 查找 / 更多三个入口并存
-        compose.onNodeWithText("查词").assertExists()
-        compose.onNodeWithText("查找").assertExists()
-        compose.onNodeWithText("更多").performClick()
+        // 普通模式：一级页面只留顶栏「更多」图标；逐词/查词/查找都收进浮层
+        compose.onNodeWithContentDescription("更多").assertExists()
+        compose.onAllNodesWithText("查词").assertCountEquals(0)
+        compose.onAllNodesWithText("查找").assertCountEquals(0)
+        compose.onNodeWithContentDescription("更多").performClick()
         assertEquals(ExIntent.OpenTrMore, intents.last())
 
         val excerpt = ExExcerptItem(
@@ -125,9 +128,12 @@ class ExpressiveTranscriptMoreUiTest {
         swap(base(sheets = ExSheet.ReaderMore, excerpts = listOf(excerpt), readerFontSp = 17f))
 
         // 四组标题 + 各行标签 / 右值
-        // 浮层标题与底下 chips 行的「更多」各一处
-        compose.onAllNodesWithText("更多").assertCountEquals(2)
+        // 浮层标题只有一处；底部不再有「更多」文字芯片
+        compose.onAllNodesWithText("更多").assertCountEquals(1)
         compose.onNodeWithText("阅读").assertExists()
+        compose.onNodeWithText("逐词高亮").assertExists()
+        compose.onNodeWithText("逐词").assertExists()
+        compose.onNodeWithText("本集内查找").assertExists()
         compose.onNodeWithText("阅读设置").assertExists()
         compose.onNodeWithText("17 sp").assertExists()
         compose.onNodeWithText("本集文字稿").assertExists()
@@ -170,7 +176,7 @@ class ExpressiveTranscriptMoreUiTest {
         compose.onNodeWithText("广告区间").performClick()
         assertEquals(ExIntent.OpenTrAd, intents.last())
 
-        compose.onNodeWithText("摘录当前句").performClick()
+        compose.onNodeWithText("摘录当前句").performScrollTo().performClick()
         assertEquals(ExIntent.CaptureExcerpt, intents.last())
 
         compose.onNodeWithText("打开摘录本").performScrollTo().performClick()
@@ -184,9 +190,23 @@ class ExpressiveTranscriptMoreUiTest {
         compose.onNodeWithText("查词模式").performClick()
         assertEquals(listOf(ExIntent.SetTrLookup(true), ExIntent.CloseSheet), intents.toList())
 
+        // 逐词高亮：切换并关闭浮层
+        swap(base(sheets = ExSheet.ReaderMore, trWordMode = true))
+        compose.waitForIdle()
+        compose.onNodeWithText("逐词高亮").assertExists()
+        compose.onNodeWithText("逐词高亮").performScrollTo().performClick()
+        assertEquals(listOf(ExIntent.SetTrWordMode(false), ExIntent.CloseSheet), intents.toList())
+
+        // 本集内查找：收起浮层并打开查找栏
+        swap(base(sheets = ExSheet.ReaderMore))
+        compose.waitForIdle()
+        compose.onNodeWithText("本集内查找").assertExists()
+        compose.onNodeWithText("本集内查找").performScrollTo().performClick()
+        assertEquals(listOf(ExIntent.CloseSheet, ExIntent.OpenTrSearch), intents.toList())
+
         // 复读当前句：发 ToggleRepeat
         swap(base(sheets = ExSheet.ReaderMore))
-        compose.onNodeWithText("复读当前句").performClick()
+        compose.onNodeWithText("复读当前句").performScrollTo().performClick()
         assertEquals(ExIntent.ToggleRepeat, intents.last())
 
         // 关闭圆键

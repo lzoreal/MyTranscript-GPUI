@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import com.myt.cover.model.WordTime
@@ -160,19 +161,25 @@ class ExpressiveTranscriptUiTest {
     /* ------------------------------------------------------------ 本集内查找 */
 
     @Test
-    fun search_bar_opens_from_chip_runs_query_steps_and_cancels() {
+    fun search_bar_opens_from_more_sheet_runs_query_steps_and_cancels() {
         launch(base())
-        // 普通模式：查词 + 查找两个入口并存，查找栏默认不出现
-        compose.onNodeWithText("查找").assertExists()
+        // 一级顶栏只留返回 / 语言 / 更多 / 专注；查找、查词、逐词入口不再占据头部
+        compose.onNodeWithContentDescription("更多").assertExists()
+        compose.onAllNodesWithText("查找").assertCountEquals(0)
+        compose.onAllNodesWithText("查词").assertCountEquals(0)
+        compose.onAllNodesWithText("逐词").assertCountEquals(0)
         compose.onAllNodesWithText("在这一集里查找").assertCountEquals(0)
         compose.onNodeWithContentDescription("在本集里查找").assertDoesNotExist()
-        compose.onNodeWithText("查找").performClick()
-        assertEquals(ExIntent.OpenTrSearch, intents.last())
+        compose.onNodeWithContentDescription("更多").performClick()
+        assertEquals(ExIntent.OpenTrMore, intents.last())
 
-        swap(base(trSearchOpen = true))
+        swap(base(sheets = ExSheet.ReaderMore))
+        compose.onNodeWithText("本集内查找").performClick()
+        assertEquals(listOf(ExIntent.CloseSheet, ExIntent.OpenTrSearch), intents.toList())
+        compose.waitForIdle()
         compose.onNodeWithContentDescription("在本集里查找").assertExists()
         compose.onNodeWithText("在这一集里查找").assertExists()
-        // 空关键词：不渲染状态行；查词/查找入口让位给查找栏
+        // 空关键词：不渲染状态行；头部文字入口始终隐藏
         compose.onAllNodesWithText("查词").assertCountEquals(0)
         compose.onAllNodesWithText("查找").assertCountEquals(0)
 
@@ -203,13 +210,14 @@ class ExpressiveTranscriptUiTest {
         compose.onNodeWithText("在这一集里查找").assertExists()
         compose.onAllNodesWithText("共", substring = true).assertCountEquals(0)
 
-        // 取消：收查找栏，查词/查找入口回来
+        // 取消：收查找栏；头部仍保持精简（更多入口在，文字入口不回来）
         compose.onNodeWithText("取消").performClick()
         assertEquals(ExIntent.CloseTrSearch, intents.last())
         compose.waitForIdle()
         compose.onAllNodesWithContentDescription("在本集里查找").assertCountEquals(0)
-        compose.onNodeWithText("查词").assertExists()
-        compose.onNodeWithText("查找").assertExists()
+        compose.onNodeWithContentDescription("更多").assertExists()
+        compose.onAllNodesWithText("查词").assertCountEquals(0)
+        compose.onAllNodesWithText("查找").assertCountEquals(0)
     }
 
     @Test
@@ -379,28 +387,36 @@ class ExpressiveTranscriptUiTest {
             ExTranscriptLine(startSec = 2.5, endSec = 4.0, en = "Second line", zh = "第二句"),
         )
         val ep = eps[0].copy(transcript = wordLines)
-        launch(base(positionMs = 200L, episodes = listOf(ep, eps[1]), nowPlayingId = ep.id, trWordMode = true))
-        // 词级时间拼出的整行文本（单空格）与开关初始态
+        val linesState = base(positionMs = 200L, episodes = listOf(ep, eps[1]), nowPlayingId = ep.id, trWordMode = true)
+        launch(linesState)
+        // 词级时间拼出的整行文本（单空格）；一级页面不再有逐词/逐句芯片
         compose.onNodeWithText("Hello brave world").assertExists()
-        compose.onNodeWithText("逐词").assertExists()
+        compose.onAllNodesWithText("逐词").assertCountEquals(0)
         compose.onAllNodesWithText("逐句").assertCountEquals(0)
 
-        // 切逐句：发意图并由 reducer 落回 trWordMode=false，芯片变「逐句」，正文仍按整句展示
-        compose.onNodeWithText("逐词").performClick()
-        assertEquals(ExIntent.SetTrWordMode(false), intents.last())
+        // 切逐句：从「更多」浮层点逐词高亮 → 发 SetTrWordMode(false) 并关闭浮层
+        compose.onNodeWithContentDescription("更多").performClick()
+        assertEquals(ExIntent.OpenTrMore, intents.last())
+        swap(linesState.copy(sheet = ExSheet.ReaderMore))
+        compose.onNodeWithText("逐词高亮").assertExists()
+        compose.onNodeWithText("逐词").assertExists()
+        compose.onNodeWithText("逐词高亮").performScrollTo().performClick()
+        assertEquals(listOf(ExIntent.SetTrWordMode(false), ExIntent.CloseSheet), intents.toList())
         assertEquals(false, state.trWordMode)
         compose.waitForIdle()
-        compose.onNodeWithText("逐句").assertExists()
-        compose.onAllNodesWithText("逐词").assertCountEquals(0)
         compose.onNodeWithText("Hello brave world").assertExists()
+        compose.onAllNodesWithText("逐词").assertCountEquals(0)
+        compose.onAllNodesWithText("逐句").assertCountEquals(0)
 
         // 再切回逐词
-        compose.onNodeWithText("逐句").performClick()
-        assertEquals(ExIntent.SetTrWordMode(true), intents.last())
+        swap(base(sheets = ExSheet.ReaderMore, positionMs = 200L, episodes = listOf(ep, eps[1]), nowPlayingId = ep.id, trWordMode = false))
+        compose.onNodeWithText("逐句").assertExists()
+        compose.onNodeWithText("逐词高亮").performScrollTo().performClick()
+        assertEquals(listOf(ExIntent.SetTrWordMode(true), ExIntent.CloseSheet), intents.toList())
         assertEquals(true, state.trWordMode)
         compose.waitForIdle()
-        compose.onNodeWithText("逐词").assertExists()
         compose.onNodeWithText("Hello brave world").assertExists()
+        compose.onAllNodesWithText("逐词").assertCountEquals(0)
     }
 
     @Test
@@ -411,13 +427,14 @@ class ExpressiveTranscriptUiTest {
         )
         val ep = eps[0].copy(transcript = plainLines)
         launch(base(positionMs = 500L, episodes = listOf(ep, eps[1]), nowPlayingId = ep.id, trWordMode = true))
-        // 无词级时间的当前句按空格切词兜底（对齐 Windows），正文仍完整可读
+        // 逐词模式下文本正常；入口收进更多浮层，一级页面不出现逐词/逐句芯片
         compose.onNodeWithText("Plain words fallback").assertExists()
-        compose.onNodeWithText("逐词").assertExists()
-        // 切逐句后同一行文本保持一致，不因模式切换而丢字或变样
-        compose.onNodeWithText("逐词").performClick()
+        compose.onAllNodesWithText("逐词").assertCountEquals(0)
+        // 浮层里切逐句后同一行文本保持一致，不因模式切换而丢字或变样
+        swap(base(sheets = ExSheet.ReaderMore, positionMs = 500L, episodes = listOf(ep, eps[1]), nowPlayingId = ep.id, trWordMode = true))
+        compose.onNodeWithText("逐词高亮").performScrollTo().performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("逐句").assertExists()
+        assertEquals(false, state.trWordMode)
         compose.onNodeWithText("Plain words fallback").assertExists()
     }
 
@@ -437,10 +454,28 @@ class ExpressiveTranscriptUiTest {
         )
         val ep = eps[0].copy(transcript = wordLines)
         launch(base(positionMs = 600L, episodes = listOf(ep), nowPlayingId = ep.id, trFocus = true, trWordMode = true))
-        // 专注模式无芯片行，但逐词行正常呈现
+        // 专注模式无顶栏/芯片行，但逐词行正常呈现
         compose.onAllNodesWithText("逐词").assertCountEquals(0)
         compose.onAllNodesWithText("逐句").assertCountEquals(0)
         compose.onAllNodesWithText("Focus words here").assertCountEquals(1)
         compose.onNodeWithContentDescription("退出专注").assertExists()
+    }
+
+    @Test
+    fun focus_keeps_last_spoken_line_during_silence_gap() {
+        val lines = listOf(
+            ExTranscriptLine(startSec = 0.0, endSec = 1.0, en = "First spoken line", zh = "第一句"),
+            ExTranscriptLine(startSec = 5.0, endSec = 6.0, en = "Second spoken line", zh = "第二句"),
+        )
+        val ep = eps[0].copy(transcript = lines)
+        launch(base(positionMs = 400L, episodes = listOf(ep), nowPlayingId = ep.id, trFocus = true))
+        compose.onNodeWithContentDescription("当前句：First spoken line").assertExists()
+        // 句间静音：当前句仍停留在刚读完的上一句，下一句作为低对比上下文存在
+        swap(base(positionMs = 3000L, episodes = listOf(ep), nowPlayingId = ep.id, trFocus = true))
+        compose.onNodeWithContentDescription("当前句：First spoken line").assertExists()
+        compose.onNodeWithText("Second spoken line").assertExists()
+        // 下一句开始后切到新句
+        swap(base(positionMs = 5200L, episodes = listOf(ep), nowPlayingId = ep.id, trFocus = true))
+        compose.onNodeWithContentDescription("当前句：Second spoken line").assertExists()
     }
 }

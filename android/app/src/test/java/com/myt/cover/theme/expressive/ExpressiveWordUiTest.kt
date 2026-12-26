@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -118,17 +119,23 @@ class ExpressiveWordUiTest {
     /* ------------------------------------------------------------ 字幕页查词模式 */
 
     @Test
-    fun transcript_lookup_chip_toggles_mode_alongside_search_chip_only_in_normal_mode() {
+    fun transcript_lookup_toggles_from_more_sheet_and_exits_cleanly_in_normal_mode() {
         launch(base(ExView.Transcript, trLookup = false))
-        compose.onNodeWithText("查词").assertExists()
-        compose.onNodeWithText("查找").assertExists()
+        compose.onNodeWithContentDescription("更多").assertExists()
+        compose.onAllNodesWithText("查词").assertCountEquals(0)
+        compose.onAllNodesWithText("查找").assertCountEquals(0)
         compose.onAllNodesWithText("退出查词").assertCountEquals(0)
-        compose.onNodeWithText("查词").performClick()
-        assertEquals(listOf<ExIntent>(ExIntent.SetTrLookup(true)), intents)
+        compose.onNodeWithContentDescription("更多").performClick()
+        assertEquals(listOf<ExIntent>(ExIntent.OpenTrMore), intents)
+
+        swap(base(ExView.Transcript, trLookup = false, sheet = ExSheet.ReaderMore))
+        compose.onNodeWithText("查词模式").performClick()
+        assertEquals(listOf<ExIntent>(ExIntent.SetTrLookup(true), ExIntent.CloseSheet), intents)
+        assertEquals(true, state.trLookup)
 
         swap(base(ExView.Transcript, trLookup = true))
         compose.onNodeWithText("退出查词").assertExists()
-        compose.onNodeWithText("查找").assertExists()
+        compose.onAllNodesWithText("查找").assertCountEquals(0)
         compose.onAllNodesWithText("查词").assertCountEquals(0)
         compose.onNodeWithText("退出查词").performClick()
         assertEquals(ExIntent.SetTrLookup(false), intents.last())
@@ -136,6 +143,7 @@ class ExpressiveWordUiTest {
         // 专注模式：隐去顶栏与模式条，查词入口不渲染
         swap(base(ExView.Transcript, trLookup = true, trFocus = true))
         compose.onAllNodesWithText("退出查词").assertCountEquals(0)
+        compose.onAllNodesWithContentDescription("更多").assertCountEquals(0)
         compose.onAllNodesWithText("查找").assertCountEquals(0)
     }
 
