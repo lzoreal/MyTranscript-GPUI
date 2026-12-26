@@ -1149,13 +1149,20 @@ object ExpressiveMapping {
             .distinctBy { it.lowercase() }
             .joinToString(" · ")
 
-    /** 电台目录项 → 主题行；名称空（部分自建台只有 URL）时回落地址。 */
+    /** 电台目录项 → 主题行；名称空（部分自建台只有 URL）时回落地址；同时保留目录元数据供电台页分层展示。 */
     fun station(station: RadioStation, isFavorite: Boolean, liveId: String? = null): ExStation = ExStation(
         id = station.id,
         name = station.name.trim().ifBlank { station.url },
         meta = stationMeta(station.country, station.city, station.tags),
         isFavorite = isFavorite,
         isLive = station.id == liveId,
+        country = station.country.trim(),
+        city = station.city.trim(),
+        tags = station.tags.trim(),
+        codec = station.codec.trim(),
+        bitrate = station.bitrate.coerceAtLeast(0),
+        streamCount = station.playableUrls.size.coerceAtLeast(1),
+        hq = station.hq,
     )
 
     fun stations(

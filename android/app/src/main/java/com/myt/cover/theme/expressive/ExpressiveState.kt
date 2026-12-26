@@ -760,6 +760,18 @@ data class ExStation(
     val isFavorite: Boolean = false,
     /** 是否为当前活动直播台（已选中，可能暂停中；播放态以 [ExUiState.isPlaying] 为准）。 */
     val isLive: Boolean = false,
+    /** 国家（目录原始字段，电台页列表分层展示用）。 */
+    val country: String = "",
+    /** 城市（目录原始字段）。 */
+    val city: String = "",
+    /** 风格标签（目录原始字段，逗号分隔原样保留）。 */
+    val tags: String = "",
+    val codec: String = "",
+    val bitrate: Int = 0,
+    /** 可用直播线路数（主线路 + 备用线路，至少 1）。 */
+    val streamCount: Int = 1,
+    /** 目录标注的高音质电台。 */
+    val hq: Boolean = false,
 )
 
 /** 电台节目单一行（电台详情浮层的「今天节目单」）。 */

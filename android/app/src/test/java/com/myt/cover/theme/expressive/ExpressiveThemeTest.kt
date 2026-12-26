@@ -663,9 +663,18 @@ class ExpressiveThemeTest {
         assertNotNull(c.state.radioPlayer)
         c.send(ExIntent.Back)
         assertEquals(ExView.Radio, c.state.view)
-        assertNull(c.state.radioPlayer)
+        // 回到电台页仍保留在播节目单摘要（供页头在播主卡展示），离开电台页才清掉
+        val backSummary = c.state.radioPlayer
+        assertNotNull(backSummary)
+        assertEquals("demo-bbc", backSummary?.station?.id)
+        assertTrue(backSummary?.scheduleCurrent.orEmpty().isNotBlank())
+        assertTrue(
+            backSummary?.scheduleLine.orEmpty().startsWith("还有 ") ||
+                backSummary?.scheduleLine.orEmpty().startsWith("即将播出"),
+        )
         c.send(ExIntent.Back)
         assertEquals(ExView.Home, c.state.view)
+        assertNull(c.state.radioPlayer)
     }
 
     @Test
@@ -753,17 +762,24 @@ class ExpressiveThemeTest {
         assertFalse(c.state.trRadioLyrics)
         c.send(ExIntent.CloseRadioPlayer)
         assertEquals(ExView.Radio, c.state.view)
-        assertNull(c.state.radioPlayer)
+        // 电台页保留节目单摘要（在播主卡内嵌「正在播出 / 接下来」）
+        val returnedSummary = c.state.radioPlayer
+        assertNotNull(returnedSummary)
+        assertEquals("demo-fip", returnedSummary?.station?.id)
+        assertTrue(returnedSummary?.scheduleCurrent.orEmpty().isNotBlank())
         c.send(ExIntent.OpenRadioPlayer)
         assertEquals(ExView.Player, c.state.view)
         assertNotNull(c.state.radioPlayer)
         c.send(ExIntent.CloseRadioPlayer)
         assertEquals(ExView.Radio, c.state.view)
-        // 从播放页打开电台库：直接落电台页并清掉播放页
+        // 从播放页打开电台库：直接落电台页并保留摘要
         c.send(ExIntent.OpenRadioPlayer)
         c.send(ExIntent.OpenRadioLibraryFromPlayer)
         assertEquals(ExView.Radio, c.state.view)
-        assertNull(c.state.radioPlayer)
+        val librarySummary = c.state.radioPlayer
+        assertNotNull(librarySummary)
+        assertEquals("demo-fip", librarySummary?.station?.id)
+        assertTrue(librarySummary?.scheduleCurrent.orEmpty().isNotBlank())
         assertEquals(ExSheet.None, c.state.sheet)
     }
 

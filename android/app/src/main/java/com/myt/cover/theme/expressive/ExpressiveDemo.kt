@@ -351,12 +351,35 @@ object ExpressiveDemoData {
 
     /** 预览用电台目录（正式产品里来自 RadioController 的在线目录 + 本机收藏）。 */
     fun stations(): List<ExStation> = listOf(
-        ExStation(id = "demo-news", name = "NPR News Now", meta = "美国 · 新闻", isFavorite = true),
-        ExStation(id = "demo-bbc", name = "BBC World Service", meta = "英国 · 新闻 · 谈话"),
-        ExStation(id = "demo-kexp", name = "KEXP 90.3 FM", meta = "美国 · 独立音乐"),
-        ExStation(id = "demo-fip", name = "FIP", meta = "法国 · 音乐 · 爵士"),
-        ExStation(id = "demo-r4", name = "BBC Radio 4", meta = "英国 · 谈话 · 文化"),
-        ExStation(id = "demo-test", name = "Test Radio", meta = "测试 · 320k"),
+        ExStation(
+            id = "demo-news", name = "NPR News Now", meta = "美国 · 新闻", isFavorite = true,
+            country = "美国", city = "Washington, D.C.", tags = "新闻 · 谈话",
+            codec = "MP3", bitrate = 128, streamCount = 2, hq = true,
+        ),
+        ExStation(
+            id = "demo-bbc", name = "BBC World Service", meta = "英国 · 新闻 · 谈话",
+            country = "英国", city = "London", tags = "新闻 · 谈话 · 国际",
+            codec = "MP3", bitrate = 96, streamCount = 3,
+        ),
+        ExStation(
+            id = "demo-kexp", name = "KEXP 90.3 FM", meta = "美国 · 独立音乐",
+            country = "美国", city = "Seattle", tags = "独立音乐 · 另类摇滚",
+            codec = "AAC", bitrate = 160, streamCount = 2, hq = true,
+        ),
+        ExStation(
+            id = "demo-fip", name = "FIP", meta = "法国 · 音乐 · 爵士",
+            country = "法国", city = "Paris", tags = "爵士 · 电子 · 世界音乐",
+            codec = "AAC", bitrate = 192, streamCount = 2, hq = true,
+        ),
+        ExStation(
+            id = "demo-r4", name = "BBC Radio 4", meta = "英国 · 谈话 · 文化",
+            country = "英国", city = "London", tags = "谈话 · 文化 · 戏剧",
+            codec = "MP3", bitrate = 128, streamCount = 2,
+        ),
+        ExStation(
+            id = "demo-test", name = "Test Radio", meta = "测试 · 320k",
+            country = "测试", tags = "320k", codec = "MP3", bitrate = 320, streamCount = 1,
+        ),
     )
 
     /** 预览直播电台的实时识别行（正式产品来自音频抽头识别结果，跟随直播播放逐行追加）。 */
@@ -1025,10 +1048,10 @@ class ExpressiveDemoController(
         )
     }
 
-    /** 由当前预览状态重算电台播放页数据（view == Player 且活动台非空才非空；在播歌曲取节目单外的演示元数据）。 */
+    /** 由当前预览状态重算电台播放上下文（Player / Radio 在播卡 / 电台歌词整页且活动台非空才非空；在播歌曲取节目单外的演示元数据）。 */
     private fun syncRadio(s: ExUiState): ExUiState {
         val air = s.radioOnAir
-        val rp: ExRadioPlayer? = if ((s.view == ExView.Player || (s.view == ExView.Transcript && s.trRadioLyrics)) && air != null) {
+        val rp: ExRadioPlayer? = if ((s.view == ExView.Player || s.view == ExView.Radio || (s.view == ExView.Transcript && s.trRadioLyrics)) && air != null) {
             val now = if (air.id == "demo-fip") Triple("So What", "Miles Davis", "Kind of Blue") else null
             val nowMs = System.currentTimeMillis()
             val (cur, line, next) = ExpressiveMapping.radioScheduleSummary(demoRadioSchedule(), nowMs)

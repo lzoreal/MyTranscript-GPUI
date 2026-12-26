@@ -335,20 +335,42 @@ class ExpressiveMappingTest {
         assertEquals("美国", ExpressiveMapping.stationMeta("美国", "纽约", "美国"))
         assertEquals("", ExpressiveMapping.stationMeta("", "", "  "))
 
-        val bbc = RadioStation(id = "r1", name = "BBC Radio 4", url = "http://a.invalid/live", tags = "talk", country = "英国")
+        val bbc = RadioStation(
+            id = "r1",
+            name = "BBC Radio 4",
+            url = "http://a.invalid/live",
+            tags = "talk",
+            country = "英国",
+            city = "London",
+            codec = "MP3",
+            bitrate = 128,
+            altUrls = listOf("http://b.invalid/live"),
+            hq = true,
+        )
         val ex = ExpressiveMapping.station(bbc, isFavorite = true, liveId = "r1")
         assertEquals("r1", ex.id)
         assertEquals("BBC Radio 4", ex.name)
         assertEquals("英国 · talk", ex.meta)
         assertTrue(ex.isFavorite)
         assertTrue(ex.isLive)
+        // 目录元数据随电台行带到界面层（地区 / 标签 / 编码 / 码率 / 线路数 / 高音质）
+        assertEquals("英国", ex.country)
+        assertEquals("London", ex.city)
+        assertEquals("talk", ex.tags)
+        assertEquals("MP3", ex.codec)
+        assertEquals(128, ex.bitrate)
+        assertEquals(2, ex.streamCount)
+        assertTrue(ex.hq)
 
-        // 无台名（部分自建台只有地址）回落 URL；id 不同不标活动
+        // 无台名（部分自建台只有地址）回落 URL；id 不同不标活动；无备用线路按 1 条计
         val unnamed = RadioStation(id = "r2", name = " ", url = "http://stream.example/live")
         val exUnnamed = ExpressiveMapping.station(unnamed, isFavorite = false, liveId = "r1")
         assertEquals("http://stream.example/live", exUnnamed.name)
         assertFalse(exUnnamed.isFavorite)
         assertFalse(exUnnamed.isLive)
+        assertEquals(1, exUnnamed.streamCount)
+        assertEquals(0, exUnnamed.bitrate)
+        assertFalse(exUnnamed.hq)
 
         val list = ExpressiveMapping.stations(listOf(bbc, unnamed), setOf("r1"), liveId = "r2")
         assertEquals(listOf(true, false), list.map { it.isFavorite })

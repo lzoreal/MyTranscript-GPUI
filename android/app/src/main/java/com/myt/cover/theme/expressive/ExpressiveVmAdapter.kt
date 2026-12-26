@@ -621,8 +621,8 @@ class ExpressiveBridge internal constructor(
             }
             // 电台直播播放页（view == Player 且活动台非空）：从 vm 真实活动台 / 在播 / 节目单派生（对齐经典 RadioPlayerScreen）。
             var radioPlayer: ExRadioPlayer? = null
-            // 电台歌词页复用文字稿整页时仍需保留当前活动台 / 在播歌曲 / 歌词基准，避免切页后丢失上下文。
-            if (ui.view == ExView.Player || (ui.view == ExView.Transcript && ui.trRadioLyrics)) {
+            // 电台页在播主卡也要用节目单摘要，因此 Radio 视图同样派生当前活动台上下文（活动台为空时保持 null）。
+            if (ui.view == ExView.Player || ui.view == ExView.Radio || (ui.view == ExView.Transcript && ui.trRadioLyrics)) {
                 val live = vm.activeStation
                 if (live != null) {
                     val pb = vm.playbackState
