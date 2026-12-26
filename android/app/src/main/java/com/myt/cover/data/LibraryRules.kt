@@ -15,7 +15,7 @@ object LibraryRules {
     val CHIPS = listOf("all", "recent", "unread", "cat")
 
     /** 首次安装默认订阅，逐项对齐原型 app.js 的 S.subs。 */
-    val DEFAULT_SUBSCRIPTIONS = setOf("hwmym", "99pi", "daily", "office", "hidden", "prag")
+    val DEFAULT_SUBSCRIPTIONS = setOf("hwmym", "99pi", "daily", "office", "hidden")
 
     fun normalizeView(raw: String?): String =
         raw?.takeIf { it in VIEWS } ?: "wall"

@@ -32,11 +32,7 @@ class CatalogRepository(private val context: Context) {
 
         SEED_SHOWS.forEach { seed ->
             val catalog = seed.slug?.let { catalogBySlug[it] }
-            val episodes = if (catalog != null) {
-                parseCatalogEpisodes(seed, catalog, generatedAt)
-            } else {
-                sampleEpisodes(seed)
-            }
+            val episodes = if (catalog != null) parseCatalogEpisodes(seed, catalog, generatedAt) else emptyList()
             val description = catalog?.optString("description")?.let { cleanText(it) }.orEmpty()
             val rawFeed = catalog?.optString("feed").orEmpty().trim()
             val feedUrl = if (rawFeed.isNotBlank()) "https://lzoreal.github.io/MyTranscript/$rawFeed" else ""
@@ -104,28 +100,6 @@ class CatalogRepository(private val context: Context) {
             result.add(episode)
         }
         return result
-    }
-
-    private fun sampleEpisodes(seed: SeedShow): List<Episode> {
-        val rows = listOf(
-            Triple("第 91 期：技术面试正在变成什么", 3960, "示例单集"),
-            Triple("第 90 期：大厂里的技术债是怎么还的", 3720, "示例单集"),
-            Triple("第 89 期：为什么我不再写周报", 3480, "示例单集"),
-            Triple("第 88 期：小团队怎么招到第一个人", 3840, "示例单集"),
-        )
-        return rows.mapIndexed { index, (title, duration, label) ->
-            Episode(
-                id = "${seed.id}:sample-${index + 1}",
-                showId = seed.id,
-                title = title,
-                dateLabel = label,
-                durationSec = duration,
-                audioUrl = null,
-                description = "原型示例单集：本地没有该节目的 catalog 音频源，播放按钮不会假装有声音。",
-                isSample = true,
-                chapters = emptyList(),
-            )
-        }
     }
 
     private fun cleanText(value: String): String {

@@ -36,7 +36,7 @@ class LibraryRulesTest {
         assertEquals("list", LibraryRules.normalizeView("list"))
         assertEquals("all", LibraryRules.normalizeChip(null))
         assertEquals("unread", LibraryRules.normalizeChip("unread"))
-        assertEquals(setOf("hwmym", "99pi", "daily", "office", "hidden", "prag"), LibraryRules.DEFAULT_SUBSCRIPTIONS)
+        assertEquals(setOf("hwmym", "99pi", "daily", "office", "hidden"), LibraryRules.DEFAULT_SUBSCRIPTIONS)
     }
 
     @Test
