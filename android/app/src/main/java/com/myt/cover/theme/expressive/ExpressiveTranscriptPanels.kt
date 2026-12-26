@@ -1,10 +1,16 @@
 package com.myt.cover.theme.expressive
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -58,8 +64,29 @@ internal fun ExTranscriptPanel(
     send: (ExIntent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (!LocalExpressiveMotion.current) {
+        ExTranscriptPanelBody(state, send, state.trTab, modifier)
+        return
+    }
+    AnimatedContent(
+        targetState = state.trTab,
+        modifier = modifier,
+        transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(120)) },
+        label = "exTrPanel",
+    ) { tab ->
+        ExTranscriptPanelBody(state, send, tab, Modifier.fillMaxSize())
+    }
+}
+
+@Composable
+private fun ExTranscriptPanelBody(
+    state: ExUiState,
+    send: (ExIntent) -> Unit,
+    tab: ExTrTab,
+    modifier: Modifier = Modifier,
+) {
     val epId = state.nowPlayingId
-    when (state.trTab) {
+    when (tab) {
         ExTrTab.Text -> Unit
         ExTrTab.Notes -> {
             val list = state.notes.filter { it.episodeId == epId }.sortedByDescending { it.at }

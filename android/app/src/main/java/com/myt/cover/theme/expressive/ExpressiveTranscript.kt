@@ -1,10 +1,17 @@
 package com.myt.cover.theme.expressive
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -184,6 +191,7 @@ private fun ExTranscriptNormal(
     val listState = rememberLazyListState()
     val lines = state.transcript
     val current = state.transcriptActiveLine
+    val motionOn = LocalExpressiveMotion.current
     val freshMark = rememberFreshBookmarkStart(state.nowPlayingId, state.bookmarks)
     // 自研「时间投影」：拖动时间条时把预览秒数投到文字稿对应句，松手提交 Seek 后清除。
     var previewSec by remember { mutableStateOf<Double?>(null) }
@@ -202,10 +210,17 @@ private fun ExTranscriptNormal(
             } else {
                 // 查词 / 本集内查找：与经典一致，两者互斥（开查找自动退查词，开查词自动收查找）。
                 // 一级页面只留查询栏或查词退出条；逐词/查词/查找入口都收进顶栏「更多」。
-                if (state.trSearchOpen) {
-                    TranscriptSearchBar(state, send)
-                    if (state.trSearchQuery.trim().isNotEmpty()) TranscriptSearchStatus(state, send)
-                } else if (state.trLookup) {
+                AnimatedVisibility(
+                    visible = state.trSearchOpen,
+                    enter = if (motionOn) fadeIn(tween(160)) + expandVertically(tween(180)) else EnterTransition.None,
+                    exit = if (motionOn) fadeOut(tween(120)) + shrinkVertically(tween(140)) else ExitTransition.None,
+                ) {
+                    Column(Modifier.fillMaxWidth()) {
+                        TranscriptSearchBar(state, send)
+                        if (state.trSearchQuery.trim().isNotEmpty()) TranscriptSearchStatus(state, send)
+                    }
+                }
+                if (!state.trSearchOpen && state.trLookup) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp).padding(bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,

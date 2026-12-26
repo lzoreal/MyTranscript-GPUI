@@ -713,7 +713,8 @@ fun ExSettingsView(
                 valueColor = if (state.webDavConfigured) p.primary else p.onSurfaceFaint,
                 onClick = { send(ExIntent.ToggleWebDavConfig) },
             )
-            if (state.webDavExpanded) {
+            ExCollapse(state.webDavExpanded) {
+                Column(Modifier.fillMaxWidth()) {
                 ExGlassInput(
                     value = state.webDavUrlInput,
                     placeholder = "https://dav.example.com/backup",
@@ -757,6 +758,7 @@ fun ExSettingsView(
                             color = p.onPrimary,
                         )
                     }
+                }
                 }
             }
             val canSync = state.webDavConfigured && !state.syncBusy
@@ -822,7 +824,8 @@ fun ExSettingsView(
                 value = "${state.builtInShows.count { it.subscribed }}/${state.builtInShows.size}",
                 onClick = { send(ExIntent.ToggleBuiltInShows) },
             )
-            if (state.builtInShowsExpanded) {
+            ExCollapse(state.builtInShowsExpanded) {
+                Column(Modifier.fillMaxWidth()) {
                 state.builtInShows.forEach { show ->
                     Row(
                         modifier = Modifier
@@ -853,6 +856,7 @@ fun ExSettingsView(
                     }
                 }
                 Spacer(Modifier.height(6.dp))
+                }
             }
             ExText(
                 text = "外部 RSS 源",
@@ -1090,7 +1094,8 @@ fun ExSettingsView(
                 value = if (state.licensesExpanded) "MIT · 收起" else "MIT",
                 onClick = { send(ExIntent.ToggleLicenses) },
             )
-            if (state.licensesExpanded) {
+            ExCollapse(state.licensesExpanded) {
+                Column(Modifier.fillMaxWidth()) {
                 ExText(
                     text = ExpressiveMapping.ABOUT_LICENSE_MIT,
                     size = 12.sp,
@@ -1107,6 +1112,7 @@ fun ExSettingsView(
                     maxLines = 40,
                     modifier = Modifier.padding(bottom = 10.dp),
                 )
+                }
             }
         }
         Spacer(Modifier.height(16.dp))
@@ -1138,6 +1144,19 @@ fun ExSettingsView(
 }
 
 /** 设置项 · 顶部搜索框：玻璃胶囊 + 放大镜 + 占位「搜索设置项」+ 有内容时右侧清除钮（对齐经典设置页顶部搜索框）。 */
+/** 设置项折叠区统一进出：展开淡入增高、收起淡出缩短；关闭「界面动效」时直接切换。 */
+@Composable
+private fun ExCollapse(visible: Boolean, content: @Composable () -> Unit) {
+    val motionOn = LocalExpressiveMotion.current
+    AnimatedVisibility(
+        visible = visible,
+        enter = if (motionOn) fadeIn(tween(160)) + expandVertically(tween(180)) else EnterTransition.None,
+        exit = if (motionOn) fadeOut(tween(120)) + shrinkVertically(tween(140)) else ExitTransition.None,
+    ) {
+        content()
+    }
+}
+
 /**
  * 液态玻璃强度：只在液态玻璃开启时出现；滑块走应用同一套 [ExSlider] 视觉与无障碍语义，
  * 0–100 按 5% 步进归一（不画刻度线）；下方材质样张随强度即时联动，关闭开关时整体收起并保留原值。
