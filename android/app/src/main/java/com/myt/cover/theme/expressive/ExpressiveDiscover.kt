@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.activity.compose.BackHandler
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -387,28 +388,30 @@ internal fun ExChartSheet(state: ExUiState, send: (ExIntent) -> Unit) {
     val p = exPalette()
     // 榜单节目站内预览：点行先看详情与订阅，不再强制跳出应用打开外部网页。
     var previewId by remember { mutableStateOf<String?>(null) }
+    var lastPreview by remember { mutableStateOf<ExChartEntry?>(null) }
     val preview = previewId?.let { id -> state.chartEntries.firstOrNull { it.appleId == id } }
+    if (preview != null) lastPreview = preview
+    LaunchedEffect(state.chartOpen) {
+        if (!state.chartOpen) previewId = null
+    }
     BackHandler(enabled = preview != null) { previewId = null }
     Box(Modifier.fillMaxSize()) {
-        Box(
-            Modifier
-                .matchParentSize()
-                .background(p.scrim)
-                .exClick(onClick = { send(ExIntent.CloseChart) }, role = null, pressScale = 1f, highlight = 0f)
-        )
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .exGlass(
-                    RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
-                    30.dp,
-                    fill = if (p.dark) Color.White.copy(alpha = 0.10f) else p.sheet,
-                )
-                .exClick(onClick = {}, role = null, pressScale = 1f, highlight = 0f)
-                .navigationBarsPadding()
-                .padding(bottom = 10.dp),
+        ExOverlaySheet(
+            visible = state.chartOpen,
+            onDismiss = { send(ExIntent.CloseChart) },
         ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .exGlass(
+                        RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
+                        30.dp,
+                        fill = if (p.dark) Color.White.copy(alpha = 0.10f) else p.sheet,
+                    )
+                    .exClick(onClick = {}, role = null, pressScale = 1f, highlight = 0f)
+                    .navigationBarsPadding()
+                    .padding(bottom = 10.dp),
+            ) {
             Box(
                 Modifier
                     .padding(top = 10.dp)
@@ -552,12 +555,15 @@ internal fun ExChartSheet(state: ExUiState, send: (ExIntent) -> Unit) {
                 }
             }
         }
-        if (preview != null) {
-            val rank = state.chartEntries.indexOfFirst { it.appleId == preview.appleId } + 1
+        }
+        val shown = preview ?: lastPreview
+        if (shown != null) {
+            val found = state.chartEntries.indexOfFirst { it.appleId == shown.appleId }
             ExChartPreview(
-                entry = preview,
-                rank = rank,
+                entry = shown,
+                rank = if (found >= 0) found + 1 else 1,
                 region = state.chartRegion,
+                visible = state.chartOpen && preview != null,
                 send = send,
                 onClose = { previewId = null },
             )
@@ -571,20 +577,14 @@ private fun ExChartPreview(
     entry: ExChartEntry,
     rank: Int,
     region: String,
+    visible: Boolean,
     send: (ExIntent) -> Unit,
     onClose: () -> Unit,
 ) {
     val p = exPalette()
-    Box(Modifier.fillMaxSize()) {
-        Box(
-            Modifier
-                .matchParentSize()
-                .background(p.scrim)
-                .exClick(onClick = onClose, role = null, pressScale = 1f, highlight = 0f)
-        )
+    ExOverlaySheet(visible = visible, onDismiss = onClose) {
         Column(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .exGlass(
                     RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),

@@ -1,11 +1,5 @@
 package com.myt.cover.theme.expressive
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -828,36 +822,26 @@ fun ExYearEndShowSheet(
     navBottom: Dp,
 ) {
     val p = exPalette()
-    val motionOn = LocalExpressiveMotion.current
     var lastPreview by remember { mutableStateOf<ExYearPreview?>(null) }
     state.yearPreview?.let { lastPreview = it }
-    AnimatedVisibility(
+    ExOverlaySheet(
         visible = state.yearPreview != null,
-        enter = if (motionOn) fadeIn(tween(180)) else EnterTransition.None,
-        exit = if (motionOn) fadeOut(tween(150)) else ExitTransition.None,
+        onDismiss = { send(ExIntent.CloseYearEndShow) },
+        scrimModifier = Modifier.testTag("ye-preview-scrim"),
     ) {
-        val preview = state.yearPreview ?: lastPreview ?: return@AnimatedVisibility
+        val preview = state.yearPreview ?: lastPreview ?: return@ExOverlaySheet
         val archive = state.yearEndArchive
         val show = archive?.show(preview.showId)
-        Box(Modifier.fillMaxSize()) {
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .testTag("ye-preview-scrim")
-                    .background(p.scrim)
-                    .exClick(onClick = { send(ExIntent.CloseYearEndShow) }, role = null, pressScale = 1f, highlight = 0f)
-            )
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .heightIn(max = 540.dp)
-                    .exGlass(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp), 30.dp, fill = p.sheet)
-                    .navigationBarsPadding()
-                    .verticalScroll(rememberScrollState())
-                    .testTag("ye-preview")
-                    .padding(bottom = 14.dp),
-            ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 540.dp)
+                .exGlass(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp), 30.dp, fill = p.sheet)
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .testTag("ye-preview")
+                .padding(bottom = 14.dp),
+        ) {
                 Box(
                     Modifier
                         .padding(top = 10.dp)
@@ -975,7 +959,6 @@ fun ExYearEndShowSheet(
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-            }
         }
     }
 }

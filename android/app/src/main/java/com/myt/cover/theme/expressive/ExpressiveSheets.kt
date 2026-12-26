@@ -1,5 +1,13 @@
 package com.myt.cover.theme.expressive
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -7,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -27,8 +36,66 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.myt.cover.ui.Motion
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
+
+/**
+ * 独立底部浮层（榜单、榜单预览、本地文件、年鉴节目预览）的统一进出外壳：
+ * 遮罩淡入淡出、面板自底部上滑；关闭「界面动效」时直接出现 / 消失。
+ * 退出期间 [content] 需继续渲染最后一帧，调用方用 lastXxx 状态保留。
+ */
+@Composable
+internal fun ExOverlaySheet(
+    visible: Boolean,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    scrimModifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val p = exPalette()
+    val motionOn = LocalExpressiveMotion.current
+    Box(modifier.fillMaxSize()) {
+        AnimatedVisibility(
+            visible = visible,
+            modifier = Modifier.matchParentSize(),
+            enter = if (motionOn) fadeIn(tween(180)) else EnterTransition.None,
+            exit = if (motionOn) fadeOut(tween(Motion.EXIT)) else ExitTransition.None,
+        ) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .then(scrimModifier)
+                    .background(p.scrim)
+                    .exClick(onClick = onDismiss, role = null, pressScale = 1f, highlight = 0f)
+            )
+        }
+        AnimatedVisibility(
+            visible = visible,
+            modifier = Modifier.matchParentSize(),
+            enter = if (motionOn) {
+                slideInVertically(
+                    animationSpec = tween(Motion.SLOW, easing = Motion.Decel),
+                    initialOffsetY = { it },
+                )
+            } else {
+                EnterTransition.None
+            },
+            exit = if (motionOn) {
+                slideOutVertically(
+                    animationSpec = tween(Motion.EXIT, easing = Motion.Accel),
+                    targetOffsetY = { it },
+                )
+            } else {
+                ExitTransition.None
+            },
+        ) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                content()
+            }
+        }
+    }
+}
 
 /** 播放队列：标题 + 总时长 / 清空 + 当前集高亮与跳动条 / 单行移出；点按切集并进入播放页。 */
 @Composable

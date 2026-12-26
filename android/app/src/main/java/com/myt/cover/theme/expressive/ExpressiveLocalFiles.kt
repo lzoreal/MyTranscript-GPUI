@@ -18,6 +18,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -170,12 +174,24 @@ fun ExLocalFilesView(
  */
 @Composable
 internal fun ExLocalFilesSheet(state: ExUiState, send: (ExIntent) -> Unit) {
-    when {
-        state.localRecording || state.localRecordSaving -> ExRecordSheet(state, send)
-        state.localSheet == ExLocalSheet.Import -> ExImportChooserSheet(send)
-        state.localSheet == ExLocalSheet.Link -> ExLinkSheet(state, send)
+    val current = when {
+        state.localRecording || state.localRecordSaving -> ExLocalOverlay.Record
+        state.localSheet == ExLocalSheet.Import -> ExLocalOverlay.Import
+        state.localSheet == ExLocalSheet.Link -> ExLocalOverlay.Link
+        else -> null
+    }
+    // 关闭后保留最后一层内容，交给 ExOverlaySheet 播完下滑退场。
+    var last by remember { mutableStateOf(ExLocalOverlay.Import) }
+    if (current != null) last = current
+    val visible = current != null
+    when (last) {
+        ExLocalOverlay.Record -> ExRecordSheet(state, send, visible)
+        ExLocalOverlay.Import -> ExImportChooserSheet(send, visible)
+        ExLocalOverlay.Link -> ExLinkSheet(state, send, visible)
     }
 }
+
+private enum class ExLocalOverlay { Record, Import, Link }
 
 @Composable
 private fun ExLocalFileRow(item: ExLocalFile, send: (ExIntent) -> Unit) {
@@ -235,21 +251,15 @@ private fun ExLocalFileRow(item: ExLocalFile, send: (ExIntent) -> Unit) {
 private fun ExLocalSheetShell(
     title: String,
     onDismiss: () -> Unit,
+    visible: Boolean,
     closeDescription: String = "关闭",
     showClose: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val p = exPalette()
-    Box(Modifier.fillMaxSize()) {
-        Box(
-            Modifier
-                .matchParentSize()
-                .background(p.scrim)
-                .exClick(onClick = onDismiss, role = null, pressScale = 1f, highlight = 0f)
-        )
+    ExOverlaySheet(visible = visible, onDismiss = onDismiss) {
         Column(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .exGlass(
                     RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
@@ -293,9 +303,9 @@ private fun ExLocalSheetShell(
 
 /** 导入方式选择：从文件选择 / 从链接导入 / 录一段。 */
 @Composable
-private fun ExImportChooserSheet(send: (ExIntent) -> Unit) {
+private fun ExImportChooserSheet(send: (ExIntent) -> Unit, visible: Boolean) {
     val p = exPalette()
-    ExLocalSheetShell(title = "导入音频", onDismiss = { send(ExIntent.CloseLocalSheet) }) {
+    ExLocalSheetShell(title = "导入音频", onDismiss = { send(ExIntent.CloseLocalSheet) }, visible = visible) {
         Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
             ExLocalSheetRow(
                 icon = MpIconKind.Folder,
@@ -353,13 +363,14 @@ private fun ExLocalSheetRow(
 
 /** 从链接导入：直链输入 + 错误行 + 导入按钮（下载中禁用并可看进度文案）。 */
 @Composable
-private fun ExLinkSheet(state: ExUiState, send: (ExIntent) -> Unit) {
+private fun ExLinkSheet(state: ExUiState, send: (ExIntent) -> Unit, visible: Boolean) {
     val p = exPalette()
     val importing = state.localLinkImporting
     val canImport = !importing && state.localLinkInput.isNotBlank()
     ExLocalSheetShell(
         title = "从链接导入",
         onDismiss = { if (!importing) send(ExIntent.CloseLocalSheet) },
+        visible = visible,
         showClose = false,
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(bottom = 8.dp)) {
@@ -417,12 +428,13 @@ private fun ExLinkSheet(state: ExUiState, send: (ExIntent) -> Unit) {
 
 /** 录一段：计时（保存时改为保存文案）+ 模式（WAV / 实时转写 / 仅录音）+ 实时识别文本 + 取消 / 停止并保存。 */
 @Composable
-private fun ExRecordSheet(state: ExUiState, send: (ExIntent) -> Unit) {
+private fun ExRecordSheet(state: ExUiState, send: (ExIntent) -> Unit, visible: Boolean) {
     val p = exPalette()
     val saving = state.localRecordSaving
     ExLocalSheetShell(
         title = "录一段",
         onDismiss = { if (!saving) send(ExIntent.CancelRecording) },
+        visible = visible,
         showClose = false,
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(bottom = 8.dp)) {
