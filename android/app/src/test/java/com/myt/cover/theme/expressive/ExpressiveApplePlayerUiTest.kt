@@ -82,6 +82,13 @@ class ExpressiveApplePlayerUiTest {
         compose.onNodeWithTag("ex-next-peek").assertExists()
         compose.runOnIdle { state = state.copy(playerStyle = ExPlayerStyle.Classic) }
         compose.onNodeWithTag("ex-next-peek").assertExists()
+        // 其他样式的「后排下一集」仍遵守原规则：队列不足两集或关闭界面动效时消失。
+        compose.runOnIdle { state = state.copy(playerStyle = ExPlayerStyle.Expressive, queue = eps.take(1)) }
+        compose.onNodeWithTag("ex-next-peek").assertDoesNotExist()
+        compose.runOnIdle { state = state.copy(queue = eps.take(3), motion = false) }
+        compose.onNodeWithTag("ex-next-peek").assertDoesNotExist()
+        compose.runOnIdle { state = state.copy(motion = true) }
+        compose.onNodeWithTag("ex-next-peek").assertExists()
     }
 
     @Test
