@@ -84,9 +84,9 @@ fun ExListeningView(
             ) {
                 ExText(
                     text = l.title,
-                    size = 24.sp,
-                    weight = FontWeight.ExtraBold,
-                    letterSpacing = (-0.5).sp,
+                    size = 25.sp,
+                    weight = FontWeight.Bold,
+                    letterSpacing = (-0.2).sp,
                     lineHeight = 31.sp,
                     maxLines = 2,
                     textAlign = TextAlign.Center,

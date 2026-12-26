@@ -235,10 +235,10 @@ fun ExVideoView(
             // ---- 标题与元信息 ----
             ExText(
                 text = v.title,
-                size = 21.sp,
-                weight = FontWeight.ExtraBold,
-                letterSpacing = (-0.45).sp,
-                lineHeight = 27.sp,
+                size = 25.sp,
+                weight = FontWeight.Bold,
+                letterSpacing = (-0.2).sp,
+                lineHeight = 31.sp,
                 maxLines = 3,
                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp),
             )
@@ -276,8 +276,8 @@ fun ExVideoView(
             ExText(
                 text = "字幕",
                 size = 20.sp,
-                weight = FontWeight.ExtraBold,
-                letterSpacing = (-0.5).sp,
+                weight = FontWeight.Bold,
+                letterSpacing = (-0.3).sp,
                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 10.dp),
             )
             when {
@@ -501,7 +501,7 @@ private fun ExSheetTitle(title: String, closeContentDescription: String, onClose
         modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 10.dp, top = 6.dp).height(54.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ExText(text = title, size = 21.sp, weight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp, modifier = Modifier.weight(1f))
+        ExText(text = title, size = 18.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
         ExIconButton(
             icon = MpIconKind.Close,
             contentDescription = closeContentDescription,
@@ -520,7 +520,7 @@ private fun ExSheetLabel(text: String) {
         text = text,
         size = 11.5.sp,
         weight = FontWeight.Bold,
-        letterSpacing = 1.4.sp,
+        letterSpacing = 1.0.sp,
         color = exPalette().onSurfaceVariant,
         modifier = Modifier.padding(top = 12.dp, bottom = 6.dp),
     )

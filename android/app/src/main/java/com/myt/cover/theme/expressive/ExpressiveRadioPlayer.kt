@@ -158,10 +158,10 @@ fun ExRadioPlayerView(
                 Spacer(Modifier.height(8.dp))
                 ExText(
                     text = air.name,
-                    size = 24.sp,
-                    weight = FontWeight.ExtraBold,
-                    lineHeight = 28.sp,
-                    letterSpacing = (-0.5).sp,
+                    size = 25.sp,
+                    weight = FontWeight.Bold,
+                    lineHeight = 31.sp,
+                    letterSpacing = (-0.2).sp,
                     maxLines = 2,
                 )
                 if (rp.subtitle.isNotBlank()) {
@@ -443,9 +443,8 @@ private fun RadioSheetHeader(title: String, closeDescription: String, onClose: (
     ) {
         ExText(
             text = title,
-            size = 22.sp,
-            weight = FontWeight.ExtraBold,
-            letterSpacing = (-0.3).sp,
+            size = 18.sp,
+            weight = FontWeight.SemiBold,
             maxLines = 1,
             modifier = Modifier.weight(1f),
         )

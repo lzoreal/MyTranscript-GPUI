@@ -54,9 +54,8 @@ internal fun WordSheetBody(
         ) {
             ExText(
                 text = "查词",
-                size = 21.sp,
-                weight = FontWeight.ExtraBold,
-                letterSpacing = (-0.3).sp,
+                size = 18.sp,
+                weight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
             ExIconButton(
@@ -74,11 +73,11 @@ internal fun WordSheetBody(
             Row(verticalAlignment = Alignment.Bottom) {
                 ExText(
                     text = w.word,
-                    size = 30.sp,
-                    weight = FontWeight.ExtraBold,
-                    letterSpacing = (-0.4).sp,
+                    size = 25.sp,
+                    weight = FontWeight.Bold,
+                    letterSpacing = (-0.2).sp,
                     maxLines = 2,
-                    lineHeight = 34.sp,
+                    lineHeight = 31.sp,
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 w.existingKnown?.let { known ->
