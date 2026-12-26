@@ -52,9 +52,10 @@ class ExpressiveApplePlayerUiTest {
         launch()
         compose.onNodeWithText(eps[0].episode.title, substring = true).assertExists()
         compose.onNodeWithText(eps[0].show.name, substring = true).assertExists()
-        // 音质行（播客没有码率时显示集号 · 音频）与系统媒体音量条
+        // 音质行（播客没有码率时显示集号 · 音频）
         compose.onNodeWithText("音频", substring = true).assertExists()
-        compose.onNodeWithContentDescription("媒体音量").assertExists()
+        // 播放页不再提供应用内音量条（音量统一由系统媒体键控制）
+        compose.onNodeWithContentDescription("媒体音量").assertDoesNotExist()
         // 无同步歌词时占位圆点（歌词条可点开文字稿）
         compose.onNodeWithContentDescription("当前歌词").assertExists()
     }

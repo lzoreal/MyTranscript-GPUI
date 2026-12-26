@@ -1,7 +1,5 @@
 package com.myt.cover.theme.expressive
 
-import android.content.Context
-import android.media.AudioManager
 import android.os.Build
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -22,12 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
@@ -48,7 +40,6 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -58,13 +49,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
-import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 /**
  * Apple Music 风播放页（对齐 SimpMusic v2.9.0 的 Apple Music 播放样式）：
  * 全宽方形封面从上缘融入整屏模糊封面色；标题行右侧 + / ★ / ⋮；
- * 歌词（或等待圆点）贴进度条；细进度条下居中音质行；三键播控；系统媒体音量条；
+ * 歌词（或等待圆点）贴进度条；细进度条下居中音质行；三键播控；
  * 底部歌词 /（输出·一起听·评论等效入口）/ 队列停靠行。
  *
  * 只使用主题既有状态与意图，不新增业务逻辑。
@@ -405,11 +395,7 @@ internal fun ExPlayerAppleMusic(
                     ) { tint -> AppleMusicGlyph(AppleGlyph.Forward, tint, 34.dp) }
                 }
 
-                Spacer(Modifier.height(2.dp))
-
-                AppleMusicVolumeRow()
-
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(8.dp))
 
                 // 底部停靠行：歌词 ·（耳机 / 双人 / 评论）胶囊 · 队列。
                 AppleMusicDockRow(state, ep, send)
@@ -431,7 +417,7 @@ internal fun ExPlayerAppleMusic(
 
 /* ------------------------------------------------------------------ 组件 */
 
-private enum class AppleGlyph { PlusCircle, MoreVert, Rewind, Forward, Lyrics, People, Comment, Queue, VolumeLow, VolumeHigh }
+private enum class AppleGlyph { PlusCircle, MoreVert, Rewind, Forward, Lyrics, People, Comment, Queue }
 
 @Composable
 private fun AppleMusicGlyph(kind: AppleGlyph, tint: Color, size: Dp) {
@@ -442,10 +428,10 @@ private fun AppleMusicGlyph(kind: AppleGlyph, tint: Color, size: Dp) {
         val cap = StrokeCap.Round
         val join = StrokeJoin.Round
         fun line(x1: Float, y1: Float, x2: Float, y2: Float, w: Float = stroke) {
-            drawLine(tint, Offset(x1, y1), Offset(x2, y2), strokeWidth = w * s, cap = cap)
+            drawLine(tint, Offset(x1, y1), Offset(x2, y2), strokeWidth = w, cap = cap)
         }
         fun filled(path: Path) = drawPath(path, tint)
-        fun stroked(path: Path) = drawPath(path, tint, style = Stroke(width = stroke * s, cap = cap, join = join))
+        fun stroked(path: Path) = drawPath(path, tint, style = Stroke(width = stroke, cap = cap, join = join))
         scale(s, s, pivot = Offset.Zero) {
             when (kind) {
                 AppleGlyph.PlusCircle -> {
@@ -505,34 +491,6 @@ private fun AppleMusicGlyph(kind: AppleGlyph, tint: Color, size: Dp) {
                     drawLine(tint, Offset(19.9f, 15.8f), Offset(19.9f, 8.2f), strokeWidth = stroke, cap = cap)
                     drawLine(tint, Offset(19.9f, 8.2f), Offset(22f, 9f), strokeWidth = stroke, cap = cap)
                 }
-                AppleGlyph.VolumeLow, AppleGlyph.VolumeHigh -> {
-                    filled(
-                        Path().apply {
-                            moveTo(2.5f, 9.2f); lineTo(6f, 9.2f); lineTo(10.5f, 5.5f)
-                            lineTo(10.5f, 18.5f); lineTo(6f, 14.8f); lineTo(2.5f, 14.8f); close()
-                        }
-                    )
-                    drawArc(
-                        tint,
-                        startAngle = -48f,
-                        sweepAngle = 96f,
-                        useCenter = false,
-                        topLeft = Offset(8.3f, 7.6f),
-                        size = Size(7.2f, 8.8f),
-                        style = Stroke(width = stroke, cap = cap),
-                    )
-                    if (kind == AppleGlyph.VolumeHigh) {
-                        drawArc(
-                            tint,
-                            startAngle = -50f,
-                            sweepAngle = 100f,
-                            useCenter = false,
-                            topLeft = Offset(7.6f, 3.8f),
-                            size = Size(12.4f, 16.4f),
-                            style = Stroke(width = stroke, cap = cap),
-                        )
-                    }
-                }
             }
         }
     }
@@ -562,46 +520,6 @@ private fun AppleMusicDots(tint: Color) {
         repeat(3) {
             Box(Modifier.size(4.5.dp).clip(CircleShape).background(tint))
         }
-    }
-}
-
-/** 系统媒体音量条：直接读写 Android STREAM_MUSIC，与实体音量键 / 控制中心保持同一份音量。 */
-@Composable
-private fun AppleMusicVolumeRow(modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val am = remember(context) {
-        context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-    }
-    var volume by remember(am) { mutableFloatStateOf(am?.mediaVolumeFraction() ?: 0f) }
-    LaunchedEffect(am) {
-        if (am == null) return@LaunchedEffect
-        while (true) {
-            volume = am.mediaVolumeFraction()
-            delay(450)
-        }
-    }
-    val current by rememberUpdatedState(volume)
-    Row(modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
-        AppleMusicGlyph(AppleGlyph.VolumeLow, Color.White.copy(alpha = 0.62f), 18.dp)
-        Spacer(Modifier.width(12.dp))
-        Box(Modifier.weight(1f).height(24.dp), contentAlignment = Alignment.Center) {
-            ExSeekBar(
-                progress = current,
-                onSeek = { f ->
-                    val next = f.coerceIn(0f, 1f)
-                    volume = next
-                    am?.setMediaVolumeFraction(next)
-                },
-                trackHeight = 4.dp,
-                fill = Color.White,
-                track = Color.White.copy(alpha = 0.24f),
-                thumb = null,
-                touchHeight = 24.dp,
-                contentDescription = "媒体音量",
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        AppleMusicGlyph(AppleGlyph.VolumeHigh, Color.White.copy(alpha = 0.62f), 18.dp)
     }
 }
 
@@ -702,29 +620,4 @@ private fun AppleMusicCapsuleDivider() {
             .height(40.dp)
             .background(Color.White.copy(alpha = 0.18f))
     )
-}
-
-/* ------------------------------------------------------------------ 系统音量 */
-
-private fun AudioManager.mediaVolumeFraction(): Float {
-    val max = getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-    val min = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-        getStreamMinVolume(AudioManager.STREAM_MUSIC)
-    } else {
-        0
-    }
-    if (max <= min) return 0f
-    return ((getStreamVolume(AudioManager.STREAM_MUSIC) - min).toFloat() / (max - min)).coerceIn(0f, 1f)
-}
-
-private fun AudioManager.setMediaVolumeFraction(fraction: Float) {
-    val max = getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-    val min = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-        getStreamMinVolume(AudioManager.STREAM_MUSIC)
-    } else {
-        0
-    }
-    if (max <= min) return
-    val index = (min + (fraction.coerceIn(0f, 1f) * (max - min)).roundToInt()).coerceIn(min, max)
-    runCatching { setStreamVolume(AudioManager.STREAM_MUSIC, index, 0) }
 }
