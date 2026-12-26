@@ -212,7 +212,7 @@ class ExpressiveSearchUiTest {
             ),
         )
         // 节目命中：名称 + 「主播 · 分类」+ 类型标签
-        compose.onNodeWithText(showA.name).assertExists()
+        compose.onAllNodesWithText(showA.name)[0].assertExists()
         compose.onNodeWithText(showA.meta).assertExists()
         // 单集命中：标题 + 「节目 · 日期 · 时长」+ 类型标签
         compose.onNodeWithText(epHit.episode.title, substring = true).assertExists()
@@ -222,7 +222,7 @@ class ExpressiveSearchUiTest {
         compose.onNodeWithText(stationHit.name).assertExists()
         compose.onNodeWithText(stationHit.meta).assertExists()
 
-        compose.onNodeWithText(showA.name).performClick()
+        compose.onAllNodesWithText(showA.name)[0].performClick()
         assertEquals(ExIntent.OpenShow(showA.id), intents.last())
         compose.onNodeWithText(epHit.episode.title, substring = true).performClick()
         assertEquals(ExIntent.OpenEpisodeDetail(epHit.id), intents.last())
@@ -243,7 +243,7 @@ class ExpressiveSearchUiTest {
             ),
         )
         // 全部：三类本地 + 在线都在
-        compose.onNodeWithText(showA.name).assertExists()
+        compose.onAllNodesWithText(showA.name)[0].assertExists()
         compose.onNodeWithText(epHit.episode.title, substring = true).assertExists()
         compose.onNodeWithText(stationHit.name).assertExists()
         compose.onNodeWithText("在线节目").assertExists()
@@ -252,27 +252,27 @@ class ExpressiveSearchUiTest {
         compose.onNodeWithTag("ex-search-scope-episodes").performClick()
         assertEquals(ExIntent.SearchScope(ExSearchScope.Episodes), intents.last())
         compose.onNodeWithText(epHit.episode.title, substring = true).assertExists()
-        compose.onAllNodesWithText(showA.name).assertCountEquals(0)
+        compose.onNodeWithText(showA.meta).assertDoesNotExist()
         compose.onAllNodesWithText(stationHit.name).assertCountEquals(0)
         compose.onAllNodesWithText(onlineA.name).assertCountEquals(0)
 
         compose.onNodeWithTag("ex-search-scope-podcasts").performClick()
         assertEquals(ExIntent.SearchScope(ExSearchScope.Podcasts), intents.last())
-        compose.onNodeWithText(showA.name).assertExists()
+        compose.onAllNodesWithText(showA.name)[0].assertExists()
         compose.onAllNodesWithText(epHit.episode.title, substring = true).assertCountEquals(0)
         compose.onAllNodesWithText(stationHit.name).assertCountEquals(0)
 
         compose.onNodeWithTag("ex-search-scope-radio").performClick()
         assertEquals(ExIntent.SearchScope(ExSearchScope.Radio), intents.last())
         compose.onNodeWithText(stationHit.name).assertExists()
-        compose.onAllNodesWithText(showA.name).assertCountEquals(0)
+        compose.onNodeWithText(showA.meta).assertDoesNotExist()
         compose.onAllNodesWithText(epHit.episode.title, substring = true).assertCountEquals(0)
 
         compose.onNodeWithTag("ex-search-scope-online").performClick()
         assertEquals(ExIntent.SearchScope(ExSearchScope.Online), intents.last())
         compose.onNodeWithText("在线节目").assertExists()
         compose.onNodeWithText(onlineA.name).assertExists()
-        compose.onAllNodesWithText(showA.name).assertCountEquals(0)
+        compose.onNodeWithText(showA.meta).assertDoesNotExist()
         compose.onAllNodesWithText(stationHit.name).assertCountEquals(0)
         compose.onAllNodesWithText(epHit.episode.title, substring = true).assertCountEquals(0)
     }

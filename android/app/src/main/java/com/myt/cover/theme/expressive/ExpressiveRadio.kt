@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -400,19 +401,21 @@ fun ExRadioMiniBar(
     val p = exPalette()
     val st = state.radioOnAir ?: return
     val playing = state.isPlaying
-    val shape = RoundedCornerShape(50)
+    val shape = CircleShape
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(62.dp)
-            .exGlass(shape, 31.dp)
-            .padding(start = 10.dp, end = 6.dp),
+            .height(56.dp)
+            .clip(shape)
+            .background(p.surfaceLow)
+            .padding(start = 8.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
             modifier = Modifier
                 .weight(1f)
-                .clip(RoundedCornerShape(50))
+                .fillMaxHeight()
+                .clip(shape)
                 .exLongClick(
                 onLongClick = { send(ExIntent.OpenDockMenu(ExDockMenu.Player)) },
                 onClick = { send(ExIntent.OpenRadioPlayer) },
@@ -422,18 +425,18 @@ fun ExRadioMiniBar(
             .testTag("ex-radio-mini-bar-main"),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ExStationTile(st.name, size = 44.dp, monoSize = 14.sp)
+            ExStationTile(st.name, size = 40.dp, monoSize = 13.sp)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 ExText(st.name, size = 13.sp, weight = FontWeight.SemiBold, maxLines = 1)
                 val sub = state.radioNowLine.ifBlank { st.meta }
                 if (sub.isNotBlank()) {
-                    Spacer(Modifier.height(3.dp))
-                    ExText(sub, size = 11.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant, maxLines = 1)
+                    Spacer(Modifier.height(2.dp))
+                    ExText(sub, size = 11.sp, color = p.onSurfaceVariant, maxLines = 1)
                 }
             }
         }
-        Spacer(Modifier.width(4.dp))
+        Spacer(Modifier.width(8.dp))
         Box(
             Modifier
                 .size(40.dp)
@@ -878,7 +881,7 @@ private fun ExRadioAddField(value: String, placeholder: String, onChange: (Strin
                 value = value,
                 onValueChange = onChange,
                 singleLine = true,
-                textStyle = TextStyle(color = p.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium),
+                textStyle = TextStyle(fontFamily = ExFontFamily, color = p.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium),
                 cursorBrush = SolidColor(p.primary),
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = placeholder },
             )

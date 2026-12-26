@@ -309,8 +309,8 @@ class ExpressiveTranscriptUiTest {
     fun time_bar_shows_clock_and_remaining_and_tap_seeks() {
         launch(base(positionMs = 28_000L))
         compose.onNodeWithContentDescription("播放进度").assertExists()
-        // 当前时间与底部迷你播放胶囊各显示一处 0:28；剩余时间「−39:25」只属于时间条
-        compose.onAllNodesWithText("0:28").assertCountEquals(2)
+        // 迷你胶囊对齐 SimpMusic 后不再显示时钟（进度改为封面外环），0:28 只属于底部时间条
+        compose.onAllNodesWithText("0:28").assertCountEquals(1)
         // ep-0 时长 2393s = 39:53 → 剩余 39:25
         compose.onNodeWithText("−39:25").assertExists()
 

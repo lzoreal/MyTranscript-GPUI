@@ -188,14 +188,14 @@ private fun ExTabScaffold(
     val hasBar = state.nowPlaying != null || (state.radioOnAir != null && state.view != ExView.Radio)
     Box(Modifier.fillMaxSize()) {
         ExAmbient(ExAmbientMode.Page, Modifier.matchParentSize())
-        val reserved = 62.dp + 10.dp + (if (hasBar) 62.dp + 10.dp else 0.dp) + 12.dp
+        val reserved = 64.dp + 10.dp + (if (hasBar) 56.dp + 10.dp else 0.dp) + 12.dp
         content(PaddingValues(top = statusTop, bottom = navBottom + reserved))
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp)
-                .padding(bottom = 10.dp),
+                .padding(bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (hasBar) ExMiniBar(state = state, send = send)

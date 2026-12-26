@@ -1,6 +1,8 @@
 package com.myt.cover.theme.expressive
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,13 +22,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -270,7 +278,7 @@ private fun ExHeroCard(
         Spacer(Modifier.width(14.dp))
         ExCover(
             show = show,
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(4.dp),
             modifier = Modifier.size(118.dp),
         )
     }
@@ -295,7 +303,7 @@ fun ExEpisodeRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(64.dp)) {
-            ExCover(show = episode.show, modifier = Modifier.fillMaxSize(), shape = RoundedCornerShape(16.dp), monoSize = 17.sp)
+            ExCover(show = episode.show, modifier = Modifier.fillMaxSize(), shape = RoundedCornerShape(4.dp), monoSize = 17.sp)
             if (episode.numberLabel.isNotEmpty()) {
                 Box(
                     modifier = Modifier
@@ -343,6 +351,11 @@ fun ExEpisodeRow(
 }
 
 /** 迷你播放胶囊：固定悬浮在 Dock 上方，封面 + 进度 + 上一集/播放/下一集。 */
+/**
+ * 迷你胶囊：对齐 SimpMusic 平底迷你播放器 —— 56dp 实底胶囊（surfaceContainer）、
+ * 26dp 圆形封面外包 40dp 进度环、标题/节目名两行；右侧 40dp 圆底喜欢键 + 40dp 主色播放键。
+ * 左右滑动切上一集/下一集，长按打开底栏菜单，点按回播放页。
+ */
 @Composable
 fun ExMiniBar(
     state: ExUiState,
@@ -356,62 +369,108 @@ fun ExMiniBar(
         ExRadioMiniBar(state = state, send = send, modifier = modifier)
         return
     }
-    val shape = RoundedCornerShape(50)
+    val shape = CircleShape
+    val swipeDx = remember(ep.id) { floatArrayOf(0f) }
+    val progress = state.progress.coerceIn(0f, 1f)
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(62.dp)
-            .exGlass(shape, 31.dp)
-            .padding(start = 10.dp, end = 6.dp),
+            .height(56.dp)
+            .clip(shape)
+            .background(p.surfaceLow)
+            .padding(start = 8.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
             modifier = Modifier
                 .weight(1f)
-                .clip(RoundedCornerShape(50))
+                .fillMaxHeight()
+                .clip(shape)
+                .pointerInput(ep.id) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { swipeDx[0] = 0f },
+                        onDragEnd = {
+                            if (swipeDx[0] > 80f) send(ExIntent.PrevEpisode)
+                            else if (swipeDx[0] < -80f) send(ExIntent.NextEpisode)
+                            swipeDx[0] = 0f
+                        },
+                        onDragCancel = { swipeDx[0] = 0f },
+                    ) { change, drag ->
+                        swipeDx[0] += drag
+                        change.consume()
+                    }
+                }
                 .exLongClick(
-                onLongClick = { send(ExIntent.OpenDockMenu(ExDockMenu.Player)) },
-                onClick = { send(ExIntent.PlayEpisode(ep.id, openPlayer = true)) },
-                pressScale = 0.99f,
-                highlight = 0f,
-            )
-            .testTag("ex-mini-bar-main"),
+                    onLongClick = { send(ExIntent.OpenDockMenu(ExDockMenu.Player)) },
+                    onClick = { send(ExIntent.PlayEpisode(ep.id, openPlayer = true)) },
+                    pressScale = 0.99f,
+                    highlight = 0f,
+                )
+                .testTag("ex-mini-bar-main"),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ExCover(show = ep.show, modifier = Modifier.size(44.dp), shape = RoundedCornerShape(12.dp), monoSize = 13.sp)
+            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val sw = 3.dp.toPx()
+                    val arcSize = Size(size.width - sw, size.height - sw)
+                    val topLeft = Offset(sw / 2f, sw / 2f)
+                    drawArc(
+                        color = p.surfaceTop,
+                        startAngle = -90f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = sw, cap = StrokeCap.Round),
+                    )
+                    if (progress > 0.002f) {
+                        drawArc(
+                            color = p.primary,
+                            startAngle = -90f,
+                            sweepAngle = 360f * progress,
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = arcSize,
+                            style = Stroke(width = sw, cap = StrokeCap.Round),
+                        )
+                    }
+                }
+                ExCover(show = ep.show, modifier = Modifier.size(26.dp), shape = CircleShape, monoSize = 10.sp)
+            }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 ExText(ep.episode.title, size = 13.sp, weight = FontWeight.SemiBold, maxLines = 1)
-                Spacer(Modifier.height(4.dp))
-                Box(
-                    Modifier.fillMaxWidth().height(2.5.dp).clip(RoundedCornerShape(50))
-                        .background(p.onSurface.copy(alpha = 0.14f))
-                ) {
-                    Box(
-                        Modifier.fillMaxWidth(state.progress.coerceIn(0f, 1f)).height(2.5.dp)
-                            .clip(RoundedCornerShape(50)).background(p.primary)
-                    )
-                }
-                Spacer(Modifier.height(3.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    ExText(ExFormat.clock(state.positionMs), size = 10.5.sp, weight = FontWeight.SemiBold, color = p.onSurfaceVariant)
-                    ExText(ExFormat.remaining(state.remainingMs), size = 10.5.sp, weight = FontWeight.SemiBold, color = p.onSurfaceVariant)
-                }
+                Spacer(Modifier.height(2.dp))
+                ExText(ep.show.name, size = 11.sp, color = p.onSurfaceVariant, maxLines = 1)
             }
         }
-        Spacer(Modifier.width(4.dp))
+        Spacer(Modifier.width(8.dp))
         Box(
-            Modifier.size(38.dp).exClick(onClick = { send(ExIntent.PrevEpisode) }, pressScale = 0.9f),
+            Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(p.surfaceTop)
+                .exClick(onClick = { send(ExIntent.ToggleLiked) }, pressScale = 0.92f)
+                .semantics { contentDescription = if (state.liked) "迷你条取消喜欢" else "迷你条喜欢" },
             contentAlignment = Alignment.Center,
-        ) { MpIcon(MpIconKind.SkipPrev, Modifier.size(20.dp), p.onSurface) }
+        ) {
+            ExGlyph(
+                if (state.liked) ExGlyphKind.HeartFilled else ExGlyphKind.Heart,
+                Modifier,
+                if (state.liked) p.primary else p.onSurface,
+                19.dp,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
         Box(
-            Modifier.size(40.dp).clip(CircleShape).background(p.primary).exClick(onClick = { send(ExIntent.TogglePlay) }, pressScale = 0.92f),
+            Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(p.primary)
+                .exClick(onClick = { send(ExIntent.TogglePlay) }, pressScale = 0.92f)
+                .semantics { contentDescription = if (state.isPlaying) "迷你条暂停" else "迷你条播放" },
             contentAlignment = Alignment.Center,
         ) { MpIcon(if (state.isPlaying) MpIconKind.Pause else MpIconKind.Play, Modifier.size(19.dp), p.onPrimary) }
-        Box(
-            Modifier.size(38.dp).exClick(onClick = { send(ExIntent.NextEpisode) }, pressScale = 0.9f),
-            contentAlignment = Alignment.Center,
-        ) { MpIcon(MpIconKind.SkipNext, Modifier.size(20.dp), p.onSurface) }
     }
 }
 
@@ -423,18 +482,20 @@ fun ExDock(
     modifier: Modifier = Modifier,
 ) {
     val p = exPalette()
-    val shape = RoundedCornerShape(30.dp)
+    val shape = RoundedCornerShape(32.dp)
     val hasPlaying = state.nowPlaying != null || state.radioOnAir != null
+    // 对齐 SimpMusic 平底栏：64dp 胶囊 + 6dp 横向内边距 + 56dp 实底选中指示器；右侧 56dp 圆形搜索钮。
     Row(
-        modifier = modifier.fillMaxWidth().height(62.dp),
+        modifier = modifier.fillMaxWidth().height(64.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(
             modifier = Modifier
                 .weight(1f)
-                .height(62.dp)
-                .exGlass(shape, 30.dp)
+                .height(64.dp)
+                .clip(shape)
+                .background(p.surfaceLow)
                 .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -446,7 +507,7 @@ fun ExDock(
                 modifier = Modifier.weight(1f),
                 icon = { tint -> ExGlyph(ExGlyphKind.Headphones, Modifier, tint, 20.dp) },
                 tint = if (onHome) p.primary else p.onSurfaceVariant,
-                labelColor = if (onHome) p.onSurface else p.onSurfaceVariant,
+                labelColor = if (onHome) p.primary else p.onSurfaceVariant,
                 tag = "ex-dock-podcasts",
                 onLongClick = { send(ExIntent.OpenDockMenu(ExDockMenu.Library)) },
             )
@@ -457,7 +518,7 @@ fun ExDock(
                 modifier = Modifier.weight(1f),
                 icon = { tint -> MpIcon(MpIconKind.Radio, Modifier.size(19.dp), tint) },
                 tint = if (state.view == ExView.Radio) p.primary else p.onSurfaceVariant,
-                labelColor = if (state.view == ExView.Radio) p.onSurface else p.onSurfaceVariant,
+                labelColor = if (state.view == ExView.Radio) p.primary else p.onSurfaceVariant,
                 tag = "ex-dock-radio",
                 onLongClick = { send(ExIntent.OpenDockMenu(ExDockMenu.Radio)) },
             )
@@ -468,7 +529,7 @@ fun ExDock(
                 modifier = Modifier.weight(1f),
                 icon = { tint -> MpIcon(MpIconKind.Grid, Modifier.size(19.dp), tint) },
                 tint = if (state.sheet == ExSheet.Features) p.primary else p.onSurfaceVariant,
-                labelColor = if (state.sheet == ExSheet.Features) p.onSurface else p.onSurfaceVariant,
+                labelColor = if (state.sheet == ExSheet.Features) p.primary else p.onSurfaceVariant,
                 tag = "ex-dock-features",
                 // 长按「全部功能」= 正在播放菜单（无在播内容时不挂长按，避免弹出空菜单）。
                 onLongClick = if (hasPlaying) { { send(ExIntent.OpenDockMenu(ExDockMenu.Player)) } } else null,
@@ -477,8 +538,9 @@ fun ExDock(
         val searchOn = state.view == ExView.Search
         Box(
             modifier = Modifier
-                .size(62.dp)
-                .exGlass(CircleShape, 31.dp, circle = true)
+                .size(56.dp)
+                .clip(CircleShape)
+                .background(if (searchOn) p.surfaceTop else p.surfaceLow)
                 .exLongClick(
                     onLongClick = { send(ExIntent.OpenDockMenu(ExDockMenu.Search)) },
                     onClick = { send(ExIntent.OpenSearch) },
@@ -492,8 +554,8 @@ fun ExDock(
         ) {
             MpIcon(
                 MpIconKind.Search,
-                Modifier.size(21.dp),
-                if (searchOn) p.primary else p.onSurface,
+                Modifier.size(22.dp),
+                if (searchOn) p.primary else p.onSurfaceVariant,
             )
         }
     }
@@ -513,9 +575,9 @@ private fun ExDockTab(
 ) {
     val p = exPalette()
     val base = modifier
-        .height(50.dp)
-        .clip(RoundedCornerShape(22.dp))
-        .then(if (active) Modifier.background(p.onSurface.copy(alpha = 0.06f)) else Modifier)
+        .height(56.dp)
+        .clip(RoundedCornerShape(28.dp))
+        .then(if (active) Modifier.background(p.surfaceTop) else Modifier)
     val interaction = if (onLongClick != null) {
         base.exLongClick(
             onLongClick = onLongClick,

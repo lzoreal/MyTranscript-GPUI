@@ -168,7 +168,7 @@ class ExpressiveStatsUiTest {
 
         // 本月听最多的节目
         compose.onNodeWithText("本月听最多的节目").assertExists()
-        compose.onNodeWithText(eps[0].show.name).assertExists()
+        compose.onAllNodesWithText(eps[0].show.name)[0].assertExists()
         compose.onNodeWithText("1 小时 30 分钟 · ${eps[0].show.cat}").assertExists()
         compose.onNodeWithText("90 分").assertExists()
 
