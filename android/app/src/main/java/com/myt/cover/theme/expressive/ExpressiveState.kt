@@ -776,6 +776,8 @@ data class ExStation(
     val streamCount: Int = 1,
     /** 目录标注的高音质电台。 */
     val hq: Boolean = false,
+    /** 真实台标地址（https）；列表优先显示，加载失败或无地址时回退首字标。 */
+    val artworkUrl: String = "",
 )
 
 /** 电台节目单一行（电台详情浮层的「今天节目单」）。 */

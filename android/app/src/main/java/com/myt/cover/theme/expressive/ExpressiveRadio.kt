@@ -12,6 +12,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -52,6 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.SolidColor
@@ -68,6 +70,7 @@ import com.myt.cover.ui.Motion
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
 import com.myt.cover.ui.motion.Signature
+import com.myt.cover.ui.rememberRadioArtwork
 import java.util.Locale
 
 /**
@@ -419,6 +422,7 @@ private fun ExRadioResumeHero(
         ) {
             ExStationTile(
                 name = station.name,
+                artworkUrl = station.artworkUrl,
                 size = 54.dp,
                 monoSize = 18.sp,
                 container = p.surfaceHigh,
@@ -477,6 +481,7 @@ private fun ExRadioResumeShelf(
             ) {
                 ExStationTile(
                     name = st.name,
+                    artworkUrl = st.artworkUrl,
                     size = 64.dp,
                     monoSize = 21.sp,
                     container = if (playing) p.primary else p.surfaceHigh,
@@ -536,6 +541,7 @@ private fun ExRadioCustomShelf(
             ) {
                 ExStationTile(
                     name = st.name,
+                    artworkUrl = st.artworkUrl,
                     size = 64.dp,
                     monoSize = 21.sp,
                     container = if (playing) p.primary else p.surfaceHigh,
@@ -678,6 +684,7 @@ private fun ExRadioOnAirCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             ExStationTile(
                 name = station.name,
+                artworkUrl = station.artworkUrl,
                 size = 54.dp,
                 monoSize = 18.sp,
                 container = if (playing) p.primary else p.surfaceTop,
@@ -1020,6 +1027,7 @@ private fun ExRadioFavoriteShelf(
                 Box(contentAlignment = Alignment.BottomEnd) {
                     ExStationTile(
                         name = st.name,
+                        artworkUrl = st.artworkUrl,
                         size = 68.dp,
                         monoSize = 22.sp,
                         container = if (playing) p.primary else p.surfaceTop,
@@ -1088,6 +1096,7 @@ private fun ExRadioStationRow(
     ) {
         ExStationTile(
             name = station.name,
+            artworkUrl = station.artworkUrl,
             size = 46.dp,
             monoSize = 15.sp,
             container = if (playing) p.primary else p.surfaceHigh,
@@ -1301,18 +1310,17 @@ private fun ExReelDisc(
             .semantics { contentDescription = if (focused) "${station.name}，打开详情" else "切到 ${station.name}" },
         contentAlignment = Alignment.Center,
     ) {
-        ExText(
-            text = remember(station.name) { ExpressiveMapping.stationMonogram(station.name) },
-            color = if (station.isLive) p.onPrimary else p.onSurface,
-            size = if (focused) 38.sp else 31.sp,
-            weight = FontWeight.ExtraBold,
-            letterSpacing = 0.4.sp,
-            maxLines = 1,
+        ExStationMark(
+            name = station.name,
+            artworkUrl = station.artworkUrl,
+            monoSize = if (focused) 38.sp else 31.sp,
+            content = if (station.isLive) p.onPrimary else p.onSurface,
+            modifier = Modifier.fillMaxSize(),
         )
     }
 }
 
-/** 电台圆标：不拉网络 favicon（目录里大量失效/跨域），取台名前两个字母数字做等宽首字标。 */
+/** 电台圆标：优先显示真实台标，无地址 / 加载失败回退为台名前两个字母汉字的首字标。 */
 @Composable
 fun ExStationTile(
     name: String,
@@ -1321,21 +1329,52 @@ fun ExStationTile(
     monoSize: TextUnit = 17.sp,
     container: Color = exPalette().surfaceTop,
     content: Color = exPalette().onSurface,
+    artworkUrl: String = "",
 ) {
-    val mono = remember(name) { ExpressiveMapping.stationMonogram(name) }
     Box(
         modifier = modifier.size(size).clip(CircleShape).background(container),
         contentAlignment = Alignment.Center,
     ) {
-        ExText(
-            text = mono,
-            color = content,
-            size = monoSize,
-            weight = FontWeight.ExtraBold,
-            letterSpacing = 0.2.sp,
-            maxLines = 1,
-            textAlign = TextAlign.Center,
+        ExStationMark(
+            name = name,
+            artworkUrl = artworkUrl,
+            monoSize = monoSize,
+            content = content,
+            modifier = Modifier.fillMaxSize(),
         )
+    }
+}
+
+/** 圆形容器内的台标 / 首字回退共用的内容层；父容器负责裁圆与底色。 */
+@Composable
+private fun ExStationMark(
+    name: String,
+    artworkUrl: String,
+    monoSize: TextUnit,
+    content: Color,
+    modifier: Modifier = Modifier,
+) {
+    val artwork = rememberRadioArtwork(artworkUrl)
+    if (artwork != null) {
+        Image(
+            bitmap = artwork,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = modifier,
+        )
+    } else {
+        val mono = remember(name) { ExpressiveMapping.stationMonogram(name) }
+        Box(modifier = modifier, contentAlignment = Alignment.Center) {
+            ExText(
+                text = mono,
+                color = content,
+                size = monoSize,
+                weight = FontWeight.ExtraBold,
+                letterSpacing = 0.2.sp,
+                maxLines = 1,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 
@@ -1373,7 +1412,7 @@ fun ExRadioMiniBar(
             .testTag("ex-radio-mini-bar-main"),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ExStationTile(st.name, size = 40.dp, monoSize = 13.sp)
+            ExStationTile(st.name, artworkUrl = st.artworkUrl, size = 40.dp, monoSize = 13.sp)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 ExText(st.name, size = 13.sp, weight = FontWeight.SemiBold, maxLines = 1)
@@ -1441,7 +1480,7 @@ internal fun StationSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
             modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(top = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ExStationTile(d.station.name, size = 64.dp, monoSize = 21.sp)
+            ExStationTile(d.station.name, artworkUrl = d.station.artworkUrl, size = 64.dp, monoSize = 21.sp)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 ExText(d.place, size = 14.5.sp, weight = FontWeight.SemiBold, maxLines = 1)

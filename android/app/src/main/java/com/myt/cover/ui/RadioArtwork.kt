@@ -16,6 +16,8 @@ import com.myt.cover.feature.radio.RadioSongArtworkLookup
 internal fun rememberRadioArtwork(url: String?): ImageBitmap? {
     val key = RadioArtworkLoader.safeUrl(url)
     val bitmap by produceState<ImageBitmap?>(initialValue = RadioArtworkLoader.peek(key), key1 = key) {
+        // key 变化时 produceState 会保留旧值，必须先归零/归到新 key 的缓存，避免换台或复用项闪现上一张台标。
+        value = RadioArtworkLoader.peek(key)
         if (value == null && key != null) value = RadioArtworkLoader.load(key)
     }
     return bitmap

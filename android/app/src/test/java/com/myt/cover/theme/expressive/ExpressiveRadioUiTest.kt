@@ -288,6 +288,20 @@ class ExpressiveRadioUiTest {
     }
 
     @Test
+    fun station_tile_falls_back_to_monogram_when_artwork_is_not_https() {
+        // 台标只接受 https；非安全地址直接回退首字标，不发网络请求也不留空白。
+        val custom = ExStation(
+            id = "custom:1",
+            name = "广州交通电台",
+            meta = "中国 · 交通",
+            artworkUrl = "http://insecure.example/logo.png",
+        )
+        launch(radioState().copy(radioStations = listOf(custom), radioOnAir = custom))
+        compose.onAllNodesWithText("广州").onFirst().assertExists()
+        compose.onAllNodesWithText("广州交通电台").onFirst().assertExists()
+    }
+
+    @Test
     fun radio_without_matter_uses_own_station_switch() {
         // 默认（matter = false）不启用拟物转盘，走自研「电台换台」：焦点圆标 + 屏缘 12dp 邻标。
         launch(radioState().copy(matter = false))

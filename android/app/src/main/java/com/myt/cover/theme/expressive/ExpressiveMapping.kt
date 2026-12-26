@@ -1168,6 +1168,7 @@ object ExpressiveMapping {
         bitrate = station.bitrate.coerceAtLeast(0),
         streamCount = station.playableUrls.size.coerceAtLeast(1),
         hq = station.hq,
+        artworkUrl = station.favicon.trim(),
     )
 
     fun stations(

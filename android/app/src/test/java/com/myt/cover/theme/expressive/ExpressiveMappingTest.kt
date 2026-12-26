@@ -346,10 +346,12 @@ class ExpressiveMappingTest {
             bitrate = 128,
             altUrls = listOf("http://b.invalid/live"),
             hq = true,
+            favicon = "  https://cdn.example/bbc.png  ",
         )
         val ex = ExpressiveMapping.station(bbc, isFavorite = true, liveId = "r1")
         assertEquals("r1", ex.id)
         assertEquals("BBC Radio 4", ex.name)
+        assertEquals("https://cdn.example/bbc.png", ex.artworkUrl)
         assertEquals("英国 · talk", ex.meta)
         assertTrue(ex.isFavorite)
         assertTrue(ex.isLive)
@@ -366,6 +368,7 @@ class ExpressiveMappingTest {
         val unnamed = RadioStation(id = "r2", name = " ", url = "http://stream.example/live")
         val exUnnamed = ExpressiveMapping.station(unnamed, isFavorite = false, liveId = "r1")
         assertEquals("http://stream.example/live", exUnnamed.name)
+        assertEquals("", exUnnamed.artworkUrl)
         assertFalse(exUnnamed.isFavorite)
         assertFalse(exUnnamed.isLive)
         assertEquals(1, exUnnamed.streamCount)

@@ -9,19 +9,25 @@ import com.myt.cover.data.BoundedHttp
 import com.myt.cover.data.NetKind
 import com.myt.cover.data.NetRoute
 import com.myt.cover.data.RadioNowPlayingRules
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 
 /** 电台正在播放封面加载：内存 LruCache + 磁盘按 URL 哈希缓存，网络取图从 ui/RadioArtwork 收口到 feature 层。 */
 internal object RadioArtworkLoader {
     private const val MAX_DISK_FILES = 240
     private const val DISK_FILE_PREFIX = "radio-art-"
+    /** 失败台标在内存中记住 10 分钟，避免列表滚动 / 重组时对同一失效地址反复发请求。 */
+    private const val FAILURE_TTL_MS = 10 * 60 * 1000L
+    private const val MAX_FAILURES = 512
     /** 电台宫格滚动时会同时请求多张台标；限制并发避免挤占在播封面与接口请求。 */
     private val networkGate = Semaphore(6)
+    private val failures = ConcurrentHashMap<String, Long>()
 
     private val cache = object : LruCache<String, ImageBitmap>(RadioArtworkSizing.MAX_CACHE_BYTES) {
         override fun sizeOf(key: String, value: ImageBitmap): Int =
@@ -53,7 +59,8 @@ internal object RadioArtworkLoader {
     suspend fun load(url: String?): ImageBitmap? {
         val safe = safeUrl(url) ?: return null
         cache.get(safe)?.let { return it }
-        val bitmap = runCatching {
+        if (recentlyFailed(safe)) return null
+        val bitmap = try {
             withContext(Dispatchers.IO) {
                 networkGate.withPermit {
                     val cached = readDisk(safe)
@@ -79,10 +86,37 @@ internal object RadioArtworkLoader {
                     }
                 }
             }
-        }.getOrNull() ?: return null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        }
+        if (bitmap == null) {
+            markFailed(safe)
+            return null
+        }
+        failures.remove(safe)
         val image = bitmap.asImageBitmap()
         cache.put(safe, image)
         return image
+    }
+
+    private fun recentlyFailed(url: String): Boolean {
+        val at = failures[url] ?: return false
+        if (System.currentTimeMillis() - at < FAILURE_TTL_MS) return true
+        failures.remove(url, at)
+        return false
+    }
+
+    private fun markFailed(url: String) {
+        val now = System.currentTimeMillis()
+        failures[url] = now
+        if (failures.size > MAX_FAILURES) {
+            failures.entries.removeIf { now - it.value >= FAILURE_TTL_MS }
+            if (failures.size > MAX_FAILURES) {
+                failures.keys.take(failures.size - MAX_FAILURES).forEach { failures.remove(it) }
+            }
+        }
     }
 
     private fun diskFile(url: String): File? {

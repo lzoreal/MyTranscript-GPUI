@@ -326,6 +326,7 @@ private fun SearchResultList(
                 leading = {
                     ExStationTile(
                         name = station.name,
+                        artworkUrl = station.artworkUrl,
                         size = 48.dp,
                         monoSize = 15.sp,
                         container = if (station.isLive) p.primary else p.surfaceTop,
