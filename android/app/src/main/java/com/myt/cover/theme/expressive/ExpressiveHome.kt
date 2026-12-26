@@ -2,6 +2,8 @@ package com.myt.cover.theme.expressive
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,9 +48,14 @@ import androidx.compose.ui.unit.sp
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
 
-private val PageShape = RoundedCornerShape(26.dp)
+private val PageShape = RoundedCornerShape(28.dp)
 
-/** 首页：标题 + 筛选 + 继续收听 Hero + 单集列表。文案只留功能标签与状态值。 */
+/**
+ * 首页，对齐 SimpMusic HomeScreen 骨架：
+ * 56dp 顶栏（左头像圆钮 → 我的、中间横向滚动筛选胶囊、右圆形外观键，无大标题）
+ * + 320dp 全出血封面 Hero（底部 scrim、20sp Bold 标题、13sp 副标题、右下 48dp 播放键）
+ * + 20sp Bold 分区标题 + 50dp 封面单集行。
+ */
 @Composable
 fun ExHomeView(
     state: ExUiState,
@@ -63,105 +70,73 @@ fun ExHomeView(
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = 20.dp,
-            end = 20.dp,
             top = contentPadding.calculateTopPadding(),
             bottom = contentPadding.calculateBottomPadding() + 28.dp,
         ),
     ) {
         item(key = "header", contentType = "header") {
-            Column {
+            Column(Modifier.fillMaxWidth()) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    modifier = Modifier.fillMaxWidth().height(56.dp).padding(start = 16.dp, end = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ExText(
-                        "播客",
-                        size = 30.sp,
-                        weight = FontWeight.ExtraBold,
-                        letterSpacing = (-0.6).sp,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Box {
-                        ExIconButton(
-                            icon = MpIconKind.Clock,
-                            contentDescription = "收听历史",
-                            onClick = { send(ExIntent.OpenHistory) },
-                            size = 40.dp,
-                            iconSize = 19.dp,
-                            glass = false,
-                            tint = p.onSurfaceVariant,
-                        )
+                    // 头像位（SimpMusic HomeAccountButton）：36dp 圆形 → 「我的」。
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(p.surfaceHigh)
+                            .exClick(onClick = { send(ExIntent.OpenMe) }, pressScale = 0.94f)
+                            .semantics { contentDescription = "我的" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ExGlyph(ExGlyphKind.Headphones, Modifier, p.onSurface, 19.dp)
                     }
-                    Spacer(Modifier.width(4.dp))
-                    if (state.statsEnabled) {
-                        Box {
-                            ExIconButton(
-                                icon = MpIconKind.Chart,
-                                contentDescription = "收听统计",
-                                onClick = { send(ExIntent.OpenStats) },
-                                size = 40.dp,
-                                iconSize = 19.dp,
-                                glass = false,
-                                tint = p.onSurfaceVariant,
-                            )
-                        }
-                        Spacer(Modifier.width(4.dp))
-                    }
-                    Box {
-                        ExIconButton(
-                            icon = MpIconKind.Inbox,
-                            contentDescription = if (state.inboxUnread > 0) "收件箱，${state.inboxUnread} 条未读" else "收件箱",
-                            onClick = { send(ExIntent.OpenInbox) },
-                            size = 40.dp,
-                            iconSize = 19.dp,
-                            glass = false,
-                            tint = p.onSurfaceVariant,
-                        )
-                        if (state.inboxUnread > 0) {
-                            Box(
-                                Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(top = 8.dp, end = 8.dp)
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(p.primary)
+                    Spacer(Modifier.width(8.dp))
+                    Row(
+                        modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ExHomeFilter.entries.forEach { f ->
+                            ExChip(
+                                text = "${f.label} ${state.count(f)}",
+                                selected = state.homeFilter == f,
+                                onClick = { send(ExIntent.SetFilter(f)) },
                             )
                         }
                     }
-                    Spacer(Modifier.width(4.dp))
-                    ExGlyphButton(
-                        glyph = if (state.dark) ExGlyphKind.Sun else ExGlyphKind.Moon,
-                        contentDescription = if (state.dark) "切换到亮色" else "切换到暗色",
-                        onClick = {
-                            send(
-                                ExIntent.SetAppearance(
-                                    if (state.dark) ExAppearance.Light else ExAppearance.Dark
-                                )
+                    Spacer(Modifier.width(8.dp))
+                    // 右圆钮（对齐 SimpMusic 顶栏 CreateActions 圆钮）：外观切换。
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(p.surfaceHigh)
+                            .exClick(
+                                onClick = {
+                                    send(
+                                        ExIntent.SetAppearance(
+                                            if (state.dark) ExAppearance.Light else ExAppearance.Dark
+                                        )
+                                    )
+                                },
+                                pressScale = 0.94f,
                             )
-                        },
-                        size = 40.dp,
-                        iconSize = 20.dp,
-                        glass = false,
-                        tint = p.onSurfaceVariant,
-                    )
-                }
-
-                Spacer(Modifier.height(14.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ExHomeFilter.entries.forEach { f ->
-                        ExChip(
-                            text = "${f.label} ${state.count(f)}",
-                            selected = state.homeFilter == f,
-                            onClick = { send(ExIntent.SetFilter(f)) },
-                            height = 34.dp,
-                            horizontalPadding = 12.dp,
+                            .semantics { contentDescription = if (state.dark) "切换到亮色" else "切换到暗色" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ExGlyph(
+                            kind = if (state.dark) ExGlyphKind.Sun else ExGlyphKind.Moon,
+                            modifier = Modifier,
+                            tint = p.onSurfaceVariant,
+                            size = 18.dp,
                         )
                     }
                 }
 
                 if (hero != null) {
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(4.dp))
                     ExHeroCard(
                         episode = hero,
                         state = state,
@@ -170,12 +145,18 @@ fun ExHomeView(
                     )
                 }
 
-                Spacer(Modifier.height(22.dp))
-                ExText(state.homeFilter.label, size = 18.sp, weight = FontWeight.Bold)
-                Spacer(Modifier.height(6.dp))
+                ExSectionHeader(
+                    title = state.homeFilter.label,
+                    modifier = Modifier.padding(horizontal = 5.dp),
+                )
                 if (list.isEmpty()) {
-                    Spacer(Modifier.height(16.dp))
-                    ExText("暂无单集", color = p.onSurfaceFaint, size = 14.sp, weight = FontWeight.Medium)
+                    ExText(
+                        "暂无单集",
+                        color = p.onSurfaceFaint,
+                        size = 13.sp,
+                        weight = FontWeight.Normal,
+                        modifier = Modifier.padding(horizontal = 15.dp, vertical = 12.dp),
+                    )
                 }
             }
         }
@@ -185,13 +166,14 @@ fun ExHomeView(
                 episode = ep,
                 active = active,
                 playing = active && state.isPlaying,
-                modifier = Modifier.padding(vertical = 2.dp),
+                modifier = Modifier.padding(horizontal = 15.dp),
                 onClick = { send(ExIntent.PlayEpisode(ep.id, openPlayer = true)) },
             )
         }
     }
 }
 
+/** Hero 轮播主卡：全出血封面 + 底部 scrim + 20sp Bold 标题/13sp 副标题 + 右下 48dp 播放键。 */
 @Composable
 private fun ExHeroCard(
     episode: ExEpisode,
@@ -205,86 +187,100 @@ private fun ExHeroCard(
     val progress = if (playingThis) state.progress else 0f
     val elapsed = if (playingThis) state.positionMs else 0L
     val remain = episode.durationMs - elapsed
-    // 实底深灰卡 + 右侧圆角封面（无倾斜、无封面色渐变铺底），对齐 SimpMusic 的卡片材质。
-    Row(
+    val heroShape = RoundedCornerShape(28.dp)
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(188.dp)
-            .exGlass(PageShape, 28.dp)
-            .exClick(onClick = onClick, pressScale = 0.985f, highlight = 0.04f)
-            .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = 10.dp)
+            .height(320.dp)
+            .clip(heroShape)
+            .exClick(onClick = onClick, pressScale = 0.99f, highlight = 0.04f),
     ) {
-        Column(Modifier.weight(1f).fillMaxHeight()) {
-            ExText(
-                text = if (playingThis) "继续收听" else "最新单集",
-                color = p.onSurfaceVariant,
-                size = 11.5.sp,
-                weight = FontWeight.SemiBold,
-                letterSpacing = 0.8.sp,
+        ExCover(show = show, shape = heroShape, modifier = Modifier.fillMaxSize(), monoSize = 44.sp)
+        // 底部 scrim（对齐 SimpMusic smoothScrimBrush 0 → 0.78，startFraction 0.45）。
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    0f to Color.Transparent,
+                    0.45f to Color.Transparent,
+                    0.72f to Color.Black.copy(alpha = 0.42f),
+                    1f to Color.Black.copy(alpha = 0.78f),
+                )
             )
-            Spacer(Modifier.height(6.dp))
-            ExText(
-                text = episode.episode.title,
-                color = p.onSurface,
-                size = 19.sp,
-                weight = FontWeight.Bold,
-                maxLines = 2,
-                lineHeight = 24.sp,
-            )
-            Spacer(Modifier.height(5.dp))
-            ExText(
-                text = listOf(show.name, episode.numberLabel).filter { it.isNotEmpty() }.joinToString(" · "),
-                color = p.onSurfaceVariant,
-                size = 12.5.sp,
-                weight = FontWeight.Medium,
-                maxLines = 1,
-            )
-            Spacer(Modifier.weight(1f))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Box(
-                        Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50))
-                            .background(p.onSurface.copy(alpha = 0.16f))
-                    ) {
-                        Box(
-                            Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(3.dp)
-                                .clip(RoundedCornerShape(50)).background(p.primary)
-                        )
-                    }
-                    Spacer(Modifier.height(7.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        ExText(ExFormat.clock(elapsed), color = p.onSurface.copy(alpha = 0.86f), size = 11.5.sp, weight = FontWeight.SemiBold)
-                        ExText(ExFormat.remaining(remain), color = p.onSurfaceVariant, size = 11.5.sp, weight = FontWeight.SemiBold)
-                    }
-                }
-                Spacer(Modifier.width(12.dp))
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(p.primary)
-                        .exClick(onClick = onTogglePlay, pressScale = 0.94f),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    MpIcon(
-                        kind = if (playingThis && state.isPlaying) MpIconKind.Pause else MpIconKind.Play,
-                        modifier = Modifier.size(21.dp),
-                        tint = p.onPrimary,
+        )
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(start = 20.dp, end = 76.dp, bottom = 20.dp),
+        ) {
+            if (playingThis && progress > 0f) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ExText(
+                        "继续收听",
+                        color = Color.White.copy(alpha = 0.82f),
+                        size = 13.sp,
+                        weight = FontWeight.Normal,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    ExText(
+                        ExFormat.clock(elapsed) + " · " + ExFormat.remaining(remain),
+                        color = Color.White.copy(alpha = 0.82f),
+                        size = 11.sp,
+                        weight = FontWeight.Normal,
                     )
                 }
+                Spacer(Modifier.height(6.dp))
+                Box(
+                    Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50))
+                        .background(Color.White.copy(alpha = 0.28f))
+                ) {
+                    Box(
+                        Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(3.dp)
+                            .clip(RoundedCornerShape(50)).background(p.primary)
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
             }
+            ExText(
+                text = episode.episode.title,
+                color = Color.White,
+                size = 20.sp,
+                weight = FontWeight.Bold,
+                maxLines = 2,
+                lineHeight = 26.sp,
+            )
+            ExText(
+                text = listOf(show.name, episode.numberLabel).filter { it.isNotEmpty() }.joinToString(" • "),
+                color = Color.White.copy(alpha = 0.72f),
+                size = 13.sp,
+                weight = FontWeight.Normal,
+                maxLines = 1,
+                modifier = Modifier.padding(top = 2.dp),
+            )
         }
-        Spacer(Modifier.width(14.dp))
-        ExCover(
-            show = show,
-            shape = RoundedCornerShape(4.dp),
-            modifier = Modifier.size(118.dp),
-        )
+        // 右下 48dp 主色播放键（SimpMusic Hero 为封面右下圆形播放）。
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = 16.dp)
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(p.primary)
+                .exClick(onClick = onTogglePlay, pressScale = 0.94f)
+                .semantics { contentDescription = if (playingThis && state.isPlaying) "暂停这一集" else "播放这一集" },
+            contentAlignment = Alignment.Center,
+        ) {
+            MpIcon(
+                kind = if (playingThis && state.isPlaying) MpIconKind.Pause else MpIconKind.Play,
+                modifier = Modifier.size(22.dp),
+                tint = p.onPrimary,
+            )
+        }
     }
 }
 
-/** 单集行：封面 + 期号角标 + 标题 + 节目·日期；当前播放行右侧显示跳动条。 */
+/** 单集行，对齐 SimpMusic PodcastEpisodeFullWidthItem：50dp 封面、16sp Bold 标题一行、13sp 副标题一行。 */
 @Composable
 fun ExEpisodeRow(
     episode: ExEpisode,
@@ -297,41 +293,27 @@ fun ExEpisodeRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
             .exClick(onClick = onClick, pressScale = 0.985f, highlight = 0.04f)
-            .padding(vertical = 8.dp, horizontal = 2.dp),
+            .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(64.dp)) {
-            ExCover(show = episode.show, modifier = Modifier.fillMaxSize(), shape = RoundedCornerShape(4.dp), monoSize = 17.sp)
-            if (episode.numberLabel.isNotEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(5.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(Color.Black.copy(alpha = 0.58f))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                ) {
-                    ExText(episode.numberLabel, color = Color.White, size = 10.sp, weight = FontWeight.Bold, letterSpacing = 0.2.sp)
-                }
-            }
+        Box(Modifier.size(50.dp)) {
+            ExCover(show = episode.show, modifier = Modifier.fillMaxSize(), shape = RoundedCornerShape(4.dp), monoSize = 13.sp)
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(20.dp))
         Column(Modifier.weight(1f)) {
             ExText(
                 text = episode.episode.title,
-                size = 14.5.sp,
-                weight = FontWeight.SemiBold,
-                maxLines = 2,
-                lineHeight = 19.5.sp,
+                size = 16.sp,
+                weight = FontWeight.Bold,
+                maxLines = 1,
                 color = if (active) p.primary else p.onSurface,
             )
-            Spacer(Modifier.height(3.dp))
+            Spacer(Modifier.height(1.dp))
             ExText(
-                text = episode.show.name + (if (episode.episode.dateLabel.isNotEmpty()) " · ${episode.episode.dateLabel}" else ""),
-                size = 12.sp,
-                weight = FontWeight.Medium,
+                text = episode.show.name + (if (episode.episode.dateLabel.isNotEmpty()) " • ${episode.episode.dateLabel}" else ""),
+                size = 13.sp,
+                weight = FontWeight.Normal,
                 color = p.onSurfaceVariant,
                 maxLines = 1,
             )
@@ -342,8 +324,8 @@ fun ExEpisodeRow(
         } else {
             ExText(
                 text = ExFormat.clock(episode.durationMs),
-                size = 12.sp,
-                weight = FontWeight.SemiBold,
+                size = 11.sp,
+                weight = FontWeight.Normal,
                 color = p.onSurfaceVariant,
             )
         }

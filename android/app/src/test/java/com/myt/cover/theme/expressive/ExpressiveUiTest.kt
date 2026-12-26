@@ -290,10 +290,14 @@ class ExpressiveUiTest {
     @Test
     fun home_renders_header_chips_hero_and_episode_rows() {
         launch()
-        // 「播客」同时出现在页头大标题与底部 Dock 标签
-        compose.onAllNodesWithText("播客").assertCountEquals(2)
-        // 页头不再堆日期副标题，筛选与 Hero 直接跟在标题下
+        // 对齐 SimpMusic 首页：无页头大标题，「播客」只出现在底部 Dock 标签
+        compose.onAllNodesWithText("播客").assertCountEquals(1)
+        // 页头只留头像圆钮（→ 我的）+ 筛选胶囊 + 外观圆钮；日期、旧图标入口不再出现
+        compose.onNodeWithContentDescription("我的").assertExists()
         compose.onNodeWithText("12月26日 星期六").assertDoesNotExist()
+        compose.onAllNodesWithContentDescription("收听历史").assertCountEquals(0)
+        compose.onAllNodesWithContentDescription("收听统计").assertCountEquals(0)
+        compose.onAllNodesWithContentDescription("收件箱").assertCountEquals(0)
         compose.onNodeWithText("全部 6").assertExists()
         compose.onNodeWithText("继续收听").assertExists()
         // 首页列表里渲染出真实单集标题（LazyColumn 懒加载项）

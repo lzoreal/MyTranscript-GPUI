@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -255,7 +256,7 @@ fun ExChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
-    height: Dp = 36.dp,
+    height: Dp = 32.dp,
     horizontalPadding: Dp = 13.dp,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
@@ -281,8 +282,8 @@ fun ExChip(
         Text(
             text = text,
             color = if (selected) p.onPrimary else p.onSurfaceVariant,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
             fontFamily = ExFontFamily,
             maxLines = 1,
             softWrap = false,
@@ -358,7 +359,7 @@ fun ExSwitchRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(text = label, color = p.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium, fontFamily = ExFontFamily)
+        Text(text = label, color = p.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = ExFontFamily)
         Switch(
             checked = checked,
             onCheckedChange = null,
@@ -674,4 +675,87 @@ fun ExText(
         textAlign = textAlign,
         overflow = TextOverflow.Ellipsis,
     )
+}
+
+/**
+ * 顶栏（对齐 SimpMusic TopAppBar）：透明底、56dp 高；返回键 44dp 热区（图标 19dp，无底），
+ * 标题 titleMedium = 18sp SemiBold onBackground；右侧可挂 1–2 个 40dp 动作键。
+ */
+@Composable
+fun ExTopBar(
+    title: String,
+    backContentDescription: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val p = exPalette()
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .padding(start = 4.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ExIconButton(
+            icon = MpIconKind.Back,
+            contentDescription = backContentDescription,
+            onClick = onBack,
+            size = 44.dp,
+            iconSize = 20.dp,
+            glass = false,
+            tint = p.onSurface,
+        )
+        ExText(
+            text = title,
+            size = 18.sp,
+            weight = FontWeight.SemiBold,
+            color = p.onSurface,
+            maxLines = 1,
+            modifier = Modifier.weight(1f).padding(start = 4.dp, end = 8.dp),
+        )
+        if (trailing != null) trailing()
+    }
+}
+
+/** 分区标题（对齐 SimpMusic headlineMedium）：20sp Bold onSurface，容器 padding(top=15,start=10,end=10)，高 35dp。 */
+@Composable
+fun ExSectionHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    color: Color = exPalette().onSurface,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 15.dp, start = 10.dp, end = 10.dp)
+            .heightIn(min = 35.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ExText(
+            text = title,
+            size = 20.sp,
+            weight = FontWeight.Bold,
+            color = color,
+            maxLines = 1,
+            modifier = Modifier.weight(1f),
+        )
+        if (trailing != null) trailing()
+    }
+}
+
+/** 分区标题右侧文字键（对齐 SimpMusic SectionHeaderButton）：bodySmall 11sp，padding horizontal 12 vertical 2。 */
+@Composable
+fun ExSectionAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val p = exPalette()
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .exClick(onClick = onClick, pressScale = 0.96f)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        ExText(text, size = 11.sp, weight = FontWeight.Normal, color = p.onSurface)
+    }
 }
