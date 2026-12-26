@@ -52,7 +52,8 @@ object ExpressivePrefs {
         if (sp != null) return
         val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         sp = prefs
-        enabled = prefs.getString(K_THEME, THEME_CLASSIC) == THEME_EXPRESSIVE
+        // 新装默认直接进表现力主题；显式选过「封面染」才落回经典。
+        enabled = prefs.getString(K_THEME, THEME_EXPRESSIVE) == THEME_EXPRESSIVE
         look = ExpressiveLook(
             appearance = enumOr(prefs.getString(K_APPEARANCE, null), ExAppearance.Dark),
             playerStyle = enumOr(prefs.getString(K_STYLE, null), ExPlayerStyle.Expressive),

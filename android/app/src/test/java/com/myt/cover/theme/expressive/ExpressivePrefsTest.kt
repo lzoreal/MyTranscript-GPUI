@@ -40,6 +40,18 @@ class ExpressivePrefsTest {
     }
 
     @Test
+    fun fresh_install_defaults_to_expressive_theme() {
+        assertNull(sp().getString("theme", null))
+        assertTrue(ExpressivePrefs.enabled)
+        // 显式选过「封面染」后冷启动仍保持封面染
+        ExpressivePrefs.disable(app)
+        awaitDisk("theme=classic") { sp().getString("theme", null) == ExpressivePrefs.THEME_CLASSIC }
+        ExpressivePrefs.resetForTests()
+        ExpressivePrefs.ensure(app)
+        assertFalse(ExpressivePrefs.enabled)
+    }
+
+    @Test
     fun enable_disable_persist_theme_choice_and_reset_ui_holder() {
         ExpressiveUiHolder.ui = ExUiState(view = ExView.Search, searchQuery = "stale")
         ExpressivePrefs.enable(app)
@@ -103,6 +115,8 @@ class ExpressivePrefsTest {
 
     @Test
     fun imported_sync_applies_theme_and_look_persistently_and_resets_ui_only_on_switch() {
+        // 先显式切到封面染，验证导入「表现力」时开关真正变化会重置界面状态。
+        ExpressivePrefs.disable(app)
         ExpressiveUiHolder.ui = ExUiState(view = ExView.Search, searchQuery = "stale")
         ExpressivePrefs.applyImportedSync(
             app,
