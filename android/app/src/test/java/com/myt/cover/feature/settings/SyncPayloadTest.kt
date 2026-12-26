@@ -23,6 +23,7 @@ class SyncPayloadTest {
             seekForwardSec = 20,
             readerFontSp = 18f,
             readerLead = 1.6f,
+            readerParaDp = 32f,
             autoScroll = true,
             wallCols = 4,
             wallpaper = "tint",
@@ -46,6 +47,7 @@ class SyncPayloadTest {
         assertEquals(9000L, snap.progress["ep1"])
         assertEquals("all", snap.prefs.skipLevel)
         assertEquals(18f, snap.prefs.readerFontSp)
+        assertEquals(32f, snap.prefs.readerParaDp, 0.001f)
         assertTrue(snap.prefs.intensiveCollapsed)
         assertEquals(listOf(true, false), snap.prefs.intensiveProgress["ep1"])
         assertTrue(snap.prefs.adEdits.isEmpty() && snap.prefs.notes.isEmpty())
@@ -72,6 +74,7 @@ class SyncPayloadTest {
                 expressiveTrLang = "Zh",
                 expressiveMotion = false,
                 expressiveDynamicColor = false,
+                readerParaDp = 28f,
             ),
         )
         val text = com.myt.cover.data.SyncCodec.encode(snap)
@@ -85,5 +88,6 @@ class SyncPayloadTest {
         assertEquals("Immersive", back.prefs.expressivePlayerStyle)
         assertEquals("Zh", back.prefs.expressiveTrLang)
         assertTrue(!back.prefs.expressiveMotion && !back.prefs.expressiveDynamicColor)
+        assertEquals(28f, back.prefs.readerParaDp, 0.001f)
     }
 }

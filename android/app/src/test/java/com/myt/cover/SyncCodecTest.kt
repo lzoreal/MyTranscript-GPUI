@@ -34,6 +34,7 @@ class SyncCodecTest {
                 seekForwardSec = 45,
                 readerFontSp = 24f,
                 readerLead = 1.65f,
+                readerParaDp = 32f,
                 autoScroll = false,
                 wallCols = 6,
                 wallpaper = "noir",
@@ -139,6 +140,18 @@ class SyncCodecTest {
         assertTrue(decoded.prefs.intensiveProgress.isEmpty())
         assertTrue(decoded.prefs.intensiveCollapsed)
         assertTrue(decoded.prefs.notes.isEmpty())
+        // 旧备份没有段间距 → 默认 18dp
+        assertEquals(18f, decoded.prefs.readerParaDp, 0.001f)
+    }
+
+    @Test
+    fun paragraphSpacingClampsOnDecode() {
+        val low = SyncCodec.decode("""{"app":"MyTranscript-Android","version":1,"prefs":{"readerParaDp":2}}""")
+        assertEquals(6f, low.prefs.readerParaDp, 0.001f)
+        val high = SyncCodec.decode("""{"app":"MyTranscript-Android","version":1,"prefs":{"readerParaDp":99}}""")
+        assertEquals(36f, high.prefs.readerParaDp, 0.001f)
+        val bogus = SyncCodec.decode("""{"app":"MyTranscript-Android","version":1,"prefs":{"readerParaDp":"oops"}}""")
+        assertEquals(18f, bogus.prefs.readerParaDp, 0.001f)
     }
 
     @Test

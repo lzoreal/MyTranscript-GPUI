@@ -1702,7 +1702,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             nowMs = System.currentTimeMillis(), progress = progress, subscriptions = subscriptions, favorites = favorites,
             speed = speed, bilingual = bilingual, autoNext = autoNext, skipIntro = skipIntro, gapless = gapless,
             seekBackSec = seekBackSec, seekForwardSec = seekForwardSec, readerFontSp = readerFontSp,
-            readerLead = readerLead, autoScroll = autoScroll, wallCols = wallCols, wallpaper = wallpaper,
+            readerLead = readerLead, readerParaDp = readerParaDp, autoScroll = autoScroll, wallCols = wallCols, wallpaper = wallpaper,
             tintStrength = tintStrength, skipAds = skipAds, skipLevel = skipLevel, excerpts = excerpts,
             adEdits = adEdits, intensiveSteps = intensiveSteps, intensiveCollapsed = intensiveCollapsed, notes = notes,
             expressiveTheme = ExpressivePrefs.THEME_EXPRESSIVE,

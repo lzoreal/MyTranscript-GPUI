@@ -24,6 +24,8 @@ pub struct SyncPrefs {
     pub seek_forward_sec: i64,
     pub reader_font_sp: f32,
     pub reader_lead: f32,
+    /// 字幕/文字稿句段间距（dp）：与 Android `reader_para_dp` 同口径，独立于行距。
+    pub reader_para_dp: f32,
     pub auto_scroll: bool,
     pub wall_cols: i64,
     pub wallpaper: String,
@@ -59,6 +61,7 @@ impl Default for SyncPrefs {
             seek_forward_sec: 30,
             reader_font_sp: 20.0,
             reader_lead: 1.45,
+            reader_para_dp: 18.0,
             auto_scroll: true,
             wall_cols: 4,
             wallpaper: "tint".into(),
@@ -182,6 +185,19 @@ fn normalize_skip_level(key: &str) -> String {
     }
 }
 
+const MIN_READER_PARA_DP: f32 = 6.0;
+const MAX_READER_PARA_DP: f32 = 36.0;
+const DEFAULT_READER_PARA_DP: f32 = 18.0;
+
+/// 字幕段间距取值域与 Android `ReaderStyle.clampPara` 同口径；非有限值回落默认。
+fn clamp_reader_para_dp(dp: f32) -> f32 {
+    if dp.is_finite() {
+        dp.clamp(MIN_READER_PARA_DP, MAX_READER_PARA_DP)
+    } else {
+        DEFAULT_READER_PARA_DP
+    }
+}
+
 /* ------------------------------------------------------------ 表现力主题同步字段取值域（Kotlin SyncCodec 同口径） */
 
 /// 主题开关：只认 `expressive`，其余（含旧备份缺省、乱码）一律 `classic`。
@@ -280,6 +296,7 @@ pub fn encode(snapshot: &SyncSnapshot) -> Result<String, String> {
     prefs.insert("seekForwardSec".into(), Value::from(p.seek_forward_sec));
     prefs.insert("readerFontSp".into(), f64_of(p.reader_font_sp));
     prefs.insert("readerLead".into(), f64_of(p.reader_lead));
+    prefs.insert("readerParaDp".into(), f64_of(p.reader_para_dp));
     prefs.insert("autoScroll".into(), Value::from(p.auto_scroll));
     prefs.insert("wallCols".into(), Value::from(p.wall_cols));
     prefs.insert("wallpaper".into(), Value::from(p.wallpaper.clone()));
@@ -395,6 +412,10 @@ pub fn decode(raw: &str) -> Result<SyncSnapshot, String> {
         seek_forward_sec: opt_int(p.get("seekForwardSec"), d.seek_forward_sec),
         reader_font_sp: opt_double(p.get("readerFontSp"), f64::from(d.reader_font_sp)) as f32,
         reader_lead: opt_double(p.get("readerLead"), f64::from(d.reader_lead)) as f32,
+        reader_para_dp: clamp_reader_para_dp(opt_double(
+            p.get("readerParaDp"),
+            f64::from(d.reader_para_dp),
+        ) as f32),
         auto_scroll: opt_bool(p.get("autoScroll"), d.auto_scroll),
         wall_cols: opt_int(p.get("wallCols"), d.wall_cols),
         wallpaper,
@@ -423,7 +444,10 @@ pub fn decode(raw: &str) -> Result<SyncSnapshot, String> {
             &d.expressive_tr_lang,
         )),
         expressive_motion: opt_bool(p.get("expressiveMotion"), d.expressive_motion),
-        expressive_dynamic_color: opt_bool(p.get("expressiveDynamicColor"), d.expressive_dynamic_color),
+        expressive_dynamic_color: opt_bool(
+            p.get("expressiveDynamicColor"),
+            d.expressive_dynamic_color,
+        ),
     };
     Ok(SyncSnapshot {
         version: opt_int(root.get("version"), 1),
@@ -498,6 +522,7 @@ mod tests {
                 seek_forward_sec: 45,
                 reader_font_sp: 24.0,
                 reader_lead: 1.65,
+                reader_para_dp: 32.0,
                 auto_scroll: false,
                 wall_cols: 6,
                 wallpaper: "noir".into(),
@@ -524,6 +549,7 @@ mod tests {
         // subscriptions/favorites 输出时排序
         let v: Value = serde_json::from_str(&raw).unwrap();
         assert_eq!(v["subscriptions"][0], "office");
+        assert_eq!(v["prefs"]["readerParaDp"], 32.0);
         let _ = &mut snapshot;
     }
 
@@ -535,6 +561,7 @@ mod tests {
         let d =
             decode(r#"{"app":"MyTranscript-Android","version":1,"prefs":{"speed":1.5}}"#).unwrap();
         assert_eq!(d.prefs.speed, 1.5);
+        assert_eq!(d.prefs.reader_para_dp, 18.0);
         assert!(!d.prefs.gapless);
         // 旧备份 prefs 里没有表现力字段 → 全默认（保持经典主题、原外观默认）
         assert_eq!(d.prefs.expressive_theme, "classic");
@@ -563,6 +590,17 @@ mod tests {
         assert_eq!(d.prefs.expressive_tr_lang, "En");
         assert!(d.prefs.expressive_motion);
         assert!(d.prefs.expressive_dynamic_color);
+        // 段间距：旧备份缺省 18dp；越界值夹到 6..36，非法值回落默认 18dp
+        let d = decode(r#"{"app":"MyTranscript-Android","version":1,"prefs":{"readerParaDp":2}}"#)
+            .unwrap();
+        assert_eq!(d.prefs.reader_para_dp, 6.0);
+        let d = decode(r#"{"app":"MyTranscript-Android","version":1,"prefs":{"readerParaDp":99}}"#)
+            .unwrap();
+        assert_eq!(d.prefs.reader_para_dp, 36.0);
+        let d =
+            decode(r#"{"app":"MyTranscript-Android","version":1,"prefs":{"readerParaDp":"oops"}}"#)
+                .unwrap();
+        assert_eq!(d.prefs.reader_para_dp, 18.0);
         assert!(decode(r#"{"app":"OtherApp","version":1}"#).is_err());
     }
 

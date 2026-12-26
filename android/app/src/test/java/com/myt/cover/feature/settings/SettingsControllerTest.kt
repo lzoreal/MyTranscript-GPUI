@@ -264,6 +264,7 @@ class SettingsControllerTest {
             seekForwardSec = 999,
             readerFontSp = 999f,
             readerLead = 0.01f,
+            readerParaDp = 99f,
             autoScroll = false,
             wallCols = 99,
             wallpaper = "unknown",
@@ -275,6 +276,8 @@ class SettingsControllerTest {
         assertEquals(8, h.controller.state.wallCols)
         assertEquals("tint", h.controller.state.wallpaper)
         assertEquals(1.4f, h.controller.state.tintStrength)
+        assertEquals(36f, h.controller.state.readerParaDp, 0.001f)
+        assertEquals(36f, h.prefs.readerParaDp, 0.001f)
         assertFalse(h.controller.state.bilingual)
         assertEquals(listOf(3f), h.speeds)
         assertEquals(3f, h.prefs.speed)

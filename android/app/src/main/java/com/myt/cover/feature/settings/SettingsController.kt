@@ -337,6 +337,7 @@ class SettingsController(
         seekForwardSec: Int,
         readerFontSp: Float,
         readerLead: Float,
+        readerParaDp: Float,
         autoScroll: Boolean,
         wallCols: Int,
         wallpaper: String,
@@ -347,6 +348,7 @@ class SettingsController(
         val forward = seekForwardSec.coerceIn(5, 90)
         val font = ReaderStyle.clampFont(readerFontSp)
         val lead = ReaderStyle.clampLead(readerLead)
+        val para = ReaderStyle.clampPara(readerParaDp)
         val cols = wallCols.coerceIn(2, 8)
         val wall = if (wallpaper in validWallpapers) wallpaper else "tint"
         val tint = tintStrength.coerceIn(0.6f, 1.4f)
@@ -359,6 +361,7 @@ class SettingsController(
         prefs.seekForwardSec = forward
         prefs.readerFontSp = font
         prefs.readerLead = lead
+        prefs.readerParaDp = para
         prefs.autoScroll = autoScroll
         prefs.wallCols = cols
         prefs.wallpaper = wall
@@ -374,6 +377,7 @@ class SettingsController(
                 seekForwardSec = forward,
                 readerFontSp = font,
                 readerLead = lead,
+                readerParaDp = para,
                 autoScroll = autoScroll,
                 wallCols = cols,
                 wallpaper = wall,

@@ -30,6 +30,7 @@ import com.myt.cover.reader.Excerpt
 import com.myt.cover.reader.ExcerptWindow
 import com.myt.cover.reader.Intensive
 import com.myt.cover.reader.NoteItem
+import com.myt.cover.reader.ReaderStyle
 import com.myt.cover.reader.SkipLevel
 import java.util.OptionalDouble
 import java.util.OptionalInt
@@ -972,6 +973,7 @@ private fun progressPairs(progress: Map<String, List<Boolean>>): JSONArray {
         .put("seekForwardSec", p.seekForwardSec)
         .put("readerFontSp", p.readerFontSp.toDouble())
         .put("readerLead", p.readerLead.toDouble())
+        .put("readerParaDp", p.readerParaDp.toDouble())
         .put("autoScroll", p.autoScroll)
         .put("wallCols", p.wallCols)
         .put("wallpaper", p.wallpaper)
@@ -1027,6 +1029,9 @@ private fun progressPairs(progress: Map<String, List<Boolean>>): JSONArray {
             seekForwardSec = po.optInt("seekForwardSec", 30),
             readerFontSp = po.optDouble("readerFontSp", 20.0).toFloat(),
             readerLead = po.optDouble("readerLead", 1.45).toFloat(),
+            readerParaDp = ReaderStyle.clampPara(
+                po.optDouble("readerParaDp", ReaderStyle.DEFAULT_PARA_DP.toDouble()).toFloat()
+            ),
             autoScroll = po.optBoolean("autoScroll", true),
             wallCols = po.optInt("wallCols", 4),
             wallpaper = po.optString("wallpaper", "tint").ifBlank { "tint" },

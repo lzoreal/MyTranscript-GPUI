@@ -365,6 +365,7 @@ object RustSelfCheck {
             seekForwardSec = 45,
             readerFontSp = 24f,
             readerLead = 1.65f,
+            readerParaDp = 33f,
             autoScroll = false,
             wallCols = 6,
             wallpaper = "noir",
@@ -399,7 +400,9 @@ object RustSelfCheck {
             rSyncStr ?: "",
             """{"app":"MyTranscript-Android","version":1}""",
             """{"app":"MyTranscript-Android","version":1,"prefs":{"speed":1.5}}""",
-            """{"app":"MyTranscript-Android","version":1,"prefs":{"skipLevel":"bogus","excerpts":"oops","adEdits":{},"intensiveProgress":{},"notes":[]}}""",
+            """{"app":"MyTranscript-Android","version":1,"prefs":{"skipLevel":"bogus","excerpts":"oops","adEdits":{},"intensiveProgress":{},"notes":[],"readerParaDp":99}}""",
+            """{"app":"MyTranscript-Android","version":1,"prefs":{"readerParaDp":2}}""",
+            """{"app":"MyTranscript-Android","version":1,"prefs":{"readerParaDp":"oops"}}""",
             """{"app":"MyTranscript-Android","version":1,"prefs":{"expressiveTheme":"bogus","expressiveAppearance":"Neon","expressivePlayerStyle":"3D","expressiveTrLang":"Fr","expressiveMotion":"maybe","expressiveDynamicColor":0}}""",
         )) {
             val k = SyncCodec.decodeKotlin(raw)

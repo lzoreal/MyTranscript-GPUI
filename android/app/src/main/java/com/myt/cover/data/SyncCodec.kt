@@ -6,6 +6,7 @@ import com.myt.cover.reader.Excerpt
 import com.myt.cover.reader.Excerpts
 import com.myt.cover.reader.Intensive
 import com.myt.cover.reader.NoteItem
+import com.myt.cover.reader.ReaderStyle
 import com.myt.cover.reader.SkipLevel
 import com.myt.cover.rust.RustCore
 import org.json.JSONArray
@@ -21,6 +22,7 @@ data class SyncPrefs(
     val seekForwardSec: Int = 30,
     val readerFontSp: Float = 20f,
     val readerLead: Float = 1.45f,
+    val readerParaDp: Float = ReaderStyle.DEFAULT_PARA_DP,
     val autoScroll: Boolean = true,
     val wallCols: Int = 4,
     val wallpaper: String = "tint",
@@ -83,6 +85,7 @@ object SyncCodec {
                 .put("seekForwardSec", p.seekForwardSec)
                 .put("readerFontSp", p.readerFontSp.toDouble())
                 .put("readerLead", p.readerLead.toDouble())
+                .put("readerParaDp", p.readerParaDp.toDouble())
                 .put("autoScroll", p.autoScroll)
                 .put("wallCols", p.wallCols)
                 .put("wallpaper", p.wallpaper)
@@ -132,6 +135,10 @@ object SyncCodec {
             seekForwardSec = p.optInt("seekForwardSec", defaults.seekForwardSec),
             readerFontSp = p.optDouble("readerFontSp", defaults.readerFontSp.toDouble()).toFloat(),
             readerLead = p.optDouble("readerLead", defaults.readerLead.toDouble()).toFloat(),
+            readerParaDp = ReaderStyle.clampPara(
+                p.optDouble("readerParaDp", defaults.readerParaDp.toDouble()).toFloat().takeIf { it.isFinite() }
+                    ?: defaults.readerParaDp
+            ),
             autoScroll = p.optBoolean("autoScroll", defaults.autoScroll),
             wallCols = p.optInt("wallCols", defaults.wallCols),
             wallpaper = p.optString("wallpaper", defaults.wallpaper).ifBlank { defaults.wallpaper },
