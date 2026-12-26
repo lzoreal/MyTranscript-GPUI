@@ -330,6 +330,27 @@ class ExpressiveUiTest {
     }
 
     @Test
+    fun home_inbox_card_keeps_gap_below_previous_section() {
+        val resume = ExHistoryItem(
+            id = "ep-4",
+            episode = eps[4],
+            title = eps[4].episode.title,
+            showName = eps[4].show.name,
+            positionMs = 600_000L,
+            finished = false,
+        )
+        launch(baseState().copy(history = listOf(resume), inboxUnread = 1))
+        compose.onNodeWithTag("ex-home-list").performScrollToNode(hasTestTag("ex-home-inbox"))
+        val shelf = compose.onNodeWithTag("ex-home-resume").fetchSemanticsNode().boundsInRoot
+        val inbox = compose.onNodeWithTag("ex-home-inbox").fetchSemanticsNode().boundsInRoot
+        // 未听横条紧跟在「继续收听」横滑卡片下方，必须留出 ≥12dp（xxhdpi=36px）的呼吸间距。
+        assertTrue(
+            "未听横条与上方栏目间距过小：${inbox.top - shelf.bottom}px",
+            inbox.top - shelf.bottom >= 30f,
+        )
+    }
+
+    @Test
     fun home_layers_sections_instead_of_flat_episode_list() {
         launch()
         compose.onNodeWithText("新单集").assertExists()

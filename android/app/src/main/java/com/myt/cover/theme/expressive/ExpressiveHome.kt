@@ -249,7 +249,7 @@ fun ExHomeView(
                         shows = newShowCount,
                         unread = state.inboxUnread,
                         onClick = { send(ExIntent.OpenInbox) },
-                        modifier = Modifier.padding(horizontal = 15.dp),
+                        modifier = Modifier.padding(start = 15.dp, end = 15.dp, top = 12.dp),
                     )
                 }
             }
