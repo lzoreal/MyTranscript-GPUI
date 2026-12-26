@@ -380,15 +380,12 @@ private fun ExTranscriptFocus(
             ExAmbient(ExAmbientMode.TranscriptFocus, Modifier.matchParentSize(), bass = bass)
         }
         if (current < 0) {
-            // 空稿 / 加载中：居中空态，不渲染空列表或假稿。
-            val empty = if (state.transcriptLoading) "正在加载文字稿…" else "暂无文字稿"
-            ExText(
-                text = empty,
-                size = 14.sp,
-                weight = FontWeight.Medium,
-                color = p.onSurfaceFaint,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                modifier = Modifier.align(Alignment.Center),
+            // 空稿 / 加载失败：居中空态；失败时给重试入口，真实无稿不显示重试。
+            TranscriptEmptyNotice(
+                state = state,
+                send = send,
+                modifier = Modifier.align(Alignment.Center).padding(horizontal = 32.dp),
+                centered = true,
             )
         } else {
             val line = lines[current]
@@ -550,12 +547,7 @@ modifier = modifier.testTag("ex-tr-list").graphicsLayer { translationY = breath.
     ) {
         if (lines.isEmpty()) {
             item(key = "empty") {
-                ExText(
-                    text = if (state.transcriptLoading) "正在加载文字稿…" else "暂无文字稿",
-                    size = 14.sp,
-                    weight = FontWeight.Medium,
-                    color = p.onSurfaceFaint,
-                )
+                TranscriptEmptyNotice(state = state, send = send)
             }
         }
         itemsIndexed(lines, key = { i, _ -> "line-$i" }) { i, line ->
@@ -1173,6 +1165,43 @@ private fun TranscriptSearchStep(forward: Boolean, enabled: Boolean, onClick: ()
             Modifier.size(17.dp).graphicsLayer { rotationZ = if (forward) 180f else 0f },
             if (enabled) p.onSurface else p.onSurfaceFaint.copy(alpha = 0.4f),
         )
+    }
+}
+
+/** 空态 / 加载失败提示；失败时给重试入口，真实无稿不显示按钮。 */
+@Composable
+private fun TranscriptEmptyNotice(
+    state: ExUiState,
+    send: (ExIntent) -> Unit,
+    modifier: Modifier = Modifier,
+    centered: Boolean = false,
+) {
+    val p = exPalette()
+    val error = state.transcriptError
+    Column(
+        modifier = modifier,
+        horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
+    ) {
+        ExText(
+            text = error ?: if (state.transcriptLoading) "正在加载文字稿…" else "暂无文字稿",
+            size = 14.sp,
+            weight = FontWeight.Medium,
+            color = p.onSurfaceFaint,
+            textAlign = if (centered) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start,
+        )
+        if (error != null) {
+            Spacer(Modifier.height(10.dp))
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .exClick(onClick = { send(ExIntent.ReloadTranscript) }, pressScale = 0.92f)
+                    .semantics { contentDescription = "重试加载文字稿" }
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                ExText("重试", size = 13.sp, weight = FontWeight.SemiBold, color = p.primary)
+            }
+        }
     }
 }
 

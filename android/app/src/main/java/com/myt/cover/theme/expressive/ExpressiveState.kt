@@ -1018,6 +1018,8 @@ data class ExUiState(
     val searchOnlineLoading: Boolean = false,
     val searchOnlineError: String? = null,
     val transcriptLoading: Boolean = false,
+    /** 当前单集文字稿加载失败原因；仅加载请求失败时非空，真实无稿为空。 */
+    val transcriptError: String? = null,
     /** 收件箱条目（仅收件箱视图填充；每条 = 一个节目的最新一集）。 */
     val inbox: List<ExInboxItem> = emptyList(),
     /** 自动收件箱开关（关闭时 VM 的 inboxItems() 返回空，空态文案要与「空」区分）。 */

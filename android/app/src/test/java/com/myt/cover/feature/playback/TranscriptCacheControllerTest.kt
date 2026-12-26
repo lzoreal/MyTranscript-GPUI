@@ -80,6 +80,24 @@ class TranscriptCacheControllerTest {
         h.scope.cancel()
     }
 
+    @Test fun emptyResultWithoutSourceIsRealEmptyAndWithSourceIsError() {
+        val empty = result.copy(lines = emptyList())
+        val silent = ep.copy(transcriptUrl = null, transcriptAsset = null)
+        val h1 = Harness(silent, empty)
+        h1.controller.loadTranscript("ep1")
+        assertTrue(h1.controller.state.transcriptState is TranscriptUiState.Ready)
+        assertTrue((h1.controller.state.transcriptState as TranscriptUiState.Ready).result.lines.isEmpty())
+        h1.scope.cancel()
+
+        val remote = ep.copy(transcriptUrl = "https://raw.githubusercontent.com/a/b/data/ep1.json", transcriptAsset = null)
+        val h2 = Harness(remote, empty)
+        h2.controller.loadTranscript("ep1")
+        val state = h2.controller.state.transcriptState
+        assertTrue(state is TranscriptUiState.Error)
+        assertEquals("文字稿加载失败", (state as TranscriptUiState.Error).message)
+        h2.scope.cancel()
+    }
+
     @Test fun refreshAndClearAllUpdateCacheInfoAndNotify() {
         val h = Harness(ep, result)
         h.controller.refreshCacheInfo()

@@ -96,20 +96,20 @@ class TranscriptRepository(private val context: Context) {
         }
 
         if (!episode.transcriptUrl.isNullOrBlank()) {
-            val raw = runCatching { download(episode.transcriptUrl) }.getOrNull()
-            if (!raw.isNullOrBlank()) {
+            // raw.githubusercontent.com 在部分网络直连不可达：先试 jsDelivr 镜像，再回退原始地址。
+            for (url in TranscriptMirror.candidates(episode.transcriptUrl)) {
+                val raw = runCatching { download(url) }.getOrNull()?.takeIf { it.isNotBlank() } ?: continue
                 val lines = runCatching { TranscriptParser.parseLines(raw) }.getOrElse { emptyList() }
-                if (lines.isNotEmpty()) {
-                    runCatching {
-                        ensureDir(cacheDir)
-                        val tmp = File(cacheDir, cacheFile.name + ".tmp")
-                        tmp.writeText(raw, Charsets.UTF_8)
-                        AtomicFiles.replace(tmp, cacheFile)
-                    }
-                    val result = TranscriptResult(lines, TranscriptSource.REMOTE, "文字稿已就绪")
-                    remember(episode.id, result)
-                    return@withContext result
+                if (lines.isEmpty()) continue
+                runCatching {
+                    ensureDir(cacheDir)
+                    val tmp = File(cacheDir, cacheFile.name + ".tmp")
+                    tmp.writeText(raw, Charsets.UTF_8)
+                    AtomicFiles.replace(tmp, cacheFile)
                 }
+                val result = TranscriptResult(lines, TranscriptSource.REMOTE, "文字稿已就绪")
+                remember(episode.id, result)
+                return@withContext result
             }
         }
 
@@ -152,8 +152,8 @@ class TranscriptRepository(private val context: Context) {
 
     private fun download(url: String): String {
         val connection = NetRoute.open(url, NetKind.TRANSCRIPT).apply {
-            connectTimeout = 8_000
-            readTimeout = 15_000
+            connectTimeout = 6_000
+            readTimeout = 12_000
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", "MyTranscriptCover/0.1 (Android MVP)")
             setRequestProperty("Accept", "application/json, text/plain, */*")

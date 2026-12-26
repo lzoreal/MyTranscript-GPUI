@@ -1901,6 +1901,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun isTranscriptReady(episodeId: String): Boolean =
         transcriptCacheState.episodeId == episodeId && transcriptState is TranscriptUiState.Ready
 
+    /** 当前字幕缓存对应的单集；适配器用它过滤上一集残留的 loading / error 状态。 */
+    val transcriptEpisodeId: String? get() = transcriptCacheState.episodeId
+
     private fun transcriptLinesFor(episodeId: String): List<TranscriptLine> {
         val state = transcriptState
         return if (transcriptCacheState.episodeId == episodeId && state is TranscriptUiState.Ready) state.result.lines else emptyList()

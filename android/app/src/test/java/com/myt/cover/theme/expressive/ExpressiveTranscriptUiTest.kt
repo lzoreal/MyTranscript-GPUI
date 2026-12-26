@@ -378,7 +378,27 @@ class ExpressiveTranscriptUiTest {
         assertTrue("拖到约 80% 应落在 1.85M~1.98M ms，实际 $ms", ms in 1_850_000L..1_980_000L)
     }
 
+    @Test
+    fun transcript_error_shows_retry_and_reload_intent() {
+        val noLines = eps[0].copy(transcript = emptyList())
+        launch(
+            base(episodes = listOf(noLines, eps[1], eps[2]))
+                .copy(transcriptError = "文字稿加载失败")
+        )
+        compose.onNodeWithText("文字稿加载失败").assertExists()
+        compose.onAllNodesWithText("暂无文字稿").assertCountEquals(0)
+        compose.onNodeWithText("重试").performClick()
+        assertEquals(ExIntent.ReloadTranscript, intents.last())
+    }
 
+    @Test
+    fun transcript_without_source_shows_empty_without_retry() {
+        val noLines = eps[0].copy(transcript = emptyList())
+        launch(base(episodes = listOf(noLines, eps[1], eps[2])))
+        compose.onNodeWithText("暂无文字稿").assertExists()
+        compose.onAllNodesWithText("重试").assertCountEquals(0)
+        compose.onNodeWithTag("ex-tr-play").assertExists()
+    }
 
     @Test
     fun time_bar_is_not_draggable_without_audio() {

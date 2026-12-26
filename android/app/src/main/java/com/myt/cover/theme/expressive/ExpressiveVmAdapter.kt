@@ -464,6 +464,9 @@ class ExpressiveBridge internal constructor(
             val pb = vm.playbackState
             val nowId = pb.currentMediaId ?: vm.selectedEpisodeId
             val tState = vm.transcriptState
+            val trForNow = nowId != null && vm.transcriptEpisodeId == nowId
+            val trError = if (trForNow) (tState as? TranscriptUiState.Error)?.message else null
+            val trReady = trForNow && tState is TranscriptUiState.Ready
 
             // 当前集：换成带章节覆盖（真实章节 > AI 章节）的完整单集，并挂上已就绪的文字稿。
             val rawLines = if (nowId != null && tState is TranscriptUiState.Ready) vm.transcriptLines(nowId) else emptyList()
@@ -1302,7 +1305,8 @@ class ExpressiveBridge internal constructor(
                 liked = nowId != null && nowId in favorites,
                 inQueue = nowId != null && nowId in vm.queueIds,
                 dateLabel = dateLabel,
-                transcriptLoading = nowId != null && tState is TranscriptUiState.Loading,
+                transcriptLoading = nowId != null && ui.view == ExView.Transcript && trError == null && !trReady,
+                transcriptError = trError,
             )
         }
 

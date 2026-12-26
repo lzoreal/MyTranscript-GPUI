@@ -73,15 +73,14 @@ class TranscriptCacheController(
         loadJob = scope.launch {
             val result = runCatching { gateway.loadTranscript(ep, force) }.getOrNull()
             if (state.episodeId == episodeId) {
-                update(
-                    state.copy(
-                        transcriptState = if (result != null && result.lines.isNotEmpty()) {
-                            TranscriptUiState.Ready(result)
-                        } else {
-                            TranscriptUiState.Error("文字稿加载失败，请重试")
-                        },
-                    ),
-                )
+                val hasSource = !ep.transcriptAsset.isNullOrBlank() || !ep.transcriptUrl.isNullOrBlank()
+                val next = when {
+                    result != null && result.lines.isNotEmpty() -> TranscriptUiState.Ready(result)
+                    // 既没有内置文字稿也没有远端地址：是真实空态，不是加载失败。
+                    result != null && !hasSource -> TranscriptUiState.Ready(result)
+                    else -> TranscriptUiState.Error("文字稿加载失败")
+                }
+                update(state.copy(transcriptState = next))
             }
         }
     }
