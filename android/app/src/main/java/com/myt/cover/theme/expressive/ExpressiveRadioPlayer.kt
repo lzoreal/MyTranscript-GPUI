@@ -347,8 +347,8 @@ fun ExRadioPlayerView(
                     .fillMaxWidth()
                     .padding(top = 16.dp)
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(horizontal = 15.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 val chips = listOf(
                     Triple("sleep", if (state.sleepKey == "off") "睡眠" else (state.sleepLabel ?: "睡眠"), MpIconKind.Sleep),
@@ -369,8 +369,6 @@ fun ExRadioPlayerView(
                             }
                         },
                         selected = selected,
-                        height = 38.dp,
-                        horizontalPadding = 13.dp,
                         leading = {
                             MpIcon(icon, Modifier.size(15.dp), if (selected) p.onPrimary else p.onSurfaceVariant)
                         },
@@ -633,16 +631,16 @@ internal fun RadioLyricsSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(42.dp)
-                        .exGlass(RoundedCornerShape(50), 21.dp)
+                        .height(48.dp)
+                        .exGlass(RoundedCornerShape(8.dp), 8.dp)
                         .padding(horizontal = 14.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     if (lyrics.query.isEmpty()) {
                         ExText(
                             text = "输入歌名、艺人或歌词",
-                            size = 13.sp,
-                            weight = FontWeight.Medium,
+                            size = 14.sp,
+                            weight = FontWeight.Normal,
                             color = p.onSurfaceFaint,
                             maxLines = 1,
                         )
@@ -651,7 +649,7 @@ internal fun RadioLyricsSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
                         value = lyrics.query,
                         onValueChange = { send(ExIntent.SetRadioLyricQuery(it)) },
                         singleLine = true,
-                        textStyle = TextStyle(fontFamily = ExFontFamily, color = p.onSurface, fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
+                        textStyle = TextStyle(fontFamily = ExFontFamily, color = p.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Normal),
                         cursorBrush = SolidColor(p.primary),
                         modifier = Modifier.fillMaxWidth().semantics { contentDescription = "搜索歌词" },
                     )
@@ -722,7 +720,7 @@ internal fun RadioLyricsSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
                                 else -> p.onSurfaceVariant
                             },
                             size = if (isActive) 18.sp else 14.5.sp,
-                            weight = if (isActive) FontWeight.ExtraBold else FontWeight.Medium,
+                            weight = if (isActive) FontWeight.Bold else FontWeight.Medium,
                             lineHeight = if (isActive) 24.sp else 21.sp,
                             modifier = Modifier.fillMaxWidth(),
                         )

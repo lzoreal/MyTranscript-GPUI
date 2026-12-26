@@ -248,7 +248,7 @@ private fun ExTranscriptFocus(
             lines = lines,
             current = current,
             focus = true,
-            contentPadding = PaddingValues(start = 26.dp, end = 26.dp, top = pad, bottom = pad),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = pad, bottom = pad),
             modifier = Modifier.fillMaxSize(),
         )
         // 上 / 下渐隐（让居中句两侧自然沉入背景）。
@@ -316,7 +316,7 @@ private fun TranscriptLines(
         state = listState,
         modifier = modifier,
         contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy(if (focus) 30.dp else 18.dp),
+        verticalArrangement = Arrangement.spacedBy(if (focus) 20.dp else 18.dp),
     ) {
         if (lines.isEmpty()) {
             item(key = "empty") {
@@ -385,33 +385,33 @@ private fun TranscriptLineItem(
         Column(Modifier.fillMaxWidth().then(clickModifier).then(stateModifier)) {
             ExText(
                 text = line.en,
-                size = 31.sp,
-                weight = FontWeight.ExtraBold,
+                size = 28.sp,
+                weight = FontWeight.Bold,
                 maxLines = Int.MAX_VALUE,
-                lineHeight = 39.sp,
-                letterSpacing = (-0.5).sp,
-                color = if (dim) p.onSurface else p.onSurface,
+                lineHeight = 34.sp,
+                letterSpacing = (-0.3).sp,
+                color = p.onSurface,
             )
             if (zhMode && line.zh.isNotEmpty()) {
-                Spacer(Modifier.height(if (isCurrent) 14.dp else 8.dp))
+                Spacer(Modifier.height(12.dp))
                 ExText(
                     text = line.zh,
-                    size = 26.sp,
-                    weight = FontWeight.Bold,
+                    size = 14.sp,
+                    weight = FontWeight.Medium,
                     maxLines = Int.MAX_VALUE,
-                    lineHeight = 34.sp,
-                    letterSpacing = (-0.2).sp,
+                    lineHeight = 21.sp,
+                    letterSpacing = 0.sp,
                     color = p.onSurface.copy(alpha = 0.94f),
                 )
                 if (line.ro.isNotEmpty()) {
-                    Spacer(Modifier.height(7.dp))
+                    Spacer(Modifier.height(4.dp))
                     ExText(
                         text = line.ro,
-                        size = 15.5.sp,
+                        size = 14.sp,
                         weight = FontWeight.Medium,
                         maxLines = Int.MAX_VALUE,
-                        lineHeight = 22.sp,
-                        letterSpacing = 0.2.sp,
+                        lineHeight = 21.sp,
+                        letterSpacing = 0.sp,
                         color = p.onSurfaceVariant,
                     )
                 }
