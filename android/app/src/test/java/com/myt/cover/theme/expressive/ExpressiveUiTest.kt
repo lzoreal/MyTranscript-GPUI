@@ -13,16 +13,19 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import com.myt.cover.data.AiKeyRules
@@ -302,6 +305,22 @@ class ExpressiveUiTest {
         compose.onNodeWithText(eps[1].episode.title, substring = true).assertExists()
         // 底部导航与悬浮迷你胶囊都在
         compose.onNodeWithText("全部功能").assertExists()
+    }
+
+    @Test
+    fun home_layers_sections_instead_of_flat_episode_list() {
+        launch()
+        compose.onNodeWithText("新单集").assertExists()
+        compose.onNodeWithText(eps[1].episode.title, substring = true).assertExists()
+        // 向下滑动：出现「收藏」横滑（示例数据里 ep4 未被新单集占用）与节目级「你的节目」横滑
+        compose.onNodeWithTag("ex-home-list").performScrollToNode(hasText("收藏"))
+        compose.onNodeWithText("收藏").assertExists()
+        compose.onNodeWithText(eps[4].episode.title, substring = true).assertExists()
+        compose.onNodeWithTag("ex-home-list").performScrollToNode(hasText("你的节目"))
+        compose.onNodeWithText("你的节目").assertExists()
+        // 分区标题的「全部」直达全部节目（旧版平铺首页不会出现「你的节目」分区）；直接触发语义点击避开悬浮底栏
+        compose.onAllNodesWithText("全部").onLast().performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(ExIntent.OpenAllShows, intents.last())
     }
 
     @Test

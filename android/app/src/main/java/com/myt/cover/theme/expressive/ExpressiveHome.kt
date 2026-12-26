@@ -19,7 +19,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -45,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.myt.cover.model.Show
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
 
@@ -54,7 +57,7 @@ private val PageShape = RoundedCornerShape(28.dp)
  * 首页，对齐 SimpMusic HomeScreen 骨架：
  * 56dp 顶栏（左头像圆钮 → 我的、中间横向滚动筛选胶囊、右圆形外观键，无大标题）
  * + 320dp 全出血封面 Hero（底部 scrim、20sp Bold 标题、13sp 副标题、右下 48dp 播放键）
- * + 20sp Bold 分区标题 + 50dp 封面单集行。
+ * + 分层内容架（全部：新单集 / 收藏 / 已下载 / 最近更新 / 你的节目；筛选：对应全量单集行）。
  */
 @Composable
 fun ExHomeView(
@@ -65,10 +68,24 @@ fun ExHomeView(
 ) {
     val p = exPalette()
     val hero = state.hero
-    val list = state.homeEpisodes
+    // 全部：分层首页（新单集 / 收藏 / 已下载 / 最近更新 / 你的节目），不再把整库单集平铺成一长条；
+    // 新单集 / 收藏 / 已下载筛选：明确进入对应全量列表（仍懒加载）。
+    val all = state.episodes
+    val heroId = hero?.id
+    val newEps = all.filter { it.isNew && it.id != heroId }
+    val used = HashSet<String>().apply {
+        heroId?.let(::add)
+        newEps.forEach { add(it.id) }
+    }
+    val favEps = all.filter { it.isFavorite && it.id !in used }.also { list -> list.forEach { used += it.id } }
+    val dlEps = all.filter { it.isDownloaded && it.id !in used }.also { list -> list.forEach { used += it.id } }
+    val latest = all.groupBy { it.show.id }.values.mapNotNull { group -> group.firstOrNull { it.id !in used } }
+        .take(6)
+    val shows = all.map { it.show }.distinctBy { it.id }
+    val filtered = state.homeEpisodes
     // 真实目录 14 节目 × 20 集 = 280 集：必须懒加载，不能整表组合。
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().testTag("ex-home-list"),
         contentPadding = PaddingValues(
             top = contentPadding.calculateTopPadding(),
             bottom = contentPadding.calculateBottomPadding() + 28.dp,
@@ -144,31 +161,207 @@ fun ExHomeView(
                         onTogglePlay = { send(ExIntent.TogglePlay) },
                     )
                 }
-
-                ExSectionHeader(
-                    title = state.homeFilter.label,
-                    modifier = Modifier.padding(horizontal = 5.dp),
+            }
+        }
+        if (state.homeFilter != ExHomeFilter.All) {
+            item(key = "filter-head", contentType = "section") {
+                Column(Modifier.fillMaxWidth()) {
+                    ExSectionHeader(
+                        title = state.homeFilter.label,
+                        modifier = Modifier.padding(horizontal = 5.dp),
+                    )
+                    if (filtered.isEmpty()) {
+                        ExText(
+                            "暂无单集",
+                            color = p.onSurfaceFaint,
+                            size = 13.sp,
+                            weight = FontWeight.Normal,
+                            modifier = Modifier.padding(horizontal = 15.dp, vertical = 12.dp),
+                        )
+                    }
+                }
+            }
+            items(filtered, key = { it.id }, contentType = { "episode" }) { ep ->
+                val active = ep.id == state.nowPlayingId
+                ExEpisodeRow(
+                    episode = ep,
+                    active = active,
+                    playing = active && state.isPlaying,
+                    modifier = Modifier.padding(horizontal = 15.dp),
+                    onClick = { send(ExIntent.PlayEpisode(ep.id, openPlayer = true)) },
                 )
-                if (list.isEmpty()) {
-                    ExText(
-                        "暂无单集",
-                        color = p.onSurfaceFaint,
-                        size = 13.sp,
-                        weight = FontWeight.Normal,
-                        modifier = Modifier.padding(horizontal = 15.dp, vertical = 12.dp),
+            }
+        } else if (all.isEmpty()) {
+            item(key = "empty", contentType = "section") {
+                ExText(
+                    "暂无单集",
+                    color = p.onSurfaceFaint,
+                    size = 13.sp,
+                    weight = FontWeight.Normal,
+                    modifier = Modifier.padding(horizontal = 15.dp, vertical = 24.dp),
+                )
+            }
+        } else {
+            if (newEps.isNotEmpty()) {
+                item(key = "new-head", contentType = "section") {
+                    ExSectionHeader(
+                        title = "新单集",
+                        modifier = Modifier.padding(horizontal = 5.dp),
+                        trailing = { ExSectionAction("全部", onClick = { send(ExIntent.SetFilter(ExHomeFilter.New)) }) },
+                    )
+                }
+                item(key = "new-shelf", contentType = "shelf") {
+                    ExHomeEpisodeShelf(newEps, state, send)
+                }
+            }
+            if (favEps.isNotEmpty()) {
+                item(key = "fav-head", contentType = "section") {
+                    ExSectionHeader(
+                        title = "收藏",
+                        modifier = Modifier.padding(horizontal = 5.dp),
+                        trailing = { ExSectionAction("全部", onClick = { send(ExIntent.OpenFavorites) }) },
+                    )
+                }
+                item(key = "fav-shelf", contentType = "shelf") {
+                    ExHomeEpisodeShelf(favEps, state, send)
+                }
+            }
+            if (dlEps.isNotEmpty()) {
+                item(key = "dl-head", contentType = "section") {
+                    ExSectionHeader(
+                        title = "已下载",
+                        modifier = Modifier.padding(horizontal = 5.dp),
+                        trailing = { ExSectionAction("全部", onClick = { send(ExIntent.OpenDownloads) }) },
+                    )
+                }
+                item(key = "dl-shelf", contentType = "shelf") {
+                    ExHomeEpisodeShelf(dlEps, state, send)
+                }
+            }
+            if (latest.isNotEmpty()) {
+                item(key = "latest-head", contentType = "section") {
+                    ExSectionHeader(
+                        title = "最近更新",
+                        modifier = Modifier.padding(horizontal = 5.dp),
+                        trailing = { ExSectionAction("全部节目", onClick = { send(ExIntent.OpenAllShows) }) },
+                    )
+                }
+                itemsIndexed(latest, key = { _, ep -> "latest-${ep.id}" }, contentType = { _, _ -> "episode" }) { _, ep ->
+                    val active = ep.id == state.nowPlayingId
+                    ExEpisodeRow(
+                        episode = ep,
+                        active = active,
+                        playing = active && state.isPlaying,
+                        modifier = Modifier.padding(horizontal = 15.dp),
+                        onClick = { send(ExIntent.PlayEpisode(ep.id, openPlayer = true)) },
                     )
                 }
             }
+            if (shows.isNotEmpty()) {
+                item(key = "shows-head", contentType = "section") {
+                    ExSectionHeader(
+                        title = "你的节目",
+                        modifier = Modifier.padding(horizontal = 5.dp),
+                        trailing = { ExSectionAction("全部", onClick = { send(ExIntent.OpenAllShows) }) },
+                    )
+                }
+                item(key = "shows-shelf", contentType = "shelf") {
+                    ExHomeShowShelf(shows, send)
+                }
+            }
         }
-        items(list, key = { it.id }, contentType = { "episode" }) { ep ->
+    }
+}
+
+/** 首页横向单集卡（新单集 / 收藏 / 已下载）：封面 + 两行标题 + 节目与日期。 */
+@Composable
+private fun ExHomeEpisodeShelf(
+    episodes: List<ExEpisode>,
+    state: ExUiState,
+    send: (ExIntent) -> Unit,
+) {
+    val p = exPalette()
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 15.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(episodes, key = { it.id }, contentType = { "card" }) { ep ->
             val active = ep.id == state.nowPlayingId
-            ExEpisodeRow(
-                episode = ep,
-                active = active,
-                playing = active && state.isPlaying,
-                modifier = Modifier.padding(horizontal = 15.dp),
-                onClick = { send(ExIntent.PlayEpisode(ep.id, openPlayer = true)) },
-            )
+            val playing = active && state.isPlaying
+            Column(
+                modifier = Modifier
+                    .width(140.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .exClick(onClick = { send(ExIntent.PlayEpisode(ep.id, openPlayer = true)) }, pressScale = 0.97f, highlight = 0.04f),
+            ) {
+                Box(Modifier.size(140.dp)) {
+                    ExCover(show = ep.show, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxSize(), monoSize = 24.sp)
+                    if (active) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(8.dp)
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(p.primary),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            MpIcon(
+                                kind = if (playing) MpIconKind.Pause else MpIconKind.Play,
+                                modifier = Modifier.size(15.dp),
+                                tint = p.onPrimary,
+                            )
+                        }
+                    }
+                }
+                ExText(
+                    text = ep.episode.title,
+                    size = 14.sp,
+                    weight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    lineHeight = 19.sp,
+                    letterSpacing = (-0.1).sp,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                ExText(
+                    text = listOf(ep.show.name, ep.episode.dateLabel).filter { it.isNotBlank() }.joinToString(" · "),
+                    size = 11.5.sp,
+                    weight = FontWeight.Medium,
+                    color = p.onSurfaceVariant,
+                    maxLines = 1,
+                    modifier = Modifier.padding(top = 3.dp),
+                )
+            }
+        }
+    }
+}
+
+/** 首页横向节目卡（你的节目）：封面 + 两行节目名，点开节目详情。 */
+@Composable
+private fun ExHomeShowShelf(shows: List<Show>, send: (ExIntent) -> Unit) {
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 15.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        items(shows, key = { it.id }, contentType = { "show" }) { show ->
+            Column(
+                modifier = Modifier
+                    .width(104.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .exClick(onClick = { send(ExIntent.OpenShow(show.id)) }, pressScale = 0.97f, highlight = 0.04f),
+            ) {
+                ExCover(show = show, shape = RoundedCornerShape(8.dp), modifier = Modifier.size(104.dp), monoSize = 20.sp)
+                ExText(
+                    text = show.name,
+                    size = 13.sp,
+                    weight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    lineHeight = 17.sp,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
         }
     }
 }
