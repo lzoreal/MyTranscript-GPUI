@@ -268,21 +268,39 @@ class ExpressiveRadioUiTest {
     }
 
     @Test
-    fun radio_without_matter_falls_back_to_plain_station_list() {
-        // 默认（matter = false）不强制启用拟物动效：没有转盘，换成朴素台列表，功能不减。
+    fun radio_without_matter_uses_own_station_switch() {
+        // 默认（matter = false）不启用拟物转盘，走自研「电台换台」：焦点圆标 + 屏缘 12dp 邻标。
         launch(radioState().copy(matter = false))
         compose.onAllNodesWithTag("ex-station-reel").assertCountEquals(0)
-        compose.onNodeWithTag("ex-station-row-s1").assertExists()
-        compose.onNodeWithText("BBC Radio 4").assertExists()
-        compose.onNodeWithText("KEXP 90.3 FM").assertExists()
+        compose.onNodeWithTag("ex-station-switch").assertExists()
+        compose.onNodeWithContentDescription("换台，第 3 台，共 3 台").assertExists()
+        // 焦点落在在播台 FIP，左右邻标只在屏缘露边
+        compose.onNodeWithContentDescription("切到 KEXP 90.3 FM").assertExists()
+        compose.onNodeWithContentDescription("切到 BBC Radio 4").assertExists()
+        compose.onNodeWithContentDescription("FIP，打开详情").assertExists()
+        compose.onNodeWithContentDescription("播放 FIP").assertExists()
         compose.onNodeWithText("Kind of Blue · Miles Davis").assertExists()
-        // 点行打开详情浮层
-        compose.onNodeWithTag("ex-station-row-s1").performClick()
-        assertEquals(ExIntent.OpenStation("s1"), intents.last())
+        // 点右缘热区 → 焦点切到下一台 BBC，只挪焦点不发业务意图
+        compose.onNodeWithTag("ex-station-switch").performTouchInput {
+            click(center + Offset(width / 2f - 12f, 0f))
+        }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("换台，第 1 台，共 3 台").assertExists()
+        compose.onNodeWithText("BBC Radio 4").assertExists()
+        assertEquals(null, intents.lastOrNull())
+        // 左滑一格 → 焦点切到 KEXP
+        compose.onNodeWithTag("ex-station-switch").performTouchInput {
+            swipe(start = center, end = center + Offset(-100.dp.toPx(), 0f), durationMillis = 250)
+        }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("换台，第 2 台，共 3 台").assertExists()
+        compose.onNodeWithContentDescription("播放 KEXP 90.3 FM").assertExists()
+        // 点焦点圆标 → 打开详情浮层
+        compose.onNodeWithContentDescription("KEXP 90.3 FM，打开详情").performClick()
+        assertEquals(ExIntent.OpenStation("s2"), intents.last())
         assertEquals(ExSheet.Station, state.sheet)
-        state = radioState().copy(matter = false) // 收起浮层再测行内播放键
-        compose.onNodeWithTag("ex-station-row-s2").assertExists()
-        // 行内播放键直接起播
+        state = radioState().copy(matter = false) // 收起浮层再测播放圆键（焦点保持刚才切到的 KEXP）
+        compose.onNodeWithTag("ex-station-switch").assertExists()
         compose.onNodeWithContentDescription("播放 KEXP 90.3 FM").performClick()
         assertEquals(ExIntent.PlayStation("s2"), intents.last())
     }

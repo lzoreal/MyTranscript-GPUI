@@ -123,25 +123,29 @@ internal fun ExPlayerAppleMusic(
                 .fillMaxWidth()
                 .height(artSide),
         ) {
-            ExCover(
-                show = ep.show,
+            ExCoverStage(
+                state = state,
+                ep = ep,
                 shape = RectangleShape,
                 monoSize = 48.sp,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .exCoverMorph(ep.show)
-                    // 离屏层内用 DstIn 按 alpha 渐隐，封面下缘直接溶进底层模糊封面（无硬边接缝）。
-                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                    .drawWithContent {
-                        drawContent()
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                0.46f to Color.Black,
-                                1f to Color.Transparent,
-                            ),
-                            blendMode = BlendMode.DstIn,
-                        )
-                    },
+                modifier = Modifier.fillMaxSize(),
+                coverModifier = { shown ->
+                    Modifier
+                        .fillMaxSize()
+                        .exCoverMorph(shown.show)
+                        // 离屏层内用 DstIn 按 alpha 渐隐，封面下缘直接溶进底层模糊封面（无硬边接缝）。
+                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                        .drawWithContent {
+                            drawContent()
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    0.46f to Color.Black,
+                                    1f to Color.Transparent,
+                                ),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        }
+                },
             )
             // 左上收起键：落在封面里面，保持页面极简（无整条顶栏）。
             Box(

@@ -502,11 +502,14 @@ private fun ExPlayerExpressive(
             PlayerTopBar(state, send)
             Spacer(Modifier.height(8.dp))
             val artShape = RoundedCornerShape(28.dp)
-            ExCover(
-                show = ep.show,
+            // 自研母题：封面接力 + 后排下一集（封面背后露下一集顶边 8dp，换集纵向交接）。
+            ExCoverStage(
+                state = state,
+                ep = ep,
                 shape = artShape,
                 monoSize = 44.sp,
-                modifier = Modifier.size(artSize).exCoverMorph(ep.show),
+                modifier = Modifier.size(artSize),
+                coverModifier = { shown -> Modifier.fillMaxSize().exCoverMorph(shown.show) },
             )
             Spacer(Modifier.height(16.dp))
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
@@ -588,14 +591,15 @@ private fun ExPlayerClassic(
             PlayerTopBar(state, send)
             Spacer(Modifier.height(18.dp))
             val artShape = RoundedCornerShape(4.dp)
-            ExCover(
-                show = ep.show,
+            ExCoverStage(
+                state = state,
+                ep = ep,
                 shape = artShape,
                 monoSize = 36.sp,
                 modifier = Modifier
                     .size(248.dp)
-                    .exCoverMorph(ep.show)
                     .shadow(20.dp, artShape, clip = false, spotColor = p.primary.copy(alpha = 0.26f)),
+                coverModifier = { shown -> Modifier.fillMaxSize().exCoverMorph(shown.show) },
             )
             Spacer(Modifier.height(26.dp))
             Box(Modifier.fillMaxWidth().padding(horizontal = 22.dp)) {
@@ -664,11 +668,15 @@ private fun ExPlayerCircle(
             PlayerTopBar(state, send)
             Spacer(Modifier.height(14.dp))
             Box(Modifier.size(300.dp).shadow(24.dp, CircleShape, clip = false, spotColor = p.primary.copy(alpha = 0.30f))) {
-                ExCover(
-                    show = ep.show,
+                ExCoverStage(
+                    state = state,
+                    ep = ep,
                     shape = CircleShape,
                     monoSize = 42.sp,
-                    modifier = Modifier.fillMaxSize().exCoverMorph(ep.show).graphicsLayer { rotationZ = rotation.value },
+                    modifier = Modifier.fillMaxSize(),
+                    coverModifier = { shown ->
+                        Modifier.fillMaxSize().exCoverMorph(shown.show).graphicsLayer { rotationZ = rotation.value }
+                    },
                 )
                 // 中心轴孔：小号深色渐变点 + 内高光
                 Box(
@@ -771,14 +779,15 @@ private fun ExPlayerImmersive(
             PlayerTopBar(state, send, plain = true)
             Spacer(Modifier.height(14.dp))
             val artShape = RoundedCornerShape(4.dp)
-            ExCover(
-                show = ep.show,
+            ExCoverStage(
+                state = state,
+                ep = ep,
                 shape = artShape,
                 monoSize = 40.sp,
                 modifier = Modifier
                     .size(304.dp)
-                    .exCoverMorph(ep.show)
                     .shadow(30.dp, artShape, clip = false, spotColor = Color.Black.copy(alpha = 0.5f)),
+                coverModifier = { shown -> Modifier.fillMaxSize().exCoverMorph(shown.show) },
             )
             Spacer(Modifier.height(26.dp))
             ExText(

@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.myt.cover.ui.LocalCoverLoader
@@ -69,6 +70,17 @@ class ExpressiveApplePlayerUiTest {
         assertEquals(ExIntent.ToggleLiked, intents.last())
         compose.onNodeWithContentDescription("分享").performClick()
         assertEquals(ExIntent.ShareEpisode("ep-0"), intents.last())
+    }
+
+    @Test
+    fun next_episode_peeks_behind_cover_and_respects_motion_switch() {
+        // 自研母题「后排下一集」：默认（拟物动效关）就有，队列不足两集或关闭界面动效时消失。
+        launch()
+        compose.onNodeWithTag("ex-next-peek").assertExists()
+        state = state.copy(queue = eps.take(1))
+        compose.onNodeWithTag("ex-next-peek").assertDoesNotExist()
+        state = state.copy(queue = eps.take(3), motion = false)
+        compose.onNodeWithTag("ex-next-peek").assertDoesNotExist()
     }
 
     @Test

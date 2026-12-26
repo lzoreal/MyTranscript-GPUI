@@ -1,10 +1,12 @@
 package com.myt.cover.theme.expressive
 
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,6 +34,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
@@ -46,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
+import com.myt.cover.ui.motion.Signature
 
 /** 电台：标题 + 在播卡片 + 分类胶囊 + 台列表；文案只留分类名、台名与加载/错误/空态。 */
 @Composable
@@ -173,9 +178,9 @@ fun ExRadioView(
                     ExStationReel(stations = stations, state = state, send = send)
                 }
             } else {
-                // 未开拟物动效（默认）：朴素台列表，逐行交给 LazyColumn 懒加载（目录 280+ 台不能一次性组合）。
-                items(stations, key = { "station-${it.id}" }, contentType = { "station" }) { s ->
-                    ExStationRow(station = s, state = state, send = send)
+                // 自研母题「电台换台」（默认形态，非拟物）：焦点圆标 + 左右屏缘各露 12dp 邻标。
+                item(key = "switch", contentType = "switch") {
+                    ExStationSwitch(stations = stations, state = state, send = send)
                 }
             }
         }
@@ -308,7 +313,7 @@ private fun ExRadioLiveSection(state: ExUiState, send: (ExIntent) -> Unit) {
 /**
  * 电台转盘（实体动效语言·转盘 Reel）：台标圆盘排成一圈横向转盘，左右拖切台，
  * 选中台抬起为下方台名/副标题与播放键；点盘面或台名打开电台详情浮层。
- * 未开拟物动效时退回朴素台列表：[ExStationRow]。
+ * 只在「拟物动效」打开时使用；默认形态是自研换台：[ExStationSwitch]。
  */
 @Composable
 private fun ExStationReel(
@@ -345,101 +350,174 @@ private fun ExStationReel(
             )
         }
         Spacer(Modifier.height(6.dp))
-        Column(
-            modifier = Modifier
-                .exClick(onClick = { send(ExIntent.OpenStation(st.id)) }, pressScale = 0.98f, highlight = 0f)
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            ExText(
-                text = st.name,
-                size = 18.sp,
-                weight = FontWeight.Bold,
-                color = if (st.isLive) p.primary else p.onSurface,
-                maxLines = 1,
-            )
-            if (st.meta.isNotBlank()) {
-                Spacer(Modifier.height(3.dp))
-                ExText(
-                    text = st.meta,
-                    size = 12.5.sp,
-                    weight = FontWeight.Medium,
-                    color = p.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
-        }
-        Spacer(Modifier.height(10.dp))
-        val livePlaying = st.isLive && state.isPlaying
-        ExIconButton(
-            icon = if (livePlaying) MpIconKind.Pause else MpIconKind.Play,
-            contentDescription = if (livePlaying) "暂停 ${st.name}" else "播放 ${st.name}",
-            onClick = { send(ExIntent.PlayStation(st.id)) },
-            size = 48.dp,
-            iconSize = 21.dp,
-            glass = false,
-            container = if (st.isLive) p.primary else p.surfaceTop,
-            tint = if (st.isLive) p.onPrimary else p.onSurface,
-        )
-        Spacer(Modifier.height(8.dp))
+        ExStationFocusInfo(st = st, state = state, send = send)
     }
 }
 
-/** 朴素台列表的一行（未开拟物动效时的默认形态）：圆标 + 台名/副标题 + 播放键，点行打开详情。 */
+/** 焦点台的台名 / 副标题与播放圆键：转盘与换台两种形态共用。 */
 @Composable
-private fun ExStationRow(
-    station: ExStation,
+private fun ExStationFocusInfo(
+    st: ExStation,
     state: ExUiState,
     send: (ExIntent) -> Unit,
 ) {
     val p = exPalette()
-    val s = station
-    val livePlaying = s.isLive && state.isPlaying
-    Row(
+    Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 60.dp)
-            .exClick(onClick = { send(ExIntent.OpenStation(s.id)) }, pressScale = 0.98f, highlight = 0.04f)
-            .testTag("ex-station-row-${s.id}")
-            .padding(horizontal = 4.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .exClick(onClick = { send(ExIntent.OpenStation(st.id)) }, pressScale = 0.98f, highlight = 0f)
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        ExStationTile(
-            name = s.name,
-            size = 44.dp,
-            monoSize = 15.sp,
-            container = if (s.isLive) p.primary else p.surfaceTop,
-            content = if (s.isLive) p.onPrimary else p.onSurface,
+        ExText(
+            text = st.name,
+            size = 18.sp,
+            weight = FontWeight.Bold,
+            color = if (st.isLive) p.primary else p.onSurface,
+            maxLines = 1,
         )
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
+        if (st.meta.isNotBlank()) {
+            Spacer(Modifier.height(3.dp))
             ExText(
-                text = s.name,
-                size = 15.sp,
-                weight = FontWeight.SemiBold,
-                color = if (s.isLive) p.primary else p.onSurface,
+                text = st.meta,
+                size = 12.5.sp,
+                weight = FontWeight.Medium,
+                color = p.onSurfaceVariant,
                 maxLines = 1,
             )
-            if (s.meta.isNotBlank()) {
-                Spacer(Modifier.height(2.dp))
-                ExText(
-                    text = s.meta,
-                    size = 12.5.sp,
-                    weight = FontWeight.Medium,
-                    color = p.onSurfaceVariant,
-                    maxLines = 1,
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+    val livePlaying = st.isLive && state.isPlaying
+    ExIconButton(
+        icon = if (livePlaying) MpIconKind.Pause else MpIconKind.Play,
+        contentDescription = if (livePlaying) "暂停 ${st.name}" else "播放 ${st.name}",
+        onClick = { send(ExIntent.PlayStation(st.id)) },
+        size = 48.dp,
+        iconSize = 21.dp,
+        glass = false,
+        container = if (st.isLive) p.primary else p.surfaceTop,
+        tint = if (st.isLive) p.onPrimary else p.onSurface,
+    )
+    Spacer(Modifier.height(8.dp))
+}
+
+/**
+ * 自研母题「电台换台」（默认形态，非拟物）：焦点台圆标居中，左右邻台只在屏幕边缘露出 12dp 圆标边；
+ * 只靠位移（≤12dp 露出 + 18dp 推进）与轻缩放淡化表达前后，不做绕轴 3D 旋转。
+ * 左右拖动超过 44dp 或点屏缘邻标换台；点焦点圆标 / 台名打开详情浮层。
+ */
+@Composable
+private fun ExStationSwitch(
+    stations: List<ExStation>,
+    state: ExUiState,
+    send: (ExIntent) -> Unit,
+) {
+    val n = stations.size
+    if (n <= 0) return
+    val motionOn = LocalExpressiveMotion.current && state.motion
+    val onAirId = state.radioOnAir?.id
+    var focus by remember(stations.size, onAirId) {
+        mutableIntStateOf(stations.indexOfFirst { it.id == onAirId }.coerceAtLeast(0))
+    }
+    val safeFocus = focus.coerceIn(0, stations.lastIndex)
+    val st = stations[safeFocus]
+    val prev = stations[(safeFocus - 1 + n) % n].takeIf { n > 1 }
+    val next = stations[(safeFocus + 1) % n].takeIf { n > 1 }
+    val advance = rememberNeighborAdvance(safeFocus, motionOn)
+    val disc = 176.dp
+    val density = LocalDensity.current
+    val dragPx = with(density) { 44.dp.toPx() }
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(236.dp)
+                .testTag("ex-station-switch")
+                .semantics { contentDescription = "换台，第 ${safeFocus + 1} 台，共 $n 台" }
+                .pointerInput(n, safeFocus) {
+                    var acc = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { acc = 0f },
+                        onHorizontalDrag = { change, amount ->
+                            change.consume()
+                            acc += amount
+                        },
+                        onDragEnd = {
+                            if (acc <= -dragPx) focus = (safeFocus + 1) % n
+                            else if (acc >= dragPx) focus = (safeFocus - 1 + n) % n
+                        },
+                        onDragCancel = { acc = 0f },
+                    )
+                },
+        ) {
+            val basePx = with(density) { (maxWidth / 2 + disc / 2 - Signature.NEIGHBOR_PEEK_DP.dp).toPx() }
+            Box(Modifier.align(Alignment.Center).size(disc)) {
+                ExReelDisc(
+                    station = st,
+                    focused = true,
+                    onClick = { send(ExIntent.OpenStation(st.id)) },
+                )
+            }
+            if (prev != null) {
+                val f = Signature.neighborFrame(advance, -1)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(disc)
+                        .graphicsLayer {
+                            translationX = -basePx + with(density) { f.extraDp.dp.toPx() }
+                            scaleX = f.scale
+                            scaleY = f.scale
+                            alpha = f.alpha
+                        },
+                ) {
+                    ExReelDisc(station = prev, focused = false, onClick = { focus = (safeFocus - 1 + n) % n })
+                }
+                // 屏缘 24dp 热区：邻标只露 12dp，给手指留出可点范围（不发语义，不重复朗读）。
+                Box(
+                    Modifier
+                        .align(Alignment.CenterStart)
+                        .fillMaxHeight()
+                        .width(24.dp)
+                        .exClick(
+                            onClick = { focus = (safeFocus - 1 + n) % n },
+                            role = null,
+                            pressScale = 1f,
+                            highlight = 0f,
+                        ),
+                )
+            }
+            if (next != null) {
+                val f = Signature.neighborFrame(advance, +1)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(disc)
+                        .graphicsLayer {
+                            translationX = basePx + with(density) { f.extraDp.dp.toPx() }
+                            scaleX = f.scale
+                            scaleY = f.scale
+                            alpha = f.alpha
+                        },
+                ) {
+                    ExReelDisc(station = next, focused = false, onClick = { focus = (safeFocus + 1) % n })
+                }
+                Box(
+                    Modifier
+                        .align(Alignment.CenterEnd)
+                        .fillMaxHeight()
+                        .width(24.dp)
+                        .exClick(
+                            onClick = { focus = (safeFocus + 1) % n },
+                            role = null,
+                            pressScale = 1f,
+                            highlight = 0f,
+                        ),
                 )
             }
         }
-        ExIconButton(
-            icon = if (livePlaying) MpIconKind.Pause else MpIconKind.Play,
-            contentDescription = if (livePlaying) "暂停 ${s.name}" else "播放 ${s.name}",
-            onClick = { send(ExIntent.PlayStation(s.id)) },
-            size = 40.dp,
-            iconSize = 18.dp,
-            glass = false,
-            tint = if (s.isLive) p.primary else p.onSurface,
-        )
+        Spacer(Modifier.height(6.dp))
+        ExStationFocusInfo(st = st, state = state, send = send)
     }
 }
 

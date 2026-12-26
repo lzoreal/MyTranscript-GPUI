@@ -29,7 +29,9 @@ private val CoverBoundsSpring: SpringSpec<Rect> = Matter.Settle.typed()
  *
  * 同一张封面在 Hero 封面、迷你胶囊圆封面、播放页封面三处使用同一个共享 key：
  * 换页时只有同一块封面在两端之间移动与缩放（落位用 [Matter.Settle]），不交叉淡入淡出；
- * 关闭拟物动效（[LocalExpressiveMatter] 为 false，默认）或缺少共享作用域时原样返回，两端各自淡入淡出。
+ * 自研母题「封面接力」（借连续身份机制，不属拟物开关）：首页 Hero、迷你胶囊、播放页的同一张封面
+ * 跨页时只有这一块实体连续移动与缩放（落位用 [Matter.Settle]），文字与按钮各自淡走。
+ * 关闭「界面动效」（[LocalExpressiveMotion] 为 false）或缺少共享作用域时原样返回，两端各自淡入淡出。
  *
  * 同一屏里若已有另一处实体占用同一个 key（例如首页 Hero 与迷你胶囊恰好是同一档节目），
  * 调用方要通过 [enabled] 只让其中一个参与，避免同一 key 重复。
@@ -38,7 +40,7 @@ private val CoverBoundsSpring: SpringSpec<Rect> = Matter.Settle.typed()
 fun Modifier.exCoverMorph(
     show: Show,
     enabled: Boolean = true,
-    motion: Boolean = LocalExpressiveMatter.current,
+    motion: Boolean = LocalExpressiveMotion.current,
 ): Modifier {
     if (!enabled || !motion) return this
     val shared = LocalExSharedTransition.current ?: return this
