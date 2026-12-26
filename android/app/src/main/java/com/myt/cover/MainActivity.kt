@@ -261,7 +261,7 @@ private fun AppRoot(
     onFirstFrame: () -> Unit = {},
 ) {
     var searchOpen by remember { mutableStateOf(false) }
-    // 表现力主题开关（主题自有偏好，独立于主设置）：启用时由 ExpressiveThemeHost 接管整屏，其余保持既有封面染主题。
+    // 封面染主题已删除：App 恒由表现力主题接管整屏，ensure 负责把旧版 classic 偏好迁移掉。
     val appContext = LocalContext.current.applicationContext
     remember(appContext) { ExpressivePrefs.ensure(appContext) }
     val expressiveOn = ExpressivePrefs.enabled

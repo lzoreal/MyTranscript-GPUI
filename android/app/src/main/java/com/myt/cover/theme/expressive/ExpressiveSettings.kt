@@ -65,7 +65,6 @@ fun ExSettingsView(
     send: (ExIntent) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
-    onExitTheme: (() -> Unit)? = null,
 ) {
     val p = exPalette()
     // 设置项搜索：页面内局部状态（与经典设置页同为 UI 本地过滤，不进 VM）。
@@ -1109,28 +1108,11 @@ fun ExSettingsView(
                 ExPillButton(label = "清除搜索") { query = "" }
             }
         }
-        ExPaletteStrip(modifier = Modifier.padding(horizontal = 2.dp))
-        if (onExitTheme != null) {
-            Spacer(Modifier.height(16.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .exGlass(RoundedCornerShape(20.dp), 20.dp)
-                    .exClick(onClick = onExitTheme, pressScale = 0.98f)
-                    .padding(horizontal = 18.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                MpIcon(MpIconKind.Palette, Modifier.size(19.dp), p.onSurfaceVariant)
-                Spacer(Modifier.width(12.dp))
-                ExText("切换回封面染主题", size = 16.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                MpIcon(
-                    MpIconKind.ChevronDown,
-                    Modifier.size(16.dp).graphicsLayer { rotationZ = -90f },
-                    p.onSurfaceFaint,
-                )
-            }
-        }
+        ExPaletteStrip(
+            modifier = Modifier
+                .padding(horizontal = 2.dp)
+                .semantics { contentDescription = "设置页底部" },
+        )
         Spacer(Modifier.height(28.dp))
     }
 }

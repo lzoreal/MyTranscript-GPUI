@@ -16,15 +16,14 @@ data class ExpressiveLook(
 )
 
 /**
- * 表现力主题开关与外观偏好的唯一持有者，落在独立 SharedPreferences 文件（`myt_expressive`）。
+ * 外观偏好与主题迁移的唯一持有者，落在独立 SharedPreferences 文件（`myt_expressive`）。
  *
- * 只存主题自己的东西：是否启用、明暗模式、播放页样式、文字稿语言、界面动效、封面动态取色。
- * 液态玻璃不另存一份开关，直接复用主设置里的 `glassQuality`（关 = OFF，开 = 恢复上次档位，未记录则 AUTO），避免两处开关打架；
+ * 封面染主题已删除：App 只保留表现力主题，冷启动时把旧版本残留的 `theme=classic` 一次性改写成 `expressive`。
+ * 液态玻璃不另存一份开关，直接复用主设置里的 `glassQuality`（关 = OFF，开 = 恢复上次档位，未记录则 AUTO），
  * 这里只额外记一个 `glass_last` 作为「关 → 开」时的档位恢复提示。
- * 整包删除本主题时这个文件自然失效，不会残留脏数据到主偏好。
  */
 object ExpressivePrefs {
-    const val THEME_CLASSIC = "classic"
+    /** 同步载荷兼容旧版本仍会出现 `classic`，本地不再存在该主题。 */
     const val THEME_EXPRESSIVE = "expressive"
 
     private const val FILE = "myt_expressive"
@@ -39,8 +38,8 @@ object ExpressivePrefs {
 
     private var sp: SharedPreferences? = null
 
-    /** 主题是否启用（表现力接管整屏）；Compose 状态，设置页切换后 AppRoot 立即响应。 */
-    var enabled by mutableStateOf(false)
+    /** 主题恒为启用（封面染主题已删除）；保留只读状态供既有调用点判断。 */
+    var enabled: Boolean = true
         private set
 
     /** 外观偏好；Compose 状态，改动即落盘。 */
@@ -52,8 +51,12 @@ object ExpressivePrefs {
         if (sp != null) return
         val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         sp = prefs
-        // 新装默认直接进表现力主题；显式选过「封面染」才落回经典。
-        enabled = prefs.getString(K_THEME, THEME_EXPRESSIVE) == THEME_EXPRESSIVE
+        // 封面染主题已删除：旧版选中过 classic 的用户直接迁移到表现力，并改写落盘值。
+        enabled = true
+        ExpressiveUiHolder.reset()
+        if (prefs.getString(K_THEME, null) != THEME_EXPRESSIVE) {
+            prefs.edit().putString(K_THEME, THEME_EXPRESSIVE).apply()
+        }
         look = ExpressiveLook(
             appearance = enumOr(prefs.getString(K_APPEARANCE, null), ExAppearance.Dark),
             playerStyle = enumOr(prefs.getString(K_STYLE, null), ExPlayerStyle.Expressive),
@@ -63,20 +66,7 @@ object ExpressivePrefs {
         )
     }
 
-    fun enable(context: Context) {
-        ensure(context)
-        ExpressiveUiHolder.reset()
-        enabled = true
-        sp?.edit()?.putString(K_THEME, THEME_EXPRESSIVE)?.apply()
-    }
-
-    fun disable(context: Context) {
-        ensure(context)
-        ExpressiveUiHolder.reset()
-        enabled = false
-        sp?.edit()?.putString(K_THEME, THEME_CLASSIC)?.apply()
-    }
-
+    
     /** 上次被主题关掉的玻璃档位（"auto" / "high" / "standard"）；没有记录或为 off 时返回 null（恢复时回落自动档）。 */
     fun lastGlassQuality(context: Context): String? {
         ensure(context)
@@ -139,11 +129,9 @@ object ExpressivePrefs {
         dynamicColor: Boolean,
     ) {
         ensure(context)
-        val on = theme == THEME_EXPRESSIVE
-        if (enabled != on) {
-            ExpressiveUiHolder.reset()
-            enabled = on
-        }
+        val storedClassic = sp?.getString(K_THEME, null) != THEME_EXPRESSIVE
+        if (storedClassic) ExpressiveUiHolder.reset()
+        enabled = true
         val next = ExpressiveLook(
             appearance = enumOr(appearance, ExAppearance.Dark),
             playerStyle = enumOr(playerStyle, ExPlayerStyle.Expressive),
@@ -151,10 +139,10 @@ object ExpressivePrefs {
             motion = motion,
             dynamicColor = dynamicColor,
         )
-        if (look == next && sp?.getString(K_THEME, null) == (if (on) THEME_EXPRESSIVE else THEME_CLASSIC)) return
+        if (look == next && !storedClassic) return
         look = next
         sp?.edit()
-            ?.putString(K_THEME, if (on) THEME_EXPRESSIVE else THEME_CLASSIC)
+            ?.putString(K_THEME, THEME_EXPRESSIVE)
             ?.putString(K_APPEARANCE, next.appearance.name)
             ?.putString(K_STYLE, next.playerStyle.name)
             ?.putString(K_TR_LANG, next.trLang.name)
@@ -166,7 +154,7 @@ object ExpressivePrefs {
     /** 仅测试用：清掉进程内缓存，模拟「冷启动重新从磁盘读取」。 */
     internal fun resetForTests() {
         sp = null
-        enabled = false
+        enabled = true
         look = ExpressiveLook()
     }
 

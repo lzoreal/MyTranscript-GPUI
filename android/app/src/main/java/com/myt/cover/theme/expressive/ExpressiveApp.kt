@@ -51,7 +51,6 @@ fun ExpressiveApp(
     send: (ExIntent) -> Unit,
     modifier: Modifier = Modifier,
     bassSource: BassSource? = null,
-    onExitTheme: (() -> Unit)? = null,
     /** 视频页的真实视频画面（media3 Player，由宿主注入；为空时舞台只保留黑底与叠加控件）。 */
     videoPlayer: androidx.media3.common.Player? = null,
     /** 查词卡「用 Gemini 释义」的真实 AI 调用（由宿主注入；缺省时给出不可用错误）。 */
@@ -133,7 +132,7 @@ fun ExpressiveApp(
                         ExSearchView(state = state, send = send, contentPadding = pad)
                     }
                     ExView.Settings -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
-                        ExSettingsView(state = state, send = send, contentPadding = pad, onExitTheme = onExitTheme)
+                        ExSettingsView(state = state, send = send, contentPadding = pad)
                     }
                     ExView.Player -> if (state.radioPlayer != null) {
                         ExRadioPlayerView(

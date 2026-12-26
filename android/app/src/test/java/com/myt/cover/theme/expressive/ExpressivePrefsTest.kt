@@ -14,9 +14,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /**
- * 主题开关与外观偏好的落盘行为（真实 SharedPreferences，Robolectric 提供 Android 运行时）。
- * [ExpressivePrefs] 在进程内缓存了 SharedPreferences 实例；Robolectric 每个用例换一个 Application，
- * 所以每个用例开始先 [ExpressivePrefs.resetForTests] 并确保指向当前用例的 Application。
+ * 外观偏好落盘行为（真实 SharedPreferences，Robolectric 提供 Android 运行时）。
+ * 封面染主题已删除：[ExpressivePrefs] 恒为启用，旧版残留的 `theme=classic` 冷启动时迁移为 `expressive`。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -40,29 +39,21 @@ class ExpressivePrefsTest {
     }
 
     @Test
-    fun fresh_install_defaults_to_expressive_theme() {
-        assertNull(sp().getString("theme", null))
+    fun fresh_install_is_always_expressive_and_persists_migrated_theme() {
         assertTrue(ExpressivePrefs.enabled)
-        // 显式选过「封面染」后冷启动仍保持封面染
-        ExpressivePrefs.disable(app)
-        awaitDisk("theme=classic") { sp().getString("theme", null) == ExpressivePrefs.THEME_CLASSIC }
-        ExpressivePrefs.resetForTests()
-        ExpressivePrefs.ensure(app)
-        assertFalse(ExpressivePrefs.enabled)
+        awaitDisk("fresh install written as expressive") {
+            sp().getString("theme", null) == ExpressivePrefs.THEME_EXPRESSIVE
+        }
     }
 
     @Test
-    fun enable_disable_persist_theme_choice_and_reset_ui_holder() {
-        ExpressiveUiHolder.ui = ExUiState(view = ExView.Search, searchQuery = "stale")
-        ExpressivePrefs.enable(app)
+    fun legacy_classic_preference_migrates_to_expressive_on_cold_start() {
+        // 旧版用户磁盘里残留 theme=classic：冷启动后仍进表现力，并把落盘值改写为 expressive。
+        sp().edit().putString("theme", "classic").commit()
+        ExpressivePrefs.resetForTests()
+        ExpressivePrefs.ensure(app)
         assertTrue(ExpressivePrefs.enabled)
-        awaitDisk("theme=expressive") { sp().getString("theme", null) == ExpressivePrefs.THEME_EXPRESSIVE }
-        // 切换主题回到默认界面态，不把上一个主题的页内状态带进来
-        assertEquals(ExUiState(), ExpressiveUiHolder.ui)
-
-        ExpressivePrefs.disable(app)
-        assertFalse(ExpressivePrefs.enabled)
-        awaitDisk("theme=classic") { sp().getString("theme", null) == ExpressivePrefs.THEME_CLASSIC }
+        assertTrue(sp().getString("theme", null) == ExpressivePrefs.THEME_EXPRESSIVE)
     }
 
     @Test
@@ -114,70 +105,52 @@ class ExpressivePrefsTest {
     }
 
     @Test
-    fun imported_sync_applies_theme_and_look_persistently_and_resets_ui_only_on_switch() {
-        // 先显式切到封面染，验证导入「表现力」时开关真正变化会重置界面状态。
-        ExpressivePrefs.disable(app)
+    fun imported_sync_applies_look_but_theme_always_stays_expressive() {
+        // 旧版快照里携带 classic：导入后仍停留在表现力，外观与未知档位回落按既有口径落盘。
         ExpressiveUiHolder.ui = ExUiState(view = ExView.Search, searchQuery = "stale")
         ExpressivePrefs.applyImportedSync(
             app,
-            theme = "expressive",
-            appearance = "Light",
-            playerStyle = "Circle",
-            trLang = "Zh",
+            theme = "classic",
+            appearance = "Neon",
+            playerStyle = "3D",
+            trLang = "Fr",
             motion = false,
             dynamicColor = false,
         )
         assertTrue(ExpressivePrefs.enabled)
-        assertEquals(ExAppearance.Light, ExpressivePrefs.look.appearance)
-        assertEquals(ExPlayerStyle.Circle, ExpressivePrefs.look.playerStyle)
-        assertEquals(ExTrLang.Zh, ExpressivePrefs.look.trLang)
-        assertFalse(ExpressivePrefs.look.motion)
-        assertFalse(ExpressivePrefs.look.dynamicColor)
-        // 主题开关真的变化（关 → 开）才重置界面状态
-        assertEquals(ExUiState(), ExpressiveUiHolder.ui)
-        awaitDisk("imported sync flushed") {
+        assertEquals(
+            ExpressiveLook(appearance = ExAppearance.Dark, playerStyle = ExPlayerStyle.Expressive, motion = false, dynamicColor = false),
+            ExpressivePrefs.look,
+        )
+        awaitDisk("imported legacy sync flushed as expressive") {
             val disk = sp()
             disk.getString("theme", null) == ExpressivePrefs.THEME_EXPRESSIVE &&
-                disk.getString("appearance", null) == "Light" &&
-                disk.getString("player_style", null) == "Circle" &&
-                disk.getString("tr_lang", null) == "Zh" &&
+                disk.getString("appearance", null) == "Dark" &&
+                disk.getString("player_style", null) == "Expressive" &&
                 !disk.getBoolean("motion", true) &&
                 !disk.getBoolean("dynamic_color", true)
         }
 
-        // 冷启动重读：导入后的主题开关与外观从磁盘恢复
+        // 导入 expressive 外观：写盘并可冷启动恢复
+        ExpressivePrefs.applyImportedSync(app, "expressive", "Light", "Circle", "Zh", true, false)
+        assertEquals(ExAppearance.Light, ExpressivePrefs.look.appearance)
+        assertEquals(ExPlayerStyle.Circle, ExpressivePrefs.look.playerStyle)
+        assertEquals(ExTrLang.Zh, ExpressivePrefs.look.trLang)
+        assertTrue(ExpressivePrefs.look.motion)
+        assertFalse(ExpressivePrefs.look.dynamicColor)
+
         ExpressivePrefs.resetForTests()
         ExpressivePrefs.ensure(app)
         assertTrue(ExpressivePrefs.enabled)
         assertEquals(ExAppearance.Light, ExpressivePrefs.look.appearance)
         assertEquals(ExPlayerStyle.Circle, ExpressivePrefs.look.playerStyle)
         assertEquals(ExTrLang.Zh, ExpressivePrefs.look.trLang)
-        assertFalse(ExpressivePrefs.look.motion)
+        assertTrue(ExpressivePrefs.look.motion)
         assertFalse(ExpressivePrefs.look.dynamicColor)
-
-        // 开关未变时再次导入（换外观）：不清当前页内状态
-        ExpressiveUiHolder.ui = ExUiState(view = ExView.Search, searchQuery = "keep")
-        ExpressivePrefs.applyImportedSync(app, "expressive", "System", "Immersive", "En", true, true)
-        assertEquals("keep", ExpressiveUiHolder.ui.searchQuery)
-        assertEquals(ExAppearance.System, ExpressivePrefs.look.appearance)
-        assertEquals(ExPlayerStyle.Immersive, ExpressivePrefs.look.playerStyle)
-
-        // 未知档位回落默认；导入 classic 把主题关掉并重置界面状态
-        ExpressivePrefs.applyImportedSync(app, "classic", "Neon", "3D", "Fr", true, true)
-        assertFalse(ExpressivePrefs.enabled)
-        assertEquals(ExpressiveLook(), ExpressivePrefs.look)
-        assertEquals(ExUiState(), ExpressiveUiHolder.ui)
-        awaitDisk("classic flushed") {
-            sp().getString("theme", null) == ExpressivePrefs.THEME_CLASSIC &&
-                sp().getString("appearance", null) == "Dark" &&
-                sp().getBoolean("motion", false) &&
-                sp().getBoolean("dynamic_color", false)
-        }
     }
 
     @Test
-    fun cold_start_rereads_persisted_theme_and_look() {
-        ExpressivePrefs.enable(app)
+    fun cold_start_rereads_persisted_look() {
         ExpressivePrefs.setAppearance(app, ExAppearance.Light)
         ExpressivePrefs.setPlayerStyle(app, ExPlayerStyle.Immersive)
         awaitDisk("theme+look flushed") {
@@ -187,7 +160,7 @@ class ExpressivePrefsTest {
 
         // 模拟进程重启：清掉内存缓存后从磁盘重读
         ExpressivePrefs.resetForTests()
-        assertFalse(ExpressivePrefs.enabled)
+        assertTrue(ExpressivePrefs.enabled)
         ExpressivePrefs.ensure(app)
         assertTrue(ExpressivePrefs.enabled)
         assertEquals(ExAppearance.Light, ExpressivePrefs.look.appearance)

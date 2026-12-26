@@ -1608,7 +1608,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             readerLead = readerLead, autoScroll = autoScroll, wallCols = wallCols, wallpaper = wallpaper,
             tintStrength = tintStrength, skipAds = skipAds, skipLevel = skipLevel, excerpts = excerpts,
             adEdits = adEdits, intensiveSteps = intensiveSteps, intensiveCollapsed = intensiveCollapsed, notes = notes,
-            expressiveTheme = if (ExpressivePrefs.enabled) ExpressivePrefs.THEME_EXPRESSIVE else ExpressivePrefs.THEME_CLASSIC,
+            expressiveTheme = ExpressivePrefs.THEME_EXPRESSIVE,
             expressiveAppearance = look.appearance.name,
             expressivePlayerStyle = look.playerStyle.name,
             expressiveTrLang = look.trLang.name,

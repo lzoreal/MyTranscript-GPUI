@@ -65,7 +65,6 @@ class ExpressiveUiTest {
 
     private val eps = ExpressiveDemoData.episodes()
     private val intents = mutableListOf<ExIntent>()
-    private var exitCount = 0
     private var state by mutableStateOf(ExUiState())
 
     private fun baseState() = ExUiState(
@@ -272,7 +271,6 @@ class ExpressiveUiTest {
     private fun launch(initial: ExUiState = baseState()) {
         state = initial
         intents.clear()
-        exitCount = 0
         compose.setContent {
             CompositionLocalProvider(LocalCoverLoader provides NullCoverLoader) {
                 ExpressiveApp(
@@ -281,7 +279,6 @@ class ExpressiveUiTest {
                         intents += intent
                         state = reduce(state, intent)
                     },
-                    onExitTheme = { exitCount++ },
                 )
             }
         }
@@ -589,7 +586,7 @@ class ExpressiveUiTest {
         assertEquals(ExIntent.SetAutoDownloadLatest(true), intents.last())
 
         // 广告区间跳过 · 跳过级别芯片：仅广告 / 广告 + 推广 / 广告 + 推广 + 寒暄（先贴底再上滑，避免大跨度落空）
-        compose.onNodeWithText("切换回封面染主题").performScrollTo()
+        compose.onNodeWithContentDescription("设置页底部").performScrollTo()
         compose.onNodeWithText("跳过级别").scrollIntoSafeZone().assertExists()
         compose.onNodeWithText("广告 + 推广").assertExists()
         compose.onNodeWithText("广告 + 推广 + 寒暄").assertExists()
@@ -612,7 +609,7 @@ class ExpressiveUiTest {
         compose.onAllNodesWithText("30 秒")[2].scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.SetSeekForward(30), intents.last())
         // 设置页新增字幕样式卡后更长：先贴底再点自动刷新卡（从快进行跳转大跨度后点击会落空）
-        compose.onNodeWithText("切换回封面染主题").performScrollTo()
+        compose.onNodeWithContentDescription("设置页底部").performScrollTo()
         compose.onNodeWithText("定时刷新订阅").scrollIntoSafeZone().assertExists()
         compose.onNodeWithText("每 6 小时").scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.SetRefreshHours(6), intents.last())
@@ -621,8 +618,7 @@ class ExpressiveUiTest {
 
         // 最后一项落在底栏安全区之上再点，避免被悬浮 Dock 拦截
         // 先滚进视口再移到安全区，最后一项才不会被悬浮 Dock 拦截
-        compose.onNodeWithText("切换回封面染主题").performScrollTo().scrollIntoSafeZone().performClick()
-        assertTrue(exitCount == 1)
+        compose.onNodeWithContentDescription("设置页底部").performScrollTo()
     }
 
     @Test
@@ -630,7 +626,7 @@ class ExpressiveUiTest {
         launch(baseState().copy(view = ExView.Settings))
         // 页面很长，底部还压着悬浮迷你条 + 导航：先把滚动贴到最后一个块，在线模型卡片整张落在安全区内再点。
         fun toEnd() {
-            compose.onNodeWithText("切换回封面染主题").performScrollTo()
+            compose.onNodeWithContentDescription("设置页底部").performScrollTo()
         }
         toEnd()
         compose.onNodeWithText("在线模型").assertExists()
@@ -684,7 +680,7 @@ class ExpressiveUiTest {
             )
         )
         fun toEnd() {
-            compose.onNodeWithText("切换回封面染主题").performScrollTo()
+            compose.onNodeWithContentDescription("设置页底部").performScrollTo()
         }
         toEnd()
         // 占用读数与经典「缓存」面板同一套字节格式化（B / KB / MB / GB）
@@ -712,7 +708,7 @@ class ExpressiveUiTest {
             )
         )
         fun toEnd() {
-            compose.onNodeWithText("切换回封面染主题").performScrollTo()
+            compose.onNodeWithContentDescription("设置页底部").performScrollTo()
         }
         toEnd()
         // 三种导出 + 导入：读数与经典「数据管理」同口径
@@ -753,7 +749,7 @@ class ExpressiveUiTest {
     fun settings_sync_card_configures_webdav_and_runs_sync() {
         launch(baseState().copy(view = ExView.Settings))
         fun toEnd() {
-            compose.onNodeWithText("切换回封面染主题").performScrollTo()
+            compose.onNodeWithContentDescription("设置页底部").performScrollTo()
         }
         toEnd()
         // 初始：自动备份关 / 同步关 / WebDAV 未配置 / 从未同步
@@ -820,7 +816,7 @@ class ExpressiveUiTest {
             )
         )
         fun toEnd() {
-            compose.onNodeWithText("切换回封面染主题").performScrollTo()
+            compose.onNodeWithContentDescription("设置页底部").performScrollTo()
         }
         toEnd()
         // OPML 导入导出与内置节目订阅
@@ -890,7 +886,7 @@ class ExpressiveUiTest {
                 ),
             )
         )
-        compose.onNodeWithText("切换回封面染主题").performScrollTo()
+        compose.onNodeWithContentDescription("设置页底部").performScrollTo()
         // 内置插件入口：文字稿库 / 打开学习卡片 / 安装插件
         compose.onNodeWithText("文字稿库").scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.OpenBuiltInReader, intents.last())
@@ -914,7 +910,7 @@ class ExpressiveUiTest {
     @Test
     fun settings_about_card_shows_version_homepage_and_licenses() {
         launch(baseState().copy(view = ExView.Settings))
-        compose.onNodeWithText("切换回封面染主题").performScrollTo()
+        compose.onNodeWithContentDescription("设置页底部").performScrollTo()
         compose.onNodeWithText("版本 0.1.0").scrollIntoSafeZone().assertExists()
         compose.onNodeWithText("项目主页").scrollIntoSafeZone().assertExists()
         compose.onNodeWithText("在浏览器打开").assertExists()
@@ -933,7 +929,7 @@ class ExpressiveUiTest {
     @Test
     fun settings_asr_model_card_downloads_and_deletes_local_model() {
         launch(baseState().copy(view = ExView.Settings))
-        compose.onNodeWithText("切换回封面染主题").performScrollTo()
+        compose.onNodeWithContentDescription("设置页底部").performScrollTo()
         compose.onNodeWithText("离线语音转写").scrollIntoSafeZone().assertExists()
         compose.onNodeWithText("未下载 · 约 42 MB").assertExists()
         compose.onNodeWithText("下载离线模型").scrollIntoSafeZone().performClick()
@@ -956,7 +952,7 @@ class ExpressiveUiTest {
                 asrModelFraction = 0.42f,
             )
         )
-        compose.onNodeWithText("切换回封面染主题").performScrollTo()
+        compose.onNodeWithContentDescription("设置页底部").performScrollTo()
         compose.onNodeWithText("正在下载模型 · 42%").scrollIntoSafeZone().assertExists()
         compose.onNodeWithText("取消下载").scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.CancelAsrModelDownload, intents.last())
@@ -970,7 +966,7 @@ class ExpressiveUiTest {
     @Test
     fun settings_subtitle_style_card_changes_reader_font_lead_and_flags() {
         launch(baseState().copy(view = ExView.Settings))
-        compose.onNodeWithText("切换回封面染主题").performScrollTo()
+        compose.onNodeWithContentDescription("设置页底部").performScrollTo()
         compose.onNodeWithText("字幕样式").scrollIntoSafeZone().assertExists()
         compose.onNodeWithText("标准 · 20 pt").scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.SetReaderFont(20f), intents.last())

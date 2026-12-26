@@ -228,7 +228,7 @@ fun SettingsScreen(vm: AppViewModel) {
             "theme",
             MpIconKind.Sliders,
             "外观",
-            "${if (ExpressivePrefs.enabled) "表现力" else AppViewModel.wallpaperLabel(vm.wallpaper)} · ${AppViewModel.glassQualityLabel(vm.glassQuality)}",
+            "表现力 · ${AppViewModel.glassQualityLabel(vm.glassQuality)}",
             "壁纸 染色${AppViewModel.tintStrengthLabel(vm.tintStrength)} · 玻璃 · 底栏${if (vm.dockExpanded) "展开三段" else "悬浮胶囊"}",
         ),
         SettingRow(
@@ -736,43 +736,6 @@ fun SettingsScreen(vm: AppViewModel) {
                 ReaderSettingsContent(vm)
             }
             "theme" -> GlassSheet(title = "外观", onDismiss = { sheet = null }) {
-                SheetSectionLabel("主题风格")
-                SheetRow(
-                    label = "封面染",
-                    selected = !ExpressivePrefs.enabled,
-                    value = if (!ExpressivePrefs.enabled) "当前" else null,
-                ) {
-                    ExpressivePrefs.disable(context)
-                }
-                SheetRow(
-                    label = "表现力",
-                    selected = ExpressivePrefs.enabled,
-                    value = if (ExpressivePrefs.enabled) "当前" else null,
-                ) {
-                    ExpressivePrefs.enable(context)
-                }
-                SheetSectionLabel("壁纸样式")
-                AppViewModel.WALLPAPERS.forEach { (key, label) ->
-                    val selected = vm.wallpaper == key
-                    SheetRow(
-                        label = label,
-                        selected = selected,
-                        value = if (selected) "当前" else null,
-                    ) {
-                        vm.applyWallpaper(key)
-                    }
-                }
-                SheetSectionLabel("封面染色强度")
-                AppViewModel.TINT_STRENGTHS.forEach { (value, label) ->
-                    val selected = abs(vm.tintStrength - value) < 0.01f
-                    SheetRow(
-                        label = label,
-                        selected = selected,
-                        value = if (selected) "当前" else null,
-                    ) {
-                        vm.applyTintStrength(value)
-                    }
-                }
                 SheetSectionLabel("玻璃材质")
                 GlassQuality.entries.forEach { quality ->
                     val selected = vm.glassQuality == quality.key
