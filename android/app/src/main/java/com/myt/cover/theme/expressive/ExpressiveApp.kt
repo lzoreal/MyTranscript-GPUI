@@ -3,12 +3,16 @@
 package com.myt.cover.theme.expressive
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -22,15 +26,21 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.myt.cover.ui.LocalMotionEnabled
+import com.myt.cover.ui.motion.Matter
+import com.myt.cover.ui.motion.typed
 
 /** 在线榜单封面的异步加载来源（宿主用 `vm.chartArtwork` 实现；演示页与测试用默认实现 → 落字母封面）。 */
 fun interface ArtworkSource {
@@ -98,11 +108,23 @@ fun ExpressiveApp(
                     AnimatedContent(
                         targetState = state.view,
                         transitionSpec = {
-                            // 关闭「界面动效」时页面直接切换，不做淡入淡出。
-                            if (state.motion) {
-                                fadeIn(tween(200)) togetherWith fadeOut(tween(140))
-                            } else {
-                                EnterTransition.None togetherWith ExitTransition.None
+                            // 播放页作为底部上滑的圆角 sheet 进出（内容后段淡入，底层页留在下面）；
+                            // 其余页面淡入淡出；关闭「界面动效」时全部直接切换。
+                            val toPlayer = targetState == ExView.Player && initialState != ExView.Player
+                            val fromPlayer = initialState == ExView.Player && targetState != ExView.Player
+                            when {
+                                !state.motion -> EnterTransition.None togetherWith ExitTransition.None
+                                toPlayer -> (
+                                    slideInVertically(
+                                        animationSpec = Matter.Enter.typed(),
+                                        initialOffsetY = { it },
+                                    ) + fadeIn(tween(durationMillis = 260, delayMillis = 100))
+                                ) togetherWith ExitTransition.None
+                                fromPlayer -> EnterTransition.None togetherWith slideOutVertically(
+                                    animationSpec = Matter.Drag.typed(),
+                                    targetOffsetY = { it },
+                                )
+                                else -> fadeIn(tween(200)) togetherWith fadeOut(tween(140))
                             }
                         },
                         label = "exView",
@@ -167,18 +189,20 @@ fun ExpressiveApp(
                     ExView.Settings -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
                         ExSettingsView(state = state, send = send, contentPadding = pad)
                     }
-                    ExView.Player -> if (state.radioPlayer != null) {
-                        ExRadioPlayerView(
-                            state = state,
-                            send = send,
-                            contentPadding = PaddingValues(top = statusTop, bottom = navBottom + 8.dp),
-                        )
-                    } else {
-                        ExPlayerView(
-                            state = state,
-                            send = send,
-                            contentPadding = PaddingValues(top = statusTop, bottom = navBottom + 8.dp),
-                        )
+                    ExView.Player -> ExPlayerSheet {
+                        if (state.radioPlayer != null) {
+                            ExRadioPlayerView(
+                                state = state,
+                                send = send,
+                                contentPadding = PaddingValues(top = statusTop, bottom = navBottom + 8.dp),
+                            )
+                        } else {
+                            ExPlayerView(
+                                state = state,
+                                send = send,
+                                contentPadding = PaddingValues(top = statusTop, bottom = navBottom + 8.dp),
+                            )
+                        }
                     }
                     ExView.Transcript -> ExTranscriptView(state = state, send = send, bass = bass)
                     ExView.Listening -> ExListeningView(
@@ -209,6 +233,30 @@ fun ExpressiveApp(
                 }
             }
         }
+    }
+}
+
+/** 播放页底部上滑转场外壳：滑入时顶部 28dp 圆角随落位收平，滑出时重新起圆角；静止态全屏无圆角。 */
+@Composable
+private fun ExPlayerSheet(content: @Composable () -> Unit) {
+    val scope = LocalExTransitionScope.current
+    val radius = if (scope == null) {
+        0.dp
+    } else {
+        val r by scope.transition.animateDp(
+            transitionSpec = { tween(durationMillis = 220, delayMillis = 160) },
+            label = "exPlayerSheetCorner",
+        ) { state -> if (state == EnterExitState.Visible) 0.dp else 28.dp }
+        r
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(1f)
+            .clip(RoundedCornerShape(topStart = radius, topEnd = radius))
+            .background(exPalette().surface),
+    ) {
+        content()
     }
 }
 
