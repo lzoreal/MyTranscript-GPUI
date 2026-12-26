@@ -324,7 +324,7 @@ private fun ExStationReel(
             onFocusChange = { focus = it },
             modifier = Modifier.fillMaxWidth().height(252.dp),
             discSize = 188.dp,
-            visibleRadius = 2,
+            visibleRadius = 1,
             tag = "ex-station-reel",
         ) { index, focused ->
             val s = stations[index]

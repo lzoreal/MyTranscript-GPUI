@@ -33,9 +33,9 @@ import kotlin.math.roundToInt
 /**
  * 转盘（实体动效语言「转盘 Reel」的落地组件）。
  *
- * 一列同质圆盘排在一条横轴上：焦点盘正对镜头，两侧盘按深度后退并绕 Y 轴侧转面向圆心，
- * 偏移、缩放、侧转、透明度全部由 [reelFrame] 从档位差派生。左右拖动跟手转盘（左滑看下一台），
- * 松手用 [Matter.Drag] 回弹落位到最近一档；关闭界面动效时直接跳档。
+ * 一列同质圆盘排在一条横轴上：焦点盘正对镜头，左右各一台邻盘只做轻微缩小、侧转与淡化（由 [reelFrame] 派生），
+ * 克制表达「还有上一台 / 下一台」。左右拖动跟手转盘（左滑看下一台），
+ * 松手用 [Matter.Drag] 落位到最近一档；关闭界面动效时直接跳档。
  *
  * [content] 只负责画一枚圆盘（直径 [discSize]，由调用方 clip），几何变换由本组件施加。
  */
@@ -46,7 +46,7 @@ fun ExReel(
     onFocusChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
     discSize: Dp = 188.dp,
-    visibleRadius: Int = 2,
+    visibleRadius: Int = 1,
     tag: String = "ex-reel",
     content: @Composable (index: Int, focused: Boolean) -> Unit,
 ) {

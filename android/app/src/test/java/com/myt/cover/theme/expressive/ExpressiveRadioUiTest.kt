@@ -239,12 +239,12 @@ class ExpressiveRadioUiTest {
         compose.onAllNodesWithText("FIP").assertCountEquals(2)
         compose.onNodeWithText("Kind of Blue · Miles Davis").assertExists()
         compose.onNodeWithContentDescription("播放电台").assertExists()
-        // 转盘：初始焦点落在在播台 FIP（第 3 项），左右邻台盘可见并可切换
+        // 转盘：初始焦点落在在播台 FIP（第 3 项）；克制版只显示焦点与相邻一台（KEXP），更远的台不组合同台盘
         compose.onNodeWithTag("ex-station-reel").assertExists()
         compose.onNodeWithContentDescription("转盘，第 3 项，共 3 项").assertExists()
-        compose.onNodeWithContentDescription("切到 BBC Radio 4").assertExists()
         compose.onNodeWithContentDescription("切到 KEXP 90.3 FM").assertExists()
         compose.onNodeWithContentDescription("FIP，打开详情").assertExists()
+        compose.onAllNodesWithContentDescription("切到 BBC Radio 4").assertCountEquals(0)
         // 焦点台下方的台名/副标题与播放圆键
         compose.onNodeWithText("法国 · 音乐 · 爵士").assertExists()
         compose.onNodeWithContentDescription("播放 FIP").assertExists()

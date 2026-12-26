@@ -26,49 +26,51 @@ class MatterMotionTest {
     }
 
     @Test fun cameraDistanceMatchesFieldOfView() {
-        // 400dp 高的视口，视场角 78°：D = 200 / tan(39°) ≈ 246.9dp
-        assertEquals(246.9f, Matter.cameraDistance(400f), 0.5f)
+        // 400dp 高的视口，视场角 52°：D = 200 / tan(26°) ≈ 410.1dp
+        assertEquals(410.1f, Matter.cameraDistance(400f), 0.5f)
         assertTrue("视口越高相机越远", Matter.cameraDistance(800f) > Matter.cameraDistance(400f))
     }
 
-    @Test fun reelFrameCentersAndTiltsNeighbors() {
+    @Test fun reelFrameIsRestrained() {
         val center = reelFrame(0f)
         assertEquals(0f, center.offsetX, 0.001f)
         assertEquals(1f, center.scale, 0.001f)
         assertEquals(0f, center.rotationY, 0.001f)
         assertEquals(1f, center.alpha, 0.001f)
 
-        // 右邻：156dp 跨度按 1-e^-1.35 压缩 ≈ 115.6dp，缩放 1/1.3 ≈ 0.769，侧转封顶前 44°
+        // 右邻：156dp 跨度按 1-e^-1.35 压缩 ≈ 115.6dp；只缩小 13.8%、侧转 14°、淡化 10%
         val right = reelFrame(1f)
         assertEquals(115.6f, right.offsetX, 0.2f)
-        assertEquals(0.769f, right.scale, 0.002f)
+        assertEquals(0.862f, right.scale, 0.002f)
         assertEquals(Matter.REEL_TILT_PER_LEVEL_DEG, right.rotationY, 0.01f)
-        assertEquals(0.82f, right.alpha, 0.001f)
+        assertEquals(0.90f, right.alpha, 0.001f)
         // 左侧镜像
         val left = reelFrame(-1f)
         assertEquals(-right.offsetX, left.offsetX, 0.001f)
         assertEquals(-right.rotationY, left.rotationY, 0.001f)
 
-        // 越远越靠里、越小、越淡，倾斜与透明度都有上限/下限
+        // 越远越靠里、越小、越淡，但幅度都有上限/下限（不做夸张的 3D 扇面）
         val far = reelFrame(3f)
         assertTrue("远处偏移更靠边", far.offsetX > right.offsetX && far.offsetX < Matter.REEL_SPAN_DP)
         assertTrue("远处更小", far.scale < right.scale)
         assertEquals(Matter.REEL_TILT_DEG, far.rotationY, 0.01f)
-        assertEquals(0.40f, reelFrame(8f).alpha, 0.001f)
+        assertEquals(Matter.REEL_ALPHA_FLOOR, reelFrame(8f).alpha, 0.001f)
+        assertTrue("侧转上限不超过 20°", Matter.REEL_TILT_DEG <= 20f)
+        assertTrue("邻盘透明度不低于 0.55", right.alpha >= 0.55f)
     }
 
-    @Test fun tuckFrameGrowsFromAnchorToRest() {
+    @Test fun tuckFrameIsSubtleAndGrowsFromAnchor() {
         val start = Matter.tuckFrame(0f, anchorY = 1800f, sheetBottom = 2400f)
-        assertEquals(0.08f, start.scaleX, 0.001f)
-        assertEquals(0.05f, start.scaleY, 0.001f)
-        assertEquals(-600f, start.translationY, 0.001f) // 顶条从锚点（更高处）起步
+        assertEquals(0.97f, start.scaleX, 0.001f)
+        assertEquals(0.95f, start.scaleY, 0.001f)
+        assertEquals(-48f, start.translationY, 0.001f) // 抬升封顶 48dp，不做整块从小长到大
         assertEquals(0f, start.alpha, 0.001f)
 
         val mid = Matter.tuckFrame(0.5f, anchorY = 1800f, sheetBottom = 2400f)
-        assertEquals(0.54f, mid.scaleX, 0.001f)
-        assertEquals(0.525f, mid.scaleY, 0.001f)
-        assertEquals(-300f, mid.translationY, 0.001f)
-        assertEquals(1f, mid.alpha, 0.001f) // 前 35% 就淡入到位
+        assertEquals(0.985f, mid.scaleX, 0.001f)
+        assertEquals(0.975f, mid.scaleY, 0.001f)
+        assertEquals(-24f, mid.translationY, 0.001f)
+        assertEquals(1f, mid.alpha, 0.001f) // 前 30% 就淡入到位
 
         val end = Matter.tuckFrame(1f, anchorY = 1800f, sheetBottom = 2400f)
         assertEquals(1f, end.scaleX, 0.001f)
