@@ -50,22 +50,23 @@ fun ExMeView(
     ) {
         item(key = "header", contentType = "header") {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                modifier = Modifier.fillMaxWidth().height(56.dp).padding(start = 20.dp, end = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ExText(
                     text = "我的",
-                    size = 30.sp,
-                    weight = FontWeight.ExtraBold,
-                    letterSpacing = (-0.6).sp,
+                    size = 18.sp,
+                    weight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
                 )
                 ExIconButton(
                     icon = MpIconKind.Gear,
                     contentDescription = "设置",
                     onClick = { send(ExIntent.OpenSettings) },
-                    size = 42.dp,
+                    size = 40.dp,
                     iconSize = 19.dp,
+                    glass = false,
+                    tint = exPalette().onSurface,
                 )
             }
         }

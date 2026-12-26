@@ -52,34 +52,21 @@ fun ExInboxView(
     ) {
         item(key = "header", contentType = "header") {
             Column {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    ExIconButton(
-                        icon = MpIconKind.Back,
-                        contentDescription = "返回播客",
-                        onClick = { send(ExIntent.Back) },
-                        size = 42.dp,
-                        iconSize = 20.dp,
-                    )
-                    ExText(
-                        text = "收件箱",
-                        size = 30.sp,
-                        weight = FontWeight.ExtraBold,
-                        letterSpacing = (-0.6).sp,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (list.isNotEmpty()) {
-                        ExText(
-                            text = if (unread > 0) "未读 $unread" else "${list.size} 集",
-                            size = 12.5.sp,
-                            weight = FontWeight.Bold,
-                            color = if (unread > 0) p.primary else p.onSurfaceVariant,
-                        )
-                    }
-                }
+                ExTopBar(
+                    title = "收件箱",
+                    backContentDescription = "返回播客",
+                    onBack = { send(ExIntent.Back) },
+                    trailing = {
+                        if (list.isNotEmpty()) {
+                            ExText(
+                                text = if (unread > 0) "未读 $unread" else "${list.size} 集",
+                                size = 14.sp,
+                                weight = FontWeight.SemiBold,
+                                color = if (unread > 0) p.primary else p.onSurfaceVariant,
+                            )
+                        }
+                    },
+                )
                 Spacer(Modifier.height(12.dp))
                 when {
                     list.isNotEmpty() -> Spacer(Modifier.height(2.dp))

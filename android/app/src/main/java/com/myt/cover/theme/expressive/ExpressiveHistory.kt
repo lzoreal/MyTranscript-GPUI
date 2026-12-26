@@ -46,35 +46,22 @@ fun ExHistoryView(
     ) {
         item(key = "header", contentType = "header") {
             Column {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    ExIconButton(
-                        icon = MpIconKind.Back,
-                        contentDescription = "返回播客",
-                        onClick = { send(ExIntent.Back) },
-                        size = 42.dp,
-                        iconSize = 20.dp,
-                    )
-                    ExText(
-                        text = "收听历史",
-                        size = 30.sp,
-                        weight = FontWeight.ExtraBold,
-                        letterSpacing = (-0.6).sp,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (list.isNotEmpty()) {
-                        ExText(
-                            text = "${list.size} 集",
-                            size = 12.5.sp,
-                            weight = FontWeight.Bold,
-                            color = p.onSurfaceVariant,
-                        )
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
+                ExTopBar(
+                    title = "收听历史",
+                    backContentDescription = "返回播客",
+                    onBack = { send(ExIntent.Back) },
+                    trailing = {
+                        if (list.isNotEmpty()) {
+                            ExText(
+                                text = "${list.size} 集",
+                                size = 14.sp,
+                                weight = FontWeight.SemiBold,
+                                color = p.onSurfaceVariant,
+                            )
+                        }
+                    },
+                )
+                Spacer(Modifier.height(4.dp))
                 if (list.isEmpty()) {
                     ExText(
                         text = "还没有收听历史",
@@ -122,10 +109,10 @@ private fun ExHistoryRow(
     ) {
         val ep = item.episode
         if (ep != null) {
-            ExCover(show = ep.show, modifier = Modifier.size(60.dp), shape = RoundedCornerShape(4.dp), monoSize = 17.sp)
+            ExCover(show = ep.show, modifier = Modifier.size(48.dp), shape = RoundedCornerShape(4.dp), monoSize = 14.sp)
         } else {
             Box(
-                modifier = Modifier.size(60.dp).clip(RoundedCornerShape(4.dp)).background(p.surfaceTop),
+                modifier = Modifier.size(48.dp).clip(RoundedCornerShape(4.dp)).background(p.surfaceTop),
                 contentAlignment = Alignment.Center,
             ) {
                 ExText(
@@ -141,17 +128,17 @@ private fun ExHistoryRow(
         Column(Modifier.weight(1f)) {
             ExText(
                 text = item.title,
-                size = 14.5.sp,
+                size = 13.sp,
                 weight = FontWeight.SemiBold,
                 maxLines = 2,
-                lineHeight = 19.5.sp,
+                lineHeight = 18.sp,
                 color = if (ep != null) p.onSurface else p.onSurfaceVariant,
             )
-            Spacer(Modifier.height(3.dp))
+            Spacer(Modifier.height(2.dp))
             ExText(
                 text = sub,
-                size = 12.sp,
-                weight = FontWeight.Medium,
+                size = 11.sp,
+                weight = FontWeight.Normal,
                 color = p.onSurfaceVariant,
                 maxLines = 1,
             )

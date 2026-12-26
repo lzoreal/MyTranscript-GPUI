@@ -136,6 +136,6 @@ class ExpressiveFavoritesUiTest {
         compose.onNodeWithContentDescription("返回播客").performClick()
         assertEquals(ExIntent.Back, intents.last())
         assertEquals(ExView.Home, state.view)
-        compose.onNodeWithContentDescription("收听历史").assertExists() // 回到首页页头
+        compose.onNodeWithContentDescription("我的").assertExists() // 回到首页页头（头像圆钮）
     }
 }

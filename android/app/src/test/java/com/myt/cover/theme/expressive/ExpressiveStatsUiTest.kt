@@ -37,6 +37,14 @@ class ExpressiveStatsUiTest {
     private val intents = mutableListOf<ExIntent>()
     private var state by mutableStateOf(ExUiState())
 
+    private fun sampleMe(statsEnabled: Boolean = true, inboxUnread: Int = 0, historyCount: Int = 0) = ExMe(
+        monthHours = 0, monthMinutes = 0, weekBars = emptyList(), weekLabel = "0 分",
+        monthFinished = 0, streakDays = 0, monthRead = 0,
+        inboxUnread = inboxUnread, queueCount = 0, historyCount = historyCount, downloadCount = 0,
+        favoriteCount = 0, excerptCount = 0, bookmarkCount = 0, noteCount = 0,
+        statsEnabled = statsEnabled,
+    )
+
     private fun week() = listOf(
         ExStatBar("2026-12-20", "日", 20, 0L, today = false),
         ExStatBar("2026-12-21", "一", 21, 600_000L, today = false), // 10 分钟
@@ -91,6 +99,7 @@ class ExpressiveStatsUiTest {
     )
 
     private fun reduce(s: ExUiState, i: ExIntent): ExUiState = when (i) {
+        ExIntent.OpenMe -> s.copy(view = ExView.Me, sheet = ExSheet.None)
         ExIntent.OpenStats -> s.copy(view = ExView.Stats, sheet = ExSheet.None, statsDay = -1, statsDate = "")
         is ExIntent.SelectStatDay -> if (s.statsDay == i.index) {
             s.copy(statsDay = -1, statsDate = "", statsDayDetail = emptyList())
@@ -127,8 +136,11 @@ class ExpressiveStatsUiTest {
 
     @Test
     fun home_header_stats_entry_opens_stats_and_hides_when_module_off() {
-        launch(ExUiState(episodes = eps, nowPlayingId = eps[0].id))
-        compose.onNodeWithContentDescription("收听统计").performClick()
+        launch(ExUiState(episodes = eps, nowPlayingId = eps[0].id, me = sampleMe()))
+        // SimpMusic 风页头：统计入口收进「我的」页「数据 › 统计与回顾」。
+        compose.onNodeWithContentDescription("我的").performClick()
+        assertEquals(ExIntent.OpenMe, intents.last())
+        compose.onNodeWithText("统计与回顾").performClick()
         assertEquals(ExIntent.OpenStats, intents.last())
         assertEquals(ExView.Stats, state.view)
         // 统计页页头标题只此一处；尚未拿到数据时只出页头，不出假数字
@@ -138,12 +150,16 @@ class ExpressiveStatsUiTest {
 
     @Test
     fun home_hides_stats_entry_when_stats_module_disabled() {
-        launch(ExUiState(episodes = eps, nowPlayingId = eps[0].id, statsEnabled = false))
+        launch(ExUiState(episodes = eps, nowPlayingId = eps[0].id, statsEnabled = false, me = sampleMe(statsEnabled = false)))
+        // 首页不再堆入口：顶栏只有「我的」头像、筛选胶囊与外观圆钮。
         compose.onAllNodesWithContentDescription("收听统计").assertCountEquals(0)
-        // 其余页头入口不受影响
-        compose.onNodeWithContentDescription("收听历史").assertExists()
-        compose.onNodeWithContentDescription("收件箱").assertExists()
-        assertTrue(intents.isEmpty())
+        compose.onAllNodesWithContentDescription("收听历史").assertCountEquals(0)
+        compose.onAllNodesWithContentDescription("收件箱").assertCountEquals(0)
+        // 进入「我的」：统计模块关闭时「数据 › 统计与回顾」整节不出现；历史 / 收件箱快捷方式照常。
+        compose.onNodeWithContentDescription("我的").performClick()
+        compose.onAllNodesWithText("统计与回顾").assertCountEquals(0)
+        compose.onNodeWithText("历史").assertExists()
+        compose.onNodeWithText("收件箱").assertExists()
     }
 
     @Test

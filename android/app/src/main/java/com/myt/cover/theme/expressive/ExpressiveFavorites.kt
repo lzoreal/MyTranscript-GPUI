@@ -47,26 +47,11 @@ fun ExFavoritesView(
             ),
         ) {
             item(key = "header", contentType = "header") {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    ExIconButton(
-                        icon = MpIconKind.Back,
-                        contentDescription = "返回播客",
-                        onClick = { send(ExIntent.Back) },
-                        size = 42.dp,
-                        iconSize = 20.dp,
-                    )
-                    ExText(
-                        text = "收藏",
-                        size = 30.sp,
-                        weight = FontWeight.ExtraBold,
-                        letterSpacing = (-0.6).sp,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+                ExTopBar(
+                    title = "收藏",
+                    backContentDescription = "返回播客",
+                    onBack = { send(ExIntent.Back) },
+                )
             }
             if (items.isEmpty()) {
                 item(key = "empty") {

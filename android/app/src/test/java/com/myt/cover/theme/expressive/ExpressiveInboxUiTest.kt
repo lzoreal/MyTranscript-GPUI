@@ -35,6 +35,14 @@ class ExpressiveInboxUiTest {
     private val intents = mutableListOf<ExIntent>()
     private var state by mutableStateOf(ExUiState())
 
+    private fun sampleMe(statsEnabled: Boolean = true, inboxUnread: Int = 0, historyCount: Int = 0) = ExMe(
+        monthHours = 0, monthMinutes = 0, weekBars = emptyList(), weekLabel = "0 分",
+        monthFinished = 0, streakDays = 0, monthRead = 0,
+        inboxUnread = inboxUnread, queueCount = 0, historyCount = historyCount, downloadCount = 0,
+        favoriteCount = 0, excerptCount = 0, bookmarkCount = 0, noteCount = 0,
+        statsEnabled = statsEnabled,
+    )
+
     private fun twoRows() = listOf(
         ExInboxItem(eps[0], unread = true),
         ExInboxItem(eps[1], unread = false),
@@ -42,6 +50,7 @@ class ExpressiveInboxUiTest {
 
     /** 只落导航这类界面态；收件箱动作只记录意图，由断言核对。 */
     private fun reduce(s: ExUiState, i: ExIntent): ExUiState = when (i) {
+        ExIntent.OpenMe -> s.copy(view = ExView.Me, sheet = ExSheet.None)
         ExIntent.OpenInbox -> s.copy(view = ExView.Inbox, sheet = ExSheet.None)
         is ExIntent.OpenInboxItem -> s.copy(
             view = ExView.Player,
@@ -72,9 +81,11 @@ class ExpressiveInboxUiTest {
 
     @Test
     fun home_header_inbox_entry_shows_unread_count_and_opens_inbox() {
-        launch(ExUiState(episodes = eps, nowPlayingId = eps[0].id, inboxUnread = 3))
-        compose.onNodeWithContentDescription("收件箱，3 条未读").assertExists()
-        compose.onNodeWithContentDescription("收件箱，3 条未读").performClick()
+        launch(ExUiState(episodes = eps, nowPlayingId = eps[0].id, inboxUnread = 3, me = sampleMe(inboxUnread = 3)))
+        // SimpMusic 风页头：收件箱收进「我的」页快捷方式（未读数字用主色高亮）。
+        compose.onNodeWithContentDescription("我的").performClick()
+        assertEquals(ExIntent.OpenMe, intents.last())
+        compose.onNodeWithText("收件箱").performClick()
         assertEquals(ExIntent.OpenInbox, intents.last())
         // 已进入收件箱页：页头标题（Dock 里没有「收件箱」标签，只此一处）+ 无条目时的空态
         compose.onAllNodesWithText("收件箱").assertCountEquals(1)
@@ -82,10 +93,13 @@ class ExpressiveInboxUiTest {
     }
 
     @Test
-    fun home_header_inbox_entry_without_unread_uses_plain_label() {
-        launch(ExUiState(episodes = eps, nowPlayingId = eps[0].id, inboxUnread = 0))
-        compose.onNodeWithContentDescription("收件箱").assertExists()
-        compose.onNodeWithContentDescription("收件箱").performClick()
+    fun home_inbox_has_no_header_entry_and_me_shortcut_dispatches_OpenInbox() {
+        launch(ExUiState(episodes = eps, nowPlayingId = eps[0].id, inboxUnread = 0, me = sampleMe(inboxUnread = 0)))
+        // 首页顶栏只留头像、「全部/新单集/收藏/已下载」胶囊与外观圆钮。
+        compose.onAllNodesWithContentDescription("收件箱").assertCountEquals(0)
+        compose.onAllNodesWithContentDescription("收件箱，0 条未读").assertCountEquals(0)
+        compose.onNodeWithContentDescription("我的").performClick()
+        compose.onNodeWithText("收件箱").performClick()
         assertEquals(ExIntent.OpenInbox, intents.last())
     }
 

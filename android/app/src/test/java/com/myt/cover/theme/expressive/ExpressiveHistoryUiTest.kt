@@ -35,6 +35,14 @@ class ExpressiveHistoryUiTest {
     private val intents = mutableListOf<ExIntent>()
     private var state by mutableStateOf(ExUiState())
 
+    private fun sampleMe(statsEnabled: Boolean = true, inboxUnread: Int = 0, historyCount: Int = 0) = ExMe(
+        monthHours = 0, monthMinutes = 0, weekBars = emptyList(), weekLabel = "0 分",
+        monthFinished = 0, streakDays = 0, monthRead = 0,
+        inboxUnread = inboxUnread, queueCount = 0, historyCount = historyCount, downloadCount = 0,
+        favoriteCount = 0, excerptCount = 0, bookmarkCount = 0, noteCount = 0,
+        statsEnabled = statsEnabled,
+    )
+
     private fun rows() = listOf(
         ExHistoryItem(
             id = eps[0].id, episode = eps[0], title = eps[0].episode.title,
@@ -55,6 +63,7 @@ class ExpressiveHistoryUiTest {
     )
 
     private fun reduce(s: ExUiState, i: ExIntent): ExUiState = when (i) {
+        ExIntent.OpenMe -> s.copy(view = ExView.Me, sheet = ExSheet.None)
         ExIntent.OpenHistory -> s.copy(view = ExView.History, sheet = ExSheet.None)
         is ExIntent.PlayEpisode -> s.copy(view = ExView.Player, nowPlayingId = i.id, heroId = i.id, isPlaying = false)
         ExIntent.Back -> s.copy(view = ExView.Home)
@@ -79,8 +88,11 @@ class ExpressiveHistoryUiTest {
 
     @Test
     fun home_header_history_entry_opens_history_and_empty_state() {
-        launch(ExUiState(episodes = eps, nowPlayingId = eps[0].id))
-        compose.onNodeWithContentDescription("收听历史").performClick()
+        launch(ExUiState(episodes = eps, nowPlayingId = eps[0].id, me = sampleMe()))
+        // SimpMusic 风页头：头像圆钮 →「我的」→ 快捷方式「历史」。
+        compose.onNodeWithContentDescription("我的").performClick()
+        assertEquals(ExIntent.OpenMe, intents.last())
+        compose.onNodeWithText("历史").performClick()
         assertEquals(ExIntent.OpenHistory, intents.last())
         // 已进入历史页：页头标题只此一处（Dock 无「收听历史」），空列表给出空态
         compose.onAllNodesWithText("收听历史").assertCountEquals(1)
