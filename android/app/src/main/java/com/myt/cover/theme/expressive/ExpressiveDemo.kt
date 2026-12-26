@@ -709,7 +709,7 @@ class ExpressiveDemoController(
         return s.copy(
             discover = discover,
             discoverChip = chip,
-            chartRegion = s.chartRegion.ifBlank { "美国" },
+            chartRegion = s.chartRegion.ifBlank { "中国大陆" },
             chartTab = s.chartTab.ifBlank { "总榜" },
         )
     }
@@ -1028,7 +1028,7 @@ class ExpressiveDemoController(
     /** 由当前预览状态重算电台播放页数据（view == Player 且活动台非空才非空；在播歌曲取节目单外的演示元数据）。 */
     private fun syncRadio(s: ExUiState): ExUiState {
         val air = s.radioOnAir
-        val rp: ExRadioPlayer? = if (s.view == ExView.Player && air != null) {
+        val rp: ExRadioPlayer? = if ((s.view == ExView.Player || (s.view == ExView.Transcript && s.trRadioLyrics)) && air != null) {
             val now = if (air.id == "demo-fip") Triple("So What", "Miles Davis", "Kind of Blue") else null
             val nowMs = System.currentTimeMillis()
             val (cur, line, next) = ExpressiveMapping.radioScheduleSummary(demoRadioSchedule(), nowMs)
@@ -1253,7 +1253,17 @@ class ExpressiveDemoController(
             radioStations = demoRadioList(s.radioCategory, s.radioOnAir?.id),
         )
         ExIntent.OpenRadioSleep -> s.copy(sheet = ExSheet.RadioSleep)
-        ExIntent.OpenRadioLyrics -> s.copy(sheet = ExSheet.RadioLyrics)
+        ExIntent.OpenRadioLyrics -> s.copy(
+            view = ExView.Transcript,
+            trRadioLyrics = true,
+            trFocus = false,
+            trLookup = false,
+            trJumpSec = null,
+            trReturn = ExView.Player,
+            sheet = ExSheet.None,
+            trTab = ExTrTab.Text,
+            trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList(),
+        )
         ExIntent.OpenRadioMore -> s.copy(sheet = ExSheet.RadioMore)
         ExIntent.NextRadioLyricVersion -> {
             val n = demoLyrics.versions.size
@@ -1296,7 +1306,7 @@ class ExpressiveDemoController(
     private fun reduceTranscript(s: ExUiState, intent: ExIntent): ExUiState? = when (intent) {
         // 返回页：正在播放 / 视频页固定回播放页；其它页（底栏长按菜单「看文字稿」等）回原页；已在文字稿里则保持原 trReturn。
         ExIntent.OpenTranscript -> s.copy(
-            view = ExView.Transcript, trFocus = false, trLookup = false, trJumpSec = null,
+            view = ExView.Transcript, trRadioLyrics = false, trFocus = false, trLookup = false, trJumpSec = null,
             trReturn = when (s.view) {
                 ExView.Player, ExView.Video -> ExView.Player
                 ExView.Transcript -> s.trReturn
@@ -1304,7 +1314,7 @@ class ExpressiveDemoController(
             },
             sheet = ExSheet.None, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList(),
         )
-        ExIntent.CloseTranscript -> s.copy(view = s.trReturn, trFocus = false, trLookup = false, trJumpSec = null, sheet = ExSheet.None, word = null, trTab = ExTrTab.Text, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
+        ExIntent.CloseTranscript -> s.copy(view = s.trReturn, trRadioLyrics = false, trFocus = false, trLookup = false, trJumpSec = null, sheet = ExSheet.None, word = null, trTab = ExTrTab.Text, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
         is ExIntent.SetTrLang -> s.copy(trLang = intent.lang)
         // 本集分段（笔记 / 书签 / 生词 / 章节）：非文字稿分段收起查词与查找（与桥接同一规则）。
         is ExIntent.SetTrTab -> if (intent.tab == ExTrTab.Text) {
@@ -1472,7 +1482,7 @@ class ExpressiveDemoController(
     private fun reduceChart(s: ExUiState, intent: ExIntent): ExUiState? = when (intent) {
             // 对齐经典 openDiscover(chart = true)：从任何页（发现页 / 底栏长按菜单）都切到发现页再开榜单浮层。
             ExIntent.OpenChart -> {
-                val region = s.chartRegion.ifBlank { "美国" }
+                val region = s.chartRegion.ifBlank { "中国大陆" }
                 val tab = s.chartTab.ifBlank { "总榜" }
                 withDiscover(
                     s.copy(
@@ -1485,7 +1495,7 @@ class ExpressiveDemoController(
                 )
             }
             ExIntent.CloseChart -> s.copy(chartOpen = false)
-            is ExIntent.SelectChartRegion -> if (intent.region == s.chartRegion) s else s.copy(chartRegion = intent.region, chartEntries = demoChart(intent.region, s.chartTab))
+            is ExIntent.SelectChartRegion -> if (intent.region == s.chartRegion) s else s.copy(chartRegion = intent.region, chartTab = "总榜", chartEntries = demoChart(intent.region, "总榜"))
             is ExIntent.SelectChartTab -> if (intent.tab == s.chartTab) s else s.copy(chartTab = intent.tab, chartEntries = demoChart(s.chartRegion, intent.tab))
             ExIntent.RefreshChart -> s.copy(chartEntries = demoChart(s.chartRegion, s.chartTab), chartError = null, chartLoading = false)
             is ExIntent.SubscribeChart -> s.copy(chartEntries = s.chartEntries.map { if (it.appleId == intent.appleId) it.copy(busy = false, subscribed = true) else it })
@@ -1821,7 +1831,7 @@ class ExpressiveDemoController(
             s
         } else {
             s.copy(
-                view = ExView.Transcript,
+                view = ExView.Transcript, trRadioLyrics = false,
                 trFocus = false,
                 trLookup = false,
                 trJumpSec = intent.startSec,
@@ -2171,7 +2181,7 @@ class ExpressiveDemoController(
         is ExIntent.OpenExcerpt -> {
             val item = s.excerpts.firstOrNull { it.id == intent.id } ?: return s
             s.copy(
-                view = ExView.Transcript,
+                view = ExView.Transcript, trRadioLyrics = false,
                 trFocus = false,
                 trLookup = false,
                 trJumpSec = item.startSec,
@@ -2187,7 +2197,7 @@ class ExpressiveDemoController(
         is ExIntent.OpenBookmark -> {
             val item = s.bookmarks.firstOrNull { it.id == intent.id } ?: return s
             s.copy(
-                view = ExView.Transcript,
+                view = ExView.Transcript, trRadioLyrics = false,
                 trFocus = false,
                 trLookup = false,
                 trJumpSec = item.startSec,
@@ -2200,7 +2210,7 @@ class ExpressiveDemoController(
         is ExIntent.OpenNote -> {
             if (s.notes.none { it.episodeId == intent.episodeId && it.at == intent.at }) return s
             s.copy(
-                view = ExView.Transcript,
+                view = ExView.Transcript, trRadioLyrics = false,
                 trFocus = false,
                 trLookup = false,
                 trJumpSec = null,
@@ -2511,7 +2521,7 @@ class ExpressiveDemoController(
             s
         } else {
             s.copy(
-                view = ExView.Transcript,
+                view = ExView.Transcript, trRadioLyrics = false,
                 sheet = ExSheet.None,
                 trFocus = false,
                 trLookup = false,
@@ -2566,7 +2576,7 @@ class ExpressiveDemoController(
             s.view == ExView.Transcript && s.trFocus -> s.copy(trFocus = false)
             // 字幕页查找到半：返回键先收查找栏（保留页面），再退页面。
             s.view == ExView.Transcript && s.trSearchOpen -> s.copy(trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
-            s.view == ExView.Transcript -> s.copy(view = s.trReturn, trFocus = false, trLookup = false, trJumpSec = null, trTab = ExTrTab.Text, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
+            s.view == ExView.Transcript -> s.copy(view = s.trReturn, trRadioLyrics = false, trFocus = false, trLookup = false, trJumpSec = null, trTab = ExTrTab.Text, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
             s.view != ExView.Home -> s.copy(
                 view = ExView.Home,
                 statsDay = -1,

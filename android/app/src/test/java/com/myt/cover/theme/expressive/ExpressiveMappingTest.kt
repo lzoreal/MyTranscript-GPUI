@@ -679,7 +679,7 @@ class ExpressiveMappingTest {
         val out = ExpressiveMapping.chartEntries(listOf(e1, e2), { it.appleId == "1" }, busyId = "2")
         assertEquals(listOf("1", "2"), out.map { it.appleId })
         assertEquals("硬核 Podcast", out[0].name)
-        assertEquals("科技 · 硬件茶谈", out[0].meta)
+        assertEquals("硬件茶谈 · 科技", out[0].meta)
         assertEquals("https://apple/1", out[0].link)
         assertTrue(out[0].subscribed)
         assertFalse(out[0].busy) // 已订阅且不在查询中

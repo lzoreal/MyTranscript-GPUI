@@ -2,6 +2,7 @@ package com.myt.cover.theme.expressive
 
 import com.myt.cover.data.AiAnswerState
 import com.myt.cover.data.ChartEntry
+import com.myt.cover.data.ChartParsing
 import com.myt.cover.data.LocalAudio
 import com.myt.cover.data.OnlinePodcastHit
 import com.myt.cover.data.ProgramTiming
@@ -404,7 +405,7 @@ object ExpressiveMapping {
         unread = unread.coerceAtLeast(0),
     )
 
-/** 榜单条目映射：归类「分类 · 作者」并带上订阅态与查询中标记。 */
+/** 榜单条目映射：按 Windows 桌面端顺序拼「作者 · 分类 · N 集 · 源站」，并带订阅态与查询中标记。 */
     fun chartEntries(
         entries: List<ChartEntry>,
         subscribed: (ChartEntry) -> Boolean,
@@ -413,7 +414,12 @@ object ExpressiveMapping {
         ExChartEntry(
             appleId = e.appleId,
             name = e.name,
-            meta = listOf(e.genre, e.artist).filter { it.isNotBlank() }.joinToString(" · "),
+            meta = listOf(
+                e.artist,
+                e.genre,
+                if (e.count > 0) "${e.count} 集" else "",
+                ChartParsing.showHost(e.feed),
+            ).filter { it.isNotBlank() }.joinToString(" · "),
             link = e.link,
             artworkUrl = e.artworkUrl,
             subscribed = subscribed(e),
@@ -1333,6 +1339,8 @@ object ExpressiveMapping {
             routeCount = station.playableUrls.size.coerceAtLeast(1),
             mediaId = mediaId,
             lyricsOffsetMs = station.lyricsOffsetMs.toLong(),
+            stationArtwork = station.favicon,
+            nowCoverUrl = nowPlaying?.coverUrl.orEmpty(),
         )
     }
 

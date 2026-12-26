@@ -1,5 +1,6 @@
 package com.myt.cover.theme.expressive
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +34,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -42,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
+import com.myt.cover.ui.rememberRadioNowArtwork
 import kotlinx.coroutines.delay
 
 /**
@@ -105,7 +108,13 @@ fun ExRadioPlayerView(
             }
             Spacer(Modifier.height(8.dp))
 
-            // 大封面：首字标 + 主色容器渐变（不拉网络 favicon）
+            // 大封面：台方在播封面 → 按「艺人 + 歌名」在线匹配 → 台标 → 首字标渐变占位。
+            val coverArt = rememberRadioNowArtwork(
+                stationArtwork = rp.stationArtwork,
+                coverUrl = rp.nowCoverUrl,
+                title = rp.nowTitle,
+                artist = rp.nowArtist,
+            )
             val artShape = RoundedCornerShape(30.dp)
             Box(
                 modifier = Modifier
@@ -115,16 +124,25 @@ fun ExRadioPlayerView(
                     .background(Brush.linearGradient(listOf(p.surfaceTop, p.surfaceHigh))),
                 contentAlignment = Alignment.Center,
             ) {
-                ExText(
-                    text = remember(air.name) { ExpressiveMapping.stationMonogram(air.name) },
-                    size = 68.sp,
-                    weight = FontWeight.ExtraBold,
-                    color = p.onSurface,
-                    letterSpacing = (-1.5).sp,
-                    maxLines = 1,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.semantics { contentDescription = air.name },
-                )
+                if (coverArt != null) {
+                    Image(
+                        bitmap = coverArt,
+                        contentDescription = "正在播放封面",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    ExText(
+                        text = remember(air.name) { ExpressiveMapping.stationMonogram(air.name) },
+                        size = 68.sp,
+                        weight = FontWeight.ExtraBold,
+                        color = p.onSurface,
+                        letterSpacing = (-1.5).sp,
+                        maxLines = 1,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.semantics { contentDescription = air.name },
+                    )
+                }
             }
             Spacer(Modifier.height(14.dp))
 
@@ -558,175 +576,16 @@ internal fun RadioMoreSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
 }
 
 /**
- * 歌词浮层（对齐经典 RadioPlayerScreen 的 lyrics sheet）：
- * 版本行（标题 / 版本 N/M + 换一版 + 搜歌词）+ 搜歌词输入行 + 命中提示 +
- * 「正在匹配歌词… / 暂无在播歌曲 / 没有找到匹配的歌词 / 暂无歌词 / 未匹配到歌词」四态 + 歌词行（逐行时间轴高亮当前行）。
+ * 旧底部浮层入口的歌词正文（测试 / 预览直接渲染 ExSheet.RadioLyrics 时使用）：
+ * 与正式整页共用 [ExRadioLyricsTranscript]（复用播客文字稿版式），不再维护第二套歌词 UI。
  */
 @Composable
 internal fun RadioLyricsSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
-    val p = exPalette()
-    val rp = state.radioPlayer
-    val lyrics = state.radioLyrics
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(max = 520.dp)
-            .verticalScroll(rememberScrollState())
-            .padding(bottom = 12.dp),
-    ) {
-        RadioSheetHeader("歌词", "关闭歌词", onClose = { send(ExIntent.CloseSheet) })
-        if (rp == null || rp.nowTitle.isBlank()) {
-            ExText(
-                text = "暂无在播歌曲",
-                size = 13.5.sp,
-                weight = FontWeight.Medium,
-                color = p.onSurfaceFaint,
-                modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
-            )
-            return@Column
-        }
-        val picked = lyrics.current
-        val lines = picked?.lines.orEmpty()
-        val synced = picked?.synced == true
-        // 版本行
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(top = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Column(Modifier.weight(1f)) {
-                ExText(
-                    text = picked?.title ?: "未匹配到歌词",
-                    size = 12.5.sp,
-                    weight = FontWeight.Medium,
-                    color = p.onSurfaceVariant,
-                    maxLines = 1,
-                )
-                if (lyrics.versions.size > 1) {
-                    ExText(
-                        text = "版本 ${lyrics.index + 1}/${lyrics.versions.size}",
-                        size = 11.5.sp,
-                        weight = FontWeight.Medium,
-                        color = p.onSurfaceFaint,
-                        modifier = Modifier.padding(top = 1.dp),
-                    )
-                }
-            }
-            if (lyrics.versions.size > 1) {
-                RadioSheetPill(text = "换一版", modifier = Modifier.height(36.dp)) {
-                    send(ExIntent.NextRadioLyricVersion)
-                }
-            }
-            RadioSheetPill(text = "搜歌词", modifier = Modifier.height(36.dp)) {
-                send(ExIntent.ToggleRadioLyricSearch)
-            }
-        }
-        // 搜歌词输入行
-        if (lyrics.searchOpen) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(top = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .exGlass(RoundedCornerShape(8.dp), 8.dp)
-                        .padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    if (lyrics.query.isEmpty()) {
-                        ExText(
-                            text = "输入歌名、艺人或歌词",
-                            size = 14.sp,
-                            weight = FontWeight.Normal,
-                            color = p.onSurfaceFaint,
-                            maxLines = 1,
-                        )
-                    }
-                    BasicTextField(
-                        value = lyrics.query,
-                        onValueChange = { send(ExIntent.SetRadioLyricQuery(it)) },
-                        singleLine = true,
-                        textStyle = TextStyle(fontFamily = ExFontFamily, color = p.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Normal),
-                        cursorBrush = SolidColor(p.primary),
-                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "搜索歌词" },
-                    )
-                }
-                RadioSheetPill(
-                    text = if (lyrics.searching) "搜索中" else "搜索",
-                    primary = true,
-                    enabled = !lyrics.searching && lyrics.query.isNotBlank(),
-                    modifier = Modifier.height(42.dp),
-                ) { send(ExIntent.SubmitRadioLyricSearch) }
-            }
-            if (lyrics.miss) {
-                ExText(
-                    text = "没有找到匹配的歌词",
-                    size = 12.sp,
-                    weight = FontWeight.Medium,
-                    color = p.onSurfaceFaint,
-                    modifier = Modifier.padding(horizontal = 22.dp).padding(top = 4.dp),
-                )
-            }
-        }
-        // 歌词正文
-        when {
-            lyrics.loading -> ExText(
-                text = "正在匹配歌词…",
-                size = 13.sp,
-                weight = FontWeight.Medium,
-                color = p.onSurfaceFaint,
-                modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
-            )
-            lines.isEmpty() -> ExText(
-                text = when {
-                    lyrics.miss -> "没有找到匹配的歌词，可换个关键词再搜"
-                    lyrics.fetched -> "暂无歌词"
-                    else -> "未匹配到歌词"
-                },
-                size = 13.sp,
-                weight = FontWeight.Medium,
-                color = p.onSurfaceFaint,
-                modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
-            )
-            else -> {
-                // 逐行时间轴：每 400ms 跟一次时钟，当前行按「播放基准 + 歌词偏移」定位；
-                // 时钟只在绘制/重组期驱动当前行高亮，不参与业务状态。
-                var tickMs by remember(lines) { mutableStateOf(System.currentTimeMillis()) }
-                LaunchedEffect(lines) {
-                    while (true) {
-                        delay(400)
-                        tickMs = System.currentTimeMillis()
-                    }
-                }
-                val base = rp.nowFetchedAt.takeIf { it > 0 } ?: tickMs
-                val posMs = (tickMs - base).coerceAtLeast(0L) + rp.lyricsOffsetMs
-                val active = if (synced) ExpressiveMapping.activeLyricIndex(lines, posMs) else -1
-                val start = if (synced) (active - 2).coerceAtLeast(0) else 0
-                val shown = if (synced) lines.drop(start).take(7) else lines.take(14)
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(top = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    shown.forEachIndexed { i, line ->
-                        val isActive = synced && start + i == active
-                        ExText(
-                            text = line.text,
-                            color = when {
-                                isActive -> p.onSurface
-                                synced && start + i < active -> p.onSurfaceFaint
-                                else -> p.onSurfaceVariant
-                            },
-                            size = if (isActive) 18.sp else 14.5.sp,
-                            weight = if (isActive) FontWeight.Bold else FontWeight.Medium,
-                            lineHeight = if (isActive) 24.sp else 21.sp,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-            }
-        }
-    }
+    ExRadioLyricsTranscript(
+        state = state,
+        send = send,
+        bass = null,
+        modifier = Modifier.fillMaxWidth().height(600.dp),
+        sheetMode = true,
+    )
 }

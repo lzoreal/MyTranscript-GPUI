@@ -617,7 +617,8 @@ class ExpressiveBridge internal constructor(
             }
             // 电台直播播放页（view == Player 且活动台非空）：从 vm 真实活动台 / 在播 / 节目单派生（对齐经典 RadioPlayerScreen）。
             var radioPlayer: ExRadioPlayer? = null
-            if (ui.view == ExView.Player) {
+            // 电台歌词页复用文字稿整页时仍需保留当前活动台 / 在播歌曲 / 歌词基准，避免切页后丢失上下文。
+            if (ui.view == ExView.Player || (ui.view == ExView.Transcript && ui.trRadioLyrics)) {
                 val live = vm.activeStation
                 if (live != null) {
                     val pb = vm.playbackState
@@ -1602,7 +1603,7 @@ class ExpressiveBridge internal constructor(
                 if (intent.startSec != null) vm.openReaderAt(intent.id, intent.startSec) else vm.openReader(intent.id)
                 if (vm.moduleTranscript && vm.episode(intent.id) != null) {
                     ui = ui.copy(
-                        view = ExView.Transcript,
+                        view = ExView.Transcript, trRadioLyrics = false,
                         sheet = ExSheet.None,
                         trFocus = false,
                         trLookup = false,
@@ -1683,7 +1684,7 @@ class ExpressiveBridge internal constructor(
                 // 起播 / seek / 找不到这一集或没有音频的提示都由既有 excerptJump 负责
                 vm.excerptJump(item.episodeId, item.start)
                 if (ep != null && ep.hasAudio) {
-                    ui = ui.copy(view = ExView.Transcript, sheet = ExSheet.None, trFocus = false, trLookup = false, trJumpSec = null, trReturn = ExView.Notes, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
+                    ui = ui.copy(view = ExView.Transcript, trRadioLyrics = false, sheet = ExSheet.None, trFocus = false, trLookup = false, trJumpSec = null, trReturn = ExView.Notes, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
                 }
             }
             is ExIntent.RemoveExcerpt -> vm.removeExcerpt(intent.id)
@@ -1702,7 +1703,7 @@ class ExpressiveBridge internal constructor(
                 // 复用既有阅读入口：切到该集、加载文字稿、记已读；模块关闭时它自己给出提示
                 vm.openReaderAt(item.episodeId, item.startSec)
                 if (vm.moduleTranscript) {
-                    ui = ui.copy(view = ExView.Transcript, sheet = ExSheet.None, trFocus = false, trLookup = false, trJumpSec = item.startSec, trReturn = ExView.Notes, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
+                    ui = ui.copy(view = ExView.Transcript, trRadioLyrics = false, sheet = ExSheet.None, trFocus = false, trLookup = false, trJumpSec = item.startSec, trReturn = ExView.Notes, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
                 }
             }
             is ExIntent.OpenNote -> {
@@ -1713,7 +1714,7 @@ class ExpressiveBridge internal constructor(
                 }
                 vm.openReaderAt(item.episodeId, null)
                 if (vm.moduleTranscript) {
-                    ui = ui.copy(view = ExView.Transcript, sheet = ExSheet.None, trFocus = false, trLookup = false, trJumpSec = null, trReturn = ExView.Notes, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
+                    ui = ui.copy(view = ExView.Transcript, trRadioLyrics = false, sheet = ExSheet.None, trFocus = false, trLookup = false, trJumpSec = null, trReturn = ExView.Notes, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
                 }
             }
             ExIntent.OpenRadio -> {
@@ -1795,7 +1796,18 @@ class ExpressiveBridge internal constructor(
                 loadRadio(ui.radioCategory)
             }
             ExIntent.OpenRadioSleep -> ui = ui.copy(sheet = ExSheet.RadioSleep)
-            ExIntent.OpenRadioLyrics -> ui = ui.copy(sheet = ExSheet.RadioLyrics)
+            // 电台歌词走播客文字稿同款整页（普通 + 专注），返回回到电台播放页。
+            ExIntent.OpenRadioLyrics -> ui = ui.copy(
+                view = ExView.Transcript,
+                trRadioLyrics = true,
+                trFocus = false,
+                trLookup = false,
+                trJumpSec = null,
+                trReturn = ExView.Player,
+                sheet = ExSheet.None,
+                trTab = ExTrTab.Text,
+                trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList(),
+            )
             ExIntent.OpenRadioMore -> ui = ui.copy(sheet = ExSheet.RadioMore)
             // 歌词：换一版 / 搜歌词输入行 / 提交（挂起检索由宿主按 lyricSearchTicket 调桥接执行）
             ExIntent.NextRadioLyricVersion -> {
@@ -1940,7 +1952,7 @@ class ExpressiveBridge internal constructor(
                     vm.openReader(ep.id)
                     if (vm.moduleTranscript) {
                         ui = ui.copy(
-                            view = ExView.Transcript,
+                            view = ExView.Transcript, trRadioLyrics = false,
                             sheet = ExSheet.None,
                             trFocus = false,
                             trLookup = false,
@@ -2022,13 +2034,13 @@ class ExpressiveBridge internal constructor(
                     else -> ui.view
                 }
                 ui = ui.copy(
-                    view = ExView.Transcript, trFocus = false, trLookup = false, trJumpSec = null, sheet = ExSheet.None, trReturn = ret,
+                    view = ExView.Transcript, trRadioLyrics = false, trFocus = false, trLookup = false, trJumpSec = null, sheet = ExSheet.None, trReturn = ret,
                     trTab = ExTrTab.Text,
                     trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList(),
                 )
             }
             ExIntent.CloseTranscript -> ui = ui.copy(
-                view = ui.trReturn, trFocus = false, trLookup = false, trJumpSec = null, sheet = ExSheet.None, word = null,
+                view = ui.trReturn, trRadioLyrics = false, trFocus = false, trLookup = false, trJumpSec = null, sheet = ExSheet.None, word = null,
                 trTab = ExTrTab.Text,
                 trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList(),
             )
@@ -2276,7 +2288,7 @@ class ExpressiveBridge internal constructor(
             s.view == ExView.Transcript && s.trFocus -> ui.copy(trFocus = false)
             // 字幕页查找到半：返回键先收起查找栏（保留页面），再退页面。
             s.view == ExView.Transcript && s.trSearchOpen -> ui.copy(trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
-            s.view == ExView.Transcript -> ui.copy(view = s.trReturn, trFocus = false, trLookup = false, trJumpSec = null, trTab = ExTrTab.Text, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
+            s.view == ExView.Transcript -> ui.copy(view = s.trReturn, trRadioLyrics = false, trFocus = false, trLookup = false, trJumpSec = null, trTab = ExTrTab.Text, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
             // 离开统计视图时顺手收起明细选中态，下次进来回到默认「今天」
             s.view == ExView.Stats -> ui.copy(view = ExView.Home, sheet = ExSheet.None, statsDay = -1, statsDate = "")
             // 本地文件页内有浮层时先收浮层（录音浮层由录制状态驱动，不靠这一支）
@@ -2510,8 +2522,10 @@ fun ExpressiveThemeHost(
     // 电台播放页歌词：在播歌曲变了就重新匹配（LRCLIB，经 VM）；同一「艺人|歌名」由桥接去重，空歌名清空歌词状态。
     val radioArtist = state.radioPlayer?.nowArtist.orEmpty()
     val radioTitle = state.radioPlayer?.nowTitle.orEmpty()
-    LaunchedEffect(state.view, radioArtist, radioTitle) {
-        if (state.view == ExView.Player) bridge.loadRadioLyrics(radioArtist, radioTitle)
+    LaunchedEffect(state.view, state.trRadioLyrics, radioArtist, radioTitle) {
+        if (state.view == ExView.Player || (state.view == ExView.Transcript && state.trRadioLyrics)) {
+            bridge.loadRadioLyrics(radioArtist, radioTitle)
+        }
     }
     // 电台歌词 · 搜歌词：桥接受理提交后按计数挂起调 VM.searchRadioLyrics，结果写回 bridge.radioLyrics。
     LaunchedEffect(bridge.lyricSearchTicket) {

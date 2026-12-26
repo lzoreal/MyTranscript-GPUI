@@ -714,8 +714,12 @@ class ExpressiveThemeTest {
         assertEquals(ExSheet.None, c.state.sheet)
 
         // 歌词浮层：打开搜歌词 → 输入关键字 → 提交（演示台不联网，用当前在播键生成演示两版并收起输入行）
+        // 歌词页复用播客文字稿的整页（普通 + 专注），不再是独立底部浮层；返回回到电台播放页。
         c.send(ExIntent.OpenRadioLyrics)
-        assertEquals(ExSheet.RadioLyrics, c.state.sheet)
+        assertEquals(ExView.Transcript, c.state.view)
+        assertTrue(c.state.trRadioLyrics)
+        assertEquals(ExSheet.None, c.state.sheet)
+        assertEquals(ExView.Player, c.state.trReturn)
         c.send(ExIntent.ToggleRadioLyricSearch)
         assertTrue(c.state.radioLyrics.searchOpen)
         c.send(ExIntent.SetRadioLyricQuery(" Autumn Leaves "))
@@ -737,7 +741,10 @@ class ExpressiveThemeTest {
         assertTrue(c.state.radioLyrics.searchOpen)
         assertEquals(2, c.state.radioLyrics.versions.size)
 
-        // 收起播放页 → 回电台页；再打开播放页（OpenRadioPlayer）→ 再回电台页
+        // 退出歌词整页 → 回电台播放页；再收起播放页 → 回电台页；再打开播放页（OpenRadioPlayer）→ 再回电台页
+        c.send(ExIntent.CloseTranscript)
+        assertEquals(ExView.Player, c.state.view)
+        assertFalse(c.state.trRadioLyrics)
         c.send(ExIntent.CloseRadioPlayer)
         assertEquals(ExView.Radio, c.state.view)
         assertNull(c.state.radioPlayer)
@@ -1203,10 +1210,10 @@ class ExpressiveThemeTest {
         // 榜单浮层：打开即补齐默认地区/分类与三行示例
         c.send(ExIntent.OpenChart)
         assertTrue(c.state.chartOpen)
-        assertEquals("美国", c.state.chartRegion)
+        assertEquals("中国大陆", c.state.chartRegion)
         assertEquals("总榜", c.state.chartTab)
         assertEquals(3, c.state.chartEntries.size)
-        assertEquals("美国 · 总榜 第 1 名", c.state.chartEntries[0].name)
+        assertEquals("中国大陆 · 总榜 第 1 名", c.state.chartEntries[0].name)
         assertEquals(listOf(true, false, false), c.state.chartEntries.map { it.subscribed })
         assertEquals(listOf(false, true, false), c.state.chartEntries.map { it.busy })
         // 订阅第二行：查询中 → 已订阅

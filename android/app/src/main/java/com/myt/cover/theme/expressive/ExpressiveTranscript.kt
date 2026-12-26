@@ -2,6 +2,7 @@ package com.myt.cover.theme.expressive
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -84,10 +85,11 @@ fun ExTranscriptView(
     bass: State<Float>,
     modifier: Modifier = Modifier,
 ) {
-    if (state.trFocus) {
-        ExTranscriptFocus(state, send, bass, modifier)
-    } else {
-        ExTranscriptNormal(state, send, bass, modifier)
+    when {
+        // 电台歌词：与播客文字稿共用同一套整页版式 / 专注模式 / 行组件。
+        state.trRadioLyrics -> ExRadioLyricsTranscript(state, send, bass, modifier)
+        state.trFocus -> ExTranscriptFocus(state, send, bass, modifier)
+        else -> ExTranscriptNormal(state, send, bass, modifier)
     }
 }
 
@@ -349,7 +351,7 @@ private fun TranscriptLines(
 }
 
 @Composable
-private fun TranscriptLineItem(
+internal fun TranscriptLineItem(
     line: ExTranscriptLine,
     isCurrent: Boolean,
     focus: Boolean,
@@ -362,6 +364,8 @@ private fun TranscriptLineItem(
     rangesZh: List<IntRange> = emptyList(),
     activeEn: IntRange? = null,
     activeZh: IntRange? = null,
+    /** 普通模式左侧时间列；电台歌词等非时间轴文本可关闭。 */
+    showTime: Boolean = true,
 ) {
     val p = exPalette()
     val dim = !isCurrent
@@ -421,13 +425,15 @@ private fun TranscriptLineItem(
     }
     // 普通模式：时间列 + 文本列；当前句放大加粗，邻句降调；查找命中行内高亮（当前命中更亮）。
     Row(Modifier.fillMaxWidth().then(clickModifier).padding(vertical = 2.dp)) {
-        ExText(
-            text = ExFormat.clock(line.startMs),
-            size = 11.sp,
-            weight = FontWeight.SemiBold,
-            color = p.onSurfaceFaint,
-            modifier = Modifier.width(42.dp).padding(top = if (isCurrent) 6.dp else 3.dp),
-        )
+        if (showTime) {
+            ExText(
+                text = ExFormat.clock(line.startMs),
+                size = 11.sp,
+                weight = FontWeight.SemiBold,
+                color = p.onSurfaceFaint,
+                modifier = Modifier.width(42.dp).padding(top = if (isCurrent) 6.dp else 3.dp),
+            )
+        }
         Column(Modifier.weight(1f)) {
             val enColor = if (isCurrent) p.onSurface else p.onSurfaceVariant.copy(alpha = 0.74f)
             if (!zhMode) {
@@ -810,15 +816,22 @@ private fun EnLineText(
 }
 
 /** 把 [index] 这一行滚到视口垂直中心：先定位到该行，量出真实行高后再补偏移。 */
-private suspend fun centerItem(state: LazyListState, index: Int) {
-    state.animateScrollToItem(index)
+internal suspend fun centerItem(state: LazyListState, index: Int) {
+    if (index < 0) return
+    // 等当前帧布局完成后再读取行高：当前行字号放大后行高会变化，先量再算位移避免用旧高度来回抖。
     withFrameNanos { }
     val info = state.layoutInfo
-    val item = info.visibleItemsInfo.firstOrNull { it.index == index } ?: return
-    // visibleItemsInfo.offset 是相对视口顶部的位移：居中要把目标行下移 (视口高 - 行高)/2 - 当前位移，
-    // 对应滚动量取相反数（负值 = 往内容开头回滚，把行拉回视口中间）。
-    val shift = (info.viewportSize.height - item.size) / 2f - item.offset
-    if (kotlin.math.abs(shift) > 1f) {
-        state.animateScrollBy(-shift)
+    val visible = info.visibleItemsInfo.firstOrNull { it.index == index }
+    if (visible != null) {
+        // 目标行已可见：只做一次平移动画，不再先跳顶再回拉（两段滚动是字幕页抖动的来源）。
+        val shift = (info.viewportSize.height - visible.size) / 2f - visible.offset
+        if (kotlin.math.abs(shift) > 1f) state.animateScrollBy(-shift)
+        return
     }
+    // 目标不在视口内：先瞬时定位到行，再用同一帧补偿把行拉到视口中心（全程不播第二段动画）。
+    state.scrollToItem(index)
+    withFrameNanos { }
+    val laid = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index } ?: return
+    val shift = (state.layoutInfo.viewportSize.height - laid.size) / 2f - laid.offset
+    if (kotlin.math.abs(shift) > 1f) state.scrollBy(-shift)
 }

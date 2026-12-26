@@ -853,4 +853,40 @@ class ExpressiveRadioUiTest {
         compose.onAllNodesWithText("电台").assertCountEquals(2) // 页头大标题 + Dock 标签
         compose.onNodeWithText("新闻").assertExists()
     }
+    @Test
+    fun radio_lyrics_reuses_podcast_transcript_page_normal_and_focus() {
+        val lines = listOf(
+            ExRadioLyricLine(0L, "第一句歌词"),
+            ExRadioLyricLine(4000L, "第二句歌词"),
+        )
+        val st = radioState().copy(
+            view = ExView.Transcript,
+            trRadioLyrics = true,
+            trReturn = ExView.Player,
+            radioPlayer = baseRadioPlayer(nowTitle = "So What"),
+            radioLyrics = ExRadioLyrics(
+                key = "miles davis|so what",
+                fetched = true,
+                versions = listOf(ExRadioLyricVersion("专辑版", synced = true, lines = lines)),
+                index = 0,
+            ),
+        )
+        launch(st)
+        // 与播客文字稿同一套顶栏 / 专注入口 / 歌词行
+        compose.onNodeWithText("歌词").assertExists()
+        compose.onNodeWithText("So What").assertExists()
+        compose.onAllNodesWithText("第一句歌词").onFirst().assertExists()
+        compose.onNodeWithContentDescription("返回电台播放器").performClick()
+        assertEquals(ExIntent.CloseTranscript, intents.last())
+        intents.clear()
+        compose.onNodeWithContentDescription("全屏专注").performClick()
+        assertEquals(ExIntent.SetTrFocus(true), intents.last())
+        intents.clear()
+        // 专注模式：复用播客专注页的居中当前句 + 退出专注键
+        state = st.copy(trFocus = true)
+        compose.waitForIdle()
+        compose.onNodeWithText("第二句歌词").assertExists()
+        compose.onNodeWithContentDescription("退出专注").performClick()
+        assertEquals(ExIntent.SetTrFocus(false), intents.last())
+    }
 }

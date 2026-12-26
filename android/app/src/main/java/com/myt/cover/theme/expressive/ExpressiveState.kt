@@ -842,6 +842,10 @@ data class ExRadioPlayer(
     val mediaId: String = "",
     /** 歌词时间偏移（毫秒）。 */
     val lyricsOffsetMs: Long = 0L,
+    /** 电台台标（https）；在播歌曲暂无封面时回退。 */
+    val stationArtwork: String = "",
+    /** 在播歌曲封面（台方元数据提供，https；空 = 由 UI 按艺人 + 歌名在线匹配）。 */
+    val nowCoverUrl: String = "",
 )
 
 /** 电台歌词一行（时间毫秒 + 文本）。 */
@@ -911,6 +915,8 @@ data class ExUiState(
     val settingsFocus: ExSettingsCard? = null,
     val trLang: ExTrLang = ExTrLang.En,
     val trFocus: Boolean = false,
+    /** 字幕页当前展示电台歌词（复用文字稿版式）；为 true 时 trReturn 回到电台播放页。 */
+    val trRadioLyrics: Boolean = false,
     /** 字幕页当前分段（文字稿 / 笔记 / 书签 / 生词 / 章节）；进字幕页与返回都回到文字稿。 */
     val trTab: ExTrTab = ExTrTab.Text,
     /** 生词本（仅字幕页「生词」分段填充）：按加入时间倒序。 */
