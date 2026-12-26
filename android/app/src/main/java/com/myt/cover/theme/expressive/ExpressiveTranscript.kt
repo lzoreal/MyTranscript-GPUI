@@ -5,6 +5,7 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -285,19 +286,9 @@ private fun ExTranscriptNormal(
                         }
                     },
                 )
-                // 时间条作为正文下方独立页脚（对齐经典 ReaderTimeBar；实时识别占用正文时不显示）。
+                // 底部只留细时间条 + 右侧播放/暂停键（取代原悬浮迷你胶囊；实时识别占用正文时不显示）。
                 ExTranscriptTimeBar(state, send, onPreviewSec = { previewSec = it })
             }
-            // 迷你胶囊贴在时间条之下（专注时隐藏）。
-            ExMiniBar(
-                state = state,
-                send = send,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 2.dp, bottom = 8.dp),
-            )
         }
     }
 }
@@ -1186,8 +1177,8 @@ private fun TranscriptSearchStep(forward: Boolean, enabled: Boolean, onClick: ()
 }
 
 /**
- * 字幕页底部时间条（对齐经典 ReaderTimeBar）：当前时间 · 3dp 轨道（主色填充 + 10dp 拇指）· 剩余时间。
- * 拖拽 / 点按轨道即 seek：该集正在播直接定位，否则先起播再定位（由桥接的 SeekReader 分支决定）。
+ * 字幕页底部细时间条 + 右侧播放/暂停键（替代原悬浮迷你胶囊）。
+ * 轨道可拖动 / 点按定位，按住时拇指放大、轨道变粗；右侧按钮按住缩放，松手切换播放。
  */
 @Composable
 private fun ExTranscriptTimeBar(
@@ -1200,90 +1191,135 @@ private fun ExTranscriptTimeBar(
     val ep = state.nowPlaying ?: return
     val canSeek = ep.episode.hasAudio
     val durationMs = state.durationMs.coerceAtLeast(1L)
+    val motionOn = LocalExpressiveMotion.current
     var widthPx by remember { mutableIntStateOf(0) }
     var dragFraction by remember { mutableStateOf<Float?>(null) }
-    val shown = dragFraction ?: state.progress
+    val dragging = dragFraction != null
+    val shown = (dragFraction ?: state.progress).coerceIn(0f, 1f)
+    val thumbScale by animateFloatAsState(
+        targetValue = if (dragging) 1.55f else 1f,
+        animationSpec = if (motionOn) Motion.Spring.Snappy else snap(),
+        label = "exTrThumbScale",
+    )
+    val trackHeight by animateDpAsState(
+        targetValue = if (dragging) 4.dp else 2.dp,
+        animationSpec = if (motionOn) Motion.Spring.SnappyDp else snap(),
+        label = "exTrTrackHeight",
+    )
     val thumbOffsetPx = with(LocalDensity.current) { 5.dp.roundToPx() }
     Row(
-        modifier = modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp).padding(top = 6.dp, bottom = 6.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(start = 22.dp, end = 16.dp)
+            .padding(top = 6.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        ExText(
-            text = ExFormat.clock((shown * durationMs).toLong()),
-            size = 11.sp,
-            weight = FontWeight.SemiBold,
-            color = p.onSurfaceVariant,
-            maxLines = 1,
-        )
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .height(28.dp)
-                .onSizeChanged { widthPx = it.width }
-                .then(
-                    if (canSeek) {
-                        Modifier.pointerInput(ep.id, widthPx) {
-                            awaitEachGesture {
-                                val down = awaitFirstDown()
-                                fun fracAt(x: Float): Float = (x / widthPx.coerceAtLeast(1)).coerceIn(0f, 1f)
-                                dragFraction = fracAt(down.position.x)
-                                onPreviewSec(dragFraction?.let { (it * durationMs) / 1000.0 })
-                                var last = down.position.x
-                                while (true) {
-                                    val ev = awaitPointerEvent()
-                                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                                    if (ch.pressed) {
-                                        last = ch.position.x
-                                        dragFraction = fracAt(last)
-                                        onPreviewSec(dragFraction?.let { (it * durationMs) / 1000.0 })
-                                        ch.consume()
-                                    } else {
-                                        break
+        Column(Modifier.weight(1f)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(28.dp)
+                    .onSizeChanged { widthPx = it.width }
+                    .then(
+                        if (canSeek) {
+                            Modifier.pointerInput(ep.id, widthPx) {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown()
+                                    fun fracAt(x: Float): Float = (x / widthPx.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                    dragFraction = fracAt(down.position.x)
+                                    onPreviewSec(dragFraction?.let { (it * durationMs) / 1000.0 })
+                                    var last = down.position.x
+                                    while (true) {
+                                        val ev = awaitPointerEvent()
+                                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                        if (ch.pressed) {
+                                            last = ch.position.x
+                                            dragFraction = fracAt(last)
+                                            onPreviewSec(dragFraction?.let { (it * durationMs) / 1000.0 })
+                                            ch.consume()
+                                        } else {
+                                            break
+                                        }
                                     }
+                                    val target = dragFraction ?: fracAt(last)
+                                    dragFraction = null
+                                    onPreviewSec(null)
+                                    val targetMs = (target * durationMs).toLong().coerceIn(0L, durationMs)
+                                    send(ExIntent.SeekReader(targetMs))
                                 }
-                                val target = dragFraction ?: fracAt(last)
-                                dragFraction = null
-                                onPreviewSec(null)
-                                val targetMs = (target * durationMs).toLong().coerceIn(0L, durationMs)
-                                send(ExIntent.SeekReader(targetMs))
                             }
+                        } else {
+                            Modifier
                         }
-                    } else {
-                        Modifier
-                    }
-                )
-                .semantics {
-                    contentDescription = "播放进度"
-                    progressBarRangeInfo = ProgressBarRangeInfo(shown.coerceIn(0f, 1f), 0f..1f)
-                },
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            Box(
-                Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50))
-                    .background(p.onSurface.copy(alpha = 0.18f))
-            )
-            Box(
-                Modifier.fillMaxWidth(shown.coerceIn(0f, 1f)).height(3.dp).clip(RoundedCornerShape(50))
-                    .background(p.primary)
-            )
-            if (canSeek) {
+                    )
+                    .semantics {
+                        contentDescription = "播放进度"
+                        progressBarRangeInfo = ProgressBarRangeInfo(shown, 0f..1f)
+                    },
+                contentAlignment = Alignment.CenterStart,
+            ) {
                 Box(
-                    Modifier
-                        .offset { IntOffset((shown * widthPx - thumbOffsetPx).roundToInt(), 0) }
-                        .size(10.dp)
-                        .clip(CircleShape)
-                        .background(p.onSurface)
+                    Modifier.fillMaxWidth().height(trackHeight).clip(RoundedCornerShape(50))
+                        .background(p.onSurface.copy(alpha = 0.16f))
+                )
+                Box(
+                    Modifier.fillMaxWidth(shown).height(trackHeight).clip(RoundedCornerShape(50))
+                        .background(p.primary)
+                )
+                if (canSeek) {
+                    Box(
+                        Modifier
+                            .offset { IntOffset((shown * widthPx - thumbOffsetPx).roundToInt(), 0) }
+                            .size(10.dp)
+                            .graphicsLayer {
+                                scaleX = thumbScale
+                                scaleY = thumbScale
+                            }
+                            .clip(CircleShape)
+                            .background(p.onSurface)
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ExText(
+                    text = ExFormat.clock((shown * durationMs).toLong()),
+                    size = 10.5.sp,
+                    weight = FontWeight.Medium,
+                    color = p.onSurfaceVariant,
+                    maxLines = 1,
+                )
+                ExText(
+                    text = "−" + ExFormat.clock((durationMs - (shown * durationMs).toLong()).coerceAtLeast(0L)),
+                    size = 10.5.sp,
+                    weight = FontWeight.Medium,
+                    color = p.onSurfaceFaint,
+                    maxLines = 1,
                 )
             }
         }
-        ExText(
-            text = "−" + ExFormat.clock((durationMs - (shown * durationMs).toLong()).coerceAtLeast(0L)),
-            size = 11.sp,
-            weight = FontWeight.SemiBold,
-            color = p.onSurfaceFaint,
-            maxLines = 1,
-        )
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .testTag("ex-tr-play")
+                // 按压缩放放在裁切 / 背景之前，让整个圆形按钮一起缩放；关闭矩形高亮避免溢出圆角。
+                .exClick(onClick = { send(ExIntent.TogglePlay) }, pressScale = 0.88f, highlight = 0f)
+                .clip(CircleShape)
+                .background(p.primary)
+                .semantics { contentDescription = if (state.isPlaying) "暂停" else "播放" },
+            contentAlignment = Alignment.Center,
+        ) {
+            MpIcon(
+                if (state.isPlaying) MpIconKind.Pause else MpIconKind.Play,
+                Modifier.size(20.dp),
+                p.onPrimary,
+            )
+        }
     }
 }
 

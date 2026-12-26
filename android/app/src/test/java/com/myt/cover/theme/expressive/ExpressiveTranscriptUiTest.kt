@@ -4,6 +4,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
@@ -69,6 +70,7 @@ class ExpressiveTranscriptUiTest {
         positionMs: Long = 28_000L,
         episodes: List<ExEpisode> = eps,
         nowPlayingId: String? = "ep-0",
+        isPlaying: Boolean = false,
     ) = ExUiState(
         view = ExView.Transcript,
         sheet = sheets,
@@ -76,7 +78,7 @@ class ExpressiveTranscriptUiTest {
         queue = episodes.take(3),
         nowPlayingId = nowPlayingId,
         positionMs = positionMs,
-        isPlaying = false,
+        isPlaying = isPlaying,
         dateLabel = "12月26日 星期六",
         trFocus = trFocus,
         trWordMode = trWordMode,
@@ -327,7 +329,7 @@ class ExpressiveTranscriptUiTest {
     fun time_bar_shows_clock_and_remaining_and_tap_seeks() {
         launch(base(positionMs = 28_000L))
         compose.onNodeWithContentDescription("播放进度").assertExists()
-        // 迷你胶囊对齐 SimpMusic 后不再显示时钟（进度改为封面外环），0:28 只属于底部时间条
+        // 底部只剩时间细条 + 右侧播放键，不再有悬浮迷你胶囊的时钟
         compose.onAllNodesWithText("0:28").assertCountEquals(1)
         // ep-0 时长 2393s = 39:53 → 剩余 39:25
         compose.onNodeWithText("−39:25").assertExists()
@@ -341,6 +343,42 @@ class ExpressiveTranscriptUiTest {
         // 本地 reducer 落盘后时间读数更新
         compose.onAllNodesWithText("0:28").assertCountEquals(0)
     }
+
+    @Test
+    fun footer_replaces_mini_capsule_with_play_key_and_clock() {
+        launch(base(positionMs = 28_000L))
+        // 原悬浮迷你胶囊会再渲染一份节目名；现在页头标题是唯一一份
+        compose.onAllNodesWithText(eps[0].show.name).assertCountEquals(1)
+        compose.onNodeWithTag("ex-tr-play").assertExists()
+        compose.onNodeWithContentDescription("播放").assertExists()
+        compose.onNodeWithTag("ex-tr-play").performClick()
+        assertEquals(ExIntent.TogglePlay, intents.last())
+
+        swap(base(positionMs = 28_000L, isPlaying = true))
+        compose.onNodeWithContentDescription("暂停").assertExists()
+        compose.onAllNodesWithContentDescription("播放").assertCountEquals(0)
+        compose.onNodeWithTag("ex-tr-play").performClick()
+        assertEquals(ExIntent.TogglePlay, intents.last())
+    }
+
+    @Test
+    fun time_bar_drag_moves_thumb_preview_and_seeks_on_release() {
+        launch(base(positionMs = 28_000L))
+        val bar = compose.onNodeWithContentDescription("播放进度")
+        bar.performTouchInput {
+            down(Offset(width * 0.25f, height / 2f))
+            moveTo(Offset(width * 0.75f, height / 2f))
+            moveTo(Offset(width * 0.80f, height / 2f))
+            up()
+        }
+        compose.waitForIdle()
+        val seek = intents.lastOrNull()
+        assertTrue("期望拖动松手发 SeekReader，实际 $seek", seek is ExIntent.SeekReader)
+        val ms = (seek as ExIntent.SeekReader).positionMs
+        assertTrue("拖到约 80% 应落在 1.85M~1.98M ms，实际 $ms", ms in 1_850_000L..1_980_000L)
+    }
+
+
 
     @Test
     fun time_bar_is_not_draggable_without_audio() {
