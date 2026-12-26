@@ -29,6 +29,10 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import com.myt.cover.AppViewModel
+import com.myt.cover.subscribeYearEndFeed
+import com.myt.cover.data.ExternalFeedMapper
+import com.myt.cover.feature.yearend.YearEndArchive
+import com.myt.cover.feature.yearend.YearEndList
 import com.myt.cover.feature.ui.LocalGlassQuality
 import com.myt.cover.applyAiModel
 import com.myt.cover.clearAiKey
@@ -1047,7 +1051,52 @@ class ExpressiveBridge internal constructor(
             } else {
                 null
             }
+            // 年度榜单节目预览：订阅态 / 载入态实时从 VM 派生（订阅完成自动从「订阅节目」变成「查看节目」）。
+            val yearPreview = ui.yearPreview?.let { pv ->
+                val feed = pv.feedUrl
+                val norm = if (feed.isEmpty()) "" else ExternalFeedMapper.normalizeUrl(feed) ?: feed
+                val showId = if (feed.isNotEmpty()) {
+                    vm.shows.firstOrNull { show ->
+                        show.feedUrl.isNotEmpty() &&
+                            (show.feedUrl.equals(feed, ignoreCase = true) ||
+                                (ExternalFeedMapper.normalizeUrl(show.feedUrl) ?: show.feedUrl).equals(norm, ignoreCase = true)) &&
+                            vm.isSubscribed(show.id)
+                    }?.id
+                } else {
+                    null
+                }
+                val feedState = if (norm.isNotEmpty()) vm.externalFeedStates[norm] ?: vm.externalFeedStates[feed] else null
+                pv.copy(
+                    subscribedShowId = showId,
+                    pending = showId == null && feed.isNotEmpty() && feedState?.loading == true,
+                )
+            }
+            // 年度榜单「已订阅 / 订阅中」集合（仅发现/年度页需要时算，按规范化小写 feed 比对）。
+            val yeOnFeeds: Set<String> = if (ui.view == ExView.YearEnd || ui.view == ExView.Discover) {
+                buildSet {
+                    vm.shows.forEach { show ->
+                        if (show.feedUrl.isNotEmpty() && vm.isSubscribed(show.id)) {
+                            add((ExternalFeedMapper.normalizeUrl(show.feedUrl) ?: show.feedUrl).lowercase())
+                        }
+                    }
+                    vm.externalFeedStates.forEach { (url, st) ->
+                        if (st.loading) add((ExternalFeedMapper.normalizeUrl(url) ?: url).lowercase())
+                    }
+                }
+            } else {
+                emptySet()
+            }
             return ui.copy(
+                yeOnFeeds = yeOnFeeds,
+                yearEndArchive = ui.yearEndArchive,
+                yeAllYears = ui.yeAllYears,
+                yeYear = ui.yeYear,
+                yeListId = ui.yeListId,
+                yeSection = ui.yeSection,
+                yePage = ui.yePage,
+                yeLanguage = ui.yeLanguage,
+                yeSourceType = ui.yeSourceType,
+                yearPreview = yearPreview,
                 discoverChip = ui.discoverChip,
                 discover = discover,
                 allShows = allShows,
@@ -1480,7 +1529,22 @@ class ExpressiveBridge internal constructor(
             }
             ExIntent.ClearDownloads -> vm.clearDownloads()
             // ---- 发现 ----
-            ExIntent.OpenDiscover -> ui = ui.copy(view = ExView.Discover, sheet = ExSheet.None, chartOpen = false)
+            ExIntent.OpenDiscover -> {
+                ui = ui.copy(view = ExView.Discover, sheet = ExSheet.None, chartOpen = false)
+                // 发现页「年度榜单」入口要显示年份范围与原榜数：进页即加载/同步档案（一次进程）。
+                val cached = vm.yearEndController.cached()
+                if (cached != null) {
+                    if (ui.yearEndArchive == null) ui = ui.copy(yearEndArchive = cached)
+                    vm.syncYearEndArchive(cached) { newer -> ui = ui.copy(yearEndArchive = newer) }
+                } else {
+                    vm.loadYearEndArchive { loaded ->
+                        if (loaded != null) {
+                            ui = ui.copy(yearEndArchive = loaded)
+                            vm.syncYearEndArchive(loaded) { newer -> ui = ui.copy(yearEndArchive = newer) }
+                        }
+                    }
+                }
+            }
             ExIntent.OpenAllShows -> ui = ui.copy(view = ExView.AllShows, sheet = ExSheet.None, chartOpen = false, allShows = emptyList())
             // ---- 我的播客（订阅节目库）：进入时回到「全部」芯片与空搜索词 ----
             ExIntent.OpenLibrary -> ui = ui.copy(
@@ -1519,13 +1583,138 @@ class ExpressiveBridge internal constructor(
                     app.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }
             }
+            // ---- 年度榜单档案（发现页入口 → ExView.YearEnd）----
+            ExIntent.OpenYearEnd -> {
+                val cached = vm.yearEndController.cached()
+                ui = ui.copy(
+                    view = ExView.YearEnd,
+                    sheet = ExSheet.None,
+                    chartOpen = false,
+                    dockMenu = null,
+                    yearPreview = null,
+                    yearEndArchive = cached,
+                    yeAllYears = false,
+                    yeYear = 0,
+                    yeListId = "",
+                    yeSection = 0,
+                    yePage = 0,
+                    yeLanguage = "",
+                    yeSourceType = "",
+                )
+                if (cached != null) {
+                    vm.syncYearEndArchive(cached) { newer -> ui = ui.copy(yearEndArchive = newer) }
+                } else {
+                    vm.loadYearEndArchive { loaded ->
+                        if (loaded != null) {
+                            ui = ui.copy(yearEndArchive = loaded)
+                            vm.syncYearEndArchive(vm.yearEndController.cached() ?: loaded) { newer ->
+                                ui = ui.copy(yearEndArchive = newer)
+                            }
+                        }
+                    }
+                }
+            }
+            ExIntent.SelectYearEndAll -> ui = ui.copy(
+                yeAllYears = true, yeYear = 0, yeListId = "", yeSection = 0, yePage = 0,
+            )
+            is ExIntent.SelectYearEndYear -> ui = ui.copy(
+                yeAllYears = false, yeYear = intent.year, yeListId = "", yeSection = 0, yePage = 0,
+            )
+            is ExIntent.SelectYearEndList -> {
+                val list = ui.yearEndArchive?.lists?.firstOrNull { it.id == intent.id } ?: return
+                ui = ui.copy(
+                    yeAllYears = false, yeYear = list.year, yeListId = list.id, yeSection = 0, yePage = 0,
+                )
+            }
+            is ExIntent.SelectYearEndSection -> ui = ui.copy(
+                yeSection = intent.index.coerceAtLeast(0), yePage = 0,
+            )
+            is ExIntent.SelectYearEndPage -> ui = ui.copy(yePage = intent.page.coerceAtLeast(0))
+            is ExIntent.SetYearEndLanguage -> {
+                val archive = ui.yearEndArchive
+                val cur = archive?.lists?.firstOrNull { it.id == ui.yeListId }
+                val years = archive?.years().orEmpty()
+                val effYear = if (ui.yeYear != 0 && ui.yeYear in years) ui.yeYear else years.firstOrNull() ?: 0
+                val keep = cur != null &&
+                    (intent.language.isEmpty() || cur.language == intent.language) &&
+                    (ui.yeSourceType.isEmpty() || cur.sourceType == ui.yeSourceType) &&
+                    (ui.yeAllYears || cur.year == effYear)
+                ui = ui.copy(
+                    yeLanguage = intent.language,
+                    yeListId = if (keep) ui.yeListId else "",
+                    yeSection = 0,
+                    yePage = 0,
+                )
+            }
+            is ExIntent.SetYearEndSource -> {
+                val archive = ui.yearEndArchive
+                val cur = archive?.lists?.firstOrNull { it.id == ui.yeListId }
+                val years = archive?.years().orEmpty()
+                val effYear = if (ui.yeYear != 0 && ui.yeYear in years) ui.yeYear else years.firstOrNull() ?: 0
+                val keep = cur != null &&
+                    (intent.sourceType.isEmpty() || cur.sourceType == intent.sourceType) &&
+                    (ui.yeLanguage.isEmpty() || cur.language == ui.yeLanguage) &&
+                    (ui.yeAllYears || cur.year == effYear)
+                ui = ui.copy(
+                    yeSourceType = intent.sourceType,
+                    yeListId = if (keep) ui.yeListId else "",
+                    yeSection = 0,
+                    yePage = 0,
+                )
+            }
+            is ExIntent.OpenYearEndShow -> {
+                val archive = ui.yearEndArchive ?: return
+                val show = archive.show(intent.showId) ?: run {
+                    vm.toast("找不到这个节目")
+                    return
+                }
+                val feed = show.feedUrl.orEmpty()
+                ui = ui.copy(
+                    yearPreview = ExYearPreview(
+                        showId = show.id,
+                        feedUrl = feed,
+                        loading = show.subscribable,
+                    ),
+                )
+                if (show.subscribable) {
+                    vm.previewYearEndFeed(feed) { res ->
+                        if (ui.yearPreview?.showId == show.id) {
+                            ui = ui.copy(
+                                yearPreview = ui.yearPreview?.copy(
+                                    loading = false,
+                                    episodes = res.getOrNull().orEmpty().map {
+                                        ExYearEpisode(title = it.title, date = it.date, seconds = it.seconds)
+                                    },
+                                    error = if (res.isSuccess) null else "无法获取最近单集",
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+            ExIntent.CloseYearEndShow -> {
+                vm.cancelYearEndPreview()
+                ui = ui.copy(yearPreview = null)
+            }
+            is ExIntent.SubscribeYearEndShow -> vm.subscribeYearEndFeed(intent.feedUrl, intent.name)
+            is ExIntent.OpenYearEndLink -> {
+                val link = intent.url.takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: return
+                val opened = runCatching {
+                    app.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }.isSuccess
+                if (!opened) vm.toast("无法打开浏览器：未找到可用的浏览器")
+            }
             // ---- 节目详情 ----
             is ExIntent.OpenShow -> {
                 val from = ui.view
+                if (from == ExView.YearEnd) {
+                    vm.cancelYearEndPreview()
+                }
                 ui = ui.copy(
                     view = ExView.ShowDetail,
                     sheet = ExSheet.None,
                     chartOpen = false,
+                    yearPreview = if (from == ExView.YearEnd) null else ui.yearPreview,
                     showId = intent.id,
                     showReturn = if (from == ExView.ShowDetail) ui.showReturn else from,
                     showTab = ExShowTab.New,
@@ -2288,6 +2477,12 @@ class ExpressiveBridge internal constructor(
                 ui.copy(view = s.playerReturn, sheet = ExSheet.None)
             }
             s.view == ExView.Transcript && s.trFocus -> ui.copy(trFocus = false)
+            // 年度榜单：节目预览浮层开着时先收浮层，再退回发现页
+            s.view == ExView.YearEnd && s.yearPreview != null -> {
+                vm.cancelYearEndPreview()
+                ui.copy(yearPreview = null)
+            }
+            s.view == ExView.YearEnd -> ui.copy(view = ExView.Discover, sheet = ExSheet.None, yearPreview = null)
             // 字幕页查找到半：返回键先收起查找栏（保留页面），再退页面。
             s.view == ExView.Transcript && s.trSearchOpen -> ui.copy(trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
             s.view == ExView.Transcript -> ui.copy(view = s.trReturn, trRadioLyrics = false, trFocus = false, trLookup = false, trJumpSec = null, trTab = ExTrTab.Text, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())

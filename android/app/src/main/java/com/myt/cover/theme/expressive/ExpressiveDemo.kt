@@ -1537,6 +1537,19 @@ class ExpressiveDemoController(
         reduceSearch(s, intent)?.let { return it }
         reduceChart(s, intent)?.let { return it }
         reduceShell(s, intent)?.let { return it }
+        reducePlayback(s, intent)?.let { return it }
+        reduceDiscoverAndShow(s, intent)?.let { return it }
+        reducePanels(s, intent)?.let { return it }
+        reduceVideo(s, intent)?.let { return it }
+        reduceMe(s, intent)?.let { return it }
+        reduceSettingsA(s, intent)?.let { return it }
+        reduceSettingsB(s, intent)?.let { return it }
+        reduceSettingsC(s, intent)?.let { return it }
+        return s
+    }
+
+    /** 播放控制与队列、下载、收藏夹（预览替身） */
+    private fun reducePlayback(s: ExUiState, intent: ExIntent): ExUiState? {
         return when (intent) {
         ExIntent.TogglePlay -> {
             val ns = s.copy(isPlaying = !s.isPlaying)
@@ -1704,6 +1717,13 @@ class ExpressiveDemoController(
                 )
             )
         }
+        else -> null
+        }
+    }
+
+    /** 发现、全部节目、我的播客、添加订阅与节目详情（预览替身） */
+    private fun reduceDiscoverAndShow(s: ExUiState, intent: ExIntent): ExUiState? {
+        return when (intent) {
         // ---- 发现 ----
         ExIntent.OpenDiscover -> withDiscover(s.copy(view = ExView.Discover, sheet = ExSheet.None, chartOpen = false), s.discoverChip)
         is ExIntent.SetDiscoverChip -> if (s.view == ExView.Discover) withDiscover(s, intent.chip) else s
@@ -1841,6 +1861,13 @@ class ExpressiveDemoController(
                 positionMs = intent.startSec?.let { (it * 1000.0).toLong() } ?: s.positionMs,
             )
         }
+        else -> null
+        }
+    }
+
+    /** 单集正文四面板与悬浮字幕/广告区间设置（预览替身） */
+    private fun reducePanels(s: ExUiState, intent: ExIntent): ExUiState? {
+        return when (intent) {
         // ---- 单集正文四面板：广告区间 / 本集问答 / Podcasting 2.0 / 离线语音转写 ----
         // 广告区间跳过：设置页与单集正文面板共用同一份 skipAds / skipLevelKey。
         ExIntent.ToggleAdAutoSkip -> if (s.view == ExView.EpisodeDetail) withPanels(s.copy(skipAds = !s.skipAds)) else s
@@ -2053,6 +2080,13 @@ class ExpressiveDemoController(
             bookmarks = ExpressiveDemoData.bookmarks(),
             notes = ExpressiveDemoData.notes(),
         )
+        else -> null
+        }
+    }
+
+    /** 视频播放与字幕浮层（预览替身） */
+    private fun reduceVideo(s: ExUiState, intent: ExIntent): ExUiState? {
+        return when (intent) {
         // ---- 视频播放 ----
         is ExIntent.OpenVideo -> {
             val id = intent.id ?: s.nowPlayingId
@@ -2166,6 +2200,13 @@ class ExpressiveDemoController(
                 )
             }
         }
+        else -> null
+        }
+    }
+
+    /** 我的、实时识别、外观与播放偏好（预览替身） */
+    private fun reduceMe(s: ExUiState, intent: ExIntent): ExUiState? {
+        return when (intent) {
         // ---- 我的 ----
         ExIntent.OpenListening -> withListening(s.copy(view = ExView.Listening, sheet = ExSheet.None))
         ExIntent.OpenMe -> withMe(s.copy(view = ExView.Me, sheet = ExSheet.None))
@@ -2341,6 +2382,13 @@ class ExpressiveDemoController(
         is ExIntent.SetGlass -> s.copy(glass = intent.on)
         is ExIntent.SetMotion -> s.copy(motion = intent.on)
         is ExIntent.SetDynamicColor -> s.copy(dynamicColor = intent.on)
+        else -> null
+        }
+    }
+
+    /** 设置：播放偏好、在线模型、缓存、导入导出与备份同步（预览替身） */
+    private fun reduceSettingsA(s: ExUiState, intent: ExIntent): ExUiState? {
+        return when (intent) {
         // ---- 设置：播放偏好 / 模块开关 / 自动刷新与收件箱（与正式产品同一批 VM 开关）----
         is ExIntent.SetAutoNext -> s.copy(autoNext = intent.on)
         is ExIntent.SetGapless -> s.copy(gapless = intent.on)
@@ -2456,6 +2504,13 @@ class ExpressiveDemoController(
                 backupCount = maxOf(s.backupCount, 1),
             )
         }
+        else -> null
+        }
+    }
+
+    /** 设置：订阅与 RSS、插件（预览替身） */
+    private fun reduceSettingsB(s: ExUiState, intent: ExIntent): ExUiState? {
+        return when (intent) {
         // ---- 设置：订阅与 RSS（OPML / 外部源 / 代理与镜像 / 内置节目订阅）----
         ExIntent.ExportOpml -> s // 导出 OPML 在预览里不写文件
         is ExIntent.SetSettingsFeedInput -> s.copy(settingsFeedInput = intent.text)
@@ -2537,6 +2592,13 @@ class ExpressiveDemoController(
         is ExIntent.RemoveInstalledPlugin -> s.copy(
             installedPlugins = s.installedPlugins.filterNot { it.id == intent.id },
         )
+        else -> null
+        }
+    }
+
+    /** 设置：关于与返回键（预览替身） */
+    private fun reduceSettingsC(s: ExUiState, intent: ExIntent): ExUiState? {
+        return when (intent) {
         // ---- 设置：关于（预览不开外部浏览器；开源许可原地展开 / 收起）----
         ExIntent.OpenProjectHomepage -> s
         ExIntent.ToggleLicenses -> s.copy(licensesExpanded = !s.licensesExpanded)
@@ -2594,9 +2656,10 @@ class ExpressiveDemoController(
             )
             else -> s
         }
-            else -> s
+        else -> null
+        }
     }
-    }
+
 }
 
 /** 预览版本集查找：对 [ExTranscriptLine] 做与正式 `TranscriptSearch.find` 同口径的扫描（英文原文 + 中文译文，大小写不敏感，按出现顺序）。 */

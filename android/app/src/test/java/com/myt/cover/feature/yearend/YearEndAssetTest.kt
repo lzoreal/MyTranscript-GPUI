@@ -1,0 +1,113 @@
+package com.myt.cover.feature.yearend
+
+import android.app.Application
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.io.File
+
+/** 随包内置年度档案真实快照与本地缓存回退（Robolectric 读取合并后的 assets）。 */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class YearEndAssetTest {
+    private val app: Application get() = RuntimeEnvironment.getApplication()
+
+    private fun readAsset(): String =
+        app.assets.open(YearEndRepository.FILE_NAME).bufferedReader(Charsets.UTF_8).use { it.readText() }
+
+    @Test
+    fun bundled_snapshot_matches_windows_archive_coverage() {
+        val archive = requireNotNull(YearEndArchive.parse(readAsset())) { "bundled year-end asset must parse" }
+        assertEquals(1, archive.schemaVersion)
+        assertEquals("2026-12-25T06:25:28Z", archive.generatedAt)
+        assertEquals(113, archive.lists.size)
+        assertEquals(1106, archive.shows.size)
+        assertEquals(1977, archive.entryCount)
+        assertEquals(listOf(2026, 2025, 2024, 2023, 2022), archive.years())
+        assertEquals(1040, archive.shows.count { it.subscribable })
+        assertEquals(21, archive.lists.count { it.partial })
+        assertEquals(125, archive.lists.sumOf { it.sections.size })
+
+        // 5 类来源都存在且固定顺序
+        assertEquals(
+            listOf("editorial", "platform_chart", "audience_choice", "industry_award", "genre_selection"),
+            archive.presentSourceTypes(),
+        )
+        assertEquals(63, archive.countFor(sourceType = "editorial"))
+        assertEquals(17, archive.countFor(sourceType = "platform_chart"))
+        assertEquals(4, archive.countFor(sourceType = "audience_choice"))
+        assertEquals(20, archive.countFor(sourceType = "industry_award"))
+        assertEquals(9, archive.countFor(sourceType = "genre_selection"))
+        // 语言与年份分布
+        assertEquals(15, archive.countFor(language = "zh"))
+        assertEquals(98, archive.countFor(language = "en"))
+        assertEquals(28, archive.countForYear(2026))
+        assertEquals(22, archive.countForYear(2025))
+        assertEquals(23, archive.countForYear(2024))
+        assertEquals(20, archive.countForYear(2023))
+        assertEquals(20, archive.countForYear(2022))
+        // 筛选条口径：某年 + 语言下的原榜计数
+        assertEquals(archive.lists.count { it.year == 2026 && it.language == "en" }, archive.countForYear(2026, "en"))
+        assertEquals(archive.lists.count { it.year == 2026 && it.sourceType == "editorial" }, archive.countForYear(2026, "", "editorial"))
+
+        // 字段完整性与标签
+        assertTrue(archive.lists.all { it.id.isNotBlank() && it.outlet.isNotBlank() && it.title.isNotBlank() && it.year >= 2022 })
+        assertTrue(archive.lists.all { it.sections.isNotEmpty() && it.entryCount > 0 })
+        assertTrue(archive.lists.any { it.kind == "alphabetical" })
+        assertTrue(archive.lists.any { it.kind == "unranked" })
+        assertTrue(archive.lists.any { it.kind == "ranked" })
+        assertTrue(archive.lists.any { it.kindLabel == "字母序" })
+
+        // 至少一个 real 节目能解析上榜记录；未解析 show 也可通过 showId 查询不到（只读）
+        val withRanks = archive.shows.firstOrNull { archive.ranksFor(it.id).isNotEmpty() }
+        assertNotNull("snapshot should contain at least one ranked show", withRanks)
+        assertTrue(archive.ranksFor(withRanks!!.id, limit = 3).size in 1..3)
+        assertTrue(archive.ranksFor("not-a-real-show").isEmpty())
+    }
+
+    @Test
+    fun repository_falls_back_to_asset_on_corrupt_cache_and_prefers_valid_cache() {
+        val repo = YearEndRepository(app)
+        val cache = File(app.filesDir, YearEndRepository.FILE_NAME)
+        cache.delete()
+
+        // 无缓存 → 读内置快照
+        val fresh = requireNotNull(repo.loadLocal())
+        assertEquals(113, fresh.lists.size)
+
+        // 缓存损坏 → 回退内置快照
+        cache.writeText("{broken", Charsets.UTF_8)
+        val recovered = requireNotNull(repo.loadLocal())
+        assertEquals(113, recovered.lists.size)
+
+        // 缓存是更高版本的镜像 → 优先使用缓存
+        cache.writeText(
+            """{"schemaVersion":1,"generatedAt":"2026-12-26T00:00:00Z","lists":[],"shows":[]}""",
+            Charsets.UTF_8,
+        )
+        val cached = requireNotNull(repo.loadLocal())
+        assertEquals("2026-12-26T00:00:00Z", cached.generatedAt)
+        assertTrue(cached.lists.isEmpty())
+
+        // 缓存是更高 schema → 不能解析，继续回退内置快照
+        cache.writeText("""{"schemaVersion":99,"lists":[],"shows":[]}""", Charsets.UTF_8)
+        assertEquals(113, requireNotNull(repo.loadLocal()).lists.size)
+        cache.delete()
+    }
+
+    @Test
+    fun remote_snapshot_is_newer_only_when_generated_at_is_lexicographically_greater() {
+        assertTrue(YearEndRepository.isNewer("2026-12-26T00:00:00Z", "2026-12-25T06:25:28Z"))
+        assertFalse(YearEndRepository.isNewer("2026-12-25T06:25:28Z", "2026-12-25T06:25:28Z"))
+        assertFalse(YearEndRepository.isNewer("2026-12-24T00:00:00Z", "2026-12-25T06:25:28Z"))
+        assertTrue(YearEndRepository.isNewer("2026-12-25T00:00:00Z", ""))
+        assertFalse(YearEndRepository.isNewer("", "2026-12-25T06:25:28Z"))
+        assertFalse(YearEndRepository.isNewer("", ""))
+    }
+}

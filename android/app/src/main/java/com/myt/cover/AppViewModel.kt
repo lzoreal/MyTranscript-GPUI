@@ -55,6 +55,10 @@ import com.myt.cover.feature.ai.AndroidAiGateway
 import com.myt.cover.feature.settings.AndroidBackupSyncGateway
 import com.myt.cover.feature.downloads.AndroidDownloadsGateway
 import com.myt.cover.feature.library.AndroidExternalFeedsGateway
+import com.myt.cover.feature.yearend.YearEndArchive
+import com.myt.cover.feature.yearend.YearEndController
+import com.myt.cover.feature.yearend.YearEndFeedEpisode
+import com.myt.cover.feature.yearend.YearEndRepository
 import com.myt.cover.feature.settings.AndroidAdSkipPrefs
 import com.myt.cover.feature.settings.AndroidAiPrefs
 import com.myt.cover.feature.settings.AndroidAsrPrefs
@@ -446,6 +450,37 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val externalEpisodesByShow: Map<String, List<Episode>> get() = externalFeedsState.episodesByShow
     private val externalEpisodesById: Map<String, Episode> get() = externalFeedsState.episodesById
     private val chapterStates: Map<String, ChapterLoadState> get() = externalFeedsState.chapters
+
+    // ---------- 年度榜单档案（发现页「年度榜单」）：随包快照 + 远程同步 + 节目 RSS 预览 ----------
+    internal val yearEndController by lazy {
+        YearEndController(
+            repo = YearEndRepository(getApplication()),
+            scope = viewModelScope,
+            loadFeedPreview = { feedUrl ->
+                withContext(Dispatchers.IO) {
+                    val feed = externalFeedsGateway.loadFeed(feedUrl, force = false)
+                    val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US)
+                    feed.items.take(8).map { item ->
+                        YearEndFeedEpisode(
+                            title = item.title.ifBlank { "未命名单集" },
+                            date = item.pubDateMillis?.let { ms -> fmt.format(java.util.Date(ms)) }.orEmpty(),
+                            seconds = item.durationSec.coerceAtLeast(0),
+                        )
+                    }
+                }
+            },
+        )
+    }
+
+    fun loadYearEndArchive(onReady: (YearEndArchive?) -> Unit) = yearEndController.loadLocal(onReady)
+
+    fun syncYearEndArchive(current: YearEndArchive?, onNewer: (YearEndArchive) -> Unit) =
+        yearEndController.syncRemote(current, onNewer)
+
+    fun previewYearEndFeed(feedUrl: String, onResult: (Result<List<YearEndFeedEpisode>>) -> Unit) =
+        yearEndController.previewFeed(feedUrl, onResult)
+
+    fun cancelYearEndPreview() = yearEndController.cancelPreview()
 
     // ---------- 离线 ASR（Vosk） ----------
     // 状态与任务在 AsrController；这里保留 Compose 可观察镜像与 UI 兼容只读属性。

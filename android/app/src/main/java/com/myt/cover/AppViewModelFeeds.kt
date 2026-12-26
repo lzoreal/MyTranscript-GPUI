@@ -228,6 +228,23 @@ fun AppViewModel.registerExternalFeed(normalized: String): Boolean =
 
 fun AppViewModel.addExternalFeed(raw: String): Boolean = externalFeedsController.addExternalFeed(raw)
 
+/** 年度榜单节目直接带 RSS：规范化后并入外部 RSS 流水线（载入完成自动订阅），返回是否新注册。 */
+fun AppViewModel.subscribeYearEndFeed(raw: String, name: String): Boolean {
+    val normalized = ExternalFeedMapper.normalizeUrl(raw)
+    if (normalized == null) {
+        toast("请输入有效的 RSS 地址（http/https）")
+        return false
+    }
+    val label = name.trim().ifBlank { PodcastRss.hostOf(normalized) }
+    if (normalized in externalFeedUrls) {
+        toast("已订阅：$label")
+        return false
+    }
+    val added = externalFeedsController.registerExternalFeed(normalized)
+    toast(if (added) "已订阅：$label" else "已在订阅列表：$label")
+    return added
+}
+
 fun AppViewModel.removeExternalFeed(url: String) = externalFeedsController.removeExternalFeed(url)
 
     // ---------- 真实章节（RSS 章节标签 / Podcast Chapters JSON，委托 ExternalFeedsController） ----------

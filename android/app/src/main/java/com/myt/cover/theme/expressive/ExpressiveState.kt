@@ -1,6 +1,7 @@
 package com.myt.cover.theme.expressive
 
 import androidx.compose.runtime.Immutable
+import com.myt.cover.feature.yearend.YearEndArchive
 import com.myt.cover.model.Chapter
 import com.myt.cover.model.Episode
 import com.myt.cover.model.Show
@@ -12,7 +13,7 @@ import com.myt.cover.reader.TranscriptSearch
 import java.util.Locale
 
 /** 主题内的一级画面。 */
-enum class ExView { Home, Me, Inbox, History, Stats, Radio, LocalFiles, Notes, Favorites, Downloads, Discover, AllShows, Library, ShowDetail, EpisodeDetail, Search, Player, Transcript, Listening, Video, Cards, Settings }
+enum class ExView { Home, Me, Inbox, History, Stats, Radio, LocalFiles, Notes, Favorites, Downloads, Discover, YearEnd, AllShows, Library, ShowDetail, EpisodeDetail, Search, Player, Transcript, Listening, Video, Cards, Settings }
 
 /** 节目详情单集筛选（对应经典 ShowScreen 的 最新/最早/未听/已下载 四枚芯片）。 */
 enum class ExShowTab(val label: String) { New("最新"), Old("最早"), Unheard("未听"), Offline("已下载") }
@@ -895,6 +896,26 @@ enum class ExRadioCat(val key: String, val label: String) {
     Kids("kids", "少儿"),
 }
 
+/** 年度榜单节目预览：RSS 最近单集一行。 */
+@Immutable
+data class ExYearEpisode(val title: String, val date: String, val seconds: Int)
+
+/** 年度榜单节目详情浮层（对齐 Windows `PodcastPreview`）：先给档案资料与上榜记录，再异步补最近 8 集。 */
+@Immutable
+data class ExYearPreview(
+    val showId: String,
+    val feedUrl: String,
+    val loading: Boolean = false,
+    val episodes: List<ExYearEpisode> = emptyList(),
+    val error: String? = null,
+    /** 已订阅时对应节目 id（用于「查看节目」）；未订阅为 null。 */
+    val subscribedShowId: String? = null,
+    /** feed 已注册、正在载入订阅。 */
+    val pending: Boolean = false,
+) {
+    val hasFeed: Boolean get() = feedUrl.startsWith("http://") || feedUrl.startsWith("https://")
+}
+
 /**
  * 表现力主题的完整 UI 状态（唯一数据源）。
  *
@@ -1058,6 +1079,24 @@ data class ExUiState(
     val chartLoading: Boolean = false,
     val chartError: String? = null,
     val chartEntries: List<ExChartEntry> = emptyList(),
+
+    // ---- 年度榜单档案（发现页入口 → ExView.YearEnd；与 Windows「年度档案」同口径）----
+    /** 当前快照（本地缓存 / 内置 / 远程更新后）；null = 正在加载。 */
+    val yearEndArchive: YearEndArchive? = null,
+    /** 顶部年份条选中「全部」：展示按年份分列的纯文字目录。 */
+    val yeAllYears: Boolean = false,
+    val yeYear: Int = 0,
+    /** 当前聚焦的原榜 id；空串 / 不在当前筛选里时取筛选结果第一份。 */
+    val yeListId: String = "",
+    val yeSection: Int = 0,
+    val yePage: Int = 0,
+    /** 语言 / 来源类型筛选（空串 = 全部）。 */
+    val yeLanguage: String = "",
+    val yeSourceType: String = "",
+    /** 节目预览浮层（null = 未打开）。 */
+    val yearPreview: ExYearPreview? = null,
+    /** 已订阅 / 订阅载入中的外部 feed（规范化小写 → 档案卡片直接显示「已订阅」）。 */
+    val yeOnFeeds: Set<String> = emptySet(),
 
     // ---- 节目详情（仅 ShowDetail 视图填充）----
     /** 当前详情节目 id；离开详情后为 null。 */
@@ -1430,6 +1469,25 @@ sealed interface ExIntent {
     data class SubscribeChart(val appleId: String) : ExIntent
     /** 用外部浏览器打开榜单条目的 Apple 链接。 */
     data class OpenChartLink(val appleId: String) : ExIntent
+    // ---- 年度榜单档案（发现页 → ExView.YearEnd） ----
+    data object OpenYearEnd : ExIntent
+    /** 年份条「全部」：按年份分列的纯文字目录。 */
+    data object SelectYearEndAll : ExIntent
+    data class SelectYearEndYear(val year: Int) : ExIntent
+    data class SelectYearEndList(val id: String) : ExIntent
+    data class SelectYearEndSection(val index: Int) : ExIntent
+    data class SelectYearEndPage(val page: Int) : ExIntent
+    /** 语言筛选（空串 = 全部）。 */
+    data class SetYearEndLanguage(val language: String) : ExIntent
+    /** 来源类型筛选（空串 = 全部，或 editorial / industry_award / ...）。 */
+    data class SetYearEndSource(val sourceType: String) : ExIntent
+    /** 点榜单卡片：打开节目详情预览（档案资料 + 上榜记录 + RSS 最近单集）。 */
+    data class OpenYearEndShow(val showId: String) : ExIntent
+    data object CloseYearEndShow : ExIntent
+    /** 预览浮层里订阅节目（feedUrl 直入外部 RSS 流水线）。 */
+    data class SubscribeYearEndShow(val feedUrl: String, val name: String) : ExIntent
+    /** 用外部浏览器打开原榜链接。 */
+    data class OpenYearEndLink(val url: String) : ExIntent
     // ---- 节目详情 ----
     data class OpenShow(val id: String) : ExIntent
     data class SetShowTab(val tab: ExShowTab) : ExIntent
