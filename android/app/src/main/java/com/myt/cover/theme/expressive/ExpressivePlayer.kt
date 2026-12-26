@@ -3,6 +3,7 @@ package com.myt.cover.theme.expressive
 import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,25 +83,27 @@ private fun PlayerTopBar(
     val p = exPalette()
     val ep = state.nowPlaying ?: return
     Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 14.dp).height(54.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp).height(56.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // 对齐 SimpMusic M3 Expressive 顶栏：左 44dp 圆底收起键、中间两行 NOW PLAYING/节目名、右 44dp 圆角方底更多键。
         ExIconButton(
             icon = MpIconKind.ChevronDown,
             contentDescription = "收起播放页",
             onClick = { send(ExIntent.Back) },
-            size = 40.dp,
-            iconSize = 21.dp,
+            size = 44.dp,
+            iconSize = 22.dp,
             glass = false,
+            container = p.surfaceHigh,
             tint = p.onSurface,
         )
         if (!plain) {
             Column(
-                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                ExText("正在播放", size = 10.5.sp, weight = FontWeight.SemiBold, color = p.onSurfaceVariant, letterSpacing = 0.8.sp)
-                ExText(ep.show.name, size = 12.5.sp, weight = FontWeight.SemiBold, maxLines = 1)
+                ExText("正在播放", size = 10.5.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant, letterSpacing = 0.8.sp)
+                ExText(ep.show.name, size = 13.sp, weight = FontWeight.SemiBold, maxLines = 1)
             }
         } else {
             Spacer(Modifier.weight(1f))
@@ -115,7 +120,7 @@ private fun PlayerTopBar(
                 glass = false,
                 tint = if (liveHere) p.primary else p.onSurfaceVariant,
             )
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(4.dp))
         }
         ExIconButton(
             icon = MpIconKind.QueueAdd,
@@ -126,7 +131,7 @@ private fun PlayerTopBar(
             glass = false,
             tint = p.onSurfaceVariant,
         )
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(4.dp))
         ExIconButton(
             icon = MpIconKind.Info,
             contentDescription = "单集详情",
@@ -137,15 +142,17 @@ private fun PlayerTopBar(
             tint = p.onSurfaceVariant,
         )
         if (!plain) {
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(4.dp))
             ExGlyphButton(
                 glyph = ExGlyphKind.Captions,
                 contentDescription = "字幕与文字稿",
                 onClick = { send(ExIntent.OpenTranscript) },
-                size = 40.dp,
+                size = 44.dp,
                 iconSize = 21.dp,
                 glass = false,
-                tint = p.onSurfaceVariant,
+                container = p.surfaceHigh,
+                tint = p.onSurface,
+                shape = RoundedCornerShape(14.dp),
             )
         }
     }
@@ -271,35 +278,27 @@ private fun PlayerChapters(state: ExUiState, send: (ExIntent) -> Unit, modifier:
     }
 }
 
-@Composable
-private fun FootAction(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    leading: (@Composable () -> Unit)? = null,
-    selected: Boolean = false,
-) {
-    val p = exPalette()
-    Row(
-        modifier = modifier
-            .height(44.dp)
-            .clip(RoundedCornerShape(50))
-            .exClick(onClick = onClick, pressScale = 0.95f, highlight = 0.05f)
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        if (leading != null) leading()
-        ExText(
-            text = text,
-            color = if (selected) p.primary else p.onSurface,
-            size = 12.5.sp,
-            weight = FontWeight.SemiBold,
-        )
-    }
+/** 连体胶囊槽位形状（对齐 SimpMusic ExpressiveConnectedGroup）：左端 24/6、中间 6、右端 6/24。 */
+private fun connectedSlotShape(index: Int, count: Int): RoundedCornerShape = when {
+    count <= 1 -> RoundedCornerShape(24.dp)
+    index == 0 -> RoundedCornerShape(topStart = 24.dp, topEnd = 6.dp, bottomEnd = 6.dp, bottomStart = 24.dp)
+    index == count - 1 -> RoundedCornerShape(topStart = 6.dp, topEnd = 24.dp, bottomEnd = 24.dp, bottomStart = 6.dp)
+    else -> RoundedCornerShape(6.dp)
 }
 
-/** 页脚快捷操作：倍速 / 睡眠定时 / 下载（沉浸样式多一个「文字稿」入口）。 */
+private data class FootSpec(
+    val label: String,
+    val selected: Boolean,
+    val onClick: () -> Unit,
+    val mp: MpIconKind? = null,
+    val glyph: ExGlyphKind? = null,
+)
+
+/**
+ * 页脚快捷操作（倍速 / 睡眠定时 / 译文 / 下载 / 分享；沉浸样式多一个「文字稿」入口）。
+ * 对齐 SimpMusic M3 Expressive 的连体色调槽：48dp 高、3dp 间距、两端 24dp 大圆角与中间 6dp 小圆角；
+ * 未激活 surfaceHigh + onSurfaceVariant，激活 primary + onPrimary。
+ */
 @Composable
 private fun FootRow(
     state: ExUiState,
@@ -309,41 +308,128 @@ private fun FootRow(
 ) {
     val p = exPalette()
     val ep = state.nowPlaying ?: return
+    val specs = buildList {
+        if (includeTranscript) {
+            add(FootSpec("文字稿", false, { send(ExIntent.OpenTranscript) }, glyph = ExGlyphKind.Captions))
+        }
+        add(FootSpec("倍速 ${ExFormat.speedLabel(state.speed)}", false, { send(ExIntent.CycleSpeed) }, mp = MpIconKind.Speed))
+        add(FootSpec(state.sleepLabel ?: "睡眠定时", state.sleepLabel != null, { send(ExIntent.ToggleSleepTimer) }, mp = MpIconKind.Sleep))
+        add(FootSpec(if (state.bilingual) "译文" else "仅英文", state.bilingual, { send(ExIntent.SetBilingual(!state.bilingual)) }, mp = MpIconKind.Book))
+        add(
+            FootSpec(
+                if (ep.isDownloaded) "已下载" else "下载",
+                ep.isDownloaded,
+                { send(ExIntent.ToggleDownload) },
+                mp = if (ep.isDownloaded) MpIconKind.Check else MpIconKind.Download,
+            )
+        )
+        add(FootSpec("分享", false, { send(ExIntent.ShareEpisode(ep.id)) }, mp = MpIconKind.Share))
+    }
     Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = if (includeTranscript) 18.dp else 14.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = modifier.fillMaxWidth().padding(horizontal = if (includeTranscript) 18.dp else 14.dp).height(48.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (includeTranscript) {
-            FootAction(
-                text = "文字稿",
-                onClick = { send(ExIntent.OpenTranscript) },
-                leading = { ExGlyph(ExGlyphKind.Captions, Modifier, p.onSurfaceVariant, 17.dp) },
-            )
+        specs.forEachIndexed { i, spec ->
+            val shape = connectedSlotShape(i, specs.size)
+            val fg = if (spec.selected) p.onPrimary else p.onSurfaceVariant
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(shape)
+                    .background(if (spec.selected) p.primary else p.surfaceHigh)
+                    .exClick(onClick = spec.onClick, pressScale = 0.96f, highlight = 0.05f)
+                    .padding(horizontal = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                val mp = spec.mp
+                val glyph = spec.glyph
+                if (mp != null) MpIcon(mp, Modifier.size(17.dp), fg)
+                else if (glyph != null) ExGlyph(glyph, Modifier, fg, 17.dp)
+                Spacer(Modifier.height(2.dp))
+                ExText(spec.label, color = fg, size = 10.sp, weight = FontWeight.Medium, maxLines = 1, textAlign = TextAlign.Center)
+            }
         }
-        FootAction(
-            text = "倍速 ${ExFormat.speedLabel(state.speed)}",
-            onClick = { send(ExIntent.CycleSpeed) },
+    }
+}
+
+/** 表现力主传输键：68dp 高圆角胶囊行（上一集 · 后退15 · 播放 · 前进30 · 下一集），间距 8dp、权重 0.6/0.7/1.2/0.7/0.6。 */
+@Composable
+private fun ExpressiveTransportRow(
+    state: ExUiState,
+    send: (ExIntent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val p = exPalette()
+    val sideShape = RoundedCornerShape(34.dp)
+    Row(
+        modifier = modifier.fillMaxWidth().height(68.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(0.6f)
+                .fillMaxHeight()
+                .clip(sideShape)
+                .background(p.secondaryContainer)
+                .exClick(onClick = { send(ExIntent.PrevEpisode) }, pressScale = 0.95f, highlight = 0.06f)
+                .semantics { contentDescription = "上一集" },
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) { MpIcon(MpIconKind.SkipPrev, Modifier.size(26.dp), p.onSecondaryContainer) }
+        Row(
+            modifier = Modifier
+                .weight(0.7f)
+                .fillMaxHeight()
+                .clip(sideShape)
+                .background(p.secondaryContainer)
+                .exClick(onClick = { send(ExIntent.SkipBy(-15)) }, pressScale = 0.95f, highlight = 0.06f)
+                .semantics { contentDescription = "后退 15 秒" },
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) { MpIcon(MpIconKind.Back15, Modifier.size(23.dp), p.onSecondaryContainer) }
+        // 播放键：主色胶囊，圆角随播放态在 22dp（播放中）↔ 34dp（暂停）间形变。
+        val playCorner by animateDpAsState(
+            targetValue = if (state.isPlaying) 22.dp else 34.dp,
+            animationSpec = tween(260),
+            label = "exPlayCorner",
         )
-        FootAction(
-            text = state.sleepLabel ?: "睡眠定时",
-            selected = state.sleepLabel != null,
-            onClick = { send(ExIntent.ToggleSleepTimer) },
-        )
-        FootAction(
-            text = if (state.bilingual) "译文" else "仅英文",
-            selected = state.bilingual,
-            onClick = { send(ExIntent.SetBilingual(!state.bilingual)) },
-        )
-        FootAction(
-            text = if (ep.isDownloaded) "已下载" else "下载",
-            selected = ep.isDownloaded,
-            onClick = { send(ExIntent.ToggleDownload) },
-        )
-        FootAction(
-            text = "分享",
-            onClick = { send(ExIntent.ShareEpisode(ep.id)) },
-        )
+        Row(
+            modifier = Modifier
+                .weight(1.2f)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(playCorner))
+                .background(p.primary)
+                .exClick(onClick = { send(ExIntent.TogglePlay) }, pressScale = 0.95f, highlight = 0.05f)
+                .semantics { contentDescription = if (state.isPlaying) "暂停" else "播放" },
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) { MpIcon(if (state.isPlaying) MpIconKind.Pause else MpIconKind.Play, Modifier.size(32.dp), p.onPrimary) }
+        Row(
+            modifier = Modifier
+                .weight(0.7f)
+                .fillMaxHeight()
+                .clip(sideShape)
+                .background(p.secondaryContainer)
+                .exClick(onClick = { send(ExIntent.SkipBy(30)) }, pressScale = 0.95f, highlight = 0.06f)
+                .semantics { contentDescription = "前进 30 秒" },
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) { ExGlyph(ExGlyphKind.Fwd30, Modifier, p.onSecondaryContainer, 23.dp) }
+        Row(
+            modifier = Modifier
+                .weight(0.6f)
+                .fillMaxHeight()
+                .clip(sideShape)
+                .background(p.secondaryContainer)
+                .exClick(onClick = { send(ExIntent.NextEpisode) }, pressScale = 0.95f, highlight = 0.06f)
+                .semantics { contentDescription = "下一集" },
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) { MpIcon(MpIconKind.SkipNext, Modifier.size(26.dp), p.onSecondaryContainer) }
     }
 }
 
@@ -402,8 +488,9 @@ private fun ExPlayerExpressive(
     val showLine = listOf(ep.show.name, ep.numberLabel).filter { it.isNotEmpty() }.joinToString(" · ")
     BoxWithConstraints(modifier.fillMaxSize()) {
         ExAmbient(ExAmbientMode.Page, Modifier.matchParentSize())
-        // 短屏（360×640dp 一类）按高度收缩封面，保证标题/芯片/进度/主播放键首屏可见。
-        val artSize = minOf(maxWidth - 32.dp, maxHeight * 0.34f)
+        // 短屏（360×640dp 一类）按高度收缩封面，保证标题/进度/传输键/连体槽首屏可见。
+        // 对齐 SimpMusic M3E 封面卡：左右 20dp 边距、1:1 正方形、28dp 圆角、平铺无外阴影。
+        val artSize = minOf(maxWidth - 40.dp, maxHeight * 0.36f)
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -412,98 +499,66 @@ private fun ExPlayerExpressive(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             PlayerTopBar(state, send)
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             val artShape = RoundedCornerShape(28.dp)
             ExCover(
                 show = ep.show,
                 shape = artShape,
                 monoSize = 44.sp,
-                modifier = Modifier
-                    .size(artSize)
-                    .shadow(26.dp, artShape, clip = false, spotColor = p.primary.copy(alpha = 0.30f)),
+                modifier = Modifier.size(artSize),
             )
-            Spacer(Modifier.height(18.dp))
-            Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Spacer(Modifier.height(16.dp))
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                // 信息行（对齐 ExpressiveTrackInfoRow）：左侧标题 18sp SemiBold + 节目名 13sp；
+                // 右侧 48dp 圆底喜欢键（未选 surfaceContainerHigh/onSurfaceVariant，选中 primary/onPrimary）。
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         ExText(
                             text = epTitle,
-                            size = 22.sp,
-                            weight = FontWeight.ExtraBold,
+                            size = 18.sp,
+                            weight = FontWeight.SemiBold,
                             maxLines = 2,
-                            lineHeight = 27.sp,
-                            letterSpacing = (-0.3).sp,
+                            lineHeight = 23.sp,
                         )
-                        Spacer(Modifier.height(4.dp))
-                        ExText(showLine, size = 13.sp, weight = FontWeight.SemiBold, color = p.onSurfaceVariant)
+                        Spacer(Modifier.height(2.dp))
+                        ExText(showLine, size = 13.sp, weight = FontWeight.Normal, color = p.onSurfaceVariant)
                     }
-                    Spacer(Modifier.width(10.dp))
-                    HeartButton(state.liked, send)
+                    Spacer(Modifier.width(12.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(if (state.liked) p.primary else p.surfaceHigh)
+                            .exClick(onClick = { send(ExIntent.ToggleLiked) }, pressScale = 0.94f)
+                            .semantics { contentDescription = if (state.liked) "取消喜欢" else "喜欢" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ExGlyph(
+                            if (state.liked) ExGlyphKind.HeartFilled else ExGlyphKind.Heart,
+                            Modifier,
+                            if (state.liked) p.onPrimary else p.onSurfaceVariant,
+                            22.dp,
+                        )
+                    }
                 }
-                Spacer(Modifier.height(14.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ExChip(
-                        text = if (state.liked) "已喜欢" else "喜欢",
-                        selected = state.liked,
-                        onClick = { send(ExIntent.ToggleLiked) },
-                        leading = {
-                            ExGlyph(
-                                if (state.liked) ExGlyphKind.HeartFilled else ExGlyphKind.Heart,
-                                Modifier,
-                                if (state.liked) p.onPrimary else p.onSurface,
-                                15.dp,
-                            )
-                        },
-                    )
-                    ExChip(
-                        text = "倍速 ${ExFormat.speedLabel(state.speed)}",
-                        onClick = { send(ExIntent.CycleSpeed) },
-                    )
-                    ExChip(
-                        text = state.sleepLabel ?: "睡眠定时",
-                        selected = state.sleepLabel != null,
-                        onClick = { send(ExIntent.ToggleSleepTimer) },
-                    )
-                    ExChip(
-                        text = if (state.bilingual) "译文" else "仅英文",
-                        selected = state.bilingual,
-                        onClick = { send(ExIntent.SetBilingual(!state.bilingual)) },
-                    )
-                    ExChip(
-                        text = if (ep.isDownloaded) "已下载" else "下载",
-                        selected = ep.isDownloaded,
-                        onClick = { send(ExIntent.ToggleDownload) },
-                        leading = {
-                            MpIcon(
-                                MpIconKind.Download,
-                                Modifier.size(15.dp),
-                                if (ep.isDownloaded) p.onPrimary else p.onSurface,
-                            )
-                        },
-                    )
-                }
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(10.dp))
                 PlayerChapters(state, send)
-                Spacer(Modifier.height(12.dp))
-                PlayerProgress(state, send)
-                Spacer(Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ExTransportTap(MpIconKind.Back15, "后退 15 秒", 58.dp, 30.dp, p.onSurface) { send(ExIntent.SkipBy(-15)) }
-                    Spacer(Modifier.width(38.dp))
-                    ExPlayButton(80.dp, p.primary, p.onPrimary, state.isPlaying) { send(ExIntent.TogglePlay) }
-                    Spacer(Modifier.width(38.dp))
-                    ExTransportTapGlyph(ExGlyphKind.Fwd30, "前进 30 秒", 58.dp, 30.dp, p.onSurface) { send(ExIntent.SkipBy(30)) }
-                }
-                Spacer(Modifier.height(8.dp))
-                FootRow(state, send, includeTranscript = false)
                 Spacer(Modifier.height(6.dp))
+                // 波浪进度条：播放中流动、暂停拉平，拖拽时圆点拉长为圆角柱。
+                ExWavySeekBar(
+                    progress = state.progress,
+                    onSeek = { f -> send(ExIntent.Seek((state.durationMs * f).toLong())) },
+                    playing = state.isPlaying,
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    ExText(ExFormat.clock(state.positionMs), size = 13.sp, weight = FontWeight.Normal, color = p.onSurfaceVariant)
+                    ExText("-" + ExFormat.clock(state.remainingMs), size = 13.sp, weight = FontWeight.Normal, color = p.onSurfaceVariant)
+                }
+                Spacer(Modifier.height(6.dp))
+                ExpressiveTransportRow(state, send)
+                Spacer(Modifier.height(14.dp))
+                FootRow(state, send, includeTranscript = false)
+                Spacer(Modifier.height(8.dp))
                 ExPlayerLiveSection(state, send, ep.id, Modifier.padding(horizontal = 2.dp).padding(bottom = 4.dp))
                 Spacer(Modifier.height(10.dp))
             }
@@ -531,7 +586,7 @@ private fun ExPlayerClassic(
         ) {
             PlayerTopBar(state, send)
             Spacer(Modifier.height(18.dp))
-            val artShape = RoundedCornerShape(22.dp)
+            val artShape = RoundedCornerShape(4.dp)
             ExCover(
                 show = ep.show,
                 shape = artShape,
@@ -713,7 +768,7 @@ private fun ExPlayerImmersive(
         ) {
             PlayerTopBar(state, send, plain = true)
             Spacer(Modifier.height(14.dp))
-            val artShape = RoundedCornerShape(14.dp)
+            val artShape = RoundedCornerShape(4.dp)
             ExCover(
                 show = ep.show,
                 shape = artShape,
