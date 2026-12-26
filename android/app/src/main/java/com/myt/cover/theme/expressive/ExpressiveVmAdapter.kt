@@ -1437,7 +1437,11 @@ class ExpressiveBridge internal constructor(
             ExIntent.OpenReaderStyle -> ui = ui.copy(sheet = ExSheet.Reader)
             is ExIntent.SetReaderFont -> vm.applyReaderFont(intent.sp)
             is ExIntent.SetReaderLead -> vm.applyReaderLead(intent.multiplier)
-            is ExIntent.SetBilingual -> vm.applyBilingual(intent.value)
+            is ExIntent.SetBilingual -> {
+                vm.applyBilingual(intent.value)
+                // 关掉双语后文字稿只能看英文，顶栏语言段控回到 EN，避免停在「简中」却什么都不显示。
+                if (!intent.value) ExpressivePrefs.setTrLang(app, ExTrLang.En)
+            }
             ExIntent.ToggleReaderAutoScroll -> vm.applyAutoScroll(!vm.autoScroll)
             is ExIntent.ReloadVideoTranscript -> vm.loadTranscript(intent.id, force = true)
             is ExIntent.VideoLineClick -> {
@@ -2219,6 +2223,10 @@ class ExpressiveBridge internal constructor(
             ExIntent.CloseSheet -> ui = ui.copy(sheet = ExSheet.None, lineTarget = null, word = null, shareId = null, share = null, feedInput = "", radioDetailId = null)
             // 返回页：正在播放 / 视频页固定回播放页；其它页（如底栏长按菜单的「看文字稿」）回原页；在文字稿里再发则保持原 trReturn。
             ExIntent.OpenTranscript -> {
+                if (!vm.moduleTranscript) {
+                    vm.toast("文字稿与字幕模块已关闭，可在设置 → 模块开关重新开启")
+                    return
+                }
                 val ret = when (ui.view) {
                     ExView.Player, ExView.Video -> ExView.Player
                     ExView.Transcript -> ui.trReturn
@@ -2235,7 +2243,11 @@ class ExpressiveBridge internal constructor(
                 trTab = ExTrTab.Text,
                 trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList(),
             )
-            is ExIntent.SetTrLang -> ExpressivePrefs.setTrLang(app, intent.lang)
+            is ExIntent.SetTrLang -> {
+                // 语言切到简中但双语总开关是关的：顺手打开双语，避免段控切了却看不到译文。
+                if (intent.lang == ExTrLang.Zh && !vm.bilingual) vm.applyBilingual(true)
+                ExpressivePrefs.setTrLang(app, intent.lang)
+            }
             // 字幕页本集分段（文字稿 / 笔记 / 书签 / 生词 / 章节）：切到非文字稿分段时收起查找与查词（面板不显示文字稿）。
             is ExIntent.SetTrTab -> ui = if (intent.tab == ExTrTab.Text) {
                 ui.copy(trTab = ExTrTab.Text)

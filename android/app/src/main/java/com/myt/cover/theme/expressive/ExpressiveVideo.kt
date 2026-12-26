@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -68,6 +69,9 @@ fun ExVideoView(
 ) {
     val p = exPalette()
     val v = state.video
+    val readerMetrics = exReaderMetrics(state.readerFontSp, state.readerLead)
+    val fontScale = readerMetrics.scale
+    val leadScale = readerMetrics.leadScale
     Column(modifier = modifier.fillMaxSize().padding(contentPadding)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
@@ -335,19 +339,20 @@ fun ExVideoView(
                             ) {
                                 ExText(
                                     text = line.en,
-                                    size = if (active) 15.5.sp else 14.5.sp,
+                                    size = (if (active) 15.5f else 14.5f).times(fontScale).sp,
                                     weight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                                     color = if (active) p.onSurface else p.onSurface.copy(alpha = 0.80f),
-                                    lineHeight = if (active) 22.sp else 21.sp,
+                                    lineHeight = (if (active) 22f else 21f).times(fontScale * leadScale).sp,
                                     maxLines = 4,
+                                    modifier = Modifier.testTag("ex-video-sub-${line.index}"),
                                 )
                                 if (line.zh != null) {
                                     ExText(
                                         text = line.zh,
-                                        size = if (active) 12.5.sp else 11.5.sp,
+                                        size = (if (active) 12.5f else 11.5f).times(fontScale).sp,
                                         weight = FontWeight.Medium,
                                         color = if (active) p.onSurfaceVariant else p.onSurfaceFaint,
-                                        lineHeight = 18.sp,
+                                        lineHeight = (18f * fontScale * leadScale).sp,
                                         maxLines = 3,
                                         modifier = Modifier.padding(top = 3.dp),
                                     )
@@ -388,7 +393,6 @@ private fun StageBadge(icon: MpIconKind, text: String, modifier: Modifier = Modi
 /** 「字幕样式」浮层：字号 / 行距 / 双语 / 跟随播放自动滚动（与主设置同源）。 */
 @Composable
 internal fun ReaderSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
-    val p = exPalette()
     ExSheetTitle(title = "字幕样式", closeContentDescription = "关闭字幕样式", onClose = { send(ExIntent.CloseSheet) })
     Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(bottom = 10.dp)) {
         ExSheetLabel("字号")
@@ -419,13 +423,6 @@ internal fun ReaderSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
         }
         ExSheetLabel("字幕")
         ExSwitchRow(label = "双语", checked = state.bilingual, onCheckedChange = { send(ExIntent.SetBilingual(it)) })
-        ExText(
-            text = if (state.bilingual) "当前：双语并排" else "当前：仅英文",
-            size = 11.5.sp,
-            weight = FontWeight.Medium,
-            color = p.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 4.dp),
-        )
         ExSheetLabel("同步")
         ExSwitchRow(
             label = "跟随播放自动滚动",

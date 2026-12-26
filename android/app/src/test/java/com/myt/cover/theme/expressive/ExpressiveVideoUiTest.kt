@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -290,6 +291,19 @@ class ExpressiveVideoUiTest {
         compose.onNodeWithText("复制这一句").assertExists()
         compose.onNodeWithText("从这一句朗读").assertExists()
         compose.onNodeWithText("跳到这一句").assertExists()
+    }
+
+    @Test
+    fun subtitle_style_font_and_lead_scale_video_subtitle_window() {
+        launch(videoState(video(), readerFontSp = 16f, readerLead = 1.3f))
+        compose.waitForIdle()
+        val small = compose.onNodeWithTag("ex-video-sub-1", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot.height
+        compose.runOnIdle { state = state.copy(readerFontSp = 28f, readerLead = 1.65f) }
+        compose.waitForIdle()
+        val large = compose.onNodeWithTag("ex-video-sub-1", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot.height
+        assertTrue("视频字幕窗应跟随字号/行距放大：$small → $large", large > small * 1.25f)
     }
 
     @Test

@@ -66,6 +66,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -79,11 +80,74 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.myt.cover.reader.ReaderStyle
 import com.myt.cover.reader.SearchField
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
 import com.myt.cover.ui.cleanCombinedClick
 import kotlin.math.roundToInt
+
+/**
+ * 字幕 / 文字稿排版尺寸，由主设置的「字号」（readerFontSp）与「行距」（readerLead）统一派生。
+ * 基准 17sp / 1.5 倍时与既有版式完全一致；「简中」模式英文比纯英文模式小一档，中文再小一档。
+ */
+internal data class ExReaderMetrics(
+    val scale: Float,
+    val leadScale: Float,
+    val currentEnSp: Float,
+    val normalEnSp: Float,
+    val focusEnSp: Float,
+    val currentEnLineSp: Float,
+    val normalEnLineSp: Float,
+    val focusEnLineSp: Float,
+    val zhCurrentEnSp: Float,
+    val zhNormalEnSp: Float,
+    val zhCurrentEnLineSp: Float,
+    val zhNormalEnLineSp: Float,
+    val currentZhSp: Float,
+    val normalZhSp: Float,
+    val focusZhSp: Float,
+    val currentZhLineSp: Float,
+    val normalZhLineSp: Float,
+    val focusZhLineSp: Float,
+)
+
+internal fun exReaderMetrics(fontSp: Float, lead: Float): ExReaderMetrics {
+    val f = ReaderStyle.clampFont(fontSp)
+    val l = ReaderStyle.clampLead(lead)
+    val scale = f / 17f
+    val leadScale = l / 1.5f
+    val normalEn = (f - 2.5f).coerceAtLeast(12f)
+    val currentEn = f + 6f
+    val focusEn = f + 11f
+    val normalZh = (f * 0.765f).coerceAtLeast(10.5f)
+    val currentZh = f * 0.97f
+    val focusZh = f * 0.82f
+    val zhCurrentEn = 20f * scale
+    val zhNormalEn = 13f * scale
+    return ExReaderMetrics(
+        scale = scale,
+        leadScale = leadScale,
+        currentEnSp = currentEn,
+        normalEnSp = normalEn,
+        focusEnSp = focusEn,
+        currentEnLineSp = currentEn * 1.26f * leadScale,
+        normalEnLineSp = normalEn * 1.38f * leadScale,
+        focusEnLineSp = focusEn * 1.214f * leadScale,
+        zhCurrentEnSp = zhCurrentEn,
+        zhNormalEnSp = zhNormalEn,
+        zhCurrentEnLineSp = zhCurrentEn * 1.30f * leadScale,
+        zhNormalEnLineSp = zhNormalEn * 1.385f * leadScale,
+        currentZhSp = currentZh,
+        normalZhSp = normalZh,
+        focusZhSp = focusZh,
+        currentZhLineSp = currentZh * 1.394f * leadScale,
+        normalZhLineSp = normalZh * 1.385f * leadScale,
+        focusZhLineSp = focusZh * 1.5f * leadScale,
+    )
+}
+
+internal val DefaultExReaderMetrics: ExReaderMetrics = exReaderMetrics(17f, 1.5f)
 
 /**
  * 字幕 / 文字稿：
@@ -245,6 +309,7 @@ private fun ExTranscriptFocus(
     modifier: Modifier = Modifier,
 ) {
     val p = exPalette()
+    val metrics = remember(state.readerFontSp, state.readerLead) { exReaderMetrics(state.readerFontSp, state.readerLead) }
     val lines = state.transcript
     val active = state.transcriptActiveLine
     // 句间静音 / 稿尾：保留上一句作为专注中心，避免整屏失去当前句；逐词高亮只在真正处于句内时开启。
@@ -271,7 +336,7 @@ private fun ExTranscriptFocus(
             )
         } else {
             val line = lines[current]
-            val zh = state.trLang == ExTrLang.Zh
+            val zh = state.trLang == ExTrLang.Zh && state.bilingual
             Column(
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -280,8 +345,8 @@ private fun ExTranscriptFocus(
                     .padding(horizontal = 24.dp, vertical = 96.dp),
             ) {
                 lines.getOrNull(current - 1)?.let { prev ->
-                    ExFocusContextLine(line = prev, zhMode = zh)
-                    Spacer(Modifier.height(26.dp))
+                    ExFocusContextLine(line = prev, zhMode = zh, metrics = metrics)
+                    Spacer(Modifier.height(26.dp * metrics.leadScale))
                 }
                 TranscriptLineItem(
                     line = line,
@@ -295,11 +360,12 @@ private fun ExTranscriptFocus(
                     wordPlaying = state.isPlaying,
                     wordSpeed = state.speed,
                     wordNextSec = lines.getOrNull(current + 1)?.startSec ?: line.endSec,
+                    metrics = metrics,
                     modifier = Modifier.semantics { contentDescription = "当前句：${line.en}" },
                 )
                 lines.getOrNull(current + 1)?.let { next ->
-                    Spacer(Modifier.height(26.dp))
-                    ExFocusContextLine(line = next, zhMode = zh)
+                    Spacer(Modifier.height(26.dp * metrics.leadScale))
+                    ExFocusContextLine(line = next, zhMode = zh, metrics = metrics)
                 }
             }
         }
@@ -316,7 +382,11 @@ private fun ExTranscriptFocus(
 
 /** 专注模式上下邻句：低对比作阅读上下文，不做高斯模糊（避免整屏糊成一团与额外离屏开销）。 */
 @Composable
-private fun ExFocusContextLine(line: ExTranscriptLine, zhMode: Boolean) {
+private fun ExFocusContextLine(
+    line: ExTranscriptLine,
+    zhMode: Boolean,
+    metrics: ExReaderMetrics = DefaultExReaderMetrics,
+) {
     val p = exPalette()
     val plainEn = remember(line.words, line.en) {
         if (line.words.isEmpty()) line.en else line.words.joinToString(" ") { it.text }
@@ -324,10 +394,10 @@ private fun ExFocusContextLine(line: ExTranscriptLine, zhMode: Boolean) {
     Column(Modifier.fillMaxWidth()) {
         ExText(
             text = plainEn,
-            size = 15.sp,
+            size = (15f * metrics.scale).sp,
             weight = FontWeight.Medium,
             maxLines = 2,
-            lineHeight = 21.sp,
+            lineHeight = (21f * metrics.scale * metrics.leadScale).sp,
             letterSpacing = (-0.1).sp,
             color = p.onSurfaceVariant.copy(alpha = 0.34f),
         )
@@ -335,10 +405,10 @@ private fun ExFocusContextLine(line: ExTranscriptLine, zhMode: Boolean) {
             Spacer(Modifier.height(4.dp))
             ExText(
                 text = line.zh,
-                size = 12.5.sp,
+                size = (12.5f * metrics.scale).sp,
                 weight = FontWeight.Medium,
                 maxLines = 2,
-                lineHeight = 18.sp,
+                lineHeight = (18f * metrics.scale * metrics.leadScale).sp,
                 color = p.onSurfaceVariant.copy(alpha = 0.26f),
             )
         }
@@ -361,16 +431,20 @@ private fun TranscriptLines(
     wordCurrent: Int = current,
 ) {
     val p = exPalette()
+    val metrics = remember(state.readerFontSp, state.readerLead) { exReaderMetrics(state.readerFontSp, state.readerLead) }
+    val autoScroll = state.readerAutoScroll
     // 自动居中：当前句变化 / 切换专注 / 切换语言 时把当前句滚到视口中心。
     // 书签「回到原文那一句」带定位秒数进入时，优先滚到目标行一次（与自动居中合并成单个滚动，避免并发滚动）；
-    // 之后照常跟随播放位置；换集后重新生效。本集查找生效时暂停跟随（改由命中行定位），避免与查找定位打架。
+    // 之后照常跟随播放位置；换集后重新生效。本集查找生效时暂停跟随（改由命中行定位），避免与查找定位打架；
+    // 关闭「跟随播放自动滚动」后只保留书签定位，不再跟随播放位置滚动。
     val latestCurrent by rememberUpdatedState(current)
     val jumpSec = state.trJumpSec
     val searchLive = state.trSearchLive
     var handledJump by remember(state.nowPlayingId) { mutableStateOf<Double?>(null) }
-    LaunchedEffect(lines.size, latestCurrent, focus, state.trLang, state.nowPlayingId, jumpSec, searchLive) {
+    LaunchedEffect(lines.size, latestCurrent, focus, state.trLang, state.nowPlayingId, jumpSec, searchLive, autoScroll) {
         if (lines.isEmpty() || searchLive) return@LaunchedEffect
         val pending = jumpSec != null && handledJump != jumpSec
+        if (!pending && !autoScroll) return@LaunchedEffect
         val target = if (pending) {
             handledJump = jumpSec
             ExpressiveMapping.jumpLineIndex(lines, jumpSec!!)
@@ -390,9 +464,9 @@ private fun TranscriptLines(
     val rangesZh = state.trSearchRangesZh
     LazyColumn(
         state = listState,
-        modifier = modifier,
+        modifier = modifier.testTag("ex-tr-list"),
         contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy(if (focus) 20.dp else 18.dp),
+        verticalArrangement = Arrangement.spacedBy((if (focus) 20.dp else 18.dp) * metrics.leadScale),
     ) {
         if (lines.isEmpty()) {
             item(key = "empty") {
@@ -410,7 +484,7 @@ private fun TranscriptLines(
                 line = line,
                 isCurrent = i == current,
                 focus = focus,
-                zhMode = state.trLang == ExTrLang.Zh,
+                zhMode = state.trLang == ExTrLang.Zh && state.bilingual,
                 lookup = lookup && !focus,
                 onClick = { send(ExIntent.Seek(line.startMs)) },
                 onLongClick = { send(ExIntent.TrLineLongPress(i)) },
@@ -424,6 +498,8 @@ private fun TranscriptLines(
                 wordPlaying = state.isPlaying,
                 wordSpeed = state.speed,
                 wordNextSec = lines.getOrNull(i + 1)?.startSec ?: line.endSec,
+                metrics = metrics,
+                modifier = Modifier.testTag("ex-tr-line-$i"),
             )
         }
     }
@@ -452,6 +528,8 @@ internal fun TranscriptLineItem(
     wordSpeed: Float = 1f,
     /** 当前句的推进截止点（下一句起点 / 末句终点）：无词级时间时按句内进度均匀点亮。 */
     wordNextSec: Double = 0.0,
+    /** 字号 / 行距（设置里的字幕样式）；默认值保持既有无设置版式。 */
+    metrics: ExReaderMetrics = DefaultExReaderMetrics,
     modifier: Modifier = Modifier,
 ) {
     val p = exPalette()
@@ -490,19 +568,19 @@ internal fun TranscriptLineItem(
                     color = p.onSurface,
                     pendingColor = p.onSurface.copy(alpha = 0.38f),
                     pillColor = p.primary.copy(alpha = 0.22f),
-                    size = 28.sp,
+                    size = metrics.focusEnSp.sp,
                     weight = FontWeight.Bold,
-                    lineHeight = 34.sp,
+                    lineHeight = metrics.focusEnLineSp.sp,
                     letterSpacing = (-0.3).sp,
                     large = true,
                 )
             } else {
                 ExText(
                     text = plainEn,
-                    size = 28.sp,
+                    size = metrics.focusEnSp.sp,
                     weight = FontWeight.Bold,
                     maxLines = Int.MAX_VALUE,
-                    lineHeight = 34.sp,
+                    lineHeight = metrics.focusEnLineSp.sp,
                     letterSpacing = (-0.3).sp,
                     color = p.onSurface,
                 )
@@ -511,10 +589,10 @@ internal fun TranscriptLineItem(
                 Spacer(Modifier.height(12.dp))
                 ExText(
                     text = line.zh,
-                    size = 14.sp,
+                    size = metrics.focusZhSp.sp,
                     weight = FontWeight.Medium,
                     maxLines = Int.MAX_VALUE,
-                    lineHeight = 21.sp,
+                    lineHeight = metrics.focusZhLineSp.sp,
                     letterSpacing = 0.sp,
                     color = p.onSurface.copy(alpha = 0.94f),
                 )
@@ -522,10 +600,10 @@ internal fun TranscriptLineItem(
                     Spacer(Modifier.height(4.dp))
                     ExText(
                         text = line.ro,
-                        size = 14.sp,
+                        size = (metrics.focusZhSp * 0.86f).sp,
                         weight = FontWeight.Medium,
                         maxLines = Int.MAX_VALUE,
-                        lineHeight = 21.sp,
+                        lineHeight = (metrics.focusZhLineSp * 0.86f).sp,
                         letterSpacing = 0.sp,
                         color = p.onSurfaceVariant,
                     )
@@ -542,7 +620,7 @@ internal fun TranscriptLineItem(
                 size = 11.sp,
                 weight = FontWeight.SemiBold,
                 color = p.onSurfaceFaint,
-                modifier = Modifier.width(42.dp).padding(top = if (isCurrent) 6.dp else 3.dp),
+                modifier = Modifier.width(42.dp).padding(top = ((if (isCurrent) 6f else 3f) * metrics.scale).dp),
             )
         }
         Column(Modifier.weight(1f)) {
@@ -558,9 +636,9 @@ internal fun TranscriptLineItem(
                         color = p.onSurface,
                         pendingColor = p.onSurface.copy(alpha = 0.40f),
                         pillColor = p.primary.copy(alpha = 0.20f),
-                        size = 23.sp,
+                        size = if (isCurrent) metrics.currentEnSp.sp else metrics.normalEnSp.sp,
                         weight = FontWeight.Bold,
-                        lineHeight = 29.sp,
+                        lineHeight = if (isCurrent) metrics.currentEnLineSp.sp else metrics.normalEnLineSp.sp,
                         letterSpacing = (-0.3).sp,
                         large = false,
                     )
@@ -568,9 +646,9 @@ internal fun TranscriptLineItem(
                     HighlightedLineText(
                         text = line.en, ranges = rangesEn, active = activeEn,
                         color = enColor,
-                        size = if (isCurrent) 23.sp else 14.5.sp,
+                        size = if (isCurrent) metrics.currentEnSp.sp else metrics.normalEnSp.sp,
                         weight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
-                        lineHeight = if (isCurrent) 29.sp else 20.sp,
+                        lineHeight = if (isCurrent) metrics.currentEnLineSp.sp else metrics.normalEnLineSp.sp,
                         letterSpacing = if (isCurrent) (-0.3).sp else 0.sp,
                     )
                 } else {
@@ -579,9 +657,9 @@ internal fun TranscriptLineItem(
                         lookup = lookup,
                         onWordTap = onWordTap,
                         onLongClick = onLongClick,
-                        size = if (isCurrent) 23.sp else 14.5.sp,
+                        size = if (isCurrent) metrics.currentEnSp.sp else metrics.normalEnSp.sp,
                         weight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
-                        lineHeight = if (isCurrent) 29.sp else 20.sp,
+                        lineHeight = if (isCurrent) metrics.currentEnLineSp.sp else metrics.normalEnLineSp.sp,
                         letterSpacing = if (isCurrent) (-0.3).sp else 0.sp,
                         color = enColor,
                     )
@@ -597,9 +675,9 @@ internal fun TranscriptLineItem(
                         color = p.onSurface,
                         pendingColor = p.onSurface.copy(alpha = 0.40f),
                         pillColor = p.primary.copy(alpha = 0.20f),
-                        size = 20.sp,
+                        size = if (isCurrent) metrics.zhCurrentEnSp.sp else metrics.zhNormalEnSp.sp,
                         weight = FontWeight.Bold,
-                        lineHeight = 26.sp,
+                        lineHeight = if (isCurrent) metrics.zhCurrentEnLineSp.sp else metrics.zhNormalEnLineSp.sp,
                         letterSpacing = (-0.2).sp,
                         large = false,
                     )
@@ -607,9 +685,9 @@ internal fun TranscriptLineItem(
                     HighlightedLineText(
                         text = line.en, ranges = rangesEn, active = activeEn,
                         color = enColor,
-                        size = if (isCurrent) 20.sp else 13.sp,
+                        size = if (isCurrent) metrics.zhCurrentEnSp.sp else metrics.zhNormalEnSp.sp,
                         weight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
-                        lineHeight = if (isCurrent) 26.sp else 18.sp,
+                        lineHeight = if (isCurrent) metrics.zhCurrentEnLineSp.sp else metrics.zhNormalEnLineSp.sp,
                         letterSpacing = if (isCurrent) (-0.2).sp else 0.sp,
                     )
                 } else {
@@ -618,44 +696,44 @@ internal fun TranscriptLineItem(
                         lookup = lookup,
                         onWordTap = onWordTap,
                         onLongClick = onLongClick,
-                        size = if (isCurrent) 20.sp else 13.sp,
+                        size = if (isCurrent) metrics.zhCurrentEnSp.sp else metrics.zhNormalEnSp.sp,
                         weight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
-                        lineHeight = if (isCurrent) 26.sp else 18.sp,
+                        lineHeight = if (isCurrent) metrics.zhCurrentEnLineSp.sp else metrics.zhNormalEnLineSp.sp,
                         letterSpacing = if (isCurrent) (-0.2).sp else 0.sp,
                         color = enColor,
                     )
                 }
                 if (line.zh.isNotEmpty()) {
-                    Spacer(Modifier.height(if (isCurrent) 5.dp else 2.dp))
+                    Spacer(Modifier.height(((if (isCurrent) 5f else 2f) * metrics.scale).dp))
                     val zhColor = if (isCurrent) p.onSurface else p.onSurfaceVariant.copy(alpha = 0.86f)
                     if (rangesZh.isNotEmpty()) {
                         HighlightedLineText(
                             text = line.zh, ranges = rangesZh, active = activeZh,
                             color = zhColor,
-                            size = if (isCurrent) 16.5.sp else 13.sp,
+                            size = if (isCurrent) metrics.currentZhSp.sp else metrics.normalZhSp.sp,
                             weight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
-                            lineHeight = if (isCurrent) 23.sp else 18.sp,
+                            lineHeight = if (isCurrent) metrics.currentZhLineSp.sp else metrics.normalZhLineSp.sp,
                             letterSpacing = 0.sp,
                         )
                     } else {
                         ExText(
                             text = line.zh,
-                            size = if (isCurrent) 16.5.sp else 13.sp,
+                            size = if (isCurrent) metrics.currentZhSp.sp else metrics.normalZhSp.sp,
                             weight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
                             maxLines = Int.MAX_VALUE,
-                            lineHeight = if (isCurrent) 23.sp else 18.sp,
+                            lineHeight = if (isCurrent) metrics.currentZhLineSp.sp else metrics.normalZhLineSp.sp,
                             color = zhColor,
                         )
                     }
                 }
                 if (line.ro.isNotEmpty()) {
-                    Spacer(Modifier.height(3.dp))
+                    Spacer(Modifier.height((3f * metrics.scale).dp))
                     ExText(
                         text = line.ro,
-                        size = if (isCurrent) 12.5.sp else 11.sp,
+                        size = if (isCurrent) (12.5f * metrics.scale).sp else (11f * metrics.scale).sp,
                         weight = FontWeight.Medium,
                         maxLines = Int.MAX_VALUE,
-                        lineHeight = if (isCurrent) 18.sp else 16.sp,
+                        lineHeight = if (isCurrent) (18f * metrics.scale * metrics.leadScale).sp else (16f * metrics.scale * metrics.leadScale).sp,
                         letterSpacing = 0.2.sp,
                         color = p.onSurfaceFaint,
                     )

@@ -10,10 +10,13 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import com.myt.cover.model.WordTime
@@ -477,5 +480,80 @@ class ExpressiveTranscriptUiTest {
         // 下一句开始后切到新句
         swap(base(positionMs = 5200L, episodes = listOf(ep), nowPlayingId = ep.id, trFocus = true))
         compose.onNodeWithContentDescription("当前句：Second spoken line").assertExists()
+    }
+
+    @Test
+    fun subtitle_style_font_and_lead_actually_change_transcript_and_focus_layout() {
+        val small = base(positionMs = 0L, trWordMode = false).copy(readerFontSp = 16f, readerLead = 1.3f)
+        launch(small)
+        compose.waitForIdle()
+        val smallHeight = compose.onNodeWithTag("ex-tr-line-0").fetchSemanticsNode().boundsInRoot.height
+        val activeEn = small.transcript[0].en
+        swap(small.copy(trFocus = true))
+        compose.waitForIdle()
+        val smallFocusHeight = compose.onNodeWithContentDescription("当前句：$activeEn")
+            .fetchSemanticsNode().boundsInRoot.height
+
+        val large = small.copy(readerFontSp = 28f, readerLead = 1.65f, trFocus = false)
+        swap(large)
+        compose.waitForIdle()
+        val largeHeight = compose.onNodeWithTag("ex-tr-line-0").fetchSemanticsNode().boundsInRoot.height
+        swap(large.copy(trFocus = true))
+        compose.waitForIdle()
+        val largeFocusHeight = compose.onNodeWithContentDescription("当前句：$activeEn")
+            .fetchSemanticsNode().boundsInRoot.height
+
+        assertTrue("字号/行距变大后字幕行应明显变高：$smallHeight → $largeHeight", largeHeight > smallHeight * 1.25f)
+        assertTrue("专注模式当前句也应跟随字幕样式：$smallFocusHeight → $largeFocusHeight", largeFocusHeight > smallFocusHeight * 1.25f)
+    }
+
+    @Test
+    fun bilingual_switch_controls_chinese_in_transcript_cache() {
+        val zhState = base(trLang = ExTrLang.Zh)
+        val activeIndex = zhState.transcriptActiveLine.coerceAtLeast(0)
+        val line = zhState.transcript[activeIndex]
+        val zhText = line.zh
+        assertTrue("示例字幕需要有中文译文", zhText.isNotBlank())
+
+        launch(zhState)
+        compose.onNodeWithText(zhText).assertExists()
+
+        // 关闭设置里的「双语」：即使顶栏语言停在简中，也只显示英文原文。
+        swap(zhState.copy(bilingual = false))
+        compose.waitForIdle()
+        compose.onAllNodesWithText(zhText).assertCountEquals(0)
+        compose.onAllNodesWithText(line.en).onFirst().assertExists()
+    }
+
+    @Test
+    fun auto_scroll_switch_controls_following_playback_position() {
+        val many = (0 until 40).map { i ->
+            ExTranscriptLine(
+                startSec = i * 5.0,
+                endSec = (i + 1) * 5.0,
+                en = "Row $i unique words",
+                zh = "第 $i 行",
+            )
+        }
+        val ep = eps[0].copy(transcript = many)
+        val initial = base(positionMs = 0L, episodes = listOf(ep), nowPlayingId = ep.id, trWordMode = false)
+            .copy(readerAutoScroll = false)
+        launch(initial)
+        compose.waitForIdle()
+
+        // 手动滚到第 30 行后，播放位置推进到第 2 行：关闭自动滚动时视口不能被拉走。
+        compose.onNodeWithTag("ex-tr-list").performScrollToIndex(30)
+        compose.waitForIdle()
+        compose.onNodeWithText("Row 30 unique words").assertExists()
+        swap(initial.copy(positionMs = 10_000L))
+        compose.waitForIdle()
+        compose.onNodeWithText("Row 30 unique words").assertExists()
+        compose.onAllNodesWithText("Row 2 unique words").assertCountEquals(0)
+
+        // 打开自动滚动后立即跟回当前句。
+        swap(initial.copy(positionMs = 10_000L, readerAutoScroll = true))
+        compose.waitForIdle()
+        compose.onNodeWithText("Row 2 unique words").assertExists()
+        compose.onAllNodesWithText("Row 30 unique words").assertCountEquals(0)
     }
 }
