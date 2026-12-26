@@ -906,21 +906,6 @@ class ExpressiveBridge internal constructor(
             } else {
                 null
             }
-            // 收听模式：只在收听模式视图里派生在播单集（位置 / 时长由播放引擎回传）。
-            val listening = if (ui.view == ExView.Listening) {
-                vm.currentEpisode()?.let { ep ->
-                    val st = vm.playbackState
-                    ExpressiveMapping.listening(
-                        title = ep.title,
-                        showName = vm.show(ep.showId)?.name ?: "",
-                        positionMs = vm.progressMs(ep),
-                        durationMs = ep.durationSec * 1000L,
-                        playing = st.isPlaying && st.currentMediaId == ep.id,
-                    )
-                }
-            } else {
-                null
-            }
             // 视频播放页：只在视频视图里派生舞台状态（真实视频 / 无视频兜底 / 失败 / 缓冲 / 进度）与当前句前后 4 行字幕窗。
             val videoId = if (ui.view == ExView.Video) ui.videoId else null
             val video = if (videoId != null) {
@@ -1134,7 +1119,6 @@ class ExpressiveBridge internal constructor(
                 trSearchActive = trActive,
                 trSearchHits = trHits,
                 me = me,
-                listening = listening,
                 cards = cards,
                 cardsReturn = ui.cardsReturn,
                 videoId = videoId,
@@ -1426,7 +1410,6 @@ class ExpressiveBridge internal constructor(
             }
             ExIntent.OpenNotes -> ui = ui.copy(view = ExView.Notes, sheet = ExSheet.None)
             ExIntent.OpenMe -> ui = ui.copy(view = ExView.Me, sheet = ExSheet.None)
-            ExIntent.OpenListening -> ui = ui.copy(view = ExView.Listening, sheet = ExSheet.None)
             // ---- 视频播放 ----
             is ExIntent.OpenVideo -> {
                 val id = intent.id ?: vm.currentEpisode()?.id
@@ -2651,14 +2634,12 @@ fun ExpressiveThemeHost(
         onDispose { bassSource?.close() }
     }
 
-    // 系统栏图标：跟随主题明暗；Apple 播放/字幕页恒为暗底，即使全局亮色也给浅色图标。
-    // 同时显式保持透明状态栏/导航栏并关闭系统对比度蒙版，让播放页真正沉浸到状态栏下方。
+    // 系统栏图标与 SimpMusic 对齐：全局按主题明暗切换；Apple 播放/字幕页恒为暗底，亮色主题也给浅色图标。
+    // 状态栏/导航栏保持透明并关闭系统对比度蒙版，让页面内容真正铺到系统栏下方。
     val view = LocalView.current
     val dark = state.dark
-    val appleDarkPage = isApplePodcastStyle(state.playerStyle) &&
-        (state.view == ExView.Player || state.view == ExView.Transcript)
-    val useDarkIcons = !dark && !appleDarkPage
-    DisposableEffect(dark, appleDarkPage) {
+    val useLightIcons = exUseLightSystemBarIcons(dark, state.playerStyle, state.view)
+    DisposableEffect(dark, useLightIcons) {
         val window = (view.context as? Activity)?.window ?: view.context.findActivity()?.window
         if (window != null) {
             WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -2672,8 +2653,8 @@ fun ExpressiveThemeHost(
             }
         }
         val controller = window?.let { WindowCompat.getInsetsController(it, view) }
-        controller?.isAppearanceLightStatusBars = useDarkIcons
-        controller?.isAppearanceLightNavigationBars = useDarkIcons
+        controller?.isAppearanceLightStatusBars = !useLightIcons
+        controller?.isAppearanceLightNavigationBars = !useLightIcons
         onDispose {
             controller?.isAppearanceLightStatusBars = false
             controller?.isAppearanceLightNavigationBars = false

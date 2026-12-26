@@ -619,10 +619,9 @@ class ExpressiveDemoController(
             if (dur <= 0L) continue
             val next = s.positionMs + (dt * s.speed).toLong()
             if (next >= dur) {
-                state = switchEpisode(s, 1).let { if (it.view == ExView.Listening) withListening(it) else it }
+                state = switchEpisode(s, 1)
             } else {
-                val ns = s.copy(positionMs = next)
-                state = if (ns.view == ExView.Listening) withListening(ns) else ns
+                state = s.copy(positionMs = next)
             }
         }
     }
@@ -974,14 +973,6 @@ class ExpressiveDemoController(
             statsEnabled = s.statsEnabled,
         )
     )
-
-    /** 由当前在播单集实时重算收听模式（标题 / 节目名 / 进度 / 播放态）。 */
-    private fun withListening(s: ExUiState): ExUiState {
-        val ep = s.episodes.firstOrNull { it.id == s.nowPlayingId }
-        return s.copy(
-            listening = ep?.let { ExpressiveMapping.listening(it.episode.title, it.show.name, s.positionMs, it.durationMs, s.isPlaying) }
-        )
-    }
 
     /** 由当前单集、字幕与下载 / 双语设置实时重算视频页（舞台态、进度、当前句前后 4 行字幕窗）。 */
     private fun withVideo(s: ExUiState): ExUiState {
@@ -1598,12 +1589,10 @@ class ExpressiveDemoController(
     private fun reducePlayback(s: ExUiState, intent: ExIntent): ExUiState? {
         return when (intent) {
         ExIntent.TogglePlay -> {
-            val ns = s.copy(isPlaying = !s.isPlaying)
-            if (ns.view == ExView.Listening) withListening(ns) else ns
+            s.copy(isPlaying = !s.isPlaying)
         }
         is ExIntent.Seek -> {
-            val ns = s.copy(positionMs = intent.positionMs.coerceIn(0L, s.durationMs))
-            if (ns.view == ExView.Listening) withListening(ns) else ns
+            s.copy(positionMs = intent.positionMs.coerceIn(0L, s.durationMs))
         }
         is ExIntent.SkipBy -> s.copy(positionMs = (s.positionMs + intent.seconds * 1000L).coerceIn(0L, s.durationMs))
         ExIntent.PrevEpisode -> switchEpisode(s, -1)
@@ -2254,7 +2243,6 @@ class ExpressiveDemoController(
     private fun reduceMe(s: ExUiState, intent: ExIntent): ExUiState? {
         return when (intent) {
         // ---- 我的 ----
-        ExIntent.OpenListening -> withListening(s.copy(view = ExView.Listening, sheet = ExSheet.None))
         ExIntent.OpenMe -> withMe(s.copy(view = ExView.Me, sheet = ExSheet.None))
         is ExIntent.OpenNotesAt -> s.copy(
             view = ExView.Notes,

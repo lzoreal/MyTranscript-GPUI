@@ -112,14 +112,33 @@ internal fun ExPlayerAppleMusic(
                 .matchParentSize()
                 .background(
                     Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = 0.26f),
-                        0.28f to Color.Black.copy(alpha = 0.10f),
+                        0f to Color.Transparent,
+                        0.28f to Color.Black.copy(alpha = 0.08f),
                         0.56f to Color.Black.copy(alpha = 0.52f),
                         0.78f to Color.Black.copy(alpha = 0.84f),
                         1f to Color.Black.copy(alpha = 0.95f),
                     )
                 )
         )
+        // 与 SimpMusic 同构的顶部托底带：状态栏高度内维持一层封面暗洗，再在下方 32dp 淡出；
+        // 封面仍从状态栏后方透出，白图标在亮封面上也有足够对比。
+        val topWashHeight = topInset + 32.dp
+        if (topInset > 0.dp) {
+            val topHold = (topInset / topWashHeight).coerceIn(0.15f, 0.92f)
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(topWashHeight)
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Black.copy(alpha = 0.46f),
+                            topHold to Color.Black.copy(alpha = 0.40f),
+                            1f to Color.Black.copy(alpha = 0f),
+                        )
+                    )
+            )
+        }
 
         // 全宽方形封面：上缘压在状态栏下，下缘溶进模糊底色。
         Box(

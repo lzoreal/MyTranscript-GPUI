@@ -61,6 +61,10 @@ internal fun applePodcastChrome(chrome: ExpressiveChrome): ExpressiveChrome =
 /** 当前播放样式是否为 Apple Podcasts 黑白样式（播客播放页 / 电台播放页 / 字幕文字稿三处同步）。 */
 internal fun isApplePodcastStyle(style: ExPlayerStyle): Boolean = style == ExPlayerStyle.AppleMusic
 
+/** 系统栏图标是否用浅色（白图标）：暗色主题全局浅色；亮色主题只有 Apple 播放/字幕深底页例外。 */
+internal fun exUseLightSystemBarIcons(dark: Boolean, style: ExPlayerStyle, view: ExView): Boolean =
+    dark || (isApplePodcastStyle(style) && (view == ExView.Player || view == ExView.Transcript))
+
 /** 把当前主题 chrome 切到 Apple Podcasts 黑白暗色套，保留玻璃开关与强度设置。 */
 @Composable
 internal fun ExApplePodcastTheme(content: @Composable () -> Unit) {

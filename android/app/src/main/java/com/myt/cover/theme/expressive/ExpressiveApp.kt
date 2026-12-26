@@ -113,12 +113,12 @@ fun ExpressiveApp(
                     AnimatedContent(
                         targetState = state.view,
                         transitionSpec = {
-                            // 播放页 / 字幕 / 听读 / 视频 / 学习卡片都是底部上滑的圆角 sheet：
+                            // 播放页 / 字幕 / 视频 / 学习卡片都是底部上滑的圆角 sheet：
                             // 进入时新 sheet 上滑盖住底层页，返回时当前 sheet 下滑露出目标页；
                             // 其余页面淡入淡出；关闭「界面动效」时全部直接切换。
                             fun sheetDepth(view: ExView): Int = when (view) {
                                 ExView.Player -> 0
-                                ExView.Transcript, ExView.Listening, ExView.Video, ExView.Cards -> 1
+                                ExView.Transcript, ExView.Video, ExView.Cards -> 1
                                 else -> -1
                             }
                             val fromDepth = sheetDepth(initialState)
@@ -215,13 +215,6 @@ fun ExpressiveApp(
                     ExView.Transcript -> ExPlayerSheet {
                         ExTranscriptView(state = state, send = send, bass = bass)
                     }
-                    ExView.Listening -> ExPlayerSheet {
-                        ExListeningView(
-                            state = state,
-                            send = send,
-                            contentPadding = PaddingValues(top = statusTop, bottom = navBottom + 8.dp),
-                        )
-                    }
                     ExView.Video -> ExPlayerSheet {
                         ExVideoView(
                             state = state,
@@ -252,7 +245,7 @@ fun ExpressiveApp(
 }
 
 /**
- * 沉浸式页面（播放 / 字幕 / 听读 / 视频 / 学习卡片）的底部上滑转场外壳：滑入时顶部 28dp 圆角随落位收平，滑出时重新起圆角；静止态全屏无圆角。
+ * 沉浸式页面（播放 / 字幕 / 视频 / 学习卡片）的底部上滑转场外壳：滑入时顶部 28dp 圆角随落位收平，滑出时重新起圆角；静止态全屏无圆角。
  */
 @Composable
 private fun ExPlayerSheet(content: @Composable () -> Unit) {

@@ -608,17 +608,6 @@ object ExpressiveMapping {
         )
     }
 
-/** 收听模式：只保留标题、节目名、进度（夹到时长内）、是否在播。 */
-    fun listening(title: String, showName: String, positionMs: Long, durationMs: Long, playing: Boolean): ExListening {
-        val dur = durationMs.coerceAtLeast(1L)
-        return ExListening(
-            title = title,
-            showName = showName,
-            positionMs = positionMs.coerceIn(0L, dur),
-            durationMs = dur,
-            playing = playing,
-        )
-    }
 
 /** 单集详情（对应经典 EpisodeScreen）：hero、元信息、主胶囊、下载键、章节四态与高亮、文字稿预览、节目说明。 */
     fun chaptersStateText(aiBusy: Boolean, loading: Boolean, count: Int, aiOrigin: Boolean): String = when {
