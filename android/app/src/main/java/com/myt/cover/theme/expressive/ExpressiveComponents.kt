@@ -2,11 +2,9 @@ package com.myt.cover.theme.expressive
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -507,20 +505,34 @@ fun ExWavySeekBar(
     enabled: Boolean = true,
     contentDescription: String = "播放进度",
 ) {
-    val motion = LocalExpressiveMatter.current
+    val matterOn = LocalExpressiveMatter.current
     var widthPx by remember { mutableIntStateOf(0) }
     var dragging by remember { mutableStateOf(false) }
     val seek by rememberUpdatedState(onSeek)
     val clamped = progress.coerceIn(0f, 1f)
-    val transition = rememberInfiniteTransition(label = "exWavySeek")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2f * PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart),
-        label = "exWavyPhase",
+    // 相位只在「拟物动效开 + 正在播放」时运行；静止/关闭动效时不保留常驻无限动画。
+    val phase = remember { Animatable(0f) }
+    LaunchedEffect(playing, matterOn) {
+        if (playing && matterOn) {
+            phase.snapTo(0f)
+            phase.animateTo(
+                targetValue = (2f * PI).toFloat(),
+                animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing)),
+            )
+        } else {
+            phase.snapTo(0f)
+        }
+    }
+    val waveAmp by animateFloatAsState(
+        targetValue = if (playing && matterOn) 1f else 0f,
+        animationSpec = if (matterOn) tween(320) else snap(),
+        label = "exWavyAmp",
     )
-    val waveAmp by animateFloatAsState(if (playing && motion) 1f else 0f, tween(320), label = "exWavyAmp")
-    val thumbMorph by animateFloatAsState(if (dragging) 1f else 0f, tween(130), label = "exWavyThumb")
+    val thumbMorph by animateFloatAsState(
+        targetValue = if (dragging && matterOn) 1f else 0f,
+        animationSpec = if (matterOn) tween(130) else snap(),
+        label = "exWavyThumb",
+    )
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -559,11 +571,12 @@ fun ExWavySeekBar(
             drawLine(trackColor, Offset(pad, cy), Offset(end, cy), strokeWidth = th, cap = StrokeCap.Round)
             // 已播段：正弦波随相位向左流动，暂停时振幅归零拉平成直线。
             if (lineEnd > pad + 0.5f) {
+                val ph = phase.value
                 val path = Path()
                 var x = pad
                 var first = true
                 while (x <= lineEnd) {
-                    val y = cy + sin((x / waveLen) * 2f * PI.toFloat() + phase.toFloat()) * ampPx
+                    val y = cy + sin((x / waveLen) * 2f * PI.toFloat() + ph) * ampPx
                     if (first) {
                         path.moveTo(x, y)
                         first = false
@@ -572,7 +585,7 @@ fun ExWavySeekBar(
                     }
                     x += 2f
                 }
-                val yEnd = cy + sin((lineEnd / waveLen) * 2f * PI.toFloat() + phase.toFloat()) * ampPx
+                val yEnd = cy + sin((lineEnd / waveLen) * 2f * PI.toFloat() + ph) * ampPx
                 path.lineTo(lineEnd, yEnd)
                 drawPath(path, activeColor, style = Stroke(width = th, cap = StrokeCap.Round))
             }

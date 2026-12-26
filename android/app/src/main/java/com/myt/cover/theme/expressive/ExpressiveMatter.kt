@@ -79,38 +79,44 @@ fun ExReel(
         modifier = modifier
             .testTag(tag)
             .semantics { contentDescription = "转盘，第 ${safeFocus + 1} 项，共 $count 项" }
-            .pointerInput(Unit) {
-                detectHorizontalDragGestures(
-                    onDragStart = {
-                        dragging = true
-                        dragDeltaDp = 0f
-                    },
-                    onHorizontalDrag = { change, dragAmount ->
-                        change.consume()
-                        dragDeltaDp += with(this) { dragAmount.toDp().value }
-                    },
-                    onDragEnd = {
-                        val raw = Matter.focusAfterDrag(
-                            latestFocus.value,
-                            -dragDeltaDp,
-                            latestStep.value,
-                            latestCount.value,
+            .then(
+                if (motionOn) {
+                    Modifier.pointerInput(count) {
+                        detectHorizontalDragGestures(
+                            onDragStart = {
+                                dragging = true
+                                dragDeltaDp = 0f
+                            },
+                            onHorizontalDrag = { change, dragAmount ->
+                                change.consume()
+                                dragDeltaDp += with(this) { dragAmount.toDp().value }
+                            },
+                            onDragEnd = {
+                                val raw = Matter.focusAfterDrag(
+                                    latestFocus.value,
+                                    -dragDeltaDp,
+                                    latestStep.value,
+                                    latestCount.value,
+                                )
+                                val next = Matter.settleIndex(raw, latestCount.value)
+                                dragging = false
+                                scope.launch {
+                                    // 从松手处续上，再回弹到最近一档（不停顿、不跳帧）。
+                                    focusAnim.snapTo(raw)
+                                    if (next != latestFocus.value) {
+                                        latestOnChange.value(next)
+                                    } else {
+                                        focusAnim.animateTo(next.toFloat(), Matter.Drag)
+                                    }
+                                }
+                            },
+                            onDragCancel = { dragging = false },
                         )
-                        val next = Matter.settleIndex(raw, latestCount.value)
-                        dragging = false
-                        scope.launch {
-                            // 从松手处续上，再回弹到最近一档（不停顿、不跳帧）。
-                            focusAnim.snapTo(raw)
-                            if (next != latestFocus.value) {
-                                latestOnChange.value(next)
-                            } else {
-                                focusAnim.animateTo(next.toFloat(), Matter.Drag)
-                            }
-                        }
-                    },
-                    onDragCancel = { dragging = false },
-                )
-            },
+                    }
+                } else {
+                    Modifier
+                }
+            ),
         contentAlignment = Alignment.Center,
     ) {
         if (count <= 0) return@Box
