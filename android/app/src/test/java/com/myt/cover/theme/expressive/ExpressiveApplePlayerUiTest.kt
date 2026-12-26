@@ -84,6 +84,22 @@ class ExpressiveApplePlayerUiTest {
     }
 
     @Test
+    fun skip_steps_and_current_lyric_follow_reader_settings() {
+        launch()
+        compose.runOnIdle { state = state.copy(seekBackSec = 10, seekForwardSec = 20) }
+        compose.onNodeWithContentDescription("后退 10 秒").performClick()
+        assertEquals(ExIntent.SkipBy(-10), intents.last())
+        compose.onNodeWithContentDescription("前进 20 秒").performClick()
+        assertEquals(ExIntent.SkipBy(20), intents.last())
+
+        val line = eps[0].transcript.first()
+        compose.runOnIdle { state = state.copy(positionMs = line.startMs + 100L, bilingual = true) }
+        compose.onNodeWithText(line.zh).assertExists()
+        compose.runOnIdle { state = state.copy(bilingual = false) }
+        compose.onNodeWithText(line.en).assertExists()
+    }
+
+    @Test
     fun apple_music_transport_and_dock_dispatch_playback_intents() {
         launch()
         compose.onNodeWithContentDescription("后退 15 秒").performClick()

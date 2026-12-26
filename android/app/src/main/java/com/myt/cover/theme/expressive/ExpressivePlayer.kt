@@ -364,6 +364,8 @@ private fun ExpressiveTransportRow(
     modifier: Modifier = Modifier,
 ) {
     val p = exPalette()
+    val backSec = state.seekBackSec.coerceAtLeast(1)
+    val forwardSec = state.seekForwardSec.coerceAtLeast(1)
     val sideShape = RoundedCornerShape(34.dp)
     Row(
         modifier = modifier.fillMaxWidth().height(68.dp),
@@ -387,8 +389,8 @@ private fun ExpressiveTransportRow(
                 .fillMaxHeight()
                 .clip(sideShape)
                 .background(p.secondaryContainer)
-                .exClick(onClick = { send(ExIntent.SkipBy(-15)) }, pressScale = 0.95f, highlight = 0.06f)
-                .semantics { contentDescription = "后退 15 秒" },
+                .exClick(onClick = { send(ExIntent.SkipBy(-backSec)) }, pressScale = 0.95f, highlight = 0.06f)
+                .semantics { contentDescription = "后退 $backSec 秒" },
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) { MpIcon(MpIconKind.Back15, Modifier.size(23.dp), p.onSecondaryContainer) }
@@ -415,8 +417,8 @@ private fun ExpressiveTransportRow(
                 .fillMaxHeight()
                 .clip(sideShape)
                 .background(p.secondaryContainer)
-                .exClick(onClick = { send(ExIntent.SkipBy(30)) }, pressScale = 0.95f, highlight = 0.06f)
-                .semantics { contentDescription = "前进 30 秒" },
+                .exClick(onClick = { send(ExIntent.SkipBy(forwardSec)) }, pressScale = 0.95f, highlight = 0.06f)
+                .semantics { contentDescription = "前进 $forwardSec 秒" },
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) { ExGlyph(ExGlyphKind.Fwd30, Modifier, p.onSecondaryContainer, 23.dp) }
@@ -461,15 +463,17 @@ private fun FiveKeyTransport(
     playContent: Color = exPalette().onPrimary,
     tint: Color = exPalette().onSurface,
 ) {
+    val backSec = state.seekBackSec.coerceAtLeast(1)
+    val forwardSec = state.seekForwardSec.coerceAtLeast(1)
     Row(
         modifier = modifier.fillMaxWidth().padding(horizontal = 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ExTransportTap(MpIconKind.SkipPrev, "上一集", tapSize, iconSize, tint) { send(ExIntent.PrevEpisode) }
-        ExTransportTap(MpIconKind.Back15, "后退 15 秒", tapSize, iconSize, tint) { send(ExIntent.SkipBy(-15)) }
+        ExTransportTap(MpIconKind.Back15, "后退 $backSec 秒", tapSize, iconSize, tint) { send(ExIntent.SkipBy(-backSec)) }
         ExPlayButton(playSize, playContainer, playContent, state.isPlaying) { send(ExIntent.TogglePlay) }
-        ExTransportTapGlyph(ExGlyphKind.Fwd30, "前进 30 秒", tapSize, iconSize, tint) { send(ExIntent.SkipBy(30)) }
+        ExTransportTapGlyph(ExGlyphKind.Fwd30, "前进 $forwardSec 秒", tapSize, iconSize, tint) { send(ExIntent.SkipBy(forwardSec)) }
         ExTransportTap(MpIconKind.SkipNext, "下一集", tapSize, iconSize, tint) { send(ExIntent.NextEpisode) }
     }
 }

@@ -72,7 +72,12 @@ internal fun ExPlayerAppleMusic(
     val secondary = Color.White.copy(alpha = 0.68f)
     val showLine = listOf(ep.show.name, ep.numberLabel).filter { it.isNotEmpty() }.joinToString(" · ")
     val transcript = state.nowPlaying?.transcript.orEmpty()
-    val currentLine = transcript.lastOrNull { it.startMs <= state.positionMs }?.en
+    val current = transcript.lastOrNull { it.startMs <= state.positionMs }
+    val currentLine = when {
+        current == null -> null
+        state.bilingual && current.zh.isNotBlank() -> current.zh
+        else -> current.en
+    }
     val qualityLine = listOfNotNull(ep.numberLabel.takeIf { it.isNotBlank() }, "音频").joinToString(" · ")
     val blurSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
@@ -366,16 +371,18 @@ internal fun ExPlayerAppleMusic(
 
                 Spacer(Modifier.height(4.dp))
 
-                // 三键播控：快退 15s · 播放/暂停 · 快进 30s（白色无容器，紧簇居中）。
+                // 三键播控：快退 / 播放暂停 / 快进（秒数跟随设置里的快退与快进步长）。
+                val backSec = state.seekBackSec.coerceAtLeast(1)
+                val forwardSec = state.seekForwardSec.coerceAtLeast(1)
                 Row(
                     modifier = Modifier.fillMaxWidth().height(68.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     AppleMusicTap(
-                        description = "后退 15 秒",
+                        description = "后退 $backSec 秒",
                         size = 52.dp,
-                        onClick = { send(ExIntent.SkipBy(-15)) },
+                        onClick = { send(ExIntent.SkipBy(-backSec)) },
                     ) { tint -> AppleMusicGlyph(AppleGlyph.Rewind, tint, 34.dp) }
                     Spacer(Modifier.width(30.dp))
                     Box(
@@ -394,9 +401,9 @@ internal fun ExPlayerAppleMusic(
                     }
                     Spacer(Modifier.width(30.dp))
                     AppleMusicTap(
-                        description = "前进 30 秒",
+                        description = "前进 $forwardSec 秒",
                         size = 52.dp,
-                        onClick = { send(ExIntent.SkipBy(30)) },
+                        onClick = { send(ExIntent.SkipBy(forwardSec)) },
                     ) { tint -> AppleMusicGlyph(AppleGlyph.Forward, tint, 34.dp) }
                 }
 

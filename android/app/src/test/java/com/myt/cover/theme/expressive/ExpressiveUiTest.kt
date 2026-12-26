@@ -467,6 +467,22 @@ class ExpressiveUiTest {
     }
 
     @Test
+    fun player_skip_steps_follow_settings_in_expressive_style() {
+        launch(
+            baseState().copy(
+                view = ExView.Player,
+                playerStyle = ExPlayerStyle.Expressive,
+                seekBackSec = 10,
+                seekForwardSec = 20,
+            )
+        )
+        compose.onNodeWithContentDescription("前进 20 秒").performClick()
+        assertEquals(ExIntent.SkipBy(20), intents.last())
+        compose.onNodeWithContentDescription("后退 10 秒").performClick()
+        assertEquals(ExIntent.SkipBy(-10), intents.last())
+    }
+
+    @Test
     fun sleep_timer_label_shows_in_player_foot_and_features_sheet() {
         // 「播完本集」这类非分钟档位也要原样显示，不再只剩「睡眠定时」
         launch(baseState().copy(view = ExView.Player, playerStyle = ExPlayerStyle.Expressive, sleepLabel = "播完本集"))
