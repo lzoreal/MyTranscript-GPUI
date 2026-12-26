@@ -53,10 +53,11 @@ internal fun ExCoverStage(
     monoSize: TextUnit,
     modifier: Modifier = Modifier,
     coverModifier: @Composable (ExEpisode) -> Modifier,
+    showNextPeek: Boolean = true,
 ) {
     val motionOn = LocalExpressiveMotion.current && state.motion
     val queue = state.queue
-    val nextEp = if (!motionOn) null else {
+    val nextEp = if (!motionOn || !showNextPeek) null else {
         val queueNext = Signature.nextEpisodeId(queue.map { it.id }, ep.id)
             ?.let { id -> queue.firstOrNull { it.id == id } }
         queueNext ?: run {

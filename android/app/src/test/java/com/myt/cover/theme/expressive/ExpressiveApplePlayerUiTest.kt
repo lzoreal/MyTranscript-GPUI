@@ -73,14 +73,15 @@ class ExpressiveApplePlayerUiTest {
     }
 
     @Test
-    fun next_episode_peeks_behind_cover_and_respects_motion_switch() {
-        // 自研母题「后排下一集」：默认（拟物动效关）就有，队列不足两集或关闭界面动效时消失。
+    fun apple_music_hides_next_peek_while_other_styles_keep_it() {
+        // Apple 样式主封面下缘 DstIn 渐隐，后排下一集封面会透出来形成双封面叠影，因此 Apple 样式不铺后排；
+        // 其他播放样式仍保留自研母题「后排下一集」。
         launch()
+        compose.onNodeWithTag("ex-next-peek").assertDoesNotExist()
+        compose.runOnIdle { state = state.copy(playerStyle = ExPlayerStyle.Expressive) }
         compose.onNodeWithTag("ex-next-peek").assertExists()
-        state = state.copy(queue = eps.take(1))
-        compose.onNodeWithTag("ex-next-peek").assertDoesNotExist()
-        state = state.copy(queue = eps.take(3), motion = false)
-        compose.onNodeWithTag("ex-next-peek").assertDoesNotExist()
+        compose.runOnIdle { state = state.copy(playerStyle = ExPlayerStyle.Classic) }
+        compose.onNodeWithTag("ex-next-peek").assertExists()
     }
 
     @Test

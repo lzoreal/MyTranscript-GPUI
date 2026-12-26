@@ -134,6 +134,8 @@ internal fun ExPlayerAppleMusic(
                 shape = RectangleShape,
                 monoSize = 48.sp,
                 modifier = Modifier.fillMaxSize(),
+                // Apple 样式主封面下缘用 DstIn 渐隐，后排下一集封面会从渐隐区透出来变成「双封面叠影」。
+                showNextPeek = false,
                 coverModifier = { shown ->
                     Modifier
                         .fillMaxSize()
