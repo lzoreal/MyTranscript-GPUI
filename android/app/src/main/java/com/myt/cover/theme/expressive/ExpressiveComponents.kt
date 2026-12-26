@@ -1,5 +1,6 @@
 package com.myt.cover.theme.expressive
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -14,6 +15,8 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.grid.LazyGridItemScope
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -78,6 +81,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.R
 import com.myt.cover.feature.ui.GlassQuality
+import com.myt.cover.ui.Motion
 import com.myt.cover.feature.ui.LocalGlassQuality
 import com.myt.cover.feature.ui.resolveGlassQuality
 import com.myt.cover.model.Show
@@ -359,6 +363,36 @@ private fun ExIconButtonShell(
     ) { content() }
 }
 
+/** 列表项增删 / 换位统一动效：进场淡入、退场淡出、剩余项平滑让位；关闭「界面动效」时全部直切。 */
+@Composable
+internal fun LazyItemScope.exAnimateItem(): Modifier {
+    val motionOn = LocalExpressiveMotion.current
+    return if (!motionOn) {
+        Modifier
+    } else {
+        Modifier.animateItem(
+            fadeInSpec = tween(durationMillis = 180, easing = Motion.Decel),
+            placementSpec = tween(durationMillis = Motion.BASE, easing = Motion.Decel),
+            fadeOutSpec = tween(durationMillis = Motion.EXIT, easing = Motion.Accel),
+        )
+    }
+}
+
+/** 网格列表项增删 / 换位统一动效（筛选、搜索、网格↔列表切换时随位置平滑落位）。 */
+@Composable
+internal fun LazyGridItemScope.exAnimateGridItem(): Modifier {
+    val motionOn = LocalExpressiveMotion.current
+    return if (!motionOn) {
+        Modifier
+    } else {
+        Modifier.animateItem(
+            fadeInSpec = tween(durationMillis = 180, easing = Motion.Decel),
+            placementSpec = tween(durationMillis = Motion.BASE, easing = Motion.Decel),
+            fadeOutSpec = tween(durationMillis = Motion.EXIT, easing = Motion.Accel),
+        )
+    }
+}
+
 /** 胶囊小键：筛选、快捷操作、页脚操作。选中态 = 浅蓝 primary 实底 + 深字（对齐 SimpMusic 胶囊）。 */
 @Composable
 fun ExChip(
@@ -372,17 +406,31 @@ fun ExChip(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val p = exPalette()
+    val motionOn = LocalExpressiveMotion.current
+    val spec = if (motionOn) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap()
     val shape = RoundedCornerShape(50)
-    val bg = if (selected) {
-        Modifier.clip(shape).background(p.primary)
-    } else {
-        // SimpMusic 未选胶囊：透明底 + 1dp 轮廓线，而不是一块实底玻璃。
-        Modifier.clip(shape).border(1.dp, p.onSurface.copy(alpha = if (p.dark) 0.16f else 0.14f), shape)
-    }
+    val idleBorder = p.onSurface.copy(alpha = if (p.dark) 0.16f else 0.14f)
+    val bg by animateColorAsState(
+        targetValue = if (selected) p.primary else Color.Transparent,
+        animationSpec = spec,
+        label = "exChipBg",
+    )
+    val borderTint by animateColorAsState(
+        targetValue = if (selected) Color.Transparent else idleBorder,
+        animationSpec = spec,
+        label = "exChipBorder",
+    )
+    val textTint by animateColorAsState(
+        targetValue = if (selected) p.onPrimary else p.onSurfaceVariant,
+        animationSpec = spec,
+        label = "exChipText",
+    )
     Row(
         modifier = modifier
             .height(height)
-            .then(bg)
+            .clip(shape)
+            .background(bg)
+            .border(1.dp, borderTint, shape)
             .exClick(onClick = onClick, pressScale = 0.96f)
             .padding(horizontal = horizontalPadding),
         verticalAlignment = Alignment.CenterVertically,
@@ -391,7 +439,7 @@ fun ExChip(
         if (leading != null) leading()
         Text(
             text = text,
-            color = if (selected) p.onPrimary else p.onSurfaceVariant,
+            color = textTint,
             fontSize = 14.sp,
             fontWeight = FontWeight.Medium,
             fontFamily = ExFontFamily,
@@ -414,6 +462,8 @@ fun <T> ExSegment(
     contentDescription: String? = null,
 ) {
     val p = exPalette()
+    val motionOn = LocalExpressiveMotion.current
+    val spec = if (motionOn) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap()
     val trackShape = RoundedCornerShape(50)
     val itemShape = RoundedCornerShape(50)
     Row(
@@ -429,18 +479,28 @@ fun <T> ExSegment(
     ) {
         options.forEach { opt ->
             val on = opt == selected
-            val bgModifier = if (on) Modifier.clip(itemShape).background(p.primary) else Modifier.clip(itemShape)
+            val pill by animateColorAsState(
+                targetValue = if (on) p.primary else Color.Transparent,
+                animationSpec = spec,
+                label = "exSegmentPill",
+            )
+            val labelTint by animateColorAsState(
+                targetValue = if (on) p.onPrimary else p.onSurfaceVariant,
+                animationSpec = spec,
+                label = "exSegmentLabel",
+            )
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .then(bgModifier)
+                    .clip(itemShape)
+                    .background(pill)
                     .exClick(onClick = { onSelect(opt) }, role = Role.Tab, pressScale = 0.96f, highlight = 0.04f),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = label(opt),
-                    color = if (on) p.onPrimary else p.onSurfaceVariant,
+                    color = labelTint,
                     fontSize = 12.5.sp,
                     fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold,
                     fontFamily = ExFontFamily,

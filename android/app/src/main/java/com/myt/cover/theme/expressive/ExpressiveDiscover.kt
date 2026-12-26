@@ -549,7 +549,13 @@ internal fun ExChartSheet(state: ExUiState, send: (ExIntent) -> Unit) {
                         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
                     ) {
                         itemsIndexed(state.chartEntries, key = { _, e -> e.appleId }, contentType = { _, _ -> "chart" }) { index, entry ->
-                            ExChartRow(rank = index + 1, entry = entry, send = send, onPreview = { previewId = entry.appleId })
+                            ExChartRow(
+                                rank = index + 1,
+                                entry = entry,
+                                send = send,
+                                onPreview = { previewId = entry.appleId },
+                                modifier = exAnimateItem(),
+                            )
                         }
                     }
                 }
@@ -693,10 +699,11 @@ private fun ExChartRow(
     entry: ExChartEntry,
     send: (ExIntent) -> Unit,
     onPreview: () -> Unit = {},
+    modifier: Modifier = Modifier,
 ) {
     val p = exPalette()
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,

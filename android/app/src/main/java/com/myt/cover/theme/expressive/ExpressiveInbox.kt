@@ -93,6 +93,7 @@ fun ExInboxView(
                 onOpen = { send(ExIntent.OpenInboxItem(item.episode.id)) },
                 onToggleRead = { send(ExIntent.ToggleInboxRead(item.episode.id)) },
                 onRemove = { send(ExIntent.RemoveInboxItem(item.episode.id)) },
+                modifier = exAnimateItem(),
             )
         }
     }

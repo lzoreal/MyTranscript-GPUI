@@ -1,5 +1,7 @@
 package com.myt.cover.theme.expressive
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -36,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.myt.cover.ui.Motion
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
 
@@ -199,7 +202,7 @@ fun ExShowView(
         } else {
             item(key = "gap") { Spacer(Modifier.height(4.dp)) }
             items(detail.episodes, key = { it.id }, contentType = { "episode" }) { ep ->
-                ExShowEpisodeRow(ep, send)
+                ExShowEpisodeRow(ep, send, modifier = exAnimateItem())
             }
         }
     }
@@ -209,9 +212,17 @@ fun ExShowView(
 @Composable
 private fun ExShowIntro(text: String) {
     val p = exPalette()
+    val motionOn = LocalExpressiveMotion.current
     var expanded by remember(text) { mutableStateOf(false) }
     var overflow by remember(text) { mutableStateOf(false) }
-    Column(Modifier.padding(top = 10.dp)) {
+    Column(
+        Modifier
+            .padding(top = 10.dp)
+            .then(
+                if (motionOn) Modifier.animateContentSize(tween(Motion.BASE, easing = Motion.Decel))
+                else Modifier
+            )
+    ) {
         Text(
             text = text,
             color = p.onSurfaceVariant,
@@ -241,10 +252,14 @@ private fun ExShowIntro(text: String) {
 }
 
 @Composable
-private fun ExShowEpisodeRow(ep: ExShowEpisode, send: (ExIntent) -> Unit) {
+private fun ExShowEpisodeRow(
+    ep: ExShowEpisode,
+    send: (ExIntent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val p = exPalette()
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .exClick(onClick = { send(ExIntent.PlayEpisode(ep.id, openPlayer = true)) }, pressScale = 0.99f, highlight = 0.04f)
             .padding(vertical = 10.dp),

@@ -125,7 +125,7 @@ fun ExDownloadsView(
         } else {
             item(key = "gap") { Spacer(Modifier.height(8.dp)) }
             items(items, key = { it.id }, contentType = { "download" }) { item ->
-                ExDownloadRow(item, send)
+                ExDownloadRow(item, send, modifier = exAnimateItem())
             }
             item(key = "clear") {
                 Row(
@@ -148,10 +148,10 @@ fun ExDownloadsView(
 }
 
 @Composable
-private fun ExDownloadRow(item: ExDownloadItem, send: (ExIntent) -> Unit) {
+private fun ExDownloadRow(item: ExDownloadItem, send: (ExIntent) -> Unit, modifier: Modifier = Modifier) {
     val p = exPalette()
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .exClick(onClick = { send(ExIntent.OpenDownload(item.id)) }, pressScale = 0.985f, highlight = 0.04f)
             .padding(vertical = 8.dp, horizontal = 2.dp),

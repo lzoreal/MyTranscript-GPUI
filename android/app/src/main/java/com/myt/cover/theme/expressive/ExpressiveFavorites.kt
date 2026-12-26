@@ -82,6 +82,7 @@ fun ExFavoritesView(
                         active = item.id == state.nowPlayingId,
                         onOpen = { send(ExIntent.PlayEpisode(item.id, openPlayer = true)) },
                         onRemove = { send(ExIntent.Unfavorite(item.id)) },
+                        modifier = exAnimateItem(),
                     )
                 }
             }
@@ -95,10 +96,11 @@ private fun ExFavoriteRow(
     active: Boolean,
     onOpen: () -> Unit,
     onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val p = exPalette()
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .exClick(onClick = onOpen, pressScale = 0.985f, highlight = 0.04f)
             .padding(vertical = 8.dp, horizontal = 2.dp),

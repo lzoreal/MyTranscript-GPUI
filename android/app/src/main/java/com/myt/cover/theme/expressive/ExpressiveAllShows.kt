@@ -82,7 +82,7 @@ fun ExAllShowsView(
             }
         }
         items(list, key = { it.id }, contentType = { "show" }) { card ->
-            ExShowListRow(card, onClick = { send(ExIntent.OpenShow(card.id)) })
+            ExShowListRow(card, onClick = { send(ExIntent.OpenShow(card.id)) }, modifier = exAnimateItem())
         }
     }
 }

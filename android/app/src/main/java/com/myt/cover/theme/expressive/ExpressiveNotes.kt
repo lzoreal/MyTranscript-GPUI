@@ -97,7 +97,7 @@ fun ExNotesView(
                             }
                         }
                         items(state.excerpts, key = { it.id }, contentType = { "excerpt" }) { item ->
-                            ExExcerptRow(item, send)
+                            ExExcerptRow(item, send, modifier = exAnimateItem())
                         }
                     }
                 }
@@ -107,7 +107,7 @@ fun ExNotesView(
                     } else {
                         item(key = "bookmark-gap") { Spacer(Modifier.height(8.dp)) }
                         items(state.bookmarks, key = { it.id }, contentType = { "bookmark" }) { item ->
-                            ExBookmarkRow(item, send)
+                            ExBookmarkRow(item, send, modifier = exAnimateItem())
                         }
                     }
                 }
@@ -117,7 +117,7 @@ fun ExNotesView(
                     } else {
                         item(key = "note-gap") { Spacer(Modifier.height(8.dp)) }
                         items(state.notes, key = { it.key }, contentType = { "note" }) { item ->
-                            ExNoteRow(item, send)
+                            ExNoteRow(item, send, modifier = exAnimateItem())
                         }
                     }
                 }
@@ -169,10 +169,10 @@ private fun ExTextAction(label: String, primary: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ExExcerptRow(item: ExExcerptItem, send: (ExIntent) -> Unit) {
+private fun ExExcerptRow(item: ExExcerptItem, send: (ExIntent) -> Unit, modifier: Modifier = Modifier) {
     val p = exPalette()
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .exClick(onClick = { send(ExIntent.OpenExcerpt(item.id)) }, pressScale = 0.99f, highlight = 0.04f)
             .padding(vertical = 10.dp),
@@ -207,10 +207,10 @@ private fun ExExcerptRow(item: ExExcerptItem, send: (ExIntent) -> Unit) {
 }
 
 @Composable
-private fun ExBookmarkRow(item: ExBookmarkItem, send: (ExIntent) -> Unit) {
+private fun ExBookmarkRow(item: ExBookmarkItem, send: (ExIntent) -> Unit, modifier: Modifier = Modifier) {
     val p = exPalette()
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .exClick(onClick = { send(ExIntent.OpenBookmark(item.id)) }, pressScale = 0.99f, highlight = 0.04f)
             .padding(vertical = 14.dp),
@@ -239,10 +239,10 @@ private fun ExBookmarkRow(item: ExBookmarkItem, send: (ExIntent) -> Unit) {
 }
 
 @Composable
-private fun ExNoteRow(item: ExNoteItem, send: (ExIntent) -> Unit) {
+private fun ExNoteRow(item: ExNoteItem, send: (ExIntent) -> Unit, modifier: Modifier = Modifier) {
     val p = exPalette()
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .exClick(onClick = { send(ExIntent.OpenNote(item.episodeId, item.at)) }, pressScale = 0.99f, highlight = 0.04f)
             .padding(vertical = 14.dp),

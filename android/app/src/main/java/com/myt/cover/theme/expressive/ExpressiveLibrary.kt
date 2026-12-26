@@ -173,9 +173,17 @@ fun ExLibraryView(
                 contentType = { if (grid) "tile" else "row" },
             ) { card ->
                 if (grid) {
-                    ExLibraryGridCell(card, onClick = { send(ExIntent.OpenShow(card.id)) })
+                    ExLibraryGridCell(
+                        card,
+                        onClick = { send(ExIntent.OpenShow(card.id)) },
+                        modifier = exAnimateGridItem(),
+                    )
                 } else {
-                    ExShowListRow(card, onClick = { send(ExIntent.OpenShow(card.id)) })
+                    ExShowListRow(
+                        card,
+                        onClick = { send(ExIntent.OpenShow(card.id)) },
+                        modifier = exAnimateGridItem(),
+                    )
                 }
             }
         }

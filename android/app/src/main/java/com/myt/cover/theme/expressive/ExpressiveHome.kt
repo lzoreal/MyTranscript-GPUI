@@ -210,7 +210,7 @@ fun ExHomeView(
                     active = active,
                     playing = active && state.isPlaying,
                     progress = state.progressOf(ep),
-                    modifier = Modifier.padding(horizontal = 15.dp),
+                    modifier = Modifier.padding(horizontal = 15.dp).then(exAnimateItem()),
                     onClick = { send(ExIntent.PlayEpisode(ep.id, openPlayer = true)) },
                 )
             }
@@ -292,7 +292,7 @@ fun ExHomeView(
                         active = active,
                         playing = active && state.isPlaying,
                         progress = state.progressOf(ep),
-                        modifier = Modifier.padding(horizontal = 15.dp),
+                        modifier = Modifier.padding(horizontal = 15.dp).then(exAnimateItem()),
                         onClick = { send(ExIntent.PlayEpisode(ep.id, openPlayer = true)) },
                     )
                 }

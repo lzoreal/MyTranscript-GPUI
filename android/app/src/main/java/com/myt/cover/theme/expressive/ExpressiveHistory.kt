@@ -80,6 +80,7 @@ fun ExHistoryView(
                 item = item,
                 // 本地目录里已不存在的集不给可点外壳（不摆假入口）
                 onClick = item.episode?.let { ep -> { send(ExIntent.PlayEpisode(ep.id, openPlayer = true)) } },
+                modifier = exAnimateItem(),
             )
         }
     }
