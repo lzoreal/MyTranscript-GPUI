@@ -43,8 +43,8 @@ internal fun QueueSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            ExText("播放队列", size = 22.sp, weight = FontWeight.ExtraBold)
-            ExText(summary, size = 12.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant, maxLines = 1)
+            ExText("播放队列", size = 18.sp, weight = FontWeight.SemiBold)
+            ExText(summary, size = 13.sp, weight = FontWeight.Normal, color = p.onSurfaceVariant, maxLines = 1)
         }
         if (state.queue.isNotEmpty()) {
             Box(
@@ -127,8 +127,6 @@ internal fun QueueSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
                     ExChip(
                         text = "去发现",
                         onClick = { send(ExIntent.OpenDiscover) },
-                        height = 34.dp,
-                        horizontalPadding = 14.dp,
                     )
                 }
             }
@@ -222,7 +220,7 @@ internal fun FeaturesSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
         modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 10.dp, top = 4.dp).height(54.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ExText("全部功能", size = 22.sp, weight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+        ExText("全部功能", size = 18.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
         ExIconButton(
             icon = MpIconKind.Close,
             contentDescription = "关闭全部功能",
@@ -292,15 +290,15 @@ internal fun FeaturesSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 2.dp)
-                    .height(50.dp)
-                    .exGlass(RoundedCornerShape(25.dp), 25.dp)
+                    .height(56.dp)
+                    .exGlass(RoundedCornerShape(20.dp), 20.dp)
                     .exClick(onClick = onClick, pressScale = 0.97f)
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                MpIcon(icon, Modifier.size(19.dp), p.onSurface)
+                MpIcon(icon, Modifier.size(20.dp), p.onSurface)
                 Spacer(Modifier.size(11.dp))
-                ExText(label, size = 14.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                ExText(label, size = 16.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 MpIcon(
                     MpIconKind.ChevronDown,
                     Modifier.size(16.dp).graphicsLayer { rotationZ = -90f },

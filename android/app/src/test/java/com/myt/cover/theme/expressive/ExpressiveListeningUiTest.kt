@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import com.myt.cover.ui.LocalCoverLoader
 import org.junit.Assert.assertEquals
@@ -123,7 +124,8 @@ class ExpressiveListeningUiTest {
     fun features_sheet_and_me_tools_have_listening_entry() {
         launch(ExUiState(view = ExView.Home, episodes = emptyList(), nowPlayingId = null, isPlaying = false))
         compose.onNodeWithText("全部功能").performClick()
-        compose.onAllNodesWithText("收听模式").onFirst().performClick()
+        // 全部功能浮层内区可滚动：先滚到「收听模式」所在行再点
+        compose.onAllNodesWithText("收听模式").onFirst().performScrollTo().performClick()
         assertEquals(ExIntent.OpenListening, intents.last())
         assertEquals(ExView.Listening, state.view)
 
