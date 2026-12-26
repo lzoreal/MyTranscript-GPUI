@@ -484,7 +484,8 @@ fun ExSeekBar(
 
 /**
  * 波浪进度条（对齐 SimpMusic M3 Expressive 的 WavySeekBar 行为，自行实现绘制）：
- * 播放中进度线呈缓慢流动的正弦波、暂停时拉平；拖动时滑块从 Ø14dp 圆点拉长为 6×22dp 圆角柱。
+ * 播放中进度线呈极缓的呼吸波（振幅 1.4dp、波长 22dp、2.4s 一个周期，接近一条会呼吸的直线），暂停时拉平；
+ * 拖动时滑块从 Ø14dp 圆点拉长为 6×22dp 圆角柱。
  * 触控区高 40dp，进度语义与 [ExSeekBar] 一致（contentDescription「播放进度」）。
  */
 @Composable
@@ -508,10 +509,10 @@ fun ExWavySeekBar(
     val phase by transition.animateFloat(
         initialValue = 0f,
         targetValue = (2f * PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart),
         label = "exWavyPhase",
     )
-    val waveAmp by animateFloatAsState(if (playing && motion) 1f else 0f, tween(220), label = "exWavyAmp")
+    val waveAmp by animateFloatAsState(if (playing && motion) 1f else 0f, tween(320), label = "exWavyAmp")
     val thumbMorph by animateFloatAsState(if (dragging) 1f else 0f, tween(130), label = "exWavyThumb")
     Box(
         modifier = modifier
@@ -545,8 +546,8 @@ fun ExWavySeekBar(
             val pad = 7.dp.toPx()
             val end = (w - pad).coerceAtLeast(pad)
             val lineEnd = (pad + (end - pad) * clamped).coerceIn(pad, end)
-            val waveLen = 15.dp.toPx()
-            val ampPx = 3.2.dp.toPx() * waveAmp
+            val waveLen = 22.dp.toPx()
+            val ampPx = 1.4.dp.toPx() * waveAmp
             // 轨道：次级容器色（非透明中性灰），静息线而非装饰描边。
             drawLine(trackColor, Offset(pad, cy), Offset(end, cy), strokeWidth = th, cap = StrokeCap.Round)
             // 已播段：正弦波随相位向左流动，暂停时振幅归零拉平成直线。
@@ -592,7 +593,7 @@ fun ExCover(
     CoverImage(show = show, modifier = modifier, shape = shape, monoSize = monoSize)
 }
 
-/** 「正在播放」跳动条：3 根小竖条，播放中循环起伏；关闭动效时静止。相位只在绘制期读取。 */
+/** 「正在播放」跳动条：3 根小竖条，播放中以 1.6s 周期缓慢起伏（0.62–1.0 高度，不跳动）；关闭动效时静止。相位只在绘制期读取。 */
 @Composable
 fun ExEqBars(
     playing: Boolean,
@@ -605,7 +606,7 @@ fun ExEqBars(
     LaunchedEffect(playing, motion) {
         if (playing && motion) {
             phase.snapTo(0f)
-            phase.animateTo(1f, infiniteRepeatable(tween(1100, easing = LinearEasing)))
+            phase.animateTo(1f, infiniteRepeatable(tween(1600, easing = LinearEasing)))
         } else {
             phase.snapTo(0f)
         }
@@ -618,8 +619,8 @@ fun ExEqBars(
         val ph = phase.value
         for (i in 0 until 3) {
             val f = if (active) {
-                0.42f + 0.58f * (0.5f + 0.5f * sin((ph + i * 0.33f) * 2f * PI.toFloat()))
-            } else 0.45f
+                0.62f + 0.38f * (0.5f + 0.5f * sin((ph + i * 0.33f) * 2f * PI.toFloat()))
+            } else 0.62f
             val bh = h * f
             drawRoundRect(
                 color = tint,
@@ -666,8 +667,9 @@ fun ExAmbient(
             ExAmbientMode.Transcript, ExAmbientMode.TranscriptFocus -> {
                 val b = (bass?.value ?: ExpressiveBass.IDLE).coerceIn(0f, 1f)
                 val focus = mode == ExAmbientMode.TranscriptFocus
-                val alpha = ((if (focus) 0.64f else 0.56f) + b * (if (focus) 0.34f else 0.36f)).coerceIn(0f, 1f) * strength
-                val scale = 1f + b * 0.10f
+                // 克制版呼吸：底色亮度只在 0.50–0.74 间轻移，光晕半径最多放大 7–8%，不跟着鼓点跳。
+                val alpha = ((if (focus) 0.56f else 0.48f) + b * (if (focus) 0.20f else 0.22f)).coerceIn(0f, 1f) * strength
+                val scale = 1f + b * 0.06f
                 drawRect(p.surface)
                 drawRect(
                     Brush.radialGradient(
@@ -680,14 +682,14 @@ fun ExAmbient(
                     Brush.radialGradient(
                         colors = listOf(p.glowB.copy(alpha = alpha * 0.58f), Color.Transparent),
                         center = Offset(w * 0.92f, h * 0.14f),
-                        radius = w * 0.78f * (0.94f + b * 0.12f),
+                        radius = w * 0.78f * (0.96f + b * 0.07f),
                     )
                 )
                 drawRect(
                     Brush.radialGradient(
                         colors = listOf(p.glowA.copy(alpha = alpha * 0.40f), Color.Transparent),
                         center = Offset(w * 0.10f, h * 0.92f),
-                        radius = w * 0.85f * (0.92f + b * 0.14f),
+                        radius = w * 0.85f * (0.95f + b * 0.08f),
                     )
                 )
             }
