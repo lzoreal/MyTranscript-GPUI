@@ -111,4 +111,27 @@ class ExpressiveGlassTest {
         assertEquals(18f, exGlassBlurDp(full), 1e-4f)
         assertTrue(exGlassBlurDp(full) > exGlassBlurDp(resolveExGlassLook(true, true, GlassQuality.HIGH, 55)))
     }
+
+    @Test
+    fun apple_style_forces_monochrome_dark_chrome_for_podcast_radio_and_transcript() {
+        assertTrue(isApplePodcastStyle(ExPlayerStyle.AppleMusic))
+        assertFalse(isApplePodcastStyle(ExPlayerStyle.Expressive))
+        assertFalse(isApplePodcastStyle(ExPlayerStyle.Classic))
+        val colored = ExpressiveChrome(
+            palette = ExpressivePalettes.from(0xFF1E3E59, 0xFF0B1F2E, dark = true),
+            glass = true,
+            glassStrength = 80,
+        )
+        val apple = applePodcastChrome(colored)
+        assertTrue(apple.palette.dark)
+        assertEquals(androidx.compose.ui.graphics.Color.White, apple.palette.primary)
+        assertFalse(apple.glass)
+        // 三处共用同一份 Apple 黑白 chrome：主色为白、正文接近白、无彩色表面。
+        assertEquals(1f, apple.palette.primary.red, 1e-4f)
+        assertEquals(1f, apple.palette.primary.green, 1e-4f)
+        assertEquals(1f, apple.palette.primary.blue, 1e-4f)
+        assertTrue(apple.palette.onSurface.red > 0.9f)
+        assertTrue("Apple 黑白套正文应近中性灰", kotlin.math.abs(apple.palette.onSurface.red - apple.palette.onSurface.green) < 0.02f)
+        assertTrue("Apple 黑白套正文应近中性灰", kotlin.math.abs(apple.palette.onSurface.green - apple.palette.onSurface.blue) < 0.02f)
+    }
 }

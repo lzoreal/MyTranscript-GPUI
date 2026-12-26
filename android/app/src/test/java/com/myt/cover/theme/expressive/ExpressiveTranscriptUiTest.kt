@@ -426,6 +426,18 @@ class ExpressiveTranscriptUiTest {
     }
 
     @Test
+    fun transcript_and_focus_follow_apple_podcast_style_and_leave_on_expressive_style() {
+        launch(base(positionMs = 28_000L, trFocus = false))
+        // 默认 playerStyle = AppleMusic：字幕页与播客播放页共用 Apple 黑白样式与模糊封面底。
+        compose.onAllNodesWithTag("ex-tr-apple").assertCountEquals(1)
+        swap(state.copy(trFocus = true))
+        compose.onAllNodesWithTag("ex-tr-apple").assertCountEquals(1)
+        // 切回表现力样式后不再挂 Apple 样式。
+        swap(state.copy(trFocus = false, playerStyle = ExPlayerStyle.Expressive))
+        compose.onAllNodesWithTag("ex-tr-apple").assertCountEquals(0)
+    }
+
+    @Test
     fun word_mode_falls_back_to_split_words_when_line_has_no_word_timings() {
         val plainLines = listOf(
             ExTranscriptLine(startSec = 0.0, endSec = 2.0, en = "Plain words fallback", zh = "无词级时间的兜底"),

@@ -747,6 +747,22 @@ class ExpressiveRadioUiTest {
     /* ------------------------------------------------------------ 电台直播播放页（RadioPlayerScreen） */
 
     @Test
+    fun radio_player_follows_apple_podcast_style_and_returns_to_expressive_palette() {
+        launch(
+            radioState().copy(
+                view = ExView.Player,
+                radioPlayer = baseRadioPlayer(playing = true),
+            )
+        )
+        // 默认 playerStyle = AppleMusic：电台播放页同步进入 Apple 黑白样式，启用模糊封面底。
+        compose.onAllNodesWithTag("ex-radio-apple").assertCountEquals(1)
+        // 切回表现力播放样式后电台播放页回到原表现力配色，不再挂 Apple 样式。
+        state = state.copy(playerStyle = ExPlayerStyle.Expressive)
+        compose.waitForIdle()
+        compose.onAllNodesWithTag("ex-radio-apple").assertCountEquals(0)
+    }
+
+    @Test
     fun radio_player_view_renders_live_info_now_playing_schedule_and_actions() {
         launch(
             radioState().copy(

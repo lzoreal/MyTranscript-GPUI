@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -61,12 +63,43 @@ fun ExRadioPlayerView(
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
+    val apple = isApplePodcastStyle(state.playerStyle)
+    if (apple) {
+        ExApplePodcastTheme { ExRadioPlayerBody(state, send, contentPadding, modifier) }
+    } else {
+        ExRadioPlayerBody(state, send, contentPadding, modifier)
+    }
+}
+
+@Composable
+private fun ExRadioPlayerBody(
+    state: ExUiState,
+    send: (ExIntent) -> Unit,
+    contentPadding: PaddingValues,
+    modifier: Modifier = Modifier,
+) {
     val rp = state.radioPlayer ?: return
     val p = exPalette()
+    val apple = LocalExApplePodcastStyle.current
     val air = rp.station
     val liveHere = state.live.on && state.live.here(rp.mediaId)
-    Box(modifier.fillMaxSize()) {
-        ExAmbient(ExAmbientMode.Page, Modifier.matchParentSize())
+    // 大封面：台方在播封面 → 按「艺人 + 歌名」在线匹配 → 台标 → 首字标渐变占位。
+    val coverArt = rememberRadioNowArtwork(
+        stationArtwork = rp.stationArtwork,
+        coverUrl = rp.nowCoverUrl,
+        title = rp.nowTitle,
+        artist = rp.nowArtist,
+    )
+    Box(
+        modifier
+            .fillMaxSize()
+            .then(if (apple) Modifier.testTag("ex-radio-apple") else Modifier)
+    ) {
+        if (apple) {
+            ExApplePodcastBackdrop(modifier = Modifier.matchParentSize(), artwork = coverArt)
+        } else {
+            ExAmbient(ExAmbientMode.Page, Modifier.matchParentSize())
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -107,24 +140,21 @@ fun ExRadioPlayerView(
                     iconSize = 21.dp,
                 )
             }
-            Spacer(Modifier.height(8.dp))
-
+            Spacer(Modifier.height(if (apple) 2.dp else 8.dp))
             // 大封面：台方在播封面 → 按「艺人 + 歌名」在线匹配 → 台标 → 首字标渐变占位。
-            val coverArt = rememberRadioNowArtwork(
-                stationArtwork = rp.stationArtwork,
-                coverUrl = rp.nowCoverUrl,
-                title = rp.nowTitle,
-                artist = rp.nowArtist,
-            )
-            val artShape = RoundedCornerShape(30.dp)
+            val artShape = if (apple) RectangleShape else RoundedCornerShape(30.dp)
             // 自研「连续实体」：与电台页焦点圆标（ex-radio-morph）共用同一 key，起播时圆标连续放大落位成头部封面。
-            val morphOn = LocalExpressiveMotion.current && state.motion
+            // Apple 样式用与播客播放页同款的全宽方形封面，因此不做圆标落位形变。
+            val morphOn = !apple && LocalExpressiveMotion.current && state.motion
             Box(
                 modifier = Modifier
                     .then(if (morphOn) Modifier.exEntityMorph("radio-${air.id}") else Modifier)
                     .testTag("ex-radio-player-cover")
-                    .size(232.dp)
-                    .shadow(26.dp, artShape, clip = false, spotColor = p.primary.copy(alpha = 0.30f))
+                    .then(if (apple) Modifier.fillMaxWidth().aspectRatio(1f) else Modifier.size(232.dp))
+                    .then(
+                        if (apple) Modifier
+                        else Modifier.shadow(26.dp, artShape, clip = false, spotColor = p.primary.copy(alpha = 0.30f))
+                    )
                     .clip(artShape)
                     .background(Brush.linearGradient(listOf(p.surfaceTop, p.surfaceHigh))),
                 contentAlignment = Alignment.Center,
@@ -345,11 +375,12 @@ fun ExRadioPlayerView(
                     size = 48.dp,
                     iconSize = 22.dp,
                     glass = false,
-                    container = if (air.isFavorite) p.primary else p.surfaceHigh,
-                    tint = if (air.isFavorite) p.onPrimary else p.onSurface,
+                    container = if (apple) Color.Transparent else if (air.isFavorite) p.primary else p.surfaceHigh,
+                    tint = if (apple) Color.White else if (air.isFavorite) p.onPrimary else p.onSurface,
                 )
                 RadioPlayButton(
                     playing = rp.playing,
+                    apple = apple,
                     onClick = { send(ExIntent.ToggleRadioPlay) },
                 )
                 ExIconButton(
@@ -359,8 +390,8 @@ fun ExRadioPlayerView(
                     size = 48.dp,
                     iconSize = 22.dp,
                     glass = false,
-                    container = if (state.sleepKey != "off") p.primary else p.surfaceHigh,
-                    tint = if (state.sleepKey != "off") p.onPrimary else p.onSurface,
+                    container = if (apple) Color.Transparent else if (state.sleepKey != "off") p.primary else p.surfaceHigh,
+                    tint = if (apple) Color.White else if (state.sleepKey != "off") p.onPrimary else p.onSurface,
                 )
             }
 
@@ -403,20 +434,24 @@ fun ExRadioPlayerView(
     }
 }
 
-/** 电台播放页主播放键（80dp 主色圆键；带「暂停直播 / 播放直播」无障碍描述）。 */
+/** 电台播放页主播放键（80dp 主色圆键；Apple 样式下为白色大播键；带「暂停直播 / 播放直播」无障碍描述）。 */
 @Composable
-private fun RadioPlayButton(playing: Boolean, onClick: () -> Unit) {
+private fun RadioPlayButton(playing: Boolean, apple: Boolean, onClick: () -> Unit) {
     val p = exPalette()
     Box(
         modifier = Modifier
             .size(80.dp)
             .clip(CircleShape)
-            .background(p.primary)
+            .background(if (apple) Color.Transparent else p.primary)
             .exClick(onClick = onClick, pressScale = 0.94f, highlight = 0f)
             .semantics { contentDescription = if (playing) "暂停直播" else "播放直播" },
         contentAlignment = Alignment.Center,
     ) {
-        MpIcon(if (playing) MpIconKind.Pause else MpIconKind.Play, Modifier.size(32.dp), p.onPrimary)
+        MpIcon(
+            if (playing) MpIconKind.Pause else MpIconKind.Play,
+            Modifier.size(if (apple) 52.dp else 32.dp),
+            if (apple) Color.White else p.onPrimary,
+        )
     }
 }
 

@@ -173,12 +173,16 @@ fun ExTranscriptView(
     bass: State<Float>,
     modifier: Modifier = Modifier,
 ) {
-    when {
-        // 电台歌词：与播客文字稿共用同一套整页版式 / 专注模式 / 行组件。
-        state.trRadioLyrics -> ExRadioLyricsTranscript(state, send, bass, modifier)
-        state.trFocus -> ExTranscriptFocus(state, send, bass, modifier)
-        else -> ExTranscriptNormal(state, send, bass, modifier)
+    val apple = isApplePodcastStyle(state.playerStyle)
+    val body: @Composable () -> Unit = {
+        when {
+            // 电台歌词：与播客文字稿共用同一套整页版式 / 专注模式 / 行组件。
+            state.trRadioLyrics -> ExRadioLyricsTranscript(state, send, bass, modifier)
+            state.trFocus -> ExTranscriptFocus(state, send, bass, modifier)
+            else -> ExTranscriptNormal(state, send, bass, modifier)
+        }
     }
+    if (apple) ExApplePodcastTheme { body() } else body()
 }
 
 @Composable
@@ -193,10 +197,22 @@ private fun ExTranscriptNormal(
     val current = state.transcriptActiveLine
     val motionOn = LocalExpressiveMotion.current
     val freshMark = rememberFreshBookmarkStart(state.nowPlayingId, state.bookmarks)
+    val apple = LocalExApplePodcastStyle.current
     // 自研「时间投影」：拖动时间条时把预览秒数投到文字稿对应句，松手提交 Seek 后清除。
     var previewSec by remember { mutableStateOf<Double?>(null) }
-    Box(modifier.fillMaxSize()) {
-        ExAmbient(ExAmbientMode.Transcript, Modifier.matchParentSize(), bass = bass)
+    Box(
+        modifier
+            .fillMaxSize()
+            .then(if (apple) Modifier.testTag("ex-tr-apple") else Modifier)
+    ) {
+        if (apple) {
+            ExApplePodcastBackdrop(
+                modifier = Modifier.matchParentSize(),
+                show = state.nowPlaying?.show,
+            )
+        } else {
+            ExAmbient(ExAmbientMode.Transcript, Modifier.matchParentSize(), bass = bass)
+        }
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             TranscriptHeader(state, send)
             ExTranscriptTabs(state, send)
@@ -348,8 +364,20 @@ private fun ExTranscriptFocus(
     // 自研「句带换气」：换句时整块专注文字 ≤6dp 轻跟位再回落。
     val breath = rememberLineBreathShift(current, motionOn)
     val freshMark = rememberFreshBookmarkStart(state.nowPlayingId, state.bookmarks)
-    Box(modifier.fillMaxSize()) {
-        ExAmbient(ExAmbientMode.TranscriptFocus, Modifier.matchParentSize(), bass = bass)
+    val apple = LocalExApplePodcastStyle.current
+    Box(
+        modifier
+            .fillMaxSize()
+            .then(if (apple) Modifier.testTag("ex-tr-apple") else Modifier)
+    ) {
+        if (apple) {
+            ExApplePodcastBackdrop(
+                modifier = Modifier.matchParentSize(),
+                show = state.nowPlaying?.show,
+            )
+        } else {
+            ExAmbient(ExAmbientMode.TranscriptFocus, Modifier.matchParentSize(), bass = bass)
+        }
         if (current < 0) {
             // 空稿 / 加载中：居中空态，不渲染空列表或假稿。
             val empty = if (state.transcriptLoading) "正在加载文字稿…" else "暂无文字稿"
