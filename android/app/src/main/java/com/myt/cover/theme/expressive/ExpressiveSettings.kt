@@ -1,6 +1,7 @@
 package com.myt.cover.theme.expressive
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -38,7 +39,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -56,6 +60,8 @@ import com.myt.cover.reader.SkipLevel
 import kotlin.math.abs
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
+import com.myt.cover.ui.Motion
+import com.myt.cover.ui.motion.Matter
 import com.myt.cover.ui.formatCacheSize
 
 /** 设置：只保留本主题真正生效的项，不摆占位分类与假入口。 */
@@ -1310,8 +1316,9 @@ private fun ExPaletteStrip(modifier: Modifier = Modifier) {
 /* ------------------------------------------------------------------ Sheets */
 
 /**
- * 底部 Sheet：播放队列 / 全部功能。所有入口都有真实行为（由 [ExUiState] / [ExIntent] 驱动），
- * 不出现“演示占位”类入口。关闭动画期间保留上一个 Sheet 的内容，避免退场闪空。
+ * 底部 Sheet：播放队列 / 全部功能。所有入口都有真实行为（由 [ExUiState] / [ExIntent] 驱动）。
+ * 收纳（Tuck）：出现时顶条从 Dock 对应图标的位置长出并展开成整张浮层，关闭时沿同一点收回；
+ * 关闭动画期间保留上一个 Sheet 的内容，避免退场闪空；关闭界面动效时直接出现/消失。
  */
 @Composable
 fun ExSheetHost(
@@ -1321,24 +1328,67 @@ fun ExSheetHost(
     defineWord: suspend (ExWord) -> Result<String> = { Result.failure(IllegalStateException("AI 释义未接入")) },
 ) {
     val p = exPalette()
+    val motionOn = LocalExpressiveMotion.current
+    val anchors = LocalExTuckAnchors.current
     var lastSheet by remember { mutableStateOf(ExSheet.Queue) }
     if (state.sheet != ExSheet.None) lastSheet = state.sheet
-    AnimatedVisibility(
-        visible = state.sheet != ExSheet.None,
-        enter = fadeIn(tween(180)),
-        exit = fadeOut(tween(150)),
-    ) {
-        Box(Modifier.fillMaxSize()) {
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .background(p.scrim)
-                    .exClick(onClick = { send(ExIntent.CloseSheet) }, role = null, pressScale = 1f, highlight = 0f)
-            )
+    val visible = state.sheet != ExSheet.None
+    val progress = remember { Animatable(if (visible) 1f else 0f) }
+    var present by remember { mutableStateOf(visible) }
+    var lastVisible by remember { mutableStateOf(visible) }
+    LaunchedEffect(visible) {
+        if (visible == lastVisible) return@LaunchedEffect
+        lastVisible = visible
+        if (visible) {
+            present = true
+            if (motionOn) {
+                progress.snapTo(0f)
+                progress.animateTo(1f, Matter.Enter)
+            } else {
+                progress.snapTo(1f)
+            }
+        } else {
+            if (motionOn) progress.animateTo(0f, tween(Motion.EXIT, easing = Motion.Accel)) else progress.snapTo(0f)
+            present = false
+        }
+    }
+    if (!present) return
+    // 锚点与浮层几何（根坐标，px）：顶条从锚点长出，缩放枢轴落在锚点 x 上、底边从锚点 y 起步。
+    val anchor = anchors.anchorFor(lastSheet)
+    var sheetWidth by remember { mutableStateOf(1f) }
+    var sheetBottom by remember { mutableStateOf(0f) }
+    Box(modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .graphicsLayer { alpha = progress.value.coerceIn(0f, 1f) }
+                .background(p.scrim)
+                .exClick(onClick = { send(ExIntent.CloseSheet) }, role = null, pressScale = 1f, highlight = 0f)
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .onGloballyPositioned { coords ->
+                    val bounds = coords.boundsInRoot()
+                    sheetWidth = bounds.width.coerceAtLeast(1f)
+                    sheetBottom = bounds.bottom
+                },
+        ) {
             Column(
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
                     .fillMaxWidth()
+                    .graphicsLayer {
+                        val frame = Matter.tuckFrame(progress.value, anchor?.y ?: sheetBottom, sheetBottom)
+                        transformOrigin = TransformOrigin(
+                            if (anchor != null) (anchor.x / sheetWidth).coerceIn(0f, 1f) else 0.5f,
+                            1f,
+                        )
+                        scaleX = frame.scaleX
+                        scaleY = frame.scaleY
+                        translationY = frame.translationY
+                        alpha = frame.alpha
+                    }
                     .exGlass(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp), 30.dp, fill = p.sheet)
                     .navigationBarsPadding()
                     .padding(bottom = 10.dp),

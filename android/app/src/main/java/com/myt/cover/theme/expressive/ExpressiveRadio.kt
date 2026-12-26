@@ -1,6 +1,7 @@
 package com.myt.cover.theme.expressive
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,14 +18,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -162,14 +165,9 @@ fun ExRadioView(
                 }
             }
         }
-        if (err == null) {
-            items(stations, key = { it.id }, contentType = { "station" }) { st ->
-                ExRadioRow(
-                    station = st,
-                    playing = state.isPlaying,
-                    onClick = { send(ExIntent.OpenStation(st.id)) },
-                    onPlay = { send(ExIntent.PlayStation(st.id)) },
-                )
+        if (err == null && stations.isNotEmpty()) {
+            item(key = "reel", contentType = "reel") {
+                ExStationReel(stations = stations, state = state, send = send)
             }
         }
     }
@@ -298,65 +296,114 @@ private fun ExRadioLiveSection(state: ExUiState, send: (ExIntent) -> Unit) {
     }
 }
 
-/** 电台行：首字圆标 + 台名 + 国家·标签 + 播放圆键（对齐经典 RadioStationRow）；点整行打开电台详情浮层。 */
+/**
+ * 电台转盘（实体动效语言·转盘 Reel）：台标圆盘排成一圈横向转盘，左右拖切台，
+ * 选中台抬起为下方台名/副标题与播放键；点盘面或台名打开电台详情浮层。
+ */
 @Composable
-fun ExRadioRow(
-    station: ExStation,
-    playing: Boolean,
-    onClick: () -> Unit,
-    onPlay: () -> Unit,
-    modifier: Modifier = Modifier,
+private fun ExStationReel(
+    stations: List<ExStation>,
+    state: ExUiState,
+    send: (ExIntent) -> Unit,
 ) {
     val p = exPalette()
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .exClick(onClick = onClick, pressScale = 0.985f, highlight = 0.04f)
-            .padding(vertical = 8.dp, horizontal = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    val onAirId = state.radioOnAir?.id
+    // 初始焦点落在正在播的那台；分类切换后列表变了就重新对位。
+    var focus by remember(stations.size, onAirId) {
+        mutableIntStateOf(stations.indexOfFirst { it.id == onAirId }.coerceAtLeast(0))
+    }
+    val safeFocus = focus.coerceIn(0, stations.lastIndex)
+    val st = stations[safeFocus]
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        ExStationTile(
-            name = station.name,
-            size = 52.dp,
-            monoSize = 17.sp,
-            container = if (station.isLive) p.primary else p.surfaceTop,
-            content = if (station.isLive) p.onPrimary else p.onSurface,
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
+        ExReel(
+            count = stations.size,
+            focus = safeFocus,
+            onFocusChange = { focus = it },
+            modifier = Modifier.fillMaxWidth().height(252.dp),
+            discSize = 188.dp,
+            visibleRadius = 2,
+            tag = "ex-station-reel",
+        ) { index, focused ->
+            val s = stations[index]
+            ExReelDisc(
+                station = s,
+                focused = focused,
+                onClick = { if (focused) send(ExIntent.OpenStation(s.id)) else focus = index },
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Column(
+            modifier = Modifier
+                .exClick(onClick = { send(ExIntent.OpenStation(st.id)) }, pressScale = 0.98f, highlight = 0f)
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             ExText(
-                text = station.name,
-                size = 14.5.sp,
-                weight = FontWeight.SemiBold,
-                color = if (station.isLive) p.primary else p.onSurface,
+                text = st.name,
+                size = 18.sp,
+                weight = FontWeight.Bold,
+                color = if (st.isLive) p.primary else p.onSurface,
                 maxLines = 1,
             )
-            if (station.meta.isNotBlank()) {
+            if (st.meta.isNotBlank()) {
                 Spacer(Modifier.height(3.dp))
                 ExText(
-                    text = station.meta,
-                    size = 12.sp,
+                    text = st.meta,
+                    size = 12.5.sp,
                     weight = FontWeight.Medium,
                     color = p.onSurfaceVariant,
                     maxLines = 1,
                 )
             }
         }
-        Spacer(Modifier.width(8.dp))
-        if (station.isLive) {
-            ExEqBars(playing = playing, tint = p.primary, height = 16.dp)
-            Spacer(Modifier.width(4.dp))
-        }
+        Spacer(Modifier.height(10.dp))
+        val livePlaying = st.isLive && state.isPlaying
         ExIconButton(
-            icon = if (station.isLive && playing) MpIconKind.Pause else MpIconKind.Play,
-            contentDescription = if (station.isLive && playing) "暂停 ${station.name}" else "播放 ${station.name}",
-            onClick = onPlay,
-            size = 40.dp,
-            iconSize = 17.dp,
+            icon = if (livePlaying) MpIconKind.Pause else MpIconKind.Play,
+            contentDescription = if (livePlaying) "暂停 ${st.name}" else "播放 ${st.name}",
+            onClick = { send(ExIntent.PlayStation(st.id)) },
+            size = 48.dp,
+            iconSize = 21.dp,
             glass = false,
-            container = if (station.isLive) p.primary else p.surfaceTop,
-            tint = if (station.isLive) p.onPrimary else p.onSurface,
+            container = if (st.isLive) p.primary else p.surfaceTop,
+            tint = if (st.isLive) p.onPrimary else p.onSurface,
+        )
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+/** 转盘上的一枚台标圆盘：焦点盘亮边正对镜头，两侧盘按转盘深度侧转后退。 */
+@Composable
+private fun ExReelDisc(
+    station: ExStation,
+    focused: Boolean,
+    onClick: () -> Unit,
+) {
+    val p = exPalette()
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clip(CircleShape)
+            .background(if (station.isLive) p.primary else p.surfaceTop)
+            .border(
+                width = if (focused) 2.5.dp else 1.5.dp,
+                color = if (focused) p.glassEdge.copy(alpha = 0.85f) else p.onSurface.copy(alpha = 0.10f),
+                shape = CircleShape,
+            )
+            .exClick(onClick = onClick, pressScale = if (focused) 0.97f else 0.94f, highlight = 0.04f)
+            .semantics { contentDescription = if (focused) "${station.name}，打开详情" else "切到 ${station.name}" },
+        contentAlignment = Alignment.Center,
+    ) {
+        ExText(
+            text = remember(station.name) { ExpressiveMapping.stationMonogram(station.name) },
+            color = if (station.isLive) p.onPrimary else p.onSurface,
+            size = if (focused) 48.sp else 40.sp,
+            weight = FontWeight.ExtraBold,
+            letterSpacing = 0.4.sp,
+            maxLines = 1,
         )
     }
 }

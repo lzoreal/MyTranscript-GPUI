@@ -196,7 +196,7 @@ private fun ExHeroCard(
             .clip(heroShape)
             .exClick(onClick = onClick, pressScale = 0.99f, highlight = 0.04f),
     ) {
-        ExCover(show = show, shape = heroShape, modifier = Modifier.fillMaxSize(), monoSize = 44.sp)
+        ExCover(show = show, shape = heroShape, modifier = Modifier.fillMaxSize().exCoverMorph(show), monoSize = 44.sp)
         // 底部 scrim（对齐 SimpMusic smoothScrimBrush 0 → 0.78，startFraction 0.45）。
         Box(
             Modifier.fillMaxSize().background(
@@ -416,7 +416,14 @@ fun ExMiniBar(
                         )
                     }
                 }
-                ExCover(show = ep.show, modifier = Modifier.size(26.dp), shape = CircleShape, monoSize = 10.sp)
+                // 牵引：迷你胶囊封面与播放页封面共用同一个共享 key；首页 Hero 恰好是同一档节目时让 Hero 占 key，避免同屏重复。
+                val shareWithPlayer = state.view != ExView.Home || state.hero?.show?.id != ep.show.id
+                ExCover(
+                    show = ep.show,
+                    modifier = Modifier.size(26.dp).exCoverMorph(ep.show, enabled = shareWithPlayer),
+                    shape = CircleShape,
+                    monoSize = 10.sp,
+                )
             }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
@@ -465,6 +472,8 @@ fun ExDock(
     val p = exPalette()
     val shape = RoundedCornerShape(32.dp)
     val hasPlaying = state.nowPlaying != null || state.radioOnAir != null
+    // 收纳锚点：底栏各图标在根坐标里的位置，浮层与长按菜单从对应图标长出/收回。
+    val anchors = LocalExTuckAnchors.current
     // 对齐 SimpMusic 平底栏：64dp 胶囊 + 6dp 横向内边距 + 56dp 实底选中指示器；右侧 56dp 圆形搜索钮。
     Row(
         modifier = modifier.fillMaxWidth().height(64.dp),
@@ -484,7 +493,7 @@ fun ExDock(
                 label = "播客",
                 active = onHome,
                 onClick = { send(ExIntent.Back) },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).exTuckAnchor(anchors, "podcasts"),
                 icon = { tint -> ExGlyph(ExGlyphKind.Headphones, Modifier, tint, 20.dp) },
                 tint = if (onHome) p.primary else p.onSurfaceVariant,
                 labelColor = if (onHome) p.primary else p.onSurfaceVariant,
@@ -495,7 +504,7 @@ fun ExDock(
                 label = "电台",
                 active = state.view == ExView.Radio,
                 onClick = { send(ExIntent.OpenRadio) },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).exTuckAnchor(anchors, "radio"),
                 icon = { tint -> MpIcon(MpIconKind.Radio, Modifier.size(19.dp), tint) },
                 tint = if (state.view == ExView.Radio) p.primary else p.onSurfaceVariant,
                 labelColor = if (state.view == ExView.Radio) p.primary else p.onSurfaceVariant,
@@ -506,7 +515,7 @@ fun ExDock(
                 label = "全部功能",
                 active = state.sheet == ExSheet.Features,
                 onClick = { send(ExIntent.OpenFeatures) },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).exTuckAnchor(anchors, "features"),
                 icon = { tint -> MpIcon(MpIconKind.Grid, Modifier.size(19.dp), tint) },
                 tint = if (state.sheet == ExSheet.Features) p.primary else p.onSurfaceVariant,
                 labelColor = if (state.sheet == ExSheet.Features) p.primary else p.onSurfaceVariant,
@@ -519,6 +528,7 @@ fun ExDock(
         Box(
             modifier = Modifier
                 .size(56.dp)
+                .exTuckAnchor(anchors, "search")
                 .exGlass(CircleShape, 28.dp, circle = true, fill = if (searchOn) p.surfaceTop else p.surfaceLow)
                 .exLongClick(
                     onLongClick = { send(ExIntent.OpenDockMenu(ExDockMenu.Search)) },

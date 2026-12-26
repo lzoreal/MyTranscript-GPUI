@@ -506,7 +506,7 @@ private fun ExPlayerExpressive(
                 show = ep.show,
                 shape = artShape,
                 monoSize = 44.sp,
-                modifier = Modifier.size(artSize),
+                modifier = Modifier.size(artSize).exCoverMorph(ep.show),
             )
             Spacer(Modifier.height(16.dp))
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
@@ -594,6 +594,7 @@ private fun ExPlayerClassic(
                 monoSize = 36.sp,
                 modifier = Modifier
                     .size(248.dp)
+                    .exCoverMorph(ep.show)
                     .shadow(20.dp, artShape, clip = false, spotColor = p.primary.copy(alpha = 0.26f)),
             )
             Spacer(Modifier.height(26.dp))
@@ -667,7 +668,7 @@ private fun ExPlayerCircle(
                     show = ep.show,
                     shape = CircleShape,
                     monoSize = 42.sp,
-                    modifier = Modifier.fillMaxSize().graphicsLayer { rotationZ = rotation.value },
+                    modifier = Modifier.fillMaxSize().exCoverMorph(ep.show).graphicsLayer { rotationZ = rotation.value },
                 )
                 // 中心轴孔：小号深色渐变点 + 内高光
                 Box(
@@ -776,6 +777,7 @@ private fun ExPlayerImmersive(
                 monoSize = 40.sp,
                 modifier = Modifier
                     .size(304.dp)
+                    .exCoverMorph(ep.show)
                     .shadow(30.dp, artShape, clip = false, spotColor = Color.Black.copy(alpha = 0.5f)),
             )
             Spacer(Modifier.height(26.dp))

@@ -1,6 +1,9 @@
+@file:OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
+
 package com.myt.cover.theme.expressive
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -66,6 +69,8 @@ fun ExpressiveApp(
         }
     }
     val chrome = remember(palette, state.glass) { ExpressiveChrome(palette, state.glass) }
+    // 收纳锚点：Dock 图标位置，浮层与底栏长按菜单从对应图标长出/收回。
+    val tuckAnchors = remember { ExTuckAnchors() }
     // 低音包络只在文字稿视图需要：播放中跟真实音频（或合成包络），关闭界面动效时固定 0.5，其余归 0。
     val bassActive = state.view == ExView.Transcript && state.isPlaying && state.motion
     val bass = rememberBassLevel(active = bassActive, still = !state.motion, source = bassSource)
@@ -73,16 +78,26 @@ fun ExpressiveApp(
     CompositionLocalProvider(
         LocalExpressiveChrome provides chrome,
         LocalExpressiveMotion provides state.motion,
+        LocalExTuckAnchors provides tuckAnchors,
     ) {
         Box(modifier.fillMaxSize().background(palette.surface)) {
             val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
             val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            AnimatedContent(
-                targetState = state.view,
-                transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(140)) },
-                label = "exView",
-            ) { view ->
-                when (view) {
+            // 共享封面（牵引）：Hero / 迷你胶囊 / 播放页三处封面在同一个 SharedTransitionLayout 里接力。
+            SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
+                val shared = this
+                Box(Modifier.fillMaxSize()) {
+                    AnimatedContent(
+                        targetState = state.view,
+                        transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(140)) },
+                        label = "exView",
+                    ) { view ->
+                        // 这里的接收者 AnimatedContentScope 就是当前页面的 AnimatedVisibilityScope。
+                        CompositionLocalProvider(
+                            LocalExSharedTransition provides shared,
+                            LocalExTransitionScope provides this,
+                        ) {
+                            when (view) {
                     ExView.Home -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
                         ExHomeView(state = state, send = send, contentPadding = pad)
                     }
@@ -112,6 +127,9 @@ fun ExpressiveApp(
                     }
                     ExView.Discover -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
                         ExDiscoverView(state = state, send = send, contentPadding = pad)
+                    }
+                    ExView.YearEnd -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
+                        ExYearEndView(state = state, send = send, contentPadding = pad)
                     }
                     ExView.AllShows -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
                         ExAllShowsView(state = state, send = send, contentPadding = pad)
@@ -165,10 +183,16 @@ fun ExpressiveApp(
                         contentPadding = PaddingValues(top = statusTop, bottom = navBottom + 8.dp),
                     )
                 }
+                        }
+                    }
+                    ExSheetHost(state, send, defineWord = defineWord)
+                    if (state.view == ExView.LocalFiles) ExLocalFilesSheet(state, send)
+                    if (state.view == ExView.Discover && state.chartOpen) ExChartSheet(state, send)
+                    if (state.view == ExView.YearEnd) {
+                        ExYearEndShowSheet(state = state, send = send, navBottom = navBottom)
+                    }
+                }
             }
-            ExSheetHost(state, send, defineWord = defineWord)
-            if (state.view == ExView.LocalFiles) ExLocalFilesSheet(state, send)
-            if (state.view == ExView.Discover && state.chartOpen) ExChartSheet(state, send)
         }
     }
 }

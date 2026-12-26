@@ -4,16 +4,23 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.dp
+import com.myt.cover.ui.motion.Matter
 import com.myt.cover.ui.LocalCoverLoader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -201,8 +208,26 @@ class ExpressiveRadioUiTest {
         compose.onAllNodesWithText("电台").assertCountEquals(0) // 直播页不叠 Dock 的电台标签
     }
 
+    /** 电台转盘向右拖一格（切到上一台）：拖动 100dp ≈ 0.86 档，落位到前一台。 */
+    private fun swipeReelToPrevious() {
+        compose.onNodeWithTag("ex-station-reel").performTouchInput {
+            val dx = 100.dp.toPx()
+            swipe(start = center, end = center + Offset(dx, 0f), durationMillis = 300)
+        }
+        compose.waitForIdle()
+    }
+
+    /** 点转盘左侧邻台盘（上一台）：邻盘绕 Y 轴侧转后退，按 reelFrame 的视觉落点注入点击。 */
+    private fun clickReelPrevious() {
+        val dx = (Matter.REEL_SPAN_DP * (1f - kotlin.math.exp(-Matter.REEL_K))).dp
+        compose.onNodeWithTag("ex-station-reel").performTouchInput {
+            click(center - Offset(dx.toPx(), 0f))
+        }
+        compose.waitForIdle()
+    }
+
     @Test
-    fun radio_view_renders_header_chips_on_air_card_and_station_rows() {
+    fun radio_view_renders_header_chips_on_air_card_and_station_reel() {
         launch(radioState())
         compose.onAllNodesWithText("电台").assertCountEquals(2) // 页头大标题 + Dock 标签
         // 分类胶囊
@@ -210,17 +235,31 @@ class ExpressiveRadioUiTest {
         compose.onNodeWithText("收藏").assertExists()
         compose.onNodeWithText("新闻").assertExists()
         compose.onNodeWithText("音乐").assertExists()
-        // 在播卡片（活动台 FIP 同时出现在卡片与列表行）：台名 + 在播曲目 + 播放键
+        // 在播卡片（活动台 FIP 同时是转盘初始焦点）：卡片台名 + 焦点盘下方台名
         compose.onAllNodesWithText("FIP").assertCountEquals(2)
         compose.onNodeWithText("Kind of Blue · Miles Davis").assertExists()
         compose.onNodeWithContentDescription("播放电台").assertExists()
-        // 台列表：台名、副标题、播放圆键（对齐经典行：收藏改在详情浮层里）
-        compose.onNodeWithText("BBC Radio 4").assertExists()
-        compose.onNodeWithText("英国 · 谈话 · 文化").assertExists()
+        // 转盘：初始焦点落在在播台 FIP（第 3 项），左右邻台盘可见并可切换
+        compose.onNodeWithTag("ex-station-reel").assertExists()
+        compose.onNodeWithContentDescription("转盘，第 3 项，共 3 项").assertExists()
+        compose.onNodeWithContentDescription("切到 BBC Radio 4").assertExists()
+        compose.onNodeWithContentDescription("切到 KEXP 90.3 FM").assertExists()
+        compose.onNodeWithContentDescription("FIP，打开详情").assertExists()
+        // 焦点台下方的台名/副标题与播放圆键
+        compose.onNodeWithText("法国 · 音乐 · 爵士").assertExists()
+        compose.onNodeWithContentDescription("播放 FIP").assertExists()
+        // 点邻台盘面 → 焦点切到该台，下方信息随之更新
+        clickReelPrevious()
         compose.onNodeWithText("KEXP 90.3 FM").assertExists()
         compose.onNodeWithText("美国 · 独立音乐").assertExists()
-        compose.onNodeWithContentDescription("播放 BBC Radio 4").assertExists()
         compose.onNodeWithContentDescription("播放 KEXP 90.3 FM").assertExists()
+        compose.onNodeWithContentDescription("转盘，第 2 项，共 3 项").assertExists()
+        assertEquals("点邻台盘面只挪焦点、不直接开台", null, intents.lastOrNull())
+        // 横向拖动转盘 → 落位到上一台
+        swipeReelToPrevious()
+        compose.onNodeWithText("BBC Radio 4").assertExists()
+        compose.onNodeWithText("英国 · 谈话 · 文化").assertExists()
+        compose.onNodeWithContentDescription("播放 BBC Radio 4").assertExists()
         // 刷新键
         compose.onNodeWithContentDescription("刷新电台目录").assertExists()
     }
@@ -231,14 +270,15 @@ class ExpressiveRadioUiTest {
         // 切分类
         compose.onNodeWithText("音乐").performClick()
         assertEquals(ExIntent.SetRadioCategory(ExRadioCat.Music.key), intents.last())
-        // 点行尾播放圆键 → 播放；点台一行（非播放键）→ 打开电台详情浮层
+        // 转盘切到 KEXP 后点播放圆键 → 播放
+        clickReelPrevious()
         compose.onNodeWithContentDescription("播放 KEXP 90.3 FM").performClick()
         assertEquals(ExIntent.PlayStation("s2"), intents.last())
         // 起播新台即进入直播播放页（playerReturn = 起播前所在的 Radio 页）；先收起，再测底层电台页其它入口
         compose.onNodeWithContentDescription("收起电台播放器").performClick()
         assertEquals(ExIntent.CloseRadioPlayer, intents.last())
-        // 收起后在播卡片换成 KEXP（卡片 + 列表行两处同名）→ 点列表行（页内最后一个）打开详情浮层
-        compose.onAllNodesWithText("KEXP 90.3 FM").onLast().performClick()
+        // 收起后在播卡片换成 KEXP，转盘焦点也回到 KEXP → 点焦点盘打开详情浮层
+        compose.onNodeWithContentDescription("KEXP 90.3 FM，打开详情").performClick()
         assertEquals(ExIntent.OpenStation("s2"), intents.last())
         assertEquals(ExSheet.Station, state.sheet)
         state = radioState() // 浮层关掉再测底层页的其它按钮
@@ -839,7 +879,8 @@ class ExpressiveRadioUiTest {
     @Test
     fun playing_a_station_opens_radio_player_and_close_returns_previous_view() {
         launch(radioState())
-        // 行尾播放圆键 → PlayStation → reduce 起播并进入直播播放页
+        // 转盘切到 KEXP、点播放圆键 → PlayStation → reduce 起播并进入直播播放页
+        clickReelPrevious()
         compose.onNodeWithContentDescription("播放 KEXP 90.3 FM").performClick()
         assertEquals(ExIntent.PlayStation("s2"), intents.last())
         compose.onNodeWithContentDescription("收起电台播放器").assertExists()

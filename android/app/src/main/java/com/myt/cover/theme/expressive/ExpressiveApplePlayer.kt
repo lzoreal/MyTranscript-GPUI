@@ -129,6 +129,7 @@ internal fun ExPlayerAppleMusic(
                 monoSize = 48.sp,
                 modifier = Modifier
                     .fillMaxSize()
+                    .exCoverMorph(ep.show)
                     // 离屏层内用 DstIn 按 alpha 渐隐，封面下缘直接溶进底层模糊封面（无硬边接缝）。
                     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                     .drawWithContent {
