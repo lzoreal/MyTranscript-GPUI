@@ -4,6 +4,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -16,6 +18,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.dp
 import com.myt.cover.ui.LocalCoverLoader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -82,6 +87,12 @@ class ExpressiveDiscoverUiTest {
                 )
             }
         }
+    }
+
+    /** 上滑刚好一层：拖拽步长 = 盘径 148dp × 0.30 = 44.4dp，多给一点越过触发阈值。 */
+    private fun TouchInjectionScope.swipeUpOneLayer() {
+        val dy = 58.dp.toPx()
+        swipe(start = center, end = Offset(center.x, center.y - dy), durationMillis = 160)
     }
 
     @Test
@@ -193,28 +204,38 @@ class ExpressiveDiscoverUiTest {
         compose.onNodeWithText("正在加载 美国 · 总榜 榜单…").assertExists()
         compose.onNodeWithText("Apple Podcasts 总榜 · 美国 · 前 50").assertExists()
 
-        // 换成加载完成的榜单再验行与动作
+        // 换成加载完成的榜单再验：硬币堆焦点行 + 拖动换层 + 各动作
         compose.runOnIdle {
             state = state.copy(
                 chartLoading = false, chartError = null, chartEntries = ready,
             )
         }
         compose.waitForIdle()
+        // 初始焦点在第 1 名
+        compose.onNodeWithText("第 1 名").assertExists()
         compose.onNodeWithText("甲节目").assertExists()
-        compose.onNodeWithText("乙节目").assertExists()
-        compose.onNodeWithText("丙节目").assertExists()
         compose.onNodeWithText("科技 · 作者 0").assertExists()
         compose.onNodeWithText("已订阅").assertExists()
-        compose.onNodeWithText("查询中").assertExists()
-        // 行点击 → 外部链接
-        compose.onNodeWithText("乙节目").performClick()
-        assertEquals(ExIntent.OpenChartLink("apple-1"), intents.last())
-        // 已订阅 / 查询中的按钮禁用：点了不发意图
+        // 已订阅按钮禁用：点了不发意图
         val beforeDisabled = intents.size
         compose.onNodeWithText("已订阅").performClick()
+        assertEquals(beforeDisabled, intents.size)
+        // 上滑一层 → 焦点到第 2 名（查询中）；查询中按钮禁用，点名称去外部链接
+        compose.onNodeWithTag("ex-chart-stack", useUnmergedTree = true).performTouchInput { swipeUpOneLayer() }
+        compose.waitForIdle()
+        compose.onNodeWithText("第 2 名").assertExists()
+        compose.onNodeWithText("乙节目").assertExists()
+        compose.onNodeWithText("查询中").assertExists()
         compose.onNodeWithText("查询中").performClick()
         assertEquals(beforeDisabled, intents.size)
-        // 第三行未订阅 → 发 SubscribeChart，成功后变已订阅
+        compose.onNodeWithText("乙节目").performClick()
+        assertEquals(ExIntent.OpenChartLink("apple-1"), intents.last())
+        // 再上滑一层 → 第 3 名未订阅 → 发 SubscribeChart
+        compose.onNodeWithTag("ex-chart-stack", useUnmergedTree = true).performTouchInput { swipeUpOneLayer() }
+        compose.waitForIdle()
+        compose.onNodeWithText("第 3 名").assertExists()
+        compose.onNodeWithText("丙节目").assertExists()
+        // 发现页榜单卡也有「订阅」，取浮层里最后渲染的那一个
         compose.onAllNodesWithText("订阅").onLast().performClick()
         assertEquals(ExIntent.SubscribeChart("apple-2"), intents.last())
         // 刷新

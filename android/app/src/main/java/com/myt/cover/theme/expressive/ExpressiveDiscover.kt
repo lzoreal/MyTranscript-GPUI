@@ -2,6 +2,7 @@ package com.myt.cover.theme.expressive
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,7 +28,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -492,13 +496,32 @@ internal fun ExChartSheet(state: ExUiState, send: (ExIntent) -> Unit) {
                     }
                 }
                 else -> {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
-                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
+                    // 硬币堆浏览（实体动效语言·卷叠）：焦点层正对镜头，上下层按深度后退；名次由右侧刻度与下方焦点行读出。
+                    var focus by remember(state.chartRegion, state.chartTab, state.chartEntries.size) { mutableIntStateOf(0) }
+                    val safeFocus = focus.coerceIn(0, state.chartEntries.lastIndex)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        itemsIndexed(state.chartEntries, key = { _, e -> e.appleId }, contentType = { _, _ -> "chart" }) { index, entry ->
-                            ExChartRow(rank = index + 1, entry = entry, send = send)
+                        ExCoinStack(
+                            count = state.chartEntries.size,
+                            focus = safeFocus,
+                            onFocusChange = { focus = it },
+                            modifier = Modifier.weight(1f).height(356.dp),
+                            discSize = 148.dp,
+                            visibleRadius = 4,
+                            tag = "ex-chart-stack",
+                        ) { index ->
+                            ExChartCoin(entry = state.chartEntries[index], focused = index == safeFocus)
                         }
+                        ExRankTicks(
+                            count = state.chartEntries.size,
+                            focus = safeFocus,
+                            modifier = Modifier.padding(end = 12.dp),
+                        )
+                    }
+                    state.chartEntries.getOrNull(safeFocus)?.let { entry ->
+                        ExChartFocusRow(rank = safeFocus + 1, entry = entry, send = send)
                     }
                 }
             }
@@ -506,37 +529,82 @@ internal fun ExChartSheet(state: ExUiState, send: (ExIntent) -> Unit) {
     }
 }
 
+/** 硬币堆的一层圆盘：圆形封面加一圈亮边（读起来像一枚硬币的盘面）；封面未到时落首字。 */
 @Composable
-private fun ExChartRow(rank: Int, entry: ExChartEntry, send: (ExIntent) -> Unit) {
+private fun ExChartCoin(entry: ExChartEntry, focused: Boolean) {
+    val p = exPalette()
+    val loader = LocalExpressiveArtwork.current
+    val art by produceState<ImageBitmap?>(initialValue = null, key1 = entry.artworkUrl) {
+        value = if (entry.artworkUrl.isBlank()) null else runCatching { loader.load(entry.artworkUrl) }.getOrNull()
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clip(CircleShape)
+            .background(p.surfaceTop)
+            .border(
+                width = if (focused) 2.5.dp else 1.5.dp,
+                color = if (focused) p.glassEdge.copy(alpha = 0.85f) else p.onSurface.copy(alpha = 0.10f),
+                shape = CircleShape,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        val image = art
+        if (image != null) {
+            Image(
+                bitmap = image,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(if (focused) 3.dp else 2.dp)
+                    .clip(CircleShape),
+            )
+        } else {
+            ExText(
+                text = entry.name.trim().take(2).uppercase().ifBlank { "AU" },
+                color = p.onSurface,
+                size = if (focused) 34.sp else 28.sp,
+                weight = FontWeight.ExtraBold,
+            )
+        }
+    }
+}
+
+/** 焦点行的名次 + 名称 + 分类作者 + 订阅键；名称区点击去 Apple Podcasts，订阅键是独立命中区。 */
+@Composable
+private fun ExChartFocusRow(rank: Int, entry: ExChartEntry, send: (ExIntent) -> Unit) {
     val p = exPalette()
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        ExText(
-            text = "$rank",
-            size = 12.5.sp,
-            weight = FontWeight.Bold,
-            color = if (rank <= 3) p.primary else p.onSurfaceVariant,
-            modifier = Modifier.width(22.dp),
-        )
-        // 只有封面 + 文字区点击去 Apple Podcasts；订阅键是独立命中区，禁用（已订阅 / 查询中）时不误触链接
-        Row(
+        Column(
             modifier = Modifier
                 .weight(1f)
                 .exClick(onClick = { send(ExIntent.OpenChartLink(entry.appleId)) }, pressScale = 0.985f, highlight = 0.04f)
                 .padding(vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            ExChartArtwork(entry)
-            Column(Modifier.weight(1f)) {
-                ExText(entry.name, size = 14.sp, weight = FontWeight.SemiBold, maxLines = 1, letterSpacing = (-0.1).sp)
-                ExText(entry.meta, size = 11.5.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant, maxLines = 1, modifier = Modifier.padding(top = 1.dp))
-            }
+            ExText("第 $rank 名", size = 11.5.sp, weight = FontWeight.Bold, color = p.primary, letterSpacing = 0.4.sp)
+            ExText(
+                entry.name,
+                size = 15.sp,
+                weight = FontWeight.SemiBold,
+                maxLines = 1,
+                letterSpacing = (-0.1).sp,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+            ExText(
+                entry.meta,
+                size = 12.sp,
+                weight = FontWeight.Medium,
+                color = p.onSurfaceVariant,
+                maxLines = 1,
+                modifier = Modifier.padding(top = 1.dp),
+            )
         }
         val label = when {
             entry.busy -> "查询中"
@@ -546,13 +614,13 @@ private fun ExChartRow(rank: Int, entry: ExChartEntry, send: (ExIntent) -> Unit)
         val enabled = !entry.busy && !entry.subscribed
         Box(
             modifier = Modifier
-                .height(30.dp)
+                .height(32.dp)
                 .then(
                     if (entry.subscribed) Modifier.clip(RoundedCornerShape(50)).background(p.primary)
-                    else Modifier.exGlass(RoundedCornerShape(50), 15.dp)
+                    else Modifier.exGlass(RoundedCornerShape(50), 16.dp)
                 )
                 .exClick(enabled = enabled, onClick = { send(ExIntent.SubscribeChart(entry.appleId)) }, pressScale = 0.95f)
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = 14.dp),
             contentAlignment = Alignment.Center,
         ) {
             ExText(
@@ -564,37 +632,6 @@ private fun ExChartRow(rank: Int, entry: ExChartEntry, send: (ExIntent) -> Unit)
                     entry.busy -> p.onSurfaceFaint
                     else -> p.onSurface
                 },
-            )
-        }
-    }
-}
-
-@Composable
-private fun ExChartArtwork(entry: ExChartEntry) {
-    val p = exPalette()
-    val loader = LocalExpressiveArtwork.current
-    val art by produceState<ImageBitmap?>(initialValue = null, key1 = entry.artworkUrl) {
-        value = if (entry.artworkUrl.isBlank()) null else runCatching { loader.load(entry.artworkUrl) }.getOrNull()
-    }
-    val shape = RoundedCornerShape(4.dp)
-    Box(
-        modifier = Modifier.size(44.dp).clip(shape).background(p.surfaceTop),
-        contentAlignment = Alignment.Center,
-    ) {
-        val image = art
-        if (image != null) {
-            Image(
-                bitmap = image,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            ExText(
-                text = entry.name.trim().take(2).uppercase().ifBlank { "AU" },
-                color = p.onSurface,
-                size = 13.sp,
-                weight = FontWeight.ExtraBold,
             )
         }
     }
