@@ -1184,6 +1184,7 @@ class ExpressiveDemoController(
                     radioOnAir = st.copy(isLive = true),
                     radioLiveId = mediaId,
                     radioStations = demoRadioList(s.radioCategory, st.id),
+                    radioCustomStations = demoCustomStations.map { it.copy(isLive = it.id == st.id) },
                     radioNowLine = if (st.id == "demo-fip") "So What · Miles Davis · Kind of Blue" else "",
                     isPlaying = true,
                     live = liveAfterMediaChange(s.live, mediaId),
@@ -1205,6 +1206,7 @@ class ExpressiveDemoController(
             s.copy(
                 radioOnAir = if (air != null && air.id == intent.id) air.copy(isFavorite = favNow) else air,
                 radioStations = demoRadioList(s.radioCategory, air?.id),
+                radioCustomStations = nextCustom,
                 radioDetail = s.radioDetail?.let {
                     if (it.station.id == intent.id) it.copy(station = it.station.copy(isFavorite = favNow)) else it
                 },
@@ -1235,6 +1237,7 @@ class ExpressiveDemoController(
                     sheet = ExSheet.None,
                     stationAddName = "",
                     stationAddUrl = "",
+                    radioCustomStations = demoCustomStations.toList(),
                     radioStations = if (s.radioCategory == ExRadioCat.Mine.key) {
                         demoRadioList(ExRadioCat.Mine.key, s.radioOnAir?.id)
                     } else {
@@ -1255,6 +1258,7 @@ class ExpressiveDemoController(
                 radioNowLine = if (wasLive) "" else s.radioNowLine,
                 isPlaying = if (wasLive) false else s.isPlaying,
                 radioStations = demoRadioList(s.radioCategory, if (wasLive) null else air?.id),
+                radioCustomStations = demoCustomStations.toList(),
                 sheet = if (s.radioDetailId == intent.id) ExSheet.None else s.sheet,
                 radioDetailId = if (s.radioDetailId == intent.id) null else s.radioDetailId,
                 radioDetail = if (s.radioDetailId == intent.id) null else s.radioDetail,

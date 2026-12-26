@@ -529,12 +529,16 @@ class ExpressiveBridge internal constructor(
 // 电台页要目录 + 在播卡片，首页 / 搜索 / 设置要「正在播的电台」迷你胶囊。
             val radioCat = ui.radioCategory
             var radioStations = emptyList<ExStation>()
+            var radioCustomStations = emptyList<ExStation>()
             var radioOnAir: ExStation? = null
             var radioNowLine = ""
             var radioLiveId: String? = null
             if (ui.view != ExView.Player && ui.view != ExView.Transcript) {
                 val live = vm.activeStation
                 val favs = vm.radioFavorites
+                val favIds = favs.mapTo(HashSet()) { it.id }
+                // 自建电台独立于分类列表，供电台首页「我的电台」横架与添加入口使用。
+                radioCustomStations = ExpressiveMapping.stations(vm.radioCustomStations, favIds, live?.id)
                 // 「收藏」「我的电台」都是本机列表（不联网）；其余分类读目录过滤结果。
                 val src = when (radioCat) {
                     ExRadioCat.Favorites.key -> favs
@@ -548,7 +552,7 @@ class ExpressiveBridge internal constructor(
                     stationFav = favs
                     stationLive = live
                     stationCatKey = radioCat
-                    stationMapped = ExpressiveMapping.stations(src, favs.mapTo(HashSet()) { it.id }, live?.id)
+                    stationMapped = ExpressiveMapping.stations(src, favIds, live?.id)
                     radioStations = stationMapped
                 }
                 if (live != null) {
@@ -1274,6 +1278,7 @@ class ExpressiveBridge internal constructor(
                 inbox = inbox,
                 inboxAuto = ui.view == ExView.Inbox && vm.autoInbox,
                 radioStations = radioStations,
+                radioCustomStations = radioCustomStations,
                 radioLoading = ui.view == ExView.Radio && vm.radioLoading &&
                     radioCat != ExRadioCat.Favorites.key && radioCat != ExRadioCat.Mine.key,
                 radioError = if (ui.view == ExView.Radio &&

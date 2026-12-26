@@ -1660,6 +1660,8 @@ class ExpressiveMappingTest {
         assertEquals("文化访谈", rp.scheduleCurrent)
         assertEquals("还有 90 分钟", rp.scheduleLine)
         assertEquals("", rp.scheduleNext)
+        assertEquals(0.25f, rp.scheduleProgress, 0.001f)
+        assertTrue(rp.scheduleUpcoming.isEmpty())
         assertFalse(rp.scheduleLoading) // 已有节目单时不再显示加载态
         assertEquals(3, rp.routeCount) // 主线路 + 2 条备用线路
         assertEquals("radio:fip", rp.mediaId)
@@ -1686,6 +1688,8 @@ class ExpressiveMappingTest {
         assertTrue(loading.scheduleLoading)
         assertEquals("", loading.scheduleCurrent)
         assertEquals("", loading.scheduleLine)
+        assertEquals(0f, loading.scheduleProgress)
+        assertTrue(loading.scheduleUpcoming.isEmpty())
         assertEquals("", loading.scheduleNext)
         assertEquals("", loading.nowTitle)
         assertEquals("", loading.nowSecondary)
@@ -1710,6 +1714,8 @@ class ExpressiveMappingTest {
         assertEquals("", upcoming.scheduleCurrent)
         assertEquals("", upcoming.scheduleLine)
         assertEquals("即将播出 · 08:00 · 早间新闻", upcoming.scheduleNext)
+        assertEquals(0f, upcoming.scheduleProgress)
+        assertEquals(listOf("08:00 早间新闻", "10:00 文化访谈"), upcoming.scheduleUpcoming)
     }
 
     @Test
@@ -1733,6 +1739,16 @@ class ExpressiveMappingTest {
             Triple("早间新闻", "还有 100 分钟 · 接下来 10:00 文化访谈", ""),
             ExpressiveMapping.radioScheduleSummary(schedule, at(8, 20)),
         )
+        // 节目进度 = 已播分钟 / 本档时长（08:20 在 08:00–10:00 里 = 20/120）
+        assertEquals(20f / 120f, ExpressiveMapping.radioScheduleProgress(schedule, at(8, 20)), 0.001f)
+        // 接下来几档只取当前档之后的节目，带 HH:mm
+        assertEquals(listOf("10:00 文化访谈"), ExpressiveMapping.radioScheduleUpcoming(schedule, at(8, 20)))
+        assertEquals(0.25f, ExpressiveMapping.radioScheduleProgress(schedule, at(10, 30)), 0.001f)
+        assertTrue(ExpressiveMapping.radioScheduleUpcoming(schedule, at(10, 30)).isEmpty())
+        assertEquals(0f, ExpressiveMapping.radioScheduleProgress(schedule, at(7, 0)))
+        assertEquals(listOf("08:00 早间新闻", "10:00 文化访谈"), ExpressiveMapping.radioScheduleUpcoming(schedule, at(7, 0)))
+        assertEquals(0f, ExpressiveMapping.radioScheduleProgress(null, at(10, 30)))
+        assertTrue(ExpressiveMapping.radioScheduleUpcoming(null, at(10, 30)).isEmpty())
         // 正在播最后一档：没有下一档，只剩剩余分钟
         assertEquals(
             Triple("文化访谈", "还有 90 分钟", ""),

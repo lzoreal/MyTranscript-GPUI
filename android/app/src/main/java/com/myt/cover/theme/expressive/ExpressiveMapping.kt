@@ -1311,6 +1311,26 @@ object ExpressiveMapping {
         }
     }
 
+    /** 当前节目进度（0–1，按节目起止分钟与当地时间计算；无当前节目或节目单为空时为 0）。 */
+    fun radioScheduleProgress(schedule: RadioSchedule?, nowMs: Long): Float {
+        if (schedule == null) return 0f
+        val zone = runCatching { ZoneId.of(schedule.zoneId) }.getOrElse { ZoneId.systemDefault() }
+        val nowMin = RadioScheduleRules.minutesOfDay(nowMs, zone)
+        val current = RadioScheduleRules.currentProgram(schedule, nowMin) ?: return 0f
+        val span = (current.endMin - current.startMin).coerceAtLeast(1)
+        return ((nowMin - current.startMin).toFloat() / span).coerceIn(0f, 1f)
+    }
+
+    /** 接下来几档节目（「HH:mm 标题」，最多 [limit] 档；无节目单为空）。 */
+    fun radioScheduleUpcoming(schedule: RadioSchedule?, nowMs: Long, limit: Int = 3): List<String> {
+        if (schedule == null) return emptyList()
+        val zone = runCatching { ZoneId.of(schedule.zoneId) }.getOrElse { ZoneId.systemDefault() }
+        val nowMin = RadioScheduleRules.minutesOfDay(nowMs, zone)
+        return RadioScheduleRules.upcomingPrograms(schedule, nowMin, limit).map {
+            "${RadioScheduleRules.formatClock(it.startMin)} ${it.title}"
+        }
+    }
+
     /** 电台播放页副标题：「国家 · 城市 · 标签」，都空时「网络电台」（对齐经典 RadioPlayerScreen 的 subtitle）。 */
     fun stationSubtitle(country: String, city: String, tags: String): String =
         listOf(country.trim(), city.trim(), tags.trim())
@@ -1349,6 +1369,8 @@ object ExpressiveMapping {
             nowFetchedAt = nowPlaying?.fetchedAt ?: 0L,
             scheduleCurrent = scheduleCurrent,
             scheduleLine = scheduleLine,
+            scheduleProgress = radioScheduleProgress(schedule, nowMs),
+            scheduleUpcoming = radioScheduleUpcoming(schedule, nowMs),
             scheduleNext = scheduleNext,
             scheduleLoading = schedule == null && scheduleLoading,
             routeCount = station.playableUrls.size.coerceAtLeast(1),

@@ -847,8 +847,12 @@ data class ExRadioPlayer(
     val nowFetchedAt: Long = 0L,
     /** 当前节目名（今日节目单正在播出的那一档）；空串 = 无节目单或未匹配。 */
     val scheduleCurrent: String = "",
-    /** 「还有 N 分钟 · 接下来 HH:mm 节目名」。 */
+    /** 「还有 N 分钟 · 接下来 HH:mm 节目名」或「即将播出 · HH:mm · 节目名」。 */
     val scheduleLine: String = "",
+    /** 当前节目进度（0–1，按节目起止分钟与当地时刻计算；无节目为 0）。 */
+    val scheduleProgress: Float = 0f,
+    /** 接下来几档节目（「HH:mm 标题」，最多 3 档；无节目单为空）。 */
+    val scheduleUpcoming: List<String> = emptyList(),
     /** 当前无节目、仅下一档时的「即将播出 · HH:mm · 节目名」。 */
     val scheduleNext: String = "",
     val scheduleLoading: Boolean = false,
@@ -1035,6 +1039,8 @@ data class ExUiState(
     val radioCategory: String = ExRadioCat.All.key,
     /** 当前分类下的电台列表（「收藏」= 本机收藏）。 */
     val radioStations: List<ExStation> = emptyList(),
+    /** 用户自建电台（「我的电台」；不随分类筛选变化，供电台首页独立横架展示）。 */
+    val radioCustomStations: List<ExStation> = emptyList(),
     val radioLoading: Boolean = false,
     val radioError: String? = null,
     /** 当前活动直播台；null = 未选台。 */
@@ -1372,6 +1378,27 @@ data class ExUiState(
     fun count(filter: ExHomeFilter): Int = episodes.count { filter.matches(it) }
 
     val homeEpisodes: List<ExEpisode> get() = episodes.filter { homeFilter.matches(it) }
+
+    /** 电台首页 Hero：正在播的台；没有活动台时回落到收藏 / 自建 / 目录首台（文案改「继续收听」）。 */
+    val radioHero: ExStation?
+        get() = radioOnAir ?: radioStations.firstOrNull { it.isFavorite }
+            ?: radioCustomStations.firstOrNull() ?: radioStations.firstOrNull()
+
+    /** Hero 是否处于「继续收听」回落态（当前没有活动台）。 */
+    val radioHeroResume: Boolean get() = radioOnAir == null && radioHero != null
+
+    /** 电台「继续收听」横架：收藏 → 自建 → 当前目录，去重且排除 Hero 已在推的那台，最多 5 家。 */
+    val radioResumeStations: List<ExStation>
+        get() {
+            val heroId = radioHero?.id
+            return (radioStations.filter { it.isFavorite } + radioCustomStations + radioStations)
+                .distinctBy { it.id }
+                .filter { it.id != heroId }
+                .take(5)
+        }
+
+    /** 电台「我的收藏」横架（当前目录里的收藏台，最多 5 家）。 */
+    val radioFavoriteShelf: List<ExStation> get() = radioStations.filter { it.isFavorite }.take(5)
 
     val searchResults: List<ExEpisode>
         get() {

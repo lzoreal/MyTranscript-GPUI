@@ -22,12 +22,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -56,8 +58,9 @@ import com.myt.cover.ui.motion.Signature
 import java.util.Locale
 
 /**
- * 电台：在播主卡（含节目单摘要）+ 分类胶囊 + 换台焦点 + 收藏横架 + 分层电台列表。
- * 目录项的地区 / 标签 / 编码 / 码率 / 线路数都来自 [ExStation] 真实字段，不编造额外数据。
+ * 电台：在播 Hero（无活动台时回落「继续收听」）+ 精简分类胶囊 + 继续收听 / 换台 / 收藏 / 自建 /
+ * 接下来播出 / 分类探索 + 分层电台列表。目录项的地区 / 标签 / 编码 / 码率 / 线路数都来自
+ * [ExStation] 真实字段，不编造额外数据。
  */
 @Composable
 fun ExRadioView(
@@ -73,10 +76,21 @@ fun ExRadioView(
     val mineCategory = state.radioCategory == ExRadioCat.Mine.key
     val allCategory = state.radioCategory == ExRadioCat.All.key
     val matterOn = LocalExpressiveMatter.current
-    val favorites = remember(stations) { stations.filter { it.isFavorite } }
     val playingId = state.radioOnAir?.takeIf { state.isPlaying }?.id
+    val hero = state.radioHero
+    val favorites = state.radioFavoriteShelf
+    val custom = state.radioCustomStations.take(5)
+    val resume = state.radioResumeStations
+    val heroPlayer = hero?.let { st -> state.radioPlayer?.takeIf { it.station.id == st.id } }
+    val upNext = heroPlayer?.scheduleUpcoming.orEmpty()
+    // 底栏再点「电台」：列表回到顶部（不重建状态）。
+    val listState = rememberLazyListState()
+    LaunchedEffect(state.radioScrollTopTick) {
+        if (state.radioScrollTopTick > 0) runCatching { listState.scrollToItem(0) }
+    }
     // 真实目录单分类可达数百台：必须懒加载；横向架子不放在同一滚动列里，避免整表组合。
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxSize().testTag("ex-radio-list"),
         contentPadding = PaddingValues(
             top = contentPadding.calculateTopPadding(),
@@ -143,6 +157,12 @@ fun ExRadioView(
                             ExRadioLiveSection(state, send)
                         }
                     }
+                } else if (hero != null) {
+                    // 没有活动台：不摆空 Hero，回落到收藏 / 自建 / 目录首台「继续收听」。
+                    Spacer(Modifier.height(8.dp))
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                        ExRadioResumeHero(station = hero, send = send)
+                    }
                 }
 
                 Spacer(Modifier.height(12.dp))
@@ -153,7 +173,8 @@ fun ExRadioView(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    ExRadioCat.entries.forEach { cat ->
+                    // 顶部分类胶囊只保留三个主入口；主题分类在下方探索网格。
+                    listOf(ExRadioCat.All, ExRadioCat.Favorites, ExRadioCat.Mine).forEach { cat ->
                         ExChip(
                             text = cat.label,
                             selected = state.radioCategory == cat.key,
@@ -190,6 +211,20 @@ fun ExRadioView(
             }
         }
         if (err == null && stations.isNotEmpty()) {
+            if (resume.isNotEmpty()) {
+                item(key = "resume-head", contentType = "section") {
+                    ExSectionHeader(
+                        title = "继续收听",
+                        modifier = Modifier.padding(horizontal = 6.dp),
+                        trailing = {
+                            ExText("${resume.size} 家", size = 12.sp, weight = FontWeight.Medium, color = p.onSurfaceFaint)
+                        },
+                    )
+                }
+                item(key = "resume-shelf", contentType = "shelf") {
+                    ExRadioResumeShelf(stations = resume, playingId = playingId, send = send)
+                }
+            }
             // 换台焦点：保留转盘 / 自研换台母题，并在其下方补齐收藏态、线路与音质徽标。
             item(key = "spotlight-head", contentType = "section") {
                 ExSectionHeader(
@@ -208,18 +243,63 @@ fun ExRadioView(
                     ExStationSwitch(stations = stations, state = state, send = send)
                 }
             }
-            if (allCategory && favorites.isNotEmpty()) {
+            if (!favCategory && !mineCategory && favorites.isNotEmpty()) {
                 item(key = "fav-head", contentType = "section") {
                     ExSectionHeader(
                         title = "我的收藏",
                         modifier = Modifier.padding(horizontal = 6.dp),
                         trailing = {
-                            ExText("${favorites.size} 家", size = 12.sp, weight = FontWeight.Medium, color = p.onSurfaceFaint)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                ExText("${favorites.size} 家", size = 12.sp, weight = FontWeight.Medium, color = p.onSurfaceFaint)
+                                if (favorites.size >= 5) {
+                                    Spacer(Modifier.width(4.dp))
+                                    ExSectionAction("查看全部", onClick = { send(ExIntent.SetRadioCategory(ExRadioCat.Favorites.key)) })
+                                }
+                            }
                         },
                     )
                 }
                 item(key = "fav-shelf", contentType = "shelf") {
                     ExRadioFavoriteShelf(stations = favorites, playingId = playingId, send = send)
+                }
+            }
+            if (!mineCategory && custom.isNotEmpty()) {
+                item(key = "custom-head", contentType = "section") {
+                    ExSectionHeader(
+                        title = "我的电台",
+                        modifier = Modifier.padding(horizontal = 6.dp),
+                        trailing = {
+                            ExSectionAction("添加", onClick = { send(ExIntent.OpenAddStation) })
+                        },
+                    )
+                }
+                item(key = "custom-shelf", contentType = "shelf") {
+                    ExRadioCustomShelf(stations = custom, playingId = playingId, send = send)
+                }
+            }
+            if (allCategory && upNext.isNotEmpty()) {
+                item(key = "upnext-head", contentType = "section") {
+                    ExSectionHeader(
+                        title = "接下来播出",
+                        modifier = Modifier.padding(horizontal = 6.dp),
+                        trailing = {
+                            ExText(hero?.name.orEmpty(), size = 12.sp, weight = FontWeight.Medium, color = p.onSurfaceFaint, maxLines = 1)
+                        },
+                    )
+                }
+                item(key = "upnext", contentType = "card") {
+                    ExRadioUpNext(upNext, Modifier.padding(horizontal = 16.dp))
+                }
+            }
+            if (allCategory) {
+                item(key = "cat-grid-head", contentType = "section") {
+                    ExSectionHeader(
+                        title = "按分类探索",
+                        modifier = Modifier.padding(horizontal = 6.dp),
+                    )
+                }
+                item(key = "cat-grid", contentType = "grid") {
+                    ExRadioCategoryGrid(send = send, modifier = Modifier.padding(horizontal = 16.dp))
                 }
             }
             item(key = "list-head", contentType = "section") {
@@ -263,6 +343,231 @@ private fun radioListTitle(categoryKey: String): String = when (categoryKey) {
 }
 
 /** 加载失败提示：错误文案 + 重试键（真实调 vm.loadRadio(force)）。 */
+/** 无活动台时的 Hero 回落卡：收藏 / 自建 / 目录首台「继续收听」，点卡片看详情，点圆键起播。 */
+@Composable
+private fun ExRadioResumeHero(
+    station: ExStation,
+    send: (ExIntent) -> Unit,
+) {
+    val p = exPalette()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(p.surfaceTop)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .exClick(onClick = { send(ExIntent.OpenStation(station.id)) }, pressScale = 0.99f, highlight = 0.03f)
+                .testTag("ex-radio-resume-hero"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ExStationTile(
+                name = station.name,
+                size = 54.dp,
+                monoSize = 18.sp,
+                container = p.surfaceHigh,
+                content = p.onSurface,
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                ExText("继续收听", size = 11.sp, weight = FontWeight.Bold, color = p.primary, letterSpacing = 0.4.sp)
+                Spacer(Modifier.height(3.dp))
+                ExText(station.name, size = 16.5.sp, weight = FontWeight.Bold, color = p.onSurface, maxLines = 1)
+                val sub = station.meta.ifBlank { stationPlaceLine(station) }
+                if (sub.isNotBlank()) {
+                    Spacer(Modifier.height(3.dp))
+                    ExText(sub, size = 12.5.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant, maxLines = 1)
+                }
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        ExIconButton(
+            icon = MpIconKind.Play,
+            contentDescription = "播放 ${station.name}",
+            onClick = { send(ExIntent.PlayStation(station.id)) },
+            size = 44.dp,
+            iconSize = 20.dp,
+            glass = false,
+            container = p.primary,
+            tint = p.onPrimary,
+        )
+    }
+}
+
+/** 「继续收听」横架：台标 + 台名 + 地区，点开详情；正在播的台主色高亮。 */
+@Composable
+private fun ExRadioResumeShelf(
+    stations: List<ExStation>,
+    playingId: String?,
+    send: (ExIntent) -> Unit,
+) {
+    val p = exPalette()
+    LazyRow(
+        modifier = Modifier.fillMaxWidth().testTag("ex-radio-resume-shelf"),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(stations, key = { "resume-${it.id}" }, contentType = { "resume-station" }) { st ->
+            val playing = st.id == playingId
+            Column(
+                modifier = Modifier
+                    .width(104.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .exClick(onClick = { send(ExIntent.OpenStation(st.id)) }, pressScale = 0.97f, highlight = 0.03f)
+                    .semantics { contentDescription = "继续收听 ${st.name}" }
+                    .testTag("ex-radio-resume-${st.id}")
+                    .padding(vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                ExStationTile(
+                    name = st.name,
+                    size = 64.dp,
+                    monoSize = 21.sp,
+                    container = if (playing) p.primary else p.surfaceHigh,
+                    content = if (playing) p.onPrimary else p.onSurface,
+                )
+                Spacer(Modifier.height(7.dp))
+                ExText(
+                    text = st.name,
+                    size = 12.5.sp,
+                    weight = FontWeight.SemiBold,
+                    color = p.onSurface,
+                    maxLines = 2,
+                    lineHeight = 16.sp,
+                    textAlign = TextAlign.Center,
+                )
+                val sub = stationPlaceLine(st)
+                if (sub.isNotBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    ExText(
+                        text = sub,
+                        size = 10.5.sp,
+                        weight = FontWeight.Medium,
+                        color = p.onSurfaceFaint,
+                        maxLines = 1,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 「我的电台」横架（自建电台，独立于分类列表；添加入口在分区标题右侧 / 顶栏）。 */
+@Composable
+private fun ExRadioCustomShelf(
+    stations: List<ExStation>,
+    playingId: String?,
+    send: (ExIntent) -> Unit,
+) {
+    val p = exPalette()
+    LazyRow(
+        modifier = Modifier.fillMaxWidth().testTag("ex-radio-custom-shelf"),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(stations, key = { "custom-${it.id}" }, contentType = { "custom-station" }) { st ->
+            val playing = st.id == playingId
+            Column(
+                modifier = Modifier
+                    .width(104.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .exClick(onClick = { send(ExIntent.OpenStation(st.id)) }, pressScale = 0.97f, highlight = 0.03f)
+                    .semantics { contentDescription = "打开自建电台 ${st.name}" }
+                    .testTag("ex-radio-custom-${st.id}")
+                    .padding(vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                ExStationTile(
+                    name = st.name,
+                    size = 64.dp,
+                    monoSize = 21.sp,
+                    container = if (playing) p.primary else p.surfaceHigh,
+                    content = if (playing) p.onPrimary else p.onSurface,
+                )
+                Spacer(Modifier.height(7.dp))
+                ExText(
+                    text = st.name,
+                    size = 12.5.sp,
+                    weight = FontWeight.SemiBold,
+                    color = p.onSurface,
+                    maxLines = 2,
+                    lineHeight = 16.sp,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
+/** 主题分类探索网格：3 列，每格直达对应目录分类（顶栏胶囊只保留 全部 / 收藏 / 我的电台）。 */
+@Composable
+private fun ExRadioCategoryGrid(
+    send: (ExIntent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val p = exPalette()
+    val cats = ExRadioCat.entries.filter {
+        it != ExRadioCat.All && it != ExRadioCat.Favorites && it != ExRadioCat.Mine
+    }
+    Column(
+        modifier = modifier.fillMaxWidth().testTag("ex-radio-cat-grid"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        cats.chunked(3).forEach { row ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                row.forEach { cat ->
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(p.surfaceHigh)
+                            .exClick(onClick = { send(ExIntent.SetRadioCategory(cat.key)) }, pressScale = 0.97f, highlight = 0.03f)
+                            .testTag("ex-radio-cat-${cat.key}"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ExText(cat.label, size = 13.sp, weight = FontWeight.SemiBold, color = p.onSurface)
+                    }
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/** 接下来播出：活动台今日节目单的后续档（时间 + 标题），无节目单时整段不出现。 */
+@Composable
+private fun ExRadioUpNext(items: List<String>, modifier: Modifier = Modifier) {
+    val p = exPalette()
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(p.surfaceLow)
+            .testTag("ex-radio-upnext")
+            .padding(vertical = 4.dp),
+    ) {
+        items.forEach { line ->
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(5.dp).clip(CircleShape).background(p.primary))
+                Spacer(Modifier.width(9.dp))
+                ExText(line, size = 13.sp, weight = FontWeight.Medium, color = p.onSurface, maxLines = 1)
+            }
+        }
+    }
+}
+
 @Composable
 private fun ExRadioErrorRow(
     message: String,
@@ -426,6 +731,27 @@ private fun ExRadioOnAirCard(
                         lineHeight = 16.sp,
                         modifier = if (scheduleCurrent.isNotBlank()) Modifier.padding(top = 2.dp) else Modifier,
                     )
+                }
+                // 当前节目剩余进度：按节目起止与当地时刻计算，无当前节目 / 未取到节目单时不显示。
+                val progress = player?.scheduleProgress ?: 0f
+                if (scheduleCurrent.isNotBlank() && progress > 0f) {
+                    Spacer(Modifier.height(6.dp))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(3.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(p.onSurface.copy(alpha = 0.12f))
+                            .testTag("ex-radio-onair-progress"),
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth(progress.coerceIn(0f, 1f))
+                                .height(3.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(p.primary),
+                        )
+                    }
                 }
             }
         }

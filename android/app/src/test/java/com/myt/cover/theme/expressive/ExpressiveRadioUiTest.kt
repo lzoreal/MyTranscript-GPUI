@@ -85,6 +85,8 @@ class ExpressiveRadioUiTest {
         nowSource: String = "",
         scheduleCurrent: String = "",
         scheduleLine: String = "",
+        scheduleProgress: Float = 0f,
+        scheduleUpcoming: List<String> = emptyList(),
         scheduleLoading: Boolean = false,
         routeCount: Int = 1,
         lyricsOffsetMs: Long = 0L,
@@ -101,6 +103,8 @@ class ExpressiveRadioUiTest {
         nowFetchedAt = 0L,
         scheduleCurrent = scheduleCurrent,
         scheduleLine = scheduleLine,
+        scheduleProgress = scheduleProgress,
+        scheduleUpcoming = scheduleUpcoming,
         scheduleLoading = scheduleLoading,
         routeCount = routeCount,
         mediaId = "radio:${station.id}",
@@ -242,16 +246,15 @@ class ExpressiveRadioUiTest {
         compose.onNodeWithText("收藏").assertExists()
         compose.onNodeWithText("新闻").assertExists()
         compose.onNodeWithText("音乐").assertExists()
-        // 在播卡片（活动台 FIP 同时是转盘初始焦点+全部电台列表行）：卡片台名 + 焦点盘下方台名 + 列表行台名
-        compose.onAllNodesWithText("FIP").assertCountEquals(3)
+        // 在播卡片（活动台 FIP）+ 换台焦点盘：首屏先呈现 Hero 与继续收听/换台（目录长列表在下方懒加载）
+        compose.onAllNodesWithText("FIP").assertCountEquals(2)
         compose.onNodeWithText("Kind of Blue · Miles Davis").assertExists()
         compose.onNodeWithContentDescription("播放电台").assertExists()
-        // 分层分区：换台焦点 / 我的收藏（无收藏时不出现）/ 全部电台列表
+        // 刷新键
+        compose.onNodeWithContentDescription("刷新电台目录").assertExists()
+        // 分层分区：换台焦点 / 我的收藏（无收藏时不出现）
         compose.onNodeWithText("换台").assertExists()
-        compose.onNodeWithText("全部电台").assertExists()
-        compose.onNodeWithText("共 3 家").assertExists()
         compose.onAllNodesWithTag("ex-radio-fav-shelf").assertCountEquals(0)
-        compose.onNodeWithTag("ex-station-row-s1").assertExists()
         // 转盘：初始焦点落在在播台 FIP（第 3 项）；克制版只显示焦点与相邻一台（KEXP），更远的台不组合同台盘
         compose.onNodeWithTag("ex-station-reel").assertExists()
         compose.onNodeWithContentDescription("转盘，第 3 项，共 3 项").assertExists()
@@ -273,8 +276,15 @@ class ExpressiveRadioUiTest {
         compose.onAllNodesWithText("BBC Radio 4").onFirst().assertExists()
         compose.onNodeWithText("英国 · 谈话 · 文化").assertExists()
         compose.onNodeWithContentDescription("播放 BBC Radio 4").assertExists()
-        // 刷新键
-        compose.onNodeWithContentDescription("刷新电台目录").assertExists()
+        // 继续收听横架（排除已在 Hero/换台聚焦的 FIP）与下方目录长列表
+        compose.onNodeWithTag("ex-radio-resume-shelf").assertExists()
+        compose.onNodeWithTag("ex-radio-resume-s1").assertExists()
+        compose.onNodeWithTag("ex-radio-resume-s2").assertExists()
+        compose.onAllNodesWithTag("ex-radio-resume-s3").assertCountEquals(0)
+        compose.onNodeWithTag("ex-radio-list").performScrollToNode(hasTestTag("ex-station-row-s1"))
+        compose.onNodeWithText("全部电台").assertExists()
+        compose.onNodeWithText("共 3 家").assertExists()
+        compose.onNodeWithTag("ex-station-row-s1").assertExists()
     }
 
     @Test
@@ -1086,5 +1096,110 @@ class ExpressiveRadioUiTest {
         compose.onNodeWithText("第二句歌词").assertExists()
         compose.onNodeWithContentDescription("退出专注").performClick()
         assertEquals(ExIntent.SetTrFocus(false), intents.last())
+    }
+
+    @Test
+    fun radio_derived_helpers_prioritize_on_air_then_favorites() {
+        val withFav = stations.map { if (it.id == "s2") it.copy(isFavorite = true) else it }
+        val airing = ExUiState(radioStations = withFav, radioOnAir = stations[2])
+        assertEquals("s3", airing.radioHero?.id)
+        assertFalse(airing.radioHeroResume)
+        val resume = airing.copy(radioOnAir = null)
+        assertEquals("s2", resume.radioHero?.id)
+        assertTrue(resume.radioHeroResume)
+        assertEquals(listOf("s1", "s3"), resume.radioResumeStations.map { it.id })
+        assertEquals(listOf("s2"), resume.radioFavoriteShelf.map { it.id })
+        assertNull(ExUiState().radioHero)
+        assertFalse(ExUiState().radioHeroResume)
+    }
+
+    @Test
+    fun radio_resume_hero_falls_back_to_favorite_when_no_on_air() {
+        val withFav = stations.map { if (it.id == "s2") it.copy(isFavorite = true) else it }
+        launch(radioState().copy(radioOnAir = null, radioNowLine = "", radioStations = withFav))
+        compose.onNodeWithTag("ex-radio-resume-hero").assertExists()
+        compose.onAllNodesWithText("继续收听").onFirst().assertExists()
+        compose.onNodeWithContentDescription("播放 KEXP 90.3 FM").performClick()
+        assertEquals(ExIntent.PlayStation("s2"), intents.last())
+        // 回到无活动台的电台首页，点 Hero 卡片打开详情
+        state = radioState().copy(radioOnAir = null, radioNowLine = "", radioStations = withFav)
+        compose.waitForIdle()
+        compose.onNodeWithTag("ex-radio-resume-hero").performClick()
+        assertEquals(ExIntent.OpenStation("s2"), intents.last())
+        // 继续收听横架排除 Hero 已在推的台
+        compose.onAllNodesWithTag("ex-radio-resume-s2").assertCountEquals(0)
+        compose.onNodeWithTag("ex-radio-resume-s1").assertExists()
+    }
+
+    @Test
+    fun radio_resume_shelf_opens_station_detail() {
+        launch(radioState())
+        compose.onNodeWithTag("ex-radio-resume-s1").performClick()
+        assertEquals(ExIntent.OpenStation("s1"), intents.last())
+    }
+
+    @Test
+    fun radio_category_grid_switches_categories() {
+        launch(radioState())
+        compose.onNodeWithTag("ex-radio-list").performScrollToNode(hasTestTag("ex-radio-cat-grid"))
+        compose.onNodeWithTag("ex-radio-cat-music").performClick()
+        assertEquals(ExIntent.SetRadioCategory(ExRadioCat.Music.key), intents.last())
+        assertEquals("music", state.radioCategory)
+        compose.onNodeWithText("音乐电台").assertExists()
+        // 非「全部」分类不展示探索网格
+        compose.onAllNodesWithTag("ex-radio-cat-grid").assertCountEquals(0)
+    }
+
+    @Test
+    fun radio_custom_shelf_add_and_open() {
+        val custom = ExStation(id = "custom:1", name = "我的自建台", meta = "https://stream.example/live")
+        launch(radioState().copy(radioCustomStations = listOf(custom)))
+        compose.onNodeWithTag("ex-radio-list").performScrollToNode(hasTestTag("ex-radio-custom-shelf"))
+        compose.onNodeWithTag("ex-radio-custom-shelf").assertExists()
+        compose.onNodeWithText("添加").performClick()
+        assertEquals(ExIntent.OpenAddStation, intents.last())
+        // 添加入口已打开浮层：关掉后点自建电台进详情
+        intents.clear()
+        state = state.copy(sheet = ExSheet.None)
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("打开自建电台 我的自建台").performClick()
+        assertEquals(ExIntent.OpenStation("custom:1"), intents.last())
+    }
+
+    @Test
+    fun radio_onair_progress_and_up_next_timeline_follow_schedule() {
+        launch(
+            radioState().copy(
+                radioPlayer = baseRadioPlayer(
+                    scheduleCurrent = "文化访谈",
+                    scheduleProgress = 0.4f,
+                    scheduleUpcoming = listOf("15:00 音乐现场", "16:00 晚间新闻"),
+                ),
+            )
+        )
+        compose.onNodeWithTag("ex-radio-onair-progress", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("ex-radio-list").performScrollToNode(hasTestTag("ex-radio-upnext"))
+        compose.onNodeWithText("接下来播出").assertExists()
+        compose.onNodeWithText("15:00 音乐现场").assertExists()
+        compose.onNodeWithText("16:00 晚间新闻").assertExists()
+
+        // 无节目单进度 / 无后续档：进度条与「接下来播出」整段不出现
+        state = radioState().copy(radioPlayer = baseRadioPlayer(scheduleCurrent = "文化访谈"))
+        compose.waitForIdle()
+        compose.onAllNodesWithTag("ex-radio-onair-progress", useUnmergedTree = true).assertCountEquals(0)
+        compose.onAllNodesWithText("接下来播出").assertCountEquals(0)
+    }
+
+    @Test
+    fun radio_scroll_top_tick_returns_list_to_top() {
+        val many = (1..20).map { ExStation(id = "m$it", name = "电台 $it", meta = "地区 · 新闻") }
+        launch(radioState().copy(radioStations = many, radioOnAir = many[4]))
+        compose.onNodeWithTag("ex-radio-list").performScrollToNode(hasTestTag("ex-station-row-m20"))
+        compose.onNodeWithTag("ex-station-row-m20").assertExists()
+        compose.onAllNodesWithTag("ex-station-row-m1").assertCountEquals(0)
+        // 底栏再点「电台」：tick 自增 → 列表回到顶部
+        state = state.copy(radioScrollTopTick = state.radioScrollTopTick + 1)
+        compose.waitForIdle()
+        compose.onNodeWithTag("ex-station-row-m1").assertExists()
     }
 }
