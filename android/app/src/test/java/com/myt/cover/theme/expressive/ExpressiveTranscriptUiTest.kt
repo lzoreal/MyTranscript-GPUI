@@ -6,9 +6,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -482,7 +485,7 @@ class ExpressiveTranscriptUiTest {
         compose.onNodeWithContentDescription("当前句：Second spoken line").assertExists()
     }
 
-    @Test
+@Test
     fun subtitle_style_font_and_lead_actually_change_transcript_and_focus_layout() {
         val small = base(positionMs = 0L, trWordMode = false).copy(readerFontSp = 16f, readerLead = 1.3f)
         launch(small)
@@ -555,5 +558,86 @@ class ExpressiveTranscriptUiTest {
         compose.waitForIdle()
         compose.onNodeWithText("Row 2 unique words").assertExists()
         compose.onAllNodesWithText("Row 30 unique words").assertCountEquals(0)
+    }
+
+    /* ------------------------------------------------------------ 自研动效母题：书签落页 / 时间投影 / 句带换气 */
+
+    @Test
+    fun bookmark_pin_drops_on_marked_line_and_disappears_when_removed() {
+        val lines = listOf(
+            ExTranscriptLine(startSec = 0.0, endSec = 4.0, en = "First line to read"),
+            ExTranscriptLine(startSec = 4.0, endSec = 8.0, en = "Second line to bookmark"),
+            ExTranscriptLine(startSec = 8.0, endSec = 12.0, en = "Third line to read"),
+        )
+        val ep = eps[0].copy(transcript = lines)
+        launch(base(episodes = listOf(ep), nowPlayingId = ep.id))
+        compose.onAllNodesWithTag("ex-bookmark-pin", useUnmergedTree = true).assertCountEquals(0)
+        // 加为书签：书签标落在被标记句的时间戳下方（书签落页落定后停在该行）
+        val mark = ExBookmarkItem(
+            id = "mark-1",
+            episodeId = ep.id,
+            quote = "\"${lines[1].en}\"",
+            line = lines[1].en,
+            source = "${ep.show.name} · 0:04",
+            startSec = lines[1].startSec,
+        )
+        swap(state.copy(bookmarks = listOf(mark)))
+        compose.waitForIdle()
+        compose.onNode(
+            hasTestTag("ex-bookmark-pin") and hasAnyAncestor(hasTestTag("ex-tr-line-1")),
+            useUnmergedTree = true,
+        ).assertExists()
+        // 取消书签：立即移除
+        swap(state.copy(bookmarks = emptyList()))
+        compose.waitForIdle()
+        compose.onAllNodesWithTag("ex-bookmark-pin", useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun time_projection_marks_corresponding_line_while_dragging_time_bar() {
+        val d = eps[0].episode.durationSec.toDouble()
+        val lines = listOf(0.0, 0.2, 0.4, 0.6, 0.8).mapIndexed { i, f ->
+            ExTranscriptLine(
+                startSec = d * f,
+                endSec = d * (f + 0.2),
+                en = "Projected line $i",
+            )
+        }
+        val ep = eps[0].copy(transcript = lines)
+        launch(base(episodes = listOf(ep), nowPlayingId = ep.id, positionMs = 0L))
+        compose.onAllNodesWithTag("ex-time-projection", useUnmergedTree = true).assertCountEquals(0)
+        // 按住时间条中点（时长 50%）：时间投影落到第 3 句（起点 40% 那句），且未松手前不提交 Seek
+        compose.onNodeWithContentDescription("播放进度").performTouchInput { down(center) }
+        compose.waitForIdle()
+        compose.onNode(
+            hasTestTag("ex-time-projection") and hasAnyAncestor(hasTestTag("ex-tr-line-wrap-2")),
+            useUnmergedTree = true,
+        ).assertExists()
+        assertTrue("拖动中不应提前提交 SeekReader", intents.none { it is ExIntent.SeekReader })
+    }
+
+    @Test
+    fun time_bar_release_commits_seek_and_clears_projection() {
+        val d = eps[0].episode.durationSec.toDouble()
+        val lines = listOf(0.0, 0.2, 0.4, 0.6, 0.8).mapIndexed { i, f ->
+            ExTranscriptLine(
+                startSec = d * f,
+                endSec = d * (f + 0.2),
+                en = "Projected line $i",
+            )
+        }
+        val ep = eps[0].copy(transcript = lines)
+        launch(base(episodes = listOf(ep), nowPlayingId = ep.id, positionMs = 0L))
+        // 拖动后松手：提交定位，时间投影交线消失
+        compose.onNodeWithContentDescription("播放进度").performTouchInput {
+            down(center)
+            advanceEventTime(16)
+            moveBy(androidx.compose.ui.geometry.Offset(8f, 0f))
+            advanceEventTime(16)
+            up()
+        }
+        compose.waitForIdle()
+        compose.onAllNodesWithTag("ex-time-projection", useUnmergedTree = true).assertCountEquals(0)
+        assertTrue("松手应提交 SeekReader", intents.any { it is ExIntent.SeekReader })
     }
 }

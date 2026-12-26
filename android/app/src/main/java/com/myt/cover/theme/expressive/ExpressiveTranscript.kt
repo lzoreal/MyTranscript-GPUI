@@ -13,6 +13,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableDoubleStateOf
 import com.myt.cover.model.WordTime
 import com.myt.cover.ui.Motion
+import com.myt.cover.ui.motion.Signature
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -181,6 +183,9 @@ private fun ExTranscriptNormal(
     val listState = rememberLazyListState()
     val lines = state.transcript
     val current = state.transcriptActiveLine
+    val freshMark = rememberFreshBookmarkStart(state.nowPlayingId, state.bookmarks)
+    // 自研「时间投影」：拖动时间条时把预览秒数投到文字稿对应句，松手提交 Seek 后清除。
+    var previewSec by remember { mutableStateOf<Double?>(null) }
     Box(modifier.fillMaxSize()) {
         ExAmbient(ExAmbientMode.Transcript, Modifier.matchParentSize(), bass = bass)
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -232,6 +237,8 @@ private fun ExTranscriptNormal(
                             if (state.intensive?.blind == true) Modifier.graphicsLayer { alpha = 0.16f } else Modifier
                         ),
                     lookup = state.trLookup,
+                    previewSec = previewSec,
+                    freshBookmarkSec = freshMark,
                     onWordTap = { line, word ->
                         state.nowPlayingId?.let { id ->
                             send(ExIntent.WordTap(word, id, line.en, line.zh, line.startSec))
@@ -239,7 +246,7 @@ private fun ExTranscriptNormal(
                     },
                 )
                 // 时间条作为正文下方独立页脚（对齐经典 ReaderTimeBar；实时识别占用正文时不显示）。
-                ExTranscriptTimeBar(state, send)
+                ExTranscriptTimeBar(state, send, onPreviewSec = { previewSec = it })
             }
             // 迷你胶囊贴在时间条之下（专注时隐藏）。
             ExMiniBar(
@@ -321,6 +328,10 @@ private fun ExTranscriptFocus(
         held >= 0 -> held
         else -> state.currentLine.coerceIn(0, lines.lastIndex)
     }
+    val motionOn = LocalExpressiveMotion.current && state.motion
+    // 自研「句带换气」：换句时整块专注文字 ≤6dp 轻跟位再回落。
+    val breath = rememberLineBreathShift(current, motionOn)
+    val freshMark = rememberFreshBookmarkStart(state.nowPlayingId, state.bookmarks)
     Box(modifier.fillMaxSize()) {
         ExAmbient(ExAmbientMode.TranscriptFocus, Modifier.matchParentSize(), bass = bass)
         if (current < 0) {
@@ -336,12 +347,16 @@ private fun ExTranscriptFocus(
             )
         } else {
             val line = lines[current]
-            val zh = state.trLang == ExTrLang.Zh && state.bilingual
+val zh = state.trLang == ExTrLang.Zh && state.bilingual
+            val marked = state.bookmarks.any {
+                it.episodeId == state.nowPlayingId && kotlin.math.abs(it.startSec - line.startSec) < 0.05
+            }
             Column(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
+                    .graphicsLayer { translationY = breath.value.dp.toPx() }
                     .padding(horizontal = 24.dp, vertical = 96.dp),
             ) {
                 lines.getOrNull(current - 1)?.let { prev ->
@@ -360,7 +375,10 @@ private fun ExTranscriptFocus(
                     wordPlaying = state.isPlaying,
                     wordSpeed = state.speed,
                     wordNextSec = lines.getOrNull(current + 1)?.startSec ?: line.endSec,
-                    metrics = metrics,
+metrics = metrics,
+                    bookmarked = marked,
+                    bookmarkAnimate = freshMark != null && kotlin.math.abs(freshMark - line.startSec) < 0.05,
+                    motionOn = motionOn,
                     modifier = Modifier.semantics { contentDescription = "当前句：${line.en}" },
                 )
                 lines.getOrNull(current + 1)?.let { next ->
@@ -429,10 +447,17 @@ private fun TranscriptLines(
     onWordTap: (ExTranscriptLine, String) -> Unit = { _, _ -> },
     /** 真正处于句内、可走逐词时钟的句下标（专注模式句间静音时沿用 [current] 居中但不再是 [wordCurrent]）。 */
     wordCurrent: Int = current,
+    /** 拖动时间条时的预览秒数：把竖向交线投到对应句并居中跟随；松手清空。 */
+    previewSec: Double? = null,
+    /** 刚刚新增的书签起点秒数（触发一次书签落页）；已有书签不播动画。 */
+    freshBookmarkSec: Double? = null,
 ) {
     val p = exPalette()
-    val metrics = remember(state.readerFontSp, state.readerLead) { exReaderMetrics(state.readerFontSp, state.readerLead) }
+val metrics = remember(state.readerFontSp, state.readerLead) { exReaderMetrics(state.readerFontSp, state.readerLead) }
     val autoScroll = state.readerAutoScroll
+    val motionOn = LocalExpressiveMotion.current && state.motion
+    // 自研「句带换气」：换句时整条文字带 ≤6dp 轻跟位再回落（只在绘制阶段读，不触发重组）。
+    val breath = rememberLineBreathShift(current, motionOn)
     // 自动居中：当前句变化 / 切换专注 / 切换语言 时把当前句滚到视口中心。
     // 书签「回到原文那一句」带定位秒数进入时，优先滚到目标行一次（与自动居中合并成单个滚动，避免并发滚动）；
     // 之后照常跟随播放位置；换集后重新生效。本集查找生效时暂停跟随（改由命中行定位），避免与查找定位打架；
@@ -462,9 +487,17 @@ private fun TranscriptLines(
     }
     val rangesEn = state.trSearchRangesEn
     val rangesZh = state.trSearchRangesZh
+    val startsSec = remember(lines) { lines.map { it.startSec } }
+    val projectedIndex = if (previewSec != null) Signature.projectedLineIndex(startsSec, previewSec) else -1
+    // 时间投影：拖动时间条时，把对应句滚到视口中央（与查找/自动跟随互不干扰，松开即恢复）。
+    LaunchedEffect(projectedIndex, previewSec != null) {
+        if (previewSec != null && projectedIndex in lines.indices) {
+            runCatching { centerItem(listState, projectedIndex) }
+        }
+    }
     LazyColumn(
         state = listState,
-        modifier = modifier.testTag("ex-tr-list"),
+modifier = modifier.testTag("ex-tr-list").graphicsLayer { translationY = breath.value.dp.toPx() },
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy((if (focus) 20.dp else 18.dp) * metrics.leadScale),
     ) {
@@ -480,6 +513,9 @@ private fun TranscriptLines(
         }
         itemsIndexed(lines, key = { i, _ -> "line-$i" }) { i, line ->
             val hitLine = searchLive && activeHit != null && activeHit.lineIndex == i
+            val marked = state.bookmarks.any {
+                it.episodeId == state.nowPlayingId && kotlin.math.abs(it.startSec - line.startSec) < 0.05
+            }
             TranscriptLineItem(
                 line = line,
                 isCurrent = i == current,
@@ -498,8 +534,13 @@ private fun TranscriptLines(
                 wordPlaying = state.isPlaying,
                 wordSpeed = state.speed,
                 wordNextSec = lines.getOrNull(i + 1)?.startSec ?: line.endSec,
-                metrics = metrics,
+metrics = metrics,
+                bookmarked = marked,
+                bookmarkAnimate = freshBookmarkSec != null && kotlin.math.abs(freshBookmarkSec - line.startSec) < 0.05,
+                motionOn = motionOn,
+                projected = i == projectedIndex,
                 modifier = Modifier.testTag("ex-tr-line-$i"),
+                wrapperModifier = Modifier.testTag("ex-tr-line-wrap-$i"),
             )
         }
     }
@@ -528,9 +569,17 @@ internal fun TranscriptLineItem(
     wordSpeed: Float = 1f,
     /** 当前句的推进截止点（下一句起点 / 末句终点）：无词级时间时按句内进度均匀点亮。 */
     wordNextSec: Double = 0.0,
-    /** 字号 / 行距（设置里的字幕样式）；默认值保持既有无设置版式。 */
+/** 字号 / 行距（设置里的字幕样式）；默认值保持既有无设置版式。 */
     metrics: ExReaderMetrics = DefaultExReaderMetrics,
+    /** 该句已加书签：时间戳下方显示书签标，新增时从上方 14dp 落页。 */
+    bookmarked: Boolean = false,
+    bookmarkAnimate: Boolean = false,
+    motionOn: Boolean = true,
+    /** 时间投影落到的句：左侧显示竖向交线并提亮文字，不改布局高度。 */
+    projected: Boolean = false,
     modifier: Modifier = Modifier,
+    /** 普通模式下承载整行与时间投影交线的外层 Box 修饰符（行本身保留 [modifier] 以便沿用行高测量）。 */
+    wrapperModifier: Modifier = Modifier,
 ) {
     val p = exPalette()
     val dim = !isCurrent
@@ -558,6 +607,15 @@ internal fun TranscriptLineItem(
     }
     if (focus) {
         Column(Modifier.fillMaxWidth().then(clickModifier).then(stateModifier).then(modifier)) {
+            if (bookmarked) {
+                ExBookmarkPin(
+                    marked = true,
+                    animate = bookmarkAnimate,
+                    motionOn = motionOn,
+                    markKey = line.startMs,
+                    modifier = Modifier.padding(bottom = 6.dp),
+                )
+            }
             if (wordActive) {
                 WordTimedLineText(
                     line = line,
@@ -613,18 +671,34 @@ internal fun TranscriptLineItem(
         return
     }
     // 普通模式：时间列 + 文本列；当前句放大加粗，邻句降调；查找命中行内高亮（当前命中更亮）。
-    Row(Modifier.fillMaxWidth().then(clickModifier).padding(vertical = 2.dp).then(modifier)) {
-        if (showTime) {
-            ExText(
-                text = ExFormat.clock(line.startMs),
-                size = 11.sp,
-                weight = FontWeight.SemiBold,
-                color = p.onSurfaceFaint,
-                modifier = Modifier.width(42.dp).padding(top = ((if (isCurrent) 6f else 3f) * metrics.scale).dp),
-            )
-        }
-        Column(Modifier.weight(1f)) {
-            val enColor = if (isCurrent) p.onSurface else p.onSurfaceVariant.copy(alpha = 0.74f)
+Box(Modifier.fillMaxWidth().then(wrapperModifier)) {
+        Row(Modifier.fillMaxWidth().then(clickModifier).padding(vertical = 2.dp).then(modifier)) {
+            if (showTime) {
+                Column(Modifier.width(42.dp)) {
+                    ExText(
+                        text = ExFormat.clock(line.startMs),
+                        size = 11.sp,
+                        weight = FontWeight.SemiBold,
+                        color = if (projected) p.primary else p.onSurfaceFaint,
+                        modifier = Modifier.padding(top = ((if (isCurrent) 6f else 3f) * metrics.scale).dp),
+                    )
+                    if (bookmarked) {
+                        Spacer(Modifier.height(2.dp))
+                        ExBookmarkPin(
+                            marked = true,
+                            animate = bookmarkAnimate,
+                            motionOn = motionOn,
+                            markKey = line.startMs,
+                        )
+                    }
+                }
+            }
+            Column(Modifier.weight(1f)) {
+                val enColor = when {
+                    projected -> p.onSurface
+                    isCurrent -> p.onSurface
+                    else -> p.onSurfaceVariant.copy(alpha = 0.74f)
+                }
             if (!zhMode) {
                 if (wordActive) {
                     WordTimedLineText(
@@ -704,8 +778,8 @@ internal fun TranscriptLineItem(
                     )
                 }
                 if (line.zh.isNotEmpty()) {
-                    Spacer(Modifier.height(((if (isCurrent) 5f else 2f) * metrics.scale).dp))
-                    val zhColor = if (isCurrent) p.onSurface else p.onSurfaceVariant.copy(alpha = 0.86f)
+Spacer(Modifier.height(((if (isCurrent) 5f else 2f) * metrics.scale).dp))
+                    val zhColor = if (isCurrent || projected) p.onSurface else p.onSurfaceVariant.copy(alpha = 0.86f)
                     if (rangesZh.isNotEmpty()) {
                         HighlightedLineText(
                             text = line.zh, ranges = rangesZh, active = activeZh,
@@ -738,6 +812,25 @@ internal fun TranscriptLineItem(
                         color = p.onSurfaceFaint,
                     )
                 }
+            }
+            }
+        }
+        if (projected) {
+            // 时间投影竖向交线：落在被投影句的左侧，随拖动切句移动，松手消失。
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .testTag("ex-time-projection")
+                    .semantics { contentDescription = "时间投影" },
+            ) {
+                Box(
+                    Modifier
+                        .align(Alignment.CenterStart)
+                        .width(2.dp)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(50))
+                        .background(p.primary),
+                )
             }
         }
     }
@@ -1037,7 +1130,12 @@ private fun TranscriptSearchStep(forward: Boolean, enabled: Boolean, onClick: ()
  * 拖拽 / 点按轨道即 seek：该集正在播直接定位，否则先起播再定位（由桥接的 SeekReader 分支决定）。
  */
 @Composable
-private fun ExTranscriptTimeBar(state: ExUiState, send: (ExIntent) -> Unit, modifier: Modifier = Modifier) {
+private fun ExTranscriptTimeBar(
+    state: ExUiState,
+    send: (ExIntent) -> Unit,
+    modifier: Modifier = Modifier,
+    onPreviewSec: (Double?) -> Unit = {},
+) {
     val p = exPalette()
     val ep = state.nowPlaying ?: return
     val canSeek = ep.episode.hasAudio
@@ -1070,6 +1168,7 @@ private fun ExTranscriptTimeBar(state: ExUiState, send: (ExIntent) -> Unit, modi
                                 val down = awaitFirstDown()
                                 fun fracAt(x: Float): Float = (x / widthPx.coerceAtLeast(1)).coerceIn(0f, 1f)
                                 dragFraction = fracAt(down.position.x)
+                                onPreviewSec(dragFraction?.let { (it * durationMs) / 1000.0 })
                                 var last = down.position.x
                                 while (true) {
                                     val ev = awaitPointerEvent()
@@ -1077,6 +1176,7 @@ private fun ExTranscriptTimeBar(state: ExUiState, send: (ExIntent) -> Unit, modi
                                     if (ch.pressed) {
                                         last = ch.position.x
                                         dragFraction = fracAt(last)
+                                        onPreviewSec(dragFraction?.let { (it * durationMs) / 1000.0 })
                                         ch.consume()
                                     } else {
                                         break
@@ -1084,6 +1184,7 @@ private fun ExTranscriptTimeBar(state: ExUiState, send: (ExIntent) -> Unit, modi
                                 }
                                 val target = dragFraction ?: fracAt(last)
                                 dragFraction = null
+                                onPreviewSec(null)
                                 val targetMs = (target * durationMs).toLong().coerceIn(0L, durationMs)
                                 send(ExIntent.SeekReader(targetMs))
                             }

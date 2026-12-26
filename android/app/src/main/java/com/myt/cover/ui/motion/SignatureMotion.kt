@@ -40,6 +40,46 @@ object Signature {
     /** 书签落页：书签下落距离（dp）。 */
     const val BOOKMARK_DROP_DP = 14f
 
+    /** 句带换气起始位移（dp）：换句瞬间整条文字带沿行进方向略滞后 LINE_SHIFT_DP，再回落到 0。 */
+    fun lineBreathStart(prevLine: Int, nextLine: Int): Float = when {
+        nextLine > prevLine -> LINE_SHIFT_DP
+        nextLine < prevLine -> -LINE_SHIFT_DP
+        else -> 0f
+    }
+
+    /** 书签落页的一帧：progress=0 在句上方 14dp、透明、略小；progress=1 落定。 */
+    data class BookmarkDrop(val offsetDp: Float, val alpha: Float, val scale: Float)
+
+    fun bookmarkDrop(progress: Float): BookmarkDrop {
+        val p = progress.coerceIn(0f, 1f)
+        return BookmarkDrop(
+            offsetDp = -BOOKMARK_DROP_DP * (1f - p),
+            alpha = p,
+            scale = 0.90f + 0.10f * p,
+        )
+    }
+
+    /**
+     * 时间投影：拖动进度条到 [sec] 秒时，把时间投到文字稿对应句。
+     * 返回最后一个起点不晚于 [sec] 的句下标；空稿返回 -1，早于首句归到 0。
+     */
+    fun projectedLineIndex(startsSec: List<Double>, sec: Double): Int {
+        if (startsSec.isEmpty()) return -1
+        var lo = 0
+        var hi = startsSec.lastIndex
+        var ans = 0
+        while (lo <= hi) {
+            val mid = (lo + hi) ushr 1
+            if (startsSec[mid] <= sec) {
+                ans = mid
+                lo = mid + 1
+            } else {
+                hi = mid - 1
+            }
+        }
+        return ans
+    }
+
     /** 与「下一集」按钮同口径：队列里当前集之后的下一条；不做循环，队列到末尾返回 null。 */
     fun nextEpisodeId(queueIds: List<String>, currentId: String?): String? {
         if (queueIds.size < 2 || currentId == null) return null

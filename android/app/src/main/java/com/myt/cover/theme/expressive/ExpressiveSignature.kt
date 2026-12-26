@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -12,9 +13,14 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
@@ -22,8 +28,12 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import com.myt.cover.ui.MpIcon
+import com.myt.cover.ui.MpIconKind
 import com.myt.cover.ui.Motion
 import com.myt.cover.ui.motion.Signature
 
@@ -117,4 +127,90 @@ internal fun rememberNeighborAdvance(key: Any, enabled: Boolean): Float {
         advance.animateTo(1f, tween(Motion.BASE, easing = Motion.Decel))
     }
     return advance.value
+}
+
+/**
+ * 自研母题「句带换气」：播放换句时整条文字带沿行进方向先多走 [Signature.LINE_SHIFT_DP] 再回到 0，
+ * 只做 ≤6dp 的纵向跟位，不弹跳；同句、首次进入或关闭界面动效时恒为 0。
+ * 返回 [Animatable]，调用方在 `graphicsLayer {}` 里读 `.value`（只在绘制阶段读，不触发重组）。
+ */
+@Composable
+internal fun rememberLineBreathShift(current: Int, enabled: Boolean): Animatable<Float, AnimationVector1D> {
+    val shift = remember { Animatable(0f) }
+    var prev by remember { mutableIntStateOf(current) }
+    LaunchedEffect(current, enabled) {
+        val start = if (enabled) Signature.lineBreathStart(prev, current) else 0f
+        prev = current
+        if (start == 0f) {
+            if (!enabled) shift.snapTo(0f)
+            return@LaunchedEffect
+        }
+        shift.snapTo(start)
+        shift.animateTo(0f, tween(Motion.BASE, easing = Motion.Decel))
+    }
+    return shift
+}
+
+/**
+ * 本集书签里刚刚新增的那一条的起点秒数（用于触发一次「书签落页」；已有书签与首次进入返回 null）。
+ * 换集或书签列表整体变化时重新比对；没有新增时保留上一次结果，避免落页动画被中途打断。
+ */
+@Composable
+internal fun rememberFreshBookmarkStart(episodeId: String?, bookmarks: List<ExBookmarkItem>): Double? {
+    val marks = remember(bookmarks, episodeId) {
+        bookmarks.filter { it.episodeId == episodeId }.map { it.startSec }
+    }
+    var known by remember(episodeId) { mutableStateOf<List<Double>?>(null) }
+    var fresh by remember(episodeId) { mutableStateOf<Double?>(null) }
+    LaunchedEffect(marks, episodeId) {
+        val prev = known
+        if (prev != null) {
+            fresh = marks.firstOrNull { m -> prev.none { kotlin.math.abs(it - m) < 0.05 } }
+        }
+        known = marks
+    }
+    return fresh
+}
+
+/**
+ * 自研母题「书签落页」：文字稿某句被加为书签后，书签从上方 14dp 落到该行时间戳下方，渐显并落定；
+ * 已有书签（[animate]=false）直接落定，取消书签立即移除；关闭界面动效时直接落定。
+ * [markKey] 变化（专注模式切句复用同一节点）时重置动画状态。
+ */
+@Composable
+internal fun ExBookmarkPin(
+    marked: Boolean,
+    animate: Boolean,
+    motionOn: Boolean,
+    modifier: Modifier = Modifier,
+    markKey: Any? = Unit,
+) {
+    if (!marked) return
+    val p = exPalette()
+    val density = LocalDensity.current
+    val drop = remember(markKey) { Animatable(if (animate && motionOn) 0f else 1f) }
+    LaunchedEffect(animate, motionOn, markKey) {
+        if (animate && motionOn) {
+            drop.snapTo(0f)
+            drop.animateTo(1f, tween(Motion.BASE, easing = Motion.Decel))
+        } else {
+            drop.snapTo(1f)
+        }
+    }
+    Box(
+        modifier = modifier
+            .size(16.dp)
+            .testTag("ex-bookmark-pin")
+            .semantics { contentDescription = "已加书签" }
+            .graphicsLayer {
+                val f = Signature.bookmarkDrop(drop.value)
+                translationY = with(density) { f.offsetDp.dp.toPx() }
+                alpha = f.alpha
+                scaleX = f.scale
+                scaleY = f.scale
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        MpIcon(MpIconKind.Bookmark, Modifier.size(12.dp), p.primary)
+    }
 }

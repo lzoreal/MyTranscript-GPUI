@@ -42,4 +42,33 @@ class SignatureMotionTest {
         assertTrue(Signature.SWAP_DISTANCE_DP <= 18f)
         assertTrue(Signature.NEXT_PEEK_DP <= 8f)
     }
+
+    @Test
+    fun transcriptBreathBookmarkAndProjectionStayRestrained() {
+        // 句带换气：只沿换句方向推 6dp，不跨句不位移
+        assertEquals(Signature.LINE_SHIFT_DP, Signature.lineBreathStart(3, 4), 0.001f)
+        assertEquals(-Signature.LINE_SHIFT_DP, Signature.lineBreathStart(4, 3), 0.001f)
+        assertEquals(0f, Signature.lineBreathStart(4, 4), 0.001f)
+        assertTrue(Signature.LINE_SHIFT_DP <= 6f)
+
+        // 书签落页：从上方 14dp 落到 0，渐显并轻微放大，数值有界
+        val start = Signature.bookmarkDrop(0f)
+        val end = Signature.bookmarkDrop(1f)
+        assertEquals(-Signature.BOOKMARK_DROP_DP, start.offsetDp, 0.001f)
+        assertEquals(0f, end.offsetDp, 0.001f)
+        assertEquals(0f, start.alpha, 0.001f)
+        assertEquals(1f, end.alpha, 0.001f)
+        assertTrue(start.scale < end.scale && end.scale == 1f)
+        assertTrue(Signature.BOOKMARK_DROP_DP <= 14f)
+
+        // 时间投影：落在最后一个起点不晚于目标秒的句；空稿 -1，早于首句归 0
+        val starts = listOf(0.0, 4.0, 9.5, 15.0)
+        assertEquals(0, Signature.projectedLineIndex(starts, 0.0))
+        assertEquals(0, Signature.projectedLineIndex(starts, 3.99))
+        assertEquals(1, Signature.projectedLineIndex(starts, 4.0))
+        assertEquals(2, Signature.projectedLineIndex(starts, 12.0))
+        assertEquals(3, Signature.projectedLineIndex(starts, 999.0))
+        assertEquals(0, Signature.projectedLineIndex(starts, -5.0))
+        assertEquals(-1, Signature.projectedLineIndex(emptyList(), 5.0))
+    }
 }
