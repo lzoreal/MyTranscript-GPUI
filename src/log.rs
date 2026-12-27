@@ -60,6 +60,81 @@ pub fn enabled(level: Level) -> bool {
     level <= self::level()
 }
 
+/// 启动分段计时（`MYT_BOOTLOG=1`）：进程入口记一次起点，之后各里程碑打一行
+/// `[BOOT] <mark> <自进程入口起的毫秒>` 到 stderr，供性能实测脚本同口径对比。
+/// 未开开关时只做一次原子读，不进任何渲染/热路径。
+static BOOT_T0: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+static BOOT_ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
+pub fn boot_start() {
+    let _ = BOOT_T0.set(std::time::Instant::now());
+}
+
+pub fn boot_on() -> bool {
+    *BOOT_ON.get_or_init(|| crate::probe::on("MYT_BOOTLOG"))
+}
+
+pub fn boot(mark: &str) {
+    if boot_on()
+        && let Some(t) = BOOT_T0.get()
+    {
+        eprintln!(
+            "[BOOT] {mark} {:.2} ws={}MB",
+            t.elapsed().as_secs_f64() * 1000.0,
+            boot_ws_mb()
+        );
+    }
+}
+
+/// 当前进程工作集（MB），仅启动分段计时用（`MYT_BOOTLOG`）。
+fn boot_ws_mb() -> u64 {
+    #[cfg(windows)]
+    {
+        #[repr(C)]
+        struct Pmc {
+            cb: u32,
+            page_faults: u32,
+            peak_ws: usize,
+            ws: usize,
+            quota_peak_paged: usize,
+            quota_paged: usize,
+            quota_peak_np: usize,
+            quota_np: usize,
+            pagefile: usize,
+            peak_pagefile: usize,
+            private: usize,
+        }
+        unsafe extern "system" {
+            fn GetCurrentProcess() -> *mut core::ffi::c_void;
+            fn K32GetProcessMemoryInfo(h: *mut core::ffi::c_void, c: *mut Pmc, cb: u32) -> i32;
+        }
+        let mut c = Pmc {
+            cb: std::mem::size_of::<Pmc>() as u32,
+            page_faults: 0,
+            peak_ws: 0,
+            ws: 0,
+            quota_peak_paged: 0,
+            quota_paged: 0,
+            quota_peak_np: 0,
+            quota_np: 0,
+            pagefile: 0,
+            peak_pagefile: 0,
+            private: 0,
+        };
+        unsafe {
+            // SAFETY: 句柄来自 GetCurrentProcess，结构体已按 Windows PMC 布局初始化。
+            if K32GetProcessMemoryInfo(GetCurrentProcess(), &mut c, c.cb) != 0 {
+                return (c.ws / (1024 * 1024)) as u64;
+            }
+        }
+        0
+    }
+    #[cfg(not(windows))]
+    {
+        0
+    }
+}
+
 /// 门面唯一出口：`[级别] 目标: 消息`（时间戳交给进程外采集，免得每行都带）。
 pub fn emit(level: Level, target: &str, msg: impl Display) {
     if enabled(level) {

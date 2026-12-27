@@ -3,6 +3,19 @@ use crate::theme::{Kind, Shell};
 use gpui::{Animation, AnimationExt, Context, IntoElement, KeyDownEvent, Window, div, px};
 impl Render for AppState {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        static FIRST_RENDER: std::sync::atomic::AtomicBool =
+            std::sync::atomic::AtomicBool::new(true);
+        if FIRST_RENDER
+            .compare_exchange(
+                true,
+                false,
+                std::sync::atomic::Ordering::Relaxed,
+                std::sync::atomic::Ordering::Relaxed,
+            )
+            .is_ok()
+        {
+            crate::log::boot("first_render_enter");
+        }
         // hover 事件要能立刻把当前窗口标脏（以前只能等空闲 tick 400ms 一轮，hover 先卡半秒）。
         self.ensure_motion_waker(cx);
         // 构树耗时探针：`MYT_PROF=1` 每帧一行，平时只在超过 3ms 时打。
@@ -1020,6 +1033,12 @@ impl BuildTimer {
 impl Drop for BuildTimer {
     fn drop(&mut self) {
         let us = self.t0.elapsed().as_micros();
+        static FIRST_BUILD: std::sync::atomic::AtomicBool =
+            std::sync::atomic::AtomicBool::new(true);
+        if FIRST_BUILD.swap(false, std::sync::atomic::Ordering::Relaxed) {
+            crate::log::boot(&format!("first_build_us={us}"));
+            crate::log::boot("first_render_built");
+        }
         if self.always || us > 3000 {
             crate::log_debug!("render", "{:?} build {}us", self.page, us);
         }

@@ -154,11 +154,14 @@ impl AppState {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let __t = std::time::Instant::now();
         T0.set(__t).ok();
+        crate::log::boot("new_enter");
         let catalog = data::load();
         crate::log_debug!("boot", "catalog {:?}", __t.elapsed());
+        crate::log::boot("catalog_loaded");
         let library = Library::bootstrap(catalog);
         let ui = Ui::new(cx);
         let rt = Runtime::new();
+        crate::log::boot("runtime_new");
 
         let mut this = Self {
             prefs: Prefs::default(),
@@ -167,6 +170,7 @@ impl AppState {
             rt,
         };
         this.restore();
+        crate::log::boot("restore_done");
         // 把落盘/环境变量决定的减弱动效同步给 GPUI：with_animation / with_spring
         // 与 SVG 定时变换都读 App::reduce_motion，不接的话设置页开关只影响手写补间。
         cx.set_reduce_motion(crate::motion::reduced_motion());
@@ -188,6 +192,7 @@ impl AppState {
         this.rt.art().hydrate(&cached);
         *this.rt.art_seen_mut() = this.rt.art().version();
         this.rt.art().fetch_missing(art_items);
+        crate::log::boot("art_hydrated");
         // 存档里那一集如果既没音频也没文字稿（比如目录里只有链接的旧集），
         // 启动时落到队列里第一个能真播的集，别让首屏是一片演示句表。
         if let Some(ep) = this.current_episode()
@@ -220,12 +225,9 @@ impl AppState {
         }
         this.start_clock(cx);
         this.apply_env_defaults();
-        // 年度榜单：内置快照立即可用；后台向 GitHub Pages 取更新，下次启动生效。
-        let ye = crate::data::year_end();
-        crate::services::year_end::spawn_sync(
-            this.rt.writer().clone(),
-            ye.generated_at.clone(),
-        );
+        // 年度榜单：内置快照按需解析（年度榜单页 / 后台同步线程里第一次用到才 parse，1.2MB JSON
+        // 约 30ms，不占启动）；后台向 GitHub Pages 取更新，下次启动生效。
+        crate::services::year_end::spawn_sync(this.rt.writer().clone());
         if crate::probe::on("MYT_TOAST") {
             this.toast("已把第 1 集移到第 4 位", cx);
         }
@@ -281,6 +283,7 @@ impl AppState {
             }
         }
         this.global_keys_init(cx);
+        crate::log::boot("new_done");
         this
     }
 
@@ -621,6 +624,7 @@ impl AppState {
         crate::log::init_from_env();
         install_panic_hook();
         gpui_platform::application().run(|cx: &mut App| {
+            crate::log::boot("gpui_app");
             // MYT_SIZE=宽x高（逻辑像素）用于按 1440×900 或其它版心出图
             let (w, h) = match crate::probe::var("MYT_SIZE") {
                 Some(s) => {
@@ -682,6 +686,7 @@ impl AppState {
                 },
             )
             .detach_and_log_err(cx);
+            crate::log::boot("window_opened");
             if !desktop_wp {
                 cx.activate(true);
             }

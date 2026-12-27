@@ -9,13 +9,29 @@ impl AppState {
     /// 各段按原顺序调 `poll_*`（实现在 `tick_poll.rs` / `tick_video.rs`）；
     /// 状态机里**顺序敏感**的段（复读/起播纠偏、翻译前瞻、静音跳过）不要交叉。
     pub fn tick(&mut self, cx: &mut Context<Self>) -> bool {
+        let prof = crate::log::boot_on();
+        let mut last = std::time::Instant::now();
+        let mut parts: Vec<(&'static str, u128)> = Vec::new();
+        let mark = |name: &'static str,
+                    parts: &mut Vec<(&'static str, u128)>,
+                    last: &mut std::time::Instant| {
+            if prof {
+                let now = std::time::Instant::now();
+                parts.push((name, now.duration_since(*last).as_micros()));
+                *last = now;
+            }
+        };
         let mut dirty = false;
+        let mut why = 0u8;
         self.float_sync(cx);
         self.caption_publish_sync();
+        mark("pre", &mut parts, &mut last);
         // 后台结果统一在这里泵干（单通道，见 `app::dispatch`）
         if self.drain_events(cx) {
             dirty = true;
+            why |= 1;
         }
+        mark("drain", &mut parts, &mut last);
         // 搜索页文字稿库需要读索引集缓存：只在 tick 里发起后台读盘，页面渲染只读内存。
         if self.ui.page() == Page::Search
             && self.ui.search_tab() == SearchTab::Library
@@ -69,10 +85,14 @@ impl AppState {
         }
         if self.poll_art_motion() {
             dirty = true;
+            why |= 2;
         }
+        mark("polls", &mut parts, &mut last);
         if self.chrome_tick() {
             dirty = true;
+            why |= 4;
         }
+        mark("chrome", &mut parts, &mut last);
         // 桌面壁纸实时同步：主进程发布播放态；壁纸进程拉取并按本地时钟外推。
         if crate::probe::on("MYT_DESKTOP_WP") {
             if self.desktop_sync_apply(cx) {
@@ -88,6 +108,21 @@ impl AppState {
         let save_every = if self.library.playing() { 5 } else { 20 };
         if self.rt.last_save().elapsed().as_secs() >= save_every {
             self.save();
+        }
+        mark("save", &mut parts, &mut last);
+        if prof {
+            let total: u128 = parts.iter().map(|p| p.1).sum();
+            if dirty {
+                crate::log::boot(&format!("tickdirty why={why} total={total}us"));
+            }
+            if total > 2500 {
+                let line: Vec<String> = parts
+                    .iter()
+                    .filter(|p| p.1 > 300)
+                    .map(|p| format!("{}={}us", p.0, p.1))
+                    .collect();
+                crate::log::boot(&format!("tickprof {}", line.join(" ")));
+            }
         }
         dirty
     }

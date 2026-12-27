@@ -17,7 +17,10 @@ fn is_newer(remote: &str, current: &str) -> bool {
     !remote.is_empty() && (current.is_empty() || remote > current)
 }
 
-pub(crate) fn spawn_sync(writer: Arc<Writer>, current_generated_at: String) {
+/// 起一条后台线程拉取远程快照。**调用方不要在 UI 线程先调用 `data::year_end()`**：
+/// 内置 1.2MB 快照的 JSON 解析实测 30–37ms，只有年度榜单页和这条同步线需要它，
+/// 放进后台线程按需解析（`OnceLock` 保证只解析一次），启动路径省掉这一整段。
+pub(crate) fn spawn_sync(writer: Arc<Writer>) {
     if crate::probe::on("MYT_NO_YEAR_END_SYNC") || crate::probe::var("MYT_YEAR_END").is_some() {
         return;
     }
@@ -29,7 +32,10 @@ pub(crate) fn spawn_sync(writer: Arc<Writer>, current_generated_at: String) {
     }
     let spawned = std::thread::Builder::new()
         .name("year-end-sync".into())
-        .spawn(move || sync_once(&url, &writer, &current_generated_at));
+        .spawn(move || {
+            let current_generated_at = crate::data::year_end().generated_at.clone();
+            sync_once(&url, &writer, &current_generated_at);
+        });
     if spawned.is_err() {
         crate::log_debug!("year-end", "远程同步线程起不来，继续用本地快照");
     }
@@ -101,7 +107,8 @@ mod tests {
     fn newer_snapshot_is_fetched_and_cached_through_writer() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
-        let body = r#"{"schemaVersion":1,"generatedAt":"2026-12-25T00:00:00Z","lists":[],"shows":[]}"#;
+        let body =
+            r#"{"schemaVersion":1,"generatedAt":"2026-12-25T00:00:00Z","lists":[],"shows":[]}"#;
         let body_owned = body.to_string();
         let server = std::thread::spawn(move || {
             let (mut sock, _) = listener.accept().unwrap();
