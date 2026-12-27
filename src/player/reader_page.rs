@@ -206,7 +206,12 @@ impl AppState {
                 f32::from(vb.bottom()) - col_top,
             );
             let mut f = 0usize;
+            // 首帧 / 窗口刚变化（行高还没量到、虚拟化尚不可用）时只摆前屏这一段，
+            // 不能退回全量（原因见 `vrows::INITIAL_ROWS`）。量到几行后下一帧进入正常虚拟化。
             let mut l = total;
+            if !known || vp_h <= 40. {
+                l = total.min(crate::player::vrows::INITIAL_ROWS);
+            }
             if known && vp_h > 40. && spk_filter.is_none() {
                 let (lo, hi) = (band.0 - PAD, band.1 + PAD);
                 let (mut ff, mut ll) = (total, 0usize);

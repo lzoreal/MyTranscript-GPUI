@@ -110,6 +110,11 @@ impl AppState {
                 );
             }
             let (mut first, mut last) = (0usize, total);
+            if !(known && vp_h > 40.) {
+                // 首帧 / 刚换宽度：行高还没量到，先只摆前屏 `INITIAL_ROWS` 句。
+                // 量到几行后下一帧就按中位数估值进入正常视口虚拟化（见 vrows 模块注释）。
+                last = total.min(vrows::INITIAL_ROWS);
+            }
             if known && vp_h > 40. {
                 const PAD: f32 = 480.;
                 let (lo, hi) = (off_y, off_y + vp_h + PAD);
