@@ -1177,6 +1177,44 @@ object ExpressiveMapping {
         liveId: String? = null,
     ): List<ExStation> = list.map { station(it, it.id in favorites, liveId) }
 
+    /** 超过该规模（真实完整目录 3.8 万台）的电台列表改为按需映射，避免整表生成 3.8 万个 [ExStation]。 */
+    private const val LAZY_STATION_THRESHOLD = 256
+
+    /**
+     * 电台目录 → 主题行的按需映射：3.8 万台若一次性 map 成 3.8 万个 [ExStation]（每项还带一份 meta 串），
+     * 要常驻约 10MB 堆，且每次进电台页都要先整表映射一遍。大列表返回 O(1) 的懒视图——
+     * [LazyStationList] 只在 `get(index)` 时映射，LazyColumn / 换台转盘只取可见的几十项。
+     * [source] 用取值器而不是直接持有列表：宿主释放目录（内存压力）后这里不会把旧列表钉在堆上。
+     * 小列表仍走 [stations] 一次映射，保证演示、单测与大列表之外的语义完全一致。
+     */
+    fun stationsLazy(
+        source: () -> List<RadioStation>,
+        favorites: Set<String>,
+        liveId: String? = null,
+    ): List<ExStation> {
+        val list = source()
+        return if (list.size <= LAZY_STATION_THRESHOLD) stations(list, favorites, liveId)
+        else LazyStationList(source, favorites, liveId)
+    }
+
+    /**
+     * [stationsLazy] 的按需视图：身份相等（不做逐项比较），否则两个状态实例比较时会把整份目录重新映射一遍；
+     * 也不再复制目录，`size` / `get` 每次向 [source] 取当前目录（释放后自动变空）。
+     */
+    private class LazyStationList(
+        private val source: () -> List<RadioStation>,
+        private val favorites: Set<String>,
+        private val liveId: String?,
+    ) : AbstractList<ExStation>() {
+        override val size: Int get() = source().size
+        override fun get(index: Int): ExStation {
+            val st = source()[index]
+            return station(st, favorites.contains(st.id), liveId)
+        }
+        override fun equals(other: Any?): Boolean = this === other
+        override fun hashCode(): Int = System.identityHashCode(this)
+    }
+
     /** 电台详情 · 地点行：「国家 · 城市」，都空时「网络电台」。 */
     fun stationPlace(country: String, city: String): String =
         listOf(country.trim(), city.trim()).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "网络电台" }

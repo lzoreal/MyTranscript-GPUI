@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalView
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
@@ -178,6 +179,11 @@ import com.myt.cover.playback.PlaybackService
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.launch
 
 /**
@@ -353,11 +359,17 @@ class ExpressiveBridge internal constructor(
     private var enrichedResult: List<ExEpisode> = emptyList()
 
     // ---------- 电台派生缓存：目录列表 / 收藏列表 / 活动台没换时不重映射 ----------
-    private var stationSrc: List<RadioStation>? = null
+    // 目录 / 活动台下标缓存只用弱引用记「上次看到的那份目录」：宿主退后台释放 37k 目录后，
+// 桥（随组合常驻）不能因为缓存比较字段把旧目录列表钉在堆上。
+    private var stationSrcRef: java.lang.ref.WeakReference<List<RadioStation>>? = null
     private var stationFav: List<RadioStation>? = null
     private var stationLive: RadioStation? = null
     private var stationCatKey: String? = null
     private var stationMapped: List<ExStation> = emptyList()
+    /** 活动台在当前目录里的下标缓存：目录与活动台都没变时不重扫 37k，换台转盘直接用。 */
+    private var onAirIdxSrcRef: java.lang.ref.WeakReference<List<RadioStation>>? = null
+    private var onAirIdxId: String? = null
+    private var onAirIdxVal: Int = -1
 
     // 收听历史派生缓存：日志对象没换时不重查目录。
     private var cachedLog: ListenLog? = null
@@ -536,8 +548,10 @@ class ExpressiveBridge internal constructor(
 // 电台页要目录 + 在播卡片，首页 / 搜索 / 设置要「正在播的电台」迷你胶囊。
             val radioCat = ui.radioCategory
             var radioStations = emptyList<ExStation>()
+            var radioFavoriteStations: List<ExStation>? = null
             var radioCustomStations = emptyList<ExStation>()
             var radioOnAir: ExStation? = null
+            var radioOnAirIndex = -1
             var radioNowLine = ""
             var radioLiveId: String? = null
             if (ui.view != ExView.Player && ui.view != ExView.Transcript) {
@@ -546,25 +560,41 @@ class ExpressiveBridge internal constructor(
                 val favIds = favs.mapTo(HashSet()) { it.id }
                 // 自建电台独立于分类列表，供电台首页「我的电台」横架与添加入口使用。
                 radioCustomStations = ExpressiveMapping.stations(vm.radioCustomStations, favIds, live?.id)
+                // 收藏单独成表（通常十来家）：大目录是按需映射视图，不能为了找收藏在 3.8 万台上全表扫 isFavorite。
+                radioFavoriteStations = ExpressiveMapping.stations(favs, favIds, live?.id)
                 // 「收藏」「我的电台」都是本机列表（不联网）；其余分类读目录过滤结果。
                 val src = when (radioCat) {
                     ExRadioCat.Favorites.key -> favs
                     ExRadioCat.Mine.key -> vm.radioCustomStations
                     else -> vm.radioStations
                 }
-                if (src === stationSrc && favs === stationFav && live === stationLive && radioCat == stationCatKey) {
+                if (src === stationSrcRef?.get() && favs === stationFav && live === stationLive && radioCat == stationCatKey) {
                     radioStations = stationMapped
                 } else {
-                    stationSrc = src
+                    stationSrcRef = java.lang.ref.WeakReference(src)
                     stationFav = favs
                     stationLive = live
                     stationCatKey = radioCat
-                    stationMapped = ExpressiveMapping.stations(src, favIds, live?.id)
+                    stationMapped = if (radioCat == ExRadioCat.All.key) {
+                        // 大目录（3.8 万台）走按需映射：不再一次性生成 3.8 万个 ExStation 常驻堆；
+                        // 取值器只捕获 vm，目录被内存回收释放后这里不会把旧列表钉住。
+                        ExpressiveMapping.stationsLazy({ vm.radioStations }, favIds, live?.id)
+                    } else {
+                        // 收藏 / 我的电台都是本机小列表：直接一次映射。
+                        ExpressiveMapping.stations(src, favIds, live?.id)
+                    }
                     radioStations = stationMapped
                 }
                 if (live != null) {
                     radioOnAir = ExpressiveMapping.station(live, favs.any { it.id == live.id }, live.id)
                     radioLiveId = vm.radioMediaId(live)
+                    val all = vm.radioStations
+                    if (all !== onAirIdxSrcRef?.get() || live.id != onAirIdxId) {
+                        onAirIdxSrcRef = java.lang.ref.WeakReference(all)
+                        onAirIdxId = live.id
+                        onAirIdxVal = if (radioCat == ExRadioCat.All.key) all.indexOfFirst { it.id == live.id } else -1
+                    }
+                    radioOnAirIndex = onAirIdxVal
                     val np = vm.radioNowPlayingFor(live)
                     radioNowLine = if (np == null) "" else ExpressiveMapping.nowPlayingLine(np.title, np.artist, np.album)
                 }
@@ -1275,6 +1305,9 @@ class ExpressiveBridge internal constructor(
                 inboxAuto = ui.view == ExView.Inbox && vm.autoInbox,
                 radioStations = radioStations,
                 radioCustomStations = radioCustomStations,
+                radioFavoriteStations = radioFavoriteStations,
+                radioOnAirIndex = radioOnAirIndex,
+                radioCatalogReleased = ui.view == ExView.Radio && vm.radioCatalogReleased,
                 radioLoading = ui.view == ExView.Radio && vm.radioLoading &&
                     radioCat != ExRadioCat.Favorites.key && radioCat != ExRadioCat.Mine.key,
                 radioError = if (ui.view == ExView.Radio &&
@@ -2695,6 +2728,17 @@ fun ExpressiveThemeHost(
         }
     }
 
+    // 电台完整目录因系统内存压力被释放（RadioController.trimMemory）：停留在电台页时等宿主回到前台
+    // RESUMED 再按标记重新加载（磁盘缓存仍热，不联网）；加载开始会把标记清掉，不会循环触发。
+    // 不能不等生命周期：释放大多发生在退后台，此时组合仍会响应状态变化，立即重载会在后台把 3.8 万目录重新读回堆上。
+    val hostLifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(state.view, state.radioCatalogReleased, hostLifecycle) {
+        if (state.view == ExView.Radio && state.radioCatalogReleased) {
+            awaitResumed(hostLifecycle)
+            vm.loadRadio(state.radioCategory)
+        }
+    }
+
     // 视频舞台的真实画面：仅播放服务已连接且停在视频页时把 media3 Player 交给 PlayerView；
     // connected 变化才触发重组，不随 500ms 进度 tick 抖动。
     val playbackConnected by remember(vm) { derivedStateOf { vm.playbackState.connected } }
@@ -2923,5 +2967,25 @@ internal object ExpressiveUiHolder {
     var ui by mutableStateOf(ExUiState())
     fun reset() {
         ui = ExUiState()
+    }
+}
+
+/**
+ * 挂起直到宿主生命周期回到前台 RESUMED：用于「退后台释放的资源等回前台再重建」，
+ * 避免状态变化在后台立刻触发重活（组合在后台仍会响应状态写入）。
+ */
+private suspend fun awaitResumed(lifecycle: Lifecycle) {
+    if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+    suspendCancellableCoroutine { cont ->
+        val observer = object : LifecycleEventObserver {
+            override fun onStateChanged(source: LifecycleOwner, event: Lifecycle.Event) {
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    lifecycle.removeObserver(this)
+                    if (cont.isActive) cont.resume(Unit)
+                }
+            }
+        }
+        lifecycle.addObserver(observer)
+        cont.invokeOnCancellation { lifecycle.removeObserver(observer) }
     }
 }

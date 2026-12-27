@@ -40,6 +40,8 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -1854,5 +1856,34 @@ class ExpressiveMappingTest {
         assertEquals("", mapped[1].context)
 
         assertTrue(ExpressiveMapping.vocab(emptyList()).isEmpty())
+    }
+
+    @Test
+    fun stationsLazy_keeps_small_lists_eager_and_maps_large_catalogs_on_demand() {
+        val small = listOf(RadioStation(id = "a", name = "A", url = "https://a"))
+        val eager = ExpressiveMapping.stationsLazy({ small }, setOf("a"), null)
+        assertEquals(1, eager.size)
+        assertTrue(eager[0].isFavorite)
+
+        // 大目录（> 256）：返回 O(1) 懒视图，get 时才映射，不预生成 3.8 万个 ExStation
+        val big = List(300) { i -> RadioStation(id = "s$i", name = " S$i ", url = "https://x/$i", country = "US", tags = "jazz") }
+        val lazyList = ExpressiveMapping.stationsLazy({ big }, emptySet(), "s1")
+        assertEquals(300, lazyList.size)
+        assertEquals("S1", lazyList[1].name)
+        assertTrue(lazyList[1].isLive)
+        assertFalse(lazyList[2].isLive)
+        assertNotNull(lazyList[1].meta)
+        // 按需映射：每次 get 现算，而不是缓存了 300 个对象
+        assertNotSame(lazyList[1], lazyList[1])
+        // 身份相等：两个状态实例比较时不逐项映射整份目录
+        val other = ExpressiveMapping.stationsLazy({ big }, emptySet(), "s1")
+        assertFalse(lazyList == other)
+
+        // 释放目录后懒视图自动变空：取值器不钉住旧列表
+        var current = big
+        val live = ExpressiveMapping.stationsLazy({ current }, emptySet(), null)
+        assertEquals(300, live.size)
+        current = emptyList()
+        assertEquals(0, live.size)
     }
 }

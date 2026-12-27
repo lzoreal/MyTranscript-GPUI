@@ -1314,6 +1314,15 @@ data class ExUiState(
     val localRecordElapsedMs: Long = 0L,
     val localRecordLiveActive: Boolean = false,
     val localRecordLiveText: String = "",
+    /**
+     * 收藏台（由适配器从 `vm.radioFavorites` 直接映射，通常十来家）。[radioStations] 在大目录下是懒映射视图，
+     * 不能为了找收藏全表扫一遍；null = 未提供，回落为从 [radioStations] 过滤（演示 / 单测 / 手工构造的状态）。
+     */
+    val radioFavoriteStations: List<ExStation>? = null,
+    /** 活动台在当前目录列表里的下标（适配器算好；-1 = 未提供，界面自行 indexOfFirst）。 */
+    val radioOnAirIndex: Int = -1,
+    /** 电台完整目录因系统内存压力被主动释放（仅电台视图为 true）；宿主据此自动重新 load 一次。 */
+    val radioCatalogReleased: Boolean = false,
 ) {
     val dark: Boolean
         get() = when (appearance) {
@@ -1392,7 +1401,7 @@ data class ExUiState(
 
     /** 电台首页 Hero：正在播的台；没有活动台时回落到收藏 / 自建 / 目录首台（文案改「继续收听」）。 */
     val radioHero: ExStation?
-        get() = radioOnAir ?: radioStations.firstOrNull { it.isFavorite }
+        get() = radioOnAir ?: radioFavoriteShelf.firstOrNull()
             ?: radioCustomStations.firstOrNull() ?: radioStations.firstOrNull()
 
     /** Hero 是否处于「继续收听」回落态（当前没有活动台）。 */
@@ -1402,14 +1411,20 @@ data class ExUiState(
     val radioResumeStations: List<ExStation>
         get() {
             val heroId = radioHero?.id
-            return (radioStations.filter { it.isFavorite } + radioCustomStations + radioStations)
+            // 序列化拼接：目录可能是 3.8 万台的懒映射视图，凑满 5 家就停，绝不整表复制 / 过滤。
+            return (runtimeFavorites().asSequence() + radioCustomStations.asSequence() + radioStations.asSequence())
                 .distinctBy { it.id }
                 .filter { it.id != heroId }
                 .take(5)
+                .toList()
         }
 
-    /** 电台「我的收藏」横架（当前目录里的收藏台，最多 5 家）。 */
-    val radioFavoriteShelf: List<ExStation> get() = radioStations.filter { it.isFavorite }.take(5)
+    /** 电台「我的收藏」横架（最多 5 家）。 */
+    val radioFavoriteShelf: List<ExStation> get() = runtimeFavorites().take(5)
+
+    /** 收藏来源：优先用适配器给的本机收藏表，未提供时才从当前目录过滤（兼容演示与单测）。 */
+    private fun runtimeFavorites(): List<ExStation> =
+        radioFavoriteStations ?: radioStations.filter { it.isFavorite }
 
     val searchResults: List<ExEpisode>
         get() {

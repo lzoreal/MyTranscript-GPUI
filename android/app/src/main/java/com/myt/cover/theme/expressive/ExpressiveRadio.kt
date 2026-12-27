@@ -852,8 +852,8 @@ private fun ExStationReel(
     val p = exPalette()
     val onAirId = state.radioOnAir?.id
     // 初始焦点落在正在播的那台；分类切换后列表变了就重新对位。
-    var focus by remember(stations.size, onAirId) {
-        mutableIntStateOf(stations.indexOfFirst { it.id == onAirId }.coerceAtLeast(0))
+    var focus by remember(stations.size, onAirId, state.radioOnAirIndex) {
+        mutableIntStateOf(initialStationFocus(stations, onAirId, state.radioOnAirIndex))
     }
     val safeFocus = focus.coerceIn(0, stations.lastIndex)
     val st = stations[safeFocus]
@@ -880,6 +880,13 @@ private fun ExStationReel(
         Spacer(Modifier.height(2.dp))
         ExStationFocusInfo(st = st, state = state, send = send)
     }
+}
+
+/** 换台初始焦点：优先用适配器给出的目录下标（37k 懒映射目录不必为了定位扫全表）；未提供才原地查找。 */
+private fun initialStationFocus(stations: List<ExStation>, onAirId: String?, onAirIndex: Int): Int {
+    if (onAirId == null) return 0
+    if (onAirIndex in stations.indices) return onAirIndex
+    return stations.indexOfFirst { it.id == onAirId }.coerceAtLeast(0)
 }
 
 /** 焦点台的台名 / 副标题 / 元数据徽标与播放圆键：转盘与换台两种形态共用。 */
@@ -1188,8 +1195,8 @@ private fun ExStationSwitch(
     if (n <= 0) return
     val motionOn = LocalExpressiveMotion.current && state.motion
     val onAirId = state.radioOnAir?.id
-    var focus by remember(stations.size, onAirId) {
-        mutableIntStateOf(stations.indexOfFirst { it.id == onAirId }.coerceAtLeast(0))
+    var focus by remember(stations.size, onAirId, state.radioOnAirIndex) {
+        mutableIntStateOf(initialStationFocus(stations, onAirId, state.radioOnAirIndex))
     }
     val safeFocus = focus.coerceIn(0, stations.lastIndex)
     val st = stations[safeFocus]

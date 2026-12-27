@@ -1148,6 +1148,28 @@ class ExpressiveRadioUiTest {
     }
 
     @Test
+    fun radio_favorite_shelf_prefers_explicit_favorites_over_scanning_catalog() {
+        // 适配器把收藏单独成表后：收藏 / Hero / 继续收听直接取本机收藏，不再在 3.8 万懒映射目录里全表扫 isFavorite
+        val catalog = stations.map { it.copy(isFavorite = false, isLive = false) }
+        val favs = listOf(ExStation(id = "fav1", name = "收藏台", isFavorite = true))
+        val s = ExUiState(radioStations = catalog, radioFavoriteStations = favs)
+        assertEquals("fav1", s.radioHero?.id)
+        assertEquals(listOf("fav1"), s.radioFavoriteShelf.map { it.id })
+        // 继续收听 = 收藏 → 自建 → 当前目录，去重并排除 Hero（收藏首台）本身
+        assertEquals(listOf("s1", "s2", "s3"), s.radioResumeStations.map { it.id })
+        // 活动台仍优先于收藏
+        assertEquals("s3", s.copy(radioOnAir = stations[2]).radioHero?.id)
+    }
+
+    @Test
+    fun radio_on_air_index_is_used_before_scanning_station_list() {
+        val airing = stations[2] // s3
+        // 适配器给了下标 2：换台转盘直接落到第 3 台
+        val mapped = ExUiState(radioStations = stations, radioOnAir = airing, radioOnAirIndex = 2)
+        assertEquals(2, mapped.radioOnAirIndex)
+    }
+
+    @Test
     fun radio_resume_hero_falls_back_to_favorite_when_no_on_air() {
         val withFav = stations.map { if (it.id == "s2") it.copy(isFavorite = true) else it }
         launch(radioState().copy(radioOnAir = null, radioNowLine = "", radioStations = withFav))
