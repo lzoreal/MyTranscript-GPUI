@@ -7,8 +7,9 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -41,6 +42,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.myt.cover.ui.LocalMotionEnabled
+import com.myt.cover.ui.Motion
 import com.myt.cover.ui.motion.Matter
 import com.myt.cover.ui.motion.typed
 
@@ -114,7 +116,8 @@ fun ExpressiveApp(
                         transitionSpec = {
                             // 播放页 / 字幕 / 视频 / 学习卡片都是底部上滑的圆角 sheet：
                             // 进入时新 sheet 上滑盖住底层页，返回时当前 sheet 下滑露出目标页；
-                            // 其余页面淡入淡出；关闭「界面动效」时全部直接切换。
+                            // 其余页面按层级整页横向位移（新页盖旧页，两页全程不透明，避免中段双半透明发灰）；
+                            // 关闭「界面动效」时全部直接切换。
                             fun sheetDepth(view: ExView): Int = when (view) {
                                 ExView.Player -> 0
                                 ExView.Transcript, ExView.Video, ExView.Cards -> 1
@@ -122,6 +125,10 @@ fun ExpressiveApp(
                             }
                             val fromDepth = sheetDepth(initialState)
                             val toDepth = sheetDepth(targetState)
+                            val fromLevel = exPageLevel(initialState)
+                            val toLevel = exPageLevel(targetState)
+                            val fromTab = exDockTabIndex(initialState)
+                            val toTab = exDockTabIndex(targetState)
                             when {
                                 !state.motion -> EnterTransition.None togetherWith ExitTransition.None
                                 toDepth >= 0 && (fromDepth < 0 || toDepth >= fromDepth) -> (
@@ -134,14 +141,28 @@ fun ExpressiveApp(
                                     animationSpec = Matter.Drag.typed(),
                                     targetOffsetY = { it },
                                 )
-                                else -> fadeIn(tween(200)) togetherWith fadeOut(tween(140))
+                                // 底栏三个一级页互切：按 dock 顺序横滑整页（左→右按下标递增），旧页反向让出 1/4 屏做视差。
+                                fromTab >= 0 && toTab >= 0 && fromTab != toTab -> {
+                                    val dir = if (toTab > fromTab) 1 else -1
+                                    pressSlide(dir) togetherWith pressSlideExit(dir)
+                                }
+                                // 前进到更深的层级 / 同级兄弟页：新页从右侧整幅推入盖住旧页，旧页向左让 1/4 屏。
+                                toLevel >= fromLevel -> pressSlide(1) togetherWith pressSlideExit(1)
+                                // 返回：目标页从左侧整幅推回，当前页向右让 1/4 屏，方向与进入严格镜像。
+                                else -> pressSlide(-1) togetherWith pressSlideExit(-1)
                             }
                         },
                         label = "exView",
                     ) { view ->
                         // 这里的接收者 AnimatedContentScope 就是当前页面的 AnimatedVisibilityScope。
-                        CompositionLocalProvider(LocalExTransitionScope provides this) {
-                            when (view) {
+                        // 整页切页时新旧两页同时在场：非 sheet 页自身只有透明氛围底 + 内容，必须各自垫一层
+                        // 主题 surface 实底，滑入的新页才能整幅盖住旧页（否则旧页文字会从新页空隙里透出来）；
+                        // sheet 页自带 surface 实底与顶部圆角，不再包背景，保留圆角露出下层的效果。
+                        val pageScope = this
+                        val sheet = view.isPlayerSheetView()
+                        Box(if (sheet) Modifier else Modifier.fillMaxSize().background(exPalette().surface)) {
+                            CompositionLocalProvider(LocalExTransitionScope provides pageScope) {
+                                when (view) {
                     ExView.Home -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
                         ExHomeView(state = state, send = send, contentPadding = pad)
                     }
@@ -230,6 +251,7 @@ fun ExpressiveApp(
                         )
                     }
                 }
+                            }
                         }
                     }
                     ExSheetHost(state, send, defineWord = defineWord)
@@ -255,6 +277,44 @@ private fun ExView.isPlayerSheetView(): Boolean = when (this) {
     ExView.Player, ExView.Transcript, ExView.Video, ExView.Cards -> true
     else -> false
 }
+
+/**
+ * 整页层级：0 = 底栏一级页（首页 / 电台 / 发现），数字越大越深。
+ * 仅用于决定整页切换的方向——进入更深层是「推入」（新页从右盖上来），回到浅层是「退回」（目标页从左推回）。
+ * 不进底栏的「我的 / 搜索」是 1；从「我的」或发现页二级入口进去的列表页是 2；节目详情 3；单集详情 4。
+ */
+private fun exPageLevel(view: ExView): Int = when (view) {
+    ExView.Home, ExView.Radio, ExView.Discover -> 0
+    ExView.Me, ExView.Search -> 1
+    ExView.Inbox, ExView.History, ExView.Stats, ExView.Notes, ExView.Favorites, ExView.Downloads,
+    ExView.YearEnd, ExView.AllShows, ExView.Library, ExView.LocalFiles, ExView.Settings -> 2
+    ExView.ShowDetail -> 3
+    ExView.EpisodeDetail -> 4
+    else -> 1
+}
+
+/** 底栏三个一级页的下标（决定 tab 互切时的横滑方向）；其它页面返回 -1。 */
+private fun exDockTabIndex(view: ExView): Int = when (view) {
+    ExView.Home -> 0
+    ExView.Radio -> 1
+    ExView.Discover -> 2
+    else -> -1
+}
+
+/**
+ * 整页横滑转场：新页整幅滑入盖住旧页，旧页反向让出 1/4 屏做视差（两页全程不透明，
+ * 不再用旧版 fadeIn/fadeOut 双半透明 crossfade——中段两页同时发灰正是它造成的）。
+ * [dir] = 1：新页从右侧进入（前进 / 向右切 tab）；-1：新页从左侧进入（返回 / 向左切 tab）。
+ */
+private fun pressSlide(dir: Int): EnterTransition = slideInHorizontally(
+    animationSpec = tween(durationMillis = Motion.PAGE, easing = Motion.Decel),
+    initialOffsetX = { dir * it },
+)
+
+private fun pressSlideExit(dir: Int): ExitTransition = slideOutHorizontally(
+    animationSpec = tween(durationMillis = Motion.PAGE, easing = Motion.Decel),
+    targetOffsetX = { -dir * it / 4 },
+)
 
 /**
  * 沉浸式页面（播放 / 字幕 / 视频 / 学习卡片）的底部上滑转场外壳：滑入时顶部 28dp 圆角随落位收平，滑出时重新起圆角；静止态全屏无圆角。
