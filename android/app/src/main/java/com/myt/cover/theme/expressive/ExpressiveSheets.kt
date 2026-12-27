@@ -219,6 +219,7 @@ internal fun QueueSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
             }
             Row(
                 modifier = Modifier
+                    .then(exAnimateItem())
                     .fillMaxWidth()
                     .then(rowBg)
                     .exClick(onClick = { send(ExIntent.PlayEpisode(item.id, openPlayer = true)) }, pressScale = 0.985f, highlight = 0.04f)
