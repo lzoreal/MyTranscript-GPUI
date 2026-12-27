@@ -1,10 +1,17 @@
 package com.myt.cover.theme.expressive
 
 import android.os.Build
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -65,6 +72,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.myt.cover.ui.Motion
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
 import kotlin.math.roundToInt
@@ -226,10 +234,15 @@ internal fun ExPlayerAppleMusic(
                         // 实时识别入口（模块关闭不渲染；识别中高亮）——与 SimpMusic 一样收进标题行动作，不挡封面顶部。
                         if (state.live.moduleOn) {
                             val liveHere = state.live.here(ep.id)
+                            val liveTint by animateColorAsState(
+                                targetValue = if (liveHere) white else white.copy(alpha = 0.72f),
+                                animationSpec = if (motionOn) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap(),
+                                label = "appleLiveTint",
+                            )
                             AppleMusicTap(
                                 description = if (liveHere) "停止实时识别" else "实时识别",
                                 size = 36.dp,
-                                tint = if (liveHere) white else white.copy(alpha = 0.72f),
+                                tint = liveTint,
                                 onClick = { send(ExIntent.LiveToggle) },
                             ) { tint -> MpIcon(MpIconKind.Mic, Modifier.size(19.dp), tint) }
                         }
@@ -238,6 +251,11 @@ internal fun ExPlayerAppleMusic(
                             size = 36.dp,
                             onClick = { send(ExIntent.ToggleQueue) },
                         ) { tint -> AppleMusicGlyph(AppleGlyph.PlusCircle, tint, 22.dp) }
+                        val starScale by animateFloatAsState(
+                            targetValue = if (state.liked) 1.12f else 1f,
+                            animationSpec = if (motionOn) spring(dampingRatio = 0.45f, stiffness = 420f) else snap(),
+                            label = "appleStarScale",
+                        )
                         AppleMusicTap(
                             description = if (state.liked) "取消喜欢" else "喜欢",
                             size = 36.dp,
@@ -245,7 +263,10 @@ internal fun ExPlayerAppleMusic(
                         ) { tint ->
                             MpIcon(
                                 if (state.liked) MpIconKind.StarFilled else MpIconKind.Star,
-                                Modifier.size(21.dp),
+                                Modifier.size(21.dp).graphicsLayer {
+                                    scaleX = starScale
+                                    scaleY = starScale
+                                },
                                 tint,
                             )
                         }
@@ -275,24 +296,45 @@ internal fun ExPlayerAppleMusic(
                             .semantics { contentDescription = "当前歌词" },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (currentLine.isNullOrBlank()) {
-                            AppleMusicDots(white.copy(alpha = 0.45f))
+                        val lyricKey = currentLine?.takeIf { it.isNotBlank() }
+                        val lyricBody: @Composable (String?) -> Unit = { line ->
+                            if (line == null) {
+                                AppleMusicDots(white.copy(alpha = 0.45f))
+                            } else {
+                                ExText(
+                                    text = line,
+                                    size = 14.sp,
+                                    weight = FontWeight.SemiBold,
+                                    color = white.copy(alpha = 0.90f),
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                        if (motionOn) {
+                            AnimatedContent(
+                                targetState = lyricKey,
+                                transitionSpec = {
+                                    fadeIn(tween(Motion.BASE, easing = Motion.Decel)) togetherWith
+                                        fadeOut(tween(Motion.EXIT, easing = Motion.Accel))
+                                },
+                                label = "appleLyric",
+                            ) { line -> lyricBody(line) }
                         } else {
-                            ExText(
-                                text = currentLine,
-                                size = 14.sp,
-                                weight = FontWeight.SemiBold,
-                                color = white.copy(alpha = 0.90f),
-                                maxLines = 1,
-                            )
+                            lyricBody(lyricKey)
                         }
                     }
                     Spacer(Modifier.width(8.dp))
+                    val biBg by animateColorAsState(
+                        targetValue = Color.White.copy(alpha = if (state.bilingual) 0.22f else 0.12f),
+                        animationSpec = if (motionOn) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap(),
+                        label = "appleBilingualBg",
+                    )
+                    val biLabel = if (state.bilingual) "译文" else "仅英文"
                     Box(
                         modifier = Modifier
                             .height(26.dp)
                             .clip(RoundedCornerShape(13.dp))
-                            .background(Color.White.copy(alpha = 0.12f))
+                            .background(biBg)
                             .exClick(
                                 onClick = { send(ExIntent.SetBilingual(!state.bilingual)) },
                                 pressScale = 0.94f,
@@ -301,13 +343,32 @@ internal fun ExPlayerAppleMusic(
                             .padding(horizontal = 9.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        ExText(
-                            text = if (state.bilingual) "译文" else "仅英文",
-                            size = 11.5.sp,
-                            weight = FontWeight.SemiBold,
-                            color = white.copy(alpha = 0.86f),
-                            maxLines = 1,
-                        )
+                        if (motionOn) {
+                            AnimatedContent(
+                                targetState = biLabel,
+                                transitionSpec = {
+                                    fadeIn(tween(Motion.CONTROL, easing = Motion.Decel)) togetherWith
+                                        fadeOut(tween(Motion.EXIT, easing = Motion.Accel))
+                                },
+                                label = "appleBilingualLabel",
+                            ) { label ->
+                                ExText(
+                                    text = label,
+                                    size = 11.5.sp,
+                                    weight = FontWeight.SemiBold,
+                                    color = white.copy(alpha = 0.86f),
+                                    maxLines = 1,
+                                )
+                            }
+                        } else {
+                            ExText(
+                                text = biLabel,
+                                size = 11.5.sp,
+                                weight = FontWeight.SemiBold,
+                                color = white.copy(alpha = 0.86f),
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
 
@@ -388,11 +449,28 @@ internal fun ExPlayerAppleMusic(
                             .semantics { contentDescription = if (state.isPlaying) "暂停" else "播放" },
                         contentAlignment = Alignment.Center,
                     ) {
-                        MpIcon(
-                            if (state.isPlaying) MpIconKind.Pause else MpIconKind.Play,
-                            Modifier.size(50.dp),
-                            white,
-                        )
+                        if (motionOn) {
+                            AnimatedContent(
+                                targetState = state.isPlaying,
+                                transitionSpec = {
+                                    fadeIn(tween(Motion.CONTROL, easing = Motion.Decel)) togetherWith
+                                        fadeOut(tween(Motion.EXIT, easing = Motion.Accel))
+                                },
+                                label = "applePlayGlyph",
+                            ) { playing ->
+                                MpIcon(
+                                    if (playing) MpIconKind.Pause else MpIconKind.Play,
+                                    Modifier.size(50.dp),
+                                    white,
+                                )
+                            }
+                        } else {
+                            MpIcon(
+                                if (state.isPlaying) MpIconKind.Pause else MpIconKind.Play,
+                                Modifier.size(50.dp),
+                                white,
+                            )
+                        }
                     }
                     AppleMusicTap(
                         description = "前进 $forwardSec 秒",
@@ -626,13 +704,24 @@ internal fun AppleMusicDockButton(
     label: String? = null,
     content: @Composable (Color) -> Unit,
 ) {
-    val tint = Color.White.copy(alpha = if (active) 1f else 0.86f)
+    val motionOn = LocalExpressiveMotion.current
+    val colorSpec = if (motionOn) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap()
+    val tint by animateColorAsState(
+        targetValue = Color.White.copy(alpha = if (active) 1f else 0.86f),
+        animationSpec = colorSpec,
+        label = "appleDockTint",
+    )
+    val activeBg by animateColorAsState(
+        targetValue = if (active) Color.White.copy(alpha = 0.16f) else Color.Transparent,
+        animationSpec = colorSpec,
+        label = "appleDockBg",
+    )
     if (label != null) {
         Column(
             modifier = Modifier
                 .height(44.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(if (active) Color.White.copy(alpha = 0.16f) else Color.Transparent)
+                .background(activeBg)
                 .exClick(onClick = onClick, pressScale = 0.92f, highlight = 0.06f)
                 .semantics { contentDescription = description }
                 .padding(horizontal = 8.dp),
@@ -649,7 +738,7 @@ internal fun AppleMusicDockButton(
         modifier = Modifier
             .size(40.dp)
             .clip(CircleShape)
-            .background(if (active) Color.White.copy(alpha = 0.16f) else Color.Transparent)
+            .background(activeBg)
             .exClick(onClick = onClick, pressScale = 0.90f, highlight = 0.06f)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
