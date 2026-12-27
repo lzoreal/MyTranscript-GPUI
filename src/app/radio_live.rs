@@ -77,7 +77,7 @@ impl AppState {
         let tx = self.rt.bus().sender();
         let st = station.clone();
         let now = now_ms();
-        crate::task::spawn("radio-detail-epg", move || {
+        crate::task::net_pool().submit(move || {
             let schedule = feed::fetch_epg(&st, now);
             let _ = tx.send(AppEvent::RadioDetailSchedule { url, schedule });
         });
@@ -180,7 +180,7 @@ impl AppState {
                 let tx = self.rt.bus().sender();
                 let st = station.clone();
                 let id = sid.clone();
-                crate::task::spawn("radio-now", move || {
+                crate::task::net_pool().submit(move || {
                     let np = feed::fetch_now_playing(&st);
                     let _ = tx.send(AppEvent::RadioNowPlaying {
                         station_id: id,
@@ -200,7 +200,7 @@ impl AppState {
                 let tx = self.rt.bus().sender();
                 let st = station.clone();
                 let id = sid.clone();
-                crate::task::spawn("radio-epg", move || {
+                crate::task::net_pool().submit(move || {
                     let schedule = feed::fetch_epg(&st, now);
                     let _ = tx.send(AppEvent::RadioSchedule {
                         station_id: id,
@@ -323,7 +323,7 @@ impl AppState {
         }
         let tx = self.rt.bus().sender();
         let q = query.clone();
-        crate::task::spawn("radio-lyrics-search", move || {
+        crate::task::net_pool().submit(move || {
             let versions = feed::search_lyrics(&q);
             let _ = tx.send(AppEvent::RadioLyricsSearch { query: q, versions });
         });

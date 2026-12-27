@@ -142,7 +142,7 @@ impl AppState {
                             // 有稿直接 READY，无稿才询问本机转写（不重新拉远程稿）。
                             let id = ep.clone();
                             let tx = self.rt.bus().sender();
-                            if !crate::task::spawn("doc-check", move || {
+                            if !crate::task::pool().submit(move || {
                                 let has_doc = crate::transcript::has_valid_cache(&id);
                                 let _ = tx.send(AppEvent::PostDownload {
                                     id,
@@ -545,7 +545,7 @@ impl AppState {
                         }
                         if !title.trim().is_empty() {
                             let tx = self.rt.bus().sender();
-                            crate::task::spawn("radio-lyrics", move || {
+                            crate::task::net_pool().submit(move || {
                                 let versions = crate::feed::fetch_lyric_versions(&artist, &title);
                                 let _ = tx.send(AppEvent::RadioLyrics { key, versions });
                             });
@@ -713,10 +713,7 @@ impl AppState {
                 true
             }
             AppEvent::PodcastPreview { key, res } => {
-                let current = self
-                    .ui
-                    .podcast_detail()
-                    .is_some_and(|p| p.key == key);
+                let current = self.ui.podcast_detail().is_some_and(|p| p.key == key);
                 if !current {
                     return false;
                 }

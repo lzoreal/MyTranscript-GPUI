@@ -343,7 +343,7 @@ impl AppState {
     pub(crate) fn after_audio_done(&mut self, id: &str, n: u64, cx: &mut Context<Self>) {
         let id_owned = id.to_string();
         let tx = self.rt.bus().sender();
-        let ok = crate::task::spawn("post-download", move || {
+        let ok = crate::task::pool().submit(move || {
             let has_doc = crate::transcript::has_valid_cache(&id_owned);
             let _ = tx.send(crate::events::AppEvent::PostDownload {
                 id: id_owned,

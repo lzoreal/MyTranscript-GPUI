@@ -115,7 +115,7 @@ impl AppState {
         }
         let slug = slug.to_string();
         let eps = eps.to_vec();
-        crate::task::spawn("show-feed-cache", move || {
+        crate::task::pool().submit(move || {
             if let Err(e) = crate::store::show_feed_save(&slug, &eps) {
                 crate::log_debug!("store", "show-feeds 缓存写入失败：{e}");
             }

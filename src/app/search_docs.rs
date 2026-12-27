@@ -29,7 +29,7 @@ impl AppState {
             self.rt.search_docs_loading_mut().insert(id.clone());
         }
         let tx = self.rt.bus().sender();
-        let ok = crate::task::spawn("search-docs", move || {
+        let ok = crate::task::pool().submit(move || {
             let mut items = Vec::with_capacity(missing.len());
             for id in missing {
                 let doc = crate::transcript::cached_by_id(&id);
@@ -64,7 +64,7 @@ impl AppState {
     /// 起后台线程筛出有本地文字稿的候选集（库页索引扫描只发意图）。
     pub(crate) fn start_index_scan(&self, eligible: Vec<String>) -> bool {
         let tx = self.rt.bus().sender();
-        crate::task::spawn("index-scan", move || {
+        crate::task::pool().submit(move || {
             let ids = eligible
                 .into_iter()
                 .filter(|id| crate::transcript::cached_by_id(id).is_some())

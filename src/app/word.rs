@@ -13,7 +13,7 @@ impl AppState {
         lang: String,
     ) -> bool {
         let tx = self.rt.bus().sender();
-        crate::task::spawn("word-lookup", move || {
+        crate::task::net_pool().submit(move || {
             let res = crate::word::smart_lookup(&word, &context, cfg.as_ref(), &lang);
             let _ = tx.send(crate::events::AppEvent::Word { word, res });
         })

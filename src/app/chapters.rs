@@ -26,7 +26,7 @@ impl AppState {
         let url = url.to_string();
         let id_bg = id.clone();
         let url_bg = url.clone();
-        let ok = crate::task::spawn("chapters-url", move || {
+        let ok = crate::task::net_pool().submit(move || {
             let res = (|| -> Result<Vec<Chapter>, String> {
                 crate::net::validate_url(&url_bg)?;
                 let agent = ureq::AgentBuilder::new()

@@ -154,7 +154,7 @@ pub fn fetch(ep: &Episode, tx: std::sync::mpsc::Sender<crate::events::AppEvent>)
     let ep_id = ep.id.clone();
     let url = ep.transcript_url.clone();
     let path = cache_path(&ep.id);
-    if crate::task::spawn("transcript", move || {
+    if crate::task::net_pool().submit(move || {
         let doc = fetch_official(&ep_id, &url, &path);
         let _ = tx.send(crate::events::AppEvent::Doc { ep: ep_id, doc });
     }) {
@@ -197,7 +197,7 @@ pub fn load_or_fetch(ep: &Episode, tx: std::sync::mpsc::Sender<crate::events::Ap
     let ep_id = ep.id.clone();
     let url = ep.transcript_url.clone();
     let path = cache_path(&ep.id);
-    crate::task::spawn("transcript-load", move || {
+    crate::task::pool().submit(move || {
         let cached = cached_by_id(&ep_id);
         if cached.is_some() {
             let _ = tx.send(crate::events::AppEvent::DocCached {
