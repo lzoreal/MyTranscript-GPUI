@@ -1,5 +1,15 @@
 package com.myt.cover.theme.expressive
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -18,12 +28,19 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.myt.cover.ui.Motion
 import com.myt.cover.ui.MpIconKind
 
 /**
@@ -39,6 +56,7 @@ fun ExStatsView(
 ) {
     val p = exPalette()
     val st = state.stats
+    val motionOn = LocalExpressiveMotion.current
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -99,42 +117,66 @@ fun ExStatsView(
                     onSelect = { i -> bars.getOrNull(i)?.let { send(ExIntent.SelectStatDay(i, it.date)) } },
                 )
                 val selected = bars.getOrNull(state.statsDay)
-                if (selected != null) {
-                    Spacer(Modifier.height(12.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        ExText(
-                            text = "${selected.dayOfMonth} 日明细",
-                            size = 12.5.sp,
-                            weight = FontWeight.Bold,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Box(
-                            Modifier
-                                .clip(RoundedCornerShape(50))
-                                .exClick(onClick = { send(ExIntent.SelectStatDay(state.statsDay, selected.date)) }, pressScale = 0.94f)
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                        ) {
-                            ExText("收起", size = 12.5.sp, weight = FontWeight.SemiBold, color = p.primary)
-                        }
+                var lastSelected by remember { mutableStateOf<ExStatBar?>(null) }
+                var lastDetail by remember { mutableStateOf<List<ExStatDayEpisode>>(emptyList()) }
+                SideEffect {
+                    if (selected != null) {
+                        lastSelected = selected
+                        lastDetail = state.statsDayDetail
                     }
-                    val detail = state.statsDayDetail
-                    if (detail.isEmpty()) {
-                        ExText(
-                            text = "没有明细",
-                            size = 12.5.sp,
-                            weight = FontWeight.Medium,
-                            color = p.onSurfaceFaint,
-                            modifier = Modifier.padding(top = 6.dp),
-                        )
+                }
+                AnimatedVisibility(
+                    visible = selected != null,
+                    enter = if (motionOn) {
+                        fadeIn(tween(Motion.BASE, easing = Motion.Decel)) +
+                            expandVertically(tween(Motion.BASE, easing = Motion.Decel))
                     } else {
-                        detail.forEach { row ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        EnterTransition.None
+                    },
+                    exit = if (motionOn) {
+                        fadeOut(tween(Motion.EXIT, easing = Motion.Accel)) +
+                            shrinkVertically(tween(Motion.EXIT, easing = Motion.Accel))
+                    } else {
+                        ExitTransition.None
+                    },
+                ) {
+                    val shown = selected ?: lastSelected ?: return@AnimatedVisibility
+                    val detail = if (selected != null) state.statsDayDetail else lastDetail
+                    Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            ExText(
+                                text = "${shown.dayOfMonth} 日明细",
+                                size = 12.5.sp,
+                                weight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Box(
+                                Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .exClick(onClick = { send(ExIntent.SelectStatDay(state.statsDay, shown.date)) }, pressScale = 0.94f)
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
                             ) {
-                                ExText(row.title, size = 12.5.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant, modifier = Modifier.weight(1f))
-                                ExText(ExFormat.listened(row.totalMs), size = 12.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant)
+                                ExText("收起", size = 12.5.sp, weight = FontWeight.SemiBold, color = p.primary)
+                            }
+                        }
+                        if (detail.isEmpty()) {
+                            ExText(
+                                text = "没有明细",
+                                size = 12.5.sp,
+                                weight = FontWeight.Medium,
+                                color = p.onSurfaceFaint,
+                                modifier = Modifier.padding(top = 6.dp),
+                            )
+                        } else {
+                            detail.forEach { row ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    ExText(row.title, size = 12.5.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant, modifier = Modifier.weight(1f))
+                                    ExText(ExFormat.listened(row.totalMs), size = 12.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant)
+                                }
                             }
                         }
                     }
@@ -226,6 +268,8 @@ private fun ExWeekBars(
     modifier: Modifier = Modifier,
 ) {
     val p = exPalette()
+    val motionOn = LocalExpressiveMotion.current
+    val colorSpec = if (motionOn) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap()
     val maxMs = (bars.maxOfOrNull { it.totalMs } ?: 0L).coerceAtLeast(1L)
     val maxMin = Math.round(maxMs / 60_000.0).toInt().coerceAtLeast(1)
     Column(modifier.fillMaxWidth()) {
@@ -241,11 +285,25 @@ private fun ExWeekBars(
                 val h = if (hasValue) (8f + (bar.totalMs.toFloat() / maxMs) * 44f).dp else 4.dp
                 val mins = Math.round(bar.totalMs / 60_000.0).toInt()
                 val isActive = index == active
-                val barColor = when {
-                    !hasValue -> p.onSurface.copy(alpha = 0.10f)
-                    isActive || bar.today -> p.primary
-                    else -> p.onSurface.copy(alpha = 0.22f)
-                }
+                val barColor by animateColorAsState(
+                    targetValue = when {
+                        !hasValue -> p.onSurface.copy(alpha = 0.10f)
+                        isActive || bar.today -> p.primary
+                        else -> p.onSurface.copy(alpha = 0.22f)
+                    },
+                    animationSpec = colorSpec,
+                    label = "statBarColor",
+                )
+                val labelTint by animateColorAsState(
+                    targetValue = if (bar.today || isActive) p.primary else p.onSurfaceVariant,
+                    animationSpec = colorSpec,
+                    label = "statBarLabel",
+                )
+                val valueTint by animateColorAsState(
+                    targetValue = if (isActive) p.onSurface else p.onSurfaceVariant,
+                    animationSpec = colorSpec,
+                    label = "statBarValue",
+                )
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -260,7 +318,7 @@ private fun ExWeekBars(
                                 text = if (hasValue) mins.toString() else "0",
                                 size = 11.5.sp,
                                 weight = if (isActive) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isActive) p.onSurface else p.onSurfaceVariant,
+                                color = valueTint,
                                 modifier = Modifier.padding(bottom = 2.dp),
                             )
                             Box(
@@ -277,7 +335,7 @@ private fun ExWeekBars(
                         text = bar.label,
                         size = 11.sp,
                         weight = FontWeight.SemiBold,
-                        color = if (bar.today || isActive) p.primary else p.onSurfaceVariant,
+                        color = labelTint,
                     )
                 }
             }
