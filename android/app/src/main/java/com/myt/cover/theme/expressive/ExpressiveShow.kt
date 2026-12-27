@@ -1,6 +1,8 @@
 package com.myt.cover.theme.expressive
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -150,15 +153,34 @@ fun ExShowView(
                     )
                 }
                 val subscribed = detail.subscribed
+                val colorSpec = if (LocalExpressiveMotion.current) {
+                    tween<Color>(Motion.CONTROL, easing = Motion.Std)
+                } else {
+                    snap()
+                }
+                val subShape = RoundedCornerShape(50)
+                val subBg by animateColorAsState(
+                    targetValue = if (subscribed) p.primary else Color.Transparent,
+                    animationSpec = colorSpec,
+                    label = "showSubscribeBg",
+                )
+                val subBorder by animateColorAsState(
+                    targetValue = if (subscribed) Color.Transparent else p.onSurface.copy(alpha = if (p.dark) 0.16f else 0.14f),
+                    animationSpec = colorSpec,
+                    label = "showSubscribeBorder",
+                )
+                val subText by animateColorAsState(
+                    targetValue = if (subscribed) p.onPrimary else p.onSurfaceVariant,
+                    animationSpec = colorSpec,
+                    label = "showSubscribeText",
+                )
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .height(40.dp)
-                        .then(
-                            if (subscribed) Modifier.clip(RoundedCornerShape(50)).background(p.primary)
-                            else Modifier.clip(RoundedCornerShape(50))
-                                .border(1.dp, p.onSurface.copy(alpha = if (p.dark) 0.16f else 0.14f), RoundedCornerShape(50))
-                        )
+                        .clip(subShape)
+                        .background(subBg)
+                        .border(1.dp, subBorder, subShape)
                         .exClick(onClick = { send(ExIntent.ToggleSubscribe(detail.id)) }, pressScale = 0.96f),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -166,7 +188,7 @@ fun ExShowView(
                         text = if (subscribed) "已订阅" else "订阅",
                         size = 14.sp,
                         weight = FontWeight.Medium,
-                        color = if (subscribed) p.onPrimary else p.onSurfaceVariant,
+                        color = subText,
                     )
                 }
             }
