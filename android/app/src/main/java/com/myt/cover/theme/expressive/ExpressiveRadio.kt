@@ -4,6 +4,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -1083,12 +1085,18 @@ private fun ExRadioStationRow(
     val p = exPalette()
     val detailLine = stationRowDetail(station)
     val tagLine = stationTagLine(station)
+    val motionOn = LocalExpressiveMotion.current
+    val rowBg by animateColorAsState(
+        targetValue = if (playing) p.surfaceTop else Color.Transparent,
+        animationSpec = if (motionOn) tween(Motion.CONTROL, easing = Motion.Std) else snap(),
+        label = "stationRowBg",
+    )
     Row(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 2.dp)
             .clip(RoundedCornerShape(18.dp))
-            .then(if (playing) Modifier.background(p.surfaceTop) else Modifier)
+            .background(rowBg)
             .exClick(onClick = { send(ExIntent.OpenStation(station.id)) }, pressScale = 0.99f, highlight = 0.03f)
             .testTag("ex-station-row-${station.id}")
             .padding(start = 8.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
