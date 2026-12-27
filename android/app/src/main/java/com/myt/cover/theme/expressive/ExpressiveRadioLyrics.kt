@@ -1,5 +1,15 @@
 package com.myt.cover.theme.expressive
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,8 +51,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.myt.cover.ui.Motion
 import com.myt.cover.ui.MpIconKind
 import kotlinx.coroutines.delay
+
+private data class RadioLyricsPhase(
+    val kind: Int,
+    val message: String = "",
+)
 
 /**
  * 电台歌词页：直接复用播客文字稿页的版式与组件（[TranscriptLineItem] / [centerItem] / [ExAmbient]）。
@@ -61,6 +77,7 @@ internal fun ExRadioLyricsTranscript(
     sheetMode: Boolean = false,
 ) {
     val p = exPalette()
+    val motionOn = LocalExpressiveMotion.current
     val rp = state.radioPlayer
     val lyrics = state.radioLyrics
     val picked = lyrics.current
@@ -152,43 +169,82 @@ internal fun ExRadioLyricsTranscript(
                 rp == null || rp.nowTitle.isBlank() -> LyricsMessage("暂无在播歌曲")
                 else -> {
                     LyricsMetaRow(lyrics, send)
-                    if (lyrics.searchOpen) LyricsSearchRow(lyrics, send)
-                    when {
-                        lyrics.loading -> Box(
-                            Modifier.fillMaxWidth().weight(1f),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                CircularProgressIndicator(color = p.primary, strokeWidth = 2.dp, modifier = Modifier.height(22.dp).width(22.dp))
-                                Spacer(Modifier.height(10.dp))
-                                ExText("正在匹配歌词…", size = 13.sp, weight = FontWeight.Medium, color = p.onSurfaceFaint)
+                    AnimatedVisibility(
+                        visible = lyrics.searchOpen,
+                        enter = if (motionOn) {
+                            fadeIn(tween(Motion.BASE, easing = Motion.Decel)) +
+                                expandVertically(tween(Motion.BASE, easing = Motion.Decel))
+                        } else {
+                            EnterTransition.None
+                        },
+                        exit = if (motionOn) {
+                            fadeOut(tween(Motion.EXIT, easing = Motion.Accel)) +
+                                shrinkVertically(tween(Motion.EXIT, easing = Motion.Accel))
+                        } else {
+                            ExitTransition.None
+                        },
+                    ) {
+                        LyricsSearchRow(lyrics, send)
+                    }
+                    val phase = when {
+                        lyrics.loading -> RadioLyricsPhase(0)
+                        lines.isEmpty() -> RadioLyricsPhase(
+                            kind = 1,
+                            message = when {
+                                lyrics.miss -> "没有找到匹配的歌词，可换个关键词再搜"
+                                lyrics.fetched -> "暂无歌词"
+                                else -> "未匹配到歌词"
+                            },
+                        )
+                        else -> RadioLyricsPhase(2)
+                    }
+                    val phaseBody: @Composable (RadioLyricsPhase) -> Unit = { shown ->
+                        when (shown.kind) {
+                            0 -> Box(
+                                Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    CircularProgressIndicator(color = p.primary, strokeWidth = 2.dp, modifier = Modifier.height(22.dp).width(22.dp))
+                                    Spacer(Modifier.height(10.dp))
+                                    ExText("正在匹配歌词…", size = 13.sp, weight = FontWeight.Medium, color = p.onSurfaceFaint)
+                                }
                             }
-                        }
-                        lines.isEmpty() -> Box(
-                            Modifier.fillMaxWidth().weight(1f),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            ExText(
-                                text = when {
-                                    lyrics.miss -> "没有找到匹配的歌词，可换个关键词再搜"
-                                    lyrics.fetched -> "暂无歌词"
-                                    else -> "未匹配到歌词"
-                                },
-                                size = 13.sp,
-                                weight = FontWeight.Medium,
-                                color = p.onSurfaceFaint,
-                                textAlign = TextAlign.Center,
+                            1 -> Box(
+                                Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                ExText(
+                                    text = shown.message,
+                                    size = 13.sp,
+                                    weight = FontWeight.Medium,
+                                    color = p.onSurfaceFaint,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                            else -> LyricsTranscriptLines(
+                                listState = listState,
+                                lines = lines,
+                                current = active,
+                                synced = synced,
+                                focus = false,
+                                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 14.dp),
+                                modifier = Modifier.fillMaxSize(),
                             )
                         }
-                        else -> LyricsTranscriptLines(
-                            listState = listState,
-                            lines = lines,
-                            current = active,
-                            synced = synced,
-                            focus = false,
-                            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 14.dp),
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                        )
+                    }
+                    if (motionOn) {
+                        AnimatedContent(
+                            targetState = phase,
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            transitionSpec = {
+                                fadeIn(tween(Motion.BASE, easing = Motion.Decel)) togetherWith
+                                    fadeOut(tween(Motion.EXIT, easing = Motion.Accel))
+                            },
+                            label = "exRadioLyricsPhase",
+                        ) { shown -> phaseBody(shown) }
+                    } else {
+                        Box(Modifier.fillMaxWidth().weight(1f)) { phaseBody(phase) }
                     }
                 }
             }
@@ -252,6 +308,7 @@ private fun LyricsMetaRow(lyrics: ExRadioLyrics, send: (ExIntent) -> Unit) {
 @Composable
 private fun LyricsSearchRow(lyrics: ExRadioLyrics, send: (ExIntent) -> Unit) {
     val p = exPalette()
+    val motionOn = LocalExpressiveMotion.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 4.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -287,7 +344,11 @@ private fun LyricsSearchRow(lyrics: ExRadioLyrics, send: (ExIntent) -> Unit) {
                 horizontalPadding = 14.dp,
             )
         }
-        if (lyrics.miss) {
+        AnimatedVisibility(
+            visible = lyrics.miss,
+            enter = if (motionOn) fadeIn(tween(Motion.BASE, easing = Motion.Decel)) else EnterTransition.None,
+            exit = if (motionOn) fadeOut(tween(Motion.EXIT, easing = Motion.Accel)) else ExitTransition.None,
+        ) {
             ExText(
                 text = "没有找到匹配的歌词",
                 size = 12.sp,
