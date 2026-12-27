@@ -1,5 +1,17 @@
 package com.myt.cover.theme.expressive
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +50,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.reader.EpisodeAsk
+import com.myt.cover.ui.Motion
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
 import com.myt.cover.ui.cleanClick
@@ -45,6 +59,12 @@ import com.myt.cover.ui.cleanClick
  * 单集详情正文四面板（对应经典 EpisodePanels / AsrUi）：广告区间、Podcasting 2.0 扩展、本集问答、离线语音转写。
  * 只用留白、字号字重与轻微色差分层，不加卡片描边与分隔线。
  */
+
+private data class AskResultState(
+    val noLines: Boolean,
+    val idle: Boolean,
+    val empty: Boolean,
+)
 
 /** 区块标题：19sp ExtraBold + 可选右侧状态小字。 */
 @Composable
@@ -71,6 +91,15 @@ private fun PanelHead(title: String, state: String? = null) {
 @Composable
 private fun PanelBar(fraction: Float) {
     val p = exPalette()
+    val shown by animateFloatAsState(
+        targetValue = fraction.coerceIn(0f, 1f),
+        animationSpec = if (LocalExpressiveMotion.current) {
+            tween(Motion.CONTROL, easing = Motion.Std)
+        } else {
+            snap()
+        },
+        label = "panelBarFraction",
+    )
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -81,7 +110,7 @@ private fun PanelBar(fraction: Float) {
     ) {
         Box(
             Modifier
-                .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                .fillMaxWidth(shown)
                 .fillMaxHeight()
                 .background(p.primary)
         )
@@ -109,6 +138,7 @@ private fun PanelLinkText(label: String, tint: Color, onClick: () -> Unit) {
 @Composable
 internal fun ExAdPanelItem(ad: ExAdPanel, episodeId: String, send: (ExIntent) -> Unit) {
     val p = exPalette()
+    val motionOn = LocalExpressiveMotion.current
     val stateText = when {
         ad.aiBusy -> "正在用 AI 分析…"
         ad.ranges.isEmpty() -> if (ad.aiHasResult) "AI 未发现广告段" else "未发现广告段"
@@ -164,103 +194,133 @@ internal fun ExAdPanelItem(ad: ExAdPanel, episodeId: String, send: (ExIntent) ->
                 modifier = Modifier.padding(top = 8.dp),
             )
         }
-        if (ad.ranges.isEmpty()) {
-            ExText(
-                text = "未发现明显广告",
-                size = 13.sp,
-                weight = FontWeight.Medium,
-                color = p.onSurfaceFaint,
-                modifier = Modifier.padding(top = 10.dp),
-            )
-        } else {
-            ad.ranges.forEachIndexed { index, r ->
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 10.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(p.onSurface.copy(alpha = 0.05f))
-                        .padding(start = 13.dp, end = 6.dp, top = 9.dp, bottom = 9.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        ExText(
-                            text = "${ExFormat.chapterClock(r.startSec)}–${ExFormat.chapterClock(r.endSec)}",
-                            size = 12.5.sp,
-                            weight = FontWeight.Bold,
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        ExText(
-                            text = r.tagLabel + (if (r.ai) " · AI" else "") + (if (r.strong) " · 强" else ""),
-                            size = 11.5.sp,
-                            weight = FontWeight.SemiBold,
-                            color = p.primary,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Box(
+        val rangesBody: @Composable (Boolean) -> Unit = { empty ->
+            if (empty) {
+                ExText(
+                    text = "未发现明显广告",
+                    size = 13.sp,
+                    weight = FontWeight.Medium,
+                    color = p.onSurfaceFaint,
+                    modifier = Modifier.padding(top = 10.dp),
+                )
+            } else {
+                Column(Modifier.fillMaxWidth()) {
+                    ad.ranges.forEachIndexed { index, r ->
+                        Column(
                             modifier = Modifier
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .cleanClick(onClick = { send(ExIntent.AdRemoveRange(episodeId, index)) })
-                                .semantics { contentDescription = "移除区间" },
-                            contentAlignment = Alignment.Center,
+                                .fillMaxWidth()
+                                .padding(top = 10.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(p.onSurface.copy(alpha = 0.05f))
+                                .padding(start = 13.dp, end = 6.dp, top = 9.dp, bottom = 9.dp),
                         ) {
-                            MpIcon(MpIconKind.Close, Modifier.size(14.dp), p.onSurfaceVariant)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                ExText(
+                                    text = "${ExFormat.chapterClock(r.startSec)}–${ExFormat.chapterClock(r.endSec)}",
+                                    size = 12.5.sp,
+                                    weight = FontWeight.Bold,
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                ExText(
+                                    text = r.tagLabel + (if (r.ai) " · AI" else "") + (if (r.strong) " · 强" else ""),
+                                    size = 11.5.sp,
+                                    weight = FontWeight.SemiBold,
+                                    color = p.primary,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clip(CircleShape)
+                                        .cleanClick(onClick = { send(ExIntent.AdRemoveRange(episodeId, index)) })
+                                        .semantics { contentDescription = "移除区间" },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    MpIcon(MpIconKind.Close, Modifier.size(14.dp), p.onSurfaceVariant)
+                                }
+                            }
+                            ExText(
+                                text = r.why,
+                                size = 12.sp,
+                                weight = FontWeight.Medium,
+                                color = p.onSurfaceVariant,
+                                lineHeight = 17.sp,
+                                maxLines = 2,
+                                modifier = Modifier.padding(top = 3.dp, end = 7.dp),
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp, end = 7.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                ExChip(
+                                    text = "跳过这段",
+                                    onClick = { if (ad.enabled) send(ExIntent.AdSkipRange(episodeId, index)) },
+                                    height = 32.dp,
+                                    horizontalPadding = 12.dp,
+                                )
+                                ExChip(
+                                    text = "听开头",
+                                    onClick = { if (ad.enabled) send(ExIntent.AdJumpRange(episodeId, index)) },
+                                    height = 32.dp,
+                                    horizontalPadding = 12.dp,
+                                )
+                                Box(Modifier.weight(1f))
+                                PanelLinkText("忽略", p.onSurfaceFaint) { send(ExIntent.AdRemoveRange(episodeId, index)) }
+                            }
                         }
-                    }
-                    ExText(
-                        text = r.why,
-                        size = 12.sp,
-                        weight = FontWeight.Medium,
-                        color = p.onSurfaceVariant,
-                        lineHeight = 17.sp,
-                        maxLines = 2,
-                        modifier = Modifier.padding(top = 3.dp, end = 7.dp),
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp, end = 7.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ExChip(
-                            text = "跳过这段",
-                            onClick = { if (ad.enabled) send(ExIntent.AdSkipRange(episodeId, index)) },
-                            height = 32.dp,
-                            horizontalPadding = 12.dp,
-                        )
-                        ExChip(
-                            text = "听开头",
-                            onClick = { if (ad.enabled) send(ExIntent.AdJumpRange(episodeId, index)) },
-                            height = 32.dp,
-                            horizontalPadding = 12.dp,
-                        )
-                        Box(Modifier.weight(1f))
-                        PanelLinkText("忽略", p.onSurfaceFaint) { send(ExIntent.AdRemoveRange(episodeId, index)) }
                     }
                 }
             }
         }
-        if (ad.markStartSec == null) {
-            ExChip(
-                text = "从当前时间标记广告",
-                onClick = { send(ExIntent.AdMarkBegin) },
-                modifier = Modifier.padding(top = 12.dp),
-            )
+        if (motionOn) {
+            AnimatedContent(
+                targetState = ad.ranges.isEmpty(),
+                transitionSpec = {
+                    fadeIn(tween(Motion.BASE, easing = Motion.Decel)) togetherWith
+                        fadeOut(tween(Motion.EXIT, easing = Motion.Accel))
+                },
+                label = "exAdRanges",
+            ) { empty -> rangesBody(empty) }
         } else {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ExText(
-                    text = "起点 ${ExFormat.chapterClock(ad.markStartSec)}",
-                    size = 12.5.sp,
-                    weight = FontWeight.Bold,
-                    color = p.primary,
-                    modifier = Modifier.weight(1f),
+            rangesBody(ad.ranges.isEmpty())
+        }
+        val markBody: @Composable (Int?) -> Unit = { mark ->
+            if (mark == null) {
+                ExChip(
+                    text = "从当前时间标记广告",
+                    onClick = { send(ExIntent.AdMarkBegin) },
+                    modifier = Modifier.padding(top = 12.dp),
                 )
-                ExChip(text = "到此为止", onClick = { send(ExIntent.AdMarkFinish) }, height = 32.dp, horizontalPadding = 12.dp)
-                ExChip(text = "取消", onClick = { send(ExIntent.AdMarkCancel) }, height = 32.dp, horizontalPadding = 12.dp)
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ExText(
+                        text = "起点 ${ExFormat.chapterClock(mark)}",
+                        size = 12.5.sp,
+                        weight = FontWeight.Bold,
+                        color = p.primary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    ExChip(text = "到此为止", onClick = { send(ExIntent.AdMarkFinish) }, height = 32.dp, horizontalPadding = 12.dp)
+                    ExChip(text = "取消", onClick = { send(ExIntent.AdMarkCancel) }, height = 32.dp, horizontalPadding = 12.dp)
+                }
             }
+        }
+        if (motionOn) {
+            AnimatedContent(
+                targetState = ad.markStartSec,
+                transitionSpec = {
+                    fadeIn(tween(Motion.BASE, easing = Motion.Decel)) togetherWith
+                        fadeOut(tween(Motion.EXIT, easing = Motion.Accel))
+                },
+                label = "exAdMark",
+            ) { mark -> markBody(mark) }
+        } else {
+            markBody(ad.markStartSec)
         }
     }
 }
@@ -332,6 +392,7 @@ internal fun ExExtrasItem(extras: ExExtras, send: (ExIntent) -> Unit) {
 @Composable
 internal fun ExAskPanelItem(ask: ExAskPanel, episodeId: String, send: (ExIntent) -> Unit) {
     val p = exPalette()
+    val motionOn = LocalExpressiveMotion.current
     Column(Modifier.fillMaxWidth()) {
         PanelHead("本集问答")
         Row(
@@ -356,7 +417,21 @@ internal fun ExAskPanelItem(ask: ExAskPanel, episodeId: String, send: (ExIntent)
                     modifier = Modifier.fillMaxWidth().semantics { contentDescription = "问这一集" },
                 )
             }
-            if (ask.query.isNotEmpty()) {
+            AnimatedVisibility(
+                visible = ask.query.isNotEmpty(),
+                enter = if (motionOn) {
+                    fadeIn(tween(Motion.CONTROL, easing = Motion.Decel)) +
+                        scaleIn(tween(Motion.CONTROL, easing = Motion.Decel), initialScale = 0.7f)
+                } else {
+                    EnterTransition.None
+                },
+                exit = if (motionOn) {
+                    fadeOut(tween(Motion.EXIT, easing = Motion.Accel)) +
+                        scaleOut(tween(Motion.EXIT, easing = Motion.Accel), targetScale = 0.7f)
+                } else {
+                    ExitTransition.None
+                },
+            ) {
                 Box(
                     modifier = Modifier
                         .size(32.dp)
@@ -459,67 +534,86 @@ internal fun ExAskPanelItem(ask: ExAskPanel, episodeId: String, send: (ExIntent)
                 }
             }
         }
-        when {
-            !ask.hasLines -> ExText(
-                text = "文字稿尚未加载",
-                size = 13.sp,
-                weight = FontWeight.Medium,
-                color = p.onSurfaceFaint,
-                modifier = Modifier.padding(top = 10.dp),
-            )
-            !ask.searched -> Unit
-            ask.hits.isEmpty() -> ExText(
-                text = "没有找到相关原话",
-                size = 13.sp,
-                weight = FontWeight.Medium,
-                color = p.onSurfaceFaint,
-                modifier = Modifier.padding(top = 10.dp),
-            )
-            else -> {
-                ExText(
-                    text = "命中 ${ask.hits.size} 条",
-                    size = 12.sp,
+        val resultState = AskResultState(
+            noLines = !ask.hasLines,
+            idle = !ask.searched,
+            empty = ask.hits.isEmpty(),
+        )
+        val resultBody: @Composable (AskResultState) -> Unit = { result ->
+            when {
+                result.noLines -> ExText(
+                    text = "文字稿尚未加载",
+                    size = 13.sp,
                     weight = FontWeight.Medium,
                     color = p.onSurfaceFaint,
-                    modifier = Modifier.padding(top = 12.dp, bottom = 2.dp),
+                    modifier = Modifier.padding(top = 10.dp),
                 )
-                ask.hits.forEach { hit ->
-                    val marked = remember(hit.text, ask.query) { markAskHit(hit.text, ask.query, p.primary) }
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(p.onSurface.copy(alpha = 0.05f))
-                            .cleanClick(onClick = { send(ExIntent.AskJump(episodeId, hit.startSec)) })
-                            .padding(horizontal = 13.dp, vertical = 10.dp),
-                    ) {
-                        ExText(text = hit.clock, size = 11.5.sp, weight = FontWeight.Bold, color = p.primary)
-                        Text(
-                            text = marked,
-                            color = p.onSurface,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                            fontFamily = ExFontFamily,
-                            lineHeight = 21.sp,
-                            maxLines = 3,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 3.dp),
-                        )
-                        if (hit.zh.isNotBlank()) {
-                            ExText(
-                                text = hit.zh,
-                                size = 12.sp,
-                                weight = FontWeight.Medium,
-                                color = p.onSurfaceVariant,
-                                lineHeight = 18.sp,
-                                maxLines = 2,
-                                modifier = Modifier.padding(top = 2.dp),
+                result.idle -> Unit
+                result.empty -> ExText(
+                    text = "没有找到相关原话",
+                    size = 13.sp,
+                    weight = FontWeight.Medium,
+                    color = p.onSurfaceFaint,
+                    modifier = Modifier.padding(top = 10.dp),
+                )
+                else -> {
+                    ExText(
+                        text = "命中 ${ask.hits.size} 条",
+                        size = 12.sp,
+                        weight = FontWeight.Medium,
+                        color = p.onSurfaceFaint,
+                        modifier = Modifier.padding(top = 12.dp, bottom = 2.dp),
+                    )
+                    ask.hits.forEach { hit ->
+                        val marked = remember(hit.text, ask.query) { markAskHit(hit.text, ask.query, p.primary) }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(p.onSurface.copy(alpha = 0.05f))
+                                .cleanClick(onClick = { send(ExIntent.AskJump(episodeId, hit.startSec)) })
+                                .padding(horizontal = 13.dp, vertical = 10.dp),
+                        ) {
+                            ExText(text = hit.clock, size = 11.5.sp, weight = FontWeight.Bold, color = p.primary)
+                            Text(
+                                text = marked,
+                                color = p.onSurface,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                fontFamily = ExFontFamily,
+                                lineHeight = 21.sp,
+                                maxLines = 3,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 3.dp),
                             )
+                            if (hit.zh.isNotBlank()) {
+                                ExText(
+                                    text = hit.zh,
+                                    size = 12.sp,
+                                    weight = FontWeight.Medium,
+                                    color = p.onSurfaceVariant,
+                                    lineHeight = 18.sp,
+                                    maxLines = 2,
+                                    modifier = Modifier.padding(top = 2.dp),
+                                )
+                            }
                         }
                     }
                 }
             }
+        }
+        if (motionOn) {
+            AnimatedContent(
+                targetState = resultState,
+                transitionSpec = {
+                    fadeIn(tween(Motion.BASE, easing = Motion.Decel)) togetherWith
+                        fadeOut(tween(Motion.EXIT, easing = Motion.Accel))
+                },
+                label = "exAskResult",
+            ) { result -> resultBody(result) }
+        } else {
+            resultBody(resultState)
         }
     }
 }
