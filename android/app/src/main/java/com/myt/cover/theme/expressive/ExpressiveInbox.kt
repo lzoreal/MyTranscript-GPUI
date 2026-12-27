@@ -1,5 +1,17 @@
 package com.myt.cover.theme.expressive
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,15 +30,18 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.myt.cover.ui.Motion
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
 
@@ -39,8 +54,16 @@ fun ExInboxView(
     modifier: Modifier = Modifier,
 ) {
     val p = exPalette()
+    val motionOn = LocalExpressiveMotion.current
     val list = state.inbox
     val unread = list.count { it.unread }
+    val headerTint by animateColorAsState(
+        targetValue = if (unread > 0) p.primary else p.onSurfaceVariant,
+        animationSpec = if (motionOn) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap(),
+        label = "inboxHeaderTint",
+    )
+    val fadeEnter = if (motionOn) fadeIn(tween(Motion.BASE, easing = Motion.Decel)) else EnterTransition.None
+    val fadeExit = if (motionOn) fadeOut(tween(Motion.EXIT, easing = Motion.Accel)) else ExitTransition.None
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -57,33 +80,49 @@ fun ExInboxView(
                     backContentDescription = "返回播客",
                     onBack = { send(ExIntent.Back) },
                     trailing = {
-                        if (list.isNotEmpty()) {
+                        AnimatedVisibility(
+                            visible = list.isNotEmpty(),
+                            enter = fadeEnter,
+                            exit = fadeExit,
+                        ) {
                             ExText(
                                 text = if (unread > 0) "未读 $unread" else "${list.size} 集",
                                 size = 14.sp,
                                 weight = FontWeight.SemiBold,
-                                color = if (unread > 0) p.primary else p.onSurfaceVariant,
+                                color = headerTint,
                             )
                         }
                     },
                 )
                 Spacer(Modifier.height(12.dp))
-                when {
-                    list.isNotEmpty() -> Spacer(Modifier.height(2.dp))
-                    !state.inboxAuto -> ExText(
-                        text = "自动收件箱已关闭",
-                        size = 14.sp,
-                        weight = FontWeight.Medium,
-                        color = p.onSurfaceFaint,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
-                    else -> ExText(
-                        text = "收件箱是空的",
-                        size = 14.sp,
-                        weight = FontWeight.Medium,
-                        color = p.onSurfaceFaint,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
+                val emptyState = !list.isEmpty() to state.inboxAuto
+                val stateBody: @Composable (Pair<Boolean, Boolean>) -> Unit = { (nonEmpty, auto) ->
+                    when {
+                        nonEmpty -> Spacer(Modifier.height(2.dp))
+                        !auto -> ExText(
+                            text = "自动收件箱已关闭",
+                            size = 14.sp,
+                            weight = FontWeight.Medium,
+                            color = p.onSurfaceFaint,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                        else -> ExText(
+                            text = "收件箱是空的",
+                            size = 14.sp,
+                            weight = FontWeight.Medium,
+                            color = p.onSurfaceFaint,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                }
+                if (motionOn) {
+                    AnimatedContent(
+                        targetState = emptyState,
+                        transitionSpec = { fadeEnter togetherWith fadeExit },
+                        label = "exInboxHeaderState",
+                    ) { st -> stateBody(st) }
+                } else {
+                    stateBody(emptyState)
                 }
             }
         }
@@ -109,6 +148,7 @@ private fun ExInboxRow(
     modifier: Modifier = Modifier,
 ) {
     val p = exPalette()
+    val motionOn = LocalExpressiveMotion.current
     val ep = item.episode
     val title = ep.episode.title
     Row(
@@ -121,11 +161,24 @@ private fun ExInboxRow(
     ) {
         Box(Modifier.size(60.dp)) {
             ExCover(show = ep.show, modifier = Modifier.fillMaxSize(), shape = RoundedCornerShape(4.dp), monoSize = 17.sp)
-            if (item.unread) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = item.unread,
+                modifier = Modifier.align(Alignment.TopStart).padding(5.dp),
+                enter = if (motionOn) {
+                    fadeIn(tween(Motion.CONTROL, easing = Motion.Decel)) +
+                        scaleIn(tween(Motion.CONTROL, easing = Motion.Decel), initialScale = 0.5f)
+                } else {
+                    EnterTransition.None
+                },
+                exit = if (motionOn) {
+                    fadeOut(tween(Motion.EXIT, easing = Motion.Accel)) +
+                        scaleOut(tween(Motion.EXIT, easing = Motion.Accel), targetScale = 0.5f)
+                } else {
+                    ExitTransition.None
+                },
+            ) {
                 Box(
                     Modifier
-                        .align(Alignment.TopStart)
-                        .padding(5.dp)
                         .size(9.dp)
                         .clip(CircleShape)
                         .background(p.primary)
@@ -153,6 +206,11 @@ private fun ExInboxRow(
             )
         }
         Spacer(Modifier.width(4.dp))
+        val readTint by animateColorAsState(
+            targetValue = if (item.unread) p.primary else p.onSurfaceVariant,
+            animationSpec = if (motionOn) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap(),
+            label = "inboxReadTint",
+        )
         Box(
             modifier = Modifier
                 .clip(RoundedCornerShape(50))
@@ -165,7 +223,7 @@ private fun ExInboxRow(
                 text = if (item.unread) "标已读" else "已读",
                 size = 12.sp,
                 weight = FontWeight.SemiBold,
-                color = if (item.unread) p.primary else p.onSurfaceVariant,
+                color = readTint,
             )
         }
         ExIconButton(
