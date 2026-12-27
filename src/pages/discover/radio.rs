@@ -52,12 +52,19 @@ impl AppState {
                 self.rt.feed().ensure_radio_key(key, url);
             }
         }
-        // 与 FeedService 缓存保持同源；加载中缓存已被清空，不会把上一 tab 的行串进来。
-        self.library.radio_rows_mut().clear();
-        if let Some(rows) = self.rt.feed().radio_cached()
-            && !rows.is_empty()
-        {
-            *self.library.radio_rows_mut() = rows;
+        // 与 FeedService 缓存保持同源；只在缓存内容版本变化时同步一次（拉取完成 / 换分类清空），
+        // 不再每帧 clear + clone 几百条台站（稳态构树 13ms/帧 → 0.6ms/帧）。
+        // 加载中缓存已被清空，不会把上一 tab 的行串进来。
+        let feed_ver = self.rt.feed().radio_ver();
+        let rows_changed = self.ui.radio_rows_ver() != feed_ver;
+        if rows_changed {
+            *self.ui.radio_rows_ver_mut() = feed_ver;
+            self.library.radio_rows_mut().clear();
+            if let Some(rows) = self.rt.feed().radio_cached()
+                && !rows.is_empty()
+            {
+                *self.library.radio_rows_mut() = rows;
+            }
         }
         let radio_busy = self.rt.feed().radio_loading();
         let radio_err = self.rt.feed().radio_err();
@@ -69,11 +76,16 @@ impl AppState {
                 .map(|(k, _)| self.library.radio_key() != k)
                 .unwrap_or(true);
         let retry_target = desired.clone();
-        {
+        // 台标远端拉取只在目录行真的换了一批时排队（幂等入队，网络池限流）。
+        // 只排「当前已展开」的那几十张卡：以前一进电台页就把 370 个台标全排进网络队列，
+        // 4 条网络线程连着做几百次 TLS 握手，CPU 一直烧、峰值内存也被拉高一截。
+        if rows_changed {
+            let rows_lim = self.ui.radio_show();
             let urls: Vec<String> = self
                 .library
                 .radio_rows()
                 .iter()
+                .take(rows_lim)
                 .chain(self.library.radio_favs().iter())
                 .chain(self.library.my_stations().iter())
                 .map(|s| s.favicon.clone())
@@ -441,7 +453,9 @@ impl AppState {
                     let pic = if s.favicon.is_empty() {
                         None
                     } else {
-                        self.rt.art().bitmap(&s.favicon)
+                        self.rt
+                            .art()
+                            .bitmap_at(&s.favicon, crate::art::STATION_LOGO_SIDE)
                     };
                     if let Some(pic) = pic {
                         base.child(

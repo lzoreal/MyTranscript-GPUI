@@ -14,14 +14,17 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-/// 封面补拉的固定并发上限：避免整页几十上百个缺失封面同时起线程把网络/CPU 打满。
-const ART_PREFETCH_WORKERS: usize = 6;
+/// 封面位图的默认解码边长（物理像素）。
+const THUMB_SIDE: u32 = 320;
+/// 电台页 44px 台标位图的解码边长（2× 屏下 88px 仍清晰）。
+pub const STATION_LOGO_SIDE: u32 = 96;
 
 /// 各内存位图缓存的字节预算：超出后按 LRU 淘汰最久未用的条目，避免长期运行内存单调上涨。
-/// 320px 缩略图一张约 0.4MB（BGRA）；年度榜单「全部」一页最多 266 个不同节目（约 109MB），
-/// 预算低于这个数时会在同一帧里把前面的图挤掉、下一帧再全部重新解码，UI 线程直接卡死。
-const DECODED_CACHE_BYTES: usize = 160 * 1024 * 1024;
-const BLURRED_CACHE_BYTES: usize = 8 * 1024 * 1024;
+/// 320px 缩略图一张约 0.4MB（BGRA）。年度榜单「全部」一页最多 266 个不同节目，
+/// 解码已经挪到后台池（`task::pool`），预算收紧到 64MB 后即便超出也只会后台重解，
+/// 不会再把 UI 线程卡死；比原来 160MB 的上限省下近百 MB 峰值。
+const DECODED_CACHE_BYTES: usize = 64 * 1024 * 1024;
+const BLURRED_CACHE_BYTES: usize = 4 * 1024 * 1024;
 
 struct LruEntry {
     img: Arc<gpui::RenderImage>,
@@ -127,10 +130,14 @@ pub struct Art {
     blurred: Arc<Mutex<ByteLru>>,
     /// 正在后台压缩的 key，避免同一个文件反复排队。
     shrinking: Arc<Mutex<HashSet<String>>>,
-    /// 已经压缩过的 key：320px PNG 仍可能 >200KB，只看文件大小会无限重压 + 重绘。
+    /// 已经压缩过的 key：压完仍 >320px（例如解码失败的坏文件）也不再排队。
     shrunk: Arc<Mutex<HashSet<String>>>,
     /// 已尝试过远端抓取的 key（电台台标等），避免每帧重复排队。
     attempted: Arc<Mutex<HashSet<String>>>,
+    /// 已排队后台解码的 key（解码完成才移除），避免同一张图每帧重复入队。
+    decoding: Arc<Mutex<HashSet<String>>>,
+    /// 解码失败过的 key：坏图不再每帧重试（否则 `decoding` 一摘下就无限重排）。
+    failed: Arc<Mutex<HashSet<String>>>,
     version: Arc<AtomicUsize>,
     /// 与 `Audio` 共享的代理设置句柄（Apple 目录镜像兜底走 CORS 模板）。
     proxy: crate::audio::Proxy,
@@ -155,6 +162,8 @@ impl Art {
             shrinking: Arc::new(Mutex::new(HashSet::new())),
             shrunk: Arc::new(Mutex::new(HashSet::new())),
             attempted: Arc::new(Mutex::new(HashSet::new())),
+            decoding: Arc::new(Mutex::new(HashSet::new())),
+            failed: Arc::new(Mutex::new(HashSet::new())),
             version: Arc::new(AtomicUsize::new(0)),
             proxy,
         }
@@ -172,15 +181,14 @@ impl Art {
         }
     }
 
-    /// 文件 >200KB 才视为可能未压缩的原图；已压过的 key 不再重复排队。
-    /// 另外直接读 PNG 头：宽高已 ≤320 的图无论文件多大都不需要再压（进程重启后
-    /// `shrunk` 集合是空的，只靠集合会在每次启动重压同一批大 PNG 并触发重绘）。
+    /// 宽高已 ≤320 的图（PNG 或 JPEG 文件头直读）不需要再压。
+    /// 以前只认 PNG 头且加了「文件 >200KB」门槛：320px 的噪点 PNG 重启后会反复重压，
+    /// 而 126KB 的 1400×1400 JPEG 会在每次冷启动时被当作小图在 UI 线程整张解码。
     fn should_shrink(&self, key: &str, path: &std::path::Path) -> bool {
         if self.is_shrunk(key) {
             return false;
         }
-        let large = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0) > 200_000;
-        large && !png_within_320(path)
+        !image_within_320(path)
     }
 
     /// 原图多是 3000×3000（36MB 解码 / 一张要 60–100ms），库页一次几十张会把首帧拖死。
@@ -198,7 +206,7 @@ impl Art {
         let key = key.to_string();
         let this = self.clone();
         let key_bg = key.clone();
-        let ok = crate::task::spawn("art-fetch", move || {
+        let ok = crate::task::pool().submit(move || {
             let key = key_bg.clone();
             if let Ok(bytes) = std::fs::read(&path)
                 && let Ok(img) = image::load_from_memory(&bytes)
@@ -210,10 +218,10 @@ impl Art {
                 } else {
                     img
                 };
-                let _ = img.save_with_format(&path, image::ImageFormat::Png);
-                this.version.fetch_add(1, Ordering::Relaxed);
+                if img.save_with_format(&path, image::ImageFormat::Png).is_ok() {
+                    this.version.fetch_add(1, Ordering::Relaxed);
+                }
             }
-            // 压完的 320px PNG 仍可能 >200KB：记下来，下次直接同步解码，别再反复排队 + bump。
             this.mark_shrunk(&key_bg);
             if let Ok(mut s) = this.shrinking.lock() {
                 s.remove(&key);
@@ -224,27 +232,46 @@ impl Art {
         }
     }
 
-    /// 取封面位图：命中缓存直接返回，否则读盘解码一次并记住。
-    /// gpui 默认 `AssetSource` 是空的（`impl AssetSource for ()` 永远返回 None），
-    /// 所以不能靠 `img(path)` 走资源加载，只能自己解码成 `RenderImage`。
-    pub fn bitmap(&self, key: &str) -> Option<Arc<gpui::RenderImage>> {
-        if let Ok(mut m) = self.decoded.lock()
-            && let Some(img) = m.get(key)
-        {
-            return Some(img.clone());
+    fn is_failed(&self, key: &str) -> bool {
+        self.failed.lock().map(|s| s.contains(key)).unwrap_or(false)
+    }
+
+    fn mark_failed(&self, key: &str) {
+        if let Ok(mut s) = self.failed.lock() {
+            s.insert(key.to_string());
         }
-        let path = self.path_of(key)?;
-        // 大图先甩给后台缩，这一帧不画（避免 UI 线程卡在 3000px 解码上）
-        if self.should_shrink(key, &path) {
-            self.shrink_in_background(key, path);
-            return None;
+    }
+
+    /// 把 key 标成「已排队解码」；已经在队里返回 false。
+    fn mark_decoding(&self, key: &str) -> bool {
+        self.decoding
+            .lock()
+            .map(|mut s| s.insert(key.to_string()))
+            .unwrap_or(false)
+    }
+
+    fn unmark_decoding(&self, key: &str) {
+        if let Ok(mut s) = self.decoding.lock() {
+            s.remove(key);
         }
+    }
+
+    /// 真正的读盘 + 解码 + 缩到 `side`（≤320）+ BGRA 转换（只在后台池里跑，绝不上 UI 线程）。
+    /// 解码结果进 `cache_key` 对应的 LRU 条目并 bump 版本，shell 下一帧就会用真图换掉占位。
+    fn decode_file(
+        &self,
+        cache_key: &str,
+        key: &str,
+        path: &std::path::Path,
+        side: u32,
+    ) -> Option<Arc<gpui::RenderImage>> {
         let bytes = std::fs::read(path).ok()?;
+        let t0 = std::time::Instant::now();
         let img = image::load_from_memory(&bytes).ok()?;
-        // 原图多是 3000×3000（一张 36MB），UI 最大只画 300px，先缩到 320 再解码成 BGRA，
+        // 原图多是 3000×3000（一张 36MB），UI 最大只画 300px，先缩到 side 再转 BGRA，
         // 否则几十张封面会把内存直接顶到 GB 级（实测 954MB 时黑屏）。
-        let img = if img.width() > 320 || img.height() > 320 {
-            img.resize(320, 320, image::imageops::FilterType::Triangle)
+        let img = if img.width() > side || img.height() > side {
+            img.resize(side, side, image::imageops::FilterType::Triangle)
         } else {
             img
         };
@@ -256,12 +283,73 @@ impl Art {
             px.swap(0, 2);
         }
         let buffer = image::RgbaImage::from_raw(w, h, buf)?;
-        let frame = image::Frame::new(buffer);
-        let render = Arc::new(gpui::RenderImage::new(vec![frame]));
+        let render = Arc::new(gpui::RenderImage::new(vec![image::Frame::new(buffer)]));
+        crate::log_debug!(
+            "art",
+            "decode {key} {}KB {}x{} {:.1}ms",
+            bytes.len() / 1024,
+            w,
+            h,
+            t0.elapsed().as_secs_f64() * 1000.
+        );
         if let Ok(mut m) = self.decoded.lock() {
-            m.put(key.to_string(), render.clone());
+            m.put(cache_key.to_string(), render.clone());
         }
+        self.version.fetch_add(1, Ordering::Relaxed);
         Some(render)
+    }
+
+    /// 取封面位图（320px，封面/大图用）：命中缓存直接返回；未命中时交给后台池解码并返回 `None`
+    /// （这一帧画生成封面占位，解完 bump 版本重绘换成真图）。
+    ///
+    /// 以前是 UI 线程同步读盘解码：冷启动首帧实测被 3 张 JPEG 封面卡掉 370ms；
+    /// gpui 默认 `AssetSource` 是空的，不能靠 `img(path)` 走资源加载，只能自己解码，
+    /// 那就必须把解码从渲染路径上挪走。
+    pub fn bitmap(&self, key: &str) -> Option<Arc<gpui::RenderImage>> {
+        self.bitmap_at(key, THUMB_SIDE)
+    }
+
+    /// 指定解码边长（物理像素）的位图，`side` 夹在 32..=320。
+    /// 电台页 44px 的台标用 `bitmap_at(key, 96)`：48 张 320px 位图约 20MB RGBA，
+    /// 降到 96px 只占 1.8MB，GPU 纹理也同比缩小；小尺寸用独立缓存键，不挤占封面缓存。
+    pub fn bitmap_at(&self, key: &str, side: u32) -> Option<Arc<gpui::RenderImage>> {
+        let side = side.clamp(32, THUMB_SIDE);
+        let cache_key = if side >= THUMB_SIDE {
+            key.to_string()
+        } else {
+            format!("{key}@{side}")
+        };
+        if let Ok(mut m) = self.decoded.lock()
+            && let Some(img) = m.get(&cache_key)
+        {
+            return Some(img.clone());
+        }
+        if self.is_failed(key) {
+            return None;
+        }
+        let path = self.path_of(key)?;
+        // 大图先甩给后台缩，这一帧不画（避免 3000px 原图反复进解码）
+        if self.should_shrink(key, &path) {
+            self.shrink_in_background(key, path);
+            return None;
+        }
+        if !self.mark_decoding(&cache_key) {
+            return None;
+        }
+        let this = self.clone();
+        let ck = cache_key.clone();
+        let k = key.to_string();
+        let ok = crate::task::pool().submit(move || {
+            let got = this.decode_file(&ck, &k, &path, side);
+            if got.is_none() {
+                this.mark_failed(&k);
+            }
+            this.unmark_decoding(&ck);
+        });
+        if !ok {
+            self.unmark_decoding(&cache_key);
+        }
+        None
     }
 
     /// 壁纸底图：从已落盘的封面同步生成一张 48px 高斯模糊小图并缓存。
@@ -364,28 +452,14 @@ impl Art {
         if pending.is_empty() {
             return;
         }
-        let total = pending.len();
-        let worker_count = total.min(ART_PREFETCH_WORKERS);
-        let queue = Arc::new(Mutex::new(pending));
         let mut started = 0usize;
-        // 固定 6 个 worker 从共享队列取任务：慢图床（25s 超时）仍不会堵住后面的任务，
-        // 也不会因为缺失封面很多而无限起线程。按显示顺序取队头，首屏优先出图。
-        for _ in 0..worker_count {
+        // 每个待拉封面作为独立任务丢进网络池（4 条固定线程限流）：慢图床（25s 超时）不会堵住
+        // 后面的任务，也不会因为缺失封面很多而起几百条线程。按显示顺序入队，首屏优先出图。
+        for (key, url, name) in pending {
             let this = self.clone();
-            let queue = queue.clone();
-            let spawned = crate::task::spawn("art-prefetch", move || {
-                loop {
-                    let job = match queue.lock() {
-                        Ok(mut q) => q.pop_front(),
-                        Err(_) => None,
-                    };
-                    let Some((key, url, name)) = job else {
-                        break;
-                    };
-                    this.prefetch_cover(&key, &url, &name);
-                }
-            });
-            if spawned {
+            if crate::task::net_pool().submit(move || {
+                this.prefetch_cover(&key, &url, &name);
+            }) {
                 started += 1;
             }
         }
@@ -424,9 +498,22 @@ impl Art {
         }
     }
 
+    /// 磁盘上已有的缓存文件（不看内存表）。`remember` 只在内存里登记过，
+    /// 而远端图（电台台标等）不在启动 hydrate 名单里：不查磁盘的话每次冷启动都会
+    /// 把已经落盘的台标重新下载一遍，再重压、再解码，白烧十几秒 CPU。
+    fn disk_path(&self, key: &str) -> Option<PathBuf> {
+        let p = dir().join(format!("{}.img", key_of(key)));
+        p.exists().then_some(p)
+    }
+
     /// 幂等的远端图抓取：同一 key 每个进程只排队一次，成功后自动 bump 让外壳重绘。
+    /// 磁盘上已有缓存时直接登记进内存表并返回，不发请求。
     pub fn ensure_remote(&self, key: &str, url: &str) {
         if url.is_empty() || self.path_of(key).is_some() {
+            return;
+        }
+        if let Some(p) = self.disk_path(key) {
+            self.remember(key, p);
             return;
         }
         let mut set = match self.attempted.lock() {
@@ -441,7 +528,7 @@ impl Art {
         let key = key.to_string();
         let url = url.to_string();
         let key_bg = key.clone();
-        let ok = crate::task::spawn("art-remote", move || {
+        let ok = crate::task::net_pool().submit(move || {
             this.fetch_one(&key_bg, &url);
         });
         if !ok && let Ok(mut s) = self.attempted.lock() {
@@ -456,6 +543,10 @@ impl Art {
             return false;
         }
         if self.path_of(key).is_some() {
+            return true;
+        }
+        if let Some(p) = self.disk_path(key) {
+            self.remember(key, p);
             return true;
         }
         let agent = ureq::AgentBuilder::new()
@@ -506,23 +597,67 @@ fn dir() -> PathBuf {
     d
 }
 
-/// 仅读 24 字节 PNG 头判断是不是已经缩到 ≤320 的小图；其它格式（JPEG 等）返回 false。
-/// 320px 噪点 PNG 仍可能 >200KB，只看文件大小会让每次启动都重压一遍并触发重绘。
-fn png_within_320(path: &std::path::Path) -> bool {
+/// 只读文件头判断图是不是已经 ≤320px：PNG 读 IHDR（24 字节），JPEG 扫到 SOF 段。
+/// 其它格式 / 读不到尺寸一律返回 false（交给后台重压成 320 PNG，压完再返回 true）。
+fn image_within_320(path: &std::path::Path) -> bool {
     use std::io::Read as _;
-    let mut buf = [0u8; 24];
     let Ok(mut f) = std::fs::File::open(path) else {
         return false;
     };
-    if f.read_exact(&mut buf).is_err() {
+    // JPEG 的 SOF 可能排在 EXIF 缩略图之后，读前 256KB 足够覆盖常见封面。
+    let mut buf = vec![0u8; 256 * 1024];
+    let Ok(n) = f.read(&mut buf) else {
         return false;
+    };
+    let buf = &buf[..n];
+    if buf.len() >= 24 && &buf[..8] == b"\x89PNG\r\n\x1a\n" && &buf[12..16] == b"IHDR" {
+        let w = u32::from_be_bytes([buf[16], buf[17], buf[18], buf[19]]);
+        let h = u32::from_be_bytes([buf[20], buf[21], buf[22], buf[23]]);
+        return w > 0 && h > 0 && w <= 320 && h <= 320;
     }
-    if &buf[..8] != b"\x89PNG\r\n\x1a\n" || &buf[12..16] != b"IHDR" {
-        return false;
+    jpeg_dimensions(buf).is_some_and(|(w, h)| w > 0 && h > 0 && w <= 320 && h <= 320)
+}
+
+/// 从 JPEG 字节流里读 (width, height)：按段扫描直到 SOFn（0xC0–0xCF 去掉 C4/C8/CC）。
+fn jpeg_dimensions(buf: &[u8]) -> Option<(u32, u32)> {
+    if buf.len() < 4 || buf[0] != 0xFF || buf[1] != 0xD8 {
+        return None;
     }
-    let w = u32::from_be_bytes([buf[16], buf[17], buf[18], buf[19]]);
-    let h = u32::from_be_bytes([buf[20], buf[21], buf[22], buf[23]]);
-    w > 0 && h > 0 && w <= 320 && h <= 320
+    let mut i = 2usize;
+    while i + 4 <= buf.len() {
+        if buf[i] != 0xFF {
+            i += 1;
+            continue;
+        }
+        let marker = buf[i + 1];
+        if marker == 0xFF {
+            i += 1;
+            continue;
+        }
+        // 无长度字段的标记：RST0–7、SOI、EOI、TEM
+        if marker == 0x01 || (0xD0..=0xD9).contains(&marker) {
+            i += 2;
+            continue;
+        }
+        if marker == 0xDA || marker == 0xD9 {
+            return None; // 进 SOS 了还没见到 SOF
+        }
+        let len = u16::from_be_bytes([buf[i + 2], buf[i + 3]]) as usize;
+        if len < 2 {
+            return None;
+        }
+        let is_sof = (0xC0..=0xCF).contains(&marker) && !matches!(marker, 0xC4 | 0xC8 | 0xCC);
+        if is_sof {
+            if i + 9 > buf.len() {
+                return None;
+            }
+            let h = u16::from_be_bytes([buf[i + 5], buf[i + 6]]) as u32;
+            let w = u16::from_be_bytes([buf[i + 7], buf[i + 8]]) as u32;
+            return Some((w, h));
+        }
+        i += 2 + len;
+    }
+    None
 }
 
 /// 远端地址 / 名字 → 稳定的文件名（避免中文与 `?` 之类进路径）。
@@ -705,10 +840,8 @@ mod tests {
     #[test]
     fn shrunk_key_is_not_queued_again_even_if_file_stays_large() {
         // 320px PNG 仍可能 >200KB：压过一次后再看文件大小会无限重压 + 重绘。
-        let path = std::env::temp_dir().join(format!(
-            "myt-art-shrink-test-{}.bin",
-            std::process::id()
-        ));
+        let path =
+            std::env::temp_dir().join(format!("myt-art-shrink-test-{}.bin", std::process::id()));
         std::fs::write(&path, vec![0u8; 200_001]).unwrap();
         let art = Art::new();
         assert!(art.should_shrink("k", &path));
@@ -743,6 +876,26 @@ mod tests {
     }
 
     #[test]
+    fn jpeg_header_dimensions_are_read_without_decoding_pixels() {
+        // 最小 JPEG 头：SOI + APP0(len 4 + 2 pad) + SOF0(8x6, len 11) + EOI
+        let mut j = vec![0xFF, 0xD8];
+        j.extend_from_slice(&[0xFF, 0xE0, 0x00, 0x04, 0x00, 0x00]);
+        j.extend_from_slice(&[
+            0xFF, 0xC0, 0x00, 0x0B, 0x08, 0x00, 0x06, 0x00, 0x08, 0x01, 0x01, 0x11, 0x00,
+        ]);
+        j.extend_from_slice(&[0xFF, 0xD9]);
+        assert_eq!(jpeg_dimensions(&j), Some((8, 6)));
+        // 1400×1400 的 JPEG 超过 320 → 要交后台压
+        let mut big = vec![0xFF, 0xD8];
+        big.extend_from_slice(&[
+            0xFF, 0xC2, 0x00, 0x11, 0x08, 0x05, 0x78, 0x05, 0x78, 0x03, 0x01, 0x22, 0x00, 0x02,
+            0x11, 0x01, 0x03, 0x11, 0x01,
+        ]);
+        assert_eq!(jpeg_dimensions(&big), Some((1400, 1400)));
+        assert_eq!(jpeg_dimensions(b"not a jpeg"), None);
+    }
+
+    #[test]
     fn already_320_png_is_not_shrunk_again_even_if_file_is_large() {
         // 进程重启后 shrunk 集合为空：宽高 ≤320 的 PNG 即使 >200KB 也不该再排队重压。
         let path = std::env::temp_dir().join(format!(
@@ -750,8 +903,12 @@ mod tests {
             std::process::id()
         ));
         let img = image::RgbaImage::from_pixel(320, 320, image::Rgba([12, 34, 56, 255]));
-        img.save_with_format(&path, image::ImageFormat::Png).unwrap();
-        let mut f = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
+        img.save_with_format(&path, image::ImageFormat::Png)
+            .unwrap();
+        let mut f = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&path)
+            .unwrap();
         use std::io::Write as _;
         f.write_all(&vec![0u8; 210_000]).unwrap();
         drop(f);

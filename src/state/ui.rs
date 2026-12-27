@@ -140,6 +140,8 @@ pub struct Ui {
     radio_tab: u8,
     /// 电台页当前分类已展开的卡片数（分批渲染，避免一次铺几百张卡）。
     radio_show: usize,
+    /// `Library.radio_rows` 上次同步自 `FeedService` 的内容版本（避免每帧重拷目录）。
+    radio_rows_ver: u32,
     /// 电台详情浮层状态。
     radio_detail: RadioDetailUi,
     /// 播客详情浮层（榜单 / 搜索结果点进来的只读预览，订阅前不进库）。
@@ -440,6 +442,7 @@ impl Ui {
             ad_mark: None,
             radio_tab: 0,
             radio_show: 48,
+            radio_rows_ver: u32::MAX,
             radio_detail: RadioDetailUi::default(),
             podcast_detail: None,
             lyrics_q: String::new(),
@@ -932,6 +935,12 @@ impl Ui {
     }
     pub fn radio_tab(&self) -> u8 {
         self.radio_tab
+    }
+    pub fn radio_rows_ver(&self) -> u32 {
+        self.radio_rows_ver
+    }
+    pub fn radio_rows_ver_mut(&mut self) -> &mut u32 {
+        &mut self.radio_rows_ver
     }
     pub fn radio_tab_mut(&mut self) -> &mut u8 {
         &mut self.radio_tab

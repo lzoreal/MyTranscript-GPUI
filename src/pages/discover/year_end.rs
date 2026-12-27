@@ -20,17 +20,9 @@ use mt_core::year_end::{Archive, ArchiveShow, YearList, is_subscribable, source_
 impl AppState {
     /// 自定义主题（液态玻璃 / glass2 / 极简放大 / 单色终端）没有发现页标签条，
     /// 年度榜单作为独立档案卡接在「本站目录」之后。
-    pub(in crate::pages) fn year_end_card(
-        &self,
-        p: &Palette,
-        cx: &mut gpui::Context<Self>,
-    ) -> Div {
+    pub(in crate::pages) fn year_end_card(&self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
         let body = self.year_end_body(p, cx);
-        let d = div()
-            .flex()
-            .flex_col()
-            .overflow_hidden()
-            .child(body);
+        let d = div().flex().flex_col().overflow_hidden().child(body);
         if p.pack == Pack::MonoTech {
             d.mb(px(16.))
                 .border_1()
@@ -60,11 +52,7 @@ impl AppState {
     }
 
     /// 年度档案内容：所有主题共用。
-    pub(in crate::pages) fn year_end_body(
-        &self,
-        p: &Palette,
-        cx: &mut gpui::Context<Self>,
-    ) -> Div {
+    pub(in crate::pages) fn year_end_body(&self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
         self.year_end_archive(p, cx)
     }
 
@@ -238,7 +226,7 @@ impl AppState {
 
     /// 报头：年份范围 + 档案数字（原榜 / 节目 / 提及）。
     fn ye_masthead(&self, p: &Palette, archive: &Archive, years: &[i32]) -> Div {
-        use crate::theme::tokens::{fixed_rgba_28100eff, fixed_rgba_3e1613ff, fixed_rgba_5c2a24ff};
+        use crate::theme::tokens::{fixed_rgba_3e1613ff, fixed_rgba_5c2a24ff, fixed_rgba_28100eff};
 
         let surv = p.pack == Pack::Surveillance;
         let meta_font = ye_meta_font(p);
@@ -677,7 +665,11 @@ impl AppState {
                                 .text_size(px(9.))
                                 .line_height(px(12.))
                                 .font_weight(FontWeight::BOLD)
-                                .text_color(if active { p.accent } else { p.accent.opacity(0.62) })
+                                .text_color(if active {
+                                    p.accent
+                                } else {
+                                    p.accent.opacity(0.62)
+                                })
                                 .whitespace_nowrap()
                                 .overflow_hidden()
                                 .text_ellipsis()
@@ -732,12 +724,7 @@ impl AppState {
             .text_color(p.accent)
             .child(motion.hover_wash(foot_key.clone(), p.accent.opacity(0.06).into(), px(0.)))
             .child(format!("查看全部 {all_count} 份原榜"))
-            .child(
-                div()
-                    .font_family(meta_font)
-                    .text_size(px(11.))
-                    .child("→"),
-            )
+            .child(div().font_family(meta_font).text_size(px(11.)).child("→"))
             .on_click(cx.listener(|this, _, _, cx| {
                 *this.ui.disc_ye_all_mut() = true;
                 *this.ui.disc_ye_year_mut() = 0;
@@ -860,14 +847,16 @@ impl AppState {
                 .text_color(p.soft)
                 .child("‹");
             if let Some(id) = prev_id {
-                b = b.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| {
-                    *this.ui.disc_ye_all_mut() = false;
-                    *this.ui.disc_ye_year_mut() = prev_year;
-                    *this.ui.disc_ye_list_mut() = id.clone();
-                    *this.ui.disc_ye_section_mut() = 0;
-                    *this.ui.disc_ye_page_mut() = 0;
-                    cx.notify();
-                }));
+                b = b
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        *this.ui.disc_ye_all_mut() = false;
+                        *this.ui.disc_ye_year_mut() = prev_year;
+                        *this.ui.disc_ye_list_mut() = id.clone();
+                        *this.ui.disc_ye_section_mut() = 0;
+                        *this.ui.disc_ye_page_mut() = 0;
+                        cx.notify();
+                    }));
             } else {
                 b = b.opacity(0.28);
             }
@@ -889,14 +878,16 @@ impl AppState {
                 .text_color(p.soft)
                 .child("›");
             if let Some(id) = next_id {
-                b = b.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| {
-                    *this.ui.disc_ye_all_mut() = false;
-                    *this.ui.disc_ye_year_mut() = next_year;
-                    *this.ui.disc_ye_list_mut() = id.clone();
-                    *this.ui.disc_ye_section_mut() = 0;
-                    *this.ui.disc_ye_page_mut() = 0;
-                    cx.notify();
-                }));
+                b = b
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        *this.ui.disc_ye_all_mut() = false;
+                        *this.ui.disc_ye_year_mut() = next_year;
+                        *this.ui.disc_ye_list_mut() = id.clone();
+                        *this.ui.disc_ye_section_mut() = 0;
+                        *this.ui.disc_ye_page_mut() = 0;
+                        cx.notify();
+                    }));
             } else {
                 b = b.opacity(0.28);
             }
@@ -936,7 +927,13 @@ impl AppState {
                     .text_color(p.accent.opacity(0.84))
                     .child(list.year.to_string()),
             )
-            .child(div().flex_none().w(px(1.)).h(px(9.)).bg(p.soft.opacity(0.25)))
+            .child(
+                div()
+                    .flex_none()
+                    .w(px(1.))
+                    .h(px(9.))
+                    .bg(p.soft.opacity(0.25)),
+            )
             .child(
                 div()
                     .flex_none()
@@ -1097,11 +1094,7 @@ impl AppState {
                             .font_family(meta_font)
                             .text_size(px(8.5))
                             .font_weight(FontWeight::NORMAL)
-                            .text_color(if active {
-                                p.accent.opacity(0.8)
-                            } else {
-                                p.dim
-                            })
+                            .text_color(if active { p.accent.opacity(0.8) } else { p.dim })
                             .child(s.entries.len().to_string()),
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -1115,7 +1108,10 @@ impl AppState {
         }
 
         let mut cards = div()
-            .id(format!("ye-cards-{}-{}-{}-{}", list.id, sec_idx, page, start))
+            .id(format!(
+                "ye-cards-{}-{}-{}-{}",
+                list.id, sec_idx, page, start
+            ))
             .flex()
             .flex_col()
             .gap(px(5.))
@@ -1124,15 +1120,20 @@ impl AppState {
             .overflow_y_scroll();
         let mut i = 0;
         while i < page_entries.len() {
-            let mut row = div().flex().items_stretch().gap(px(8.)).w_full().flex_none();
+            let mut row = div()
+                .flex()
+                .items_stretch()
+                .gap(px(8.))
+                .w_full()
+                .flex_none();
             for off in 0..2 {
                 if let Some(entry) = page_entries.get(i + off) {
                     let global_idx = start + i + off;
                     let top = sec_idx == 0 && global_idx == 0;
                     let show = show_map.get(entry.show_id.as_str()).copied();
-                    row = row.child(self.ye_card(
-                        p, list, section, sec_idx, entry, show, global_idx, top, cx,
-                    ));
+                    row = row.child(
+                        self.ye_card(p, list, section, sec_idx, entry, show, global_idx, top, cx),
+                    );
                 } else {
                     row = row.child(div().flex_1().min_w(px(0.)));
                 }
@@ -1205,11 +1206,13 @@ impl AppState {
                     .child(label);
                 if let Some(pg) = target {
                     let li = li.clone();
-                    b = b.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| {
-                        *this.ui.disc_ye_list_mut() = li.clone();
-                        *this.ui.disc_ye_page_mut() = pg;
-                        cx.notify();
-                    }));
+                    b = b
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            *this.ui.disc_ye_list_mut() = li.clone();
+                            *this.ui.disc_ye_page_mut() = pg;
+                            cx.notify();
+                        }));
                 } else {
                     b = b.opacity(0.28);
                 }
@@ -1259,9 +1262,7 @@ impl AppState {
         top: bool,
         cx: &mut gpui::Context<Self>,
     ) -> Div {
-        use crate::theme::tokens::{
-            fixed_rgba_ffffffb8, fixed_rgba_ffffffe6, white_17,
-        };
+        use crate::theme::tokens::{fixed_rgba_ffffffb8, fixed_rgba_ffffffe6, white_17};
         let meta_font = ye_meta_font(p);
         let rad = ye_rad(p, 8.);
         let small_rad = ye_rad(p, 5.);
@@ -1272,7 +1273,11 @@ impl AppState {
         };
         let can_sub = show.is_some_and(is_subscribable);
         let on = !feed.is_empty()
-            && (self.library.custom().iter().any(|c| !c.feed.is_empty() && c.feed == feed)
+            && (self
+                .library
+                .custom()
+                .iter()
+                .any(|c| !c.feed.is_empty() && c.feed == feed)
                 || self.rt.pending_feeds().iter().any(|u| u == &feed)
                 || self.rt.feed_waiting().as_deref() == Some(feed.as_str()));
 
@@ -1387,9 +1392,15 @@ impl AppState {
                     .child(label),
             )
             .child(
-                ui::cover(self.rt.art(), ui::initial_of(&entry.name), 49., &art_key, 0.)
-                    .border_1()
-                    .border_color(if p.dark { white_17() } else { p.line }),
+                ui::cover(
+                    self.rt.art(),
+                    ui::initial_of(&entry.name),
+                    49.,
+                    &art_key,
+                    0.,
+                )
+                .border_1()
+                .border_color(if p.dark { white_17() } else { p.line }),
             )
             .child(
                 div()
@@ -1478,11 +1489,7 @@ impl AppState {
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(p.accent)
                 .cursor_pointer()
-                .child(motion.hover_wash(
-                    bkey.clone(),
-                    p.accent.opacity(0.14).into(),
-                    px(0.),
-                ))
+                .child(motion.hover_wash(bkey.clone(), p.accent.opacity(0.14).into(), px(0.)))
                 .child("订阅")
                 .on_click(cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
@@ -1621,7 +1628,11 @@ impl AppState {
                                     .font_family(meta_font)
                                     .text_size(px(8.))
                                     .text_color(p.dim)
-                                    .child(format!("{} 条 · {}", l.entry_count(), l.language_label())),
+                                    .child(format!(
+                                        "{} 条 · {}",
+                                        l.entry_count(),
+                                        l.language_label()
+                                    )),
                             ),
                     )
                     .child(
@@ -1706,16 +1717,11 @@ impl AppState {
                         gpui::linear_color_stop(end_bg, 1.),
                     ))
                 })
-                .child(
-                    div()
-                        .h(px(2.))
-                        .flex_none()
-                        .bg(if current {
-                            p.accent
-                        } else {
-                            p.soft.opacity(0.25)
-                        }),
-                )
+                .child(div().h(px(2.)).flex_none().bg(if current {
+                    p.accent
+                } else {
+                    p.soft.opacity(0.25)
+                }))
                 .child(
                     div()
                         .flex()
@@ -1817,15 +1823,12 @@ impl AppState {
             let proxy = self.rt.audio().proxy_setting();
             let key = show.id.clone();
             let feed_url = feed;
-            let ok = crate::task::spawn("podcast-preview", move || {
+            let ok = crate::task::net_pool().submit(move || {
                 let res = crate::feed::fetch_feed(&feed_url, &proxy);
                 let _ = tx.send(crate::events::AppEvent::PodcastPreview { key, res });
             });
-            if !ok
-                && let Some(pv) = self.ui.podcast_detail_mut().as_mut()
-            {
-                pv.status =
-                    PodcastPreviewStatus::Failed("起后台线程失败，请重试".to_string());
+            if !ok && let Some(pv) = self.ui.podcast_detail_mut().as_mut() {
+                pv.status = PodcastPreviewStatus::Failed("起后台线程失败，请重试".to_string());
             }
         }
         cx.notify();
@@ -1842,11 +1845,7 @@ fn ye_embedded(p: &Palette) -> bool {
 
 /// 元信息字体：等宽主题延续 Consolas，其余主题跟随各自正文字体。
 fn ye_meta_font(p: &Palette) -> &'static str {
-    if p.pack.mono() {
-        "Consolas"
-    } else {
-        p.font()
-    }
+    if p.pack.mono() { "Consolas" } else { p.font() }
 }
 
 /// 通用圆角：直角主题保持 0，玻璃主题略大，极简放大收敛到小圆角。

@@ -26,6 +26,9 @@ pub struct FeedService {
     radio_key: Arc<Mutex<String>>,
     radio_err: Arc<Mutex<String>>,
     radio_gen: Arc<AtomicU32>,
+    /// 电台缓存内容版本：只有它变了，电台页才需要把 `FeedService` 的目录行拷进 `Library`。
+    /// 以前页面每帧无条件 clear + clone 370 条台站（稳态构树 13ms/帧），真正变化的只有拉取完成那一次。
+    radio_ver: Arc<AtomicU32>,
     search: Arc<Mutex<Option<Vec<Rank>>>>,
     search_term: Arc<Mutex<String>>,
     search_busy: Arc<AtomicBool>,
@@ -51,6 +54,7 @@ impl FeedService {
             radio_key: Arc::new(Mutex::new(String::new())),
             radio_err: Arc::new(Mutex::new(String::new())),
             radio_gen: Arc::new(AtomicU32::new(0)),
+            radio_ver: Arc::new(AtomicU32::new(0)),
             search: Arc::new(Mutex::new(None)),
             search_term: Arc::new(Mutex::new(String::new())),
             search_busy: Arc::new(AtomicBool::new(false)),
@@ -113,7 +117,7 @@ impl FeedService {
         let me = self.clone();
         let region = region.to_string();
         let px = crate::audio::proxy_setting(&self.proxy);
-        let ok = crate::task::spawn("feed-rank", move || {
+        let ok = crate::task::net_pool().submit(move || {
             let got = feed::fetch_top(&region, genre, &px);
             if me.top_gen.load(Ordering::SeqCst) != serial {
                 return;
@@ -144,7 +148,7 @@ impl FeedService {
             me.art.bump();
             // 封面下载不阻塞榜单出现：先发布条目，再在另一条后台任务里补封面。
             let art_me = me;
-            crate::task::spawn("feed-rank-art", move || {
+            crate::task::net_pool().submit(move || {
                 for (name, url) in art_jobs {
                     let _ = art_me.art.fetch_one(&name, &url);
                 }
@@ -181,6 +185,11 @@ impl FeedService {
 
     pub fn radio_err(&self) -> String {
         self.radio_err.lock().map(|e| e.clone()).unwrap_or_default()
+    }
+
+    /// 电台缓存内容版本（变化即意味着 `radio_cached()` 的结果可能不同）。
+    pub fn radio_ver(&self) -> u32 {
+        self.radio_ver.load(Ordering::SeqCst)
     }
 
     pub fn ensure_radio_key(&self, key: &str, url: &str) {
@@ -227,6 +236,7 @@ impl FeedService {
                 *g = Some(rows);
             }
         }
+        self.radio_ver.fetch_add(1, Ordering::SeqCst);
         self.art.bump();
     }
 
@@ -249,11 +259,13 @@ impl FeedService {
             *g = None;
         }
         self.radio_loading.store(true, Ordering::SeqCst);
+        self.radio_ver.fetch_add(1, Ordering::SeqCst);
         self.art.bump();
         let me = self.clone();
         let key = key.to_string();
         let url = url.to_string();
-        let ok = crate::task::spawn("feed-radio", move || {
+        // 目录拉取是阻塞网络任务 → 网络池（不再单起一条线程）。
+        let ok = crate::task::net_pool().submit(move || {
             let rows = feed::fetch_radio_url(&url);
             if me.radio_gen.load(Ordering::SeqCst) != serial {
                 return;
@@ -272,6 +284,7 @@ impl FeedService {
                 }
             }
             me.radio_loading.store(false, Ordering::SeqCst);
+            me.radio_ver.fetch_add(1, Ordering::SeqCst);
             me.art.bump();
         });
         if !ok {
@@ -279,6 +292,7 @@ impl FeedService {
             if let Ok(mut e) = self.radio_err.lock() {
                 *e = "起后台线程失败，请重试".into();
             }
+            self.radio_ver.fetch_add(1, Ordering::SeqCst);
             self.art.bump();
         }
     }
@@ -317,7 +331,7 @@ impl FeedService {
         }
         let me = self.clone();
         let px = crate::audio::proxy_setting(&self.proxy);
-        let ok = crate::task::spawn("feed-search", move || {
+        let ok = crate::task::net_pool().submit(move || {
             let rows: Vec<Rank> = match feed::itunes_search(&term, &px) {
                 Ok(hits) => hits
                     .into_iter()
