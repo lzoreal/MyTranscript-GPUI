@@ -1,10 +1,23 @@
 package com.myt.cover.theme.expressive
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -277,13 +290,23 @@ private fun ExRadioAppleBody(
                     Spacer(Modifier.width(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (state.live.moduleOn) {
+                            val liveTint by animateColorAsState(
+                                targetValue = if (liveHere) white else white.copy(alpha = 0.72f),
+                                animationSpec = if (motionOn) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap(),
+                                label = "radioAppleLiveTint",
+                            )
                             AppleMusicTap(
                                 description = if (liveHere) "停止实时识别" else "实时识别",
                                 size = 36.dp,
-                                tint = if (liveHere) white else white.copy(alpha = 0.72f),
+                                tint = liveTint,
                                 onClick = { send(ExIntent.LiveToggle) },
                             ) { tint -> MpIcon(MpIconKind.Mic, Modifier.size(19.dp), tint) }
                         }
+                        val starScale by animateFloatAsState(
+                            targetValue = if (air.isFavorite) 1.12f else 1f,
+                            animationSpec = if (motionOn) spring(dampingRatio = 0.45f, stiffness = 420f) else snap(),
+                            label = "radioAppleStarScale",
+                        )
                         AppleMusicTap(
                             description = if (air.isFavorite) "取消收藏电台" else "收藏电台",
                             size = 36.dp,
@@ -291,7 +314,10 @@ private fun ExRadioAppleBody(
                         ) { tint ->
                             MpIcon(
                                 if (air.isFavorite) MpIconKind.StarFilled else MpIconKind.Star,
-                                Modifier.size(21.dp),
+                                Modifier.size(21.dp).graphicsLayer {
+                                    scaleX = starScale
+                                    scaleY = starScale
+                                },
                                 tint,
                             )
                         }
@@ -547,6 +573,7 @@ private fun ExRadioPlayerBody(
 ) {
     val rp = state.radioPlayer ?: return
     val p = exPalette()
+    val motionOn = LocalExpressiveMotion.current
     val apple = LocalExApplePodcastStyle.current
     val air = rp.station
     val liveHere = state.live.on && state.live.here(rp.mediaId)
@@ -851,6 +878,27 @@ private fun ExRadioPlayerBody(
             }
 
             // 三键播控：收藏 · 播放 / 暂停 · 睡眠
+            val colorSpec = if (motionOn) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap()
+            val favContainer by animateColorAsState(
+                targetValue = if (apple) Color.Transparent else if (air.isFavorite) p.primary else p.surfaceHigh,
+                animationSpec = colorSpec,
+                label = "radioFavContainer",
+            )
+            val favTint by animateColorAsState(
+                targetValue = if (apple) Color.White else if (air.isFavorite) p.onPrimary else p.onSurface,
+                animationSpec = colorSpec,
+                label = "radioFavTint",
+            )
+            val sleepContainer by animateColorAsState(
+                targetValue = if (apple) Color.Transparent else if (state.sleepKey != "off") p.primary else p.surfaceHigh,
+                animationSpec = colorSpec,
+                label = "radioSleepContainer",
+            )
+            val sleepTint by animateColorAsState(
+                targetValue = if (apple) Color.White else if (state.sleepKey != "off") p.onPrimary else p.onSurface,
+                animationSpec = colorSpec,
+                label = "radioSleepTint",
+            )
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 34.dp).padding(top = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -863,8 +911,8 @@ private fun ExRadioPlayerBody(
                     size = 48.dp,
                     iconSize = 22.dp,
                     glass = false,
-                    container = if (apple) Color.Transparent else if (air.isFavorite) p.primary else p.surfaceHigh,
-                    tint = if (apple) Color.White else if (air.isFavorite) p.onPrimary else p.onSurface,
+                    container = favContainer,
+                    tint = favTint,
                 )
                 RadioPlayButton(
                     playing = rp.playing,
@@ -878,8 +926,8 @@ private fun ExRadioPlayerBody(
                     size = 48.dp,
                     iconSize = 22.dp,
                     glass = false,
-                    container = if (apple) Color.Transparent else if (state.sleepKey != "off") p.primary else p.surfaceHigh,
-                    tint = if (apple) Color.White else if (state.sleepKey != "off") p.onPrimary else p.onSurface,
+                    container = sleepContainer,
+                    tint = sleepTint,
                 )
             }
 
@@ -926,6 +974,7 @@ private fun ExRadioPlayerBody(
 @Composable
 private fun RadioPlayButton(playing: Boolean, apple: Boolean, onClick: () -> Unit) {
     val p = exPalette()
+    val motionOn = LocalExpressiveMotion.current
     Box(
         modifier = Modifier
             .size(80.dp)
@@ -935,11 +984,28 @@ private fun RadioPlayButton(playing: Boolean, apple: Boolean, onClick: () -> Uni
             .semantics { contentDescription = if (playing) "暂停直播" else "播放直播" },
         contentAlignment = Alignment.Center,
     ) {
-        MpIcon(
-            if (playing) MpIconKind.Pause else MpIconKind.Play,
-            Modifier.size(if (apple) 52.dp else 32.dp),
-            if (apple) Color.White else p.onPrimary,
-        )
+        if (motionOn) {
+            AnimatedContent(
+                targetState = playing,
+                transitionSpec = {
+                    fadeIn(tween(Motion.CONTROL, easing = Motion.Decel)) togetherWith
+                        fadeOut(tween(Motion.EXIT, easing = Motion.Accel))
+                },
+                label = "radioPlayGlyph",
+            ) { isPlaying ->
+                MpIcon(
+                    if (isPlaying) MpIconKind.Pause else MpIconKind.Play,
+                    Modifier.size(if (apple) 52.dp else 32.dp),
+                    if (apple) Color.White else p.onPrimary,
+                )
+            }
+        } else {
+            MpIcon(
+                if (playing) MpIconKind.Pause else MpIconKind.Play,
+                Modifier.size(if (apple) 52.dp else 32.dp),
+                if (apple) Color.White else p.onPrimary,
+            )
+        }
     }
 }
 
@@ -1011,6 +1077,12 @@ private fun RadioSheetRow(
     onClick: () -> Unit,
 ) {
     val p = exPalette()
+    val motionOn = LocalExpressiveMotion.current
+    val labelTint by animateColorAsState(
+        targetValue = if (selected) p.primary else p.onSurface,
+        animationSpec = if (motionOn) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap(),
+        label = "radioSheetLabel",
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1025,16 +1097,32 @@ private fun RadioSheetRow(
             text = label,
             size = 15.sp,
             weight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) p.primary else p.onSurface,
+            color = labelTint,
             maxLines = 1,
             modifier = Modifier.weight(1f),
         )
         if (value.isNotBlank()) {
             ExText(text = value, size = 12.5.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant, maxLines = 1)
         }
-        if (selected) {
-            Spacer(Modifier.width(8.dp))
-            MpIcon(MpIconKind.Check, Modifier.size(16.dp), p.primary)
+        AnimatedVisibility(
+            visible = selected,
+            enter = if (motionOn) {
+                fadeIn(tween(Motion.CONTROL, easing = Motion.Decel)) +
+                    scaleIn(tween(Motion.CONTROL, easing = Motion.Decel), initialScale = 0.7f)
+            } else {
+                EnterTransition.None
+            },
+            exit = if (motionOn) {
+                fadeOut(tween(Motion.EXIT, easing = Motion.Accel)) +
+                    scaleOut(tween(Motion.EXIT, easing = Motion.Accel), targetScale = 0.7f)
+            } else {
+                ExitTransition.None
+            },
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.width(8.dp))
+                MpIcon(MpIconKind.Check, Modifier.size(16.dp), p.primary)
+            }
         }
     }
 }
