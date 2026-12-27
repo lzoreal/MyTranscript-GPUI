@@ -1036,6 +1036,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 // 主题偏好（myt_expressive）与主偏好 XML 的首次磁盘加载也放到这里：
                 // 否则 ExpressivePrefs.ensure 在首帧组合里、initNetRoute 在 ViewModel.init 主线程上各自同步读一次盘。
                 runCatching { ExpressivePrefs.ensure(app) }
+                // 表现力主题字体（Poppins）在 IO 线程预热：TypefaceCompat/资源解码不占首帧测量与绘制。
+                runCatching { androidx.core.content.res.ResourcesCompat.getFont(app, R.font.poppins_medium) }
                 runCatching { settingsController.initNetRoute() }
                 RadioArtworkLoader.initDisk(app.cacheDir)
                 // 冷启动期在 IO 线程预热共享 Rust 内核（.so 映射 + ABI 查询），主线程不等待加载。
