@@ -31,7 +31,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -207,11 +206,12 @@ internal fun ExRadioLyricsTranscript(
                                 Modifier.fillMaxSize(),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    CircularProgressIndicator(color = p.primary, strokeWidth = 2.dp, modifier = Modifier.height(22.dp).width(22.dp))
-                                    Spacer(Modifier.height(10.dp))
-                                    ExText("正在匹配歌词…", size = 13.sp, weight = FontWeight.Medium, color = p.onSurfaceFaint)
-                                }
+                                ExThinkingText(
+                                    text = "正在匹配歌词…",
+                                    color = p.onSurfaceFaint,
+                                    size = 13.sp,
+                                    weight = FontWeight.Medium,
+                                )
                             }
                             1 -> Box(
                                 Modifier.fillMaxSize(),
@@ -387,6 +387,7 @@ private fun LyricsTranscriptLines(
                 showTime = synced && !focus,
                 // 电台歌词保持整行点亮（对齐播客「逐句」样式），逐词仅用于播客文字稿。
                 wordMode = false,
+                wrapperModifier = exAnimateItem(),
             )
         }
     }

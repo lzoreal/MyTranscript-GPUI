@@ -213,7 +213,7 @@ fun ExRadioView(
                     err != null -> Box(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
                         ExRadioErrorRow(message = err, onRetry = { send(ExIntent.RetryRadio) })
                     }
-                    stations.isEmpty() && state.radioLoading -> ExText(
+                    stations.isEmpty() && state.radioLoading -> ExThinkingText(
                         text = "正在加载电台目录…",
                         size = 14.sp,
                         weight = FontWeight.Medium,
@@ -492,7 +492,8 @@ private fun ExRadioResumeShelf(
                     .exClick(onClick = { send(ExIntent.OpenStation(st.id)) }, pressScale = 0.97f, highlight = 0.03f)
                     .semantics { contentDescription = "继续收听 ${st.name}" }
                     .testTag("ex-radio-resume-${st.id}")
-                    .padding(vertical = 4.dp),
+                    .padding(vertical = 4.dp)
+                    .then(exAnimateItem()),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 ExStationTile(
@@ -552,7 +553,8 @@ private fun ExRadioCustomShelf(
                     .exClick(onClick = { send(ExIntent.OpenStation(st.id)) }, pressScale = 0.97f, highlight = 0.03f)
                     .semantics { contentDescription = "打开自建电台 ${st.name}" }
                     .testTag("ex-radio-custom-${st.id}")
-                    .padding(vertical = 4.dp),
+                    .padding(vertical = 4.dp)
+                    .then(exAnimateItem()),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 ExStationTile(
@@ -788,7 +790,7 @@ private fun ExRadioOnAirCard(
                         maxLines = 1,
                     )
                 } else if (scheduleLoading) {
-                    ExText(
+                    ExStateText(
                         text = "正在获取今天节目单…",
                         size = 12.sp,
                         weight = FontWeight.Medium,
@@ -1046,7 +1048,8 @@ private fun ExRadioFavoriteShelf(
                     .exClick(onClick = { send(ExIntent.OpenStation(st.id)) }, pressScale = 0.97f, highlight = 0.03f)
                     .semantics { contentDescription = "打开收藏 ${st.name}" }
                     .testTag("ex-radio-fav-${st.id}")
-                    .padding(vertical = 4.dp),
+                    .padding(vertical = 4.dp)
+                    .then(exAnimateItem()),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(contentAlignment = Alignment.BottomEnd) {
@@ -1637,7 +1640,7 @@ internal fun StationSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
                 color = p.onSurfaceFaint,
                 modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp),
             )
-            sc.programs.isEmpty() && sc.loading -> ExText(
+            sc.programs.isEmpty() && sc.loading -> ExThinkingText(
                 text = "正在加载节目单…",
                 size = 12.5.sp,
                 weight = FontWeight.Medium,
