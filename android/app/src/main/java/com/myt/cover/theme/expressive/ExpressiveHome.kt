@@ -1,5 +1,8 @@
 package com.myt.cover.theme.expressive
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -29,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.model.Show
+import com.myt.cover.ui.Motion
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
 
@@ -391,7 +396,8 @@ private fun ExHomeResumeShelf(
                     .clip(RoundedCornerShape(16.dp))
                     .background(if (active) p.surfaceTop else p.surfaceHigh)
                     .exClick(onClick = { send(ExIntent.PlayEpisode(ep.id, openPlayer = true)) }, pressScale = 0.97f, highlight = 0.04f)
-                    .padding(10.dp),
+                    .padding(10.dp)
+                    .then(exAnimateItem()),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ExCover(
@@ -602,7 +608,8 @@ private fun ExHomeEpisodeShelf(
                 modifier = Modifier
                     .width(140.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .exClick(onClick = { send(ExIntent.PlayEpisode(ep.id, openPlayer = true)) }, pressScale = 0.97f, highlight = 0.04f),
+                    .exClick(onClick = { send(ExIntent.PlayEpisode(ep.id, openPlayer = true)) }, pressScale = 0.97f, highlight = 0.04f)
+                    .then(exAnimateItem()),
             ) {
                 Box(Modifier.size(140.dp)) {
                     ExCover(show = ep.show, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxSize(), monoSize = 24.sp)
@@ -698,7 +705,8 @@ private fun ExHomeShowShelf(shows: List<Show>, send: (ExIntent) -> Unit) {
                 modifier = Modifier
                     .width(104.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .exClick(onClick = { send(ExIntent.OpenShow(show.id)) }, pressScale = 0.97f, highlight = 0.04f),
+                    .exClick(onClick = { send(ExIntent.OpenShow(show.id)) }, pressScale = 0.97f, highlight = 0.04f)
+                    .then(exAnimateItem()),
             ) {
                 ExCover(show = show, shape = RoundedCornerShape(8.dp), modifier = Modifier.size(104.dp), monoSize = 20.sp)
                 ExText(
@@ -1024,12 +1032,19 @@ fun ExMiniBar(
                 .semantics { contentDescription = if (state.liked) "迷你条取消喜欢" else "迷你条喜欢" },
             contentAlignment = Alignment.Center,
         ) {
-            ExGlyph(
-                if (state.liked) ExGlyphKind.HeartFilled else ExGlyphKind.Heart,
-                Modifier,
-                if (state.liked) p.primary else p.onSurface,
-                19.dp,
+            val likedTint by animateColorAsState(
+                targetValue = if (state.liked) p.primary else p.onSurface,
+                animationSpec = if (LocalExpressiveMotion.current) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap(),
+                label = "miniLikeTint",
             )
+            ExSwapContent(target = state.liked, contentAlignment = Alignment.Center) { liked ->
+                ExGlyph(
+                    if (liked) ExGlyphKind.HeartFilled else ExGlyphKind.Heart,
+                    Modifier,
+                    likedTint,
+                    19.dp,
+                )
+            }
         }
         Spacer(Modifier.width(8.dp))
         Box(
@@ -1040,7 +1055,11 @@ fun ExMiniBar(
                 .exClick(onClick = { send(ExIntent.TogglePlay) }, pressScale = 0.92f)
                 .semantics { contentDescription = if (state.isPlaying) "迷你条暂停" else "迷你条播放" },
             contentAlignment = Alignment.Center,
-        ) { MpIcon(if (state.isPlaying) MpIconKind.Pause else MpIconKind.Play, Modifier.size(19.dp), p.onPrimary) }
+        ) {
+            ExSwapContent(target = state.isPlaying, contentAlignment = Alignment.Center) { playing ->
+                MpIcon(if (playing) MpIconKind.Pause else MpIconKind.Play, Modifier.size(19.dp), p.onPrimary)
+            }
+        }
     }
 }
 
@@ -1061,6 +1080,18 @@ fun ExDock(
     val unread = state.inboxUnread
     // 收纳锚点：底栏各图标在根坐标里的位置，浮层与长按菜单从对应图标长出/收回。
     val anchors = LocalExTuckAnchors.current
+    val motionOn = LocalExpressiveMotion.current
+    val colorSpec = if (motionOn) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap()
+    val searchFill by animateColorAsState(
+        targetValue = if (onSearch) p.surfaceTop else p.surfaceLow,
+        animationSpec = colorSpec,
+        label = "exDockSearchFill",
+    )
+    val searchTint by animateColorAsState(
+        targetValue = if (onSearch) p.primary else p.onSurfaceVariant,
+        animationSpec = colorSpec,
+        label = "exDockSearchTint",
+    )
     // 对齐 SimpMusic 平底栏：64dp 胶囊 + 6dp 横向内边距 + 56dp 实底选中指示器；右侧 56dp 圆形搜索钮。
     Row(
         modifier = modifier.fillMaxWidth().height(64.dp),
@@ -1119,7 +1150,7 @@ fun ExDock(
             modifier = Modifier
                 .size(56.dp)
                 .exTuckAnchor(anchors, "search")
-                .exGlass(CircleShape, 28.dp, circle = true, fill = if (onSearch) p.surfaceTop else p.surfaceLow, opaqueFill = true)
+                .exGlass(CircleShape, 28.dp, circle = true, fill = searchFill, opaqueFill = true)
                 .exLongClick(
                     onLongClick = { send(ExIntent.OpenDockMenu(ExDockMenu.Search)) },
                     onClick = { send(ExIntent.OpenSearch) },
@@ -1137,7 +1168,7 @@ fun ExDock(
             MpIcon(
                 MpIconKind.Search,
                 Modifier.size(22.dp),
-                if (onSearch) p.primary else p.onSurfaceVariant,
+                searchTint,
             )
         }
     }
@@ -1158,14 +1189,22 @@ private fun ExDockTab(
     contentDescription: String? = null,
 ) {
     val p = exPalette()
+    val spec = if (LocalExpressiveMotion.current) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap()
+    val bg by animateColorAsState(
+        targetValue = if (active) p.surfaceTop else Color.Transparent,
+        animationSpec = spec,
+        label = "exDockTabBg",
+    )
+    val iconTint by animateColorAsState(targetValue = tint, animationSpec = spec, label = "exDockTabTint")
+    val textTint by animateColorAsState(targetValue = labelColor, animationSpec = spec, label = "exDockTabLabel")
     val base = modifier
         .height(56.dp)
         .clip(RoundedCornerShape(28.dp))
+        .background(bg)
         .semantics {
             selected = active
             if (contentDescription != null) this.contentDescription = contentDescription
         }
-        .then(if (active) Modifier.background(p.surfaceTop) else Modifier)
     val interaction = if (onLongClick != null) {
         base.exLongClick(
             onLongClick = onLongClick,
@@ -1183,13 +1222,13 @@ private fun ExDockTab(
         verticalArrangement = Arrangement.Center,
     ) {
         Box(contentAlignment = Alignment.TopEnd) {
-            icon(tint)
+            icon(iconTint)
             ExPresenceDot(visible = dot, color = p.primary)
         }
         Spacer(Modifier.height(3.dp))
         ExText(
             text = label,
-            color = labelColor,
+            color = textTint,
             size = 10.5.sp,
             weight = if (active) FontWeight.Bold else FontWeight.SemiBold,
             maxLines = 1,
