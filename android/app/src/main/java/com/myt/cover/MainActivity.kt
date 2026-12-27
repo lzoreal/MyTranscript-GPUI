@@ -135,13 +135,9 @@ class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
     private var fullyDrawnReported = false
     private var previousDisplayModeId: Int = 0
-    // 自适应刷新率：播放中或最近 5s 有交互保持高刷，静止且未播放降到 60Hz 省电。
-    private val uiHandler = android.os.Handler(android.os.Looper.getMainLooper())
-    private var isResumed = false
-    private var playbackActive = false
-    private var highRefreshActive = false
-    private var lastInteractionAt = 0L
-    private val dropToLowRefresh = Runnable { applyRefreshForIdle() }
+    // 自适应刷新率：前台期间保持设备最高档（封顶 120Hz），离开前台恢复进入前的显示模式。
+    // 不做「静止 N 秒降 60Hz」：本机只有 60Hz 虚拟屏，无法验证真机 60↔120 切换的收尾卡顿；
+    // 且每次交互都要重新切档，切档生效前的前几帧仍跑在 60Hz，反而让回刷后的第一段过渡显得不跟手。
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
@@ -165,7 +161,7 @@ class MainActivity : ComponentActivity() {
             com.myt.cover.ui.showAppToast(this, "已清除全部本地数据，应用已重置")
         }
         setContent {
-            AppRoot(vm, debugError, onPlayingChanged = ::onPlaybackActivityChanged) {
+            AppRoot(vm, debugError) {
                 vm.onFirstFrameDrawn()
                 if (!fullyDrawnReported) {
                     fullyDrawnReported = true
@@ -182,68 +178,18 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        isResumed = true
         previousDisplayModeId = window.attributes.preferredDisplayModeId
-        lastInteractionAt = android.os.SystemClock.elapsedRealtime()
-        highRefreshActive = true
         RefreshRateController.apply(window, RefreshRateController.MAX_TARGET_HZ)
-        scheduleIdleRefreshDrop()
     }
 
     override fun onPause() {
-        isResumed = false
-        uiHandler.removeCallbacks(dropToLowRefresh)
         RefreshRateController.restore(window, previousDisplayModeId)
-        highRefreshActive = false
         super.onPause()
-    }
-
-    override fun onUserInteraction() {
-        super.onUserInteraction()
-        if (!isResumed) return
-        lastInteractionAt = android.os.SystemClock.elapsedRealtime()
-        if (!highRefreshActive) {
-            highRefreshActive = true
-            RefreshRateController.apply(window, RefreshRateController.MAX_TARGET_HZ)
-        }
-        scheduleIdleRefreshDrop()
-    }
-
-    private fun onPlaybackActivityChanged(playing: Boolean) {
-        playbackActive = playing
-        if (playing) {
-            uiHandler.removeCallbacks(dropToLowRefresh)
-            if (isResumed && !highRefreshActive) {
-                highRefreshActive = true
-                RefreshRateController.apply(window, RefreshRateController.MAX_TARGET_HZ)
-            }
-        } else {
-            scheduleIdleRefreshDrop()
-        }
-    }
-
-    /** 播放中保持高刷；未播放时从最后一次交互起算，超过 5s 降到 60Hz。 */
-    private fun scheduleIdleRefreshDrop() {
-        uiHandler.removeCallbacks(dropToLowRefresh)
-        if (!isResumed || playbackActive || !highRefreshActive) return
-        val elapsed = android.os.SystemClock.elapsedRealtime() - lastInteractionAt
-        val remain = (IDLE_REFRESH_TIMEOUT_MS - elapsed).coerceAtLeast(0L)
-        uiHandler.postDelayed(dropToLowRefresh, remain)
-    }
-
-    private fun applyRefreshForIdle() {
-        if (!isResumed || playbackActive) return
-        highRefreshActive = false
-        RefreshRateController.apply(window, RefreshRateController.LOW_TARGET_HZ)
     }
 
     override fun onStop() {
         vm.onHostStop()
         super.onStop()
-    }
-
-    companion object {
-        private const val IDLE_REFRESH_TIMEOUT_MS = 5_000L
     }
 }
 
@@ -251,7 +197,6 @@ class MainActivity : ComponentActivity() {
 private fun AppRoot(
     vm: AppViewModel,
     debugError: String? = null,
-    onPlayingChanged: (Boolean) -> Unit = {},
     onFirstFrame: () -> Unit = {},
 ) {
     var searchOpen by remember { mutableStateOf(false) }
@@ -264,8 +209,6 @@ private fun AppRoot(
     }
     val expressiveOn = ExpressivePrefs.enabled
     val contentReady = !vm.isLoading && vm.loadError == null
-    val playingNow = vm.playbackState.connected && vm.playbackState.isPlaying && !vm.playbackState.ended
-    LaunchedEffect(playingNow) { onPlayingChanged(playingNow) }
     LaunchedEffect(contentReady) {
         if (contentReady) {
             // 等首屏组合提交后的下一帧再上报，reportFullyDrawn 才对应真实可见内容。

@@ -9,7 +9,10 @@ import androidx.annotation.VisibleForTesting
  */
 object RefreshRateController {
     const val MAX_TARGET_HZ = 120f
-    /** 静止且未播放时的省电刷新率上限。 */
+    /**
+     * 省电档上限（60Hz）：保留为 [apply] 的 capHz 选项与单测覆盖；
+     * 前台运行不再定时自动降到这一档，避免每次交互都触发 60↔120 显示模式切换。
+     */
     const val LOW_TARGET_HZ = 60f
 
     data class Mode(val modeId: Int, val width: Int, val height: Int, val refreshRate: Float)
