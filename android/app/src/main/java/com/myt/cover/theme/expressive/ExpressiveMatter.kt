@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -69,10 +70,17 @@ fun ExReel(
     val latestCount = rememberUpdatedState(count)
     val latestStep = rememberUpdatedState(dragStepDp)
 
-    val liveFocus = if (dragging) {
-        Matter.focusAfterDrag(safeFocus, -dragDeltaDp, dragStepDp, count)
-    } else {
-        focusAnim.value
+    // 逐帧的浮点焦点只在图层阶段读（见下），组合期只关心「焦点落在哪一档」：
+    // 用 derivedStateOf 收成 Int，跨过半档才重组一次，旋转 / 拖拽期间不再每帧重组整组圆盘内容。
+    val focusNow by remember(safeFocus, dragStepDp, count) {
+        derivedStateOf {
+            val f = if (dragging) {
+                Matter.focusAfterDrag(safeFocus, -dragDeltaDp, dragStepDp, count)
+            } else {
+                focusAnim.value
+            }
+            f.roundToInt()
+        }
     }
 
     Box(
@@ -120,16 +128,21 @@ fun ExReel(
         contentAlignment = Alignment.Center,
     ) {
         if (count <= 0) return@Box
-        val window = Matter.visibleWindow(liveFocus.roundToInt(), count, visibleRadius)
+        val window = Matter.visibleWindow(focusNow, count, visibleRadius)
         val camDistPx = with(density) { Matter.cameraDistance(discSize.value).dp.toPx() }
-        val focusNow = liveFocus.roundToInt()
         // 远处的先画、焦点最后画：用绘制顺序代替 zIndex，避免每帧改图层顺序。
-        window.sortedByDescending { abs(it - liveFocus) }.forEach { index ->
-            val frame = reelFrame(index - liveFocus)
+        window.sortedByDescending { abs(it - focusNow) }.forEach { index ->
             Box(
                 modifier = Modifier
                     .size(discSize)
                     .graphicsLayer {
+                        // 弹簧 / 拖拽的逐帧焦点只在图层阶段读：每帧只失效图层，不触发重组。
+                        val f = if (dragging) {
+                            Matter.focusAfterDrag(safeFocus, -dragDeltaDp, dragStepDp, count)
+                        } else {
+                            focusAnim.value
+                        }
+                        val frame = reelFrame(index - f)
                         translationX = frame.offsetX.dp.toPx()
                         scaleX = frame.scale
                         scaleY = frame.scale

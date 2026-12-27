@@ -4,7 +4,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.animateDp
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInHorizontally
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -108,6 +110,12 @@ fun ExpressiveApp(
         Box(modifier.fillMaxSize().background(palette.surface)) {
             val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
             val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            // 底栏指示器接力：记住上一帧所在页的底栏槽位，只有「从另一个一级页切过来」时交给新页的底栏当起滑点；
+            // 普通数组持有（不进快照），在组合提交后更新，不额外触发一轮重组。
+            val curDockTab = exDockTabIndex(state.view)
+            val prevDockTab = remember { intArrayOf(curDockTab) }
+            val dockFrom = prevDockTab[0].takeIf { it >= 0 && it != curDockTab } ?: -1
+            SideEffect { prevDockTab[0] = curDockTab }
             // 页面转场：播放页等沉浸页由底部整页上滑，封面随 sheet 一起进场；
             // 不使用跨页共享封面覆盖层，避免整页上滑时覆盖层提前停在落位造成收尾融合。
             Box(Modifier.fillMaxSize()) {
@@ -161,7 +169,10 @@ fun ExpressiveApp(
                         val pageScope = this
                         val sheet = view.isPlayerSheetView()
                         Box(if (sheet) Modifier else Modifier.fillMaxSize().background(exPalette().surface)) {
-                            CompositionLocalProvider(LocalExTransitionScope provides pageScope) {
+                            CompositionLocalProvider(
+                                LocalExTransitionScope provides pageScope,
+                                LocalExDockFromSlot provides dockFrom,
+                            ) {
                                 when (view) {
                     ExView.Home -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
                         ExHomeView(state = state, send = send, contentPadding = pad)
@@ -318,18 +329,22 @@ private fun pressSlideExit(dir: Int): ExitTransition = slideOutHorizontally(
 
 /**
  * 沉浸式页面（播放 / 字幕 / 视频 / 学习卡片）的底部上滑转场外壳：滑入时顶部 28dp 圆角随落位收平，滑出时重新起圆角；静止态全屏无圆角。
+ * 圆角与整页上滑用同一条 Matter.Enter 弹簧，不再挂在 220ms+160ms 延迟的 tween 上（旧版 380ms 才收平，比页面落位晚半拍，
+ * 收尾能看到圆角在页面已经停住后又自己「抹平」一下）。关闭界面动效时直接跳变。
  */
 @Composable
 private fun ExPlayerSheet(content: @Composable () -> Unit) {
     val scope = LocalExTransitionScope.current
+    val motionOn = LocalExpressiveMotion.current
     val radius = if (scope == null) {
         0.dp
     } else {
-        val r by scope.transition.animateDp(
-            transitionSpec = { tween(durationMillis = 220, delayMillis = 160) },
+        val r by scope.transition.animateFloat(
+            transitionSpec = { if (motionOn) Matter.Enter else snap() },
             label = "exPlayerSheetCorner",
-        ) { state -> if (state == EnterExitState.Visible) 0.dp else 28.dp }
-        r
+        ) { state -> if (state == EnterExitState.Visible) 0f else 28f }
+        // 弹簧（ζ0.86）收尾会极轻过冲：0 以下会得到负圆角，RoundedCornerShape 直接抛 IllegalArgumentException，必须夹住。
+        r.coerceIn(0f, 28f).dp
     }
     Box(
         modifier = Modifier
