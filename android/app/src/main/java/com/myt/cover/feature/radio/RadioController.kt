@@ -1,5 +1,6 @@
 package com.myt.cover.feature.radio
 
+import com.myt.cover.StartupTrace
 import com.myt.cover.data.RadioNowPlaying
 import com.myt.cover.data.RadioNowPlayingProvider
 import com.myt.cover.data.RadioNowPlayingRules
@@ -41,6 +42,8 @@ data class RadioState(
     val scheduleUnsupported: Boolean = false,
     val apiNowPlaying: RadioNowPlaying? = null,
     val icyNowPlaying: RadioNowPlaying? = null,
+    /** 完整目录因系统内存压力被主动释放（见 [RadioController.trimMemory]）；回到电台页时按此标记自动重新加载。 */
+    val catalogReleased: Boolean = false,
 )
 
 interface RadioPrefs {
@@ -52,6 +55,8 @@ interface RadioGateway {
     suspend fun fetchStations(category: String, force: Boolean): Pair<List<RadioStation>, Boolean>
     suspend fun fetchSchedule(station: RadioStation, nowMs: Long, force: Boolean): RadioScheduleResult
     suspend fun fetchNowPlaying(station: RadioStation): RadioNowPlaying?
+    /** 释放网关层可重建的目录内存缓存；默认空实现（单测假实现无需关心）。 */
+    fun clearMemory() {}
 }
 
 /** 直播电台控制器：目录加载、收藏、节目单与正在播放轮询。 */
@@ -168,6 +173,7 @@ class RadioController(
 
     fun load(category: String = "all", force: Boolean = false) {
         if (category == "fav") return
+        StartupTrace.mark("radio.load($category)")
         requestedCategory = category
         if (!force && categoryLoaded == category && catalogStations.isNotEmpty()) {
             if (filterJob?.isActive == true) {
@@ -216,7 +222,7 @@ class RadioController(
             radioJob?.cancel()
             radioJob = null
         }
-        emit(state.copy(loading = true, error = null))
+        emit(state.copy(loading = true, error = null, catalogReleased = false))
         lateinit var job: Job
         job = scope.launch {
             val result = runRadio { gateway.fetchStations("all", force) }
@@ -353,6 +359,37 @@ class RadioController(
         nowPlayingJob?.cancel()
         nowPlayingJob = null
         scheduleLoader.cancel()
+    }
+
+    /**
+     * 系统内存压力 / 退后台时释放完整目录（3.8 万台，堆上约 20MB）：收藏、自建台、活动台与节目单保留。
+     *
+     * - [keepPlayingCatalog] 为 true（正常退后台 UI_HIDDEN）且正在播电台时保留目录，回到前台即用；
+     * - 释放后置 [RadioState.catalogReleased]，回到电台页时由宿主按标记重新 `load()`（从磁盘缓存重建，不联网）。
+     */
+    fun trimMemory(keepPlayingCatalog: Boolean = true) {
+        runCatching { gateway.clearMemory() }
+        if (keepPlayingCatalog && state.activeStation != null) return
+        radioJob?.cancel()
+        radioJob = null
+        filterJob?.cancel()
+        filterJob = null
+        if (catalogStations.isEmpty() && categoryCache.isEmpty() && state.stations.isEmpty()) return
+        StartupTrace.mark("radio.trim.release(keepPlaying=$keepPlayingCatalog)")
+        catalogStations = emptyList()
+        categoryCache.clear()
+        categoryLoaded = null
+        requestedCategory = "all"
+        emit(
+            state.copy(
+                stations = emptyList(),
+                totalCount = 0,
+                loading = false,
+                error = null,
+                fallback = false,
+                catalogReleased = true,
+            )
+        )
     }
 
     companion object {

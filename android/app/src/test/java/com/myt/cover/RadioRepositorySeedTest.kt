@@ -125,4 +125,40 @@ class RadioRepositorySeedTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun clearMemoryDropsCatalogSoNextFetchRebuildsFromDiskCache() = runBlocking {
+        val dir = Files.createTempDirectory("radio-repo-clear").toFile()
+        try {
+            val seed = RadioParsing.encodeStations(
+                listOf(RadioStation("cooltv:seed_old", "Seed Old", "https://seed.example/old", "news"))
+            )
+            var seedLoads = 0
+            val repo = RadioRepository(dir, { seedLoads++; seed }, seedVersion = "seed-clear")
+            val (first, firstFallback) = repo.fetch("all", force = false)
+            assertTrue(firstFallback)
+            assertEquals(1, seedLoads)
+            assertTrue(first.any { it.id == "cooltv:seed_old" })
+
+            // 模拟宿主退后台/内存吃紧：目录缓存整体释放，旧目录列表不再被仓库引用。
+            repo.clearMemory()
+            // 同版本 meta 仍在：下次取目录应走磁盘缓存快速路径而不是重新解析 19MB 种子。
+            File(dir, "catalog.json").writeText(
+                RadioParsing.encodeStations(
+                    listOf(RadioStation("cache:rebuilt", "Rebuilt", "https://cache.example/new", "music"))
+                ),
+                Charsets.UTF_8,
+            )
+            val (rebuilt, _) = repo.fetch("all", force = false)
+            assertEquals(1, seedLoads)
+            assertTrue(rebuilt.any { it.id == "cache:rebuilt" })
+            // 多次 clearMemory（重复回调）幂等。
+            repo.clearMemory()
+            repo.clearMemory()
+            val (again, _) = repo.fetch("all", force = false)
+            assertTrue(again.any { it.id == "cache:rebuilt" })
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

@@ -183,11 +183,11 @@ class BackupSyncController(
         if (autoBackupJob?.isActive == true) return
         prefs.saveLastBackupDate(today)
         state = state.copy(lastBackupDate = today)
-        val snap = snapshot()
         autoBackupJob = scope.launch {
             val outcome = try {
                 withContext(io) {
-                    val outcome = gateway.writeBackup(today, SyncCodec.encode(snap))
+                    // 快照遍历进度/订阅/收藏等全部状态，放到 IO 线程构造，不占启动首帧的主线程。
+                    val outcome = gateway.writeBackup(today, SyncCodec.encode(snapshot()))
                     outcome
                 }
             } catch (c: CancellationException) {

@@ -29,6 +29,10 @@ class RadioControllerTest {
         var lastForce = false
         var nowPlaying: RadioNowPlaying? = null
         var nowPlayingCalls = 0
+        var clearCount = 0
+        override fun clearMemory() {
+            clearCount++
+        }
         var fetchHandler: (suspend (String, Boolean) -> Pair<List<RadioStation>, Boolean>)? = null
         override suspend fun fetchStations(category: String, force: Boolean): Pair<List<RadioStation>, Boolean> {
             fetchCount++
@@ -321,6 +325,55 @@ class RadioControllerTest {
         assertTrue(h.controller.state.favorites.isEmpty())
         assertEquals("[]", h.prefs.radioCustomStationsJson)
         assertEquals("[]", h.prefs.radioFavoritesJson)
+    }
+
+    @Test fun trimMemoryReleasesCatalogAndMarksForReloadThenLoadsAgain() {
+        val h = Harness()
+        h.gateway.stations = listOf(station("s1"), station("s2"))
+        h.controller.load("all")
+        h.queue.runAll()
+        assertEquals(2, h.controller.state.stations.size)
+        assertFalse(h.controller.state.catalogReleased)
+
+        h.controller.trimMemory(keepPlayingCatalog = true)
+        assertTrue(h.controller.state.stations.isEmpty())
+        assertEquals(0, h.controller.state.totalCount)
+        assertTrue(h.controller.state.loading.not())
+        assertTrue(h.controller.state.catalogReleased)
+        assertTrue(h.gateway.clearCount >= 1)
+
+        // 回到电台页触发 load：重新向网关拉取（磁盘缓存热，不联网），并清掉「已释放」标记
+        h.controller.load("all")
+        h.queue.runAll()
+        assertEquals(2, h.controller.state.stations.size)
+        assertFalse(h.controller.state.catalogReleased)
+        assertEquals(2, h.gateway.fetchCount)
+
+        // 空目录再次 trim 是幂等空操作：状态保持不变，也不会打上「已释放」标记
+        val h2 = Harness()
+        val before = h2.controller.state
+        h2.controller.trimMemory()
+        assertEquals(before, h2.controller.state)
+        assertFalse(h2.controller.state.catalogReleased)
+    }
+
+    @Test fun trimMemoryKeepsCatalogWhilePlayingAndDropsUnderLowMemory() {
+        val h = Harness()
+        h.gateway.stations = listOf(station("s1"))
+        h.controller.load("all")
+        h.queue.runAll()
+        h.controller.restoreFavorites(listOf(station("s1")))
+        h.controller.activate(station("s1"))
+        // 正常退后台且正在播：保留目录，回前台即用
+        h.controller.trimMemory(keepPlayingCatalog = true)
+        assertEquals(1, h.controller.state.stations.size)
+        assertFalse(h.controller.state.catalogReleased)
+        // 低内存压力：即便在播也释放目录；活动台与收藏保留
+        h.controller.trimMemory(keepPlayingCatalog = false)
+        assertTrue(h.controller.state.stations.isEmpty())
+        assertTrue(h.controller.state.catalogReleased)
+        assertEquals("s1", h.controller.state.activeStation?.id)
+        assertEquals(1, h.controller.state.favorites.size)
     }
 
     companion object {

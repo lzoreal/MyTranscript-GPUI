@@ -56,7 +56,8 @@ object ExpressivePrefs {
     var look by mutableStateOf(ExpressiveLook())
         private set
 
-    /** 进程内首次读取磁盘偏好；重复调用无副作用。 */
+    /** 进程内首次读取磁盘偏好；重复调用无副作用。IO 预载与首帧组合可能并发进入，加锁保证只读盘一次。 */
+    @Synchronized
     fun ensure(context: Context) {
         if (sp != null) return
         val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)

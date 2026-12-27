@@ -60,4 +60,9 @@ class AndroidRadioGateway(context: Context) : RadioGateway {
 
     override suspend fun fetchNowPlaying(station: RadioStation): RadioNowPlaying? =
         withContext(Dispatchers.IO) { nowPlaying.fetch(station) }
+
+    /** 释放仓库内存里的 37k 目录（磁盘缓存保留）；下次 fetchStations 时重新流式读缓存。 */
+    override fun clearMemory() {
+        catalog.clearMemory()
+    }
 }

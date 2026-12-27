@@ -8,7 +8,9 @@ import java.io.StringWriter
 import java.io.Writer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -886,6 +888,27 @@ class RadioRepository(
     @Volatile
     private var memoryFallback: Boolean = false
 
+    /** 内存代次：clearMemory 后递增，让清理前启动的后台刷新不再把 37k 目录写回内存。 */
+    @Volatile
+    private var memoryEpoch: Int = 0
+
+    /** 在途的后台在线刷新任务：宿主释放内存时一并取消，避免它把旧目录与合并结果一直握到全部在线源返回。 */
+    private var refreshJob: Job? = null
+
+    /**
+     * 释放完整目录（37k 台）的内存缓存：进程退后台 / 系统内存吃紧时由宿主调用，
+     * 目录本身可从磁盘缓存（catalog.json）或种子重建，下次进入电台页再读。
+     */
+    fun clearMemory() {
+        memoryEpoch++
+        memoryStations = null
+        memoryAt = 0L
+        memoryFallback = false
+        refreshJob?.cancel()
+        refreshJob = null
+        refreshing = false
+    }
+
     suspend fun fetch(category: String = "all", force: Boolean = false): Pair<List<RadioStation>, Boolean> {
         if (!force) {
             memoryFastPath()?.let { return filterCategory(it.stations, category) to it.fallback }
@@ -982,24 +1005,34 @@ class RadioRepository(
         val scope = backgroundScope ?: return
         if (refreshing) return
         refreshing = true
-        scope.launch {
+        val epoch = memoryEpoch
+        val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 val online = fetchOnline()
                 if (online.isEmpty()) return@launch
                 loadMutex.withLock {
+                    // 宿主已释放内存（退后台 / 内存吃紧）后，在线刷新直接放弃合并与落盘：
+                    // 合并 37k+ 在线源要再分配 ~20MB 堆并写 16MB 缓存，正是后台最不该做的事。
+                    if (memoryEpoch != epoch) return@withLock
                     val fallback = RadioCatalogSources.fallbackStations()
                     val merged = RadioParsing.mergeStations(fallback, online + base, "all")
                     writeCache(merged, "online")
                     remember(merged, false)
                 }
             } catch (_: CancellationException) {
-                // 进程退出/作用域取消：保留离线缓存，下次启动再刷新。
+                // 进程退出/作用域取消/宿主释放内存：保留离线缓存，下次进电台页再刷新。
             } catch (_: Exception) {
                 // 后台刷新失败不打扰用户；离线目录继续可用，banner 可手动重试。
             } finally {
-                refreshing = false
+                // 只有自己仍是当前刷新任务时才复位：clearMemory 取消旧任务后可能已启动新任务。
+                if (refreshJob === coroutineContext[Job]) {
+                    refreshing = false
+                    refreshJob = null
+                }
             }
         }
+        refreshJob = job
+        job.start()
     }
 
     private fun loadSeedStations(): List<RadioStation> = runCatching {

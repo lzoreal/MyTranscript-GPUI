@@ -621,6 +621,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val radioScheduleError: String? get() = radioState.scheduleError
     val radioScheduleFromCache: Boolean get() = radioState.scheduleFromCache
     val radioScheduleUnsupported: Boolean get() = radioState.scheduleUnsupported
+    /** 完整目录被内存回收释放；表现力主题回到电台页时按此标记自动重新加载（经典页同理可读）。 */
+    val radioCatalogReleased: Boolean get() = radioState.catalogReleased
     /** 台方 now_playing API（SomaFM / Radio Paradise / Sveriges Radio）的当前曲目；仅对活动电台展示。 */
     val radioApiNowPlaying: RadioNowPlaying? get() = radioState.apiNowPlaying
     /** ICY StreamTitle 解析结果；只在标题真正变化时更新，避免跟随 500ms 进度 tick 触发底栏重组。 */
@@ -997,9 +999,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val pressure = level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
                 level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
             if (!pressure) return
+            StartupTrace.mark("trim.level$level")
             runCatching { coverRepository.trimMemory() }
             runCatching { chartsGatewayRef?.trimMemory() }
             runCatching { RadioArtworkLoader.trimMemory() }
+            // 电台完整目录 3.8 万台在堆上约 20MB：退后台 / 内存吃紧时释放（磁盘缓存保留，回前台按标记自动重载）；
+            // 正常退后台且正在播电台时不释放，避免切回来还要重读一遍目录。未进过电台页则不创建控制器。
+            runCatching {
+                if (radioGatewayRef != null) {
+                    radioController.trimMemory(
+                        keepPlayingCatalog = level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN,
+                    )
+                }
+            }
         }
 
         override fun onLowMemory() {
@@ -1014,14 +1026,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         getApplication<Application>().registerComponentCallbacks(memoryCallbacks)
         // 明确的进度跳转（拖动/跳句/广告跳过/循环）→ 实时识别重锚解码与识别器；不做位置差值猜测，避免缓冲追赶误判。
         playback.onSeek = { posMs -> liveAsrController.onSeek(posMs) }
-        RadioArtworkLoader.initDisk(getApplication<Application>().cacheDir)
-        settingsController.initNetRoute()
+        val app = getApplication<Application>()
         // 目录加载不依赖偏好水合，尽早启动；PlaybackService 改为首次起播/切台时由 PlaybackController 惰性连接。
         reload()
         // 冷启动：偏好 JSON 解码、Keystore 解密、模型/备份/下载/插件目录扫描全部在 IO 线程完成，
         // 首帧先用空集合占位，hydrate 完成后一次性贴回 Compose 状态。
         viewModelScope.launch {
             val boot = withContext(Dispatchers.IO) {
+                // 主题偏好（myt_expressive）与主偏好 XML 的首次磁盘加载也放到这里：
+                // 否则 ExpressivePrefs.ensure 在首帧组合里、initNetRoute 在 ViewModel.init 主线程上各自同步读一次盘。
+                runCatching { ExpressivePrefs.ensure(app) }
+                runCatching { settingsController.initNetRoute() }
+                RadioArtworkLoader.initDisk(app.cacheDir)
                 // 冷启动期在 IO 线程预热共享 Rust 内核（.so 映射 + ABI 查询），主线程不等待加载。
                 @Suppress("UNUSED_EXPRESSION") runCatching { com.myt.cover.rust.RustCore.available }
                 prefs.migrateSchemaIfNeeded()
