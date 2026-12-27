@@ -1,9 +1,16 @@
 package com.myt.cover.theme.expressive
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -80,6 +87,7 @@ fun ExSearchView(
     modifier: Modifier = Modifier,
 ) {
     val p = exPalette()
+    val motionOn = LocalExpressiveMotion.current
     val q = state.searchQuery.trim()
     // 进入搜索页或再次点底栏搜索钮（tick 递增）时聚焦输入框（对齐经典 SearchOverlay 的 FocusRequester）。
     val focusRequester = remember { FocusRequester() }
@@ -142,7 +150,19 @@ fun ExSearchView(
                             .semantics { contentDescription = "搜索节目、单集、电台" },
                     )
                 }
-                if (state.searchQuery.isNotEmpty()) {
+                AnimatedVisibility(
+                    visible = state.searchQuery.isNotEmpty(),
+                    enter = if (motionOn) {
+                        fadeIn(tween(Motion.CONTROL)) + expandHorizontally(tween(Motion.CONTROL))
+                    } else {
+                        EnterTransition.None
+                    },
+                    exit = if (motionOn) {
+                        fadeOut(tween(Motion.FAST)) + shrinkHorizontally(tween(Motion.EXIT))
+                    } else {
+                        ExitTransition.None
+                    },
+                ) {
                     ExIconButton(
                         icon = MpIconKind.Close,
                         contentDescription = "清除搜索",
@@ -176,7 +196,6 @@ fun ExSearchView(
                 )
             }
         }
-        val motionOn = LocalExpressiveMotion.current
         // 最近搜索 ↔ 结果列表、范围芯片切换：内容区交叉淡化 + 轻微纵向换位；关闭「界面动效」时直切。
         val bodyKey = if (q.isEmpty()) "recent" else "results:${state.searchScope.key}"
         var lastQuery by remember { mutableStateOf(q) }
@@ -366,11 +385,17 @@ private fun SearchResultList(
 @Composable
 private fun SearchSubmitPill(enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val p = exPalette()
+    val motionOn = LocalExpressiveMotion.current
+    val bg by animateColorAsState(
+        targetValue = if (enabled) p.primary else p.primary.copy(alpha = 0.35f),
+        animationSpec = if (motionOn) tween(Motion.CONTROL, easing = Motion.Std) else snap(),
+        label = "searchPillBg",
+    )
     Box(
         modifier = modifier
             .height(40.dp)
             .clip(RoundedCornerShape(50))
-            .background(if (enabled) p.primary else p.primary.copy(alpha = 0.35f))
+            .background(bg)
             .exClick(onClick = onClick, enabled = enabled, pressScale = 0.95f)
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
