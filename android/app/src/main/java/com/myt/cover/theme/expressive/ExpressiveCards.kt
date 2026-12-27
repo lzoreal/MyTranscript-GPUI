@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,7 +23,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.ui.MpIconKind
-import com.myt.cover.ui.cleanClick
 
 /**
  * 学习卡片页（对应经典 PluginCardsScreen）：从当前在播单集的文字稿里均匀挑 4 句中英文完整的句子做卡片，
@@ -151,7 +151,7 @@ fun ExCardsView(
                         }
                     }
                     itemsIndexed(c.lines, key = { _, l -> "card-${l.index}" }, contentType = { _, _ -> "card" }) { _, line ->
-                        Column(Modifier.fillMaxWidth().padding(top = 20.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(top = 20.dp).then(exAnimateItem())) {
                             ExText(
                                 text = "“${line.en}”",
                                 size = 17.sp,
@@ -189,7 +189,8 @@ fun ExCardsView(
                                     color = p.primary,
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(10.dp))
-                                        .cleanClick(onClick = { send(ExIntent.PlayCard(c.episodeId, line.startSec)) })
+                                        .minimumInteractiveComponentSize()
+                                        .exClick(onClick = { send(ExIntent.PlayCard(c.episodeId, line.startSec)) }, pressScale = 0.94f, highlight = 0.05f)
                                         .padding(horizontal = 8.dp, vertical = 7.dp),
                                 )
                             }

@@ -257,7 +257,7 @@ fun ExShowView(
                     ) {
                         ExLoadingDots(tint = p.primary)
                         Spacer(Modifier.width(10.dp))
-                        ExText("正在加载全部集数", size = 13.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant)
+                        ExStateText(text = "正在加载全部集数", size = 13.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant)
                     }
                 }
             }

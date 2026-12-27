@@ -263,7 +263,7 @@ fun ExStatsView(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 items(months, key = { "${st.year}-${it.month}" }) { card ->
-                    ExStatMonthCard(card)
+                    ExStatMonthCard(card, modifier = exAnimateItem())
                 }
             }
         }

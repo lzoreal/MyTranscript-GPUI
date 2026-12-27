@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,7 +54,6 @@ import com.myt.cover.reader.EpisodeAsk
 import com.myt.cover.ui.Motion
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
-import com.myt.cover.ui.cleanClick
 
 /**
  * 单集详情正文四面板（对应经典 EpisodePanels / AsrUi）：广告区间、Podcasting 2.0 扩展、本集问答、离线语音转写。
@@ -144,7 +144,8 @@ private fun PanelLinkText(label: String, tint: Color, onClick: () -> Unit) {
         color = tint,
         modifier = Modifier
             .clip(RoundedCornerShape(10.dp))
-            .cleanClick(onClick = onClick)
+            .minimumInteractiveComponentSize()
+            .exClick(onClick = onClick, pressScale = 0.94f, highlight = 0.05f)
             .padding(horizontal = 8.dp, vertical = 7.dp),
     )
 }
@@ -249,7 +250,7 @@ internal fun ExAdPanelItem(ad: ExAdPanel, episodeId: String, send: (ExIntent) ->
                                     modifier = Modifier
                                         .size(30.dp)
                                         .clip(CircleShape)
-                                        .cleanClick(onClick = { send(ExIntent.AdRemoveRange(episodeId, index)) })
+                                        .exClick(onClick = { send(ExIntent.AdRemoveRange(episodeId, index)) }, pressScale = 0.90f, highlight = 0.05f)
                                         .semantics { contentDescription = "移除区间" },
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -453,7 +454,7 @@ internal fun ExAskPanelItem(ask: ExAskPanel, episodeId: String, send: (ExIntent)
                     modifier = Modifier
                         .size(32.dp)
                         .clip(CircleShape)
-                        .cleanClick(onClick = { send(ExIntent.AskQueryChange(episodeId, "")) })
+                        .exClick(onClick = { send(ExIntent.AskQueryChange(episodeId, "")) }, pressScale = 0.90f, highlight = 0.05f)
                         .semantics { contentDescription = "清除提问" },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -589,7 +590,7 @@ internal fun ExAskPanelItem(ask: ExAskPanel, episodeId: String, send: (ExIntent)
                                 .padding(top = 8.dp)
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(p.onSurface.copy(alpha = 0.05f))
-                                .cleanClick(onClick = { send(ExIntent.AskJump(episodeId, hit.startSec)) })
+                                .exClick(onClick = { send(ExIntent.AskJump(episodeId, hit.startSec)) }, pressScale = 0.985f, highlight = 0.04f)
                                 .padding(horizontal = 13.dp, vertical = 10.dp),
                         ) {
                             ExText(text = hit.clock, size = 11.5.sp, weight = FontWeight.Bold, color = p.primary)
