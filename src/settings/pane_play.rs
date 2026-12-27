@@ -104,9 +104,7 @@ impl AppState {
         out = out.child(self.filter_bar(p, crate::form::Field::ModQ, cx));
         let q = self.ui.mod_q().trim().to_lowercase();
         let hit = |name: &str, id: &str| {
-            q.is_empty()
-                || name.to_lowercase().contains(&q)
-                || id.to_lowercase().contains(&q)
+            q.is_empty() || name.to_lowercase().contains(&q) || id.to_lowercase().contains(&q)
         };
         let pages: Vec<_> = PAGE_MODULES
             .iter()
@@ -182,8 +180,7 @@ impl AppState {
         let items = crate::app::AppState::sidebar_items();
         let mut out = div().flex().flex_col();
         out = out.child(section(p, "工作台", ""));
-        for (group_top, title, small) in [(true, "", ""), (false, "你的收听", "")]
-        {
+        for (group_top, title, small) in [(true, "", ""), (false, "你的收听", "")] {
             if !group_top {
                 out = out.child(div().mt(px(20.)).child(section(p, title, small)));
             }

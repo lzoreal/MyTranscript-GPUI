@@ -1147,7 +1147,8 @@ impl AppState {
                 .rev()
                 .find(|(k, t0, _)| {
                     *k == key
-                        && now_render.duration_since(*t0).as_secs_f32() < crate::motion::HOVER_SETTLE_SECS
+                        && now_render.duration_since(*t0).as_secs_f32()
+                            < crate::motion::HOVER_SETTLE_SECS
                 })
                 .map(|(_, _, seq)| *seq)
         };
@@ -2517,8 +2518,7 @@ impl AppState {
                             card = card.child(
                                 act.with_animation(
                                     gpui::ElementId::Name(
-                                        format!("poster-act-in-{variant}-{n}-{hover_gen}")
-                                            .into(),
+                                        format!("poster-act-in-{variant}-{n}-{hover_gen}").into(),
                                     ),
                                     Animation::new(crate::motion::anim_dur(180))
                                         .with_easing(gpui::ease_out_quint()),

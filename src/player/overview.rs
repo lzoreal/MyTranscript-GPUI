@@ -193,11 +193,7 @@ impl AppState {
                 );
             }
         }
-        if card.data.is_none()
-            && !card.busy
-            && card.error.as_deref() != Some("setup")
-            && !has_doc
-        {
+        if card.data.is_none() && !card.busy && card.error.as_deref() != Some("setup") && !has_doc {
             body = body.child(
                 div()
                     .text_size(px(11.5))

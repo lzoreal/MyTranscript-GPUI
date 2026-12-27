@@ -152,10 +152,7 @@ impl Archive {
     }
 
     pub fn show_map(&self) -> HashMap<&str, &ArchiveShow> {
-        self.shows
-            .iter()
-            .map(|s| (s.id.as_str(), s))
-            .collect()
+        self.shows.iter().map(|s| (s.id.as_str(), s)).collect()
     }
 
     /// 去重后的年份，从新到旧。
@@ -186,10 +183,7 @@ impl Archive {
     }
 
     pub fn unresolved_shows(&self) -> usize {
-        self.shows
-            .iter()
-            .filter(|s| !is_subscribable(s))
-            .count()
+        self.shows.iter().filter(|s| !is_subscribable(s)).count()
     }
 }
 
@@ -201,7 +195,8 @@ impl YearList {
     /// 榜单右侧的覆盖口径：完整原榜只报条数；不完整 / 部分收录补出 `已收录/原榜`。
     pub fn coverage_text(&self) -> String {
         let n = self.entry_count();
-        if self.completeness == "partial" || self.coverage.total > self.coverage.collected && self.coverage.total > 0
+        if self.completeness == "partial"
+            || self.coverage.total > self.coverage.collected && self.coverage.total > 0
         {
             let total = if self.coverage.total > 0 {
                 self.coverage.total
@@ -345,7 +340,9 @@ mod tests {
         let s3 = a.shows.iter().find(|s| s.id == "s3").unwrap();
         assert_eq!(s3.name, "Show A");
         assert!(!is_subscribable(s3));
-        assert!(is_subscribable(a.shows.iter().find(|s| s.id == "s1").unwrap()));
+        assert!(is_subscribable(
+            a.shows.iter().find(|s| s.id == "s1").unwrap()
+        ));
         assert_eq!(a.years(), vec![2025, 2024]);
         assert_eq!(a.outlets(), vec!["小宇宙", "TIME", "BBC"]);
         assert_eq!(a.entry_count(), 4);
@@ -367,7 +364,10 @@ mod tests {
     fn filters_by_year_outlet_and_language_in_snapshot_order() {
         let a = Archive::parse(SAMPLE).unwrap();
         let all = filter_lists(&a, &ArchiveFilter::default());
-        assert_eq!(all.iter().map(|l| l.id.as_str()).collect::<Vec<_>>(), vec!["a", "b", "c"]);
+        assert_eq!(
+            all.iter().map(|l| l.id.as_str()).collect::<Vec<_>>(),
+            vec!["a", "b", "c"]
+        );
         let zh = filter_lists(
             &a,
             &ArchiveFilter {
@@ -385,7 +385,10 @@ mod tests {
                 ..Default::default()
             },
         );
-        assert_eq!(y25.iter().map(|l| l.id.as_str()).collect::<Vec<_>>(), vec!["c"]);
+        assert_eq!(
+            y25.iter().map(|l| l.id.as_str()).collect::<Vec<_>>(),
+            vec!["c"]
+        );
         let time = filter_lists(
             &a,
             &ArchiveFilter {
@@ -402,7 +405,10 @@ mod tests {
                 ..Default::default()
             },
         );
-        assert_eq!(audience.iter().map(|l| l.id.as_str()).collect::<Vec<_>>(), vec!["a"]);
+        assert_eq!(
+            audience.iter().map(|l| l.id.as_str()).collect::<Vec<_>>(),
+            vec!["a"]
+        );
         let editorial = filter_lists(
             &a,
             &ArchiveFilter {
@@ -410,7 +416,10 @@ mod tests {
                 ..Default::default()
             },
         );
-        assert_eq!(editorial.iter().map(|l| l.id.as_str()).collect::<Vec<_>>(), vec!["b"]);
+        assert_eq!(
+            editorial.iter().map(|l| l.id.as_str()).collect::<Vec<_>>(),
+            vec!["b"]
+        );
         // 缺 sourceType 的旧快照按 editorial 展示，空串也可用于筛选。
         assert_eq!(a.lists[2].source_type_label(), "媒体评选");
         let legacy = filter_lists(
@@ -420,7 +429,10 @@ mod tests {
                 ..Default::default()
             },
         );
-        assert_eq!(legacy.iter().map(|l| l.id.as_str()).collect::<Vec<_>>(), vec!["c"]);
+        assert_eq!(
+            legacy.iter().map(|l| l.id.as_str()).collect::<Vec<_>>(),
+            vec!["c"]
+        );
     }
 
     #[test]
@@ -453,34 +465,55 @@ mod tests {
         assert_eq!(a.shows.len(), 1106);
         assert_eq!(a.entry_count(), 1977);
         assert_eq!(
-            a.lists.iter().filter(|l| l.source_type == "editorial").count(),
+            a.lists
+                .iter()
+                .filter(|l| l.source_type == "editorial")
+                .count(),
             63
         );
         assert_eq!(
-            a.lists.iter().filter(|l| l.source_type == "platform_chart").count(),
+            a.lists
+                .iter()
+                .filter(|l| l.source_type == "platform_chart")
+                .count(),
             17
         );
         assert_eq!(
-            a.lists.iter().filter(|l| l.source_type == "audience_choice").count(),
+            a.lists
+                .iter()
+                .filter(|l| l.source_type == "audience_choice")
+                .count(),
             4
         );
         assert_eq!(
-            a.lists.iter().filter(|l| l.source_type == "industry_award").count(),
+            a.lists
+                .iter()
+                .filter(|l| l.source_type == "industry_award")
+                .count(),
             20
         );
         assert_eq!(
-            a.lists.iter().filter(|l| l.source_type == "genre_selection").count(),
+            a.lists
+                .iter()
+                .filter(|l| l.source_type == "genre_selection")
+                .count(),
             9
         );
         assert!(
-            a.lists.iter().all(|l| !l.source_type.is_empty() && l.source_type_label() != "其他"),
+            a.lists
+                .iter()
+                .all(|l| !l.source_type.is_empty() && l.source_type_label() != "其他"),
             "每份榜单都要有已知 sourceType"
         );
         let ids: HashSet<&str> = a.shows.iter().map(|s| s.id.as_str()).collect();
         for list in &a.lists {
             for sec in &list.sections {
                 for e in &sec.entries {
-                    assert!(ids.contains(e.show_id.as_str()), "dangling showId {}", e.show_id);
+                    assert!(
+                        ids.contains(e.show_id.as_str()),
+                        "dangling showId {}",
+                        e.show_id
+                    );
                 }
             }
         }

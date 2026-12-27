@@ -840,7 +840,7 @@ impl AppState {
         body.child(sched_box)
     }
 
-/// 发现页「播客详情」：hero 资料区 + 上榜记录 + 最近单集；未订阅时只读预览。
+    /// 发现页「播客详情」：hero 资料区 + 上榜记录 + 最近单集；未订阅时只读预览。
     pub(crate) fn sheet_arm_podcast_detail(
         &mut self,
         mut body: Div,
@@ -1127,11 +1127,19 @@ impl AppState {
         // —— 最近单集 ——
         let tail = match &pv.status {
             crate::state::ui::PodcastPreviewStatus::Loading => {
-                if has_feed { "读取中".to_string() } else { String::new() }
+                if has_feed {
+                    "读取中".to_string()
+                } else {
+                    String::new()
+                }
             }
             crate::state::ui::PodcastPreviewStatus::Failed(_) => String::new(),
             crate::state::ui::PodcastPreviewStatus::Ready(eps) => {
-                if eps.is_empty() { String::new() } else { format!("{} 集", eps.len()) }
+                if eps.is_empty() {
+                    String::new()
+                } else {
+                    format!("{} 集", eps.len())
+                }
             }
         };
         let mut eps_area = div()
@@ -1178,14 +1186,9 @@ impl AppState {
         match &pv.status {
             crate::state::ui::PodcastPreviewStatus::Loading => {
                 let mut sk = div().flex().flex_col().pt(px(2.));
-                for (i, (w1, w2)) in [
-                    (0.62, 0.28),
-                    (0.48, 0.24),
-                    (0.70, 0.32),
-                    (0.40, 0.22),
-                ]
-                .into_iter()
-                .enumerate()
+                for (i, (w1, w2)) in [(0.62, 0.28), (0.48, 0.24), (0.70, 0.32), (0.40, 0.22)]
+                    .into_iter()
+                    .enumerate()
                 {
                     sk = sk.child(
                         div()
@@ -1307,18 +1310,24 @@ impl AppState {
                         if ep.seconds > 0 {
                             tail.push(duration_label(ep.seconds));
                         }
-                        let mut col = div().flex_1().min_w(px(0.)).flex().flex_col().gap(px(3.)).child(
-                            div()
-                                .font_family(p.font())
-                                .text_size(px(13.))
-                                .line_height(px(18.))
-                                .when(i == 0, |d| d.font_weight(gpui::FontWeight::MEDIUM))
-                                .text_color(if i == 0 { p.bright } else { p.ink })
-                                .whitespace_nowrap()
-                                .overflow_hidden()
-                                .text_ellipsis()
-                                .child(ep.title.clone()),
-                        );
+                        let mut col = div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .flex()
+                            .flex_col()
+                            .gap(px(3.))
+                            .child(
+                                div()
+                                    .font_family(p.font())
+                                    .text_size(px(13.))
+                                    .line_height(px(18.))
+                                    .when(i == 0, |d| d.font_weight(gpui::FontWeight::MEDIUM))
+                                    .text_color(if i == 0 { p.bright } else { p.ink })
+                                    .whitespace_nowrap()
+                                    .overflow_hidden()
+                                    .text_ellipsis()
+                                    .child(ep.title.clone()),
+                            );
                         if !tail.is_empty() {
                             col = col.child(
                                 div()

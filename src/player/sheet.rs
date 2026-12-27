@@ -202,14 +202,12 @@ impl AppState {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let detail = kind == Sheet::PodcastDetail;
-        let mut shadows = vec![
-            BoxShadow::new(px(0.), px(18.), p.shadow().into()).blur_radius(px(48.)),
-        ];
+        let mut shadows =
+            vec![BoxShadow::new(px(0.), px(18.), p.shadow().into()).blur_radius(px(48.))];
         if detail && p.dark {
             // 详情浮层：在常规投影下再垫一层主题强调色的极淡辉光，把暗红 hero 从背景里托起来。
             shadows.push(
-                BoxShadow::new(px(0.), px(10.), p.accent.opacity(0.16).into())
-                    .blur_radius(px(42.)),
+                BoxShadow::new(px(0.), px(10.), p.accent.opacity(0.16).into()).blur_radius(px(42.)),
             );
         }
         let panel = div()

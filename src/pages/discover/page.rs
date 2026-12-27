@@ -136,7 +136,8 @@ impl AppState {
             .border_color(p.line);
         for (i, label) in ["排行榜", "在线搜索", "本站目录", "年度榜单"]
             .into_iter()
-            .enumerate() {
+            .enumerate()
+        {
             let on = i as u8 == dtab;
             tabs_row = tabs_row.child(
                 div()
