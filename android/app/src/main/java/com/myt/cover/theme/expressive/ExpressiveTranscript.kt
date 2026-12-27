@@ -601,7 +601,7 @@ metrics = metrics,
                 motionOn = motionOn,
                 projected = i == projectedIndex,
                 modifier = Modifier.testTag("ex-tr-line-$i"),
-                wrapperModifier = Modifier.testTag("ex-tr-line-wrap-$i"),
+                wrapperModifier = Modifier.testTag("ex-tr-line-wrap-$i").then(exAnimateItem()),
             )
         }
     }
@@ -1206,7 +1206,7 @@ private fun TranscriptEmptyNotice(
         modifier = modifier,
         horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
     ) {
-        ExText(
+        ExStateText(
             text = error ?: if (state.transcriptLoading) "正在加载文字稿…" else "暂无文字稿",
             size = 14.sp,
             weight = FontWeight.Medium,

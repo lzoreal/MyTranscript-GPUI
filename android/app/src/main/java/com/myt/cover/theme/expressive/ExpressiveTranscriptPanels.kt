@@ -174,7 +174,7 @@ private fun ExTranscriptPanelBody(
 @Composable
 private fun ExReaderPanelEmpty(label: String, modifier: Modifier = Modifier) {
     val p = exPalette()
-    ExText(
+    ExStateText(
         text = label,
         size = 14.sp,
         weight = FontWeight.Medium,

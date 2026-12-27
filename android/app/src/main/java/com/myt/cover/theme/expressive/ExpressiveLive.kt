@@ -1,5 +1,9 @@
 package com.myt.cover.theme.expressive
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.myt.cover.ui.Motion
 import kotlin.math.roundToInt
 
 /**
@@ -51,6 +57,33 @@ fun ExLiveAsrBar(state: ExUiState, send: (ExIntent) -> Unit, modifier: Modifier 
     if (!live.visible) return
     val p = exPalette()
     val errColor = exLiveErrColor(p)
+    val motionOn = LocalExpressiveMotion.current
+    val colorSpec = if (motionOn) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap()
+    val dotColor by animateColorAsState(
+        targetValue = if (live.err) errColor else p.primary,
+        animationSpec = colorSpec,
+        label = "liveDotColor",
+    )
+    val textColor by animateColorAsState(
+        targetValue = if (live.err) errColor else p.onSurfaceVariant,
+        animationSpec = colorSpec,
+        label = "liveTextColor",
+    )
+    val badgeBg by animateColorAsState(
+        targetValue = if (live.paused) p.onSurfaceVariant.copy(alpha = 0.10f) else p.primary.copy(alpha = 0.12f),
+        animationSpec = colorSpec,
+        label = "liveBadgeBg",
+    )
+    val badgeTint by animateColorAsState(
+        targetValue = if (live.paused) p.onSurfaceVariant else p.primary,
+        animationSpec = colorSpec,
+        label = "liveBadgeTint",
+    )
+    val progress by animateFloatAsState(
+        targetValue = live.progress.coerceIn(0f, 1f),
+        animationSpec = if (motionOn) tween(Motion.FAST, easing = Motion.Linear) else snap(),
+        label = "liveProgress",
+    )
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -67,21 +100,21 @@ fun ExLiveAsrBar(state: ExUiState, send: (ExIntent) -> Unit, modifier: Modifier 
                 Modifier
                     .size(7.dp)
                     .clip(CircleShape)
-                    .background(if (live.err) errColor else p.primary)
+                    .background(dotColor)
                     .semantics { contentDescription = if (live.err) "实时识别出错" else "实时识别中" }
             )
             ExText(
                 text = live.text.ifBlank { "实时识别中…" },
                 size = 12.5.sp,
                 weight = FontWeight.Medium,
-                color = if (live.err) errColor else p.onSurfaceVariant,
+                color = textColor,
                 modifier = Modifier.weight(1f),
             )
             if (!live.err && (live.stream || live.leadSecs > 0)) {
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(if (live.paused) p.onSurfaceVariant.copy(alpha = 0.10f) else p.primary.copy(alpha = 0.12f))
+                        .background(badgeBg)
                         .padding(horizontal = 7.dp, vertical = 3.dp)
                         .semantics {
                             contentDescription = when {
@@ -99,7 +132,7 @@ fun ExLiveAsrBar(state: ExUiState, send: (ExIntent) -> Unit, modifier: Modifier 
                         },
                         size = 11.sp,
                         weight = FontWeight.SemiBold,
-                        color = if (live.paused) p.onSurfaceVariant else p.primary,
+                        color = badgeTint,
                     )
                 }
             }
@@ -129,7 +162,7 @@ fun ExLiveAsrBar(state: ExUiState, send: (ExIntent) -> Unit, modifier: Modifier 
             ) {
                 Box(
                     Modifier
-                        .fillMaxWidth(live.progress.coerceIn(0f, 1f))
+                        .fillMaxWidth(progress)
                         .height(3.dp)
                         .background(p.primary)
                 )
@@ -189,13 +222,26 @@ fun ExLiveTranscript(state: ExUiState, modifier: Modifier = Modifier) {
             )
         }
         if (lines.isEmpty()) {
-            ExText(
-                text = if (live.err) "本次会话没有识别出文字" else "实时识别中…",
-                color = p.onSurfaceVariant,
-                size = 16.sp,
-                weight = FontWeight.Medium,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 20.dp),
-            )
+            val emptyModifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 20.dp)
+            if (live.err) {
+                ExStateText(
+                    text = "本次会话没有识别出文字",
+                    color = p.onSurfaceVariant,
+                    size = 16.sp,
+                    weight = FontWeight.Medium,
+                    modifier = emptyModifier,
+                )
+            } else {
+                ExThinkingText(
+                    text = "实时识别中…",
+                    color = p.onSurfaceVariant,
+                    size = 16.sp,
+                    weight = FontWeight.Medium,
+                    dotSize = 9.dp,
+                    dotGap = 9.dp,
+                    modifier = emptyModifier,
+                )
+            }
         } else {
             LazyColumn(
                 state = listState,
@@ -214,18 +260,45 @@ fun ExLiveTranscript(state: ExUiState, modifier: Modifier = Modifier) {
 @Composable
 private fun ExLiveRow(line: ExLiveLine, active: Boolean, accent: Color, modifier: Modifier = Modifier) {
     val p = exPalette()
+    val spec = if (LocalExpressiveMotion.current) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap()
+    val rowBg by animateColorAsState(
+        targetValue = if (active) p.primary.copy(alpha = 0.06f) else Color.Transparent,
+        animationSpec = spec,
+        label = "liveRowBg",
+    )
+    val clockColor by animateColorAsState(
+        targetValue = if (active) accent else p.onSurfaceFaint,
+        animationSpec = spec,
+        label = "liveRowClock",
+    )
+    val textColor by animateColorAsState(
+        targetValue = if (active) p.onSurface else p.onSurfaceVariant.copy(alpha = 0.78f),
+        animationSpec = spec,
+        label = "liveRowText",
+    )
+    val sizeSpec = if (LocalExpressiveMotion.current) tween<Float>(Motion.CONTROL, easing = Motion.Std) else snap()
+    val fontSize by animateFloatAsState(
+        targetValue = if (active) 21f else 14.5f,
+        animationSpec = sizeSpec,
+        label = "liveRowFontSize",
+    )
+    val lineHeight by animateFloatAsState(
+        targetValue = if (active) 27f else 21f,
+        animationSpec = sizeSpec,
+        label = "liveRowLineHeight",
+    )
     Row(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(if (active) p.primary.copy(alpha = 0.06f) else Color.Transparent)
+            .background(rowBg)
             .padding(vertical = 10.dp, horizontal = 10.dp)
             .semantics { selected = active },
         verticalAlignment = Alignment.Top,
     ) {
         ExText(
             text = line.clock,
-            color = if (active) accent else p.onSurfaceFaint,
+            color = clockColor,
             size = 11.sp,
             weight = FontWeight.SemiBold,
             modifier = Modifier.width(42.dp).padding(top = if (active) 6.dp else 3.dp),
@@ -238,9 +311,9 @@ private fun ExLiveRow(line: ExLiveLine, active: Boolean, accent: Color, modifier
         }
         Text(
             text = display,
-            color = if (active) p.onSurface else p.onSurfaceVariant.copy(alpha = 0.78f),
-            fontSize = if (active) 21.sp else 14.5.sp,
-            lineHeight = if (active) 27.sp else 21.sp,
+            color = textColor,
+            fontSize = fontSize.sp,
+            lineHeight = lineHeight.sp,
             fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
             fontFamily = ExFontFamily,
             modifier = Modifier.weight(1f),

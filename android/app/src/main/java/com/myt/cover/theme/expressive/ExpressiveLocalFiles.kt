@@ -1,5 +1,12 @@
 package com.myt.cover.theme.expressive
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
+import com.myt.cover.ui.Motion
 
 /**
  * 本地文件：系统文件 / 音频直链 / 录音三种导入，本机离线批量转写（进度 + 可取消），逐条移除。
@@ -137,6 +145,11 @@ fun ExLocalFilesView(
                             lineHeight = 18.sp,
                             modifier = Modifier.padding(top = 4.dp),
                         )
+                        val batchFraction by animateFloatAsState(
+                            targetValue = (state.localBatchFraction ?: 0f).coerceIn(0f, 1f),
+                            animationSpec = if (LocalExpressiveMotion.current) tween(Motion.SEEK, easing = Motion.Linear) else snap(),
+                            label = "localBatchProgress",
+                        )
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -147,7 +160,7 @@ fun ExLocalFilesView(
                         ) {
                             Box(
                                 Modifier
-                                    .fillMaxWidth((state.localBatchFraction ?: 0f).coerceIn(0f, 1f))
+                                    .fillMaxWidth(batchFraction)
                                     .height(3.dp)
                                     .background(p.primary)
                             )
@@ -434,7 +447,7 @@ private fun ExLinkSheet(state: ExUiState, send: (ExIntent) -> Unit, visible: Boo
                     .exClick(enabled = canImport, onClick = { send(ExIntent.ImportLocalLink) }, pressScale = 0.97f),
                 contentAlignment = Alignment.Center,
             ) {
-                ExText(
+                ExStateText(
                     text = if (importing) "下载中…" else "导入",
                     size = 15.sp,
                     weight = FontWeight.Bold,
@@ -457,12 +470,30 @@ private fun ExRecordSheet(state: ExUiState, send: (ExIntent) -> Unit, visible: B
         showClose = false,
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(bottom = 8.dp)) {
-            ExText(
-                text = if (saving) "正在保存录音…" else ExFormat.recordClock(state.localRecordElapsedMs),
-                size = 32.sp,
-                weight = FontWeight.ExtraBold,
-                letterSpacing = (-0.6).sp,
-            )
+            if (exMicroMotionOn()) {
+                AnimatedContent(
+                    targetState = saving,
+                    transitionSpec = {
+                        fadeIn(tween(Motion.FAST, easing = Motion.Decel)) togetherWith
+                            fadeOut(tween(90, easing = Motion.Accel))
+                    },
+                    label = "recordClockMode",
+                ) { isSaving ->
+                    ExText(
+                        text = if (isSaving) "正在保存录音…" else ExFormat.recordClock(state.localRecordElapsedMs),
+                        size = 32.sp,
+                        weight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.6).sp,
+                    )
+                }
+            } else {
+                ExText(
+                    text = if (saving) "正在保存录音…" else ExFormat.recordClock(state.localRecordElapsedMs),
+                    size = 32.sp,
+                    weight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.6).sp,
+                )
+            }
             ExText(
                 text = when {
                     saving -> "WAV"
@@ -483,14 +514,25 @@ private fun ExRecordSheet(state: ExUiState, send: (ExIntent) -> Unit, visible: B
                         .exGlass(RoundedCornerShape(18.dp), 18.dp)
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                 ) {
-                    ExText(
-                        text = live.ifBlank { "等待语音…" },
-                        size = 14.sp,
-                        weight = FontWeight.Medium,
-                        color = if (live.isBlank()) p.onSurfaceFaint else p.onSurface,
-                        maxLines = 6,
-                        lineHeight = 21.sp,
-                    )
+                    if (live.isBlank()) {
+                        ExThinkingText(
+                            text = "等待语音…",
+                            size = 14.sp,
+                            weight = FontWeight.Medium,
+                            color = p.onSurfaceFaint,
+                            dotSize = 7.dp,
+                            dotGap = 7.dp,
+                        )
+                    } else {
+                        ExText(
+                            text = live,
+                            size = 14.sp,
+                            weight = FontWeight.Medium,
+                            color = p.onSurface,
+                            maxLines = 6,
+                            lineHeight = 21.sp,
+                        )
+                    }
                 }
             }
             Row(
@@ -519,7 +561,7 @@ private fun ExRecordSheet(state: ExUiState, send: (ExIntent) -> Unit, visible: B
                         .exClick(enabled = !saving, onClick = { send(ExIntent.StopRecording) }, pressScale = 0.97f),
                     contentAlignment = Alignment.Center,
                 ) {
-                    ExText(
+                    ExStateText(
                         text = if (saving) "保存中…" else "停止并保存",
                         size = 15.sp,
                         weight = FontWeight.Bold,

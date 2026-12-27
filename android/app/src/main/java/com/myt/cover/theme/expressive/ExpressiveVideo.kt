@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -230,7 +231,7 @@ fun ExVideoView(
                                 .background(Color.Black.copy(alpha = 0.40f))
                                 .padding(horizontal = 10.dp, vertical = 4.dp),
                         ) {
-                            ExText(text = "视频缓冲中…", size = 11.sp, weight = FontWeight.Medium, color = Color.White)
+                            ExStateText(text = "视频缓冲中…", size = 11.sp, weight = FontWeight.Medium, color = Color.White)
                         }
                     }
                     // 底部进度：渐变遮罩 + 细条 + 已播 / 总长
@@ -241,7 +242,12 @@ fun ExVideoView(
                             .background(VideoProgressScrim)
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                     ) {
-                        val fraction = (v.positionMs.toFloat() / v.durationMs.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+                        val rawFraction = (v.positionMs.toFloat() / v.durationMs.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+                        val fraction by animateFloatAsState(
+                            targetValue = rawFraction,
+                            animationSpec = if (LocalExpressiveMotion.current) tween(Motion.SEEK, easing = Motion.Linear) else snap(),
+                            label = "videoProgress",
+                        )
                         Box(
                             Modifier
                                 .fillMaxWidth()
@@ -339,7 +345,7 @@ fun ExVideoView(
             val subtitleBody: @Composable (VideoSubtitleState) -> Unit = { sub ->
                 when {
                     sub.loading -> {
-                        ExText(
+                        ExStateText(
                             text = "正在加载字幕…",
                             size = 12.5.sp,
                             weight = FontWeight.Medium,
