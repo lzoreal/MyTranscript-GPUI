@@ -228,6 +228,7 @@ class RadioController(
             val result = runRadio { gateway.fetchStations("all", force) }
             if (radioJob !== job) return@launch
             result.onSuccess { (stations, fallback) ->
+                StartupTrace.mark("radio.catalogReady(n=${stations.size},fb=$fallback)")
                 catalogStations = stations
                 categoryCache.clear()
                 categoryCache["all"] = stations

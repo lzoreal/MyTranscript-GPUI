@@ -45,10 +45,13 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import com.myt.cover.StartupTrace
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -90,6 +93,15 @@ fun ExRadioView(
     val p = exPalette()
     val err = state.radioError
     val stations = state.radioStations
+    // 诊断打点：目录就绪后的首帧组合/绘制（只记一次），用于测「点电台 → 可见列表」耗时。
+    val catalogCount = stations.size
+    if (catalogCount > 0) {
+        SideEffect { StartupTrace.markOnce("radio.ui.composed(n=$catalogCount)") }
+        LaunchedEffect(catalogCount) {
+            withFrameNanos { }
+            StartupTrace.markOnce("radio.ui.drawn(n=$catalogCount)")
+        }
+    }
     val favCategory = state.radioCategory == ExRadioCat.Favorites.key
     val mineCategory = state.radioCategory == ExRadioCat.Mine.key
     val allCategory = state.radioCategory == ExRadioCat.All.key
