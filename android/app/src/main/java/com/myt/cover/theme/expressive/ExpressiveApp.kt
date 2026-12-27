@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -324,8 +325,10 @@ private fun ExTabScaffold(
                 content(PaddingValues(top = statusTop, bottom = navBottom + reserved))
             }
         }
-        // 状态栏安全区：滚动内容从顶栏下方穿过状态栏时由同色渐隐遮住，时间/电量图标不再压字。
-        val surface = exPalette().surface
+        // 状态栏安全区：滚动内容从顶栏下方穿过状态栏时由渐隐遮住。颜色取「surface 叠 10% glowA」——
+// 与 ExAmbient(Page) 在页面最顶部的环境染色一致，避免用纯 surface 平铺形成一条与主题脱节的色带。
+        val p = exPalette()
+        val topTint = lerp(p.surface, p.glowA, 0.10f)
         Box(
             Modifier
                 .align(Alignment.TopCenter)
@@ -333,8 +336,8 @@ private fun ExTabScaffold(
                 .height(statusTop + 12.dp)
                 .background(
                     Brush.verticalGradient(
-                        0f to surface,
-                        0.82f to surface,
+                        0f to topTint,
+                        0.72f to topTint,
                         1f to Color.Transparent,
                     )
                 )
