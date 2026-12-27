@@ -358,7 +358,11 @@ object ExpressiveMapping {
         val all = shows.filter { it.cat != "外部源" }.ifEmpty { shows }
         val filtered = if (chip == null) all else all.filter { it.cat == chip }
         val pool = filtered.ifEmpty { all }
-        val ranked = all.sortedByDescending { episodesCount(it.id) }.take(featured).mapIndexed { index, show ->
+        // 单集数每个节目只查一次：sortedByDescending 的比较器会对同一节目重复取值 O(log n) 次，
+        // 而 episodesCount 要穿过 VM/Resolver 读快照状态，整本目录（数百档）时会在首帧吃掉可观的主线程时间。
+        val countById = HashMap<String, Int>(all.size * 2)
+        for (show in all) countById[show.id] = episodesCount(show.id)
+        val ranked = all.sortedByDescending { countById[it.id] ?: 0 }.take(featured).mapIndexed { index, show ->
             ExShowCard(
                 id = show.id, show = show, name = show.name,
                 meta = listOf(show.host, show.cat).filter { it.isNotBlank() }.joinToString(" · "),

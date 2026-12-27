@@ -1,6 +1,5 @@
 package com.myt.cover.theme.expressive
 
-import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
@@ -30,7 +29,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -42,11 +40,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import com.myt.cover.feature.ui.GlassQuality
-import com.myt.cover.feature.ui.LocalGlassQuality
-import com.myt.cover.feature.ui.resolveGlassQuality
 import com.myt.cover.ui.LocalMotionEnabled
 import com.myt.cover.ui.motion.Matter
 import com.myt.cover.ui.motion.typed
@@ -102,12 +95,8 @@ fun ExpressiveApp(
     val matterOn = state.motion && state.matter
     val bassActive = state.view == ExView.Transcript && state.isPlaying && matterOn
     val bass = rememberBassLevel(active = bassActive, still = !matterOn, source = bassSource)
-    // 页面内容录进 LayerBackdrop：底栏 / 迷你条 / 浮层与页内玻璃面采样真实后景做模糊、折射与铺纱。
-    // 明暗 / 色板 / 玻璃参数变化时换新 backdrop，避免底栏与迷你条继续采样旧主题的冻结快照。
-    val exBackdrop = key(palette, state.glass, state.glassStrength) { rememberLayerBackdrop() }
 
     CompositionLocalProvider(
-        LocalExBackdrop provides exBackdrop,
         LocalExpressiveChrome provides chrome,
         LocalExpressiveMotion provides state.motion,
         LocalExpressiveMatter provides matterOn,
@@ -305,25 +294,15 @@ private fun ExTabScaffold(
     // 单集胶囊优先（电台停在后台或已切回单集时由单集胶囊接管）；否则有活动台时显示电台胶囊。
     // 电台页自身有在播卡片，不再叠一条胶囊。
     val hasBar = state.nowPlaying != null || (state.radioOnAir != null && state.view != ExView.Radio)
-    val backdrop = LocalExBackdrop.current
-    val effectiveGlass = resolveGlassQuality(LocalGlassQuality.current)
-    val recordBackdrop = state.glass && state.glassStrength > 0 && effectiveGlass != GlassQuality.OFF &&
-        backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     Box(Modifier.fillMaxSize()) {
-        // 只录制「氛围底 + 页面内容」；迷你胶囊/底栏在录制层之外，才能采样到真实页面内容。
-        Box(
-            Modifier
-                .fillMaxSize()
-                .then(if (recordBackdrop) Modifier.layerBackdrop(backdrop!!) else Modifier)
-        ) {
-            // 录制层内的页面自身不再消费 backdrop：同层既递归录制又 drawBackdrop 会让 HWUI 的
-            // RenderNode 形成自引用，RenderThread 在 prepareTreeImpl 无限递归导致原生栈溢出闪退。
-            // 页内卡片退回 AGSL 高光兜底；录制层外的底栏 / 迷你条 / Sheet 仍采样真实页面后景。
-            CompositionLocalProvider(LocalExBackdrop provides null) {
-                ExAmbient(ExAmbientMode.Page, Modifier.matchParentSize())
-                val reserved = 64.dp + 10.dp + (if (hasBar) 56.dp + 10.dp else 0.dp) + 12.dp
-                content(PaddingValues(top = statusTop, bottom = navBottom + reserved))
-            }
+        // 不再给整页录 LayerBackdrop：底栏 / 迷你条 / 浮层都是实底（opaqueFill）不采样后景，
+        // 页内玻璃面本来也拿不到 backdrop（见下），整页 `layerBackdrop` 每帧会白白多录一个全屏
+        // 图层（首帧换页时尤其贵）。只有设置页的材质样张保留局部小 backdrop（自建、自消费）。
+        // 页内玻璃面退回 AGSL 高光兜底；同时避免同层「录制 + drawBackdrop」的 HWUI RenderNode 自引用。
+        CompositionLocalProvider(LocalExBackdrop provides null) {
+            ExAmbient(ExAmbientMode.Page, Modifier.matchParentSize())
+            val reserved = 64.dp + 10.dp + (if (hasBar) 56.dp + 10.dp else 0.dp) + 12.dp
+            content(PaddingValues(top = statusTop, bottom = navBottom + reserved))
         }
         // 状态栏安全区：滚动内容从顶栏下方穿过状态栏时由渐隐遮住。颜色取「surface 叠 10% glowA」——
 // 与 ExAmbient(Page) 在页面最顶部的环境染色一致，避免用纯 surface 平铺形成一条与主题脱节的色带。

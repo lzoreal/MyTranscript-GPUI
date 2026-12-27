@@ -13,9 +13,10 @@ import com.kyant.backdrop.effects.vibrancy
 import kotlin.math.max
 
 /**
- * 表现力主题的页面 backdrop：由一级页面把「氛围底 + 页面内容」录进 LayerBackdrop，
- * 底栏 / 迷你条 / 浮层与卡片通过 drawBackdrop 对真实后景做模糊、增饱和、折射与着色铺纱。
- * 未提供或设备不支持时退回原来的实底 + 高光兜底，保证列表不透字。
+ * 表现力主题的局部 backdrop：仅由设置页的液态玻璃强度样张自建并供样张内的玻璃圆片采样
+ * （[com.kyant.backdrop.backdrops.LayerBackdrop]）。一级页面不再给整页录制 backdrop——
+ * 底栏 / 迷你条 / 浮层都是实底（opaqueFill）不采样后景，整页录制只会每帧白录一层全屏图层。
+ * 未提供或设备不支持时，[exGlass] 退回 AGSL 高光 + 实底兜底，保证列表不透字。
  */
 val LocalExBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
 

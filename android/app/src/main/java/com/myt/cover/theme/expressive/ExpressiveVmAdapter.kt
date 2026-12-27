@@ -338,6 +338,11 @@ class ExpressiveBridge internal constructor(
     private var cachedUnreadCount: Int = 0
     private var cachedUnreadByShow: Map<String, Int> = emptyMap()
 
+    // 发现页派生缓存：整本目录排序 / 分组只在节目表、目录数据、订阅集合或分类芯片变化时重算；
+    // 停留在发现页时宿主每次重组（播放进度 tick、明暗切换、浮层开合）不再重跑一遍映射。
+    private var cachedDiscoverKey: List<Any?>? = null
+    private var cachedDiscover: ExDiscover = ExDiscover()
+
     private var linesSource: List<TranscriptLine>? = null
     private var linesEpisodeId: String? = null
     private var mappedLines: List<ExTranscriptLine> = emptyList()
@@ -787,12 +792,19 @@ class ExpressiveBridge internal constructor(
             // 发现页：排行榜（按单集数）、精选合集、本站目录都由目录实时派生；仅发现视图读取，其它页面不订阅。
             val onDiscover = ui.view == ExView.Discover
             val discover = if (onDiscover) {
-                ExpressiveMapping.discover(
-                    shows = shows,
-                    episodesCount = { id -> vm.episodesOf(id).size },
-                    subscribed = { id -> vm.isSubscribed(id) },
-                    chip = ui.discoverChip,
-                )
+                val chip = ui.discoverChip
+                val subs = vm.subscriptions
+                val key = listOf(shows, data, subs, chip)
+                if (key != cachedDiscoverKey) {
+                    cachedDiscover = ExpressiveMapping.discover(
+                        shows = shows,
+                        episodesCount = { id -> vm.episodesOf(id).size },
+                        subscribed = { id -> id in subs },
+                        chip = chip,
+                    )
+                    cachedDiscoverKey = key
+                }
+                cachedDiscover
             } else {
                 ExDiscover()
             }
