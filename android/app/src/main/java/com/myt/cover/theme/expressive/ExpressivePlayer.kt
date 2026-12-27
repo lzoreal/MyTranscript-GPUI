@@ -2,6 +2,7 @@ package com.myt.cover.theme.expressive
 
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -369,15 +370,26 @@ private fun FootRow(
         horizontalArrangement = Arrangement.spacedBy(3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val motionOn = LocalExpressiveMotion.current
+        val colorSpec = if (motionOn) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap()
         specs.forEachIndexed { i, spec ->
             val shape = connectedSlotShape(i, specs.size)
-            val fg = if (spec.selected) p.onPrimary else p.onSurfaceVariant
+            val bg by animateColorAsState(
+                targetValue = if (spec.selected) p.primary else p.surfaceHigh,
+                animationSpec = colorSpec,
+                label = "footSlotBg",
+            )
+            val fg by animateColorAsState(
+                targetValue = if (spec.selected) p.onPrimary else p.onSurfaceVariant,
+                animationSpec = colorSpec,
+                label = "footSlotFg",
+            )
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
                     .clip(shape)
-                    .background(if (spec.selected) p.primary else p.surfaceHigh)
+                    .background(bg)
                     .exClick(onClick = spec.onClick, pressScale = 0.96f, highlight = 0.05f)
                     .padding(horizontal = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -478,6 +490,11 @@ private fun ExpressiveTransportRow(
 @Composable
 private fun HeartButton(liked: Boolean, send: (ExIntent) -> Unit, size: Dp = 44.dp, iconSize: Dp = 20.dp, glass: Boolean = true) {
     val p = exPalette()
+    val tint by animateColorAsState(
+        targetValue = if (liked) p.primary else p.onSurface,
+        animationSpec = if (LocalExpressiveMotion.current) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap(),
+        label = "heartTint",
+    )
     ExGlyphButton(
         glyph = if (liked) ExGlyphKind.HeartFilled else ExGlyphKind.Heart,
         contentDescription = if (liked) "取消喜欢" else "喜欢",
@@ -485,7 +502,7 @@ private fun HeartButton(liked: Boolean, send: (ExIntent) -> Unit, size: Dp = 44.
         size = size,
         iconSize = iconSize,
         glass = glass,
-        tint = if (liked) p.primary else p.onSurface,
+        tint = tint,
     )
 }
 
@@ -571,11 +588,23 @@ private fun ExPlayerExpressive(
                         ExText(showLine, size = 13.sp, weight = FontWeight.Normal, color = p.onSurfaceVariant)
                     }
                     Spacer(Modifier.width(12.dp))
+                    val motionOn = LocalExpressiveMotion.current
+                    val likeSpec = if (motionOn) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap()
+                    val likeBg by animateColorAsState(
+                        targetValue = if (state.liked) p.primary else p.surfaceHigh,
+                        animationSpec = likeSpec,
+                        label = "detailLikeBg",
+                    )
+                    val likeTint by animateColorAsState(
+                        targetValue = if (state.liked) p.onPrimary else p.onSurfaceVariant,
+                        animationSpec = likeSpec,
+                        label = "detailLikeTint",
+                    )
                     Box(
                         modifier = Modifier
                             .size(48.dp)
                             .clip(CircleShape)
-                            .background(if (state.liked) p.primary else p.surfaceHigh)
+                            .background(likeBg)
                             .exClick(onClick = { send(ExIntent.ToggleLiked) }, pressScale = 0.94f)
                             .semantics { contentDescription = if (state.liked) "取消喜欢" else "喜欢" },
                         contentAlignment = Alignment.Center,
@@ -583,7 +612,7 @@ private fun ExPlayerExpressive(
                         ExGlyph(
                             if (state.liked) ExGlyphKind.HeartFilled else ExGlyphKind.Heart,
                             Modifier,
-                            if (state.liked) p.onPrimary else p.onSurfaceVariant,
+                            likeTint,
                             22.dp,
                         )
                     }
