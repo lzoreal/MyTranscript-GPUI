@@ -1,5 +1,16 @@
 package com.myt.cover.theme.expressive
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,6 +53,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.myt.cover.ui.Motion
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
 import com.myt.cover.ui.cleanCombinedClick
@@ -50,6 +63,12 @@ private val VideoProgressScrim = Brush.verticalGradient(
     listOf(Color.Transparent, Color.Black.copy(alpha = 0.66f))
 )
 private val VideoPlayInk = Color(0xFF111111)
+
+private data class VideoSubtitleState(
+    val loading: Boolean,
+    val error: String?,
+    val empty: Boolean,
+)
 
 /**
  * 视频播放页（对应经典 VideoScreen）：16:9 舞台（真实视频画面 / 无视频封面兜底 / 播放键 / 失败重试 / 缓冲 /
@@ -131,10 +150,33 @@ fun ExVideoView(
                         )
                     }
                     StageBadge(MpIconKind.Play, "视频", Modifier.align(Alignment.TopStart).padding(12.dp))
-                    if (!v.playing && v.error == null) {
+                    val motionOn = LocalExpressiveMotion.current
+                    val overlayEnter = if (motionOn) {
+                        fadeIn(tween(Motion.CONTROL, easing = Motion.Decel))
+                    } else {
+                        EnterTransition.None
+                    }
+                    val overlayExit = if (motionOn) {
+                        fadeOut(tween(Motion.EXIT, easing = Motion.Accel))
+                    } else {
+                        ExitTransition.None
+                    }
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = !v.playing && v.error == null,
+                        modifier = Modifier.align(Alignment.Center),
+                        enter = if (motionOn) {
+                            overlayEnter + scaleIn(tween(Motion.CONTROL, easing = Motion.Decel), initialScale = 0.88f)
+                        } else {
+                            EnterTransition.None
+                        },
+                        exit = if (motionOn) {
+                            overlayExit + scaleOut(tween(Motion.EXIT, easing = Motion.Accel), targetScale = 0.88f)
+                        } else {
+                            ExitTransition.None
+                        },
+                    ) {
                         Box(
                             modifier = Modifier
-                                .align(Alignment.Center)
                                 .size(58.dp)
                                 .clip(CircleShape)
                                 .exClick(onClick = { send(ExIntent.VideoToggle) }, pressScale = 0.92f)
@@ -145,10 +187,14 @@ fun ExVideoView(
                             MpIcon(MpIconKind.Play, Modifier.size(26.dp), VideoPlayInk)
                         }
                     }
-                    if (v.error != null) {
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = v.error != null,
+                        modifier = Modifier.align(Alignment.Center),
+                        enter = overlayEnter,
+                        exit = overlayExit,
+                    ) {
                         Column(
                             modifier = Modifier
-                                .align(Alignment.Center)
                                 .padding(horizontal = 16.dp)
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(Color.Black.copy(alpha = 0.72f))
@@ -156,7 +202,7 @@ fun ExVideoView(
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             ExText(
-                                text = "视频播放失败：${v.error.take(70)}",
+                                text = "视频播放失败：${v.error?.take(70).orEmpty()}",
                                 size = 11.5.sp,
                                 weight = FontWeight.Medium,
                                 color = Color.White,
@@ -171,11 +217,15 @@ fun ExVideoView(
                                 horizontalPadding = 12.dp,
                             )
                         }
-                    } else if (v.buffering) {
+                    }
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = v.error == null && v.buffering,
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 42.dp),
+                        enter = overlayEnter,
+                        exit = overlayExit,
+                    ) {
                         Box(
                             modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(bottom = 42.dp)
                                 .clip(RoundedCornerShape(50))
                                 .background(Color.Black.copy(alpha = 0.40f))
                                 .padding(horizontal = 10.dp, vertical = 4.dp),
@@ -282,83 +332,115 @@ fun ExVideoView(
                 letterSpacing = (-0.3).sp,
                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 10.dp),
             )
-            when {
-                v.transcriptLoading -> {
-                    ExText(
-                        text = "正在加载字幕…",
-                        size = 12.5.sp,
-                        weight = FontWeight.Medium,
-                        color = p.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-                    )
-                }
-                v.transcriptError != null -> {
-                    Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
+            // 字幕四态（加载 / 失败 / 空 / 行列表）与当前句高亮：状态切换交叉淡化，行底色与字色平滑过渡。
+            val motionOn = LocalExpressiveMotion.current
+            val subtitleState = VideoSubtitleState(v.transcriptLoading, v.transcriptError, v.transcriptEmpty)
+            val colorSpec = if (motionOn) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap()
+            val subtitleBody: @Composable (VideoSubtitleState) -> Unit = { sub ->
+                when {
+                    sub.loading -> {
                         ExText(
-                            text = v.transcriptError,
+                            text = "正在加载字幕…",
                             size = 12.5.sp,
                             weight = FontWeight.Medium,
                             color = p.onSurfaceVariant,
-                            maxLines = 2,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
                         )
-                        Spacer(Modifier.height(10.dp))
-                        ExChip(text = "重新加载字幕", onClick = { send(ExIntent.ReloadVideoTranscript(v.id)) })
                     }
-                }
-                v.transcriptEmpty -> {
-                    ExText(
-                        text = "这一集没有可显示的字幕",
-                        size = 13.5.sp,
-                        weight = FontWeight.Medium,
-                        color = p.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
-                    )
-                }
-                else -> {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        v.lines.forEach { line ->
-                            val active = line.active
-                            val bg = if (active) p.primary.copy(alpha = 0.14f) else p.onSurface.copy(alpha = 0.05f)
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(bg)
-                                    .cleanCombinedClick(
-                                        pressScale = 0.985f,
-                                        highlight = 0.03f,
-                                        onClick = { send(ExIntent.VideoLineClick(v.id, line.startSec)) },
-                                        onLongClick = { send(ExIntent.VideoLineLongPress(line.index)) },
-                                    )
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                            ) {
-                                ExText(
-                                    text = line.en,
-                                    size = (if (active) 15.5f else 14.5f).times(fontScale).sp,
-                                    weight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (active) p.onSurface else p.onSurface.copy(alpha = 0.80f),
-                                    lineHeight = (if (active) 22f else 21f).times(fontScale * leadScale).sp,
-                                    maxLines = 4,
-                                    modifier = Modifier.testTag("ex-video-sub-${line.index}"),
+                    sub.error != null -> {
+                        Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
+                            ExText(
+                                text = sub.error,
+                                size = 12.5.sp,
+                                weight = FontWeight.Medium,
+                                color = p.onSurfaceVariant,
+                                maxLines = 2,
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            ExChip(text = "重新加载字幕", onClick = { send(ExIntent.ReloadVideoTranscript(v.id)) })
+                        }
+                    }
+                    sub.empty -> {
+                        ExText(
+                            text = "这一集没有可显示的字幕",
+                            size = 13.5.sp,
+                            weight = FontWeight.Medium,
+                            color = p.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
+                        )
+                    }
+                    else -> {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            v.lines.forEach { line ->
+                                val active = line.active
+                                val bg by animateColorAsState(
+                                    targetValue = if (active) p.primary.copy(alpha = 0.14f) else p.onSurface.copy(alpha = 0.05f),
+                                    animationSpec = colorSpec,
+                                    label = "videoLineBg",
                                 )
-                                if (line.zh != null) {
+                                val enTint by animateColorAsState(
+                                    targetValue = if (active) p.onSurface else p.onSurface.copy(alpha = 0.80f),
+                                    animationSpec = colorSpec,
+                                    label = "videoLineEn",
+                                )
+                                val zhTint by animateColorAsState(
+                                    targetValue = if (active) p.onSurfaceVariant else p.onSurfaceFaint,
+                                    animationSpec = colorSpec,
+                                    label = "videoLineZh",
+                                )
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(bg)
+                                        .cleanCombinedClick(
+                                            pressScale = 0.985f,
+                                            highlight = 0.03f,
+                                            onClick = { send(ExIntent.VideoLineClick(v.id, line.startSec)) },
+                                            onLongClick = { send(ExIntent.VideoLineLongPress(line.index)) },
+                                        )
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                ) {
                                     ExText(
-                                        text = line.zh,
-                                        size = (if (active) 12.5f else 11.5f).times(fontScale).sp,
-                                        weight = FontWeight.Medium,
-                                        color = if (active) p.onSurfaceVariant else p.onSurfaceFaint,
-                                        lineHeight = (18f * fontScale * leadScale).sp,
-                                        maxLines = 3,
-                                        modifier = Modifier.padding(top = 3.dp),
+                                        text = line.en,
+                                        size = (if (active) 15.5f else 14.5f).times(fontScale).sp,
+                                        weight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = enTint,
+                                        lineHeight = (if (active) 22f else 21f).times(fontScale * leadScale).sp,
+                                        maxLines = 4,
+                                        modifier = Modifier.testTag("ex-video-sub-${line.index}"),
                                     )
+                                    if (line.zh != null) {
+                                        ExText(
+                                            text = line.zh,
+                                            size = (if (active) 12.5f else 11.5f).times(fontScale).sp,
+                                            weight = FontWeight.Medium,
+                                            color = zhTint,
+                                            lineHeight = (18f * fontScale * leadScale).sp,
+                                            maxLines = 3,
+                                            modifier = Modifier.padding(top = 3.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
+            }
+            if (motionOn) {
+                AnimatedContent(
+                    targetState = subtitleState,
+                    transitionSpec = {
+                        fadeIn(tween(Motion.BASE, easing = Motion.Decel)) togetherWith
+                            fadeOut(tween(Motion.EXIT, easing = Motion.Accel))
+                    },
+                    label = "exVideoSubtitle",
+                ) { sub -> subtitleBody(sub) }
+            } else {
+                subtitleBody(subtitleState)
             }
         }
     }
