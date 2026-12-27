@@ -68,7 +68,7 @@ private data class AskResultState(
 
 /** 区块标题：19sp ExtraBold + 可选右侧状态小字。 */
 @Composable
-private fun PanelHead(title: String, state: String? = null) {
+private fun PanelHead(title: String, state: String? = null, thinking: Boolean = false) {
     val p = exPalette()
     Row(
         modifier = Modifier.fillMaxWidth().padding(top = 22.dp),
@@ -82,7 +82,24 @@ private fun PanelHead(title: String, state: String? = null) {
             modifier = Modifier.weight(1f),
         )
         if (!state.isNullOrBlank()) {
-            ExText(text = state, size = 12.sp, weight = FontWeight.Medium, color = p.onSurfaceFaint)
+            if (thinking) {
+                ExThinkingText(
+                    text = state,
+                    size = 12.sp,
+                    weight = FontWeight.Medium,
+                    color = p.onSurfaceFaint,
+                    maxLines = 1,
+                    dotSize = 6.dp,
+                    dotGap = 6.dp,
+                )
+            } else {
+                ExStateText(
+                    text = state,
+                    size = 12.sp,
+                    weight = FontWeight.Medium,
+                    color = p.onSurfaceFaint,
+                )
+            }
         }
     }
 }
@@ -151,7 +168,7 @@ internal fun ExAdPanelItem(ad: ExAdPanel, episodeId: String, send: (ExIntent) ->
         else -> "AI 语义扫描"
     }
     Column(Modifier.fillMaxWidth()) {
-        PanelHead("广告区间", stateText)
+        PanelHead("广告区间", stateText, thinking = ad.aiBusy)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -486,7 +503,7 @@ internal fun ExAskPanelItem(ask: ExAskPanel, episodeId: String, send: (ExIntent)
                     letterSpacing = 0.3.sp,
                 )
                 when {
-                    ai.loading -> ExText(
+                    ai.loading -> ExThinkingText(
                         text = "正在组织回答…",
                         size = 13.sp,
                         weight = FontWeight.Medium,
@@ -648,11 +665,13 @@ internal fun ExAsrPanelItem(asr: ExAsrPanel, episodeId: String, send: (ExIntent)
         PanelHead("离线语音转写", if (asr.modelReady) "已就绪 · ${asr.modelSizeLabel}" else null)
         if (!asr.modelReady) {
             if (asr.modelDownloading) {
-                ExText(
-                    text = "${asr.modelStage} · ${(asr.modelFraction * 100).toInt()}%",
+                ExAnimatedCounter(
+                    value = (asr.modelFraction * 100).toInt(),
+                    prefix = "${asr.modelStage} · ",
+                    suffix = "%",
+                    color = p.onSurfaceVariant,
                     size = 12.5.sp,
                     weight = FontWeight.Medium,
-                    color = p.onSurfaceVariant,
                     modifier = Modifier.padding(top = 10.dp),
                 )
                 PanelBar(asr.modelFraction)
@@ -696,11 +715,13 @@ internal fun ExAsrPanelItem(asr: ExAsrPanel, episodeId: String, send: (ExIntent)
         }
         if (!asr.local) {
             if (asr.downloadFraction != null) {
-                ExText(
-                    text = "下载本集音频 ${(asr.downloadFraction * 100).toInt()}%",
+                ExAnimatedCounter(
+                    value = (asr.downloadFraction * 100).toInt(),
+                    prefix = "下载本集音频 ",
+                    suffix = "%",
+                    color = p.onSurfaceVariant,
                     size = 12.5.sp,
                     weight = FontWeight.Medium,
-                    color = p.onSurfaceVariant,
                     modifier = Modifier.padding(top = 10.dp),
                 )
                 PanelBar(asr.downloadFraction)
@@ -721,11 +742,13 @@ internal fun ExAsrPanelItem(asr: ExAsrPanel, episodeId: String, send: (ExIntent)
             return@Column
         }
         if (asr.transcribing) {
-            ExText(
-                text = "${asr.stage} · ${(asr.fraction * 100).toInt()}%",
+            ExAnimatedCounter(
+                value = (asr.fraction * 100).toInt(),
+                prefix = "${asr.stage} · ",
+                suffix = "%",
+                color = p.onSurfaceVariant,
                 size = 12.5.sp,
                 weight = FontWeight.Medium,
-                color = p.onSurfaceVariant,
                 modifier = Modifier.padding(top = 10.dp),
             )
             PanelBar(asr.fraction)
@@ -741,7 +764,7 @@ internal fun ExAsrPanelItem(asr: ExAsrPanel, episodeId: String, send: (ExIntent)
             asr.hasCache -> "已有离线文字稿"
             else -> "已下载 · ${asr.downloadedLabel}"
         }
-        ExText(
+        ExStateText(
             text = status,
             size = 12.5.sp,
             weight = FontWeight.Medium,

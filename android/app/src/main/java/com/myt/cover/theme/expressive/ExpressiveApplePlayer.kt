@@ -241,14 +241,14 @@ internal fun ExPlayerAppleMusic(
                             )
                             AppleMusicTap(
                                 description = if (liveHere) "停止实时识别" else "实时识别",
-                                size = 36.dp,
+                                size = 48.dp,
                                 tint = liveTint,
                                 onClick = { send(ExIntent.LiveToggle) },
                             ) { tint -> MpIcon(MpIconKind.Mic, Modifier.size(19.dp), tint) }
                         }
                         AppleMusicTap(
                             description = if (state.inQueue) "移出队列" else "加入队列",
-                            size = 36.dp,
+                            size = 48.dp,
                             onClick = { send(ExIntent.ToggleQueue) },
                         ) { tint -> AppleMusicGlyph(AppleGlyph.PlusCircle, tint, 22.dp) }
                         val starScale by animateFloatAsState(
@@ -258,7 +258,7 @@ internal fun ExPlayerAppleMusic(
                         )
                         AppleMusicTap(
                             description = if (state.liked) "取消喜欢" else "喜欢",
-                            size = 36.dp,
+                            size = 48.dp,
                             onClick = { send(ExIntent.ToggleLiked) },
                         ) { tint ->
                             MpIcon(
@@ -272,15 +272,15 @@ internal fun ExPlayerAppleMusic(
                         }
                         AppleMusicTap(
                             description = "分享",
-                            size = 36.dp,
+                            size = 48.dp,
                             onClick = { send(ExIntent.ShareEpisode(ep.id)) },
-                        ) { tint -> AppleMusicGlyph(AppleGlyph.MoreVert, tint, 22.dp) }
+                        ) { tint -> MpIcon(MpIconKind.Share, Modifier.size(20.dp), tint) }
                     }
                 }
 
                 Spacer(Modifier.height(10.dp))
 
-                // 歌词条（无同步歌词时三颗等待圆点）+ 译文 / 仅英文快捷开关。
+                // 歌词条（无同步歌词时给「暂无歌词」空态，不再只显示无解释的三点）。
                 Row(
                     Modifier.fillMaxWidth().height(28.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -299,7 +299,13 @@ internal fun ExPlayerAppleMusic(
                         val lyricKey = currentLine?.takeIf { it.isNotBlank() }
                         val lyricBody: @Composable (String?) -> Unit = { line ->
                             if (line == null) {
-                                AppleMusicDots(white.copy(alpha = 0.45f))
+                                ExText(
+                                    text = "暂无歌词",
+                                    size = 13.sp,
+                                    weight = FontWeight.Medium,
+                                    color = white.copy(alpha = 0.46f),
+                                    maxLines = 1,
+                                )
                             } else {
                                 ExText(
                                     text = line,
@@ -323,6 +329,7 @@ internal fun ExPlayerAppleMusic(
                             lyricBody(lyricKey)
                         }
                     }
+                    // 译文/仅英文是全局字幕偏好（歌词、文字稿、实时字幕共用），无同步歌词时也保留入口。
                     Spacer(Modifier.width(8.dp))
                     val biBg by animateColorAsState(
                         targetValue = Color.White.copy(alpha = if (state.bilingual) 0.22f else 0.12f),

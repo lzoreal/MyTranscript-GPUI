@@ -160,6 +160,15 @@ internal fun WordSheetBody(
                     )
                 }
             }
+            if (aiLoading) {
+                ExThinkingText(
+                    text = "正在用 Gemini 释义",
+                    size = 12.5.sp,
+                    weight = FontWeight.Medium,
+                    color = p.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
             aiError?.let { err ->
                 ExText(
                     text = "AI 释义失败：$err",

@@ -205,27 +205,17 @@ private fun ExInboxRow(
                 maxLines = 1,
             )
         }
-        Spacer(Modifier.width(4.dp))
-        val readTint by animateColorAsState(
-            targetValue = if (item.unread) p.primary else p.onSurfaceVariant,
-            animationSpec = if (motionOn) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap(),
-            label = "inboxReadTint",
+        Spacer(Modifier.width(2.dp))
+        // 行尾只留两个等宽图标动作（已读勾 + 移除），不再用文字键挤占标题与元信息宽度。
+        ExIconButton(
+            icon = MpIconKind.Check,
+            contentDescription = if (item.unread) "标为已读 $title" else "标为未读 $title",
+            onClick = onToggleRead,
+            size = 36.dp,
+            iconSize = 15.dp,
+            glass = false,
+            tint = if (item.unread) p.primary else p.onSurfaceFaint,
         )
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .exClick(onClick = onToggleRead, pressScale = 0.94f, highlight = 0.05f)
-                .semantics { contentDescription = if (item.unread) "标为已读 $title" else "标为未读 $title" }
-                .padding(horizontal = 9.dp, vertical = 10.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            ExText(
-                text = if (item.unread) "标已读" else "已读",
-                size = 12.sp,
-                weight = FontWeight.SemiBold,
-                color = readTint,
-            )
-        }
         ExIconButton(
             icon = MpIconKind.Close,
             contentDescription = "移除 $title",

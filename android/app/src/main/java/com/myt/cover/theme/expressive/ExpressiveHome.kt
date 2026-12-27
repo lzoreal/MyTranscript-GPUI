@@ -744,7 +744,7 @@ private fun ExHeroCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 10.dp)
-            .height(320.dp)
+            .height(248.dp)
             .clip(heroShape)
             .exClick(onClick = onClick, pressScale = 0.99f, highlight = 0.04f),
     ) {
@@ -940,7 +940,7 @@ fun ExMiniBar(
         modifier = modifier
             .fillMaxWidth()
             .height(56.dp)
-            .exGlass(shape, 28.dp, fill = p.surfaceLow)
+            .exGlass(shape, 28.dp, fill = p.surfaceLow, opaqueFill = true)
             .padding(start = 8.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1071,7 +1071,7 @@ fun ExDock(
             modifier = Modifier
                 .weight(1f)
                 .height(64.dp)
-                .exGlass(shape, 32.dp, fill = p.surfaceLow)
+                .exGlass(shape, 32.dp, fill = p.surfaceLow, opaqueFill = true)
                 .selectableGroup()
                 .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1119,7 +1119,7 @@ fun ExDock(
             modifier = Modifier
                 .size(56.dp)
                 .exTuckAnchor(anchors, "search")
-                .exGlass(CircleShape, 28.dp, circle = true, fill = if (onSearch) p.surfaceTop else p.surfaceLow)
+                .exGlass(CircleShape, 28.dp, circle = true, fill = if (onSearch) p.surfaceTop else p.surfaceLow, opaqueFill = true)
                 .exLongClick(
                     onLongClick = { send(ExIntent.OpenDockMenu(ExDockMenu.Search)) },
                     onClick = { send(ExIntent.OpenSearch) },
@@ -1184,9 +1184,7 @@ private fun ExDockTab(
     ) {
         Box(contentAlignment = Alignment.TopEnd) {
             icon(tint)
-            if (dot) {
-                Box(Modifier.size(6.dp).clip(CircleShape).background(p.primary))
-            }
+            ExPresenceDot(visible = dot, color = p.primary)
         }
         Spacer(Modifier.height(3.dp))
         ExText(

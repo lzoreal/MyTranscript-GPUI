@@ -257,12 +257,23 @@ fun ExEpisodeView(
         } else {
             item(key = "chapters-state", contentType = "section") {
                 Column(Modifier.padding(top = 6.dp)) {
-                    ExText(
-                        text = d.chaptersStateText,
-                        size = 12.sp,
-                        weight = FontWeight.Medium,
-                        color = p.onSurfaceFaint,
-                    )
+                    if (d.aiBusy) {
+                        ExThinkingText(
+                            text = d.chaptersStateText,
+                            size = 12.sp,
+                            weight = FontWeight.Medium,
+                            color = p.onSurfaceFaint,
+                            dotSize = 6.dp,
+                            dotGap = 6.dp,
+                        )
+                    } else {
+                        ExStateText(
+                            text = d.chaptersStateText,
+                            size = 12.sp,
+                            weight = FontWeight.Medium,
+                            color = p.onSurfaceFaint,
+                        )
+                    }
                     if (d.aiError != null) {
                         ExText(
                             text = "生成章节失败：${d.aiError}",

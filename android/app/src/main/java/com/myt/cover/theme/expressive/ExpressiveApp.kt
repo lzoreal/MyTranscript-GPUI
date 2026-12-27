@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -28,11 +30,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -76,12 +81,15 @@ fun ExpressiveApp(
     defineWord: suspend (ExWord) -> Result<String> = { Result.failure(IllegalStateException("AI 释义未接入")) },
 ) {
     val dark = state.dark
-    val cover = state.nowPlaying?.show ?: state.episodes.firstOrNull()?.show
-    val palette = remember(cover?.c1, cover?.c2, dark, state.dynamicColor) {
-        if (cover != null) {
-            ExpressivePalettes.from(cover.c1, cover.c2, dark, state.dynamicColor)
+    val seedShow = state.nowPlaying?.show
+    // 电台占用播放器时没有单集封面（nowPlaying 为空）：固定回落到品牌暖赭色相，
+    // 不拿 episodes.firstOrNull 的种子封面色顶替，避免整个应用在电台/单集之间整屏变蓝或变色。
+    val hasCoverSeed = seedShow != null && seedShow.c1 != 0L && seedShow.c2 != 0L
+    val palette = remember(seedShow?.c1, seedShow?.c2, dark, state.dynamicColor, hasCoverSeed) {
+        if (hasCoverSeed) {
+            ExpressivePalettes.from(seedShow.c1, seedShow.c2, dark, state.dynamicColor)
         } else {
-            ExpressivePalettes.from(0xFF1E3E59, 0xFF0B1F2E, dark, state.dynamicColor)
+            ExpressivePalettes.from(0L, 0L, dark, dynamic = false)
         }
     }
     val chrome = remember(palette, state.glass, state.glassStrength) {
@@ -94,7 +102,8 @@ fun ExpressiveApp(
     val bassActive = state.view == ExView.Transcript && state.isPlaying && matterOn
     val bass = rememberBassLevel(active = bassActive, still = !matterOn, source = bassSource)
     // 页面内容录进 LayerBackdrop：底栏 / 迷你条 / 浮层与页内玻璃面采样真实后景做模糊、折射与铺纱。
-    val exBackdrop = rememberLayerBackdrop()
+    // 明暗 / 色板 / 玻璃参数变化时换新 backdrop，避免底栏与迷你条继续采样旧主题的冻结快照。
+    val exBackdrop = key(palette, state.glass, state.glassStrength) { rememberLayerBackdrop() }
 
     CompositionLocalProvider(
         LocalExBackdrop provides exBackdrop,
@@ -240,8 +249,21 @@ fun ExpressiveApp(
                         ExYearEndShowSheet(state = state, send = send, navBottom = navBottom)
                     }
                 }
+            // 自绘 Toast 挂在根层最上方，盖住底栏与各 Sheet；底部让开迷你播放条/控件区。
+            ExToastHost(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .zIndex(60f),
+                bottomPadding = navBottom + if (state.view.isPlayerSheetView()) 24.dp else 146.dp,
+            )
         }
     }
+}
+
+private fun ExView.isPlayerSheetView(): Boolean = when (this) {
+    ExView.Player, ExView.Transcript, ExView.Video, ExView.Cards -> true
+    else -> false
 }
 
 /**
@@ -293,10 +315,30 @@ private fun ExTabScaffold(
                 .fillMaxSize()
                 .then(if (recordBackdrop) Modifier.layerBackdrop(backdrop!!) else Modifier)
         ) {
-            ExAmbient(ExAmbientMode.Page, Modifier.matchParentSize())
-            val reserved = 64.dp + 10.dp + (if (hasBar) 56.dp + 10.dp else 0.dp) + 12.dp
-            content(PaddingValues(top = statusTop, bottom = navBottom + reserved))
+            // 录制层内的页面自身不再消费 backdrop：同层既递归录制又 drawBackdrop 会让 HWUI 的
+            // RenderNode 形成自引用，RenderThread 在 prepareTreeImpl 无限递归导致原生栈溢出闪退。
+            // 页内卡片退回 AGSL 高光兜底；录制层外的底栏 / 迷你条 / Sheet 仍采样真实页面后景。
+            CompositionLocalProvider(LocalExBackdrop provides null) {
+                ExAmbient(ExAmbientMode.Page, Modifier.matchParentSize())
+                val reserved = 64.dp + 10.dp + (if (hasBar) 56.dp + 10.dp else 0.dp) + 12.dp
+                content(PaddingValues(top = statusTop, bottom = navBottom + reserved))
+            }
         }
+        // 状态栏安全区：滚动内容从顶栏下方穿过状态栏时由同色渐隐遮住，时间/电量图标不再压字。
+        val surface = exPalette().surface
+        Box(
+            Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(statusTop + 12.dp)
+                .background(
+                    Brush.verticalGradient(
+                        0f to surface,
+                        0.82f to surface,
+                        1f to Color.Transparent,
+                    )
+                )
+        )
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)

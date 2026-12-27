@@ -162,7 +162,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         if (intent?.getBooleanExtra("myt_wiped", false) == true) {
-            android.widget.Toast.makeText(this, "已清除全部本地数据，应用已重置", android.widget.Toast.LENGTH_SHORT).show()
+            com.myt.cover.ui.showAppToast(this, "已清除全部本地数据，应用已重置")
         }
         setContent {
             AppRoot(vm, debugError, onPlayingChanged = ::onPlaybackActivityChanged) {
@@ -257,7 +257,11 @@ private fun AppRoot(
     var searchOpen by remember { mutableStateOf(false) }
     // 封面染主题已删除：App 恒由表现力主题接管整屏，ensure 负责把旧版 classic 偏好迁移掉。
     val appContext = LocalContext.current.applicationContext
-    remember(appContext) { ExpressivePrefs.ensure(appContext) }
+    // ensure 是幂等的一次性偏好迁移（sp 已初始化即直接返回）；remember 要求非 Unit 返回值。
+    remember(appContext) {
+        ExpressivePrefs.ensure(appContext)
+        true
+    }
     val expressiveOn = ExpressivePrefs.enabled
     val contentReady = !vm.isLoading && vm.loadError == null
     val playingNow = vm.playbackState.connected && vm.playbackState.isPlaying && !vm.playbackState.ended

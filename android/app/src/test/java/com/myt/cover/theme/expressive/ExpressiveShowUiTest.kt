@@ -140,9 +140,9 @@ class ExpressiveShowUiTest {
         compose.onNodeWithContentDescription("播放 第一集：开场").assertExists()
         compose.onAllNodesWithContentDescription("继续播放 第二集：骑兵冲锋").assertCountEquals(1)
         compose.onNodeWithContentDescription("播放 第三集：没有音频").assertExists()
-        // 点行 → 起播并进播放页；点当前集的圆形键 → 切换播放（不切页）
+        // 点行 → 进单集详情（不再直接起播跳播放页，避免绕开简介与章节）；点当前集的圆形键 → 切换播放（不切页）
         compose.onNodeWithText("第一集：开场").performClick()
-        assertEquals(ExIntent.PlayEpisode("x1", openPlayer = true), intents.last())
+        assertEquals(ExIntent.OpenEpisodeDetail("x1"), intents.last())
         val before = intents.size
         compose.onNodeWithContentDescription("继续播放 第二集：骑兵冲锋").performClick()
         assertEquals(before + 1, intents.size)

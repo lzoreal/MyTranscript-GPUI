@@ -333,7 +333,7 @@ private fun ExShowEpisodeRow(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .exClick(onClick = { send(ExIntent.PlayEpisode(ep.id, openPlayer = true)) }, pressScale = 0.99f, highlight = 0.04f)
+            .exClick(onClick = { send(ExIntent.OpenEpisodeDetail(ep.id)) }, pressScale = 0.99f, highlight = 0.04f)
             .padding(vertical = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

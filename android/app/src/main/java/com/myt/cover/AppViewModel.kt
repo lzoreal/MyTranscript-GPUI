@@ -13,7 +13,6 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -2068,7 +2067,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun clearAllCaches() = transcriptCacheController.clearAllCaches()
 
     fun toast(message: String) {
-        Toast.makeText(getApplication(), message, Toast.LENGTH_SHORT).show()
+        // 表现力主题根层挂有自绘 Toast 宿主时走应用内提示（统一 180/140ms 动效与暗色 token）；否则退回系统 Toast。
+        com.myt.cover.ui.showAppToast(getApplication(), message)
     }
 
     override fun onCleared() {

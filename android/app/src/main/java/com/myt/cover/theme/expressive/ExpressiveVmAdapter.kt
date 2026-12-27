@@ -411,6 +411,8 @@ class ExpressiveBridge internal constructor(
     )
 
     private var statsData: Any? = null
+    /** 二级页（我的子页 / 设置 / 搜索等）的返回落点：从「我的」进入的回到「我的」，其余回打开前页面。 */
+    private var subReturn: ExView = ExView.Home
     private var statsProgress: Map<String, Long>? = null
     private var cachedStats: ExStats? = null
     private var dayLog: ListenLog? = null
@@ -1360,6 +1362,7 @@ class ExpressiveBridge internal constructor(
                 ui = ui.copy(searchFocusTick = ui.searchFocusTick + 1)
             } else {
                 // 打开搜索与经典 SearchOverlay 同口径：每次进入都是空关键词 + 「全部」范围。
+                subReturn = ui.view
                 ui = ui.copy(
                     view = ExView.Search,
                     sheet = ExSheet.None,
@@ -1396,7 +1399,10 @@ class ExpressiveBridge internal constructor(
                     vm.subscribeOnlineHit(hit)
                 }
             }
-            ExIntent.OpenInbox -> ui = ui.copy(view = ExView.Inbox, sheet = ExSheet.None)
+            ExIntent.OpenInbox -> {
+                subReturn = ui.view
+                ui = ui.copy(view = ExView.Inbox, sheet = ExSheet.None)
+            }
             is ExIntent.OpenInboxItem -> {
                 // 与经典收件箱一致：点开即标已读，再走既有起播编排
                 vm.markInboxRead(intent.id)
@@ -1406,9 +1412,13 @@ class ExpressiveBridge internal constructor(
                 if (intent.id in vm.inboxReadIds) vm.markInboxUnread(intent.id) else vm.markInboxRead(intent.id)
             }
             is ExIntent.RemoveInboxItem -> vm.removeFromInbox(intent.id)
-            ExIntent.OpenHistory -> ui = ui.copy(view = ExView.History, sheet = ExSheet.None)
+            ExIntent.OpenHistory -> {
+                subReturn = ui.view
+                ui = ui.copy(view = ExView.History, sheet = ExSheet.None)
+            }
             // 统计模块关闭时与经典入口同口径：不打开（首页也不摆入口）
             ExIntent.OpenStats -> if (vm.moduleStats) {
+                subReturn = ui.view
                 ui = ui.copy(view = ExView.Stats, sheet = ExSheet.None, statsDay = -1, statsDate = "")
             }
             is ExIntent.SelectStatDay -> {
@@ -1418,8 +1428,14 @@ class ExpressiveBridge internal constructor(
                     ui.copy(statsDay = intent.index, statsDate = intent.date)
                 }
             }
-            ExIntent.OpenNotes -> ui = ui.copy(view = ExView.Notes, sheet = ExSheet.None)
-            ExIntent.OpenMe -> ui = ui.copy(view = ExView.Me, sheet = ExSheet.None)
+            ExIntent.OpenNotes -> {
+                subReturn = ui.view
+                ui = ui.copy(view = ExView.Notes, sheet = ExSheet.None)
+            }
+            ExIntent.OpenMe -> {
+                subReturn = ui.view
+                ui = ui.copy(view = ExView.Me, sheet = ExSheet.None)
+            }
             // ---- 视频播放 ----
             is ExIntent.OpenVideo -> {
                 val id = intent.id ?: vm.currentEpisode()?.id
@@ -1520,11 +1536,20 @@ class ExpressiveBridge internal constructor(
                 }
                 ui = ui.copy(sheet = ExSheet.None, lineTarget = null)
             }
-            is ExIntent.OpenNotesAt -> ui = ui.copy(view = ExView.Notes, sheet = ExSheet.None, noteTab = intent.tab)
-            ExIntent.OpenFavorites -> ui = ui.copy(view = ExView.Favorites, sheet = ExSheet.None)
+            is ExIntent.OpenNotesAt -> {
+                subReturn = ui.view
+                ui = ui.copy(view = ExView.Notes, sheet = ExSheet.None, noteTab = intent.tab)
+            }
+            ExIntent.OpenFavorites -> {
+                subReturn = ui.view
+                ui = ui.copy(view = ExView.Favorites, sheet = ExSheet.None)
+            }
             // 取消收藏走 VM 既有 toggleFavorite（自带「已取消收藏」toast 与落盘）
             is ExIntent.Unfavorite -> vm.toggleFavorite(intent.id)
-            ExIntent.OpenDownloads -> ui = ui.copy(view = ExView.Downloads, sheet = ExSheet.None)
+            ExIntent.OpenDownloads -> {
+                subReturn = ui.view
+                ui = ui.copy(view = ExView.Downloads, sheet = ExSheet.None)
+            }
             ExIntent.DownloadCurrent -> {
                 val cur = vm.currentEpisode()
                 if (cur == null || !cur.hasAudio) vm.toast("先选一集正在播放的单集") else vm.startDownload(cur)
@@ -1546,6 +1571,7 @@ class ExpressiveBridge internal constructor(
             ExIntent.ClearDownloads -> vm.clearDownloads()
             // ---- 发现 ----
             ExIntent.OpenDiscover -> {
+                if (ui.view != ExView.Discover) subReturn = ui.view
                 ui = ui.copy(
                     view = ExView.Discover,
                     sheet = ExSheet.None,
@@ -1578,10 +1604,13 @@ class ExpressiveBridge internal constructor(
             }
             ExIntent.OpenAllShows -> ui = ui.copy(view = ExView.AllShows, sheet = ExSheet.None, chartOpen = false, allShows = emptyList())
             // ---- 我的播客（订阅节目库）：进入时回到「全部」芯片与空搜索词 ----
-            ExIntent.OpenLibrary -> ui = ui.copy(
-                view = ExView.Library, sheet = ExSheet.None,
-                libraryChip = ExLibChip.All, libraryQuery = "", library = emptyList(),
-            )
+            ExIntent.OpenLibrary -> {
+                subReturn = ui.view
+                ui = ui.copy(
+                    view = ExView.Library, sheet = ExSheet.None,
+                    libraryChip = ExLibChip.All, libraryQuery = "", library = emptyList(),
+                )
+            }
             is ExIntent.SetLibraryChip -> if (ui.view == ExView.Library) ui = ui.copy(libraryChip = intent.chip)
             is ExIntent.SetLibraryQuery -> if (ui.view == ExView.Library) ui = ui.copy(libraryQuery = intent.query)
             ExIntent.ToggleLibraryView -> if (ui.view == ExView.Library) ui = ui.copy(libraryGrid = !ui.libraryGrid)
@@ -1886,7 +1915,10 @@ class ExpressiveBridge internal constructor(
             ExIntent.CancelAsrModelDownload -> vm.cancelAsrModelDownload()
             is ExIntent.TranscribeOffline -> vm.episode(intent.id)?.let { vm.transcribeOffline(it) }
             is ExIntent.CancelTranscribe -> vm.cancelTranscribe()
-            ExIntent.OpenLocalFiles -> ui = ui.copy(view = ExView.LocalFiles, sheet = ExSheet.None, localSheet = ExLocalSheet.None)
+            ExIntent.OpenLocalFiles -> {
+                subReturn = ui.view
+                ui = ui.copy(view = ExView.LocalFiles, sheet = ExSheet.None, localSheet = ExLocalSheet.None)
+            }
             ExIntent.OpenLocalImportSheet -> ui = ui.copy(localSheet = ExLocalSheet.Import)
             ExIntent.OpenLocalLinkSheet -> {
                 vm.clearLocalLinkError()
@@ -1974,6 +2006,7 @@ class ExpressiveBridge internal constructor(
                 // 已在电台页：不重载目录，只把列表滚回顶部并收浮层。
                 ui = ui.copy(sheet = ExSheet.None, radioScrollTopTick = ui.radioScrollTopTick + 1)
             } else {
+                subReturn = ui.view
                 ui = ui.copy(view = ExView.Radio, sheet = ExSheet.None)
                 loadRadio(ui.radioCategory)
             }
@@ -2254,10 +2287,12 @@ class ExpressiveBridge internal constructor(
             }
             ExIntent.OpenSettings -> {
                 // 进设置页即刷新缓存占用（对齐经典「缓存」面板进入时刷新）；镜像输入取当前已保存地址。
+                subReturn = ui.view
                 vm.refreshCacheInfo()
                 ui = ui.copy(view = ExView.Settings, sheet = ExSheet.None, mirrorInput = vm.mirrorBase, settingsFocus = null)
             }
             is ExIntent.OpenSettingsAt -> {
+                subReturn = ui.view
                 vm.refreshCacheInfo()
                 ui = ui.copy(
                     view = ExView.Settings,
@@ -2272,7 +2307,8 @@ class ExpressiveBridge internal constructor(
                     vm.toast("当前没有正在播放的单集")
                 } else {
                     vm.openPlayer()
-                    ui = ui.copy(view = ExView.Player, sheet = ExSheet.None, videoId = null)
+                    val ret = if (ui.view == ExView.Player) ui.playerReturn else ui.view
+                    ui = ui.copy(view = ExView.Player, sheet = ExSheet.None, videoId = null, playerReturn = ret)
                 }
             }
             ExIntent.OpenQueue -> ui = ui.copy(sheet = ExSheet.Queue)
@@ -2531,9 +2567,11 @@ class ExpressiveBridge internal constructor(
             // 交给既有起播编排：断点续播、已下载文件优先、进度落库都在 VM 内完成
             vm.playEpisode(target.episode)
         }
+        val ret = if (ui.view == ExView.Player) ui.playerReturn else ui.view
         ui = ui.copy(
             sheet = ExSheet.None,
             view = if (intent.openPlayer) ExView.Player else ui.view,
+            playerReturn = if (intent.openPlayer) ret else ui.playerReturn,
             heroId = null,
             trLookup = false,
             word = null,
@@ -2553,6 +2591,8 @@ class ExpressiveBridge internal constructor(
                 vm.closePlayer()
                 ui.copy(view = s.playerReturn, sheet = ExSheet.None)
             }
+            // 播客播放页：回到进来之前的页面（节目详情 / 发现 / 单集详情），不直接跳回首页
+            s.view == ExView.Player -> ui.copy(view = s.playerReturn, sheet = ExSheet.None)
             s.view == ExView.Transcript && s.trFocus -> ui.copy(trFocus = false)
             // 年度榜单：节目预览浮层开着时（无论从年度档案还是发现页随机卡进入）先收浮层。
             s.yearPreview != null -> {
@@ -2573,7 +2613,7 @@ class ExpressiveBridge internal constructor(
             s.view == ExView.Transcript && s.trSearchOpen -> ui.copy(trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
             s.view == ExView.Transcript -> ui.copy(view = s.trReturn, trRadioLyrics = false, trFocus = false, trLookup = false, trJumpSec = null, trTab = ExTrTab.Text, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
             // 离开统计视图时顺手收起明细选中态，下次进来回到默认「今天」
-            s.view == ExView.Stats -> ui.copy(view = ExView.Home, sheet = ExSheet.None, statsDay = -1, statsDate = "")
+            s.view == ExView.Stats -> ui.copy(view = subReturn, sheet = ExSheet.None, statsDay = -1, statsDate = "")
             // 本地文件页内有浮层时先收浮层（录音浮层由录制状态驱动，不靠这一支）
             s.view == ExView.LocalFiles && s.localSheet != ExLocalSheet.None -> ui.copy(localSheet = ExLocalSheet.None)
             // 节目详情：回到进来之前那一页（发现 / 搜索 / 首页 / 单集详情），清掉详情持有
@@ -2593,13 +2633,13 @@ class ExpressiveBridge internal constructor(
             s.view == ExView.Discover && s.chartOpen -> ui.copy(chartOpen = false, chartPreviewId = null)
             // 全部节目页：从发现进来，返回回发现页
             s.view == ExView.AllShows -> ui.copy(view = ExView.Discover, sheet = ExSheet.None, allShows = emptyList())
-            // 我的播客：返回首页并清空持有；再进来从「全部」重新开始
+            // 我的播客：回到进来之前的页面（通常是我的/首页）并清空持有；再进来从「全部」重新开始
             s.view == ExView.Library -> ui.copy(
-                view = ExView.Home, sheet = ExSheet.None,
+                view = subReturn, sheet = ExSheet.None,
                 libraryChip = ExLibChip.All, libraryQuery = "", library = emptyList(), feedInput = "",
             )
             s.view != ExView.Home -> ui.copy(
-                view = ExView.Home,
+                view = subReturn.takeIf { it != s.view } ?: ExView.Home,
                 sheet = ExSheet.None,
                 chartOpen = false,
                 episodeId = null,

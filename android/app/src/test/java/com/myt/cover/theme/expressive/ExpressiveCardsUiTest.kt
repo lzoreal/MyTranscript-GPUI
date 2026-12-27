@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.myt.cover.ui.LocalCoverLoader
@@ -108,12 +109,12 @@ class ExpressiveCardsUiTest {
     fun transcript_loading_then_error_retry() {
         launch(cards(loading = true))
 
-        compose.onNodeWithText("正在加载当前单集的文字稿…").assertExists()
+        compose.onNodeWithTag("ex-skeleton").assertExists()
         compose.onAllNodesWithText("重试加载文字稿").assertCountEquals(0)
 
         swap(cards(error = "文字稿拉取失败：网络超时"))
         compose.onNodeWithText("文字稿拉取失败：网络超时").assertExists()
-        compose.onAllNodesWithText("正在加载当前单集的文字稿…").assertCountEquals(0)
+        compose.onNodeWithTag("ex-skeleton").assertDoesNotExist()
         compose.onNodeWithText("重试加载文字稿").performClick()
         assertEquals(listOf<ExIntent>(ExIntent.ReloadCardsTranscript("ep-x")), intents)
     }

@@ -85,7 +85,9 @@ fun ExNotesView(
             when (tab) {
                 ExNoteTab.Excerpts -> {
                     if (state.excerpts.isEmpty()) {
-                        item(key = "excerpt-empty") { ExNotesEmpty("还没有摘录") }
+                        item(key = "excerpt-empty") {
+                            ExNotesEmpty("还没有摘录") { send(ExIntent.OpenDiscover) }
+                        }
                     } else {
                         item(key = "excerpt-actions", contentType = "actions") {
                             Row(
@@ -111,7 +113,9 @@ fun ExNotesView(
                 }
                 ExNoteTab.Bookmarks -> {
                     if (state.bookmarks.isEmpty()) {
-                        item(key = "bookmark-empty") { ExNotesEmpty("还没有书签") }
+                        item(key = "bookmark-empty") {
+                            ExNotesEmpty("还没有书签") { send(ExIntent.OpenDiscover) }
+                        }
                     } else {
                         item(key = "bookmark-gap") { Spacer(Modifier.height(8.dp)) }
                         items(state.bookmarks, key = { it.id }, contentType = { "bookmark" }) { item ->
@@ -121,7 +125,9 @@ fun ExNotesView(
                 }
                 ExNoteTab.Notes -> {
                     if (state.notes.isEmpty()) {
-                        item(key = "note-empty") { ExNotesEmpty("还没有笔记") }
+                        item(key = "note-empty") {
+                            ExNotesEmpty("还没有笔记") { send(ExIntent.OpenDiscover) }
+                        }
                     } else {
                         item(key = "note-gap") { Spacer(Modifier.height(8.dp)) }
                         items(state.notes, key = { it.key }, contentType = { "note" }) { item ->
@@ -161,15 +167,28 @@ fun ExNotesView(
 }
 
 @Composable
-private fun ExNotesEmpty(label: String) {
+private fun ExNotesEmpty(label: String, onDiscover: (() -> Unit)? = null) {
     val p = exPalette()
-    ExText(
-        text = label,
-        size = 14.sp,
-        weight = FontWeight.Medium,
-        color = p.onSurfaceFaint,
-        modifier = Modifier.padding(top = 22.dp),
-    )
+    Column(Modifier.padding(top = 26.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        ExText(
+            text = label,
+            size = 14.sp,
+            weight = FontWeight.Medium,
+            color = p.onSurfaceFaint,
+        )
+        if (onDiscover != null) {
+            Row(
+                modifier = Modifier
+                    .height(36.dp)
+                    .exGlass(RoundedCornerShape(50), 18.dp)
+                    .exClick(onClick = onDiscover, pressScale = 0.96f)
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ExText("去发现", size = 13.sp, weight = FontWeight.SemiBold, color = p.primary)
+            }
+        }
+    }
 }
 
 /** 文字动作：无容器，靠字重与颜色表达主次。 */

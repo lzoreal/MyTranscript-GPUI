@@ -54,7 +54,7 @@ class ExpressiveMeUiTest {
             ExMeBar("五", 0f, false),
             ExMeBar("六", 1f, true),
         ),
-        weekLabel = "3时30分",
+        weekLabel = "3 小时 30 分钟",
         monthFinished = 12,
         streakDays = 5,
         monthRead = 4,
@@ -115,7 +115,7 @@ class ExpressiveMeUiTest {
         compose.onNodeWithText("小时").assertExists()
         compose.onNodeWithText("0").assertExists()
         compose.onNodeWithText("分钟").assertExists()
-        compose.onNodeWithText("3时30分").assertExists()
+        compose.onNodeWithText("3 小时 30 分钟").assertExists()
         compose.onNodeWithText("12 集").assertExists()
         compose.onNodeWithText("5 天").assertExists()
         compose.onNodeWithText("4").assertExists()
@@ -165,7 +165,7 @@ class ExpressiveMeUiTest {
         assertEquals(ExIntent.OpenNotesAt(ExNoteTab.Notes), intents.last())
 
         scrollToIndex(5) // 数据
-        compose.onNodeWithText("统计与回顾").performClick()
+        compose.onNodeWithText("收听统计").performClick()
         assertEquals(ExIntent.OpenStats, intents.last())
 
         // 工具节：上方的「全部功能」行与底栏按钮共用文案，取内容行（先出现）
@@ -194,7 +194,7 @@ class ExpressiveMeUiTest {
         // 无「数据」节后序号前移：5 = 工具，6 = 应用
         scrollToIndex(5)
         compose.onNodeWithText("本地文件").assertExists()
-        compose.onNodeWithText("统计与回顾").assertDoesNotExist()
+        compose.onNodeWithText("收听统计").assertDoesNotExist()
         scrollToIndex(6)
         compose.onNodeWithText("应用").assertExists()
         compose.onAllNodesWithText("设置").assertCountEquals(1)

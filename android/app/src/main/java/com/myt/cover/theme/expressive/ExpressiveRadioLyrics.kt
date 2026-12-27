@@ -96,7 +96,10 @@ internal fun ExRadioLyricsTranscript(
     val fallbackBase = remember(rp?.nowArtist, rp?.nowTitle) { System.currentTimeMillis() }
     val base = rp?.nowFetchedAt?.takeIf { it > 0L } ?: fallbackBase
     val posMs = if (rp != null) (tickMs - base).coerceAtLeast(0L) + rp.lyricsOffsetMs else 0L
-    val active = if (synced && rawLines.isNotEmpty()) ExpressiveMapping.activeLyricIndex(rawLines, posMs) else -1
+    val active = if (synced && rawLines.isNotEmpty()) {
+        // 直播流无法拿到歌曲已播秒数：位置早于首行时间戳时也先点亮首行，避免整页灰掉没有焦点。
+        ExpressiveMapping.activeLyricIndex(rawLines, posMs).let { if (it < 0) 0 else it }
+    } else -1
     val lines = remember(rawLines) {
         rawLines.map { ExTranscriptLine(startSec = it.timeMs / 1000.0, endSec = 0.0, en = it.text) }
     }
@@ -269,21 +272,13 @@ private fun LyricsMetaRow(lyrics: ExRadioLyrics, send: (ExIntent) -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(Modifier.weight(1f)) {
-            ExText(
-                text = picked?.title ?: "未匹配到歌词",
-                size = 12.5.sp,
-                weight = FontWeight.Medium,
-                color = p.onSurfaceVariant,
-                maxLines = 1,
-            )
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             if (lyrics.versions.size > 1) {
                 ExText(
                     text = "版本 ${lyrics.index + 1}/${lyrics.versions.size}",
                     size = 11.5.sp,
                     weight = FontWeight.Medium,
                     color = p.onSurfaceFaint,
-                    modifier = Modifier.padding(top = 1.dp),
                 )
             }
         }

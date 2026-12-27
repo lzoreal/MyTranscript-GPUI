@@ -310,15 +310,6 @@ private fun TranscriptHeader(state: ExUiState, send: (ExIntent) -> Unit) {
             ExText("字幕与文字稿", size = 10.5.sp, weight = FontWeight.SemiBold, color = p.onSurfaceVariant, letterSpacing = 0.8.sp)
             ExText(ep?.show?.name.orEmpty(), size = 12.5.sp, weight = FontWeight.SemiBold, maxLines = 1)
         }
-        ExSegment(
-            options = ExTrLang.entries,
-            selected = state.trLang,
-            onSelect = { send(ExIntent.SetTrLang(it)) },
-            label = { it.label },
-            modifier = Modifier.width(88.dp),
-            trackHeight = 36.dp,
-            contentDescription = "字幕语言",
-        )
         ExIconButton(
             icon = MpIconKind.More,
             contentDescription = "更多",
@@ -376,6 +367,22 @@ private fun ExTranscriptFocus(
         } else {
             ExAmbient(ExAmbientMode.TranscriptFocus, Modifier.matchParentSize(), bass = bass)
         }
+        val loading = state.transcriptLoading && lines.isEmpty()
+        ExSkeletonReveal(
+            loading = loading,
+            modifier = Modifier.fillMaxSize(),
+            skeleton = {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    ExSkeletonLines(
+                        modifier = Modifier.width(260.dp),
+                        lineCount = 3,
+                        lineHeight = 14.dp,
+                        lineSpacing = 12.dp,
+                    )
+                }
+            },
+            content = {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         if (current < 0) {
             // 空稿 / 加载失败：居中空态；失败时给重试入口，真实无稿不显示重试。
             TranscriptEmptyNotice(
@@ -426,6 +433,9 @@ metrics = metrics,
                 }
             }
         }
+                }
+            },
+        )
         ExIconButton(
             icon = MpIconKind.ChevronDown,
             contentDescription = "退出专注",
@@ -536,9 +546,24 @@ val metrics = remember(state.readerFontSp, state.readerLead, state.readerParaDp)
             runCatching { centerItem(listState, projectedIndex, motionOn) }
         }
     }
+    ExSkeletonReveal(
+        loading = lines.isEmpty() && state.transcriptLoading,
+        modifier = modifier,
+        skeleton = {
+            ExSkeletonLines(
+                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp),
+                lineCount = 5,
+                lineHeight = 13.dp,
+                lineSpacing = 16.dp,
+            )
+        },
+        content = {
     LazyColumn(
         state = listState,
-modifier = modifier.testTag("ex-tr-list").graphicsLayer { translationY = breath.value.dp.toPx() },
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("ex-tr-list")
+            .graphicsLayer { translationY = breath.value.dp.toPx() },
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(metrics.paragraphGapDp.dp),
     ) {
@@ -580,6 +605,8 @@ metrics = metrics,
             )
         }
     }
+        },
+    )
 }
 
 @Composable
@@ -1308,26 +1335,7 @@ private fun ExTranscriptTimeBar(
                 )
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 1.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ExText(
-                text = ExFormat.clock((shown * durationMs).toLong()),
-                size = 11.sp,
-                weight = FontWeight.Medium,
-                color = p.onSurfaceVariant,
-                maxLines = 1,
-            )
-            ExText(
-                text = ExFormat.clock(durationMs),
-                size = 11.sp,
-                weight = FontWeight.Medium,
-                color = p.onSurfaceVariant,
-                maxLines = 1,
-            )
-        }
+        // 时间已在正文左侧时间列逐句给出；进度条只保留轨道与当前句回声，不再重复一排数字。
     }
 }
 

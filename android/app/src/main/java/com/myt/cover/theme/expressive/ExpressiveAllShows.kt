@@ -110,7 +110,8 @@ internal fun ExShowListRow(
                 text = card.name,
                 size = 16.sp,
                 weight = FontWeight.Bold,
-                maxLines = 1,
+                maxLines = 2,
+                lineHeight = 21.sp,
             )
             Spacer(Modifier.height(1.dp))
             ExText(
@@ -121,24 +122,10 @@ internal fun ExShowListRow(
                 maxLines = 1,
             )
         }
-        if (card.unread > 0) {
-            Box(
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 22.dp, minHeight = 20.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(p.primary)
-                    .padding(horizontal = 7.dp, vertical = 2.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                ExText(
-                    text = card.unread.toString(),
-                    size = 11.5.sp,
-                    weight = FontWeight.Bold,
-                    color = p.onPrimary,
-                )
-            }
-            Spacer(Modifier.width(6.dp))
-        }
+        ExCountBadge(
+            count = card.unread,
+            modifier = Modifier.padding(end = if (card.unread > 0) 6.dp else 0.dp),
+        )
         MpIcon(
             MpIconKind.ChevronDown,
             Modifier.size(16.dp).graphicsLayer { rotationZ = -90f },

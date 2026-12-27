@@ -173,9 +173,15 @@ fun ExMeView(
                         "${me.monthFinished} 集" to "听完",
                         "${me.streakDays} 天" to "连续",
                         "${me.monthRead}" to "读过",
-                    ).forEach { (value, label) ->
-                        Column(Modifier.weight(1f)) {
-                            ExText(text = value, size = 15.sp, weight = FontWeight.SemiBold)
+                    ).forEachIndexed { index, (value, label) ->
+                        // 「本周」统一为「X 小时 Y 分钟」比其他三项长，给更宽列并收一号字，避免截成省略号。
+                        Column(Modifier.weight(if (index == 0) 1.6f else 1f)) {
+                            ExText(
+                                text = value,
+                                size = if (index == 0) 14.sp else 15.sp,
+                                weight = FontWeight.SemiBold,
+                                maxLines = 1,
+                            )
                             ExText(
                                 text = label,
                                 size = 11.5.sp,
@@ -219,7 +225,7 @@ fun ExMeView(
         if (me.statsEnabled) {
             item(key = "stats", contentType = "section") {
                 ExMeSection("数据") {
-                    ExMeRow(MpIconKind.Chart, "统计与回顾") { send(ExIntent.OpenStats) }
+                    ExMeRow(MpIconKind.Chart, "收听统计") { send(ExIntent.OpenStats) }
                 }
             }
         }

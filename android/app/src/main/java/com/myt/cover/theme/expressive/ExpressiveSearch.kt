@@ -387,7 +387,7 @@ private fun SearchSubmitPill(enabled: Boolean, modifier: Modifier = Modifier, on
     val p = exPalette()
     val motionOn = LocalExpressiveMotion.current
     val bg by animateColorAsState(
-        targetValue = if (enabled) p.primary else p.primary.copy(alpha = 0.35f),
+        targetValue = if (enabled) p.primary else p.surfaceHigh,
         animationSpec = if (motionOn) tween(Motion.CONTROL, easing = Motion.Std) else snap(),
         label = "searchPillBg",
     )
@@ -400,7 +400,13 @@ private fun SearchSubmitPill(enabled: Boolean, modifier: Modifier = Modifier, on
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
-        ExText(text = "搜索", size = 13.sp, weight = FontWeight.Bold, color = p.onPrimary, maxLines = 1)
+        ExText(
+            text = "搜索",
+            size = 13.sp,
+            weight = FontWeight.Bold,
+            color = if (enabled) p.onPrimary else p.onSurfaceVariant,
+            maxLines = 1,
+        )
     }
 }
 

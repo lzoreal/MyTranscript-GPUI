@@ -221,7 +221,7 @@ class ExpressiveDiscoverUiTest {
         assertTrue(state.chartOpen)
         // 浮层标题 + 页面分区标题各一处
         compose.onAllNodesWithText("排行榜").assertCountEquals(2)
-        compose.onNodeWithText("正在加载 美国 · 总榜 榜单…").assertExists()
+        compose.onNodeWithTag("ex-skeleton", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("Apple Podcasts 总榜 · 美国 · 前 50").assertExists()
 
         // 换成加载完成的榜单再验行与动作
@@ -271,7 +271,7 @@ class ExpressiveDiscoverUiTest {
         compose.onNodeWithText("刷新").performClick()
         assertEquals(ExIntent.RefreshChart, intents.last())
         compose.waitForIdle()
-        compose.onNodeWithText("正在加载 美国 · 总榜 榜单…").assertExists()
+        compose.onNodeWithTag("ex-skeleton", useUnmergedTree = true).assertExists()
         // 地区 / 分类芯片（取页面芯片里没有的词，避免歧义）
         compose.onNodeWithText("日本").performClick()
         assertEquals(ExIntent.SelectChartRegion("日本"), intents.last())

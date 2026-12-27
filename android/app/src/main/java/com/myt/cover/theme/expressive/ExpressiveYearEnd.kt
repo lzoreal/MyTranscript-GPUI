@@ -871,7 +871,7 @@ fun ExYearEndShowSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 540.dp)
-                .exGlass(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp), 30.dp, fill = p.sheet)
+                .exGlass(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp), 30.dp, fill = p.sheet, opaqueFill = true)
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .testTag("ye-preview")

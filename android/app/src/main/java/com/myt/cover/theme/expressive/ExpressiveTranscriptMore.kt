@@ -168,6 +168,16 @@ internal fun ReaderMoreSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
         ReaderSheetHeader("更多", "关闭更多", onClose = { send(ExIntent.CloseSheet) })
         ReaderSheetLabel("阅读")
         ReaderSheetRow(
+            label = "字幕原文",
+            value = "EN",
+            selected = state.trLang == ExTrLang.En,
+        ) { send(ExIntent.SetTrLang(ExTrLang.En)) }
+        ReaderSheetRow(
+            label = "字幕译文",
+            value = "简中",
+            selected = state.trLang == ExTrLang.Zh,
+        ) { send(ExIntent.SetTrLang(ExTrLang.Zh)) }
+        ReaderSheetRow(
             label = "逐词高亮",
             value = if (state.trWordMode) "逐词" else "逐句",
             selected = state.trWordMode,

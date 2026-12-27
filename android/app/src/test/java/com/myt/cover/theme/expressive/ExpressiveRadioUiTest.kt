@@ -1028,12 +1028,16 @@ class ExpressiveRadioUiTest {
         )
         compose.onNodeWithText("正在匹配歌词…").assertExists()
 
-        // 已匹配但无歌词
+        // 未拉取 / 已拉取但无歌词：两种空态各明说一句
+        state = state.copy(
+            radioPlayer = onAirPlayer,
+            radioLyrics = ExRadioLyrics(key = "miles davis|so what", fetched = false),
+        )
+        compose.onNodeWithText("未匹配到歌词").assertExists()
         state = state.copy(
             radioPlayer = onAirPlayer,
             radioLyrics = ExRadioLyrics(key = "miles davis|so what", fetched = true),
         )
-        compose.onNodeWithText("未匹配到歌词").assertExists()
         compose.onNodeWithText("暂无歌词").assertExists()
 
         // 两版同步歌词：版本行 / 换一版 / 搜歌词 / 逐行时间轴
@@ -1048,7 +1052,7 @@ class ExpressiveRadioUiTest {
                 index = 0,
             ),
         )
-        compose.onNodeWithText("专辑版 · Miles Davis").assertExists()
+        // 版本号只留「版本 1/2」（曲名已在顶部在播信息里，不在歌词区重复截断）
         compose.onNodeWithText("版本 1/2").assertExists()
         compose.onAllNodesWithText("第一行歌词").onFirst().assertExists()
         compose.onAllNodesWithText("第二行歌词").onFirst().assertExists()

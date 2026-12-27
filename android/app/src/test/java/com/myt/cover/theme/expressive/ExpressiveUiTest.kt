@@ -107,6 +107,7 @@ class ExpressiveUiTest {
         ExIntent.OpenSettings -> s.copy(view = ExView.Settings, sheet = ExSheet.None)
         ExIntent.OpenQueue -> s.copy(sheet = ExSheet.Queue)
         ExIntent.OpenFeatures -> s.copy(sheet = ExSheet.Features)
+        ExIntent.OpenTrMore -> s.copy(sheet = ExSheet.ReaderMore)
         ExIntent.CloseSheet -> s.copy(sheet = ExSheet.None)
         ExIntent.OpenTranscript -> s.copy(view = ExView.Transcript, sheet = ExSheet.None)
         ExIntent.CloseTranscript -> s.copy(view = ExView.Player)
@@ -291,6 +292,15 @@ class ExpressiveUiTest {
             compose.waitForIdle()
         }
         return this
+    }
+
+    /** 滚到设置页底部（原「设置页底部」隐藏语义已移除，改为真实滚动）。 */
+    private fun scrollSettingsToBottom() {
+        val page = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+        repeat(10) {
+            page.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 2400f) }
+            compose.waitForIdle()
+        }
     }
 
     private fun launch(initial: ExUiState = baseState()) {
@@ -671,9 +681,12 @@ class ExpressiveUiTest {
         compose.onNodeWithText(first.en, substring = true).performClick()
         assertEquals(ExIntent.Seek(first.startMs), intents.last())
 
-        // 切简中：同一句下方出现译文
-        compose.onNodeWithText("简中").performClick()
+        // 字幕语言收进「更多 › 阅读 › 字幕原文 / 字幕译文」，顶栏不再挤第二排 chip
+        compose.onNodeWithContentDescription("更多").performClick()
+        compose.onNodeWithText("字幕译文").performClick()
         assertEquals(ExIntent.SetTrLang(ExTrLang.Zh), intents.last())
+        compose.onNodeWithContentDescription("关闭更多").performClick()
+        compose.waitForIdle()
         compose.onNodeWithText(first.zh, substring = true).assertExists()
 
         // 进专注模式 / 退出
@@ -691,11 +704,11 @@ class ExpressiveUiTest {
     fun transcript_empty_state_distinguishes_loading_from_no_content() {
         val noLines = eps.mapIndexed { i, e -> if (i == 0) e.copy(transcript = emptyList()) else e }
         launch(baseState().copy(view = ExView.Transcript, episodes = noLines, transcriptLoading = true))
-        compose.onNodeWithText("正在加载文字稿…").assertExists()
+        compose.onNodeWithTag("ex-skeleton").assertExists()
 
         compose.runOnIdle { state = state.copy(transcriptLoading = false) }
         compose.onNodeWithText("暂无文字稿").assertExists()
-        compose.onAllNodesWithText("正在加载文字稿…").assertCountEquals(0)
+        compose.onNodeWithTag("ex-skeleton").assertDoesNotExist()
     }
 
     @Test
@@ -795,7 +808,7 @@ class ExpressiveUiTest {
         assertEquals(ExIntent.SetAutoDownloadLatest(true), intents.last())
 
         // 广告区间跳过 · 跳过级别芯片：仅广告 / 广告 + 推广 / 广告 + 推广 + 寒暄（先贴底再上滑，避免大跨度落空）
-        compose.onNodeWithContentDescription("设置页底部").performScrollTo()
+        scrollSettingsToBottom()
         compose.onNodeWithText("跳过级别").scrollIntoSafeZone().assertExists()
         compose.onNodeWithText("广告 + 推广").assertExists()
         compose.onNodeWithText("广告 + 推广 + 寒暄").assertExists()
@@ -818,7 +831,7 @@ class ExpressiveUiTest {
         compose.onAllNodesWithText("30 秒")[2].scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.SetSeekForward(30), intents.last())
         // 设置页新增字幕样式卡后更长：先贴底再点自动刷新卡（从快进行跳转大跨度后点击会落空）
-        compose.onNodeWithContentDescription("设置页底部").performScrollTo()
+        scrollSettingsToBottom()
         compose.onNodeWithText("定时刷新订阅").scrollIntoSafeZone().assertExists()
         compose.onNodeWithText("每 6 小时").scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.SetRefreshHours(6), intents.last())
@@ -827,7 +840,7 @@ class ExpressiveUiTest {
 
         // 最后一项落在底栏安全区之上再点，避免被悬浮 Dock 拦截
         // 先滚进视口再移到安全区，最后一项才不会被悬浮 Dock 拦截
-        compose.onNodeWithContentDescription("设置页底部").performScrollTo()
+        scrollSettingsToBottom()
     }
 
     @Test
@@ -836,7 +849,7 @@ class ExpressiveUiTest {
         compose.onNodeWithContentDescription("设置分类 全部").performSemanticsAction(SemanticsActions.OnClick)
         // 页面很长，底部还压着悬浮迷你条 + 导航：先把滚动贴到最后一个块，在线模型卡片整张落在安全区内再点。
         fun toEnd() {
-            compose.onNodeWithContentDescription("设置页底部").performScrollTo()
+            scrollSettingsToBottom()
         }
         toEnd()
         compose.onNodeWithText("在线模型").assertExists()
@@ -891,7 +904,7 @@ class ExpressiveUiTest {
         )
         compose.onNodeWithContentDescription("设置分类 全部").performSemanticsAction(SemanticsActions.OnClick)
         fun toEnd() {
-            compose.onNodeWithContentDescription("设置页底部").performScrollTo()
+            scrollSettingsToBottom()
         }
         toEnd()
         // 占用读数与经典「缓存」面板同一套字节格式化（B / KB / MB / GB）
@@ -920,7 +933,7 @@ class ExpressiveUiTest {
         )
         compose.onNodeWithContentDescription("设置分类 全部").performSemanticsAction(SemanticsActions.OnClick)
         fun toEnd() {
-            compose.onNodeWithContentDescription("设置页底部").performScrollTo()
+            scrollSettingsToBottom()
         }
         toEnd()
         // 三种导出 + 导入：读数与经典「数据管理」同口径
@@ -962,7 +975,7 @@ class ExpressiveUiTest {
         launch(baseState().copy(view = ExView.Settings))
         compose.onNodeWithContentDescription("设置分类 全部").performSemanticsAction(SemanticsActions.OnClick)
         fun toEnd() {
-            compose.onNodeWithContentDescription("设置页底部").performScrollTo()
+            scrollSettingsToBottom()
         }
         toEnd()
         // 初始：自动备份关 / 同步关 / WebDAV 未配置 / 从未同步
@@ -1030,7 +1043,7 @@ class ExpressiveUiTest {
         )
         compose.onNodeWithContentDescription("设置分类 全部").performSemanticsAction(SemanticsActions.OnClick)
         fun toEnd() {
-            compose.onNodeWithContentDescription("设置页底部").performScrollTo()
+            scrollSettingsToBottom()
         }
         toEnd()
         // OPML 导入导出与内置节目订阅
@@ -1101,7 +1114,7 @@ class ExpressiveUiTest {
             )
         )
         compose.onNodeWithContentDescription("设置分类 全部").performSemanticsAction(SemanticsActions.OnClick)
-        compose.onNodeWithContentDescription("设置页底部").performScrollTo()
+        scrollSettingsToBottom()
         // 内置插件入口：文字稿库 / 打开学习卡片 / 安装插件
         compose.onNodeWithText("文字稿库").scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.OpenBuiltInReader, intents.last())
@@ -1126,7 +1139,7 @@ class ExpressiveUiTest {
     fun settings_about_card_shows_version_homepage_and_licenses() {
         launch(baseState().copy(view = ExView.Settings))
         compose.onNodeWithContentDescription("设置分类 全部").performSemanticsAction(SemanticsActions.OnClick)
-        compose.onNodeWithContentDescription("设置页底部").performScrollTo()
+        scrollSettingsToBottom()
         compose.onNodeWithText("版本 0.1.0").scrollIntoSafeZone().assertExists()
         compose.onNodeWithText("项目主页").scrollIntoSafeZone().assertExists()
         compose.onNodeWithText("在浏览器打开").assertExists()
@@ -1146,7 +1159,7 @@ class ExpressiveUiTest {
     fun settings_asr_model_card_downloads_and_deletes_local_model() {
         launch(baseState().copy(view = ExView.Settings))
         compose.onNodeWithContentDescription("设置分类 全部").performSemanticsAction(SemanticsActions.OnClick)
-        compose.onNodeWithContentDescription("设置页底部").performScrollTo()
+        scrollSettingsToBottom()
         compose.onNodeWithText("离线语音转写").scrollIntoSafeZone().assertExists()
         compose.onNodeWithText("未下载 · 约 42 MB").assertExists()
         compose.onNodeWithText("下载离线模型").scrollIntoSafeZone().performClick()
@@ -1170,7 +1183,7 @@ class ExpressiveUiTest {
             )
         )
         compose.onNodeWithContentDescription("设置分类 全部").performSemanticsAction(SemanticsActions.OnClick)
-        compose.onNodeWithContentDescription("设置页底部").performScrollTo()
+        scrollSettingsToBottom()
         compose.onNodeWithText("正在下载模型 · 42%").scrollIntoSafeZone().assertExists()
         compose.onNodeWithText("取消下载").scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.CancelAsrModelDownload, intents.last())
@@ -1185,7 +1198,7 @@ class ExpressiveUiTest {
     fun settings_subtitle_style_card_changes_reader_font_lead_and_flags() {
         launch(baseState().copy(view = ExView.Settings))
         compose.onNodeWithContentDescription("设置分类 全部").performSemanticsAction(SemanticsActions.OnClick)
-        compose.onNodeWithContentDescription("设置页底部").performScrollTo()
+        scrollSettingsToBottom()
         compose.onNodeWithText("字幕样式").scrollIntoSafeZone().assertExists()
         // 字号/行距改为自由滑块：0.5sp 与 0.05 倍细粒度，不再局限预设档位。
         compose.onNodeWithContentDescription("字号")

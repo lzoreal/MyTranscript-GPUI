@@ -11,7 +11,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,7 +24,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
@@ -37,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -78,12 +80,11 @@ fun ExStatsView(
         // ---- 本月：时长 / 听完 / 连续 ----
         if (st.monthTotalMs > 0L) {
             item(key = "month-tiles", contentType = "tiles") {
-                val (monthValue, monthUnit) = ExFormat.listenedValue(st.monthTotalMs)
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    ExStatTile(monthValue, monthUnit, "本月时长", Modifier.weight(1f))
+                    ExStatTextTile(ExFormat.listened(st.monthTotalMs), "本月时长", Modifier.weight(1.5f))
                     ExStatTile(st.monthFinished.toString(), "集", "听完", Modifier.weight(1f))
                     ExStatTile(st.streakDays.toString(), "天", "连续", Modifier.weight(1f))
                 }
@@ -248,12 +249,22 @@ fun ExStatsView(
             }
         }
         item(key = "year-months", contentType = "months") {
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            val months = st.yearMonths
+            // 默认停在当前月（无当月记录则停最近有记录的月份），不再停在一月全 0 的空卡上。
+            val focusIdx = remember(months, st.year) {
+                months.indexOfFirst { it.current }.takeIf { it >= 0 }
+                    ?: months.indexOfLast { it.totalMs > 0L }.coerceAtLeast(0)
+            }
+            val rowState = rememberLazyListState(initialFirstVisibleItemIndex = (focusIdx - 1).coerceAtLeast(0))
+            LazyRow(
+                state = rowState,
+                modifier = Modifier.fillMaxWidth().testTag("ex-stat-year-months"),
+                contentPadding = PaddingValues(end = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                st.yearMonths.forEach { ExStatMonthCard(it) }
-                Spacer(Modifier.width(2.dp))
+                items(months, key = { "${st.year}-${it.month}" }) { card ->
+                    ExStatMonthCard(card)
+                }
             }
         }
     }
@@ -270,10 +281,15 @@ private fun ExWeekBars(
     val p = exPalette()
     val motionOn = LocalExpressiveMotion.current
     val colorSpec = if (motionOn) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap()
-    val maxMs = (bars.maxOfOrNull { it.totalMs } ?: 0L).coerceAtLeast(1L)
-    val maxMin = Math.round(maxMs / 60_000.0).toInt().coerceAtLeast(1)
+    val rawMax = bars.maxOfOrNull { it.totalMs } ?: 0L
+    val maxMs = rawMax.coerceAtLeast(1L)
     Column(modifier.fillMaxWidth()) {
-        ExText("最高 $maxMin 分钟", size = 11.5.sp, weight = FontWeight.Medium, color = p.onSurfaceFaint)
+        ExText(
+            if (rawMax <= 0L) "最近 7 天暂无收听" else "最高 ${ExFormat.listened(rawMax)}",
+            size = 11.5.sp,
+            weight = FontWeight.Medium,
+            color = p.onSurfaceFaint,
+        )
         Spacer(Modifier.height(4.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -313,21 +329,23 @@ private fun ExWeekBars(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(Modifier.height(56.dp), contentAlignment = Alignment.BottomCenter) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            ExText(
-                                text = if (hasValue) mins.toString() else "0",
-                                size = 11.5.sp,
-                                weight = if (isActive) FontWeight.Bold else FontWeight.Normal,
-                                color = valueTint,
-                                modifier = Modifier.padding(bottom = 2.dp),
-                            )
-                            Box(
-                                Modifier
-                                    .width(8.dp)
-                                    .height(h)
-                                    .clip(RoundedCornerShape(50))
-                                    .background(barColor)
-                            )
+                        if (hasValue) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                ExText(
+                                    text = mins.toString(),
+                                    size = 11.5.sp,
+                                    weight = if (isActive) FontWeight.Bold else FontWeight.Normal,
+                                    color = valueTint,
+                                    modifier = Modifier.padding(bottom = 2.dp),
+                                )
+                                Box(
+                                    Modifier
+                                        .width(8.dp)
+                                        .height(h)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(barColor)
+                                )
+                            }
                         }
                     }
                     Spacer(Modifier.height(4.dp))
@@ -340,6 +358,20 @@ private fun ExWeekBars(
                 }
             }
         }
+    }
+}
+
+/** 统计小砖（纯文案值，用于「X 小时 Y 分钟」这类完整时长）。 */
+@Composable
+private fun ExStatTextTile(
+    value: String,
+    label: String,
+    modifier: Modifier = Modifier,
+) {
+    val p = exPalette()
+    Column(modifier) {
+        ExText(value, size = 15.5.sp, weight = FontWeight.ExtraBold, letterSpacing = (-0.2).sp, maxLines = 1)
+        ExText(label, size = 12.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
     }
 }
 
@@ -388,10 +420,7 @@ private fun ExStatShowRow(
     modifier: Modifier = Modifier,
 ) {
     val p = exPalette()
-    val sub = listOf(
-        ExFormat.listened(item.listenedMs),
-        item.cat.takeIf { it.isNotBlank() } ?: "",
-    ).filter { it.isNotBlank() }.joinToString(" · ")
+    val sub = item.cat.takeIf { it.isNotBlank() } ?: ""
     Row(
         modifier = modifier.fillMaxWidth().padding(vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -421,7 +450,7 @@ private fun ExStatShowRow(
         }
         Spacer(Modifier.width(8.dp))
         ExText(
-            text = "${(item.listenedMs / 60_000L).coerceAtLeast(1L)} 分",
+            text = ExFormat.listened(item.listenedMs),
             size = 12.sp,
             weight = FontWeight.Bold,
             color = p.primary,
@@ -436,9 +465,8 @@ private fun ExStatMonthCard(
     modifier: Modifier = Modifier,
 ) {
     val p = exPalette()
-    val (value, unit) = ExFormat.listenedValue(card.totalMs)
     val avg = if (card.totalMs > 0L) Math.round(card.averageDailyMs / 60_000.0).toInt().coerceAtLeast(1) else 0
-    Column(modifier.width(132.dp)) {
+    Column(modifier.width(152.dp)) {
         ExText(
             text = "${card.month} 月",
             size = 12.sp,
@@ -447,22 +475,14 @@ private fun ExStatMonthCard(
             color = if (card.current) p.primary else p.onSurfaceVariant,
         )
         Spacer(Modifier.height(4.dp))
-        Row(verticalAlignment = Alignment.Bottom) {
-            ExText(
-                value,
-                size = 26.sp,
-                weight = FontWeight.ExtraBold,
-                letterSpacing = (-0.8).sp,
-                color = if (card.current) p.onSurface else p.onSurfaceVariant,
-            )
-            ExText(
-                unit,
-                size = 11.5.sp,
-                weight = FontWeight.Medium,
-                color = p.onSurfaceVariant,
-                modifier = Modifier.padding(start = 3.dp, bottom = 3.dp),
-            )
-        }
+        ExText(
+            text = ExFormat.listened(card.totalMs),
+            size = 17.sp,
+            weight = FontWeight.ExtraBold,
+            letterSpacing = (-0.4).sp,
+            maxLines = 1,
+            color = if (card.current) p.onSurface else p.onSurfaceVariant,
+        )
         ExText(
             text = "${card.episodes} 集 · 日均 $avg 分钟",
             size = 11.5.sp,

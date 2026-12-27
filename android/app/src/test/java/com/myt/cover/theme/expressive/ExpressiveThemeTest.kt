@@ -252,7 +252,7 @@ class ExpressiveThemeTest {
         assertEquals("45 分钟", ExFormat.durationSummary(45 * 60_000L))
         // 59 分 45 秒四舍五入到 60 分 → 进位成「1 小时」而不是「60 分钟」
         assertEquals("1 小时", ExFormat.durationSummary(59 * 60_000L + 45_000L))
-        assertEquals("2 小时 32 分", ExFormat.durationSummary(9_100_000L)) // 151.7 分 → 152 分
+        assertEquals("2 小时 32 分钟", ExFormat.durationSummary(9_100_000L)) // 151.7 分 → 152 分
         // 119 分 31 秒 → 120 分 →「2 小时」
         assertEquals("2 小时", ExFormat.durationSummary(119 * 60_000L + 31_000L))
     }
@@ -2223,7 +2223,7 @@ class ExpressiveThemeTest {
         // 本月 9 小时 0 分、本周 3 时 30 分、听完 12 / 连续 5 / 读过 4
         assertEquals(9, me.monthHours)
         assertEquals(0, me.monthMinutes)
-        assertEquals("3时30分", me.weekLabel)
+        assertEquals("3 小时 30 分钟", me.weekLabel)
         assertEquals(12, me.monthFinished)
         assertEquals(5, me.streakDays)
         assertEquals(4, me.monthRead)

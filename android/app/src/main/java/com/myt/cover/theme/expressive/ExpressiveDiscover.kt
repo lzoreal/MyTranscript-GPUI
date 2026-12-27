@@ -96,8 +96,6 @@ fun ExDiscoverView(
         item(key = "header", contentType = "header") {
             ExTopBar(
                 title = "发现",
-                backContentDescription = "返回",
-                onBack = { send(ExIntent.Back) },
                 trailing = {
                     // 全部节目入口（对应封面墙「全部」分段）：本站目录只摆前几档，整份节目目录在这里展开。
                     Row(
@@ -168,8 +166,8 @@ fun ExDiscoverView(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 20.dp, end = 12.dp, top = 18.dp, bottom = 4.dp)
-                    .height(44.dp)
+                    .padding(start = 20.dp, end = 12.dp, top = 10.dp, bottom = 2.dp)
+                    .height(40.dp)
                     .exClick(onClick = { send(ExIntent.OpenYearEnd) }, pressScale = 0.99f, highlight = 0.04f)
                     .semantics { contentDescription = "年度榜单" },
                 verticalAlignment = Alignment.CenterVertically,
@@ -224,7 +222,7 @@ fun ExDiscoverView(
         if (showChart) {
             item(key = "rank-title", contentType = "section") {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 20.dp, bottom = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ExText("排行榜", size = 13.sp, weight = FontWeight.SemiBold, color = p.onSurfaceVariant, modifier = Modifier.weight(1f))
@@ -337,13 +335,13 @@ private fun ExDiscoverYearEndCard(show: YearEndShow, archive: YearEndArchive, se
     val p = exPalette()
     val open = { send(ExIntent.OpenYearEndShow(show.id)) }
     val rank = remember(archive, show.id) { archive.ranksFor(show.id, limit = 1).firstOrNull() }
-    Column(Modifier.width(132.dp).testTag("ye-random-card-${show.id}")) {
+    Column(Modifier.width(108.dp).testTag("ye-random-card-${show.id}")) {
         Box(
             Modifier
                 .exClick(onClick = open, pressScale = 0.97f, highlight = 0.05f)
                 .semantics { contentDescription = "年度榜单节目：${show.name}" },
         ) {
-            ExYeCover(url = show.artwork, name = show.name, size = 132.dp, radius = 4.dp, large = true)
+            ExYeCover(url = show.artwork, name = show.name, size = 108.dp, radius = 4.dp, large = true)
         }
         ExText(
             text = show.name,
@@ -713,18 +711,19 @@ internal fun ExChartSheet(state: ExUiState, send: (ExIntent) -> Unit) {
                     ExText("刷新", size = 12.5.sp, weight = FontWeight.SemiBold, color = p.primary)
                 }
             }
+            ExSkeletonReveal(
+                loading = state.chartLoading,
+                modifier = Modifier.fillMaxWidth(),
+                skeleton = {
+                    ExSkeletonLines(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
+                        lineCount = 4,
+                        lineHeight = 12.dp,
+                        lineSpacing = 14.dp,
+                    )
+                },
+            ) {
             when {
-                state.chartLoading -> {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 36.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        CircularProgressIndicator(color = p.primary, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(10.dp))
-                        ExText("正在加载 ${state.chartRegion} · ${state.chartTab} 榜单…", size = 13.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant)
-                    }
-                }
                 state.chartError != null -> {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp),
@@ -777,6 +776,7 @@ internal fun ExChartSheet(state: ExUiState, send: (ExIntent) -> Unit) {
                     }
                 }
             }
+            }
         }
         }
         val shown = preview ?: lastPreview
@@ -812,7 +812,8 @@ private fun ExChartPreview(
                 .exGlass(
                     RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
                     30.dp,
-                    fill = if (p.dark) Color.White.copy(alpha = 0.10f) else p.sheet,
+                    fill = p.sheet,
+                    opaqueFill = true,
                 )
                 .exClick(onClick = {}, role = null, pressScale = 1f, highlight = 0f)
                 .navigationBarsPadding()

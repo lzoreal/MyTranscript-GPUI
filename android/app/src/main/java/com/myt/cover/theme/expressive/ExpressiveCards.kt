@@ -40,26 +40,12 @@ fun ExCardsView(
     val p = exPalette()
     val c = state.cards
     Column(modifier = modifier.fillMaxSize().padding(contentPadding)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            ExIconButton(
-                icon = MpIconKind.Back,
-                contentDescription = "返回",
-                onClick = { send(ExIntent.Back) },
-                size = 42.dp,
-                iconSize = 19.dp,
-            )
-            ExText(
-                text = "学习卡片",
-                size = 12.5.sp,
-                weight = FontWeight.SemiBold,
-                letterSpacing = 0.8.sp,
-                color = p.onSurfaceVariant,
-            )
-        }
+        ExTopBar(
+            title = "学习卡片",
+            backContentDescription = "返回",
+            onBack = { send(ExIntent.Back) },
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
         if (c == null) {
             BoxedHint("没有可显示的学习卡片")
             return@Column
@@ -95,7 +81,14 @@ fun ExCardsView(
                     modifier = Modifier.padding(top = 14.dp),
                 )
             }
-            c.loading -> BoxedHint("正在加载当前单集的文字稿…")
+            c.loading -> ExSkeletonLines(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
+                lineCount = 3,
+                lineHeight = 64.dp,
+                lineSpacing = 14.dp,
+                widths = listOf(0.9f, 0.76f, 0.86f),
+                radius = 18.dp,
+            )
             c.error != null -> Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp)) {
                 ExText(
                     text = c.error,

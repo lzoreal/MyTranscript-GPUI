@@ -12,7 +12,6 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
-import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -53,7 +52,7 @@ fun EpisodeShareSheet(vm: AppViewModel, ep: Episode, show: Show) {
             supporting = link.shortForSheet(),
         ) {
             if (copyPlainText(context, "单集链接", link)) {
-                Toast.makeText(context, "链接已复制", Toast.LENGTH_SHORT).show()
+                showAppToast(context, "链接已复制")
             }
             vm.closeShare()
         }
@@ -62,7 +61,7 @@ fun EpisodeShareSheet(vm: AppViewModel, ep: Episode, show: Show) {
             supporting = atLink.shortForSheet(),
         ) {
             if (copyPlainText(context, "单集当前位置", atLink)) {
-                Toast.makeText(context, "已复制带时间戳的链接", Toast.LENGTH_SHORT).show()
+                showAppToast(context, "已复制带时间戳的链接")
             }
             vm.closeShare()
         }
@@ -82,7 +81,7 @@ fun EpisodeShareSheet(vm: AppViewModel, ep: Episode, show: Show) {
                         .getOrDefault(false)
                 }
                 if (ok) vm.closeShare() else {
-                    Toast.makeText(context, "生成分享卡失败", Toast.LENGTH_SHORT).show()
+                    showAppToast(context, "生成分享卡失败")
                 }
             }
         }

@@ -62,8 +62,9 @@ internal fun resolveExGlassLook(
     val s = clamped / 100f
     val blurDp = lerp(4f, 18f, s)
     // 强度直接作用在所有材质层上：从轻薄通透连续过渡到厚重磨砂，不设 50% 跳变点。
-    val veilAlpha = if (dark) lerp(0.06f, 0.12f, s) else lerp(0.08f, 0.85f, s)
-    val frostAlpha = if (dark) 0.30f * s else 0f
+    // 满强度时铺纱接近不透明（亮 94% / 暗 88%），确保底栏与浮层不把底层文字/按钮透成重影。
+    val veilAlpha = if (dark) lerp(0.10f, 0.72f, s) else lerp(0.08f, 0.94f, s)
+    val frostAlpha = if (dark) 0.16f * s else 0f
     val highlightAlpha = (if (dark) 0.58f else 0.82f) * lerp(0.30f, 1f, s)
     val innerShadowAlpha = (if (dark) 0.20f else 0.10f) * lerp(0.30f, 1f, s)
     return ExGlassLook(
@@ -95,7 +96,7 @@ internal fun DrawScope.drawExGlassVeil(dark: Boolean, look: ExGlassLook, fill: C
     }
     // 调用方传入的填充色（如首页 Hero 的 surfaceLow）保留少量色相识别，不把表面盖实。
     if (fill != null && fill.alpha > 0f) {
-        drawRect(fill.copy(alpha = 0.22f * look.strength))
+        drawRect(fill.copy(alpha = 0.14f * look.strength))
     }
 }
 

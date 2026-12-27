@@ -113,10 +113,10 @@ class ExpressiveInboxUiTest {
         // 两行都在：标题 + 节目·日期
         compose.onNodeWithText(eps[0].episode.title).assertExists()
         compose.onNodeWithText(eps[1].episode.title).assertExists()
-        // 标已读（未读行）/ 已读（已读行）→ 同一意图 ToggleInboxRead，由桥接按当前状态分流
-        compose.onNodeWithText("标已读").performClick()
+        // 标已读（未读行）/ 标未读（已读行）：行尾等宽勾形图标键 → 同一意图 ToggleInboxRead
+        compose.onNodeWithContentDescription("标为已读 ${eps[0].episode.title}").performClick()
         assertEquals(ExIntent.ToggleInboxRead(eps[0].id), intents.last())
-        compose.onNodeWithText("已读").performClick()
+        compose.onNodeWithContentDescription("标为未读 ${eps[1].episode.title}").performClick()
         assertEquals(ExIntent.ToggleInboxRead(eps[1].id), intents.last())
         // 移除该条更新
         compose.onNodeWithContentDescription("移除 ${eps[0].episode.title}").performClick()

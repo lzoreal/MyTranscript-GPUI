@@ -378,18 +378,24 @@ private fun ExRadioAppleBody(
 
                 Spacer(Modifier.height(2.dp))
 
-                // 与播客页同一根 8.4dp 无拇指细条；直播用当前节目进度只读展示。
-                AppleMusicThinSlider(
-                    value = rp.scheduleProgress.coerceIn(0f, 1f),
-                    onValueChange = {},
-                    enabled = false,
-                    activeColor = white.copy(alpha = 0.92f),
-                    trackColor = white.copy(alpha = 0.26f),
-                    motionOn = motionOn,
-                    description = "节目进度",
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(2.dp))
+                // 与播客页同一根 8.4dp 无拇指细条；仅在拿到今日节目单的当前档时展示只读节目进度，
+// 没有节目单时不画空轨道，避免被误读为卡在 0% 的播放进度。
+                val hasProgramProgress = rp.scheduleCurrent.isNotBlank() || rp.scheduleProgress > 0f
+                if (hasProgramProgress) {
+                    AppleMusicThinSlider(
+                        value = rp.scheduleProgress.coerceIn(0f, 1f),
+                        onValueChange = {},
+                        enabled = false,
+                        activeColor = white.copy(alpha = 0.92f),
+                        trackColor = white.copy(alpha = 0.26f),
+                        motionOn = motionOn,
+                        description = "节目进度",
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(2.dp))
+                } else {
+                    Spacer(Modifier.height(4.dp))
+                }
 
                 // 左留空 / 居中音质 / 右 LIVE（与 SimpMusic 直播态的 TimesRow 一致）。
                 Box(Modifier.fillMaxWidth().height(20.dp)) {

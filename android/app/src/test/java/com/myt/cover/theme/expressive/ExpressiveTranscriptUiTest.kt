@@ -331,10 +331,9 @@ class ExpressiveTranscriptUiTest {
     fun time_bar_shows_clock_and_total_and_tap_seeks() {
         launch(base(positionMs = 28_000L))
         compose.onNodeWithContentDescription("播放进度").assertExists()
-        // 底部只剩时间条 + 右侧小播放键，不再有悬浮迷你胶囊的时钟
-        compose.onAllNodesWithText("0:28").assertCountEquals(1)
-        // ep-0 时长 2393s = 39:53（对齐系统媒体卡片：右侧显示总时长而非倒计时）
-        compose.onNodeWithText("39:53").assertExists()
+        // 底部只剩进度条 + 右侧小播放键：时间已在正文左侧时间列逐句给出，不再重复时钟读数
+        compose.onAllNodesWithText("0:28").assertCountEquals(0)
+        compose.onAllNodesWithText("39:53").assertCountEquals(0)
         compose.onAllNodesWithText("−39:25").assertCountEquals(0)
 
         compose.onNodeWithContentDescription("播放进度").performTouchInput { click(center) }

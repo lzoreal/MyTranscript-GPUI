@@ -131,6 +131,14 @@ class ExpressiveTranscriptMoreUiTest {
         // 浮层标题只有一处；底部不再有「更多」文字芯片
         compose.onAllNodesWithText("更多").assertCountEquals(1)
         compose.onNodeWithText("阅读").assertExists()
+        compose.onNodeWithText("字幕原文").assertExists()
+        compose.onNodeWithText("字幕译文").assertExists()
+        compose.onNodeWithText("字幕译文").performClick()
+        assertEquals(ExIntent.SetTrLang(ExTrLang.Zh), intents.last())
+        intents.clear()
+        compose.onNodeWithText("字幕原文").performClick()
+        assertEquals(ExIntent.SetTrLang(ExTrLang.En), intents.last())
+        intents.clear()
         compose.onNodeWithText("逐词高亮").assertExists()
         compose.onNodeWithText("逐词").assertExists()
         compose.onNodeWithText("本集内查找").assertExists()
@@ -167,13 +175,13 @@ class ExpressiveTranscriptMoreUiTest {
         compose.onNodeWithText("重新加载文字稿").performClick()
         assertEquals(ExIntent.ReloadTranscript, intents.last())
 
-        compose.onNodeWithText("精听模式").performClick()
+        compose.onNodeWithText("精听模式").performScrollTo().performClick()
         assertEquals(ExIntent.ToggleIntensive, intents.last())
 
-        compose.onNodeWithText("本集问答").performClick()
+        compose.onNodeWithText("本集问答").performScrollTo().performClick()
         assertEquals(ExIntent.OpenTrAsk, intents.last())
 
-        compose.onNodeWithText("广告区间").performClick()
+        compose.onNodeWithText("广告区间").performScrollTo().performClick()
         assertEquals(ExIntent.OpenTrAd, intents.last())
 
         compose.onNodeWithText("摘录当前句").performScrollTo().performClick()
@@ -187,7 +195,7 @@ class ExpressiveTranscriptMoreUiTest {
 
         // 查词模式：发 SetTrLookup(true) 后关闭浮层
         intents.clear()
-        compose.onNodeWithText("查词模式").performClick()
+        compose.onNodeWithText("查词模式").performScrollTo().performClick()
         assertEquals(listOf(ExIntent.SetTrLookup(true), ExIntent.CloseSheet), intents.toList())
 
         // 逐词高亮：切换并关闭浮层
@@ -196,6 +204,17 @@ class ExpressiveTranscriptMoreUiTest {
         compose.onNodeWithText("逐词高亮").assertExists()
         compose.onNodeWithText("逐词高亮").performScrollTo().performClick()
         assertEquals(listOf(ExIntent.SetTrWordMode(false), ExIntent.CloseSheet), intents.toList())
+        intents.clear()
+
+        // 字幕语言两行：选中态跟随 state.trLang，点选发送 SetTrLang（不收起浮层）
+        swap(base(sheets = ExSheet.ReaderMore).copy(trLang = ExTrLang.Zh))
+        compose.waitForIdle()
+        compose.onNodeWithText("字幕原文").performScrollTo().performClick()
+        assertEquals(ExIntent.SetTrLang(ExTrLang.En), intents.last())
+        intents.clear()
+        compose.onNodeWithText("字幕译文").performScrollTo().performClick()
+        assertEquals(ExIntent.SetTrLang(ExTrLang.Zh), intents.last())
+        intents.clear()
 
         // 本集内查找：收起浮层并打开查找栏
         swap(base(sheets = ExSheet.ReaderMore))

@@ -61,9 +61,10 @@ class ExpressiveApplePlayerUiTest {
         compose.onNodeWithText("音频", substring = true).assertExists()
         // 播放页不再提供应用内音量条（音量统一由系统媒体键控制）
         compose.onNodeWithContentDescription("媒体音量").assertDoesNotExist()
-        // 无同步歌词时占位圆点（歌词条可点开文字稿）；圆点是带呼吸动画的加载指示
+        // 无同步歌词时显示「暂无歌词」空态（歌词条仍可点开文字稿），不再显示无解释的加载三点
         compose.onNodeWithContentDescription("当前歌词").assertExists()
-        compose.onNodeWithTag("ex-player-wait-dots", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("暂无歌词").assertExists()
+        compose.onNodeWithTag("ex-player-wait-dots", useUnmergedTree = true).assertDoesNotExist()
         // 进度条对齐 SimpMusic ThinSlider：无拇指粗圆角轨道
         compose.onNodeWithTag("ex-apple-thin-slider").assertExists()
     }

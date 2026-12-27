@@ -211,25 +211,12 @@ private fun ExLibraryGridCell(
                 shape = RoundedCornerShape(4.dp),
                 monoSize = 28.sp,
             )
-            if (card.unread > 0) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(8.dp)
-                        .defaultMinSize(minWidth = 22.dp, minHeight = 20.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(p.primary)
-                        .padding(horizontal = 7.dp, vertical = 2.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    ExText(
-                        text = card.unread.toString(),
-                        size = 11.5.sp,
-                        weight = FontWeight.Bold,
-                        color = p.onPrimary,
-                    )
-                }
-            }
+            ExCountBadge(
+                count = card.unread,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp),
+            )
         }
         ExText(
             text = card.name,
@@ -317,15 +304,15 @@ internal fun AddFeedSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
                 .padding(top = 10.dp)
                 .height(48.dp)
                 .clip(RoundedCornerShape(50))
-                .background(if (canSubmit) p.primary else p.primary.copy(alpha = 0.35f))
+                .background(if (canSubmit) p.primary else p.surfaceHigh)
                 .exClick(onClick = { send(ExIntent.AddFeed(state.feedInput)) }, enabled = canSubmit, pressScale = 0.97f),
             contentAlignment = Alignment.Center,
         ) {
             ExText(
                 text = "订阅这个地址",
                 size = 15.sp,
-                weight = FontWeight.Bold,
-                color = if (canSubmit) p.onPrimary else p.onPrimary.copy(alpha = 0.75f),
+                weight = if (canSubmit) FontWeight.Bold else FontWeight.Medium,
+                color = if (canSubmit) p.onPrimary else p.onSurfaceVariant,
             )
         }
     }

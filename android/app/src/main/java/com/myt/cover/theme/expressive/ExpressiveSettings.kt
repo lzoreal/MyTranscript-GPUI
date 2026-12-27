@@ -355,7 +355,7 @@ fun ExSettingsView(
         ) {
             ExSwitchRow("文字稿与字幕", state.moduleTranscript, onCheckedChange = { send(ExIntent.SetModuleTranscript(it)) })
             ExSwitchRow("笔记与书签", state.moduleNotes, onCheckedChange = { send(ExIntent.SetModuleNotes(it)) })
-            ExSwitchRow("统计与回顾", state.moduleStats, onCheckedChange = { send(ExIntent.SetModuleStats(it)) })
+            ExSwitchRow("收听统计", state.moduleStats, onCheckedChange = { send(ExIntent.SetModuleStats(it)) })
             ExSwitchRow("悬浮字幕", state.moduleFloat, onCheckedChange = { send(ExIntent.SetModuleFloat(it)) })
         }
         Spacer(Modifier.height(16.dp))
@@ -1202,11 +1202,6 @@ fun ExSettingsView(
                 ExPillButton(label = "清除搜索") { query = "" }
             }
         }
-        ExPaletteStrip(
-            modifier = Modifier
-                .padding(horizontal = 2.dp)
-                .semantics { contentDescription = "设置页底部" },
-        )
         Spacer(Modifier.height(28.dp))
     }
 }
@@ -1699,7 +1694,7 @@ fun ExSheetHost(
                             alpha = v.coerceIn(0f, 1f)
                         }
                     }
-                    .exGlass(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp), 30.dp, fill = p.sheet)
+                    .exGlass(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp), 30.dp, fill = p.sheet, opaqueFill = true)
                     .navigationBarsPadding()
                     .padding(bottom = 10.dp),
             ) {

@@ -511,7 +511,7 @@ object ExpressiveMapping {
         val weekTotal = stats.weekBars.sumOf { it.totalMs }
         val weekHours = weekTotal / 3_600_000L
         val weekMinutes = ((weekTotal % 3_600_000L) / 60_000L).toInt()
-        val weekLabel = if (weekHours > 0) "${weekHours}时${weekMinutes}分" else "${weekMinutes} 分"
+        val weekLabel = if (weekHours > 0) "${weekHours} 小时 ${weekMinutes} 分钟" else "${weekMinutes} 分钟"
         val bars = stats.weekBars.map { bar ->
             ExMeBar(
                 label = bar.label,

@@ -224,21 +224,8 @@ fun ExRadioView(
             }
         }
         if (err == null && stations.isNotEmpty()) {
-            if (resume.isNotEmpty()) {
-                item(key = "resume-head", contentType = "section") {
-                    ExSectionHeader(
-                        title = "继续收听",
-                        modifier = Modifier.padding(horizontal = 6.dp),
-                        trailing = {
-                            ExText("${resume.size} 家", size = 12.sp, weight = FontWeight.Medium, color = p.onSurfaceFaint)
-                        },
-                    )
-                }
-                item(key = "resume-shelf", contentType = "shelf") {
-                    ExRadioResumeShelf(stations = resume, playingId = playingId, send = send)
-                }
-            }
-            // 换台焦点：保留转盘 / 自研换台母题，并在其下方补齐收藏态、线路与音质徽标。
+            // 换台焦点置顶（紧跟分类）：转盘是电台页的核心操作，首屏必须完整露出，不被迷你条/Dock 压住；
+            // 顶部已有在播/继续收听主卡，「继续收听」横架是次级入口，下沉到换台之后。
             item(key = "spotlight-head", contentType = "section") {
                 ExSectionHeader(
                     title = "换台",
@@ -254,6 +241,20 @@ fun ExRadioView(
                 } else {
                     // 自研母题「电台换台」（默认形态，非拟物）：焦点圆标 + 左右屏缘各露 12dp 邻标。
                     ExStationSwitch(stations = stations, state = state, send = send)
+                }
+            }
+            if (resume.isNotEmpty()) {
+                item(key = "resume-head", contentType = "section") {
+                    ExSectionHeader(
+                        title = "继续收听",
+                        modifier = Modifier.padding(horizontal = 6.dp),
+                        trailing = {
+                            ExText("${resume.size} 家", size = 12.sp, weight = FontWeight.Medium, color = p.onSurfaceFaint)
+                        },
+                    )
+                }
+                item(key = "resume-shelf", contentType = "shelf") {
+                    ExRadioResumeShelf(stations = resume, playingId = playingId, send = send)
                 }
             }
             if (!favCategory && !mineCategory && favorites.isNotEmpty()) {
@@ -412,7 +413,7 @@ private fun ExRadioResumeHero(
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
             .background(p.surfaceTop)
-            .padding(14.dp),
+            .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
@@ -425,30 +426,31 @@ private fun ExRadioResumeHero(
             ExStationTile(
                 name = station.name,
                 artworkUrl = station.artworkUrl,
-                size = 54.dp,
-                monoSize = 18.sp,
+                size = 46.dp,
+                monoSize = 15.sp,
                 container = p.surfaceHigh,
                 content = p.onSurface,
             )
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
-                ExText("继续收听", size = 11.sp, weight = FontWeight.Bold, color = p.primary, letterSpacing = 0.4.sp)
-                Spacer(Modifier.height(3.dp))
-                ExText(station.name, size = 16.5.sp, weight = FontWeight.Bold, color = p.onSurface, maxLines = 1)
+                ExText("继续收听", size = 10.5.sp, weight = FontWeight.Bold, color = p.primary, letterSpacing = 0.4.sp)
+                Spacer(Modifier.height(2.dp))
+                // 首屏需同时容纳在播卡、分类与完整转盘：收紧内边距与台标/圆键尺寸，给标题和副标题腾出整行宽度，保持单行不截断。
+                ExText(station.name, size = 15.5.sp, weight = FontWeight.Bold, color = p.onSurface, maxLines = 1, lineHeight = 19.sp)
                 val sub = station.meta.ifBlank { stationPlaceLine(station) }
                 if (sub.isNotBlank()) {
-                    Spacer(Modifier.height(3.dp))
-                    ExText(sub, size = 12.5.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant, maxLines = 1)
+                    Spacer(Modifier.height(1.dp))
+                    ExText(sub, size = 11.5.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant, maxLines = 1, lineHeight = 15.sp)
                 }
             }
         }
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(6.dp))
         ExIconButton(
             icon = MpIconKind.Play,
             contentDescription = "播放 ${station.name}",
             onClick = { send(ExIntent.PlayStation(station.id)) },
-            size = 44.dp,
-            iconSize = 20.dp,
+            size = 40.dp,
+            iconSize = 18.dp,
             glass = false,
             container = p.primary,
             tint = p.onPrimary,
@@ -492,11 +494,11 @@ private fun ExRadioResumeShelf(
                 Spacer(Modifier.height(7.dp))
                 ExText(
                     text = st.name,
-                    size = 12.5.sp,
+                    size = 11.5.sp,
                     weight = FontWeight.SemiBold,
                     color = p.onSurface,
                     maxLines = 2,
-                    lineHeight = 16.sp,
+                    lineHeight = 15.sp,
                     textAlign = TextAlign.Center,
                 )
                 val sub = stationPlaceLine(st)
@@ -552,11 +554,11 @@ private fun ExRadioCustomShelf(
                 Spacer(Modifier.height(7.dp))
                 ExText(
                     text = st.name,
-                    size = 12.5.sp,
+                    size = 11.5.sp,
                     weight = FontWeight.SemiBold,
                     color = p.onSurface,
                     maxLines = 2,
-                    lineHeight = 16.sp,
+                    lineHeight = 15.sp,
                     textAlign = TextAlign.Center,
                 )
             }
@@ -863,8 +865,8 @@ private fun ExStationReel(
             count = stations.size,
             focus = safeFocus,
             onFocusChange = { focus = it },
-            modifier = Modifier.fillMaxWidth().height(150.dp),
-            discSize = 124.dp,
+            modifier = Modifier.fillMaxWidth().height(128.dp),
+            discSize = 108.dp,
             visibleRadius = 1,
             tag = "ex-station-reel",
         ) { index, focused ->
@@ -875,7 +877,7 @@ private fun ExStationReel(
                 onClick = { if (focused) send(ExIntent.OpenStation(s.id)) else focus = index },
             )
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(2.dp))
         ExStationFocusInfo(st = st, state = state, send = send)
     }
 }
@@ -897,7 +899,7 @@ private fun ExStationFocusInfo(
             .clip(RoundedCornerShape(18.dp))
             .exClick(onClick = { send(ExIntent.OpenStation(st.id)) }, pressScale = 0.98f, highlight = 0.03f)
             .testTag("ex-station-focus")
-            .padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            .padding(start = 8.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -906,7 +908,8 @@ private fun ExStationFocusInfo(
                 size = 16.sp,
                 weight = FontWeight.ExtraBold,
                 color = if (st.isLive) p.primary else p.onSurface,
-                maxLines = 1,
+                maxLines = 2,
+                lineHeight = 19.sp,
             )
             if (st.meta.isNotBlank()) {
                 Spacer(Modifier.height(1.dp))
@@ -915,7 +918,8 @@ private fun ExStationFocusInfo(
                     size = 11.5.sp,
                     weight = FontWeight.Medium,
                     color = p.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
+                    lineHeight = 15.5.sp,
                 )
             }
             if (badges.isNotEmpty()) {
@@ -1050,11 +1054,11 @@ private fun ExRadioFavoriteShelf(
                 Spacer(Modifier.height(7.dp))
                 ExText(
                     text = st.name,
-                    size = 12.5.sp,
+                    size = 11.5.sp,
                     weight = FontWeight.SemiBold,
                     color = p.onSurface,
                     maxLines = 2,
-                    lineHeight = 16.sp,
+                    lineHeight = 15.sp,
                     textAlign = TextAlign.Center,
                 )
                 val sub = stationPlaceLine(st)
@@ -1192,14 +1196,14 @@ private fun ExStationSwitch(
     val prev = stations[(safeFocus - 1 + n) % n].takeIf { n > 1 }
     val next = stations[(safeFocus + 1) % n].takeIf { n > 1 }
     val advance = rememberNeighborAdvance(safeFocus, motionOn)
-    val disc = 116.dp
+    val disc = 108.dp
     val density = LocalDensity.current
     val dragPx = with(density) { 44.dp.toPx() }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(138.dp)
+                .height(124.dp)
                 .testTag("ex-station-switch")
                 .semantics { contentDescription = "换台，第 ${safeFocus + 1} 台，共 $n 台" }
                 .pointerInput(n, safeFocus) {

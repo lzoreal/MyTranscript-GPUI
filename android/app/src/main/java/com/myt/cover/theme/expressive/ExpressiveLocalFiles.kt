@@ -92,22 +92,23 @@ fun ExLocalFilesView(
                         modifier = Modifier
                             .weight(1f)
                             .height(46.dp)
-                            .graphicsLayer { alpha = if (canBatch) 1f else 0.38f }
-                            .exGlass(RoundedCornerShape(50.dp), 23.dp)
+                            .exGlass(RoundedCornerShape(50.dp), 23.dp, fill = if (canBatch) null else p.surfaceLow)
                             .exClick(enabled = canBatch, onClick = { send(ExIntent.ToggleBatchTranscribe) }, pressScale = 0.97f),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
                     ) {
+                        val batchTint = if (canBatch) p.onSurface else p.onSurfaceVariant
                         MpIcon(
                             if (state.localBatchRunning) MpIconKind.Close else MpIconKind.Mic,
                             Modifier.size(16.dp),
-                            p.onSurface,
+                            batchTint,
                         )
                         Spacer(Modifier.size(6.dp))
                         ExText(
                             text = if (state.localBatchRunning) "取消转写" else "批量转写",
                             size = 14.sp,
                             weight = FontWeight.SemiBold,
+                            color = batchTint,
                         )
                     }
                 }
@@ -118,10 +119,16 @@ fun ExLocalFilesView(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             ExText("离线转写", size = 13.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
                             state.localBatchFraction?.let { f ->
-                                ExText("${(f * 100).toInt()}%", size = 12.sp, weight = FontWeight.Bold, color = p.primary)
+                                ExAnimatedCounter(
+                                    value = (f * 100).toInt(),
+                                    suffix = "%",
+                                    color = p.primary,
+                                    size = 12.sp,
+                                    weight = FontWeight.Bold,
+                                )
                             }
                         }
-                        ExText(
+                        ExStateText(
                             text = state.localBatchStage.ifBlank { "准备本地转写…" },
                             size = 12.sp,
                             weight = FontWeight.Medium,
@@ -150,13 +157,24 @@ fun ExLocalFilesView(
             }
             if (files.isEmpty()) {
                 item(key = "empty") {
-                    ExText(
-                        text = "还没有导入本地文件",
-                        size = 14.sp,
-                        weight = FontWeight.Medium,
-                        color = p.onSurfaceFaint,
-                        modifier = Modifier.padding(top = 26.dp),
-                    )
+                    Column(Modifier.padding(top = 26.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        ExText(
+                            text = "还没有导入本地文件",
+                            size = 14.sp,
+                            weight = FontWeight.Medium,
+                            color = p.onSurfaceFaint,
+                        )
+                        Row(
+                            modifier = Modifier
+                                .height(36.dp)
+                                .exGlass(RoundedCornerShape(50), 18.dp)
+                                .exClick(onClick = { send(ExIntent.OpenLocalImportSheet) }, pressScale = 0.96f)
+                                .padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ExText("导入文件", size = 13.sp, weight = FontWeight.SemiBold, color = p.primary)
+                        }
+                    }
                 }
             } else {
                 item(key = "gap") { Spacer(Modifier.height(8.dp)) }
@@ -264,7 +282,8 @@ private fun ExLocalSheetShell(
                 .exGlass(
                     RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
                     30.dp,
-                    fill = if (p.dark) Color.White.copy(alpha = 0.10f) else p.sheet,
+                    fill = p.sheet,
+                    opaqueFill = true,
                 )
                 // 面板自身吃掉点击：点在面板空白 / 禁用按钮上不会穿透到背后遮罩或底栏而误关浮层
                 .exClick(onClick = {}, role = null, pressScale = 1f, highlight = 0f)

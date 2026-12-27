@@ -34,8 +34,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -71,6 +73,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -171,9 +174,9 @@ fun Modifier.exLongClick(
 }
 
 /**
- * 表现力面板底：实底同色相打底保证文字始终可读；「液态玻璃」开启且强度 > 0 时按强度比例叠加
- * AGSL 高光/倒角 + 通透填充 + 斜向镜面高光与玻璃描边。0% 或关闭时退回纯实底 + 弱描边；
- * 100% 与既有满强度一致（不因调低强度破坏列表不透字底线）。
+ * 表现力面板底：有真实页面 backdrop 且玻璃开启时走 Kyant 的真实后景采样（模糊 / 增饱和 /
+ * 边缘折射 / 高光与内阴影 + Clear↔Tinted 铺纱）；无 backdrop、低版本或强度 0 时退回实底 +
+ * 原 AGSL 高光兜底，保证文字不透字、列表可读。
  */
 @Composable
 fun Modifier.exGlass(
@@ -181,9 +184,24 @@ fun Modifier.exGlass(
     cornerRadius: Dp,
     circle: Boolean = false,
     fill: Color? = null,
+    /** 浮层/模态面板用实底，不采样后景：彻底避免底层列表与按钮透成重影。 */
+    opaqueFill: Boolean = false,
 ): Modifier {
     val chrome = LocalExpressiveChrome.current
     val p = chrome.palette
+    if (opaqueFill) {
+        val solid = fill ?: p.sheet
+        return this
+            .clip(shape)
+            .background(solid)
+            .background(
+                Brush.verticalGradient(
+                    0f to Color.White.copy(alpha = if (p.dark) 0.045f else 0.14f),
+                    0.45f to Color.Transparent,
+                )
+            )
+            .border(0.75.dp, p.onSurface.copy(alpha = 0.06f), shape)
+    }
     val quality = LocalGlassQuality.current
     val effective = resolveGlassQuality(quality)
     val base = fill?.let { opaqueOver(it, p.surfaceHigh) } ?: p.surfaceHigh
@@ -981,20 +999,31 @@ fun ExText(
     lineHeight: TextUnit = TextUnit.Unspecified,
     letterSpacing: TextUnit = TextUnit.Unspecified,
     textAlign: TextAlign = TextAlign.Start,
+    tabularNums: Boolean = false,
 ) {
-    Text(
-        text = text,
-        modifier = modifier,
-        color = color,
-        fontSize = size,
-        fontWeight = weight,
-        fontFamily = ExFontFamily,
-        maxLines = maxLines,
-        lineHeight = lineHeight,
-        letterSpacing = letterSpacing,
-        textAlign = textAlign,
-        overflow = TextOverflow.Ellipsis,
-    )
+    // 字体特性走 LocalTextStyle，字号/行高继续用显式参数，避免 style 覆盖显式排版参数。
+    val body: @Composable () -> Unit = {
+        Text(
+            text = text,
+            modifier = modifier,
+            color = color,
+            fontSize = size,
+            fontWeight = weight,
+            fontFamily = ExFontFamily,
+            maxLines = maxLines,
+            lineHeight = lineHeight,
+            letterSpacing = letterSpacing,
+            textAlign = textAlign,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+    if (tabularNums) {
+        CompositionLocalProvider(
+            LocalTextStyle provides LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+        ) { body() }
+    } else {
+        body()
+    }
 }
 
 /**
@@ -1004,8 +1033,8 @@ fun ExText(
 @Composable
 fun ExTopBar(
     title: String,
-    backContentDescription: String,
-    onBack: () -> Unit,
+    backContentDescription: String = "返回",
+    onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     trailing: (@Composable () -> Unit)? = null,
 ) {
@@ -1014,25 +1043,27 @@ fun ExTopBar(
         modifier = modifier
             .fillMaxWidth()
             .height(56.dp)
-            .padding(start = 4.dp, end = 8.dp),
+            .padding(start = if (onBack == null) 16.dp else 4.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ExIconButton(
-            icon = MpIconKind.Back,
-            contentDescription = backContentDescription,
-            onClick = onBack,
-            size = 44.dp,
-            iconSize = 20.dp,
-            glass = false,
-            tint = p.onSurface,
-        )
+        if (onBack != null) {
+            ExIconButton(
+                icon = MpIconKind.Back,
+                contentDescription = backContentDescription,
+                onClick = onBack,
+                size = 44.dp,
+                iconSize = 20.dp,
+                glass = false,
+                tint = p.onSurface,
+            )
+        }
         ExText(
             text = title,
             size = 18.sp,
             weight = FontWeight.SemiBold,
             color = p.onSurface,
             maxLines = 1,
-            modifier = Modifier.weight(1f).padding(start = 4.dp, end = 8.dp),
+            modifier = Modifier.weight(1f).padding(start = if (onBack == null) 0.dp else 4.dp, end = 8.dp),
         )
         if (trailing != null) trailing()
     }

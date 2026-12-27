@@ -214,7 +214,7 @@ private fun ExDownloadRow(item: ExDownloadItem, send: (ExIntent) -> Unit, modifi
                 text = item.title,
                 size = 14.5.sp,
                 weight = FontWeight.SemiBold,
-                maxLines = 1,
+                maxLines = 2,
                 lineHeight = 19.5.sp,
                 letterSpacing = (-0.15).sp,
             )
@@ -224,7 +224,8 @@ private fun ExDownloadRow(item: ExDownloadItem, send: (ExIntent) -> Unit, modifi
                 size = 12.sp,
                 weight = FontWeight.Medium,
                 color = subTint,
-                maxLines = 1,
+                maxLines = 2,
+                lineHeight = 16.sp,
             )
             if (item.downloading) {
                 Box(

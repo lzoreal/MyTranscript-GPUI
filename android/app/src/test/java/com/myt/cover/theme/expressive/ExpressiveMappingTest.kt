@@ -741,7 +741,7 @@ class ExpressiveMappingTest {
         assertEquals(listOf("e1", "e2", "e3"), fresh.episodes.map { it.id })
         // 行：月份日期 + 时长文案
         assertEquals("2026/11/13 · 10 分钟", fresh.episodes[0].meta)
-        assertEquals("2026/11/13 · 1 小时 30 分", fresh.episodes[1].meta)
+        assertEquals("2026/11/13 · 1 小时 30 分钟", fresh.episodes[1].meta)
         assertEquals("2026/11/13 · 1 小时", fresh.episodes[2].meta)
         assertFalse(fresh.episodes[0].hasTranscript)
         assertTrue(fresh.episodes[1].hasTranscript)
@@ -805,7 +805,7 @@ class ExpressiveMappingTest {
         assertEquals("1 分钟", ExFormat.durationLabel(30)) // 30 秒进位到 1 分钟
         assertEquals("10 分钟", ExFormat.durationLabel(600))
         assertEquals("1 小时", ExFormat.durationLabel(3599))
-        assertEquals("1 小时 30 分", ExFormat.durationLabel(5400))
+        assertEquals("1 小时 30 分钟", ExFormat.durationLabel(5400))
         assertEquals("2 小时", ExFormat.durationLabel(7200))
     }
 
@@ -1057,7 +1057,7 @@ class ExpressiveMappingTest {
         assertEquals(1f, m.weekBars.last().fraction, 0.0001f)
         assertEquals(0f, m.weekBars[0].fraction, 0.0001f)
         assertEquals(600_000f / 5_400_000f, m.weekBars[1].fraction, 0.0001f)
-        assertEquals("3时30分", m.weekLabel)
+        assertEquals("3 小时 30 分钟", m.weekLabel)
         assertEquals(12, m.monthFinished)
         assertEquals(5, m.streakDays)
         assertEquals(4, m.monthRead)
@@ -1085,7 +1085,7 @@ class ExpressiveMappingTest {
         assertEquals(2, m2.monthMinutes)
         assertEquals(0f, m2.weekBars[0].fraction, 0.0001f)
         assertEquals(1f, m2.weekBars[1].fraction, 0.0001f)
-        assertEquals("2 分", m2.weekLabel)
+        assertEquals("2 分钟", m2.weekLabel)
         assertFalse(m2.statsEnabled)
     }
 

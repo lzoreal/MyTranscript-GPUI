@@ -2039,27 +2039,18 @@ object ExFormat {
         }
     }
 
-    /** 队列总时长摘要：四舍五入到分钟 →「2 小时 32 分」/「2 小时」/「45 分钟」/ 空串。 */
+    /** 队列总时长摘要：四舍五入到分钟，与统计页统一「X 小时 Y 分钟」/「45 分钟」/ 空串。 */
     fun durationSummary(ms: Long): String {
         val totalMin = (ms.coerceAtLeast(0L) + 30_000L) / 60_000L
         if (totalMin <= 0L) return ""
-        val h = totalMin / 60
-        val m = totalMin % 60
-        return when {
-            h > 0 && m > 0 -> "$h 小时 $m 分"
-            h > 0 -> "$h 小时"
-            else -> "$m 分钟"
-        }
+        return listened(totalMin * 60_000L)
     }
 
-    /** 单集时长文案，与经典 `formatDurationLabel` 同口径：分钟取整（30 秒进位）、到小时拆「X 小时 Y 分」。 */
+    /** 单集时长文案：分钟取整（30 秒进位），与统计页统一「X 小时 Y 分钟」。 */
     fun durationLabel(durationSec: Int): String {
         if (durationSec <= 0) return "0 分钟"
-        val minutes = (durationSec + 30) / 60
-        if (minutes < 60) return "${minutes.coerceAtLeast(1)} 分钟"
-        val hours = minutes / 60
-        val rem = minutes % 60
-        return if (rem == 0) "$hours 小时" else "$hours 小时 $rem 分"
+        val minutes = ((durationSec + 30) / 60).coerceAtLeast(1)
+        return listened(minutes * 60_000L)
     }
 
     /** 录音时长 MM:SS（与经典录音浮层同口径）。 */
