@@ -3,6 +3,9 @@ package com.myt.cover.theme.expressive
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -28,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,6 +60,7 @@ internal fun ExOverlaySheet(
 ) {
     val p = exPalette()
     val motionOn = LocalExpressiveMotion.current
+    val matterOn = motionOn && LocalExpressiveMatter.current
     val drag = rememberExSheetDragState(onDismiss = onDismiss)
     androidx.compose.runtime.LaunchedEffect(visible) {
         if (!visible) drag.reset()
@@ -79,18 +84,34 @@ internal fun ExOverlaySheet(
             visible = visible,
             modifier = Modifier.matchParentSize(),
             enter = if (motionOn) {
-                slideInVertically(
-                    animationSpec = tween(Motion.SLOW, easing = Motion.Decel),
-                    initialOffsetY = { it },
-                )
+                if (matterOn) {
+                    slideInVertically(
+                        animationSpec = tween(Motion.SLOW, easing = Motion.Decel),
+                        initialOffsetY = { it },
+                    )
+                } else {
+                    fadeIn(tween(Motion.BASE, easing = Motion.Decel)) +
+                        slideInVertically(
+                            animationSpec = tween(Motion.BASE, easing = Motion.Decel),
+                            initialOffsetY = { it / 8 },
+                        )
+                }
             } else {
                 EnterTransition.None
             },
             exit = if (motionOn) {
-                slideOutVertically(
-                    animationSpec = tween(Motion.EXIT, easing = Motion.Accel),
-                    targetOffsetY = { it },
-                )
+                if (matterOn) {
+                    slideOutVertically(
+                        animationSpec = tween(Motion.EXIT, easing = Motion.Accel),
+                        targetOffsetY = { it },
+                    )
+                } else {
+                    fadeOut(tween(Motion.EXIT, easing = Motion.Accel)) +
+                        slideOutVertically(
+                            animationSpec = tween(Motion.EXIT, easing = Motion.Accel),
+                            targetOffsetY = { it / 8 },
+                        )
+                }
             } else {
                 ExitTransition.None
             },
@@ -113,6 +134,7 @@ internal fun ExOverlaySheet(
 @Composable
 internal fun QueueSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
     val p = exPalette()
+    val motionOn = LocalExpressiveMotion.current
     val summary = listOfNotNull(
         "${state.queue.size} 个单集",
         ExFormat.durationSummary(state.queue.sumOf { it.durationMs }).takeIf { it.isNotEmpty() },
@@ -212,16 +234,22 @@ internal fun QueueSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
         }
         itemsIndexed(state.queue, key = { _, item -> item.id }, contentType = { _, _ -> "queue" }) { idx, item ->
             val active = item.id == state.nowPlayingId
-            val rowBg = if (active) {
-                Modifier.clip(RoundedCornerShape(4.dp)).background(p.surfaceTop)
-            } else {
-                Modifier.clip(RoundedCornerShape(18.dp))
-            }
+            val rowBg by animateColorAsState(
+                targetValue = if (active) p.surfaceTop else Color.Transparent,
+                animationSpec = if (motionOn) tween(Motion.CONTROL, easing = Motion.Std) else snap(),
+                label = "queueRowBg",
+            )
+            val rowCorner by animateDpAsState(
+                targetValue = if (active) 4.dp else 18.dp,
+                animationSpec = if (motionOn) tween(Motion.CONTROL, easing = Motion.Std) else snap(),
+                label = "queueRowCorner",
+            )
             Row(
                 modifier = Modifier
                     .then(exAnimateItem())
                     .fillMaxWidth()
-                    .then(rowBg)
+                    .clip(RoundedCornerShape(rowCorner))
+                    .background(rowBg)
                     .exClick(onClick = { send(ExIntent.PlayEpisode(item.id, openPlayer = true)) }, pressScale = 0.985f, highlight = 0.04f)
                     .padding(horizontal = 10.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -414,6 +442,22 @@ private fun FeatureCell(
     onClick: () -> Unit,
 ) {
     val p = exPalette()
+    val spec = if (exMicroMotionOn()) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap()
+    val fill by animateColorAsState(
+        targetValue = if (selected) p.primary else Color.Transparent,
+        animationSpec = spec,
+        label = "featureFill",
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (selected) p.onPrimary else p.onSurface,
+        animationSpec = spec,
+        label = "featureIcon",
+    )
+    val labelTint by animateColorAsState(
+        targetValue = if (selected) p.primary else p.onSurface,
+        animationSpec = spec,
+        label = "featureLabel",
+    )
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(20.dp))
@@ -424,13 +468,12 @@ private fun FeatureCell(
         Box(
             modifier = Modifier
                 .size(52.dp)
-                .then(
-                    if (selected) Modifier.clip(CircleShape).background(p.primary)
-                    else Modifier.exGlass(CircleShape, 26.dp, circle = true)
-                ),
+                .exGlass(CircleShape, 26.dp, circle = true)
+                .clip(CircleShape)
+                .background(fill),
             contentAlignment = Alignment.Center,
         ) {
-            icon(if (selected) p.onPrimary else p.onSurface)
+            icon(iconTint)
         }
         Spacer(Modifier.height(7.dp))
         ExText(
@@ -438,7 +481,7 @@ private fun FeatureCell(
             size = 12.sp,
             weight = FontWeight.SemiBold,
             maxLines = 1,
-            color = if (selected) p.primary else p.onSurface,
+            color = labelTint,
         )
     }
 }

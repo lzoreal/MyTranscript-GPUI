@@ -475,7 +475,7 @@ fun ExSettingsView(
                         .padding(horizontal = 16.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    ExText(
+                    ExStateText(
                         text = if (state.aiKeySaving) "保存中…" else "保存",
                         size = 13.sp,
                         weight = FontWeight.Bold,
@@ -515,7 +515,7 @@ fun ExSettingsView(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ExText("测试连接", size = 16.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                ExText(
+                ExStateText(
                     text = if (state.aiTesting) "测试中…" else "测试",
                     size = 12.5.sp,
                     weight = FontWeight.Medium,
@@ -805,7 +805,7 @@ fun ExSettingsView(
                             .padding(horizontal = 18.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        ExText(
+                        ExStateText(
                             text = if (state.webDavSaving) "保存中…" else "保存",
                             size = 13.sp,
                             weight = FontWeight.Bold,
@@ -826,7 +826,7 @@ fun ExSettingsView(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ExText("立即同步", size = 16.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                ExText(
+                ExStateText(
                     text = when {
                         state.syncBusy -> "同步中…"
                         state.webDavConfigured -> "同步"
@@ -1523,7 +1523,7 @@ private fun ExPillButton(label: String, enabled: Boolean = true, onClick: () -> 
             .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
-        ExText(
+        ExStateText(
             text = label,
             size = 12.5.sp,
             weight = FontWeight.Medium,
@@ -1550,7 +1550,7 @@ private fun ExPrimaryPillButton(label: String, enabled: Boolean = true, onClick:
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
-        ExText(label, size = 12.5.sp, weight = FontWeight.Bold, color = p.onPrimary)
+        ExStateText(text = label, size = 12.5.sp, weight = FontWeight.Bold, color = p.onPrimary)
     }
 }
 
@@ -1706,25 +1706,59 @@ fun ExSheetHost(
                         .clip(RoundedCornerShape(50))
                         .background(p.onSurface.copy(alpha = 0.26f))
                 )
-                when (lastSheet) {
-                    ExSheet.Queue -> QueueSheetBody(state, send)
-                    ExSheet.Features -> FeaturesSheetBody(state, send)
-                    ExSheet.Reader -> ReaderSheetBody(state, send)
-                    ExSheet.Line -> LineSheetBody(state, send)
-                    ExSheet.Word -> WordSheetBody(state, send, defineWord)
-                    ExSheet.Share -> ShareSheetBody(state, send)
-                    ExSheet.AddFeed -> AddFeedSheetBody(state, send)
-                    ExSheet.Station -> StationSheetBody(state, send)
-                    ExSheet.AddStation -> AddStationSheetBody(state, send)
-                    ExSheet.RadioSleep -> RadioSleepSheetBody(state, send)
-                    ExSheet.RadioLyrics -> RadioLyricsSheetBody(state, send)
-                    ExSheet.RadioMore -> RadioMoreSheetBody(state, send)
-                    ExSheet.ReaderMore -> ReaderMoreSheetBody(state, send)
-                    ExSheet.ReaderExport -> ReaderExportSheetBody(state, send)
-                    ExSheet.ReaderAsk -> ReaderPanelSheetBody(state, send, ExSheet.ReaderAsk)
-                    ExSheet.ReaderAd -> ReaderPanelSheetBody(state, send, ExSheet.ReaderAd)
-                    ExSheet.ReaderAsr -> ReaderPanelSheetBody(state, send, ExSheet.ReaderAsr)
-                    ExSheet.None -> Unit
+                if (!motionOn) {
+                    when (lastSheet) {
+                        ExSheet.Queue -> QueueSheetBody(state, send)
+                        ExSheet.Features -> FeaturesSheetBody(state, send)
+                        ExSheet.Reader -> ReaderSheetBody(state, send)
+                        ExSheet.Line -> LineSheetBody(state, send)
+                        ExSheet.Word -> WordSheetBody(state, send, defineWord)
+                        ExSheet.Share -> ShareSheetBody(state, send)
+                        ExSheet.AddFeed -> AddFeedSheetBody(state, send)
+                        ExSheet.Station -> StationSheetBody(state, send)
+                        ExSheet.AddStation -> AddStationSheetBody(state, send)
+                        ExSheet.RadioSleep -> RadioSleepSheetBody(state, send)
+                        ExSheet.RadioLyrics -> RadioLyricsSheetBody(state, send)
+                        ExSheet.RadioMore -> RadioMoreSheetBody(state, send)
+                        ExSheet.ReaderMore -> ReaderMoreSheetBody(state, send)
+                        ExSheet.ReaderExport -> ReaderExportSheetBody(state, send)
+                        ExSheet.ReaderAsk -> ReaderPanelSheetBody(state, send, ExSheet.ReaderAsk)
+                        ExSheet.ReaderAd -> ReaderPanelSheetBody(state, send, ExSheet.ReaderAd)
+                        ExSheet.ReaderAsr -> ReaderPanelSheetBody(state, send, ExSheet.ReaderAsr)
+                        ExSheet.None -> Unit
+                    }
+                } else {
+                    AnimatedContent(
+                        targetState = lastSheet,
+                        transitionSpec = {
+                            fadeIn(tween(Motion.BASE, easing = Motion.Decel)) togetherWith
+                                fadeOut(tween(Motion.EXIT, easing = Motion.Accel))
+                        },
+                        label = "exSheetBody",
+                    ) { which ->
+                        Column(Modifier.fillMaxWidth()) {
+                            when (which) {
+                                ExSheet.Queue -> QueueSheetBody(state, send)
+                                ExSheet.Features -> FeaturesSheetBody(state, send)
+                                ExSheet.Reader -> ReaderSheetBody(state, send)
+                                ExSheet.Line -> LineSheetBody(state, send)
+                                ExSheet.Word -> WordSheetBody(state, send, defineWord)
+                                ExSheet.Share -> ShareSheetBody(state, send)
+                                ExSheet.AddFeed -> AddFeedSheetBody(state, send)
+                                ExSheet.Station -> StationSheetBody(state, send)
+                                ExSheet.AddStation -> AddStationSheetBody(state, send)
+                                ExSheet.RadioSleep -> RadioSleepSheetBody(state, send)
+                                ExSheet.RadioLyrics -> RadioLyricsSheetBody(state, send)
+                                ExSheet.RadioMore -> RadioMoreSheetBody(state, send)
+                                ExSheet.ReaderMore -> ReaderMoreSheetBody(state, send)
+                                ExSheet.ReaderExport -> ReaderExportSheetBody(state, send)
+                                ExSheet.ReaderAsk -> ReaderPanelSheetBody(state, send, ExSheet.ReaderAsk)
+                                ExSheet.ReaderAd -> ReaderPanelSheetBody(state, send, ExSheet.ReaderAd)
+                                ExSheet.ReaderAsr -> ReaderPanelSheetBody(state, send, ExSheet.ReaderAsr)
+                                ExSheet.None -> Unit
+                            }
+                        }
+                    }
                 }
             }
         }
