@@ -1,5 +1,13 @@
 package com.myt.cover.theme.expressive
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.myt.cover.ui.Motion
 import com.myt.cover.ui.MpIconKind
 
 /** 收听历史：本机日志按最近收听倒序；显示「听到 M:SS」或「已听完」，点行从断点续播。 */
@@ -34,7 +43,10 @@ fun ExHistoryView(
     modifier: Modifier = Modifier,
 ) {
     val p = exPalette()
+    val motionOn = LocalExpressiveMotion.current
     val list = state.history
+    val fadeEnter = if (motionOn) fadeIn(tween(Motion.BASE, easing = Motion.Decel)) else EnterTransition.None
+    val fadeExit = if (motionOn) fadeOut(tween(Motion.EXIT, easing = Motion.Accel)) else ExitTransition.None
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -51,7 +63,11 @@ fun ExHistoryView(
                     backContentDescription = "返回播客",
                     onBack = { send(ExIntent.Back) },
                     trailing = {
-                        if (list.isNotEmpty()) {
+                        AnimatedVisibility(
+                            visible = list.isNotEmpty(),
+                            enter = fadeEnter,
+                            exit = fadeExit,
+                        ) {
                             ExText(
                                 text = "${list.size} 集",
                                 size = 14.sp,
@@ -62,7 +78,25 @@ fun ExHistoryView(
                     },
                 )
                 Spacer(Modifier.height(4.dp))
-                if (list.isEmpty()) {
+                if (motionOn) {
+                    AnimatedContent(
+                        targetState = list.isEmpty(),
+                        transitionSpec = { fadeEnter togetherWith fadeExit },
+                        label = "exHistoryState",
+                    ) { empty ->
+                        if (empty) {
+                            ExText(
+                                text = "还没有收听历史",
+                                size = 14.sp,
+                                weight = FontWeight.Medium,
+                                color = p.onSurfaceFaint,
+                                modifier = Modifier.padding(top = 6.dp),
+                            )
+                        } else {
+                            Spacer(Modifier.height(2.dp))
+                        }
+                    }
+                } else if (list.isEmpty()) {
                     ExText(
                         text = "还没有收听历史",
                         size = 14.sp,
