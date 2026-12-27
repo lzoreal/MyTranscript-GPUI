@@ -577,11 +577,72 @@ pub struct LiveSyncState {
     base_ms: f64,
     base_at: Option<Instant>,
     read_changed: bool,
+    /// 主进程侧：合并且异步落盘的写线程句柄（首用时才起线程）。
+    writer: Option<SyncWriter>,
+}
+
+/// 单槽「最新快照」写线程：UI 线程只把快照塞进槽里就返回，线程醒来把槽里**最新**那份
+/// 写给壁纸进程；连写多次只落最后一份（自然节流）。
+///
+/// 为什么不在 UI 线程直接写：这个 200 字节的小 JSON 在真机上被安全软件拦到单次 ~8ms，
+/// 播放时 400ms 一次 → 每 0.4s 卡一帧、空闲静置也有 4% 单核；挪到后台线程后 UI 侧只剩一次加锁。
+struct SyncWriter {
+    slot: std::sync::Arc<(std::sync::Mutex<Option<LiveSync>>, std::sync::Condvar)>,
+}
+
+impl SyncWriter {
+    fn start() -> Option<Self> {
+        let slot = std::sync::Arc::new((
+            std::sync::Mutex::new(None::<LiveSync>),
+            std::sync::Condvar::new(),
+        ));
+        let mine = slot.clone();
+        let spawned = std::thread::Builder::new()
+            .name("desktop-sync-writer".to_string())
+            .spawn(move || {
+                let path = sync_path();
+                loop {
+                    let payload = {
+                        let (lock, cv) = &*mine;
+                        let mut g = match lock.lock() {
+                            Ok(g) => g,
+                            Err(p) => p.into_inner(),
+                        };
+                        loop {
+                            if let Some(p) = g.take() {
+                                break p;
+                            }
+                            g = match cv.wait(g) {
+                                Ok(g) => g,
+                                Err(p) => p.into_inner(),
+                            };
+                        }
+                    };
+                    write_live_sync_at(&path, &payload);
+                }
+            })
+            .ok()?;
+        // 线程常驻到进程退出，JoinHandle 故意丢弃。
+        drop(spawned);
+        Some(Self { slot })
+    }
+
+    fn send(&self, payload: LiveSync) -> bool {
+        let (lock, cv) = &*self.slot;
+        match lock.lock() {
+            Ok(mut g) => {
+                *g = Some(payload);
+                cv.notify_one();
+                true
+            }
+            Err(_) => false,
+        }
+    }
 }
 
 impl LiveSyncState {
-    /// 主播放器侧：仅当进度/播放态变化才落盘；返回是否真的写了。
-    /// 暂停后键不再变化，不会再每 tick 重写同一个 JSON（主线程周期性掉帧的来源之一）。
+    /// 主播放器侧：仅当进度/播放态变化才发布；返回是否产生了新快照。
+    /// 暂停后键不再变化，不会再每 tick 重发同一个快照。真正的写盘在后台合并线程里做。
     #[allow(clippy::too_many_arguments)]
     pub fn publish(
         &mut self,
@@ -592,22 +653,67 @@ impl LiveSyncState {
         seconds: u32,
         elapsed_ms: u64,
         playing: bool,
-        now: Instant,
+        _now: Instant,
     ) -> bool {
-        self.publish_at(
-            &sync_path(),
-            id,
-            title,
-            show,
-            slug,
+        let Some(payload) = self.prepare(id, title, show, slug, seconds, elapsed_ms, playing)
+        else {
+            return false;
+        };
+        if self.writer.is_none() {
+            self.writer = SyncWriter::start();
+        }
+        let sent = self
+            .writer
+            .as_ref()
+            .map(|w| w.send(payload.clone()))
+            .unwrap_or(false);
+        if !sent {
+            // 起线程失败（极端情况）时退回同步写：行为不变，只是慢一点。
+            write_live_sync_at(&sync_path(), &payload);
+        }
+        true
+    }
+
+    /// 去重 + 组装快照；状态没变返回 `None`。
+    #[allow(clippy::too_many_arguments)]
+    fn prepare(
+        &mut self,
+        id: &str,
+        title: &str,
+        show: &str,
+        slug: &str,
+        seconds: u32,
+        elapsed_ms: u64,
+        playing: bool,
+    ) -> Option<LiveSync> {
+        // 暂停时用 1s 粒度去重，播放时 400ms
+        let q = if playing {
+            elapsed_ms / 400
+        } else {
+            elapsed_ms / 1000
+        };
+        let key = (id.to_string(), q, playing);
+        if self.last_key.as_ref() == Some(&key) {
+            return None;
+        }
+        let updated_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
+        self.last_key = Some(key);
+        Some(LiveSync {
+            id: id.to_string(),
+            title: title.to_string(),
+            show: show.to_string(),
+            slug: slug.to_string(),
             seconds,
             elapsed_ms,
             playing,
-            now,
-        )
+            updated_ms,
+        })
     }
 
-    /// 同 `publish`，路径可注入（单测用临时文件，不碰用户存档目录）。
+    /// 同 `publish`，同步落盘 + 路径可注入（单测用临时文件，不碰用户存档目录）。
     #[allow(clippy::too_many_arguments)]
     pub fn publish_at(
         &mut self,
@@ -621,37 +727,11 @@ impl LiveSyncState {
         playing: bool,
         _now: Instant,
     ) -> bool {
-        // 暂停时用 1s 粒度去重，播放时 400ms
-        let q = if playing {
-            elapsed_ms / 400
-        } else {
-            elapsed_ms / 1000
-        };
-        let key = (id.to_string(), q, playing);
-        let changed = self.last_key.as_ref() != Some(&key);
-        // 只按状态去重：同一进度/播放态不再重复写盘（暂停后彻底静默）；
-        // 切集/暂停/跳转等状态变化立即落盘，不等 400ms 窗口。
-        if !changed {
+        let Some(payload) = self.prepare(id, title, show, slug, seconds, elapsed_ms, playing)
+        else {
             return false;
-        }
-        let updated_ms = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_millis() as u64)
-            .unwrap_or(0);
-        write_live_sync_at(
-            path,
-            &LiveSync {
-                id: id.to_string(),
-                title: title.to_string(),
-                show: show.to_string(),
-                slug: slug.to_string(),
-                seconds,
-                elapsed_ms,
-                playing,
-                updated_ms,
-            },
-        );
-        self.last_key = Some(key);
+        };
+        write_live_sync_at(path, &payload);
         true
     }
 
