@@ -22,6 +22,12 @@ val LocalExSharedTransition = staticCompositionLocalOf<SharedTransitionScope?> {
 val LocalExTransitionScope = staticCompositionLocalOf<AnimatedVisibilityScope?> { null }
 
 /**
+ * 同一屏内交叉切换两份布局时临时压制封面共享接力（例如播放页样式切换），
+ * 避免新旧封面同时占用同一共享 key；切换完成后的新样式会重新接管共享接力。
+ */
+internal val LocalExSuppressCoverMorph = staticCompositionLocalOf { false }
+
+/**
  * 共享封面包络与播放页淡入共享同一时长（[Motion.BASE]），收尾时包络与页面同帧落定，
  * 不会出现共享封面先停住、整页再追上来的收尾融合跳变。
  */
@@ -58,7 +64,7 @@ fun Modifier.exEntityMorph(
     enabled: Boolean = true,
     motion: Boolean = LocalExpressiveMotion.current,
 ): Modifier {
-    if (!enabled || !motion) return this
+    if (!enabled || !motion || LocalExSuppressCoverMorph.current) return this
     val shared = LocalExSharedTransition.current ?: return this
     val scope = LocalExTransitionScope.current ?: return this
     return with(shared) {

@@ -1,11 +1,15 @@
 package com.myt.cover.theme.expressive
 
 import android.os.Build
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -48,6 +53,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.myt.cover.ui.Motion
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
 
@@ -64,7 +70,38 @@ fun ExPlayerView(
     modifier: Modifier = Modifier,
 ) {
     val ep = state.nowPlaying ?: return
-    when (state.playerStyle) {
+    val motionOn = LocalExpressiveMotion.current
+    if (!motionOn) {
+        PlayerStyleBody(state.playerStyle, state, ep, send, contentPadding, modifier)
+        return
+    }
+    // 五套播放样式共用封面共享 key：交叉切换期间临时压制封面接力，切换完成后再交还新样式。
+    AnimatedContent(
+        targetState = state.playerStyle,
+        contentKey = { it },
+        transitionSpec = {
+            fadeIn(tween(Motion.BASE, easing = Motion.Decel)) togetherWith
+                fadeOut(tween(Motion.EXIT, easing = Motion.Accel))
+        },
+        label = "exPlayerStyle",
+    ) { style ->
+        val switching = transition.currentState != transition.targetState
+        CompositionLocalProvider(LocalExSuppressCoverMorph provides switching) {
+            PlayerStyleBody(style, state, ep, send, contentPadding, modifier)
+        }
+    }
+}
+
+@Composable
+private fun PlayerStyleBody(
+    style: ExPlayerStyle,
+    state: ExUiState,
+    ep: ExEpisode,
+    send: (ExIntent) -> Unit,
+    contentPadding: PaddingValues,
+    modifier: Modifier = Modifier,
+) {
+    when (style) {
         ExPlayerStyle.AppleMusic -> ExPlayerAppleMusic(state, ep, send, contentPadding, modifier)
         ExPlayerStyle.Expressive -> ExPlayerExpressive(state, ep, send, contentPadding, modifier)
         ExPlayerStyle.Classic -> ExPlayerClassic(state, ep, send, contentPadding, modifier)
