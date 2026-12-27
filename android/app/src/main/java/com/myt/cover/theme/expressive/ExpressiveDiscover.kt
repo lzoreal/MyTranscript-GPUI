@@ -30,7 +30,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.activity.compose.BackHandler
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -202,7 +201,7 @@ fun ExDiscoverView(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     items(randomYearShows, key = { "ye-random:${it.id}" }, contentType = { "ye-random-card" }) { show ->
-                        ExDiscoverYearEndCard(show, archive, send)
+                        ExDiscoverYearEndCard(show, archive, send, modifier = exAnimateItem())
                     }
                 }
             }
@@ -259,7 +258,7 @@ fun ExDiscoverView(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         itemsIndexed(state.chartEntries, key = { _, e -> "rank:${e.appleId}" }, contentType = { _, _ -> "rank-card" }) { index, entry ->
-                            ExChartRankCard(entry, index + 1, send)
+                            ExChartRankCard(entry, index + 1, send, modifier = exAnimateItem())
                         }
                     }
                 }
@@ -309,7 +308,7 @@ fun ExDiscoverView(
                 )
             }
             itemsIndexed(discover.collections, key = { _, c -> "collect:${c.category}" }, contentType = { _, _ -> "collect" }) { _, col ->
-                ExCollectionRow(col, send)
+                ExCollectionRow(col, send, modifier = exAnimateItem())
             }
         }
         if (discover.catalog.isNotEmpty()) {
@@ -323,7 +322,7 @@ fun ExDiscoverView(
                 )
             }
             items(discover.catalog, key = { "cat:${it.id}" }, contentType = { "catalog" }) { card ->
-                ExCatalogRow(card, send)
+                ExCatalogRow(card, send, modifier = exAnimateItem())
             }
         }
     }
@@ -331,11 +330,16 @@ fun ExDiscoverView(
 
 /** 年度榜单随机播客卡：封面 + 节目名 + 一条上榜记录，点开与档案页一致的只读节目预览。 */
 @Composable
-private fun ExDiscoverYearEndCard(show: YearEndShow, archive: YearEndArchive, send: (ExIntent) -> Unit) {
+private fun ExDiscoverYearEndCard(
+    show: YearEndShow,
+    archive: YearEndArchive,
+    send: (ExIntent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val p = exPalette()
     val open = { send(ExIntent.OpenYearEndShow(show.id)) }
     val rank = remember(archive, show.id) { archive.ranksFor(show.id, limit = 1).firstOrNull() }
-    Column(Modifier.width(108.dp).testTag("ye-random-card-${show.id}")) {
+    Column(Modifier.width(108.dp).testTag("ye-random-card-${show.id}").then(modifier)) {
         Box(
             Modifier
                 .exClick(onClick = open, pressScale = 0.97f, highlight = 0.05f)
@@ -427,10 +431,15 @@ private fun ExRankCard(card: ExShowCard, send: (ExIntent) -> Unit) {
 
 /** 发现页「排行榜」真实在线榜单卡片：真实封面（ExYeCover）+ 名次徽标 + 名称 / 分类·作者。 */
 @Composable
-private fun ExChartRankCard(entry: ExChartEntry, rank: Int, send: (ExIntent) -> Unit) {
+private fun ExChartRankCard(
+    entry: ExChartEntry,
+    rank: Int,
+    send: (ExIntent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val p = exPalette()
     val open = { send(ExIntent.OpenChartEntry(entry.appleId)) }
-    Column(Modifier.width(132.dp).testTag("ex-chart-rank-${entry.appleId}")) {
+    Column(Modifier.width(132.dp).testTag("ex-chart-rank-${entry.appleId}").then(modifier)) {
         Box(
             modifier = Modifier
                 .size(132.dp)
@@ -531,9 +540,9 @@ private fun ExChartRankSkeleton() {
 }
 
 @Composable
-private fun ExCollectionRow(col: ExCollection, send: (ExIntent) -> Unit) {
+private fun ExCollectionRow(col: ExCollection, send: (ExIntent) -> Unit, modifier: Modifier = Modifier) {
     val p = exPalette()
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp).then(modifier)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             col.shows.firstOrNull()?.let { lead ->
                 ExCover(show = lead, modifier = Modifier.size(42.dp), shape = RoundedCornerShape(4.dp), monoSize = 14.sp)
@@ -563,14 +572,15 @@ private fun ExCollectionRow(col: ExCollection, send: (ExIntent) -> Unit) {
 }
 
 @Composable
-private fun ExCatalogRow(card: ExShowCard, send: (ExIntent) -> Unit) {
+private fun ExCatalogRow(card: ExShowCard, send: (ExIntent) -> Unit, modifier: Modifier = Modifier) {
     val p = exPalette()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 5.dp)
             .exClick(onClick = { send(ExIntent.OpenShow(card.id)) }, pressScale = 0.985f, highlight = 0.04f)
-            .padding(vertical = 2.dp),
+            .padding(vertical = 2.dp)
+            .then(modifier),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

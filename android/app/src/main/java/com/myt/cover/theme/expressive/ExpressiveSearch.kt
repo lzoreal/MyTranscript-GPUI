@@ -51,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
@@ -426,7 +427,7 @@ private fun SearchSectionLabel(text: String) {
 /** 状态行（空记录 / 在线检索中 / 在线失败 / 未命中）：一行低对比文字，不加容器。 */
 @Composable
 private fun SearchStatus(text: String) {
-    ExText(
+    ExStateText(
         text = text,
         size = 13.sp,
         weight = FontWeight.Medium,
@@ -534,20 +535,31 @@ private fun OnlineHitRow(hit: ExOnlineHit, onSubscribe: () -> Unit, modifier: Mo
         if (hit.subscribed) {
             ExText(text = "已订阅", size = 12.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant, maxLines = 1)
         } else {
+            val subSpec = if (LocalExpressiveMotion.current) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap()
+            val subBg by animateColorAsState(
+                targetValue = if (hit.busy) p.surfaceLow else p.surfaceHigh,
+                animationSpec = subSpec,
+                label = "searchSubBg",
+            )
+            val subTint by animateColorAsState(
+                targetValue = if (hit.busy) p.onSurfaceFaint else p.onSurface,
+                animationSpec = subSpec,
+                label = "searchSubTint",
+            )
             Box(
                 modifier = Modifier
                     .height(32.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(if (hit.busy) p.surfaceLow else p.surfaceHigh)
+                    .background(subBg)
                     .exClick(onClick = onSubscribe, enabled = canSubscribe, pressScale = 0.95f)
                     .padding(horizontal = 13.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                ExText(
+                ExStateText(
                     text = if (hit.busy) "订阅中" else "订阅",
                     size = 12.5.sp,
                     weight = FontWeight.SemiBold,
-                    color = if (hit.busy) p.onSurfaceFaint else p.onSurface,
+                    color = subTint,
                     maxLines = 1,
                 )
             }

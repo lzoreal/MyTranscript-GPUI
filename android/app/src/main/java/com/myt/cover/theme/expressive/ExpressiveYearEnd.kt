@@ -932,7 +932,7 @@ fun ExYearEndShowSheet(
                         color = p.onSurfaceFaint,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                     )
-                    preview.loading -> ExText(
+                    preview.loading -> ExStateText(
                         text = "正在获取最近单集…",
                         size = 12.sp,
                         weight = FontWeight.Medium,
@@ -1111,7 +1111,7 @@ private fun ExYePreviewAction(preview: ExYearPreview, show: YearEndShow, send: (
             modifier = base.clip(shape).background(p.surfaceHigh),
             contentAlignment = Alignment.Center,
         ) {
-            ExText("正在订阅…", size = 13.sp, weight = FontWeight.SemiBold, color = p.onSurfaceVariant)
+            ExStateText(text = "正在订阅…", size = 13.sp, weight = FontWeight.SemiBold, color = p.onSurfaceVariant)
         }
         else -> Box(
             modifier = base
