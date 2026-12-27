@@ -1,5 +1,17 @@
 package com.myt.cover.theme.expressive
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -18,9 +30,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -29,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.reader.Intensive
+import com.myt.cover.ui.Motion
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
 
@@ -83,6 +98,13 @@ private fun ReaderSheetRow(
     onClick: () -> Unit,
 ) {
     val p = exPalette()
+    val motionOn = LocalExpressiveMotion.current
+    val colorSpec = if (motionOn) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap()
+    val labelTint by animateColorAsState(
+        targetValue = if (selected) p.primary else p.onSurface,
+        animationSpec = colorSpec,
+        label = "readerSheetLabel",
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -97,16 +119,32 @@ private fun ReaderSheetRow(
             text = label,
             size = 15.sp,
             weight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) p.primary else p.onSurface,
+            color = labelTint,
             maxLines = 1,
             modifier = Modifier.weight(1f),
         )
         if (value.isNotBlank()) {
             ExText(text = value, size = 12.5.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant, maxLines = 1)
         }
-        if (selected) {
-            Spacer(Modifier.width(8.dp))
-            MpIcon(MpIconKind.Check, Modifier.size(16.dp), p.primary)
+        AnimatedVisibility(
+            visible = selected,
+            enter = if (motionOn) {
+                fadeIn(tween(Motion.CONTROL, easing = Motion.Decel)) +
+                    scaleIn(tween(Motion.CONTROL, easing = Motion.Decel), initialScale = 0.7f)
+            } else {
+                EnterTransition.None
+            },
+            exit = if (motionOn) {
+                fadeOut(tween(Motion.EXIT, easing = Motion.Accel)) +
+                    scaleOut(tween(Motion.EXIT, easing = Motion.Accel), targetScale = 0.7f)
+            } else {
+                ExitTransition.None
+            },
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.width(8.dp))
+                MpIcon(MpIconKind.Check, Modifier.size(16.dp), p.primary)
+            }
         }
     }
 }
@@ -283,6 +321,7 @@ private fun ExTextAction(label: String, onClick: () -> Unit) {
 @Composable
 internal fun ExIntensivePanel(state: ExUiState, send: (ExIntent) -> Unit, modifier: Modifier = Modifier) {
     val p = exPalette()
+    val motionOn = LocalExpressiveMotion.current
     val panel = state.intensive ?: return
     val steps = Intensive.normalizeSteps(panel.steps)
     val done = Intensive.doneCount(steps)
@@ -333,7 +372,21 @@ internal fun ExIntensivePanel(state: ExUiState, send: (ExIntent) -> Unit, modifi
                 )
             }
         }
-        if (steps.getOrNull(3) == true) {
+        AnimatedVisibility(
+            visible = steps.getOrNull(3) == true,
+            enter = if (motionOn) {
+                fadeIn(tween(Motion.BASE, easing = Motion.Decel)) +
+                    expandVertically(tween(Motion.BASE, easing = Motion.Decel))
+            } else {
+                EnterTransition.None
+            },
+            exit = if (motionOn) {
+                fadeOut(tween(Motion.EXIT, easing = Motion.Accel)) +
+                    shrinkVertically(tween(Motion.EXIT, easing = Motion.Accel))
+            } else {
+                ExitTransition.None
+            },
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
