@@ -1,5 +1,12 @@
 package com.myt.cover.theme.expressive
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.myt.cover.ui.Motion
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
 
@@ -123,9 +131,25 @@ fun ExNotesView(
                 }
             }
         }
-        if (confirmClear && tab == ExNoteTab.Excerpts && state.excerpts.isNotEmpty()) {
+        val showClearConfirm = confirmClear && tab == ExNoteTab.Excerpts && state.excerpts.isNotEmpty()
+        val clearMotionOn = LocalExpressiveMotion.current
+        var lastCount by remember { mutableStateOf(0) }
+        if (showClearConfirm) lastCount = state.excerpts.size
+        AnimatedVisibility(
+            visible = showClearConfirm,
+            enter = if (clearMotionOn) {
+                fadeIn(tween(Motion.BASE, easing = Motion.Decel))
+            } else {
+                EnterTransition.None
+            },
+            exit = if (clearMotionOn) {
+                fadeOut(tween(Motion.EXIT, easing = Motion.Accel))
+            } else {
+                ExitTransition.None
+            },
+        ) {
             ExClearExcerptsConfirm(
-                count = state.excerpts.size,
+                count = if (showClearConfirm) state.excerpts.size else lastCount,
                 onCancel = { confirmClear = false },
                 onConfirm = {
                     confirmClear = false
