@@ -276,7 +276,7 @@ private fun ExRadioAppleBody(
                                     }
                                 }
                                 if (liveStatus.isNotBlank()) {
-                                    ExText(
+                                    ExStateText(
                                         text = liveStatus,
                                         size = 15.sp,
                                         weight = FontWeight.Normal,
@@ -467,14 +467,21 @@ private fun ExRadioAppleBody(
                             .semantics { contentDescription = if (rp.playing) "暂停直播" else "播放直播" },
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (rp.buffering) {
-                            StackedLoadingDots(white.copy(alpha = 0.9f))
-                        } else {
-                            MpIcon(
-                                if (rp.playing) MpIconKind.Pause else MpIconKind.Play,
-                                Modifier.size(50.dp),
-                                white,
-                            )
+                        val controlMode = when {
+                            rp.buffering -> 2
+                            rp.playing -> 1
+                            else -> 0
+                        }
+                        ExSwapContent(target = controlMode, contentAlignment = Alignment.Center) { mode ->
+                            if (mode == 2) {
+                                StackedLoadingDots(white.copy(alpha = 0.9f))
+                            } else {
+                                MpIcon(
+                                    if (mode == 1) MpIconKind.Pause else MpIconKind.Play,
+                                    Modifier.size(50.dp),
+                                    white,
+                                )
+                            }
                         }
                     }
                 }
@@ -692,7 +699,7 @@ private fun ExRadioPlayerBody(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     val buffering = rp.buffering && rp.error == null
-                    val bufferPulse = if (buffering && LocalExpressiveMotion.current) {
+                    val bufferPulse = if (buffering && exMicroMotionOn()) {
                         val transition = rememberInfiniteTransition(label = "radioBufferPulse")
                         transition.animateFloat(
                             initialValue = 0.30f,
@@ -706,14 +713,19 @@ private fun ExRadioPlayerBody(
                     } else {
                         null
                     }
+                    val liveDot by animateColorAsState(
+                        targetValue = if (rp.playing && rp.error == null) p.primary else p.onSurfaceFaint,
+                        animationSpec = if (LocalExpressiveMotion.current) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap(),
+                        label = "radioLiveDot",
+                    )
                     Box(
                         Modifier.size(7.dp)
                             .graphicsLayer { alpha = bufferPulse?.value ?: 1f }
                             .clip(CircleShape)
-                            .background(if (rp.playing && rp.error == null) p.primary else p.onSurfaceFaint)
+                            .background(liveDot)
                     )
                     ExText("LIVE", size = 11.5.sp, weight = FontWeight.Bold, letterSpacing = 0.8.sp)
-                    ExText(
+                    ExStateText(
                         text = when {
                             rp.error != null -> "播放出错"
                             rp.buffering -> "缓冲中…"
@@ -842,7 +854,7 @@ private fun ExRadioPlayerBody(
                     maxLines = 2,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(top = 8.dp),
                 )
-                rp.scheduleLoading -> ExText(
+                rp.scheduleLoading -> ExStateText(
                     text = "正在获取今天节目单…",
                     size = 12.5.sp,
                     weight = FontWeight.Medium,

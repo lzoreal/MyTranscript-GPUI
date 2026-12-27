@@ -214,11 +214,13 @@ private fun ExPlayButton(
             .exClick(onClick = onClick, pressScale = 0.94f, highlight = 0f),
         contentAlignment = Alignment.Center,
     ) {
-        MpIcon(
-            kind = if (playing) MpIconKind.Pause else MpIconKind.Play,
-            modifier = Modifier.size(size * 0.42f),
-            tint = content,
-        )
+        ExSwapContent(target = playing, contentAlignment = Alignment.Center) { isPlaying ->
+            MpIcon(
+                kind = if (isPlaying) MpIconKind.Pause else MpIconKind.Play,
+                modifier = Modifier.size(size * 0.42f),
+                tint = content,
+            )
+        }
     }
 }
 
@@ -461,7 +463,11 @@ private fun ExpressiveTransportRow(
                 .semantics { contentDescription = if (state.isPlaying) "暂停" else "播放" },
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
-        ) { MpIcon(if (state.isPlaying) MpIconKind.Pause else MpIconKind.Play, Modifier.size(32.dp), p.onPrimary) }
+        ) {
+            ExSwapContent(target = state.isPlaying, contentAlignment = Alignment.Center) { playing ->
+                MpIcon(if (playing) MpIconKind.Pause else MpIconKind.Play, Modifier.size(32.dp), p.onPrimary)
+            }
+        }
         Row(
             modifier = Modifier
                 .weight(0.7f)
@@ -609,12 +615,14 @@ private fun ExPlayerExpressive(
                             .semantics { contentDescription = if (state.liked) "取消喜欢" else "喜欢" },
                         contentAlignment = Alignment.Center,
                     ) {
-                        ExGlyph(
-                            if (state.liked) ExGlyphKind.HeartFilled else ExGlyphKind.Heart,
-                            Modifier,
-                            likeTint,
-                            22.dp,
-                        )
+                        ExSwapContent(target = state.liked, contentAlignment = Alignment.Center) { liked ->
+                            ExGlyph(
+                                if (liked) ExGlyphKind.HeartFilled else ExGlyphKind.Heart,
+                                Modifier,
+                                likeTint,
+                                22.dp,
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.height(10.dp))
