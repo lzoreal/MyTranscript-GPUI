@@ -204,7 +204,7 @@ fun ExLiveTranscript(state: ExUiState, modifier: Modifier = Modifier) {
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 itemsIndexed(lines, key = { i, _ -> i }) { i, line ->
-                    ExLiveRow(line = line, active = i == lines.lastIndex, accent = p.primary)
+                    ExLiveRow(line = line, active = i == lines.lastIndex, accent = p.primary, modifier = exAnimateItem())
                 }
             }
         }
@@ -212,10 +212,10 @@ fun ExLiveTranscript(state: ExUiState, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ExLiveRow(line: ExLiveLine, active: Boolean, accent: Color) {
+private fun ExLiveRow(line: ExLiveLine, active: Boolean, accent: Color, modifier: Modifier = Modifier) {
     val p = exPalette()
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(if (active) p.primary.copy(alpha = 0.06f) else Color.Transparent)
