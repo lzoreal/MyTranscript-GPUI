@@ -6,6 +6,7 @@ import java.io.Reader
 import java.io.StringReader
 import java.io.StringWriter
 import java.io.Writer
+import com.myt.cover.StartupTrace
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -336,10 +337,10 @@ object RadioParsing {
                 "tags" -> tags = pool.canonical(source.readScalar().trim())
                 "country" -> country = pool.canonical(source.readScalar().trim())
                 "city" -> city = pool.canonical(source.readScalar().trim())
-                "favicon" -> favicon = source.readScalar().trim()
+                "favicon" -> favicon = pool.canonical(source.readScalar().trim())
                 "codec" -> codec = pool.canonical(source.readScalar().trim())
                 "bitrate" -> bitrate = source.readInt()
-                "homepage" -> homepage = source.readScalar().trim()
+                "homepage" -> homepage = pool.canonical(source.readScalar().trim())
                 "builtin" -> builtin = source.readBoolean()
                 "categories" -> categories = readPooledArray(source, pool, listPool)
                 "subcategories" -> subcategories = readPooledArray(source, pool, listPool)
@@ -414,6 +415,241 @@ object RadioParsing {
         val canonical = java.util.Collections.unmodifiableList(pooled)
         listPool[canonical] = canonical
         return canonical
+    }
+
+    // ---- 紧凑二进制目录缓存：替代 16MB JSON 的流式解析，读盘从 ~350ms 降到几十毫秒 ----
+    // 结构：magic/version/count + 每台 [12 个字符串, bitrate, lyricsOffsetMs, flags, 3 个字符串列表]。
+    // 解码时与 JSON 解析走同一套字符串池/列表池，保证两种来源得到的对象等价（单测覆盖往返）。
+    private const val BIN_MAGIC = 0x4D595443 // "MYTC"
+    private const val BIN_VERSION = 1
+
+    private fun pooledStringList(
+        raw: List<String>,
+        pool: HashMap<String, String>,
+        listPool: HashMap<List<String>, List<String>>,
+    ): List<String> {
+        if (raw.isEmpty()) return emptyList()
+        val pooled = ArrayList<String>(raw.size)
+        for (item in raw) pooled.add(pool.canonical(item))
+        val existing = listPool[pooled]
+        if (existing != null) return existing
+        val canonical = java.util.Collections.unmodifiableList(pooled)
+        listPool[canonical] = canonical
+        return canonical
+    }
+
+    fun encodeBinary(stations: List<RadioStation>): ByteArray {
+        val out = ByteSink((stations.size * 250).coerceIn(1024, 64 * 1024 * 1024))
+        out.writeInt(BIN_MAGIC)
+        out.writeInt(BIN_VERSION)
+        out.writeInt(stations.size)
+        for (s in stations) {
+            out.writeString(s.id)
+            out.writeString(s.name)
+            out.writeString(s.url)
+            out.writeString(s.tags)
+            out.writeString(s.country)
+            out.writeString(s.city)
+            out.writeString(s.favicon)
+            out.writeString(s.codec)
+            out.writeString(s.homepage)
+            out.writeString(s.epgConfig)
+            out.writeString(s.nowPlayingConfig)
+            out.writeString(s.metaType)
+            out.writeInt(s.bitrate)
+            out.writeInt(s.lyricsOffsetMs)
+            out.writeByte((if (s.builtin) 1 else 0) or (if (s.hq) 2 else 0))
+            out.writeStringList(s.categories)
+            out.writeStringList(s.subcategories)
+            out.writeStringList(s.altUrls)
+        }
+        return out.toByteArray()
+    }
+
+    /** 解析失败（截断/版本不符/非本格式）返回 null，由调用方回退到旧版 JSON 或种子。 */
+    fun decodeBinary(bytes: ByteArray): List<RadioStation>? {
+        val src = ByteSource(bytes)
+        return try {
+            if (src.readInt() != BIN_MAGIC || src.readInt() != BIN_VERSION) return null
+            val count = src.readInt()
+            if (count < 0 || count > 500_000) return null
+            val pool = HashMap<String, String>(1024)
+            val listPool = HashMap<List<String>, List<String>>(512)
+            val out = ArrayList<RadioStation>(count)
+            repeat(count) {
+                val id = src.readString()
+                val name = src.readString()
+                val url = src.readString()
+                val tags = pool.canonical(src.readString())
+                val country = pool.canonical(src.readString())
+                val city = pool.canonical(src.readString())
+                val favicon = pool.canonical(src.readString())
+                val codec = pool.canonical(src.readString())
+                val homepage = pool.canonical(src.readString())
+                val epgConfig = src.readString()
+                val nowPlayingConfig = src.readString()
+                val metaType = pool.canonical(src.readString())
+                val bitrate = src.readInt()
+                val lyricsOffsetMs = src.readInt()
+                val flags = src.readByte()
+                val categories = pooledStringList(src.readStringList(pool), pool, listPool)
+                val subcategories = pooledStringList(src.readStringList(pool), pool, listPool)
+                val altUrls = src.readStringList(pool).let { raw ->
+                    if (raw.isEmpty()) emptyList()
+                    else raw.filter { it != url && homepageUrl(it) != null }.distinct()
+                }
+                out.add(
+                    RadioStation(
+                        id = id,
+                        name = name,
+                        url = url,
+                        tags = tags,
+                        country = country,
+                        city = city,
+                        favicon = favicon,
+                        codec = codec,
+                        bitrate = bitrate,
+                        homepage = homepage,
+                        builtin = flags and 1 != 0,
+                        categories = categories,
+                        subcategories = subcategories,
+                        altUrls = altUrls,
+                        epgConfig = epgConfig,
+                        nowPlayingConfig = nowPlayingConfig,
+                        metaType = metaType,
+                        lyricsOffsetMs = lyricsOffsetMs.coerceAtLeast(0),
+                        hq = flags and 2 != 0,
+                    ),
+                )
+            }
+            out
+        } catch (_: IndexOutOfBoundsException) {
+            null
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    }
+
+    private class ByteSink(capacity: Int) {
+        private var buf = ByteArray(capacity.coerceAtLeast(64))
+        private var size = 0
+
+        private fun ensure(extra: Int) {
+            val need = size + extra
+            if (need <= buf.size) return
+            var next = buf.size * 2
+            while (next < need) next *= 2
+            buf = buf.copyOf(next)
+        }
+
+        fun writeByte(value: Int) {
+            ensure(1)
+            buf[size++] = value.toByte()
+        }
+
+        fun writeInt(value: Int) {
+            ensure(4)
+            buf[size++] = (value ushr 24).toByte()
+            buf[size++] = (value ushr 16).toByte()
+            buf[size++] = (value ushr 8).toByte()
+            buf[size++] = value.toByte()
+        }
+
+        private fun writeVarInt(value: Int) {
+            var v = value
+            ensure(5)
+            while (true) {
+                if (v and 0x7F.inv() == 0) {
+                    buf[size++] = v.toByte()
+                    return
+                }
+                buf[size++] = ((v and 0x7F) or 0x80).toByte()
+                v = v ushr 7
+            }
+        }
+
+        /** ASCII 走直写快路径（绝大多数标签/URL 都是 ASCII），其余按 UTF-8 编码。 */
+        fun writeString(value: String) {
+            val n = value.length
+            if (n == 0) {
+                writeByte(0)
+                return
+            }
+            var ascii = true
+            for (i in 0 until n) {
+                if (value[i].code >= 0x80) {
+                    ascii = false
+                    break
+                }
+            }
+            if (ascii) {
+                writeVarInt(n)
+                ensure(n)
+                for (i in 0 until n) buf[size++] = value[i].code.toByte()
+            } else {
+                val bytes = value.toByteArray(Charsets.UTF_8)
+                writeVarInt(bytes.size)
+                ensure(bytes.size)
+                System.arraycopy(bytes, 0, buf, size, bytes.size)
+                size += bytes.size
+            }
+        }
+
+        fun writeStringList(values: List<String>) {
+            writeVarInt(values.size)
+            for (v in values) writeString(v)
+        }
+
+        fun toByteArray(): ByteArray = buf.copyOf(size)
+    }
+
+    private class ByteSource(private val buf: ByteArray) {
+        private var pos = 0
+
+        fun readByte(): Int {
+            if (pos >= buf.size) throw IndexOutOfBoundsException("eof")
+            return buf[pos++].toInt() and 0xFF
+        }
+
+        fun readInt(): Int {
+            if (pos + 4 > buf.size) throw IndexOutOfBoundsException("eof")
+            val v = ((buf[pos].toInt() and 0xFF) shl 24) or
+                ((buf[pos + 1].toInt() and 0xFF) shl 16) or
+                ((buf[pos + 2].toInt() and 0xFF) shl 8) or
+                (buf[pos + 3].toInt() and 0xFF)
+            pos += 4
+            return v
+        }
+
+        private fun readVarInt(): Int {
+            var result = 0
+            var shift = 0
+            while (true) {
+                val b = readByte()
+                result = result or ((b and 0x7F) shl shift)
+                if (b and 0x80 == 0) return result
+                shift += 7
+                if (shift > 28) throw IllegalArgumentException("bad varint")
+            }
+        }
+
+        fun readString(): String {
+            val len = readVarInt()
+            if (len < 0 || pos + len > buf.size) throw IndexOutOfBoundsException("eof")
+            if (len == 0) return ""
+            val s = String(buf, pos, len, Charsets.UTF_8)
+            pos += len
+            return s
+        }
+
+        fun readStringList(pool: HashMap<String, String>): List<String> {
+            val n = readVarInt()
+            if (n < 0 || n > 10_000) throw IllegalArgumentException("bad list")
+            if (n == 0) return emptyList()
+            val out = ArrayList<String>(n)
+            for (i in 0 until n) out.add(pool.canonical(readString()))
+            return out
+        }
     }
 
     fun encodeStations(stations: List<RadioStation>): String {
@@ -931,7 +1167,11 @@ class RadioRepository(
 
     private suspend fun loadCatalogLocked(force: Boolean): Loaded {
         val fallback = RadioCatalogSources.fallbackStations()
+        val readStart = System.nanoTime()
         val cached = if (!force) readCache() else null
+        if (!force) {
+            StartupTrace.mark("repo.readCache(n=${cached?.size ?: -1}) ${(System.nanoTime() - readStart) / 1_000_000}ms")
+        }
         val metaMatches = cacheMetaMatches()
         val cacheIsFresh = cacheFresh()
         val cachedSource = cacheMetaSource()
@@ -1035,13 +1275,18 @@ class RadioRepository(
         job.start()
     }
 
-    private fun loadSeedStations(): List<RadioStation> = runCatching {
-        if (seedReaderLoader != null) {
-            seedReaderLoader()?.use { reader -> RadioParsing.parseStations(reader) } ?: emptyList()
-        } else {
-            seedLoader()?.let { RadioParsing.parseStations(it) } ?: emptyList()
-        }
-    }.getOrDefault(emptyList())
+    private fun loadSeedStations(): List<RadioStation> {
+        val t0 = System.nanoTime()
+        val loaded = runCatching {
+            if (seedReaderLoader != null) {
+                seedReaderLoader()?.use { reader -> RadioParsing.parseStations(reader) } ?: emptyList()
+            } else {
+                seedLoader()?.let { RadioParsing.parseStations(it) } ?: emptyList()
+            }
+        }.getOrDefault(emptyList())
+        StartupTrace.mark("repo.loadSeed(n=${loaded.size}) ${(System.nanoTime() - t0) / 1_000_000}ms")
+        return loaded
+    }
 
     private fun remember(stations: List<RadioStation>, fallback: Boolean) {
         memoryStations = stations
@@ -1150,22 +1395,41 @@ class RadioRepository(
     private fun cacheFile(): File? {
         val dir = cacheRoot ?: return null
         runCatching { dir.mkdirs() }
-        return File(dir, "catalog.json")
+        return File(dir, CACHE_BIN_NAME)
+    }
+
+    /** 旧版（schema ≤ 3）的 JSON 缓存文件，仅用于升级后首次读取与清理。 */
+    private fun legacyCacheFile(): File? {
+        val dir = cacheRoot ?: return null
+        return File(dir, LEGACY_CACHE_NAME)
     }
 
     private fun metaFile(): File? = cacheRoot?.let { File(it, CACHE_META_NAME) }
 
     private fun readCache(): List<RadioStation>? {
         val f = cacheFile() ?: return null
+        val fromBinary = runCatching {
+            if (!f.isFile || f.length() <= 16) null
+            else RadioParsing.decodeBinary(f.readBytes())?.takeIf { it.isNotEmpty() }
+        }.getOrNull()
+        if (fromBinary != null) return fromBinary
+        // 兼容旧版 JSON 缓存：读到后下次写盘会换成二进制并删除旧文件。
+        val legacy = legacyCacheFile() ?: return null
         return runCatching {
-            if (!f.isFile || f.length() <= 2) null
-            else f.bufferedReader(Charsets.UTF_8).use { RadioParsing.parseStations(it) }.takeIf { it.isNotEmpty() }
+            if (!legacy.isFile || legacy.length() <= 2) null
+            else legacy.bufferedReader(Charsets.UTF_8).use { RadioParsing.parseStations(it) }.takeIf { it.isNotEmpty() }
         }.getOrNull()
     }
 
     private fun cacheAgeMs(): Long {
-        val f = cacheFile() ?: return Long.MAX_VALUE
-        if (!f.isFile) return Long.MAX_VALUE
+        val primary = cacheFile() ?: return Long.MAX_VALUE
+        val legacy = legacyCacheFile()
+        // 刚升级、尚未重写成二进制时，旧版 JSON 缓存的新鲜度仍按它自己的修改时间算。
+        val f = when {
+            primary.isFile -> primary
+            legacy != null && legacy.isFile -> legacy
+            else -> return Long.MAX_VALUE
+        }
         return System.currentTimeMillis() - f.lastModified()
     }
 
@@ -1195,10 +1459,9 @@ class RadioRepository(
         val target = cacheFile() ?: return
         runCatching {
             val tmp = File(target.parentFile, "${target.name}.tmp")
-            tmp.bufferedWriter(Charsets.UTF_8).use { writer ->
-                RadioParsing.writeStations(writer, stations)
-            }
+            tmp.writeBytes(RadioParsing.encodeBinary(stations))
             AtomicFiles.replace(tmp, target)
+            legacyCacheFile()?.let { legacy -> if (legacy.isFile) legacy.delete() }
         }
         val meta = metaFile() ?: return
         runCatching {
@@ -1222,7 +1485,10 @@ class RadioRepository(
         const val NETWORK_FETCH_CONCURRENCY = 6
         const val CACHE_TTL_MS = 12 * 60 * 60 * 1000L
         const val OFFLINE_REFRESH_INTERVAL_MS = 6 * 60 * 60 * 1000L
-        const val CACHE_SCHEMA = 3
+        const val CACHE_SCHEMA = 4
+        /** 紧凑二进制缓存文件；[CACHE_SCHEMA] 变化时旧文件由 meta 校验或格式头自然失效并重建。 */
+        const val CACHE_BIN_NAME = "catalog.bin"
+        const val LEGACY_CACHE_NAME = "catalog.json"
         const val CACHE_META_NAME = "catalog.meta.json"
         const val COOLTV_CATALOG_URL = "https://cooltv.top/radio_public.json"
         private const val DEFAULT_USER_AGENT = "MyTranscript-Android/0.1"

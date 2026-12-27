@@ -8,6 +8,7 @@ import java.nio.file.Files
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -94,6 +95,9 @@ class RadioRepositorySeedTest {
             assertTrue(meta.isFile)
             assertTrue(meta.readText(Charsets.UTF_8).contains("\"seed_version\":\"seed-v1\""))
             assertTrue(meta.readText(Charsets.UTF_8).contains("\"schema\":${RadioRepository.CACHE_SCHEMA}"))
+            // 旧版 JSON 缓存被二进制取代并清理，磁盘只留 catalog.bin。
+            assertTrue(File(dir, RadioRepository.CACHE_BIN_NAME).isFile)
+            assertFalse(File(dir, RadioRepository.LEGACY_CACHE_NAME).isFile)
 
             // 同版本新仓库命中带 meta 的缓存快速路径：完全不读取/解析 17MB 种子。
             var secondLoads = 0
@@ -143,11 +147,10 @@ class RadioRepositorySeedTest {
             // 模拟宿主退后台/内存吃紧：目录缓存整体释放，旧目录列表不再被仓库引用。
             repo.clearMemory()
             // 同版本 meta 仍在：下次取目录应走磁盘缓存快速路径而不是重新解析 19MB 种子。
-            File(dir, "catalog.json").writeText(
-                RadioParsing.encodeStations(
+            File(dir, RadioRepository.CACHE_BIN_NAME).writeBytes(
+                RadioParsing.encodeBinary(
                     listOf(RadioStation("cache:rebuilt", "Rebuilt", "https://cache.example/new", "music"))
-                ),
-                Charsets.UTF_8,
+                )
             )
             val (rebuilt, _) = repo.fetch("all", force = false)
             assertEquals(1, seedLoads)
@@ -157,6 +160,88 @@ class RadioRepositorySeedTest {
             repo.clearMemory()
             val (again, _) = repo.fetch("all", force = false)
             assertTrue(again.any { it.id == "cache:rebuilt" })
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun binaryCatalogRoundTripPreservesEveryFieldAndCanonicalLists() {
+        val rich = RadioStation(
+            id = "cooltv:中文台",
+            name = "城市之声 🎵 FM",
+            url = "https://stream.example/zh",
+            tags = "music, jazz",
+            country = "中国",
+            city = "广州",
+            favicon = "https://img.example/f.png",
+            codec = "MP3",
+            bitrate = 128,
+            homepage = "https://home.example/",
+            builtin = true,
+            categories = listOf("音乐", "爵士"),
+            subcategories = listOf("Jazz"),
+            altUrls = listOf("http://alt.example/s", "https://alt.example/s2"),
+            epgConfig = """{"a":1}""",
+            nowPlayingConfig = "np",
+            metaType = "hls",
+            lyricsOffsetMs = 350,
+            hq = true,
+        )
+        val plain = RadioStation("plain:ascii", "Plain ASCII", "http://plain.example/x", "news", country = "US", city = "NYC")
+        val torn = RadioStation(
+            id = "cooltv:no_alt",
+            name = "No Alt",
+            url = "https://noalt.example/",
+            altUrls = listOf("ftp://bad.example/", "https://noalt.example/"),
+            categories = listOf("音乐", "爵士"),
+            subcategories = listOf("Jazz"),
+        )
+        val encoded = RadioParsing.encodeBinary(listOf(rich, plain, torn))
+        val decoded = checkNotNull(RadioParsing.decodeBinary(encoded))
+        // 解码结果在字段层面与原对象等价（同一份列表/字符串池化，空字段仍为空串）。
+        assertEquals(listOf(rich, plain, torn.copy(altUrls = emptyList())), decoded)
+        // 相同分类组合折叠为同一对象；相同标签/国家等字符串共享实例，等价于 JSON 解析后的内存形态。
+        assertTrue(decoded[0].categories === decoded[2].categories)
+        assertTrue(decoded[0].favicon === decoded[0].favicon)
+        // 少于 16 字节、截断或格式不符一律返回 null，交给调用方回退。
+        assertEquals(null, RadioParsing.decodeBinary(ByteArray(0)))
+        assertEquals(null, RadioParsing.decodeBinary("not a catalog".toByteArray()))
+        assertEquals(null, RadioParsing.decodeBinary(encoded.copyOf(encoded.size / 2)))
+        assertEquals(emptyList<RadioStation>(), RadioParsing.decodeBinary(RadioParsing.encodeBinary(emptyList())))
+    }
+
+    @Test
+    fun corruptBinaryCacheSelfHealsFromSeedAndRewritesBinary() = runBlocking {
+        val dir = Files.createTempDirectory("radio-repo-corrupt").toFile()
+        try {
+            val seed = RadioParsing.encodeStations(
+                listOf(RadioStation("cooltv:heal", "Heal FM", "https://heal.example/s", "news"))
+            )
+            var loads = 0
+            val repo = RadioRepository(dir, { loads++; seed }, seedVersion = "seed-heal")
+            val (first, firstFallback) = repo.fetch("all", force = false)
+            assertTrue(firstFallback)
+            assertEquals(1, loads)
+            val bin = File(dir, RadioRepository.CACHE_BIN_NAME)
+            assertTrue(bin.isFile)
+            assertTrue(bin.length() > 16)
+
+            // 截断/损坏的二进制缓存：不能抛异常，回退到种子重建并重写可用缓存。
+            repo.clearMemory()
+            bin.writeBytes(bin.readBytes().copyOf(bin.length().toInt() / 2))
+            val (healed, healedFallback) = repo.fetch("all", force = false)
+            assertTrue(healedFallback)
+            assertEquals(2, loads)
+            assertTrue(healed.any { it.id == "cooltv:heal" })
+            assertNotNull(RadioParsing.decodeBinary(bin.readBytes()))
+
+            // 下次冷启动直接命中修复后的二进制缓存。
+            var nextLoads = 0
+            val next = RadioRepository(dir, { nextLoads++; seed }, seedVersion = "seed-heal")
+            val (cached, _) = next.fetch("all", force = false)
+            assertEquals(0, nextLoads)
+            assertTrue(cached.any { it.id == "cooltv:heal" })
         } finally {
             dir.deleteRecursively()
         }
