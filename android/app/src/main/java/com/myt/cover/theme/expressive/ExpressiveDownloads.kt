@@ -1,5 +1,9 @@
 package com.myt.cover.theme.expressive
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,12 +20,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.myt.cover.ui.Motion
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
 
@@ -78,22 +85,37 @@ fun ExDownloadsView(
                     )
                 }
                 val enabled = state.downloadCurrentEnabled
+                val colorSpec = if (LocalExpressiveMotion.current) {
+                    tween<Color>(Motion.CONTROL, easing = Motion.Std)
+                } else {
+                    snap()
+                }
+                val btnBg by animateColorAsState(
+                    targetValue = if (enabled) p.primary else p.onSurface.copy(alpha = 0.10f),
+                    animationSpec = colorSpec,
+                    label = "downloadCurrentBg",
+                )
+                val btnTint by animateColorAsState(
+                    targetValue = if (enabled) p.onPrimary else p.onSurfaceFaint,
+                    animationSpec = colorSpec,
+                    label = "downloadCurrentTint",
+                )
                 Row(
                     modifier = Modifier
                         .height(40.dp)
                         .clip(RoundedCornerShape(50.dp))
-                        .background(if (enabled) p.primary else p.onSurface.copy(alpha = 0.10f))
+                        .background(btnBg)
                         .exClick(enabled = enabled, onClick = { send(ExIntent.DownloadCurrent) }, pressScale = 0.96f)
                         .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    MpIcon(MpIconKind.Download, Modifier.size(15.dp), if (enabled) p.onPrimary else p.onSurfaceFaint)
+                    MpIcon(MpIconKind.Download, Modifier.size(15.dp), btnTint)
                     Spacer(Modifier.size(6.dp))
                     ExText(
                         text = "下载当前单集",
                         size = 13.sp,
                         weight = FontWeight.Bold,
-                        color = if (enabled) p.onPrimary else p.onSurfaceFaint,
+                        color = btnTint,
                     )
                 }
             }
@@ -150,6 +172,18 @@ fun ExDownloadsView(
 @Composable
 private fun ExDownloadRow(item: ExDownloadItem, send: (ExIntent) -> Unit, modifier: Modifier = Modifier) {
     val p = exPalette()
+    val motionOn = LocalExpressiveMotion.current
+    val colorSpec = if (motionOn) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap()
+    val subTint by animateColorAsState(
+        targetValue = if (item.downloading) p.primary else p.onSurfaceVariant,
+        animationSpec = colorSpec,
+        label = "downloadRowSub",
+    )
+    val fraction by animateFloatAsState(
+        targetValue = item.fraction.coerceIn(0f, 1f),
+        animationSpec = if (motionOn) tween(Motion.CONTROL, easing = Motion.Std) else snap(),
+        label = "downloadRowProgress",
+    )
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -189,7 +223,7 @@ private fun ExDownloadRow(item: ExDownloadItem, send: (ExIntent) -> Unit, modifi
                 text = item.sub,
                 size = 12.sp,
                 weight = FontWeight.Medium,
-                color = if (item.downloading) p.primary else p.onSurfaceVariant,
+                color = subTint,
                 maxLines = 1,
             )
             if (item.downloading) {
@@ -203,7 +237,7 @@ private fun ExDownloadRow(item: ExDownloadItem, send: (ExIntent) -> Unit, modifi
                 ) {
                     Box(
                         Modifier
-                            .fillMaxWidth(item.fraction.coerceIn(0f, 1f))
+                            .fillMaxWidth(fraction)
                             .height(3.dp)
                             .background(p.primary)
                     )
