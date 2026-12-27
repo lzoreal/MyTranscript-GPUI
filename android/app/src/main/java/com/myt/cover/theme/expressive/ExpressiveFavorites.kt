@@ -1,5 +1,8 @@
 package com.myt.cover.theme.expressive
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,11 +18,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.myt.cover.ui.Motion
 import com.myt.cover.ui.MpIconKind
 
 /**
@@ -99,6 +105,11 @@ private fun ExFavoriteRow(
     modifier: Modifier = Modifier,
 ) {
     val p = exPalette()
+    val titleTint by animateColorAsState(
+        targetValue = if (active) p.primary else p.onSurface,
+        animationSpec = if (LocalExpressiveMotion.current) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap(),
+        label = "favoriteTitleTint",
+    )
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -116,7 +127,7 @@ private fun ExFavoriteRow(
                 maxLines = 2,
                 lineHeight = 19.5.sp,
                 letterSpacing = (-0.15).sp,
-                color = if (active) p.primary else p.onSurface,
+                color = titleTint,
             )
             Spacer(Modifier.height(3.dp))
             ExText(
