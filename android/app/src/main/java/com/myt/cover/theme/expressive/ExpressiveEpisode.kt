@@ -1,5 +1,8 @@
 package com.myt.cover.theme.expressive
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,12 +27,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.myt.cover.ui.Motion
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
 import androidx.compose.material3.Text
@@ -289,6 +294,7 @@ fun ExEpisodeView(
             ) { _, ch ->
                 Row(
                     modifier = Modifier
+                        .then(exAnimateItem())
                         .fillMaxWidth()
                         .exClick(
                             onClick = { send(ExIntent.PlayChapter(d.id, ch.startSec)) },
@@ -346,6 +352,7 @@ fun ExEpisodeView(
             ) { _, line ->
                 Column(
                     modifier = Modifier
+                        .then(exAnimateItem())
                         .fillMaxWidth()
                         .exClick(
                             onClick = { send(ExIntent.ReadEpisode(d.id, line.startSec)) },
@@ -424,7 +431,11 @@ private fun ExGhostAction(
     onClick: () -> Unit,
 ) {
     val p = exPalette()
-    val tint = if (active) p.primary else p.onSurfaceVariant
+    val tint by animateColorAsState(
+        targetValue = if (active) p.primary else p.onSurfaceVariant,
+        animationSpec = if (LocalExpressiveMotion.current) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap(),
+        label = "ghostActionTint",
+    )
     Column(
         modifier = Modifier
             .clip(RoundedCornerShape(14.dp))
