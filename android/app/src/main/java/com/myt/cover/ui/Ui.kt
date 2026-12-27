@@ -6,6 +6,7 @@ package com.myt.cover.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 
 import androidx.compose.foundation.interaction.PressInteraction
 
@@ -58,6 +59,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -730,6 +732,11 @@ fun CoverImage(
             listOf(Color.White.copy(alpha = 0.06f), Color.Black.copy(alpha = 0.10f))
         )
     }
+    val bitmapAlpha by animateFloatAsState(
+        targetValue = if (bitmap != null) 1f else 0f,
+        animationSpec = if (Motion.enabled()) tween(Motion.BASE, easing = Motion.Decel) else snap(),
+        label = "coverFadeIn",
+    )
     Box(
         modifier = modifier
             .clip(shape)
@@ -742,7 +749,7 @@ fun CoverImage(
                 bitmap = image,
                 contentDescription = show.name,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize(),
+                modifier = Modifier.matchParentSize().graphicsLayer { alpha = bitmapAlpha },
             )
             Box(
                 Modifier
