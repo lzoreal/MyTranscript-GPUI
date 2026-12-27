@@ -1,6 +1,7 @@
 package com.myt.cover.theme.expressive
 
 import android.os.Build
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -8,6 +9,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,6 +20,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.grid.LazyGridItemScope
 import androidx.compose.foundation.layout.Arrangement
@@ -50,6 +55,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -59,6 +65,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -101,6 +108,7 @@ import com.myt.cover.ui.motion.motionPressCombined
 import com.myt.cover.ui.mtGlassSurface
 import kotlin.math.PI
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
 
 /**
@@ -171,6 +179,72 @@ fun Modifier.exLongClick(
         onClick = onClick,
         onLongClick = onLongClick,
     )
+}
+
+/**
+ * 仅提供按压缩放与高亮绘制（不接管手势）：供已使用 toggleable 等自管交互的整行控件复用。
+ * 与 [motionPress] 同样是流驱动 Animatable + draw 期读值，按压过程不重组。
+ */
+@Composable
+internal fun Modifier.exPressDraw(
+    source: MutableInteractionSource,
+    pressScale: Float = 0.98f,
+    highlight: Float = 0.05f,
+): Modifier {
+    val press = remember { Animatable(0f) }
+    val motionOn = Motion.enabled()
+    LaunchedEffect(source, motionOn) {
+        if (!motionOn) {
+            press.snapTo(0f)
+            return@LaunchedEffect
+        }
+        source.interactions.collect { interaction ->
+            when (interaction) {
+                is PressInteraction.Press -> press.animateTo(1f, Motion.Spring.Snappy)
+                is PressInteraction.Release, is PressInteraction.Cancel -> press.animateTo(0f, Motion.Spring.Snappy)
+            }
+        }
+    }
+    return this.drawWithContent {
+        val p = press.value
+        if (p <= 0.0001f) {
+            drawContent()
+        } else {
+            val s = 1f - (1f - pressScale) * p
+            scale(s, s, pivot = center) { this@drawWithContent.drawContent() }
+            if (highlight > 0f) {
+                val r = min(12.dp.toPx(), size.minDimension / 2f)
+                drawRoundRect(
+                    color = Color.White.copy(alpha = highlight * p),
+                    cornerRadius = CornerRadius(r, r),
+                )
+            }
+        }
+    }
+}
+
+/** 图标 / 字形切换交叉淡：关闭动效时直接替换；各调用方保持自身尺寸与对齐。 */
+@Composable
+internal fun <T> ExSwapContent(
+    target: T,
+    modifier: Modifier = Modifier,
+    contentAlignment: Alignment = Alignment.Center,
+    content: @Composable (T) -> Unit,
+) {
+    if (!exMicroMotionOn()) {
+        Box(modifier, contentAlignment = contentAlignment) { content(target) }
+    } else {
+        AnimatedContent(
+            targetState = target,
+            modifier = modifier,
+            transitionSpec = {
+                fadeIn(tween(Motion.FAST, easing = Motion.Decel)) togetherWith
+                    fadeOut(tween(90, easing = Motion.Accel))
+            },
+            contentAlignment = contentAlignment,
+            label = "exSwapContent",
+        ) { value -> content(value) }
+    }
 }
 
 /**
@@ -361,8 +435,11 @@ fun ExIconButton(
     enabled: Boolean = true,
     shape: Shape = CircleShape,
 ) {
+    val tintColor = tint ?: exPalette().onSurface
     ExIconButtonShell(contentDescription, onClick, modifier, size, glass, container, enabled, shape) {
-        MpIcon(icon, Modifier.size(iconSize), tint ?: exPalette().onSurface)
+        ExSwapContent(target = icon, contentAlignment = Alignment.Center) { kind ->
+            MpIcon(kind, Modifier.size(iconSize), tintColor)
+        }
     }
 }
 
@@ -381,8 +458,11 @@ fun ExGlyphButton(
     enabled: Boolean = true,
     shape: Shape = CircleShape,
 ) {
+    val tintColor = tint ?: exPalette().onSurface
     ExIconButtonShell(contentDescription, onClick, modifier, size, glass, container, enabled, shape) {
-        ExGlyph(glyph, Modifier, tint ?: exPalette().onSurface, iconSize)
+        ExSwapContent(target = glyph, contentAlignment = Alignment.Center) { kind ->
+            ExGlyph(kind, Modifier, tintColor, iconSize)
+        }
     }
 }
 
@@ -487,14 +567,12 @@ fun ExChip(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (leading != null) leading()
-        Text(
+        ExStateText(
             text = text,
             color = textTint,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
-            fontFamily = ExFontFamily,
+            size = 14.sp,
+            weight = FontWeight.Medium,
             maxLines = 1,
-            softWrap = false,
         )
         if (trailing != null) trailing()
     }
@@ -571,11 +649,19 @@ fun ExSwitchRow(
     modifier: Modifier = Modifier,
 ) {
     val p = exPalette()
+    val source = remember { MutableInteractionSource() }
     Row(
         modifier = modifier
             .fillMaxWidth()
             .height(52.dp)
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange),
+            .exPressDraw(source, pressScale = 0.985f, highlight = 0.04f)
+            .toggleable(
+                value = checked,
+                interactionSource = source,
+                indication = null,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -616,6 +702,11 @@ fun ExSeekBar(
     var widthPx by remember { mutableIntStateOf(0) }
     val seek by rememberUpdatedState(onSeek)
     val clamped = progress.coerceIn(0f, 1f)
+    val shown by animateFloatAsState(
+        targetValue = clamped,
+        animationSpec = if (exMicroMotionOn()) tween(Motion.FAST, easing = Motion.Linear) else snap(),
+        label = "exSeekProgress",
+    )
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -645,11 +736,11 @@ fun ExSeekBar(
             val th = trackHeight.toPx()
             val r = th / 2f
             drawRoundRect(color = track, topLeft = Offset(0f, cy - r), size = Size(w, th), cornerRadius = CornerRadius(r, r))
-            val fw = max(th, w * clamped)
+            val fw = max(th, w * shown)
             drawRoundRect(color = fill, topLeft = Offset(0f, cy - r), size = Size(fw, th), cornerRadius = CornerRadius(r, r))
             if (thumb != null) {
                 val tr = thumbSize.toPx() / 2f
-                val cx = (w * clamped).coerceIn(tr, w - tr)
+                val cx = (w * shown).coerceIn(tr, w - tr)
                 drawCircle(thumb, tr, Offset(cx, cy))
             }
         }
@@ -676,6 +767,11 @@ fun ExSlider(
     val onChange by rememberUpdatedState(onValueChange)
     val span = (valueRange.endInclusive - valueRange.start).takeIf { it > 0f } ?: 1f
     val fraction = ((value - valueRange.start) / span).coerceIn(0f, 1f)
+    val shownFraction by animateFloatAsState(
+        targetValue = fraction,
+        animationSpec = if (exMicroMotionOn()) tween(Motion.FAST, easing = Motion.Linear) else snap(),
+        label = "exSliderFraction",
+    )
     val stepSize = span / (steps + 1).coerceAtLeast(1)
     val trackColor = p.secondaryContainer
     Box(
@@ -739,7 +835,7 @@ fun ExSlider(
                 size = Size(usable, th),
                 cornerRadius = CornerRadius(th / 2f, th / 2f),
             )
-            val fillW = usable * fraction
+            val fillW = usable * shownFraction
             if (fillW > 0.5f) {
                 drawRoundRect(
                     color = p.primary,

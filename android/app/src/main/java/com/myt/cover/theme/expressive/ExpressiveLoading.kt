@@ -34,7 +34,7 @@ fun ExLoadingDots(
     dotSize: Dp = 4.5.dp,
     dotGap: Dp = 5.dp,
 ) {
-    val motionOn = LocalExpressiveMotion.current
+    val motionOn = exMicroMotionOn()
     val transition = if (motionOn) rememberInfiniteTransition(label = "exLoadingDots") else null
     Row(
         modifier = modifier,
