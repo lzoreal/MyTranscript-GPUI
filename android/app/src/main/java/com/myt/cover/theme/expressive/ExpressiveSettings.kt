@@ -1,14 +1,21 @@
 package com.myt.cover.theme.expressive
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -96,6 +103,7 @@ fun ExSettingsView(
     modifier: Modifier = Modifier,
 ) {
     val p = exPalette()
+    val motionOn = LocalExpressiveMotion.current
     // 设置项搜索：页面内局部状态（与经典设置页同为 UI 本地过滤，不进 VM）。
     var query by remember { mutableStateOf("") }
     var group by remember { mutableStateOf(ExSettingsGroup.Common) }
@@ -157,29 +165,43 @@ fun ExSettingsView(
         // 设置项搜索：对齐经典设置页顶部「搜索设置项」——按关键词过滤分卡，无匹配时给空态与清除入口。
         ExSettingsSearchField(value = query, onChange = { query = it })
         Spacer(Modifier.height(12.dp))
-        if (!searching) {
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ExSettingsGroup.entries.forEach { g ->
-                    ExChip(
-                        text = g.label,
-                        selected = g == group,
-                        onClick = { group = g },
-                        modifier = Modifier.semantics { contentDescription = "设置分类 ${g.label}" },
-                    )
+        val filterHeader: @Composable (Boolean) -> Unit = { isSearch ->
+            if (!isSearch) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ExSettingsGroup.entries.forEach { g ->
+                        ExChip(
+                            text = g.label,
+                            selected = g == group,
+                            onClick = { group = g },
+                            modifier = Modifier.semantics { contentDescription = "设置分类 ${g.label}" },
+                        )
+                    }
                 }
+            } else {
+                ExText(
+                    text = "搜索全部设置",
+                    size = 11.5.sp,
+                    weight = FontWeight.Bold,
+                    letterSpacing = 1.4.sp,
+                    color = p.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
             }
+        }
+        if (motionOn) {
+            AnimatedContent(
+                targetState = searching,
+                transitionSpec = {
+                    fadeIn(tween(Motion.BASE, easing = Motion.Decel)) togetherWith
+                        fadeOut(tween(Motion.EXIT, easing = Motion.Accel))
+                },
+                label = "exSettingsFilterHeader",
+            ) { isSearch -> filterHeader(isSearch) }
         } else {
-            ExText(
-                text = "搜索全部设置",
-                size = 11.5.sp,
-                weight = FontWeight.Bold,
-                letterSpacing = 1.4.sp,
-                color = p.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
+            filterHeader(searching)
         }
         Spacer(Modifier.height(16.dp))
         if (show(ExSettingsCard.Appearance)) {
@@ -541,7 +563,27 @@ fun ExSettingsView(
                     lineHeight = 18.sp,
                 )
             }
-            if (!state.asrModelReady && state.asrModelDownloading) {
+            val asrDownloading = !state.asrModelReady && state.asrModelDownloading
+            val asrFraction by animateFloatAsState(
+                targetValue = state.asrModelFraction.coerceIn(0f, 1f),
+                animationSpec = if (motionOn) tween(Motion.CONTROL, easing = Motion.Std) else snap(),
+                label = "exSettingsAsrFraction",
+            )
+            AnimatedVisibility(
+                visible = asrDownloading,
+                enter = if (motionOn) {
+                    fadeIn(tween(Motion.BASE, easing = Motion.Decel)) +
+                        expandVertically(tween(Motion.BASE, easing = Motion.Decel))
+                } else {
+                    EnterTransition.None
+                },
+                exit = if (motionOn) {
+                    fadeOut(tween(Motion.EXIT, easing = Motion.Accel)) +
+                        shrinkVertically(tween(Motion.EXIT, easing = Motion.Accel))
+                } else {
+                    ExitTransition.None
+                },
+            ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -552,7 +594,7 @@ fun ExSettingsView(
                 ) {
                     Box(
                         Modifier
-                            .fillMaxWidth(state.asrModelFraction.coerceIn(0f, 1f))
+                            .fillMaxWidth(asrFraction)
                             .height(4.dp)
                             .background(p.primary),
                     )
@@ -1130,7 +1172,21 @@ fun ExSettingsView(
         }
         Spacer(Modifier.height(16.dp))
         // 空态：没有任何设置卡命中关键词（对齐经典「没有匹配「q」的设置项。」+ 清除搜索）。
-        if (ExSettingsCard.entries.none { show(it) }) {
+        AnimatedVisibility(
+            visible = ExSettingsCard.entries.none { show(it) },
+            enter = if (motionOn) {
+                fadeIn(tween(Motion.BASE, easing = Motion.Decel)) +
+                    expandVertically(tween(Motion.BASE, easing = Motion.Decel))
+            } else {
+                EnterTransition.None
+            },
+            exit = if (motionOn) {
+                fadeOut(tween(Motion.EXIT, easing = Motion.Accel)) +
+                    shrinkVertically(tween(Motion.EXIT, easing = Motion.Accel))
+            } else {
+                ExitTransition.None
+            },
+        ) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(top = 48.dp, bottom = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -1333,6 +1389,7 @@ private fun ExGlassSample(strength: Int) {
 @Composable
 private fun ExSettingsSearchField(value: String, onChange: (String) -> Unit) {
     val p = exPalette()
+    val motionOn = LocalExpressiveMotion.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1356,7 +1413,21 @@ private fun ExSettingsSearchField(value: String, onChange: (String) -> Unit) {
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = "搜索设置项" },
             )
         }
-        if (value.isNotEmpty()) {
+        androidx.compose.animation.AnimatedVisibility(
+            visible = value.isNotEmpty(),
+            enter = if (motionOn) {
+                fadeIn(tween(Motion.CONTROL, easing = Motion.Decel)) +
+                    scaleIn(tween(Motion.CONTROL, easing = Motion.Decel), initialScale = 0.6f)
+            } else {
+                EnterTransition.None
+            },
+            exit = if (motionOn) {
+                fadeOut(tween(Motion.EXIT, easing = Motion.Accel)) +
+                    scaleOut(tween(Motion.EXIT, easing = Motion.Accel), targetScale = 0.6f)
+            } else {
+                ExitTransition.None
+            },
+        ) {
             Box(
                 modifier = Modifier
                     .size(36.dp)
@@ -1437,11 +1508,22 @@ private fun <T> ExSettingsChoice(
 @Composable
 private fun ExPillButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
     val p = exPalette()
+    val colorSpec = if (LocalExpressiveMotion.current) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap()
+    val bg by animateColorAsState(
+        targetValue = if (enabled) p.surfaceHigh else p.surfaceLow,
+        animationSpec = colorSpec,
+        label = "settingsPillBg",
+    )
+    val tint by animateColorAsState(
+        targetValue = if (enabled) p.onSurfaceVariant else p.onSurfaceFaint,
+        animationSpec = colorSpec,
+        label = "settingsPillTint",
+    )
     Box(
         modifier = Modifier
             .height(32.dp)
             .clip(RoundedCornerShape(50))
-            .background(if (enabled) p.surfaceHigh else p.surfaceLow)
+            .background(bg)
             .exClick(onClick = onClick, enabled = enabled, pressScale = 0.95f)
             .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
@@ -1450,7 +1532,7 @@ private fun ExPillButton(label: String, enabled: Boolean = true, onClick: () -> 
             text = label,
             size = 12.5.sp,
             weight = FontWeight.Medium,
-            color = if (enabled) p.onSurfaceVariant else p.onSurfaceFaint,
+            color = tint,
         )
     }
 }
@@ -1459,11 +1541,16 @@ private fun ExPillButton(label: String, enabled: Boolean = true, onClick: () -> 
 @Composable
 private fun ExPrimaryPillButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
     val p = exPalette()
+    val bg by animateColorAsState(
+        targetValue = if (enabled) p.primary else p.primary.copy(alpha = 0.35f),
+        animationSpec = if (LocalExpressiveMotion.current) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap(),
+        label = "settingsPrimaryPillBg",
+    )
     Box(
         modifier = Modifier
             .height(34.dp)
             .clip(RoundedCornerShape(50))
-            .background(if (enabled) p.primary else p.primary.copy(alpha = 0.35f))
+            .background(bg)
             .exClick(onClick = onClick, enabled = enabled, pressScale = 0.95f)
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
