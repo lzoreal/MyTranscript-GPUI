@@ -1,5 +1,9 @@
 package com.myt.cover.theme.expressive
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,13 +20,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.myt.cover.ui.Motion
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
 
@@ -122,21 +129,38 @@ fun ExMeView(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
+                            val motionOn = LocalExpressiveMotion.current
+                            val colorSpec = if (motionOn) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap()
+                            val targetH = if (bar.fraction <= 0.001f) 4.dp else (8f + bar.fraction * 28f).dp
+                            val h by animateDpAsState(
+                                targetValue = targetH,
+                                animationSpec = if (motionOn) tween(Motion.BASE, easing = Motion.Decel) else snap(),
+                                label = "meWeekBarHeight",
+                            )
+                            val barTint by animateColorAsState(
+                                targetValue = if (bar.today) p.primary else p.onSurface.copy(alpha = 0.16f),
+                                animationSpec = colorSpec,
+                                label = "meWeekBarTint",
+                            )
+                            val labelTint by animateColorAsState(
+                                targetValue = if (bar.today) p.primary else p.onSurfaceFaint,
+                                animationSpec = colorSpec,
+                                label = "meWeekLabelTint",
+                            )
                             Box(Modifier.height(36.dp), contentAlignment = Alignment.BottomCenter) {
-                                val h = if (bar.fraction <= 0.001f) 4.dp else (8f + bar.fraction * 28f).dp
                                 Box(
                                     Modifier
                                         .width(4.dp)
                                         .height(h)
                                         .clip(RoundedCornerShape(50))
-                                        .background(if (bar.today) p.primary else p.onSurface.copy(alpha = 0.16f))
+                                        .background(barTint)
                                 )
                             }
                             ExText(
                                 text = bar.label,
                                 size = 10.5.sp,
                                 weight = FontWeight.SemiBold,
-                                color = if (bar.today) p.primary else p.onSurfaceFaint,
+                                color = labelTint,
                             )
                         }
                     }
@@ -225,6 +249,11 @@ private fun ExMeShortcut(
     onClick: () -> Unit,
 ) {
     val p = exPalette()
+    val valueTint by animateColorAsState(
+        targetValue = if (highlight) p.primary else p.onSurface,
+        animationSpec = if (LocalExpressiveMotion.current) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap(),
+        label = "meShortcutValueTint",
+    )
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(18.dp))
@@ -236,7 +265,7 @@ private fun ExMeShortcut(
             text = value,
             size = 20.sp,
             weight = FontWeight.ExtraBold,
-            color = if (highlight) p.primary else p.onSurface,
+            color = valueTint,
             letterSpacing = (-0.4).sp,
         )
         ExText(
