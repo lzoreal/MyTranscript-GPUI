@@ -950,8 +950,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** 表现力首页模块顺序（始终包含全部模块，含已关闭项）。 */
     var homeModuleOrder by mutableStateOf(HomeLayoutRules.normalizeOrder(HomeLayoutRules.parseOrder(prefs.homeModuleOrder)))
         private set
-    /** 表现力首页已关闭的模块；空 = 全部开启。 */
-    var homeModuleHidden by mutableStateOf(HomeLayoutRules.parseHidden(prefs.homeModuleHidden))
+    /** 表现力首页已关闭的模块（含默认关闭的新模块；升级时按迁移版本并入默认关闭集合）。 */
+    var homeModuleHidden by mutableStateOf(run {
+        val stored = HomeLayoutRules.parseHidden(prefs.homeModuleHidden)
+        val version = prefs.homeModuleDefaultsVersion
+        if (version < HomeLayoutRules.HIDDEN_DEFAULTS_VERSION) {
+            val migrated = HomeLayoutRules.migrateHidden(stored, version)
+            prefs.homeModuleHidden = HomeLayoutRules.encodeHidden(migrated)
+            prefs.homeModuleDefaultsVersion = HomeLayoutRules.HIDDEN_DEFAULTS_VERSION
+            migrated
+        } else {
+            stored
+        }
+    })
         private set
     var favorites by mutableStateOf(prefs.favorites)
         private set
@@ -2423,12 +2434,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prefs.homeModuleOrder = HomeLayoutRules.encodeOrder(next)
     }
 
-    /** 表现力首页模块：恢复默认顺序并全部开启。 */
+    /** 表现力首页模块：恢复默认顺序与默认开关（默认关闭的新模块保持关闭）。 */
     fun resetHomeModules() {
         homeModuleOrder = HomeLayoutRules.DEFAULT_ORDER
-        homeModuleHidden = emptySet()
+        homeModuleHidden = HomeLayoutRules.DEFAULT_HIDDEN
         prefs.homeModuleOrder = HomeLayoutRules.encodeOrder(HomeLayoutRules.DEFAULT_ORDER)
-        prefs.homeModuleHidden = emptySet()
+        prefs.homeModuleHidden = HomeLayoutRules.encodeHidden(HomeLayoutRules.DEFAULT_HIDDEN)
+        prefs.homeModuleDefaultsVersion = HomeLayoutRules.HIDDEN_DEFAULTS_VERSION
     }
 
     fun toggleFavorite(episodeId: String) = toggleFavoriteAction(

@@ -32,6 +32,7 @@ import androidx.core.view.WindowCompat
 import com.myt.cover.AppViewModel
 import com.myt.cover.subscribeYearEndFeed
 import com.myt.cover.data.ExternalFeedMapper
+import com.myt.cover.data.HomeModule
 import com.myt.cover.feature.yearend.YearEndArchive
 import com.myt.cover.feature.yearend.YearEndList
 import com.myt.cover.feature.yearend.pickDiscoverYearEndShows
@@ -502,6 +503,9 @@ class ExpressiveBridge internal constructor(
     private var subReturn: ExView = ExView.Home
     private var statsProgress: Map<String, Long>? = null
     private var cachedStats: ExStats? = null
+    // 更新日历派生缓存：首页「更新日历」卡片与日历页共用；订阅 / 单集 / 隐藏节目集合同一天内不变时不重算。
+    private var calendarKey: List<Any?>? = null
+    private var cachedCalendar: ExCalendar = ExCalendar()
     private var dayLog: ListenLog? = null
     private var dayDate: String? = null
     private var cachedDayDetail: List<ExStatDayEpisode> = emptyList()
@@ -787,11 +791,13 @@ class ExpressiveBridge internal constructor(
             } else {
                 emptyList()
             }
-            // 收听统计只在统计视图里算（overview + summary 都要扫日志/目录）；选中某天后才拉那天的明细。
+            // 收听统计：统计页与首页「收听小结」共用同一份缓存（overview + summary 都要扫日志/目录）；
+            // 选中某天后才拉那天的明细。
             var stats: ExStats? = null
             var statsDay = -1
             var statsDayDetail: List<ExStatDayEpisode> = emptyList()
-            if (ui.view == ExView.Stats) {
+            val homeStatsOn = ui.view == ExView.Home && vm.moduleStats && HomeModule.Stats !in vm.homeModuleHidden
+            if (ui.view == ExView.Stats || homeStatsOn) {
                 val log = vm.listenLog
                 val progress = vm.progress
                 val cached = cachedStats
@@ -808,16 +814,18 @@ class ExpressiveBridge internal constructor(
                         showOf = { vm.show(it) },
                     ).also { cachedStats = it }
                 }
-                statsDay = ui.statsDay
-                val date = ui.statsDate
-                if (statsDay >= 0 && date.isNotBlank()) {
-                    statsDayDetail = if (log === dayLog && date == dayDate) {
-                        cachedDayDetail
-                    } else {
-                        dayLog = log
-                        dayDate = date
-                        ExpressiveMapping.statDayDetail(vm.listenDayDetail(date)) { vm.listenDayEpisodeTitle(it) }
-                            .also { cachedDayDetail = it }
+                if (ui.view == ExView.Stats) {
+                    statsDay = ui.statsDay
+                    val date = ui.statsDate
+                    if (statsDay >= 0 && date.isNotBlank()) {
+                        statsDayDetail = if (log === dayLog && date == dayDate) {
+                            cachedDayDetail
+                        } else {
+                            dayLog = log
+                            dayDate = date
+                            ExpressiveMapping.statDayDetail(vm.listenDayDetail(date)) { vm.listenDayEpisodeTitle(it) }
+                                .also { cachedDayDetail = it }
+                        }
                     }
                 }
             }
@@ -834,8 +842,10 @@ class ExpressiveBridge internal constructor(
             } else {
                 emptyList()
             }
-            // 字幕页「生词」分段：整本生词按加入时间倒序；只在字幕页读取，其它页面不订阅生词本。
-            val vocab = if (ui.view == ExView.Transcript) ExpressiveMapping.vocab(vm.vocab) else emptyList()
+            // 生词本：字幕页「生词」分段与首页「复习生词」/ 复习浮层共用；其它页面不订阅生词本。
+            val homeVocabOn = ui.view == ExView.Home && vm.moduleTranscript && HomeModule.Vocab !in vm.homeModuleHidden
+            val vocab = if (ui.view == ExView.Transcript || homeVocabOn || ui.sheet == ExSheet.VocabReview)
+                ExpressiveMapping.vocab(vm.vocab) else emptyList()
             val trChaptersLoading = ui.view == ExView.Transcript && nowId != null && vm.chaptersLoading(nowId)
             val favoriteEpisodes = if (ui.view == ExView.Favorites) cachedFavoriteEpisodes else emptyList()
             // 下载页：只在下载视图里订阅下载进度（进度每 tick 更新，别让其它页面跟着重组）。
@@ -919,18 +929,36 @@ class ExpressiveBridge internal constructor(
             } else {
                 emptyList()
             }
-            // 更新日历：订阅节目（含外部 RSS）的已发布记录 + 按排期星期 / 平均间隔推算的下集日期；只在日历视图里算。
-            val calendar = if (ui.view == ExView.Calendar) {
-                ExpressiveMapping.calendar(
-                    shows = shows,
-                    subscribedIds = vm.subscriptions,
-                    episodesOf = { id -> vm.episodesOf(id) },
-                    favorites = favorites,
-                    downloaded = downloaded,
-                    newIds = cachedUnreadIds,
-                    nowMs = System.currentTimeMillis(),
-                    hiddenShowIds = vm.calendarHiddenShows,
+            // 更新日历：订阅节目（含外部 RSS）的已发布记录 + 按排期星期 / 平均间隔推算的下集日期；
+            // 日历页与首页「更新日历」卡片共用同一份缓存，避免首页每次重组/进度 tick 都重算。
+            val homeCalendarOn = ui.view == ExView.Home && HomeModule.Calendar !in vm.homeModuleHidden
+            val calendar = if (ui.view == ExView.Calendar || homeCalendarOn) {
+                val key = listOf<Any?>(
+                    shows,
+                    data,
+                    vm.externalFeedStates,
+                    vm.subscriptions,
+                    vm.calendarHiddenShows,
+                    favorites,
+                    downloaded,
+                    cachedUnreadIds,
+                    java.time.LocalDate.now().toEpochDay(),
                 )
+                if (key == calendarKey) {
+                    cachedCalendar
+                } else {
+                    calendarKey = key
+                    ExpressiveMapping.calendar(
+                        shows = shows,
+                        subscribedIds = vm.subscriptions,
+                        episodesOf = { id -> vm.episodesOf(id) },
+                        favorites = favorites,
+                        downloaded = downloaded,
+                        newIds = cachedUnreadIds,
+                        nowMs = System.currentTimeMillis(),
+                        hiddenShowIds = vm.calendarHiddenShows,
+                    ).also { cachedCalendar = it }
+                }
             } else {
                 ExCalendar()
             }
@@ -2506,6 +2534,11 @@ class ExpressiveBridge internal constructor(
             is ExIntent.ToggleHomeModule -> vm.toggleHomeModule(intent.module)
             is ExIntent.MoveHomeModule -> vm.moveHomeModule(intent.module, intent.delta)
             ExIntent.ResetHomeModules -> vm.resetHomeModules()
+            ExIntent.OpenVocabReview -> if (!vm.moduleTranscript) {
+                vm.toast("文字稿与字幕模块已关闭，可在设置 → 模块开关重新开启")
+            } else {
+                ui = ui.copy(sheet = ExSheet.VocabReview, word = null)
+            }
             // ---- 设置：自动刷新 / 收件箱 / 自动下载 ----
             is ExIntent.SetRefreshHours -> vm.applyRefreshHours(intent.hours)
             ExIntent.RefreshFeedsNow -> vm.refreshAllFeedsNow()

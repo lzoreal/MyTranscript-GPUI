@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.sp
 import com.myt.cover.data.HomeLayoutRules
 import com.myt.cover.data.HomeModule
 import com.myt.cover.model.Show
+import com.myt.cover.reader.VocabStatus
 import com.myt.cover.ui.Motion
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
@@ -360,6 +361,72 @@ fun ExHomeView(
                                     .padding(start = 15.dp, end = 15.dp, top = if (shortcutsShown) 10.dp else 12.dp)
                                     .then(exAnimateItem()),
                             )
+                        }
+                    }
+                    HomeModule.Calendar -> {
+                        val cal = state.calendar
+                        if (cal.predictions.isNotEmpty()) {
+                            item(key = "calendar-head", contentType = "section") {
+                                ExSectionHeader(
+                                    title = "更新日历",
+                                    modifier = Modifier.padding(horizontal = 5.dp).then(exAnimateItem()),
+                                    trailing = { ExSectionAction("日历", onClick = { send(ExIntent.OpenCalendar) }) },
+                                )
+                            }
+                            item(key = "calendar-card", contentType = "card") {
+                                ExHomeCalendarCard(
+                                    predictions = cal.predictions,
+                                    todayMs = cal.todayMs,
+                                    onOpenShow = { send(ExIntent.OpenShow(it)) },
+                                    modifier = Modifier.padding(horizontal = 15.dp).then(exAnimateItem()),
+                                )
+                            }
+                        }
+                    }
+                    HomeModule.Stats -> {
+                        val st = state.stats
+                        val hasData = st != null && (
+                            st.monthTotalMs > 0L || st.monthFinished > 0 || st.streakDays > 0 ||
+                                st.weekBars.any { it.totalMs > 0L }
+                            )
+                        if (state.moduleStats && st != null && hasData) {
+                            item(key = "stats-head", contentType = "section") {
+                                ExSectionHeader(
+                                    title = "收听小结",
+                                    modifier = Modifier.padding(horizontal = 5.dp).then(exAnimateItem()),
+                                    trailing = { ExSectionAction("统计", onClick = { send(ExIntent.OpenStats) }) },
+                                )
+                            }
+                            item(key = "stats-card", contentType = "card") {
+                                ExHomeStatsCard(
+                                    stats = st,
+                                    onClick = { send(ExIntent.OpenStats) },
+                                    modifier = Modifier.padding(horizontal = 15.dp).then(exAnimateItem()),
+                                )
+                            }
+                        }
+                    }
+                    HomeModule.Vocab -> {
+                        val learning = if (state.moduleTranscript) {
+                            state.vocab.filter { it.status == VocabStatus.Learning }
+                        } else {
+                            emptyList()
+                        }
+                        if (learning.isNotEmpty()) {
+                            item(key = "vocab-head", contentType = "section") {
+                                ExSectionHeader(
+                                    title = "复习生词",
+                                    modifier = Modifier.padding(horizontal = 5.dp).then(exAnimateItem()),
+                                    trailing = { ExSectionAction("复习", onClick = { send(ExIntent.OpenVocabReview) }) },
+                                )
+                            }
+                            item(key = "vocab-card", contentType = "card") {
+                                ExHomeVocabCard(
+                                    learning = learning,
+                                    onClick = { send(ExIntent.OpenVocabReview) },
+                                    modifier = Modifier.padding(horizontal = 15.dp).then(exAnimateItem()),
+                                )
+                            }
                         }
                     }
                 }

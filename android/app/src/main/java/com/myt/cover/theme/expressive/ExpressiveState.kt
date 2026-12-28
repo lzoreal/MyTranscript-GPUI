@@ -1,6 +1,7 @@
 package com.myt.cover.theme.expressive
 
 import androidx.compose.runtime.Immutable
+import com.myt.cover.data.HomeLayoutRules
 import com.myt.cover.data.HomeModule
 import com.myt.cover.feature.yearend.YearEndArchive
 import com.myt.cover.model.Chapter
@@ -114,6 +115,8 @@ None, Queue, Features, Reader, Line, Word, Share, ShareLine, AddFeed, Station, A
     CalendarShows,
     /** 设置「首页模块」：调整表现力首页各区段的顺序与开关。 */
     HomeModules,
+    /** 首页「复习生词」：逐词回想释义并标记掌握。 */
+    VocabReview,
     /** 字幕页「更多」：阅读设置 / 本集文字稿（复制·导出·重载）/ 学习工具 / 离线转写。 */
     ReaderMore,
     /** 字幕页「导出文字稿」格式选择（SRT / JSON）。 */
@@ -1126,10 +1129,10 @@ data class ExUiExtras(
     val aiKeyOptional: Boolean = false,
     val aiEditableBaseUrl: Boolean = false,
     val aiCustomModel: Boolean = false,
-    /** 表现力首页模块顺序（始终包含全部模块，含已关闭项；默认与历史固定顺序一致）。 */
+    /** 表现力首页模块顺序（始终包含全部模块，含已关闭项；默认与历史固定顺序一致，新模块补在末尾）。 */
     val homeModules: List<HomeModule> = HomeModule.entries.toList(),
-    /** 表现力首页已关闭的模块（自定义隐藏，空 = 全部开启）。 */
-    val homeHidden: Set<HomeModule> = emptySet(),
+    /** 表现力首页已关闭的模块（含默认关闭的新模块）。 */
+    val homeHidden: Set<HomeModule> = HomeLayoutRules.DEFAULT_HIDDEN,
 )
 
 val ExUiState.sleepRemainingMin: Int? get() = extras.sleepRemainingMin
@@ -2006,8 +2009,10 @@ sealed interface ExIntent {
     data class ToggleHomeModule(val module: HomeModule) : ExIntent
     /** 首页模块上移（delta < 0）/ 下移（delta > 0）。 */
     data class MoveHomeModule(val module: HomeModule, val delta: Int) : ExIntent
-    /** 恢复默认顺序并全部开启。 */
+    /** 恢复默认顺序与默认开关（默认关闭的新模块保持关闭）。 */
     data object ResetHomeModules : ExIntent
+    /** 打开首页「复习生词」浮层。 */
+    data object OpenVocabReview : ExIntent
     // ---- 设置：自动刷新 / 收件箱 / 自动下载 ----
     data class SetRefreshHours(val hours: Int) : ExIntent
     data object RefreshFeedsNow : ExIntent

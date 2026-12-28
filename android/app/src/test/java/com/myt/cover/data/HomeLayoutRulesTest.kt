@@ -29,6 +29,9 @@ class HomeLayoutRulesTest {
                 HomeModule.Replay,
                 HomeModule.Shortcuts,
                 HomeModule.Discover,
+                HomeModule.Calendar,
+                HomeModule.Stats,
+                HomeModule.Vocab,
             ),
             parsed,
         )
@@ -53,7 +56,7 @@ class HomeLayoutRulesTest {
         assertEquals(order.size, movedDown.size)
         // 首项上移 / 末项下移越界原样返回。
         assertEquals(order, HomeLayoutRules.move(order, HomeModule.Hero, -1))
-        assertEquals(order, HomeLayoutRules.move(order, HomeModule.Discover, 1))
+        assertEquals(order, HomeLayoutRules.move(order, HomeModule.Vocab, 1))
         // 跨位移动：Hero 下移两位到 Queue 后面。
         assertEquals(
             listOf(HomeModule.Resume, HomeModule.Queue, HomeModule.Hero),
@@ -72,5 +75,29 @@ class HomeLayoutRulesTest {
         // 剩余项顺序不被过滤打乱。
         val expected = HomeLayoutRules.normalizeOrder(custom).filterNot { it in setOf(HomeModule.Resume, HomeModule.Shows) }
         assertEquals(expected, visible)
+    }
+
+    @Test
+    fun new_modules_are_default_off_and_migrate_into_old_hidden_sets() {
+        assertEquals(
+            setOf(HomeModule.Calendar, HomeModule.Stats, HomeModule.Vocab),
+            HomeLayoutRules.DEFAULT_HIDDEN,
+        )
+        // 首次安装 / 老版本没写过隐藏集合：三个新模块默认隐藏。
+        assertEquals(
+            HomeLayoutRules.DEFAULT_HIDDEN,
+            HomeLayoutRules.migrateHidden(emptySet(), 0),
+        )
+        // 老版本自定义过隐藏集合：保留老选择，同时并入新模块，避免升级后自动冒出来。
+        val oldHidden = setOf(HomeModule.Hero, HomeModule.Discover)
+        assertEquals(
+            oldHidden + HomeLayoutRules.DEFAULT_HIDDEN,
+            HomeLayoutRules.migrateHidden(oldHidden, 0),
+        )
+        // 迁移版本已是最新：用户升级后主动开启的新模块不再被重新隐藏。
+        assertEquals(
+            oldHidden,
+            HomeLayoutRules.migrateHidden(oldHidden, HomeLayoutRules.HIDDEN_DEFAULTS_VERSION),
+        )
     }
 }

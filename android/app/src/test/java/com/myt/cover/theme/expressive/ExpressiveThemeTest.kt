@@ -3176,10 +3176,10 @@ class ExpressiveThemeTest {
         c.send(ExIntent.SetTrTab(ExTrTab.Series))
         assertEquals(listOf("开场", "两位临床心理学家", "受伤之后", "盘子与洗碗机"), c.state.chapters.map { it.title })
 
-        // 离开字幕页：分段回到文字稿、生词清空；再次进入仍是文字稿
+        // 离开字幕页回到首页：分段回到文字稿；生词保留供首页「复习生词」卡片/浮层使用，再次进入仍是文字稿
         c.send(ExIntent.CloseTranscript)
         assertEquals(ExTrTab.Text, c.state.trTab)
-        assertTrue(c.state.vocab.isEmpty())
+        assertEquals(2, c.state.vocab.size)
         c.send(ExIntent.OpenTranscript)
         assertEquals(ExTrTab.Text, c.state.trTab)
         assertEquals(2, c.state.vocab.size)

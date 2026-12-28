@@ -41,7 +41,9 @@ internal fun ExHomeModulesEntry(
 ) {
     val p = exPalette()
     val total = HomeModule.entries.size
-    val enabled = HomeModule.entries.count { it !in state.homeHidden }
+    val enabled = HomeModule.entries.count {
+        it !in state.homeHidden && exHomeModuleBlockedLabel(it, state) == null
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -77,8 +79,10 @@ internal fun ExHomeModulesEntry(
 internal fun HomeModulesSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
     val p = exPalette()
     val order = HomeLayoutRules.normalizeOrder(state.homeModules)
-    val enabled = order.count { it !in state.homeHidden }
-    val changed = order != HomeLayoutRules.DEFAULT_ORDER || state.homeHidden.isNotEmpty()
+    val enabled = order.count {
+        it !in state.homeHidden && exHomeModuleBlockedLabel(it, state) == null
+    }
+    val changed = order != HomeLayoutRules.DEFAULT_ORDER || state.homeHidden != HomeLayoutRules.DEFAULT_HIDDEN
     Row(
         modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 10.dp, top = 6.dp).height(54.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -129,7 +133,8 @@ internal fun HomeModulesSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
     ) {
         order.forEachIndexed { index, module ->
             val hidden = module in state.homeHidden
-            val blocked = module == HomeModule.Discover && !state.moduleDiscover
+            val blockedLabel = exHomeModuleBlockedLabel(module, state)
+            val blocked = blockedLabel != null
             val off = hidden || blocked
             Row(
                 modifier = Modifier
@@ -160,9 +165,9 @@ internal fun HomeModulesSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
                             color = if (off) p.onSurfaceFaint else p.onSurface,
                             maxLines = 1,
                         )
-                        if (blocked) {
+                        if (blockedLabel != null) {
                             ExText(
-                                text = "发现模块已关闭",
+                                text = blockedLabel,
                                 size = 11.sp,
                                 weight = FontWeight.Medium,
                                 color = p.onSurfaceFaint,
@@ -201,6 +206,14 @@ internal fun HomeModulesSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
             }
         }
     }
+}
+
+/** 父模块关闭时首页模块不可开启的原因文案；无父模块依赖返回 null。 */
+private fun exHomeModuleBlockedLabel(module: HomeModule, state: ExUiState): String? = when (module) {
+    HomeModule.Discover -> if (state.moduleDiscover) null else "发现模块已关闭"
+    HomeModule.Stats -> if (state.moduleStats) null else "收听统计已关闭"
+    HomeModule.Vocab -> if (state.moduleTranscript) null else "文字稿与字幕已关闭"
+    else -> null
 }
 
 /** 模块行内的紧凑上 / 下移键（32dp 命中区，箭头线宽与全站图标一致）。 */

@@ -851,7 +851,7 @@ private fun ExCalendarEpisodeRow(
  * 已超期时显示「超期 N 天」+「预计 M月d日」。点击进节目详情。
  */
 @Composable
-private fun ExCalendarUpcomingRow(
+internal fun ExCalendarUpcomingRow(
     pred: ExShowPrediction,
     today: LocalDate,
     tag: String,

@@ -334,6 +334,11 @@ class PrefsStore(context: Context) {
         get() = sp.getStringSet("home_module_hidden", emptySet())?.toSet() ?: emptySet()
         set(value) = sp.edit().putStringSet("home_module_hidden", value).apply()
 
+    /** 首页模块默认关闭集合的迁移版本（0 = 尚未迁移过新模块默认关闭）。 */
+    var homeModuleDefaultsVersion: Int
+        get() = sp.getInt("home_module_defaults_version", 0)
+        set(value) = sp.edit().putInt("home_module_defaults_version", value).apply()
+
     var favorites: Set<String>
         get() = sp.getStringSet("favorites", emptySet())?.toSet() ?: emptySet()
         set(value) = sp.edit().putStringSet("favorites", value).apply()

@@ -43,6 +43,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Date
 import java.util.Locale
 
@@ -344,6 +346,49 @@ object ExpressiveDemoData {
         )
     }
 
+    /** 预览用「更新日历」摘要：今天 / 明天 / 已超期各一条，与首页「更新日历」和日历页同一份 ExCalendar 结构。 */
+    fun calendar(): ExCalendar {
+        val eps = episodes()
+        val shows = eps.map { it.show }.distinctBy { it.id }
+        val zone = ZoneId.systemDefault()
+        val now = LocalDate.now()
+        fun dayStart(offset: Long): Long =
+            now.plusDays(offset).atStartOfDay(zone).toInstant().toEpochMilli()
+        val predictions = listOf(
+            ExShowPrediction(
+                show = shows[0],
+                dueDayMs = dayStart(1),
+                lastDayMs = dayStart(-3),
+                overdueDays = 0,
+                scheduleLabel = "每周一、三更新",
+                gapCount = 8,
+            ),
+            ExShowPrediction(
+                show = shows[1],
+                dueDayMs = dayStart(2),
+                lastDayMs = dayStart(-4),
+                overdueDays = 0,
+                scheduleLabel = "每天更新",
+                gapCount = 8,
+            ),
+            ExShowPrediction(
+                show = shows[2],
+                dueDayMs = dayStart(-2),
+                lastDayMs = dayStart(-9),
+                overdueDays = 2,
+                scheduleLabel = "平均 7 天一更",
+                gapCount = 5,
+            ),
+        )
+        return ExCalendar(
+            todayMs = dayStart(0),
+            predictions = predictions,
+            subscribed = shows.size,
+            shown = shows.size,
+            unpredicted = (shows.size - predictions.size).coerceAtLeast(0),
+        )
+    }
+
     fun statsDayDetail(): List<ExStatDayEpisode> {
         val eps = episodes()
         return listOf(
@@ -571,6 +616,9 @@ class ExpressiveDemoController(
             liked = first.isFavorite,
             inQueue = true, // 预览初始队列 = 全部示例单集
             dateLabel = SimpleDateFormat("M月d日 EEEE", Locale.CHINESE).format(Date()),
+            // 首页模块化新增的「更新日历 / 收听小结 / 复习生词」在预览里也有数据，开启即可看到卡片。
+            calendar = ExpressiveDemoData.calendar(),
+            stats = ExpressiveDemoData.stats(),
             // 预览里的缓存占用是示例数字（不读真实磁盘）；「清空缓存」在预览里归零，不删真文件。
             transcriptCacheFiles = 12,
             transcriptCacheBytes = 3_481_600L,
@@ -858,7 +906,8 @@ class ExpressiveDemoController(
 
     /** 字幕页本集分段的数据派生（预览替身）：生词本列表（倒序）+ 当前集章节是否在加载（预览一直已就绪）。 */
     private fun syncVocab(s: ExUiState): ExUiState {
-        if (s.view != ExView.Transcript) {
+        val keep = s.view == ExView.Transcript || s.view == ExView.Home || s.sheet == ExSheet.VocabReview
+        if (!keep) {
             return if (s.vocab.isNotEmpty() || s.trChaptersLoading) s.copy(vocab = emptyList(), trChaptersLoading = false) else s
         }
         val list = vocab.values
@@ -2478,8 +2527,9 @@ class ExpressiveDemoController(
             extras = s.extras.copy(homeModules = HomeLayoutRules.move(s.homeModules, intent.module, intent.delta)),
         )
         ExIntent.ResetHomeModules -> s.copy(
-            extras = s.extras.copy(homeModules = HomeLayoutRules.DEFAULT_ORDER, homeHidden = emptySet()),
+            extras = s.extras.copy(homeModules = HomeLayoutRules.DEFAULT_ORDER, homeHidden = HomeLayoutRules.DEFAULT_HIDDEN),
         )
+        ExIntent.OpenVocabReview -> if (!s.moduleTranscript) s else s.copy(sheet = ExSheet.VocabReview)
         is ExIntent.SetRefreshHours -> s.copy(refreshHours = intent.hours)
         // 预览不联网：立即刷新只回一个空的刷新动作，不改状态。
         ExIntent.RefreshFeedsNow -> s
