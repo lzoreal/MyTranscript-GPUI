@@ -1514,6 +1514,8 @@ class ExpressiveBridge internal constructor(
                     searchTranscriptHits = transcriptHits,
                     searchTranscriptLoading = searchingNow && (searchQ != transcriptSearchQuery || transcriptSearchLoadingState),
                     lineShare = if (ui.sheet == ExSheet.ShareLine) ui.lineShare else null,
+                    homeModules = vm.homeModuleOrder,
+                    homeHidden = vm.homeModuleHidden,
                 ),
                 liked = nowId != null && nowId in favorites,
                 inQueue = nowId != null && nowId in vm.queueIds,
@@ -2499,6 +2501,11 @@ class ExpressiveBridge internal constructor(
             is ExIntent.SetModuleDiscover -> vm.applyModuleDiscover(intent.on)
             is ExIntent.SetModuleVideo -> vm.applyModuleVideo(intent.on)
             is ExIntent.SetModuleLocal -> vm.applyModuleLocal(intent.on)
+            // ---- 表现力首页模块化：顺序与开关（持久化在 VM 偏好里）----
+            ExIntent.OpenHomeModules -> ui = ui.copy(sheet = ExSheet.HomeModules)
+            is ExIntent.ToggleHomeModule -> vm.toggleHomeModule(intent.module)
+            is ExIntent.MoveHomeModule -> vm.moveHomeModule(intent.module, intent.delta)
+            ExIntent.ResetHomeModules -> vm.resetHomeModules()
             // ---- 设置：自动刷新 / 收件箱 / 自动下载 ----
             is ExIntent.SetRefreshHours -> vm.applyRefreshHours(intent.hours)
             ExIntent.RefreshFeedsNow -> vm.refreshAllFeedsNow()

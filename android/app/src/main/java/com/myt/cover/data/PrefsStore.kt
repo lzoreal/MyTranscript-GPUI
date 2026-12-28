@@ -324,6 +324,16 @@ class PrefsStore(context: Context) {
         get() = sp.getStringSet("calendar_hidden_shows", emptySet())?.toSet() ?: emptySet()
         set(value) = sp.edit().putStringSet("calendar_hidden_shows", value).apply()
 
+    /** 表现力首页模块顺序（逗号分隔 HomeModule.name；空 = 默认顺序）。 */
+    var homeModuleOrder: String
+        get() = sp.getString("home_module_order", "") ?: ""
+        set(value) = sp.edit().putString("home_module_order", value).apply()
+
+    /** 表现力首页已关闭的模块（HomeModule.name 集合；默认空 = 全部开启）。 */
+    var homeModuleHidden: Set<String>
+        get() = sp.getStringSet("home_module_hidden", emptySet())?.toSet() ?: emptySet()
+        set(value) = sp.edit().putStringSet("home_module_hidden", value).apply()
+
     var favorites: Set<String>
         get() = sp.getStringSet("favorites", emptySet())?.toSet() ?: emptySet()
         set(value) = sp.edit().putStringSet("favorites", value).apply()

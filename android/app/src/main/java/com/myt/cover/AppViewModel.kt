@@ -28,6 +28,8 @@ import com.myt.cover.data.CatalogRepository
 import com.myt.cover.data.CacheInfo
 import com.myt.cover.data.AtomicFiles
 import com.myt.cover.data.ExternalFeedMapper
+import com.myt.cover.data.HomeLayoutRules
+import com.myt.cover.data.HomeModule
 import com.myt.cover.data.AiAnswerState
 import com.myt.cover.data.AiChapterCodec
 import com.myt.cover.data.AiKeyRules
@@ -944,6 +946,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     /** 更新日历隐藏的节目 id；空 = 所有已订阅节目都显示。 */
     var calendarHiddenShows by mutableStateOf(prefs.calendarHiddenShows)
+        private set
+    /** 表现力首页模块顺序（始终包含全部模块，含已关闭项）。 */
+    var homeModuleOrder by mutableStateOf(HomeLayoutRules.normalizeOrder(HomeLayoutRules.parseOrder(prefs.homeModuleOrder)))
+        private set
+    /** 表现力首页已关闭的模块；空 = 全部开启。 */
+    var homeModuleHidden by mutableStateOf(HomeLayoutRules.parseHidden(prefs.homeModuleHidden))
         private set
     var favorites by mutableStateOf(prefs.favorites)
         private set
@@ -2398,6 +2406,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val next = if (shown) emptySet() else showIds
         calendarHiddenShows = next
         prefs.calendarHiddenShows = next
+    }
+
+    /** 表现力首页模块：开启 / 关闭单个模块（即时落偏好）。 */
+    fun toggleHomeModule(module: HomeModule) {
+        val next = if (module in homeModuleHidden) homeModuleHidden - module else homeModuleHidden + module
+        homeModuleHidden = next
+        prefs.homeModuleHidden = HomeLayoutRules.encodeHidden(next)
+    }
+
+    /** 表现力首页模块：上移（delta < 0）/ 下移（delta > 0），越界忽略。 */
+    fun moveHomeModule(module: HomeModule, delta: Int) {
+        val next = HomeLayoutRules.move(homeModuleOrder, module, delta)
+        if (next == homeModuleOrder) return
+        homeModuleOrder = next
+        prefs.homeModuleOrder = HomeLayoutRules.encodeOrder(next)
+    }
+
+    /** 表现力首页模块：恢复默认顺序并全部开启。 */
+    fun resetHomeModules() {
+        homeModuleOrder = HomeLayoutRules.DEFAULT_ORDER
+        homeModuleHidden = emptySet()
+        prefs.homeModuleOrder = HomeLayoutRules.encodeOrder(HomeLayoutRules.DEFAULT_ORDER)
+        prefs.homeModuleHidden = emptySet()
     }
 
     fun toggleFavorite(episodeId: String) = toggleFavoriteAction(

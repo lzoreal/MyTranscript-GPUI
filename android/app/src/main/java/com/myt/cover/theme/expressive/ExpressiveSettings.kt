@@ -376,6 +376,7 @@ fun ExSettingsView(
                 .exGlass(RoundedCornerShape(20.dp), 20.dp)
                 .padding(horizontal = 16.dp, vertical = 6.dp),
         ) {
+            ExHomeModulesEntry(state, onClick = { send(ExIntent.OpenHomeModules) })
             ExSwitchRow("文字稿与字幕", state.moduleTranscript, onCheckedChange = { send(ExIntent.SetModuleTranscript(it)) })
             ExSwitchRow("笔记与书签", state.moduleNotes, onCheckedChange = { send(ExIntent.SetModuleNotes(it)) })
             ExSwitchRow("发现与排行榜", state.moduleDiscover, onCheckedChange = { send(ExIntent.SetModuleDiscover(it)) })
@@ -1862,6 +1863,7 @@ fun ExSheetHost(
                             ExSheet.RadioLyrics -> RadioLyricsSheetBody(state, send)
                             ExSheet.RadioMore -> RadioMoreSheetBody(state, send)
                             ExSheet.CalendarShows -> CalendarShowsSheetBody(state, send)
+                            ExSheet.HomeModules -> HomeModulesSheetBody(state, send)
                             ExSheet.ReaderMore -> ReaderMoreSheetBody(state, send)
                             ExSheet.ReaderExport -> ReaderExportSheetBody(state, send)
                             ExSheet.ReaderAsk -> ReaderPanelSheetBody(state, send, ExSheet.ReaderAsk)
@@ -1898,6 +1900,7 @@ fun ExSheetHost(
                                     ExSheet.RadioLyrics -> RadioLyricsSheetBody(state, send)
                                     ExSheet.RadioMore -> RadioMoreSheetBody(state, send)
                                     ExSheet.CalendarShows -> CalendarShowsSheetBody(state, send)
+                                    ExSheet.HomeModules -> HomeModulesSheetBody(state, send)
                                     ExSheet.ReaderMore -> ReaderMoreSheetBody(state, send)
                                     ExSheet.ReaderExport -> ReaderExportSheetBody(state, send)
                                     ExSheet.ReaderAsk -> ReaderPanelSheetBody(state, send, ExSheet.ReaderAsk)

@@ -67,6 +67,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.myt.cover.data.HomeLayoutRules
+import com.myt.cover.data.HomeModule
 import com.myt.cover.model.Show
 import com.myt.cover.ui.Motion
 import com.myt.cover.ui.MpIcon
@@ -203,20 +205,8 @@ fun ExHomeView(
                     }
                 }
 
-                // 筛选态下列表本身就是目标单集的完整视图，再顶一张与筛选无关的 Hero
-                // （例如选了「新单集」却仍显示旧的「继续收听」）只会造成上下文矛盾。
-                if (hero != null && state.homeFilter == ExHomeFilter.All) {
-                    Spacer(Modifier.height(4.dp))
-                    ExHeroCard(
-                        episode = hero,
-                        state = state,
-                        onClick = { send(ExIntent.PlayEpisode(hero.id, openPlayer = true)) },
-                        onTogglePlay = {
-                            if (hero.id == state.nowPlayingId) send(ExIntent.TogglePlay)
-                            else send(ExIntent.PlayEpisode(hero.id, openPlayer = false))
-                        },
-                    )
-                }
+                // Hero 与筛选态列表互斥：切到「新单集 / 收藏 / 已下载」时列表本身就是完整视图，
+                // 不再顶一张与筛选无关的 Hero 卡；筛选态下模块区整体让位给筛选结果。
             }
         }
         if (state.homeFilter != ExHomeFilter.All) {
@@ -253,103 +243,125 @@ fun ExHomeView(
                 Box(Modifier.then(exAnimateItem())) { ExHomeEmpty(state, send) }
             }
         } else {
-            if (resumeItems.isNotEmpty()) {
-                item(key = "resume-head", contentType = "section") {
-                    ExSectionHeader(
-                        title = "继续收听",
-                        modifier = Modifier.padding(horizontal = 5.dp).then(exAnimateItem()),
-                        trailing = { ExSectionAction("历史", onClick = { send(ExIntent.OpenHistory) }) },
-                    )
-                }
-                item(key = "resume-shelf", contentType = "shelf") {
-                    ExHomeResumeShelf(resumeItems, state, send, modifier = exAnimateItem())
-                }
-            }
-            if (queueNext.isNotEmpty()) {
-                item(key = "queue-head", contentType = "section") {
-                    ExSectionHeader(
-                        title = "接下来播放",
-                        modifier = Modifier.padding(horizontal = 5.dp).then(exAnimateItem()),
-                        trailing = { ExSectionAction("队列", onClick = { send(ExIntent.OpenQueue) }) },
-                    )
-                }
-                item(key = "queue-strip", contentType = "card") {
-                    ExHomeQueueStrip(queueNext, send, modifier = exAnimateItem())
-                }
-            }
-            if (state.inboxUnread > 0 && newShowCount > 0) {
-                item(key = "inbox-card", contentType = "card") {
-                    ExHomeInboxCard(
-                        shows = newShowCount,
-                        unread = state.inboxUnread,
-                        onClick = { send(ExIntent.OpenInbox) },
-                        modifier = Modifier.padding(start = 15.dp, end = 15.dp, top = 12.dp).then(exAnimateItem()),
-                    )
-                }
-            }
-            if (shows.isNotEmpty()) {
-                item(key = "shows-head", contentType = "section") {
-                    ExSectionHeader(
-                        title = "你的节目",
-                        modifier = Modifier.padding(horizontal = 5.dp).then(exAnimateItem()),
-                        trailing = { ExSectionAction("全部", onClick = { send(ExIntent.OpenAllShows) }) },
-                    )
-                }
-                item(key = "shows-shelf", contentType = "shelf") {
-                    ExHomeShowShelf(shows, send, modifier = exAnimateItem())
-                }
-            }
-            if (latest.isNotEmpty()) {
-                item(key = "latest-head", contentType = "section") {
-                    ExSectionHeader(
-                        title = "最近更新",
-                        modifier = Modifier.padding(horizontal = 5.dp).then(exAnimateItem()),
-                        trailing = { ExSectionAction("全部", onClick = { send(ExIntent.OpenAllShows) }) },
-                    )
-                }
-                itemsIndexed(latest, key = { _, ep -> "latest-${ep.id}" }, contentType = { _, _ -> "episode" }) { _, ep ->
-                    val active = ep.id == state.nowPlayingId
-                    ExEpisodeRow(
-                        episode = ep,
-                        active = active,
-                        playing = active && state.isPlaying,
-                        progress = state.progressOf(ep),
-                        modifier = Modifier.padding(horizontal = 15.dp).then(exAnimateItem()),
-                        onClick = { send(ExIntent.PlayEpisode(ep.id, openPlayer = true)) },
-                    )
-                }
-            }
-            if (replay.isNotEmpty()) {
-                item(key = "replay-head", contentType = "section") {
-                    ExSectionHeader(
-                        title = "再听一遍",
-                        modifier = Modifier.padding(horizontal = 5.dp).then(exAnimateItem()),
-                    )
-                }
-                item(key = "replay-shelf", contentType = "shelf") {
-                    ExHomeEpisodeShelf(replay, state, send, modifier = exAnimateItem())
-                }
-            }
-            val showShortcuts = favCount > 0 || dlCount > 0
-            if (showShortcuts) {
-                item(key = "shortcuts", contentType = "card") {
-                    ExHomeShortcuts(
-                        favorites = favCount,
-                        downloads = dlCount,
-                        onFavorites = { send(ExIntent.OpenFavorites) },
-                        onDownloads = { send(ExIntent.OpenDownloads) },
-                        modifier = Modifier.padding(start = 15.dp, end = 15.dp, top = 12.dp).then(exAnimateItem()),
-                    )
-                }
-            }
-            if (state.moduleDiscover) {
-                item(key = "discover", contentType = "card") {
-                    ExHomeDiscoverEntry(
-                        onClick = { send(ExIntent.OpenDiscover) },
-                        modifier = Modifier
-                            .padding(start = 15.dp, end = 15.dp, top = if (showShortcuts) 10.dp else 12.dp)
-                            .then(exAnimateItem()),
-                    )
+            // 模块区按用户自定义顺序与开关渲染（默认顺序与历史固定版式一致）。
+            val visibleModules = HomeLayoutRules.visibleLayout(state.homeModules, state.homeHidden)
+            var shortcutsShown = false
+            visibleModules.forEach { module ->
+                when (module) {
+                    HomeModule.Hero -> if (hero != null) {
+                        item(key = "hero", contentType = "hero") {
+                            Box(Modifier.fillMaxWidth().padding(top = 4.dp).then(exAnimateItem())) {
+                                ExHeroCard(
+                                    episode = hero,
+                                    state = state,
+                                    onClick = { send(ExIntent.PlayEpisode(hero.id, openPlayer = true)) },
+                                    onTogglePlay = {
+                                        if (hero.id == state.nowPlayingId) send(ExIntent.TogglePlay)
+                                        else send(ExIntent.PlayEpisode(hero.id, openPlayer = false))
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    HomeModule.Resume -> if (resumeItems.isNotEmpty()) {
+                        item(key = "resume-head", contentType = "section") {
+                            ExSectionHeader(
+                                title = "继续收听",
+                                modifier = Modifier.padding(horizontal = 5.dp).then(exAnimateItem()),
+                                trailing = { ExSectionAction("历史", onClick = { send(ExIntent.OpenHistory) }) },
+                            )
+                        }
+                        item(key = "resume-shelf", contentType = "shelf") {
+                            ExHomeResumeShelf(resumeItems, state, send, modifier = exAnimateItem())
+                        }
+                    }
+                    HomeModule.Queue -> if (queueNext.isNotEmpty()) {
+                        item(key = "queue-head", contentType = "section") {
+                            ExSectionHeader(
+                                title = "接下来播放",
+                                modifier = Modifier.padding(horizontal = 5.dp).then(exAnimateItem()),
+                                trailing = { ExSectionAction("队列", onClick = { send(ExIntent.OpenQueue) }) },
+                            )
+                        }
+                        item(key = "queue-strip", contentType = "card") {
+                            ExHomeQueueStrip(queueNext, send, modifier = exAnimateItem())
+                        }
+                    }
+                    HomeModule.Inbox -> if (state.inboxUnread > 0 && newShowCount > 0) {
+                        item(key = "inbox-card", contentType = "card") {
+                            ExHomeInboxCard(
+                                shows = newShowCount,
+                                unread = state.inboxUnread,
+                                onClick = { send(ExIntent.OpenInbox) },
+                                modifier = Modifier.padding(start = 15.dp, end = 15.dp, top = 12.dp).then(exAnimateItem()),
+                            )
+                        }
+                    }
+                    HomeModule.Shows -> if (shows.isNotEmpty()) {
+                        item(key = "shows-head", contentType = "section") {
+                            ExSectionHeader(
+                                title = "你的节目",
+                                modifier = Modifier.padding(horizontal = 5.dp).then(exAnimateItem()),
+                                trailing = { ExSectionAction("全部", onClick = { send(ExIntent.OpenAllShows) }) },
+                            )
+                        }
+                        item(key = "shows-shelf", contentType = "shelf") {
+                            ExHomeShowShelf(shows, send, modifier = exAnimateItem())
+                        }
+                    }
+                    HomeModule.Latest -> if (latest.isNotEmpty()) {
+                        item(key = "latest-head", contentType = "section") {
+                            ExSectionHeader(
+                                title = "最近更新",
+                                modifier = Modifier.padding(horizontal = 5.dp).then(exAnimateItem()),
+                                trailing = { ExSectionAction("全部", onClick = { send(ExIntent.OpenAllShows) }) },
+                            )
+                        }
+                        itemsIndexed(latest, key = { _, ep -> "latest-${ep.id}" }, contentType = { _, _ -> "episode" }) { _, ep ->
+                            val active = ep.id == state.nowPlayingId
+                            ExEpisodeRow(
+                                episode = ep,
+                                active = active,
+                                playing = active && state.isPlaying,
+                                progress = state.progressOf(ep),
+                                modifier = Modifier.padding(horizontal = 15.dp).then(exAnimateItem()),
+                                onClick = { send(ExIntent.PlayEpisode(ep.id, openPlayer = true)) },
+                            )
+                        }
+                    }
+                    HomeModule.Replay -> if (replay.isNotEmpty()) {
+                        item(key = "replay-head", contentType = "section") {
+                            ExSectionHeader(
+                                title = "再听一遍",
+                                modifier = Modifier.padding(horizontal = 5.dp).then(exAnimateItem()),
+                            )
+                        }
+                        item(key = "replay-shelf", contentType = "shelf") {
+                            ExHomeEpisodeShelf(replay, state, send, modifier = exAnimateItem())
+                        }
+                    }
+                    HomeModule.Shortcuts -> if (favCount > 0 || dlCount > 0) {
+                        shortcutsShown = true
+                        item(key = "shortcuts", contentType = "card") {
+                            ExHomeShortcuts(
+                                favorites = favCount,
+                                downloads = dlCount,
+                                onFavorites = { send(ExIntent.OpenFavorites) },
+                                onDownloads = { send(ExIntent.OpenDownloads) },
+                                modifier = Modifier.padding(start = 15.dp, end = 15.dp, top = 12.dp).then(exAnimateItem()),
+                            )
+                        }
+                    }
+                    HomeModule.Discover -> if (state.moduleDiscover) {
+                        item(key = "discover", contentType = "card") {
+                            ExHomeDiscoverEntry(
+                                onClick = { send(ExIntent.OpenDiscover) },
+                                modifier = Modifier
+                                    .padding(start = 15.dp, end = 15.dp, top = if (shortcutsShown) 10.dp else 12.dp)
+                                    .then(exAnimateItem()),
+                            )
+                        }
+                    }
                 }
             }
         }

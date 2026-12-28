@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import com.myt.cover.data.AiAnswerState
 import com.myt.cover.data.AiKeyRules
 import com.myt.cover.data.AiProviders
+import com.myt.cover.data.HomeLayoutRules
 import com.myt.cover.data.LibraryRules
 import com.myt.cover.data.RadioProgram
 import com.myt.cover.data.RadioSchedule
@@ -2467,6 +2468,18 @@ class ExpressiveDemoController(
         is ExIntent.SetModuleDiscover -> s.copy(moduleDiscover = intent.on)
         is ExIntent.SetModuleVideo -> s.copy(moduleVideo = intent.on)
         is ExIntent.SetModuleLocal -> s.copy(moduleLocal = intent.on)
+        ExIntent.OpenHomeModules -> s.copy(sheet = ExSheet.HomeModules)
+        is ExIntent.ToggleHomeModule -> s.copy(
+            extras = s.extras.copy(
+                homeHidden = if (intent.module in s.homeHidden) s.homeHidden - intent.module else s.homeHidden + intent.module,
+            ),
+        )
+        is ExIntent.MoveHomeModule -> s.copy(
+            extras = s.extras.copy(homeModules = HomeLayoutRules.move(s.homeModules, intent.module, intent.delta)),
+        )
+        ExIntent.ResetHomeModules -> s.copy(
+            extras = s.extras.copy(homeModules = HomeLayoutRules.DEFAULT_ORDER, homeHidden = emptySet()),
+        )
         is ExIntent.SetRefreshHours -> s.copy(refreshHours = intent.hours)
         // 预览不联网：立即刷新只回一个空的刷新动作，不改状态。
         ExIntent.RefreshFeedsNow -> s

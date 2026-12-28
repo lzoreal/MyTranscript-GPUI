@@ -1,6 +1,7 @@
 package com.myt.cover.theme.expressive
 
 import androidx.compose.runtime.Immutable
+import com.myt.cover.data.HomeModule
 import com.myt.cover.feature.yearend.YearEndArchive
 import com.myt.cover.model.Chapter
 import com.myt.cover.model.Episode
@@ -111,6 +112,8 @@ None, Queue, Features, Reader, Line, Word, Share, ShareLine, AddFeed, Station, A
     /** 播放页：章节列表 / 倍速面板 / 睡眠定时面板；节目页：按节目设置。 */ Chapters, Speed, Sleep, ShowSettings,
     /** 更新日历「显示节目」：勾选哪些已订阅节目出现在日历中。 */
     CalendarShows,
+    /** 设置「首页模块」：调整表现力首页各区段的顺序与开关。 */
+    HomeModules,
     /** 字幕页「更多」：阅读设置 / 本集文字稿（复制·导出·重载）/ 学习工具 / 离线转写。 */
     ReaderMore,
     /** 字幕页「导出文字稿」格式选择（SRT / JSON）。 */
@@ -1123,6 +1126,10 @@ data class ExUiExtras(
     val aiKeyOptional: Boolean = false,
     val aiEditableBaseUrl: Boolean = false,
     val aiCustomModel: Boolean = false,
+    /** 表现力首页模块顺序（始终包含全部模块，含已关闭项；默认与历史固定顺序一致）。 */
+    val homeModules: List<HomeModule> = HomeModule.entries.toList(),
+    /** 表现力首页已关闭的模块（自定义隐藏，空 = 全部开启）。 */
+    val homeHidden: Set<HomeModule> = emptySet(),
 )
 
 val ExUiState.sleepRemainingMin: Int? get() = extras.sleepRemainingMin
@@ -1154,6 +1161,8 @@ val ExUiState.aiModels: List<String> get() = extras.aiModels
 val ExUiState.aiKeyOptional: Boolean get() = extras.aiKeyOptional
 val ExUiState.aiEditableBaseUrl: Boolean get() = extras.aiEditableBaseUrl
 val ExUiState.aiCustomModel: Boolean get() = extras.aiCustomModel
+val ExUiState.homeModules: List<HomeModule> get() = extras.homeModules
+val ExUiState.homeHidden: Set<HomeModule> get() = extras.homeHidden
 
 data class ExUiState(
     /** 近一轮新增的播放增强 / 下载自动化 / 节目偏好 / 搜索文字稿 / 浮层引用等扩展字段；独立分组避免主构造函数超过 JVM 255 槽上限。 */
@@ -1990,6 +1999,15 @@ sealed interface ExIntent {
     data class SetModuleDiscover(val on: Boolean) : ExIntent
     data class SetModuleVideo(val on: Boolean) : ExIntent
     data class SetModuleLocal(val on: Boolean) : ExIntent
+    // ---- 表现力首页模块化：顺序与开关（设置页「首页模块」浮层）----
+    /** 打开「首页模块」浮层。 */
+    data object OpenHomeModules : ExIntent
+    /** 开启 / 关闭首页单个模块。 */
+    data class ToggleHomeModule(val module: HomeModule) : ExIntent
+    /** 首页模块上移（delta < 0）/ 下移（delta > 0）。 */
+    data class MoveHomeModule(val module: HomeModule, val delta: Int) : ExIntent
+    /** 恢复默认顺序并全部开启。 */
+    data object ResetHomeModules : ExIntent
     // ---- 设置：自动刷新 / 收件箱 / 自动下载 ----
     data class SetRefreshHours(val hours: Int) : ExIntent
     data object RefreshFeedsNow : ExIntent
