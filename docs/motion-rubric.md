@@ -20,7 +20,7 @@ node tools/motion-evidence.mjs --device=emulator-5554 --out=out/motion-audit --b
 node tools/motion-evidence.mjs --only=tab-switch --reduced
 ```
 
-场景文件坐标用相对屏幕宽高的 0..1 小数（`x`/`y`），不写死像素；动作支持 `tap` / `longpress` / `swipe` / `key` / `sleep`，新场景先用 `--only=<name>` 单跑确认坐标命中。脚本自动完成：保存/恢复系统动画倍率 → 强制停止并启动 App → 重置 `gfxinfo` → `screenrecord` → 按脚本执行操作 → 拉取视频 → 抽帧 / 接触表 / 逐帧差值 → 解析 `framestats` → 输出报告。
+场景文件优先用语义定位（`text` / `textContains` / `desc` / `descContains`，脚本通过 `uiautomator dump` 找节点中心，可用 `dx` / `dy` 按屏幕宽高比例偏移锚点，例如以迷你条按钮为锚点退到条身；同文案出现在多处时可用 `yMin` / `yMax`（0..1 屏幕高度比例）限定纵向区域，例如底部导航与页面内容同名），同时保留 0..1 相对屏幕坐标 `x`/`y` 作跨设备回退；不写死像素。动作支持 `tap` / `longpress` / `swipe` / `key` / `sleep`，录制前会先预演动作序列缓存语义坐标（避免录制中 dump 的空档拉长视频），新场景先用 `--only=<name>` 单跑确认命中。脚本自动完成：保存/恢复系统动画倍率 → 强制停止并启动 App → 重置 `gfxinfo` → `screenrecord` → 按脚本执行操作 → 拉取视频 → 抽帧 / 接触表 / 逐帧差值 → 解析 `framestats` → 输出报告；真机 `screenrecord` 若提前截断（视频盖不到最后动作）会判失败并自动重试一次。
 
 每个场景变体输出到 `out/motion-audit/<场景>/<normal|reduced>/`：
 

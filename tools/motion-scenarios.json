@@ -9,11 +9,11 @@
       "preMs": 250,
       "postMs": 650,
       "actions": [
-        { "type": "tap", "x": 0.406, "y": 0.943 },
+        { "type": "tap", "desc": "电台", "x": 0.406, "y": 0.943, "yMin": 0.8 },
         { "type": "sleep", "ms": 800 },
-        { "type": "tap", "x": 0.635, "y": 0.943 },
+        { "type": "tap", "desc": "发现", "x": 0.635, "y": 0.943, "yMin": 0.8 },
         { "type": "sleep", "ms": 800 },
-        { "type": "tap", "x": 0.176, "y": 0.943 },
+        { "type": "tap", "descContains": "播客", "x": 0.176, "y": 0.943, "yMin": 0.8 },
         { "type": "sleep", "ms": 800 }
       ]
     },
@@ -26,9 +26,9 @@
       "preMs": 250,
       "postMs": 650,
       "actions": [
-        { "type": "tap", "x": 0.878, "y": 0.943 },
+        { "type": "tap", "desc": "搜索", "x": 0.878, "y": 0.943, "yMin": 0.8 },
         { "type": "sleep", "ms": 900 },
-        { "type": "tap", "x": 0.111, "y": 0.097 },
+        { "type": "tap", "desc": "关闭搜索", "x": 0.111, "y": 0.097 },
         { "type": "sleep", "ms": 900 }
       ]
     },
@@ -41,13 +41,13 @@
       "preMs": 250,
       "postMs": 650,
       "actions": [
-        { "type": "tap", "x": 0.878, "y": 0.943 },
+        { "type": "tap", "desc": "搜索", "x": 0.878, "y": 0.943, "yMin": 0.8 },
         { "type": "sleep", "ms": 850 },
-        { "type": "tap", "x": 0.603, "y": 0.178 },
+        { "type": "tap", "text": "电台", "x": 0.603, "y": 0.178, "yMax": 0.4 },
         { "type": "sleep", "ms": 650 },
-        { "type": "tap", "x": 0.281, "y": 0.178 },
+        { "type": "tap", "text": "节目", "x": 0.281, "y": 0.178, "yMax": 0.4 },
         { "type": "sleep", "ms": 650 },
-        { "type": "tap", "x": 0.111, "y": 0.097 },
+        { "type": "tap", "desc": "关闭搜索", "x": 0.111, "y": 0.097 },
         { "type": "sleep", "ms": 800 }
       ]
     },
@@ -60,7 +60,7 @@
       "preMs": 250,
       "postMs": 650,
       "actions": [
-        { "type": "tap", "x": 0.42, "y": 0.825 },
+        { "type": "tap", "desc": "迷你条喜欢", "dx": -0.34, "dy": 0, "x": 0.42, "y": 0.825 },
         { "type": "sleep", "ms": 1100 },
         { "type": "key", "key": "back" },
         { "type": "sleep", "ms": 900 }

@@ -159,15 +159,46 @@ function resolvePoint(screen, x, y) {
   return [Math.round(rx * screen.width), Math.round(ry * screen.height)];
 }
 
+function hasLocator(a) {
+  return a.text != null || a.textContains != null || a.desc != null || a.descContains != null;
+}
+
+function locatorDesc(loc) {
+  let base;
+  if (loc.text != null) base = `text="${loc.text}"`;
+  else if (loc.textContains != null) base = `text~"${loc.textContains}"`;
+  else if (loc.desc != null) base = `desc="${loc.desc}"`;
+  else base = `desc~"${loc.descContains}"`;
+  if (loc.dx || loc.dy) base += `+offset(${loc.dx},${loc.dy})`;
+  if (loc.yMin != null) base += `+yMin(${loc.yMin})`;
+  if (loc.yMax != null) base += `+yMax(${loc.yMax})`;
+  return base;
+}
+
 function normalizeActions(actions, screen) {
   if (!Array.isArray(actions)) throw new Error("scenario.actions 必须是数组");
   return actions.map((a, i) => {
     const type = a.type;
     if (type === "tap" || type === "longpress") {
-      const [px, py] = resolvePoint(screen, a.x, a.y);
-      return type === "tap"
-        ? { type, x: px, y: py }
-        : { type, x: px, y: py, ms: Number(a.ms ?? 600) };
+      const loc = hasLocator(a)
+        ? {
+            text: a.text,
+            textContains: a.textContains,
+            desc: a.desc,
+            descContains: a.descContains,
+            dx: Number(a.dx ?? 0),
+            dy: Number(a.dy ?? 0),
+            yMin: a.yMin != null ? Number(a.yMin) : null,
+            yMax: a.yMax != null ? Number(a.yMax) : null,
+          }
+        : null;
+      const hasPoint = a.x != null && a.y != null;
+      if (!loc && !hasPoint) {
+        throw new Error(`第 ${i + 1} 个 ${type} 需要 x/y 相对坐标，或 text/textContains/desc/descContains 语义定位`);
+      }
+      const [px, py] = hasPoint ? resolvePoint(screen, a.x, a.y) : [null, null];
+      const base = { type, locator: loc, fallback: hasPoint ? { x: px, y: py } : null, x: px, y: py };
+      return type === "tap" ? base : { ...base, ms: Number(a.ms ?? 600) };
     }
     if (type === "swipe") {
       const [x1, y1] = resolvePoint(screen, a.x1, a.y1);
@@ -186,10 +217,84 @@ function normalizeActions(actions, screen) {
 function estimateActionMs(actions) {
   return actions.reduce((sum, a) => {
     if (a.type === "sleep") return sum + a.ms;
-    if (a.type === "longpress") return sum + a.ms + 250;
+    if (a.type === "longpress") return sum + (a.locator ? 1500 : 0) + a.ms + 250;
     if (a.type === "swipe") return sum + a.ms + 250;
+    if (a.locator) return sum + 1500;
     return sum + 350;
   }, 0);
+}
+
+function decodeXml(s) {
+  return s
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+}
+
+function parseBounds(raw) {
+  const m = /\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]/.exec(raw || "");
+  if (!m) return null;
+  const [x1, y1, x2, y2] = m.slice(1).map(Number);
+  if (x2 <= x1 || y2 <= y1) return null;
+  return { x1, y1, x2, y2, area: (x2 - x1) * (y2 - y1) };
+}
+
+function findUiPoint(xml, loc, screen) {
+  const re = /<node\b[^>]*>/g;
+  let m;
+  const hits = [];
+  while ((m = re.exec(xml))) {
+    const attr = (name) => {
+      const r = new RegExp(`\\b${name}="([^"]*)"`).exec(m[0]);
+      return r ? decodeXml(r[1]) : "";
+    };
+    const text = attr("text");
+    const desc = attr("content-desc");
+    const ok =
+      (loc.text != null && text === String(loc.text)) ||
+      (loc.textContains != null && text.includes(String(loc.textContains))) ||
+      (loc.desc != null && desc === String(loc.desc)) ||
+      (loc.descContains != null && desc.includes(String(loc.descContains)));
+    if (!ok) continue;
+    const bounds = parseBounds(attr("bounds"));
+    if (!bounds) continue;
+    const cy = (bounds.y1 + bounds.y2) / 2 / screen.height;
+    if (loc.yMin != null && cy < loc.yMin) continue;
+    if (loc.yMax != null && cy > loc.yMax) continue;
+    hits.push({ bounds });
+  }
+  if (hits.length === 0) return null;
+  // 同文案可能同时出现在页面内容与被遮挡的底部导航：先用 yMin/yMax 限定区域，再按 UI 树顺序取第一个。
+  const b = hits[0].bounds;
+  return [Math.round((b.x1 + b.x2) / 2), Math.round((b.y1 + b.y2) / 2)];
+}
+
+function resolveLocatorAction(device, screen, a) {
+  if (!a.locator) return a;
+  const remote = "/sdcard/mt_motion_ui.xml";
+  run(ADB, ["-s", device, "shell", "rm", "-f", remote], 15000);
+  const dump = run(ADB, ["-s", device, "shell", "uiautomator", "dump", remote], 20000);
+  const xml = run(ADB, ["-s", device, "shell", "cat", remote], 15000).stdout || "";
+  run(ADB, ["-s", device, "shell", "rm", "-f", remote], 15000);
+  const point = xml.includes("<node") ? findUiPoint(xml, a.locator, screen) : null;
+  if (point) {
+    const px = point[0] + (a.locator.dx || 0) * screen.width;
+    const py = point[1] + (a.locator.dy || 0) * screen.height;
+    a.x = Math.max(0, Math.min(screen.width - 1, Math.round(px)));
+    a.y = Math.max(0, Math.min(screen.height - 1, Math.round(py)));
+    a.resolvedBy = "locator";
+    return a;
+  }
+  if (a.fallback) {
+    a.x = a.fallback.x;
+    a.y = a.fallback.y;
+    a.resolvedBy = "fallback";
+    return a;
+  }
+  const detail = (dump.stderr || dump.stdout || "").trim().slice(0, 200);
+  throw new Error(`找不到语义节点 ${locatorDesc(a.locator)}${detail ? `（${detail}）` : ""}`);
 }
 
 async function execAction(device, a) {
@@ -207,8 +312,15 @@ async function execAction(device, a) {
 }
 
 function describeAction(a) {
-  if (a.type === "tap") return `tap (${a.x}, ${a.y})`;
-  if (a.type === "longpress") return `longpress (${a.x}, ${a.y}) ${a.ms}ms`;
+  const where = `${a.x}, ${a.y}`;
+  if (a.type === "tap") {
+    if (a.locator) return `tap ${locatorDesc(a.locator)} → (${where})${a.resolvedBy === "fallback" ? " [fallback]" : ""}`;
+    return `tap (${where})`;
+  }
+  if (a.type === "longpress") {
+    if (a.locator) return `longpress ${locatorDesc(a.locator)} → (${where}) ${a.ms}ms${a.resolvedBy === "fallback" ? " [fallback]" : ""}`;
+    return `longpress (${where}) ${a.ms}ms`;
+  }
   if (a.type === "swipe") return `swipe (${a.x1}, ${a.y1}) → (${a.x2}, ${a.y2}) ${a.ms}ms`;
   if (a.type === "key") return `keyevent ${a.key}`;
   if (a.type === "sleep") return `sleep ${a.ms}ms`;
@@ -415,9 +527,10 @@ function buildActivityCurve(clip) {
       curMs = Math.round(Number(tm[1]) * 1000);
       continue;
     }
-    const ym = /lavfi\.signalstats\.YAVG=([0-9.]+)/.exec(line);
+    const ym = /lavfi\.signalstats\.YAVG=([0-9.eE+-]+)/.exec(line);
     if (ym && curMs !== null) {
-      rows.push({ tMs: curMs, diff: Number(ym[1]) });
+      const v = Number(ym[1]);
+      rows.push({ tMs: curMs, diff: Number.isFinite(v) ? v : 0 });
       curMs = null;
     }
   }
@@ -572,6 +685,16 @@ function pickScenarios(file, onlyRaw) {
   return selected;
 }
 
+async function launchFresh(device, settleMs) {
+  run(ADB, ["-s", device, "shell", "am", "force-stop", PKG], 15000);
+  await sleep(250);
+  const startOut = adb(device, "shell", "am", "start", "-W", "-n", COMPONENT);
+  if (/Error:|Exception|does not exist/i.test(startOut)) {
+    throw new Error(`启动失败：${startOut.trim().slice(0, 300)}`);
+  }
+  await sleep(settleMs);
+}
+
 async function captureVariant(device, screen, scenario, reduced) {
   const variant = reduced ? "reduced" : "normal";
   const name = safeName(scenario.name);
@@ -591,14 +714,19 @@ async function captureVariant(device, screen, scenario, reduced) {
   for (const k of SCALE_KEYS) setScale(device, k, reduced ? "0" : "1");
 
   // 2) 冷启到稳定态
-  if (scenario.launch !== false) {
-    run(ADB, ["-s", device, "shell", "am", "force-stop", PKG], 15000);
-    await sleep(250);
-    const startOut = adb(device, "shell", "am", "start", "-W", "-n", COMPONENT);
-    if (/Error:|Exception|does not exist/i.test(startOut)) {
-      throw new Error(`启动失败：${startOut.trim().slice(0, 300)}`);
+  if (scenario.launch !== false) await launchFresh(device, settleMs);
+
+  // 2b) 语义定位预演：录制前先按同一动作序列跑一遍并缓存节点坐标，避免录制中 uiautomator dump 的秒级空档拉长视频、稀释接触表抽帧。
+  if (scenario.launch !== false && actions.some((a) => a.locator)) {
+    for (const a of actions) {
+      if (a.type === "sleep") {
+        await sleep(a.ms);
+        continue;
+      }
+      if (a.locator) resolveLocatorAction(device, screen, a);
+      await execAction(device, a);
     }
-    await sleep(settleMs);
+    await launchFresh(device, settleMs);
   }
 
   // 3) 清空 gfxinfo / logcat，开始录屏
@@ -606,14 +734,38 @@ async function captureVariant(device, screen, scenario, reduced) {
   run(ADB, ["-s", device, "shell", "logcat", "-c"], 15000);
   run(ADB, ["-s", device, "shell", "rm", "-f", remote], 15000);
   const estMs = preMs + estimateActionMs(actions) + postMs + 1500;
-  const limitSec = Math.max(3, Math.ceil(estMs / 1000));
+  const limitSec = Math.min(180, Math.max(3, Math.ceil((estMs + 2000) / 1000)));
   const recorder = spawn(
     ADB,
-    ["-s", device, "shell", "screenrecord", "--time-limit", String(limitSec), "--bit-rate", "8000000", remote],
-    { stdio: "ignore" },
+    ["-s", device, "shell", "screenrecord", "--verbose", "--time-limit", String(limitSec), "--bit-rate", "8000000", remote],
+    { stdio: ["ignore", "pipe", "pipe"] },
   );
-  const recExit = new Promise((resolve) => recorder.on("exit", (code) => resolve(code)));
-  const t0 = Date.now();
+  let recOut = "";
+  let recStarted = false;
+  let resolveRecStart;
+  const recStart = new Promise((resolve) => {
+    resolveRecStart = resolve;
+  });
+  recorder.stdout.on("data", (chunk) => {
+    if (recStarted) return;
+    recOut += chunk.toString();
+    // 以设备端真正配置好录制器为视频 0ms；从 host spawn 起算会把 adb/编码器启动延迟算进“操作反应时间”。
+    if (/Configuring recorder/.test(recOut)) {
+      recStarted = true;
+      resolveRecStart(Date.now());
+    }
+  });
+  recorder.stderr.on("data", () => {});
+  const recExit = new Promise((resolve) =>
+    recorder.on("exit", (code) => {
+      if (!recStarted) {
+        recStarted = true;
+        resolveRecStart(Date.now());
+      }
+      resolve(code);
+    }),
+  );
+  const t0 = await Promise.race([recStart, sleep(4000).then(() => Date.now())]);
   pushTime(t0, "record-start");
   await sleep(DEVICE_WAIT);
   await sleep(preMs);
@@ -621,8 +773,9 @@ async function captureVariant(device, screen, scenario, reduced) {
   // 4) 执行操作序列
   let actionError = null;
   for (const a of actions) {
-    pushTime(t0, describeAction(a));
     try {
+      if (a.locator && a.resolvedBy == null) resolveLocatorAction(device, screen, a);
+      pushTime(t0, describeAction(a));
       await execAction(device, a);
     } catch (e) {
       actionError = e;
@@ -671,6 +824,13 @@ async function captureVariant(device, screen, scenario, reduced) {
 
   // 7) 抽帧 / 接触表 / 差值曲线 / 指标
   const clip = probeClip(clipPath);
+  const lastActionAt = [...timeline]
+    .reverse()
+    .find((e) => !/^sleep |^actions-done$|^record-start$/.test(e.event))?.atMs ?? 0;
+  // 真机 screenrecord 偶发在静止画面上提前收尾（丢掉后续按键/返回）：留出时间戳抖动余量后仍覆盖不到最后动作就判失败。
+  if (clip.durationMs && lastActionAt && clip.durationMs + 400 < lastActionAt) {
+    throw new Error(`录屏提前截断：clip ${clip.durationMs}ms，最后动作 ${lastActionAt}ms`);
+  }
   const files = extractFrames(clipPath, framesDir);
   const framesTsv = ["frame\tt_ms\tfile"];
   files.forEach((f, i) => framesTsv.push(`${i + 1}\t${Math.round((i * 1000) / FRAME_FPS)}\t${f}`));
@@ -724,7 +884,19 @@ async function main() {
         const label = `${scenario.name}/${reduced ? "reduced" : "normal"}`;
         process.stdout.write(`- ${label} ... `);
         try {
-          const r = await captureVariant(device, screen, scenario, reduced);
+          let r = null;
+          for (let attempt = 1; attempt <= 2; attempt++) {
+            try {
+              r = await captureVariant(device, screen, scenario, reduced);
+              break;
+            } catch (e) {
+              if (attempt < 2 && /录屏提前截断/.test(e.message)) {
+                await sleep(500);
+                continue;
+              }
+              throw e;
+            }
+          }
           results.push(r);
           const g = r.metrics.gfx;
           console.log(`ok（${r.metrics.clip.durationMs}ms, ${r.metrics.frames.extracted} 帧, 掉帧 ${g.janky}/${g.frames}, 活跃终点 ${r.metrics.frames.active.activeEndMs}ms）`);
