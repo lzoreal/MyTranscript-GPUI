@@ -913,7 +913,7 @@ Box(Modifier.fillMaxWidth().then(wrapperModifier)) {
                 val enColor = when {
                     projected -> p.onSurface
                     isCurrent -> p.onSurface
-                    else -> p.onSurfaceVariant.copy(alpha = 0.74f)
+                    else -> p.onSurface.copy(alpha = 0.80f)
                 }
             if (!zhMode) {
                 if (wordActive) {
@@ -1007,7 +1007,7 @@ Box(Modifier.fillMaxWidth().then(wrapperModifier)) {
                 }
                 if (line.zh.isNotEmpty()) {
 Spacer(Modifier.height(((if (isCurrent) 5f else 2f) * metrics.scale).dp))
-                    val zhColor = if (isCurrent || projected) p.onSurface else p.onSurfaceVariant.copy(alpha = 0.86f)
+                    val zhColor = if (isCurrent || projected) p.onSurface else p.onSurface.copy(alpha = 0.88f)
                     if (rangesZh.isNotEmpty()) {
                         HighlightedLineText(
                             text = line.zh, ranges = rangesZh, active = activeZh,

@@ -180,17 +180,17 @@ fun ExShowView(
                 }
                 val subShape = RoundedCornerShape(50)
                 val subBg by animateColorAsState(
-                    targetValue = if (subscribed) p.primary else Color.Transparent,
+                    targetValue = if (subscribed) p.onSurface.copy(alpha = if (p.dark) 0.10f else 0.07f) else Color.Transparent,
                     animationSpec = colorSpec,
                     label = "showSubscribeBg",
                 )
                 val subBorder by animateColorAsState(
-                    targetValue = if (subscribed) Color.Transparent else p.onSurface.copy(alpha = if (p.dark) 0.16f else 0.14f),
+                    targetValue = p.onSurface.copy(alpha = if (p.dark) 0.16f else 0.14f),
                     animationSpec = colorSpec,
                     label = "showSubscribeBorder",
                 )
                 val subText by animateColorAsState(
-                    targetValue = if (subscribed) p.onPrimary else p.onSurfaceVariant,
+                    targetValue = if (subscribed) p.onSurface else p.onSurfaceVariant,
                     animationSpec = colorSpec,
                     label = "showSubscribeText",
                 )
@@ -232,7 +232,7 @@ fun ExShowView(
                 val uri = LocalUriHandler.current
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp, start = 32.dp, end = 32.dp)
-                        .horizontalScroll(rememberScrollState()),
+                        .exHScrollFade(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -259,7 +259,7 @@ fun ExShowView(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 10.dp)
-                    .horizontalScroll(rememberScrollState()),
+                    .exHScrollFade(),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -641,7 +641,7 @@ internal fun ShowSettingsSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
                     Modifier
                         .size(width = 40.dp, height = 24.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(if (checked) p.primary else p.onSurface.copy(alpha = 0.18f)),
+                        .background(if (checked) p.primary else p.onSurface.copy(alpha = 0.24f)),
                     contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
                 ) {
                     Box(
@@ -649,7 +649,7 @@ internal fun ShowSettingsSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
                             .padding(horizontal = 3.dp)
                             .size(18.dp)
                             .clip(CircleShape)
-                            .background(if (checked) p.onPrimary else p.surface)
+                            .background(if (checked) p.onPrimary else p.onSurfaceVariant)
                     )
                 }
             }
@@ -663,7 +663,7 @@ internal fun ShowSettingsSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
         Spacer(Modifier.height(6.dp))
         val override = state.showSpeedOverride
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            Modifier.fillMaxWidth().exHScrollFade(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

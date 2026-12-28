@@ -140,7 +140,7 @@ fun WordLookupSheet(vm: AppViewModel, target: WordTarget, onDismiss: () -> Unit)
                 if (!vm.aiConfigured) {
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "需先在 设置 → AI 接口 配置 ${vm.aiProviderLabel}",
+                        text = "需先在 设置 → AI 与转写 配置 ${vm.aiProviderLabel}",
                         color = Tokens.T3,
                         fontSize = TypeScale.Meta,
                         lineHeight = 17.sp,

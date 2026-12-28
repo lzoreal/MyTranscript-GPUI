@@ -164,7 +164,7 @@ fun AdRangesPanel(vm: AppViewModel, ep: Episode, lines: List<TranscriptLine>, mo
             )
             if (!vm.aiConfigured) {
                 Text(
-                    text = "需先在 设置 → AI 接口 配置 Gemini",
+                    text = "需先在 设置 → AI 与转写 配置 Gemini",
                     color = Tokens.T3,
                     fontSize = TypeScale.Meta,
                     lineHeight = 16.sp,

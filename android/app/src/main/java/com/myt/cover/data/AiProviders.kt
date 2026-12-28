@@ -194,7 +194,7 @@ object AiProviders {
     /** 按协议拼接生成接口地址；最后一道校验（含空模型 / 非法 URL / 明文远程 http）。 */
     fun endpoint(provider: AiProvider, savedBaseUrl: String?, model: String?): String {
         val modelName = normalizeModel(provider, model)
-        if (modelName.isEmpty()) throw GeminiException("请先在 AI 接口填写模型名称")
+        if (modelName.isEmpty()) throw GeminiException("请先在 AI 与转写填写模型名称")
         if (!isValidModelName(modelName)) throw GeminiException("模型名称格式无效：只能包含字母、数字和 . _ : / -")
         val base = effectiveBaseUrl(provider, savedBaseUrl).trimEnd('/')
         validateBaseUrl(base)?.let { throw GeminiException(it) }

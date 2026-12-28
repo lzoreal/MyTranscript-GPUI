@@ -597,6 +597,7 @@ object ExpressiveMapping {
                 label = bar.label,
                 fraction = (bar.totalMs.toFloat() / maxMs.toFloat()).coerceIn(0f, 1f),
                 today = bar.today,
+                minutes = Math.round(bar.totalMs / 60_000.0).toInt(),
             )
         }
         return ExMe(

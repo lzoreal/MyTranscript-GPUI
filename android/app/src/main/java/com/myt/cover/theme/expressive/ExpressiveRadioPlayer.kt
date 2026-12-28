@@ -467,13 +467,11 @@ private fun ExRadioAppleBody(
                             .semantics { contentDescription = if (rp.playing) "暂停直播" else "播放直播" },
                         contentAlignment = Alignment.Center,
                     ) {
-                        val controlMode = when {
-                            rp.buffering -> 2
-                            rp.playing -> 1
-                            else -> 0
-                        }
+                        // 缓冲中仍保留暂停 / 取消键：缓冲文案已经表达等待状态，
+                        // 把按钮换成三点会让用户以为不可点，无法中断卡住的直播流。
+                        val controlMode = if (rp.playing) 1 else 0
                         ExSwapContent(target = controlMode, contentAlignment = Alignment.Center) { mode ->
-                            if (mode == 2) {
+                            if (mode == 0 && rp.buffering) {
                                 StackedLoadingDots(white.copy(alpha = 0.9f))
                             } else {
                                 MpIcon(
@@ -959,7 +957,7 @@ private fun ExRadioPlayerBody(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 16.dp)
-                    .horizontalScroll(rememberScrollState())
+                    .exHScrollFade()
                     .padding(horizontal = 15.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {

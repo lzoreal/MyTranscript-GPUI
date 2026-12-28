@@ -105,7 +105,7 @@ fun ExLocalFilesView(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
                     ) {
-                        val batchTint = if (canBatch) p.onSurface else p.onSurfaceVariant
+                        val batchTint = if (canBatch) p.onSurface else p.onSurfaceFaint
                         MpIcon(
                             if (state.localBatchRunning) MpIconKind.Close else MpIconKind.Mic,
                             Modifier.size(16.dp),
@@ -172,24 +172,14 @@ fun ExLocalFilesView(
             }
             if (files.isEmpty()) {
                 item(key = "empty") {
-                    Column(Modifier.padding(top = 26.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        ExText(
-                            text = "还没有导入本地文件",
-                            size = 14.sp,
-                            weight = FontWeight.Medium,
-                            color = p.onSurfaceFaint,
-                        )
-                        Row(
-                            modifier = Modifier
-                                .height(36.dp)
-                                .exGlass(RoundedCornerShape(50), 18.dp)
-                                .exClick(onClick = { send(ExIntent.OpenLocalImportSheet) }, pressScale = 0.96f)
-                                .padding(horizontal = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ExText("导入文件", size = 13.sp, weight = FontWeight.SemiBold, color = p.primary)
-                        }
-                    }
+                    // 顶部已有「导入音频」主按钮，空态只留说明，不再重复放第二枚导入按钮。
+                    ExText(
+                        text = "还没有导入本地文件",
+                        size = 14.sp,
+                        weight = FontWeight.Medium,
+                        color = p.onSurfaceFaint,
+                        modifier = Modifier.padding(top = 26.dp),
+                    )
                 }
             } else {
                 item(key = "gap") { Spacer(Modifier.height(8.dp)) }

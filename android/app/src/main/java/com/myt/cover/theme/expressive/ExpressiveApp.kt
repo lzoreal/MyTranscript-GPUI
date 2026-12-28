@@ -369,9 +369,8 @@ private fun ExTabScaffold(
     navBottom: androidx.compose.ui.unit.Dp,
     content: @Composable (PaddingValues) -> Unit,
 ) {
-    // 单集胶囊优先（电台停在后台或已切回单集时由单集胶囊接管）；否则有活动台时显示电台胶囊。
-    // 电台页自身有在播卡片，不再叠一条胶囊。
-    val hasBar = state.nowPlaying != null || (state.radioOnAir != null && state.view != ExView.Radio)
+    // 电台页自身有在播卡片，不再叠一条胶囊（即使后台还留着上一次播客进度）。
+    val hasBar = state.view != ExView.Radio && (state.nowPlaying != null || state.radioOnAir != null)
     Box(Modifier.fillMaxSize()) {
         // 不再给整页录 LayerBackdrop：底栏 / 迷你条 / 浮层都是实底（opaqueFill）不采样后景，
         // 页内玻璃面本来也拿不到 backdrop（见下），整页 `layerBackdrop` 每帧会白白多录一个全屏
@@ -380,7 +379,11 @@ private fun ExTabScaffold(
         CompositionLocalProvider(LocalExBackdrop provides null) {
             ExAmbient(ExAmbientMode.Page, Modifier.matchParentSize())
             val reserved = 64.dp + 10.dp + (if (hasBar) 56.dp + 10.dp else 0.dp) + 12.dp
-            content(PaddingValues(top = statusTop, bottom = navBottom + reserved))
+            // 底部 chrome 不再压着页面内容：把视口高度让到悬浮迷你条 / 底栏之上，
+            // 列表滚到底时最后一行完整可见，也不会出现「看得到却被迷你条抢走点击」的半遮挡行。
+            Box(Modifier.fillMaxSize().padding(bottom = navBottom + reserved)) {
+                content(PaddingValues(top = statusTop, bottom = 0.dp))
+            }
         }
         // 状态栏安全区：滚动内容从顶栏下方穿过状态栏时由渐隐遮住。颜色取「surface 叠 10% glowA」——
 // 与 ExAmbient(Page) 在页面最顶部的环境染色一致，避免用纯 surface 平铺形成一条与主题脱节的色带。

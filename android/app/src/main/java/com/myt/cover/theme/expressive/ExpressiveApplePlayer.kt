@@ -218,27 +218,24 @@ internal fun ExPlayerAppleMusic(
             ) {
                 Spacer(Modifier.height(4.dp))
 
-                // 标题行：左标题 + 节目名，右 + / ★ / ⋮。
+                // 标题独占整行：动作键不再和标题抢宽度，长标题可完整折行显示；动作收在节目名右侧一行。
+                ExText(
+                    text = ep.episode.title,
+                    size = 22.sp,
+                    weight = FontWeight.Bold,
+                    color = white,
+                    maxLines = 2,
+                    lineHeight = 27.sp,
+                )
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        ExText(
-                            text = ep.episode.title,
-                            size = 22.sp,
-                            weight = FontWeight.Bold,
-                            color = white,
-                            maxLines = 2,
-                            lineHeight = 27.sp,
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        ExText(
-                            text = showLine,
-                            size = 15.sp,
-                            weight = FontWeight.Normal,
-                            color = secondary,
-                            maxLines = 1,
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
+                    ExText(
+                        text = showLine,
+                        size = 15.sp,
+                        weight = FontWeight.Normal,
+                        color = secondary,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f),
+                    )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         // 实时识别入口（模块关闭不渲染；识别中高亮）——与 SimpMusic 一样收进标题行动作，不挡封面顶部。
                         if (state.live.moduleOn) {
@@ -303,7 +300,7 @@ internal fun ExPlayerAppleMusic(
                                 pressScale = 0.99f,
                                 highlight = 0f,
                             )
-                            .semantics { contentDescription = if (liveHere) "实时字幕" else "当前歌词" },
+                            .semantics { contentDescription = if (liveHere) "实时字幕" else "当前文字稿" },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (liveHere) {
@@ -318,9 +315,9 @@ internal fun ExPlayerAppleMusic(
                         } else {
                             val lyricKey = currentLine?.takeIf { it.isNotBlank() }
                             val emptyLyric = when {
-                                state.transcriptError != null -> "歌词加载失败"
-                                state.transcriptLoading -> "正在加载歌词…"
-                                else -> "暂无歌词"
+                                state.transcriptError != null -> "文字稿加载失败"
+                                state.transcriptLoading -> "正在加载文字稿…"
+                                else -> "暂无文字稿"
                             }
                             val lyricBody: @Composable (String?) -> Unit = { line ->
                                 if (line == null) {

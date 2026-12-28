@@ -305,7 +305,7 @@ private fun PlayerChapters(state: ExUiState, send: (ExIntent) -> Unit, modifier:
     if (chapters.isEmpty()) return
     val active = chapters.indexOfLast { it.startSec * 1000L <= state.positionMs }
     Row(
-        modifier = modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        modifier = modifier.fillMaxWidth().exHScrollFade(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         chapters.forEachIndexed { i, c ->

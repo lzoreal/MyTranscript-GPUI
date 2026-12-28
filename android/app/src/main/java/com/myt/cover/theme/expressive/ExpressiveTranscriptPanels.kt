@@ -49,7 +49,7 @@ internal fun ExTranscriptTabs(state: ExUiState, send: (ExIntent) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
+            .exHScrollFade()
             .padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),

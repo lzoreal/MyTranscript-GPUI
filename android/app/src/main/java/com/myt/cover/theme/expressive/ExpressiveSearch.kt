@@ -190,7 +190,7 @@ fun ExSearchView(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
+                .exHScrollFade()
                 .padding(top = 10.dp, bottom = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -290,6 +290,7 @@ private fun SearchRecentList(
 }
 
 /** 有词结果：按范围过滤的本地命中（节目 / 单集 / 电台）+ 在线命中与等待/失败/空态。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SearchResultList(
     state: ExUiState,
@@ -311,7 +312,14 @@ private fun SearchResultList(
             emptyList()
         }
         val stationsVisible = if (scope == ExSearchScope.All || scope == ExSearchScope.Radio) state.searchStations else emptyList()
-        val onlineVisible = if (scope == ExSearchScope.All || scope == ExSearchScope.Online) state.searchOnlineHits else emptyList()
+        val onlineRaw = if (scope == ExSearchScope.All || scope == ExSearchScope.Online) state.searchOnlineHits else emptyList()
+        // 「全部」里本地已订阅节目优先：在线目录中同名节目不再重复列一遍（切到「在线」仍可看原始目录结果）。
+        val onlineVisible = if (scope == ExSearchScope.All) {
+            val subscribed = state.searchShows.map { it.name.trim().lowercase() }.toSet()
+            onlineRaw.filterNot { it.name.trim().lowercase() in subscribed }
+        } else {
+            onlineRaw
+        }
         val transcriptVisible = if (scope == ExSearchScope.All || scope == ExSearchScope.Episodes) state.searchTranscriptHits else emptyList()
         val transcriptLoading = (scope == ExSearchScope.All || scope == ExSearchScope.Episodes) && state.searchTranscriptLoading
         val localEmpty = showsVisible.isEmpty() && episodesVisible.isEmpty() && stationsVisible.isEmpty()
@@ -401,7 +409,37 @@ private fun SearchResultList(
             else -> localEmpty
         }
         if (emptyInScope) {
-            item(key = "empty", contentType = "status") { SearchStatus("没有匹配「$query」的结果") }
+            item(key = "empty", contentType = "status") {
+                Column {
+                    SearchStatus("没有匹配「$query」的结果")
+                    val showCount = state.searchShows.size
+                    val episodeCount = (state.searchEpisodeHits ?: state.searchResults).size +
+                        state.searchTranscriptHits.size
+                    val stationCount = state.searchStations.size
+                    val onlineCount = state.searchOnlineHits.size
+                    if (scope != ExSearchScope.All && (showCount + episodeCount + stationCount + onlineCount) > 0) {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (showCount > 0 && scope != ExSearchScope.Podcasts && showsVisible.isEmpty()) {
+                                ExChip(text = "节目 $showCount", onClick = { send(ExIntent.SearchScope(ExSearchScope.Podcasts)) }, height = 32.dp)
+                            }
+                            if (episodeCount > 0 && scope != ExSearchScope.Episodes && episodesVisible.isEmpty() && transcriptVisible.isEmpty()) {
+                                ExChip(text = "单集 $episodeCount", onClick = { send(ExIntent.SearchScope(ExSearchScope.Episodes)) }, height = 32.dp)
+                            }
+                            if (stationCount > 0 && scope != ExSearchScope.Radio && stationsVisible.isEmpty()) {
+                                ExChip(text = "电台 $stationCount", onClick = { send(ExIntent.SearchScope(ExSearchScope.Radio)) }, height = 32.dp)
+                            }
+                            if (onlineCount > 0 && scope != ExSearchScope.Online && onlineVisible.isEmpty()) {
+                                ExChip(text = "在线节目 $onlineCount", onClick = { send(ExIntent.SearchScope(ExSearchScope.Online)) }, height = 32.dp)
+                            }
+                            ExChip(text = "全部", onClick = { send(ExIntent.SearchScope(ExSearchScope.All)) }, height = 32.dp)
+                        }
+                    }
+                }
+            }
         }
     }
 }

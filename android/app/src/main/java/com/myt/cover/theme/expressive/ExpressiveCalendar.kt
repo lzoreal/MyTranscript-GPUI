@@ -71,8 +71,8 @@ import java.time.temporal.ChronoUnit
 private val EX_CAL_WEEKDAYS = listOf("一", "二", "三", "四", "五", "六", "日")
 private val EX_CAL_GUTTER = 16.dp
 private val EX_CAL_ROW_HEIGHT = 56.dp
-private val EX_CAL_CLUSTER_W = 42.dp
-private val EX_CAL_CLUSTER_H = 36.dp
+private val EX_CAL_CLUSTER_W = 44.dp
+private val EX_CAL_CLUSTER_H = 38.dp
 private const val EX_CAL_VISIBLE_ICONS = 3
 
 /**
@@ -614,7 +614,7 @@ private fun ExCalendarDayCell(
             ) {
                 ExText(
                     text = date.dayOfMonth.toString(),
-                    size = 14.sp,
+                    size = 15.sp,
                     weight = if (isSelected || isToday) FontWeight.SemiBold else FontWeight.Normal,
                     color = numeralColor,
                     tabularNums = true,
@@ -666,7 +666,7 @@ private fun ExCalendarIconCluster(
                 val only = visible[0]
                 ExCalendarCoverBadge(
                     show = only.show,
-                    size = 30.dp,
+                    size = 32.dp,
                     dimmed = only.dimmed,
                     modifier = Modifier.align(Alignment.Center).testTag("ex-cal-icon-$dateLabel-${only.show.id}"),
                 )
@@ -676,16 +676,16 @@ private fun ExCalendarIconCluster(
                 val back = visible[1]
                 ExCalendarCoverBadge(
                     show = back.show,
-                    size = 23.dp,
+                    size = 24.dp,
                     dimmed = back.dimmed,
                     modifier = Modifier.align(Alignment.TopStart).offset(x = 3.dp, y = 1.dp)
                         .testTag("ex-cal-icon-$dateLabel-${back.show.id}"),
                 )
                 ExCalendarCoverBadge(
                     show = front.show,
-                    size = 25.dp,
+                    size = 27.dp,
                     dimmed = front.dimmed,
-                    modifier = Modifier.align(Alignment.TopStart).offset(x = 14.dp, y = 7.dp)
+                    modifier = Modifier.align(Alignment.TopStart).offset(x = 15.dp, y = 6.dp)
                         .testTag("ex-cal-icon-$dateLabel-${front.show.id}"),
                 )
             }
@@ -695,23 +695,23 @@ private fun ExCalendarIconCluster(
                 val back = visible[2]
                 ExCalendarCoverBadge(
                     show = back.show,
-                    size = 21.dp,
+                    size = 22.dp,
                     dimmed = back.dimmed,
                     modifier = Modifier.align(Alignment.TopStart).offset(x = 1.dp, y = 0.dp)
                         .testTag("ex-cal-icon-$dateLabel-${back.show.id}"),
                 )
                 ExCalendarCoverBadge(
                     show = middle.show,
-                    size = 22.dp,
+                    size = 24.dp,
                     dimmed = middle.dimmed,
                     modifier = Modifier.align(Alignment.TopStart).offset(x = 8.dp, y = 4.dp)
                         .testTag("ex-cal-icon-$dateLabel-${middle.show.id}"),
                 )
                 ExCalendarCoverBadge(
                     show = front.show,
-                    size = 23.dp,
+                    size = 26.dp,
                     dimmed = front.dimmed,
-                    modifier = Modifier.align(Alignment.TopStart).offset(x = 15.dp, y = 8.dp)
+                    modifier = Modifier.align(Alignment.TopStart).offset(x = 16.dp, y = 8.dp)
                         .testTag("ex-cal-icon-$dateLabel-${front.show.id}"),
                 )
             }
@@ -721,17 +721,17 @@ private fun ExCalendarIconCluster(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .offset(x = (-1).dp)
-                    .height(15.dp)
-                    .widthIn(min = 15.dp)
+                    .height(17.dp)
+                    .widthIn(min = 17.dp)
                     .clip(CircleShape)
                     .background(p.primaryContainer)
-                    .padding(horizontal = 3.dp)
+                    .padding(horizontal = 4.dp)
                     .testTag("ex-cal-more-$dateLabel"),
                 contentAlignment = Alignment.Center,
             ) {
                 ExText(
                     text = if (icons.size > 9) "9+" else icons.size.toString(),
-                    size = 8.sp,
+                    size = 9.5.sp,
                     weight = FontWeight.Bold,
                     color = p.onPrimaryContainer,
                     tabularNums = true,
@@ -759,18 +759,18 @@ private fun ExCalendarIconCluster(
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .height(15.dp)
-                .widthIn(min = 15.dp)
+                .height(17.dp)
+                .widthIn(min = 17.dp)
                 .clip(badgeShape)
                 .background(badgeBg)
                 .then(badgeBorder)
-                .padding(horizontal = 3.dp)
+                .padding(horizontal = 4.dp)
                 .testTag("ex-cal-date-badge-${if (predictedOnly) "pred" else "solid"}-$dateLabel"),
             contentAlignment = Alignment.Center,
         ) {
             ExText(
                 text = dateNum.toString(),
-                size = 8.5.sp,
+                size = 10.sp,
                 weight = FontWeight.Bold,
                 color = badgeFg,
                 tabularNums = true,

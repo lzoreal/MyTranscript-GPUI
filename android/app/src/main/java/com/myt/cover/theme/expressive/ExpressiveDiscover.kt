@@ -138,7 +138,7 @@ fun ExDiscoverView(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 10.dp)
-                    .horizontalScroll(rememberScrollState())
+                    .exHScrollFade()
                     .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -663,7 +663,7 @@ internal fun ExChartSheet(state: ExUiState, send: (ExIntent) -> Unit) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
+                    .exHScrollFade()
                     .padding(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -679,7 +679,7 @@ internal fun ExChartSheet(state: ExUiState, send: (ExIntent) -> Unit) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 8.dp)
-                    .horizontalScroll(rememberScrollState())
+                    .exHScrollFade()
                     .padding(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {

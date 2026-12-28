@@ -28,8 +28,11 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -170,11 +173,11 @@ private fun ChapterClockBadge(text: String) {
     }
 }
 
-/** 倍速面板：0.1 步进网格 + 当前值 ±，支持「仅本节目」专属倍速。 */
+/** 倍速面板：常用档位 + 0.1 步进微调 ±，支持「仅本节目」专属倍速。 */
 @Composable
 internal fun SpeedSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
     val p = exPalette()
-    val speeds = com.myt.cover.AppViewModel.SPEED_OPTIONS
+    val presets = listOf(0.5f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f)
     val current = state.speed.coerceIn(0.5f, 3f)
     PlayerSheetHeader("播放速度", "关闭倍速", send)
     Column(
@@ -185,15 +188,7 @@ internal fun SpeedSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
-            ExIconButton(
-                icon = MpIconKind.Speed,
-                contentDescription = "减速 0.1",
-                onClick = { send(ExIntent.SpeedStep(-1)) },
-                size = 42.dp,
-                iconSize = 18.dp,
-                container = p.surfaceTop,
-                tint = p.onSurface,
-            )
+            SpeedStepButton("−", "减速 0.1×") { send(ExIntent.SpeedStep(-1)) }
             ExText(
                 text = ExFormat.speedLabel(current),
                 size = 30.sp,
@@ -201,19 +196,11 @@ internal fun SpeedSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
                 color = p.primary,
                 modifier = Modifier.padding(horizontal = 28.dp),
             )
-            ExIconButton(
-                icon = MpIconKind.Speed,
-                contentDescription = "加速 0.1",
-                onClick = { send(ExIntent.SpeedStep(1)) },
-                size = 42.dp,
-                iconSize = 18.dp,
-                container = p.surfaceTop,
-                tint = p.onSurface,
-            )
+            SpeedStepButton("+", "加速 0.1×") { send(ExIntent.SpeedStep(1)) }
         }
         Spacer(Modifier.height(8.dp))
-        val cols = 5
-        val rows = speeds.chunked(cols)
+        val cols = 4
+        val rows = presets.chunked(cols)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             rows.forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -221,16 +208,15 @@ internal fun SpeedSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
                         val selected = kotlin.math.abs(v - current) < 0.001f
                         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                             ExChip(
-                                text = trimSpeed(v),
+                                text = ExFormat.speedLabel(v),
                                 onClick = { send(ExIntent.SetSpeed(v)) },
                                 selected = selected,
-                                height = 34.dp,
+                                height = 36.dp,
                                 horizontalPadding = 4.dp,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
                     }
-                    repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
@@ -268,11 +254,21 @@ internal fun SpeedSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
     }
 }
 
-/** 倍速标签：整数倍保留一位小数（1.0），其余两位（1.25）会显得冗余，统一去尾零。 */
-private fun trimSpeed(v: Float): String {
-    val rounded = Math.round(v * 10f) / 10f
-    return if (kotlin.math.abs(rounded - rounded.toInt()) < 0.001f) "${rounded.toInt()}×"
-    else String.format(java.util.Locale.US, "%.1f×", rounded)
+/** 倍速微调键：圆形文字键，比原来的仪表盘图标语义更直接。 */
+@Composable
+private fun SpeedStepButton(label: String, description: String, onClick: () -> Unit) {
+    val p = exPalette()
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(p.surfaceTop)
+            .exClick(onClick = onClick, pressScale = 0.92f)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        ExText(text = label, size = 22.sp, weight = FontWeight.Medium, color = p.onSurface, textAlign = TextAlign.Center)
+    }
 }
 
 /** 睡眠定时面板：倒计时剩余、+5 分钟、预设、播完本集、淡出。 */

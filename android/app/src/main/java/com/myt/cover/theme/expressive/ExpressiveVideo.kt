@@ -323,7 +323,7 @@ fun ExVideoView(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
+                    .exHScrollFade()
                     .padding(horizontal = ExPageGutter, vertical = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,

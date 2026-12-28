@@ -174,7 +174,7 @@ internal fun ExAdPanelItem(ad: ExAdPanel, episodeId: String, send: (ExIntent) ->
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 10.dp)
-                .horizontalScroll(rememberScrollState()),
+                .exHScrollFade(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -533,7 +533,7 @@ internal fun ExAskPanelItem(ask: ExAskPanel, episodeId: String, send: (ExIntent)
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(top = 8.dp)
-                                    .horizontalScroll(rememberScrollState()),
+                                    .exHScrollFade(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {

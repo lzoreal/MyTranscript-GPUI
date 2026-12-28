@@ -162,7 +162,7 @@ fun ExHomeView(
                     }
                     Spacer(Modifier.width(8.dp))
                     Row(
-                        modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                        modifier = Modifier.weight(1f).exHScrollFade(),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -203,7 +203,9 @@ fun ExHomeView(
                     }
                 }
 
-                if (hero != null) {
+                // 筛选态下列表本身就是目标单集的完整视图，再顶一张与筛选无关的 Hero
+                // （例如选了「新单集」却仍显示旧的「继续收听」）只会造成上下文矛盾。
+                if (hero != null && state.homeFilter == ExHomeFilter.All) {
                     Spacer(Modifier.height(4.dp))
                     ExHeroCard(
                         episode = hero,
@@ -1272,7 +1274,8 @@ fun ExDock(
             }
             }
         }
-        Box(
+        // 搜索页自身已有顶部搜索框与搜索按钮：底栏不再叠第二枚搜索圆钮，胶囊铺满整行。
+        if (!onSearch) Box(
             modifier = Modifier
                 .size(56.dp)
                 .exTuckAnchor(anchors, "search")

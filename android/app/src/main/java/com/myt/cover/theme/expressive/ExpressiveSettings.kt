@@ -170,7 +170,7 @@ fun ExSettingsView(
         val filterHeader: @Composable (Boolean) -> Unit = { isSearch ->
             if (!isSearch) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxWidth().exHScrollFade(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     ExSettingsGroup.entries.forEach { g ->
@@ -278,7 +278,7 @@ fun ExSettingsView(
                 ExText("实时字幕提前量", size = 16.sp, weight = FontWeight.Bold)
                 Spacer(Modifier.height(10.dp))
                 Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxWidth().exHScrollFade(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     ExpressiveMapping.ADVANCE_OPTIONS.forEach { (sec, label) ->
@@ -362,6 +362,14 @@ fun ExSettingsView(
         }
         if (show(ExSettingsCard.Modules)) {
         // 模块：对齐桌面端模块表——文字稿 / 笔记 / 发现 / 视频播放 / 本地文件 / 收听统计 / 悬浮字幕（实时识别与学习卡片各有独立开关）。
+        ExText(
+            "功能模块",
+            size = 12.5.sp,
+            weight = FontWeight.SemiBold,
+            letterSpacing = 1.2.sp,
+            color = p.onSurfaceFaint,
+            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+        )
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1609,7 +1617,7 @@ private fun <T> ExSettingsChoice(
         ExText(label, size = 16.sp, weight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
         Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth().exHScrollFade(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             options.forEach { (value, text) ->

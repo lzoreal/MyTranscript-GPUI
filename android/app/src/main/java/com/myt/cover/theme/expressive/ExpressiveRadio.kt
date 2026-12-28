@@ -195,7 +195,7 @@ fun ExRadioView(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
-                        .horizontalScroll(rememberScrollState()),
+                        .exHScrollFade(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     // 顶部分类胶囊只保留三个主入口；主题分类在下方探索网格。

@@ -120,8 +120,16 @@ fun ExMeView(
                         modifier = Modifier.padding(start = 5.dp, bottom = 10.dp),
                     )
                 }
+                ExText(
+                    text = "近 7 天",
+                    size = 11.5.sp,
+                    weight = FontWeight.Bold,
+                    letterSpacing = 1.5.sp,
+                    color = p.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 18.dp),
+                )
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     verticalAlignment = Alignment.Bottom,
                 ) {
                     me.weekBars.forEach { bar ->
@@ -148,10 +156,21 @@ fun ExMeView(
                                 animationSpec = colorSpec,
                                 label = "meWeekLabelTint",
                             )
+                            Box(Modifier.height(14.dp), contentAlignment = Alignment.BottomCenter) {
+                                if (bar.minutes > 0) {
+                                    ExText(
+                                        text = "${bar.minutes}分",
+                                        size = 10.sp,
+                                        weight = if (bar.today) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (bar.today) p.primary else p.onSurfaceVariant,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
                             Box(Modifier.height(36.dp), contentAlignment = Alignment.BottomCenter) {
                                 Box(
                                     Modifier
-                                        .width(4.dp)
+                                        .width(5.dp)
                                         .height(h)
                                         .clip(RoundedCornerShape(50))
                                         .background(barTint)

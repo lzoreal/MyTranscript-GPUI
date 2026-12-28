@@ -174,42 +174,66 @@ fun ExEpisodeView(
             }
         }
         item(key = "secondary", contentType = "secondary") {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 10.dp).horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ExGhostAction(
-                    icon = if (d.inQueue) MpIconKind.Check else MpIconKind.QueueAdd,
-                    label = if (d.inQueue) "已在队列" else "加入队列",
-                    active = d.inQueue,
-                ) {
-                    if (d.inQueue) send(ExIntent.RemoveFromQueue(d.id)) else send(ExIntent.AddEpisodeToQueue(d.id))
-                }
+            val actions = buildList {
+                add(
+                    GhostSpec(
+                        icon = if (d.inQueue) MpIconKind.Check else MpIconKind.QueueAdd,
+                        label = if (d.inQueue) "已在队列" else "加入队列",
+                        active = d.inQueue,
+                    ) {
+                        if (d.inQueue) send(ExIntent.RemoveFromQueue(d.id)) else send(ExIntent.AddEpisodeToQueue(d.id))
+                    }
+                )
                 if (d.hasAudio) {
-                    ExGhostAction(MpIconKind.Play, "下一集播") { send(ExIntent.AddEpisodeToQueueNext(d.id)) }
+                    add(GhostSpec(MpIconKind.Play, "下一集播") { send(ExIntent.AddEpisodeToQueueNext(d.id)) })
                 }
-                ExGhostAction(
-                    icon = if (d.downloaded) MpIconKind.Check else MpIconKind.DownloadCircle,
-                    label = d.downloadLabel,
-                    active = d.downloaded,
-                ) { send(ExIntent.DownloadEpisode(d.id)) }
-                ExGhostAction(
-                    icon = if (d.isFavorite) MpIconKind.StarFilled else MpIconKind.Star,
-                    label = if (d.isFavorite) "已收藏" else "收藏",
-                    active = d.isFavorite,
-                ) { send(ExIntent.ToggleEpisodeFavorite(d.id)) }
-                ExGhostAction(
-                    icon = if (d.isPlayed) MpIconKind.Check else MpIconKind.Clock,
-                    label = if (d.isPlayed) "已听" else "标已听",
-                    active = d.isPlayed,
-                ) { send(ExIntent.MarkEpisodePlayed(d.id, !d.isPlayed)) }
+                add(
+                    GhostSpec(
+                        icon = if (d.downloaded) MpIconKind.Check else MpIconKind.DownloadCircle,
+                        label = d.downloadLabel,
+                        active = d.downloaded,
+                    ) { send(ExIntent.DownloadEpisode(d.id)) }
+                )
+                add(
+                    GhostSpec(
+                        icon = if (d.isFavorite) MpIconKind.StarFilled else MpIconKind.Star,
+                        label = if (d.isFavorite) "已收藏" else "收藏",
+                        active = d.isFavorite,
+                    ) { send(ExIntent.ToggleEpisodeFavorite(d.id)) }
+                )
+                add(
+                    GhostSpec(
+                        icon = if (d.isPlayed) MpIconKind.Check else MpIconKind.Clock,
+                        label = if (d.isPlayed) "已听" else "标已听",
+                        active = d.isPlayed,
+                    ) { send(ExIntent.MarkEpisodePlayed(d.id, !d.isPlayed)) }
+                )
                 if (d.hasAudio && (d.partial || d.isPlayed || d.isCurrent)) {
-                    ExGhostAction(MpIconKind.Play, "从头播放") { send(ExIntent.PlayFromStart(d.id)) }
+                    add(GhostSpec(MpIconKind.Play, "从头播放") { send(ExIntent.PlayFromStart(d.id)) })
                 }
-                ExGhostAction(MpIconKind.Share, "分享") { send(ExIntent.ShareEpisode(d.id)) }
+                add(GhostSpec(MpIconKind.Share, "分享") { send(ExIntent.ShareEpisode(d.id)) })
                 if (d.hasVideo && state.moduleVideo) {
-                    ExGhostAction(MpIconKind.Play, "视频") { send(ExIntent.OpenVideo(d.id)) }
+                    add(GhostSpec(MpIconKind.Play, "视频") { send(ExIntent.OpenVideo(d.id)) })
+                }
+            }
+            // 动作超过一行时按 4 列折行，不再横向滚动把「分享 / 视频」裁成半个字。
+            Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                actions.chunked(4).forEachIndexed { rowIndex, row ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = if (rowIndex == 0) 0.dp else 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        row.forEach { a ->
+                            ExGhostAction(
+                                icon = a.icon,
+                                label = a.label,
+                                active = a.active,
+                                modifier = Modifier.weight(1f),
+                                onClick = a.onClick,
+                            )
+                        }
+                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
                 }
             }
         }
@@ -217,7 +241,7 @@ fun ExEpisodeView(
             item(key = "external-links", contentType = "secondary") {
                 val uri = LocalUriHandler.current
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp).horizontalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp).exHScrollFade(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -535,11 +559,19 @@ private fun ExSynopsis(text: String) {
 }
 
 /** 无框次级动作：图标 19 + 标签 11.5sp；激活态用主色。 */
+private data class GhostSpec(
+    val icon: MpIconKind,
+    val label: String,
+    val active: Boolean = false,
+    val onClick: () -> Unit,
+)
+
 @Composable
 private fun ExGhostAction(
     icon: MpIconKind,
     label: String,
     active: Boolean = false,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val p = exPalette()
@@ -549,19 +581,20 @@ private fun ExGhostAction(
         label = "ghostActionTint",
     )
     Column(
-        modifier = Modifier
+        modifier = modifier
             .clip(RoundedCornerShape(14.dp))
             .exClick(onClick = onClick, pressScale = 0.94f)
             .semantics { contentDescription = label }
-            .padding(horizontal = 8.dp, vertical = 5.dp),
+            .padding(horizontal = 2.dp, vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         MpIcon(kind = icon, modifier = Modifier.size(19.dp), tint = tint)
         ExText(
             text = label,
-            size = 11.5.sp,
+            size = 11.sp,
             weight = if (active) FontWeight.SemiBold else FontWeight.Medium,
             color = tint,
+            maxLines = 1,
             modifier = Modifier.padding(top = 4.dp),
         )
     }

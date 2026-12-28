@@ -307,7 +307,7 @@ class AIControllerTest {
     @Test fun scanAdsRequiresConfigAndTranscript() {
         val h = Harness()
         h.controller.scanAdsWithAi("ep1")
-        assertEquals("未配置 Gemini API Key，请到 设置 → AI 接口 配置", h.toasts.last())
+        assertEquals("未配置 Gemini API Key，请到 设置 → AI 与转写 配置", h.toasts.last())
         h.controller.restore("sk-valid-key-1234")
         h.transcriptLines = emptyList()
         h.controller.scanAdsWithAi("ep1")
@@ -379,7 +379,7 @@ class AIControllerTest {
     @Test fun generateAiChaptersRequiresConfigAndTranscriptAndCancelsRssLoad() {
         val h = Harness()
         h.controller.generateAiChapters("ep1")
-        assertEquals("未配置 Gemini API Key，请到 设置 → AI 接口 配置", h.toasts.last())
+        assertEquals("未配置 Gemini API Key，请到 设置 → AI 与转写 配置", h.toasts.last())
         h.controller.restore("sk-valid-key-1234")
         h.controller.generateAiChapters("ep1")
         assertEquals("文字稿还没加载完成，稍后再试", h.toasts.last())
@@ -439,7 +439,7 @@ class AIControllerTest {
     @Test fun askAiNowRequiresConfigAndQuestion() {
         val h = Harness()
         h.controller.askAiNow("ep1", lines)
-        assertEquals("未配置 Gemini API Key，请到 设置 → AI 接口 配置", h.toasts.last())
+        assertEquals("未配置 Gemini API Key，请到 设置 → AI 与转写 配置", h.toasts.last())
         h.controller.restore("sk-valid-key-1234")
         h.controller.resetAsk("ep1")
         h.controller.askAiNow("ep1", lines)
@@ -494,7 +494,7 @@ class AIControllerTest {
     @Test fun aiDefineWordRequiresKeyAndParsesResult() {
         val h = Harness()
         assertEquals(
-            "未配置 Gemini API Key，请到 设置 → AI 接口 配置",
+            "未配置 Gemini API Key，请到 设置 → AI 与转写 配置",
             runBlocking { h.controller.aiDefineWord("word", "sentence", "句子") }.exceptionOrNull()?.message,
         )
         h.controller.restore("sk-valid-key-1234")

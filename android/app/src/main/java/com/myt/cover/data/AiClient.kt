@@ -117,7 +117,7 @@ object AiProtocol {
         val head = when (code) {
             400 -> "$label 请求无效或 API Key 不正确（HTTP 400）"
             401, 403 -> "$label API Key 无效或无权限（HTTP $code）"
-            404 -> "$label 模型不可用（HTTP 404），请在 AI 接口里换一个模型"
+            404 -> "$label 模型不可用（HTTP 404），请在 AI 与转写里换一个模型"
             429 -> "$label 请求过于频繁或额度用尽（HTTP 429）"
             in 500..599 -> "$label 服务暂时不可用（HTTP $code）"
             else -> "$label 请求失败（HTTP $code）"
@@ -177,7 +177,7 @@ class AiClient {
         val provider = AiProviders.byId(providerId)
         val key = apiKey?.trim().orEmpty()
         if (!provider.keyOptional && key.isEmpty()) {
-            throw GeminiException("未配置 ${provider.label} API Key，请到 设置 → AI 接口 配置")
+            throw GeminiException("未配置 ${provider.label} API Key，请到 设置 → AI 与转写 配置")
         }
         if (key.any { it == '\r' || it == '\n' }) throw GeminiException("API Key 格式无效")
         val modelName = AiProviders.normalizeModel(provider, model)

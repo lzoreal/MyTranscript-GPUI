@@ -120,7 +120,7 @@ object GeminiProtocol {
         val head = when (code) {
             400 -> "Gemini 请求无效或 API Key 不正确（HTTP 400）"
             401, 403 -> "Gemini API Key 无效或无权限（HTTP $code）"
-            404 -> "Gemini 模型不可用（HTTP 404），请在 AI 接口里换一个模型"
+            404 -> "Gemini 模型不可用（HTTP 404），请在 AI 与转写里换一个模型"
             429 -> "Gemini 请求过于频繁或额度用尽（HTTP 429）"
             in 500..599 -> "Gemini 服务暂时不可用（HTTP $code）"
             else -> "Gemini 请求失败（HTTP $code）"
@@ -337,7 +337,7 @@ class GeminiClient(private val keyProvider: () -> String?) {
         readTimeoutMs: Int = 60_000,
     ): String = withContext(Dispatchers.IO) {
         val key = keyProvider()?.trim().orEmpty()
-        if (key.isEmpty()) throw GeminiException("未配置 Gemini API Key，请到 设置 → AI 接口 配置")
+        if (key.isEmpty()) throw GeminiException("未配置 Gemini API Key，请到 设置 → AI 与转写 配置")
         val body = GeminiProtocol.buildRequest(prompt, systemInstruction, jsonMode).toByteArray(Charsets.UTF_8)
         var lastError: GeminiException? = null
         for (attempt in 0..GeminiRetry.MAX_RETRIES) {

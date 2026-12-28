@@ -343,7 +343,7 @@ class AIController(
         if (episodeId in state.adBusyIds) return
         val p = providerNow()
         if (!state.configured) {
-            toast("未配置 ${p.label} API Key，请到 设置 → AI 接口 配置")
+            toast("未配置 ${p.label} API Key，请到 设置 → AI 与转写 配置")
             return
         }
         val ep = episodeInfo(episodeId) ?: return
@@ -401,7 +401,7 @@ class AIController(
         if (episodeId in state.chapterBusyIds) return
         val p = providerNow()
         if (!state.configured) {
-            toast("未配置 ${p.label} API Key，请到 设置 → AI 接口 配置")
+            toast("未配置 ${p.label} API Key，请到 设置 → AI 与转写 配置")
             return
         }
         val ep = episodeInfo(episodeId) ?: return
@@ -480,7 +480,7 @@ class AIController(
     fun askAiNow(episodeId: String, lines: List<TranscriptLine> = transcriptLines(episodeId)) {
         val p = providerNow()
         if (!state.configured) {
-            toast("未配置 ${p.label} API Key，请到 设置 → AI 接口 配置")
+            toast("未配置 ${p.label} API Key，请到 设置 → AI 与转写 配置")
             return
         }
         val q = if (state.askEpisodeId == episodeId) state.askQuery.trim() else ""
@@ -528,7 +528,7 @@ class AIController(
     suspend fun aiDefineWord(word: String, sentenceEn: String, sentenceZh: String): Result<String> {
         val p = providerNow()
         if (!state.configured) {
-            return Result.failure(GeminiException("未配置 ${p.label} API Key，请到 设置 → AI 接口 配置"))
+            return Result.failure(GeminiException("未配置 ${p.label} API Key，请到 设置 → AI 与转写 配置"))
         }
         val model = state.model
         val baseUrl = state.baseUrl

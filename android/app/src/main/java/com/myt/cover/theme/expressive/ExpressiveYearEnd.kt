@@ -209,7 +209,7 @@ fun ExYearEndView(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
+                        .exHScrollFade()
                         .padding(horizontal = 20.dp)
                         .padding(bottom = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -316,7 +316,7 @@ private fun ExYeFilters(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
+                .exHScrollFade()
                 .padding(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -345,7 +345,7 @@ private fun ExYeFilters(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
+                .exHScrollFade()
                 .padding(horizontal = 20.dp)
                 .padding(top = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -374,7 +374,7 @@ private fun ExYeFilters(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
+                .exHScrollFade()
                 .padding(horizontal = 20.dp)
                 .padding(top = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),

@@ -90,8 +90,14 @@ fun ExNotesView(
             when (tab) {
                 ExNoteTab.Excerpts -> {
                     if (state.excerpts.isEmpty()) {
+                        val canOpenTranscript = state.nowPlaying != null && state.moduleTranscript
+                        val emptyAction: (() -> Unit)? = when {
+                            canOpenTranscript -> ({ send(ExIntent.OpenTranscript) })
+                            state.moduleDiscover -> ({ send(ExIntent.OpenDiscover) })
+                            else -> null
+                        }
                         item(key = "excerpt-empty") {
-                            ExNotesEmpty("还没有摘录", onDiscover = if (state.moduleDiscover) ({ send(ExIntent.OpenDiscover) }) else null)
+                            ExNotesEmpty("还没有摘录", ctaLabel = if (canOpenTranscript) "打开文字稿" else "去发现", onDiscover = emptyAction)
                         }
                     } else {
                         item(key = "excerpt-actions", contentType = "actions") {
@@ -119,8 +125,14 @@ fun ExNotesView(
                 }
                 ExNoteTab.Bookmarks -> {
                     if (state.bookmarks.isEmpty()) {
+                        val canOpenTranscript = state.nowPlaying != null && state.moduleTranscript
+                        val emptyAction: (() -> Unit)? = when {
+                            canOpenTranscript -> ({ send(ExIntent.OpenTranscript) })
+                            state.moduleDiscover -> ({ send(ExIntent.OpenDiscover) })
+                            else -> null
+                        }
                         item(key = "bookmark-empty") {
-                            ExNotesEmpty("还没有书签", onDiscover = if (state.moduleDiscover) ({ send(ExIntent.OpenDiscover) }) else null)
+                            ExNotesEmpty("还没有书签", ctaLabel = if (canOpenTranscript) "打开文字稿" else "去发现", onDiscover = emptyAction)
                         }
                     } else {
                         item(key = "bookmark-gap") { Spacer(Modifier.height(8.dp)) }
@@ -131,8 +143,14 @@ fun ExNotesView(
                 }
                 ExNoteTab.Notes -> {
                     if (state.notes.isEmpty()) {
+                        val canOpenTranscript = state.nowPlaying != null && state.moduleTranscript
+                        val emptyAction: (() -> Unit)? = when {
+                            canOpenTranscript -> ({ send(ExIntent.OpenTranscript) })
+                            state.moduleDiscover -> ({ send(ExIntent.OpenDiscover) })
+                            else -> null
+                        }
                         item(key = "note-empty") {
-                            ExNotesEmpty("还没有笔记", onDiscover = if (state.moduleDiscover) ({ send(ExIntent.OpenDiscover) }) else null)
+                            ExNotesEmpty("还没有笔记", ctaLabel = if (canOpenTranscript) "打开文字稿" else "去发现", onDiscover = emptyAction)
                         }
                     } else {
                         item(key = "note-gap") { Spacer(Modifier.height(8.dp)) }
@@ -173,7 +191,7 @@ fun ExNotesView(
 }
 
 @Composable
-private fun ExNotesEmpty(label: String, onDiscover: (() -> Unit)? = null) {
+private fun ExNotesEmpty(label: String, ctaLabel: String = "去发现", onDiscover: (() -> Unit)? = null) {
     val p = exPalette()
     Column(Modifier.exEmptyAppear(label).padding(top = 26.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         ExText(
@@ -191,7 +209,7 @@ private fun ExNotesEmpty(label: String, onDiscover: (() -> Unit)? = null) {
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ExText("去发现", size = 13.sp, weight = FontWeight.SemiBold, color = p.primary)
+                ExText(ctaLabel, size = 13.sp, weight = FontWeight.SemiBold, color = p.primary)
             }
         }
     }

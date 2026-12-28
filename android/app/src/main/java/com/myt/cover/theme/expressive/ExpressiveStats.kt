@@ -332,8 +332,8 @@ private fun ExWeekBars(
                         if (hasValue) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 ExText(
-                                    text = mins.toString(),
-                                    size = 11.5.sp,
+                                    text = "${mins}分",
+                                    size = 10.5.sp,
                                     weight = if (isActive) FontWeight.Bold else FontWeight.Normal,
                                     color = valueTint,
                                     modifier = Modifier.padding(bottom = 2.dp),

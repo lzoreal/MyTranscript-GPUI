@@ -372,7 +372,7 @@ internal fun ExIntensivePanel(state: ExUiState, send: (ExIntent) -> Unit, modifi
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
+                .exHScrollFade()
                 .padding(top = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,

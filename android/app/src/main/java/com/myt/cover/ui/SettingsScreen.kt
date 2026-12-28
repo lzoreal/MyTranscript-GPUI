@@ -265,7 +265,7 @@ fun SettingsScreen(vm: AppViewModel) {
         SettingRow(
             "study",
             MpIconKind.Sliders,
-            "AI 接口",
+            "AI 与转写",
             if (vm.aiConfigured) "已配置" else "未配置",
             "在线模型 ${if (vm.aiConfigured) "${vm.aiProviderLabel} ${vm.aiKeyMask}" else "未配置"} · 本地 ASR ${if (vm.asrModelReady) "已就绪" else "未下载"}",
         ),
@@ -586,7 +586,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     onCheckedChange = { vm.applyAutoDownloadLatest(it) },
                 )
             }
-            "study" -> GlassSheet(title = "AI 接口", onDismiss = { sheet = null }) {
+            "study" -> GlassSheet(title = "AI 与转写", onDismiss = { sheet = null }) {
                 SheetSectionLabel("模型服务")
                 SheetRow(
                     label = "在线模型服务",
@@ -681,7 +681,7 @@ fun SettingsScreen(vm: AppViewModel) {
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                                 textStyle = SettingsFieldTextStyle,
                                 cursorBrush = SolidColor(Tokens.Accent),
-                                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "AI 接口地址" },
+                                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "AI 与转写地址" },
                             )
                         }
                     }

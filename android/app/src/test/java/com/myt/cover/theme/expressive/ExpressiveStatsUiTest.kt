@@ -179,8 +179,9 @@ class ExpressiveStatsUiTest {
 
         // 最近 7 天：最高值统一时长格式、柱顶只标有值的天数（零值不再画 0 与圆点）、默认选中今天
         compose.onNodeWithText("最高 1 小时 30 分钟").assertExists()
-        for (label in listOf("90", "60", "30", "20", "10")) compose.onNodeWithText(label).assertExists()
-        compose.onAllNodesWithText("0").assertCountEquals(0) // 零时长柱不再显示「0」标签
+        // 柱顶带分钟单位，避免裸数字不知道量纲
+        for (label in listOf("90分", "60分", "30分", "20分", "10分")) compose.onNodeWithText(label).assertExists()
+        compose.onAllNodesWithText("0分").assertCountEquals(0) // 零时长柱不显示「0 分」标签
         compose.onNodeWithText("26 日 · 1 小时 30 分钟").assertExists()
         compose.onAllNodesWithText("26 日明细").assertCountEquals(0)
 

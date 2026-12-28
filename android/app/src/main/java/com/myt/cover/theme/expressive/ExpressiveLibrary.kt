@@ -149,7 +149,7 @@ fun ExLibraryView(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 10.dp)
-                        .horizontalScroll(rememberScrollState()),
+                        .exHScrollFade(),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

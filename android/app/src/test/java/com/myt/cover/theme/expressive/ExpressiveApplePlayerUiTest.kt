@@ -74,8 +74,8 @@ class ExpressiveApplePlayerUiTest {
                 moduleNotes = false,
             )
         )
-        compose.onNodeWithContentDescription("当前歌词").assertDoesNotExist()
-        compose.onNodeWithText("暂无歌词").assertDoesNotExist()
+        compose.onNodeWithContentDescription("当前文字稿").assertDoesNotExist()
+        compose.onNodeWithText("暂无文字稿").assertDoesNotExist()
         compose.onNodeWithContentDescription("字幕与文字稿").assertDoesNotExist()
         compose.onNodeWithContentDescription("本集笔记").assertDoesNotExist()
         compose.onNodeWithContentDescription("播放速度 1.0×").assertExists()
@@ -91,9 +91,9 @@ class ExpressiveApplePlayerUiTest {
         compose.onNodeWithText("音频", substring = true).assertExists()
         // 播放页不再提供应用内音量条（音量统一由系统媒体键控制）
         compose.onNodeWithContentDescription("媒体音量").assertDoesNotExist()
-        // 无同步歌词时显示「暂无歌词」空态（歌词条仍可点开文字稿），不再显示无解释的加载三点
-        compose.onNodeWithContentDescription("当前歌词").assertExists()
-        compose.onNodeWithText("暂无歌词").assertExists()
+        // 无同步歌词时显示「暂无文字稿」空态（歌词条仍可点开文字稿），不再显示无解释的加载三点
+        compose.onNodeWithContentDescription("当前文字稿").assertExists()
+        compose.onNodeWithText("暂无文字稿").assertExists()
         compose.onNodeWithTag("ex-player-wait-dots", useUnmergedTree = true).assertDoesNotExist()
         // 进度条对齐 SimpMusic ThinSlider：无拇指粗圆角轨道
         compose.onNodeWithTag("ex-apple-thin-slider").assertExists()
@@ -167,17 +167,17 @@ class ExpressiveApplePlayerUiTest {
         compose.runOnIdle {
             state = state.copy(episodes = noTranscript, transcriptLoading = true)
         }
-        compose.onNodeWithText("正在加载歌词…").assertExists()
-        compose.onNodeWithText("暂无歌词").assertDoesNotExist()
+        compose.onNodeWithText("正在加载文字稿…").assertExists()
+        compose.onNodeWithText("暂无文字稿").assertDoesNotExist()
         compose.runOnIdle {
             state = state.copy(transcriptLoading = false, transcriptError = "文字稿加载失败")
         }
-        compose.onNodeWithText("歌词加载失败").assertExists()
-        compose.onNodeWithText("正在加载歌词…").assertDoesNotExist()
+        compose.onNodeWithText("文字稿加载失败").assertExists()
+        compose.onNodeWithText("正在加载文字稿…").assertDoesNotExist()
         compose.runOnIdle {
             state = state.copy(transcriptError = null)
         }
-        compose.onNodeWithText("暂无歌词").assertExists()
+        compose.onNodeWithText("暂无文字稿").assertExists()
     }
 
     @Test

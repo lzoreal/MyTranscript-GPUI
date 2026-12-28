@@ -320,8 +320,7 @@ private fun ExInboxRow(
             )
         }
         if (!selecting) {
-            Spacer(Modifier.width(2.dp))
-            // 行尾只留两个等宽图标动作（已读勾 + 移除），不再用文字键挤占标题与元信息宽度。
+            Spacer(Modifier.width(6.dp))
             ExIconButton(
                 icon = MpIconKind.Check,
                 contentDescription = if (item.unread) "标为已读 $title" else "标为未读 $title",
@@ -331,6 +330,7 @@ private fun ExInboxRow(
                 glass = false,
                 tint = if (item.unread) p.primary else p.onSurfaceFaint,
             )
+            Spacer(Modifier.width(6.dp))
             ExIconButton(
                 icon = MpIconKind.Close,
                 contentDescription = "移除 $title",

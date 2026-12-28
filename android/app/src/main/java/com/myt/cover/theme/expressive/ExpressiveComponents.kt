@@ -64,6 +64,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.input.key.Key
@@ -673,7 +678,7 @@ fun ExSwitchRow(
                 checkedThumbColor = p.onPrimary,
                 checkedTrackColor = p.primary,
                 checkedBorderColor = Color.Transparent,
-                uncheckedThumbColor = p.onSurfaceVariant,
+                uncheckedThumbColor = p.onSurface.copy(alpha = 0.92f),
                 uncheckedTrackColor = p.surfaceHigh,
                 uncheckedBorderColor = p.onSurfaceFaint.copy(alpha = 0.5f),
             ),
@@ -1018,6 +1023,43 @@ fun ExEqBars(
     }
 }
 
+/**
+ * 横向滚动行统一边缘渐隐：滑到左右两端时对应一侧不做渐隐，还有隐藏内容时
+ * 用 18dp 透明蚀刻提示「还能滑」，避免筛选芯片 / 倍速档位在屏幕边缘被硬生生切半。
+ */
+@Composable
+fun Modifier.exHScrollFade(fade: Dp = 18.dp): Modifier {
+    val state = rememberScrollState()
+    return this
+        .horizontalScroll(state)
+        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            val f = fade.toPx().coerceAtMost(size.width / 2f)
+            if (f <= 0f) return@drawWithContent
+            if (state.canScrollBackward) {
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(Color.Black, Color.Transparent),
+                        startX = 0f,
+                        endX = f,
+                    ),
+                    blendMode = BlendMode.DstOut,
+                )
+            }
+            if (state.canScrollForward) {
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(Color.Transparent, Color.Black),
+                        startX = size.width - f,
+                        endX = size.width,
+                    ),
+                    blendMode = BlendMode.DstOut,
+                )
+            }
+        }
+}
+
 /** 背景氛围：跟随封面主色 + （文字稿）随低音包络呼吸；bass 只在绘制期读取。 */
 enum class ExAmbientMode { Page, Transcript, TranscriptFocus }
 
@@ -1054,7 +1096,10 @@ fun ExAmbient(
                 val b = (bass?.value ?: ExpressiveBass.IDLE).coerceIn(0f, 1f)
                 val focus = mode == ExAmbientMode.TranscriptFocus
                 // 克制版呼吸：底色亮度只在 0.50–0.74 间轻移，光晕半径最多放大 7–8%，不跟着鼓点跳。
-                val alpha = ((if (focus) 0.56f else 0.48f) + b * (if (focus) 0.20f else 0.22f)).coerceIn(0f, 1f) * strength
+                // 动态取色来自封面时高彩度色相会把整块背景照成亮黄/亮粉，压在 0.30 以内并叠一层
+                // surface 薄纱，给非当前句 / 译文 / 顶栏留足对比度，同时保留色相记忆。
+                val base = (if (focus) 0.30f else 0.24f) + b * (if (focus) 0.13f else 0.12f)
+                val alpha = base.coerceIn(0f, 1f) * strength
                 val scale = 1f + b * 0.06f
                 drawRect(p.surface)
                 drawRect(
@@ -1078,6 +1123,7 @@ fun ExAmbient(
                         radius = w * 0.85f * (0.95f + b * 0.08f),
                     )
                 )
+                drawRect(p.surface.copy(alpha = 0.30f))
             }
         }
     }

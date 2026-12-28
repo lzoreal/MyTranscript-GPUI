@@ -759,6 +759,8 @@ data class ExMeBar(
     /** 相对本周最高一天的归一化高度 0..1。 */
     val fraction: Float,
     val today: Boolean,
+    /** 当日收听分钟数（四舍五入，0 = 未收听）；柱顶标注用。 */
+    val minutes: Int = 0,
 )
 
 /** 「我的」页（仅 Me 视图填充）：本月收听大数字 + 7 日脉冲 + 四列摘要 + 四个数字捷径 + 各资料计数。 */
