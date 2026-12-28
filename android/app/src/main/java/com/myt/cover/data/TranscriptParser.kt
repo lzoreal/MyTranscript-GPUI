@@ -11,9 +11,55 @@ import org.json.JSONObject
 /** 真实文字稿 JSON（segments[] + words[]）与原型双语示例的解析器。 */
 object TranscriptParser {
 
-    /** 先走共享 Rust 内核（[RustCore]），内核不可用 / 解析失败再回退纯 Kotlin 实现。 */
+    /** 先走共享 Rust 内核（[RustCore]），内核不可用 / 解析失败再回退纯 Kotlin 实现；最后归并跨句错位的译文。 */
     fun parseLines(raw: String): List<TranscriptLine> =
-        RustCore.transcriptParse(raw) ?: parseLinesKotlin(raw)
+        mergeSplitTranslations(RustCore.transcriptParse(raw) ?: parseLinesKotlin(raw))
+
+    private val EN_TERMINAL = ".?!…"
+    private val ZH_TERMINAL = "。！？!?…"
+
+    /**
+     * 合并「英文已断句、译文却跨到下一句」的相邻字幕：
+     * 翻译分段与 ASR 英文断句不一致时，上一句译文常常停在半句（无句末标点）而句末标点落到下一句，
+     * 例如 `Or did you only realize that was your catchphrase?` 的译文被拆到了下一句
+     * `Once we started mocking you on air.` 上，导致文字稿与学习卡片中英错位。
+     * 仅在「英文已收句 + 译文未收句 + 下一句译文收句」时把两句合成一条，保留完整时间与词级时间。
+     */
+    internal fun mergeSplitTranslations(lines: List<TranscriptLine>): List<TranscriptLine> {
+        if (lines.size < 2) return lines.mapIndexed { i, l -> if (l.index == i) l else l.copy(index = i) }
+        val out = ArrayList<TranscriptLine>(lines.size)
+        var i = 0
+        while (i < lines.size) {
+            val cur = lines[i]
+            val next = lines.getOrNull(i + 1)
+            val curEn = cur.en.trimEnd()
+            val curZh = cur.zh.trimEnd()
+            val nextZh = next?.zh?.trimEnd().orEmpty()
+            val split = next != null &&
+                curZh.isNotEmpty() && nextZh.isNotEmpty() &&
+                curEn.lastOrNull()?.let { it in EN_TERMINAL } == true &&
+                curZh.lastOrNull()?.let { it !in ZH_TERMINAL } == true &&
+                nextZh.lastOrNull()?.let { it in ZH_TERMINAL } == true
+            if (split && next != null) {
+                val nextEn = next.en.trim()
+                val en = if (curEn.isEmpty()) nextEn else if (nextEn.isEmpty()) curEn else "$curEn $nextEn"
+                out.add(
+                    cur.copy(
+                        index = out.size,
+                        endSec = if (next.endSec > cur.startSec) next.endSec else cur.endSec,
+                        en = en,
+                        zh = curZh + next.zh.trim(),
+                        words = cur.words + next.words,
+                    )
+                )
+                i += 2
+            } else {
+                out.add(cur.copy(index = out.size))
+                i++
+            }
+        }
+        return out
+    }
 
     /** 纯 Kotlin 解析（JVM 单测、回退路径与真机一致性自检的参照）。 */
     internal fun parseLinesKotlin(raw: String): List<TranscriptLine> {

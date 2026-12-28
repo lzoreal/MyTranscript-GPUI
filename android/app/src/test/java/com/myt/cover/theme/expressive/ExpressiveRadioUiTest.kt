@@ -1170,21 +1170,17 @@ class ExpressiveRadioUiTest {
     }
 
     @Test
-    fun radio_resume_hero_falls_back_to_favorite_when_no_on_air() {
+    fun radio_without_on_air_does_not_duplicate_resume_hero() {
         val withFav = stations.map { if (it.id == "s2") it.copy(isFavorite = true) else it }
         launch(radioState().copy(radioOnAir = null, radioNowLine = "", radioStations = withFav))
-        compose.onNodeWithTag("ex-radio-resume-hero").assertExists()
-        compose.onAllNodesWithText("继续收听").onFirst().assertExists()
-        compose.onNodeWithContentDescription("播放 KEXP 90.3 FM").performClick()
-        assertEquals(ExIntent.PlayStation("s2"), intents.last())
-        // 回到无活动台的电台首页，点 Hero 卡片打开详情
-        state = radioState().copy(radioOnAir = null, radioNowLine = "", radioStations = withFav)
-        compose.waitForIdle()
-        compose.onNodeWithTag("ex-radio-resume-hero").performClick()
+        // 无活动台时不再叠一张「继续收听」大卡（与换台焦点盘同一台重复），收藏台回到继续收听横架。
+        compose.onAllNodesWithTag("ex-radio-resume-hero").assertCountEquals(0)
+        compose.onNodeWithTag("ex-radio-resume-s2").assertExists()
+        compose.onNodeWithTag("ex-radio-resume-s2").performClick()
         assertEquals(ExIntent.OpenStation("s2"), intents.last())
-        // 继续收听横架排除 Hero 已在推的台
-        compose.onAllNodesWithTag("ex-radio-resume-s2").assertCountEquals(0)
-        compose.onNodeWithTag("ex-radio-resume-s1").assertExists()
+        // 换台焦点盘仍是首屏唯一的主台卡（默认拟物转盘），可从焦点信息直接起播
+        compose.onNodeWithTag("ex-station-reel").assertExists()
+        compose.onNodeWithContentDescription("转盘，第 1 项，共 3 项").assertExists()
     }
 
     @Test

@@ -79,11 +79,16 @@ fun ExpressiveApp(
     defineWord: suspend (ExWord) -> Result<String> = { Result.failure(IllegalStateException("AI 释义未接入")) },
 ) {
     val dark = state.dark
-    val seedShow = state.nowPlaying?.show
+    // 封面动态取色只在沉浸播放相关页生效（播放 / 文字稿 / 视频 / 学习卡片）；
+    // 首页、发现、设置等浏览页固定用基准色，避免后台在播的某个节目把整应用染成粉/蓝。
+    val seedShow = state.nowPlaying?.show.takeIf {
+        state.view == ExView.Player || state.view == ExView.Transcript ||
+            state.view == ExView.Video || state.view == ExView.Cards
+    }
     // 电台占用播放器时没有单集封面（nowPlaying 为空）：固定回落到品牌暖赭色相，
     // 不拿 episodes.firstOrNull 的种子封面色顶替，避免整个应用在电台/单集之间整屏变蓝或变色。
     val hasCoverSeed = seedShow != null && seedShow.c1 != 0L && seedShow.c2 != 0L
-    val palette = remember(seedShow?.c1, seedShow?.c2, dark, state.dynamicColor, hasCoverSeed) {
+    val palette = remember(seedShow?.c1, seedShow?.c2, dark, state.dynamicColor, hasCoverSeed, state.view) {
         if (hasCoverSeed) {
             ExpressivePalettes.from(seedShow.c1, seedShow.c2, dark, state.dynamicColor)
         } else {

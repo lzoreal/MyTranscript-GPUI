@@ -110,7 +110,12 @@ fun ExRadioView(
     val hero = state.radioHero
     val favorites = state.radioFavoriteShelf
     val custom = state.radioCustomStations.take(5)
-    val resume = state.radioResumeStations
+    // 无活动台时不再另放一张「继续收听」顶部大卡（它与换台焦点盘展示同一台）；把收藏台并回「继续收听」横架即可。
+    val resume = if (state.radioOnAir == null) {
+        (favorites + state.radioResumeStations).distinctBy { it.id }.take(8)
+    } else {
+        state.radioResumeStations
+    }
     val heroPlayer = hero?.let { st -> state.radioPlayer?.takeIf { it.station.id == st.id } }
     val upNext = heroPlayer?.scheduleUpcoming.orEmpty()
     // 底栏再点「电台」：列表回到顶部（不重建状态）。
@@ -165,9 +170,9 @@ fun ExRadioView(
 
                 val air = state.radioOnAir
                 val motionOn = LocalExpressiveMotion.current
-                // 在播卡 ↔ 继续收听回落卡：换台时淡入并轻微上移；关闭「界面动效」时直切。
-                if (air != null || hero != null) {
-                    val top = if (air != null) RadioTopStation(onAir = true, station = air) else RadioTopStation(onAir = false, station = hero!!)
+                // 只有真有活动台才铺在播主卡；没有活动台时由下方「换台」焦点盘承担唯一的主视觉，避免同一台叠两张卡。
+                if (air != null) {
+                    val top = RadioTopStation(onAir = true, station = air)
                     if (!motionOn) {
                         RadioTopCard(top, state, send)
                     } else {
@@ -600,22 +605,42 @@ private fun ExRadioCategoryGrid(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 row.forEach { cat ->
-                    Box(
+                    Row(
                         modifier = Modifier
                             .weight(1f)
-                            .height(40.dp)
+                            .height(38.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(p.surfaceHigh)
                             .exClick(onClick = { send(ExIntent.SetRadioCategory(cat.key)) }, pressScale = 0.97f, highlight = 0.03f)
                             .testTag("ex-radio-cat-${cat.key}"),
-                        contentAlignment = Alignment.Center,
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        RadioCatIcon(cat, p.onSurfaceVariant)
+                        Spacer(Modifier.width(6.dp))
                         ExText(cat.label, size = 13.sp, weight = FontWeight.SemiBold, color = p.onSurface)
                     }
                 }
                 repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
+    }
+}
+
+/** 分类探索的线性图标：每格都有语义图形，不再是无标识的纯文字色块。 */
+@Composable
+private fun RadioCatIcon(cat: ExRadioCat, tint: Color) {
+    when (cat) {
+        ExRadioCat.Music -> ExGlyph(ExGlyphKind.Headphones, Modifier, tint, 16.dp)
+        ExRadioCat.News -> MpIcon(MpIconKind.Inbox, Modifier.size(16.dp), tint)
+        ExRadioCat.Talk -> MpIcon(MpIconKind.Mic, Modifier.size(16.dp), tint)
+        ExRadioCat.Sports -> MpIcon(MpIconKind.Chart, Modifier.size(16.dp), tint)
+        ExRadioCat.Culture -> MpIcon(MpIconKind.Book, Modifier.size(16.dp), tint)
+        ExRadioCat.Lifestyle -> MpIcon(MpIconKind.Clock, Modifier.size(16.dp), tint)
+        ExRadioCat.Religion -> MpIcon(MpIconKind.Quote, Modifier.size(16.dp), tint)
+        ExRadioCat.Entertainment -> MpIcon(MpIconKind.Star, Modifier.size(16.dp), tint)
+        ExRadioCat.Kids -> MpIcon(MpIconKind.Person, Modifier.size(16.dp), tint)
+        else -> MpIcon(MpIconKind.Radio, Modifier.size(16.dp), tint)
     }
 }
 

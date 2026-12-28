@@ -380,7 +380,7 @@ class ExpressiveUiTest {
     @Test
     fun home_layers_sections_instead_of_flat_episode_list() {
         launch()
-        compose.onNodeWithText("新单集").assertExists()
+        compose.onNodeWithText("最近更新").assertExists()
         compose.onNodeWithText("接下来播放").assertExists()
         compose.onAllNodesWithText(eps[1].episode.title, substring = true).onFirst().assertExists()
         // 向下滑动：出现节目级「你的节目」横滑；收藏 / 已下载收成紧凑数字快捷入口

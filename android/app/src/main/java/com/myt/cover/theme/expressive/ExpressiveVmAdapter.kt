@@ -77,6 +77,8 @@ import com.myt.cover.aiAdsError
 import com.myt.cover.aiDefineWord
 import com.myt.cover.addOrUpdateVocab
 import com.myt.cover.findVocab
+import com.myt.cover.fillVocabMeaning
+import com.myt.cover.data.DictionaryLookup
 import com.myt.cover.removeVocab
 import com.myt.cover.setVocabStatus
 import com.myt.cover.toggleVocabKnown
@@ -3426,6 +3428,14 @@ fun ExpressiveThemeHost(
                 ShareCardRenderer.buildAndShare(context, ep, show, bridge.shareCardPosition, cover)
             }.getOrDefault(false)
             if (ok) bridge.dismissShare() else vm.toast("生成分享卡失败")
+        }
+    }
+
+    // 生词本缺释义自动回填：词典接口异步查一次，只填空位，结果落盘后列表即时刷新。
+    val vocabLookupTried = remember(vm) { mutableSetOf<String>() }
+    LaunchedEffect(state.vocab) {
+        state.vocab.filter { it.meaning.isBlank() && vocabLookupTried.add(it.word) }.forEach { v ->
+            DictionaryLookup.define(v.word).onSuccess { meaning -> vm.fillVocabMeaning(v.word, meaning) }
         }
     }
 

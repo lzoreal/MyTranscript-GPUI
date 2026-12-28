@@ -291,6 +291,14 @@ private fun LyricsMetaRow(lyrics: ExRadioLyrics, send: (ExIntent) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            if (picked != null && !picked.synced) {
+                ExText(
+                    text = "纯文本",
+                    size = 11.5.sp,
+                    weight = FontWeight.Medium,
+                    color = p.onSurfaceFaint,
+                )
+            }
             if (lyrics.versions.size > 1) {
                 ExText(
                     text = "版本 ${lyrics.index + 1}/${lyrics.versions.size}",

@@ -357,7 +357,7 @@ private fun ExReaderVocabRow(
                     text = item.context,
                     size = 12.sp,
                     weight = FontWeight.Medium,
-                    color = p.onSurfaceFaint,
+                    color = p.onSurfaceVariant,
                     maxLines = 2,
                     lineHeight = 18.sp,
                     modifier = Modifier.padding(top = 4.dp),

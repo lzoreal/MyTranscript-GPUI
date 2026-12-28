@@ -546,6 +546,23 @@ class NotesController(
         toast(if (existing != null) "已更新「$clean」释义" else "已加入生词本 · 共 ${capped.size} 个")
     }
 
+    /** 生词本缺释义时由词典兜底回填；只填空位，不覆盖用户自己写的释义。 */
+    fun fillVocabMeaning(word: String, meaning: String) {
+        val clean = meaning.trim()
+        if (clean.isEmpty()) return
+        val key = VocabStore.keyOf(word)
+        var changed = false
+        val next = state.vocab.map {
+            if (VocabStore.keyOf(it.word) == key && it.meaning.isBlank()) {
+                changed = true
+                it.copy(meaning = clean)
+            } else it
+        }
+        if (!changed) return
+        emit(state.copy(vocab = next))
+        prefs.vocabJson = VocabStore.encode(next)
+    }
+
     fun toggleVocabKnown(word: String) {
         val key = VocabStore.keyOf(word)
         var changed: VocabItem? = null

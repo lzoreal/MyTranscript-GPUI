@@ -276,6 +276,8 @@ fun AppViewModel.removeFromInbox(episodeId: String) = notesController.removeFrom
 fun AppViewModel.findVocab(word: String): VocabItem? = notesController.findVocab(word)
 fun AppViewModel.addOrUpdateVocab(word: String, meaning: String, episodeId: String, context: String, startSec: Double) =
         notesController.addOrUpdateVocab(word, meaning, episodeId, context, startSec)
+fun AppViewModel.fillVocabMeaning(word: String, meaning: String) = notesController.fillVocabMeaning(word, meaning)
+
 fun AppViewModel.toggleVocabKnown(word: String) = notesController.toggleVocabKnown(word)
 fun AppViewModel.setVocabStatus(word: String, status: VocabStatus) = notesController.setVocabStatus(word, status)
 fun AppViewModel.removeVocab(word: String) = notesController.removeVocab(word)

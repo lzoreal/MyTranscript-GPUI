@@ -99,7 +99,6 @@ fun ExHomeView(
     val hero = state.hero
     val all = state.episodes
     val heroId = hero?.id
-    val newEps = all.filter { it.isNew && it.id != heroId }
     val used = HashSet<String>().apply {
         heroId?.let(::add)
     }
@@ -112,9 +111,10 @@ fun ExHomeView(
         val after = if (curIdx >= 0) q.drop(curIdx + 1) else q
         (after + q.take(curIdx.coerceAtLeast(0))).filter { it.id != state.nowPlayingId }.distinctBy { it.id }.take(3)
     }
-    val newShelf = newEps.take(10).also { list -> list.forEach { used += it.id } }
     val shows = all.map { it.show }.distinctBy { it.id }
-    val latest = all.groupBy { it.show.id }.values.mapNotNull { group -> group.firstOrNull { it.id !in used } }.take(6)
+    // 最近更新：每个节目取最新一集（排除 Hero 已推的那一集）。不再另铺「新单集」横滑，
+    // 否则同一批节目封面会在 Hero / 新单集 / 你的节目 / 最近更新 里重复出现四次。
+    val latest = all.groupBy { it.show.id }.values.mapNotNull { group -> group.firstOrNull { it.id != heroId } }.take(6)
     val replay = state.replayEpisodes.filter { it.id !in used && it.id != heroId }.take(5)
     val newShowCount = all.filter { it.isNew }.map { it.show.id }.distinct().size
     val favCount = state.count(ExHomeFilter.Favorites)
@@ -285,18 +285,6 @@ fun ExHomeView(
                         onClick = { send(ExIntent.OpenInbox) },
                         modifier = Modifier.padding(start = 15.dp, end = 15.dp, top = 12.dp).then(exAnimateItem()),
                     )
-                }
-            }
-            if (newShelf.isNotEmpty()) {
-                item(key = "new-head", contentType = "section") {
-                    ExSectionHeader(
-                        title = "新单集",
-                        modifier = Modifier.padding(horizontal = 5.dp).then(exAnimateItem()),
-                        trailing = { ExSectionAction("全部", onClick = { send(ExIntent.SetFilter(ExHomeFilter.New)) }) },
-                    )
-                }
-                item(key = "new-shelf", contentType = "shelf") {
-                    ExHomeEpisodeShelf(newShelf, state, send, modifier = exAnimateItem())
                 }
             }
             if (shows.isNotEmpty()) {
