@@ -253,6 +253,11 @@ class PrefsStore(context: Context) {
     val hasSubscriptionsPref: Boolean
         get() = sp.contains("subscriptions")
 
+    /** 更新日历中隐藏的节目（默认空 = 所有已订阅节目都显示；只存被关掉的，新订阅默认显示）。 */
+    var calendarHiddenShows: Set<String>
+        get() = sp.getStringSet("calendar_hidden_shows", emptySet())?.toSet() ?: emptySet()
+        set(value) = sp.edit().putStringSet("calendar_hidden_shows", value).apply()
+
     var favorites: Set<String>
         get() = sp.getStringSet("favorites", emptySet())?.toSet() ?: emptySet()
         set(value) = sp.edit().putStringSet("favorites", value).apply()

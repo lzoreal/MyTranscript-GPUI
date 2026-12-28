@@ -77,7 +77,7 @@ class ExpressiveCalendarUiTest {
         "d" to listOf(ep("d1", "d", at(2026, 12, 20))),
     )
 
-    private fun fixtureCalendar(): ExCalendar = ExpressiveMapping.calendar(
+    private fun fixtureCalendar(hiddenShowIds: Set<String> = emptySet()): ExCalendar = ExpressiveMapping.calendar(
         shows = shows,
         subscribedIds = shows.map { it.id }.toSet(),
         episodesOf = { epsByShow[it].orEmpty() },
@@ -85,6 +85,7 @@ class ExpressiveCalendarUiTest {
         downloaded = setOf("b3"),
         newIds = setOf("a2"),
         nowMs = at(2026, 12, 28),
+        hiddenShowIds = hiddenShowIds,
     )
 
     /** 12-14 当天 4 个播客共 5 集：甲 2 集 + 乙 / 丁 / 戊各 1 集（验证多节目叠放、数量角标与展开后的专属图标行）。 */
@@ -122,6 +123,16 @@ class ExpressiveCalendarUiTest {
         ExIntent.CalendarToday -> s.copy(calendarMonth = -1, calendarDayMs = s.calendar.todayMs.takeIf { it > 0L } ?: -1L)
         is ExIntent.OpenLibrary -> s.copy(view = ExView.Library)
         ExIntent.OpenCalendar -> s.copy(view = ExView.Calendar, calendarMonth = -1, calendarDayMs = -1L)
+        ExIntent.OpenCalendarFilter -> s.copy(sheet = ExSheet.CalendarShows)
+        ExIntent.CloseSheet -> s.copy(sheet = ExSheet.None)
+        is ExIntent.ToggleCalendarShow -> {
+            val hidden = s.calendar.filter.filter { !it.shown }.map { it.show.id }.toMutableSet()
+            if (!hidden.remove(i.id)) hidden += i.id
+            s.copy(calendar = fixtureCalendar(hidden))
+        }
+        is ExIntent.SetAllCalendarShows -> s.copy(
+            calendar = fixtureCalendar(if (i.shown) emptySet() else shows.map { it.id }.toSet()),
+        )
         else -> s
     }
 
@@ -377,5 +388,128 @@ class ExpressiveCalendarUiTest {
         compose.onNodeWithTag("ex-me-list").performScrollToNode(hasText("更新日历"))
         compose.onNodeWithText("更新日历").performClick()
         assertEquals(listOf<ExIntent>(ExIntent.OpenCalendar), intents)
+    }
+
+    @Test
+    fun mapping_filters_hidden_shows_and_exposes_filter_options() {
+        val cal = fixtureCalendar(hiddenShowIds = setOf("b", "d"))
+        assertEquals(4, cal.subscribed)
+        assertEquals(2, cal.shown)
+        assertEquals(0, cal.unpredicted)
+        assertEquals(listOf("a", "b", "c", "d"), cal.filter.map { it.show.id })
+        assertEquals(mapOf("a" to true, "b" to false, "c" to true, "d" to false), cal.filter.associate { it.show.id to it.shown })
+        assertEquals(listOf("c", "a"), cal.predictions.map { it.show.id })
+        assertEquals(listOf("a2"), cal.releasedByDay[day(2026, 12, 14)].orEmpty().map { it.id })
+        assertTrue(cal.releasedByDay[day(2026, 12, 20)].isNullOrEmpty())
+
+        val hiddenAll = fixtureCalendar(hiddenShowIds = shows.map { it.id }.toSet())
+        assertEquals(4, hiddenAll.subscribed)
+        assertEquals(0, hiddenAll.shown)
+        assertEquals(0, hiddenAll.unpredicted)
+        assertTrue(hiddenAll.predictions.isEmpty())
+        assertTrue(hiddenAll.releasedByDay.isEmpty())
+        assertTrue(hiddenAll.filter.none { it.shown })
+    }
+
+    @Test
+    fun filter_entry_opens_sheet_with_all_subscribed_shows_checked() {
+        launch(calendarState())
+        compose.waitForIdle()
+        compose.onNodeWithTag("ex-cal-filter")
+            .assert(hasText("显示节目", substring = true))
+            .assert(hasContentDescription("选择显示节目"))
+            .performClick()
+        compose.waitForIdle()
+        assertEquals(listOf<ExIntent>(ExIntent.OpenCalendarFilter), intents)
+        // 浮层列出全部已订阅节目，默认全部显示；顶部可一键全不选
+        compose.onNodeWithText("显示在日历中").assertExists()
+        compose.onNodeWithText("4/4 个节目").assertExists()
+        compose.onNodeWithTag("ex-cal-filter-all").assert(hasText("全不选")).assert(hasContentDescription("全不选"))
+        shows.forEach { show ->
+            compose.onNodeWithTag("ex-cal-filter-${show.id}")
+                .assert(hasContentDescription("${show.name}，已显示", substring = true))
+        }
+        intents.clear()
+        compose.onNodeWithTag("ex-cal-filter-d").performClick()
+        assertEquals(listOf<ExIntent>(ExIntent.ToggleCalendarShow("d")), intents)
+    }
+
+    @Test
+    fun hiding_and_restoring_shows_updates_sheet_ratio_and_calendar() {
+        launch(calendarState())
+        compose.waitForIdle()
+        compose.onNodeWithTag("ex-cal-filter").performClick()
+        compose.waitForIdle()
+        intents.clear()
+        // 全不选 → 0/4，浮层保持打开且每行变为未选
+        compose.onNodeWithTag("ex-cal-filter-all").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf<ExIntent>(ExIntent.SetAllCalendarShows(false)), intents)
+        compose.onNodeWithText("0/4 个节目").assertExists()
+        compose.onNodeWithTag("ex-cal-filter-all").assert(hasText("全选"))
+        shows.forEach { show ->
+            compose.onNodeWithTag("ex-cal-filter-${show.id}")
+                .assert(hasContentDescription("${show.name}，已隐藏", substring = true))
+        }
+        // 单独勾回甲 → 1/4，顶部恢复「全选」
+        intents.clear()
+        compose.onNodeWithTag("ex-cal-filter-a").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf<ExIntent>(ExIntent.ToggleCalendarShow("a")), intents)
+        compose.onNodeWithText("1/4 个节目").assertExists()
+        compose.onNodeWithTag("ex-cal-filter-a")
+            .assert(hasContentDescription("节目甲，已显示", substring = true))
+        compose.onNodeWithTag("ex-cal-filter-all").assert(hasText("全选"))
+        // 完成关闭浮层：日历只剩甲（今天预计更新），图例按钮显示 1/4，已超期的丙不再出现
+        intents.clear()
+        compose.onNodeWithTag("ex-cal-filter-done").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf<ExIntent>(ExIntent.CloseSheet), intents)
+        compose.onNodeWithTag("ex-cal-filter").assert(hasText("显示 1/4", substring = true))
+        compose.onNodeWithTag("ex-calendar").performScrollToNode(hasText("即将更新"))
+        compose.onNodeWithText("1 个节目").assertExists()
+        compose.onNodeWithTag("ex-cal-pred-up-c").assertDoesNotExist()
+        compose.onNodeWithText("已超期").assertDoesNotExist()
+    }
+
+    @Test
+    fun hiding_all_shows_explains_empty_state_and_links_to_filter_sheet() {
+        launch(
+            ExUiState(
+                view = ExView.Calendar,
+                dateLabel = "12月28日 星期一",
+                calendar = fixtureCalendar(shows.map { it.id }.toSet()),
+            ),
+        )
+        compose.waitForIdle()
+        compose.onNodeWithTag("ex-cal-filter").assert(hasText("显示 0/4", substring = true))
+        compose.onNodeWithText("已隐藏全部节目").assertExists()
+        compose.onNodeWithTag("ex-cal-day-2026-12-28").assertDoesNotExist()
+        compose.onNodeWithText("即将更新").assertDoesNotExist()
+        compose.onNodeWithText("已超期").assertDoesNotExist()
+        compose.onNodeWithTag("ex-cal-manage-shows").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf<ExIntent>(ExIntent.OpenCalendarFilter), intents)
+        compose.onNodeWithText("显示在日历中").assertExists()
+        compose.onNodeWithText("0/4 个节目").assertExists()
+    }
+
+    @Test
+    fun partially_hidden_calendar_shows_ratio_and_drops_hidden_shows_from_grid() {
+        launch(
+            ExUiState(
+                view = ExView.Calendar,
+                dateLabel = "12月28日 星期一",
+                calendar = fixtureCalendar(setOf("b", "d")),
+            ),
+        )
+        compose.waitForIdle()
+        compose.onNodeWithTag("ex-cal-filter").assert(hasText("显示 2/4", substring = true))
+        compose.onNodeWithTag("ex-cal-day-2026-12-14")
+            .assert(hasContentDescription("更新 1 集", substring = true))
+        compose.onNodeWithTag("ex-cal-icon-2026-12-14-b", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("ex-cal-day-2026-12-20")
+            .assert(!hasContentDescription("更新", substring = true))
+        compose.onNodeWithTag("ex-cal-icon-2026-12-20-d", useUnmergedTree = true).assertDoesNotExist()
     }
 }

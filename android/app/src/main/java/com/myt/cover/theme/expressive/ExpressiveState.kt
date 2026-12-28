@@ -38,10 +38,21 @@ data class ExCalendar(
     val releasedByDay: Map<Long, List<ExEpisode>> = emptyMap(),
     /** 各订阅节目的下集预测（按预计日期升序）。 */
     val predictions: List<ExShowPrediction> = emptyList(),
-    /** 已订阅节目总数。 */
+    /** 已订阅节目总数（含被隐藏的）。 */
     val subscribed: Int = 0,
-    /** 订阅节目里历史不足、无法预测的数量。 */
+    /** 当前实际显示在日历里的节目数（[subscribed] 减去被隐藏的）。 */
+    val shown: Int = subscribed,
+    /** 订阅节目里历史不足、无法预测的数量（仅统计当前显示的节目）。 */
     val unpredicted: Int = 0,
+    /** 日历「显示节目」浮层：所有已订阅节目及各自的显示开关。 */
+    val filter: List<ExCalendarShowOption> = emptyList(),
+)
+
+/** 更新日历里某个已订阅节目的显示选项。 */
+@Immutable
+data class ExCalendarShowOption(
+    val show: Show,
+    val shown: Boolean,
 )
 
 /** 某个订阅节目的下集预测：优先按星期排期推算，拟合不上时按平均发布间隔兜底。 */
@@ -95,6 +106,8 @@ enum class ExTrTab(val label: String) {
 /** 底部 Sheet。 */
 enum class ExSheet {
     None, Queue, Features, Reader, Line, Word, Share, AddFeed, Station, AddStation, RadioSleep, RadioLyrics, RadioMore,
+    /** 更新日历「显示节目」：勾选哪些已订阅节目出现在日历中。 */
+    CalendarShows,
     /** 字幕页「更多」：阅读设置 / 本集文字稿（复制·导出·重载）/ 学习工具 / 离线转写。 */
     ReaderMore,
     /** 字幕页「导出文字稿」格式选择（SRT / JSON）。 */
@@ -1622,6 +1635,12 @@ sealed interface ExIntent {
     data class SelectCalendarDay(val dayMs: Long) : ExIntent
     /** 更新日历：回到今天所在月并选中今天。 */
     data object CalendarToday : ExIntent
+    /** 更新日历：打开「显示节目」浮层，自定义哪些订阅节目显示在日历里。 */
+    data object OpenCalendarFilter : ExIntent
+    /** 更新日历：切换某个节目是否显示。 */
+    data class ToggleCalendarShow(val id: String) : ExIntent
+    /** 更新日历：全选（true）/ 全不选（false）已订阅节目。 */
+    data class SetAllCalendarShows(val shown: Boolean) : ExIntent
     data class SetLibraryChip(val chip: ExLibChip) : ExIntent
     data class SetLibraryQuery(val query: String) : ExIntent
     /** 我的播客 列表 ↔ 网格。 */

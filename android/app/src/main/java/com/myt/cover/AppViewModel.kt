@@ -781,6 +781,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
     var subscriptions by mutableStateOf(prefs.subscriptions)
         private set
+    /** 更新日历隐藏的节目 id；空 = 所有已订阅节目都显示。 */
+    var calendarHiddenShows by mutableStateOf(prefs.calendarHiddenShows)
+        private set
     var favorites by mutableStateOf(prefs.favorites)
         private set
 
@@ -2066,6 +2069,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         showId, subscriptions, { subscriptions = it }, { prefs.subscriptions = it },
         ::show, ::episodesOf, viewModelScope, feedRepository, { msg -> toast(msg) },
     )
+
+    /** 更新日历：切换单个节目是否显示。 */
+    fun toggleCalendarShow(showId: String) {
+        val next = calendarHiddenShows.toMutableSet()
+        if (!next.add(showId)) next.remove(showId)
+        calendarHiddenShows = next
+        prefs.calendarHiddenShows = next
+    }
+
+    /** 更新日历：全选 / 全不选当前已订阅节目。 */
+    fun setCalendarShowsShown(showIds: Set<String>, shown: Boolean) {
+        val next = if (shown) emptySet() else showIds
+        calendarHiddenShows = next
+        prefs.calendarHiddenShows = next
+    }
 
     fun toggleFavorite(episodeId: String) = toggleFavoriteAction(
         episodeId, favorites, { favorites = it }, { prefs.favorites = it }, { msg -> toast(msg) },

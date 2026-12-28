@@ -146,10 +146,12 @@ object ExpressiveMapping {
         downloaded: Set<String>,
         newIds: Set<String>,
         nowMs: Long,
+        hiddenShowIds: Set<String> = emptySet(),
     ): ExCalendar {
-        val subscribed = shows.filter { it.id in subscribedIds }
-        val snap = ReleaseCalendarRules.snapshot(subscribed, episodesOf, nowMs)
-        val byId = subscribed.associateBy { it.id }
+        val allSubscribed = shows.filter { it.id in subscribedIds }
+        val visible = allSubscribed.filter { it.id !in hiddenShowIds }
+        val snap = ReleaseCalendarRules.snapshot(visible, episodesOf, nowMs)
+        val byId = allSubscribed.associateBy { it.id }
         val released = snap.releasedByDay.mapValues { (_, eps) ->
             eps.mapNotNull { e ->
                 val show = byId[e.showId] ?: return@mapNotNull null
@@ -171,8 +173,10 @@ object ExpressiveMapping {
             todayMs = snap.todayMs,
             releasedByDay = released,
             predictions = predictions,
-            subscribed = snap.subscribed,
+            subscribed = allSubscribed.size,
+            shown = visible.size,
             unpredicted = snap.unpredicted,
+            filter = allSubscribed.map { ExCalendarShowOption(it, it.id !in hiddenShowIds) },
         )
     }
 

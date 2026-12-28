@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -59,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import com.myt.cover.data.ReleaseCalendarRules
 import com.myt.cover.model.Show
 import com.myt.cover.ui.Motion
+import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
 import kotlinx.coroutines.delay
 import java.time.LocalDate
@@ -190,15 +192,47 @@ fun ExCalendarView(
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                        horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ExLegendMark(filled = true, tint = p.primary)
-                        ExText("已更新", size = 11.sp, color = p.onSurfaceVariant, modifier = Modifier.padding(start = 5.dp))
-                        Spacer(Modifier.width(12.dp))
-                        ExLegendMark(filled = false, tint = p.onSurfaceVariant)
-                        ExText("预计更新", size = 11.sp, color = p.onSurfaceVariant, modifier = Modifier.padding(start = 5.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            ExLegendMark(filled = true, tint = p.primary)
+                            ExText("已更新", size = 11.sp, color = p.onSurfaceVariant, modifier = Modifier.padding(start = 5.dp))
+                            Spacer(Modifier.width(12.dp))
+                            ExLegendMark(filled = false, tint = p.onSurfaceVariant)
+                            ExText("预计更新", size = 11.sp, color = p.onSurfaceVariant, modifier = Modifier.padding(start = 5.dp))
+                        }
+                        Spacer(Modifier.weight(1f))
+                        ExText(
+                            text = if (cal.shown < cal.subscribed) "显示 ${cal.shown}/${cal.subscribed}" else "显示节目",
+                            size = 12.sp,
+                            weight = FontWeight.SemiBold,
+                            color = if (cal.shown < cal.subscribed) p.primary else p.onSurfaceVariant,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .exClick(onClick = { send(ExIntent.OpenCalendarFilter) }, pressScale = 0.94f, highlight = 0.05f)
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                                .testTag("ex-cal-filter")
+                                .semantics { contentDescription = "选择显示节目" },
+                        )
                     }
+                    if (cal.shown == 0) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(top = 56.dp).testTag("ex-cal-hidden-empty"),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            ExText(
+                                text = "已隐藏全部节目",
+                                size = 14.sp,
+                                weight = FontWeight.Medium,
+                                color = p.onSurfaceVariant,
+                            )
+                            ExChip(
+                                text = "管理显示节目",
+                                onClick = { send(ExIntent.OpenCalendarFilter) },
+                                modifier = Modifier.padding(top = 12.dp).testTag("ex-cal-manage-shows"),
+                            )
+                        }
+                    } else {
                     Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                         EX_CAL_WEEKDAYS.forEach { w ->
                             ExText(
@@ -247,11 +281,12 @@ fun ExCalendarView(
                             }
                         }
                     }
+                    }
                 }
             }
         }
 
-        if (cal.subscribed > 0 && todayDate != null) {
+        if (cal.subscribed > 0 && cal.shown > 0 && todayDate != null) {
             if (cal.predictions.isEmpty()) {
                 item(key = "up-empty", contentType = "empty") {
                     ExText(
@@ -876,6 +911,149 @@ private fun ExCalendarUpcomingRow(
                     modifier = Modifier.padding(top = 1.dp),
                 )
             }
+        }
+    }
+}
+
+/**
+ * 更新日历「显示节目」浮层：列出全部已订阅节目，逐行开关是否出现在日历中；
+ * 顶部「全选 / 全不选」批量切换；选择由 VM 持久化，日历与「即将更新 / 已超期」同步更新。
+ */
+@Composable
+internal fun CalendarShowsSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
+    val p = exPalette()
+    val cal = state.calendar
+    val options = cal.filter
+    val allShown = cal.subscribed > 0 && cal.shown >= cal.subscribed
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 10.dp, top = 6.dp).height(54.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            ExText(text = "显示在日历中", size = 18.sp, weight = FontWeight.SemiBold)
+            ExText(
+                text = "${cal.shown}/${cal.subscribed} 个节目",
+                size = 12.sp,
+                weight = FontWeight.Medium,
+                color = p.onSurfaceVariant,
+                tabularNums = true,
+            )
+        }
+        if (cal.subscribed > 0) {
+            ExText(
+                text = if (allShown) "全不选" else "全选",
+                size = 13.sp,
+                weight = FontWeight.SemiBold,
+                color = p.primary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .exClick(
+                        onClick = { send(ExIntent.SetAllCalendarShows(!allShown)) },
+                        pressScale = 0.94f,
+                        highlight = 0.05f,
+                    )
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                    .testTag("ex-cal-filter-all")
+                    .semantics { contentDescription = if (allShown) "全不选" else "全选" },
+            )
+        }
+        ExIconButton(
+            icon = MpIconKind.Close,
+            contentDescription = "关闭显示节目",
+            onClick = { send(ExIntent.CloseSheet) },
+            size = 40.dp,
+            iconSize = 18.dp,
+            glass = false,
+            tint = p.onSurfaceVariant,
+        )
+    }
+    if (options.isEmpty()) {
+        ExText(
+            text = "还没有订阅节目",
+            size = 14.sp,
+            weight = FontWeight.Medium,
+            color = p.onSurfaceFaint,
+            modifier = Modifier.padding(start = 22.dp, top = 12.dp, bottom = 24.dp),
+        )
+    } else {
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).padding(horizontal = 10.dp).padding(top = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            items(options, key = { it.show.id }, contentType = { "calendarFilter" }) { opt ->
+                val markShape = CircleShape
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .exClick(
+                            onClick = { send(ExIntent.ToggleCalendarShow(opt.show.id)) },
+                            pressScale = 0.985f,
+                            highlight = 0.04f,
+                        )
+                        .testTag("ex-cal-filter-${opt.show.id}")
+                        .semantics {
+                            contentDescription = "${opt.show.name}，${if (opt.shown) "已显示" else "已隐藏"}"
+                        }
+                        .padding(horizontal = 8.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ExCover(
+                        show = opt.show,
+                        modifier = Modifier.size(42.dp),
+                        shape = RoundedCornerShape(6.dp),
+                        monoSize = 12.sp,
+                    )
+                    Spacer(Modifier.width(11.dp))
+                    Column(Modifier.weight(1f)) {
+                        ExText(
+                            text = opt.show.name,
+                            size = 14.5.sp,
+                            weight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                        val meta = listOf(opt.show.host, opt.show.freq).filter { it.isNotBlank() }.joinToString(" · ")
+                        if (meta.isNotEmpty()) {
+                            Spacer(Modifier.height(2.dp))
+                            ExText(
+                                text = meta,
+                                size = 12.sp,
+                                weight = FontWeight.Medium,
+                                color = p.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clip(markShape)
+                            .background(if (opt.shown) p.primary else Color.Transparent)
+                            .then(
+                                if (opt.shown) Modifier
+                                else Modifier.border(1.5.dp, p.onSurfaceVariant.copy(alpha = 0.55f), markShape)
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (opt.shown) MpIcon(MpIconKind.Check, Modifier.size(14.dp), p.onPrimary)
+                    }
+                }
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(top = 12.dp, bottom = 6.dp)
+                .height(48.dp)
+                .clip(RoundedCornerShape(50))
+                .background(p.primary)
+                .exClick(onClick = { send(ExIntent.CloseSheet) }, pressScale = 0.97f)
+                .testTag("ex-cal-filter-done"),
+            contentAlignment = Alignment.Center,
+        ) {
+            ExText(text = "完成", size = 15.sp, weight = FontWeight.Bold, color = p.onPrimary)
         }
     }
 }

@@ -15,10 +15,13 @@ import java.util.Locale
 
 class CatalogRepository(private val context: Context) {
 
-    fun load(): AppData {
+    fun load(nowMs: Long = System.currentTimeMillis()): AppData {
         val root = JSONObject(readAsset("catalog.json"))
         val generatedAt = runCatching { Instant.parse(root.optString("generated_at")) }
             .getOrElse { Instant.now() }
+        // 内置目录是一份固定快照：dateLabel 仍相对 generated_at 生成（「22 小时前」等），
+        // 但 pubDateMs 必须按同一偏移平移到当前时间轴，否则快照里的节目会被更新日历整体判成超期。
+        val shiftMs = nowMs - generatedAt.toEpochMilli()
         val catalogBySlug = HashMap<String, JSONObject>()
         val catalogShows = root.optJSONArray("shows") ?: JSONArray()
         for (i in 0 until catalogShows.length()) {
@@ -32,7 +35,7 @@ class CatalogRepository(private val context: Context) {
 
         SEED_SHOWS.forEach { seed ->
             val catalog = seed.slug?.let { catalogBySlug[it] }
-            val episodes = if (catalog != null) parseCatalogEpisodes(seed, catalog, generatedAt) else emptyList()
+            val episodes = if (catalog != null) parseCatalogEpisodes(seed, catalog, generatedAt, shiftMs) else emptyList()
             val description = catalog?.optString("description")?.let { cleanText(it) }.orEmpty()
             val rawFeed = catalog?.optString("feed").orEmpty().trim()
             val feedUrl = if (rawFeed.isNotBlank()) "https://lzoreal.github.io/MyTranscript/$rawFeed" else ""
@@ -64,7 +67,12 @@ class CatalogRepository(private val context: Context) {
         )
     }
 
-    private fun parseCatalogEpisodes(seed: SeedShow, catalog: JSONObject, generatedAt: Instant): List<Episode> {
+    private fun parseCatalogEpisodes(
+        seed: SeedShow,
+        catalog: JSONObject,
+        generatedAt: Instant,
+        shiftMs: Long,
+    ): List<Episode> {
         val latest = catalog.optJSONArray("latest") ?: JSONArray()
         val result = ArrayList<Episode>(latest.length())
         for (i in 0 until latest.length()) {
@@ -96,7 +104,7 @@ class CatalogRepository(private val context: Context) {
                 videoUrl = videoUrl,
                 // catalog 不携带章节数据；真实章节由节目 RSS（psc:chapter / podcast:chapters）按需补全。
                 chapters = emptyList(),
-                pubDateMs = date?.toEpochMilli(),
+                pubDateMs = date?.toEpochMilli()?.let { it + shiftMs },
             )
             result.add(episode)
         }

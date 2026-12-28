@@ -847,6 +847,7 @@ class ExpressiveBridge internal constructor(
                     downloaded = downloaded,
                     newIds = cachedUnreadIds,
                     nowMs = System.currentTimeMillis(),
+                    hiddenShowIds = vm.calendarHiddenShows,
                 )
             } else {
                 ExCalendar()
@@ -1688,6 +1689,16 @@ class ExpressiveBridge internal constructor(
             ExIntent.CalendarToday -> if (ui.view == ExView.Calendar) {
                 val today = ui.calendar.todayMs
                 ui = ui.copy(calendarMonth = -1, calendarDayMs = if (today > 0L) today else -1L)
+            }
+            // 日历「显示节目」浮层：勾选哪些已订阅节目进入日历（选择持久化在 VM 偏好里）
+            ExIntent.OpenCalendarFilter -> if (ui.view == ExView.Calendar) {
+                ui = ui.copy(sheet = ExSheet.CalendarShows)
+            }
+            is ExIntent.ToggleCalendarShow -> if (ui.view == ExView.Calendar) {
+                vm.toggleCalendarShow(intent.id)
+            }
+            is ExIntent.SetAllCalendarShows -> if (ui.view == ExView.Calendar) {
+                vm.setCalendarShowsShown(vm.subscriptions, intent.shown)
             }
             is ExIntent.SetLibraryChip -> if (ui.view == ExView.Library) ui = ui.copy(libraryChip = intent.chip)
             is ExIntent.SetLibraryQuery -> if (ui.view == ExView.Library) ui = ui.copy(libraryQuery = intent.query)
