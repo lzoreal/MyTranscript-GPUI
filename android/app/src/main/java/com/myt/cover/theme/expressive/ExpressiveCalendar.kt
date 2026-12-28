@@ -41,10 +41,11 @@ private val EX_CAL_WEEKDAYS = listOf("一", "二", "三", "四", "五", "六", "
 private val EX_CAL_GUTTER = 16.dp
 
 /**
- * 更新日历：已订阅播客的发布记录 + 按平均发布间隔推算的下集日期。
+ * 更新日历：已订阅播客的发布记录 + 推算的下集日期（星期排期优先，拟合不上按平均间隔）。
  *
  * 结构：顶部月份切换（‹ 2026年12月 › + 「今天」）→ 月历网格（实心点 = 已更新，空心环 = 预计更新，
- * 选中日实心主色圆、今天浅主色圆）→ 选中日明细（已更新单集 / 预计更新节目）→「即将更新」预测列表。
+ * 只标未超期的预计；选中日实心主色圆、今天浅主色圆）→ 选中日明细（已更新单集 / 预计更新节目）→
+ * 「即将更新」列表 + 「已超期」列表（预计日已过、不回填到今天的格子）。
  * 点已更新单集直接起播并打开播放页；点预计节目 / 预测行进节目详情。
  */
 @Composable
@@ -72,7 +73,10 @@ fun ExCalendarView(
         else -> 0L
     }
     val onToday = todayDate != null && monthIndex == todayMonthIndex && selectedDayMs == cal.todayMs
-    val predictionsByDay = cal.predictions.groupBy { it.dueDayMs }
+    // 超期的预测不落在任何日历格上（也不计入选中日明细），只在下方「已超期」列表里出现
+    val upcoming = cal.predictions.filter { it.overdueDays == 0 }
+    val overduePredictions = cal.predictions.filter { it.overdueDays > 0 }
+    val predictionsByDay = upcoming.groupBy { it.dueDayMs }
 
     LazyColumn(
         modifier = modifier.fillMaxSize().testTag("ex-calendar"),
@@ -267,30 +271,55 @@ fun ExCalendarView(
                     )
                 }
             } else {
-                item(key = "up-head", contentType = "header") {
-                    ExSectionHeader(
-                        title = "即将更新",
-                        modifier = Modifier.then(
-                            if (selectedDayMs > 0L) Modifier.padding(top = 20.dp) else Modifier.padding(top = 14.dp),
-                        ),
-                        trailing = {
-                            ExText(
-                                text = "${cal.predictions.size} 个节目",
-                                size = 12.sp,
-                                weight = FontWeight.Medium,
-                                color = p.onSurfaceVariant,
-                            )
-                        },
-                    )
+                if (upcoming.isNotEmpty()) {
+                    item(key = "up-head", contentType = "header") {
+                        ExSectionHeader(
+                            title = "即将更新",
+                            modifier = Modifier.padding(top = if (selectedDayMs > 0L) 20.dp else 14.dp),
+                            trailing = {
+                                ExText(
+                                    text = "${upcoming.size} 个节目",
+                                    size = 12.sp,
+                                    weight = FontWeight.Medium,
+                                    color = p.onSurfaceVariant,
+                                )
+                            },
+                        )
+                    }
+                    items(upcoming, key = { "pred-up-${it.show.id}" }, contentType = { "prediction" }) { pred ->
+                        ExCalendarUpcomingRow(
+                            pred = pred,
+                            today = todayDate,
+                            tag = "ex-cal-pred-up-${pred.show.id}",
+                            onClick = { send(ExIntent.OpenShow(pred.show.id)) },
+                            modifier = exAnimateItem(),
+                        )
+                    }
                 }
-                items(cal.predictions, key = { "pred-up-${it.show.id}" }, contentType = { "prediction" }) { pred ->
-                    ExCalendarUpcomingRow(
-                        pred = pred,
-                        today = todayDate,
-                        tag = "ex-cal-pred-up-${pred.show.id}",
-                        onClick = { send(ExIntent.OpenShow(pred.show.id)) },
-                        modifier = exAnimateItem(),
-                    )
+                if (overduePredictions.isNotEmpty()) {
+                    item(key = "overdue-head", contentType = "header") {
+                        ExSectionHeader(
+                            title = "已超期",
+                            modifier = Modifier.padding(top = 20.dp),
+                            trailing = {
+                                ExText(
+                                    text = "${overduePredictions.size} 个节目",
+                                    size = 12.sp,
+                                    weight = FontWeight.Medium,
+                                    color = p.onSurfaceVariant,
+                                )
+                            },
+                        )
+                    }
+                    items(overduePredictions, key = { "pred-over-${it.show.id}" }, contentType = { "prediction" }) { pred ->
+                        ExCalendarUpcomingRow(
+                            pred = pred,
+                            today = todayDate,
+                            tag = "ex-cal-pred-up-${pred.show.id}",
+                            onClick = { send(ExIntent.OpenShow(pred.show.id)) },
+                            modifier = exAnimateItem(),
+                        )
+                    }
                 }
             }
         }
@@ -431,8 +460,8 @@ private fun ExCalendarEpisodeRow(
 }
 
 /**
- * 预测行：封面 + 节目名 +「上次 M月d日 · 平均 N 天一更」；右侧是预计日期（今天 / 明天 / 后天 / M月d日，
- * 预计已过时显示「预计已到」+「超期 N 天」）。点击进节目详情。
+ * 预测行：封面 + 节目名 +「上次 M月d日 · 排期说明」；右侧是预计日期（今天 / 明天 / 后天 / M月d日）；
+ * 已超期时显示「超期 N 天」+「预计 M月d日」。点击进节目详情。
  */
 @Composable
 private fun ExCalendarUpcomingRow(
@@ -446,8 +475,6 @@ private fun ExCalendarUpcomingRow(
     val dueDate = ReleaseCalendarRules.localDate(pred.dueDayMs)
     val lastDate = ReleaseCalendarRules.localDate(pred.lastDayMs)
     val overdue = pred.overdueDays > 0
-    val dueLabel = if (overdue) "预计已到" else exCalendarRelDay(dueDate, today)
-    val dueIsToday = overdue || dueDate == today
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -468,7 +495,7 @@ private fun ExCalendarUpcomingRow(
             )
             Spacer(Modifier.height(2.dp))
             ExText(
-                text = "上次 ${lastDate.monthValue}月${lastDate.dayOfMonth}日 · 平均 ${pred.intervalDays} 天一更",
+                text = "上次 ${lastDate.monthValue}月${lastDate.dayOfMonth}日 · ${pred.scheduleLabel}",
                 size = 12.sp,
                 weight = FontWeight.Medium,
                 color = p.onSurfaceVariant,
@@ -478,16 +505,16 @@ private fun ExCalendarUpcomingRow(
         Spacer(Modifier.width(8.dp))
         Column(horizontalAlignment = Alignment.End) {
             ExText(
-                text = dueLabel,
+                text = if (overdue) "超期 ${pred.overdueDays} 天" else exCalendarRelDay(dueDate, today),
                 size = 13.sp,
                 weight = FontWeight.SemiBold,
-                color = if (dueIsToday) p.primary else p.onSurface,
+                color = if (!overdue && dueDate == today) p.primary else p.onSurface,
                 tabularNums = true,
                 textAlign = TextAlign.End,
             )
             if (overdue) {
                 ExText(
-                    text = "超期 ${pred.overdueDays} 天",
+                    text = "预计 ${dueDate.monthValue}月${dueDate.dayOfMonth}日",
                     size = 11.sp,
                     weight = FontWeight.Medium,
                     color = p.onSurfaceFaint,

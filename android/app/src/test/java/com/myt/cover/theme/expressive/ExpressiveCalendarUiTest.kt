@@ -35,8 +35,9 @@ import java.time.ZoneId
 
 /**
  * 已订阅播客「更新日历」：
- * 月历网格（实心点已更新 / 空心环预计更新 / 今天浅主色圆 / 选中日实心主色圆）→ 选中日明细 →「即将更新」预测列表；
- * 预测口径由 [ReleaseCalendarRules] 覆盖，这里验证映射与页面交互（选日、翻月、回今天、空态、入口、点击意图）。
+ * 月历网格（实心点已更新 / 空心环预计更新，只标未超期 / 今天浅主色圆 / 选中日实心主色圆）→ 选中日明细 →
+ *「即将更新」+「已超期」两个预测列表；预测口径由 [ReleaseCalendarRules] 覆盖，这里验证映射与页面交互
+ *（选日、翻月、回今天、空态、入口、点击意图）。
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.LEGACY)
@@ -65,8 +66,8 @@ class ExpressiveCalendarUiTest {
         audioUrl = null, isSample = true, pubDateMs = pub,
     )
 
-    // 2026-12-28 是周一。甲：周更（下集预计今天）；乙：双周更（今天已发 b3，下集 2027-01-11）；
-    // 丙：周更但上一集 12-15（预计 12-22 已过 → 回填今天，超期 6 天）；丁：只有一集 → 不可预测。
+    // 2026-12-28 是周一。甲：每周一更，下集预计今天；乙：双周更（平均 14 天一更），今天已发 b3，下集 2027-01-11；
+    // 丙：每周二更但上一集 12-15（预计 12-22 已过 → 超期 6 天，不回填今天）；丁：只有一集 → 不可预测。
     private val shows = listOf(show("a", "节目甲"), show("b", "节目乙"), show("c", "节目丙"), show("d", "节目丁"))
     private val epsByShow = mapOf(
         "a" to listOf(ep("a1", "a", at(2026, 12, 7)), ep("a2", "a", at(2026, 12, 14)), ep("a3", "a", at(2026, 12, 21))),
@@ -129,17 +130,21 @@ class ExpressiveCalendarUiTest {
         assertEquals(day(2026, 12, 28), cal.todayMs)
         assertEquals(4, cal.subscribed)
         assertEquals(1, cal.unpredicted)
-        // 今天：丙（超期 6 天）排甲（刚好今天）前；乙下集在 2027-01-11
+        // 按预计日期升序：丙（预计 12-22，超期 6 天）、甲（今天 12-28）、乙（2027-01-11）
         assertEquals(listOf("c", "a", "b"), cal.predictions.map { it.show.id })
         val c = cal.predictions[0]
-        assertEquals(day(2026, 12, 28), c.dueDayMs)
+        assertEquals(day(2026, 12, 22), c.dueDayMs)
         assertEquals(6, c.overdueDays)
-        assertEquals(7, c.intervalDays)
+        assertEquals("每周二更新", c.scheduleLabel)
         assertEquals(day(2026, 12, 15), c.lastDayMs)
+        val a = cal.predictions[1]
+        assertEquals(day(2026, 12, 28), a.dueDayMs)
+        assertEquals(0, a.overdueDays)
+        assertEquals("每周一更新", a.scheduleLabel)
         val b = cal.predictions[2]
         assertEquals(day(2027, 1, 11), b.dueDayMs)
-        assertEquals(14, b.intervalDays)
         assertEquals(0, b.overdueDays)
+        assertEquals("平均 14 天一更", b.scheduleLabel)
         // 已发布单集（映射回 ExEpisode 并保留收藏 / 下载 / 新集标记）
         val dec14 = cal.releasedByDay[day(2026, 12, 14)].orEmpty()
         assertEquals(listOf("a2", "b2"), dec14.map { it.id })
@@ -151,14 +156,17 @@ class ExpressiveCalendarUiTest {
     }
 
     @Test
-    fun grid_marks_today_released_and_predicted_days() {
+    fun grid_marks_today_released_and_only_upcoming_predictions() {
         launch(calendarState())
         compose.waitForIdle()
         compose.onNodeWithTag("ex-cal-month").assertExists()
         compose.onNodeWithText("2026年12月").assertExists()
-        // 今天：1 集更新 + 2 个预计（丙、甲）
+        // 今天：1 集更新 + 1 个预计（甲）；超期的丙不落到今天的格子里
         compose.onNodeWithTag("ex-cal-day-2026-12-28")
-            .assert(hasContentDescription("12月28日，今天，更新 1 集，预计更新 2 个", substring = true))
+            .assert(hasContentDescription("12月28日，今天，更新 1 集，预计更新 1 个", substring = true))
+        // 12-22：丙的预计日已经过去（超期）→ 不在网格上标预计
+        compose.onNodeWithTag("ex-cal-day-2026-12-22")
+            .assert(!hasContentDescription("预计更新", substring = true))
         // 12-14：甲、乙各一集
         compose.onNodeWithTag("ex-cal-day-2026-12-14")
             .assert(hasContentDescription("更新 2 集", substring = true))
@@ -166,23 +174,31 @@ class ExpressiveCalendarUiTest {
         compose.onNodeWithTag("ex-cal-day-2026-12-20")
             .assert(hasContentDescription("更新 1 集", substring = true))
             .assert(!hasContentDescription("预计更新", substring = true))
-        // 选中日（默认今天）明细：已更新 b3 + 预计节目丙（预计已到 · 超期 6 天）/ 节目甲（今天）
+        // 选中日（默认今天）明细：已更新 b3 + 预计节目甲（今天）；超期的丙不混进今天的明细
         compose.onNodeWithText("今天 · 12月28日 周一").assertExists()
         compose.onNodeWithText("1 集更新").assertExists()
         compose.onNodeWithTag("ex-cal-ep-b3").assertExists()
-        compose.onNodeWithTag("ex-cal-pred-day-c").assert(hasText("节目丙", substring = true))
-        compose.onNodeWithTag("ex-cal-pred-day-c").assert(hasText("预计已到", substring = true))
-        compose.onNodeWithTag("ex-cal-pred-day-c").assert(hasText("超期 6 天", substring = true))
-        compose.onNodeWithTag("ex-cal-pred-day-a").assert(hasText("今天", substring = true))
+        compose.onNodeWithTag("ex-cal-pred-day-a")
+            .assert(hasText("节目甲", substring = true))
+            .assert(hasText("上次 12月21日 · 每周一更新", substring = true))
+            .assert(hasText("今天", substring = true))
+        compose.onNodeWithTag("ex-cal-pred-day-c").assertDoesNotExist()
         assertTrue(texts("第 b3 集") >= 1)
-        // 「即将更新」整表：3 个节目；乙排最后，预计 1月11日，平均 14 天一更，上次 12月28日
+        // 「即将更新」整表：2 个节目（甲、乙）；乙排最后，预计 1月11日，平均 14 天一更，上次 12月28日
         compose.onNodeWithTag("ex-calendar").performScrollToNode(hasText("即将更新"))
-        compose.onNodeWithText("3 个节目").assertExists()
+        compose.onNodeWithText("2 个节目").assertExists()
         compose.onNodeWithTag("ex-calendar").performScrollToNode(hasTestTag("ex-cal-pred-up-b"))
         compose.onNodeWithTag("ex-cal-pred-up-b")
             .assert(hasText("上次 12月28日 · 平均 14 天一更", substring = true))
             .assert(hasText("1月11日", substring = true))
-        compose.onNodeWithTag("ex-cal-pred-up-c").assert(hasText("超期 6 天", substring = true))
+        // 「已超期」列表：1 个节目（丙），显示超期天数与原预计日
+        compose.onNodeWithTag("ex-calendar").performScrollToNode(hasTestTag("ex-cal-pred-up-c"))
+        compose.onNodeWithText("已超期").assertExists()
+        compose.onNodeWithText("1 个节目").assertExists()
+        compose.onNodeWithTag("ex-cal-pred-up-c")
+            .assert(hasText("上次 12月15日 · 每周二更新", substring = true))
+            .assert(hasText("超期 6 天", substring = true))
+            .assert(hasText("预计 12月22日", substring = true))
     }
 
     @Test
@@ -212,6 +228,9 @@ class ExpressiveCalendarUiTest {
         // 非本月且未选日：不显示选中日明细；本月 12-28 只作为 1 月网格开头的补位格出现
         assertTrue(compose.onAllNodesWithText("今天 · ", substring = true).fetchSemanticsNodes().isEmpty())
         compose.onNodeWithTag("ex-cal-day-2026-12-28").assertExists()
+        // 1 月网格里 2027-01-11 标出乙的预计更新（空心环）
+        compose.onNodeWithTag("ex-cal-day-2027-1-11")
+            .assert(hasContentDescription("预计更新 1 个", substring = true))
         // 点补位格（12-28）：切回 2026 年 12 月并选中当天
         compose.onNodeWithTag("ex-cal-day-2026-12-28").performClick()
         compose.waitForIdle()
@@ -240,13 +259,17 @@ class ExpressiveCalendarUiTest {
         compose.onNodeWithTag("ex-cal-ep-b3").performClick()
         assertEquals(listOf<ExIntent>(ExIntent.PlayEpisode("b3", openPlayer = true)), intents)
         intents.clear()
-        compose.onNodeWithTag("ex-cal-pred-day-c").performClick()
-        assertEquals(listOf<ExIntent>(ExIntent.OpenShow("c")), intents)
+        compose.onNodeWithTag("ex-cal-pred-day-a").performClick()
+        assertEquals(listOf<ExIntent>(ExIntent.OpenShow("a")), intents)
         intents.clear()
         compose.onNodeWithTag("ex-calendar").performScrollToNode(hasTestTag("ex-cal-pred-up-b"))
         // 滚到视口最低处时该行会落在悬浮底栏之下（底栏在页面转场之外叠放）；这里直接触发语义点击验证意图。
         compose.onNodeWithTag("ex-cal-pred-up-b").performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(listOf<ExIntent>(ExIntent.OpenShow("b")), intents)
+        intents.clear()
+        compose.onNodeWithTag("ex-calendar").performScrollToNode(hasTestTag("ex-cal-pred-up-c"))
+        compose.onNodeWithTag("ex-cal-pred-up-c").performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(listOf<ExIntent>(ExIntent.OpenShow("c")), intents)
     }
 
     @Test

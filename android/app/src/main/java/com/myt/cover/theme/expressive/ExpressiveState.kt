@@ -36,7 +36,7 @@ data class ExCalendar(
     val todayMs: Long = 0L,
     /** 日期（本地零点毫秒）→ 当天发布的单集（按发布时间升序）。 */
     val releasedByDay: Map<Long, List<ExEpisode>> = emptyMap(),
-    /** 各订阅节目的下集预测（按预计日期升序，超期回填今天的排最前）。 */
+    /** 各订阅节目的下集预测（按预计日期升序）。 */
     val predictions: List<ExShowPrediction> = emptyList(),
     /** 已订阅节目总数。 */
     val subscribed: Int = 0,
@@ -44,19 +44,19 @@ data class ExCalendar(
     val unpredicted: Int = 0,
 )
 
-/** 某个订阅节目的下集预测：上次发布日 + 最近至多 8 次发布间隔的平均值。 */
+/** 某个订阅节目的下集预测：优先按星期排期推算，拟合不上时按平均发布间隔兜底。 */
 @Immutable
 data class ExShowPrediction(
     val show: Show,
-    /** 预计下次更新的日期（本地零点毫秒）；预计已过时就是今天。 */
+    /** 预计下次更新的本地日期（本地零点毫秒）；已超期时仍是推算出的那一天，不回填今天。 */
     val dueDayMs: Long,
     /** 上一集发布的日期（本地零点毫秒）。 */
     val lastDayMs: Long,
-    /** 平均发布间隔（天，四舍五入且至少 1）。 */
-    val intervalDays: Int,
     /** 预计日期已经过去几天；0 = 今天或未来。 */
     val overdueDays: Int,
-    /** 参与平均的间隔数。 */
+    /** 排期说明：「每周一、三更新」「工作日更新」「每天更新」或「平均 14 天一更」。 */
+    val scheduleLabel: String,
+    /** 参与统计的间隔数（最多 8 个）。 */
     val gapCount: Int,
 )
 
@@ -1141,7 +1141,7 @@ data class ExUiState(
     val feedInput: String = "",
     /** 添加订阅浮层里的「推荐订阅」：与经典 AddFeedSheet 同两份（daily / hidden 在目录里的节目）。 */
     val feedRecommended: List<ExShowCard> = emptyList(),
-    /** 订阅节目的「更新日历」：已发布单集按天归组 + 各节目按平均发布间隔推算的下集日期（仅日历页填充）。 */
+    /** 订阅节目的「更新日历」：已发布单集按天归组 + 各节目推算的下集日期（仅日历页填充）。 */
     val calendar: ExCalendar = ExCalendar(),
     /** 更新日历显示的月份（`year * 12 + month0`）；-1 = 跟随今天所在月。 */
     val calendarMonth: Int = -1,

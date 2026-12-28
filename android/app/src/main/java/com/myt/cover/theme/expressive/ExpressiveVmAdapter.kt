@@ -837,7 +837,7 @@ class ExpressiveBridge internal constructor(
             } else {
                 emptyList()
             }
-            // 更新日历：订阅节目（含外部 RSS）的已发布记录 + 按平均发布间隔推算的下集日期；只在日历视图里算。
+            // 更新日历：订阅节目（含外部 RSS）的已发布记录 + 按排期星期 / 平均间隔推算的下集日期；只在日历视图里算。
             val calendar = if (ui.view == ExView.Calendar) {
                 ExpressiveMapping.calendar(
                     shows = shows,

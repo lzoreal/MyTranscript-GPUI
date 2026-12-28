@@ -135,7 +135,7 @@ object ExpressiveMapping {
     }
 
     /**
-     * 已订阅播客的更新日历：规则计算交给 [ReleaseCalendarRules.snapshot]（平均间隔预测下集日期），
+     * 已订阅播客的更新日历：规则计算交给 [ReleaseCalendarRules.snapshot]（优先星期排期，拟合不上按平均间隔），
      * 这里只把结果翻译成主题状态——已发布单集走 [toExEpisode]（保留收藏 / 下载 / 新集标记）。
      */
     fun calendar(
@@ -162,8 +162,8 @@ object ExpressiveMapping {
                 show = show,
                 dueDayMs = p.dueDayMs,
                 lastDayMs = p.lastDayMs,
-                intervalDays = p.intervalDays,
                 overdueDays = p.overdueDays,
+                scheduleLabel = p.scheduleLabel,
                 gapCount = p.gapCount,
             )
         }
