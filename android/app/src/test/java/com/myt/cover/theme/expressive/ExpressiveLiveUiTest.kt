@@ -294,6 +294,24 @@ class ExpressiveLiveUiTest {
         compose.onNodeWithText("逐词高亮").assertExists()
     }
 
+    @Test
+    fun live_blank_area_does_not_trigger_word_lookup() {
+        val live = liveOn(
+            lines = listOf(ExLiveLine(0.0, "0:00", "Hi.")),
+            aheadSec = 42.6,
+        )
+        launch(base(ExView.Transcript, live))
+        val node = compose.onNodeWithText("Hi.")
+        node.assertExists()
+        // 行尾大片空白：旧逻辑按最近字符会误查 "Hi"，新逻辑必须不触发查词。
+        node.performTouchInput { click(Offset(width - 4f, centerY)) }
+        compose.waitForIdle()
+        assertTrue(
+            "点空白不应发查词意图，实际 $intents",
+            intents.none { it is ExIntent.WordTap },
+        )
+    }
+
     /* ------------------------------------------------------------ 设置页 */
 
     @Test

@@ -1139,24 +1139,6 @@ private fun ReaderPanelRow(
     }
 }
 
-private fun wordRangeAt(text: String, offset: Int): IntRange? {
-    if (text.isEmpty()) return null
-    var i = offset.coerceIn(0, text.length - 1)
-    if (!text[i].isLetter() && i > 0 && text[i - 1].isLetter()) i--
-    while (i >= 0 && !text[i].isLetter()) i--
-    if (i < 0) return null
-    var l = i
-    while (l > 0 && (text[l - 1].isLetter() || text[l - 1] == '\'' || text[l - 1] == '’')) l--
-    var r = i
-    while (r < text.length - 1 && (text[r + 1].isLetter() || text[r + 1] == '\'' || text[r + 1] == '’')) r++
-    return if (text.substring(l, r + 1).any { it.isLetter() }) l..r else null
-}
-
-private fun wordAt(text: String, offset: Int): String? {
-    val range = wordRangeAt(text, offset) ?: return null
-    return text.substring(range.first, range.last + 1).trim('\'', '’').takeIf { it.any { ch -> ch.isLetter() } }
-}
-
 /** 经典文字稿生词下划线区间（学习=金 / 已掌握=主色薄荷绿；已忽略只降透明不画线）。 */
 private data class ReaderVocabRange(val start: Int, val end: Int, val status: VocabStatus)
 
@@ -1440,6 +1422,7 @@ private fun TranscriptRow(
     )
     val lookupPadH = with(density) { 3.dp.toPx() }
     val lookupPadV = with(density) { 2.dp.toPx() }
+    val lookupSlopPx = with(density) { 8.dp.toPx() }
     LaunchedEffect(targetRect) {
         val target = targetRect ?: return@LaunchedEffect
         if (highlightRect.value.width <= 0f) {
@@ -1462,38 +1445,50 @@ private fun TranscriptRow(
     val baseModifier = if (wordLookupMode) {
         Modifier
             .fillMaxWidth()
-            .pointerInput(line.index, wordLookupMode) {
+            .pointerInput(line.index, wordLookupMode, text.text) {
+                var downWord: String? = null
                 detectTapGestures(
                     onPress = { down ->
                         val l = layout
+                        val txt = text.text
                         val range = if (l != null) {
-                            wordRangeAt(text.text, l.getOffsetForPosition(down))
+                            WordSelection.rangeAtPoint(l, txt, down, lookupSlopPx)
                         } else {
                             null
                         }
-                        val pathRect = if (l != null && range != null) {
-                            runCatching { l.getPathForRange(range.first, range.last + 1).getBounds() }.getOrNull()
+                        val word = range?.let { WordSelection.wordOf(txt, it) }
+                        if (l != null && range != null && word != null) {
+                            // 按下即锁定手指下的词并高亮，松手沿用同一词，避免中途滚动/位移造成错词。
+                            downWord = word
+                            val pathRect = WordSelection.boundsOf(l, range)
+                            lookupRect = pathRect?.let {
+                                Rect(
+                                    it.left - lookupPadH,
+                                    it.top - lookupPadV,
+                                    it.right + lookupPadH,
+                                    it.bottom + lookupPadV,
+                                )
+                            }
+                            lookupPressed = lookupRect != null
                         } else {
-                            null
+                            downWord = null
+                            lookupRect = null
+                            lookupPressed = false
                         }
-                        lookupRect = pathRect?.takeIf { it.width > 0f }?.let {
-                            Rect(
-                                it.left - lookupPadH,
-                                it.top - lookupPadV,
-                                it.right + lookupPadH,
-                                it.bottom + lookupPadV,
-                            )
-                        }
-                        lookupPressed = lookupRect != null
                         try {
-                            tryAwaitRelease()
+                            val released = tryAwaitRelease()
+                            if (!released) {
+                                downWord = null
+                                lookupRect = null
+                            }
                         } finally {
                             lookupPressed = false
                         }
                     },
-                    onTap = { pos ->
-                        val idx = layout?.getOffsetForPosition(pos)
-                        val word = idx?.let { wordAt(text.text, it) }
+                    onTap = { _ ->
+                        val word = downWord
+                        downWord = null
+                        lookupRect = null
                         if (word != null) {
                             onWordTap(
                                 WordTarget(
@@ -1506,7 +1501,12 @@ private fun TranscriptRow(
                             )
                         }
                     },
-                    onLongPress = { onLineLongPress(line) },
+                    onLongPress = {
+                        downWord = null
+                        lookupRect = null
+                        lookupPressed = false
+                        onLineLongPress(line)
+                    },
                 )
             }
     } else {

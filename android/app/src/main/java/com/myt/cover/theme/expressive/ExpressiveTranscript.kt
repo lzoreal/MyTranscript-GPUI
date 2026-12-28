@@ -23,6 +23,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableDoubleStateOf
 import com.myt.cover.model.WordTime
 import com.myt.cover.ui.Motion
+import com.myt.cover.ui.WordSelection
 import com.myt.cover.ui.motion.Signature
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
@@ -1201,19 +1202,73 @@ private fun WordTimedLineText(
             )
         }
     }
+    // 查词按下高亮：按下即锁定手指下的词并铺一层圆角强调块，松手沿用同一词。
+    var lookupRect by remember(line) { mutableStateOf<Rect?>(null) }
+    var lookupPressed by remember(line) { mutableStateOf(false) }
+    val lookupAlpha = animateFloatAsState(
+        targetValue = if (lookupPressed) 1f else 0f,
+        animationSpec = if (motionOn) tween(durationMillis = Motion.FAST, easing = Motion.Std) else snap(),
+        label = "exWordLookupPress",
+    )
+    val lookupPadH = with(density) { 3.dp.toPx() }
+    val lookupPadV = with(density) { 2.dp.toPx() }
+    val lookupSlopPx = with(density) { 8.dp.toPx() }
     Text(
         text = annotated,
         modifier = Modifier
             .fillMaxWidth()
             .then(
                 if (wordLookup) {
-                    Modifier.pointerInput(line, words, wordLookup) {
+                    Modifier.pointerInput(line, words, wordLookup, tapText) {
+                        var downWord: String? = null
                         detectTapGestures(
-                            onTap = { pos ->
-                                val idx = layout?.getOffsetForPosition(pos) ?: return@detectTapGestures
-                                ExpressiveMapping.wordAt(tapText, idx)?.let { latestWordTap(it) }
+                            onPress = { down ->
+                                val l = layout
+                                val range = if (l != null) {
+                                    WordSelection.rangeAtPoint(l, tapText, down, lookupSlopPx)
+                                } else {
+                                    null
+                                }
+                                val word = range?.let { WordSelection.wordOf(tapText, it) }
+                                if (l != null && range != null && word != null) {
+                                    downWord = word
+                                    val b = WordSelection.boundsOf(l, range)
+                                    lookupRect = b?.let {
+                                        Rect(
+                                            left = it.left - lookupPadH,
+                                            top = it.top - lookupPadV,
+                                            right = it.right + lookupPadH,
+                                            bottom = it.bottom + lookupPadV,
+                                        )
+                                    }
+                                    lookupPressed = lookupRect != null
+                                } else {
+                                    downWord = null
+                                    lookupRect = null
+                                    lookupPressed = false
+                                }
+                                try {
+                                    val released = tryAwaitRelease()
+                                    if (!released) {
+                                        downWord = null
+                                        lookupRect = null
+                                    }
+                                } finally {
+                                    lookupPressed = false
+                                }
                             },
-                            onLongPress = { latestLongClick() },
+                            onTap = { _ ->
+                                val word = downWord
+                                downWord = null
+                                lookupRect = null
+                                if (word != null) latestWordTap(word)
+                            },
+                            onLongPress = {
+                                downWord = null
+                                lookupRect = null
+                                lookupPressed = false
+                                latestLongClick()
+                            },
                         )
                     }
                 } else Modifier
@@ -1226,6 +1281,16 @@ private fun WordTimedLineText(
                         color = pillColor.copy(alpha = pillColor.alpha * alpha),
                         topLeft = r.topLeft,
                         size = r.size,
+                        cornerRadius = CornerRadius(radius, radius),
+                    )
+                }
+                val lr = lookupRect
+                val lk = lookupAlpha.value
+                if (lk > 0.01f && lr != null && lr.width > 0f) {
+                    drawRoundRect(
+                        color = pillColor.copy(alpha = (pillColor.alpha * 1.35f).coerceAtMost(0.40f) * lk),
+                        topLeft = lr.topLeft,
+                        size = lr.size,
                         cornerRadius = CornerRadius(radius, radius),
                     )
                 }
@@ -1574,12 +1639,26 @@ private fun EnLineText(
         )
         return
     }
-    val dark = exPalette().dark
-    val fontPx = with(LocalDensity.current) { size.toPx() }
+    val p = exPalette()
+    val dark = p.dark
+    val density = LocalDensity.current
+    val fontPx = with(density) { size.toPx() }
+    val lookupPadH = with(density) { 3.dp.toPx() }
+    val lookupPadV = with(density) { 2.dp.toPx() }
+    val lookupSlopPx = with(density) { 8.dp.toPx() }
+    val lookupRadius = with(density) { 7.dp.toPx() }
+    val pressedColor = p.primary.copy(alpha = 0.26f)
     val (annotated, markRanges) = remember(text, color, marks) { exMarkedPlainText(text, color, marks) }
     val latestTap by rememberUpdatedState(onWordTap)
     val latestLong by rememberUpdatedState(onLongClick)
     var layout by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
+    var lookupRect by remember(text) { mutableStateOf<Rect?>(null) }
+    var lookupPressed by remember(text) { mutableStateOf(false) }
+    val lookupAlpha = animateFloatAsState(
+        targetValue = if (lookupPressed) 1f else 0f,
+        animationSpec = tween(durationMillis = Motion.FAST, easing = Motion.Std),
+        label = "exLineLookupPress",
+    )
     Text(
         text = annotated,
         color = color,
@@ -1591,16 +1670,71 @@ private fun EnLineText(
         onTextLayout = { layout = it },
         modifier = Modifier
             .fillMaxWidth()
-            .drawBehind { layout?.let { drawExMarkRanges(it, markRanges, fontPx, dark) } }
+            .drawBehind {
+                val lr = lookupRect
+                val lk = lookupAlpha.value
+                if (lk > 0.01f && lr != null && lr.width > 0f) {
+                    drawRoundRect(
+                        color = pressedColor.copy(alpha = pressedColor.alpha * lk),
+                        topLeft = lr.topLeft,
+                        size = lr.size,
+                        cornerRadius = CornerRadius(lookupRadius, lookupRadius),
+                    )
+                }
+                layout?.let { drawExMarkRanges(it, markRanges, fontPx, dark) }
+            }
             .then(
                 if (lookup) {
                     Modifier.pointerInput(text) {
+                        var downWord: String? = null
                         detectTapGestures(
-                            onTap = { pos ->
-                                val idx = layout?.getOffsetForPosition(pos) ?: return@detectTapGestures
-                                ExpressiveMapping.wordAt(text, idx)?.let(latestTap)
+                            onPress = { down ->
+                                val l = layout
+                                val range = if (l != null) {
+                                    WordSelection.rangeAtPoint(l, text, down, lookupSlopPx)
+                                } else {
+                                    null
+                                }
+                                val word = range?.let { WordSelection.wordOf(text, it) }
+                                if (l != null && range != null && word != null) {
+                                    downWord = word
+                                    val b = WordSelection.boundsOf(l, range)
+                                    lookupRect = b?.let {
+                                        Rect(
+                                            left = it.left - lookupPadH,
+                                            top = it.top - lookupPadV,
+                                            right = it.right + lookupPadH,
+                                            bottom = it.bottom + lookupPadV,
+                                        )
+                                    }
+                                    lookupPressed = lookupRect != null
+                                } else {
+                                    downWord = null
+                                    lookupRect = null
+                                    lookupPressed = false
+                                }
+                                try {
+                                    val released = tryAwaitRelease()
+                                    if (!released) {
+                                        downWord = null
+                                        lookupRect = null
+                                    }
+                                } finally {
+                                    lookupPressed = false
+                                }
                             },
-                            onLongPress = { latestLong() },
+                            onTap = { _ ->
+                                val word = downWord
+                                downWord = null
+                                lookupRect = null
+                                if (word != null) latestTap(word)
+                            },
+                            onLongPress = {
+                                downWord = null
+                                lookupRect = null
+                                lookupPressed = false
+                                latestLong()
+                            },
                         )
                     }
                 } else Modifier

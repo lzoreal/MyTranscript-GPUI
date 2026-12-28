@@ -41,6 +41,7 @@ import com.myt.cover.reader.StudyCards
 import com.myt.cover.reader.VocabItem
 import com.myt.cover.reader.VocabStatus
 import com.myt.cover.reader.VocabStore
+import com.myt.cover.ui.WordSelection
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -1580,26 +1581,12 @@ object ExpressiveMapping {
 
     /**
      * 查词：字符下标 → 所在英文单词的下标区间（与经典 ReaderScreen 的 wordRangeAt 同口径）。
-     * 只认字母与词内撇号（' / ’）；落在标点或空白上回退到前一个字母；没有字母返回 null。
+     * 认字母与词内撇号/连字符；落在标点或空白上回退到前一个字母；没有字母返回 null。
      */
-    fun wordRangeAt(text: String, offset: Int): IntRange? {
-        if (text.isEmpty()) return null
-        var i = offset.coerceIn(0, text.length - 1)
-        if (!text[i].isLetter() && i > 0 && text[i - 1].isLetter()) i--
-        while (i >= 0 && !text[i].isLetter()) i--
-        if (i < 0) return null
-        var l = i
-        while (l > 0 && (text[l - 1].isLetter() || text[l - 1] == '\'' || text[l - 1] == '’')) l--
-        var r = i
-        while (r < text.length - 1 && (text[r + 1].isLetter() || text[r + 1] == '\'' || text[r + 1] == '’')) r++
-        return if (text.substring(l, r + 1).any { it.isLetter() }) l..r else null
-    }
+    fun wordRangeAt(text: String, offset: Int): IntRange? = WordSelection.rangeAt(text, offset)
 
     /** 查词：字符下标 → 单词文本（去掉首尾引号；不含字母返回 null）。 */
-    fun wordAt(text: String, offset: Int): String? {
-        val range = wordRangeAt(text, offset) ?: return null
-        return text.substring(range.first, range.last + 1).trim('\'', '’').takeIf { w -> w.any { it.isLetter() } }
-    }
+    fun wordAt(text: String, offset: Int): String? = WordSelection.wordAt(text, offset)
 
     /** 查词卡：查词目标 + 生词本已有条目（null = 未收录）+ 词形提示 + AI 释义可用性 → 主题状态。 */
     fun wordCard(
