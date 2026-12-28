@@ -3,6 +3,13 @@ package com.myt.cover.reader
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** 生词三态（对齐 Windows `mt_core::study`）：学习中 / 已掌握 / 已忽略。 */
+enum class VocabStatus(val label: String) {
+    Learning("学习中"),
+    Known("已掌握"),
+    Ignored("已忽略"),
+}
+
 /** 生词本条目：单词 + 用户释义 + 出处句子与时间点。 */
 data class VocabItem(
     val word: String,
@@ -12,7 +19,15 @@ data class VocabItem(
     val startSec: Double,
     val known: Boolean,
     val at: Long,
-)
+    /** 用户主动忽略：仍在生词本里，但正文不再画下划线、词条整体降透明。 */
+    val ignored: Boolean = false,
+) {
+    val status: VocabStatus get() = when {
+        ignored -> VocabStatus.Ignored
+        known -> VocabStatus.Known
+        else -> VocabStatus.Learning
+    }
+}
 
 object VocabStore {
     const val MAX = 1000
@@ -31,6 +46,7 @@ object VocabStore {
                     .put("startSec", v.startSec)
                     .put("known", v.known)
                     .put("at", v.at)
+                    .put("ignored", v.ignored)
             )
         }
         return arr.toString()
@@ -52,6 +68,7 @@ object VocabStore {
                     startSec = o.optDouble("startSec", 0.0),
                     known = o.optBoolean("known", false),
                     at = o.optLong("at", 0L),
+                    ignored = o.optBoolean("ignored", false),
                 )
             }
         }.getOrDefault(emptyList())

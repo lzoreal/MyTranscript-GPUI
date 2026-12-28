@@ -9,6 +9,7 @@ import com.myt.cover.data.GeminiProtocol
 import com.myt.cover.data.ShareRules
 import com.myt.cover.reader.SearchField
 import com.myt.cover.reader.SkipLevel
+import com.myt.cover.reader.VocabStatus
 import com.myt.cover.reader.VocabStore
 import com.myt.cover.ui.formatCacheSize
 import org.junit.Assert.assertEquals
@@ -2825,6 +2826,19 @@ class ExpressiveThemeTest {
         c.send(ExIntent.WordTap(word, "ep-0", line.en, line.zh, line.startSec))
         assertEquals(true, c.state.word!!.existingKnown)
 
+        // 三态切换（对齐 Windows）：已忽略 → 面板不关、状态即时刷新；再切回已掌握
+        c.send(ExIntent.SetWordStatus(word, VocabStatus.Ignored))
+        assertEquals(ExSheet.Word, c.state.sheet)
+        assertEquals(false, c.state.word!!.existingKnown)
+        assertTrue(c.state.word!!.existingIgnored)
+        assertEquals(VocabStatus.Ignored, c.state.word!!.existingStatus)
+        assertTrue(c.state.vocab.first { it.word == word }.ignored)
+        c.send(ExIntent.SetWordStatus(word, VocabStatus.Known))
+        assertEquals(ExSheet.Word, c.state.sheet)
+        assertEquals(true, c.state.word!!.existingKnown)
+        assertFalse(c.state.word!!.existingIgnored)
+        assertEquals(VocabStatus.Known, c.state.word!!.existingStatus)
+
         // 更新释义：保留已掌握状态；空释义不覆盖旧释义
         c.send(ExIntent.SaveWord(word, "ep-0", line.en, line.startSec, "第二版释义"))
         c.send(ExIntent.WordTap(word, "ep-0", line.en, line.zh, line.startSec))
@@ -3093,6 +3107,16 @@ class ExpressiveThemeTest {
         // 生词本管理：切换已掌握 / 移除
         c.send(ExIntent.ToggleWordKnown("resonance"))
         assertTrue(c.state.vocab.first { it.word == "resonance" }.known)
+        c.send(ExIntent.SetWordStatus("resonance", VocabStatus.Ignored))
+        val ignored = c.state.vocab.first { it.word == "resonance" }
+        assertTrue(ignored.ignored)
+        assertFalse(ignored.known)
+        assertEquals(VocabStatus.Ignored, ignored.status)
+        c.send(ExIntent.ToggleWordKnown("resonance"))
+        val restored = c.state.vocab.first { it.word == "resonance" }
+        assertFalse(restored.ignored)
+        // Toggle 是 known 布尔取反：从已忽略（known=false）切回已掌握。
+        assertTrue(restored.known)
         c.send(ExIntent.RemoveWord("resonance"))
         assertEquals(listOf("curiosity"), c.state.vocab.map { it.word })
 

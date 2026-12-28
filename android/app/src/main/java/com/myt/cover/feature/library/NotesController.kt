@@ -11,6 +11,7 @@ import com.myt.cover.reader.Intensive
 import com.myt.cover.reader.NoteItem
 import com.myt.cover.reader.PlayQueue
 import com.myt.cover.reader.VocabItem
+import com.myt.cover.reader.VocabStatus
 import com.myt.cover.reader.VocabStore
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -550,13 +551,35 @@ class NotesController(
         var changed: VocabItem? = null
         val next = state.vocab.map {
             if (VocabStore.keyOf(it.word) == key) {
-                it.copy(known = !it.known).also { updated -> changed = updated }
+                it.copy(known = !it.known, ignored = false).also { updated -> changed = updated }
             } else it
         }
         if (changed == null) return
         emit(state.copy(vocab = next))
         prefs.vocabJson = VocabStore.encode(next)
         toast(if (changed!!.known) "已标记为已掌握" else "改回学习中")
+    }
+
+    /** 生词三态切换（对齐 Windows 查词面板的 学习中 / 已掌握 / 已忽略）。 */
+    fun setVocabStatus(word: String, status: VocabStatus) {
+        val key = VocabStore.keyOf(word)
+        var changed: VocabItem? = null
+        val next = state.vocab.map {
+            if (VocabStore.keyOf(it.word) == key) {
+                it.copy(known = status == VocabStatus.Known, ignored = status == VocabStatus.Ignored)
+                    .also { updated -> changed = updated }
+            } else it
+        }
+        if (changed == null) return
+        emit(state.copy(vocab = next))
+        prefs.vocabJson = VocabStore.encode(next)
+        toast(
+            when (status) {
+                VocabStatus.Learning -> "改回学习中"
+                VocabStatus.Known -> "已标记为已掌握"
+                VocabStatus.Ignored -> "已忽略该词"
+            }
+        )
     }
 
     fun removeVocab(word: String) {

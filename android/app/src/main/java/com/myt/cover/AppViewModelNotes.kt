@@ -200,6 +200,7 @@ import com.myt.cover.reader.PlayQueue
 import com.myt.cover.reader.ReaderStyle
 import com.myt.cover.reader.SkipLevel
 import com.myt.cover.reader.VocabItem
+import com.myt.cover.reader.VocabStatus
 import com.myt.cover.reader.VocabStore
 import com.myt.cover.subtitle.FloatingSubtitleBus
 import com.myt.cover.subtitle.FloatingSubtitleService
@@ -276,5 +277,6 @@ fun AppViewModel.findVocab(word: String): VocabItem? = notesController.findVocab
 fun AppViewModel.addOrUpdateVocab(word: String, meaning: String, episodeId: String, context: String, startSec: Double) =
         notesController.addOrUpdateVocab(word, meaning, episodeId, context, startSec)
 fun AppViewModel.toggleVocabKnown(word: String) = notesController.toggleVocabKnown(word)
+fun AppViewModel.setVocabStatus(word: String, status: VocabStatus) = notesController.setVocabStatus(word, status)
 fun AppViewModel.removeVocab(word: String) = notesController.removeVocab(word)
 

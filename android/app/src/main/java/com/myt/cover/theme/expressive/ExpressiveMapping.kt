@@ -39,6 +39,8 @@ import com.myt.cover.reader.NoteItem
 import com.myt.cover.reader.PodcastExtras
 import com.myt.cover.reader.StudyCards
 import com.myt.cover.reader.VocabItem
+import com.myt.cover.reader.VocabStatus
+import com.myt.cover.reader.VocabStore
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -337,8 +339,13 @@ object ExpressiveMapping {
                 known = v.known,
                 context = v.context.trim(),
                 at = v.at,
+                ignored = v.ignored,
             )
         }
+
+    /** 生词三态索引：正文按词形（小写去空白）查下划线/忽略态。 */
+    fun vocabMarks(items: List<VocabItem>): Map<String, VocabStatus> =
+        items.associate { VocabStore.keyOf(it.word) to it.status }
 
     /**
      * 收藏单集：遍历目录里的节目 × 单集，只留主设置 `favorites` 里的集（保持目录顺序，与经典收藏页同口径）。
@@ -1601,6 +1608,7 @@ object ExpressiveMapping {
         existingMeaning: String,
         hint: String,
         aiConfigured: Boolean,
+        existingIgnored: Boolean = false,
     ): ExWord = ExWord(
         word = word,
         episodeId = episodeId,
@@ -1611,6 +1619,7 @@ object ExpressiveMapping {
         existingMeaning = existingMeaning,
         hint = hint,
         aiConfigured = aiConfigured,
+        existingIgnored = existingIgnored,
     )
 
     /** 分享面板链接短显（与经典 ShareSheet.shortForSheet 同口径）：超过 50 字截成 47 + …。 */

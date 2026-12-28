@@ -11,6 +11,7 @@ import com.myt.cover.reader.SearchField
 import com.myt.cover.reader.SearchHit
 import com.myt.cover.reader.SkipLevel
 import com.myt.cover.reader.TranscriptSearch
+import com.myt.cover.reader.VocabStatus
 import java.util.Locale
 
 /** 主题内的一级画面。 */
@@ -340,7 +341,7 @@ data class ExNoteItem(
     val source: String,
 )
 
-/** 生词本一行（字幕页「生词」分段）：单词 + 释义 + 已掌握/学习中 + 语境句。 */
+/** 生词本一行（字幕页「生词」分段）：单词 + 释义 + 学习中/已掌握/已忽略 + 语境句。 */
 @Immutable
 data class ExVocabItem(
     val word: String,
@@ -349,7 +350,15 @@ data class ExVocabItem(
     val context: String = "",
     /** 加入时间（毫秒），列表按它倒序。 */
     val at: Long = 0L,
-)
+    /** 用户忽略：保留词条，正文降透明不画下划线。 */
+    val ignored: Boolean = false,
+) {
+    val status: VocabStatus get() = when {
+        ignored -> VocabStatus.Ignored
+        known -> VocabStatus.Known
+        else -> VocabStatus.Learning
+    }
+}
 
 /** 下载一行（已下载或下载中）：封面 + 标题 + 「状态 · 节目名」+ 删除/取消键；下载中另带进度条。 */
 @Immutable
@@ -839,8 +848,9 @@ data class ExLineTarget(
 )
 
 /**
- * 查词卡目标：点到的英文单词 + 出处句 + 已有生词状态（对应经典 WordTarget + WordLookupSheet）。
- * [existingKnown]：null = 生词本未收录；true = 已掌握；false = 学习中。
+ * 查词卡目标：点到的英文单词 + 出处句 + 已有生词状态（对应经典 WordTarget + WordLookupSheet，
+ * 状态对齐 Windows 查词面板三态）。
+ * [existingKnown]：null = 生词本未收录；true = 已掌握 / 学习中；[existingIgnored] = 已忽略。
  * [existingMeaning] = 已存释义（编辑框初值）；[hint] = 词形提示（空串不显示）；[aiConfigured] = 是否可用 Gemini 释义。
  */
 @Immutable
@@ -854,9 +864,18 @@ data class ExWord(
     val existingMeaning: String = "",
     val hint: String = "",
     val aiConfigured: Boolean = false,
+    val existingIgnored: Boolean = false,
 ) {
-    /** 生词本里已有这个词（可更新释义 / 标掌握 / 移出）。 */
+    /** 生词本里已有这个词（可更新释义 / 切三态 / 移出）。 */
     val saved: Boolean get() = existingKnown != null
+
+    /** 当前三态；未收录为 null。 */
+    val existingStatus: VocabStatus? get() = when {
+        existingKnown == null -> null
+        existingIgnored -> VocabStatus.Ignored
+        existingKnown -> VocabStatus.Known
+        else -> VocabStatus.Learning
+    }
 }
 
 /**
@@ -2217,6 +2236,8 @@ sealed interface ExIntent {
     ) : ExIntent
     /** 已掌握 ↔ 学习中 切换（关闭查词卡）。 */
     data class ToggleWordKnown(val word: String) : ExIntent
+    /** 生词三态切换（学习中 / 已掌握 / 已忽略），面板保持打开以便连续调整。 */
+    data class SetWordStatus(val word: String, val status: VocabStatus) : ExIntent
     /** 移出生词本（关闭查词卡）。 */
     data class RemoveWord(val word: String) : ExIntent
     // ---- 播客细节增强（2026-12-28）----

@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -102,6 +103,8 @@ import com.myt.cover.reader.SearchField
 import com.myt.cover.reader.SearchHit
 import com.myt.cover.reader.TranscriptExport
 import com.myt.cover.reader.TranscriptSearch
+import com.myt.cover.reader.VocabStatus
+import com.myt.cover.reader.VocabStore
 import com.myt.cover.reader.WordHighlight
 import com.myt.cover.reader.WordPlaybackState
 import kotlin.math.roundToInt
@@ -1009,7 +1012,7 @@ private fun ReaderExtraPanel(
                     title = v.word,
                     subtitle = v.meaning.ifBlank { "—" },
                     detail = buildString {
-                        append(if (v.known) "已掌握" else "学习中")
+                        append(v.status.label)
                         if (v.context.isNotBlank()) append("\n${v.context}")
                     },
                     onClick = { vm.toggleVocabKnown(v.word) },
@@ -1145,6 +1148,71 @@ private fun wordRangeAt(text: String, offset: Int): IntRange? {
 private fun wordAt(text: String, offset: Int): String? {
     val range = wordRangeAt(text, offset) ?: return null
     return text.substring(range.first, range.last + 1).trim('\'', '’').takeIf { it.any { ch -> ch.isLetter() } }
+}
+
+/** 经典文字稿生词下划线区间（学习=金 / 已掌握=主色薄荷绿；已忽略只降透明不画线）。 */
+private data class ReaderVocabRange(val start: Int, val end: Int, val status: VocabStatus)
+
+private val ReaderWordRegex = Regex("[A-Za-z]+(?:['’][A-Za-z]+)*")
+
+private fun readerVocabColor(status: VocabStatus): Color = when (status) {
+    VocabStatus.Learning -> Color(0xFFE2B45A)
+    VocabStatus.Known -> Tokens.Accent
+    VocabStatus.Ignored -> Color.Transparent
+}
+
+/** 给经典文字稿 AnnotatedString 叠加生词三态：忽略词降透明，学习/掌握词收集下划线区间。 */
+private fun annotateReaderVocab(
+    base: AnnotatedString,
+    lineColor: Color,
+    marks: Map<String, VocabStatus>,
+): Pair<AnnotatedString, List<ReaderVocabRange>> {
+    if (marks.isEmpty()) return base to emptyList()
+    val ranges = ArrayList<ReaderVocabRange>()
+    val annotated = buildAnnotatedString {
+        append(base)
+        ReaderWordRegex.findAll(base.text).forEach { m ->
+            val status = marks[VocabStore.keyOf(m.value)] ?: return@forEach
+            if (status == VocabStatus.Ignored) {
+                addStyle(
+                    SpanStyle(color = lineColor.copy(alpha = lineColor.alpha * 0.55f)),
+                    m.range.first,
+                    m.range.last + 1,
+                )
+            } else {
+                ranges += ReaderVocabRange(m.range.first, m.range.last + 1, status)
+            }
+        }
+    }
+    return annotated to ranges
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawReaderVocabMarks(
+    layout: TextLayoutResult,
+    ranges: List<ReaderVocabRange>,
+    fontPx: Float,
+) {
+    if (ranges.isEmpty()) return
+    val len = layout.layoutInput.text.length
+    val stroke = 1.dp.toPx()
+    ranges.forEach { range ->
+        val color = readerVocabColor(range.status)
+        if (color.alpha <= 0f) return@forEach
+        val s = range.start.coerceIn(0, len)
+        val e = range.end.coerceIn(0, len)
+        if (e <= s) return@forEach
+        val firstLine = layout.getLineForOffset(s)
+        val lastLine = layout.getLineForOffset(e - 1)
+        for (ln in firstLine..lastLine) {
+            val a = maxOf(s, layout.getLineStart(ln))
+            val b = minOf(e, layout.getLineEnd(ln))
+            if (b <= a) continue
+            val left = layout.getBoundingBox(a).left
+            val right = layout.getBoundingBox(b - 1).right
+            val y = layout.getLineBaseline(ln) + fontPx * 0.14f
+            drawLine(color, Offset(left, y), Offset(right, y), strokeWidth = stroke)
+        }
+    }
 }
 
 private fun findLineIndex(lines: List<TranscriptLine>, tSec: Double): Int {
@@ -1283,7 +1351,10 @@ private fun TranscriptRow(
     val wordLayout = remember(line, tSec) {
         if (activeWords) WordHighlight.layout(line.words, tSec) else WordHighlight.layout(emptyList(), 0.0)
     }
-    val text: AnnotatedString = if (activeWords) {
+    val vocabMarks = remember(vm.vocab) {
+        vm.vocab.associate { VocabStore.keyOf(it.word) to it.status }
+    }
+    val baseText: AnnotatedString = if (activeWords) {
         remember(line, enRanges, activeEnRange, wordLayout) {
             buildAnnotatedString {
                 line.words.forEachIndexed { wi, w ->
@@ -1304,6 +1375,9 @@ private fun TranscriptRow(
                 applySearchHighlight(enRanges, activeEnRange)
             }
         }
+    }
+    val (text, vocabRanges) = remember(baseText, lineColor, vocabMarks) {
+        annotateReaderVocab(baseText, lineColor, vocabMarks)
     }
     var layout by remember(line.index) { mutableStateOf<TextLayoutResult?>(null) }
     val density = LocalDensity.current
@@ -1445,7 +1519,7 @@ private fun TranscriptRow(
     Column(
         modifier = baseModifier.then(blurModifier).padding(vertical = 7.dp),
     ) {
-        val highlightModifier = if (activeWords || lookupRect != null) {
+        val highlightModifier = if (activeWords || lookupRect != null || vocabRanges.isNotEmpty()) {
             Modifier.drawBehind {
                 val lk = lookupAlpha.value
                 val lr = lookupRect
@@ -1469,6 +1543,7 @@ private fun TranscriptRow(
                         )
                     }
                 }
+                layout?.let { drawReaderVocabMarks(it, vocabRanges, highlightFontPx) }
             }
         } else {
             Modifier

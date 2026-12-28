@@ -36,6 +36,7 @@ import com.myt.cover.reader.SkipLevel
 import com.myt.cover.reader.TranscriptSearch
 import com.myt.cover.reader.TAG_AD
 import com.myt.cover.reader.TAG_PROMO
+import com.myt.cover.reader.VocabStatus
 import com.myt.cover.reader.VocabStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -418,13 +419,14 @@ class AssetCoverLoader(private val context: Context) : CoverLoader {
  * 预览控制器：与正式产品适配器同形（持有 [ExUiState]、吃掉 [ExIntent]），
  * 只是数据来自 [ExpressiveDemoData]，播放进度用本地时钟推进。
  */
-/** 预览生词本条目（内存态）：原词 + 释义 + 是否已掌握 + 加入时间 + 语境句。 */
+/** 预览生词本条目（内存态）：原词 + 释义 + 三态（已掌握 / 已忽略）+ 加入时间 + 语境句。 */
 private data class DemoVocab(
     var word: String,
     var meaning: String,
     var known: Boolean,
     var at: Long = 0L,
     var context: String = "",
+    var ignored: Boolean = false,
 )
 
 class ExpressiveDemoController(
@@ -478,6 +480,7 @@ class ExpressiveDemoController(
                 existingMeaning = existing?.meaning.orEmpty(),
                 hint = VocabStore.fallbackMeaning(t.word),
                 aiConfigured = true,
+                existingIgnored = existing?.ignored ?: false,
             ),
         )
     }
@@ -858,7 +861,7 @@ class ExpressiveDemoController(
             return if (s.vocab.isNotEmpty() || s.trChaptersLoading) s.copy(vocab = emptyList(), trChaptersLoading = false) else s
         }
         val list = vocab.values
-            .map { ExVocabItem(word = it.word, meaning = it.meaning, known = it.known, context = it.context, at = it.at) }
+            .map { ExVocabItem(word = it.word, meaning = it.meaning, known = it.known, context = it.context, at = it.at, ignored = it.ignored) }
             .sortedByDescending { it.at }
         return s.copy(vocab = list, trChaptersLoading = false)
     }
@@ -2405,12 +2408,23 @@ class ExpressiveDemoController(
                 known = prev?.known ?: false,
                 at = prev?.at ?: at,
                 context = intent.context.trim().ifBlank { prev?.context.orEmpty() },
+                ignored = prev?.ignored ?: false,
             )
             s.copy(sheet = ExSheet.None, word = null)
         }
         is ExIntent.ToggleWordKnown -> {
-            vocab[VocabStore.keyOf(intent.word)]?.let { it.known = !it.known }
+            vocab[VocabStore.keyOf(intent.word)]?.let {
+                it.known = !it.known
+                it.ignored = false
+            }
             s.copy(sheet = ExSheet.None, word = null)
+        }
+        is ExIntent.SetWordStatus -> {
+            vocab[VocabStore.keyOf(intent.word)]?.let {
+                it.known = intent.status == VocabStatus.Known
+                it.ignored = intent.status == VocabStatus.Ignored
+            }
+            withWord(s)
         }
         is ExIntent.RemoveWord -> {
             vocab.remove(VocabStore.keyOf(intent.word))

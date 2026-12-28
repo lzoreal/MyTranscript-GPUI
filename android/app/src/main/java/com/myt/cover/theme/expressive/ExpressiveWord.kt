@@ -19,19 +19,30 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.myt.cover.reader.VocabStatus
 import com.myt.cover.ui.MpIconKind
 import kotlinx.coroutines.launch
 
+/** 生词三态下划线色（对齐 Windows：学习中金 / 已掌握绿；已忽略不画线、整体降透明）。 */
+internal fun exStudyMarkColor(status: VocabStatus, dark: Boolean): Color = when (status) {
+    VocabStatus.Learning -> if (dark) Color(0xFFE2B45A) else Color(0xFFA36F18)
+    VocabStatus.Known -> if (dark) Color(0xFF63C89B) else Color(0xFF2E8A64)
+    VocabStatus.Ignored -> Color.Transparent
+}
+
 /**
- * 查词卡（对应经典 ui/WordLookupSheet）：单词 + 出处句 + AI 释义 + 释义编辑 + 加入/更新生词本；
- * 生词本已有该词时多「标为已掌握 / 改回学习中」与「移出生词本」两个次操作。
+ * 查词卡（对应经典 ui/WordLookupSheet，语义对齐 Windows 查词面板）：
+ * 单词 + 出处句 + AI 释义 + 释义编辑 + 加入/更新生词本；
+ * 生词本已有该词时给「学习中 / 已掌握 / 已忽略」三态胶囊与「移出生词本」，切三态不收起面板。
  * 沿用表现力主题的玻璃分层、粗字重与胶囊键，不加说明性文案与装饰线。
  */
 @Composable
@@ -69,27 +80,15 @@ internal fun WordSheetBody(
             )
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp)) {
-            // 单词 + 生词本状态（已掌握主色 / 学习中弱化）
-            Row(verticalAlignment = Alignment.Bottom) {
-                ExText(
-                    text = w.word,
-                    size = 25.sp,
-                    weight = FontWeight.Bold,
-                    letterSpacing = (-0.2).sp,
-                    maxLines = 2,
-                    lineHeight = 31.sp,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                w.existingKnown?.let { known ->
-                    ExText(
-                        text = if (known) "已掌握" else "学习中",
-                        size = 12.5.sp,
-                        weight = FontWeight.SemiBold,
-                        color = if (known) p.primary else p.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 10.dp, bottom = 5.dp),
-                    )
-                }
-            }
+            // 单词；生词状态由下方三态胶囊表达，避免同文案出现两处。
+            ExText(
+                text = w.word,
+                size = 25.sp,
+                weight = FontWeight.Bold,
+                letterSpacing = (-0.2).sp,
+                maxLines = 2,
+                lineHeight = 31.sp,
+            )
             if (w.hint.isNotBlank()) {
                 ExText(
                     text = "词形提示：${w.hint}",
@@ -230,20 +229,27 @@ internal fun WordSheetBody(
             }
             if (w.saved) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    WordSecondaryButton(
-                        text = if (w.existingKnown == true) "改回学习中" else "标为已掌握",
-                        modifier = Modifier.weight(1f),
-                        onClick = { send(ExIntent.ToggleWordKnown(w.word)) },
-                    )
-                    WordSecondaryButton(
-                        text = "移出生词本",
-                        modifier = Modifier.weight(1f),
-                        onClick = { send(ExIntent.RemoveWord(w.word)) },
-                    )
+                    val current = w.existingStatus
+                    listOf(VocabStatus.Learning, VocabStatus.Known, VocabStatus.Ignored).forEach { status ->
+                        val on = current == status
+                        ExChip(
+                            text = status.label,
+                            onClick = { send(ExIntent.SetWordStatus(w.word, status)) },
+                            selected = on,
+                            height = 36.dp,
+                            horizontalPadding = 12.dp,
+                            modifier = Modifier.semantics { selected = on },
+                        )
+                    }
                 }
+                WordSecondaryButton(
+                    text = "移出生词本",
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    onClick = { send(ExIntent.RemoveWord(w.word)) },
+                )
             }
         }
     }

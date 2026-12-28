@@ -34,6 +34,7 @@ import com.myt.cover.reader.TAG_AD
 import com.myt.cover.reader.TAG_FILLER
 import com.myt.cover.reader.TAG_PROMO
 import com.myt.cover.reader.VocabItem
+import com.myt.cover.reader.VocabStatus
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -1564,6 +1565,19 @@ class ExpressiveMappingTest {
         )
         assertTrue(known.saved)
         assertEquals(true, known.existingKnown)
+
+        // 三态：已忽略仍算已收录，但 status=Ignored、existingKnown=false
+        val ignored = ExpressiveMapping.wordCard(
+            word = "plates", episodeId = "ep-0", sentenceEn = "The plates are shifting.",
+            sentenceZh = "", startSec = 28.7, existingKnown = false, existingMeaning = "板块",
+            hint = "", aiConfigured = true, existingIgnored = true,
+        )
+        assertTrue(ignored.saved)
+        assertEquals(false, ignored.existingKnown)
+        assertEquals(VocabStatus.Ignored, ignored.existingStatus)
+        assertEquals(VocabStatus.Learning, learning.existingStatus)
+        assertEquals(VocabStatus.Known, known.existingStatus)
+        assertNull(fresh.existingStatus)
     }
 
     /* ------------------------------------------------------------ 分享面板 */
@@ -1844,11 +1858,12 @@ class ExpressiveMappingTest {
                 VocabItem(" old ", " 旧释义 ", "ep1", " ctx ", 1.0, known = true, at = 100L),
                 VocabItem("new", "", "ep2", "", 0.0, known = false, at = 300L),
                 VocabItem(" mid ", "  ", "ep3", "  ", 0.0, known = false, at = 200L),
+                VocabItem("skip", "跳过", "ep4", "", 0.0, known = false, at = 50L, ignored = true),
             ),
         )
         // 按加入时间倒序（最新在前）
-        assertEquals(listOf("new", "mid", "old"), mapped.map { it.word })
-        assertEquals(listOf(300L, 200L, 100L), mapped.map { it.at })
+        assertEquals(listOf("new", "mid", "old", "skip"), mapped.map { it.word })
+        assertEquals(listOf(300L, 200L, 100L, 50L), mapped.map { it.at })
 
         // 字段去首尾空白；释义空保留空串（界面显示占位）；已掌握 / 语境句带出
         assertEquals("", mapped[0].meaning)
@@ -1859,8 +1874,34 @@ class ExpressiveMappingTest {
         assertEquals("mid", mapped[1].word)
         assertEquals("", mapped[1].meaning)
         assertEquals("", mapped[1].context)
+        // 已忽略态映射与三态索引（正文下划线/降透明用）
+        val ignored = mapped[3]
+        assertTrue(ignored.ignored)
+        assertFalse(ignored.known)
+        assertEquals(VocabStatus.Ignored, ignored.status)
+        val marks = ExpressiveMapping.vocabMarks(
+            listOf(
+                VocabItem("Old", "", "", "", 0.0, known = true, at = 1L),
+                VocabItem("new", "", "", "", 0.0, known = false, at = 2L),
+                VocabItem("skip", "", "", "", 0.0, known = false, at = 3L, ignored = true),
+            )
+        )
+        assertEquals(VocabStatus.Known, marks["old"])
+        assertEquals(VocabStatus.Learning, marks["new"])
+        assertEquals(VocabStatus.Ignored, marks["skip"])
 
         assertTrue(ExpressiveMapping.vocab(emptyList()).isEmpty())
+    }
+
+    @Test
+    fun vocab_marks_index_maps_trimmed_lowercase_keys() {
+        // 正文逐词查表用的小写 key；空列表返回空表（不发散内存）
+        assertTrue(ExpressiveMapping.vocabMarks(emptyList()).isEmpty())
+        val marks = ExpressiveMapping.vocabMarks(
+            listOf(VocabItem("  Resilience ", "", "", "", 0.0, known = false, at = 1L)),
+        )
+        assertEquals(setOf("resilience"), marks.keys)
+        assertEquals(VocabStatus.Learning, marks["resilience"])
     }
 
     @Test

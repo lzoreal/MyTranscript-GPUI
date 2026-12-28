@@ -321,10 +321,14 @@ private fun ExReaderVocabRow(
                     maxLines = 1,
                 )
                 ExText(
-                    text = if (item.known) "已掌握" else "学习中",
+                    text = item.status.label,
                     size = 11.sp,
                     weight = FontWeight.Bold,
-                    color = if (item.known) p.primary else p.onSurfaceFaint,
+                    color = when (item.status) {
+                        com.myt.cover.reader.VocabStatus.Known -> p.primary
+                        com.myt.cover.reader.VocabStatus.Learning -> p.onSurfaceVariant
+                        com.myt.cover.reader.VocabStatus.Ignored -> p.onSurfaceFaint
+                    },
                     letterSpacing = 0.4.sp,
                     maxLines = 1,
                 )

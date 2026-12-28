@@ -78,6 +78,7 @@ import com.myt.cover.aiDefineWord
 import com.myt.cover.addOrUpdateVocab
 import com.myt.cover.findVocab
 import com.myt.cover.removeVocab
+import com.myt.cover.setVocabStatus
 import com.myt.cover.toggleVocabKnown
 import com.myt.cover.aiChapterError
 import com.myt.cover.aiChaptersBusy
@@ -140,6 +141,7 @@ import com.myt.cover.reader.SearchHit
 import com.myt.cover.reader.SkipLevel
 import com.myt.cover.reader.TranscriptExport
 import com.myt.cover.reader.TranscriptSearch
+import com.myt.cover.reader.VocabStatus
 import com.myt.cover.reader.VocabStore
 import com.myt.cover.feature.search.LocalSearchResult
 import com.myt.cover.feature.search.SearchMatcher
@@ -1143,6 +1145,7 @@ class ExpressiveBridge internal constructor(
                         existingMeaning = existing?.meaning.orEmpty(),
                         hint = VocabStore.fallbackMeaning(t.word),
                         aiConfigured = vm.aiConfigured,
+                        existingIgnored = existing?.ignored ?: false,
                     )
                 }
             } else {
@@ -2822,6 +2825,10 @@ class ExpressiveBridge internal constructor(
             is ExIntent.ToggleWordKnown -> {
                 vm.toggleVocabKnown(intent.word)
                 ui = ui.copy(sheet = ExSheet.None, word = null)
+            }
+            is ExIntent.SetWordStatus -> {
+                vm.setVocabStatus(intent.word, intent.status)
+                // 对齐 Windows：切三态时面板保持打开，词面与选中态即时刷新。
             }
             is ExIntent.RemoveWord -> {
                 vm.removeVocab(intent.word)

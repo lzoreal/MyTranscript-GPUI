@@ -4,7 +4,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -15,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import com.myt.cover.playback.LiveAsrRules
 import com.myt.cover.playback.LiveLine
 import com.myt.cover.ui.LocalCoverLoader
@@ -244,6 +247,51 @@ class ExpressiveLiveUiTest {
         swap(base(ExView.Transcript, liveOn().copy(on = false, err = false, lines = emptyList())))
         compose.onNodeWithText(manuscriptFirst, substring = true).assertExists()
         compose.onAllNodesWithText("字幕与文字稿 · 实时").assertCountEquals(0)
+    }
+
+    /* ------------------------------------------------------------ 实时逐词查词 / 生词下划线 */
+
+    @Test
+    fun live_line_supports_word_lookup_and_vocab_marks() {
+        // 实时识别行：默认逐词高亮（trWordMode 默认 true），且无需先开查词模式即可点词查词。
+        val live = liveOn(
+            lines = listOf(ExLiveLine(0.0, "0:00", "First live line.")),
+            aheadSec = 42.6,
+        )
+        launch(
+            base(ExView.Transcript, live).copy(
+                vocab = listOf(
+                    ExVocabItem("first", "第一", known = false, at = 1L),
+                    ExVocabItem("live", "现场", known = true, at = 2L),
+                    ExVocabItem("line", "行", known = false, at = 3L, ignored = true),
+                ),
+            )
+        )
+        // 文本内容与逐词切分一致（带生词下划线的行仍可被整句定位）
+        val node = compose.onNodeWithText("First live line.")
+        node.assertExists()
+        // 实时行内任意词可直接点按查词：发 WordTap，出处句是实时识别行、时间取行起点
+        node.performTouchInput { click(Offset(24f, 24f)) }
+        val tap = intents.lastOrNull()
+        assertTrue("期望 WordTap，实际 $tap", tap is ExIntent.WordTap)
+        tap as ExIntent.WordTap
+        assertTrue(tap.word in listOf("First", "live", "line"))
+        assertEquals("ep-0", tap.episodeId)
+        assertEquals("First live line.", tap.sentenceEn)
+        assertEquals("", tap.sentenceZh)
+        assertEquals(0.0, tap.startSec, 0.0001)
+
+        // 实时模式下「更多」不再出现可切换的查词模式（词始终可查）
+        swap(
+            base(ExView.Transcript, live).copy(
+                sheet = ExSheet.ReaderMore,
+                vocab = listOf(ExVocabItem("first", "第一", known = false, at = 1L)),
+            )
+        )
+        compose.onAllNodesWithText("查词模式").assertCountEquals(0)
+        compose.onAllNodesWithText("退出查词").assertCountEquals(0)
+        // 逐词/逐句开关仍保留，可用于关掉实时逐词高亮
+        compose.onNodeWithText("逐词高亮").assertExists()
     }
 
     /* ------------------------------------------------------------ 设置页 */

@@ -82,6 +82,15 @@ internal fun ExRadioLyricsTranscript(
     val picked = lyrics.current
     val rawLines = picked?.lines.orEmpty()
     val synced = picked?.synced == true
+    // 实时识别接管歌词页时，识别行与播客文字稿共用生词下划线与逐词查词；普通歌曲歌词不挂查词。
+    val liveHere = state.live.on && rp != null && state.live.here(rp.mediaId)
+    val vocabMarks = remember(state.vocab) { exVocabMarks(state.vocab) }
+    val shownMarks = if (liveHere) vocabMarks else emptyMap()
+    val wordTap: (ExTranscriptLine, String) -> Unit = { line, word ->
+        (state.live.episodeId ?: rp?.mediaId)?.let { id ->
+            send(ExIntent.WordTap(word, id, line.en, "", line.startSec))
+        }
+    }
 
     // 逐行时间轴：每 400ms 跟一次时钟；当前行按「播放基准 + 歌词偏移」定位（与播客文字稿同一套映射）。
     var tickMs by remember(picked) { mutableStateOf(System.currentTimeMillis()) }
@@ -115,6 +124,9 @@ internal fun ExRadioLyricsTranscript(
             lines = lines,
             active = active,
             synced = synced,
+            lookup = liveHere,
+            marks = shownMarks,
+            onWordTap = wordTap,
             modifier = modifier,
         )
         return
@@ -230,6 +242,9 @@ internal fun ExRadioLyricsTranscript(
                                 lines = lines,
                                 current = active,
                                 synced = synced,
+                                lookup = liveHere,
+                                marks = shownMarks,
+                                onWordTap = wordTap,
                                 focus = false,
                                 contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 14.dp),
                                 modifier = Modifier.fillMaxSize(),
@@ -365,6 +380,9 @@ private fun LyricsTranscriptLines(
     focus: Boolean,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
+    lookup: Boolean = false,
+    marks: Map<String, com.myt.cover.reader.VocabStatus> = emptyMap(),
+    onWordTap: (ExTranscriptLine, String) -> Unit = { _, _ -> },
 ) {
     val motionOn = LocalExpressiveMotion.current
     LaunchedEffect(lines.size, current, focus, motionOn) {
@@ -382,8 +400,11 @@ private fun LyricsTranscriptLines(
                 isCurrent = i == current,
                 focus = focus,
                 zhMode = false,
+                lookup = lookup,
+                marks = marks,
                 onClick = {},
                 onLongClick = {},
+                onWordTap = { word -> onWordTap(line, word) },
                 showTime = synced && !focus,
                 // 电台歌词保持整行点亮（对齐播客「逐句」样式），逐词仅用于播客文字稿。
                 wordMode = false,
@@ -402,6 +423,9 @@ private fun RadioLyricsFocus(
     active: Int,
     synced: Boolean,
     modifier: Modifier = Modifier,
+    lookup: Boolean = false,
+    marks: Map<String, com.myt.cover.reader.VocabStatus> = emptyMap(),
+    onWordTap: (ExTranscriptLine, String) -> Unit = { _, _ -> },
 ) {
     val p = exPalette()
     val listState = rememberLazyListState()
@@ -414,6 +438,9 @@ private fun RadioLyricsFocus(
             lines = lines,
             current = if (synced) active else -1,
             synced = synced,
+            lookup = lookup,
+            marks = marks,
+            onWordTap = onWordTap,
             focus = true,
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = pad, bottom = pad),
             modifier = Modifier.fillMaxSize(),

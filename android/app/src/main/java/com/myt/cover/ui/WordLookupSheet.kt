@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.AppViewModel
+import com.myt.cover.reader.VocabStatus
 import com.myt.cover.reader.VocabStore
 import kotlinx.coroutines.launch
 
@@ -65,8 +66,12 @@ fun WordLookupSheet(vm: AppViewModel, target: WordTarget, onDismiss: () -> Unit)
                 )
                 if (existing != null) {
                     Text(
-                        text = if (existing.known) "已掌握" else "学习中",
-                        color = if (existing.known) Tokens.Accent else Tokens.T3,
+                        text = existing.status.label,
+                        color = when (existing.status) {
+                            VocabStatus.Known -> Tokens.Accent
+                            VocabStatus.Learning -> Tokens.T3
+                            VocabStatus.Ignored -> Tokens.T3.copy(alpha = 0.55f)
+                        },
                         fontSize = TypeScale.Meta,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(start = 10.dp, bottom = 4.dp),
@@ -197,32 +202,38 @@ fun WordLookupSheet(vm: AppViewModel, target: WordTarget, onDismiss: () -> Unit)
                 },
             )
             if (existing != null) {
-                Spacer(Modifier.height(8.dp))
-                Row(Modifier.fillMaxWidth()) {
-                    PrimaryPill(
-                        text = if (existing.known) "改回学习中" else "标为已掌握",
-                        primary = false,
-                        height = 38.dp,
-                        fontSize = TypeScale.Caption,
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            vm.toggleVocabKnown(target.word)
-                            onDismiss()
-                        },
-                    )
-                    Spacer(Modifier.padding(horizontal = 4.dp))
-                    PrimaryPill(
-                        text = "移出生词本",
-                        primary = false,
-                        height = 38.dp,
-                        fontSize = TypeScale.Caption,
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            vm.removeVocab(target.word)
-                            onDismiss()
-                        },
-                    )
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    listOf(VocabStatus.Learning, VocabStatus.Known, VocabStatus.Ignored).forEachIndexed { i, status ->
+                        if (i > 0) Spacer(Modifier.width(8.dp))
+                        PrimaryPill(
+                            text = status.label,
+                            primary = existing.status == status,
+                            height = 38.dp,
+                            fontSize = TypeScale.Caption,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                // 对齐 Windows：切三态不收起查词卡。
+                                vm.setVocabStatus(target.word, status)
+                            },
+                        )
+                    }
                 }
+                Spacer(Modifier.height(8.dp))
+                PrimaryPill(
+                    text = "移出生词本",
+                    primary = false,
+                    height = 38.dp,
+                    fontSize = TypeScale.Caption,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        vm.removeVocab(target.word)
+                        onDismiss()
+                    },
+                )
             }
             Spacer(Modifier.height(10.dp))
         }

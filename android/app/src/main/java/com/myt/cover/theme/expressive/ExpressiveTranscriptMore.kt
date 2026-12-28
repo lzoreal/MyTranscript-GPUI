@@ -203,13 +203,16 @@ internal fun ReaderMoreSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
             value = if (intensive != null) "进行中" else "",
             selected = intensive != null,
         ) { send(ExIntent.ToggleIntensive) }
-        ReaderSheetRow(
-            label = if (state.trLookup) "退出查词" else "查词模式",
-            value = if (state.trLookup) "已开启" else "",
-            selected = state.trLookup,
-        ) {
-            send(ExIntent.SetTrLookup(!state.trLookup))
-            send(ExIntent.CloseSheet)
+        // 实时识别行始终逐词可查，不再显示可切换的「查词模式」。
+        if (!state.live.here(state.nowPlayingId)) {
+            ReaderSheetRow(
+                label = if (state.trLookup) "退出查词" else "查词模式",
+                value = if (state.trLookup) "已开启" else "",
+                selected = state.trLookup,
+            ) {
+                send(ExIntent.SetTrLookup(!state.trLookup))
+                send(ExIntent.CloseSheet)
+            }
         }
         ReaderSheetRow(
             label = if (repeat != null) "停止复读" else "复读当前句",

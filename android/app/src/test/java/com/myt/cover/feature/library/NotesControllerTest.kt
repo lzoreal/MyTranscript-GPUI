@@ -6,6 +6,7 @@ import com.myt.cover.reader.Bookmarks
 import com.myt.cover.reader.Excerpts
 import com.myt.cover.reader.Intensive
 import com.myt.cover.reader.PlayQueue
+import com.myt.cover.reader.VocabStatus
 import com.myt.cover.reader.VocabStore
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -304,8 +305,25 @@ class NotesControllerTest {
         assertTrue(h.controller.state.vocab.single().known)
         h.controller.toggleVocabKnown("resilient")
         assertFalse(h.controller.state.vocab.single().known)
+        // 三态：已忽略（保留词条与释义，known=false）并落盘，老数据无 ignored 字段默认为 false
+        h.controller.setVocabStatus("resilient", VocabStatus.Ignored)
+        val ignored = h.controller.state.vocab.single()
+        assertFalse(ignored.known)
+        assertTrue(ignored.ignored)
+        assertEquals(VocabStatus.Ignored, ignored.status)
+        assertEquals(VocabStatus.Ignored, VocabStore.decode(h.prefs.vocabJson).single().status)
+        h.controller.setVocabStatus("resilient", VocabStatus.Known)
+        assertEquals(VocabStatus.Known, h.controller.state.vocab.single().status)
+        h.controller.setVocabStatus("resilient", VocabStatus.Learning)
+        assertEquals(VocabStatus.Learning, h.controller.state.vocab.single().status)
+        assertFalse(VocabItemLegacy.decode().ignored)
         h.controller.removeVocab("RESILIENT")
         assertTrue(h.controller.state.vocab.isEmpty())
+    }
+
+    private object VocabItemLegacy {
+        /** 老版本只写 known / at / context 等字段，解码时 ignored 默认 false。 */
+        fun decode() = VocabStore.decode("""[{"word":"resilient","meaning":"有韧性的","episodeId":"ep1","context":"ctx","startSec":1.0,"known":true,"at":1}]""").single()
     }
 
     @Test fun restoreAndApplyImportedSyncPersist() {

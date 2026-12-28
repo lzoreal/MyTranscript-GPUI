@@ -4,7 +4,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -13,8 +17,12 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import com.myt.cover.reader.VocabStatus
 import com.myt.cover.ui.LocalCoverLoader
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -66,6 +74,7 @@ class ExpressiveWordUiTest {
         existingMeaning: String = "",
         hint: String = "疑似复数或第三人称单数形式",
         aiConfigured: Boolean = true,
+        existingIgnored: Boolean = false,
     ) = ExWord(
         word = "plates",
         episodeId = "ep-0",
@@ -76,6 +85,7 @@ class ExpressiveWordUiTest {
         existingMeaning = existingMeaning,
         hint = hint,
         aiConfigured = aiConfigured,
+        existingIgnored = existingIgnored,
     )
 
     private fun reduce(s: ExUiState, i: ExIntent): ExUiState = when (i) {
@@ -147,6 +157,32 @@ class ExpressiveWordUiTest {
         compose.onAllNodesWithText("查找").assertCountEquals(0)
     }
 
+    @Test
+    fun current_word_timed_line_still_allows_word_lookup_and_marks_when_lookup_on() {
+        val line = eps[0].transcript[0]
+        launch(
+            base(ExView.Transcript, trLookup = true)
+                .copy(
+                    positionMs = (line.startSec * 1000 + 200).toLong(),
+                    trWordMode = true,
+                    vocab = listOf(
+                        ExVocabItem("plates", "盘子", known = false, at = 1L),
+                        ExVocabItem("shifting", "移动", known = true, at = 2L),
+                    ),
+                )
+        )
+        // 逐词高亮行（WordTimedLineText）在查词模式下仍可整句定位；生词三态只体现在下划线/透明度
+        val node = compose.onNodeWithText(line.en)
+        node.assertExists()
+        node.performTouchInput { click(Offset(40f, 30f)) }
+        val tap = intents.lastOrNull()
+        assertNotNull("逐词高亮行点词应发 WordTap，实际 $tap", tap)
+        tap as ExIntent.WordTap
+        assertEquals("ep-0", tap.episodeId)
+        assertEquals(line.en, tap.sentenceEn)
+        assertTrue(tap.word.isNotBlank())
+    }
+
     /* ------------------------------------------------------------ 查词卡：新词 */
 
     @Test
@@ -197,16 +233,16 @@ class ExpressiveWordUiTest {
     /* ------------------------------------------------------------ 查词卡：已收录 */
 
     @Test
-    fun word_sheet_existing_word_shows_status_prefilled_meaning_and_secondary_actions() {
+    fun word_sheet_existing_word_shows_three_states_prefilled_meaning_and_secondary_actions() {
         launch(base(ExView.Player, sheet = ExSheet.Word, word = word(existingKnown = false, existingMeaning = "盘子")))
-        compose.onNodeWithText("学习中").assertExists()
-        compose.onAllNodesWithText("已掌握").assertCountEquals(0)
+        // 已收录：三条三态胶囊都在，当前态「学习中」选中，其余未选中。
+        compose.onNodeWithText("学习中").assertExists().assertIsSelected()
+        compose.onNodeWithText("已掌握").assertExists().assertIsNotSelected()
+        compose.onNodeWithText("已忽略").assertExists().assertIsNotSelected()
         compose.onNodeWithText("更新释义").assertExists()
         compose.onAllNodesWithText("加入生词本").assertCountEquals(0)
         compose.onNodeWithContentDescription("写一句自己的释义").assertTextContains("盘子")
-        compose.onNodeWithText("标为已掌握").assertExists()
         compose.onNodeWithText("移出生词本").assertExists()
-        compose.onAllNodesWithText("改回学习中").assertCountEquals(0)
 
         // 更新释义：发出已存释义（未改词）
         compose.onNodeWithText("更新释义").performClick()
@@ -215,22 +251,27 @@ class ExpressiveWordUiTest {
             intents.last(),
         )
 
-        // 标为已掌握
-        compose.onNodeWithText("标为已掌握").performClick()
-        assertEquals(ExIntent.ToggleWordKnown("plates"), intents.last())
+        // 三态切换（对齐 Windows 查词面板）：直接发 SetWordStatus；由宿主刷新状态。
+        compose.onNodeWithText("已掌握").performClick()
+        assertEquals(ExIntent.SetWordStatus("plates", VocabStatus.Known), intents.last())
+        compose.onNodeWithText("已忽略").performClick()
+        assertEquals(ExIntent.SetWordStatus("plates", VocabStatus.Ignored), intents.last())
+        compose.onNodeWithText("学习中").performClick()
+        assertEquals(ExIntent.SetWordStatus("plates", VocabStatus.Learning), intents.last())
 
         // 移出生词本
         compose.onNodeWithText("移出生词本").performClick()
         assertEquals(ExIntent.RemoveWord("plates"), intents.last())
 
-        // 已掌握：状态变「已掌握」，次按钮变「改回学习中」
+        // 已掌握 / 已忽略：选中态各自落位
         swap(base(ExView.Player, sheet = ExSheet.Word, word = word(existingKnown = true, existingMeaning = "盘子")))
-        compose.onNodeWithText("已掌握").assertExists()
-        compose.onAllNodesWithText("学习中").assertCountEquals(0)
-        compose.onNodeWithText("改回学习中").assertExists()
-        compose.onAllNodesWithText("标为已掌握").assertCountEquals(0)
-        compose.onNodeWithText("改回学习中").performClick()
-        assertEquals(ExIntent.ToggleWordKnown("plates"), intents.last())
+        compose.onNodeWithText("已掌握").assertIsSelected()
+        compose.onNodeWithText("学习中").assertIsNotSelected()
+        compose.onNodeWithText("已忽略").assertIsNotSelected()
+        swap(base(ExView.Player, sheet = ExSheet.Word, word = word(existingKnown = false, existingIgnored = true, existingMeaning = "盘子")))
+        compose.onNodeWithText("已忽略").assertIsSelected()
+        compose.onNodeWithText("学习中").assertIsNotSelected()
+        compose.onNodeWithText("已掌握").assertIsNotSelected()
     }
 
     /* ------------------------------------------------------------ 查词卡：AI 缺省 / 失败 / 关闭 */
