@@ -104,7 +104,7 @@ class ExpressiveWordUiTest {
         else -> s
     }
 
-    private fun launch(initial: ExUiState) {
+    private fun launch(initial: ExUiState, autoDefineWord: (suspend (ExWord) -> Result<String>)? = null) {
         state = initial
         intents.clear()
         compose.setContent {
@@ -116,6 +116,7 @@ class ExpressiveWordUiTest {
                         state = reduce(state, intent)
                     },
                     defineWord = { aiResult },
+                    autoDefineWord = autoDefineWord,
                 )
             }
         }
@@ -296,6 +297,29 @@ class ExpressiveWordUiTest {
         swap(base(ExView.Player, sheet = ExSheet.Word, word = word(aiConfigured = true, hint = "")))
         compose.onAllNodesWithText("未配置 Gemini").assertCountEquals(0)
         compose.onAllNodesWithText("词形提示", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun word_sheet_auto_lookup_fills_blank_meaning_and_offers_system_dictionary() {
+        launch(
+            base(ExView.Player, sheet = ExSheet.Word, word = word()),
+            autoDefineWord = { Result.success("n. 板块；盘子") },
+        )
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("写一句自己的释义").assertTextContains("n. 板块；盘子")
+        compose.onAllNodesWithText("写一句自己的释义").assertCountEquals(0)
+        compose.onNodeWithText("系统词典").assertExists()
+    }
+
+    @Test
+    fun word_sheet_auto_lookup_failure_keeps_blank_meaning_and_shows_error() {
+        launch(
+            base(ExView.Player, sheet = ExSheet.Word, word = word()),
+            autoDefineWord = { Result.failure(IllegalStateException("词典：网络不可用")) },
+        )
+        compose.waitForIdle()
+        compose.onNodeWithText("写一句自己的释义").assertExists()
+        compose.onNodeWithText("查词失败：词典：网络不可用").assertExists()
     }
 
     @Test

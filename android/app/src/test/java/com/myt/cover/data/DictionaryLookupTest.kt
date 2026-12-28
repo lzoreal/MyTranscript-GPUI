@@ -18,6 +18,16 @@ class DictionaryLookupTest {
     }
 
     @Test
+    fun keepsUpToFourSensesLikeWindows() {
+        val meanings = (1..5).joinToString(",") {
+            """{"partOfSpeech":"pos$it","definitions":[{"definition":"def$it"}]}"""
+        }
+        val out = DictionaryLookup.parse("""[{"word":"x","meanings":[$meanings]}]""")
+        assertTrue(out!!.contains("pos4. def4"))
+        assertTrue(!out.contains("pos5"))
+    }
+
+    @Test
     fun fallsBackToPhoneticsArrayAndRejectsEmpty() {
         val raw = """[{"word":"this","phonetics":[{"text":""},{"text":"/ðɪs/"}],"meanings":[{"partOfSpeech":"pronoun","definitions":[{"definition":"This one."}]}]}]"""
         assertEquals("/ðɪs/\npronoun. This one.", DictionaryLookup.parse(raw))

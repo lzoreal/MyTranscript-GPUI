@@ -268,3 +268,7 @@ suspend fun AppViewModel.aiDefineWord(word: String, sentenceEn: String, sentence
 
         aiController.aiDefineWord(word, sentenceEn, sentenceZh)
 
+
+/** 查词自动流程（对齐 Windows smart_lookup）：有 AI 先 AI，失败或未配置退回英文词典。 */
+suspend fun AppViewModel.smartDefineWord(word: String, sentenceEn: String, sentenceZh: String): Result<String> =
+        aiController.smartDefineWord(word, sentenceEn, sentenceZh)

@@ -1747,6 +1747,7 @@ fun ExSheetHost(
     send: (ExIntent) -> Unit,
     modifier: Modifier = Modifier,
     defineWord: suspend (ExWord) -> Result<String> = { Result.failure(IllegalStateException("AI 释义未接入")) },
+    autoDefineWord: (suspend (ExWord) -> Result<String>)? = null,
 ) {
     val p = exPalette()
     val motionOn = LocalExpressiveMotion.current
@@ -1847,7 +1848,7 @@ fun ExSheetHost(
                             ExSheet.Features -> FeaturesSheetBody(state, send)
                             ExSheet.Reader -> ReaderSheetBody(state, send)
                             ExSheet.Line -> LineSheetBody(state, send)
-                            ExSheet.Word -> WordSheetBody(state, send, defineWord)
+                            ExSheet.Word -> WordSheetBody(state, send, defineWord, autoDefineWord)
                             ExSheet.Share -> ShareSheetBody(state, send)
                             ExSheet.ShareLine -> ShareLineSheetBody(state, send)
                             ExSheet.Chapters -> ChaptersSheetBody(state, send)
@@ -1883,7 +1884,7 @@ fun ExSheetHost(
                                     ExSheet.Features -> FeaturesSheetBody(state, send)
                                     ExSheet.Reader -> ReaderSheetBody(state, send)
                                     ExSheet.Line -> LineSheetBody(state, send)
-                                    ExSheet.Word -> WordSheetBody(state, send, defineWord)
+                                    ExSheet.Word -> WordSheetBody(state, send, defineWord, autoDefineWord)
                                     ExSheet.Share -> ShareSheetBody(state, send)
                             ExSheet.ShareLine -> ShareLineSheetBody(state, send)
                             ExSheet.Chapters -> ChaptersSheetBody(state, send)

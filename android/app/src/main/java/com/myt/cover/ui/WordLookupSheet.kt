@@ -1,6 +1,10 @@
 package com.myt.cover.ui
 
 import com.myt.cover.*
+import android.widget.Toast
+import com.myt.cover.data.SystemDictionary
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -8,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,11 +54,30 @@ data class WordTarget(
 @Composable
 fun WordLookupSheet(vm: AppViewModel, target: WordTarget, onDismiss: () -> Unit) {
     val existing = vm.findVocab(target.word)
+    val context = LocalContext.current
     var meaning by remember(target.word) { mutableStateOf(existing?.meaning.orEmpty()) }
     var aiLoading by remember(target.word) { mutableStateOf(false) }
     var aiError by remember(target.word) { mutableStateOf<String?>(null) }
+    var lookupLoading by remember(target.word) { mutableStateOf(false) }
+    var lookupError by remember(target.word) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val hint = remember(target.word) { VocabStore.fallbackMeaning(target.word) }
+
+    // 打开即查词（对齐 Windows word_open）：有已存释义不重复请求；
+    // 走 AI 优先、词典兜底的 smart 流程，只在用户还没输入时回填。
+    LaunchedEffect(target.word, target.episodeId, existing?.meaning) {
+        if (meaning.isNotBlank()) return@LaunchedEffect
+        lookupLoading = true
+        lookupError = null
+        val result = vm.smartDefineWord(
+            word = target.word,
+            sentenceEn = target.sentenceEn,
+            sentenceZh = target.sentenceZh,
+        )
+        lookupLoading = false
+        result.onSuccess { if (meaning.isBlank()) meaning = it }
+            .onFailure { lookupError = it.message ?: it.javaClass.simpleName }
+    }
 
     GlassSheet(title = "查词", onDismiss = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = Space.M, vertical = 4.dp)) {
@@ -115,15 +139,20 @@ fun WordLookupSheet(vm: AppViewModel, target: WordTarget, onDismiss: () -> Unit)
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 PrimaryPill(
-                    text = if (aiLoading) "AI 释义中…" else "用 ${vm.aiProviderLabel} 释义",
+                    text = when {
+                        aiLoading -> "AI 释义中…"
+                        lookupLoading -> "查词中…"
+                        else -> "用 ${vm.aiProviderLabel} 释义"
+                    },
                     primary = false,
                     height = 34.dp,
                     fontSize = TypeScale.Meta,
-                    enabled = !aiLoading,
+                    enabled = !aiLoading && !lookupLoading,
                     onClick = {
-                        if (!aiLoading) {
+                        if (!aiLoading && !lookupLoading) {
                             aiLoading = true
                             aiError = null
+                            lookupError = null
                             scope.launch {
                                 val result = vm.aiDefineWord(
                                     word = target.word,
@@ -137,16 +166,50 @@ fun WordLookupSheet(vm: AppViewModel, target: WordTarget, onDismiss: () -> Unit)
                         }
                     },
                 )
-                if (!vm.aiConfigured) {
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "需先在 设置 → AI 与转写 配置 ${vm.aiProviderLabel}",
-                        color = Tokens.T3,
-                        fontSize = TypeScale.Meta,
-                        lineHeight = 17.sp,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+                Spacer(Modifier.width(8.dp))
+                PrimaryPill(
+                    text = "系统词典",
+                    primary = false,
+                    height = 34.dp,
+                    fontSize = TypeScale.Meta,
+                    onClick = {
+                        when (SystemDictionary.open(context, target.word)) {
+                            SystemDictionary.Destination.WEB -> Toast.makeText(
+                                context, "未找到系统词典，已打开网页词典", Toast.LENGTH_SHORT,
+                            ).show()
+                            SystemDictionary.Destination.NONE -> Toast.makeText(
+                                context, "未找到可用的词典", Toast.LENGTH_SHORT,
+                            ).show()
+                            SystemDictionary.Destination.SYSTEM -> Unit
+                        }
+                    },
+                )
+            }
+            if (!vm.aiConfigured) {
+                Text(
+                    text = "未配置 ${vm.aiProviderLabel}，已使用词典释义",
+                    color = Tokens.T3,
+                    fontSize = TypeScale.Meta,
+                    lineHeight = 17.sp,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+            if (lookupLoading) {
+                Text(
+                    text = "正在查词",
+                    color = Tokens.T3,
+                    fontSize = TypeScale.Meta,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+            if (lookupError != null) {
+                Text(
+                    text = "查词失败：$lookupError",
+                    color = Tokens.T2,
+                    fontSize = TypeScale.Meta,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
             }
             if (aiError != null) {
                 Text(
@@ -167,7 +230,7 @@ fun WordLookupSheet(vm: AppViewModel, target: WordTarget, onDismiss: () -> Unit)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(76.dp)
+                    .heightIn(min = 76.dp, max = 220.dp)
                     .clip(RoundedCornerShape(Radius.Control))
                     .background(Tokens.A10)
                     .padding(horizontal = Space.S, vertical = 10.dp),

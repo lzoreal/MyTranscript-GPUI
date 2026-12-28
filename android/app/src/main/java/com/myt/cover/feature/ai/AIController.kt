@@ -6,6 +6,7 @@ import com.myt.cover.data.AiKeyRules
 import com.myt.cover.data.AiPrefsCodec
 import com.myt.cover.data.AiProvider
 import com.myt.cover.data.AiProviders
+import com.myt.cover.data.DictionaryLookup
 import com.myt.cover.data.GeminiException
 import com.myt.cover.data.GeminiPrompts
 import com.myt.cover.data.GeminiProtocol
@@ -544,6 +545,25 @@ class AIController(
             )
             GeminiProtocol.parseWordDefinition(raw) ?: throw GeminiException("${p.label} 返回的释义无法解析")
         }
+    }
+
+    /**
+     * 查词主入口（对齐 Windows `word::smart_lookup`）：
+     * 配置了 AI 时先走 AI 语境释义，失败再退回公开英文词典；未配置 AI 直接查词典。
+     * 两边都失败时把原因都带回去，方便用户判断是配置问题还是网络/生僻词。
+     */
+    suspend fun smartDefineWord(word: String, sentenceEn: String, sentenceZh: String): Result<String> {
+        var aiError: String? = null
+        if (state.configured) {
+            val ai = aiDefineWord(word, sentenceEn, sentenceZh)
+            if (ai.isSuccess) return ai
+            aiError = ai.exceptionOrNull()?.message ?: ai.exceptionOrNull()?.javaClass?.simpleName ?: "AI 释义失败"
+        }
+        val dict = DictionaryLookup.define(word)
+        if (dict.isSuccess) return dict
+        val dictError = dict.exceptionOrNull()?.message ?: "离线词典源不可用"
+        val msg = if (aiError != null) "AI：$aiError；词典：$dictError" else "词典：$dictError"
+        return Result.failure(GeminiException(msg))
     }
 
     /** 统一 AI 调用边界：取消异常原样上抛，只有真实失败才进入状态更新。 */

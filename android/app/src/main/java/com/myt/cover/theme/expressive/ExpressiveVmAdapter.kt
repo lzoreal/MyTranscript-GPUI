@@ -75,6 +75,7 @@ import com.myt.cover.adSkipRange
 import com.myt.cover.aiAdsBusy
 import com.myt.cover.aiAdsError
 import com.myt.cover.aiDefineWord
+import com.myt.cover.smartDefineWord
 import com.myt.cover.addOrUpdateVocab
 import com.myt.cover.findVocab
 import com.myt.cover.fillVocabMeaning
@@ -3449,6 +3450,11 @@ fun ExpressiveThemeHost(
         val fn: suspend (ExWord) -> Result<String> = { w -> vm.aiDefineWord(w.word, w.sentenceEn, w.sentenceZh) }
         fn
     }
+    // 打开查词卡自动查词：对齐 Windows smart_lookup（配置 AI 先 AI，失败/未配置退回英文词典）。
+    val autoDefineWord = remember(vm) {
+        val fn: suspend (ExWord) -> Result<String> = { w -> vm.smartDefineWord(w.word, w.sentenceEn, w.sentenceZh) }
+        fn
+    }
     CompositionLocalProvider(
         LocalExpressiveArtwork provides artworkLoader,
         LocalGlassQuality provides vm.glassQualityMode,
@@ -3460,6 +3466,7 @@ fun ExpressiveThemeHost(
             bassSource = bassSource,
                         videoPlayer = videoPlayer,
             defineWord = defineWord,
+            autoDefineWord = autoDefineWord,
         )
     }
 }

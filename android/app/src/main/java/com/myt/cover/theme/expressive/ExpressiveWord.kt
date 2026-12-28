@@ -1,16 +1,19 @@
 package com.myt.cover.theme.expressive
 
 import androidx.compose.foundation.background
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -28,6 +32,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.myt.cover.data.SystemDictionary
 import com.myt.cover.reader.VocabStatus
 import com.myt.cover.ui.MpIconKind
 import kotlinx.coroutines.launch
@@ -50,14 +55,32 @@ internal fun WordSheetBody(
     state: ExUiState,
     send: (ExIntent) -> Unit,
     defineWord: suspend (ExWord) -> Result<String>,
+    autoDefineWord: (suspend (ExWord) -> Result<String>)? = null,
 ) {
     val p = exPalette()
+    val context = LocalContext.current
     val w = state.word ?: return
     // 换词重新开始：释义初值取已存释义，AI 状态归零。
     var meaning by remember(w.word, w.episodeId) { mutableStateOf(w.existingMeaning) }
     var aiLoading by remember(w.word, w.episodeId) { mutableStateOf(false) }
     var aiError by remember(w.word, w.episodeId) { mutableStateOf<String?>(null) }
+    var lookupLoading by remember(w.word, w.episodeId) { mutableStateOf(false) }
+    var lookupError by remember(w.word, w.episodeId) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    // 打开查词卡时自动查词（对齐 Windows word_open）：已存释义不重复查；
+    // 走宿主的 smart 流程（AI 优先、词典兜底），只在未手动输入时回填。
+    LaunchedEffect(w.word, w.episodeId, w.existingMeaning, autoDefineWord) {
+        if (autoDefineWord == null || w.existingMeaning.isNotBlank() || meaning.isNotBlank()) {
+            lookupLoading = false
+            return@LaunchedEffect
+        }
+        lookupLoading = true
+        lookupError = null
+        val result = autoDefineWord(w)
+        lookupLoading = false
+        result.onSuccess { if (meaning.isBlank()) meaning = it }
+            .onFailure { lookupError = it.message ?: it.javaClass.simpleName }
+    }
     Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 10.dp, top = 6.dp).height(54.dp),
@@ -133,11 +156,16 @@ internal fun WordSheetBody(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 ExChip(
-                    text = if (aiLoading) "AI 释义中…" else "用 ${state.aiProviderLabel} 释义",
+                    text = when {
+                        aiLoading -> "AI 释义中…"
+                        lookupLoading -> "查词中…"
+                        else -> "用 ${state.aiProviderLabel} 释义"
+                    },
                     onClick = {
-                        if (!aiLoading) {
+                        if (!aiLoading && !lookupLoading) {
                             aiLoading = true
                             aiError = null
+                            lookupError = null
                             scope.launch {
                                 val result = defineWord(w)
                                 aiLoading = false
@@ -149,15 +177,51 @@ internal fun WordSheetBody(
                     height = 36.dp,
                     horizontalPadding = 13.dp,
                 )
-                if (!w.aiConfigured) {
-                    ExText(
-                        text = "未配置 ${state.aiProviderLabel}",
-                        size = 12.sp,
-                        weight = FontWeight.Medium,
-                        color = p.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+                ExChip(
+                    text = "系统词典",
+                    onClick = {
+                        val dest = SystemDictionary.open(context, w.word)
+                        when (dest) {
+                            SystemDictionary.Destination.WEB -> Toast.makeText(
+                                context, "未找到系统词典，已打开网页词典", Toast.LENGTH_SHORT,
+                            ).show()
+                            SystemDictionary.Destination.NONE -> Toast.makeText(
+                                context, "未找到可用的词典", Toast.LENGTH_SHORT,
+                            ).show()
+                            SystemDictionary.Destination.SYSTEM -> Unit
+                        }
+                    },
+                    height = 36.dp,
+                    horizontalPadding = 13.dp,
+                )
+            }
+            if (!w.aiConfigured) {
+                ExText(
+                    text = "未配置 ${state.aiProviderLabel}",
+                    size = 12.sp,
+                    weight = FontWeight.Medium,
+                    color = p.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+            if (lookupLoading) {
+                ExThinkingText(
+                    text = "正在查词",
+                    size = 12.5.sp,
+                    weight = FontWeight.Medium,
+                    color = p.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+            lookupError?.let { err ->
+                ExText(
+                    text = "查词失败：$err",
+                    size = 12.5.sp,
+                    weight = FontWeight.Medium,
+                    maxLines = 3,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
             }
             if (aiLoading) {
                 ExThinkingText(
@@ -189,7 +253,7 @@ internal fun WordSheetBody(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(76.dp)
+                    .heightIn(min = 76.dp, max = 220.dp)
                     .exGlass(RoundedCornerShape(18.dp), 18.dp)
                     .padding(horizontal = 14.dp, vertical = 11.dp),
             ) {

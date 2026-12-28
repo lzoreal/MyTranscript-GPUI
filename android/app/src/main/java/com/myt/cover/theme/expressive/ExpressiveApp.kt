@@ -77,6 +77,8 @@ fun ExpressiveApp(
     videoPlayer: androidx.media3.common.Player? = null,
     /** 查词卡「用 Gemini 释义」的真实 AI 调用（由宿主注入；缺省时给出不可用错误）。 */
     defineWord: suspend (ExWord) -> Result<String> = { Result.failure(IllegalStateException("AI 释义未接入")) },
+    /** 打开查词卡时的自动查词（宿主注入 AI 优先、词典兜底；缺省关闭，便于测试手动路径）。 */
+    autoDefineWord: (suspend (ExWord) -> Result<String>)? = null,
 ) {
     val dark = state.dark
     // 封面动态取色只在沉浸播放相关页生效（播放 / 文字稿 / 视频 / 学习卡片）；
@@ -273,7 +275,7 @@ fun ExpressiveApp(
                             }
                         }
                     }
-                    ExSheetHost(state, send, defineWord = defineWord)
+                    ExSheetHost(state, send, defineWord = defineWord, autoDefineWord = autoDefineWord)
                     if (state.view == ExView.LocalFiles) ExLocalFilesSheet(state, send)
                     if (state.view == ExView.Discover) ExChartSheet(state, send)
                     if (state.view == ExView.YearEnd || state.view == ExView.Discover || state.yearPreview != null) {

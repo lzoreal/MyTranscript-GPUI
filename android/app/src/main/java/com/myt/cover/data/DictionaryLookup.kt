@@ -32,7 +32,7 @@ object DictionaryLookup {
         }
     }
 
-    /** 解析词典 JSON：取第一个词条的音标 + 前两个义项的第一条定义，格式 `phonetic · pos. def`。 */
+    /** 解析词典 JSON：取第一个词条的音标 + 前四条义项（每条最多两条定义），对齐 Windows `word::parse`。 */
     internal fun parse(body: String): String? {
         val first = runCatching { JSONArray(body).optJSONObject(0) }.getOrNull() ?: return null
         val phonetic = first.optString("phonetic").takeIf { it.isNotBlank() }
@@ -44,7 +44,7 @@ object DictionaryLookup {
         val senses = ArrayList<String>()
         val meanings = first.optJSONArray("meanings")
         if (meanings != null) {
-            for (i in 0 until minOf(meanings.length(), 2)) {
+            for (i in 0 until minOf(meanings.length(), 4)) {
                 val m = meanings.optJSONObject(i) ?: continue
                 val pos = m.optString("partOfSpeech").trim()
                 val def = m.optJSONArray("definitions")?.let { defs ->
@@ -58,8 +58,21 @@ object DictionaryLookup {
                 }
             }
         }
-        val meaning = senses.joinToString("\n").take(180)
+        val meaning = limitSenses(senses, 280)
         if (meaning.isEmpty()) return null
         return if (phonetic.isNotBlank()) "${phonetic.trim()}\n$meaning" else meaning
+    }
+
+    /** 超长时按完整义项行截断，避免半句被切掉；至少保留首条义项。 */
+    private fun limitSenses(senses: List<String>, max: Int): String {
+        val full = senses.joinToString("\n")
+        if (full.length <= max) return full
+        val sb = StringBuilder()
+        for (s in senses) {
+            if (sb.isNotEmpty() && sb.length + 1 + s.length > max) break
+            if (sb.isNotEmpty()) sb.append('\n')
+            sb.append(s)
+        }
+        return if (sb.isEmpty()) full.take(max) else sb.toString()
     }
 }
