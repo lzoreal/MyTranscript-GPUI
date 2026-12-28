@@ -102,6 +102,8 @@ fun ExVideoView(
                 onClick = { send(ExIntent.Back) },
                 size = 42.dp,
                 iconSize = 19.dp,
+                glass = false,
+                tint = p.onSurface,
             )
             ExText(
                 text = "视频播放",

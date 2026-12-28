@@ -1509,6 +1509,8 @@ internal fun StationSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
                 onClick = { send(ExIntent.CloseSheet) },
                 size = 40.dp,
                 iconSize = 18.dp,
+                glass = false,
+                tint = p.onSurfaceVariant,
             )
         }
         // 台信息：首字圆标 + 地点 + 标签 · codec · 码率
@@ -1840,6 +1842,8 @@ internal fun AddStationSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
             onClick = { send(ExIntent.CloseSheet) },
             size = 40.dp,
             iconSize = 18.dp,
+            glass = false,
+            tint = p.onSurfaceVariant,
         )
     }
     Column(

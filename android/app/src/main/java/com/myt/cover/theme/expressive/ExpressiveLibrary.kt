@@ -271,6 +271,8 @@ internal fun AddFeedSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
             onClick = { send(ExIntent.CloseSheet) },
             size = 40.dp,
             iconSize = 18.dp,
+            glass = false,
+            tint = p.onSurfaceVariant,
         )
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 10.dp)) {

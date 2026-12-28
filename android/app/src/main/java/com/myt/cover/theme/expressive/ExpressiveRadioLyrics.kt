@@ -140,18 +140,19 @@ internal fun ExRadioLyricsTranscript(
                 .fillMaxSize()
                 .then(if (sheetMode) Modifier else Modifier.statusBarsPadding())
         ) {
-            // 顶栏：与播客文字稿 TranscriptHeader 同款结构。
+            // 顶栏：与播客文字稿 TranscriptHeader 同款结构（透明底图标键，渐变上不压深色圆块）。
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(52.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 6.dp).height(56.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ExIconButton(
                     icon = MpIconKind.Back,
                     contentDescription = if (sheetMode) "关闭歌词" else "返回电台播放器",
                     onClick = { send(if (sheetMode) ExIntent.CloseSheet else ExIntent.CloseTranscript) },
-                    size = 42.dp,
+                    size = 44.dp,
                     iconSize = 20.dp,
+                    glass = false,
+                    tint = p.onSurface,
                 )
                 Column(Modifier.weight(1f).padding(start = 2.dp)) {
                     ExText(
@@ -173,8 +174,10 @@ internal fun ExRadioLyricsTranscript(
                         glyph = ExGlyphKind.Expand,
                         contentDescription = "全屏专注",
                         onClick = { send(ExIntent.SetTrFocus(true)) },
-                        size = 42.dp,
+                        size = 44.dp,
                         iconSize = 20.dp,
+                        glass = false,
+                        tint = p.onSurface,
                     )
                 }
             }
@@ -459,6 +462,8 @@ private fun RadioLyricsFocus(
             onClick = { send(ExIntent.SetTrFocus(false)) },
             size = 48.dp,
             iconSize = 22.dp,
+            glass = false,
+            tint = p.onSurface,
             modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 14.dp, end = 16.dp),
         )
     }

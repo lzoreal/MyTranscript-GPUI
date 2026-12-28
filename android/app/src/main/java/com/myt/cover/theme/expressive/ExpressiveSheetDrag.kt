@@ -53,8 +53,8 @@ internal class ExSheetDragState(
     }
 
     fun beginDrag() {
+        if (dismissPending) return
         pointerActive = true
-        dismissPending = false
         anim?.cancel()
     }
 
@@ -66,16 +66,20 @@ internal class ExSheetDragState(
 
     fun endDrag() {
         pointerActive = false
+        if (dismissPending) return
         settle(velocityY = 0f)
     }
 
     fun cancelDrag() {
         pointerActive = false
+        if (dismissPending) return
         settle(velocityY = 0f)
     }
 
+    /** 打开浮层时复位手势状态；关闭退场期间保留 [offsetY]，让退场动画从当前拖拽位置连续接上。 */
     fun reset() {
         anim?.cancel()
+        settleJob?.cancel()
         pointerActive = false
         dismissPending = false
         offsetY = 0f
@@ -83,6 +87,7 @@ internal class ExSheetDragState(
 
     /** 拖拽结束或列表越界滚动停止后，按位移 / 速度决定关闭还是弹回。 */
     fun settle(velocityY: Float) {
+        if (dismissPending) return
         val current = offsetY
         if (current <= 0f) return
         if (current >= thresholdPx || velocityY >= dismissVelocityPx) {
@@ -108,12 +113,13 @@ internal class ExSheetDragState(
     private fun dismissNow() {
         if (dismissPending) return
         dismissPending = true
+        pointerActive = false
         anim?.cancel()
-        offsetY = 0f
+        settleJob?.cancel()
+        // 不复位 offsetY、不在退场期间重新接收手势：面板从手指松开时的位置继续滑出，不再跳回顶部重播退场。
         val close = onDismiss
         onDismiss = {}
         close()
-        dismissPending = false
     }
 
     private var settleJob: Job? = null
@@ -140,7 +146,7 @@ internal class ExSheetDragState(
         }
 
         override suspend fun onPreFling(available: Velocity): Velocity {
-            if (offsetY <= 0f) return Velocity.Zero
+            if (dismissPending || offsetY <= 0f) return Velocity.Zero
             settle(velocityY = available.y)
             return Velocity.Zero
         }
@@ -151,7 +157,7 @@ internal class ExSheetDragState(
         val sc = scope ?: return
         settleJob = sc.launch {
             delay(120)
-            if (!pointerActive && offsetY > 0f) settle(velocityY = 0f)
+            if (!dismissPending && !pointerActive && offsetY > 0f) settle(velocityY = 0f)
         }
     }
 }

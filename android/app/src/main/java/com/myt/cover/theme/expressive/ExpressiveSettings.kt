@@ -1752,10 +1752,10 @@ fun ExSheetHost(
     var present by remember { mutableStateOf(visible) }
     var lastVisible by remember { mutableStateOf(visible) }
     LaunchedEffect(visible) {
-        if (!visible) drag.reset()
         if (visible == lastVisible) return@LaunchedEffect
         lastVisible = visible
         if (visible) {
+            drag.reset()
             present = true
             if (matterOn) {
                 progress.snapTo(0f)
@@ -1769,6 +1769,7 @@ fun ExSheetHost(
         } else {
             if (motionOn) progress.animateTo(0f, tween(Motion.EXIT, easing = Motion.Accel)) else progress.snapTo(0f)
             present = false
+            drag.reset()
         }
     }
     if (!present) return

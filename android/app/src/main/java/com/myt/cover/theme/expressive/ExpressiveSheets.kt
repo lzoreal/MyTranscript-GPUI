@@ -72,7 +72,8 @@ internal fun ExOverlaySheet(
     val matterOn = motionOn && LocalExpressiveMatter.current
     val drag = rememberExSheetDragState(onDismiss = onDismiss)
     androidx.compose.runtime.LaunchedEffect(visible) {
-        if (!visible) drag.reset()
+        // 只在打开时复位：关闭退场期间保留拖拽位移，避免面板先跳回原位再滑出。
+        if (visible) drag.reset()
     }
     Box(modifier.fillMaxSize()) {
         AnimatedVisibility(

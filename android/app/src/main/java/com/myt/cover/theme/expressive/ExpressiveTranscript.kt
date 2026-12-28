@@ -580,6 +580,8 @@ metrics = metrics,
             onClick = { send(ExIntent.SetTrFocus(false)) },
             size = 48.dp,
             iconSize = 22.dp,
+            glass = false,
+            tint = p.onSurface,
             modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 14.dp, end = 16.dp),
         )
     }

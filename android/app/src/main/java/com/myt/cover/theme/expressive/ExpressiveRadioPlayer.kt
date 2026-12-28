@@ -620,15 +620,17 @@ private fun ExRadioPlayerBody(
         ) {
             // 顶栏：收起 · 正在直播 / 台名 · 更多
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(54.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 6.dp).height(56.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ExIconButton(
                     icon = MpIconKind.ChevronDown,
                     contentDescription = "收起电台播放器",
                     onClick = { send(ExIntent.CloseRadioPlayer) },
-                    size = 42.dp,
-                    iconSize = 21.dp,
+                    size = 44.dp,
+                    iconSize = 20.dp,
+                    glass = false,
+                    tint = p.onSurface,
                 )
                 Column(
                     modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
@@ -647,8 +649,10 @@ private fun ExRadioPlayerBody(
                     icon = MpIconKind.More,
                     contentDescription = "更多",
                     onClick = { send(ExIntent.OpenRadioMore) },
-                    size = 42.dp,
-                    iconSize = 21.dp,
+                    size = 44.dp,
+                    iconSize = 20.dp,
+                    glass = false,
+                    tint = p.onSurface,
                 )
             }
             Spacer(Modifier.height(if (apple) 2.dp else 8.dp))
@@ -1066,6 +1070,7 @@ private fun RadioSheetPill(
 /** 浮层标题行：标题 + 关闭圆键。 */
 @Composable
 private fun RadioSheetHeader(title: String, closeDescription: String, onClose: () -> Unit) {
+    val p = exPalette()
     Row(
         modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 12.dp, top = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1083,6 +1088,8 @@ private fun RadioSheetHeader(title: String, closeDescription: String, onClose: (
             onClick = onClose,
             size = 40.dp,
             iconSize = 18.dp,
+            glass = false,
+            tint = p.onSurfaceVariant,
         )
     }
 }
