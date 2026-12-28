@@ -1,0 +1,70 @@
+{
+  "scenarios": [
+    {
+      "name": "tab-switch",
+      "description": "底部标签切换：播客 → 电台 → 发现 → 播客（空间转场 + 层级）",
+      "category": "C",
+      "expect": "切页进入 Motion.BASE/PAGE 280ms（Decel）；60Hz ≥16 帧",
+      "settleMs": 2500,
+      "preMs": 250,
+      "postMs": 650,
+      "actions": [
+        { "type": "tap", "x": 0.406, "y": 0.943 },
+        { "type": "sleep", "ms": 800 },
+        { "type": "tap", "x": 0.635, "y": 0.943 },
+        { "type": "sleep", "ms": 800 },
+        { "type": "tap", "x": 0.176, "y": 0.943 },
+        { "type": "sleep", "ms": 800 }
+      ]
+    },
+    {
+      "name": "search-open-back",
+      "description": "打开搜索页再点关闭返回播客（页面转场进入/退出）",
+      "category": "C",
+      "expect": "进入 Motion.BASE 280ms；退出 Motion.EXIT 180ms + Accel",
+      "settleMs": 2500,
+      "preMs": 250,
+      "postMs": 650,
+      "actions": [
+        { "type": "tap", "x": 0.878, "y": 0.943 },
+        { "type": "sleep", "ms": 900 },
+        { "type": "tap", "x": 0.111, "y": 0.097 },
+        { "type": "sleep", "ms": 900 }
+      ]
+    },
+    {
+      "name": "search-filter",
+      "description": "搜索页筛选 chip 切换：全部 → 电台 → 节目，再关闭（状态切换 + 选中反馈）",
+      "category": "B",
+      "expect": "选中反馈 Motion.FAST 150ms；内容切换 Motion.CONTENT 220ms",
+      "settleMs": 2500,
+      "preMs": 250,
+      "postMs": 650,
+      "actions": [
+        { "type": "tap", "x": 0.878, "y": 0.943 },
+        { "type": "sleep", "ms": 850 },
+        { "type": "tap", "x": 0.603, "y": 0.178 },
+        { "type": "sleep", "ms": 650 },
+        { "type": "tap", "x": 0.281, "y": 0.178 },
+        { "type": "sleep", "ms": 650 },
+        { "type": "tap", "x": 0.111, "y": 0.097 },
+        { "type": "sleep", "ms": 800 }
+      ]
+    },
+    {
+      "name": "mini-player-open-back",
+      "description": "从迷你条打开播放页再返回（共享元素/页面转场）",
+      "category": "C",
+      "expect": "进入 Motion.BASE 280ms；退出 Motion.EXIT 180ms + Accel",
+      "settleMs": 2500,
+      "preMs": 250,
+      "postMs": 650,
+      "actions": [
+        { "type": "tap", "x": 0.42, "y": 0.825 },
+        { "type": "sleep", "ms": 1100 },
+        { "type": "key", "key": "back" },
+        { "type": "sleep", "ms": 900 }
+      ]
+    }
+  ]
+}
