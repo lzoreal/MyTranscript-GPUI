@@ -37,6 +37,9 @@ import com.myt.cover.feature.yearend.YearEndList
 import com.myt.cover.feature.yearend.pickDiscoverYearEndShows
 import com.myt.cover.feature.ui.LocalGlassQuality
 import com.myt.cover.applyAiModel
+import com.myt.cover.applyAiProvider
+import com.myt.cover.applyAiModelInput
+import com.myt.cover.applyAiBaseUrl
 import com.myt.cover.clearAiKey
 import com.myt.cover.saveAiKey
 import com.myt.cover.testAiConnection
@@ -1481,6 +1484,13 @@ class ExpressiveBridge internal constructor(
                     downloadChargingOnly = vm.downloadChargingOnly,
                     queueAutoDownload = vm.queueAutoDownload,
                     newEpisodeNotify = vm.newEpisodeNotify,
+                    aiProvider = vm.aiProvider,
+                    aiProviderLabel = vm.aiProviderLabel,
+                    aiBaseUrl = vm.aiBaseUrl,
+                    aiModels = vm.aiModels,
+                    aiKeyOptional = vm.aiKeyOptional,
+                    aiEditableBaseUrl = vm.aiEditableBaseUrl,
+                    aiCustomModel = vm.aiCustomModel,
                     downloadsGroups = downloadsGroups,
                     showQuery = ui.showQuery,
                     showPinned = showPrefsNow?.pinned == true,
@@ -2455,6 +2465,12 @@ class ExpressiveBridge internal constructor(
                 ui = ui.copy(aiKeyInput = "")
             }
             is ExIntent.SetAiModel -> vm.applyAiModel(intent.model)
+            is ExIntent.SetAiModelInput -> vm.applyAiModelInput(intent.model)
+            is ExIntent.SetAiProvider -> {
+                vm.applyAiProvider(intent.provider)
+                ui = ui.copy(aiKeyInput = "")
+            }
+            is ExIntent.SetAiBaseUrl -> vm.applyAiBaseUrl(intent.url)
             ExIntent.TestAiConnection -> vm.testAiConnection()
             // ---- 设置：缓存 ----
             ExIntent.ClearAllCaches -> vm.clearAllCaches()

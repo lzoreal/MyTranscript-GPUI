@@ -31,6 +31,8 @@ import com.myt.cover.data.ExternalFeedMapper
 import com.myt.cover.data.AiAnswerState
 import com.myt.cover.data.AiChapterCodec
 import com.myt.cover.data.AiKeyRules
+import com.myt.cover.data.AiPrefsCodec
+import com.myt.cover.data.AiProviders
 import com.myt.cover.data.AiSecretStore
 import com.myt.cover.data.GeminiClient
 import com.myt.cover.data.GeminiException
@@ -1013,9 +1015,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val adEdits: Map<String, AdEdit> get() = adSkipState.edits
     val adMark: Pair<String, Float>? get() = adSkipState.mark
 
-    // ---------- Gemini 在线能力（AI 广告语义扫描 / 章节 / 问答 / 生词释义） ----------
+    // ---------- 在线 AI 能力（多服务商：广告语义扫描 / 章节 / 问答 / 生词释义） ----------
     // 状态与任务在 AIController；这里保留 Compose 可观察镜像与 UI 兼容只读属性。
-    private var aiState by mutableStateOf(AiState(model = GeminiProtocol.normalizeModel(prefs.aiModel)))
+    private var aiState by mutableStateOf(
+        run {
+            val provider = AiProviders.byId(prefs.aiProvider)
+            AiState(
+                provider = provider.id,
+                model = prefs.aiModel,
+                baseUrl = AiPrefsCodec.get(prefs.aiBaseUrlsJson, provider.id).ifBlank { provider.defaultBaseUrl },
+            )
+        }
+    )
         private set
     private val aiPrefs = AndroidAiPrefs(prefs)
     private val aiGateway: AndroidAiGateway by lazy { AndroidAiGateway(getApplication()) }
@@ -1034,7 +1045,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 externalFeedsController.putChapters(
                     id,
                     ChapterLoadState(
-                        chapters = chapters, origin = "Gemini 生成（AI 章节）",
+                        chapters = chapters, origin = "${AiProviders.byId(aiState.provider).label} 生成（AI 章节）",
                         checked = true,
                     )
                 )
@@ -1042,6 +1053,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             cancelChapterLoad = { id -> externalFeedsController.cancelChapterLoad(id) }, initial = aiState,
         )
     }
+    val aiProvider: String get() = aiState.provider
+    val aiProviderLabel: String get() = AiProviders.byId(aiState.provider).label
+    val aiBaseUrl: String get() = aiState.baseUrl
+    val aiModels: List<String> get() = AiProviders.byId(aiState.provider).models
+    val aiKeyOptional: Boolean get() = AiProviders.byId(aiState.provider).keyOptional
+    val aiEditableBaseUrl: Boolean get() = AiProviders.byId(aiState.provider).editableBaseUrl
+    val aiCustomModel: Boolean get() = AiProviders.byId(aiState.provider).customModel
     val aiModel: String get() = aiState.model
     val aiConfigured: Boolean get() = aiState.configured
     val aiKeyMask: String get() = aiState.keyMask
@@ -1202,7 +1220,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 // 冷启动期在 IO 线程预热共享 Rust 内核（.so 映射 + ABI 查询），主线程不等待加载。
                 @Suppress("UNUSED_EXPRESSION") runCatching { com.myt.cover.rust.RustCore.available }
                 prefs.migrateSchemaIfNeeded()
-                val storedAiKey = runCatching { aiGateway.loadKey() }.getOrNull()
+                val storedAiKey = runCatching { aiGateway.loadKey(prefs.aiProvider) }.getOrNull()
                 val localAll = LocalFilesCodec.decode(prefs.localFilesJson)
                 val localFiltered = localAll.filter { File(it.audioPath).isFile }
                 if (localFiltered.size != localAll.size) {
@@ -1211,7 +1229,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val installed = pluginController.scanInstalled()
                 val ready = asrGateway.isModelReady()
                 BootData(
-                    aiApiKey = storedAiKey?.let { AiKeyRules.normalize(it) },
+                    aiApiKey = storedAiKey,
                     webDavPassword = runCatching { webDavSecretStore.load() }.getOrNull(),
                     radioFavorites = runCatching { RadioParsing.decodeStations(prefs.radioFavoritesJson) }.getOrDefault(emptyList()),
                     radioCustomStations = runCatching { RadioParsing.decodeStations(prefs.radioCustomStationsJson) }.getOrDefault(emptyList()),
@@ -1235,7 +1253,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     },
                 )
             }
-            aiController.restore(apiKey = boot.aiApiKey, adRanges = boot.aiAdRanges, chapters = boot.aiChapters)
+            aiController.restore(
+                apiKey = boot.aiApiKey,
+                provider = prefs.aiProvider,
+                adRanges = boot.aiAdRanges,
+                chapters = boot.aiChapters,
+            )
             floatingController.sanitizeOnBoot(boot.overlayGranted)
             backupSyncController.restore(backupCount = boot.backupCount, webDavPassword = boot.webDavPassword)
             radioController.restoreFavorites(boot.radioFavorites)
@@ -2025,7 +2048,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         floatingController.stopService()
         LocalDataWiper(
             app = getApplication(), prefs = prefs,
-            clearAiKey = { aiGateway.clearKey() }, clearWebDavSecret = { webDavSecretStore.clear() },
+            clearAiKey = { aiGateway.clearAllKeys() }, clearWebDavSecret = { webDavSecretStore.clear() },
             toast = { msg -> toast(msg) },
         ).wipe(viewModelScope)
     }

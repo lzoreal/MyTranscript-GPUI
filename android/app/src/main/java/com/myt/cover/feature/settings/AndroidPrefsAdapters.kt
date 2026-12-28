@@ -222,9 +222,18 @@ class AndroidAdSkipPrefs(private val p: PrefsStore) : AdSkipPrefs {
 }
 
 class AndroidAiPrefs(private val p: PrefsStore) : AiPrefs {
+    override var provider: String
+        get() = p.aiProvider
+        set(value) { p.aiProvider = value }
     override var model: String
         get() = p.aiModel
         set(value) { p.aiModel = value }
+    override var modelsJson: String
+        get() = p.aiModelsJson
+        set(value) { p.aiModelsJson = value }
+    override var baseUrlsJson: String
+        get() = p.aiBaseUrlsJson
+        set(value) { p.aiBaseUrlsJson = value }
     override var adsJson: String
         get() = p.aiAdsJson
         set(value) { p.aiAdsJson = value }

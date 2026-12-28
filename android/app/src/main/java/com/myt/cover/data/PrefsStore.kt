@@ -339,15 +339,35 @@ class PrefsStore(context: Context) {
         get() = sp.getString("ad_edits", "") ?: ""
         set(value) = sp.edit().putString("ad_edits", value).apply()
 
-    /** Gemini API Key 密文（AES-GCM，IV+密文 Base64）；明文只进内存，不落盘。 */
+    /** Gemini API Key 密文（AES-GCM，IV+密文 Base64）；旧版单密钥槽，继续作为 Gemini 的密钥槽兼容。 */
     var aiKeyCipher: String
         get() = sp.getString("ai_key_cipher", "") ?: ""
         set(value) = sp.edit().putString("ai_key_cipher", value).apply()
 
-    /** 当前选用的 Gemini 模型（如 gemini-2.5-flash）。 */
+    /** 其他 AI 服务商的密钥密文表（providerId → AES-GCM 密文 Base64 的 JSON）；明文只进内存，不落盘。 */
+    var aiProviderKeysCipher: String
+        get() = sp.getString("ai_provider_keys_cipher", "") ?: ""
+        set(value) = sp.edit().putString("ai_provider_keys_cipher", value).apply()
+
+    /** 当前选用的 AI 服务商（gemini / openai / claude / deepseek / qwen / kimi / glm / doubao / ...）。 */
+    var aiProvider: String
+        get() = AiProviders.normalizeId(sp.getString("ai_provider", AiProviders.DEFAULT_ID))
+        set(value) = sp.edit().putString("ai_provider", AiProviders.normalizeId(value)).apply()
+
+    /** 当前服务商的模型（旧版只有 Gemini 模型，默认 gemini-2.5-flash）。 */
     var aiModel: String
         get() = sp.getString("ai_model", GeminiProtocol.DEFAULT_MODEL) ?: GeminiProtocol.DEFAULT_MODEL
-        set(value) = sp.edit().putString("ai_model", GeminiProtocol.normalizeModel(value)).apply()
+        set(value) = sp.edit().putString("ai_model", value.trim().take(96)).apply()
+
+    /** 各服务商分别记住的模型名（providerId → model JSON），切换服务商时恢复。 */
+    var aiModelsJson: String
+        get() = sp.getString("ai_models", "{}") ?: "{}"
+        set(value) = sp.edit().putString("ai_models", value).apply()
+
+    /** 自定义接口地址（按服务商分别保存，providerId → baseUrl JSON；空串使用服务商默认地址）。 */
+    var aiBaseUrlsJson: String
+        get() = sp.getString("ai_base_urls", "{}") ?: "{}"
+        set(value) = sp.edit().putString("ai_base_urls", value).apply()
 
     /** AI 广告区间（按单集 id 落盘 JSON）。 */
     var aiAdsJson: String

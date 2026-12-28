@@ -110,7 +110,7 @@ fun WordLookupSheet(vm: AppViewModel, target: WordTarget, onDismiss: () -> Unit)
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 PrimaryPill(
-                    text = if (aiLoading) "AI 释义中…" else "用 Gemini 释义",
+                    text = if (aiLoading) "AI 释义中…" else "用 ${vm.aiProviderLabel} 释义",
                     primary = false,
                     height = 34.dp,
                     fontSize = TypeScale.Meta,
@@ -135,7 +135,7 @@ fun WordLookupSheet(vm: AppViewModel, target: WordTarget, onDismiss: () -> Unit)
                 if (!vm.aiConfigured) {
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "需先在 设置 → AI 接口 配置 Gemini",
+                        text = "需先在 设置 → AI 接口 配置 ${vm.aiProviderLabel}",
                         color = Tokens.T3,
                         fontSize = TypeScale.Meta,
                         lineHeight = 17.sp,

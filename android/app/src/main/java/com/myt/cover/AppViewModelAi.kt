@@ -228,7 +228,13 @@ fun AppViewModel.clearAiKey() = aiController.clearAiKey()
 
 
 
+fun AppViewModel.applyAiProvider(provider: String) = aiController.applyAiProvider(provider)
+
+fun AppViewModel.applyAiBaseUrl(url: String) = aiController.applyAiBaseUrl(url)
+
 fun AppViewModel.applyAiModel(model: String) = aiController.applyAiModel(model)
+
+fun AppViewModel.applyAiModelInput(model: String) = aiController.applyAiModel(model, notify = false)
 
 
 

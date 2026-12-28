@@ -1,5 +1,6 @@
 package com.myt.cover.feature.ai
 
+import com.myt.cover.data.AiProviders
 import com.myt.cover.data.GeminiException
 import com.myt.cover.data.GeminiPrompts
 import com.myt.cover.data.GeminiProtocol
@@ -34,27 +35,44 @@ class AIControllerTest {
         val jsonMode: Boolean,
         val connectTimeoutMs: Int,
         val readTimeoutMs: Int,
+        val provider: String = "gemini",
+        val baseUrl: String = "",
     )
 
     private class FakeGateway : AiGateway {
         var storedKey: String? = null
+        val keys = HashMap<String, String>()
         var saveResult = true
         var saved: String? = null
+        var savedProvider: String? = null
         var cleared = 0
+        val clearedProviders = mutableListOf<String>()
+        var clearAllCount = 0
         val calls = mutableListOf<GenCall>()
         var handler: suspend (GenCall) -> String = { "{}" }
 
-        override fun loadKey(): String? = storedKey
-        override fun saveKey(key: String): Boolean {
+        override fun loadKey(provider: String): String? = keys[provider] ?: if (provider == "gemini") storedKey else null
+        override fun saveKey(provider: String, key: String): Boolean {
             saved = key
-            if (saveResult) storedKey = key
+            savedProvider = provider
+            if (saveResult) keys[provider] = key
+            if (saveResult && provider == "gemini") storedKey = key
             return saveResult
         }
-        override fun clearKey() {
+        override fun clearKey(provider: String) {
             cleared += 1
+            clearedProviders += provider
+            keys.remove(provider)
+            if (provider == "gemini") storedKey = null
+        }
+        override fun clearAllKeys() {
+            clearAllCount += 1
+            keys.clear()
             storedKey = null
         }
         override suspend fun generate(
+            provider: String,
+            baseUrl: String,
             apiKey: String?,
             model: String,
             prompt: String,
@@ -63,14 +81,17 @@ class AIControllerTest {
             connectTimeoutMs: Int,
             readTimeoutMs: Int,
         ): String {
-            val call = GenCall(apiKey, model, prompt, systemInstruction, jsonMode, connectTimeoutMs, readTimeoutMs)
+            val call = GenCall(apiKey, model, prompt, systemInstruction, jsonMode, connectTimeoutMs, readTimeoutMs, provider, baseUrl)
             calls += call
             return handler(call)
         }
     }
 
     private class FakePrefs : AiPrefs {
+        override var provider: String = "gemini"
         override var model: String = GeminiProtocol.DEFAULT_MODEL
+        override var modelsJson: String = "{}"
+        override var baseUrlsJson: String = "{}"
         override var adsJson: String = ""
         override var chaptersJson: String = ""
     }
@@ -576,6 +597,163 @@ class AIControllerTest {
         h.queue.runAll()
         assertTrue(h.generated.isEmpty())
         assertTrue(h.controller.state.chapters.isEmpty())
+        h.close()
+    }
+
+    @Test fun switchingProviderRestoresPerProviderModelBaseUrlAndKey() {
+        val h = Harness()
+        val geminiKey = "AIzaSyGeminiKeyWXYZ"
+        val openaiKey = "sk-openai-key-1234"
+        h.gateway.keys["gemini"] = geminiKey
+        h.gateway.keys["openai"] = openaiKey
+        h.controller.restore(geminiKey)
+        assertEquals("gemini", h.controller.state.provider)
+        assertEquals("已配置 · …WXYZ", h.controller.state.keyMask)
+
+        h.controller.applyAiProvider("openai")
+        assertEquals("openai", h.controller.state.provider)
+        assertEquals("openai", h.prefs.provider)
+        assertEquals("gpt-4o-mini", h.controller.state.model)
+        assertEquals("https://api.openai.com/v1", h.controller.state.baseUrl)
+        assertTrue(h.controller.state.configured)
+        assertEquals("已配置 · …1234", h.controller.state.keyMask)
+        assertTrue(h.toasts.last().contains("OpenAI"))
+
+        h.controller.applyAiModel("gpt-4.1")
+        h.controller.applyAiBaseUrl("https://proxy.example.com/v1")
+        h.toasts.clear()
+        h.gateway.handler = { "OK" }
+        h.controller.testAiConnection()
+        assertEquals(1, h.gateway.calls.size)
+        val call = h.gateway.calls.single()
+        assertEquals("openai", call.provider)
+        assertEquals("https://proxy.example.com/v1", call.baseUrl)
+        assertEquals("gpt-4.1", call.model)
+        assertEquals(openaiKey, call.apiKey)
+        assertTrue(h.toasts.contains("OpenAI 连接成功"))
+
+        // 切回 Gemini：恢复旧模型与默认地址，并异步载入 Gemini 密钥
+        h.controller.applyAiProvider("gemini")
+        assertEquals("gemini", h.controller.state.provider)
+        assertEquals("gemini-2.5-flash", h.controller.state.model)
+        assertEquals("https://generativelanguage.googleapis.com/v1beta", h.controller.state.baseUrl)
+        assertTrue(h.controller.state.configured)
+        assertEquals("已配置 · …WXYZ", h.controller.state.keyMask)
+
+        // 再切回 OpenAI：上次的模型与自定义地址都还在
+        h.controller.applyAiProvider("openai")
+        assertEquals("gpt-4.1", h.controller.state.model)
+        assertEquals("https://proxy.example.com/v1", h.controller.state.baseUrl)
+        assertEquals("已配置 · …1234", h.controller.state.keyMask)
+        // 两家的密钥各自留在自己的槽里，没有互相覆盖
+        assertEquals(openaiKey, h.gateway.keys["openai"])
+        assertEquals(geminiKey, h.gateway.keys["gemini"])
+        assertTrue(h.gateway.clearedProviders.isEmpty())
+        h.close()
+    }
+
+    @Test fun customModelAndBaseUrlPersistWithoutRepeatedToasts() {
+        val h = Harness()
+        h.controller.applyAiProvider("openai")
+        h.toasts.clear()
+        h.controller.applyAiModel("my-custom-model", notify = false)
+        h.controller.applyAiModel("my-custom-model-2", notify = false)
+        assertEquals("my-custom-model-2", h.prefs.model)
+        assertEquals("my-custom-model-2", h.controller.state.model)
+        assertTrue(h.toasts.isEmpty())
+        h.controller.applyAiModel("my-custom-model-3")
+        assertEquals("my-custom-model-3", h.prefs.model)
+        assertEquals(1, h.toasts.size)
+        h.controller.applyAiBaseUrl("https://gateway.example.com/v1")
+        assertTrue(h.prefs.baseUrlsJson.contains("gateway.example.com"))
+        assertEquals("https://gateway.example.com/v1", h.controller.state.baseUrl)
+        // 非可编辑服务商忽略地址修改
+        h.controller.applyAiProvider("deepseek")
+        val before = h.controller.state.baseUrl
+        h.controller.applyAiBaseUrl("https://evil.example.com/v1")
+        assertEquals(before, h.controller.state.baseUrl)
+        h.close()
+    }
+
+    @Test fun optionalKeyProviderWorksWithoutKeyAndAcceptsShortToken() {
+        val h = Harness()
+        h.controller.applyAiProvider("ollama")
+        assertEquals("ollama", h.controller.state.provider)
+        assertEquals("qwen3", h.controller.state.model)
+        assertEquals("http://127.0.0.1:11434/v1", h.controller.state.baseUrl)
+        assertTrue(h.controller.state.configured)
+        assertEquals("无需密钥", h.controller.state.keyMask)
+        h.controller.applyAiProvider("gemini") // warm nothing; switch back
+        h.controller.applyAiProvider("ollama")
+        h.gateway.handler = { "OK" }
+        h.controller.testAiConnection()
+        val call = h.gateway.calls.single()
+        assertEquals("ollama", call.provider)
+        assertNull(call.apiKey)
+        assertTrue(h.toasts.contains("Ollama 本地 连接成功") || h.toasts.any { it.contains("Ollama") && it.contains("成功") })
+
+        // 短 token 允许保存，但含空白仍拒绝
+        assertTrue(h.controller.saveAiKey("abc"))
+        assertEquals("abc", h.gateway.saved)
+        assertEquals("ollama", h.gateway.savedProvider)
+        assertEquals("已配置", h.controller.state.keyMask)
+        assertFalse(h.controller.saveAiKey("bad key"))
+        assertEquals("abc", h.gateway.saved)
+        h.close()
+    }
+
+    @Test fun customProviderStartsWithoutModelAndRequiresModelForEndpoint() {
+        val h = Harness()
+        h.controller.applyAiProvider("custom")
+        assertEquals("custom", h.controller.state.provider)
+        assertEquals("", h.controller.state.model)
+        assertEquals("", h.controller.state.baseUrl)
+        assertTrue(h.controller.state.configured)
+        assertEquals("无需密钥", h.controller.state.keyMask)
+        h.controller.applyAiBaseUrl("https://my-llm.example.com/v1")
+        h.controller.applyAiModel("my-model", notify = false)
+        assertEquals("my-model", h.prefs.model)
+        assertEquals("https://my-llm.example.com/v1", h.controller.state.baseUrl)
+        h.gateway.handler = { "OK" }
+        h.controller.testAiConnection()
+        assertEquals("custom", h.gateway.calls.single().provider)
+        assertEquals("https://my-llm.example.com/v1", h.gateway.calls.single().baseUrl)
+        assertEquals("my-model", h.gateway.calls.single().model)
+        h.close()
+    }
+
+    @Test fun savingAndClearingKeyOnlyAffectsCurrentProvider() {
+        val h = Harness()
+        h.controller.restore(null)
+        h.controller.applyAiProvider("deepseek")
+        val key = "sk-deepseek-key-9876"
+        assertTrue(h.controller.saveAiKey(key))
+        assertEquals("deepseek", h.gateway.savedProvider)
+        assertEquals(key, h.gateway.saved)
+        assertTrue(h.controller.state.configured)
+        assertEquals("已配置 · …9876", h.controller.state.keyMask)
+        assertTrue(h.toasts.any { it.contains("DeepSeek") && it.contains("API Key") })
+        // 其他服务商未配置
+        h.controller.applyAiProvider("gemini")
+        assertFalse(h.controller.state.configured)
+        assertEquals("未配置", h.controller.state.keyMask)
+        h.controller.testAiConnection()
+        assertTrue(h.toasts.last() == "先保存 Gemini API Key")
+        h.controller.clearAiKey()
+        assertEquals(listOf("gemini"), h.gateway.clearedProviders)
+        // deepseek 自己的密钥槽仍在
+        assertEquals(key, h.gateway.keys["deepseek"])
+        h.close()
+    }
+
+    @Test fun invalidGeminiKeyFormatStaysRejected() {
+        val h = Harness()
+        h.controller.restore(null)
+        h.toasts.clear()
+        assertFalse(h.controller.saveAiKey("short"))
+        assertNull(h.gateway.saved)
+        assertTrue(h.toasts.single().contains("API Key 格式无效"))
+        assertFalse(h.controller.state.configured)
         h.close()
     }
 }

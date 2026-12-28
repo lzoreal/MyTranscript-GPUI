@@ -1082,6 +1082,13 @@ data class ExUiExtras(
     val queueAutoDownload: Boolean = false,
     val newEpisodeNotify: Boolean = true,
     val lineShare: ExLineShare? = null,
+    val aiProvider: String = "gemini",
+    val aiProviderLabel: String = "Gemini",
+    val aiBaseUrl: String = "",
+    val aiModels: List<String> = emptyList(),
+    val aiKeyOptional: Boolean = false,
+    val aiEditableBaseUrl: Boolean = false,
+    val aiCustomModel: Boolean = false,
 )
 
 val ExUiState.sleepRemainingMin: Int? get() = extras.sleepRemainingMin
@@ -1106,6 +1113,13 @@ val ExUiState.searchTranscriptLoading: Boolean get() = extras.searchTranscriptLo
 val ExUiState.queueAutoDownload: Boolean get() = extras.queueAutoDownload
 val ExUiState.newEpisodeNotify: Boolean get() = extras.newEpisodeNotify
 val ExUiState.lineShare: ExLineShare? get() = extras.lineShare
+val ExUiState.aiProvider: String get() = extras.aiProvider
+val ExUiState.aiProviderLabel: String get() = extras.aiProviderLabel
+val ExUiState.aiBaseUrl: String get() = extras.aiBaseUrl
+val ExUiState.aiModels: List<String> get() = extras.aiModels
+val ExUiState.aiKeyOptional: Boolean get() = extras.aiKeyOptional
+val ExUiState.aiEditableBaseUrl: Boolean get() = extras.aiEditableBaseUrl
+val ExUiState.aiCustomModel: Boolean get() = extras.aiCustomModel
 
 data class ExUiState(
     /** 近一轮新增的播放增强 / 下载自动化 / 节目偏好 / 搜索文字稿 / 浮层引用等扩展字段；独立分组避免主构造函数超过 JVM 255 槽上限。 */
@@ -1938,6 +1952,9 @@ sealed interface ExIntent {
     data object SaveAiKey : ExIntent
     data object ClearAiKey : ExIntent
     data class SetAiModel(val model: String) : ExIntent
+    data class SetAiModelInput(val model: String) : ExIntent
+    data class SetAiProvider(val provider: String) : ExIntent
+    data class SetAiBaseUrl(val url: String) : ExIntent
     data object TestAiConnection : ExIntent
     // ---- 设置：缓存 ----
     data object ClearAllCaches : ExIntent

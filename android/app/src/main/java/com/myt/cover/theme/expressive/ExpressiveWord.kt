@@ -134,7 +134,7 @@ internal fun WordSheetBody(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 ExChip(
-                    text = if (aiLoading) "AI 释义中…" else "用 Gemini 释义",
+                    text = if (aiLoading) "AI 释义中…" else "用 ${state.aiProviderLabel} 释义",
                     onClick = {
                         if (!aiLoading) {
                             aiLoading = true
@@ -152,7 +152,7 @@ internal fun WordSheetBody(
                 )
                 if (!w.aiConfigured) {
                     ExText(
-                        text = "未配置 Gemini",
+                        text = "未配置 ${state.aiProviderLabel}",
                         size = 12.sp,
                         weight = FontWeight.Medium,
                         color = p.onSurfaceVariant,
@@ -162,7 +162,7 @@ internal fun WordSheetBody(
             }
             if (aiLoading) {
                 ExThinkingText(
-                    text = "正在用 Gemini 释义",
+                    text = "正在用 ${state.aiProviderLabel} 释义",
                     size = 12.5.sp,
                     weight = FontWeight.Medium,
                     color = p.onSurfaceVariant,

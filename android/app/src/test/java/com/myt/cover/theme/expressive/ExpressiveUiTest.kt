@@ -30,7 +30,9 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import com.myt.cover.data.AiKeyRules
+import com.myt.cover.data.AiProviders
 import com.myt.cover.feature.library.CoverLoader
 import com.myt.cover.reader.SkipLevel
 import com.myt.cover.model.Show
@@ -1280,5 +1282,83 @@ class ExpressiveUiTest {
         compose.onNodeWithText("WebDAV 配置").assertExists()
         compose.onNodeWithContentDescription("清除搜索").performClick()
         compose.onNodeWithText("版本 0.1.0").assertExists()
+    }
+
+    @Test
+    fun settings_ai_model_card_offers_all_mainstream_providers() {
+        launch(baseState().copy(view = ExView.Settings))
+        compose.onNodeWithContentDescription("设置分类 全部").performSemanticsAction(SemanticsActions.OnClick)
+        scrollSettingsToBottom()
+        compose.onNodeWithText("服务商").assertExists()
+        listOf("Gemini", "OpenAI", "Claude", "DeepSeek", "通义千问", "Kimi", "智谱 GLM", "豆包", "OpenRouter", "Groq", "Ollama 本地", "自定义")
+            .forEach { label ->
+                compose.onNodeWithText(label).scrollIntoSafeZone().assertExists()
+            }
+        // Gemini 默认仍显示旧占位与密钥可访问性文案
+        compose.onNodeWithContentDescription("Gemini API Key").scrollIntoSafeZone().assertExists()
+        // 点选 OpenAI 服务商芯片发出切换意图
+        compose.onNodeWithText("OpenAI").scrollIntoSafeZone().performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(ExIntent.SetAiProvider("openai"), intents.last())
+    }
+
+    @Test
+    fun settings_ai_model_card_openai_shows_base_url_presets_and_custom_model_input() {
+        launch(
+            baseState().copy(
+                view = ExView.Settings,
+                aiConfigured = true,
+                aiKeyMask = "已配置 · …1234",
+                aiModel = "gpt-4o-mini",
+                extras = ExUiExtras(
+                    aiProvider = "openai",
+                    aiProviderLabel = "OpenAI",
+                    aiBaseUrl = "https://api.openai.com/v1",
+                    aiModels = AiProviders.byId("openai").models,
+                    aiEditableBaseUrl = true,
+                    aiCustomModel = true,
+                ),
+            )
+        )
+        compose.onNodeWithContentDescription("设置分类 全部").performSemanticsAction(SemanticsActions.OnClick)
+        scrollSettingsToBottom()
+        compose.onNodeWithText("已配置 · …1234 · gpt-4o-mini").assertExists()
+        compose.onNodeWithText("接口地址").scrollIntoSafeZone().assertExists()
+        compose.onNodeWithContentDescription("OpenAI 接口地址").scrollIntoSafeZone().performTextReplacement("https://proxy.example.com/v1")
+        assertEquals(ExIntent.SetAiBaseUrl("https://proxy.example.com/v1"), intents.last())
+        compose.onNodeWithContentDescription("OpenAI API Key").scrollIntoSafeZone().assertExists()
+        compose.onNodeWithText("粘贴 OpenAI API Key").assertExists()
+        // preset 模型芯片仍在，可切换
+        compose.onNodeWithText("gpt-4.1").scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.SetAiModel("gpt-4.1"), intents.last())
+        // 也可手填自定义模型名
+        compose.onNodeWithContentDescription("自定义模型名称").scrollIntoSafeZone().performTextReplacement("my-vllm-model")
+        assertEquals(ExIntent.SetAiModelInput("my-vllm-model"), intents.last())
+    }
+
+    @Test
+    fun settings_ai_model_card_local_provider_hides_clear_key_and_allows_empty_key() {
+        launch(
+            baseState().copy(
+                view = ExView.Settings,
+                aiConfigured = true,
+                aiKeyMask = "无需密钥",
+                aiModel = "qwen3",
+                extras = ExUiExtras(
+                    aiProvider = "ollama",
+                    aiProviderLabel = "Ollama 本地",
+                    aiBaseUrl = "http://127.0.0.1:11434/v1",
+                    aiModels = AiProviders.byId("ollama").models,
+                    aiKeyOptional = true,
+                    aiEditableBaseUrl = true,
+                    aiCustomModel = true,
+                ),
+            )
+        )
+        compose.onNodeWithContentDescription("设置分类 全部").performSemanticsAction(SemanticsActions.OnClick)
+        scrollSettingsToBottom()
+        compose.onNodeWithText("无需密钥 · qwen3").assertExists()
+        compose.onNodeWithText("API Key（可留空）").scrollIntoSafeZone().assertExists()
+        compose.onNodeWithText("清除密钥").assertDoesNotExist()
+        compose.onNodeWithText("接口地址").scrollIntoSafeZone().assertExists()
     }
 }

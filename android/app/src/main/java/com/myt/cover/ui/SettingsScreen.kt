@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.AppViewModel
 import com.myt.cover.SLEEP_OPTIONS
+import com.myt.cover.data.AiProviders
 import com.myt.cover.data.GeminiProtocol
 import com.myt.cover.data.WebDavRules
 import com.myt.cover.feature.ui.GlassQuality
@@ -266,7 +267,7 @@ fun SettingsScreen(vm: AppViewModel) {
             MpIconKind.Sliders,
             "AI 接口",
             if (vm.aiConfigured) "已配置" else "未配置",
-            "在线模型 ${if (vm.aiConfigured) "Gemini ${vm.aiKeyMask}" else "未配置"} · 本地 ASR ${if (vm.asrModelReady) "已就绪" else "未下载"}",
+            "在线模型 ${if (vm.aiConfigured) "${vm.aiProviderLabel} ${vm.aiKeyMask}" else "未配置"} · 本地 ASR ${if (vm.asrModelReady) "已就绪" else "未下载"}",
         ),
         SettingRow(
             "plugin",
@@ -574,7 +575,7 @@ fun SettingsScreen(vm: AppViewModel) {
                 SheetSectionLabel("模型服务")
                 SheetRow(
                     label = "在线模型服务",
-                    value = if (vm.aiConfigured) "${vm.aiKeyMask} · ${vm.aiModel}" else "未配置",
+                    value = if (vm.aiConfigured) "${vm.aiProviderLabel} · ${vm.aiKeyMask} · ${vm.aiModel}" else "未配置",
                 ) {
                     sheet = "ai"
                 }
@@ -621,8 +622,55 @@ fun SettingsScreen(vm: AppViewModel) {
                     vm.clearAllCaches()
                 }
             }
-            "ai" -> GlassSheet(title = "在线模型 · Gemini", onDismiss = { sheet = null }) {
-                var keyInput by remember { mutableStateOf("") }
+            "ai" -> GlassSheet(title = "在线模型", onDismiss = { sheet = null }) {
+                val provider = AiProviders.byId(vm.aiProvider)
+                val label = provider.label
+                var keyInput by remember(vm.aiProvider) { mutableStateOf("") }
+                SheetSectionLabel("服务商")
+                AiProviders.ALL.forEach { item ->
+                    val selected = vm.aiProvider == item.id
+                    SheetRow(
+                        label = item.label,
+                        supporting = item.defaultModel.takeIf { it.isNotBlank() },
+                        selected = selected,
+                        value = if (selected) "当前" else null,
+                    ) {
+                        vm.applyAiProvider(item.id)
+                    }
+                }
+                if (provider.editableBaseUrl) {
+                    SheetSectionLabel("接口地址")
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 6.dp)
+                            .clip(RoundedCornerShape(Radius.Control))
+                            .background(Tokens.A10)
+                            .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(Radius.Control))
+                            .padding(horizontal = Space.S, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.weight(1f)) {
+                            if (vm.aiBaseUrl.isEmpty()) {
+                                Text(
+                                    text = provider.defaultBaseUrl.ifBlank { "https://api.example.com/v1" },
+                                    color = Tokens.T3,
+                                    fontSize = TypeScale.Caption,
+                                    maxLines = 1,
+                                )
+                            }
+                            BasicTextField(
+                                value = vm.aiBaseUrl,
+                                onValueChange = { vm.applyAiBaseUrl(it) },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                                textStyle = SettingsFieldTextStyle,
+                                cursorBrush = SolidColor(Tokens.Accent),
+                                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "AI 接口地址" },
+                            )
+                        }
+                    }
+                }
                 SheetSectionLabel("API Key")
                 Row(
                     modifier = Modifier
@@ -636,7 +684,12 @@ fun SettingsScreen(vm: AppViewModel) {
                 ) {
                     Box(Modifier.weight(1f)) {
                         if (keyInput.isEmpty()) {
-                            Text("粘贴 Gemini API Key（输入时掩码）", color = Tokens.T3, fontSize = TypeScale.Caption, maxLines = 1)
+                            Text(
+                                text = if (provider.keyOptional) "API Key（可留空）" else "粘贴 $label API Key（输入时掩码）",
+                                color = Tokens.T3,
+                                fontSize = TypeScale.Caption,
+                                maxLines = 1,
+                            )
                         }
                         BasicTextField(
                             value = keyInput,
@@ -646,7 +699,7 @@ fun SettingsScreen(vm: AppViewModel) {
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                             textStyle = SettingsFieldTextStyle,
                             cursorBrush = SolidColor(Tokens.Accent),
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().semantics { contentDescription = "$label API Key" },
                         )
                     }
                     Spacer(Modifier.width(8.dp))
@@ -667,7 +720,7 @@ fun SettingsScreen(vm: AppViewModel) {
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
-                if (vm.aiConfigured) {
+                if (vm.aiConfigured && vm.aiKeyMask != "无需密钥") {
                     SheetRow(
                         label = "清除密钥",
                         value = "清除",
@@ -676,19 +729,60 @@ fun SettingsScreen(vm: AppViewModel) {
                     }
                 }
                 SheetSectionLabel("模型")
-                GeminiProtocol.MODELS.forEach { model ->
-                    val selected = vm.aiModel == model
-                    SheetRow(
-                        label = model,
-                        supporting = when (model) {
-                            "gemini-2.5-flash" -> "默认"
-                            "gemini-2.5-pro" -> "Pro"
-                            else -> "轻量"
-                        },
-                        selected = selected,
-                        value = if (selected) "当前" else null,
+                if (!provider.customModel) {
+                    provider.models.forEach { model ->
+                        val selected = vm.aiModel == model
+                        SheetRow(
+                            label = model,
+                            supporting = if (model == provider.defaultModel) "默认" else null,
+                            selected = selected,
+                            value = if (selected) "当前" else null,
+                        ) {
+                            vm.applyAiModel(model)
+                        }
+                    }
+                } else {
+                    if (provider.models.isNotEmpty()) {
+                        provider.models.forEach { model ->
+                            val selected = vm.aiModel == model
+                            SheetRow(
+                                label = model,
+                                supporting = if (model == provider.defaultModel) "默认" else null,
+                                selected = selected,
+                                value = if (selected) "当前" else null,
+                            ) {
+                                vm.applyAiModel(model)
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 6.dp)
+                            .clip(RoundedCornerShape(Radius.Control))
+                            .background(Tokens.A10)
+                            .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(Radius.Control))
+                            .padding(horizontal = Space.S, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        vm.applyAiModel(model)
+                        Box(Modifier.weight(1f)) {
+                            if (vm.aiModel.isEmpty()) {
+                                Text(
+                                    text = "输入模型名称",
+                                    color = Tokens.T3,
+                                    fontSize = TypeScale.Caption,
+                                    maxLines = 1,
+                                )
+                            }
+                            BasicTextField(
+                                value = vm.aiModel,
+                                onValueChange = { vm.applyAiModelInput(it) },
+                                singleLine = true,
+                                textStyle = SettingsFieldTextStyle,
+                                cursorBrush = SolidColor(Tokens.Accent),
+                                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "自定义模型名称" },
+                            )
+                        }
                     }
                 }
                 SheetSectionLabel("连接测试")

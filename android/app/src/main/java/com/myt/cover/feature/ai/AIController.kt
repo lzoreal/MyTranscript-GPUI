@@ -3,6 +3,9 @@ package com.myt.cover.feature.ai
 import com.myt.cover.data.AiAnswerState
 import com.myt.cover.data.AiChapterCodec
 import com.myt.cover.data.AiKeyRules
+import com.myt.cover.data.AiPrefsCodec
+import com.myt.cover.data.AiProvider
+import com.myt.cover.data.AiProviders
 import com.myt.cover.data.GeminiException
 import com.myt.cover.data.GeminiPrompts
 import com.myt.cover.data.GeminiProtocol
@@ -25,17 +28,23 @@ data class AiEpisode(val title: String, val durationSec: Int)
 
 /** AI 偏好的持久化端口（只写标量/JSON，不直接碰 Android Prefs）。 */
 interface AiPrefs {
+    var provider: String
     var model: String
+    var modelsJson: String
+    var baseUrlsJson: String
     var adsJson: String
     var chaptersJson: String
 }
 
-/** AI 平台能力：Keystore 密钥存取 + Gemini 网络生成。 */
+/** AI 平台能力：按服务商 Keystore 密钥存取 + 多协议网络生成。 */
 interface AiGateway {
-    fun loadKey(): String?
-    fun saveKey(key: String): Boolean
-    fun clearKey()
+    fun loadKey(provider: String): String?
+    fun saveKey(provider: String, key: String): Boolean
+    fun clearKey(provider: String)
+    fun clearAllKeys() {}
     suspend fun generate(
+        provider: String,
+        baseUrl: String,
         apiKey: String?,
         model: String,
         prompt: String,
@@ -48,7 +57,10 @@ interface AiGateway {
 
 /** AI 与「本集问答」完整状态；整体不可变，每次变更通过 onChange 回传 UI。 */
 data class AiState(
+    val provider: String = AiProviders.DEFAULT_ID,
     val model: String = GeminiProtocol.DEFAULT_MODEL,
+    /** 当前服务商实际使用的接口地址（可编辑服务商为输入值，其余为默认地址）。 */
+    val baseUrl: String = "",
     val configured: Boolean = false,
     val keyMask: String = AiKeyRules.mask(null),
     val keySaving: Boolean = false,
@@ -67,11 +79,38 @@ data class AiState(
     val askEpisodeId: String? = null,
 )
 
+private fun normalizeKeyFor(provider: AiProvider, raw: String?): String? {
+    val text = raw?.trim().orEmpty()
+    if (text.isEmpty()) return null
+    if (!provider.keyOptional) return AiKeyRules.normalize(text)
+    // 本地服务（Ollama 等）允许较短的 token，但仍禁止空白/控制字符。
+    if (text.length > 256 || text.any { it.code < 33 || it.code > 126 }) return null
+    return text
+}
+
+private fun maskFor(provider: AiProvider, key: String?): String = when {
+    key != null -> AiKeyRules.mask(key)
+    provider.keyOptional -> "无需密钥"
+    else -> AiKeyRules.mask(null)
+}
+
+private fun initialModel(provider: AiProvider, prefs: AiPrefs): String {
+    val saved = if (provider.id == AiProviders.DEFAULT_ID && prefs.model.isNotBlank()) prefs.model else {
+        AiPrefsCodec.get(prefs.modelsJson, provider.id).ifBlank { prefs.model }
+    }
+    val normalized = AiProviders.normalizeModel(provider, saved.ifBlank { provider.defaultModel })
+    return normalized.ifBlank { provider.defaultModel }
+}
+
+private fun savedBaseUrl(provider: AiProvider, prefs: AiPrefs): String =
+    AiPrefsCodec.get(prefs.baseUrlsJson, provider.id).ifBlank { provider.defaultBaseUrl }
+
 /**
- * Gemini 在线能力与单集问答控制器：
- * - 配置（Keystore 密钥只显示末四位，完整密钥仅存私有字段；模型切换写偏好）
- * - 连接测试 / 广告语义扫描 / AI 章节生成
- * - 本集问答（350ms 防抖本地检索 + Gemini 回答）与生词释义
+ * 多服务商 AI 在线能力与单集问答控制器：
+ * - 服务商 / 模型 / 接口地址 / 密钥配置（Keystore 按服务商分别保存，完整密钥仅存私有字段）
+ * - 连接测试 / 广告语义扫描 / AI 章节生成 / 生词释义
+ * - 本集问答（350ms 防抖本地检索 + 在线模型回答）
+ * 支持 Gemini 原生、OpenAI 兼容与 Anthropic Messages 三种协议；默认 Gemini 保持旧行为。
  */
 class AIController(
     private val scope: CoroutineScope,
@@ -88,13 +127,21 @@ class AIController(
     initial: AiState? = null,
     private val debounceMs: Long = 350L,
 ) {
-    var state: AiState = initial ?: AiState(model = GeminiProtocol.normalizeModel(prefs.model))
+    var state: AiState = initial ?: run {
+        val provider = AiProviders.byId(prefs.provider)
+        AiState(
+            provider = provider.id,
+            model = initialModel(provider, prefs),
+            baseUrl = savedBaseUrl(provider, prefs),
+        )
+    }
         private set
 
     /** 完整密钥只留在内存私有字段，不进入 AiState / 日志 / Compose。 */
     private var apiKey: String? = null
     private var testJob: Job? = null
     private var testGeneration = 0L
+    private var providerLoadGeneration = 0L
     private val adJobs = HashMap<String, Job>()
     private val adTokens = HashMap<String, Any>()
     private val chapterJobs = HashMap<String, Job>()
@@ -108,46 +155,59 @@ class AIController(
         onChange(next)
     }
 
+    private fun providerNow(): AiProvider = AiProviders.byId(state.provider)
+
     /** 启动 IO 阶段读完 Keystore 后调用：只贴入密钥派生状态与已解码的 AI 缓存。 */
     fun restore(
         apiKey: String?,
+        provider: String = state.provider,
         adRanges: Map<String, List<AdRange>> = state.adRanges,
         chapters: Map<String, List<Chapter>> = state.chapters,
     ) {
-        val key = apiKey?.let { AiKeyRules.normalize(it) }
+        val p = AiProviders.byId(provider)
+        val key = normalizeKeyFor(p, apiKey)
         this.apiKey = key
+        val model = AiProviders.normalizeModel(p, state.model.ifBlank { p.defaultModel }).ifBlank { p.defaultModel }
         emit(
             state.copy(
-                configured = key != null,
-                keyMask = AiKeyRules.mask(key),
+                provider = p.id,
+                model = model,
+                baseUrl = if (state.provider == p.id) state.baseUrl else savedBaseUrl(p, prefs),
+                configured = key != null || p.keyOptional,
+                keyMask = maskFor(p, key),
                 adRanges = adRanges,
                 chapters = chapters,
             )
         )
     }
 
-    // ---------- 配置 / 模型 / 连接测试 ----------
+    // ---------- 配置 / 服务商 / 模型 / 连接测试 ----------
     fun saveAiKey(raw: String): Boolean {
-        val key = AiKeyRules.normalize(raw)
+        val p = providerNow()
+        val key = normalizeKeyFor(p, raw)
         if (key == null) {
-            toast("API Key 格式无效：不能含空格，长度需在 12–256 位之间")
+            toast(
+                if (p.keyOptional) "API Key 格式无效：不能含空格或控制字符，长度不超过 256 位"
+                else "API Key 格式无效：不能含空格，长度需在 12–256 位之间"
+            )
             return false
         }
         if (state.keySaving) return false
+        val providerId = p.id
         emit(state.copy(keySaving = true))
         scope.launch {
-            val ok = withContext(io) { gateway.saveKey(key) }
+            val ok = withContext(io) { gateway.saveKey(providerId, key) }
             if (ok) {
-                apiKey = key
+                if (state.provider == providerId) apiKey = key
                 emit(
-                    state.copy(
+                    if (state.provider == providerId) state.copy(
                         keySaving = false,
                         configured = true,
                         keyMask = AiKeyRules.mask(key),
                         testMessage = null,
-                    )
+                    ) else state.copy(keySaving = false)
                 )
-                toast("已保存 Gemini API Key（界面只显示末四位）")
+                toast("已保存 ${p.label} API Key（界面只显示末四位）")
             } else {
                 emit(state.copy(keySaving = false))
                 toast("保存失败：本机安全密钥库不可用")
@@ -157,61 +217,120 @@ class AIController(
     }
 
     fun clearAiKey() {
+        val p = providerNow()
+        testGeneration++
+        testJob?.cancel()
+        if (state.provider == p.id) apiKey = null
+        emit(
+            state.copy(
+                testing = false,
+                testMessage = null,
+                configured = p.keyOptional,
+                keyMask = maskFor(p, null),
+            )
+        )
+        scope.launch {
+            withContext(io) { gateway.clearKey(p.id) }
+            toast("已清除 ${p.label} API Key")
+        }
+    }
+
+    /** 切换服务商：记住旧服务商模型/地址，恢复新服务商上次的模型/地址并异步加载其密钥。 */
+    fun applyAiProvider(raw: String) {
+        val next = AiProviders.byId(raw)
+        if (next.id == state.provider) return
+        val old = providerNow()
+        prefs.modelsJson = AiPrefsCodec.put(prefs.modelsJson, old.id, state.model)
+        if (old.editableBaseUrl) prefs.baseUrlsJson = AiPrefsCodec.put(prefs.baseUrlsJson, old.id, state.baseUrl)
+        prefs.provider = next.id
+        val saved = AiPrefsCodec.get(prefs.modelsJson, next.id)
+        val nextModel = AiProviders.normalizeModel(next, saved.ifBlank { next.defaultModel }).ifBlank { next.defaultModel }
+        val nextBase = savedBaseUrl(next, prefs)
+        prefs.model = nextModel
         testGeneration++
         testJob?.cancel()
         apiKey = null
         emit(
             state.copy(
+                provider = next.id,
+                model = nextModel,
+                baseUrl = nextBase,
+                configured = next.keyOptional,
+                keyMask = maskFor(next, null),
                 testing = false,
                 testMessage = null,
-                configured = false,
-                keyMask = AiKeyRules.mask(null),
+                answer = null,
+                askHits = emptyList(),
+                askSearched = false,
             )
         )
+        val generation = ++providerLoadGeneration
         scope.launch {
-            withContext(io) { gateway.clearKey() }
-            toast("已清除 Gemini API Key")
+            val key = withContext(io) { runCatching { gateway.loadKey(next.id) }.getOrNull() }
+                ?.let { normalizeKeyFor(next, it) }
+            if (generation != providerLoadGeneration || state.provider != next.id) return@launch
+            apiKey = key
+            emit(state.copy(configured = key != null || next.keyOptional, keyMask = maskFor(next, key)))
         }
+        toast("已切换到 ${next.label}")
     }
 
-    fun applyAiModel(model: String) {
-        val next = GeminiProtocol.normalizeModel(model)
+    fun applyAiBaseUrl(raw: String) {
+        val p = providerNow()
+        if (!p.editableBaseUrl) return
+        val next = raw.trim().take(256)
+        if (next == state.baseUrl) return
+        prefs.baseUrlsJson = AiPrefsCodec.put(prefs.baseUrlsJson, p.id, if (next == p.defaultBaseUrl) "" else next)
+        emit(state.copy(baseUrl = next, testMessage = null))
+    }
+
+    fun applyAiModel(raw: String, notify: Boolean = true) {
+        val p = providerNow()
+        val next = if (p.customModel) AiProviders.sanitizeModelInput(raw) else AiProviders.normalizeModel(p, raw)
         if (next == state.model) return
         prefs.model = next
+        prefs.modelsJson = AiPrefsCodec.put(prefs.modelsJson, p.id, next)
         emit(state.copy(model = next, testMessage = null))
-        toast("Gemini 模型已切换为 $next")
+        if (notify) toast("${p.label} 模型已切换为 ${next.ifBlank { "未填写" }}")
     }
 
     fun testAiConnection() {
+        val p = providerNow()
         if (!state.configured) {
-            toast("先保存 Gemini API Key")
+            toast("先保存 ${p.label} API Key")
             return
         }
         if (state.testing) return
         testJob?.cancel()
         val generation = ++testGeneration
+        val providerId = p.id
+        val baseUrl = state.baseUrl
+        val model = state.model
+        val key = apiKey
         emit(state.copy(testing = true, testMessage = null))
         testJob = scope.launch {
             val result = callAi {
                 gateway.generate(
-                    apiKey = apiKey,
-                    model = state.model,
+                    provider = providerId,
+                    baseUrl = baseUrl,
+                    apiKey = key,
+                    model = model,
                     prompt = GeminiPrompts.TEST_PROMPT,
                     systemInstruction = GeminiPrompts.TEST_SYSTEM,
                     connectTimeoutMs = 8_000,
                     readTimeoutMs = 20_000,
                 )
             }
-            // 过期任务（被 clearAiKey / 新一次测试取消）不得再改新任务的 testing / 结果。
+            // 过期任务（被 clearAiKey / 切换服务商 / 新一次测试取消）不得再改新任务的 testing / 结果。
             if (generation != testGeneration) return@launch
             emit(state.copy(testing = false))
             result.onSuccess {
-                emit(state.copy(testMessage = "连接成功 · ${state.model} 可用"))
-                toast("Gemini 连接成功")
+                emit(state.copy(testMessage = "连接成功 · $model 可用"))
+                toast("${p.label} 连接成功")
             }.onFailure { error ->
                 val message = error.message ?: error.javaClass.simpleName
                 emit(state.copy(testMessage = "连接失败：$message"))
-                toast("Gemini 连接失败：$message")
+                toast("${p.label} 连接失败：$message")
             }
         }
     }
@@ -222,8 +341,9 @@ class AIController(
 
     fun scanAdsWithAi(episodeId: String) {
         if (episodeId in state.adBusyIds) return
+        val p = providerNow()
         if (!state.configured) {
-            toast("未配置 Gemini API Key，请到 设置 → AI 接口 配置")
+            toast("未配置 ${p.label} API Key，请到 设置 → AI 接口 配置")
             return
         }
         val ep = episodeInfo(episodeId) ?: return
@@ -233,6 +353,8 @@ class AIController(
             return
         }
         val model = state.model
+        val baseUrl = state.baseUrl
+        val key = apiKey
         emit(
             state.copy(
                 adErrors = state.adErrors - episodeId,
@@ -244,7 +366,9 @@ class AIController(
         adJobs[episodeId] = scope.launch {
             val result = callAi {
                 gateway.generate(
-                    apiKey = apiKey,
+                    provider = p.id,
+                    baseUrl = baseUrl,
+                    apiKey = key,
                     model = model,
                     prompt = GeminiPrompts.adScan(ep.title, ep.durationSec, lines),
                     jsonMode = true,
@@ -275,8 +399,9 @@ class AIController(
 
     fun generateAiChapters(episodeId: String) {
         if (episodeId in state.chapterBusyIds) return
+        val p = providerNow()
         if (!state.configured) {
-            toast("未配置 Gemini API Key，请到 设置 → AI 接口 配置")
+            toast("未配置 ${p.label} API Key，请到 设置 → AI 接口 配置")
             return
         }
         val ep = episodeInfo(episodeId) ?: return
@@ -287,6 +412,8 @@ class AIController(
         }
         cancelChapterLoad(episodeId)
         val model = state.model
+        val baseUrl = state.baseUrl
+        val key = apiKey
         emit(
             state.copy(
                 chapterErrors = state.chapterErrors - episodeId,
@@ -298,7 +425,9 @@ class AIController(
         chapterJobs[episodeId] = scope.launch {
             val result = callAi {
                 gateway.generate(
-                    apiKey = apiKey,
+                    provider = p.id,
+                    baseUrl = baseUrl,
+                    apiKey = key,
                     model = model,
                     prompt = GeminiPrompts.chapters(ep.title, ep.durationSec, lines),
                     jsonMode = true,
@@ -312,7 +441,7 @@ class AIController(
             result.onSuccess { raw ->
                 val chapters = GeminiProtocol.parseChapters(raw, ep.durationSec)
                 if (chapters.isEmpty()) {
-                    val message = "Gemini 未返回可用章节"
+                    val message = "${p.label} 未返回可用章节"
                     emit(state.copy(chapterErrors = state.chapterErrors + (episodeId to message)))
                     toast("AI 生成章节失败：$message")
                     return@onSuccess
@@ -349,8 +478,9 @@ class AIController(
 
     // ---------- 本集问答 / 生词释义 ----------
     fun askAiNow(episodeId: String, lines: List<TranscriptLine> = transcriptLines(episodeId)) {
+        val p = providerNow()
         if (!state.configured) {
-            toast("未配置 Gemini API Key，请到 设置 → AI 接口 配置")
+            toast("未配置 ${p.label} API Key，请到 设置 → AI 接口 配置")
             return
         }
         val q = if (state.askEpisodeId == episodeId) state.askQuery.trim() else ""
@@ -371,10 +501,14 @@ class AIController(
         val origin = AiAnswerState(episodeId = episodeId, question = q, loading = true)
         emit(state.copy(answer = origin))
         val model = state.model
+        val baseUrl = state.baseUrl
+        val key = apiKey
         answerJob = scope.launch {
             val result = callAi {
                 gateway.generate(
-                    apiKey = apiKey,
+                    provider = p.id,
+                    baseUrl = baseUrl,
+                    apiKey = key,
                     model = model,
                     prompt = EpisodeAsk.buildPrompt(q, hits),
                     systemInstruction = EpisodeAsk.ASK_SYSTEM,
@@ -390,20 +524,25 @@ class AIController(
         }
     }
 
-    /** 生词释义：词 + 原句 + 译文交 Gemini，返回中文释义（含词性与语境义）。 */
+    /** 生词释义：词 + 原句 + 译文交当前在线模型，返回中文释义（含词性与语境义）。 */
     suspend fun aiDefineWord(word: String, sentenceEn: String, sentenceZh: String): Result<String> {
+        val p = providerNow()
         if (!state.configured) {
-            return Result.failure(GeminiException("未配置 Gemini API Key，请到 设置 → AI 接口 配置"))
+            return Result.failure(GeminiException("未配置 ${p.label} API Key，请到 设置 → AI 接口 配置"))
         }
         val model = state.model
+        val baseUrl = state.baseUrl
+        val key = apiKey
         return callAi {
             val raw = gateway.generate(
-                apiKey = apiKey,
+                provider = p.id,
+                baseUrl = baseUrl,
+                apiKey = key,
                 model = model,
                 prompt = GeminiPrompts.wordDefinition(word, sentenceEn, sentenceZh),
                 jsonMode = true,
             )
-            GeminiProtocol.parseWordDefinition(raw) ?: throw GeminiException("Gemini 返回的释义无法解析")
+            GeminiProtocol.parseWordDefinition(raw) ?: throw GeminiException("${p.label} 返回的释义无法解析")
         }
     }
 
@@ -474,6 +613,7 @@ class AIController(
     /** VM 销毁 / 清空数据时取消全部在飞 AI 任务。 */
     fun cancelAll() {
         testGeneration++
+        providerLoadGeneration++
         testJob?.cancel()
         answerJob?.cancel()
         askJob?.cancel()

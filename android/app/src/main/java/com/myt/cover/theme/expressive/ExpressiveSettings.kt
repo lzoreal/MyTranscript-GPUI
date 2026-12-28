@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.myt.cover.AppViewModel
+import com.myt.cover.data.AiProviders
 import com.myt.cover.data.NetMode
 import com.myt.cover.reader.ReaderStyle
 import com.myt.cover.reader.SkipLevel
@@ -441,13 +442,19 @@ fun ExSettingsView(
         Spacer(Modifier.height(16.dp))
         }
         if (show(ExSettingsCard.AiModel)) {
-        // 在线模型 · Gemini：对应经典设置「在线模型 · Gemini」面板（状态 / 密钥掩码输入 / 清除 / 模型 / 测试连接）。
+        // 在线模型：服务商 / 接口地址 / 密钥 / 模型 / 连接测试（Gemini 原生 + OpenAI 兼容 + Anthropic）。
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .exGlass(RoundedCornerShape(20.dp), 20.dp)
                 .padding(horizontal = 16.dp, vertical = 6.dp),
         ) {
+            val provider = AiProviders.byId(state.aiProvider)
+            val label = state.aiProviderLabel.ifBlank { provider.label }
+            val models = state.aiModels.ifEmpty { provider.models }
+            val keyOptional = state.aiKeyOptional || provider.keyOptional
+            val editableBase = state.aiEditableBaseUrl || provider.editableBaseUrl
+            val customModel = state.aiCustomModel || provider.customModel
             Column(Modifier.padding(top = 12.dp, bottom = 4.dp)) {
                 ExText("在线模型", size = 16.sp, weight = FontWeight.Bold)
                 Spacer(Modifier.height(4.dp))
@@ -460,6 +467,48 @@ fun ExSettingsView(
                     maxLines = 1,
                 )
             }
+            ExSettingsChoice(
+                label = "服务商",
+                options = AiProviders.ALL.map { it.id to it.label },
+                selected = state.aiProvider,
+                onSelect = { send(ExIntent.SetAiProvider(it)) },
+            )
+            if (editableBase) {
+                Column(Modifier.padding(bottom = 4.dp)) {
+                    ExText("接口地址", size = 16.sp, weight = FontWeight.Bold)
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp)
+                            .exGlass(RoundedCornerShape(50), 23.dp)
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.weight(1f)) {
+                            if (state.aiBaseUrl.isEmpty()) {
+                                ExText(
+                                    text = provider.defaultBaseUrl.ifBlank { "https://api.example.com/v1" },
+                                    size = 13.5.sp,
+                                    weight = FontWeight.Medium,
+                                    color = p.onSurfaceFaint,
+                                    maxLines = 1,
+                                )
+                            }
+                            BasicTextField(
+                                value = state.aiBaseUrl,
+                                onValueChange = { send(ExIntent.SetAiBaseUrl(it)) },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                                textStyle = TextStyle(fontFamily = ExFontFamily, color = p.onSurface, fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
+                                cursorBrush = SolidColor(p.primary),
+                                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "$label 接口地址" },
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -471,7 +520,7 @@ fun ExSettingsView(
                 Box(Modifier.weight(1f)) {
                     if (state.aiKeyInput.isEmpty()) {
                         ExText(
-                            text = "粘贴 Gemini API Key",
+                            text = if (keyOptional) "API Key（可留空）" else "粘贴 $label API Key",
                             size = 14.sp,
                             weight = FontWeight.Medium,
                             color = p.onSurfaceFaint,
@@ -486,7 +535,7 @@ fun ExSettingsView(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         textStyle = TextStyle(fontFamily = ExFontFamily, color = p.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium),
                         cursorBrush = SolidColor(p.primary),
-                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Gemini API Key" },
+                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "$label API Key" },
                     )
                 }
                 val canSave = state.aiKeyInput.isNotBlank() && !state.aiKeySaving
@@ -507,7 +556,7 @@ fun ExSettingsView(
                     )
                 }
             }
-            if (state.aiConfigured) {
+            if (state.aiConfigured && state.aiKeyMask != "无需密钥") {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -522,12 +571,48 @@ fun ExSettingsView(
                     ExText("清除", size = 12.5.sp, weight = FontWeight.Medium, color = p.onSurfaceFaint)
                 }
             }
-            ExSettingsChoice(
-                label = "模型",
-                options = ExpressiveMapping.AI_MODELS.map { it to it },
-                selected = state.aiModel,
-                onSelect = { send(ExIntent.SetAiModel(it)) },
-            )
+            if (models.isNotEmpty()) {
+                ExSettingsChoice(
+                    label = "模型",
+                    options = models.map { it to it },
+                    selected = state.aiModel,
+                    onSelect = { send(ExIntent.SetAiModel(it)) },
+                )
+            }
+            if (customModel) {
+                Column(Modifier.padding(top = 6.dp, bottom = 8.dp)) {
+                    ExText("模型名称", size = 16.sp, weight = FontWeight.Bold)
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp)
+                            .exGlass(RoundedCornerShape(50), 23.dp)
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.weight(1f)) {
+                            if (state.aiModel.isEmpty()) {
+                                ExText(
+                                    text = "输入模型名称",
+                                    size = 13.5.sp,
+                                    weight = FontWeight.Medium,
+                                    color = p.onSurfaceFaint,
+                                    maxLines = 1,
+                                )
+                            }
+                            BasicTextField(
+                                value = state.aiModel,
+                                onValueChange = { send(ExIntent.SetAiModelInput(it)) },
+                                singleLine = true,
+                                textStyle = TextStyle(fontFamily = ExFontFamily, color = p.onSurface, fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
+                                cursorBrush = SolidColor(p.primary),
+                                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "自定义模型名称" },
+                            )
+                        }
+                    }
+                }
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

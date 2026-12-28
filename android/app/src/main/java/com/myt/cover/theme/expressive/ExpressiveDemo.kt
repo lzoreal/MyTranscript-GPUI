@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.myt.cover.data.AiAnswerState
 import com.myt.cover.data.AiKeyRules
+import com.myt.cover.data.AiProviders
 import com.myt.cover.data.LibraryRules
 import com.myt.cover.data.RadioProgram
 import com.myt.cover.data.RadioSchedule
@@ -2459,6 +2460,27 @@ class ExpressiveDemoController(
             aiTestMessage = null,
         )
         is ExIntent.SetAiModel -> s.copy(aiModel = intent.model, aiTestMessage = null)
+        is ExIntent.SetAiModelInput -> s.copy(aiModel = intent.model.take(96), aiTestMessage = null)
+        is ExIntent.SetAiProvider -> {
+            val p = AiProviders.byId(intent.provider)
+            s.copy(
+                aiModel = p.defaultModel,
+                aiConfigured = p.keyOptional,
+                aiKeyMask = if (p.keyOptional) "无需密钥" else AiKeyRules.mask(null),
+                aiKeyInput = "",
+                aiTestMessage = null,
+                extras = s.extras.copy(
+                    aiProvider = p.id,
+                    aiProviderLabel = p.label,
+                    aiBaseUrl = p.defaultBaseUrl,
+                    aiModels = p.models,
+                    aiKeyOptional = p.keyOptional,
+                    aiEditableBaseUrl = p.editableBaseUrl,
+                    aiCustomModel = p.customModel,
+                ),
+            )
+        }
+        is ExIntent.SetAiBaseUrl -> s.copy(extras = s.extras.copy(aiBaseUrl = intent.url), aiTestMessage = null)
         ExIntent.TestAiConnection -> if (s.aiConfigured) {
             s.copy(aiTesting = false, aiTestMessage = "连接成功 · ${s.aiModel}")
         } else {
