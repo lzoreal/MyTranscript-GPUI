@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.draw.drawWithContent
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
@@ -157,6 +158,8 @@ class MainActivity : ComponentActivity() {
                 "frozen" -> MotionBackdrop.mode = BackdropMotionMode.FROZEN
             }
         }
+        runCatching { com.myt.cover.notify.FeedRefreshScheduler.sync(applicationContext) }
+        handleDeepLinkIntent(intent)
         if (intent?.getBooleanExtra("myt_wiped", false) == true) {
             com.myt.cover.ui.showAppToast(this, "已清除全部本地数据，应用已重置")
         }
@@ -169,6 +172,32 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleDeepLinkIntent(intent)
+    }
+
+    /** 通知（open_inbox）/ 快捷方式 / 小组件的显式直达目标；一次消费后清掉 extra，避免重建重复触发。 */
+    private fun handleDeepLinkIntent(intent: Intent?) {
+        if (intent == null) return
+        fun has(key: String): Boolean = intent.getBooleanExtra(key, false) || intent.getStringExtra(key)?.toBoolean() == true
+        val target = when {
+            has("open_inbox") -> "inbox"
+            has("open_search") -> "search"
+            has("open_downloads") -> "downloads"
+            has("open_library") -> "library"
+            has("open_player") -> "player"
+            else -> null
+        } ?: return
+        intent.removeExtra("open_inbox")
+        intent.removeExtra("open_search")
+        intent.removeExtra("open_downloads")
+        intent.removeExtra("open_library")
+        intent.removeExtra("open_player")
+        vm.consumeDeepLink(target)
     }
 
     override fun onStart() {
