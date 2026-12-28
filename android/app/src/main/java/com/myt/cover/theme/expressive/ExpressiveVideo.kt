@@ -231,7 +231,16 @@ fun ExVideoView(
                                 .background(Color.Black.copy(alpha = 0.40f))
                                 .padding(horizontal = 10.dp, vertical = 4.dp),
                         ) {
-                            ExStateText(text = "视频缓冲中…", size = 11.sp, weight = FontWeight.Medium, color = Color.White)
+                            ExThinkingText(
+                                text = "视频缓冲中…",
+                                size = 11.sp,
+                                weight = FontWeight.Medium,
+                                color = Color.White,
+                                maxLines = 1,
+                                dotSize = 3.dp,
+                                dotGap = 2.5.dp,
+                                dotColor = Color.White.copy(alpha = 0.82f),
+                            )
                         }
                     }
                     // 底部进度：渐变遮罩 + 细条 + 已播 / 总长
@@ -345,7 +354,7 @@ fun ExVideoView(
             val subtitleBody: @Composable (VideoSubtitleState) -> Unit = { sub ->
                 when {
                     sub.loading -> {
-                        ExStateText(
+                        ExThinkingText(
                             text = "正在加载字幕…",
                             size = 12.5.sp,
                             weight = FontWeight.Medium,

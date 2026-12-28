@@ -89,8 +89,8 @@ private fun PanelHead(title: String, state: String? = null, thinking: Boolean = 
                     weight = FontWeight.Medium,
                     color = p.onSurfaceFaint,
                     maxLines = 1,
-                    dotSize = 6.dp,
-                    dotGap = 6.dp,
+                    dotSize = 4.5.dp,
+                    dotGap = 4.dp,
                 )
             } else {
                 ExStateText(

@@ -323,13 +323,26 @@ internal fun ExPlayerAppleMusic(
                             }
                             val lyricBody: @Composable (String?) -> Unit = { line ->
                                 if (line == null) {
-                                    ExText(
-                                        text = emptyLyric,
-                                        size = 13.sp,
-                                        weight = FontWeight.Medium,
-                                        color = white.copy(alpha = 0.46f),
-                                        maxLines = 1,
-                                    )
+                                    if (state.transcriptError == null && state.transcriptLoading) {
+                                        ExThinkingText(
+                                            text = emptyLyric,
+                                            size = 13.sp,
+                                            weight = FontWeight.Medium,
+                                            color = white.copy(alpha = 0.46f),
+                                            maxLines = 1,
+                                            dotSize = 3.5.dp,
+                                            dotGap = 3.dp,
+                                            dotColor = white.copy(alpha = 0.62f),
+                                        )
+                                    } else {
+                                        ExText(
+                                            text = emptyLyric,
+                                            size = 13.sp,
+                                            weight = FontWeight.Medium,
+                                            color = white.copy(alpha = 0.46f),
+                                            maxLines = 1,
+                                        )
+                                    }
                                 } else {
                                     ExText(
                                         text = line,

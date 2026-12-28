@@ -174,13 +174,24 @@ private fun ExTranscriptPanelBody(
 @Composable
 private fun ExReaderPanelEmpty(label: String, modifier: Modifier = Modifier) {
     val p = exPalette()
-    ExStateText(
-        text = label,
-        size = 14.sp,
-        weight = FontWeight.Medium,
-        color = p.onSurfaceFaint,
-        modifier = modifier.padding(horizontal = 20.dp).padding(top = 22.dp),
-    )
+    val shown = modifier.padding(horizontal = 20.dp).padding(top = 22.dp)
+    if (label.endsWith("…")) {
+        ExThinkingText(
+            text = label,
+            size = 14.sp,
+            weight = FontWeight.Medium,
+            color = p.onSurfaceFaint,
+            modifier = shown,
+        )
+    } else {
+        ExStateText(
+            text = label,
+            size = 14.sp,
+            weight = FontWeight.Medium,
+            color = p.onSurfaceFaint,
+            modifier = shown,
+        )
+    }
 }
 
 /** 时间点：等宽感的主色小字（书签 / 章节行尾）。 */

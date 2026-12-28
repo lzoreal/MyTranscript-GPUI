@@ -854,11 +854,12 @@ private fun ExRadioPlayerBody(
                     maxLines = 2,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(top = 8.dp),
                 )
-                rp.scheduleLoading -> ExStateText(
+                rp.scheduleLoading -> ExThinkingText(
                     text = "正在获取今天节目单…",
                     size = 12.5.sp,
                     weight = FontWeight.Medium,
                     color = p.onSurfaceFaint,
+                    maxLines = 1,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(top = 8.dp),
                 )
             }

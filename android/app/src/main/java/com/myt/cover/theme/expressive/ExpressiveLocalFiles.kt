@@ -136,13 +136,15 @@ fun ExLocalFilesView(
                                 )
                             }
                         }
-                        ExStateText(
+                        ExThinkingText(
                             text = state.localBatchStage.ifBlank { "准备本地转写…" },
                             size = 12.sp,
                             weight = FontWeight.Medium,
                             color = p.onSurfaceVariant,
                             maxLines = 2,
                             lineHeight = 18.sp,
+                            dotSize = 3.5.dp,
+                            dotGap = 3.dp,
                             modifier = Modifier.padding(top = 4.dp),
                         )
                         val batchFraction by animateFloatAsState(
@@ -256,13 +258,26 @@ private fun ExLocalFileRow(item: ExLocalFile, send: (ExIntent) -> Unit, modifier
                 lineHeight = 21.sp,
                 letterSpacing = (-0.15).sp,
             )
-            ExText(
-                text = item.sub,
-                size = 12.sp,
-                weight = FontWeight.Medium,
-                color = if (item.active || item.done) p.primary else p.onSurfaceVariant,
-                modifier = Modifier.padding(top = 3.dp),
-            )
+            if (item.active) {
+                ExThinkingText(
+                    text = item.sub,
+                    size = 12.sp,
+                    weight = FontWeight.SemiBold,
+                    color = p.primary,
+                    maxLines = 1,
+                    dotSize = 3.5.dp,
+                    dotGap = 3.dp,
+                    modifier = Modifier.padding(top = 3.dp),
+                )
+            } else {
+                ExText(
+                    text = item.sub,
+                    size = 12.sp,
+                    weight = FontWeight.Medium,
+                    color = if (item.done) p.primary else p.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 3.dp),
+                )
+            }
         }
         Spacer(Modifier.size(4.dp))
         ExIconButton(

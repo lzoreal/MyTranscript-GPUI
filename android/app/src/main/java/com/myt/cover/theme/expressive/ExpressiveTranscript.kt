@@ -1206,13 +1206,23 @@ private fun TranscriptEmptyNotice(
         modifier = modifier,
         horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
     ) {
-        ExStateText(
-            text = error ?: if (state.transcriptLoading) "正在加载文字稿…" else "暂无文字稿",
-            size = 14.sp,
-            weight = FontWeight.Medium,
-            color = p.onSurfaceFaint,
-            textAlign = if (centered) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start,
-        )
+        if (error == null && state.transcriptLoading) {
+            ExThinkingText(
+                text = "正在加载文字稿…",
+                size = 14.sp,
+                weight = FontWeight.Medium,
+                color = p.onSurfaceFaint,
+                textAlign = if (centered) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start,
+            )
+        } else {
+            ExStateText(
+                text = error ?: "暂无文字稿",
+                size = 14.sp,
+                weight = FontWeight.Medium,
+                color = p.onSurfaceFaint,
+                textAlign = if (centered) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start,
+            )
+        }
         if (error != null) {
             Spacer(Modifier.height(10.dp))
             Box(

@@ -74,8 +74,9 @@ import kotlinx.coroutines.delay
  *
  * 全部受「界面动效」与系统动画缩放双重门控；关闭时回退为静态内容，不残留无限动画。
  * 参数与 [D:\gpui-probe\out\motion-restraint-prototype-2026-12-27\index.html] 原型一致：
- * 数字 4dp/180ms、状态 2dp/180ms、骨架 0.55↔0.85/1.6s + 240ms、Toast 10dp/0.98/180/140ms、
- * Badge 0.86→1/160ms、思考点 0.92↔1 与 0.45↔1/1.8s。
+ * 数字 4dp/180ms、状态 2dp/180ms、骨架逐行错峰明暗波 / [Motion.AMBIENT_LOOP] + [Motion.REVEAL]、
+ * Toast 10dp/0.98/180/140ms、Badge 0.86→1/160ms、
+ * 连续任务三点活动波（[ExLoadingDots] / [Motion.DOT_LOOP] + [Motion.BREATH_STEP]）。
  */
 private const val EX_DIGIT_MS = 180
 private const val EX_STATE_MS = 180
@@ -235,7 +236,13 @@ fun ExStateText(
     }
 }
 
-/** 骨架屏占位：中性 6% 表面色呼吸 0.55↔0.85 / 1.6s（无扫光渐变）；关闭动效时静态 0.7。 */
+/** 骨架单行透明度：wave 0→1 线性推进，行号错峰 0.16 个周期，范围 0.50→0.82 再回到 0.50。 */
+internal fun exSkeletonLineAlpha(wave: Float, index: Int): Float {
+    val phase = ((wave + index * 0.16f) % 1f + 1f) % 1f
+    return 0.50f + 0.32f * (0.5f + 0.5f * kotlin.math.cos(2.0 * Math.PI * phase).toFloat())
+}
+
+/** 骨架屏占位：逐行错峰明暗波（0.50↔0.82，约 900ms 一循环），沿列表向下连续流动；关闭动效时静态 0.7。 */
 @Composable
 fun ExSkeletonLines(
     modifier: Modifier = Modifier,
@@ -247,16 +254,16 @@ fun ExSkeletonLines(
 ) {
     val p = exPalette()
     val motionOn = exMicroMotionOn()
-    val pulse: State<Float>? = if (motionOn) {
+    val wave: State<Float>? = if (motionOn) {
         val transition = rememberInfiniteTransition(label = "exSkeleton")
         transition.animateFloat(
-            initialValue = 0.55f,
-            targetValue = 0.85f,
+            initialValue = 0f,
+            targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(EX_SKELETON_MS, easing = Motion.Std),
-                repeatMode = RepeatMode.Reverse,
+                animation = tween(Motion.AMBIENT_LOOP / 2, easing = Motion.Linear),
+                repeatMode = RepeatMode.Restart,
             ),
-            label = "exSkeletonPulse",
+            label = "exSkeletonWave",
         )
     } else {
         null
@@ -270,14 +277,17 @@ fun ExSkeletonLines(
         modifier = modifier.testTag("ex-skeleton"),
         verticalArrangement = Arrangement.spacedBy(lineSpacing),
     ) {
-        resolvedWidths.forEach { widthFraction ->
+        resolvedWidths.forEachIndexed { index, widthFraction ->
             Box(
                 Modifier
                     .fillMaxWidth(widthFraction.coerceIn(0.05f, 1f))
                     .height(lineHeight)
                     .clip(RoundedCornerShape(radius))
                     .background(p.onSurface.copy(alpha = 0.06f))
-                    .graphicsLayer { alpha = pulse?.value ?: 0.7f },
+                    .graphicsLayer {
+                        val t = wave?.value
+                        alpha = if (t == null) 0.7f else exSkeletonLineAlpha(t, index)
+                    },
             )
         }
     }
@@ -442,8 +452,9 @@ fun ExPresenceDot(
 }
 
 /**
- * 思考呼吸：单点 0.92↔1 + 0.45↔1、1.8s 往返，无轨道/光晕/渐变；
- * 文案本身走 [ExStateText] 的 2dp/180ms 切换。关闭动效时点静态 0.8 透明度。
+ * 连续任务状态行：左侧三点活动波（[ExLoadingDots]，620ms 循环不断流）+ 文案；
+ * 文案去掉末尾省略号后由 [ExStateText] 做 2dp 轻换（语义仍保留完整原文）。
+ * [active] 为 false（已暂停 / 出错）时三点静止变淡；关闭界面动效时整体静态。
  */
 @Composable
 fun ExThinkingText(
@@ -454,57 +465,33 @@ fun ExThinkingText(
     weight: FontWeight = FontWeight.Medium,
     lineHeight: TextUnit = TextUnit.Unspecified,
     maxLines: Int = 2,
-    dotSize: Dp = 8.dp,
-    dotGap: Dp = 8.dp,
+    dotSize: Dp = 4.5.dp,
+    dotGap: Dp = 4.5.dp,
+    dotColor: Color = exPalette().primary,
+    active: Boolean = true,
+    textAlign: TextAlign = TextAlign.Start,
 ) {
-    val p = exPalette()
-    val motionOn = exMicroMotionOn()
+    val spoken = text
+    val visual = text.removeSuffix("…").removeSuffix("...")
     Row(
-        modifier = modifier,
+        modifier = modifier.clearAndSetSemantics { this.text = AnnotatedString(spoken) },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(dotGap),
     ) {
-        if (motionOn) {
-            val transition = rememberInfiniteTransition(label = "exThinking")
-            val scale by transition.animateFloat(
-                initialValue = 0.92f,
-                targetValue = 1f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(EX_THINK_MS, easing = Motion.Std),
-                    repeatMode = RepeatMode.Reverse,
-                ),
-                label = "exThinkingScale",
-            )
-            val alpha by transition.animateFloat(
-                initialValue = 0.45f,
-                targetValue = 1f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(EX_THINK_MS, easing = Motion.Std),
-                    repeatMode = RepeatMode.Reverse,
-                ),
-                label = "exThinkingAlpha",
-            )
-            Box(
-                Modifier
-                    .size(dotSize)
-                    .graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
-                        this.alpha = alpha
-                    }
-                    .clip(CircleShape)
-                    .background(p.primary),
-            )
-        } else {
-            Box(Modifier.size(dotSize).clip(CircleShape).background(p.primary.copy(alpha = 0.8f)))
-        }
+        ExLoadingDots(
+            tint = if (active) dotColor else dotColor.copy(alpha = 0.42f),
+            dotSize = dotSize,
+            dotGap = dotGap,
+            active = active,
+        )
         ExStateText(
-            text = text,
+            text = visual,
             color = color,
             size = size,
             weight = weight,
             maxLines = maxLines,
             lineHeight = lineHeight,
+            textAlign = textAlign,
         )
     }
 }

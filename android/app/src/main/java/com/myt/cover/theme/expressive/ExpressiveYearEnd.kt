@@ -932,11 +932,14 @@ fun ExYearEndShowSheet(
                         color = p.onSurfaceFaint,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                     )
-                    preview.loading -> ExStateText(
+                    preview.loading -> ExThinkingText(
                         text = "正在获取最近单集…",
                         size = 12.sp,
                         weight = FontWeight.Medium,
                         color = p.onSurfaceFaint,
+                        maxLines = 1,
+                        dotSize = 3.5.dp,
+                        dotGap = 3.dp,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                     )
                     preview.error != null -> ExText(

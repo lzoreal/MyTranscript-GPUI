@@ -96,13 +96,23 @@ fun ExLiveAsrBar(state: ExUiState, send: (ExIntent) -> Unit, modifier: Modifier 
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(
-                Modifier
-                    .size(7.dp)
-                    .clip(CircleShape)
-                    .background(dotColor)
-                    .semantics { contentDescription = if (live.err) "实时识别出错" else "实时识别中" }
-            )
+            if (live.err) {
+                Box(
+                    Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(dotColor)
+                        .semantics { contentDescription = "实时识别出错" }
+                )
+            } else {
+                ExLoadingDots(
+                    tint = dotColor,
+                    dotSize = 3.dp,
+                    dotGap = 2.6.dp,
+                    active = !live.paused,
+                    modifier = Modifier.semantics { contentDescription = "实时识别中" },
+                )
+            }
             ExText(
                 text = live.text.ifBlank { "实时识别中…" },
                 size = 12.5.sp,

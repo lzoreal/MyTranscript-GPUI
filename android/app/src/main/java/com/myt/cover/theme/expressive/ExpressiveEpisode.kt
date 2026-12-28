@@ -327,8 +327,8 @@ fun ExEpisodeView(
                             size = 12.sp,
                             weight = FontWeight.Medium,
                             color = p.onSurfaceFaint,
-                            dotSize = 6.dp,
-                            dotGap = 6.dp,
+                            dotSize = 4.5.dp,
+                            dotGap = 4.dp,
                         )
                     } else {
                         ExStateText(

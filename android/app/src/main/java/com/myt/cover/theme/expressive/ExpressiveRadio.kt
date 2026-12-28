@@ -790,12 +790,14 @@ private fun ExRadioOnAirCard(
                         maxLines = 1,
                     )
                 } else if (scheduleLoading) {
-                    ExStateText(
+                    ExThinkingText(
                         text = "正在获取今天节目单…",
                         size = 12.sp,
                         weight = FontWeight.Medium,
                         color = p.onSurfaceVariant,
                         maxLines = 1,
+                        dotSize = 3.5.dp,
+                        dotGap = 3.dp,
                     )
                 }
                 if (scheduleDetail.isNotBlank()) {
