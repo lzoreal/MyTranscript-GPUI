@@ -1671,7 +1671,7 @@ class ExpressiveBridge internal constructor(
                     libraryChip = ExLibChip.All, libraryQuery = "", library = emptyList(),
                 )
             }
-            // ---- 更新日历（订阅节目的发布记录 + 平均间隔预测下集）：进入回到今天所在月 ----
+            // ---- 更新日历（订阅节目的发布记录 + 平均间隔预测下集）：进入回到今天所在月（默认不展开任何一天）----
             ExIntent.OpenCalendar -> {
                 subReturn = ui.view
                 ui = ui.copy(
@@ -1679,12 +1679,16 @@ class ExpressiveBridge internal constructor(
                     calendarMonth = -1, calendarDayMs = -1L,
                 )
             }
-            // 翻月后清掉选中日：翻回本月时界面会自动选回今天，其它月份等用户点某一天
+            // 翻月后清掉选中日（整个日历收起，等用户点某一天）
             is ExIntent.SetCalendarMonth -> if (ui.view == ExView.Calendar) {
                 ui = ui.copy(calendarMonth = intent.month, calendarDayMs = -1L)
             }
             is ExIntent.SelectCalendarDay -> if (ui.view == ExView.Calendar) ui = ui.copy(calendarDayMs = intent.dayMs)
-            ExIntent.CalendarToday -> if (ui.view == ExView.Calendar) ui = ui.copy(calendarMonth = -1, calendarDayMs = -1L)
+            // 回到今天所在月并直接展开今天；今天日期尚未算出时退回未选日
+            ExIntent.CalendarToday -> if (ui.view == ExView.Calendar) {
+                val today = ui.calendar.todayMs
+                ui = ui.copy(calendarMonth = -1, calendarDayMs = if (today > 0L) today else -1L)
+            }
             is ExIntent.SetLibraryChip -> if (ui.view == ExView.Library) ui = ui.copy(libraryChip = intent.chip)
             is ExIntent.SetLibraryQuery -> if (ui.view == ExView.Library) ui = ui.copy(libraryQuery = intent.query)
             ExIntent.ToggleLibraryView -> if (ui.view == ExView.Library) ui = ui.copy(libraryGrid = !ui.libraryGrid)

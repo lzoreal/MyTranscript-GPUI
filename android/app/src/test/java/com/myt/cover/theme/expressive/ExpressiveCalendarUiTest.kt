@@ -35,9 +35,10 @@ import java.time.ZoneId
 
 /**
  * 已订阅播客「更新日历」：
- * 月历网格（实心点已更新 / 空心环预计更新，只标未超期 / 今天浅主色圆 / 选中日实心主色圆）→ 选中日明细 →
+ * 月历网格（有更新的日期显示节目封面徽标：单图 / 多节目叠放 + 数量角标 / 预计更新淡化 + 空心日期胶囊；
+ * 只标未超期预测）→ 点日期在所在周行下方内联展开当天明细、再点收起 →
  *「即将更新」+「已超期」两个预测列表；预测口径由 [ReleaseCalendarRules] 覆盖，这里验证映射与页面交互
- *（选日、翻月、回今天、空态、入口、点击意图）。
+ *（徽标、选日展开/收起、翻月、回今天、空态、入口、点击意图）。
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.LEGACY)
@@ -86,6 +87,28 @@ class ExpressiveCalendarUiTest {
         nowMs = at(2026, 12, 28),
     )
 
+    /** 12-14 当天 4 个播客共 5 集：甲 2 集 + 乙 / 丁 / 戊各 1 集（验证多节目叠放、数量角标与展开后的专属图标行）。 */
+    private fun multiPodcastCalendar(): ExCalendar {
+        val sa = show("a", "节目甲")
+        val sb = show("b", "节目乙")
+        val sd = show("d", "节目丁")
+        val se = show("e", "节目戊")
+        val episodes = listOf(
+            ExEpisode(show = sa, episode = ep("a1", "a", at(2026, 12, 14, 9))),
+            ExEpisode(show = sa, episode = ep("a2", "a", at(2026, 12, 14, 10))),
+            ExEpisode(show = sb, episode = ep("b2", "b", at(2026, 12, 14, 10))),
+            ExEpisode(show = sd, episode = ep("d1", "d", at(2026, 12, 14, 10))),
+            ExEpisode(show = se, episode = ep("e1", "e", at(2026, 12, 14, 10))),
+        )
+        return ExCalendar(
+            todayMs = day(2026, 12, 28),
+            releasedByDay = mapOf(day(2026, 12, 14) to episodes),
+            predictions = emptyList(),
+            subscribed = 4,
+            unpredicted = 4,
+        )
+    }
+
     private fun meFixture() = ExMe(
         monthHours = 0, monthMinutes = 0, weekBars = emptyList(), weekLabel = "0 分",
         monthFinished = 0, streakDays = 0, monthRead = 0, inboxUnread = 0, queueCount = 0,
@@ -96,9 +119,9 @@ class ExpressiveCalendarUiTest {
     private fun reduce(s: ExUiState, i: ExIntent): ExUiState = when (i) {
         is ExIntent.SetCalendarMonth -> s.copy(calendarMonth = i.month, calendarDayMs = -1L)
         is ExIntent.SelectCalendarDay -> s.copy(calendarDayMs = i.dayMs)
-        ExIntent.CalendarToday -> s.copy(calendarMonth = -1, calendarDayMs = -1L)
+        ExIntent.CalendarToday -> s.copy(calendarMonth = -1, calendarDayMs = s.calendar.todayMs.takeIf { it > 0L } ?: -1L)
         is ExIntent.OpenLibrary -> s.copy(view = ExView.Library)
-        is ExIntent.OpenCalendar -> s.copy(view = ExView.Calendar, calendarMonth = -1, calendarDayMs = -1L)
+        ExIntent.OpenCalendar -> s.copy(view = ExView.Calendar, calendarMonth = -1, calendarDayMs = -1L)
         else -> s
     }
 
@@ -156,7 +179,7 @@ class ExpressiveCalendarUiTest {
     }
 
     @Test
-    fun grid_marks_today_released_and_only_upcoming_predictions() {
+    fun grid_shows_cover_badges_and_only_upcoming_predictions() {
         launch(calendarState())
         compose.waitForIdle()
         compose.onNodeWithTag("ex-cal-month").assertExists()
@@ -164,17 +187,32 @@ class ExpressiveCalendarUiTest {
         // 今天：1 集更新 + 1 个预计（甲）；超期的丙不落到今天的格子里
         compose.onNodeWithTag("ex-cal-day-2026-12-28")
             .assert(hasContentDescription("12月28日，今天，更新 1 集，预计更新 1 个", substring = true))
-        // 12-22：丙的预计日已经过去（超期）→ 不在网格上标预计
+            .assert(hasContentDescription("节目乙、节目甲", substring = true))
+        // 今天格内：发布（乙）与预计（甲）各有一枚封面徽标，日期胶囊为实心
+        compose.onNodeWithTag("ex-cal-icon-2026-12-28-b", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("ex-cal-icon-2026-12-28-a", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("ex-cal-date-badge-solid-2026-12-28", useUnmergedTree = true).assertExists()
+        // 12-22：丙的预计日已经过去（超期）→ 不在网格上标预计，也没有徽标
         compose.onNodeWithTag("ex-cal-day-2026-12-22")
             .assert(!hasContentDescription("预计更新", substring = true))
-        // 12-14：甲、乙各一集
+        compose.onNodeWithTag("ex-cal-icon-2026-12-22-c", useUnmergedTree = true).assertDoesNotExist()
+        // 12-14：甲、乙各一集 → 两枚专属封面叠放
         compose.onNodeWithTag("ex-cal-day-2026-12-14")
             .assert(hasContentDescription("更新 2 集", substring = true))
+        compose.onNodeWithTag("ex-cal-icon-2026-12-14-a", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("ex-cal-icon-2026-12-14-b", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("ex-cal-date-badge-solid-2026-12-14", useUnmergedTree = true).assertExists()
         // 12-20：丁单独一集，无预测
         compose.onNodeWithTag("ex-cal-day-2026-12-20")
             .assert(hasContentDescription("更新 1 集", substring = true))
             .assert(!hasContentDescription("预计更新", substring = true))
-        // 选中日（默认今天）明细：已更新 b3 + 预计节目甲（今天）；超期的丙不混进今天的明细
+        compose.onNodeWithTag("ex-cal-icon-2026-12-20-d", useUnmergedTree = true).assertExists()
+        // 默认不展开任何一天；点 28 后在所在周行下方内联展开今天明细
+        compose.onNodeWithTag("ex-cal-day-panel").assertDoesNotExist()
+        compose.onNodeWithTag("ex-cal-day-2026-12-28").performClick()
+        compose.waitForIdle()
+        // 选中日（今天）明细：内联在所在周行下方；已更新 b3 + 预计节目甲（今天）；超期的丙不混进今天的明细
+        compose.onNodeWithTag("ex-cal-day-panel").assertExists()
         compose.onNodeWithText("今天 · 12月28日 周一").assertExists()
         compose.onNodeWithText("1 集更新").assertExists()
         compose.onNodeWithTag("ex-cal-ep-b3").assertExists()
@@ -202,9 +240,42 @@ class ExpressiveCalendarUiTest {
     }
 
     @Test
-    fun selecting_a_day_switches_the_day_detail() {
+    fun multiple_podcasts_same_day_layer_icons_and_expand_on_tap() {
+        launch(ExUiState(view = ExView.Calendar, dateLabel = "12月28日 星期一", calendar = multiPodcastCalendar()))
+        compose.waitForIdle()
+        compose.onNodeWithTag("ex-cal-day-2026-12-14")
+            .assert(hasContentDescription("更新 5 集", substring = true))
+            .assert(hasContentDescription("节目甲、节目乙、节目丁、节目戊", substring = true))
+        // 最多露出 3 张专属封面，第 4 个播客用总数角标收口
+        compose.onNodeWithTag("ex-cal-icon-2026-12-14-a", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("ex-cal-icon-2026-12-14-b", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("ex-cal-icon-2026-12-14-d", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("ex-cal-icon-2026-12-14-e", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("ex-cal-more-count-2026-12-14", useUnmergedTree = true)
+            .assertExists()
+            .assert(hasText("4"))
+        // 默认不展开任何一天；点 12-14 后在所在周行下方展开全部 5 集（每集保留所属播客封面）
+        compose.onNodeWithTag("ex-cal-day-panel").assertDoesNotExist()
+        compose.onNodeWithTag("ex-cal-day-2026-12-14").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("ex-cal-day-panel").assertExists()
+        compose.onNodeWithText("12月14日 周一").assertExists()
+        compose.onNodeWithText("5 集更新").assertExists()
+        listOf("a1", "a2", "b2", "d1", "e1").forEach { id ->
+            compose.onNodeWithTag("ex-cal-ep-$id").assertExists()
+        }
+        // 再点同一日期收起面板
+        compose.onNodeWithTag("ex-cal-day-2026-12-14").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        compose.onNodeWithTag("ex-cal-day-panel").assertDoesNotExist()
+        compose.onNodeWithText("12月14日 周一").assertDoesNotExist()
+    }
+
+    @Test
+    fun selecting_a_day_switches_the_day_detail_and_tapping_again_collapses() {
         launch(calendarState())
         compose.waitForIdle()
+        compose.onNodeWithTag("ex-cal-day-panel").assertDoesNotExist()
         compose.onNodeWithTag("ex-cal-day-2026-12-14").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("12月14日 周一").assertExists()
@@ -216,6 +287,10 @@ class ExpressiveCalendarUiTest {
         compose.waitForIdle()
         compose.onNodeWithText("12月10日 周四").assertExists()
         compose.onNodeWithText("这一天没有节目更新").assertExists()
+        // 再点当前选中的 12-10 收起
+        compose.onNodeWithTag("ex-cal-day-2026-12-10").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        compose.onNodeWithTag("ex-cal-day-panel").assertDoesNotExist()
     }
 
     @Test
@@ -225,12 +300,15 @@ class ExpressiveCalendarUiTest {
         compose.onNodeWithContentDescription("下个月").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("2027年1月").assertExists()
-        // 非本月且未选日：不显示选中日明细；本月 12-28 只作为 1 月网格开头的补位格出现
+        // 非本月且未选日：不展开任何日期面板；本月 12-28 只作为 1 月网格开头的补位格出现
         assertTrue(compose.onAllNodesWithText("今天 · ", substring = true).fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithTag("ex-cal-day-panel").assertDoesNotExist()
         compose.onNodeWithTag("ex-cal-day-2026-12-28").assertExists()
-        // 1 月网格里 2027-01-11 标出乙的预计更新（空心环）
+        // 1 月网格里 2027-01-11 标出乙的预计更新：淡化封面 + 空心日期胶囊
         compose.onNodeWithTag("ex-cal-day-2027-1-11")
             .assert(hasContentDescription("预计更新 1 个", substring = true))
+        compose.onNodeWithTag("ex-cal-icon-2027-1-11-b", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("ex-cal-date-badge-pred-2027-1-11", useUnmergedTree = true).assertExists()
         // 点补位格（12-28）：切回 2026 年 12 月并选中当天
         compose.onNodeWithTag("ex-cal-day-2026-12-28").performClick()
         compose.waitForIdle()
@@ -256,6 +334,9 @@ class ExpressiveCalendarUiTest {
     fun taps_send_play_and_open_show_intents() {
         launch(calendarState())
         compose.waitForIdle()
+        compose.onNodeWithTag("ex-cal-day-2026-12-28").performClick()
+        compose.waitForIdle()
+        intents.clear()
         compose.onNodeWithTag("ex-cal-ep-b3").performClick()
         assertEquals(listOf<ExIntent>(ExIntent.PlayEpisode("b3", openPlayer = true)), intents)
         intents.clear()

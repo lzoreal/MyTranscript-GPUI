@@ -1145,7 +1145,7 @@ data class ExUiState(
     val calendar: ExCalendar = ExCalendar(),
     /** 更新日历显示的月份（`year * 12 + month0`）；-1 = 跟随今天所在月。 */
     val calendarMonth: Int = -1,
-    /** 更新日历选中的日期（本地零点毫秒）；-1 = 今天。 */
+    /** 更新日历选中的日期（本地零点毫秒）；-1 = 未选日（默认收起），其余为选中的日期。 */
     val calendarDayMs: Long = -1L,
     /** 榜单浮层（发现页内）：对应经典 vm.discoverChartOpen + ChartSheet。 */
     val chartOpen: Boolean = false,
@@ -1618,7 +1618,7 @@ sealed interface ExIntent {
     data object OpenCalendar : ExIntent
     /** 更新日历：切到指定月份（`year * 12 + month0`）。 */
     data class SetCalendarMonth(val month: Int) : ExIntent
-    /** 更新日历：选中某一天（本地零点毫秒）。 */
+    /** 更新日历：选中并展开某一天（本地零点毫秒）；-1 = 收起当前展开的面板。 */
     data class SelectCalendarDay(val dayMs: Long) : ExIntent
     /** 更新日历：回到今天所在月并选中今天。 */
     data object CalendarToday : ExIntent
