@@ -61,6 +61,8 @@ class ExpressiveDockMenuUiTest {
         ),
         statsEnabled: Boolean = true,
         cardsEnabled: Boolean = true,
+        moduleTranscript: Boolean = true,
+        moduleNotes: Boolean = true,
         liked: Boolean = false,
         inQueue: Boolean = false,
         speed: Float = 1f,
@@ -79,6 +81,8 @@ class ExpressiveDockMenuUiTest {
         radioOnAir = radioOnAir,
         statsEnabled = statsEnabled,
         cardsEnabled = cardsEnabled,
+        moduleTranscript = moduleTranscript,
+        moduleNotes = moduleNotes,
         liked = liked,
         inQueue = inQueue,
         speed = speed,
@@ -169,6 +173,13 @@ class ExpressiveDockMenuUiTest {
         // 视频模块关闭：有在播单集也不显示视频行
         assertTrue(compose.onAllNodesWithText("视频单集").fetchSemanticsNodes().isEmpty())
         assertTrue(compose.onAllNodesWithText("播放视频").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun module_off_hides_transcript_entry_in_now_playing_menu() {
+        launch(base(dockMenu = ExDockMenu.Player, moduleTranscript = false, moduleNotes = false))
+        assertTrue(hasTexts("正在播放", "播放速度", "分享这一集", "查看节目", "单集详情"))
+        assertTrue(compose.onAllNodesWithText("看文字稿").fetchSemanticsNodes().isEmpty())
     }
 
     @Test

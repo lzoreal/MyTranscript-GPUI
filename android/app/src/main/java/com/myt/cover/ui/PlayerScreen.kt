@@ -194,11 +194,14 @@ fun PlayerScreen(
                             .size(artSize)
                             .shadow(28.dp, RoundedCornerShape(Radius.Sheet), ambientColor = Color.Black, spotColor = Color.Black)
                             .then(coverBounds)
-                            .cleanClick(pressScale = 0.98f) {
-                                vm.closePlayer()
-                                vm.openReader(ep.id)
-                            }
-                            .semantics { contentDescription = "看文字稿" },
+                            .then(
+                                if (vm.moduleTranscript) {
+                                    Modifier.cleanClick(pressScale = 0.98f) {
+                                        vm.closePlayer()
+                                        vm.openReader(ep.id)
+                                    }.semantics { contentDescription = "看文字稿" }
+                                } else Modifier
+                            ),
                         shape = RoundedCornerShape(Radius.Sheet),
                         monoSize = 64.sp,
                     )
@@ -215,11 +218,14 @@ fun PlayerScreen(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .padding(top = 8.dp)
-                        .cleanClick(pressScale = 0.985f) {
-                            vm.closePlayer()
-                            vm.openReader(ep.id)
-                        }
-                        .semantics { contentDescription = "看文字稿" },
+                        .then(
+                            if (vm.moduleTranscript) {
+                                Modifier.cleanClick(pressScale = 0.985f) {
+                                    vm.closePlayer()
+                                    vm.openReader(ep.id)
+                                }.semantics { contentDescription = "看文字稿" }
+                            } else Modifier
+                        ),
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
@@ -547,12 +553,14 @@ fun PlayerScreen(
                         vm.toggleFavorite(ep.id)
                         sheet = null
                     }
-                    SheetRow(
-                        label = "看文字稿",
-                    ) {
-                        sheet = null
-                        vm.closePlayer()
-                        vm.openReader(ep.id)
+                    if (vm.moduleTranscript) {
+                        SheetRow(
+                            label = "看文字稿",
+                        ) {
+                            sheet = null
+                            vm.closePlayer()
+                            vm.openReader(ep.id)
+                        }
                     }
                     // 实时识别入口（对齐桌面端「更多工具」里的 liveBtn）：模块关闭时整行不渲染。
                     if (vm.moduleLiveAsr) {

@@ -210,11 +210,13 @@ fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) 
                         MeLibraryRow(MpIconKind.Star, "收藏", vm.favorites.size, divider = false) {
                             vm.openFavorites()
                         }
-                        MeLibraryRow(MpIconKind.Bookmark, "书签", vm.bookmarks.size) {
-                            vm.openBookmarks()
-                        }
-                        MeLibraryRow(MpIconKind.Note, "笔记", vm.notes.size) {
-                            vm.openNotes()
+                        if (vm.moduleNotes) {
+                            MeLibraryRow(MpIconKind.Bookmark, "书签", vm.bookmarks.size) {
+                                vm.openBookmarks()
+                            }
+                            MeLibraryRow(MpIconKind.Note, "笔记", vm.notes.size) {
+                                vm.openNotes()
+                            }
                         }
                     }
                 }
@@ -298,10 +300,12 @@ private fun AllFunctionsSheet(
                 onDismissForJump()
                 if (current != null) vm.openPlayer() else vm.toast("当前没有正在播放的单集")
             })
-            add(AllFuncItem("阅读页", MpIconKind.Book) {
-                onDismissForJump()
-                if (current != null) vm.openReader(current.id) else vm.toast("当前没有正在播放的单集")
-            })
+            if (vm.moduleTranscript) {
+                add(AllFuncItem("阅读页", MpIconKind.Book) {
+                    onDismissForJump()
+                    if (current != null) vm.openReader(current.id) else vm.toast("当前没有正在播放的单集")
+                })
+            }
             if (vm.moduleVideo) {
                 add(AllFuncItem("视频播放", MpIconKind.Play) {
                     onDismissForJump()
@@ -311,7 +315,9 @@ private fun AllFunctionsSheet(
         }
         val more = buildList {
             add(AllFuncItem("电台", MpIconKind.Radio) { onDismissForJump(); vm.openRadio() })
-            add(AllFuncItem("摘录与笔记", MpIconKind.Quote) { onDismissForJump(); vm.openExcerpts() })
+            if (vm.moduleNotes) {
+                add(AllFuncItem("摘录与笔记", MpIconKind.Quote) { onDismissForJump(); vm.openExcerpts() })
+            }
             if (vm.pluginCardsEnabled) {
                 add(AllFuncItem("学习卡片页", MpIconKind.Book) { onDismissForJump(); vm.openPluginCards() })
             }

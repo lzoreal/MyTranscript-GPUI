@@ -1297,16 +1297,18 @@ fun SettingsScreen(vm: AppViewModel) {
             }
             "plugin" -> GlassSheet(title = "插件", onDismiss = { sheet = null }) {
                 SheetSectionLabel("内置插件")
-                SheetRow(
-                    label = "文字稿库",
-                    value = "内置 · 已启用",
-                ) {
-                    val ep = vm.currentEpisode()
-                    if (ep != null) {
-                        sheet = null
-                        vm.openReader(ep.id)
-                    } else {
-                        vm.toast("当前没有可阅读的单集")
+                if (vm.moduleTranscript) {
+                    SheetRow(
+                        label = "文字稿库",
+                        value = "内置 · 已启用",
+                    ) {
+                        val ep = vm.currentEpisode()
+                        if (ep != null) {
+                            sheet = null
+                            vm.openReader(ep.id)
+                        } else {
+                            vm.toast("当前没有可阅读的单集")
+                        }
                     }
                 }
                 ToggleRow(
@@ -1319,13 +1321,11 @@ fun SettingsScreen(vm: AppViewModel) {
                     checked = vm.pluginCardsEnabled,
                     onCheckedChange = { vm.applyPluginCards(it) },
                 )
-                SheetRow(
-                    label = "打开学习卡片",
-                    value = if (vm.pluginCardsEnabled) "打开" else "已停用",
-                ) {
-                    if (!vm.pluginCardsEnabled) {
-                        vm.toast("学习卡片已停用，请先打开开关")
-                    } else {
+                if (vm.pluginCardsEnabled) {
+                    SheetRow(
+                        label = "打开学习卡片",
+                        value = "打开",
+                    ) {
                         sheet = null
                         vm.openPluginCards()
                     }

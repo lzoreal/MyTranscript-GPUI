@@ -34,22 +34,52 @@ class ExpressiveApplePlayerUiTest {
     private val intents = mutableListOf<ExIntent>()
     private var state by mutableStateOf(ExUiState())
 
-    private fun launch() {
-        state = ExUiState(
-            view = ExView.Player,
-            episodes = eps,
-            queue = eps.take(3),
-            nowPlayingId = "ep-0",
-            positionMs = 125_000L,
-            isPlaying = false,
-            dateLabel = "12月26日 星期六",
-        )
-        assert(state.playerStyle == ExPlayerStyle.AppleMusic)
+    private fun launchWith(initial: ExUiState) {
+        state = initial
+        intents.clear()
         compose.setContent {
             CompositionLocalProvider(LocalCoverLoader provides NullCoverLoader) {
                 ExpressiveApp(state = state, send = { intents += it })
             }
         }
+    }
+
+    private fun launch() {
+        launchWith(
+            ExUiState(
+                view = ExView.Player,
+                episodes = eps,
+                queue = eps.take(3),
+                nowPlayingId = "ep-0",
+                positionMs = 125_000L,
+                isPlaying = false,
+                dateLabel = "12月26日 星期六",
+            )
+        )
+        assert(state.playerStyle == ExPlayerStyle.AppleMusic)
+    }
+
+    @Test
+    fun apple_music_hides_transcript_and_notes_entries_when_modules_off() {
+        launchWith(
+            ExUiState(
+                view = ExView.Player,
+                episodes = eps,
+                queue = eps.take(3),
+                nowPlayingId = "ep-0",
+                positionMs = 125_000L,
+                isPlaying = false,
+                dateLabel = "12月26日 星期六",
+                moduleTranscript = false,
+                moduleNotes = false,
+            )
+        )
+        compose.onNodeWithContentDescription("当前歌词").assertDoesNotExist()
+        compose.onNodeWithText("暂无歌词").assertDoesNotExist()
+        compose.onNodeWithContentDescription("字幕与文字稿").assertDoesNotExist()
+        compose.onNodeWithContentDescription("本集笔记").assertDoesNotExist()
+        compose.onNodeWithContentDescription("播放速度 1.0×").assertExists()
+        compose.onNodeWithContentDescription("播放队列").assertExists()
     }
 
     @Test

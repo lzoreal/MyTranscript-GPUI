@@ -1718,9 +1718,11 @@ class ExpressiveBridge internal constructor(
                     ui.copy(statsDay = intent.index, statsDate = intent.date)
                 }
             }
-            ExIntent.OpenNotes -> {
+            ExIntent.OpenNotes -> if (vm.moduleNotes) {
                 subReturn = ui.view
                 ui = ui.copy(view = ExView.Notes, sheet = ExSheet.None)
+            } else {
+                vm.toast("笔记与书签模块已关闭，可在设置 → 模块开关重新开启")
             }
             ExIntent.OpenMe -> {
                 subReturn = ui.view
@@ -1828,9 +1830,11 @@ class ExpressiveBridge internal constructor(
                 }
                 ui = ui.copy(sheet = ExSheet.None, lineTarget = null)
             }
-            is ExIntent.OpenNotesAt -> {
+            is ExIntent.OpenNotesAt -> if (vm.moduleNotes) {
                 subReturn = ui.view
                 ui = ui.copy(view = ExView.Notes, sheet = ExSheet.None, noteTab = intent.tab)
+            } else {
+                vm.toast("笔记与书签模块已关闭，可在设置 → 模块开关重新开启")
             }
             ExIntent.OpenFavorites -> {
                 subReturn = ui.view
@@ -2299,7 +2303,7 @@ class ExpressiveBridge internal constructor(
                 val ep = vm.episode(item.episodeId)
                 // 起播 / seek / 找不到这一集或没有音频的提示都由既有 excerptJump 负责
                 vm.excerptJump(item.episodeId, item.start)
-                if (ep != null && ep.hasAudio) {
+                if (vm.moduleTranscript && ep != null && ep.hasAudio) {
                     ui = ui.copy(view = ExView.Transcript, trRadioLyrics = false, sheet = ExSheet.None, trFocus = false, trLookup = false, trJumpSec = null, trReturn = ExView.Notes, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
                 }
             }
@@ -2484,7 +2488,10 @@ class ExpressiveBridge internal constructor(
             is ExIntent.SetSeekForward -> vm.applySeekForward(intent.seconds)
             // ---- 设置：模块开关 ----
             is ExIntent.SetModuleTranscript -> vm.applyModuleTranscript(intent.on)
-            is ExIntent.SetModuleNotes -> vm.applyModuleNotes(intent.on)
+            is ExIntent.SetModuleNotes -> {
+                vm.applyModuleNotes(intent.on)
+                if (!intent.on && ui.trTab.needsNotesModule) ui = ui.copy(trTab = ExTrTab.Text)
+            }
             is ExIntent.SetModuleStats -> vm.applyModuleStats(intent.on)
             is ExIntent.SetModuleDiscover -> vm.applyModuleDiscover(intent.on)
             is ExIntent.SetModuleVideo -> vm.applyModuleVideo(intent.on)
@@ -2703,6 +2710,8 @@ class ExpressiveBridge internal constructor(
             // 字幕页本集分段（文字稿 / 笔记 / 书签 / 生词 / 章节）：切到非文字稿分段时收起查找与查词（面板不显示文字稿）。
             is ExIntent.SetTrTab -> ui = if (intent.tab == ExTrTab.Text) {
                 ui.copy(trTab = ExTrTab.Text)
+            } else if (intent.tab.needsNotesModule && !vm.moduleNotes) {
+                ui
             } else {
                 ui.copy(
                     trTab = intent.tab, trLookup = false,

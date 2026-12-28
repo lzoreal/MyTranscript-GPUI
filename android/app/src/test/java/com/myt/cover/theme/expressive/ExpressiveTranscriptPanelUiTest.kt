@@ -103,6 +103,18 @@ class ExpressiveTranscriptPanelUiTest {
     }
 
     @Test
+    fun notes_module_off_hides_notes_and_marks_tabs_and_falls_back_to_text() {
+        launch(base(tab = ExTrTab.Notes).copy(moduleNotes = false))
+        // 分段只剩文字稿 / 生词 / 章节；当前分段即使停在已关闭的「笔记」也回落到文字稿正文
+        for (label in listOf("文字稿", "生词", "章节")) {
+            compose.onNode(hasText(label) and hasClickAction()).assertExists()
+        }
+        assertNoText("笔记")
+        assertNoText("书签")
+        compose.onNodeWithContentDescription("更多").assertExists()
+    }
+
+    @Test
     fun tabs_show_five_segments_and_switch_panels() {
         launch(base())
         // 文字稿分段：分段芯片 + 查词 / 查找 / 更多 行

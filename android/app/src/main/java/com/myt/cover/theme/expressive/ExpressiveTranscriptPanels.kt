@@ -36,8 +36,16 @@ import com.myt.cover.ui.MpIconKind
  *
  * 全部用留白与字重分层，不加卡片与分隔线。
  */
+/** 「笔记与书签」模块关闭时，这两个本集分段一并收起，不再留入口。 */
+internal val ExTrTab.needsNotesModule: Boolean
+    get() = this == ExTrTab.Notes || this == ExTrTab.Marks
+
+internal val ExUiState.visibleTrTab: ExTrTab
+    get() = if (!moduleNotes && trTab.needsNotesModule) ExTrTab.Text else trTab
+
 @Composable
 internal fun ExTranscriptTabs(state: ExUiState, send: (ExIntent) -> Unit) {
+    val current = state.visibleTrTab
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -47,10 +55,11 @@ internal fun ExTranscriptTabs(state: ExUiState, send: (ExIntent) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         ExTrTab.entries.forEach { tab ->
+            if (!state.moduleNotes && tab.needsNotesModule) return@forEach
             ExChip(
                 text = tab.label,
                 onClick = { send(ExIntent.SetTrTab(tab)) },
-                selected = state.trTab == tab,
+                selected = current == tab,
                 height = 32.dp,
                 horizontalPadding = 13.dp,
             )
@@ -64,12 +73,13 @@ internal fun ExTranscriptPanel(
     send: (ExIntent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val tab = state.visibleTrTab
     if (!LocalExpressiveMotion.current) {
-        ExTranscriptPanelBody(state, send, state.trTab, modifier)
+        ExTranscriptPanelBody(state, send, tab, modifier)
         return
     }
     AnimatedContent(
-        targetState = state.trTab,
+        targetState = tab,
         modifier = modifier,
         transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(120)) },
         label = "exTrPanel",

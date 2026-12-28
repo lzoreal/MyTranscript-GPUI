@@ -159,15 +159,17 @@ fun ExEpisodeView(
                     Spacer(Modifier.width(7.dp))
                     ExText(text = d.playLabel, size = 15.sp, weight = FontWeight.SemiBold, color = p.onPrimary)
                 }
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .exGlass(RoundedCornerShape(50), 24.dp)
-                        .exClick(onClick = { send(ExIntent.ReadEpisode(d.id)) }, pressScale = 0.96f),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    ExText(text = "读文字稿", size = 15.sp, weight = FontWeight.SemiBold, color = p.onSurface)
+                if (state.moduleTranscript) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .exGlass(RoundedCornerShape(50), 24.dp)
+                            .exClick(onClick = { send(ExIntent.ReadEpisode(d.id)) }, pressScale = 0.96f),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ExText(text = "读文字稿", size = 15.sp, weight = FontWeight.SemiBold, color = p.onSurface)
+                    }
                 }
             }
         }
@@ -439,7 +441,7 @@ fun ExEpisodeView(
                 }
             }
         }
-        if (d.lines.isNotEmpty()) {
+        if (state.moduleTranscript && d.lines.isNotEmpty()) {
             item(key = "transcript-head", contentType = "section") {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 20.dp),

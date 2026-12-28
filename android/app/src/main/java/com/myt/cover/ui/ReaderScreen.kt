@@ -134,6 +134,9 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
     var adSheet by remember(episodeId) { mutableStateOf(false) }
     var lineTarget by remember(episodeId) { mutableStateOf<LineTarget?>(null) }
     var rdTab by remember(episodeId) { mutableStateOf("text") }
+    LaunchedEffect(vm.moduleNotes) {
+        if (!vm.moduleNotes && (rdTab == "notes" || rdTab == "marks")) rdTab = "text"
+    }
     var wordLookupMode by remember(episodeId) { mutableStateOf(false) }
     var wordTarget by remember(episodeId) { mutableStateOf<WordTarget?>(null) }
     val searchFocus = remember { FocusRequester() }
@@ -280,13 +283,15 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
             ReaderTabBar(
                 selected = rdTab,
                 onSelect = { rdTab = it },
-                tabs = listOf(
-                    "text" to "文字稿",
-                    "notes" to "笔记",
-                    "marks" to "书签",
-                    "vocab" to "生词",
-                    "series" to "章节",
-                ),
+                tabs = buildList {
+                    add("text" to "文字稿")
+                    if (vm.moduleNotes) {
+                        add("notes" to "笔记")
+                        add("marks" to "书签")
+                    }
+                    add("vocab" to "生词")
+                    add("series" to "章节")
+                },
             )
             if (rdTab == "text") {
             val liveHere = vm.liveOn && vm.liveEpisodeId == ep.id
@@ -648,21 +653,23 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                         adSheet = true
                     },
                 )
-                SheetRow(
-                    label = "摘录当前句",
-                    value = "${vm.excerpts.size} 条",
-                    onClick = {
-                        vm.captureExcerptHere(episodeId)
-                        moreSheet = false
-                    },
-                )
-                SheetRow(
-                    label = "打开摘录本",
-                    onClick = {
-                        vm.openExcerpts()
-                        moreSheet = false
-                    },
-                )
+                if (vm.moduleNotes) {
+                    SheetRow(
+                        label = "摘录当前句",
+                        value = "${vm.excerpts.size} 条",
+                        onClick = {
+                            vm.captureExcerptHere(episodeId)
+                            moreSheet = false
+                        },
+                    )
+                    SheetRow(
+                        label = "打开摘录本",
+                        onClick = {
+                            vm.openExcerpts()
+                            moreSheet = false
+                        },
+                    )
+                }
                 SheetSectionLabel("离线")
                 SheetRow(
                     label = "离线转写（Vosk）",

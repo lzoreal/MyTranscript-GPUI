@@ -1247,9 +1247,11 @@ private fun DockMenu(
                             vm.toast(if (vm.isInQueue(ep.id)) "已加入播放队列" else "已移出播放队列")
                             onClose()
                         }
-                        DockMenuRow(index = rowIdx++,MpIconKind.Book, "看文字稿") {
-                            onClose()
-                            vm.openReader(ep.id)
+                        if (vm.moduleTranscript) {
+                            DockMenuRow(index = rowIdx++,MpIconKind.Book, "看文字稿") {
+                                onClose()
+                                vm.openReader(ep.id)
+                            }
                         }
                         DockMenuRow(index = rowIdx++, MpIconKind.Share, "分享这一集") {
                             onClose()

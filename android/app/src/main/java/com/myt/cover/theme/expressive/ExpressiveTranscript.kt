@@ -306,7 +306,7 @@ private fun ExTranscriptNormal(
             TranscriptHeader(state, send)
             ExTranscriptTabs(state, send)
             // 本集分段（对齐经典 ReaderTabBar）：非文字稿分段用本集面板替换正文（实时识别 / 查词 / 查找 / 精听 / 时间条都不显示）。
-            if (state.trTab != ExTrTab.Text) {
+            if (state.visibleTrTab != ExTrTab.Text) {
                 ExTranscriptPanel(state, send, Modifier.weight(1f).fillMaxWidth())
             } else if (liveHere) {
                 // 实时识别：识别行接入同一套文字稿行组件，默认逐词高亮、点词查词，并叠加生词三态。
@@ -419,16 +419,17 @@ private fun TranscriptHeader(state: ExUiState, send: (ExIntent) -> Unit) {
     val p = exPalette()
     val ep = state.nowPlaying
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(52.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 6.dp).height(56.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         ExIconButton(
             icon = MpIconKind.Back,
             contentDescription = "返回正在播放",
             onClick = { send(ExIntent.CloseTranscript) },
-            size = 42.dp,
+            size = 44.dp,
             iconSize = 20.dp,
+            glass = false,
+            tint = p.onSurface,
         )
         Column(Modifier.weight(1f).padding(start = 2.dp)) {
             ExText("字幕与文字稿", size = 10.5.sp, weight = FontWeight.SemiBold, color = p.onSurfaceVariant, letterSpacing = 0.8.sp)
@@ -438,15 +439,19 @@ private fun TranscriptHeader(state: ExUiState, send: (ExIntent) -> Unit) {
             icon = MpIconKind.More,
             contentDescription = "更多",
             onClick = { send(ExIntent.OpenTrMore) },
-            size = 42.dp,
+            size = 44.dp,
             iconSize = 20.dp,
+            glass = false,
+            tint = p.onSurface,
         )
         ExGlyphButton(
             glyph = ExGlyphKind.Expand,
             contentDescription = "全屏专注",
             onClick = { send(ExIntent.SetTrFocus(true)) },
-            size = 42.dp,
+            size = 44.dp,
             iconSize = 20.dp,
+            glass = false,
+            tint = p.onSurface,
         )
     }
 }

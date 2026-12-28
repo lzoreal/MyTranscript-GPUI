@@ -1331,7 +1331,7 @@ class ExpressiveDemoController(
      */
     private fun reduceTranscript(s: ExUiState, intent: ExIntent): ExUiState? = when (intent) {
         // 返回页：正在播放 / 视频页固定回播放页；其它页（底栏长按菜单「看文字稿」等）回原页；已在文字稿里则保持原 trReturn。
-        ExIntent.OpenTranscript -> s.copy(
+        ExIntent.OpenTranscript -> if (!s.moduleTranscript) s else s.copy(
             view = ExView.Transcript, trRadioLyrics = false, trFocus = false, trLookup = false, trJumpSec = null,
             trReturn = when (s.view) {
                 ExView.Player, ExView.Video -> ExView.Player
@@ -1345,6 +1345,8 @@ class ExpressiveDemoController(
         // 本集分段（笔记 / 书签 / 生词 / 章节）：非文字稿分段收起查词与查找（与桥接同一规则）。
         is ExIntent.SetTrTab -> if (intent.tab == ExTrTab.Text) {
             s.copy(trTab = ExTrTab.Text)
+        } else if (intent.tab.needsNotesModule && !s.moduleNotes) {
+            s
         } else {
             s.copy(trTab = intent.tab, trLookup = false, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
         }
@@ -1452,7 +1454,7 @@ class ExpressiveDemoController(
             }
         }
         ExIntent.StopRepeat -> s.copy(repeat = null)
-        ExIntent.CaptureExcerpt -> s.copy(sheet = ExSheet.None)
+        ExIntent.CaptureExcerpt -> if (s.moduleNotes) s.copy(sheet = ExSheet.None) else s
         ExIntent.OpenTrAsk -> s.copy(sheet = ExSheet.ReaderAsk)
         ExIntent.OpenTrAd -> s.copy(sheet = ExSheet.ReaderAd)
         ExIntent.OpenTrAsr -> s.copy(sheet = ExSheet.ReaderAsr)
@@ -1889,7 +1891,7 @@ class ExpressiveDemoController(
         } else {
             reduce(s, ExIntent.PlayEpisode(intent.id, openPlayer = false))
         }
-        is ExIntent.ReadEpisode -> if (s.episode(intent.id) == null) {
+        is ExIntent.ReadEpisode -> if (!s.moduleTranscript || s.episode(intent.id) == null) {
             s
         } else {
             s.copy(
@@ -2115,13 +2117,13 @@ class ExpressiveDemoController(
                 localBatchStage = "正在转写「${s.localFiles.first().name}」",
             )
         }
-        ExIntent.OpenNotes -> s.copy(
+        ExIntent.OpenNotes -> if (s.moduleNotes) s.copy(
             view = ExView.Notes,
             sheet = ExSheet.None,
             excerpts = ExpressiveDemoData.excerpts(),
             bookmarks = ExpressiveDemoData.bookmarks(),
             notes = ExpressiveDemoData.notes(),
-        )
+        ) else s
         else -> null
         }
     }
@@ -2253,17 +2255,18 @@ class ExpressiveDemoController(
         return when (intent) {
         // ---- 我的 ----
         ExIntent.OpenMe -> withMe(s.copy(view = ExView.Me, sheet = ExSheet.None))
-        is ExIntent.OpenNotesAt -> s.copy(
+        is ExIntent.OpenNotesAt -> if (s.moduleNotes) s.copy(
             view = ExView.Notes,
             sheet = ExSheet.None,
             noteTab = intent.tab,
             excerpts = s.excerpts.ifEmpty { ExpressiveDemoData.excerpts() },
             bookmarks = s.bookmarks.ifEmpty { ExpressiveDemoData.bookmarks() },
             notes = s.notes.ifEmpty { ExpressiveDemoData.notes() },
-        )
+        ) else s
         is ExIntent.SetNoteTab -> s.copy(noteTab = intent.tab)
         is ExIntent.OpenExcerpt -> {
             val item = s.excerpts.firstOrNull { it.id == intent.id } ?: return s
+            if (!s.moduleTranscript || !s.moduleNotes) return s
             s.copy(
                 view = ExView.Transcript, trRadioLyrics = false,
                 trFocus = false,
@@ -2280,6 +2283,7 @@ class ExpressiveDemoController(
         ExIntent.ExportExcerpts -> s
         is ExIntent.OpenBookmark -> {
             val item = s.bookmarks.firstOrNull { it.id == intent.id } ?: return s
+            if (!s.moduleTranscript || !s.moduleNotes) return s
             s.copy(
                 view = ExView.Transcript, trRadioLyrics = false,
                 trFocus = false,
@@ -2292,6 +2296,7 @@ class ExpressiveDemoController(
             )
         }
         is ExIntent.OpenNote -> {
+            if (!s.moduleTranscript || !s.moduleNotes) return s
             if (s.notes.none { it.episodeId == intent.episodeId && it.at == intent.at }) return s
             s.copy(
                 view = ExView.Transcript, trRadioLyrics = false,
@@ -2454,7 +2459,10 @@ class ExpressiveDemoController(
         is ExIntent.SetSeekBack -> s.copy(seekBackSec = intent.seconds)
         is ExIntent.SetSeekForward -> s.copy(seekForwardSec = intent.seconds)
         is ExIntent.SetModuleTranscript -> s.copy(moduleTranscript = intent.on)
-        is ExIntent.SetModuleNotes -> s.copy(moduleNotes = intent.on)
+        is ExIntent.SetModuleNotes -> if (intent.on) s.copy(moduleNotes = true) else s.copy(
+            moduleNotes = false,
+            trTab = if (s.trTab.needsNotesModule) ExTrTab.Text else s.trTab,
+        )
         is ExIntent.SetModuleStats -> s.copy(moduleStats = intent.on)
         is ExIntent.SetModuleDiscover -> s.copy(moduleDiscover = intent.on)
         is ExIntent.SetModuleVideo -> s.copy(moduleVideo = intent.on)

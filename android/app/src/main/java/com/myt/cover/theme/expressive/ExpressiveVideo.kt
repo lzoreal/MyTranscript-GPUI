@@ -335,7 +335,9 @@ fun ExVideoView(
                 if (v.hasVideo) {
                     ExChip(text = "从头播放", onClick = { send(ExIntent.VideoPlayFromStart(v.id)) })
                 }
-                ExChip(text = "字幕样式", onClick = { send(ExIntent.OpenReaderStyle) })
+                if (state.moduleTranscript) {
+                    ExChip(text = "字幕样式", onClick = { send(ExIntent.OpenReaderStyle) })
+                }
                 ExChip(text = "打开播放页", onClick = { send(ExIntent.OpenPlayerFromVideo(v.id)) })
             }
 

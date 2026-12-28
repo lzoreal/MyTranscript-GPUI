@@ -181,7 +181,7 @@ private fun PlayerTopBar(
             glass = false,
             tint = p.onSurfaceVariant,
         )
-        if (!plain) {
+        if (!plain && state.moduleTranscript) {
             Spacer(Modifier.width(4.dp))
             ExGlyphButton(
                 glyph = ExGlyphKind.Captions,
@@ -350,8 +350,9 @@ private fun FootRow(
 ) {
     val p = exPalette()
     val ep = state.nowPlaying ?: return
+    val showTranscript = includeTranscript && state.moduleTranscript
     val specs = buildList {
-        if (includeTranscript) {
+        if (showTranscript) {
             add(FootSpec("文字稿", false, { send(ExIntent.OpenTranscript) }, glyph = ExGlyphKind.Captions))
         }
         add(FootSpec("倍速 ${ExFormat.speedLabel(state.speed)}", false, { send(ExIntent.CycleSpeed) }, mp = MpIconKind.Speed))
@@ -368,7 +369,7 @@ private fun FootRow(
         add(FootSpec("分享", false, { send(ExIntent.ShareEpisode(ep.id)) }, mp = MpIconKind.Share))
     }
     Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = if (includeTranscript) 18.dp else 14.dp).height(48.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = if (showTranscript) 18.dp else 14.dp).height(48.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

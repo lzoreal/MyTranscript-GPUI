@@ -294,6 +294,7 @@ internal fun ExPlayerAppleMusic(
                     Modifier.fillMaxWidth().height(28.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    if (state.moduleTranscript) {
                     Row(
                         modifier = Modifier
                             .weight(1f)
@@ -414,6 +415,9 @@ internal fun ExPlayerAppleMusic(
                                 maxLines = 1,
                             )
                         }
+                    }
+                    } else {
+                        Spacer(Modifier.weight(1f))
                     }
                     // 睡眠入口：开启后显示剩余分钟，点击打开睡眠面板（预设 / +5 分钟 / 淡出）。
                     Spacer(Modifier.width(6.dp))
@@ -775,11 +779,15 @@ private fun AppleMusicDockRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AppleMusicDockButton(
-            description = "字幕与文字稿",
-            active = state.view == ExView.Transcript,
-            onClick = { send(ExIntent.OpenTranscript) },
-        ) { tint -> ExGlyph(ExGlyphKind.Captions, Modifier, tint, 22.dp) }
+        if (state.moduleTranscript) {
+            AppleMusicDockButton(
+                description = "字幕与文字稿",
+                active = state.view == ExView.Transcript,
+                onClick = { send(ExIntent.OpenTranscript) },
+            ) { tint -> ExGlyph(ExGlyphKind.Captions, Modifier, tint, 22.dp) }
+        } else {
+            Spacer(Modifier.width(40.dp))
+        }
 
         Row(
             modifier = Modifier
@@ -811,11 +819,13 @@ private fun AppleMusicDockRow(
                 description = "单集详情",
                 onClick = { send(ExIntent.OpenEpisodeDetail(ep.id)) },
             ) { tint -> MpIcon(MpIconKind.Info, Modifier.size(21.dp), tint) }
-            AppleMusicCapsuleDivider()
-            AppleMusicCapsuleSegment(
-                description = "本集笔记",
-                onClick = { send(ExIntent.OpenNotesAt(ExNoteTab.Notes)) },
-            ) { tint -> MpIcon(MpIconKind.Note, Modifier.size(20.dp), tint) }
+            if (state.moduleNotes) {
+                AppleMusicCapsuleDivider()
+                AppleMusicCapsuleSegment(
+                    description = "本集笔记",
+                    onClick = { send(ExIntent.OpenNotesAt(ExNoteTab.Notes)) },
+                ) { tint -> MpIcon(MpIconKind.Note, Modifier.size(20.dp), tint) }
+            }
         }
 
         AppleMusicDockButton(

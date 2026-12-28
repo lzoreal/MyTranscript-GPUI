@@ -108,6 +108,15 @@ class ExpressiveTranscriptMoreUiTest {
     /* ------------------------------------------------------------ 「更多」入口与浮层 */
 
     @Test
+    fun notes_module_off_hides_excerpt_rows_in_reader_more() {
+        launch(base(sheets = ExSheet.ReaderMore).copy(moduleNotes = false))
+        compose.onNodeWithText("本集问答").assertExists()
+        compose.onNodeWithText("广告区间").assertExists()
+        compose.onNodeWithText("摘录当前句").assertDoesNotExist()
+        compose.onNodeWithText("打开摘录本").assertDoesNotExist()
+    }
+
+    @Test
     fun more_entry_opens_reader_more_and_every_row_sends_its_intent() {
         launch(base())
         // 普通模式：一级页面只留顶栏「更多」图标；逐词/查词/查找都收进浮层

@@ -1180,17 +1180,20 @@ fun ExSettingsView(
                 .exGlass(RoundedCornerShape(20.dp), 20.dp)
                 .padding(horizontal = 16.dp, vertical = 6.dp),
         ) {
-            ExActionRow(
-                label = "文字稿库",
-                value = "内置 · 已启用",
-                onClick = { send(ExIntent.OpenBuiltInReader) },
-            )
-            ExActionRow(
-                label = "打开学习卡片",
-                value = if (state.cardsEnabled) "打开" else "已停用",
-                valueColor = if (state.cardsEnabled) p.onSurfaceVariant else p.onSurfaceFaint,
-                onClick = { send(ExIntent.OpenPluginCards) },
-            )
+            if (state.moduleTranscript) {
+                ExActionRow(
+                    label = "文字稿库",
+                    value = "内置 · 已启用",
+                    onClick = { send(ExIntent.OpenBuiltInReader) },
+                )
+            }
+            if (state.cardsEnabled) {
+                ExActionRow(
+                    label = "打开学习卡片",
+                    value = "打开",
+                    onClick = { send(ExIntent.OpenPluginCards) },
+                )
+            }
             ExActionRow(
                 label = "安装插件",
                 value = "从文件",

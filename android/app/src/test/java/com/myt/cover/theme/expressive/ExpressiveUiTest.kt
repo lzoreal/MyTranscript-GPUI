@@ -1151,6 +1151,16 @@ class ExpressiveUiTest {
     }
 
     @Test
+    fun settings_plugin_card_hides_entries_of_disabled_modules() {
+        launch(baseState().copy(view = ExView.Settings, cardsEnabled = false, moduleTranscript = false, moduleNotes = false))
+        compose.onNodeWithContentDescription("设置分类 全部").performSemanticsAction(SemanticsActions.OnClick)
+        scrollSettingsToBottom()
+        compose.onNodeWithText("文字稿库").assertDoesNotExist()
+        compose.onNodeWithText("打开学习卡片").assertDoesNotExist()
+        compose.onNodeWithText("安装插件").scrollIntoSafeZone().assertExists()
+    }
+
+    @Test
     fun settings_about_card_shows_version_homepage_and_licenses() {
         launch(baseState().copy(view = ExView.Settings))
         compose.onNodeWithContentDescription("设置分类 全部").performSemanticsAction(SemanticsActions.OnClick)

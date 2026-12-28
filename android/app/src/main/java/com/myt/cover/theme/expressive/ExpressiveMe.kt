@@ -221,9 +221,11 @@ fun ExMeView(
         item(key = "library", contentType = "section") {
             ExMeSection("资料") {
                 ExMeRow(MpIconKind.Star, "收藏", count = me.favoriteCount) { send(ExIntent.OpenFavorites) }
-                ExMeRow(MpIconKind.Quote, "摘录", count = me.excerptCount) { send(ExIntent.OpenNotesAt(ExNoteTab.Excerpts)) }
-                ExMeRow(MpIconKind.Bookmark, "书签", count = me.bookmarkCount) { send(ExIntent.OpenNotesAt(ExNoteTab.Bookmarks)) }
-                ExMeRow(MpIconKind.Note, "笔记", count = me.noteCount) { send(ExIntent.OpenNotesAt(ExNoteTab.Notes)) }
+                if (state.moduleNotes) {
+                    ExMeRow(MpIconKind.Quote, "摘录", count = me.excerptCount) { send(ExIntent.OpenNotesAt(ExNoteTab.Excerpts)) }
+                    ExMeRow(MpIconKind.Bookmark, "书签", count = me.bookmarkCount) { send(ExIntent.OpenNotesAt(ExNoteTab.Bookmarks)) }
+                    ExMeRow(MpIconKind.Note, "笔记", count = me.noteCount) { send(ExIntent.OpenNotesAt(ExNoteTab.Notes)) }
+                }
             }
         }
         if (me.statsEnabled) {

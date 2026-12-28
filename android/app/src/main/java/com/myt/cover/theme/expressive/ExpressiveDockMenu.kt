@@ -269,7 +269,9 @@ fun ExDockMenuLayer(
                     ) {
                         fire(ExIntent.ToggleQueue)
                     }
-                    ExDockMenuRow(MpIconKind.Book, "看文字稿") { fire(ExIntent.OpenTranscript) }
+                    if (state.moduleTranscript) {
+                        ExDockMenuRow(MpIconKind.Book, "看文字稿") { fire(ExIntent.OpenTranscript) }
+                    }
                     ExDockMenuRow(MpIconKind.Share, "分享这一集") { fire(ExIntent.ShareEpisode(ep.id)) }
                     val dl = state.downloads.firstOrNull { it.id == ep.id }
                     val downloading = !ep.isDownloaded && dl?.downloading == true

@@ -206,16 +206,23 @@ class ExpressiveMeUiTest {
             ExUiState(
                 view = ExView.Me, episodes = emptyList(), nowPlayingId = null, isPlaying = false,
                 me = sampleMe(statsEnabled = true),
-                moduleDiscover = false, moduleLocal = false, cardsEnabled = false,
+                moduleDiscover = false, moduleNotes = false, moduleLocal = false, cardsEnabled = false,
             )
         )
         // 发现模块关闭：底栏第三格与「我的 · 浏览」里的发现行都不再出现
         compose.onAllNodesWithText("发现").assertCountEquals(0)
         compose.onNodeWithContentDescription("设置").assertExists()
+        // 资料节只剩收藏，摘录 / 书签 / 笔记三行随笔记模块隐藏
+        scrollToIndex(3)
+        compose.onNodeWithText("收藏").assertExists()
+        listOf("摘录", "书签", "笔记").forEach { label ->
+            compose.onAllNodesWithText(label).assertCountEquals(0)
+        }
         // 工具节只剩「全部功能」，本地文件 / 学习卡片行隐藏
-        scrollToIndex(6)
+        scrollToIndex(5)
         compose.onNodeWithText("本地文件").assertDoesNotExist()
         compose.onNodeWithText("学习卡片").assertDoesNotExist()
+        scrollToIndex(6)
         compose.onAllNodesWithText("全部功能").onFirst().assertExists()
     }
 

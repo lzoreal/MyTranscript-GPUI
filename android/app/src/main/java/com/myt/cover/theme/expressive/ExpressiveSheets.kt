@@ -417,8 +417,10 @@ internal fun FeaturesSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
             FeatureCell("播放队列", { tint -> MpIcon(MpIconKind.QueueAdd, Modifier.size(22.dp), tint) }, Modifier.weight(1f)) {
                 send(ExIntent.OpenQueue)
             }
-            FeatureCell("文字稿", { tint -> ExGlyph(ExGlyphKind.Captions, Modifier, tint, 22.dp) }, Modifier.weight(1f)) {
-                send(ExIntent.OpenTranscript)
+            if (state.moduleTranscript) {
+                FeatureCell("文字稿", { tint -> ExGlyph(ExGlyphKind.Captions, Modifier, tint, 22.dp) }, Modifier.weight(1f)) {
+                    send(ExIntent.OpenTranscript)
+                }
             }
             FeatureCell("搜索", { tint -> MpIcon(MpIconKind.Search, Modifier.size(21.dp), tint) }, Modifier.weight(1f)) {
                 send(ExIntent.OpenSearch)
@@ -491,8 +493,12 @@ internal fun FeaturesSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
         if (state.moduleVideo) {
             exWideRow("视频播放", MpIconKind.Play) { send(ExIntent.OpenVideo(null)) }
         }
-        exWideRow("阅读页", MpIconKind.Book) { send(ExIntent.OpenTranscript) }
-        exWideRow("摘录与笔记", MpIconKind.Quote) { send(ExIntent.OpenNotes) }
+        if (state.moduleTranscript) {
+            exWideRow("阅读页", MpIconKind.Book) { send(ExIntent.OpenTranscript) }
+        }
+        if (state.moduleNotes) {
+            exWideRow("摘录与笔记", MpIconKind.Quote) { send(ExIntent.OpenNotes) }
+        }
         if (state.cardsEnabled) {
             exWideRow("学习卡片", MpIconKind.Book) { send(ExIntent.OpenCards) }
         }

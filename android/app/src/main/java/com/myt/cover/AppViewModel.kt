@@ -1520,7 +1520,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         navigate(Screen.Video(episodeId))
     }
-    fun openPluginCards() = navigate(Screen.PluginCards)
+    fun openPluginCards() {
+        if (!pluginCardsEnabled) {
+            toast("学习卡片已停用，请先打开开关")
+            return
+        }
+        navigate(Screen.PluginCards)
+    }
     fun openRadio() = navigate(Screen.Radio)
     /** 底栏「电台」标签：作为平级目的地切过去，不叠返回栈（对齐原型 tab 切换）。 */
     fun openRadioTab() {
@@ -1530,7 +1536,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         backStack.clear()
         screen = Screen.Radio
     }
-    fun openExcerpts() = navigate(Screen.Excerpts)
+    fun openExcerpts() {
+        if (!moduleNotes) {
+            toast("笔记与书签模块已关闭，可在设置 → 模块开关重新开启")
+            return
+        }
+        navigate(Screen.Excerpts)
+    }
     fun openQueue() = navigate(Screen.Queue)
     fun openInbox() = navigate(Screen.Inbox)
 
@@ -1545,8 +1557,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun openHistory() = navigate(Screen.History)
     fun openFavorites() = navigate(Screen.Favorites)
-    fun openBookmarks() = navigate(Screen.Bookmarks)
-    fun openNotes() = navigate(Screen.Notes)
+    fun openBookmarks() {
+        if (!moduleNotes) {
+            toast("笔记与书签模块已关闭，可在设置 → 模块开关重新开启")
+            return
+        }
+        navigate(Screen.Bookmarks)
+    }
+    fun openNotes() {
+        if (!moduleNotes) {
+            toast("笔记与书签模块已关闭，可在设置 → 模块开关重新开启")
+            return
+        }
+        navigate(Screen.Notes)
+    }
     fun openLocalFiles() {
         if (!moduleLocal) {
             toast("本地文件模块已关闭，可在设置 → 模块开关重新开启")

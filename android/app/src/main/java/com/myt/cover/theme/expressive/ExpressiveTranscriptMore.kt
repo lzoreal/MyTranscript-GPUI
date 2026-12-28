@@ -221,8 +221,10 @@ internal fun ReaderMoreSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
         ) { send(ExIntent.ToggleRepeat) }
         ReaderSheetRow(label = "本集问答") { send(ExIntent.OpenTrAsk) }
         ReaderSheetRow(label = "广告区间") { send(ExIntent.OpenTrAd) }
-        ReaderSheetRow(label = "摘录当前句", value = "${state.excerpts.size} 条") { send(ExIntent.CaptureExcerpt) }
-        ReaderSheetRow(label = "打开摘录本") { send(ExIntent.OpenNotesAt(ExNoteTab.Excerpts)) }
+        if (state.moduleNotes) {
+            ReaderSheetRow(label = "摘录当前句", value = "${state.excerpts.size} 条") { send(ExIntent.CaptureExcerpt) }
+            ReaderSheetRow(label = "打开摘录本") { send(ExIntent.OpenNotesAt(ExNoteTab.Excerpts)) }
+        }
         ReaderSheetLabel("离线")
         ReaderSheetRow(label = "离线转写（Vosk）") { send(ExIntent.OpenTrAsr) }
     }

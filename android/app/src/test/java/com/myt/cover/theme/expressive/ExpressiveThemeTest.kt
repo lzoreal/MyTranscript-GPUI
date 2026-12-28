@@ -1560,6 +1560,25 @@ class ExpressiveThemeTest {
         assertEquals(ExView.Settings, c.state.view)
         c.send(ExIntent.OpenVideo(null))
         assertEquals(ExView.Settings, c.state.view)
+        // 文字稿 / 笔记模块关闭后，直达意图与分段切换也被拦下，状态不变
+        val noTranscriptOrNotes = c.state
+        listOf(
+            ExIntent.OpenTranscript,
+            ExIntent.OpenNotes,
+            ExIntent.OpenNotesAt(ExNoteTab.Notes),
+            ExIntent.ReadEpisode("ep-0"),
+            ExIntent.SetTrTab(ExTrTab.Notes),
+            ExIntent.CaptureExcerpt,
+        ).forEach { intent ->
+            c.send(intent)
+            assertEquals("关闭模块后意图不应改变状态：$intent", noTranscriptOrNotes, c.state)
+        }
+        // 学习卡片停用后，插件入口被拦下（卡片页本身保留停用态兜底）
+        c.send(ExIntent.SetPluginCards(false))
+        assertFalse(c.state.cardsEnabled)
+        val noCards = c.state
+        c.send(ExIntent.OpenPluginCards)
+        assertEquals(noCards, c.state)
 
         // 自动刷新与收件箱
         c.send(ExIntent.SetRefreshHours(12))
