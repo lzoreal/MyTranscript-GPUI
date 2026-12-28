@@ -20,17 +20,22 @@ class RefreshRateControllerTest {
     }
 
     @Test
-    fun capsAbove120WhenNo120ModeAtSameResolution() {
+    fun picksHighestModeAbove120AtSameResolution() {
         val only144 = listOf(RefreshRateController.Mode(9, 1220, 2712, 144f))
         assertEquals(9, RefreshRateController.chooseBestMode(only144, 1220, 2712)?.modeId)
+        val high = listOf(
+            RefreshRateController.Mode(9, 1220, 2712, 144f),
+            RefreshRateController.Mode(10, 1220, 2712, 240f),
+        )
+        assertEquals(10, RefreshRateController.chooseBestMode(high, 1220, 2712)?.modeId)
     }
 
     @Test
     fun fallsBackToAnyResolutionWhenCurrentMissing() {
         val best = RefreshRateController.chooseBestMode(modes, 800, 600)
-        // 当前分辨率找不到时，从全部模式里选最高不超过 120Hz 的档。
-        assertEquals(120f, best?.refreshRate)
-        assert(best?.modeId == 3 || best?.modeId == 5)
+        // 当前分辨率找不到时，从全部模式里选面板最高档（不再封顶 120Hz）。
+        assertEquals(144f, best?.refreshRate)
+        assertEquals(4, best?.modeId)
     }
 
     @Test

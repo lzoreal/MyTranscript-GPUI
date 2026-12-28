@@ -23,47 +23,67 @@ import androidx.compose.ui.unit.dp
 import com.myt.cover.model.Screen
 
 /**
- * 动效 token（2026-12-24 收紧：以「点按到新页可读」≤260ms 为目标）。
- * 原地微交互 120ms、浮层/换页 220ms、列表逐项 320ms、整页推入 220ms、错峰 14ms×最多 4 项。
+ * 动效 token（2026-12-28 增帧：短转场整体放慢约 25%，在同样刷新率下多出 20%+ 的中间帧，避免快速位移「跳格」）。
+ * 原地微交互约 150ms、浮层/换页约 280ms、列表逐项 400ms、错峰 16ms×最多 4 项；弹簧同步降低刚度、阻尼比不变，手感更连续且不过冲。
  */
 object Motion {
     /** 按压 / 高亮即时反馈。 */
-    const val PRESS = 110
+    const val PRESS = 140
     /** 原地微交互。 */
-    const val FAST = 120
+    const val FAST = 150
     /** 浮层 / 页内状态退场：比进场更快，避免拖住下一页。 */
-    const val EXIT = 150
+    const val EXIT = 180
     /** 开关、滑块等控件状态切换。 */
-    const val CONTROL = 160
+    const val CONTROL = 200
+    /** 原地内容变化：数字滚动、状态文案、Badge 计数进场。 */
+    const val CONTENT = 220
     /** 浮层 / 换页进场。 */
-    const val BASE = 220
+    const val BASE = 280
+    /** 骨架屏加载完成 → 真实内容的交叉淡入。 */
+    const val REVEAL = 300
     /** 列表逐项进场。 */
-    const val SLOW = 320
+    const val SLOW = 400
     /** 封面染色整屏换色（颜色大面变化可略慢于位移）。 */
-    const val TINT = 380
+    const val TINT = 460
     /** 进度 / 拖动平滑（线性跟随，非界面转场）。 */
-    const val SEEK = 480
+    const val SEEK = 540
     /** 均衡器呼吸周期基值与逐条错峰。 */
     const val BREATH = 560
     const val BREATH_STEP = 140
-    const val PAGE = 220
-    const val STEP = 14
+    const val PAGE = 280
+    const val STEP = 16
     const val MAX_STAGGER = 4
     /** 拖拽抬手后的静止判定延迟（取代散落的 260ms 魔法数）。 */
     const val REST_DELAY = 260
     /** 运动中玻璃节流录制间隔（THROTTLED 策略）。 */
     const val THROTTLE_MS = 48
-    /** 墙面缩放档位落位（缩小方向旧比例 → 1，220ms decel）。 */
-    const val SETTLE = 200
+    /** 墙面缩放档位落位（缩小方向旧比例 → 1，250ms decel）。 */
+    const val SETTLE = 250
     /** 墙面惯性滑行的最小抬手速度（dp/s），低于此视为原地松手不启动惯性。 */
     const val FLING_MIN_VELOCITY_DP = 160f
 
+    /** 空态进场（360ms 淡入 + 6dp 上移；退场沿用所在容器的不透明度退场）。 */
+    const val EMPTY_IN = 360
+    /** Toast 停留时长：给用户读完一次操作反馈（3–5s）。 */
+    const val TOAST_HOLD = 3000
+    /** 环境呼吸循环（骨架 / 思考点 / 跳动条）半周期；对称缓动避免来回速度不均。 */
+    const val AMBIENT_LOOP = 1800
+    /** 加载三点呼吸半周期与逐点错峰。 */
+    const val DOT_LOOP = 620
+    /** 连续波相位周期与唱片旋转周期，只用 Linear。 */
+    const val WAVE_LOOP = 2400
+    const val SPIN_LOOP = 48000
+
+    /** 屏内位移 / 控件状态：ease-in-out。 */
     val Std = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+    /** 进场：ease-out；退场见 [Accel]：ease-in 且更短。 */
     val Decel = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
     val Accel = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
+    /** 循环呼吸：对称 ease-in-out（避免往返一头快一头慢）。 */
+    val Breathe = CubicBezierEasing(0.37f, 0f, 0.63f, 1f)
     /** 菜单/气泡类容器进场（吸收 DockOverlays 里两处重复定义）。 */
     val Emphasized = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
-    /** 进度追帧（LinearEasing 的命名别名，仅 DockProgressBar / SeekBar 使用）。 */
+    /** 连续进度 / 波相位 / 旋转（LinearEasing 的命名别名，只用于持续运行，不用于进出场）。 */
     val Linear = LinearEasing
 
     /**
@@ -71,18 +91,18 @@ object Motion {
      * 浮点弹簧，供 Animatable<Float>.animateTo 使用。
      */
     object Spring {
-        /** ζ0.78 / 700：开关滑块、指示器、按压回弹（≈160ms，过冲约 2%）。 */
-        val Snappy = spring<Float>(dampingRatio = 0.78f, stiffness = 700f)
-        /** ζ0.86 / 380：浮层/容器落位（≈260ms，无过冲但保留速度连续性）。 */
-        val Settle = spring<Float>(dampingRatio = 0.86f, stiffness = 380f)
-        /** ζ1.0 / 380：拖拽松手回位（临界阻尼，必须带 initialVelocity）。 */
-        val Drag = spring<Float>(dampingRatio = 1f, stiffness = 380f)
-        /** ζ0.60 / 500：选中回弹、成功正反馈（≈300ms，过冲约 9%）。 */
-        val Bouncy = spring<Float>(dampingRatio = 0.60f, stiffness = 500f)
+        /** ζ0.78 / 500：开关滑块、指示器、按压回弹（≈190ms，过冲约 2%）。 */
+        val Snappy = spring<Float>(dampingRatio = 0.78f, stiffness = 500f)
+        /** ζ0.86 / 300：浮层/容器落位（≈300ms，无过冲但保留速度连续性）。 */
+        val Settle = spring<Float>(dampingRatio = 0.86f, stiffness = 300f)
+        /** ζ1.0 / 300：拖拽松手回位（临界阻尼，必须带 initialVelocity）。 */
+        val Drag = spring<Float>(dampingRatio = 1f, stiffness = 300f)
+        /** ζ0.60 / 400：选中回弹、成功正反馈（≈340ms，过冲约 9%）。 */
+        val Bouncy = spring<Float>(dampingRatio = 0.60f, stiffness = 400f)
         /** 容器尺寸生长（animateContentSize 用 IntSize 版本，参数同 [Settle]）。 */
-        val SettleSize = spring<androidx.compose.ui.unit.IntSize>(dampingRatio = 0.86f, stiffness = 380f)
+        val SettleSize = spring<androidx.compose.ui.unit.IntSize>(dampingRatio = 0.86f, stiffness = 300f)
         /** Dp 属性（滑块拇指尺寸等 animateDpAsState 场景）版本，参数同 [Snappy]。 */
-        val SnappyDp = spring<Dp>(dampingRatio = 0.78f, stiffness = 700f)
+        val SnappyDp = spring<Dp>(dampingRatio = 0.78f, stiffness = 500f)
     }
 
     /**

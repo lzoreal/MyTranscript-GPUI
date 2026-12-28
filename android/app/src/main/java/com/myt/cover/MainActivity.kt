@@ -136,7 +136,7 @@ class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
     private var fullyDrawnReported = false
     private var previousDisplayModeId: Int = 0
-    // 自适应刷新率：前台期间保持设备最高档（封顶 120Hz），离开前台恢复进入前的显示模式。
+    // 自适应刷新率：前台期间保持设备最高档（不封顶 120Hz，144/165/240Hz 面板直接用最高档），离开前台恢复进入前的显示模式。
     // 不做「静止 N 秒降 60Hz」：本机只有 60Hz 虚拟屏，无法验证真机 60↔120 切换的收尾卡顿；
     // 且每次交互都要重新切档，切档生效前的前几帧仍跑在 60Hz，反而让回刷后的第一段过渡显得不跟手。
 

@@ -64,17 +64,17 @@ class DesignTokenTest {
 
     @Test
     fun motionTokensStayWithinPerceptualBudget() {
-        assertTrue(Motion.PRESS in 90..140)
-        assertTrue(Motion.FAST in 90..140)
-        assertTrue(Motion.EXIT in 120..180)
-        assertTrue(Motion.CONTROL in 140..200)
-        assertTrue(Motion.BASE in 180..260)
-        assertTrue(Motion.SLOW in 260..360)
-        assertTrue("整屏染色换色不拖沓", Motion.TINT in 300..420)
+        assertTrue(Motion.PRESS in 110..160)
+        assertTrue(Motion.FAST in 120..170)
+        assertTrue(Motion.EXIT in 150..200)
+        assertTrue(Motion.CONTROL in 170..220)
+        assertTrue(Motion.BASE in 230..300)
+        assertTrue(Motion.SLOW in 320..420)
+        assertTrue("整屏染色换色不拖沓", Motion.TINT in 360..480)
         assertTrue("进度平滑不作为转场使用", Motion.SEEK in 400..560)
         assertTrue("退场必须快于进场", Motion.EXIT < Motion.BASE)
         assertTrue("页面级进场沿用 BASE，不得另起时长", Motion.PAGE == Motion.BASE)
-        assertTrue("整页换页不得超过 220ms", Motion.PAGE <= 220)
+        assertTrue("整页换页不得超过 300ms", Motion.PAGE <= 300)
         assertTrue("错峰总时长不得超过 80ms", Motion.STEP * Motion.MAX_STAGGER <= 80)
         assertTrue(Motion.FAST < Motion.BASE && Motion.BASE < Motion.SLOW)
     }

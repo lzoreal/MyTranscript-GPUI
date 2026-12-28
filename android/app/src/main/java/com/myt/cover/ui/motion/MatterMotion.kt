@@ -17,14 +17,14 @@ import kotlin.math.tan
  */
 object Matter {
     /** 展示层弹簧：克制优先，全部接近临界阻尼、不过冲或只留极轻的尾巴。 */
-    /** 出现、展开（ζ0.86 / 240，柔和收尾）。 */
-    val Enter: SpringSpec<Float> = spring(dampingRatio = 0.86f, stiffness = 240f)
+    /** 出现、展开（ζ0.86 / 190，柔和收尾；降低刚度以拉长收尾段、增加中间帧）。 */
+    val Enter: SpringSpec<Float> = spring(dampingRatio = 0.86f, stiffness = 190f)
 
-    /** 落位、吸附（ζ0.92 / 340，不回弹）。 */
-    val Settle: SpringSpec<Float> = spring(dampingRatio = 0.92f, stiffness = 340f)
+    /** 落位、吸附（ζ0.92 / 270，不回弹）。 */
+    val Settle: SpringSpec<Float> = spring(dampingRatio = 0.92f, stiffness = 270f)
 
-    /** 拖拽松手回位（ζ0.80 / 260，一次轻缓冲，不抖动）。 */
-    val Drag: SpringSpec<Float> = spring(dampingRatio = 0.80f, stiffness = 260f)
+    /** 拖拽松手回位（ζ0.80 / 210，一次轻缓冲，不抖动）。 */
+    val Drag: SpringSpec<Float> = spring(dampingRatio = 0.80f, stiffness = 210f)
 
     /** 视场角（度）：决定 [cameraDistance] 的透视强弱；窄视场让侧转只留一点纵深。 */
     const val FOV_DEG = 52f

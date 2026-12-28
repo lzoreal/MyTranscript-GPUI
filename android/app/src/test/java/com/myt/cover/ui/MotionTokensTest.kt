@@ -11,15 +11,27 @@ class MotionTokensTest {
     fun durationsAreMonotonicAndBounded() {
         val chain = listOf(
             Motion.PRESS, Motion.FAST, Motion.EXIT, Motion.CONTROL,
-            Motion.BASE, Motion.SLOW, Motion.TINT, Motion.SEEK,
+            Motion.CONTENT, Motion.BASE, Motion.REVEAL, Motion.EMPTY_IN, Motion.SLOW, Motion.TINT, Motion.SEEK,
         )
         assertEquals(chain.sorted(), chain)
         assertEquals(chain.distinct(), chain)
         assertTrue("所有时长 ≤ 560ms", chain.max() <= 560)
-        assertTrue("最短反馈 ≤ 120ms", Motion.PRESS <= 120)
-        assertTrue("整页转场 ≤ 220ms", Motion.PAGE <= 220)
-        assertTrue("墙面缩放落位 ≤ 220ms", Motion.SETTLE in 120..220)
+        assertTrue("空态进场 ≤ 380ms", Motion.EMPTY_IN <= 380)
+        assertTrue("Toast 停留 3–5s", Motion.TOAST_HOLD in 3000..5000)
+        assertTrue("环境呼吸循环 ≥ 1.2s", Motion.AMBIENT_LOOP >= 1200)
+        assertTrue("最短反馈不超过 160ms（保留下限同时为中间帧留时间）", Motion.PRESS in 110..160)
+        assertTrue("整页转场 ≤ 300ms", Motion.PAGE <= 300)
+        assertTrue("墙面缩放落位 in 160..260ms", Motion.SETTLE in 160..260)
         assertTrue("静止判定延迟 ≤ 260ms", Motion.REST_DELAY <= 260)
+    }
+
+    @Test
+    fun shortTransitionsCarryEnoughFramesAt60Hz() {
+        // 60Hz 下每 16.7ms 一帧：时长越长，同一段位移分到的中间帧越多，快速位移不再「跳格」。
+        assertTrue("按压反馈 ≥ 8 帧", Motion.PRESS * 60 / 1000 >= 8)
+        assertTrue("原地微交互 ≥ 9 帧", Motion.FAST * 60 / 1000 >= 9)
+        assertTrue("浮层 / 换页 ≥ 16 帧", Motion.BASE * 60 / 1000 >= 16)
+        assertTrue("列表逐项 ≥ 24 帧", Motion.SLOW * 60 / 1000 >= 24)
     }
 
     @Test

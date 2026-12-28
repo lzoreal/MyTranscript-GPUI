@@ -4,11 +4,12 @@ import android.view.Window
 import androidx.annotation.VisibleForTesting
 
 /**
- * 高刷请求：优先保持当前分辨率，切到该分辨率下支持的最高刷新率（最高封顶 120Hz）。
- * 真机 120Hz 面板会拿到 120Hz 模式；只有 90/60Hz 的设备则拿到其最高档。
+ * 高刷请求：优先保持当前分辨率，切到该分辨率下面板支持的最高刷新率（不再封顶 120Hz）。
+ * 120Hz 面板拿到 120Hz，144/165/240Hz 面板直接拿到各自最高档，让动效获得更多物理帧。
  */
 object RefreshRateController {
-    const val MAX_TARGET_HZ = 120f
+    /** 不再人为封顶；用 Float.MAX_VALUE 表示「面板最高档」，显式传入低 cap 仍可降刷省电。 */
+    const val MAX_TARGET_HZ = Float.MAX_VALUE
     /**
      * 省电档上限（60Hz）：保留为 [apply] 的 capHz 选项与单测覆盖；
      * 前台运行不再定时自动降到这一档，避免每次交互都触发 60↔120 显示模式切换。
