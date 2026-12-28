@@ -135,7 +135,7 @@ object ExpressiveMapping {
     }
 
     /**
-     * 已订阅播客的更新日历：规则计算交给 [ReleaseCalendarRules.snapshot]（平均间隔预测下集日期），
+     * 已订阅播客的更新日历：规则计算交给 [ReleaseCalendarRules.snapshot]（优先星期排期，拟合不上按平均间隔），
      * 这里只把结果翻译成主题状态——已发布单集走 [toExEpisode]（保留收藏 / 下载 / 新集标记）。
      */
     fun calendar(
@@ -162,8 +162,8 @@ object ExpressiveMapping {
                 show = show,
                 dueDayMs = p.dueDayMs,
                 lastDayMs = p.lastDayMs,
-                intervalDays = p.intervalDays,
                 overdueDays = p.overdueDays,
+                scheduleLabel = p.scheduleLabel,
                 gapCount = p.gapCount,
             )
         }
@@ -280,6 +280,9 @@ object ExpressiveMapping {
             text = e.text,
             source = listOf(e.title.trim(), e.showName.trim()).filter { it.isNotEmpty() }.joinToString(" · ").ifBlank { "未知单集" },
             startSec = e.start,
+            endSec = e.end,
+            episodeTitle = e.title.trim(),
+            showName = e.showName.trim(),
         )
     }
 
@@ -292,6 +295,7 @@ object ExpressiveMapping {
             line = b.zh.trim(),
             source = "${b.showName.ifBlank { "未知节目" }} · 第 ${b.startSec.toInt().coerceAtLeast(0)} 秒",
             startSec = b.startSec,
+            title = b.title.trim(),
         )
     }
 
@@ -490,21 +494,33 @@ object ExpressiveMapping {
         limit: Int = Int.MAX_VALUE,
         feedLoading: Boolean = false,
         feedError: String? = null,
+        query: String = "",
         flags: (Episode) -> ExEpisodeFlags = { ExEpisodeFlags() },
     ): ExShowDetail {
-        val filtered = when (tab) {
+        val q = query.trim()
+        val tabbed = when (tab) {
             ExShowTab.New -> all
             ExShowTab.Old -> all.reversed()
             ExShowTab.Unheard -> all.filter { flags(it).fraction < 0.999f }
             ExShowTab.Offline -> all.filter { flags(it).downloaded }
         }
+        val filtered = if (q.isEmpty()) tabbed else tabbed.filter { ep ->
+            ep.title.contains(q, ignoreCase = true) ||
+                ep.description.contains(q, ignoreCase = true) ||
+                (ep.seasonNumber > 0 && "s${ep.seasonNumber} e${ep.episodeNumber}".contains(q, ignoreCase = true)) ||
+                (ep.episodeNumber > 0 && "e${ep.episodeNumber}" == q.lowercase())
+        }
         val visible = if (limit >= filtered.size) filtered else filtered.take(limit.coerceAtLeast(0))
         val rows = visible.map { ep ->
             val f = flags(ep)
+            val se = buildList {
+                if (ep.seasonNumber > 0) add("S${ep.seasonNumber}")
+                if (ep.episodeNumber > 0) add("E${ep.episodeNumber}")
+            }.joinToString(" ")
             ExShowEpisode(
                 id = ep.id,
                 title = ep.title,
-                meta = listOf(ep.dateLabel, ExFormat.durationLabel(ep.durationSec)).filter { it.isNotBlank() }.joinToString(" · "),
+                meta = listOf(se, ep.dateLabel, ExFormat.durationLabel(ep.durationSec)).filter { it.isNotBlank() }.joinToString(" · "),
                 hasTranscript = !ep.transcriptAsset.isNullOrBlank() || !ep.transcriptUrl.isNullOrBlank(),
                 isSample = ep.isSample,
                 finished = f.finished,
@@ -512,6 +528,9 @@ object ExpressiveMapping {
                 fraction = f.fraction.coerceIn(0f, 1f),
                 isCurrent = f.isCurrent,
                 playing = f.playing,
+                season = ep.seasonNumber,
+                explicit = ep.explicit,
+                downloaded = f.downloaded,
             )
         }
         val emptyText = when (tab) {
@@ -532,6 +551,9 @@ object ExpressiveMapping {
             totalCount = filtered.size,
             feedLoading = feedLoading,
             feedError = feedError,
+            descriptionHtml = show.descriptionHtml.ifBlank { show.description },
+            link = show.link,
+            supportUrl = show.supportUrl,
         )
     }
 
@@ -689,6 +711,9 @@ object ExpressiveMapping {
         lines: List<ExTranscriptLine>,
         bilingual: Boolean,
         activeChapter: Int = -1,
+        inQueue: Boolean = false,
+        isPlayed: Boolean = false,
+        descriptionHtml: String = "",
     ): ExEpisodeDetail {
         val durMs = ep.durationSec * 1000L
         val partial = progressMs > 3_000L && progressMs < durMs - 15_000L
@@ -704,7 +729,12 @@ object ExpressiveMapping {
         }
         val aiOrigin = ep.chaptersOrigin.startsWith("Gemini")
         val chaptersEmptyChecked = !chaptersLoading && !aiBusy && chaptersChecked && ep.chapters.isEmpty()
+        val se = buildList {
+            if (ep.seasonNumber > 0) add("S${ep.seasonNumber}")
+            if (ep.episodeNumber > 0) add("E${ep.episodeNumber}")
+        }.joinToString(" ")
         val meta = buildList {
+            if (se.isNotBlank()) add(se)
             if (ep.dateLabel.isNotBlank()) add(ep.dateLabel)
             add(ExFormat.durationLabel(ep.durationSec))
             if (ep.chapters.isNotEmpty()) add("${ep.chapters.size} 章")
@@ -717,6 +747,8 @@ object ExpressiveMapping {
                 startSec = ch.startSec,
                 clock = ExFormat.chapterClock(ch.startSec),
                 active = isCurrent && i == activeChapter,
+                img = ch.img,
+                url = ch.url,
             )
         }
         return ExEpisodeDetail(
@@ -746,6 +778,15 @@ object ExpressiveMapping {
             lines = lines.take(3),
             bilingual = bilingual,
             description = ep.description,
+            descriptionHtml = descriptionHtml.ifBlank { ep.descriptionHtml.ifBlank { ep.description } },
+            inQueue = inQueue,
+            isPlayed = isPlayed,
+            artworkUrl = ep.artworkUrl,
+            explicit = ep.explicit,
+            link = ep.link,
+            episodeNumberLabel = se,
+            showLink = show.link,
+            showSupportUrl = show.supportUrl,
         )
     }
 
@@ -1057,6 +1098,7 @@ object ExpressiveMapping {
         playbackStalledPaused: Boolean,
         leadSecs: Int,
         moduleOn: Boolean,
+        tapped: Boolean = false,
     ): ExLiveAsr = ExLiveAsr(
         on = on,
         episodeId = episodeId,
@@ -1066,9 +1108,10 @@ object ExpressiveMapping {
         lines = lines.map { ExLiveLine(atSec = it.atSec, clock = LiveAsrRules.formatClock(it.atSec), text = it.text) },
         aheadSec = aheadSec.coerceAtLeast(0.0),
         progress = if (err) 0f else progress.coerceIn(0f, 1f),
-        paused = stream && on && playbackStalledPaused,
+        paused = (stream || tapped) && on && playbackStalledPaused,
         leadSecs = leadSecs.coerceIn(0, 600),
         moduleOn = moduleOn,
+        tapped = tapped,
     )
 
     /**

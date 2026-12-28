@@ -39,6 +39,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.Image
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,7 +59,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -154,12 +159,14 @@ fun ExSearchView(
                 AnimatedVisibility(
                     visible = state.searchQuery.isNotEmpty(),
                     enter = if (motionOn) {
-                        fadeIn(tween(Motion.CONTROL)) + expandHorizontally(tween(Motion.CONTROL))
+                        fadeIn(tween(Motion.CONTROL, easing = Motion.Decel)) +
+                            expandHorizontally(tween(Motion.CONTROL, easing = Motion.Decel))
                     } else {
                         EnterTransition.None
                     },
                     exit = if (motionOn) {
-                        fadeOut(tween(Motion.FAST)) + shrinkHorizontally(tween(Motion.EXIT))
+                        fadeOut(tween(Motion.FAST, easing = Motion.Accel)) +
+                            shrinkHorizontally(tween(Motion.EXIT, easing = Motion.Accel))
                     } else {
                         ExitTransition.None
                     },
@@ -305,6 +312,8 @@ private fun SearchResultList(
         }
         val stationsVisible = if (scope == ExSearchScope.All || scope == ExSearchScope.Radio) state.searchStations else emptyList()
         val onlineVisible = if (scope == ExSearchScope.All || scope == ExSearchScope.Online) state.searchOnlineHits else emptyList()
+        val transcriptVisible = if (scope == ExSearchScope.All || scope == ExSearchScope.Episodes) state.searchTranscriptHits else emptyList()
+        val transcriptLoading = (scope == ExSearchScope.All || scope == ExSearchScope.Episodes) && state.searchTranscriptLoading
         val localEmpty = showsVisible.isEmpty() && episodesVisible.isEmpty() && stationsVisible.isEmpty()
         val onlineWaiting = state.searchOnlineWaiting
         val onlineError = state.searchOnlineError
@@ -355,6 +364,20 @@ private fun SearchResultList(
                 },
             )
         }
+        if ((scope == ExSearchScope.All || scope == ExSearchScope.Episodes) && (transcriptVisible.isNotEmpty() || transcriptLoading)) {
+            item(key = "transcript-label", contentType = "label") { SearchSectionLabel("文字稿") }
+        }
+        if (transcriptLoading && transcriptVisible.isEmpty()) {
+            item(key = "transcript-loading", contentType = "status") { SearchStatus("正在检索文字稿…") }
+        }
+        items(transcriptVisible, key = { "transcript:${it.episodeId}:${it.startSec}" }, contentType = { "transcript" }) { hit ->
+            SearchTranscriptRow(
+                hit = hit,
+                query = query,
+                onClick = { send(ExIntent.PlayChapter(hit.episodeId, hit.startSec.toInt())) },
+                modifier = exAnimateItem(),
+            )
+        }
         if ((scope == ExSearchScope.All || scope == ExSearchScope.Online) && onlineVisible.isNotEmpty()) {
             item(key = "online-label", contentType = "label") { SearchSectionLabel("在线节目") }
         }
@@ -370,14 +393,92 @@ private fun SearchResultList(
                 modifier = exAnimateItem(),
             )
         }
-        val allEmpty = localEmpty && onlineVisible.isEmpty() && !onlineWaiting && onlineError == null
+        val allEmpty = localEmpty && transcriptVisible.isEmpty() && !transcriptLoading && onlineVisible.isEmpty() && !onlineWaiting && onlineError == null
         val emptyInScope = when (scope) {
             ExSearchScope.Online -> onlineVisible.isEmpty() && !onlineWaiting && onlineError == null
             ExSearchScope.All -> allEmpty
+            ExSearchScope.Episodes -> localEmpty && transcriptVisible.isEmpty() && !transcriptLoading
             else -> localEmpty
         }
         if (emptyInScope) {
             item(key = "empty", contentType = "status") { SearchStatus("没有匹配「$query」的结果") }
+        }
+    }
+}
+
+/** 文字稿命中行：时间 + 高亮片段 + 出处（单集 · 节目）；点击从该秒开始播放。 */
+@Composable
+private fun SearchTranscriptRow(
+    hit: ExSearchTranscriptHit,
+    query: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val p = exPalette()
+    val secondary = hit.snippetZh.takeIf { it.isNotBlank() }
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .exClick(onClick = onClick, pressScale = 0.985f, highlight = 0.04f)
+            .padding(horizontal = 4.dp, vertical = 10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ExText(hit.clock, size = 12.5.sp, weight = FontWeight.Bold, color = p.primary)
+            Spacer(Modifier.width(8.dp))
+            ExText(
+                text = listOf(hit.title, hit.showName).filter { it.isNotBlank() }.joinToString(" · "),
+                size = 12.sp,
+                weight = FontWeight.Medium,
+                color = p.onSurfaceVariant,
+                maxLines = 1,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = highlightSnippet(hit.snippet, query, p.primary),
+            color = p.onSurface,
+            fontSize = 14.5.sp,
+            lineHeight = 21.sp,
+            fontFamily = ExFontFamily,
+            maxLines = 2,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (secondary != null) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = highlightSnippet(secondary, query, p.onSurfaceVariant),
+                color = p.onSurfaceVariant,
+                fontSize = 12.5.sp,
+                lineHeight = 18.sp,
+                fontFamily = ExFontFamily,
+                maxLines = 1,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+/** 在片段中高亮关键词（忽略大小写），其余保持常规字重。 */
+private fun highlightSnippet(text: String, query: String, accent: Color): AnnotatedString {
+    val q = query.trim()
+    if (q.isEmpty()) return AnnotatedString(text)
+    return buildAnnotatedString {
+        var i = 0
+        val lower = text.lowercase()
+        val ql = q.lowercase()
+        while (i < text.length) {
+            val idx = lower.indexOf(ql, i)
+            if (idx < 0) {
+                append(text.substring(i))
+                break
+            }
+            if (idx > i) append(text.substring(i, idx))
+            withStyle(SpanStyle(color = accent, fontWeight = FontWeight.SemiBold)) {
+                append(text.substring(idx, idx + q.length))
+            }
+            i = idx + q.length
         }
     }
 }

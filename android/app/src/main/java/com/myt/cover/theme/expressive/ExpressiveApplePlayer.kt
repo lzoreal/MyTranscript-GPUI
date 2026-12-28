@@ -98,14 +98,23 @@ internal fun ExPlayerAppleMusic(
     val white = Color.White
     val secondary = Color.White.copy(alpha = 0.68f)
     val showLine = listOf(ep.show.name, ep.numberLabel).filter { it.isNotEmpty() }.joinToString(" · ")
-    val transcript = state.nowPlaying?.transcript.orEmpty()
+    val transcript = state.transcript
+    val liveHere = state.live.here(ep.id)
     val current = transcript.lastOrNull { it.startMs <= state.positionMs }
     val currentLine = when {
+        liveHere -> exLiveCaption(state.live)
         current == null -> null
         state.bilingual && current.zh.isNotBlank() -> current.zh
         else -> current.en
     }
     val qualityLine = listOfNotNull(ep.numberLabel.takeIf { it.isNotBlank() }, "音频").joinToString(" · ")
+    val chapters = state.chapters
+    val activeChapter = activeChapterIndex(chapters, state.positionMs)
+    val activeChapterTitle = chapters.getOrNull(activeChapter)?.title
+    val nextChapter = chapters.getOrNull(activeChapter + 1)
+    val chapterTicks = if (state.durationMs > 0L) {
+        chapters.map { it.startSec * 1000f / state.durationMs.toFloat() }.filter { it > 0.001f && it < 0.999f }
+    } else emptyList()
     val motionOn = LocalExpressiveMotion.current
     val artworkLoader = LocalExpressiveArtwork.current
     // 状态栏顶部暗洗强度跟封面顶部实际亮度走（亮封面加深、暗封面几乎不动），与 SimpMusic 的 mesh.topLuminance 同口径。
@@ -205,7 +214,7 @@ internal fun ExPlayerAppleMusic(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
+                    .padding(horizontal = ExPageGutter),
             ) {
                 Spacer(Modifier.height(4.dp))
 
@@ -253,7 +262,7 @@ internal fun ExPlayerAppleMusic(
                         ) { tint -> AppleMusicGlyph(AppleGlyph.PlusCircle, tint, 22.dp) }
                         val starScale by animateFloatAsState(
                             targetValue = if (state.liked) 1.12f else 1f,
-                            animationSpec = if (motionOn) spring(dampingRatio = 0.45f, stiffness = 420f) else snap(),
+                            animationSpec = if (motionOn) Motion.Spring.Snappy else snap(),
                             label = "appleStarScale",
                         )
                         AppleMusicTap(
@@ -293,40 +302,56 @@ internal fun ExPlayerAppleMusic(
                                 pressScale = 0.99f,
                                 highlight = 0f,
                             )
-                            .semantics { contentDescription = "当前歌词" },
+                            .semantics { contentDescription = if (liveHere) "实时字幕" else "当前歌词" },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val lyricKey = currentLine?.takeIf { it.isNotBlank() }
-                        val lyricBody: @Composable (String?) -> Unit = { line ->
-                            if (line == null) {
-                                ExText(
-                                    text = "暂无歌词",
-                                    size = 13.sp,
-                                    weight = FontWeight.Medium,
-                                    color = white.copy(alpha = 0.46f),
-                                    maxLines = 1,
-                                )
-                            } else {
-                                ExText(
-                                    text = line,
-                                    size = 14.sp,
-                                    weight = FontWeight.SemiBold,
-                                    color = white.copy(alpha = 0.90f),
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                        if (motionOn) {
-                            AnimatedContent(
-                                targetState = lyricKey,
-                                transitionSpec = {
-                                    fadeIn(tween(Motion.BASE, easing = Motion.Decel)) togetherWith
-                                        fadeOut(tween(Motion.EXIT, easing = Motion.Accel))
-                                },
-                                label = "appleLyric",
-                            ) { line -> lyricBody(line) }
+                        if (liveHere) {
+                            ExLiveCaptionText(
+                                text = exLiveCaption(state.live),
+                                size = 14.sp,
+                                weight = FontWeight.SemiBold,
+                                color = if (state.live.err) white.copy(alpha = 0.62f) else white.copy(alpha = 0.90f),
+                                maxLines = 1,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                         } else {
-                            lyricBody(lyricKey)
+                            val lyricKey = currentLine?.takeIf { it.isNotBlank() }
+                            val emptyLyric = when {
+                                state.transcriptError != null -> "歌词加载失败"
+                                state.transcriptLoading -> "正在加载歌词…"
+                                else -> "暂无歌词"
+                            }
+                            val lyricBody: @Composable (String?) -> Unit = { line ->
+                                if (line == null) {
+                                    ExText(
+                                        text = emptyLyric,
+                                        size = 13.sp,
+                                        weight = FontWeight.Medium,
+                                        color = white.copy(alpha = 0.46f),
+                                        maxLines = 1,
+                                    )
+                                } else {
+                                    ExText(
+                                        text = line,
+                                        size = 14.sp,
+                                        weight = FontWeight.SemiBold,
+                                        color = white.copy(alpha = 0.90f),
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                            if (motionOn) {
+                                AnimatedContent(
+                                    targetState = lyricKey,
+                                    transitionSpec = {
+                                        fadeIn(tween(Motion.BASE, easing = Motion.Decel)) togetherWith
+                                            fadeOut(tween(Motion.EXIT, easing = Motion.Accel))
+                                    },
+                                    label = "appleLyric",
+                                ) { line -> lyricBody(line) }
+                            } else {
+                                lyricBody(lyricKey)
+                            }
                         }
                     }
                     // 译文/仅英文是全局字幕偏好（歌词、文字稿、实时字幕共用），无同步歌词时也保留入口。
@@ -377,6 +402,81 @@ internal fun ExPlayerAppleMusic(
                             )
                         }
                     }
+                    // 睡眠入口：开启后显示剩余分钟，点击打开睡眠面板（预设 / +5 分钟 / 淡出）。
+                    Spacer(Modifier.width(6.dp))
+                    val sleepActive = state.sleepLabel != null
+                    val sleepBg by animateColorAsState(
+                        targetValue = if (sleepActive) Color.White.copy(alpha = 0.26f) else Color.White.copy(alpha = 0.12f),
+                        animationSpec = if (motionOn) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap(),
+                        label = "appleSleepBg",
+                    )
+                    val sleepText = state.sleepRemainingMin?.let { "剩 $it 分" } ?: "睡眠"
+                    Box(
+                        modifier = Modifier
+                            .height(26.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(sleepBg)
+                            .exClick(
+                                onClick = { send(ExIntent.OpenSleep) },
+                                pressScale = 0.94f,
+                                highlight = 0.05f,
+                            )
+                            .semantics { contentDescription = if (sleepActive) "睡眠定时 $sleepText" else "睡眠定时" }
+                            .padding(horizontal = 9.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ExText(
+                            text = sleepText,
+                            size = 11.5.sp,
+                            weight = FontWeight.SemiBold,
+                            color = if (sleepActive) white else white.copy(alpha = 0.80f),
+                            maxLines = 1,
+                        )
+                    }
+                }
+
+                // 章节导航：当前章节名 + 下一章（仅本集带章节时出现）。
+                if (chapters.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(28.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .exClick(onClick = { send(ExIntent.OpenChapters) }, pressScale = 0.99f, highlight = 0f)
+                                .semantics { contentDescription = "章节列表，当前 ${activeChapterTitle.orEmpty()}" },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ExGlyph(ExGlyphKind.Headphones, Modifier, white.copy(alpha = 0.55f), 13.dp)
+                            Spacer(Modifier.width(5.dp))
+                            ExText(
+                                text = "第 ${activeChapter + 1} 章 · ${activeChapterTitle.orEmpty()}",
+                                size = 12.5.sp,
+                                weight = FontWeight.Medium,
+                                color = white.copy(alpha = 0.78f),
+                                maxLines = 1,
+                            )
+                        }
+                        if (nextChapter != null) {
+                            Box(
+                                modifier = Modifier
+                                    .height(26.dp)
+                                    .clip(RoundedCornerShape(13.dp))
+                                    .background(Color.White.copy(alpha = 0.12f))
+                                    .exClick(
+                                        onClick = { send(ExIntent.PlayChapter(ep.id, nextChapter.startSec)) },
+                                        pressScale = 0.94f,
+                                        highlight = 0.05f,
+                                    )
+                                    .semantics { contentDescription = "下一章 ${nextChapter.title}" }
+                                    .padding(horizontal = 9.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                ExText("下一章", size = 11.5.sp, weight = FontWeight.SemiBold, color = white.copy(alpha = 0.86f), maxLines = 1)
+                            }
+                        }
+                    }
                 }
 
                 Spacer(Modifier.height(2.dp))
@@ -389,6 +489,7 @@ internal fun ExPlayerAppleMusic(
                     activeColor = white.copy(alpha = 0.92f),
                     trackColor = white.copy(alpha = 0.26f),
                     motionOn = motionOn,
+                    ticks = chapterTicks,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(2.dp))
@@ -498,13 +599,6 @@ internal fun ExPlayerAppleMusic(
 
                 Spacer(Modifier.height(6.dp))
 
-                ExPlayerLiveSection(
-                    state = state,
-                    send = send,
-                    episodeId = ep.id,
-                    modifier = Modifier.padding(bottom = 4.dp),
-                )
-
                 Spacer(Modifier.height(4.dp))
             }
         }
@@ -526,16 +620,13 @@ internal fun AppleMusicThinSlider(
     enabled: Boolean = true,
     motionOn: Boolean = LocalExpressiveMotion.current,
     description: String = "播放进度",
+    ticks: List<Float> = emptyList(),
 ) {
     val fraction = value.coerceIn(0f, 1f)
     var pressed by remember { mutableStateOf(false) }
     val height by animateDpAsState(
         targetValue = if (pressed) 16.8.dp else 8.4.dp,
-        animationSpec = if (motionOn) {
-            spring(dampingRatio = 0.5f, stiffness = 300f)
-        } else {
-            snap()
-        },
+        animationSpec = if (motionOn) Motion.Spring.SnappyDp else snap(),
         label = "exAppleThinSliderHeight",
     )
     Box(
@@ -579,6 +670,19 @@ internal fun AppleMusicThinSlider(
                         .fillMaxHeight()
                         .background(activeColor),
                 )
+            }
+            if (ticks.isNotEmpty()) {
+                Canvas(Modifier.matchParentSize()) {
+                    ticks.forEach { t ->
+                        val x = t.coerceIn(0f, 1f) * size.width
+                        drawLine(
+                            color = trackColor.copy(alpha = 0.85f),
+                            start = Offset(x, size.height * 0.12f),
+                            end = Offset(x, size.height * 0.88f),
+                            strokeWidth = 1.4.dp.toPx(),
+                        )
+                    }
+                }
             }
         }
     }
@@ -672,16 +776,22 @@ private fun AppleMusicDockRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AppleMusicCapsuleSegment(
-                description = "播放速度 ${ExFormat.speedLabel(state.speed)}",
-                onClick = { send(ExIntent.CycleSpeed) },
+                description = "播放速度 ${ExFormat.speedLabel(state.speed)}" + if (state.speedPerShow) "，本节目专属" else "",
+                onClick = { send(ExIntent.OpenSpeed) },
             ) { tint ->
-                ExText(
-                    text = ExFormat.speedLabel(state.speed),
-                    size = 12.sp,
-                    weight = FontWeight.SemiBold,
-                    color = tint,
-                    maxLines = 1,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ExText(
+                        text = ExFormat.speedLabel(state.speed),
+                        size = 12.sp,
+                        weight = FontWeight.SemiBold,
+                        color = tint,
+                        maxLines = 1,
+                    )
+                    if (state.speedPerShow) {
+                        Spacer(Modifier.width(3.dp))
+                        Box(Modifier.size(4.dp).clip(CircleShape).background(tint))
+                    }
+                }
             }
             AppleMusicCapsuleDivider()
             AppleMusicCapsuleSegment(

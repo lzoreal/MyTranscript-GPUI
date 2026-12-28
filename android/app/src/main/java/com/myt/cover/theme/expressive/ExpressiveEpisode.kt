@@ -3,7 +3,10 @@ package com.myt.cover.theme.expressive
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,10 +27,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -58,8 +65,8 @@ fun ExEpisodeView(
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = 20.dp,
-            end = 20.dp,
+            start = ExPageGutter,
+            end = ExPageGutter,
             top = contentPadding.calculateTopPadding(),
             bottom = contentPadding.calculateBottomPadding() + 28.dp,
         ),
@@ -76,24 +83,39 @@ fun ExEpisodeView(
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                 verticalAlignment = Alignment.Top,
             ) {
-                ExCover(
-                    show = d.show,
+                EpisodeHeroCover(
+                    d = d,
                     modifier = Modifier
                         .size(104.dp)
                         .semantics { contentDescription = "打开节目：${d.showName}" }
                         .exClick(onClick = { send(ExIntent.OpenShow(d.show.id)) }, pressScale = 0.97f),
-                    shape = RoundedCornerShape(4.dp),
-                    monoSize = 28.sp,
                 )
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
-                    ExText(
-                        text = d.showName.uppercase(),
-                        size = 14.sp,
-                        weight = FontWeight.SemiBold,
-                        letterSpacing = 0.4.sp,
-                        color = p.onSurface,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ExText(
+                            text = d.showName.uppercase(),
+                            size = 14.sp,
+                            weight = FontWeight.SemiBold,
+                            letterSpacing = 0.4.sp,
+                            color = p.onSurface,
+                            maxLines = 1,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (d.explicit) {
+                            Spacer(Modifier.width(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 17.dp, height = 15.dp)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(p.onSurfaceVariant.copy(alpha = 0.75f))
+                                    .semantics { contentDescription = "含敏感内容" },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                ExText("E", size = 9.5.sp, weight = FontWeight.Bold, color = p.surface)
+                            }
+                        }
+                    }
                     ExText(
                         text = d.title,
                         size = 25.sp,
@@ -151,11 +173,20 @@ fun ExEpisodeView(
         }
         item(key = "secondary", contentType = "secondary") {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ExGhostAction(MpIconKind.QueueAdd, "加入队列") { send(ExIntent.AddEpisodeToQueue(d.id)) }
+                ExGhostAction(
+                    icon = if (d.inQueue) MpIconKind.Check else MpIconKind.QueueAdd,
+                    label = if (d.inQueue) "已在队列" else "加入队列",
+                    active = d.inQueue,
+                ) {
+                    if (d.inQueue) send(ExIntent.RemoveFromQueue(d.id)) else send(ExIntent.AddEpisodeToQueue(d.id))
+                }
+                if (d.hasAudio) {
+                    ExGhostAction(MpIconKind.Play, "下一集播") { send(ExIntent.AddEpisodeToQueueNext(d.id)) }
+                }
                 ExGhostAction(
                     icon = if (d.downloaded) MpIconKind.Check else MpIconKind.DownloadCircle,
                     label = d.downloadLabel,
@@ -166,9 +197,37 @@ fun ExEpisodeView(
                     label = if (d.isFavorite) "已收藏" else "收藏",
                     active = d.isFavorite,
                 ) { send(ExIntent.ToggleEpisodeFavorite(d.id)) }
+                ExGhostAction(
+                    icon = if (d.isPlayed) MpIconKind.Check else MpIconKind.Clock,
+                    label = if (d.isPlayed) "已听" else "标已听",
+                    active = d.isPlayed,
+                ) { send(ExIntent.MarkEpisodePlayed(d.id, !d.isPlayed)) }
+                if (d.hasAudio && (d.partial || d.isPlayed || d.isCurrent)) {
+                    ExGhostAction(MpIconKind.Play, "从头播放") { send(ExIntent.PlayFromStart(d.id)) }
+                }
                 ExGhostAction(MpIconKind.Share, "分享") { send(ExIntent.ShareEpisode(d.id)) }
                 if (d.hasVideo) {
                     ExGhostAction(MpIconKind.Play, "视频") { send(ExIntent.OpenVideo(d.id)) }
+                }
+            }
+        }
+        if (d.link.isNotBlank() || d.showLink.isNotBlank() || d.showSupportUrl.isNotBlank()) {
+            item(key = "external-links", contentType = "secondary") {
+                val uri = LocalUriHandler.current
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp).horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (d.link.isNotBlank()) {
+                        ExChip(text = "单集页面", onClick = { runCatching { uri.openUri(d.link) } }, height = 30.dp, horizontalPadding = 11.dp)
+                    }
+                    if (d.showLink.isNotBlank()) {
+                        ExChip(text = "节目网站", onClick = { runCatching { uri.openUri(d.showLink) } }, height = 30.dp, horizontalPadding = 11.dp)
+                    }
+                    if (d.showSupportUrl.isNotBlank()) {
+                        ExChip(text = "赞助节目", onClick = { runCatching { uri.openUri(d.showSupportUrl) } }, height = 30.dp, horizontalPadding = 11.dp)
+                    }
                 }
             }
         }
@@ -183,7 +242,12 @@ fun ExEpisodeView(
                 )
             }
             item(key = "desc", contentType = "section") {
-                ExSynopsis(text = d.description)
+                ExRichShowNotes(
+                    html = d.descriptionHtml.ifBlank { d.description },
+                    fallback = d.description,
+                    episodeId = d.id,
+                    send = send,
+                )
             }
         }
         item(key = "chapters-head", contentType = "section") {
@@ -303,6 +367,8 @@ fun ExEpisodeView(
                 key = { i, _ -> "ch-$i" },
                 contentType = { _, _ -> "chapter" },
             ) { _, ch ->
+                val loader = LocalExpressiveArtwork.current
+                val uri = LocalUriHandler.current
                 Row(
                     modifier = Modifier
                         .then(exAnimateItem())
@@ -312,17 +378,39 @@ fun ExEpisodeView(
                             pressScale = 0.99f,
                             highlight = 0.04f,
                         )
-                        .padding(vertical = 11.dp),
+                        .padding(vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    ExText(
-                        text = "${ch.index}",
-                        size = 12.5.sp,
-                        weight = FontWeight.Bold,
-                        color = if (ch.active) p.primary else p.onSurfaceVariant,
-                        modifier = Modifier.width(22.dp),
-                    )
+                    if (ch.img.isNotBlank()) {
+                        val art by produceState<ImageBitmap?>(initialValue = null, key1 = ch.img) {
+                            value = runCatching { loader.load(ch.img) }.getOrNull()
+                        }
+                        if (art != null) {
+                            Image(
+                                bitmap = art!!,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.size(40.dp).clip(RoundedCornerShape(6.dp)),
+                            )
+                        } else {
+                            ExText(
+                                text = "${ch.index}",
+                                size = 12.5.sp,
+                                weight = FontWeight.Bold,
+                                color = if (ch.active) p.primary else p.onSurfaceVariant,
+                                modifier = Modifier.width(22.dp),
+                            )
+                        }
+                    } else {
+                        ExText(
+                            text = "${ch.index}",
+                            size = 12.5.sp,
+                            weight = FontWeight.Bold,
+                            color = if (ch.active) p.primary else p.onSurfaceVariant,
+                            modifier = Modifier.width(22.dp),
+                        )
+                    }
                     ExText(
                         text = ch.title,
                         size = 15.sp,
@@ -337,6 +425,17 @@ fun ExEpisodeView(
                         weight = FontWeight.Medium,
                         color = p.onSurfaceFaint,
                     )
+                    if (ch.url.isNotBlank()) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .exClick(onClick = { runCatching { uri.openUri(ch.url) } }, pressScale = 0.92f, highlight = 0.06f)
+                                .padding(5.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            MpIcon(MpIconKind.Share, Modifier.size(14.dp), p.onSurfaceVariant)
+                        }
+                    }
                 }
             }
         }
@@ -480,4 +579,30 @@ private fun ExLinkText(label: String, primary: Boolean, onClick: () -> Unit) {
             .exClick(onClick = onClick, pressScale = 0.94f)
             .padding(horizontal = 8.dp, vertical = 7.dp),
     )
+}
+
+/** 单集专属封面：优先 episode.artworkUrl，缺失 / 加载失败回退节目封面。 */
+@Composable
+private fun EpisodeHeroCover(d: ExEpisodeDetail, modifier: Modifier = Modifier) {
+    val loader = LocalExpressiveArtwork.current
+    val url = d.artworkUrl
+    val art by produceState<ImageBitmap?>(initialValue = null, key1 = url) {
+        value = if (url.isBlank()) null else runCatching { loader.load(url) }.getOrNull()
+    }
+    val bitmap = art
+    if (url.isNotBlank() && bitmap != null) {
+        Image(
+            bitmap = bitmap,
+            contentDescription = "打开节目：${d.showName}",
+            contentScale = ContentScale.Crop,
+            modifier = modifier.clip(RoundedCornerShape(4.dp)),
+        )
+    } else {
+        ExCover(
+            show = d.show,
+            modifier = modifier,
+            shape = RoundedCornerShape(4.dp),
+            monoSize = 28.sp,
+        )
+    }
 }

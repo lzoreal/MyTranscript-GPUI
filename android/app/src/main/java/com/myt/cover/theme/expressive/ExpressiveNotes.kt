@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +31,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,8 +63,8 @@ fun ExNotesView(
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                start = 20.dp,
-                end = 20.dp,
+                start = ExPageGutter,
+                end = ExPageGutter,
                 top = contentPadding.calculateTopPadding(),
                 bottom = contentPadding.calculateBottomPadding() + 28.dp,
             ),
@@ -102,6 +107,7 @@ fun ExNotesView(
                                     modifier = Modifier.weight(1f),
                                 )
                                 ExTextAction("导出", primary = true) { send(ExIntent.ExportExcerpts) }
+                                ExTextAction("Markdown", primary = false) { send(ExIntent.ExportExcerptsMarkdown) }
                                 Spacer(Modifier.size(4.dp))
                                 ExTextAction("清空", primary = false) { confirmClear = true }
                             }
@@ -169,7 +175,7 @@ fun ExNotesView(
 @Composable
 private fun ExNotesEmpty(label: String, onDiscover: (() -> Unit)? = null) {
     val p = exPalette()
-    Column(Modifier.padding(top = 26.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.exEmptyAppear(label).padding(top = 26.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         ExText(
             text = label,
             size = 14.sp,
@@ -214,6 +220,7 @@ private fun ExTextAction(label: String, primary: Boolean, onClick: () -> Unit) {
 @Composable
 private fun ExExcerptRow(item: ExExcerptItem, send: (ExIntent) -> Unit, modifier: Modifier = Modifier) {
     val p = exPalette()
+    val clipboard = LocalClipboardManager.current
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -226,6 +233,12 @@ private fun ExExcerptRow(item: ExExcerptItem, send: (ExIntent) -> Unit, modifier
         ) {
             ExText(item.range, size = 12.5.sp, weight = FontWeight.Bold, color = p.primary)
             Spacer(Modifier.weight(1f))
+            ExTextAction("复制", primary = false) {
+                val quote = "“${item.text.trim()}”\n— ${item.source} · ${item.range}"
+                clipboard.setText(AnnotatedString(quote))
+                send(ExIntent.Toast("已复制摘录"))
+            }
+            ExTextAction("分享", primary = false) { send(ExIntent.OpenExcerptShare(item.id)) }
             ExIconButton(
                 icon = MpIconKind.Close,
                 contentDescription = "删除摘录",
@@ -252,21 +265,53 @@ private fun ExExcerptRow(item: ExExcerptItem, send: (ExIntent) -> Unit, modifier
 @Composable
 private fun ExBookmarkRow(item: ExBookmarkItem, send: (ExIntent) -> Unit, modifier: Modifier = Modifier) {
     val p = exPalette()
+    var editing by remember(item.id) { mutableStateOf(false) }
+    var draft by remember(item.id, item.title) { mutableStateOf(item.title.ifBlank { item.quote.trim('“', '”') }) }
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .exClick(onClick = { send(ExIntent.OpenBookmark(item.id)) }, pressScale = 0.99f, highlight = 0.04f)
+            .exClick(onClick = { if (!editing) send(ExIntent.OpenBookmark(item.id)) }, pressScale = 0.99f, highlight = 0.04f)
             .padding(vertical = 14.dp),
     ) {
-        ExText(
-            text = item.quote,
-            size = 15.5.sp,
-            weight = FontWeight.SemiBold,
-            maxLines = 3,
-            lineHeight = 23.sp,
-            letterSpacing = (-0.15).sp,
-        )
-        if (item.line.isNotEmpty()) {
+        if (item.title.isNotBlank() && !editing) {
+            ExText(
+                text = item.title,
+                size = 16.sp,
+                weight = FontWeight.Bold,
+                color = p.onSurface,
+                maxLines = 2,
+                lineHeight = 22.sp,
+                letterSpacing = (-0.15).sp,
+            )
+            Spacer(Modifier.height(4.dp))
+        }
+        if (editing) {
+            ExInlineField(
+                value = draft,
+                onValue = { draft = it },
+                placeholder = "书签标题",
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                ExTextAction("保存", primary = true) {
+                    send(ExIntent.RenameBookmark(item.id, draft.trim()))
+                    editing = false
+                }
+                ExTextAction("取消", primary = false) { editing = false }
+            }
+        } else {
+            ExText(
+                text = item.quote,
+                size = 15.5.sp,
+                weight = if (item.title.isNotBlank()) FontWeight.Medium else FontWeight.SemiBold,
+                color = if (item.title.isNotBlank()) p.onSurfaceVariant else p.onSurface,
+                maxLines = 3,
+                lineHeight = 23.sp,
+                letterSpacing = (-0.15).sp,
+            )
+        }
+        if (item.line.isNotEmpty() && !editing) {
             ExText(
                 text = item.line,
                 size = 13.sp,
@@ -277,17 +322,28 @@ private fun ExBookmarkRow(item: ExBookmarkItem, send: (ExIntent) -> Unit, modifi
                 modifier = Modifier.padding(top = 6.dp),
             )
         }
-        ExQuoteSource(MpIconKind.Book, item.source)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ExQuoteSource(MpIconKind.Book, item.source, modifier = Modifier.weight(1f))
+            if (!editing) {
+                ExTextAction("改名", primary = false) {
+                    draft = item.title.ifBlank { item.quote.trim('“', '”') }
+                    editing = true
+                }
+                ExTextAction("删除", primary = false) { send(ExIntent.DeleteBookmark(item.id)) }
+            }
+        }
     }
 }
 
 @Composable
 private fun ExNoteRow(item: ExNoteItem, send: (ExIntent) -> Unit, modifier: Modifier = Modifier) {
     val p = exPalette()
+    var editing by remember(item.episodeId, item.at) { mutableStateOf(false) }
+    var draft by remember(item.episodeId, item.at, item.body) { mutableStateOf(item.body) }
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .exClick(onClick = { send(ExIntent.OpenNote(item.episodeId, item.at)) }, pressScale = 0.99f, highlight = 0.04f)
+            .exClick(onClick = { if (!editing) send(ExIntent.OpenNote(item.episodeId, item.at)) }, pressScale = 0.99f, highlight = 0.04f)
             .padding(vertical = 14.dp),
     ) {
         ExText(
@@ -298,7 +354,23 @@ private fun ExNoteRow(item: ExNoteItem, send: (ExIntent) -> Unit, modifier: Modi
             lineHeight = 23.sp,
             letterSpacing = (-0.15).sp,
         )
-        if (item.body.isNotEmpty()) {
+        if (editing) {
+            Spacer(Modifier.height(8.dp))
+            ExInlineField(
+                value = draft,
+                onValue = { draft = it },
+                placeholder = "写一条笔记",
+                singleLine = false,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                ExTextAction("保存", primary = true) {
+                    send(ExIntent.UpdateNote(item.episodeId, item.at, draft.trim()))
+                    editing = false
+                }
+                ExTextAction("取消", primary = false) { editing = false }
+            }
+        } else if (item.body.isNotEmpty()) {
             ExText(
                 text = item.body,
                 size = 13.sp,
@@ -309,16 +381,55 @@ private fun ExNoteRow(item: ExNoteItem, send: (ExIntent) -> Unit, modifier: Modi
                 modifier = Modifier.padding(top = 6.dp),
             )
         }
-        ExQuoteSource(MpIconKind.Info, item.source)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ExQuoteSource(MpIconKind.Info, item.source, modifier = Modifier.weight(1f))
+            if (!editing) {
+                ExTextAction("编辑", primary = false) {
+                    draft = item.body
+                    editing = true
+                }
+                ExTextAction("删除", primary = false) { send(ExIntent.DeleteNote(item.episodeId, item.at)) }
+            }
+        }
+    }
+}
+
+/** 行内编辑输入框：无边框、底部浅色填充，与主题留白体系一致。 */
+@Composable
+private fun ExInlineField(
+    value: String,
+    onValue: (String) -> Unit,
+    placeholder: String,
+    singleLine: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val p = exPalette()
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(p.onSurface.copy(alpha = if (p.dark) 0.08f else 0.05f))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        if (value.isEmpty()) {
+            ExText(placeholder, size = 14.5.sp, weight = FontWeight.Normal, color = p.onSurfaceFaint)
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onValue,
+            singleLine = singleLine,
+            textStyle = TextStyle(color = p.onSurface, fontSize = 14.5.sp, lineHeight = 21.sp, fontFamily = ExFontFamily),
+            cursorBrush = SolidColor(p.primary),
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
 /** 引用卡底部出处：小图标 + 灰字一行。 */
 @Composable
-private fun ExQuoteSource(icon: MpIconKind, text: String) {
+private fun ExQuoteSource(icon: MpIconKind, text: String, modifier: Modifier = Modifier) {
     val p = exPalette()
     Row(
-        modifier = Modifier.padding(top = 9.dp),
+        modifier = modifier.padding(top = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -348,7 +459,7 @@ private fun ExClearExcerptsConfirm(
                 .fillMaxWidth()
                 .exGlass(RoundedCornerShape(20.dp), 20.dp)
                 .exClick(onClick = {}, role = null, pressScale = 1f, highlight = 0f)
-                .padding(horizontal = 22.dp, vertical = 20.dp),
+                .padding(horizontal = ExPageGutter, vertical = 20.dp),
         ) {
             ExText("清空 $count 条摘录？", size = 18.sp, weight = FontWeight.SemiBold)
             ExText(

@@ -89,6 +89,7 @@ class ExpressiveQueueUiTest {
         assertEquals(ExIntent.PlayEpisode(eps[1].id, openPlayer = true), intents.last())
 
         compose.onNodeWithText("清空").performClick()
+        compose.onNodeWithText("确认清空").performClick()
         assertEquals(ExIntent.ClearQueue, intents.last())
 
         compose.onAllNodesWithContentDescription("移出队列").onFirst().performClick()

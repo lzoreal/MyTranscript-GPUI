@@ -61,7 +61,7 @@ class ExpressiveDownloadsUiTest {
         is ExIntent.SetDownloadTranscript -> s.copy(downloadTranscript = i.on)
         is ExIntent.SetWifiOnlyDownload -> s.copy(wifiOnlyDownload = i.on)
         is ExIntent.RemoveDownload -> s.copy(downloads = s.downloads.filterNot { it.id == i.id })
-        ExIntent.ClearDownloads -> s.copy(downloads = emptyList(), downloadTotalBytes = 0L, downloadCount = 0)
+        ExIntent.ClearDownloads, ExIntent.ConfirmClearDownloads -> s.copy(downloads = emptyList(), downloadTotalBytes = 0L, downloadCount = 0)
         ExIntent.Back -> s.copy(view = ExView.Home)
         else -> s
     }
@@ -92,8 +92,8 @@ class ExpressiveDownloadsUiTest {
         compose.onAllNodesWithText("下载").assertCountEquals(1)
         compose.onNodeWithText("0 MB").assertExists()
         compose.onNodeWithText("0 集").assertExists()
-        // 两个下载选项：默认连文字稿关、只在 Wi-Fi 下开
-        compose.onAllNodes(isToggleable()).assertCountEquals(2)
+        // 四个下载选项：连文字稿 / 仅 Wi-Fi / 听完自动删除 / 仅充电时下载
+        compose.onAllNodes(isToggleable()).assertCountEquals(4)
         compose.onNodeWithText("连文字稿一起存").assertExists()
         compose.onNodeWithText("只在 Wi-Fi 下下载").assertExists()
         compose.onNodeWithText("下载当前单集").assertExists()
@@ -173,8 +173,12 @@ class ExpressiveDownloadsUiTest {
                 downloadTotalBytes = 44_351_078L, downloadCount = 1, downloadCurrentEnabled = false,
             ),
         )
+        // 全部删除为两步确认：首点只进入确认态，不发射 intent。
         compose.onNodeWithText("全部删除").performClick()
-        assertEquals(ExIntent.ClearDownloads, intents.last())
+        compose.onNodeWithText("确认删除全部下载").assertExists()
+        assertTrue(intents.none { it == ExIntent.ConfirmClearDownloads || it == ExIntent.ClearDownloads })
+        compose.onNodeWithText("确认删除全部下载").performClick()
+        assertEquals(ExIntent.ConfirmClearDownloads, intents.last())
         compose.waitForIdle()
         compose.onAllNodesWithText("已经下好的一集").assertCountEquals(0)
         compose.onNodeWithText("还没有下载的单集").assertExists()

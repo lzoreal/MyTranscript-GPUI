@@ -6,6 +6,8 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,9 +24,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,6 +41,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -64,8 +72,8 @@ fun ExShowView(
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = 20.dp,
-            end = 20.dp,
+            start = ExPageGutter,
+            end = ExPageGutter,
             top = contentPadding.calculateTopPadding(),
             bottom = contentPadding.calculateBottomPadding() + 28.dp,
         ),
@@ -75,16 +83,28 @@ fun ExShowView(
                 title = "",
                 backContentDescription = "返回",
                 onBack = { send(ExIntent.Back) },
+                trailingShift = 10.dp,
                 trailing = {
-                    ExIconButton(
-                        icon = MpIconKind.Share,
-                        contentDescription = "分享节目",
-                        onClick = { send(ExIntent.ShareShow(detail.id)) },
-                        size = 40.dp,
-                        iconSize = 18.dp,
-                        glass = false,
-                        tint = p.onSurfaceVariant,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ExIconButton(
+                            icon = MpIconKind.Sliders,
+                            contentDescription = "节目设置",
+                            onClick = { send(ExIntent.OpenShowSettings) },
+                            size = 40.dp,
+                            iconSize = 18.dp,
+                            glass = false,
+                            tint = if (state.showPinned) p.primary else p.onSurfaceVariant,
+                        )
+                        ExIconButton(
+                            icon = MpIconKind.Share,
+                            contentDescription = "分享节目",
+                            onClick = { send(ExIntent.ShareShow(detail.id)) },
+                            size = 40.dp,
+                            iconSize = 18.dp,
+                            glass = false,
+                            tint = p.onSurfaceVariant,
+                        )
+                    }
                 },
             )
         }
@@ -99,7 +119,7 @@ fun ExShowView(
                     shape = RoundedCornerShape(4.dp),
                     monoSize = 44.sp,
                 )
-                Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+                Column(Modifier.padding(horizontal = ExPageGutter, vertical = 16.dp)) {
                     ExText(
                         text = detail.show.name,
                         size = 25.sp,
@@ -197,8 +217,41 @@ fun ExShowView(
         if (intro.isNotEmpty()) {
             item(key = "intro", contentType = "intro") {
                 Column(Modifier.padding(start = 32.dp, end = 32.dp)) {
-                    ExShowIntro(intro)
+                    ExRichShowNotes(
+                        html = detail.descriptionHtml.ifBlank { intro },
+                        fallback = intro,
+                        episodeId = "",
+                        send = send,
+                        topPadding = 10.dp,
+                    )
                 }
+            }
+        }
+        if (detail.link.isNotBlank() || detail.supportUrl.isNotBlank()) {
+            item(key = "show-links", contentType = "intro") {
+                val uri = LocalUriHandler.current
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp, start = 32.dp, end = 32.dp)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (detail.link.isNotBlank()) {
+                        ExChip(text = "节目网站", onClick = { runCatching { uri.openUri(detail.link) } }, height = 30.dp, horizontalPadding = 11.dp)
+                    }
+                    if (detail.supportUrl.isNotBlank()) {
+                        ExChip(text = "赞助节目", onClick = { runCatching { uri.openUri(detail.supportUrl) } }, height = 30.dp, horizontalPadding = 11.dp)
+                    }
+                }
+            }
+        }
+        if (detail.totalCount > 0 || state.showQuery.isNotEmpty()) {
+            item(key = "search", contentType = "search") {
+                ExShowSearchField(
+                    query = state.showQuery,
+                    onQuery = { send(ExIntent.SetShowQuery(it)) },
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                )
             }
         }
         item(key = "chips", contentType = "chips") {
@@ -217,6 +270,21 @@ fun ExShowView(
                         onClick = { send(ExIntent.SetShowTab(tab)) },
                     )
                 }
+                if (detail.episodes.isNotEmpty()) {
+                    Spacer(Modifier.width(8.dp))
+                    ExChip(
+                        text = "全部已听",
+                        onClick = { send(ExIntent.MarkShowPlayed(true)) },
+                        height = 30.dp,
+                        horizontalPadding = 11.dp,
+                    )
+                    ExChip(
+                        text = "全部未听",
+                        onClick = { send(ExIntent.MarkShowPlayed(false)) },
+                        height = 30.dp,
+                        horizontalPadding = 11.dp,
+                    )
+                }
             }
         }
         if (detail.episodes.isEmpty()) {
@@ -231,8 +299,20 @@ fun ExShowView(
             }
         } else {
             item(key = "gap") { Spacer(Modifier.height(4.dp)) }
-            items(detail.episodes, key = { it.id }, contentType = { "episode" }) { ep ->
-                ExShowEpisodeRow(ep, send, modifier = exAnimateItem())
+            itemsIndexed(detail.episodes, key = { _, ep -> ep.id }, contentType = { _, _ -> "episode" }) { idx, ep ->
+                Column(Modifier.animateItem()) {
+                    val prevSeason = detail.episodes.getOrNull(idx - 1)?.season ?: 0
+                    if (ep.season > 0 && ep.season != prevSeason) {
+                        ExText(
+                            text = "第 ${ep.season} 季",
+                            size = 13.sp,
+                            weight = FontWeight.SemiBold,
+                            color = p.onSurfaceVariant,
+                            modifier = Modifier.padding(top = if (idx == 0) 6.dp else 14.dp, bottom = 2.dp),
+                        )
+                    }
+                    ExShowEpisodeRow(ep, send)
+                }
             }
             // 懒加载：滚动到底才追加下一页已拉取到的集数；页脚只在真正进入视口时触发一次。
             if (detail.hasMore) {
@@ -280,9 +360,9 @@ fun ExShowView(
     }
 }
 
-/** 节目简介：默认折叠 4 行，超出可展开；不加卡片容器与标题。 */
+/** 节目简介：默认折叠 4 行，超出可展开；不加卡片容器与标题。发现页榜单预览与节目详情共用。 */
 @Composable
-private fun ExShowIntro(text: String) {
+internal fun ExShowIntro(text: String) {
     val p = exPalette()
     val motionOn = LocalExpressiveMotion.current
     var expanded by remember(text) { mutableStateOf(false) }
@@ -291,7 +371,7 @@ private fun ExShowIntro(text: String) {
         Modifier
             .padding(top = 10.dp)
             .then(
-                if (motionOn) Modifier.animateContentSize(tween(Motion.BASE, easing = Motion.Decel))
+                if (motionOn) Modifier.animateContentSize(tween(Motion.BASE, easing = Motion.Std))
                 else Modifier
             )
     ) {
@@ -323,6 +403,7 @@ private fun ExShowIntro(text: String) {
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun ExShowEpisodeRow(
     ep: ExShowEpisode,
@@ -330,10 +411,15 @@ private fun ExShowEpisodeRow(
     modifier: Modifier = Modifier,
 ) {
     val p = exPalette()
+    var menu by remember(ep.id) { mutableStateOf(false) }
+    Box(modifier) {
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
-            .exClick(onClick = { send(ExIntent.OpenEpisodeDetail(ep.id)) }, pressScale = 0.99f, highlight = 0.04f)
+            .combinedClickable(
+                onClick = { send(ExIntent.OpenEpisodeDetail(ep.id)) },
+                onLongClick = { menu = true },
+            )
             .padding(vertical = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -353,16 +439,41 @@ private fun ExShowEpisodeRow(
                         Spacer(Modifier.width(8.dp))
                         ExEqBars(playing = true, height = 11.dp)
                     }
+                    if (ep.downloaded) {
+                        Spacer(Modifier.width(6.dp))
+                        MpIcon(MpIconKind.DownloadCircle, Modifier.size(13.dp), p.onSurfaceVariant)
+                    }
+                    if (ep.season > 0) {
+                        Spacer(Modifier.width(6.dp))
+                        ExText("S${ep.season}", size = 11.sp, weight = FontWeight.SemiBold, color = p.onSurfaceFaint, maxLines = 1)
+                    }
+                    if (ep.explicit) {
+                        Spacer(Modifier.width(5.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(width = 15.dp, height = 13.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(p.onSurfaceVariant.copy(alpha = 0.7f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            ExText("E", size = 8.5.sp, weight = FontWeight.Bold, color = p.surface)
+                        }
+                    }
                 }
-                ExText(
-                    text = ep.title,
-                    size = 16.sp,
-                    weight = FontWeight.Bold,
-                    maxLines = 2,
-                    lineHeight = 21.sp,
-                    color = if (ep.isCurrent) p.primary else p.onSurface,
-                    modifier = Modifier.padding(top = 2.dp, end = 6.dp),
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (!ep.finished && !ep.partial && !ep.isCurrent) {
+                        Box(Modifier.padding(end = 7.dp).size(6.dp).clip(CircleShape).background(p.primary))
+                    }
+                    ExText(
+                        text = ep.title,
+                        size = 16.sp,
+                        weight = FontWeight.Bold,
+                        maxLines = 2,
+                        lineHeight = 21.sp,
+                        color = if (ep.isCurrent) p.primary else p.onSurface,
+                        modifier = Modifier.padding(top = 2.dp, end = 6.dp),
+                    )
+                }
                 if (ep.partial) {
                     Box(
                         modifier = Modifier
@@ -409,6 +520,168 @@ private fun ExShowEpisodeRow(
                     kind = if (playingThis) MpIconKind.Pause else MpIconKind.Play,
                     modifier = Modifier.size(17.dp),
                     tint = if (ep.isCurrent) p.onPrimary else p.onSurface,
+                )
+            }
+        }
+    }
+    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+        DropdownMenuItem(
+            text = { Text(if (ep.finished) "标为未听" else "标为已听") },
+            onClick = {
+                menu = false
+                send(ExIntent.MarkEpisodePlayed(ep.id, !ep.finished))
+            },
+        )
+        DropdownMenuItem(
+            text = { Text("下一集播放") },
+            onClick = {
+                menu = false
+                send(ExIntent.AddEpisodeToQueueNext(ep.id))
+            },
+        )
+        DropdownMenuItem(
+            text = { Text(if (ep.downloaded) "已下载" else "下载") },
+            onClick = {
+                menu = false
+                send(ExIntent.DownloadEpisode(ep.id))
+            },
+        )
+        DropdownMenuItem(
+            text = { Text("分享") },
+            onClick = {
+                menu = false
+                send(ExIntent.ShareEpisode(ep.id))
+            },
+        )
+    }
+    }
+}
+
+/** 节目页单集搜索框：胶囊底、无边框，清空键仅在有词时出现。 */
+@Composable
+private fun ExShowSearchField(
+    query: String,
+    onQuery: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val p = exPalette()
+    Row(
+        modifier = modifier
+            .height(40.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(p.onSurface.copy(alpha = if (p.dark) 0.07f else 0.05f))
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MpIcon(MpIconKind.Search, Modifier.size(17.dp), p.onSurfaceVariant)
+        Spacer(Modifier.width(8.dp))
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (query.isEmpty()) {
+                ExText("搜索本节目单集", size = 14.sp, weight = FontWeight.Normal, color = p.onSurfaceFaint, maxLines = 1)
+            }
+            BasicTextField(
+                value = query,
+                onValueChange = onQuery,
+                singleLine = true,
+                textStyle = TextStyle(color = p.onSurface, fontSize = 14.sp, fontFamily = ExFontFamily),
+                cursorBrush = SolidColor(p.primary),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (query.isNotEmpty()) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .exClick(onClick = { onQuery("") }, pressScale = 0.9f, highlight = 0.06f),
+                contentAlignment = Alignment.Center,
+            ) {
+                MpIcon(MpIconKind.Close, Modifier.size(14.dp), p.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/** 按节目设置浮层：置顶、专属倍速、自动下载新单集、新单集通知、队列优先。 */
+@Composable
+internal fun ShowSettingsSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
+    val p = exPalette()
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = ExPageGutter, end = 6.dp, top = 4.dp).height(52.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ExText("节目设置", size = 18.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        ExIconButton(
+            icon = MpIconKind.Close,
+            contentDescription = "关闭节目设置",
+            onClick = { send(ExIntent.CloseSheet) },
+            size = 40.dp,
+            iconSize = 18.dp,
+            glass = false,
+            tint = p.onSurfaceVariant,
+        )
+    }
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = ExPageGutter).padding(bottom = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        @Composable
+        fun toggleRow(label: String, checked: Boolean, onToggle: (Boolean) -> Unit) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .exClick(onClick = { onToggle(!checked) }, pressScale = 0.985f, highlight = 0.04f)
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ExText(label, size = 15.sp, weight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                Box(
+                    Modifier
+                        .size(width = 40.dp, height = 24.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (checked) p.primary else p.onSurface.copy(alpha = 0.18f)),
+                    contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
+                ) {
+                    Box(
+                        Modifier
+                            .padding(horizontal = 3.dp)
+                            .size(18.dp)
+                            .clip(CircleShape)
+                            .background(if (checked) p.onPrimary else p.surface)
+                    )
+                }
+            }
+        }
+        toggleRow("置顶节目", state.showPinned) { send(ExIntent.SetShowPinned(it)) }
+        toggleRow("自动下载新单集", state.showAutoDownload) { send(ExIntent.SetShowAutoDownload(it)) }
+        toggleRow("新单集通知", state.showNotifyNew) { send(ExIntent.SetShowNotifyNew(it)) }
+        toggleRow("入队排到下一集", state.showQueueFirst) { send(ExIntent.SetShowQueueFirst(it)) }
+        Spacer(Modifier.height(8.dp))
+        ExText("专属倍速", size = 13.sp, weight = FontWeight.SemiBold, color = p.onSurfaceVariant)
+        Spacer(Modifier.height(6.dp))
+        val override = state.showSpeedOverride
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ExChip(
+                text = "跟随全局",
+                onClick = { send(ExIntent.SetShowSpeedOverride(null)) },
+                selected = override == null,
+                height = 36.dp,
+            )
+            val presets = listOf(0.75f, 0.9f, 1f, 1.1f, 1.25f, 1.5f, 1.75f, 2f)
+            presets.forEach { v ->
+                val selected = override != null && kotlin.math.abs(override - v) < 0.001f
+                ExChip(
+                    text = if (kotlin.math.abs(v - v.toInt()) < 0.001f) "${v.toInt()}×" else "${v}×",
+                    onClick = { send(ExIntent.SetShowSpeedOverride(v)) },
+                    selected = selected,
+                    height = 36.dp,
+                    horizontalPadding = 11.dp,
                 )
             }
         }

@@ -16,11 +16,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,11 +54,13 @@ fun ExDownloadsView(
 ) {
     val p = exPalette()
     val items = state.downloads
+    var confirmClear by remember { mutableStateOf(false) }
+    LaunchedEffect(items.isEmpty()) { if (items.isEmpty()) confirmClear = false }
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = 20.dp,
-            end = 20.dp,
+            start = ExPageGutter,
+            end = ExPageGutter,
             top = contentPadding.calculateTopPadding(),
             bottom = contentPadding.calculateBottomPadding() + 28.dp,
         ),
@@ -132,6 +142,61 @@ fun ExDownloadsView(
                     checked = state.wifiOnlyDownload,
                     onCheckedChange = { send(ExIntent.SetWifiOnlyDownload(it)) },
                 )
+                ExSwitchRow(
+                    label = "听完自动删除",
+                    checked = state.downloadAutoDelete,
+                    onCheckedChange = { send(ExIntent.SetDownloadAutoDelete(it)) },
+                )
+                ExSwitchRow(
+                    label = "只在充电时下载",
+                    checked = state.downloadChargingOnly,
+                    onCheckedChange = { send(ExIntent.SetDownloadChargingOnly(it)) },
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ExText("新单集保留", size = 13.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant)
+                    listOf(0 to "不删除", 3 to "最近 3 集", 5 to "最近 5 集", 10 to "最近 10 集", 20 to "最近 20 集").forEach { (n, label) ->
+                        ExChip(
+                            text = label,
+                            onClick = { send(ExIntent.SetDownloadKeepLatest(n)) },
+                            selected = state.downloadKeepLatest == n,
+                            height = 30.dp,
+                            horizontalPadding = 11.dp,
+                        )
+                    }
+                }
+            }
+        }
+        if (state.downloadsGroups.isNotEmpty()) {
+            item(key = "groups", contentType = "groups") {
+                Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                    state.downloadsGroups.forEach { g ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ExText(
+                                text = g.showName,
+                                size = 13.sp,
+                                weight = FontWeight.Medium,
+                                color = p.onSurfaceVariant,
+                                maxLines = 1,
+                                modifier = Modifier.weight(1f),
+                            )
+                            ExText(
+                                text = "${g.count} 集 · ${ExFormat.bytes(g.bytes)}",
+                                size = 12.5.sp,
+                                weight = FontWeight.Medium,
+                                color = p.onSurfaceFaint,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
             }
         }
         if (items.isEmpty()) {
@@ -141,7 +206,7 @@ fun ExDownloadsView(
                     size = 14.sp,
                     weight = FontWeight.Medium,
                     color = p.onSurfaceFaint,
-                    modifier = Modifier.padding(top = 22.dp),
+                    modifier = Modifier.exEmptyAppear().padding(top = 22.dp),
                 )
             }
         } else {
@@ -157,11 +222,25 @@ fun ExDownloadsView(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50.dp))
-                            .exClick(onClick = { send(ExIntent.ClearDownloads) }, pressScale = 0.95f, highlight = 0.05f)
+                            .background(if (confirmClear) p.surfaceHigh else Color.Transparent)
+                            .exClick(
+                                onClick = {
+                                    if (confirmClear) {
+                                        confirmClear = false
+                                        send(ExIntent.ConfirmClearDownloads)
+                                    } else confirmClear = true
+                                },
+                                pressScale = 0.95f, highlight = 0.05f,
+                            )
                             .padding(horizontal = 18.dp, vertical = 10.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        ExText("全部删除", size = 13.sp, weight = FontWeight.SemiBold, color = p.onSurfaceVariant)
+                        ExText(
+                            if (confirmClear) "确认删除全部下载" else "全部删除",
+                            size = 13.sp,
+                            weight = FontWeight.SemiBold,
+                            color = if (confirmClear) p.primary else p.onSurfaceVariant,
+                        )
                     }
                 }
             }

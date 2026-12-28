@@ -131,6 +131,26 @@ class ExpressiveApplePlayerUiTest {
     }
 
     @Test
+    fun apple_player_distinguishes_loading_and_failure_from_empty_lyrics() {
+        launch()
+        val noTranscript = eps.mapIndexed { i, e -> if (i == 0) e.copy(transcript = emptyList()) else e }
+        compose.runOnIdle {
+            state = state.copy(episodes = noTranscript, transcriptLoading = true)
+        }
+        compose.onNodeWithText("正在加载歌词…").assertExists()
+        compose.onNodeWithText("暂无歌词").assertDoesNotExist()
+        compose.runOnIdle {
+            state = state.copy(transcriptLoading = false, transcriptError = "文字稿加载失败")
+        }
+        compose.onNodeWithText("歌词加载失败").assertExists()
+        compose.onNodeWithText("正在加载歌词…").assertDoesNotExist()
+        compose.runOnIdle {
+            state = state.copy(transcriptError = null)
+        }
+        compose.onNodeWithText("暂无歌词").assertExists()
+    }
+
+    @Test
     fun apple_music_transport_and_dock_dispatch_playback_intents() {
         launch()
         compose.onNodeWithContentDescription("后退 15 秒").performClick()
@@ -140,7 +160,7 @@ class ExpressiveApplePlayerUiTest {
         compose.onNodeWithContentDescription("播放").performClick()
         assertEquals(ExIntent.TogglePlay, intents.last())
         compose.onNodeWithContentDescription("播放速度 1.0×").performClick()
-        assertEquals(ExIntent.CycleSpeed, intents.last())
+        assertEquals(ExIntent.OpenSpeed, intents.last())
         compose.onNodeWithContentDescription("单集详情").performClick()
         assertEquals(ExIntent.OpenEpisodeDetail("ep-0"), intents.last())
         compose.onNodeWithContentDescription("本集笔记").performClick()

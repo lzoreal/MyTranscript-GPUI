@@ -6,6 +6,7 @@ import com.myt.cover.model.Chapter
 import com.myt.cover.model.Episode
 import com.myt.cover.model.Show
 import com.myt.cover.model.WordTime
+import com.myt.cover.playback.LiveAsrRules
 import com.myt.cover.reader.SearchField
 import com.myt.cover.reader.SearchHit
 import com.myt.cover.reader.SkipLevel
@@ -36,7 +37,7 @@ data class ExCalendar(
     val todayMs: Long = 0L,
     /** 日期（本地零点毫秒）→ 当天发布的单集（按发布时间升序）。 */
     val releasedByDay: Map<Long, List<ExEpisode>> = emptyMap(),
-    /** 各订阅节目的下集预测（按预计日期升序，超期回填今天的排最前）。 */
+    /** 各订阅节目的下集预测（按预计日期升序）。 */
     val predictions: List<ExShowPrediction> = emptyList(),
     /** 已订阅节目总数。 */
     val subscribed: Int = 0,
@@ -44,19 +45,19 @@ data class ExCalendar(
     val unpredicted: Int = 0,
 )
 
-/** 某个订阅节目的下集预测：上次发布日 + 最近至多 8 次发布间隔的平均值。 */
+/** 某个订阅节目的下集预测：优先按星期排期推算，拟合不上时按平均发布间隔兜底。 */
 @Immutable
 data class ExShowPrediction(
     val show: Show,
-    /** 预计下次更新的日期（本地零点毫秒）；预计已过时就是今天。 */
+    /** 预计下次更新的本地日期（本地零点毫秒）；已超期时仍是推算出的那一天，不回填今天。 */
     val dueDayMs: Long,
     /** 上一集发布的日期（本地零点毫秒）。 */
     val lastDayMs: Long,
-    /** 平均发布间隔（天，四舍五入且至少 1）。 */
-    val intervalDays: Int,
     /** 预计日期已经过去几天；0 = 今天或未来。 */
     val overdueDays: Int,
-    /** 参与平均的间隔数。 */
+    /** 排期说明：「每周一、三更新」「工作日更新」「每天更新」或「平均 14 天一更」。 */
+    val scheduleLabel: String,
+    /** 参与统计的间隔数（最多 8 个）。 */
     val gapCount: Int,
 )
 
@@ -94,7 +95,8 @@ enum class ExTrTab(val label: String) {
 
 /** 底部 Sheet。 */
 enum class ExSheet {
-    None, Queue, Features, Reader, Line, Word, Share, AddFeed, Station, AddStation, RadioSleep, RadioLyrics, RadioMore,
+    None, Queue, Features, Reader, Line, Word, Share, ShareLine, AddFeed, Station, AddStation, RadioSleep, RadioLyrics, RadioMore,
+    /** 播放页：章节列表 / 倍速面板 / 睡眠定时面板；节目页：按节目设置。 */ Chapters, Speed, Sleep, ShowSettings,
     /** 字幕页「更多」：阅读设置 / 本集文字稿（复制·导出·重载）/ 学习工具 / 离线转写。 */
     ReaderMore,
     /** 字幕页「导出文字稿」格式选择（SRT / JSON）。 */
@@ -294,6 +296,9 @@ data class ExExcerptItem(
     /** 「单集标题 · 节目名」，都缺省时为「未知单集」。 */
     val source: String,
     val startSec: Double,
+    val endSec: Double = 0.0,
+    val episodeTitle: String = "",
+    val showName: String = "",
 )
 
 /** 书签一行：英文原句 + 可选译文 + 出处（节目 · 第 N 秒）。 */
@@ -306,6 +311,8 @@ data class ExBookmarkItem(
     val line: String,
     val source: String,
     val startSec: Double,
+    /** 用户改名后的标题；空串时显示原句。 */
+    val title: String = "",
 )
 
 /** 笔记一行：引用句 + 可选笔记正文 + 出处（节目 · M月d日 HH:mm）。 */
@@ -345,6 +352,32 @@ data class ExDownloadItem(
     val fraction: Float,
     /** 已下载完成（可点开单集）。 */
     val done: Boolean,
+)
+
+/** 下载页按节目汇总的占用（真实字节 / 集数）。 */
+data class ExDownloadGroup(val showName: String, val bytes: Long, val count: Int)
+
+/** 单句/摘录引用卡与分享面板数据。 */
+data class ExLineShare(
+    val episodeId: String,
+    val showName: String,
+    val episodeTitle: String,
+    val en: String,
+    val zh: String,
+    val clock: String,
+    val startSec: Double,
+    val link: String,
+)
+
+/** 全局文字稿搜索命中（跨已缓存文字稿的单集）。 */
+data class ExSearchTranscriptHit(
+    val episodeId: String,
+    val title: String,
+    val showName: String,
+    val snippet: String,
+    val snippetZh: String,
+    val startSec: Double,
+    val clock: String,
 )
 
 /** 节目卡片（发现页排行榜 / 本站目录 / 订阅态共用）：封面 + 名称 + 「主播 · 分类」+ 订阅态。 */
@@ -391,6 +424,31 @@ data class ExChartEntry(
     val busy: Boolean,
 )
 
+/** 榜单节目预览里的一条最近单集：标题 + 日期 + 时长（秒）。 */
+@Immutable
+data class ExChartEpisode(
+    val title: String,
+    val date: String,
+    val seconds: Int,
+)
+
+/** 榜单节目站内预览的异步详情：RSS 频道简介 + 最近单集 + 订阅态。 */
+@Immutable
+data class ExChartPreviewDetail(
+    val appleId: String,
+    val feedUrl: String = "",
+    val loading: Boolean = false,
+    val description: String = "",
+    val episodes: List<ExChartEpisode> = emptyList(),
+    val error: String? = null,
+    /** 已订阅时对应本地节目 id（用于「查看节目」）；未订阅为 null。 */
+    val subscribedShowId: String? = null,
+    /** feed 已注册、正在载入订阅。 */
+    val pending: Boolean = false,
+) {
+    val hasFeed: Boolean get() = feedUrl.startsWith("http://") || feedUrl.startsWith("https://")
+}
+
 /** 节目详情里的一条单集：标题 + 「日期 · 时长」+ 文字稿等标记 + 收听进度与播放态。 */
 @Immutable
 data class ExShowEpisode(
@@ -404,6 +462,10 @@ data class ExShowEpisode(
     val fraction: Float,
     val isCurrent: Boolean,
     val playing: Boolean,
+    /** 季编号（0 = 未提供）；界面在季变化处插入分组标题。 */
+    val season: Int = 0,
+    val explicit: Boolean = false,
+    val downloaded: Boolean = false,
 )
 
 /** 节目详情（仅 ShowDetail 视图填充）：hero + 订阅态 + 当前筛选下的单集列表。 */
@@ -427,6 +489,11 @@ data class ExShowDetail(
     val feedLoading: Boolean = false,
     /** 完整集数拉取失败的原因；已有目录集数继续可用。 */
     val feedError: String? = null,
+    /** 频道简介原始 HTML（Show notes 富文本，支持链接）。 */
+    val descriptionHtml: String = "",
+    /** 节目主页 / 赞助链接。 */
+    val link: String = "",
+    val supportUrl: String = "",
 ) {
     val hasMore: Boolean get() = episodes.size < totalCount
 }
@@ -440,6 +507,8 @@ data class ExEpisodeChapter(
     val startSec: Int,
     val clock: String,
     val active: Boolean,
+    val img: String = "",
+    val url: String = "",
 )
 
 /** 单集详情（仅 EpisodeDetail 视图填充）：对应经典 EpisodeScreen 的首屏与正文。 */
@@ -479,6 +548,16 @@ data class ExEpisodeDetail(
     val lines: List<ExTranscriptLine>,
     val bilingual: Boolean,
     val description: String,
+    /** Show notes 原始 HTML（链接 / 时间戳富文本）。 */
+    val descriptionHtml: String = "",
+    val inQueue: Boolean = false,
+    val isPlayed: Boolean = false,
+    val artworkUrl: String = "",
+    val explicit: Boolean = false,
+    val link: String = "",
+    val episodeNumberLabel: String = "",
+    val showLink: String = "",
+    val showSupportUrl: String = "",
 )
 
 /** 广告区间面板里的一段：起止秒 + 类型标签（广告 / 自我推广 / 寒暄）+ 是否 AI / 强命中 + 命中理由。 */
@@ -604,6 +683,8 @@ data class ExLiveAsr(
     val paused: Boolean = false,
     val leadSecs: Int = 60,
     val moduleOn: Boolean = true,
+    /** 单集直读失败后回退到播放器输出抽头：跟随播放、无提前量（不显示「跟随直播」）。 */
+    val tapped: Boolean = false,
 ) {
     /** 这一集（当前在播单集）是否正由实时识别接管文字稿。 */
     fun here(episodeId: String?): Boolean = on && episodeId != null && this.episodeId == episodeId
@@ -977,7 +1058,58 @@ data class ExYearPreview(
  * 也不直接读写 `PrefsStore`。这样主题包可以整包替换/删除，不会反噬领域层。
  */
 @Immutable
+/** ExUiState 的扩展字段分组（全部默认值，旧状态构造无需改动）。 */
+data class ExUiExtras(
+    val sleepRemainingMin: Int? = null,
+    val sleepFade: Boolean = true,
+    val skipSilence: Boolean = false,
+    val loudnessBoost: Boolean = false,
+    val speedPerShow: Boolean = false,
+    val queueUndo: Boolean = false,
+    val inboxUndo: Boolean = false,
+    val downloadAutoDelete: Boolean = false,
+    val downloadKeepLatest: Int = 0,
+    val downloadChargingOnly: Boolean = false,
+    val downloadsGroups: List<ExDownloadGroup> = emptyList(),
+    val showQuery: String = "",
+    val showPinned: Boolean = false,
+    val showSpeedOverride: Float? = null,
+    val showAutoDownload: Boolean = false,
+    val showNotifyNew: Boolean = true,
+    val showQueueFirst: Boolean = false,
+    val searchTranscriptHits: List<ExSearchTranscriptHit> = emptyList(),
+    val searchTranscriptLoading: Boolean = false,
+    val queueAutoDownload: Boolean = false,
+    val newEpisodeNotify: Boolean = true,
+    val lineShare: ExLineShare? = null,
+)
+
+val ExUiState.sleepRemainingMin: Int? get() = extras.sleepRemainingMin
+val ExUiState.sleepFade: Boolean get() = extras.sleepFade
+val ExUiState.skipSilence: Boolean get() = extras.skipSilence
+val ExUiState.loudnessBoost: Boolean get() = extras.loudnessBoost
+val ExUiState.speedPerShow: Boolean get() = extras.speedPerShow
+val ExUiState.queueUndo: Boolean get() = extras.queueUndo
+val ExUiState.inboxUndo: Boolean get() = extras.inboxUndo
+val ExUiState.downloadAutoDelete: Boolean get() = extras.downloadAutoDelete
+val ExUiState.downloadKeepLatest: Int get() = extras.downloadKeepLatest
+val ExUiState.downloadChargingOnly: Boolean get() = extras.downloadChargingOnly
+val ExUiState.downloadsGroups: List<ExDownloadGroup> get() = extras.downloadsGroups
+val ExUiState.showQuery: String get() = extras.showQuery
+val ExUiState.showPinned: Boolean get() = extras.showPinned
+val ExUiState.showSpeedOverride: Float? get() = extras.showSpeedOverride
+val ExUiState.showAutoDownload: Boolean get() = extras.showAutoDownload
+val ExUiState.showNotifyNew: Boolean get() = extras.showNotifyNew
+val ExUiState.showQueueFirst: Boolean get() = extras.showQueueFirst
+val ExUiState.searchTranscriptHits: List<ExSearchTranscriptHit> get() = extras.searchTranscriptHits
+val ExUiState.searchTranscriptLoading: Boolean get() = extras.searchTranscriptLoading
+val ExUiState.queueAutoDownload: Boolean get() = extras.queueAutoDownload
+val ExUiState.newEpisodeNotify: Boolean get() = extras.newEpisodeNotify
+val ExUiState.lineShare: ExLineShare? get() = extras.lineShare
+
 data class ExUiState(
+    /** 近一轮新增的播放增强 / 下载自动化 / 节目偏好 / 搜索文字稿 / 浮层引用等扩展字段；独立分组避免主构造函数超过 JVM 255 槽上限。 */
+    val extras: ExUiExtras = ExUiExtras(),
     val view: ExView = ExView.Home,
     val sheet: ExSheet = ExSheet.None,
     /** 底栏长按上下文菜单（null = 未打开）；点空白 / 关闭 / 返回键 / 选中任一行后收起。 */
@@ -1141,7 +1273,7 @@ data class ExUiState(
     val feedInput: String = "",
     /** 添加订阅浮层里的「推荐订阅」：与经典 AddFeedSheet 同两份（daily / hidden 在目录里的节目）。 */
     val feedRecommended: List<ExShowCard> = emptyList(),
-    /** 订阅节目的「更新日历」：已发布单集按天归组 + 各节目按平均发布间隔推算的下集日期（仅日历页填充）。 */
+    /** 订阅节目的「更新日历」：已发布单集按天归组 + 各节目推算的下集日期（仅日历页填充）。 */
     val calendar: ExCalendar = ExCalendar(),
     /** 更新日历显示的月份（`year * 12 + month0`）；-1 = 跟随今天所在月。 */
     val calendarMonth: Int = -1,
@@ -1154,8 +1286,10 @@ data class ExUiState(
     val chartLoading: Boolean = false,
     val chartError: String? = null,
     val chartEntries: List<ExChartEntry> = emptyList(),
-    /** 打开榜单浮层时直接进入某条节目的站内预览（发现页排行榜真封面卡片点按）。 */
+    /** 当前展开的榜单节目站内预览 id（发现页封面卡直达 / 榜单列表行点击）；null = 未展开。 */
     val chartPreviewId: String? = null,
+    /** 榜单节目预览的异步详情（RSS 简介 / 最近单集）；随预览打开加载、关闭清空。 */
+    val chartPreviewDetail: ExChartPreviewDetail? = null,
 
     // ---- 年度榜单档案（发现页入口 → ExView.YearEnd；与 Windows「年度档案」同口径）----
     /** 当前快照（本地缓存 / 内置 / 远程更新后）；null = 正在加载。 */
@@ -1491,7 +1625,22 @@ data class ExUiState(
             return q.isNotEmpty() && (!searchOnlineMatched || searchOnlineLoading)
         }
 
-    val transcript: List<ExTranscriptLine> get() = nowPlaying?.transcript.orEmpty()
+    val transcript: List<ExTranscriptLine> get() {
+        val np = nowPlaying
+        // 实时识别直接接入原有文字稿数据：识别行按播放头同步后映射成同一套 ExTranscriptLine，
+        // 字幕页 / 专注模式 / 播放页字幕条都复用原有排版与高亮，不再另起实时识别界面。
+        if (np != null && live.here(np.id)) {
+            val ll = live.lines
+            return ll.mapIndexed { i, l ->
+                ExTranscriptLine(
+                    startSec = l.atSec,
+                    endSec = ll.getOrNull(i + 1)?.atSec ?: (l.atSec + LiveAsrRules.CHUNK_SEC),
+                    en = l.text,
+                )
+            }
+        }
+        return np?.transcript.orEmpty()
+    }
 
     /** 查找生效态：查找栏展开、关键词非空、且确实算出了命中列表（关键词清空时视为未生效）。 */
     val trSearchLive: Boolean get() = trSearchOpen && trSearchQuery.isNotBlank()
@@ -1521,7 +1670,12 @@ data class ExUiState(
      * 避免播到稿尾或句间长静音时最后一句/下一句前空档仍一直亮着、逐词高亮停在最后一个词。
      */
     val transcriptActiveLine: Int
-        get() = activeTranscriptLineIndex(transcript, positionMs / 1000.0)
+        get() {
+            val np = nowPlaying
+            // 实时识别的可见行已经按播放头同步过：当前句恒为最后一行（句间静音也保持高亮，不跳回）。
+            if (np != null && live.here(np.id)) return live.lines.lastIndex
+            return activeTranscriptLineIndex(transcript, positionMs / 1000.0)
+        }
 
     val chapters: List<Chapter> get() = nowPlaying?.chapters.orEmpty()
 }
@@ -1636,8 +1790,12 @@ sealed interface ExIntent {
     /** 点分类芯片：同名再点取消（传 null 直接取消）。 */
     data class SetDiscoverChip(val chip: String?) : ExIntent
     data object OpenChart : ExIntent
-    /** 从发现页「排行榜」真封面卡进入榜单浮层并直接展开该条目的站内预览。 */
+    /** 从发现页「排行榜」真封面卡直接展开该条目的站内预览（不先叠排行榜列表）。 */
     data class OpenChartEntry(val appleId: String) : ExIntent
+    /** 排行榜列表内点某行：在榜单浮层之上展开该条目的站内预览。 */
+    data class OpenChartPreview(val appleId: String) : ExIntent
+    /** 收起榜单节目预览：从发现页封面进入时回到发现页，从榜单列表进入时回到榜单列表。 */
+    data object CloseChartPreview : ExIntent
     data object CloseChart : ExIntent
     data class SelectChartRegion(val region: String) : ExIntent
     data class SelectChartTab(val tab: String) : ExIntent
@@ -2025,6 +2183,69 @@ sealed interface ExIntent {
     data class ToggleWordKnown(val word: String) : ExIntent
     /** 移出生词本（关闭查词卡）。 */
     data class RemoveWord(val word: String) : ExIntent
+    // ---- 播客细节增强（2026-12-28）----
+    /** 手动标为已听 / 未听。 */
+    data class MarkEpisodePlayed(val id: String, val played: Boolean) : ExIntent
+    /** 批量标为已听 / 未听。 */
+    data class MarkEpisodesPlayed(val ids: List<String>, val played: Boolean) : ExIntent
+    /** 从头播放（忽略进度与跳过片头）。 */
+    data class PlayFromStart(val id: String) : ExIntent
+    /** 队列：插到最前（稍后播放）。 */
+    data class AddEpisodeToQueueNext(val id: String) : ExIntent
+    /** 队列：清空后一步撤销。 */
+    data object UndoClearQueue : ExIntent
+    /** 收件箱：移除后一步撤销 / 批量已读未读。 */
+    data object UndoRemoveInboxItem : ExIntent
+    data class MarkInboxBatchRead(val ids: List<String>, val read: Boolean) : ExIntent
+    /** 书签：删除 / 改名。 */
+    data class DeleteBookmark(val id: String) : ExIntent
+    data class RenameBookmark(val id: String, val title: String) : ExIntent
+    /** 笔记：删除 / 修改正文。 */
+    data class DeleteNote(val episodeId: String, val at: Long) : ExIntent
+    data class UpdateNote(val episodeId: String, val at: Long, val body: String) : ExIntent
+    /** 摘录 / 单句引用：关闭分享卡浮层 / 复制文本由 UI 写剪贴板后回 toast。 */
+    data object CloseLineShare : ExIntent
+    data class OpenExcerptShare(val id: String) : ExIntent
+    data class OpenLineShare(
+        val episodeId: String,
+        val en: String,
+        val zh: String,
+        val startSec: Double,
+    ) : ExIntent
+    /** 睡眠定时延长 5 分钟（仅倒计时模式）。 */
+    data object OpenShowSettings : ExIntent
+    data object OpenChapters : ExIntent
+    data object OpenSpeed : ExIntent
+    data object OpenSleep : ExIntent
+    /** 通用轻提示（UI 复制到剪贴板等动作后的反馈）。 */
+    data class Toast(val message: String) : ExIntent
+    /** 摘录本：导出 Markdown 文件（宿主拉起系统保存框）。 */
+    data object ExportExcerptsMarkdown : ExIntent
+    /** 单句 / 摘录引用卡：调起系统分享。 */
+    data object ShareLineSystem : ExIntent
+    data object ExtendSleep : ExIntent
+    /** 当前播放集倍速细调（0.1 步进，-1 降 / +1 升，按节目覆盖优先）。 */
+    data class SpeedStep(val delta: Int) : ExIntent
+    /** 节目详情：单集搜索词 / 按节目开关。 */
+    data class SetShowQuery(val query: String) : ExIntent
+    data class SetShowPinned(val pinned: Boolean) : ExIntent
+    data class SetShowSpeedOverride(val speed: Float?) : ExIntent
+    data class SetShowAutoDownload(val on: Boolean) : ExIntent
+    data class SetShowNotifyNew(val on: Boolean) : ExIntent
+    data class SetShowQueueFirst(val on: Boolean) : ExIntent
+    /** 节目详情：把当前节目已加载的单集全部标为已听 / 未听。 */
+    data class MarkShowPlayed(val played: Boolean) : ExIntent
+    /** 设置：播放增强 / 下载自动化 / 新单集通知。 */
+    data class SetSkipSilence(val on: Boolean) : ExIntent
+    data class SetLoudnessBoost(val on: Boolean) : ExIntent
+    data class SetSleepFade(val on: Boolean) : ExIntent
+    data class SetDownloadAutoDelete(val on: Boolean) : ExIntent
+    data class SetDownloadKeepLatest(val count: Int) : ExIntent
+    data class SetDownloadChargingOnly(val on: Boolean) : ExIntent
+    data class SetQueueAutoDownload(val on: Boolean) : ExIntent
+    data class SetNewEpisodeNotify(val on: Boolean) : ExIntent
+    /** 设置 / 下载页：全部删除下载（UI 二次确认后发）。 */
+    data object ConfirmClearDownloads : ExIntent
     data class SetAppearance(val mode: ExAppearance) : ExIntent
     data class SetPlayerStyle(val style: ExPlayerStyle) : ExIntent
     data class SetGlass(val on: Boolean) : ExIntent

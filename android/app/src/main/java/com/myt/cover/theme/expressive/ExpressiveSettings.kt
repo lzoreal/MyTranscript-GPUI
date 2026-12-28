@@ -147,6 +147,7 @@ fun ExSettingsView(
             title = "设置",
             backContentDescription = "返回",
             onBack = { send(ExIntent.Back) },
+            trailingShift = 10.dp,
             trailing = {
                 ExGlyphButton(
                     glyph = if (state.dark) ExGlyphKind.Sun else ExGlyphKind.Moon,
@@ -229,8 +230,18 @@ fun ExSettingsView(
             ExSwitchRow("液态玻璃", state.glass, onCheckedChange = { send(ExIntent.SetGlass(it)) })
             AnimatedVisibility(
                 visible = state.glass,
-                enter = if (state.motion) fadeIn(tween(160)) + expandVertically(tween(180)) else EnterTransition.None,
-                exit = if (state.motion) fadeOut(tween(120)) + shrinkVertically(tween(140)) else ExitTransition.None,
+                enter = if (state.motion) {
+                    fadeIn(tween(Motion.CONTROL, easing = Motion.Decel)) +
+                        expandVertically(tween(Motion.CONTENT, easing = Motion.Decel))
+                } else {
+                    EnterTransition.None
+                },
+                exit = if (state.motion) {
+                    fadeOut(tween(Motion.FAST, easing = Motion.Accel)) +
+                        shrinkVertically(tween(Motion.EXIT, easing = Motion.Accel))
+                } else {
+                    ExitTransition.None
+                },
             ) {
                 ExGlassStrengthControl(strength = state.glassStrength, send = send)
             }
@@ -293,6 +304,9 @@ fun ExSettingsView(
             ExSwitchRow("自动连播下一集", state.autoNext, onCheckedChange = { send(ExIntent.SetAutoNext(it)) })
             ExSwitchRow("无缝接续（跳过片尾）", state.gapless, onCheckedChange = { send(ExIntent.SetGapless(it)) })
             ExSwitchRow("跳过片头", state.skipIntro, onCheckedChange = { send(ExIntent.SetSkipIntro(it)) })
+            ExSwitchRow("音量均衡", state.loudnessBoost, onCheckedChange = { send(ExIntent.SetLoudnessBoost(it)) })
+            ExSwitchRow("静音跳过", state.skipSilence, onCheckedChange = { send(ExIntent.SetSkipSilence(it)) })
+            ExSwitchRow("睡眠淡出", state.sleepFade, onCheckedChange = { send(ExIntent.SetSleepFade(it)) })
             ExSettingsChoice(
                 label = "默认倍速",
                 options = AppViewModel.SPEED_OPTIONS.map { it to (it.toString().removeSuffix(".0") + "×") },
@@ -413,6 +427,16 @@ fun ExSettingsView(
             ExSwitchRow("新单集进收件箱", state.autoInbox, onCheckedChange = { send(ExIntent.SetAutoInbox(it)) })
             ExSwitchRow("只推我订阅的节目", state.inboxSubsOnly, onCheckedChange = { send(ExIntent.SetInboxSubsOnly(it)) })
             ExSwitchRow("新单集自动下载", state.autoDownloadLatest, onCheckedChange = { send(ExIntent.SetAutoDownloadLatest(it)) })
+            ExSwitchRow("队列自动下载", state.queueAutoDownload, onCheckedChange = { send(ExIntent.SetQueueAutoDownload(it)) })
+            ExSwitchRow("新单集通知", state.newEpisodeNotify, onCheckedChange = { send(ExIntent.SetNewEpisodeNotify(it)) })
+            ExSwitchRow("听完自动删除下载", state.downloadAutoDelete, onCheckedChange = { send(ExIntent.SetDownloadAutoDelete(it)) })
+            ExSwitchRow("只在充电时下载", state.downloadChargingOnly, onCheckedChange = { send(ExIntent.SetDownloadChargingOnly(it)) })
+            ExSettingsChoice(
+                label = "新单集保留",
+                options = listOf(0 to "不删除", 3 to "最近 3 集", 5 to "最近 5 集", 10 to "最近 10 集", 20 to "最近 20 集"),
+                selected = state.downloadKeepLatest,
+                onSelect = { send(ExIntent.SetDownloadKeepLatest(it)) },
+            )
         }
         Spacer(Modifier.height(16.dp))
         }
@@ -1213,8 +1237,18 @@ private fun ExCollapse(visible: Boolean, content: @Composable () -> Unit) {
     val motionOn = LocalExpressiveMotion.current
     AnimatedVisibility(
         visible = visible,
-        enter = if (motionOn) fadeIn(tween(160)) + expandVertically(tween(180)) else EnterTransition.None,
-        exit = if (motionOn) fadeOut(tween(120)) + shrinkVertically(tween(140)) else ExitTransition.None,
+        enter = if (motionOn) {
+            fadeIn(tween(Motion.CONTROL, easing = Motion.Decel)) +
+                expandVertically(tween(Motion.CONTENT, easing = Motion.Decel))
+        } else {
+            EnterTransition.None
+        },
+        exit = if (motionOn) {
+            fadeOut(tween(Motion.FAST, easing = Motion.Accel)) +
+                shrinkVertically(tween(Motion.EXIT, easing = Motion.Accel))
+        } else {
+            ExitTransition.None
+        },
     ) {
         content()
     }
@@ -1706,56 +1740,68 @@ fun ExSheetHost(
                         .clip(RoundedCornerShape(50))
                         .background(p.onSurface.copy(alpha = 0.26f))
                 )
-                if (!motionOn) {
-                    when (lastSheet) {
-                        ExSheet.Queue -> QueueSheetBody(state, send)
-                        ExSheet.Features -> FeaturesSheetBody(state, send)
-                        ExSheet.Reader -> ReaderSheetBody(state, send)
-                        ExSheet.Line -> LineSheetBody(state, send)
-                        ExSheet.Word -> WordSheetBody(state, send, defineWord)
-                        ExSheet.Share -> ShareSheetBody(state, send)
-                        ExSheet.AddFeed -> AddFeedSheetBody(state, send)
-                        ExSheet.Station -> StationSheetBody(state, send)
-                        ExSheet.AddStation -> AddStationSheetBody(state, send)
-                        ExSheet.RadioSleep -> RadioSleepSheetBody(state, send)
-                        ExSheet.RadioLyrics -> RadioLyricsSheetBody(state, send)
-                        ExSheet.RadioMore -> RadioMoreSheetBody(state, send)
-                        ExSheet.ReaderMore -> ReaderMoreSheetBody(state, send)
-                        ExSheet.ReaderExport -> ReaderExportSheetBody(state, send)
-                        ExSheet.ReaderAsk -> ReaderPanelSheetBody(state, send, ExSheet.ReaderAsk)
-                        ExSheet.ReaderAd -> ReaderPanelSheetBody(state, send, ExSheet.ReaderAd)
-                        ExSheet.ReaderAsr -> ReaderPanelSheetBody(state, send, ExSheet.ReaderAsr)
-                        ExSheet.None -> Unit
-                    }
-                } else {
-                    AnimatedContent(
-                        targetState = lastSheet,
-                        transitionSpec = {
-                            fadeIn(tween(Motion.BASE, easing = Motion.Decel)) togetherWith
-                                fadeOut(tween(Motion.EXIT, easing = Motion.Accel))
-                        },
-                        label = "exSheetBody",
-                    ) { which ->
-                        Column(Modifier.fillMaxWidth()) {
-                            when (which) {
-                                ExSheet.Queue -> QueueSheetBody(state, send)
-                                ExSheet.Features -> FeaturesSheetBody(state, send)
-                                ExSheet.Reader -> ReaderSheetBody(state, send)
-                                ExSheet.Line -> LineSheetBody(state, send)
-                                ExSheet.Word -> WordSheetBody(state, send, defineWord)
-                                ExSheet.Share -> ShareSheetBody(state, send)
-                                ExSheet.AddFeed -> AddFeedSheetBody(state, send)
-                                ExSheet.Station -> StationSheetBody(state, send)
-                                ExSheet.AddStation -> AddStationSheetBody(state, send)
-                                ExSheet.RadioSleep -> RadioSleepSheetBody(state, send)
-                                ExSheet.RadioLyrics -> RadioLyricsSheetBody(state, send)
-                                ExSheet.RadioMore -> RadioMoreSheetBody(state, send)
-                                ExSheet.ReaderMore -> ReaderMoreSheetBody(state, send)
-                                ExSheet.ReaderExport -> ReaderExportSheetBody(state, send)
-                                ExSheet.ReaderAsk -> ReaderPanelSheetBody(state, send, ExSheet.ReaderAsk)
-                                ExSheet.ReaderAd -> ReaderPanelSheetBody(state, send, ExSheet.ReaderAd)
-                                ExSheet.ReaderAsr -> ReaderPanelSheetBody(state, send, ExSheet.ReaderAsr)
-                                ExSheet.None -> Unit
+                ExNoBackdrop {
+                    if (!motionOn) {
+                        when (lastSheet) {
+                            ExSheet.Queue -> QueueSheetBody(state, send)
+                            ExSheet.Features -> FeaturesSheetBody(state, send)
+                            ExSheet.Reader -> ReaderSheetBody(state, send)
+                            ExSheet.Line -> LineSheetBody(state, send)
+                            ExSheet.Word -> WordSheetBody(state, send, defineWord)
+                            ExSheet.Share -> ShareSheetBody(state, send)
+                            ExSheet.ShareLine -> ShareLineSheetBody(state, send)
+                            ExSheet.Chapters -> ChaptersSheetBody(state, send)
+                            ExSheet.ShowSettings -> ShowSettingsSheetBody(state, send)
+                            ExSheet.Speed -> SpeedSheetBody(state, send)
+                            ExSheet.Sleep -> SleepSheetBody(state, send)
+                            ExSheet.AddFeed -> AddFeedSheetBody(state, send)
+                            ExSheet.Station -> StationSheetBody(state, send)
+                            ExSheet.AddStation -> AddStationSheetBody(state, send)
+                            ExSheet.RadioSleep -> RadioSleepSheetBody(state, send)
+                            ExSheet.RadioLyrics -> RadioLyricsSheetBody(state, send)
+                            ExSheet.RadioMore -> RadioMoreSheetBody(state, send)
+                            ExSheet.ReaderMore -> ReaderMoreSheetBody(state, send)
+                            ExSheet.ReaderExport -> ReaderExportSheetBody(state, send)
+                            ExSheet.ReaderAsk -> ReaderPanelSheetBody(state, send, ExSheet.ReaderAsk)
+                            ExSheet.ReaderAd -> ReaderPanelSheetBody(state, send, ExSheet.ReaderAd)
+                            ExSheet.ReaderAsr -> ReaderPanelSheetBody(state, send, ExSheet.ReaderAsr)
+                            ExSheet.None -> Unit
+                        }
+                    } else {
+                        AnimatedContent(
+                            targetState = lastSheet,
+                            transitionSpec = {
+                                fadeIn(tween(Motion.BASE, easing = Motion.Decel)) togetherWith
+                                    fadeOut(tween(Motion.EXIT, easing = Motion.Accel))
+                            },
+                            label = "exSheetBody",
+                        ) { which ->
+                            Column(Modifier.fillMaxWidth()) {
+                                when (which) {
+                                    ExSheet.Queue -> QueueSheetBody(state, send)
+                                    ExSheet.Features -> FeaturesSheetBody(state, send)
+                                    ExSheet.Reader -> ReaderSheetBody(state, send)
+                                    ExSheet.Line -> LineSheetBody(state, send)
+                                    ExSheet.Word -> WordSheetBody(state, send, defineWord)
+                                    ExSheet.Share -> ShareSheetBody(state, send)
+                            ExSheet.ShareLine -> ShareLineSheetBody(state, send)
+                            ExSheet.Chapters -> ChaptersSheetBody(state, send)
+                            ExSheet.ShowSettings -> ShowSettingsSheetBody(state, send)
+                            ExSheet.Speed -> SpeedSheetBody(state, send)
+                            ExSheet.Sleep -> SleepSheetBody(state, send)
+                                    ExSheet.AddFeed -> AddFeedSheetBody(state, send)
+                                    ExSheet.Station -> StationSheetBody(state, send)
+                                    ExSheet.AddStation -> AddStationSheetBody(state, send)
+                                    ExSheet.RadioSleep -> RadioSleepSheetBody(state, send)
+                                    ExSheet.RadioLyrics -> RadioLyricsSheetBody(state, send)
+                                    ExSheet.RadioMore -> RadioMoreSheetBody(state, send)
+                                    ExSheet.ReaderMore -> ReaderMoreSheetBody(state, send)
+                                    ExSheet.ReaderExport -> ReaderExportSheetBody(state, send)
+                                    ExSheet.ReaderAsk -> ReaderPanelSheetBody(state, send, ExSheet.ReaderAsk)
+                                    ExSheet.ReaderAd -> ReaderPanelSheetBody(state, send, ExSheet.ReaderAd)
+                                    ExSheet.ReaderAsr -> ReaderPanelSheetBody(state, send, ExSheet.ReaderAsr)
+                                    ExSheet.None -> Unit
+                                }
                             }
                         }
                     }

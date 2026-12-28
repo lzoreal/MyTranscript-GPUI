@@ -200,15 +200,20 @@ class ExpressiveMappingTest {
     @Test
     fun next_speed_cycles_through_the_app_speed_options() {
         val options = AppViewModel.SPEED_OPTIONS
-        assertEquals(listOf(0.8f, 1.0f, 1.2f, 1.5f, 1.8f, 2.0f), options)
+        // 0.5×–3.0× 以 0.1 步进（5..30 / 10），覆盖播客常用慢速与 3 倍速。
+        assertEquals((5..30).map { it / 10f }, options)
         var s = 1.0f
         val seen = mutableListOf(s)
         repeat(options.size) { s = ExpressiveMapping.nextSpeedIn(options, s); seen += s }
-        assertEquals(listOf(1.0f, 1.2f, 1.5f, 1.8f, 2.0f, 0.8f, 1.0f), seen)
+        assertEquals(1.0f, seen.first())
+        assertEquals(1.1f, seen[1])
+        assertEquals(3.0f, seen[20])
+        assertEquals(0.5f, seen[21])
+        assertEquals(1.0f, seen[options.size])
         // 浮点误差容差内仍命中当前档
-        assertEquals(1.2f, ExpressiveMapping.nextSpeedIn(options, 1.0001f), 0f)
+        assertEquals(1.1f, ExpressiveMapping.nextSpeedIn(options, 1.0001f), 0f)
         // 不在档位表里的当前值（如旧版本存下的 1.25）回落到第一档
-        assertEquals(0.8f, ExpressiveMapping.nextSpeedIn(options, 1.25f), 0f)
+        assertEquals(0.5f, ExpressiveMapping.nextSpeedIn(options, 1.25f), 0f)
         // 空表原样返回，不抛异常
         assertEquals(1.5f, ExpressiveMapping.nextSpeedIn(emptyList(), 1.5f), 0f)
     }

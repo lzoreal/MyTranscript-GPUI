@@ -12,6 +12,15 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -69,8 +78,8 @@ internal fun ExOverlaySheet(
         AnimatedVisibility(
             visible = visible,
             modifier = Modifier.matchParentSize(),
-            enter = if (motionOn) fadeIn(tween(180)) else EnterTransition.None,
-            exit = if (motionOn) fadeOut(tween(Motion.EXIT)) else ExitTransition.None,
+            enter = if (motionOn) fadeIn(tween(Motion.REVEAL, easing = Motion.Decel)) else EnterTransition.None,
+            exit = if (motionOn) fadeOut(tween(Motion.EXIT, easing = Motion.Accel)) else ExitTransition.None,
         ) {
             Box(
                 Modifier
@@ -123,7 +132,7 @@ internal fun ExOverlaySheet(
                         .exSheetDrag(drag)
                         .graphicsLayer { translationY = drag.offsetY },
                 ) {
-                    content()
+                    ExNoBackdrop { content() }
                 }
             }
         }
@@ -139,8 +148,10 @@ internal fun QueueSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
         "${state.queue.size} 个单集",
         ExFormat.durationSummary(state.queue.sumOf { it.durationMs }).takeIf { it.isNotEmpty() },
     ).joinToString(" · ")
+    var confirmClear by remember { mutableStateOf(false) }
+    LaunchedEffect(state.queue.size) { if (state.queue.isEmpty()) confirmClear = false }
     Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 10.dp, top = 6.dp).height(58.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = ExPageGutter, end = 6.dp, top = 6.dp).height(58.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -152,11 +163,28 @@ internal fun QueueSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
                 modifier = Modifier
                     .height(36.dp)
                     .clip(RoundedCornerShape(50))
-                    .exClick(onClick = { send(ExIntent.ClearQueue) }, pressScale = 0.95f, highlight = 0.05f)
+                    .background(if (confirmClear) p.surfaceHigh else Color.Transparent)
+                    .exClick(
+                        onClick = {
+                            if (confirmClear) {
+                                confirmClear = false
+                                send(ExIntent.ClearQueue)
+                            } else {
+                                confirmClear = true
+                            }
+                        },
+                        pressScale = 0.95f,
+                        highlight = 0.05f,
+                    )
                     .padding(horizontal = 12.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                ExText("清空", size = 12.5.sp, weight = FontWeight.SemiBold, color = p.onSurfaceVariant)
+                ExText(
+                    if (confirmClear) "确认清空" else "清空",
+                    size = 12.5.sp,
+                    weight = FontWeight.SemiBold,
+                    color = if (confirmClear) p.primary else p.onSurfaceVariant,
+                )
             }
             Spacer(Modifier.size(4.dp))
         }
@@ -170,13 +198,27 @@ internal fun QueueSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
             tint = p.onSurfaceVariant,
         )
     }
+    if (state.queueUndo) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 4.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(p.surfaceTop)
+                .padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ExText("队列已清空", size = 13.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant, modifier = Modifier.weight(1f))
+            ExChip(text = "撤销", onClick = { send(ExIntent.UndoClearQueue) }, selected = true, height = 30.dp, horizontalPadding = 12.dp)
+        }
+    }
     // 正在播放：和经典 QueueScreen 顶部「正在播放」卡同口径——把当前集单独提出来，队列只放「接下来」。
     val now = state.nowPlaying
     if (now != null) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 24.dp, end = 16.dp, top = 4.dp, bottom = 6.dp),
+                .padding(start = ExPageGutter, end = ExPageGutter, top = 4.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ExCover(show = now.show, modifier = Modifier.size(46.dp), shape = RoundedCornerShape(4.dp), monoSize = 13.sp)
@@ -222,7 +264,7 @@ internal fun QueueSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
     ) {
         if (state.queue.isEmpty()) {
             item(key = "queue-empty") {
-                Column(Modifier.fillMaxWidth().padding(start = 8.dp, top = 12.dp, bottom = 20.dp)) {
+                Column(Modifier.fillMaxWidth().padding(start = 6.dp, top = 12.dp, bottom = 20.dp)) {
                     ExText(text = "队列为空", size = 14.sp, weight = FontWeight.Medium, color = p.onSurfaceFaint)
                     Spacer(Modifier.height(12.dp))
                     ExChip(
@@ -234,6 +276,7 @@ internal fun QueueSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
         }
         itemsIndexed(state.queue, key = { _, item -> item.id }, contentType = { _, _ -> "queue" }) { idx, item ->
             val active = item.id == state.nowPlayingId
+            var dragAcc by remember(item.id) { mutableFloatStateOf(0f) }
             val rowBg by animateColorAsState(
                 targetValue = if (active) p.surfaceTop else Color.Transparent,
                 animationSpec = if (motionOn) tween(Motion.CONTROL, easing = Motion.Std) else snap(),
@@ -248,8 +291,28 @@ internal fun QueueSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
                 modifier = Modifier
                     .then(exAnimateItem())
                     .fillMaxWidth()
+                    .graphicsLayer { translationY = dragAcc }
                     .clip(RoundedCornerShape(rowCorner))
                     .background(rowBg)
+                    .pointerInput(item.id, idx, state.queue.size) {
+                        val step = 62.dp.toPx()
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = { dragAcc = 0f },
+                            onDragEnd = { dragAcc = 0f },
+                            onDragCancel = { dragAcc = 0f },
+                            onDrag = { change, amount ->
+                                change.consume()
+                                dragAcc = (dragAcc + amount.y).coerceIn(-step * 1.2f, step * 1.2f)
+                                if (dragAcc > step && idx < state.queue.lastIndex) {
+                                    send(ExIntent.MoveQueue(idx, idx + 1))
+                                    dragAcc = 0f
+                                } else if (dragAcc < -step && idx > 0) {
+                                    send(ExIntent.MoveQueue(idx, idx - 1))
+                                    dragAcc = 0f
+                                }
+                            },
+                        )
+                    }
                     .exClick(onClick = { send(ExIntent.PlayEpisode(item.id, openPlayer = true)) }, pressScale = 0.985f, highlight = 0.04f)
                     .padding(horizontal = 10.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -325,7 +388,7 @@ internal fun FeaturesSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
     val p = exPalette()
     val ep = state.nowPlaying
     Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 10.dp, top = 4.dp).height(54.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = ExPageGutter, end = 6.dp, top = 4.dp).height(54.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ExText("全部功能", size = 18.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))

@@ -43,6 +43,26 @@ import com.myt.cover.testAiConnection
 import com.myt.cover.addLineBookmark
 import com.myt.cover.addLineNote
 import com.myt.cover.addToQueue
+import com.myt.cover.addToQueueNext
+import com.myt.cover.applySkipSilence
+import com.myt.cover.applyLoudnessBoost
+import com.myt.cover.applySleepFade
+import com.myt.cover.applyDownloadAutoDelete
+import com.myt.cover.applyDownloadKeepLatest
+import com.myt.cover.applyDownloadChargingOnly
+import com.myt.cover.applyQueueAutoDownload
+import com.myt.cover.applyNewEpisodeNotify
+import com.myt.cover.markInboxReadBatch
+import com.myt.cover.removeBookmarkById
+import com.myt.cover.renameBookmark
+import com.myt.cover.removeNote
+import com.myt.cover.updateNote
+import com.myt.cover.undoClearQueue
+import com.myt.cover.consumeQueueUndo
+import com.myt.cover.undoRemoveFromInbox
+import com.myt.cover.consumeInboxUndo
+import com.myt.cover.queueUndoAvailable
+import com.myt.cover.inboxUndoAvailable
 import com.myt.cover.adJumpRange
 import com.myt.cover.adMarkBegin
 import com.myt.cover.adMarkCancel
@@ -204,6 +224,42 @@ class ExpressiveBridge internal constructor(
 
     private val dateLabel: String = SimpleDateFormat("M月d日 EEEE", Locale.CHINESE).format(Date())
 
+    // ---------- 全局文字稿搜索（本机已缓存文字稿，按关键词异步检索） ----------
+    private var transcriptSearchQuery: String = ""
+    private var transcriptSearchHitsState by mutableStateOf<List<ExSearchTranscriptHit>>(emptyList())
+    private var transcriptSearchLoadingState by mutableStateOf(false)
+    private val uiHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** 宿主 LaunchedEffect 在搜索视图 / 关键词变化时调用：清空旧结果并发起本机缓存文字稿检索。 */
+    suspend fun refreshTranscriptSearch() {
+        val q = ui.searchQuery.trim()
+        if (ui.view != ExView.Search || q.isEmpty()) {
+            transcriptSearchQuery = ""
+            if (transcriptSearchHitsState.isNotEmpty()) transcriptSearchHitsState = emptyList()
+            if (transcriptSearchLoadingState) transcriptSearchLoadingState = false
+            return
+        }
+        if (q == transcriptSearchQuery && !transcriptSearchLoadingState) return
+        transcriptSearchQuery = q
+        transcriptSearchLoadingState = true
+        val hits = runCatching { vm.searchCachedTranscripts(q) }.getOrDefault(emptyList())
+        if (transcriptSearchQuery != q || ui.searchQuery.trim() != q || ui.view != ExView.Search) return
+        transcriptSearchHitsState = hits.mapNotNull { h ->
+            val ep = vm.episode(h.episodeId) ?: return@mapNotNull null
+            val show = vm.show(ep.showId) ?: return@mapNotNull null
+            ExSearchTranscriptHit(
+                episodeId = ep.id,
+                title = ep.title,
+                showName = show.name,
+                snippet = h.snippet.take(160),
+                snippetZh = h.snippetZh.take(160),
+                startSec = h.startSec,
+                clock = ExFormat.chapterClock(h.startSec.toInt()),
+            )
+        }
+        transcriptSearchLoadingState = false
+    }
+
     /** 主题自己的界面状态（视图栈 / 浮层 / 搜索词 / 筛选），进程内保留，见 [ExpressiveUiHolder]。 */
     private var ui: ExUiState
         get() = ExpressiveUiHolder.ui
@@ -211,6 +267,9 @@ class ExpressiveBridge internal constructor(
 
     /** 摘录导出请求计数：宿主 [ExpressiveThemeHost] 观察它拉起系统「保存为 JSON」框。 */
     var exportTicket by mutableStateOf(0)
+        private set
+    /** 摘录本「导出 Markdown」请求计数：宿主拉起系统保存框写入 .md。 */
+    var excerptMdTicket by mutableStateOf(0)
         private set
 
     /** 本地文件「从文件选择」请求计数：宿主拉起系统音频多选器，选完交 VM 导入。 */
@@ -786,6 +845,16 @@ class ExpressiveBridge internal constructor(
             }
             val downloadTotalBytes = if (onDownloads) vm.downloadedTotalBytes() else 0L
             val downloadCount = if (onDownloads) vm.downloadedIds.size else 0
+            val downloadsGroups = if (onDownloads) {
+                val doneIds = vm.downloadedIds
+                doneIds.groupBy { id ->
+                    vm.episode(id)?.showId?.let { vm.show(it)?.name }.orEmpty().ifBlank { "未知节目" }
+                }.map { (name, ids) ->
+                    ExDownloadGroup(showName = name, bytes = ids.sumOf { vm.downloadedBytes(it) }, count = ids.size)
+                }.sortedByDescending { it.bytes }
+            } else {
+                emptyList()
+            }
             val downloadTranscript = onDownloads && vm.downloadTranscript
             val wifiOnlyDownload = onDownloads && vm.wifiOnlyDownload
             val downloadCurrentEnabled = onDownloads && vm.currentEpisode()?.hasAudio == true
@@ -824,6 +893,8 @@ class ExpressiveBridge internal constructor(
                     chip = ui.libraryChip.key,
                     query = ui.libraryQuery,
                     unreadIds = unread.keys,
+                    pinnedIds = vm.showPrefsMap.filterValues { it.pinned }.keys,
+                    latestPublishedMs = { id -> vm.episodesOf(id).maxOfOrNull { it.pubDateMs ?: 0L } ?: 0L },
                     episodeCount = { id -> vm.episodesOf(id).size },
                 )
                 ordered.map { show ->
@@ -837,7 +908,7 @@ class ExpressiveBridge internal constructor(
             } else {
                 emptyList()
             }
-            // 更新日历：订阅节目（含外部 RSS）的已发布记录 + 按平均发布间隔推算的下集日期；只在日历视图里算。
+            // 更新日历：订阅节目（含外部 RSS）的已发布记录 + 按排期星期 / 平均间隔推算的下集日期；只在日历视图里算。
             val calendar = if (ui.view == ExView.Calendar) {
                 ExpressiveMapping.calendar(
                     shows = shows,
@@ -887,6 +958,7 @@ class ExpressiveBridge internal constructor(
                         limit = ui.showLimit,
                         feedLoading = vm.showFeedLoading(detailShow.id),
                         feedError = vm.showFeedError(detailShow.id),
+                        query = ui.showQuery,
                         flags = { ep ->
                             val progressMs = vm.progressMs(ep)
                             val durMs = ep.durationSec * 1000L
@@ -942,6 +1014,9 @@ class ExpressiveBridge internal constructor(
                         lines = trLines,
                         bilingual = vm.bilingual,
                         activeChapter = activeChapter,
+                        inQueue = raw.id in vm.queueIds,
+                        isPlayed = vm.isEpisodePlayed(raw.id),
+                        descriptionHtml = raw.descriptionHtml,
                     ) to panels
                 }
             } else {
@@ -1025,14 +1100,15 @@ class ExpressiveBridge internal constructor(
                 episodeId = vm.liveEpisodeId,
                 stream = vm.liveStream,
                 err = vm.liveErr,
-                text = vm.liveText,
-                lines = vm.liveLines,
+                text = if (vm.liveErr) vm.liveText else vm.liveHeadline,
+                lines = vm.liveVisibleLines,
                 aheadSec = vm.liveAheadSec,
                 progress = vm.liveProgress,
                 playbackStalledPaused = !playRaw.isPlaying && !playRaw.isBuffering && !playRaw.ended &&
                     playRaw.error == null && !playRaw.idle,
                 leadSecs = vm.advanceSecs,
                 moduleOn = vm.moduleLiveAsr,
+                tapped = vm.liveTapped,
             )
             // 学习卡片：只在卡片视图里派生（插件停用 / 无在播 / 文字稿三态 / 挑 4 句卡片）。
             val cards = if (ui.view == ExView.Cards) {
@@ -1130,6 +1206,26 @@ class ExpressiveBridge internal constructor(
                     pending = showId == null && feed.isNotEmpty() && feedState?.loading == true,
                 )
             }
+            // 榜单节目预览：订阅态 / 载入态实时从 VM 派生（订阅完成自动从「订阅节目」变成「查看节目」）。
+            val chartPreviewDetail = ui.chartPreviewDetail?.let { detail ->
+                val entry = vm.chartEntries.firstOrNull { it.appleId == detail.appleId }
+                val feed = detail.feedUrl.ifBlank { entry?.feed.orEmpty() }.trim()
+                val norm = if (feed.isEmpty()) "" else ExternalFeedMapper.normalizeUrl(feed) ?: feed
+                val showId = vm.shows.firstOrNull { show ->
+                    vm.isSubscribed(show.id) && (
+                        (feed.isNotEmpty() && show.feedUrl.isNotEmpty() &&
+                            (show.feedUrl.equals(feed, ignoreCase = true) ||
+                                (ExternalFeedMapper.normalizeUrl(show.feedUrl) ?: show.feedUrl).equals(norm, ignoreCase = true))) ||
+                            (entry != null && entry.name.isNotBlank() && show.name.equals(entry.name, ignoreCase = true))
+                        )
+                }?.id
+                val feedState = if (norm.isNotEmpty()) vm.externalFeedStates[norm] ?: vm.externalFeedStates[feed] else null
+                detail.copy(
+                    feedUrl = feed.ifEmpty { detail.feedUrl },
+                    subscribedShowId = showId,
+                    pending = showId == null && feed.isNotEmpty() && feedState?.loading == true,
+                )
+            }
             // 年度榜单「已订阅 / 订阅中」集合（仅发现/年度页需要时算，按规范化小写 feed 比对）。
             val yeOnFeeds: Set<String> = if (ui.view == ExView.YearEnd || ui.view == ExView.Discover) {
                 buildSet {
@@ -1145,6 +1241,12 @@ class ExpressiveBridge internal constructor(
             } else {
                 emptySet()
             }
+            val searchingNow = ui.view == ExView.Search && searchQ.isNotEmpty()
+            val transcriptHits = if (searchingNow && searchQ == transcriptSearchQuery) transcriptSearchHitsState else emptyList()
+            val curEpForSpeed = nowId?.let { cachedById[it]?.episode ?: vm.episode(it) }
+            val curShowSpeedOverride = curEpForSpeed?.let { vm.showPrefsOf(it.showId).speed }
+            val displaySpeed = if (curEpForSpeed != null && curShowSpeedOverride != null) curShowSpeedOverride else vm.speed
+            val showPrefsNow = if (ui.view == ExView.ShowDetail) ui.showId?.let { vm.showPrefsOf(it) } else null
             return ui.copy(
                 yeOnFeeds = yeOnFeeds,
                 yearEndArchive = ui.yearEndArchive,
@@ -1172,6 +1274,7 @@ class ExpressiveBridge internal constructor(
                 chartLoading = chartLoading,
                 chartError = chartError,
                 chartEntries = chartEntries,
+                chartPreviewDetail = chartPreviewDetail,
                 showId = if (ui.view == ExView.ShowDetail) ui.showId else null,
                 showReturn = ui.showReturn,
                 showTab = ui.showTab,
@@ -1363,12 +1466,38 @@ class ExpressiveBridge internal constructor(
                 nowPlayingId = nowId,
                 positionMs = if (hasMedia) pb.positionMs else savedMs,
                 isPlaying = playing,
-                speed = vm.speed,
+                speed = displaySpeed,
                 sleepLabel = ExpressiveMapping.sleepLabelFromKey(vm.sleepKey),
+                extras = ExUiExtras(
+                    sleepRemainingMin = vm.sleepRemainingMs?.let { ((it + 59_999L) / 60_000L).toInt().coerceAtLeast(1) },
+                    sleepFade = vm.sleepFade,
+                    skipSilence = vm.skipSilence,
+                    loudnessBoost = vm.loudnessBoost,
+                    speedPerShow = curShowSpeedOverride != null,
+                    queueUndo = vm.queueUndoAvailable,
+                    inboxUndo = ui.view == ExView.Inbox && vm.inboxUndoAvailable,
+                    downloadAutoDelete = vm.downloadAutoDelete,
+                    downloadKeepLatest = vm.downloadKeepLatest,
+                    downloadChargingOnly = vm.downloadChargingOnly,
+                    queueAutoDownload = vm.queueAutoDownload,
+                    newEpisodeNotify = vm.newEpisodeNotify,
+                    downloadsGroups = downloadsGroups,
+                    showQuery = ui.showQuery,
+                    showPinned = showPrefsNow?.pinned == true,
+                    showSpeedOverride = showPrefsNow?.speed,
+                    showAutoDownload = showPrefsNow?.autoDownload == true,
+                    showNotifyNew = showPrefsNow?.notifyNew != false,
+                    showQueueFirst = showPrefsNow?.queueFirst == true,
+                    searchTranscriptHits = transcriptHits,
+                    searchTranscriptLoading = searchingNow && (searchQ != transcriptSearchQuery || transcriptSearchLoadingState),
+                    lineShare = if (ui.sheet == ExSheet.ShareLine) ui.lineShare else null,
+                ),
                 liked = nowId != null && nowId in favorites,
                 inQueue = nowId != null && nowId in vm.queueIds,
                 dateLabel = dateLabel,
-                transcriptLoading = nowId != null && ui.view == ExView.Transcript && trError == null && !trReady,
+                transcriptLoading = nowId != null &&
+                    (ui.view == ExView.Transcript || ui.view == ExView.Player) &&
+                    vm.moduleTranscript && trError == null && !trReady,
                 transcriptError = trError,
             )
         }
@@ -1380,7 +1509,78 @@ class ExpressiveBridge internal constructor(
             return s.sheet != ExSheet.None || s.view != ExView.Home || s.trFocus
         }
 
+    /** 打开榜单节目预览并异步加载 RSS 频道简介 / 最近单集；[keepChartOpen] 为榜单浮层内行点击（保留榜单）。 */
+    private fun openChartPreview(appleId: String, keepChartOpen: Boolean) {
+        val entry = vm.chartEntries.firstOrNull { it.appleId == appleId }
+        val feed = entry?.feed.orEmpty().trim()
+        ui = ui.copy(
+            view = ExView.Discover,
+            sheet = ExSheet.None,
+            dockMenu = null,
+            chartOpen = if (keepChartOpen) ui.chartOpen else false,
+            chartPreviewId = appleId,
+            chartPreviewDetail = ExChartPreviewDetail(
+                appleId = appleId,
+                feedUrl = feed,
+                loading = true,
+                description = ui.chartPreviewDetail
+                    ?.takeIf { it.appleId == appleId && !it.loading && it.error == null }
+                    ?.description.orEmpty(),
+                episodes = ui.chartPreviewDetail
+                    ?.takeIf { it.appleId == appleId && !it.loading && it.error == null }
+                    ?.episodes.orEmpty(),
+            ),
+        )
+        vm.previewChartFeed(appleId, feed) { resolved, result ->
+            val detail = ui.chartPreviewDetail
+            if (detail == null || ui.view != ExView.Discover || ui.chartPreviewId != appleId || detail.appleId != appleId) {
+                return@previewChartFeed
+            }
+            val loaded = result.getOrNull()
+            val errorText = if (result.isSuccess) {
+                null
+            } else {
+                val message = result.exceptionOrNull()?.message.orEmpty()
+                if (message.startsWith("未找到")) message else "详情加载失败"
+            }
+            val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+            ui = ui.copy(
+                chartPreviewDetail = detail.copy(
+                    feedUrl = resolved.ifBlank { detail.feedUrl },
+                    loading = false,
+                    description = loaded?.description?.trim().orEmpty(),
+                    episodes = loaded?.items.orEmpty().take(4).map { item ->
+                        ExChartEpisode(
+                            title = item.title.ifBlank { "未名集" },
+                            date = item.pubDateMillis?.let { ms -> dateFormat.format(Date(ms)) }.orEmpty(),
+                            seconds = item.durationSec.coerceAtLeast(0),
+                        )
+                    },
+                    error = errorText,
+                ),
+            )
+        }
+    }
+
+    private fun closeChartPreview() {
+        vm.cancelChartPreview()
+        ui = ui.copy(chartPreviewId = null, chartPreviewDetail = null)
+    }
+
     /** 意图唯一入口：全部转成对 VM 既有方法的调用或主题偏好 / 界面状态更新。 */
+    /** 通知 / 快捷方式 / 小组件直达：收件箱 / 搜索 / 下载 / 播客库 / 播放页。 */
+    fun handleDeepLink(target: String) {
+        when (target) {
+            "inbox" -> { subReturn = ui.view; ui = ui.copy(view = ExView.Inbox, sheet = ExSheet.None) }
+            "downloads" -> { subReturn = ui.view; ui = ui.copy(view = ExView.Downloads, sheet = ExSheet.None) }
+            "library" -> { subReturn = ui.view; ui = ui.copy(view = ExView.Library, sheet = ExSheet.None) }
+            "search" -> send(ExIntent.OpenSearch)
+            "player" -> if (vm.currentEpisode() != null) {
+                ui = ui.copy(view = ExView.Player, sheet = ExSheet.None)
+            }
+        }
+    }
+
     fun send(intent: ExIntent) {
         when (intent) {
             ExIntent.TogglePlay -> {
@@ -1400,7 +1600,7 @@ class ExpressiveBridge internal constructor(
             ExIntent.NextEpisode -> skipEpisode(1)
             is ExIntent.PlayEpisode -> openEpisode(intent)
             ExIntent.ToggleLiked -> state.nowPlayingId?.let { vm.toggleFavorite(it) }
-            ExIntent.CycleSpeed -> vm.applySpeed(ExpressiveMapping.nextSpeedIn(AppViewModel.SPEED_OPTIONS, vm.speed))
+            ExIntent.CycleSpeed -> vm.cycleSpeedForCurrent()
             ExIntent.ToggleSleepTimer -> vm.setSleep(ExpressiveMapping.nextSleepKey(vm.sleepKey))
             ExIntent.ToggleDownload -> {
                 val ep = state.nowPlaying ?: return
@@ -1413,7 +1613,12 @@ class ExpressiveBridge internal constructor(
             }
             is ExIntent.RemoveFromQueue -> vm.removeFromQueue(intent.id)
             is ExIntent.MoveQueue -> vm.moveQueue(intent.from, intent.to)
-            ExIntent.ClearQueue -> vm.clearQueue()
+            ExIntent.ClearQueue -> {
+                vm.clearQueue()
+                uiHandler.postDelayed({
+                    if (vm.queueUndoAvailable) vm.consumeQueueUndo()
+                }, 7000L)
+            }
             is ExIntent.SetFilter -> ui = ui.copy(homeFilter = intent.filter)
             is ExIntent.SetSearchQuery -> ui = ui.copy(searchQuery = intent.query)
             // 已从「全部功能」移出底栏（入口保留在「我的」页）；发现页直接进入。
@@ -1471,7 +1676,12 @@ class ExpressiveBridge internal constructor(
             is ExIntent.ToggleInboxRead -> {
                 if (intent.id in vm.inboxReadIds) vm.markInboxUnread(intent.id) else vm.markInboxRead(intent.id)
             }
-            is ExIntent.RemoveInboxItem -> vm.removeFromInbox(intent.id)
+            is ExIntent.RemoveInboxItem -> {
+                vm.removeFromInbox(intent.id)
+                uiHandler.postDelayed({
+                    if (vm.inboxUndoAvailable) vm.consumeInboxUndo()
+                }, 7000L)
+            }
             ExIntent.OpenHistory -> {
                 subReturn = ui.view
                 ui = ui.copy(view = ExView.History, sheet = ExSheet.None)
@@ -1632,11 +1842,13 @@ class ExpressiveBridge internal constructor(
             // ---- 发现 ----
             ExIntent.OpenDiscover -> {
                 if (ui.view != ExView.Discover) subReturn = ui.view
+                vm.cancelChartPreview()
                 ui = ui.copy(
                     view = ExView.Discover,
                     sheet = ExSheet.None,
                     chartOpen = false,
                     chartPreviewId = null,
+                    chartPreviewDetail = null,
                     yearPreview = null,
                 )
                 // 发现页「排行榜」直接用真实在线榜单：进页即拉一次（没数据、没在加载、没出错时）。
@@ -1662,7 +1874,7 @@ class ExpressiveBridge internal constructor(
                     }
                 }
             }
-            ExIntent.OpenAllShows -> ui = ui.copy(view = ExView.AllShows, sheet = ExSheet.None, chartOpen = false, allShows = emptyList())
+            ExIntent.OpenAllShows -> ui = ui.copy(view = ExView.AllShows, sheet = ExSheet.None, chartOpen = false, chartPreviewId = null, chartPreviewDetail = null, allShows = emptyList())
             // ---- 我的播客（订阅节目库）：进入时回到「全部」芯片与空搜索词 ----
             ExIntent.OpenLibrary -> {
                 subReturn = ui.view
@@ -1702,27 +1914,29 @@ class ExpressiveBridge internal constructor(
             is ExIntent.SetDiscoverChip -> ui = ui.copy(discoverChip = intent.chip)
             ExIntent.OpenChart -> {
                 // 对齐经典 openDiscover(chart = true)：无论从哪页（发现页 / 底栏长按菜单）都切到发现页再开榜单浮层。
+                vm.cancelChartPreview()
                 ui = ui.copy(
                     view = ExView.Discover,
                     sheet = ExSheet.None,
                     dockMenu = null,
                     chartOpen = true,
                     chartPreviewId = null,
+                    chartPreviewDetail = null,
                 )
                 // 与经典 ChartSheet 的 LaunchedEffect 同口径：没数据、没在加载、没出错时才自动拉一次
                 if (!vm.chartLoading && vm.chartEntries.isEmpty() && vm.chartError == null) vm.loadChart()
             }
             is ExIntent.OpenChartEntry -> {
-                ui = ui.copy(
-                    view = ExView.Discover,
-                    sheet = ExSheet.None,
-                    dockMenu = null,
-                    chartOpen = true,
-                    chartPreviewId = intent.appleId,
-                )
+                // 发现页封面卡：只弹节目预览（不连带叠出排行榜列表），预览按需加载简介与最近单集。
+                openChartPreview(intent.appleId, keepChartOpen = false)
                 if (!vm.chartLoading && vm.chartEntries.isEmpty() && vm.chartError == null) vm.loadChart()
             }
-            ExIntent.CloseChart -> ui = ui.copy(chartOpen = false, chartPreviewId = null)
+            is ExIntent.OpenChartPreview -> openChartPreview(intent.appleId, keepChartOpen = true)
+            ExIntent.CloseChartPreview -> closeChartPreview()
+            ExIntent.CloseChart -> {
+                vm.cancelChartPreview()
+                ui = ui.copy(chartOpen = false, chartPreviewId = null, chartPreviewDetail = null)
+            }
             is ExIntent.SelectChartRegion -> vm.selectChartRegion(intent.region)
             is ExIntent.SelectChartTab -> vm.selectChartTab(intent.tab)
             ExIntent.RefreshChart -> vm.loadChart(force = true)
@@ -1740,6 +1954,8 @@ class ExpressiveBridge internal constructor(
                     view = ExView.YearEnd,
                     sheet = ExSheet.None,
                     chartOpen = false,
+                    chartPreviewId = null,
+                    chartPreviewDetail = null,
                     dockMenu = null,
                     yearPreview = null,
                     yearEndArchive = cached,
@@ -1860,10 +2076,13 @@ class ExpressiveBridge internal constructor(
                 if (from == ExView.YearEnd) {
                     vm.cancelYearEndPreview()
                 }
+                vm.cancelChartPreview()
                 ui = ui.copy(
                     view = ExView.ShowDetail,
                     sheet = ExSheet.None,
                     chartOpen = false,
+                    chartPreviewId = null,
+                    chartPreviewDetail = null,
                     yearPreview = null,
                     showId = intent.id,
                     showReturn = if (from == ExView.ShowDetail) ui.showReturn else from,
@@ -1897,7 +2116,9 @@ class ExpressiveBridge internal constructor(
                 )
             }
             is ExIntent.ToggleEpisodeFavorite -> vm.toggleFavorite(intent.id)
-            is ExIntent.AddEpisodeToQueue -> vm.episode(intent.id)?.let { vm.addToQueue(it) }
+            is ExIntent.AddEpisodeToQueue -> vm.episode(intent.id)?.let { ep ->
+                if (vm.showPrefsOf(ep.showId).queueFirst == true) vm.addToQueueNext(ep) else vm.addToQueue(ep)
+            }
             is ExIntent.DownloadEpisode -> {
                 val ep = vm.episode(intent.id) ?: return
                 when {
@@ -2067,11 +2288,14 @@ class ExpressiveBridge internal constructor(
             // 底栏「播客」：切回首页并收浮层 / 菜单；已在首页则重置筛选并滚回顶部（不重复清空其它页面状态）。
             ExIntent.OpenHome -> {
                 val already = ui.view == ExView.Home
+                vm.cancelChartPreview()
                 ui = ui.copy(
                     view = ExView.Home,
                     sheet = ExSheet.None,
                     dockMenu = null,
                     chartOpen = false,
+                    chartPreviewId = null,
+                    chartPreviewDetail = null,
                     homeFilter = if (already) ExHomeFilter.All else ui.homeFilter,
                     homeScrollTopTick = ui.homeScrollTopTick + 1,
                 )
@@ -2572,6 +2796,128 @@ class ExpressiveBridge internal constructor(
                 vm.removeVocab(intent.word)
                 ui = ui.copy(sheet = ExSheet.None, word = null)
             }
+            // ---- 播客细节增强（2026-12-28）----
+            is ExIntent.MarkEpisodePlayed -> vm.setEpisodePlayed(intent.id, intent.played)
+            is ExIntent.MarkEpisodesPlayed -> vm.setEpisodesPlayed(intent.ids, intent.played)
+            is ExIntent.PlayFromStart -> {
+                val ep = vm.episode(intent.id) ?: return
+                if (!ep.hasAudio) {
+                    vm.toast("该集没有可播放的音频或视频地址")
+                    return
+                }
+                val ret = if (ui.view == ExView.Player) ui.playerReturn else ui.view
+                vm.playFromBeginning(ep.id)
+                ui = ui.copy(
+                    sheet = ExSheet.None,
+                    view = ExView.Player,
+                    playerReturn = ret,
+                    episodeId = null,
+                    episodeDetail = null,
+                    shareId = null,
+                    share = null,
+                    extras = ui.extras.copy(lineShare = null),
+                )
+            }
+            is ExIntent.AddEpisodeToQueueNext -> vm.episode(intent.id)?.let { vm.addToQueueNext(it) }
+            ExIntent.UndoClearQueue -> vm.undoClearQueue()
+            ExIntent.UndoRemoveInboxItem -> vm.undoRemoveFromInbox()
+            is ExIntent.MarkInboxBatchRead -> vm.markInboxReadBatch(intent.ids, intent.read)
+            is ExIntent.DeleteBookmark -> vm.removeBookmarkById(intent.id)
+            is ExIntent.RenameBookmark -> vm.renameBookmark(intent.id, intent.title)
+            is ExIntent.DeleteNote -> vm.removeNote(intent.episodeId, intent.at)
+            is ExIntent.UpdateNote -> vm.updateNote(intent.episodeId, intent.at, intent.body)
+            ExIntent.CloseLineShare -> ui = ui.copy(sheet = ExSheet.None, extras = ui.extras.copy(lineShare = null))
+            is ExIntent.OpenExcerptShare -> {
+                val e = vm.excerpts.firstOrNull { it.id == intent.id } ?: return
+                val ep = vm.episode(e.episodeId)
+                val show = ep?.let { vm.show(it.showId) }
+                val link = if (ep != null && show != null) ExpressiveMapping.share(ep.id, show, ep, e.start.toInt()).link else ""
+                ui = ui.copy(
+                    sheet = ExSheet.ShareLine,
+                    shareId = null,
+                    share = null,
+                    extras = ui.extras.copy(lineShare = ExLineShare(
+                        episodeId = e.episodeId,
+                        showName = e.showName.ifBlank { show?.name.orEmpty() },
+                        episodeTitle = e.title.ifBlank { ep?.title.orEmpty() },
+                        en = e.text,
+                        zh = "",
+                        clock = ExFormat.chapterClock(e.start.toInt().coerceAtLeast(0)),
+                        startSec = e.start,
+                        link = link,
+                    )),
+                )
+            }
+            is ExIntent.OpenLineShare -> {
+                val ep = vm.episode(intent.episodeId)
+                val show = ep?.let { vm.show(it.showId) }
+                val link = if (ep != null && show != null) {
+                    ExpressiveMapping.share(ep.id, show, ep, intent.startSec.toInt().coerceAtLeast(0)).atLink
+                } else ""
+                ui = ui.copy(
+                    sheet = ExSheet.ShareLine,
+                    extras = ui.extras.copy(lineShare = ExLineShare(
+                        episodeId = intent.episodeId,
+                        showName = show?.name.orEmpty(),
+                        episodeTitle = ep?.title.orEmpty(),
+                        en = intent.en,
+                        zh = intent.zh,
+                        clock = ExFormat.chapterClock(intent.startSec.toInt().coerceAtLeast(0)),
+                        startSec = intent.startSec,
+                        link = link,
+                    )),
+                )
+            }
+            ExIntent.OpenShowSettings -> ui = ui.copy(sheet = ExSheet.ShowSettings)
+            ExIntent.OpenChapters -> ui = ui.copy(sheet = ExSheet.Chapters)
+            ExIntent.OpenSpeed -> ui = ui.copy(sheet = ExSheet.Speed)
+            ExIntent.OpenSleep -> ui = ui.copy(sheet = ExSheet.Sleep)
+            is ExIntent.Toast -> vm.toast(intent.message)
+            ExIntent.ExportExcerptsMarkdown -> excerptMdTicket += 1
+            ExIntent.ShareLineSystem -> {
+                val ls = ui.lineShare
+                if (ls == null) {
+                    ui = ui.copy(sheet = ExSheet.None)
+                    return
+                }
+                val quote = buildString {
+                    append("“").append(ls.en.trim()).append("”")
+                    if (ls.zh.isNotBlank()) append("\n").append(ls.zh.trim())
+                    val source = listOf(ls.showName, ls.episodeTitle).filter { it.isNotBlank() }.joinToString(" · ")
+                    if (source.isNotBlank()) append("\n— ").append(source).append(" · ").append(ls.clock)
+                    if (ls.link.isNotBlank()) append("\n").append(ls.link)
+                }
+                sharePayload = quote
+                shareTicket += 1
+                ui = ui.copy(sheet = ExSheet.None, shareId = null, share = null, extras = ui.extras.copy(lineShare = null))
+            }
+                        ExIntent.ExtendSleep -> vm.extendSleep(5)
+            is ExIntent.SpeedStep -> vm.cycleSpeedForCurrentStep(intent.delta)
+            is ExIntent.SetShowQuery -> ui = ui.copy(extras = ui.extras.copy(showQuery = intent.query))
+            is ExIntent.SetShowPinned -> ui.showId?.let { id -> vm.updateShowPrefs(id) { it.copy(pinned = intent.pinned) } }
+            is ExIntent.SetShowSpeedOverride -> {
+                val sid = ui.showId ?: return
+                val v = intent.speed?.coerceIn(0.5f, 3f)?.let { Math.round(it * 10f) / 10f }
+                vm.updateShowPrefs(sid) { it.copy(speed = v) }
+                if (vm.currentEpisode()?.showId == sid && v != null) vm.setSpeedForCurrent(v)
+            }
+            is ExIntent.SetShowAutoDownload -> ui.showId?.let { id -> vm.updateShowPrefs(id) { it.copy(autoDownload = intent.on) } }
+            is ExIntent.SetShowNotifyNew -> ui.showId?.let { id -> vm.updateShowPrefs(id) { it.copy(notifyNew = intent.on) } }
+            is ExIntent.SetShowQueueFirst -> ui.showId?.let { id -> vm.updateShowPrefs(id) { it.copy(queueFirst = intent.on) } }
+            is ExIntent.MarkShowPlayed -> {
+                val sid = ui.showId ?: return
+                val ids = vm.episodesOf(sid).take(ui.showLimit).map { it.id }
+                vm.setEpisodesPlayed(ids, intent.played)
+            }
+            is ExIntent.SetSkipSilence -> vm.applySkipSilence(intent.on)
+            is ExIntent.SetLoudnessBoost -> vm.applyLoudnessBoost(intent.on)
+            is ExIntent.SetSleepFade -> vm.applySleepFade(intent.on)
+            is ExIntent.SetDownloadAutoDelete -> vm.applyDownloadAutoDelete(intent.on)
+            is ExIntent.SetDownloadKeepLatest -> vm.applyDownloadKeepLatest(intent.count)
+            is ExIntent.SetDownloadChargingOnly -> vm.applyDownloadChargingOnly(intent.on)
+            is ExIntent.SetQueueAutoDownload -> vm.applyQueueAutoDownload(intent.on)
+            is ExIntent.SetNewEpisodeNotify -> vm.applyNewEpisodeNotify(intent.on)
+            ExIntent.ConfirmClearDownloads -> vm.clearDownloads()
             is ExIntent.SetAppearance -> ExpressivePrefs.setAppearance(app, intent.mode)
             is ExIntent.SetPlayerStyle -> ExpressivePrefs.setPlayerStyle(app, intent.style)
             is ExIntent.SetGlass -> toggleGlass(intent.on)
@@ -2659,7 +3005,7 @@ class ExpressiveBridge internal constructor(
         ui = when {
             // 底栏长按菜单开着：返回键先收起菜单（与经典一致）
             s.dockMenu != null -> ui.copy(dockMenu = null)
-            s.sheet != ExSheet.None -> ui.copy(sheet = ExSheet.None, lineTarget = null, word = null, shareId = null, share = null, feedInput = "")
+            s.sheet != ExSheet.None -> ui.copy(sheet = ExSheet.None, lineTarget = null, word = null, shareId = null, share = null, extras = ui.extras.copy(lineShare = null), feedInput = "")
             // 电台直播播放页：收起并回到进来之前那一页（对齐经典关闭 RadioPlayerScreen）
             s.view == ExView.Player && s.radioPlayer != null -> {
                 vm.closePlayer()
@@ -2703,8 +3049,15 @@ class ExpressiveBridge internal constructor(
             s.view == ExView.Cards -> ui.copy(view = s.cardsReturn, sheet = ExSheet.None)
             // 单集详情：回到进来之前那一页（播放页等），清掉详情持有
             s.view == ExView.EpisodeDetail -> ui.copy(view = s.episodeReturn, episodeId = null, episodeDetail = null, sheet = ExSheet.None)
-            // 发现页：榜单浮层开着时先收浮层
-            s.view == ExView.Discover && s.chartOpen -> ui.copy(chartOpen = false, chartPreviewId = null)
+            // 发现页：榜单节目预览 / 排行榜浮层逐层收起（封面卡进入只开预览，不叠列表）。
+            s.view == ExView.Discover && s.chartPreviewId != null -> {
+                vm.cancelChartPreview()
+                ui.copy(chartPreviewId = null, chartPreviewDetail = null)
+            }
+            s.view == ExView.Discover && s.chartOpen -> {
+                vm.cancelChartPreview()
+                ui.copy(chartOpen = false, chartPreviewId = null, chartPreviewDetail = null)
+            }
             // 全部节目页：从发现进来，返回回发现页
             s.view == ExView.AllShows -> ui.copy(view = ExView.Discover, sheet = ExSheet.None, allShows = emptyList())
             // 更新日历：回到进来之前的页面，月份 / 选中日复位到「今天」
@@ -2717,13 +3070,18 @@ class ExpressiveBridge internal constructor(
                 view = subReturn, sheet = ExSheet.None,
                 libraryChip = ExLibChip.All, libraryQuery = "", library = emptyList(), feedInput = "",
             )
-            s.view != ExView.Home -> ui.copy(
-                view = subReturn.takeIf { it != s.view } ?: ExView.Home,
-                sheet = ExSheet.None,
-                chartOpen = false,
-                episodeId = null,
-                episodeDetail = null,
-            )
+            s.view != ExView.Home -> {
+                vm.cancelChartPreview()
+                ui.copy(
+                    view = subReturn.takeIf { it != s.view } ?: ExView.Home,
+                    sheet = ExSheet.None,
+                    chartOpen = false,
+                    chartPreviewId = null,
+                    chartPreviewDetail = null,
+                    episodeId = null,
+                    episodeDetail = null,
+                )
+            }
             else -> ui
         }
     }
@@ -2741,9 +3099,19 @@ fun ExpressiveThemeHost(
     val sysDark = isSystemInDarkTheme()
     val state = bridge.state.copy(systemDark = sysDark)
 
-    // 进入文字稿视图时按当前集加载文字稿（复用既有 TranscriptCacheController，不重复造缓存）
+    // 通知 / 快捷方式 / 小组件直达：ViewModel 记一次 tick 与目标页，宿主消费一次。
+    LaunchedEffect(vm.deepLinkTick) {
+        vm.deepLinkTarget?.let { bridge.handleDeepLink(it) }
+    }
+
+    // 进入播放页 / 文字稿视图时按当前集加载文字稿（复用既有 TranscriptCacheController，不重复造缓存）。
+    // 播放页歌词条直接读当前集文字稿：不在这里预加载的话，只有进过文字稿后歌词才会出现。
+    // 搜索页：关键词变化时异步检索本机已缓存文字稿（逐字稿 / 译文），结果随状态重组刷新。
+    LaunchedEffect(state.view, state.searchQuery) {
+        bridge.refreshTranscriptSearch()
+    }
     LaunchedEffect(state.view, state.nowPlayingId) {
-        if (state.view == ExView.Transcript) {
+        if ((state.view == ExView.Transcript || state.view == ExView.Player) && vm.moduleTranscript) {
             state.nowPlayingId?.let { vm.ensureTranscript(it) }
         }
     }
@@ -2840,6 +3208,26 @@ fun ExpressiveThemeHost(
     }
     LaunchedEffect(bridge.exportTicket) {
         if (bridge.exportTicket > 0) exportLauncher.launch("myt-excerpts.json")
+    }
+    val excerptMdScope = rememberCoroutineScope()
+    val excerptMdLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/markdown"),
+    ) { uri ->
+        if (uri != null) {
+            val md = vm.excerpts.joinToString("\n\n") { e ->
+                val lines = e.text.trim().lines().joinToString("\n") { "> $it" }
+                val src = listOf(e.title, e.showName).filter { it.isNotBlank() }.joinToString(" · ")
+                val range = ExFormat.chapterClock(e.start.toInt().coerceAtLeast(0)) + "–" + ExFormat.chapterClock(e.end.toInt().coerceAtLeast(0))
+                "> $lines\n>\n> — $src · $range"
+            }.let { body -> if (body.isBlank()) "" else "# 摘录\n\n$body\n" }
+            excerptMdScope.launch {
+                val ok = SafTextWriter.writeText(appContext, uri, md)
+                vm.toast(if (ok) "已导出 Markdown" else "导出失败")
+            }
+        }
+    }
+    LaunchedEffect(bridge.excerptMdTicket) {
+        if (bridge.excerptMdTicket > 0) excerptMdLauncher.launch("myt-excerpts.md")
     }
 
     // 字幕页「更多」· 导出文字稿：按待写文件名后缀拉起系统「保存为 SRT / JSON」框，选好落点后写盘并提示

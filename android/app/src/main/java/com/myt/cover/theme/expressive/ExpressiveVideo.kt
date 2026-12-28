@@ -128,7 +128,7 @@ fun ExVideoView(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
+                    .padding(horizontal = ExPageGutter)
                     .aspectRatio(16f / 9f)
                     .clip(RoundedCornerShape(22.dp))
                     .background(Color.Black),
@@ -298,14 +298,14 @@ fun ExVideoView(
                 letterSpacing = (-0.2).sp,
                 lineHeight = 31.sp,
                 maxLines = 3,
-                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp),
+                modifier = Modifier.padding(start = ExPageGutter, end = ExPageGutter, top = 16.dp),
             )
             ExText(
                 text = v.meta,
                 size = 12.5.sp,
                 weight = FontWeight.Medium,
                 color = p.onSurfaceVariant,
-                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp),
+                modifier = Modifier.padding(start = ExPageGutter, end = ExPageGutter, top = 6.dp),
             )
 
             // ---- 动作键行 ----
@@ -313,7 +313,7 @@ fun ExVideoView(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                    .padding(horizontal = ExPageGutter, vertical = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -336,7 +336,7 @@ fun ExVideoView(
                 size = 20.sp,
                 weight = FontWeight.Bold,
                 letterSpacing = (-0.3).sp,
-                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 10.dp),
+                modifier = Modifier.padding(start = ExPageGutter, end = ExPageGutter, top = 4.dp, bottom = 10.dp),
             )
             // 字幕四态（加载 / 失败 / 空 / 行列表）与当前句高亮：状态切换交叉淡化，行底色与字色平滑过渡。
             val motionOn = LocalExpressiveMotion.current
@@ -350,11 +350,11 @@ fun ExVideoView(
                             size = 12.5.sp,
                             weight = FontWeight.Medium,
                             color = p.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(horizontal = ExPageGutter, vertical = 10.dp),
                         )
                     }
                     sub.error != null -> {
-                        Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
+                        Column(Modifier.padding(horizontal = ExPageGutter, vertical = 6.dp)) {
                             ExText(
                                 text = sub.error,
                                 size = 12.5.sp,
@@ -372,12 +372,12 @@ fun ExVideoView(
                             size = 13.5.sp,
                             weight = FontWeight.Medium,
                             color = p.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
+                            modifier = Modifier.padding(horizontal = ExPageGutter, vertical = 18.dp),
                         )
                     }
                     else -> {
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = ExPageGutter),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             v.lines.forEach { line ->
@@ -480,7 +480,7 @@ private fun StageBadge(icon: MpIconKind, text: String, modifier: Modifier = Modi
 @Composable
 internal fun ReaderSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
     ExSheetTitle(title = "字幕样式", closeContentDescription = "关闭字幕样式", onClose = { send(ExIntent.CloseSheet) })
-    Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(bottom = 10.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = ExPageGutter).padding(bottom = 10.dp)) {
         ExReaderStyleControls(state = state, send = send)
         ExSheetLabel("字幕")
         ExSwitchRow(label = "双语", checked = state.bilingual, onCheckedChange = { send(ExIntent.SetBilingual(it)) })
@@ -507,7 +507,7 @@ internal fun LineSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 22.dp)
+            .padding(horizontal = ExPageGutter)
             .clip(RoundedCornerShape(18.dp))
             .background(p.primary.copy(alpha = 0.10f))
             .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -539,6 +539,9 @@ internal fun LineSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
             clipboard.setText(AnnotatedString(t.en))
             send(ExIntent.LineCopy)
         }
+        ExSheetActionRow(MpIconKind.Quote, "引用卡与分享") {
+            send(ExIntent.OpenLineShare(t.episodeId, t.en, t.zh, t.startSec))
+        }
         if (state.moduleNotes) {
             ExSheetActionRow(MpIconKind.Info, "记一条笔记") { send(ExIntent.LineNote) }
         }
@@ -556,7 +559,7 @@ internal fun LineSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
 private fun ExSheetTitle(title: String, closeContentDescription: String, onClose: () -> Unit) {
     val p = exPalette()
     Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 10.dp, top = 6.dp).height(54.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = ExPageGutter, end = 6.dp, top = 6.dp).height(54.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ExText(text = title, size = 18.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
