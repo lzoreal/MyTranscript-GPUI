@@ -361,7 +361,7 @@ fun ExSettingsView(
         Spacer(Modifier.height(16.dp))
         }
         if (show(ExSettingsCard.Modules)) {
-        // 模块：对应经典设置「模块开关」里本主题会用到的三项（实时识别与学习卡片各有独立开关）。
+        // 模块：对齐桌面端模块表——文字稿 / 笔记 / 发现 / 视频播放 / 本地文件 / 收听统计 / 悬浮字幕（实时识别与学习卡片各有独立开关）。
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -370,6 +370,9 @@ fun ExSettingsView(
         ) {
             ExSwitchRow("文字稿与字幕", state.moduleTranscript, onCheckedChange = { send(ExIntent.SetModuleTranscript(it)) })
             ExSwitchRow("笔记与书签", state.moduleNotes, onCheckedChange = { send(ExIntent.SetModuleNotes(it)) })
+            ExSwitchRow("发现与排行榜", state.moduleDiscover, onCheckedChange = { send(ExIntent.SetModuleDiscover(it)) })
+            ExSwitchRow("视频播放", state.moduleVideo, onCheckedChange = { send(ExIntent.SetModuleVideo(it)) })
+            ExSwitchRow("本地文件", state.moduleLocal, onCheckedChange = { send(ExIntent.SetModuleLocal(it)) })
             ExSwitchRow("收听统计", state.moduleStats, onCheckedChange = { send(ExIntent.SetModuleStats(it)) })
             ExSwitchRow("悬浮字幕", state.moduleFloat, onCheckedChange = { send(ExIntent.SetModuleFloat(it)) })
         }

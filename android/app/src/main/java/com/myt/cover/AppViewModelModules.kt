@@ -248,6 +248,9 @@ fun AppViewModel.applyModuleFloat(value: Boolean) = floatingController.applyFloa
     // ---------- 模块 / 网络 / 外观 / 下载 / 阅读设置（委托 SettingsController） ----------
 fun AppViewModel.applyModuleNotes(value: Boolean) = settingsController.applyModuleNotes(value)
 fun AppViewModel.applyModuleStats(value: Boolean) = settingsController.applyModuleStats(value)
+fun AppViewModel.applyModuleDiscover(value: Boolean) = settingsController.applyModuleDiscover(value)
+fun AppViewModel.applyModuleVideo(value: Boolean) = settingsController.applyModuleVideo(value)
+fun AppViewModel.applyModuleLocal(value: Boolean) = settingsController.applyModuleLocal(value)
     /** 实时识别模块开关：关闭时立刻结束进行中的会话（不再显示入口/状态条）。 */
 fun AppViewModel.applyModuleLiveAsr(value: Boolean) {
         settingsController.applyModuleLiveAsr(value)

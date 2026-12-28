@@ -303,8 +303,8 @@ class ExpressiveLiveUiTest {
         compose.onNodeWithContentDescription("设置分类 全部").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         compose.onNodeWithText("实时识别").performScrollTo().assertExists()
         compose.onNodeWithText("实时字幕提前量").performScrollTo().assertExists()
-        // 开关数量：外观卡 5（含拟物动效）+ 实时识别 1 + 播放卡 3 + 字幕样式卡 2 + 模块卡 4 + 广告区间跳过 1 + 自动刷新卡 3（本用例只会动静止的实时识别开关）
-        compose.onAllNodes(isToggleable()).assertCountEquals(28)
+        // 开关数量：外观卡 5（含拟物动效）+ 实时识别 1 + 播放卡 3 + 字幕样式卡 2 + 模块卡 7 + 广告区间跳过 1 + 自动刷新卡 3（本用例只会动静止的实时识别开关）
+        compose.onAllNodes(isToggleable()).assertCountEquals(31)
         compose.onAllNodes(isToggleable())[5].performScrollTo().performClick()
         assertEquals(ExIntent.SetModuleLiveAsr(false), intents.last())
         // 提前量选项（当前 60 秒 = 1 分钟）：点「15 秒」发 SetAdvanceSecs(15)

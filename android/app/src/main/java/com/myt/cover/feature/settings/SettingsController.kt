@@ -29,6 +29,9 @@ data class SettingsState(
     val glassQuality: String = GlassQuality.AUTO.key,
     val moduleNotes: Boolean = true,
     val moduleStats: Boolean = true,
+    val moduleDiscover: Boolean = true,
+    val moduleVideo: Boolean = true,
+    val moduleLocal: Boolean = true,
     /** 实时识别模块开关（对齐桌面端 liveAsr）：关闭后播放器/阅读页不显示实时识别入口。 */
     val moduleLiveAsr: Boolean = true,
     val netMode: String = NetMode.DIRECT.key,
@@ -68,6 +71,9 @@ interface SettingsPrefs {
     var downloadTranscript: Boolean
     var moduleNotes: Boolean
     var moduleStats: Boolean
+    var moduleDiscover: Boolean
+    var moduleVideo: Boolean
+    var moduleLocal: Boolean
     var moduleLiveAsr: Boolean
     var netMode: String
     var mirrorBase: String
@@ -119,6 +125,9 @@ class SettingsController(
         glassQuality = GlassQuality.fromKey(prefs.glassQuality).key,
         moduleNotes = prefs.moduleNotes,
         moduleStats = prefs.moduleStats,
+        moduleDiscover = prefs.moduleDiscover,
+        moduleVideo = prefs.moduleVideo,
+        moduleLocal = prefs.moduleLocal,
         moduleLiveAsr = prefs.moduleLiveAsr,
         netMode = prefs.netMode,
         mirrorBase = prefs.mirrorBase.trim(),
@@ -167,6 +176,24 @@ class SettingsController(
         prefs.moduleStats = value
         emit(state.copy(moduleStats = value))
         toast(if (value) "统计与回顾已开启" else "统计与回顾已关闭，统计入口不再显示")
+    }
+
+    fun applyModuleDiscover(value: Boolean) {
+        prefs.moduleDiscover = value
+        emit(state.copy(moduleDiscover = value))
+        toast(if (value) "发现已开启" else "发现已关闭，底栏与入口不再显示")
+    }
+
+    fun applyModuleVideo(value: Boolean) {
+        prefs.moduleVideo = value
+        emit(state.copy(moduleVideo = value))
+        toast(if (value) "视频播放已开启" else "视频播放已关闭，视频入口不再显示")
+    }
+
+    fun applyModuleLocal(value: Boolean) {
+        prefs.moduleLocal = value
+        emit(state.copy(moduleLocal = value))
+        toast(if (value) "本地文件已开启" else "本地文件已关闭，本地文件入口不再显示")
     }
 
     fun applyModuleLiveAsr(value: Boolean) {

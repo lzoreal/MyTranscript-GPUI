@@ -589,12 +589,14 @@ fun PlayerScreen(
                         if (!vm.isDownloaded(ep.id) && vm.downloadFraction(ep.id) == null) vm.startDownload(ep)
                         sheet = null
                     }
-                    SheetRow(
-                        label = if (ep.hasVideo) "播放视频" else "视频单集",
-                    ) {
-                        sheet = null
-                        vm.closePlayer()
-                        vm.openVideo(ep.id)
+                    if (vm.moduleVideo) {
+                        SheetRow(
+                            label = if (ep.hasVideo) "播放视频" else "视频单集",
+                        ) {
+                            sheet = null
+                            vm.closePlayer()
+                            vm.openVideo(ep.id)
+                        }
                     }
                     SheetRow(
                         label = "分享",

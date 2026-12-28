@@ -29,6 +29,9 @@ class SettingsControllerTest {
         override var downloadTranscript: Boolean = true
         override var moduleNotes: Boolean = true
         override var moduleStats: Boolean = true
+        override var moduleDiscover: Boolean = true
+        override var moduleVideo: Boolean = true
+        override var moduleLocal: Boolean = true
         override var moduleLiveAsr: Boolean = true
         override var netMode: String = NetMode.DIRECT.key
         override var mirrorBase: String = ""
@@ -127,6 +130,18 @@ class SettingsControllerTest {
         h.controller.applyModuleStats(false)
         assertFalse(h.controller.state.moduleStats)
         assertFalse(h.prefs.moduleStats)
+        h.controller.applyModuleDiscover(false)
+        assertFalse(h.controller.state.moduleDiscover)
+        assertFalse(h.prefs.moduleDiscover)
+        assertTrue(h.toasts.last().contains("发现已关闭"))
+        h.controller.applyModuleVideo(false)
+        assertFalse(h.controller.state.moduleVideo)
+        assertFalse(h.prefs.moduleVideo)
+        assertTrue(h.toasts.last().contains("视频播放已关闭"))
+        h.controller.applyModuleLocal(false)
+        assertFalse(h.controller.state.moduleLocal)
+        assertFalse(h.prefs.moduleLocal)
+        assertTrue(h.toasts.last().contains("本地文件已关闭"))
 
         h.controller.applyAutoInbox(false)
         assertFalse(h.controller.state.autoInbox)

@@ -62,7 +62,7 @@ fun InboxScreen(vm: AppViewModel) {
                         EmptyHint(
                             text = "收件箱是空的。",
                             icon = MpIconKind.Inbox,
-                            actionText = "去发现",
+                            actionText = if (vm.moduleDiscover) "去发现" else null,
                             onAction = { vm.openDiscover() },
                         )
                     }

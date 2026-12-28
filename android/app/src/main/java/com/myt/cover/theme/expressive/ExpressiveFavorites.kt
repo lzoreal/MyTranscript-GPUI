@@ -68,15 +68,17 @@ fun ExFavoritesView(
                             weight = FontWeight.Medium,
                             color = p.onSurfaceFaint,
                         )
-                        Row(
-                            modifier = Modifier
-                                .height(36.dp)
-                                .exGlass(RoundedCornerShape(50), 18.dp)
-                                .exClick(onClick = { send(ExIntent.OpenDiscover) }, pressScale = 0.96f)
-                                .padding(horizontal = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ExText("去发现", size = 13.sp, weight = FontWeight.SemiBold, color = p.primary)
+                        if (state.moduleDiscover) {
+                            Row(
+                                modifier = Modifier
+                                    .height(36.dp)
+                                    .exGlass(RoundedCornerShape(50), 18.dp)
+                                    .exClick(onClick = { send(ExIntent.OpenDiscover) }, pressScale = 0.96f)
+                                    .padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                ExText("去发现", size = 13.sp, weight = FontWeight.SemiBold, color = p.primary)
+                            }
                         }
                     }
                 }

@@ -206,7 +206,7 @@ fun ExEpisodeView(
                     ExGhostAction(MpIconKind.Play, "从头播放") { send(ExIntent.PlayFromStart(d.id)) }
                 }
                 ExGhostAction(MpIconKind.Share, "分享") { send(ExIntent.ShareEpisode(d.id)) }
-                if (d.hasVideo) {
+                if (d.hasVideo && state.moduleVideo) {
                     ExGhostAction(MpIconKind.Play, "视频") { send(ExIntent.OpenVideo(d.id)) }
                 }
             }

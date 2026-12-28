@@ -1151,6 +1151,7 @@ private fun DockMenu(
                         onClose()
                         vm.selectLibraryView("list")
                     }
+                    if (vm.moduleDiscover) {
                     DockMenuRow(index = rowIdx++, MpIconKind.Search, "发现") {
                         onClose()
                         vm.openDiscover()
@@ -1158,6 +1159,7 @@ private fun DockMenu(
                     DockMenuRow(index = rowIdx++, MpIconKind.Chart, "排行榜", "本站榜") {
                         onClose()
                         vm.openDiscover(chart = true)
+                    }
                     }
                     DockMenuRow(index = rowIdx++,
                         MpIconKind.Download,
@@ -1188,7 +1190,7 @@ private fun DockMenu(
                         }
                     }
                     val targetEp = ep
-                    if (targetEp != null) {
+                    if (targetEp != null && vm.moduleVideo) {
                         DockMenuRow(index = rowIdx++,MpIconKind.Play, if (targetEp.hasVideo) "播放视频" else "视频单集") {
                             onClose()
                             vm.openVideo(targetEp.id)
@@ -1266,9 +1268,11 @@ private fun DockMenu(
                             if (!vm.isDownloaded(ep.id) && vm.downloadFraction(ep.id) == null) vm.startDownload(ep)
                             onClose()
                         }
-                        DockMenuRow(index = rowIdx++,MpIconKind.Play, if (ep.hasVideo) "播放视频" else "视频单集") {
-                            onClose()
-                            vm.openVideo(ep.id)
+                        if (vm.moduleVideo) {
+                            DockMenuRow(index = rowIdx++,MpIconKind.Play, if (ep.hasVideo) "播放视频" else "视频单集") {
+                                onClose()
+                                vm.openVideo(ep.id)
+                            }
                         }
                         DockMenuRow(index = rowIdx++, MpIconKind.Info, "查看节目", vm.currentShow()?.name) {
                             onClose()
@@ -1285,6 +1289,7 @@ private fun DockMenu(
                         onClose()
                         vm.selectLibraryView("grid")
                     }
+                    if (vm.moduleDiscover) {
                     DockMenuRow(index = rowIdx++, MpIconKind.Search, "发现") {
                         onClose()
                         vm.openDiscover()
@@ -1292,6 +1297,7 @@ private fun DockMenu(
                     DockMenuRow(index = rowIdx++, MpIconKind.Chart, "排行榜", "本站榜") {
                         onClose()
                         vm.openDiscover(chart = true)
+                    }
                     }
                     if (vm.moduleStats) {
                         DockMenuRow(index = rowIdx++,MpIconKind.Chart, "收听统计", value = "${formatDurationLabel(vm.listeningSummary().totalMs.toInt() / 1000)}") {
@@ -1315,6 +1321,7 @@ private fun DockMenu(
                         vm.clearRecentSearches()
                         onClose()
                     }
+                    if (vm.moduleDiscover) {
                     DockMenuRow(index = rowIdx++, MpIconKind.Search, "发现") {
                         onClose()
                         onCloseSearch()
@@ -1324,6 +1331,7 @@ private fun DockMenu(
                         onClose()
                         onCloseSearch()
                         vm.openDiscover(chart = true)
+                    }
                     }
                     DockMenuRow(index = rowIdx++, MpIconKind.Info, "收件箱", if (vm.inboxItems().any { it.first.id !in vm.inboxReadIds }) "${vm.inboxItems().count { it.first.id !in vm.inboxReadIds }} 未读" else null) {
                         onClose()

@@ -62,7 +62,7 @@ fun QueueScreen(vm: AppViewModel) {
                         EmptyHint(
                             text = "还没有正在播放的单集",
                             icon = MpIconKind.Play,
-                            actionText = "去发现",
+                            actionText = if (vm.moduleDiscover) "去发现" else null,
                             onAction = { vm.openDiscover() },
                         )
                     } else {
@@ -142,7 +142,7 @@ fun QueueScreen(vm: AppViewModel) {
                         EmptyHint(
                             text = "队列是空的。",
                             icon = MpIconKind.List,
-                            actionText = "去发现",
+                            actionText = if (vm.moduleDiscover) "去发现" else null,
                             onAction = { vm.openDiscover() },
                         )
                     }

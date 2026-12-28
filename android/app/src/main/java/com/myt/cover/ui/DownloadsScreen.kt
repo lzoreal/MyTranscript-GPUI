@@ -123,7 +123,7 @@ fun DownloadsScreen(vm: AppViewModel) {
                     EmptyHint(
                         text = "还没有下载。",
                         icon = MpIconKind.Download,
-                        actionText = "去下载",
+                        actionText = if (vm.moduleDiscover) "去下载" else null,
                         onAction = { vm.openDiscover() },
                     )
                 }

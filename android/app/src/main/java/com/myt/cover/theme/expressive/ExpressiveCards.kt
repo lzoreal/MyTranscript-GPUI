@@ -74,12 +74,14 @@ fun ExCardsView(
                     weight = FontWeight.Medium,
                     color = p.onSurfaceVariant,
                 )
-                ExChip(
-                    text = "去发现",
-                    onClick = { send(ExIntent.OpenDiscover) },
-                    height = 36.dp,
-                    modifier = Modifier.padding(top = 14.dp),
-                )
+                if (state.moduleDiscover) {
+                    ExChip(
+                        text = "去发现",
+                        onClick = { send(ExIntent.OpenDiscover) },
+                        height = 36.dp,
+                        modifier = Modifier.padding(top = 14.dp),
+                    )
+                }
             }
             c.loading -> ExSkeletonLines(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),

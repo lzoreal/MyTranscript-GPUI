@@ -160,6 +160,18 @@ class ExpressiveDockMenuUiTest {
     }
 
     @Test
+    fun module_off_hides_discover_chart_and_video_rows_plus_dock_tab() {
+        launch(base(dockMenu = ExDockMenu.Library).copy(moduleDiscover = false, moduleVideo = false))
+        // 发现模块关闭：底栏不再有「发现」格，浏览菜单不再有「发现 / 排行榜」
+        compose.onNodeWithTag("ex-dock-discover").assertDoesNotExist()
+        assertTrue(compose.onAllNodesWithText("发现").fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodesWithText("排行榜").fetchSemanticsNodes().isEmpty())
+        // 视频模块关闭：有在播单集也不显示视频行
+        assertTrue(compose.onAllNodesWithText("视频单集").fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodesWithText("播放视频").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
     fun long_press_radio_tab_opens_radio_menu() {
         launch(base())
         longClickDock("ex-dock-radio")

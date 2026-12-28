@@ -402,6 +402,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val glassQualityMode: GlassQuality get() = GlassQuality.fromKey(settingsState.glassQuality)
     val moduleNotes: Boolean get() = settingsState.moduleNotes
     val moduleStats: Boolean get() = settingsState.moduleStats
+    val moduleDiscover: Boolean get() = settingsState.moduleDiscover
+    val moduleVideo: Boolean get() = settingsState.moduleVideo
+    val moduleLocal: Boolean get() = settingsState.moduleLocal
     val moduleLiveAsr: Boolean get() = settingsState.moduleLiveAsr
     /** 实时字幕提前量（秒）：0 表示只跟随播放；运行中的实时识别每轮动态读取。 */
     val advanceSecs: Int get() = settingsState.advanceSecs
@@ -1477,6 +1480,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
     /** 打开发现页；chart=true 时直接展开排行榜面板。 */
     fun openDiscover(chart: Boolean = false) {
+        if (!moduleDiscover) {
+            toast("发现模块已关闭，可在设置 → 模块开关重新开启")
+            return
+        }
         discoverChartOpen = chart
         navigate(Screen.Discover)
     }
@@ -1506,7 +1513,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         navigate(Screen.Stats)
     }
-    fun openVideo(episodeId: String) = navigate(Screen.Video(episodeId))
+    fun openVideo(episodeId: String) {
+        if (!moduleVideo) {
+            toast("视频播放模块已关闭，可在设置 → 模块开关重新开启")
+            return
+        }
+        navigate(Screen.Video(episodeId))
+    }
     fun openPluginCards() = navigate(Screen.PluginCards)
     fun openRadio() = navigate(Screen.Radio)
     /** 底栏「电台」标签：作为平级目的地切过去，不叠返回栈（对齐原型 tab 切换）。 */
@@ -1534,7 +1547,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun openFavorites() = navigate(Screen.Favorites)
     fun openBookmarks() = navigate(Screen.Bookmarks)
     fun openNotes() = navigate(Screen.Notes)
-    fun openLocalFiles() = navigate(Screen.LocalFiles)
+    fun openLocalFiles() {
+        if (!moduleLocal) {
+            toast("本地文件模块已关闭，可在设置 → 模块开关重新开启")
+            return
+        }
+        navigate(Screen.LocalFiles)
+    }
     fun openListening() = navigate(Screen.Listening)
 
 

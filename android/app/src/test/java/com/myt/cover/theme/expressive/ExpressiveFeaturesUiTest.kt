@@ -94,6 +94,18 @@ class ExpressiveFeaturesUiTest {
     }
 
     @Test
+    fun features_sheet_hides_entries_of_disabled_modules() {
+        launch(featuresState().copy(moduleDiscover = false, moduleVideo = false, moduleLocal = false, cardsEnabled = false))
+        listOf("发现", "视频播放", "本地文件", "学习卡片").forEach { label ->
+            assertTrue("关闭的模块入口不应出现：$label", compose.onAllNodesWithText(label).fetchSemanticsNodes().isEmpty())
+        }
+        // 其余入口不受影响
+        listOf("播放页", "阅读页", "电台", "下载管理", "主题外观").forEach { label ->
+            assertTrue("缺少入口：$label", compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty())
+        }
+    }
+
+    @Test
     fun features_sheet_new_entries_emit_real_intents() {
         launch(featuresState())
         compose.onNodeWithText("播放页").performScrollTo().performClick()

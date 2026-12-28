@@ -54,7 +54,7 @@ fun FavoritesScreen(vm: AppViewModel) {
                 EmptyHint(
                     text = "还没有收藏。",
                     icon = MpIconKind.Star,
-                    actionText = "去发现",
+                    actionText = if (vm.moduleDiscover) "去发现" else null,
                     onAction = { vm.openDiscover() },
                 )
                 return@Column

@@ -267,10 +267,12 @@ internal fun QueueSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
                 Column(Modifier.fillMaxWidth().padding(start = 6.dp, top = 12.dp, bottom = 20.dp)) {
                     ExText(text = "队列为空", size = 14.sp, weight = FontWeight.Medium, color = p.onSurfaceFaint)
                     Spacer(Modifier.height(12.dp))
-                    ExChip(
-                        text = "去发现",
-                        onClick = { send(ExIntent.OpenDiscover) },
-                    )
+                    if (state.moduleDiscover) {
+                        ExChip(
+                            text = "去发现",
+                            onClick = { send(ExIntent.OpenDiscover) },
+                        )
+                    }
                 }
             }
         }
@@ -479,16 +481,24 @@ internal fun FeaturesSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
         }
         exWideRow("播放页", MpIconKind.Play) { send(ExIntent.OpenPlayer) }
         exWideRow("我的", MpIconKind.Person) { send(ExIntent.OpenMe) }
-        exWideRow("发现", MpIconKind.Grid) { send(ExIntent.OpenDiscover) }
+        if (state.moduleDiscover) {
+            exWideRow("发现", MpIconKind.Grid) { send(ExIntent.OpenDiscover) }
+        }
         exWideRow("全部节目", MpIconKind.List) { send(ExIntent.OpenAllShows) }
         exWideRow("我的播客", MpIconKind.List) { send(ExIntent.OpenLibrary) }
         exWideRow("电台", MpIconKind.Radio) { send(ExIntent.OpenRadio) }
         exWideRow("收藏单集", MpIconKind.Star) { send(ExIntent.OpenFavorites) }
-        exWideRow("视频播放", MpIconKind.Play) { send(ExIntent.OpenVideo(null)) }
+        if (state.moduleVideo) {
+            exWideRow("视频播放", MpIconKind.Play) { send(ExIntent.OpenVideo(null)) }
+        }
         exWideRow("阅读页", MpIconKind.Book) { send(ExIntent.OpenTranscript) }
         exWideRow("摘录与笔记", MpIconKind.Quote) { send(ExIntent.OpenNotes) }
-        exWideRow("学习卡片", MpIconKind.Book) { send(ExIntent.OpenCards) }
-        exWideRow("本地文件", MpIconKind.Folder) { send(ExIntent.OpenLocalFiles) }
+        if (state.cardsEnabled) {
+            exWideRow("学习卡片", MpIconKind.Book) { send(ExIntent.OpenCards) }
+        }
+        if (state.moduleLocal) {
+            exWideRow("本地文件", MpIconKind.Folder) { send(ExIntent.OpenLocalFiles) }
+        }
         exWideRow("下载管理", MpIconKind.Download) { send(ExIntent.OpenDownloads) }
         exWideRow("主题外观", MpIconKind.Palette) { send(ExIntent.OpenSettingsAt(ExSettingsCard.Appearance)) }
         exWideRow("内置插件", MpIconKind.Plug) { send(ExIntent.OpenSettingsAt(ExSettingsCard.Plugins)) }

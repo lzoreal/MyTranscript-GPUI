@@ -201,6 +201,25 @@ class ExpressiveMeUiTest {
     }
 
     @Test
+    fun modules_off_hide_discover_local_and_cards_entries_and_dock_tab() {
+        launch(
+            ExUiState(
+                view = ExView.Me, episodes = emptyList(), nowPlayingId = null, isPlaying = false,
+                me = sampleMe(statsEnabled = true),
+                moduleDiscover = false, moduleLocal = false, cardsEnabled = false,
+            )
+        )
+        // 发现模块关闭：底栏第三格与「我的 · 浏览」里的发现行都不再出现
+        compose.onAllNodesWithText("发现").assertCountEquals(0)
+        compose.onNodeWithContentDescription("设置").assertExists()
+        // 工具节只剩「全部功能」，本地文件 / 学习卡片行隐藏
+        scrollToIndex(6)
+        compose.onNodeWithText("本地文件").assertDoesNotExist()
+        compose.onNodeWithText("学习卡片").assertDoesNotExist()
+        compose.onAllNodesWithText("全部功能").onFirst().assertExists()
+    }
+
+    @Test
     fun back_from_notes_returns_home() {
         launch(ExUiState(view = ExView.Me, episodes = emptyList(), nowPlayingId = null, isPlaying = false, me = sampleMe()))
         scrollToIndex(4) // 资料

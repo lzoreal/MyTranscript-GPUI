@@ -93,6 +93,9 @@ import com.myt.cover.applyGapless
 import com.myt.cover.applyInboxSubsOnly
 import com.myt.cover.applyModuleNotes
 import com.myt.cover.applyModuleStats
+import com.myt.cover.applyModuleDiscover
+import com.myt.cover.applyModuleVideo
+import com.myt.cover.applyModuleLocal
 import com.myt.cover.applyModuleTranscript
 import com.myt.cover.applyRefreshHours
 import com.myt.cover.applySeekBack
@@ -1336,6 +1339,9 @@ class ExpressiveBridge internal constructor(
                 seekForwardSec = vm.seekForwardSec,
                 moduleTranscript = vm.moduleTranscript,
                 moduleStats = vm.moduleStats,
+                moduleDiscover = vm.moduleDiscover,
+                moduleVideo = vm.moduleVideo,
+                moduleLocal = vm.moduleLocal,
                 autoInbox = vm.autoInbox,
                 inboxSubsOnly = vm.inboxSubsOnly,
                 autoDownloadLatest = vm.autoDownloadLatest,
@@ -1723,7 +1729,9 @@ class ExpressiveBridge internal constructor(
             // ---- 视频播放 ----
             is ExIntent.OpenVideo -> {
                 val id = intent.id ?: vm.currentEpisode()?.id
-                if (id == null) {
+                if (!vm.moduleVideo) {
+                    vm.toast("视频播放模块已关闭，可在设置 → 模块开关重新开启")
+                } else if (id == null) {
                     vm.toast("当前没有正在播放的单集")
                 } else {
                     val from = if (ui.view == ExView.Video) ui.videoReturn else ui.view
@@ -1855,6 +1863,9 @@ class ExpressiveBridge internal constructor(
             ExIntent.ClearDownloads -> vm.clearDownloads()
             // ---- 发现 ----
             ExIntent.OpenDiscover -> {
+                if (!vm.moduleDiscover) {
+                    vm.toast("发现模块已关闭，可在设置 → 模块开关重新开启")
+                } else {
                 if (ui.view != ExView.Discover) subReturn = ui.view
                 vm.cancelChartPreview()
                 ui = ui.copy(
@@ -1886,6 +1897,7 @@ class ExpressiveBridge internal constructor(
                             vm.syncYearEndArchive(loaded) { newer -> ui = ui.copy(yearEndArchive = newer) }
                         }
                     }
+                }
                 }
             }
             ExIntent.OpenAllShows -> ui = ui.copy(view = ExView.AllShows, sheet = ExSheet.None, chartOpen = false, chartPreviewId = null, chartPreviewDetail = null, allShows = emptyList())
@@ -1941,6 +1953,9 @@ class ExpressiveBridge internal constructor(
             }
             is ExIntent.SetDiscoverChip -> ui = ui.copy(discoverChip = intent.chip)
             ExIntent.OpenChart -> {
+                if (!vm.moduleDiscover) {
+                    vm.toast("发现模块已关闭，可在设置 → 模块开关重新开启")
+                } else {
                 // 对齐经典 openDiscover(chart = true)：无论从哪页（发现页 / 底栏长按菜单）都切到发现页再开榜单浮层。
                 vm.cancelChartPreview()
                 ui = ui.copy(
@@ -1953,6 +1968,7 @@ class ExpressiveBridge internal constructor(
                 )
                 // 与经典 ChartSheet 的 LaunchedEffect 同口径：没数据、没在加载、没出错时才自动拉一次
                 if (!vm.chartLoading && vm.chartEntries.isEmpty() && vm.chartError == null) vm.loadChart()
+                }
             }
             is ExIntent.OpenChartEntry -> {
                 // 发现页封面卡：只弹节目预览（不连带叠出排行榜列表），预览按需加载简介与最近单集。
@@ -2239,8 +2255,12 @@ class ExpressiveBridge internal constructor(
             is ExIntent.TranscribeOffline -> vm.episode(intent.id)?.let { vm.transcribeOffline(it) }
             is ExIntent.CancelTranscribe -> vm.cancelTranscribe()
             ExIntent.OpenLocalFiles -> {
-                subReturn = ui.view
-                ui = ui.copy(view = ExView.LocalFiles, sheet = ExSheet.None, localSheet = ExLocalSheet.None)
+                if (!vm.moduleLocal) {
+                    vm.toast("本地文件模块已关闭，可在设置 → 模块开关重新开启")
+                } else {
+                    subReturn = ui.view
+                    ui = ui.copy(view = ExView.LocalFiles, sheet = ExSheet.None, localSheet = ExLocalSheet.None)
+                }
             }
             ExIntent.OpenLocalImportSheet -> ui = ui.copy(localSheet = ExLocalSheet.Import)
             ExIntent.OpenLocalLinkSheet -> {
@@ -2466,6 +2486,9 @@ class ExpressiveBridge internal constructor(
             is ExIntent.SetModuleTranscript -> vm.applyModuleTranscript(intent.on)
             is ExIntent.SetModuleNotes -> vm.applyModuleNotes(intent.on)
             is ExIntent.SetModuleStats -> vm.applyModuleStats(intent.on)
+            is ExIntent.SetModuleDiscover -> vm.applyModuleDiscover(intent.on)
+            is ExIntent.SetModuleVideo -> vm.applyModuleVideo(intent.on)
+            is ExIntent.SetModuleLocal -> vm.applyModuleLocal(intent.on)
             // ---- 设置：自动刷新 / 收件箱 / 自动下载 ----
             is ExIntent.SetRefreshHours -> vm.applyRefreshHours(intent.hours)
             ExIntent.RefreshFeedsNow -> vm.refreshAllFeedsNow()

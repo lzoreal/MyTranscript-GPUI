@@ -352,13 +352,15 @@ fun ExHomeView(
                     )
                 }
             }
-            item(key = "discover", contentType = "card") {
-                ExHomeDiscoverEntry(
-                    onClick = { send(ExIntent.OpenDiscover) },
-                    modifier = Modifier
-                        .padding(start = 15.dp, end = 15.dp, top = if (showShortcuts) 10.dp else 12.dp)
-                        .then(exAnimateItem()),
-                )
+            if (state.moduleDiscover) {
+                item(key = "discover", contentType = "card") {
+                    ExHomeDiscoverEntry(
+                        onClick = { send(ExIntent.OpenDiscover) },
+                        modifier = Modifier
+                            .padding(start = 15.dp, end = 15.dp, top = if (showShortcuts) 10.dp else 12.dp)
+                            .then(exAnimateItem()),
+                    )
+                }
             }
         }
     }
@@ -369,6 +371,13 @@ fun ExHomeView(
 private fun ExHomeEmpty(state: ExUiState, send: (ExIntent) -> Unit) {
     val p = exPalette()
     val unsubscribed = state.subscriptionsCount == 0
+    // 发现模块关闭时，未订阅空态改指搜索（仍能搜节目并订阅），不把用户带到一个被关掉的页面。
+    val toDiscover = unsubscribed && state.moduleDiscover
+    val emptyAction = when {
+        unsubscribed && state.moduleDiscover -> ExIntent.OpenDiscover
+        unsubscribed -> ExIntent.OpenSearch
+        else -> ExIntent.OpenAllShows
+    }
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -385,14 +394,14 @@ private fun ExHomeEmpty(state: ExUiState, send: (ExIntent) -> Unit) {
                 .clip(RoundedCornerShape(50))
                 .background(p.primary)
                 .exClick(
-                    onClick = { send(if (unsubscribed) ExIntent.OpenDiscover else ExIntent.OpenAllShows) },
+                    onClick = { send(emptyAction) },
                     pressScale = 0.96f,
                 )
                 .padding(horizontal = 18.dp, vertical = 9.dp),
             contentAlignment = Alignment.Center,
         ) {
             ExText(
-                text = if (unsubscribed) "发现节目" else "全部节目",
+                text = if (toDiscover) "发现节目" else if (unsubscribed) "搜索节目" else "全部节目",
                 size = 13.sp,
                 weight = FontWeight.SemiBold,
                 color = p.onPrimary,
@@ -1176,10 +1185,11 @@ fun ExDock(
         // 选中指示器是底栏轨道里唯一一枚实体，三格共用它：切页时在格子间滑动（Motion.Spring.Snappy，≈160ms 轻过冲），
         // 不再每格各自淡入淡出一个底色。每页各有一份底栏，所以进场时从「上一页所在格」（LocalExDockFromSlot）
         // 起步滑到当前格，跟整页横滑同向；从非一级页进入（我的 / 搜索）没有上一格，直接停在目标格。
+        val showDiscover = state.moduleDiscover
         val activeTab = when {
             onHome -> 0
             onRadio -> 1
-            onDiscover -> 2
+            onDiscover && showDiscover -> 2
             else -> -1
         }
         BoxWithConstraints(
@@ -1191,7 +1201,7 @@ fun ExDock(
                 .padding(horizontal = 6.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
-            val slotW = maxWidth / 3
+            val slotW = maxWidth / (if (showDiscover) 3 else 2)
             val fromSlot = LocalExDockFromSlot.current
             val startSlot = if (fromSlot >= 0) fromSlot else activeTab.coerceAtLeast(0)
             val slot = remember { Animatable(startSlot.toFloat()) }
@@ -1246,18 +1256,20 @@ fun ExDock(
                 contentDescription = if (radioLive) "电台，正在播放" else "电台",
                 onLongClick = { send(ExIntent.OpenDockMenu(ExDockMenu.Radio)) },
             )
-            // 「全部功能」从底栏移到「我的」页（仍保留完整入口浮层），底栏第三格给「发现」直达。
-            ExDockTab(
-                label = "发现",
-                active = onDiscover,
-                onClick = { send(ExIntent.OpenDiscover) },
-                modifier = Modifier.weight(1f).exTuckAnchor(anchors, "discover"),
-                icon = { tint -> MpIcon(MpIconKind.Grid, Modifier.size(19.dp), tint) },
-                tint = if (onDiscover) p.primary else p.onSurfaceVariant,
-                labelColor = if (onDiscover) p.primary else p.onSurfaceVariant,
-                tag = "ex-dock-discover",
-                contentDescription = "发现",
-            )
+            // 「全部功能」从底栏移到「我的」页（仍保留完整入口浮层），底栏第三格给「发现」直达（模块关闭时收回两格）。
+            if (showDiscover) {
+                ExDockTab(
+                    label = "发现",
+                    active = onDiscover,
+                    onClick = { send(ExIntent.OpenDiscover) },
+                    modifier = Modifier.weight(1f).exTuckAnchor(anchors, "discover"),
+                    icon = { tint -> MpIcon(MpIconKind.Grid, Modifier.size(19.dp), tint) },
+                    tint = if (onDiscover) p.primary else p.onSurfaceVariant,
+                    labelColor = if (onDiscover) p.primary else p.onSurfaceVariant,
+                    tag = "ex-dock-discover",
+                    contentDescription = "发现",
+                )
+            }
             }
         }
         Box(

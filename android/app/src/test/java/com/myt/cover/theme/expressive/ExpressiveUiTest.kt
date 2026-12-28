@@ -767,9 +767,9 @@ class ExpressiveUiTest {
 
         // 开关按出现顺序：外观卡 5（封面动态取色 / 液态玻璃 / 界面动效 / 拟物动效 / 学习卡片）+ 实时识别卡 1 +
         // 播放卡 6（自动连播 / 无缝接续 / 跳过片头 / 音量均衡 / 静音跳过 / 睡眠淡出）+ 字幕样式卡 2（双语并排 / 跟随播放自动滚动）+
-        // 模块卡 4（文字稿与字幕 / 笔记与书签 / 统计与回顾 / 悬浮字幕）+
+        // 模块卡 7（文字稿与字幕 / 笔记与书签 / 发现与排行榜 / 视频播放 / 本地文件 / 统计与回顾 / 悬浮字幕）+
         // 广告区间跳过卡 1（广告区间跳过）+ 自动刷新卡 7（新单集进收件箱 / 只推订阅 / 新单集自动下载 / 队列自动下载 / 新单集通知 / 听完自动删除 / 仅充电时下载）
-        compose.onAllNodes(isToggleable()).assertCountEquals(28)
+        compose.onAllNodes(isToggleable()).assertCountEquals(31)
         compose.onAllNodes(isToggleable())[0].performClick()
         assertEquals(ExIntent.SetDynamicColor(false), intents.last())
         compose.onAllNodes(isToggleable())[1].performClick()
@@ -804,16 +804,22 @@ class ExpressiveUiTest {
         compose.onAllNodes(isToggleable())[15].performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(ExIntent.SetModuleNotes(false), intents.last())
         compose.onAllNodes(isToggleable())[16].performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals(ExIntent.SetModuleStats(false), intents.last())
+        assertEquals(ExIntent.SetModuleDiscover(false), intents.last())
         compose.onAllNodes(isToggleable())[17].performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals(ExIntent.SetModuleFloat(true), intents.last())
+        assertEquals(ExIntent.SetModuleVideo(false), intents.last())
         compose.onAllNodes(isToggleable())[18].performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals(ExIntent.SetSkipAds(true), intents.last())
+        assertEquals(ExIntent.SetModuleLocal(false), intents.last())
         compose.onAllNodes(isToggleable())[19].performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals(ExIntent.SetAutoInbox(false), intents.last())
+        assertEquals(ExIntent.SetModuleStats(false), intents.last())
         compose.onAllNodes(isToggleable())[20].performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals(ExIntent.SetInboxSubsOnly(true), intents.last())
+        assertEquals(ExIntent.SetModuleFloat(true), intents.last())
         compose.onAllNodes(isToggleable())[21].performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(ExIntent.SetSkipAds(true), intents.last())
+        compose.onAllNodes(isToggleable())[22].performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(ExIntent.SetAutoInbox(false), intents.last())
+        compose.onAllNodes(isToggleable())[23].performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(ExIntent.SetInboxSubsOnly(true), intents.last())
+        compose.onAllNodes(isToggleable())[24].performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(ExIntent.SetAutoDownloadLatest(true), intents.last())
 
         // 广告区间跳过 · 跳过级别芯片：仅广告 / 广告 + 推广 / 广告 + 推广 + 寒暄（先贴底再上滑，避免大跨度落空）

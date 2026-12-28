@@ -91,7 +91,7 @@ fun ExNotesView(
                 ExNoteTab.Excerpts -> {
                     if (state.excerpts.isEmpty()) {
                         item(key = "excerpt-empty") {
-                            ExNotesEmpty("还没有摘录") { send(ExIntent.OpenDiscover) }
+                            ExNotesEmpty("还没有摘录", onDiscover = if (state.moduleDiscover) ({ send(ExIntent.OpenDiscover) }) else null)
                         }
                     } else {
                         item(key = "excerpt-actions", contentType = "actions") {
@@ -120,7 +120,7 @@ fun ExNotesView(
                 ExNoteTab.Bookmarks -> {
                     if (state.bookmarks.isEmpty()) {
                         item(key = "bookmark-empty") {
-                            ExNotesEmpty("还没有书签") { send(ExIntent.OpenDiscover) }
+                            ExNotesEmpty("还没有书签", onDiscover = if (state.moduleDiscover) ({ send(ExIntent.OpenDiscover) }) else null)
                         }
                     } else {
                         item(key = "bookmark-gap") { Spacer(Modifier.height(8.dp)) }
@@ -132,7 +132,7 @@ fun ExNotesView(
                 ExNoteTab.Notes -> {
                     if (state.notes.isEmpty()) {
                         item(key = "note-empty") {
-                            ExNotesEmpty("还没有笔记") { send(ExIntent.OpenDiscover) }
+                            ExNotesEmpty("还没有笔记", onDiscover = if (state.moduleDiscover) ({ send(ExIntent.OpenDiscover) }) else null)
                         }
                     } else {
                         item(key = "note-gap") { Spacer(Modifier.height(8.dp)) }

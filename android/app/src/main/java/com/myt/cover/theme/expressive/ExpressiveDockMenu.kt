@@ -183,8 +183,10 @@ fun ExDockMenuLayer(
             }
             when (menu) {
                 ExDockMenu.Library -> {
-                    ExDockMenuRow(MpIconKind.Grid, "发现") { fire(ExIntent.OpenDiscover) }
-                    ExDockMenuRow(MpIconKind.Chart, "排行榜", "本站榜") { fire(ExIntent.OpenChart) }
+                    if (state.moduleDiscover) {
+                        ExDockMenuRow(MpIconKind.Grid, "发现") { fire(ExIntent.OpenDiscover) }
+                        ExDockMenuRow(MpIconKind.Chart, "排行榜", "本站榜") { fire(ExIntent.OpenChart) }
+                    }
                     ExDockMenuRow(MpIconKind.Download, "下载管理", doneValue) { fire(ExIntent.OpenDownloads) }
                     if (state.statsEnabled) {
                         ExDockMenuRow(MpIconKind.Clock, "收听统计") { fire(ExIntent.OpenStats) }
@@ -194,7 +196,7 @@ fun ExDockMenuLayer(
                     if (state.cardsEnabled) {
                         ExDockMenuRow(MpIconKind.Book, "学习卡片", "插件") { fire(ExIntent.OpenCards) }
                     }
-                    if (ep != null) {
+                    if (ep != null && state.moduleVideo) {
                         ExDockMenuRow(MpIconKind.Play, if (ep.hasVideo) "播放视频" else "视频单集") {
                             fire(ExIntent.OpenVideo(ep.id))
                         }
@@ -202,8 +204,10 @@ fun ExDockMenuLayer(
                 }
                 ExDockMenu.Radio -> {
                     ExDockMenuRow(MpIconKind.List, "播客库") { fire(ExIntent.OpenLibrary) }
-                    ExDockMenuRow(MpIconKind.Grid, "发现") { fire(ExIntent.OpenDiscover) }
-                    ExDockMenuRow(MpIconKind.Chart, "排行榜", "本站榜") { fire(ExIntent.OpenChart) }
+                    if (state.moduleDiscover) {
+                        ExDockMenuRow(MpIconKind.Grid, "发现") { fire(ExIntent.OpenDiscover) }
+                        ExDockMenuRow(MpIconKind.Chart, "排行榜", "本站榜") { fire(ExIntent.OpenChart) }
+                    }
                     if (state.statsEnabled) {
                         ExDockMenuRow(MpIconKind.Clock, "收听统计") { fire(ExIntent.OpenStats) }
                     }
@@ -221,8 +225,10 @@ fun ExDockMenuLayer(
                     ) {
                         fire(ExIntent.ClearRecentSearch)
                     }
-                    ExDockMenuRow(MpIconKind.Grid, "发现") { fire(ExIntent.OpenDiscover) }
-                    ExDockMenuRow(MpIconKind.Chart, "排行榜", "本站榜") { fire(ExIntent.OpenChart) }
+                    if (state.moduleDiscover) {
+                        ExDockMenuRow(MpIconKind.Grid, "发现") { fire(ExIntent.OpenDiscover) }
+                        ExDockMenuRow(MpIconKind.Chart, "排行榜", "本站榜") { fire(ExIntent.OpenChart) }
+                    }
                     ExDockMenuRow(MpIconKind.Inbox, "收件箱", unreadValue) { fire(ExIntent.OpenInbox) }
                     ExDockMenuRow(MpIconKind.List, "队列", queueValue) { fire(ExIntent.OpenQueue) }
                     ExDockMenuRow(MpIconKind.Download, "下载管理", doneValue) { fire(ExIntent.OpenDownloads) }
@@ -276,8 +282,10 @@ fun ExDockMenuLayer(
                         // 已下载 / 下载中与经典一致：只收起菜单，不删已下载文件、不重复起下载。
                         if (!ep.isDownloaded && !downloading) fire(ExIntent.ToggleDownload) else send(ExIntent.CloseDockMenu)
                     }
-                    ExDockMenuRow(MpIconKind.Play, if (ep.hasVideo) "播放视频" else "视频单集") {
-                        fire(ExIntent.OpenVideo(ep.id))
+                    if (state.moduleVideo) {
+                        ExDockMenuRow(MpIconKind.Play, if (ep.hasVideo) "播放视频" else "视频单集") {
+                            fire(ExIntent.OpenVideo(ep.id))
+                        }
                     }
                     ExDockMenuRow(MpIconKind.Info, "查看节目", ep.show.name) { fire(ExIntent.OpenShow(ep.show.id)) }
                     ExDockMenuRow(MpIconKind.Info, "单集详情") { fire(ExIntent.OpenEpisodeDetail(ep.id)) }

@@ -174,11 +174,13 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                                 }
                             },
                         )
-                        EpisodeGhostAction(
-                            icon = MpIconKind.Play,
-                            label = "视频",
-                            onClick = { vm.openVideo(ep.id) },
-                        )
+                        if (vm.moduleVideo) {
+                            EpisodeGhostAction(
+                                icon = MpIconKind.Play,
+                                label = "视频",
+                                onClick = { vm.openVideo(ep.id) },
+                            )
+                        }
                         EpisodeGhostAction(
                             icon = if (fav) MpIconKind.StarFilled else MpIconKind.Star,
                             label = if (fav) "已收藏" else "收藏",

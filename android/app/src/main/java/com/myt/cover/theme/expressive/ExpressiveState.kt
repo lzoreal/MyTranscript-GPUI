@@ -1428,6 +1428,12 @@ data class ExUiState(
     val moduleTranscript: Boolean = true,
     /** 统计与回顾模块开关。 */
     val moduleStats: Boolean = true,
+    /** 发现 / 排行榜模块开关（关掉后底栏「发现」格与相关入口隐藏）。 */
+    val moduleDiscover: Boolean = true,
+    /** 视频播放模块开关（关掉后视频页入口与单集「视频」动作隐藏）。 */
+    val moduleVideo: Boolean = true,
+    /** 本地文件模块开关（关掉后本地文件入口隐藏，直达请求被拦截）。 */
+    val moduleLocal: Boolean = true,
     /** 新单集自动进收件箱。 */
     val autoInbox: Boolean = true,
     /** 收件箱只推已订阅节目。 */
@@ -1979,6 +1985,9 @@ sealed interface ExIntent {
     data class SetModuleTranscript(val on: Boolean) : ExIntent
     data class SetModuleNotes(val on: Boolean) : ExIntent
     data class SetModuleStats(val on: Boolean) : ExIntent
+    data class SetModuleDiscover(val on: Boolean) : ExIntent
+    data class SetModuleVideo(val on: Boolean) : ExIntent
+    data class SetModuleLocal(val on: Boolean) : ExIntent
     // ---- 设置：自动刷新 / 收件箱 / 自动下载 ----
     data class SetRefreshHours(val hours: Int) : ExIntent
     data object RefreshFeedsNow : ExIntent

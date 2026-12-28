@@ -79,6 +79,15 @@ class AndroidSettingsPrefs(private val p: PrefsStore) : SettingsPrefs {
     override var moduleStats: Boolean
         get() = p.moduleStats
         set(value) { p.moduleStats = value }
+    override var moduleDiscover: Boolean
+        get() = p.moduleDiscover
+        set(value) { p.moduleDiscover = value }
+    override var moduleVideo: Boolean
+        get() = p.moduleVideo
+        set(value) { p.moduleVideo = value }
+    override var moduleLocal: Boolean
+        get() = p.moduleLocal
+        set(value) { p.moduleLocal = value }
     override var moduleLiveAsr: Boolean
         get() = p.moduleLiveAsr
         set(value) { p.moduleLiveAsr = value }

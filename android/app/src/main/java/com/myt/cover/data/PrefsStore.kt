@@ -206,6 +206,21 @@ class PrefsStore(context: Context) {
         get() = sp.getBoolean("module_stats", true)
         set(value) = sp.edit().putBoolean("module_stats", value).apply()
 
+    /** 发现 / 排行榜：只听播客与电台的人可关掉，底栏「发现」格与相关入口一起隐藏。 */
+    var moduleDiscover: Boolean
+        get() = sp.getBoolean("module_discover", true)
+        set(value) = sp.edit().putBoolean("module_discover", value).apply()
+
+    /** 视频播放页：纯音频用户可关掉，单集「视频」动作、全部功能与长按菜单入口一起隐藏。 */
+    var moduleVideo: Boolean
+        get() = sp.getBoolean("module_video", true)
+        set(value) = sp.edit().putBoolean("module_video", value).apply()
+
+    /** 本地文件：纯流媒体用户可关掉，全部功能/我的入口隐藏，直达调用也会被拦截。 */
+    var moduleLocal: Boolean
+        get() = sp.getBoolean("module_local", true)
+        set(value) = sp.edit().putBoolean("module_local", value).apply()
+
     /** 悬浮字幕：默认关闭；开启需要系统“显示在其他应用上层”权限与文字稿模块。 */
     var moduleFloat: Boolean
         get() = sp.getBoolean("module_float", false)

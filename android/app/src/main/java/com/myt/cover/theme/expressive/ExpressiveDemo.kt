@@ -1512,7 +1512,7 @@ class ExpressiveDemoController(
     /** 榜单浮层（从发现页或底栏长按菜单打开 / 切地区 / 切榜 / 刷新 / 订阅 / 外链）。 */
     private fun reduceChart(s: ExUiState, intent: ExIntent): ExUiState? = when (intent) {
             // 对齐经典 openDiscover(chart = true)：从任何页（发现页 / 底栏长按菜单）都切到发现页再开榜单浮层。
-            ExIntent.OpenChart -> {
+            ExIntent.OpenChart -> if (!s.moduleDiscover) s else {
                 val region = s.chartRegion.ifBlank { "中国大陆" }
                 val tab = s.chartTab.ifBlank { "总榜" }
                 withDiscover(
@@ -1764,7 +1764,7 @@ class ExpressiveDemoController(
     private fun reduceDiscoverAndShow(s: ExUiState, intent: ExIntent): ExUiState? {
         return when (intent) {
         // ---- 发现 ----
-        ExIntent.OpenDiscover -> withDiscover(s.copy(view = ExView.Discover, sheet = ExSheet.None, chartOpen = false), s.discoverChip)
+        ExIntent.OpenDiscover -> if (!s.moduleDiscover) s else withDiscover(s.copy(view = ExView.Discover, sheet = ExSheet.None, chartOpen = false), s.discoverChip)
         is ExIntent.SetDiscoverChip -> if (s.view == ExView.Discover) withDiscover(s, intent.chip) else s
         ExIntent.OpenAllShows -> withAllShows(s.copy(view = ExView.AllShows, sheet = ExSheet.None, chartOpen = false, allShows = emptyList()))
         // ---- 我的播客（订阅节目库）+ 添加订阅 ----
@@ -2053,7 +2053,7 @@ class ExpressiveDemoController(
             if (s.view == ExView.EpisodeDetail) withPanels(s) else s
         }
         is ExIntent.CancelTranscribe -> s
-        ExIntent.OpenLocalFiles -> s.copy(
+        ExIntent.OpenLocalFiles -> if (!s.moduleLocal) s else s.copy(
             view = ExView.LocalFiles,
             sheet = ExSheet.None,
             localSheet = ExLocalSheet.None,
@@ -2131,6 +2131,7 @@ class ExpressiveDemoController(
         return when (intent) {
         // ---- 视频播放 ----
         is ExIntent.OpenVideo -> {
+            if (!s.moduleVideo) return s
             val id = intent.id ?: s.nowPlayingId
             if (id == null || s.episode(id) == null) s else {
                 val from = if (s.view == ExView.Video) s.videoReturn else s.view
@@ -2455,6 +2456,9 @@ class ExpressiveDemoController(
         is ExIntent.SetModuleTranscript -> s.copy(moduleTranscript = intent.on)
         is ExIntent.SetModuleNotes -> s.copy(moduleNotes = intent.on)
         is ExIntent.SetModuleStats -> s.copy(moduleStats = intent.on)
+        is ExIntent.SetModuleDiscover -> s.copy(moduleDiscover = intent.on)
+        is ExIntent.SetModuleVideo -> s.copy(moduleVideo = intent.on)
+        is ExIntent.SetModuleLocal -> s.copy(moduleLocal = intent.on)
         is ExIntent.SetRefreshHours -> s.copy(refreshHours = intent.hours)
         // 预览不联网：立即刷新只回一个空的刷新动作，不改状态。
         ExIntent.RefreshFeedsNow -> s

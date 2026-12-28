@@ -72,7 +72,7 @@ fun PluginCardsScreen(vm: AppViewModel) {
                     EmptyHint(
                         text = "还没有选中的单集。",
                         icon = MpIconKind.List,
-                        actionText = "去发现",
+                        actionText = if (vm.moduleDiscover) "去发现" else null,
                         onAction = { vm.openDiscover() },
                     )
                 } else {

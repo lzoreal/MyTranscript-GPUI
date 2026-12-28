@@ -1111,7 +1111,7 @@ private fun ContinueSheet(vm: AppViewModel, onDismiss: () -> Unit) {
             EmptyHint(
                 text = "还没有未听完的单集。",
                 icon = MpIconKind.Clock,
-                actionText = "去发现",
+                actionText = if (vm.moduleDiscover) "去发现" else null,
                 onAction = {
                     onDismiss()
                     vm.openDiscover()

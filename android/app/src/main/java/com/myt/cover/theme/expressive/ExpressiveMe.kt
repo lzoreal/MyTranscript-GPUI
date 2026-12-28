@@ -212,7 +212,9 @@ fun ExMeView(
             ExMeSection("浏览") {
                 ExMeRow(MpIconKind.List, "我的播客") { send(ExIntent.OpenLibrary) }
                 ExMeRow(MpIconKind.Calendar, "更新日历") { send(ExIntent.OpenCalendar) }
-                ExMeRow(MpIconKind.Grid, "发现") { send(ExIntent.OpenDiscover) }
+                if (state.moduleDiscover) {
+                    ExMeRow(MpIconKind.Grid, "发现") { send(ExIntent.OpenDiscover) }
+                }
                 ExMeRow(MpIconKind.Radio, "电台") { send(ExIntent.OpenRadio) }
             }
         }
@@ -233,8 +235,12 @@ fun ExMeView(
         }
         item(key = "tools", contentType = "section") {
             ExMeSection("工具") {
-                ExMeRow(MpIconKind.Folder, "本地文件") { send(ExIntent.OpenLocalFiles) }
-                ExMeRow(MpIconKind.Book, "学习卡片") { send(ExIntent.OpenCards) }
+                if (state.moduleLocal) {
+                    ExMeRow(MpIconKind.Folder, "本地文件") { send(ExIntent.OpenLocalFiles) }
+                }
+                if (state.cardsEnabled) {
+                    ExMeRow(MpIconKind.Book, "学习卡片") { send(ExIntent.OpenCards) }
+                }
                 ExMeRow(MpIconKind.More, "全部功能") { send(ExIntent.OpenFeatures) }
             }
         }

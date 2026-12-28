@@ -200,7 +200,9 @@ fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) 
                     MeSection("浏览") {
                         MeLibraryRow(MpIconKind.Grid, "首页", divider = false) { vm.showCoverWall() }
                         MeLibraryRow(MpIconKind.List, "播客库") { vm.selectLibraryView("grid") }
-                        MeLibraryRow(MpIconKind.Chart, "发现") { vm.openDiscover() }
+                        if (vm.moduleDiscover) {
+                            MeLibraryRow(MpIconKind.Chart, "发现") { vm.openDiscover() }
+                        }
                     }
                 }
                 item(key = "me-library") {
@@ -216,17 +218,21 @@ fun MeScreen(vm: AppViewModel, onClose: () -> Unit, onOpenSettings: () -> Unit) 
                         }
                     }
                 }
-                item(key = "me-stats") {
-                    MeSection("数据") {
-                        MeLibraryRow(MpIconKind.Chart, "统计与回顾", divider = false) {
-                            vm.openStats()
+                if (vm.moduleStats) {
+                    item(key = "me-stats") {
+                        MeSection("数据") {
+                            MeLibraryRow(MpIconKind.Chart, "统计与回顾", divider = false) {
+                                vm.openStats()
+                            }
                         }
                     }
                 }
                 item(key = "me-tools") {
                     MeSection("工具") {
-                        MeLibraryRow(MpIconKind.Folder, "本地文件", divider = false) { vm.openLocalFiles() }
-                        MeLibraryRow(MpIconKind.Speed, "收听模式") { vm.openListening() }
+                        if (vm.moduleLocal) {
+                            MeLibraryRow(MpIconKind.Folder, "本地文件", divider = vm.moduleLocal) { vm.openLocalFiles() }
+                        }
+                        MeLibraryRow(MpIconKind.Speed, "收听模式", divider = false) { vm.openListening() }
                     }
                 }
                 item(key = "me-app") {
@@ -296,10 +302,12 @@ private fun AllFunctionsSheet(
                 onDismissForJump()
                 if (current != null) vm.openReader(current.id) else vm.toast("当前没有正在播放的单集")
             })
-            add(AllFuncItem("视频播放", MpIconKind.Play) {
-                onDismissForJump()
-                if (current != null) vm.openVideo(current.id) else vm.toast("当前没有正在播放的单集")
-            })
+            if (vm.moduleVideo) {
+                add(AllFuncItem("视频播放", MpIconKind.Play) {
+                    onDismissForJump()
+                    if (current != null) vm.openVideo(current.id) else vm.toast("当前没有正在播放的单集")
+                })
+            }
         }
         val more = buildList {
             add(AllFuncItem("电台", MpIconKind.Radio) { onDismissForJump(); vm.openRadio() })
