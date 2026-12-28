@@ -837,6 +837,20 @@ class ExpressiveBridge internal constructor(
             } else {
                 emptyList()
             }
+            // 更新日历：订阅节目（含外部 RSS）的已发布记录 + 按平均发布间隔推算的下集日期；只在日历视图里算。
+            val calendar = if (ui.view == ExView.Calendar) {
+                ExpressiveMapping.calendar(
+                    shows = shows,
+                    subscribedIds = vm.subscriptions,
+                    episodesOf = { id -> vm.episodesOf(id) },
+                    favorites = favorites,
+                    downloaded = downloaded,
+                    newIds = cachedUnreadIds,
+                    nowMs = System.currentTimeMillis(),
+                )
+            } else {
+                ExCalendar()
+            }
             // 添加订阅浮层里的「推荐订阅」：只在浮层打开时读两档目录节目（daily / hidden）。
             val feedRecommended = if (ui.sheet == ExSheet.AddFeed) {
                 val unread = cachedUnreadByShow
@@ -1148,6 +1162,7 @@ class ExpressiveBridge internal constructor(
                 libraryChip = ui.libraryChip,
                 libraryQuery = ui.libraryQuery,
                 library = library,
+                calendar = calendar,
                 libraryGrid = ui.libraryGrid,
                 feedInput = ui.feedInput,
                 feedRecommended = feedRecommended,
@@ -1656,6 +1671,20 @@ class ExpressiveBridge internal constructor(
                     libraryChip = ExLibChip.All, libraryQuery = "", library = emptyList(),
                 )
             }
+            // ---- 更新日历（订阅节目的发布记录 + 平均间隔预测下集）：进入回到今天所在月 ----
+            ExIntent.OpenCalendar -> {
+                subReturn = ui.view
+                ui = ui.copy(
+                    view = ExView.Calendar, sheet = ExSheet.None, dockMenu = null,
+                    calendarMonth = -1, calendarDayMs = -1L,
+                )
+            }
+            // 翻月后清掉选中日：翻回本月时界面会自动选回今天，其它月份等用户点某一天
+            is ExIntent.SetCalendarMonth -> if (ui.view == ExView.Calendar) {
+                ui = ui.copy(calendarMonth = intent.month, calendarDayMs = -1L)
+            }
+            is ExIntent.SelectCalendarDay -> if (ui.view == ExView.Calendar) ui = ui.copy(calendarDayMs = intent.dayMs)
+            ExIntent.CalendarToday -> if (ui.view == ExView.Calendar) ui = ui.copy(calendarMonth = -1, calendarDayMs = -1L)
             is ExIntent.SetLibraryChip -> if (ui.view == ExView.Library) ui = ui.copy(libraryChip = intent.chip)
             is ExIntent.SetLibraryQuery -> if (ui.view == ExView.Library) ui = ui.copy(libraryQuery = intent.query)
             ExIntent.ToggleLibraryView -> if (ui.view == ExView.Library) ui = ui.copy(libraryGrid = !ui.libraryGrid)
@@ -2678,6 +2707,11 @@ class ExpressiveBridge internal constructor(
             s.view == ExView.Discover && s.chartOpen -> ui.copy(chartOpen = false, chartPreviewId = null)
             // 全部节目页：从发现进来，返回回发现页
             s.view == ExView.AllShows -> ui.copy(view = ExView.Discover, sheet = ExSheet.None, allShows = emptyList())
+            // 更新日历：回到进来之前的页面，月份 / 选中日复位到「今天」
+            s.view == ExView.Calendar -> ui.copy(
+                view = subReturn, sheet = ExSheet.None,
+                calendarMonth = -1, calendarDayMs = -1L,
+            )
             // 我的播客：回到进来之前的页面（通常是我的/首页）并清空持有；再进来从「全部」重新开始
             s.view == ExView.Library -> ui.copy(
                 view = subReturn, sheet = ExSheet.None,

@@ -232,12 +232,12 @@ val LocalCoverLoader = staticCompositionLocalOf<CoverLoader> {
 }
 
 enum class MpIconKind {
-    Play, Pause, Back, ChevronDown, Close, Search, Sliders, Person, Grid,
+    Play, Pause, Back, ChevronDown, ChevronRight, Close, Search, Sliders, Person, Grid,
     Share, Star, StarFilled, List, Check, Book, Speed, Sleep, Back15, SkipPrev, SkipNext,
     Download, DownloadCircle, Plus, More, Refresh, Radio, Chart, Folder, Plug, Info, Mic, Clock,
     QueueAdd,
     // M5：为「收件箱 / 笔记 / 书签 / 摘录 / 主题外观 / 设置」补齐独立语义图标，避免一个 glyph 多用。
-    Inbox, Note, Bookmark, Quote, Palette, Gear,
+    Inbox, Note, Bookmark, Quote, Palette, Gear, Calendar,
 }
 
 @Composable
@@ -279,6 +279,11 @@ fun MpIcon(
                 MpIconKind.ChevronDown -> {
                     strokePath(iconPath(kind, 0) {
                         moveTo(5f, 9f); lineTo(12f, 16f); lineTo(19f, 9f)
+                    })
+                }
+                MpIconKind.ChevronRight -> {
+                    strokePath(iconPath(kind, 0) {
+                        moveTo(9f, 5f); lineTo(16f, 12f); lineTo(9f, 19f)
                     })
                 }
                 MpIconKind.Close -> {
@@ -497,6 +502,14 @@ fun MpIcon(
                     drawCircle(tint, 8.4f, Offset(12f, 12f), style = Stroke(stroke))
                     line(12f, 7.4f, 12f, 12f)
                     line(12f, 12f, 15.6f, 14.1f)
+                }
+                MpIconKind.Calendar -> {
+                    // 月历：圆角框 + 两枚挂环 + 顶部分隔 + 中心日期点
+                    drawRoundRect(tint, Offset(3.6f, 5f), Size(16.8f, 15.4f), CornerRadius(3f), style = Stroke(stroke))
+                    line(7.8f, 3.2f, 7.8f, 6.6f)
+                    line(16.2f, 3.2f, 16.2f, 6.6f)
+                    line(3.6f, 9.4f, 20.4f, 9.4f)
+                    drawCircle(tint, 1.15f, Offset(12f, 14.8f))
                 }
                 MpIconKind.Mic -> {
                     strokePath(iconPath(kind, 0) {

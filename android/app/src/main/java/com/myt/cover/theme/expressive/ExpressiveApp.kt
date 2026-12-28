@@ -213,6 +213,9 @@ fun ExpressiveApp(
                     ExView.Library -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
                         ExLibraryView(state = state, send = send, contentPadding = pad)
                     }
+                    ExView.Calendar -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
+                        ExCalendarView(state = state, send = send, contentPadding = pad)
+                    }
                     ExView.ShowDetail -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
                         ExShowView(state = state, send = send, contentPadding = pad)
                     }
@@ -298,7 +301,7 @@ private fun exPageLevel(view: ExView): Int = when (view) {
     ExView.Home, ExView.Radio, ExView.Discover -> 0
     ExView.Me, ExView.Search -> 1
     ExView.Inbox, ExView.History, ExView.Stats, ExView.Notes, ExView.Favorites, ExView.Downloads,
-    ExView.YearEnd, ExView.AllShows, ExView.Library, ExView.LocalFiles, ExView.Settings -> 2
+    ExView.YearEnd, ExView.AllShows, ExView.Library, ExView.Calendar, ExView.LocalFiles, ExView.Settings -> 2
     ExView.ShowDetail -> 3
     ExView.EpisodeDetail -> 4
     else -> 1

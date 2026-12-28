@@ -13,7 +13,7 @@ import com.myt.cover.reader.TranscriptSearch
 import java.util.Locale
 
 /** 主题内的一级画面。 */
-enum class ExView { Home, Me, Inbox, History, Stats, Radio, LocalFiles, Notes, Favorites, Downloads, Discover, YearEnd, AllShows, Library, ShowDetail, EpisodeDetail, Search, Player, Transcript, Video, Cards, Settings }
+enum class ExView { Home, Me, Inbox, History, Stats, Radio, LocalFiles, Notes, Favorites, Downloads, Discover, YearEnd, AllShows, Library, Calendar, ShowDetail, EpisodeDetail, Search, Player, Transcript, Video, Cards, Settings }
 
 /** 节目详情单集筛选（对应经典 ShowScreen 的 最新/最早/未听/已下载 四枚芯片）。 */
 enum class ExShowTab(val label: String) { New("最新"), Old("最早"), Unheard("未听"), Offline("已下载") }
@@ -28,6 +28,37 @@ enum class ExLibChip(val key: String, val label: String) {
     Unread("unread", "有未读"),
     Cat("cat", "按分类"),
 }
+
+/** 订阅节目的更新日历（仅日历页填充）：已发布单集按天归组 + 各节目推算的下集日期。 */
+@Immutable
+data class ExCalendar(
+    /** 今天（本地零点毫秒）；0 表示尚未算出。 */
+    val todayMs: Long = 0L,
+    /** 日期（本地零点毫秒）→ 当天发布的单集（按发布时间升序）。 */
+    val releasedByDay: Map<Long, List<ExEpisode>> = emptyMap(),
+    /** 各订阅节目的下集预测（按预计日期升序，超期回填今天的排最前）。 */
+    val predictions: List<ExShowPrediction> = emptyList(),
+    /** 已订阅节目总数。 */
+    val subscribed: Int = 0,
+    /** 订阅节目里历史不足、无法预测的数量。 */
+    val unpredicted: Int = 0,
+)
+
+/** 某个订阅节目的下集预测：上次发布日 + 最近至多 8 次发布间隔的平均值。 */
+@Immutable
+data class ExShowPrediction(
+    val show: Show,
+    /** 预计下次更新的日期（本地零点毫秒）；预计已过时就是今天。 */
+    val dueDayMs: Long,
+    /** 上一集发布的日期（本地零点毫秒）。 */
+    val lastDayMs: Long,
+    /** 平均发布间隔（天，四舍五入且至少 1）。 */
+    val intervalDays: Int,
+    /** 预计日期已经过去几天；0 = 今天或未来。 */
+    val overdueDays: Int,
+    /** 参与平均的间隔数。 */
+    val gapCount: Int,
+)
 
 /** 本地文件页内的浮层：导入方式选择 / 从链接导入（录音浮层由录制状态自动撑起）。 */
 enum class ExLocalSheet { None, Import, Link }
@@ -1110,6 +1141,12 @@ data class ExUiState(
     val feedInput: String = "",
     /** 添加订阅浮层里的「推荐订阅」：与经典 AddFeedSheet 同两份（daily / hidden 在目录里的节目）。 */
     val feedRecommended: List<ExShowCard> = emptyList(),
+    /** 订阅节目的「更新日历」：已发布单集按天归组 + 各节目按平均发布间隔推算的下集日期（仅日历页填充）。 */
+    val calendar: ExCalendar = ExCalendar(),
+    /** 更新日历显示的月份（`year * 12 + month0`）；-1 = 跟随今天所在月。 */
+    val calendarMonth: Int = -1,
+    /** 更新日历选中的日期（本地零点毫秒）；-1 = 今天。 */
+    val calendarDayMs: Long = -1L,
     /** 榜单浮层（发现页内）：对应经典 vm.discoverChartOpen + ChartSheet。 */
     val chartOpen: Boolean = false,
     val chartRegion: String = "",
@@ -1577,6 +1614,14 @@ sealed interface ExIntent {
     data object OpenAllShows : ExIntent
     /** 打开我的播客（订阅节目）页：从全部 / 重置为「全部」芯片与空搜索词进入。 */
     data object OpenLibrary : ExIntent
+    /** 更新日历：打开已订阅节目的更新日历。 */
+    data object OpenCalendar : ExIntent
+    /** 更新日历：切到指定月份（`year * 12 + month0`）。 */
+    data class SetCalendarMonth(val month: Int) : ExIntent
+    /** 更新日历：选中某一天（本地零点毫秒）。 */
+    data class SelectCalendarDay(val dayMs: Long) : ExIntent
+    /** 更新日历：回到今天所在月并选中今天。 */
+    data object CalendarToday : ExIntent
     data class SetLibraryChip(val chip: ExLibChip) : ExIntent
     data class SetLibraryQuery(val query: String) : ExIntent
     /** 我的播客 列表 ↔ 网格。 */

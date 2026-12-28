@@ -13,6 +13,7 @@ import com.myt.cover.data.RadioParsing
 import com.myt.cover.data.RadioSchedule
 import com.myt.cover.data.RadioScheduleRules
 import com.myt.cover.data.RadioStation
+import com.myt.cover.data.ReleaseCalendarRules
 import com.myt.cover.data.ShareRules
 import com.myt.cover.model.Alternate
 import com.myt.cover.model.Episode
@@ -131,6 +132,48 @@ object ExpressiveMapping {
         episodesOf(show.id).map { ep ->
             toExEpisode(show, ep, ep.id in favorites, ep.id in downloaded, ep.id in newIds)
         }
+    }
+
+    /**
+     * 已订阅播客的更新日历：规则计算交给 [ReleaseCalendarRules.snapshot]（平均间隔预测下集日期），
+     * 这里只把结果翻译成主题状态——已发布单集走 [toExEpisode]（保留收藏 / 下载 / 新集标记）。
+     */
+    fun calendar(
+        shows: List<Show>,
+        subscribedIds: Set<String>,
+        episodesOf: (String) -> List<Episode>,
+        favorites: Set<String>,
+        downloaded: Set<String>,
+        newIds: Set<String>,
+        nowMs: Long,
+    ): ExCalendar {
+        val subscribed = shows.filter { it.id in subscribedIds }
+        val snap = ReleaseCalendarRules.snapshot(subscribed, episodesOf, nowMs)
+        val byId = subscribed.associateBy { it.id }
+        val released = snap.releasedByDay.mapValues { (_, eps) ->
+            eps.mapNotNull { e ->
+                val show = byId[e.showId] ?: return@mapNotNull null
+                toExEpisode(show, e, e.id in favorites, e.id in downloaded, e.id in newIds)
+            }
+        }
+        val predictions = snap.predictions.mapNotNull { p ->
+            val show = byId[p.showId] ?: return@mapNotNull null
+            ExShowPrediction(
+                show = show,
+                dueDayMs = p.dueDayMs,
+                lastDayMs = p.lastDayMs,
+                intervalDays = p.intervalDays,
+                overdueDays = p.overdueDays,
+                gapCount = p.gapCount,
+            )
+        }
+        return ExCalendar(
+            todayMs = snap.todayMs,
+            releasedByDay = released,
+            predictions = predictions,
+            subscribed = snap.subscribed,
+            unpredicted = snap.unpredicted,
+        )
     }
 
     /** App 的睡眠 key（off / 15 / 30 / 60 / end）→ 主题显示文案；`off` 与未知值返回 null（未开启）。 */

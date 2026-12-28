@@ -67,12 +67,21 @@ fun ExLibraryView(
     ) {
         item(key = "header", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
             Column {
-                // 对齐 SimpMusic LibraryScreen：透明 TopAppBar，标题 titleMedium 18sp SemiBold，右挂 2 个 40dp 动作键。
+                // 对齐 SimpMusic LibraryScreen：透明 TopAppBar，标题 titleMedium 18sp SemiBold，右挂 3 个 40dp 动作键（更新日历 / 视图 / 添加）。
                 ExTopBar(
                     title = "我的播客",
                     backContentDescription = "返回",
                     onBack = { send(ExIntent.Back) },
                     trailing = {
+                        ExIconButton(
+                            icon = MpIconKind.Calendar,
+                            contentDescription = "更新日历",
+                            onClick = { send(ExIntent.OpenCalendar) },
+                            size = 40.dp,
+                            iconSize = 19.dp,
+                            glass = false,
+                            tint = p.onSurface,
+                        )
                         ExIconButton(
                             icon = if (grid) MpIconKind.List else MpIconKind.Grid,
                             contentDescription = "切换视图",

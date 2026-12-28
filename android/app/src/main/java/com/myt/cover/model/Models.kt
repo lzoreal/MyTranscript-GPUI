@@ -66,6 +66,8 @@ data class Episode(
     val external: Boolean = false,
     val persons: List<Person> = emptyList(),
     val alternates: List<Alternate> = emptyList(),
+    /** 发布时间（catalog 的 date / RSS 的 pubDate，毫秒时间戳）；解析不到时为 null。更新日历按它推算发布节奏。 */
+    val pubDateMs: Long? = null,
 ) {
     val hasAudio: Boolean get() = !audioUrl.isNullOrBlank() || !videoUrl.isNullOrBlank()
     val hasVideo: Boolean get() = !videoUrl.isNullOrBlank()

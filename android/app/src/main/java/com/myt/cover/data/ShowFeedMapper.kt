@@ -63,6 +63,7 @@ object ShowFeedMapper {
                     external = show.external,
                     persons = item.persons,
                     alternates = item.alternates,
+                    pubDateMs = item.pubDateMillis,
                 )
             )
         }

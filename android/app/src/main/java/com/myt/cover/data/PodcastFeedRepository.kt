@@ -82,6 +82,7 @@ object ExternalFeedMapper {
                 external = true,
                 persons = item.persons,
                 alternates = item.alternates,
+                pubDateMs = item.pubDateMillis,
             )
         }.distinctBy { it.id }
         val show = Show(

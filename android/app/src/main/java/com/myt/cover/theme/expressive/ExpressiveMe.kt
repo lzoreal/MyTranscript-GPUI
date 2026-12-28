@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -47,7 +48,7 @@ fun ExMeView(
     val me = state.me ?: return
     val p = exPalette()
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().testTag("ex-me-list"),
         contentPadding = PaddingValues(
             start = 20.dp,
             end = 20.dp,
@@ -210,6 +211,7 @@ fun ExMeView(
         item(key = "browse", contentType = "section") {
             ExMeSection("浏览") {
                 ExMeRow(MpIconKind.List, "我的播客") { send(ExIntent.OpenLibrary) }
+                ExMeRow(MpIconKind.Calendar, "更新日历") { send(ExIntent.OpenCalendar) }
                 ExMeRow(MpIconKind.Grid, "发现") { send(ExIntent.OpenDiscover) }
                 ExMeRow(MpIconKind.Radio, "电台") { send(ExIntent.OpenRadio) }
             }

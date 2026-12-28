@@ -96,6 +96,7 @@ class CatalogRepository(private val context: Context) {
                 videoUrl = videoUrl,
                 // catalog 不携带章节数据；真实章节由节目 RSS（psc:chapter / podcast:chapters）按需补全。
                 chapters = emptyList(),
+                pubDateMs = date?.toEpochMilli(),
             )
             result.add(episode)
         }
