@@ -13,6 +13,8 @@ data class BookmarkItem(
     val zh: String,
     val startSec: Double,
     val at: Long,
+    /** 用户改名后的书签标题；空串时展示原句（旧数据默认空串）。 */
+    val title: String = "",
 ) {
     val key: String get() = episodeId + "@" + String.format(java.util.Locale.US, "%.2f", startSec)
 }
@@ -36,6 +38,7 @@ object Bookmarks {
                     .put("zh", b.zh)
                     .put("startSec", b.startSec)
                     .put("at", b.at)
+                    .put("title", b.title)
             )
         }
         return arr.toString()
@@ -58,6 +61,7 @@ object Bookmarks {
                     zh = o.optString("zh"),
                     startSec = o.optDouble("startSec", 0.0),
                     at = o.optLong("at", 0L),
+                    title = o.optString("title", ""),
                 )
             }
         }.getOrDefault(emptyList())

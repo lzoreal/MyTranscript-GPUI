@@ -2,6 +2,7 @@ package com.myt.cover.playback
 
 import android.content.Context
 import android.content.Intent
+import android.media.audiofx.LoudnessEnhancer
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -11,6 +12,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -27,6 +29,9 @@ import com.myt.cover.data.RadioStreamRules
 @androidx.annotation.OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
+    private var player: ExoPlayer? = null
+    private var loudness: LoudnessEnhancer? = null
+    private var loudnessSessionId: Int = 0
 
     override fun onCreate() {
         super.onCreate()
@@ -58,8 +63,19 @@ class PlaybackService : MediaSessionService() {
         // 直接拿 ResolvingDataSource 包 HttpDataSource 会把已下载单集的 file: 地址误送进 HttpURLConnection。
         val dataSourceFactory = DefaultDataSource.Factory(this, routingFactory)
         val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
+        // 播客是语音内容：把起播所需缓冲从默认 2.5s 降到 1s（重缓冲 2.5s），
+        // 慢网下不必先攒满整段再开口，同时保留 15s 稳态最低缓冲、50s 上限。纯规则改动便于单测。
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                PlaybackStartupRule.MIN_BUFFER_MS,
+                PlaybackStartupRule.MAX_BUFFER_MS,
+                PlaybackStartupRule.BUFFER_FOR_PLAYBACK_MS,
+                PlaybackStartupRule.BUFFER_FOR_REBUFFER_MS,
+            )
+            .build()
         val player = ExoPlayer.Builder(this, renderersFactory)
             .setMediaSourceFactory(mediaSourceFactory)
+            .setLoadControl(loadControl)
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .build()
@@ -90,10 +106,41 @@ class PlaybackService : MediaSessionService() {
             // 同进程内把真实音频会话号透出给表现力主题的低音包络（Visualizer 只能挂在服务里的 ExoPlayer 会话上）。
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
                 PlaybackService.audioSessionId = audioSessionId
+                applyAudioPrefs()
             }
         })
         runCatching { audioSessionId = player.audioSessionId }
+        this.player = player
+        instance = this
+        applyAudioPrefs()
         mediaSession = MediaSession.Builder(this, player).build()
+    }
+
+    /** 从本机偏好读取静音跳过 / 响度增强并套到服务内 ExoPlayer（同进程直连，无需重建会话）。 */
+    private fun applyAudioPrefs() {
+        val p = getSharedPreferences("myt_cover_prefs", Context.MODE_PRIVATE)
+        applyAudioEnhancements(
+            skipSilence = p.getBoolean("skip_silence", false),
+            loudnessBoost = p.getBoolean("loudness_boost", false),
+        )
+    }
+
+    private fun applyAudioEnhancements(skipSilence: Boolean, loudnessBoost: Boolean) {
+        val exo = player ?: return
+        runCatching { exo.skipSilenceEnabled = skipSilence }
+        val sid = audioSessionId
+        if (loudnessBoost && sid > 0) {
+            runCatching {
+                if (loudness == null || loudnessSessionId != sid) {
+                    loudness?.release()
+                    loudness = LoudnessEnhancer(sid).also { loudnessSessionId = sid }
+                }
+                loudness?.setTargetGain(LOUDNESS_GAIN_MB)
+                loudness?.enabled = true
+            }
+        } else {
+            runCatching { loudness?.enabled = false }
+        }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
@@ -108,19 +155,35 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        runCatching { loudness?.release() }
+        loudness = null
+        loudnessSessionId = 0
         mediaSession?.run {
             player.release()
             release()
         }
         mediaSession = null
+        this.player = null
+        instance = null
         audioSessionId = 0
         super.onDestroy()
     }
 
     companion object {
+        /** 响度增强目标增益：+3.5dB（约 1.5× 听感响度，不削波）。 */
+        private const val LOUDNESS_GAIN_MB = 350
+
         /** 服务内 ExoPlayer 当前的音频会话号（0 = 未知/未起播）；只读快照，供低音包络挂 Visualizer。 */
         @Volatile
         var audioSessionId: Int = 0
             private set
+
+        @Volatile
+        private var instance: PlaybackService? = null
+
+        /** 偏好改动后即时同步到正在运行的服务（未运行时下次 onCreate 会按偏好初始化）。 */
+        fun syncAudioEnhancements(context: Context) {
+            instance?.applyAudioPrefs()
+        }
     }
 }

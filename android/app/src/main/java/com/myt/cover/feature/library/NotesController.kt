@@ -331,30 +331,85 @@ class NotesController(
         toast("已移除书签")
     }
 
+    fun removeBookmarkById(id: String) {
+        val next = state.bookmarks.filterNot { it.id == id }
+        if (next.size == state.bookmarks.size) return
+        emit(state.copy(bookmarks = next))
+        prefs.bookmarksJson = Bookmarks.encode(next)
+        toast("已删除书签")
+    }
+
+    fun renameBookmark(id: String, title: String) {
+        val clean = title.trim().take(80)
+        val next = state.bookmarks.map { if (it.id == id) it.copy(title = clean) else it }
+        if (next == state.bookmarks) return
+        emit(state.copy(bookmarks = next))
+        prefs.bookmarksJson = Bookmarks.encode(next)
+        toast(if (clean.isEmpty()) "已恢复书签原句标题" else "书签已改名")
+    }
+
+    // ---------- 笔记（单条删除 / 修改） ----------
+    fun removeNote(episodeId: String, at: Long) {
+        val idx = state.notes.indexOfFirst { it.episodeId == episodeId && it.at == at }
+        if (idx < 0) return
+        val next = state.notes.toMutableList().also { it.removeAt(idx) }
+        emit(state.copy(notes = next))
+        prefs.notesJson = Intensive.encodeNotes(next)
+        toast("已删除笔记")
+    }
+
+    fun updateNote(episodeId: String, at: Long, body: String) {
+        val clean = body.trim()
+        if (clean.isEmpty()) {
+            toast("笔记正文不能为空")
+            return
+        }
+        val idx = state.notes.indexOfFirst { it.episodeId == episodeId && it.at == at }
+        if (idx < 0) return
+        val next = state.notes.toMutableList().also { it[idx] = it[idx].copy(body = clean) }
+        if (next == state.notes) return
+        emit(state.copy(notes = next))
+        prefs.notesJson = Intensive.encodeNotes(next)
+        toast("笔记已更新")
+    }
+
     // ---------- 播放队列 ----------
     fun isInQueue(episodeId: String): Boolean = episodeId in state.queueIds
 
-    fun addToQueue(episode: Episode) {
+    fun addToQueue(episode: Episode, playNext: Boolean = false) {
+        queueUndoSnapshot = emptyList()
         if (episode.id in state.queueIds) {
-            toast("已经在队列里")
+            if (!playNext || state.queueIds.firstOrNull() == episode.id) {
+                toast("已经在队列里")
+                return
+            }
+            val moved = listOf(episode.id) + state.queueIds.filterNot { it == episode.id }
+            emit(state.copy(queueIds = moved))
+            prefs.queueJson = PlayQueue.encode(moved)
+            toast("已移到队列最前 · 接下来 ${moved.size} 集")
             return
         }
-        val next = (state.queueIds + episode.id).takeLast(PlayQueue.MAX)
+        val raw = if (playNext) listOf(episode.id) + state.queueIds else state.queueIds + episode.id
+        val next = raw.take(PlayQueue.MAX)
         emit(state.copy(queueIds = next))
         prefs.queueJson = PlayQueue.encode(next)
-        toast("已加入队列 · 接下来 ${next.size} 集")
+        toast(if (playNext) "已加入稍后播放 · 接下来 ${next.size} 集" else "已加入队列 · 接下来 ${next.size} 集")
     }
 
-    fun removeFromQueue(episodeId: String) {
+    fun addToQueueNext(episode: Episode) = addToQueue(episode, playNext = true)
+
+    fun removeFromQueue(episodeId: String, silent: Boolean = false) {
         val next = state.queueIds.filterNot { it == episodeId }
         if (next.size == state.queueIds.size) return
+        queueUndoSnapshot = emptyList()
         emit(state.copy(queueIds = next))
         prefs.queueJson = PlayQueue.encode(next)
-        toast("已移出队列")
+        if (!silent) toast("已移出队列")
     }
 
     fun moveQueue(from: Int, to: Int) {
         if (from !in state.queueIds.indices || to !in state.queueIds.indices || from == to) return
+        queueUndoSnapshot = emptyList()
         val next = state.queueIds.toMutableList()
         val item = next.removeAt(from)
         next.add(to, item)
@@ -362,11 +417,31 @@ class NotesController(
         prefs.queueJson = PlayQueue.encode(next)
     }
 
+    /** 最近一次清空队列前的快照；非空即界面可提供一步撤销（下一次队列变更会清掉）。 */
+    var queueUndoSnapshot: List<String> = emptyList()
+        private set
+
     fun clearQueue() {
         if (state.queueIds.isEmpty()) return
+        queueUndoSnapshot = state.queueIds
         emit(state.copy(queueIds = emptyList()))
         prefs.queueJson = PlayQueue.encode(emptyList())
         toast("队列已清空")
+    }
+
+    fun undoClearQueue() {
+        val snapshot = queueUndoSnapshot
+        if (snapshot.isEmpty()) return
+        queueUndoSnapshot = emptyList()
+        emit(state.copy(queueIds = snapshot))
+        prefs.queueJson = PlayQueue.encode(snapshot)
+        toast("已恢复队列 · ${snapshot.size} 集")
+    }
+
+    fun consumeQueueUndo() {
+        if (queueUndoSnapshot.isEmpty()) return
+        queueUndoSnapshot = emptyList()
+        onChange(state)
     }
 
     // ---------- 收件箱 ----------
@@ -384,11 +459,43 @@ class NotesController(
         prefs.inboxReadJson = InboxStore.encode(next)
     }
 
+    var inboxUndoSnapshot: Pair<String, Boolean>? = null
+        private set
+
     fun removeFromInbox(episodeId: String) {
+        val wasRead = episodeId in state.inboxReadIds
+        inboxUndoSnapshot = episodeId to wasRead
         val next = state.inboxRemovedIds + episodeId
         emit(state.copy(inboxRemovedIds = next))
         prefs.inboxRemovedJson = InboxStore.encode(next)
         toast("已从收件箱移除")
+    }
+
+    fun undoRemoveFromInbox() {
+        val snap = inboxUndoSnapshot ?: return
+        inboxUndoSnapshot = null
+        val nextRemoved = state.inboxRemovedIds - snap.first
+        val nextRead = if (!snap.second) state.inboxReadIds - snap.first else state.inboxReadIds
+        emit(state.copy(inboxRemovedIds = nextRemoved, inboxReadIds = nextRead))
+        prefs.inboxRemovedJson = InboxStore.encode(nextRemoved)
+        prefs.inboxReadJson = InboxStore.encode(nextRead)
+        toast("已恢复到收件箱")
+    }
+
+    fun consumeInboxUndo() {
+        if (inboxUndoSnapshot == null) return
+        inboxUndoSnapshot = null
+        onChange(state)
+    }
+
+    /** 批量标记收件箱已读 / 未读；undoable 返回 true 时由 UI 给撤销提示。 */
+    fun markInboxReadBatch(episodeIds: Collection<String>, read: Boolean) {
+        if (episodeIds.isEmpty()) return
+        val next = if (read) state.inboxReadIds + episodeIds else state.inboxReadIds - episodeIds.toSet()
+        if (next == state.inboxReadIds) return
+        emit(state.copy(inboxReadIds = next))
+        prefs.inboxReadJson = InboxStore.encode(next)
+        toast(if (read) "已标记 ${episodeIds.size} 集为已读" else "已标记 ${episodeIds.size} 集为未读")
     }
 
     // ---------- 生词本 ----------

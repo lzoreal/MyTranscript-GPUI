@@ -83,6 +83,13 @@ object ExternalFeedMapper {
                 persons = item.persons,
                 alternates = item.alternates,
                 pubDateMs = item.pubDateMillis,
+                artworkUrl = item.artworkUrl,
+                explicit = item.explicit,
+                seasonNumber = item.seasonNumber,
+                episodeNumber = item.episodeNumber,
+                episodeType = item.episodeType,
+                link = item.link,
+                descriptionHtml = item.richDescriptionHtml,
             )
         }.distinctBy { it.id }
         val show = Show(
@@ -101,6 +108,9 @@ object ExternalFeedMapper {
             feedUrl = url,
             imageUrl = feed.imageUrl,
             external = true,
+            link = feed.link,
+            supportUrl = feed.supportUrl,
+            descriptionHtml = feed.descriptionHtml,
         )
         return ExternalFeedEntry(url = url, show = show, episodes = episodes, fetchedAt = nowMillis)
     }
@@ -135,7 +145,7 @@ class PodcastFeedRepository(context: Context) {
     fun cachedFeed(url: String, maxItems: Int = 300): RssFeed? {
         val file = feedFile(url)
         if (!file.isFile || file.length() == 0L) return null
-        return runCatching { PodcastRss.parseFeed(file.readText(Charsets.UTF_8), maxItems) }.getOrNull()
+        return runCatching { parseRichFeed(file.readText(Charsets.UTF_8), maxItems) }.getOrNull()
             ?.takeIf { it.title.isNotBlank() || it.items.isNotEmpty() }
     }
 
@@ -153,7 +163,7 @@ class PodcastFeedRepository(context: Context) {
         val fresh = file.isFile && file.length() > 0L && System.currentTimeMillis() - file.lastModified() <= maxAgeMs
         if (!force && fresh) {
             recallFeed(url)?.let { if (it.items.size <= maxItems) return it }
-            val parsed = runCatching { PodcastRss.parseFeed(file.readText(Charsets.UTF_8), maxItems) }.getOrNull()
+            val parsed = runCatching { parseRichFeed(file.readText(Charsets.UTF_8), maxItems) }.getOrNull()
             if (parsed != null && (parsed.title.isNotBlank() || parsed.items.isNotEmpty())) {
                 rememberFeed(url, parsed)
                 return parsed
@@ -163,7 +173,7 @@ class PodcastFeedRepository(context: Context) {
             val raw = download(url, MAX_FEED_BYTES, "application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.5")
             if (!looksLikeRss(raw)) throw IOException("不是 RSS 2.0 订阅源")
             writeAtomically(file, raw)
-            PodcastRss.parseFeed(raw, maxItems).also { rememberFeed(url, it) }
+            parseRichFeed(raw, maxItems).also { rememberFeed(url, it) }
         } catch (t: Throwable) {
             if (t is InterruptedException) throw t
             val cached = recallFeed(url)?.takeIf { it.items.size <= maxItems } ?: cachedFeed(url, maxItems)
@@ -174,14 +184,16 @@ class PodcastFeedRepository(context: Context) {
     fun cachedChapters(url: String): List<Chapter>? {
         val file = chaptersFile(url)
         if (!file.isFile || file.length() == 0L) return null
-        return runCatching { PodcastRss.parseChaptersJson(file.readText(Charsets.UTF_8)) }.getOrNull()
-            ?.takeIf { it.isNotEmpty() }
+        return runCatching {
+            val raw = file.readText(Charsets.UTF_8)
+            PodcastRichMeta.enrichChapters(raw, PodcastRss.parseChaptersJson(raw))
+        }.getOrNull()?.takeIf { it.isNotEmpty() }
     }
 
     fun loadChapters(url: String, force: Boolean = false): List<Chapter> {
         if (!force) cachedChapters(url)?.let { return it }
         val raw = download(url, MAX_CHAPTERS_BYTES, "application/json, application/json+chapters, */*;q=0.5")
-        val chapters = PodcastRss.parseChaptersJson(raw)
+        val chapters = PodcastRichMeta.enrichChapters(raw, PodcastRss.parseChaptersJson(raw))
         if (chapters.isEmpty()) throw IOException("章节 JSON 为空或格式不支持")
         writeAtomically(chaptersFile(url), raw)
         return chapters
@@ -205,6 +217,10 @@ class PodcastFeedRepository(context: Context) {
         synchronized(feedMemory) { feedMemory.clear() }
         cacheDir.listFiles()?.forEach { runCatching { it.delete() } }
     }
+
+    /** 基础解析（Rust 内核 / Kotlin 回退）+ 原文富文本与元数据增强；保持 RustSelfCheck 的解析等价性不受影响。 */
+    private fun parseRichFeed(raw: String, maxItems: Int): RssFeed =
+        PodcastRichMeta.enrich(raw, PodcastRss.parseFeed(raw, maxItems))
 
     private fun feedFile(url: String): File = File(cacheDir, "feed-${PodcastRss.stableHash(url, 20)}.xml")
 

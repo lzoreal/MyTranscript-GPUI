@@ -204,12 +204,12 @@ class DownloadsController(
         toast("已取消下载")
     }
 
-    fun deleteDownload(episodeId: String) {
+    fun deleteDownload(episodeId: String, silent: Boolean = false) {
         val previous = cancelActive(episodeId)
         state = state.copy(progress = state.progress - episodeId)
         resumed.remove(episodeId)
         scheduleDelete(episodeId, previous)
-        toast("已删除下载")
+        if (!silent) toast("已删除下载")
     }
 
     private fun cancelActive(episodeId: String): Job? {

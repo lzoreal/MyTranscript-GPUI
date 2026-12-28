@@ -241,6 +241,57 @@ class PrefsStore(context: Context) {
         get() = sp.getBoolean("auto_download_latest", false)
         set(value) = sp.edit().putBoolean("auto_download_latest", value).apply()
 
+    // ---- 播客细节增强（2026-12-28）：音频增强 / 睡眠淡出 / 下载自动化 / 新单集通知 / 节目级偏好 ----
+    /** 静音跳过（ExoPlayer skipSilence）。 */
+    var skipSilence: Boolean
+        get() = sp.getBoolean("skip_silence", false)
+        set(value) = sp.edit().putBoolean("skip_silence", value).apply()
+
+    /** 响度增强（LoudnessEnhancer，约 +3.5dB，人声更清楚）。 */
+    var loudnessBoost: Boolean
+        get() = sp.getBoolean("loudness_boost", false)
+        set(value) = sp.edit().putBoolean("loudness_boost", value).apply()
+
+    /** 睡眠定时最后 5 秒音量淡出。 */
+    var sleepFade: Boolean
+        get() = sp.getBoolean("sleep_fade", true)
+        set(value) = sp.edit().putBoolean("sleep_fade", value).apply()
+
+    /** 听完自动删除该集下载文件。 */
+    var downloadAutoDelete: Boolean
+        get() = sp.getBoolean("download_auto_delete", false)
+        set(value) = sp.edit().putBoolean("download_auto_delete", value).apply()
+
+    /** 每个节目最多保留最近 N 个下载（0 = 不限制）。 */
+    var downloadKeepLatest: Int
+        get() = sp.getInt("download_keep_latest", 0).coerceIn(0, 50)
+        set(value) = sp.edit().putInt("download_keep_latest", value.coerceIn(0, 50)).apply()
+
+    /** 只在充电时自动下载（手动点下载不受限）。 */
+    var downloadChargingOnly: Boolean
+        get() = sp.getBoolean("download_charging_only", false)
+        set(value) = sp.edit().putBoolean("download_charging_only", value).apply()
+
+    /** 加入播放队列时自动下载该集。 */
+    var queueAutoDownload: Boolean
+        get() = sp.getBoolean("queue_auto_download", false)
+        set(value) = sp.edit().putBoolean("queue_auto_download", value).apply()
+
+    /** 新单集通知开关。 */
+    var newEpisodeNotify: Boolean
+        get() = sp.getBoolean("new_episode_notify", true)
+        set(value) = sp.edit().putBoolean("new_episode_notify", value).apply()
+
+    /** 按节目覆盖设置 JSON（置顶 / 倍速 / 自动下载 / 通知 / 入队优先）。 */
+    var showPrefsJson: String
+        get() = sp.getString("show_prefs", "{}") ?: "{}"
+        set(value) = sp.edit().putString("show_prefs", value).apply()
+
+    /** 已发过新单集通知的单集 id JSON（只保留最近 300 条，防重复打扰）。 */
+    var notifiedEpisodesJson: String
+        get() = sp.getString("notified_episodes", "[]") ?: "[]"
+        set(value) = sp.edit().putString("notified_episodes", value).apply()
+
     var lastEpisodeId: String?
         get() = sp.getString("last_episode", null)
         set(value) = sp.edit().putString("last_episode", value).apply()

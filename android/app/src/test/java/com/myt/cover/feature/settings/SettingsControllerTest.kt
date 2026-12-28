@@ -36,6 +36,14 @@ class SettingsControllerTest {
         override var autoInbox: Boolean = true
         override var inboxSubsOnly: Boolean = false
         override var autoDownloadLatest: Boolean = false
+        override var skipSilence: Boolean = false
+        override var loudnessBoost: Boolean = false
+        override var sleepFade: Boolean = true
+        override var downloadAutoDelete: Boolean = false
+        override var downloadKeepLatest: Int = 0
+        override var downloadChargingOnly: Boolean = false
+        override var queueAutoDownload: Boolean = false
+        override var newEpisodeNotify: Boolean = true
     }
 
     private class Harness(

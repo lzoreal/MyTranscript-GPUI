@@ -241,10 +241,32 @@ fun AppViewModel.addLineBookmark(episode: Episode, en: String, zh: String, start
 fun AppViewModel.removeLineBookmark(episodeId: String, startSec: Double) = notesController.removeLineBookmark(episodeId, startSec)
 
 fun AppViewModel.isInQueue(episodeId: String): Boolean = notesController.isInQueue(episodeId)
-fun AppViewModel.addToQueue(episode: Episode) = notesController.addToQueue(episode)
+fun AppViewModel.addToQueue(episode: Episode) {
+    notesController.addToQueue(episode)
+    if (queueAutoDownload && !isDownloaded(episode.id) && downloadFraction(episode.id) == null) {
+        startDownload(episode)
+    }
+}
+fun AppViewModel.addToQueueNext(episode: Episode) {
+    notesController.addToQueue(episode, playNext = true)
+    if (queueAutoDownload && !isDownloaded(episode.id) && downloadFraction(episode.id) == null) {
+        startDownload(episode)
+    }
+}
 fun AppViewModel.removeFromQueue(episodeId: String) = notesController.removeFromQueue(episodeId)
 fun AppViewModel.moveQueue(from: Int, to: Int) = notesController.moveQueue(from, to)
 fun AppViewModel.clearQueue() = notesController.clearQueue()
+fun AppViewModel.undoClearQueue() = notesController.undoClearQueue()
+fun AppViewModel.consumeQueueUndo() = notesController.consumeQueueUndo()
+fun AppViewModel.consumeInboxUndo() = notesController.consumeInboxUndo()
+val AppViewModel.queueUndoAvailable: Boolean get() = notesController.queueUndoSnapshot.isNotEmpty()
+val AppViewModel.inboxUndoAvailable: Boolean get() = notesController.inboxUndoSnapshot != null
+fun AppViewModel.undoRemoveFromInbox() = notesController.undoRemoveFromInbox()
+fun AppViewModel.markInboxReadBatch(ids: Collection<String>, read: Boolean) = notesController.markInboxReadBatch(ids, read)
+fun AppViewModel.removeBookmarkById(id: String) = notesController.removeBookmarkById(id)
+fun AppViewModel.renameBookmark(id: String, title: String) = notesController.renameBookmark(id, title)
+fun AppViewModel.removeNote(episodeId: String, at: Long) = notesController.removeNote(episodeId, at)
+fun AppViewModel.updateNote(episodeId: String, at: Long, body: String) = notesController.updateNote(episodeId, at, body)
 
 fun AppViewModel.markInboxRead(episodeId: String) = notesController.markInboxRead(episodeId)
 fun AppViewModel.markInboxUnread(episodeId: String) = notesController.markInboxUnread(episodeId)

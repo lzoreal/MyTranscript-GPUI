@@ -32,13 +32,16 @@ object LibraryRules {
         chip: String,
         query: String,
         unreadIds: Set<String>? = null,
+        pinnedIds: Set<String> = emptySet(),
+        latestPublishedMs: (String) -> Long = { 0L },
         episodeCount: (String) -> Int,
     ): List<Show> {
         val q = query.trim().lowercase(Locale.ROOT)
         var list = shows.filter { it.id in subscribedIds }
         when (normalizeChip(chip)) {
             "unread" -> list = if (unreadIds != null) list.filter { it.id in unreadIds } else list.filter { it.unread > 0 }
-            "recent" -> list = list.sortedByDescending { episodeCount(it.id) > 0 }
+            // 最近更新：按该节目最新一集的发布时间倒序；无日期的节目（0）保持输入顺序排在后面。
+            "recent" -> list = list.sortedByDescending { latestPublishedMs(it.id) }
             "cat" -> {
                 val collator = Collator.getInstance(Locale.SIMPLIFIED_CHINESE)
                 list = list.sortedWith(compareBy(collator) { it.cat + it.name })
@@ -48,6 +51,11 @@ object LibraryRules {
             list = list.filter {
                 it.name.lowercase(Locale.ROOT).contains(q) || it.host.lowercase(Locale.ROOT).contains(q)
             }
+        }
+        // 置顶节目永远排在当前排序结果之前，其余保持既有相对顺序。
+        if (pinnedIds.isNotEmpty()) {
+            val (pinned, rest) = list.partition { it.id in pinnedIds }
+            list = pinned + rest
         }
         return list
     }

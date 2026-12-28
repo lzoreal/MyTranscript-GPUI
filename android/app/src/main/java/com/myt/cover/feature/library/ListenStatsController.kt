@@ -2,6 +2,7 @@ package com.myt.cover.feature.library
 
 import android.os.SystemClock
 import com.myt.cover.model.Episode
+import com.myt.cover.playback.LastPlayed
 import com.myt.cover.playback.ListenLog
 import com.myt.cover.playback.ListenLogCodec
 import com.myt.cover.playback.ListenLogRules
@@ -105,6 +106,38 @@ class ListenStatsController(
         if (pendingMs > 0L) dirty = true
         pendingMs = 0L
         logUiAt = elapsed()
+    }
+
+    /** 手动「标为已听 / 未听」：同步 finished 集合与历史记录位置；进度 Map 由调用方同口径写入 / 清除。 */
+    fun setFinished(episode: Episode, played: Boolean) {
+        flush(nowMs())
+        val wall = nowMs()
+        log = if (played) {
+            val dur = (episode.durationSec * 1000L).coerceAtLeast(0L)
+            val prev = log.last[episode.id]
+            log.copy(
+                finished = log.finished + (episode.id to wall),
+                last = log.last + (
+                    episode.id to LastPlayed(
+                        episodeId = episode.id,
+                        episodeTitle = episode.title.ifBlank { prev?.episodeTitle ?: "" },
+                        showId = episode.showId,
+                        showName = prev?.showName ?: showNameOf(episode.showId),
+                        positionMs = dur,
+                        durationMs = dur,
+                        atMs = wall,
+                    )
+                ),
+            )
+        } else {
+            log.copy(
+                finished = log.finished - episode.id,
+                last = log.last - episode.id,
+            )
+        }
+        dirty = true
+        emit()
+        persist()
     }
 
     fun persist() {

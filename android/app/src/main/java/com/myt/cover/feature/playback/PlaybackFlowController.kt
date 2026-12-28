@@ -30,6 +30,9 @@ class PlaybackFlowController(
     private val toast: (String) -> Unit,
     private val nowMs: () -> Long = { System.currentTimeMillis() },
     initial: SleepTimerState = SleepTimerState(),
+    private val queueIds: () -> List<String> = { emptyList() },
+    private val onDequeue: (String) -> Unit = {},
+    private val onFinished: (Episode) -> Unit = {},
 ) {
     var sleep: SleepTimerState = initial
         private set
@@ -49,6 +52,17 @@ class PlaybackFlowController(
         )
     }
 
+    /** 睡眠剩余毫秒：仅倒计时模式（endsAtMs 非空）有效；未开启 / 播完本集返回 null。 */
+    fun sleepRemainingMs(now: Long = nowMs()): Long? = sleep.endsAtMs?.let { (it - now).coerceAtLeast(0L) }
+
+    /** 延长当前睡眠定时 N 分钟（仅倒计时模式；到点暂停前会继续淡出）。 */
+    fun extendSleep(minutes: Int = 5): Boolean {
+        val endsAt = sleep.endsAtMs ?: return false
+        update(sleep.copy(endsAtMs = endsAt + minutes.coerceAtLeast(1) * 60_000L))
+        toast("睡眠定时已延长 $minutes 分钟")
+        return true
+    }
+
     fun checkSleepTimer() {
         val endsAt = sleep.endsAtMs ?: return
         if (nowMs() >= endsAt) {
@@ -66,13 +80,21 @@ class PlaybackFlowController(
         val nextProgress = progress() + (ep.id to duration)
         onProgress(nextProgress)
         saveProgress(nextProgress)
+        onFinished(ep)
         val sleepStopsHere = sleep.atEnd
         if (sleepStopsHere) {
             val wasEnd = sleep.key == "end"
             update(SleepTimerState(key = if (wasEnd) "off" else sleep.key, atEnd = false))
             if (wasEnd) toast("播完本集，睡眠定时结束")
         }
-        val next = PlaybackRules.autoNextEpisode(
+        val queue = queueIds()
+        val currentQueued = ep.id in queue
+        if (currentQueued) onDequeue(ep.id)
+        val queuedNext = if (sleepStopsHere) null else queue.asSequence()
+            .filter { it != ep.id }
+            .mapNotNull { episodeById(it) }
+            .firstOrNull { it.hasAudio }
+        val next = queuedNext ?: PlaybackRules.autoNextEpisode(
             episodes = episodesOf(ep.showId),
             currentId = ep.id,
             autoNext = autoNext(),
@@ -91,7 +113,13 @@ class PlaybackFlowController(
         val ep = episodeById(id) ?: return
         val duration = if (state.durationMs > 0L) state.durationMs else ep.durationSec * 1000L
         if (!PlaybackRules.shouldGaplessAdvance(gapless(), autoNext(), sleep.atEnd, state.positionMs, duration)) return
-        val next = PlaybackRules.autoNextEpisode(
+        val queue = queueIds()
+        if (ep.id in queue) onDequeue(ep.id)
+        val queuedNext = if (sleep.atEnd) null else queue.asSequence()
+            .filter { it != ep.id }
+            .mapNotNull { episodeById(it) }
+            .firstOrNull { it.hasAudio }
+        val next = queuedNext ?: PlaybackRules.autoNextEpisode(
             episodes = episodesOf(ep.showId),
             currentId = ep.id,
             autoNext = autoNext(),

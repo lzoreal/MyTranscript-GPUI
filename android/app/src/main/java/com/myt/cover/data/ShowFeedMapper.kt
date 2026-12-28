@@ -64,6 +64,13 @@ object ShowFeedMapper {
                     persons = item.persons,
                     alternates = item.alternates,
                     pubDateMs = item.pubDateMillis,
+                    artworkUrl = item.artworkUrl,
+                    explicit = item.explicit,
+                    seasonNumber = item.seasonNumber,
+                    episodeNumber = item.episodeNumber,
+                    episodeType = item.episodeType,
+                    link = item.link,
+                    descriptionHtml = item.richDescriptionHtml,
                 )
             )
         }

@@ -10,6 +10,7 @@ import android.app.Application
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.BatteryManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -84,6 +85,7 @@ import com.myt.cover.feature.playback.AndroidTapLiveAsrEngine
 import com.myt.cover.feature.playback.LiveAsrController
 import com.myt.cover.feature.playback.LiveAsrState
 import com.myt.cover.playback.LiveLine
+import com.myt.cover.playback.LiveAsrRules
 import com.myt.cover.feature.settings.applySyncPrefsToControllers
 import com.myt.cover.feature.settings.buildSyncSnapshot
 import com.myt.cover.feature.playback.VideoController
@@ -170,6 +172,7 @@ import com.myt.cover.data.SyncPrefs
 import com.myt.cover.data.SyncSnapshot
 import com.myt.cover.theme.expressive.ExpressivePrefs
 import com.myt.cover.data.TranscriptRepository
+import com.myt.cover.data.TranscriptSearchHitData
 import com.myt.cover.model.AppData
 import com.myt.cover.model.Chapter
 import com.myt.cover.model.Episode
@@ -182,7 +185,11 @@ import com.myt.cover.model.WallSegment
 import com.myt.cover.playback.DayEpisodeUse
 import com.myt.cover.playback.IcyMetadataBus
 import com.myt.cover.playback.PlaybackController
+import com.myt.cover.playback.PlaybackService
+import com.myt.cover.notify.NotificationHelper
 import com.myt.cover.playback.LastPlayed
+import com.myt.cover.data.ShowPrefs
+import com.myt.cover.data.ShowPrefsStore
 import com.myt.cover.playback.ListenLog
 import com.myt.cover.playback.ListenLogCodec
 import com.myt.cover.playback.ListenLogRules
@@ -362,10 +369,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     internal val settingsController: SettingsController by lazy {
         SettingsController(
             prefs = settingsPrefs, applyNetRoute = { mode, mirror -> NetRoute.apply(mode, mirror) },
-            currentNetMode = { NetRoute.mode.key }, onSpeedChanged = { value -> playback.setSpeed(value) },
+            currentNetMode = { NetRoute.mode.key },
+            onSpeedChanged = { value ->
+                val ep = currentEpisode()
+                playback.setSpeed(ep?.let { showPrefsOf(it.showId).speed } ?: value)
+            },
             toast = { msg -> toast(msg) }, onChange = { settingsState = it },
             wallpaperLabel = { key -> wallpaperLabel(key) }, tintStrengthLabel = { v -> tintStrengthLabel(v) },
             validWallpapers = WALLPAPERS.map { it.first }.toSet(),
+            onAudioPrefsChanged = { PlaybackService.syncAudioEnhancements(getApplication()) },
         ).also { settingsState = it.state }
     }
     val speed: Float get() = settingsState.speed
@@ -398,6 +410,55 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val autoInbox: Boolean get() = settingsState.autoInbox
     val inboxSubsOnly: Boolean get() = settingsState.inboxSubsOnly
     val autoDownloadLatest: Boolean get() = settingsState.autoDownloadLatest
+    val skipSilence: Boolean get() = settingsState.skipSilence
+    val loudnessBoost: Boolean get() = settingsState.loudnessBoost
+    val sleepFade: Boolean get() = settingsState.sleepFade
+    val downloadAutoDelete: Boolean get() = settingsState.downloadAutoDelete
+    val downloadKeepLatest: Int get() = settingsState.downloadKeepLatest
+    val downloadChargingOnly: Boolean get() = settingsState.downloadChargingOnly
+    val queueAutoDownload: Boolean get() = settingsState.queueAutoDownload
+    val newEpisodeNotify: Boolean get() = settingsState.newEpisodeNotify
+
+    // ---------- 按节目覆盖偏好（置顶 / 倍速 / 自动下载 / 通知 / 入队优先）----------
+    private var showPrefsState by mutableStateOf(ShowPrefsStore.decode(prefs.showPrefsJson))
+        private set
+    val showPrefsMap: Map<String, ShowPrefs> get() = showPrefsState
+    fun showPrefsOf(showId: String): ShowPrefs = showPrefsState[showId] ?: ShowPrefs()
+    fun updateShowPrefs(showId: String, transform: (ShowPrefs) -> ShowPrefs) {
+        val next = transform(showPrefsOf(showId))
+        val map = if (next.isEmpty) showPrefsState - showId else showPrefsState + (showId to next)
+        if (map == showPrefsState) return
+        showPrefsState = map
+        prefs.showPrefsJson = ShowPrefsStore.encode(map)
+    }
+    /** 该集起播使用的倍速：节目设置优先，其次全局默认倍速。 */
+    fun speedForEpisode(episode: Episode): Float = showPrefsOf(episode.showId).speed ?: speed
+    /** 当前播放集的倍速调整：该节目设置了专属倍速时改覆盖值，否则改全局默认倍速。 */
+    fun setSpeedForCurrent(value: Float) {
+        val v = value.coerceIn(0.5f, 3f).let { Math.round(it * 10f) / 10f }
+        val ep = currentEpisode()
+        val override = ep?.let { showPrefsOf(it.showId).speed }
+        if (ep != null && override != null) {
+            updateShowPrefs(ep.showId) { it.copy(speed = v) }
+            playback.setSpeed(v)
+            toast("已保存 ${show(ep.showId)?.name.orEmpty()} 的专属倍速 ${ShowPrefsStore.speedLabel(v)}".trim())
+        } else {
+            settingsController.applySpeed(v)
+        }
+    }
+    fun cycleSpeedForCurrent() {
+        val ep = currentEpisode()
+        val current = if (ep != null) speedForEpisode(ep) else speed
+        val idx = SPEED_OPTIONS.indexOfFirst { kotlin.math.abs(it - current) < 0.005f }
+        setSpeedForCurrent(SPEED_OPTIONS[(idx + 1).mod(SPEED_OPTIONS.size)])
+    }
+    fun cycleSpeedForCurrentStep(delta: Int) {
+        val ep = currentEpisode()
+        val current = if (ep != null) speedForEpisode(ep) else speed
+        val idx = SPEED_OPTIONS.indexOfFirst { kotlin.math.abs(it - current) < 0.005f }
+        if (idx < 0) { setSpeedForCurrent(current); return }
+        setSpeedForCurrent(SPEED_OPTIONS[(idx + delta).coerceIn(0, SPEED_OPTIONS.lastIndex)])
+    }
 
     // ---------- 离线下载（任务持久化 + 跨进程续传） ----------
     // 状态与任务在 DownloadsController；这里只保留 Compose 可观察镜像与 UI 兼容属性。
@@ -434,8 +495,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             setSubscriptions = { next -> subscriptions = next }, aiChapters = { aiChapters },
             resetGeneratedChapters = { id -> aiController.resetGeneratedChapters(id) },
             onAutoDownloadLatest = { latest ->
-                if (autoDownloadLatest && !isDownloaded(latest.id) && downloadFraction(latest.id) == null) {
-                    startDownload(latest)
+                val perShow = showPrefsOf(latest.showId).autoDownload == true
+                if ((autoDownloadLatest || perShow) && !isDownloaded(latest.id) && downloadFraction(latest.id) == null) {
+                    autoDownloadEpisode(latest)
                 }
             },
             resumePendingDownloads = { resumePendingDownloads() },
@@ -444,7 +506,52 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             },
             toast = { msg -> toast(msg) }, onChange = { externalFeedsState = it },
             initial = externalFeedsState,
+            onNewEpisodes = { show, fresh -> onNewFeedEpisodes(show, fresh) },
         )
+    }
+
+    /** 刷新发现新单集：按节目 / 全局通知开关去重后发系统通知；节目开启自动下载时下载全部新集。 */
+    private fun onNewFeedEpisodes(show: Show, fresh: List<Episode>) {
+        val pref = showPrefsOf(show.id)
+        if (pref.autoDownload == true) {
+            fresh.forEach { ep ->
+                if (!isDownloaded(ep.id) && downloadFraction(ep.id) == null) autoDownloadEpisode(ep)
+            }
+        }
+        if (!newEpisodeNotify || pref.notifyNew == false) return
+        val notified = prefs.notifiedEpisodesJson
+        val seen = runCatching {
+            val arr = org.json.JSONArray(notified)
+            (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } }.toMutableSet()
+        }.getOrDefault(mutableSetOf())
+        val pending = fresh.filter { it.id !in seen }
+        if (pending.isEmpty()) return
+        NotificationHelper.notifyNewEpisodes(getApplication(), show.name, pending.map { it.title })
+        seen.addAll(pending.map { it.id })
+        val capped = seen.toList().takeLast(300)
+        prefs.notifiedEpisodesJson = org.json.JSONArray(capped).toString()
+    }
+
+    /** 自动下载统一入口：受「只在充电时」与「每个节目保留最近 N 集」约束；手动点下载不受限。 */
+    private fun autoDownloadEpisode(episode: Episode) {
+        if (downloadChargingOnly) {
+            val bm = getApplication<Application>().getSystemService(BatteryManager::class.java)
+            val charging = bm?.isCharging == true ||
+                bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_STATUS) == BatteryManager.BATTERY_STATUS_FULL
+            if (!charging) return
+        }
+        startDownload(episode)
+        val keep = downloadKeepLatest
+        if (keep > 0) {
+            val ordered = episodesOf(episode.showId)
+                .sortedByDescending { it.pubDateMs ?: 0L }
+            val downloaded = ordered.filter { it.id != episode.id && isDownloaded(it.id) }
+            val allowedOld = downloaded.take((keep - 1).coerceAtLeast(0))
+            val keepIds = (allowedOld.map { it.id } + episode.id).toSet()
+            ordered.filter { it.id in downloadedIds && it.id !in keepIds }.forEach { old ->
+                downloadsController.deleteDownload(old.id, silent = true)
+            }
+        }
     }
     val externalFeedUrls: List<String> get() = externalFeedsState.urls
     val externalFeedStates: Map<String, ExternalFeedState> get() = externalFeedsState.feedStates
@@ -538,6 +645,43 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         yearEndController.previewFeed(feedUrl, onResult)
 
     fun cancelYearEndPreview() = yearEndController.cancelPreview()
+
+    // ---------- 发现页榜单节目预览：按需读 RSS 频道简介与最近单集 ----------
+    private var chartPreviewJob: Job? = null
+
+    /**
+     * 预取榜单节目的 RSS 资料（不注册订阅）。[feedUrl] 为空时先走 Apple lookup 查 feed；
+     * 回调回到主线程，携带最终 feed 地址与结果；新请求自动取消上一个。
+     */
+    fun previewChartFeed(appleId: String, feedUrl: String, onResult: (String, Result<RssFeed>) -> Unit) {
+        chartPreviewJob?.cancel()
+        chartPreviewJob = viewModelScope.launch {
+            val (resolved, result) = withContext(Dispatchers.IO) {
+                var feed = feedUrl.trim()
+                val outcome = try {
+                    if (!feed.startsWith("http://", true) && !feed.startsWith("https://", true)) {
+                        feed = chartsGateway.lookupFeedUrl(appleId).trim()
+                    }
+                    if (!feed.startsWith("http://", true) && !feed.startsWith("https://", true)) {
+                        Result.failure(java.io.IOException("未找到该节目的 RSS"))
+                    } else {
+                        Result.success(externalFeedsGateway.loadFeed(feed, force = false))
+                    }
+                } catch (c: CancellationException) {
+                    throw c
+                } catch (t: Throwable) {
+                    Result.failure(t)
+                }
+                feed to outcome
+            }
+            onResult(resolved, result)
+        }
+    }
+
+    fun cancelChartPreview() {
+        chartPreviewJob?.cancel()
+        chartPreviewJob = null
+    }
 
     // ---------- 离线 ASR（Vosk） ----------
     // 状态与任务在 AsrController；这里保留 Compose 可观察镜像与 UI 兼容只读属性。
@@ -736,14 +880,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             currentStation = { liveStation() },
             radioMediaId = { station -> radioController.mediaId(station) },
             ensurePlayingForStation = { station -> ensurePlayingForRadioLive(station) },
+            fallbackEngine = liveTapAsrEngine,
         )
     }
     val liveOn: Boolean get() = liveAsrState.on
     val liveEpisodeId: String? get() = liveAsrState.episodeId
     val liveStream: Boolean get() = liveAsrState.stream
+    val liveTapped: Boolean get() = liveAsrState.tapped
     val liveErr: Boolean get() = liveAsrState.err
     val liveText: String get() = liveAsrState.text
     val liveLines: List<LiveLine> get() = liveAsrState.lines
+    /** 与播放头同步的可见识别行：提前量只用于预识别缓存，未播到的句子不显示给界面。 */
+    val liveVisibleLines: List<LiveLine> get() {
+        val st = liveAsrState
+        if (!st.on || st.stream || st.tapped) return st.lines
+        val pb = playbackState
+        val posSec = if (pb.currentMediaId == st.episodeId) pb.positionMs / 1000.0 else 0.0
+        return LiveAsrRules.visibleLines(st.lines, posSec)
+    }
+    /** 当前播放位置对应的实时字幕句（已同步，不含提前量）。 */
+    val liveHeadline: String get() = liveVisibleLines.lastOrNull()?.text.orEmpty()
     val liveAheadSec: Double get() = liveAsrState.aheadSec
     val liveProgress: Float get() = liveAsrState.progress
 
@@ -927,6 +1083,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             gapless = { gapless }, onPause = { playback.pause() },
             onPlayEpisode = { playEpisode(it) }, onChange = { sleepState = it },
             toast = { msg -> toast(msg) },
+            queueIds = { queueIds },
+            onDequeue = { id -> notesController.removeFromQueue(id, silent = true) },
+            onFinished = { ep -> onEpisodeFinished(ep) },
         )
     }
 
@@ -1157,7 +1316,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     listenStatsController.resetTickClock()
                 }
                 playbackFlowController.checkSleepTimer()
+                tickSleepFade()
                 backupSyncController.tickAutoBackup()
+                maybeAutoRefreshFeeds()
             }
         }
     }
@@ -1333,6 +1494,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun openExcerpts() = navigate(Screen.Excerpts)
     fun openQueue() = navigate(Screen.Queue)
     fun openInbox() = navigate(Screen.Inbox)
+
+    /** 通知 / 桌面快捷方式 / 小组件触发的页面直达请求（由各主题宿主消费）。 */
+    var deepLinkTick by mutableIntStateOf(0)
+        private set
+    var deepLinkTarget by mutableStateOf<String?>(null)
+        private set
+    fun consumeDeepLink(target: String) {
+        deepLinkTarget = target
+        deepLinkTick++
+    }
     fun openHistory() = navigate(Screen.History)
     fun openFavorites() = navigate(Screen.Favorites)
     fun openBookmarks() = navigate(Screen.Bookmarks)
@@ -1550,6 +1721,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             liveStation = { liveStation() }, radioMediaId = { radioMediaId(it) },
             progressOf = { progressMs(it) }, mediaUrlFor = { mediaUrlFor(it) },
             speed = { speed }, skipIntro = { skipIntro },
+            speedForEpisode = { ep -> speedForEpisode(ep) },
             selectedEpisodeId = { selectedEpisodeId }, onSelectEpisode = { selectedEpisodeId = it },
             clearVideoMode = { videoController.clearMode() }, clearRepeat = { clearRepeat() },
             stopRadioSession = { stopRadioSession() }, saveLastEpisode = { prefs.lastEpisodeId = it },
@@ -1697,6 +1869,45 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 收听历史：按最近收听时间倒序。 */
     fun listenHistory(): List<LastPlayed> = ListenLogRules.history(listenLog)
+
+    /** 手动标为已听 / 未听：已听写入全长进度并记入听完日志；未听清掉进度与历史，使其回到未听列表。 */
+    fun setEpisodePlayed(episodeId: String, played: Boolean) {
+        val ep = episode(episodeId) ?: return
+        val duration = (ep.durationSec * 1000L).coerceAtLeast(0L)
+        val next = progress.toMutableMap()
+        if (played) {
+            next[ep.id] = duration.takeIf { it > 0L } ?: 1L
+        } else {
+            next.remove(ep.id)
+        }
+        progress = next
+        prefs.saveProgress(progress)
+        listenStatsController.setFinished(ep, played)
+        if (played) onEpisodeFinished(ep)
+        toast(if (played) "已标记为已听" else "已标记为未听")
+    }
+
+    /** 批量标为已听 / 未听（节目页 / 收件箱多选）：只落盘一次、只提示一次。 */
+    fun setEpisodesPlayed(episodeIds: Collection<String>, played: Boolean) {
+        val eps = episodeIds.mapNotNull { episode(it) }
+        if (eps.isEmpty()) return
+        val next = progress.toMutableMap()
+        eps.forEach { ep ->
+            if (played) next[ep.id] = (ep.durationSec * 1000L).takeIf { it > 0L } ?: 1L else next.remove(ep.id)
+        }
+        progress = next
+        prefs.saveProgress(progress)
+        eps.forEach { listenStatsController.setFinished(it, played) }
+        if (played) eps.forEach { onEpisodeFinished(it) }
+        toast(if (played) "已标记 ${eps.size} 集为已听" else "已标记 ${eps.size} 集为未听")
+    }
+
+    fun isEpisodePlayed(episodeId: String): Boolean {
+        val ep = episode(episodeId) ?: return false
+        val dur = ep.durationSec * 1000L
+        val pos = progress[episodeId] ?: 0L
+        return episodeId in listenLog.finished || (dur > 0L && pos >= dur - ListenLog.FINISH_MARGIN_MS)
+    }
 
     /** 统计页点某天柱子后的逐集明细（真实播放毫秒）。 */
     fun listenDayDetail(date: String): List<DayEpisodeUse> = ListenLogRules.dayDetails(listenLog, date)
@@ -1911,6 +2122,37 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- 睡眠定时 / 播完接续（委托 PlaybackFlowController） ----------
     fun setSleep(key: String) = playbackFlowController.setSleep(key)
+    fun extendSleep(minutes: Int = 5): Boolean = playbackFlowController.extendSleep(minutes)
+    val sleepRemainingMs: Long? get() = playbackFlowController.sleepRemainingMs()
+    private var lastSleepVolume = 1f
+
+    /** 睡眠定时最后 5 秒音量淡出（仅倒计时模式）；到点 / 关闭定时后由这里恢复主音量 1.0。 */
+    private fun tickSleepFade() {
+        val remaining = playbackFlowController.sleepRemainingMs()
+        val target = if (remaining == null || !sleepFade || !playbackState.isPlaying) {
+            1f
+        } else if (remaining <= 5_000L) {
+            (0.08f + 0.92f * (remaining.toFloat() / 5_000f)).coerceIn(0.05f, 1f)
+        } else 1f
+        if (kotlin.math.abs(target - lastSleepVolume) > 0.01f) {
+            lastSleepVolume = target
+            playback.setVolume(target)
+        }
+    }
+
+    /** 播完 / 手动标为已听后的收尾：听完自动删除该集下载。 */
+    private fun onEpisodeFinished(ep: Episode) {
+        if (downloadAutoDelete && isDownloaded(ep.id)) {
+            downloadsController.deleteDownload(ep.id, silent = true)
+            toast("已听完，自动删除下载文件")
+        }
+    }
+
+    /** 从头播放一集（忽略进度与跳过片头）。 */
+    fun playFromBeginning(episodeId: String) {
+        val ep = episode(episodeId) ?: return
+        playEpisode(ep, fromBeginning = true)
+    }
 
     // ---------- 当前稿 / 广告区间 ----------
     fun transcriptLines(episodeId: String): List<TranscriptLine> = transcriptLinesFor(episodeId)
@@ -2058,6 +2300,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------- 文字稿与缓存（委托 TranscriptCacheController） ----------
+    /** 全局文字稿搜索：扫本机已缓存文字稿（远程/离线 ASR），按目录顺序返回命中句。 */
+    suspend fun searchCachedTranscripts(query: String): List<TranscriptSearchHitData> {
+        val q = query.trim()
+        if (q.isEmpty()) return emptyList()
+        val eps = shows.flatMap { s -> episodesOf(s.id) }
+        return transcriptRepository.searchCached(q, eps)
+    }
     fun ensureTranscript(episodeId: String) = transcriptCacheController.ensureTranscript(episodeId)
     fun loadTranscript(episodeId: String, force: Boolean = false) = transcriptCacheController.loadTranscript(episodeId, force)
 
@@ -2115,7 +2364,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     companion object {
         private const val MAX_SHOW_FEED_ITEMS = 2000
         private const val MAX_CACHED_SHOW_FEEDS = 3
-        val SPEED_OPTIONS = listOf(0.8f, 1.0f, 1.2f, 1.5f, 1.8f, 2.0f)
+        /** 倍速细调档位：0.5×–3.0×，0.1× 步进（26 档）。 */
+        val SPEED_OPTIONS = (5..30).map { it / 10f }
         val SEEK_BACK_OPTIONS = listOf(15, 30)
         val SEEK_FORWARD_OPTIONS = listOf(30, 45)
         val WALL_COLS_OPTIONS = listOf(8, 6, 5, 4, 3, 2)

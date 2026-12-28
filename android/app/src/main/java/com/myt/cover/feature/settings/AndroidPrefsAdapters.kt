@@ -100,6 +100,30 @@ class AndroidSettingsPrefs(private val p: PrefsStore) : SettingsPrefs {
     override var autoDownloadLatest: Boolean
         get() = p.autoDownloadLatest
         set(value) { p.autoDownloadLatest = value }
+    override var skipSilence: Boolean
+        get() = p.skipSilence
+        set(value) { p.skipSilence = value }
+    override var loudnessBoost: Boolean
+        get() = p.loudnessBoost
+        set(value) { p.loudnessBoost = value }
+    override var sleepFade: Boolean
+        get() = p.sleepFade
+        set(value) { p.sleepFade = value }
+    override var downloadAutoDelete: Boolean
+        get() = p.downloadAutoDelete
+        set(value) { p.downloadAutoDelete = value }
+    override var downloadKeepLatest: Int
+        get() = p.downloadKeepLatest
+        set(value) { p.downloadKeepLatest = value }
+    override var downloadChargingOnly: Boolean
+        get() = p.downloadChargingOnly
+        set(value) { p.downloadChargingOnly = value }
+    override var queueAutoDownload: Boolean
+        get() = p.queueAutoDownload
+        set(value) { p.queueAutoDownload = value }
+    override var newEpisodeNotify: Boolean
+        get() = p.newEpisodeNotify
+        set(value) { p.newEpisodeNotify = value }
 }
 
 class AndroidExternalFeedsPrefs(private val p: PrefsStore) : ExternalFeedsPrefs {

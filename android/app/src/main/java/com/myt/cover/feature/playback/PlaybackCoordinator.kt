@@ -41,6 +41,8 @@ class PlaybackCoordinator(
     private val mediaUrlFor: (Episode) -> String?,
     private val speed: () -> Float,
     private val skipIntro: () -> Boolean,
+    /** 按节目覆盖倍速：null / 未提供时回落全局 [speed]。 */
+    private val speedForEpisode: (Episode) -> Float = { speed() },
     private val selectedEpisodeId: () -> String?,
     private val onSelectEpisode: (String) -> Unit,
     private val clearVideoMode: () -> Unit,
@@ -69,7 +71,7 @@ class PlaybackCoordinator(
             fromBeginning = fromBeginning,
             skipIntro = skipIntro(),
         )
-        playback.playEpisode(episode, show, start, speed(), mediaUrlFor(episode))
+        playback.playEpisode(episode, show, start, speedForEpisode(episode), mediaUrlFor(episode))
     }
 
     fun onEpisodePlayClicked(episode: Episode) {
@@ -135,7 +137,7 @@ class PlaybackCoordinator(
         clearError()
         saveLastEpisode(episode.id)
         val max = episode.durationSec * 1000L
-        playback.playEpisode(episode, showById(episode.showId), positionMs.coerceIn(0L, max), speed(), mediaUrlFor(episode))
+        playback.playEpisode(episode, showById(episode.showId), positionMs.coerceIn(0L, max), speedForEpisode(episode), mediaUrlFor(episode))
     }
 }
 

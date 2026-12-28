@@ -11,6 +11,14 @@ import java.io.File
 /** 磁盘缓存统计（文件数与字节数），供设置页展示真实占用。 */
 data class CacheInfo(val files: Int, val bytes: Long)
 
+/** 全局文字稿搜索的一条命中（来自本机已缓存文字稿原文）。 */
+data class TranscriptSearchHitData(
+    val episodeId: String,
+    val snippet: String,
+    val snippetZh: String,
+    val startSec: Double,
+)
+
 class TranscriptRepository(private val context: Context) {
     // 近 N 集文字稿 LRU（访问序）：连续浏览多集不再无限累积堆内存。
     private val memory = object : LinkedHashMap<String, TranscriptResult>(16, 0.75f, true) {
@@ -127,6 +135,37 @@ class TranscriptRepository(private val context: Context) {
             note = if (hasSource) "文字稿加载失败 · 点重试" else "本集暂无文字稿",
         )
     }
+
+    /** 全局文字稿搜索：只扫本机已缓存（远程缓存 / 离线 ASR）的单集，返回英文或译文命中的第一句，最多 [limit] 条。 */
+    suspend fun searchCached(query: String, episodes: List<Episode>, limit: Int = 24): List<TranscriptSearchHitData> =
+        withContext(Dispatchers.IO) {
+            val q = query.trim()
+            if (q.isEmpty()) return@withContext emptyList()
+            val out = ArrayList<TranscriptSearchHitData>()
+            for (ep in episodes) {
+                if (out.size >= limit) break
+                val stem = SafeNames.stem(ep.id)
+                val files = listOf(
+                    File(cacheDir, "$stem.json"),
+                    File(asrDir, "$stem.json"),
+                )
+                val file = files.firstOrNull { it.isFile && it.length() > 0L } ?: continue
+                val raw = runCatching { file.readText(Charsets.UTF_8) }.getOrNull()?.takeIf { it.isNotBlank() } ?: continue
+                val lines = runCatching { TranscriptParser.parseLines(raw) }.getOrElse { emptyList() }
+                val hit = lines.firstOrNull { l ->
+                    l.en.contains(q, ignoreCase = true) || l.zh.contains(q, ignoreCase = true)
+                } ?: continue
+                out.add(
+                    TranscriptSearchHitData(
+                        episodeId = ep.id,
+                        snippet = hit.en.trim(),
+                        snippetZh = hit.zh.trim(),
+                        startSec = hit.startSec,
+                    )
+                )
+            }
+            out
+        }
 
     fun cacheInfo(): CacheInfo {
         var files = 0

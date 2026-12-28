@@ -88,6 +88,8 @@ class ExternalFeedsController(
     private val toast: (String) -> Unit,
     private val onChange: (ExternalFeedsState) -> Unit,
     initial: ExternalFeedsState = ExternalFeedsState(),
+    /** 刷新发现该节目此前没有的新单集（首次加载不算）；用于新单集通知。 */
+    private val onNewEpisodes: (Show, List<Episode>) -> Unit = { _, _ -> },
 ) {
     var state: ExternalFeedsState = initial
         private set
@@ -180,6 +182,8 @@ class ExternalFeedsController(
                 val show = entry.show ?: return@onSuccess
                 val eps = entry.episodes
                 val oldIds = state.episodesById.keys.filter { it.startsWith("${show.id}:") }.toSet()
+                val previousEps = state.episodesByShow[show.id]
+                val previousIds = previousEps?.map { it.id }?.toSet().orEmpty()
                 emit(
                     state.copy(
                         shows = state.shows.filterNot { it.id == show.id } + show,
@@ -201,6 +205,10 @@ class ExternalFeedsController(
                     prefs.subscriptions = subscriptions()
                 }
                 if (notify) toast("已刷新：${show.name} · ${eps.size} 集")
+                if (previousEps != null) {
+                    val fresh = eps.filter { it.id !in previousIds }
+                    if (fresh.isNotEmpty()) onNewEpisodes(show, fresh)
+                }
                 eps.firstOrNull()?.let { onAutoDownloadLatest(it) }
                 resumePendingDownloads()
             }.onFailure { error ->

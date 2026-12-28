@@ -37,6 +37,14 @@ data class SettingsState(
     val autoInbox: Boolean = true,
     val inboxSubsOnly: Boolean = false,
     val autoDownloadLatest: Boolean = false,
+    val skipSilence: Boolean = false,
+    val loudnessBoost: Boolean = false,
+    val sleepFade: Boolean = true,
+    val downloadAutoDelete: Boolean = false,
+    val downloadKeepLatest: Int = 0,
+    val downloadChargingOnly: Boolean = false,
+    val queueAutoDownload: Boolean = false,
+    val newEpisodeNotify: Boolean = true,
 )
 
 interface SettingsPrefs {
@@ -67,6 +75,14 @@ interface SettingsPrefs {
     var autoInbox: Boolean
     var inboxSubsOnly: Boolean
     var autoDownloadLatest: Boolean
+    var skipSilence: Boolean
+    var loudnessBoost: Boolean
+    var sleepFade: Boolean
+    var downloadAutoDelete: Boolean
+    var downloadKeepLatest: Int
+    var downloadChargingOnly: Boolean
+    var queueAutoDownload: Boolean
+    var newEpisodeNotify: Boolean
 }
 
 class SettingsController(
@@ -80,6 +96,7 @@ class SettingsController(
     private val wallpaperLabel: (String) -> String = { it },
     private val tintStrengthLabel: (Float) -> String = { it.toString() },
     private val validWallpapers: Set<String> = setOf("tint", "dusk", "split", "noir"),
+    private val onAudioPrefsChanged: () -> Unit = {},
 ) {
     var state: SettingsState = initial ?: SettingsState(
         speed = prefs.speed,
@@ -109,6 +126,14 @@ class SettingsController(
         autoInbox = prefs.autoInbox,
         inboxSubsOnly = prefs.inboxSubsOnly,
         autoDownloadLatest = prefs.autoDownloadLatest,
+        skipSilence = prefs.skipSilence,
+        loudnessBoost = prefs.loudnessBoost,
+        sleepFade = prefs.sleepFade,
+        downloadAutoDelete = prefs.downloadAutoDelete,
+        downloadKeepLatest = prefs.downloadKeepLatest.coerceIn(0, 50),
+        downloadChargingOnly = prefs.downloadChargingOnly,
+        queueAutoDownload = prefs.queueAutoDownload,
+        newEpisodeNotify = prefs.newEpisodeNotify,
     )
         private set
 
@@ -213,6 +238,57 @@ class SettingsController(
         prefs.autoDownloadLatest = value
         emit(state.copy(autoDownloadLatest = value))
         toast(if (value) "刷新到新单集时会自动下载最新一集" else "已关闭新单集自动下载")
+    }
+
+    fun applySkipSilence(value: Boolean) {
+        prefs.skipSilence = value
+        emit(state.copy(skipSilence = value))
+        onAudioPrefsChanged()
+        toast(if (value) "已开启静音跳过" else "已关闭静音跳过")
+    }
+
+    fun applyLoudnessBoost(value: Boolean) {
+        prefs.loudnessBoost = value
+        emit(state.copy(loudnessBoost = value))
+        onAudioPrefsChanged()
+        toast(if (value) "已开启响度增强（约 +3.5dB）" else "已关闭响度增强")
+    }
+
+    fun applySleepFade(value: Boolean) {
+        prefs.sleepFade = value
+        emit(state.copy(sleepFade = value))
+        toast(if (value) "睡眠定时到点前 5 秒音量淡出" else "已关闭睡眠淡出（到点直接暂停）")
+    }
+
+    fun applyDownloadAutoDelete(value: Boolean) {
+        prefs.downloadAutoDelete = value
+        emit(state.copy(downloadAutoDelete = value))
+        toast(if (value) "听完后会自动删除该集下载" else "已关闭听完自动删除下载")
+    }
+
+    fun applyDownloadKeepLatest(count: Int) {
+        val v = count.coerceIn(0, 50)
+        prefs.downloadKeepLatest = v
+        emit(state.copy(downloadKeepLatest = v))
+        toast(if (v == 0) "每个节目下载不限制保留数量" else "自动下载时每个节目最多保留最近 $v 集")
+    }
+
+    fun applyDownloadChargingOnly(value: Boolean) {
+        prefs.downloadChargingOnly = value
+        emit(state.copy(downloadChargingOnly = value))
+        toast(if (value) "自动下载只在充电时进行" else "已关闭仅充电时下载")
+    }
+
+    fun applyQueueAutoDownload(value: Boolean) {
+        prefs.queueAutoDownload = value
+        emit(state.copy(queueAutoDownload = value))
+        toast(if (value) "加入队列时会自动下载该集" else "已关闭入队自动下载")
+    }
+
+    fun applyNewEpisodeNotify(value: Boolean) {
+        prefs.newEpisodeNotify = value
+        emit(state.copy(newEpisodeNotify = value))
+        toast(if (value) "刷新到新单集时会发通知" else "已关闭新单集通知")
     }
 
     fun applyWallCols(cols: Int) {

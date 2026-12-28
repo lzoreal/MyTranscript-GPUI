@@ -233,8 +233,10 @@ class PlaybackController(
             .build()
         c.setMediaItem(item, request.startMs.coerceAtLeast(0L))
         c.prepare()
+        c.volume = 1f
         c.setPlaybackSpeed(request.speed)
         c.play()
+        PlaybackService.syncAudioEnhancements(context)
     }
 
     private fun metadataFor(request: PendingPlay): MediaMetadata {
@@ -332,6 +334,11 @@ class PlaybackController(
     fun setSpeed(speed: Float) {
         preferredSpeed = speed
         controller?.setPlaybackSpeed(speed)
+    }
+
+    /** 睡眠定时淡出用的主音量（0..1）；切集 / 起播时恢复 1。 */
+    fun setVolume(volume: Float) {
+        controller?.volume = volume.coerceIn(0f, 1f)
     }
 
     fun hasActiveMedia(): Boolean = controller?.currentMediaItem != null

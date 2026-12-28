@@ -61,6 +61,26 @@ class LibraryRulesTest {
     }
 
     @Test
+    fun pinnedShowsComeFirstAndRecentSortsByLatestPublishDate() {
+        val shows = listOf(show("a", "Alpha"), show("b", "Beta"), show("c", "Gamma"))
+        val subs = setOf("a", "b", "c")
+        val published = mapOf("a" to 100L, "b" to 300L, "c" to 200L)
+        val recent = LibraryRules.apply(
+            shows, subs, "recent", "",
+            pinnedIds = setOf("a"),
+            latestPublishedMs = { published[it] ?: 0L },
+        ) { 1 }
+        // 最近更新按最新单集发布时间倒序：b(300) > c(200) > a(100)，但置顶的 a 永远排最前。
+        assertEquals(listOf("a", "b", "c"), recent.map { it.id })
+
+        val all = LibraryRules.apply(
+            shows, subs, "all", "",
+            pinnedIds = setOf("c"),
+        ) { 1 }
+        assertEquals(listOf("c", "a", "b"), all.map { it.id })
+    }
+
+    @Test
     fun recentKeepsInputOrderAndCatSortsByCategoryName() {
         val shows = listOf(
             show("z", "Zeta", cat = "历史"),

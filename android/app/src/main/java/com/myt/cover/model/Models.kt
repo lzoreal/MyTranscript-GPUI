@@ -20,6 +20,11 @@ data class Show(
     val feedUrl: String = "",
     val imageUrl: String = "",
     val external: Boolean = false,
+    /** 节目主页 / 支持链接（来自 RSS channel link / podcast:funding）；旧数据为空串。 */
+    val link: String = "",
+    val supportUrl: String = "",
+    /** 频道简介原始 HTML（Show notes 富文本）；旧数据为空串。 */
+    val descriptionHtml: String = "",
 ) {
     val c1Color: Color get() = Color(c1)
     val c2Color: Color get() = Color(c2)
@@ -29,6 +34,9 @@ data class Show(
 data class Chapter(
     val title: String,
     val startSec: Int,
+    /** Podcasting 2.0 / Podlove 章节图片与跳转链接；旧数据为空串。 */
+    val img: String = "",
+    val url: String = "",
 )
 
 @Immutable
@@ -68,6 +76,18 @@ data class Episode(
     val alternates: List<Alternate> = emptyList(),
     /** 发布时间（catalog 的 date / RSS 的 pubDate，毫秒时间戳）；解析不到时为 null。更新日历按它推算发布节奏。 */
     val pubDateMs: Long? = null,
+    /** 单集专属封面（RSS itunes:image）；空串回落节目封面。 */
+    val artworkUrl: String = "",
+    /** 显式内容（itunes:explicit）。 */
+    val explicit: Boolean = false,
+    /** 季 / 集编号与类型（itunes:season / episode / episodeType；0 / 空串 = 未提供）。 */
+    val seasonNumber: Int = 0,
+    val episodeNumber: Int = 0,
+    val episodeType: String = "",
+    /** 单集原文链接（RSS item link）。 */
+    val link: String = "",
+    /** Show notes 原始 HTML（保留链接与时间戳，用于富文本渲染；description 仍是纯文本回退）。 */
+    val descriptionHtml: String = "",
 ) {
     val hasAudio: Boolean get() = !audioUrl.isNullOrBlank() || !videoUrl.isNullOrBlank()
     val hasVideo: Boolean get() = !videoUrl.isNullOrBlank()

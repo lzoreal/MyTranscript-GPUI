@@ -22,6 +22,9 @@ data class RssFeed(
     val link: String,
     val imageUrl: String,
     val items: List<RssItem>,
+    /** 频道简介原始 HTML 与支持链接（富文本增强层填充，旧解析器留空）。 */
+    val descriptionHtml: String = "",
+    val supportUrl: String = "",
 )
 
 data class RssItem(
@@ -40,6 +43,13 @@ data class RssItem(
     val imageUrl: String,
     val persons: List<Person> = emptyList(),
     val alternates: List<Alternate> = emptyList(),
+    /** 以下为富文本 / 元数据增强层字段，默认空值保持旧解析器与 Rust 内核相等。 */
+    val richDescriptionHtml: String = "",
+    val artworkUrl: String = "",
+    val explicit: Boolean = false,
+    val seasonNumber: Int = 0,
+    val episodeNumber: Int = 0,
+    val episodeType: String = "",
 )
 
 /**
