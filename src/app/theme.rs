@@ -428,7 +428,7 @@ impl AppState {
 
     /// 自定义主题的装饰特效层（低动效/强度 0 时自动隐身）。
     pub(crate) fn theme_effects_layer(&self, p: &Palette, vw: f32, vh: f32) -> Option<Div> {
-        let spec = self.prefs.theme_library().active_spec()?;
+        let spec = self.current_theme_spec()?;
         let fx = &spec.effects;
         let kind = match fx.background {
             mt_core::theme::EffectKind::None if fx.cover_glow => mt_core::theme::EffectKind::Glow,
@@ -701,16 +701,53 @@ impl AppState {
         }
     }
 
+    /// 当前生效的自定义主题 id：节目页绑定的主题优先，其次主题库激活项。
+    pub(crate) fn current_theme_id(&self) -> Option<String> {
+        let lib = self.prefs.theme_library();
+        if self.ui.page() == Page::Show
+            && let Some(id) = lib.binding_for_show(self.library.show_slug())
+            && lib.get(id).is_some()
+        {
+            return Some(id.to_string());
+        }
+        lib.active_spec().map(|s| s.id.clone())
+    }
+
+    /// 当前生效主题的 spec（已应用混搭）。
+    pub(crate) fn current_theme_spec(&self) -> Option<mt_core::theme::ThemeSpec> {
+        let id = self.current_theme_id()?;
+        self.prefs.theme_library().effective_spec(&id)
+    }
+
+    /// 当前应使用的亮/暗模式：配置了定时/每日随机时以本地时间计算，否则用主题库 active_mode。
+    pub(crate) fn current_theme_mode(&self) -> mt_core::theme::ThemeMode {
+        let lib = self.prefs.theme_library();
+        if let Some(schedule) = &lib.schedule {
+            let now = jiff::Timestamp::now();
+            let z = now.to_zoned(jiff::tz::TimeZone::system());
+            if schedule.random {
+                let seed = z
+                    .strftime("%Y%m%d")
+                    .to_string()
+                    .parse::<u64>()
+                    .unwrap_or(0);
+                return schedule.mode_for_day(seed);
+            }
+            let minutes = (z.hour() as u16) * 60 + z.minute() as u16;
+            return schedule.mode_at(minutes);
+        }
+        lib.active_mode
+    }
+
     pub fn palette(&self) -> Palette {
-        // 启用了自定义主题库里的主题：直接用 mt-core 解析结果，不再叠内置主题包或旧 CSS。
-        if let Some(Ok(resolved)) = self.prefs.theme_library().active_resolved() {
+        // 启用了自定义主题库里的主题（或节目绑定主题）：直接用 mt-core 解析结果，
+        // 不再叠内置主题包或旧 CSS。
+        if let Some(id) = self.current_theme_id()
+            && let Some(spec) = self.prefs.theme_library().effective_spec(&id)
+            && let Ok(resolved) = spec.resolve(self.current_theme_mode())
+        {
             let mut p = Palette::from_resolved(&resolved);
             if let Some(bg) = &resolved.card_background
-                && let Some(id) = self
-                    .prefs
-                    .theme_library()
-                    .active_spec()
-                    .map(|s| s.id.clone())
                 && let Some(asset) = resolved.assets.iter().find(|a| a.id == bg.asset)
                 && let Some(path) = self.theme_asset_file(&id, &asset.path)
             {

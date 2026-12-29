@@ -494,6 +494,104 @@ impl AppState {
                         ))),
                 );
             }
+            let schedule = lib.schedule.clone();
+            let mix = lib.mix.clone();
+            let active_id = lib.active_spec().map(|s| s.id.clone());
+            let other_id = active_id.as_ref().and_then(|aid| {
+                lib.themes
+                    .iter()
+                    .find(|t| &t.id != aid)
+                    .map(|t| t.id.clone())
+            });
+            let status = match (&schedule, &mix) {
+                (Some(s), Some(m)) => format!(
+                    "{} · {} × {}",
+                    if s.random {
+                        "每日随机".to_string()
+                    } else {
+                        format!("{} / {}", s.light_at, s.dark_at)
+                    },
+                    m.base,
+                    m.overlay
+                ),
+                (Some(s), None) => {
+                    if s.random {
+                        "每日随机".to_string()
+                    } else {
+                        format!("{} / {}", s.light_at, s.dark_at)
+                    }
+                }
+                (None, Some(m)) => format!("{} × {}", m.base, m.overlay),
+                (None, None) => String::new(),
+            };
+            let mut row = div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .mt(px(6.))
+                .child(
+                    div()
+                        .flex_1()
+                        .text_size(px(11.))
+                        .text_color(p.muted)
+                        .child(status),
+                )
+                .child(btn("定时", "thb-sched", false).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        let lib = this.prefs.theme_library_mut();
+                        let is_timed = lib
+                            .schedule
+                            .as_ref()
+                            .is_some_and(|s| !s.random);
+                        if is_timed {
+                            lib.clear_schedule();
+                        } else {
+                            let _ = lib.set_schedule(mt_core::theme::ThemeSchedule {
+                                light_at: "07:00".into(),
+                                dark_at: "19:00".into(),
+                                random: false,
+                            });
+                        }
+                        this.save();
+                        cx.notify();
+                    },
+                )))
+                .child(btn("随机", "thb-rand", false).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        let lib = this.prefs.theme_library_mut();
+                        let is_random = lib
+                            .schedule
+                            .as_ref()
+                            .is_some_and(|s| s.random);
+                        if is_random {
+                            lib.clear_schedule();
+                        } else {
+                            let _ = lib.set_schedule(mt_core::theme::ThemeSchedule {
+                                light_at: "07:00".into(),
+                                dark_at: "19:00".into(),
+                                random: true,
+                            });
+                        }
+                        this.save();
+                        cx.notify();
+                    },
+                )));
+            if let (Some(active_id), Some(other_id)) = (active_id, other_id) {
+                let mixing = mix.is_some();
+                row = row.child(btn("混搭", "thb-mix", false).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        let lib = this.prefs.theme_library_mut();
+                        if mixing {
+                            lib.clear_mix();
+                        } else if lib.set_mix(&active_id, &other_id) {
+                            // 已设置
+                        }
+                        this.save();
+                        cx.notify();
+                    },
+                )));
+            }
+            block = block.child(row);
             custom_section = Some(block);
         }
 

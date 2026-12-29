@@ -22,6 +22,101 @@ pub struct ThemeLibrary {
     /// 暗色快切记忆（同上）。
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub dark_pair: String,
+    /// 按节目绑定主题：`(show_slug, theme_id)`。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bindings: Vec<(String, String)>,
+    /// 混搭：以 base 的布局/资源/形状为骨架，取 overlay 的亮暗颜色令牌与字体。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mix: Option<ThemeMix>,
+    /// 亮暗定时切换（本地时间 HH:MM）或每日随机。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schedule: Option<ThemeSchedule>,
+}
+
+/// 两套主题混搭配置。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThemeMix {
+    pub base: String,
+    pub overlay: String,
+}
+
+/// 亮暗定时 / 每日随机切换配置。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThemeSchedule {
+    /// 切到亮色的本地时间 `HH:MM`。
+    pub light_at: String,
+    /// 切到暗色的本地时间 `HH:MM`。
+    pub dark_at: String,
+    /// 为 true 时忽略时间，按日期种子每日在亮/暗之间确定性随机。
+    #[serde(default)]
+    pub random: bool,
+}
+
+impl ThemeSchedule {
+    pub fn parse_minutes(raw: &str) -> Option<u16> {
+        let (h, m) = raw.trim().split_once(':')?;
+        let h: u16 = h.parse().ok()?;
+        let m: u16 = m.parse().ok()?;
+        if h < 24 && m < 60 {
+            Some(h * 60 + m)
+        } else {
+            None
+        }
+    }
+
+    pub fn validate(&self) -> Option<String> {
+        if Self::parse_minutes(&self.light_at).is_none() {
+            return Some(format!("light_at 不是 HH:MM：{}", self.light_at));
+        }
+        if Self::parse_minutes(&self.dark_at).is_none() {
+            return Some(format!("dark_at 不是 HH:MM：{}", self.dark_at));
+        }
+        None
+    }
+
+    /// 给定本地分钟数返回应使用的模式；时间相同视为始终亮色。
+    pub fn mode_at(&self, minutes: u16) -> ThemeMode {
+        let (Some(light), Some(dark)) = (
+            Self::parse_minutes(&self.light_at),
+            Self::parse_minutes(&self.dark_at),
+        ) else {
+            return ThemeMode::Light;
+        };
+        if self.random {
+            return ThemeMode::Light;
+        }
+        let m = minutes % 1440;
+        let is_dark = if light == dark {
+            false
+        } else if light < dark {
+            m >= dark || m < light
+        } else {
+            m >= dark && m < light
+        };
+        if is_dark {
+            ThemeMode::Dark
+        } else {
+            ThemeMode::Light
+        }
+    }
+
+    /// 每日随机：按日期种子（如 YYYYMMDD）确定性选亮/暗。
+    pub fn mode_for_day(&self, day_seed: u64) -> ThemeMode {
+        if !self.random {
+            return ThemeMode::Light;
+        }
+        let mut x = day_seed.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        x ^= x >> 31;
+        if x & 1 == 0 {
+            ThemeMode::Light
+        } else {
+            ThemeMode::Dark
+        }
+    }
 }
 
 impl ThemeLibrary {
@@ -59,7 +154,105 @@ impl ThemeLibrary {
             self.active_mode = ThemeMode::Light;
         }
         self.clear_pair_theme(id);
+        self.bindings.retain(|(_, theme)| theme != id);
+        if self
+            .mix
+            .as_ref()
+            .is_some_and(|m| m.base == id || m.overlay == id)
+        {
+            self.mix = None;
+        }
         self.themes.len() != before
+    }
+
+    /// 把节目绑定到某个自定义主题；`theme_id` 为空表示解除绑定。
+    pub fn bind_show(&mut self, show_id: &str, theme_id: &str) -> bool {
+        let show = show_id.trim();
+        if show.is_empty() {
+            return false;
+        }
+        let theme = theme_id.trim();
+        if theme.is_empty() {
+            self.bindings.retain(|(s, _)| s != show);
+            return true;
+        }
+        if self.get(theme).is_none() {
+            return false;
+        }
+        if let Some(slot) = self.bindings.iter_mut().find(|(s, _)| s == show) {
+            slot.1 = theme.to_string();
+        } else {
+            self.bindings.push((show.to_string(), theme.to_string()));
+        }
+        true
+    }
+
+    pub fn binding_for_show(&self, show_id: &str) -> Option<&str> {
+        self.bindings
+            .iter()
+            .find(|(s, _)| s == show_id)
+            .map(|(_, t)| t.as_str())
+    }
+
+    /// 节目绑定的主题（不存在时返回 None）。
+    pub fn spec_for_show(&self, show_id: &str) -> Option<&ThemeSpec> {
+        self.binding_for_show(show_id).and_then(|id| self.get(id))
+    }
+
+    pub fn set_mix(&mut self, base: &str, overlay: &str) -> bool {
+        if self.get(base).is_none() || self.get(overlay).is_none() {
+            return false;
+        }
+        self.mix = Some(ThemeMix {
+            base: base.to_string(),
+            overlay: overlay.to_string(),
+        });
+        true
+    }
+
+    pub fn clear_mix(&mut self) {
+        self.mix = None;
+    }
+
+    pub fn set_schedule(&mut self, schedule: ThemeSchedule) -> Result<(), String> {
+        if let Some(err) = schedule.validate() {
+            return Err(err);
+        }
+        self.schedule = Some(schedule);
+        Ok(())
+    }
+
+    pub fn clear_schedule(&mut self) {
+        self.schedule = None;
+    }
+
+    /// 把 base 与 overlay 混搭成一套主题：overlay 提供亮暗颜色令牌与字体，其余取 base。
+    pub fn mixed_spec(&self, base_id: &str) -> Option<ThemeSpec> {
+        let base = self.get(base_id)?;
+        let mix = self.mix.as_ref().filter(|m| m.base == base_id)?;
+        let overlay = self.get(&mix.overlay)?;
+        let mut out = base.clone();
+        out.light = overlay.light.clone();
+        out.dark = overlay.dark.clone();
+        for (dst, src) in [
+            (&mut out.style.font_ui, &overlay.style.font_ui),
+            (&mut out.style.font_body, &overlay.style.font_body),
+            (&mut out.style.font_title, &overlay.style.font_title),
+            (&mut out.style.font_mono, &overlay.style.font_mono),
+        ] {
+            if src.is_some() {
+                *dst = src.clone();
+            }
+        }
+        Some(out)
+    }
+
+    /// 指定主题在混搭配置下的有效 spec（未混搭时就是原 spec）。
+    pub fn effective_spec(&self, id: &str) -> Option<ThemeSpec> {
+        if let Some(mixed) = self.mixed_spec(id) {
+            return Some(mixed);
+        }
+        self.get(id).cloned()
     }
 
     /// 启用一个已存在的自定义主题；不存在时返回 false。
@@ -138,10 +331,16 @@ impl ThemeLibrary {
         format!("{stem}-{}", self.themes.len() + 1)
     }
 
-    /// 解析当前启用的自定义主题（按 `active_mode` 选亮/暗）。
+    /// 解析当前启用的自定义主题（按 `active_mode` 选亮/暗，应用混搭）。
     pub fn active_resolved(&self) -> Option<Result<ResolvedTheme, ThemeError>> {
-        let spec = self.active_spec()?;
+        let spec = self.effective_spec(&self.active)?;
         Some(spec.resolve(self.active_mode))
+    }
+
+    /// 解析指定主题/模式（应用混搭）。
+    pub fn resolved_for(&self, id: &str, mode: ThemeMode) -> Option<Result<ResolvedTheme, ThemeError>> {
+        let spec = self.effective_spec(id)?;
+        Some(spec.resolve(mode))
     }
 
     /// 批量校验库里所有主题；问题字段带主题 id 前缀。
@@ -158,6 +357,36 @@ impl ThemeLibrary {
                 "active",
                 format!("启用中的主题不存在：{}", self.active),
             ));
+        }
+        for (show, theme) in &self.bindings {
+            if show.trim().is_empty() {
+                out.push(Issue::error("bindings", "节目绑定缺少节目 id"));
+            }
+            if self.get(theme).is_none() {
+                out.push(Issue::error(
+                    format!("bindings.{show}"),
+                    format!("绑定的主题不存在：{theme}"),
+                ));
+            }
+        }
+        if let Some(mix) = &self.mix {
+            if self.get(&mix.base).is_none() {
+                out.push(Issue::error(
+                    "mix.base",
+                    format!("混搭基础主题不存在：{}", mix.base),
+                ));
+            }
+            if self.get(&mix.overlay).is_none() {
+                out.push(Issue::error(
+                    "mix.overlay",
+                    format!("混搭叠加主题不存在：{}", mix.overlay),
+                ));
+            }
+        }
+        if let Some(schedule) = &self.schedule
+            && let Some(err) = schedule.validate()
+        {
+            out.push(Issue::error("schedule", err));
         }
         out
     }

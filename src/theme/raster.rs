@@ -15,7 +15,7 @@ fn rgba(c: Color) -> Rgba<u8> {
     Rgba([c.r, c.g, c.b, c.a])
 }
 
-pub(crate) struct Canvas {
+pub struct Canvas {
     img: RgbaImage,
 }
 

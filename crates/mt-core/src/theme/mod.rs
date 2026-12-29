@@ -22,7 +22,7 @@ pub use extras::{
     AssetKind, BackgroundFit, BackgroundLayer, EffectKind, FontRole, NineSlice, RECIPE_SLOTS,
     Recipe, SurfaceRole, ThemeAsset, ThemeBackground, ThemeEffects, ThemeRecipes,
 };
-pub use library::ThemeLibrary;
+pub use library::{ThemeLibrary, ThemeMix, ThemeSchedule};
 pub use schema::json_schema;
 pub use spec::{ContrastFix, LEGACY_CSS_VARS, ThemeSpec, parse_color, parse_legacy_css};
 pub use tokens::{COLOR_FIELDS, REQUIRED_FIELDS, ResolvedTokens, ThemeTokens, tokens_for_mode};

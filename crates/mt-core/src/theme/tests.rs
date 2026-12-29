@@ -801,3 +801,78 @@ fn fix_contrast_clears_all_contrast_warnings() {
     // 已达标主题不产生修改
     assert!(spec.fix_contrast().is_empty());
 }
+
+#[test]
+fn library_bindings_mix_and_schedule() {
+    let mut lib = ThemeLibrary::default();
+    let mut a = ThemeSpec::new("base", "Base");
+    let mut ta = ThemeTokens::default();
+    ta.bg = Some("#fafafa".into());
+    ta.panel = Some("#ffffff".into());
+    ta.ink = Some("#111111".into());
+    ta.accent = Some("#112233".into());
+    a.light = Some(ta);
+    let mut b = ThemeSpec::new("overlay", "Overlay");
+    let mut tb = ThemeTokens::default();
+    tb.bg = Some("#101010".into());
+    tb.panel = Some("#202020".into());
+    tb.ink = Some("#f0f0f0".into());
+    tb.accent = Some("#ff8800".into());
+    b.light = Some(tb);
+    lib.upsert(a);
+    lib.upsert(b);
+    // 节目绑定
+    assert!(lib.bind_show("show-1", "base"));
+    assert_eq!(lib.binding_for_show("show-1"), Some("base"));
+    assert_eq!(lib.spec_for_show("show-1").unwrap().id, "base");
+    assert!(!lib.bind_show("show-1", "missing"));
+    assert!(lib.bind_show("show-1", ""));
+    assert!(lib.binding_for_show("show-1").is_none());
+    // 混搭：overlay 提供颜色令牌，base 保留其余
+    assert!(lib.set_mix("base", "overlay"));
+    let mixed = lib.mixed_spec("base").unwrap();
+    assert_eq!(mixed.light.unwrap().accent.as_deref(), Some("#ff8800"));
+    let resolved = lib.resolved_for("base", ThemeMode::Light).unwrap().unwrap();
+    assert_eq!(resolved.tokens.accent.to_hex(), "#ff8800");
+    assert!(lib.set_mix("base", "missing") == false);
+    // 删除主题会清理绑定与混搭
+    lib.bind_show("show-2", "overlay");
+    lib.remove("overlay");
+    assert!(lib.mix.is_none());
+    assert!(lib.bindings.is_empty());
+    // 定时 / 每日随机
+    let sched = ThemeSchedule {
+        light_at: "07:00".into(),
+        dark_at: "19:00".into(),
+        random: false,
+    };
+    assert!(sched.validate().is_none());
+    assert_eq!(sched.mode_at(6 * 60), ThemeMode::Dark);
+    assert_eq!(sched.mode_at(7 * 60), ThemeMode::Light);
+    assert_eq!(sched.mode_at(19 * 60), ThemeMode::Dark);
+    assert_eq!(sched.mode_at(23 * 60), ThemeMode::Dark);
+    let overnight = ThemeSchedule {
+        light_at: "22:00".into(),
+        dark_at: "06:00".into(),
+        random: false,
+    };
+    assert_eq!(overnight.mode_at(23 * 60), ThemeMode::Light);
+    assert_eq!(overnight.mode_at(12 * 60), ThemeMode::Dark);
+    assert_eq!(overnight.mode_at(2 * 60), ThemeMode::Light);
+    let random = ThemeSchedule {
+        light_at: "07:00".into(),
+        dark_at: "19:00".into(),
+        random: true,
+    };
+    let d1 = random.mode_for_day(20261230);
+    assert_eq!(d1, random.mode_for_day(20261230));
+    let bad = ThemeSchedule {
+        light_at: "25:00".into(),
+        dark_at: "19:00".into(),
+        random: false,
+    };
+    assert!(bad.validate().is_some());
+    assert!(lib.set_schedule(bad).is_err());
+    assert!(lib.set_schedule(sched).is_ok());
+    assert!(lib.validate_all().iter().all(|i| !i.is_error()));
+}
