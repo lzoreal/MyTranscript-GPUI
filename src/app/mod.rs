@@ -142,6 +142,7 @@ pub(crate) mod soundbite;
 mod study_ai;
 mod subtools;
 mod theme;
+mod theme_hot;
 mod tick;
 mod tick_poll;
 mod tick_study;

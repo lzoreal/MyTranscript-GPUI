@@ -23,6 +23,9 @@ impl AppState {
         };
         let mut dirty = false;
         let mut why = 0u8;
+        if self.poll_theme_hot() {
+            dirty = true;
+        }
         self.float_sync(cx);
         self.caption_publish_sync();
         mark("pre", &mut parts, &mut last);
