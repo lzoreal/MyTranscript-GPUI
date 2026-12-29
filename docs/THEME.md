@@ -113,6 +113,24 @@ Android 与桌面共用同一份 schema / 解析器，不另起一套主题格�
   对比度警告与 `ResolvedTheme` JSON 形状与 `mt-core` 对齐，`RustSelfCheck` 在调试包做 parity；
 - `ExpressiveThemePalettes.fromTheme(resolved)` / `fromJson(themeJson, mode)` 把解析后的颜色令牌
   映射到 `ExpressivePalette`（表现力主题色板），不引入第二套主题颜色事实来源。
+- 主题库 `com.myt.cover.theme.store.ThemeStore` 把主题存到 `filesDir/themes/<id>/theme.json` +
+  `assets/`，`SharedPreferences(myt_themes)` 保存激活 id。导入支持单文件 `theme.json` 或
+  zip 主题包（根目录或单层目录里的 `theme.json` + `assets/`），校验 schema、声明资源齐全与
+  路径安全；导出 JSON 或含 `theme.json` + `manifest.json` + `assets/` 的 zip 主题包。
+- 设置页 → 外观 →「我的主题」提供导入主题 / 启用 / 停用 / 导出 JSON / 导出主题包 / 删除；
+  激活主题时颜色、背景图、装饰特效与字体优先于封面动态取色。
+- 渲染扩展（`ExpressiveThemeRuntime.kt`）：
+  - `background`：`cover` / `contain` / `stretch` / `tile`，支持 `opacity`、`dim`、`blur`；
+  - `effects`：`glow` / `scanlines` / `grain` / `ripple`，关闭界面动效时隐藏；
+  - `style`：`sharp` 与 `radius` / `card_radius` / `border_width` 覆盖卡片、面板、芯片等圆角与描边；
+  - `recipes`：`panel` / `card` / `button` / `chip` 等插槽的表面、描边、文字角色、圆角、描边宽度与
+    内边距覆盖（`button` 目前覆盖芯片/设置胶囊按钮，`panel`/`card` 覆盖玻璃面板与卡片）；
+  - `style.card_background`：铺在卡片表面之上并按卡片形状裁剪（`slice` / `tile` 暂保留在模型层，
+    Android 暂按整卡平铺，不做九宫格切片）；
+  - `assets` 中 `kind=font` 的字体文件加载为界面字体族，无法解析时回退默认 Poppins / 系统族；
+  - `layout.home_modules` 可重排或显式展示首页模块；其余 `layout` 骨架字段（`shell` / `home` /
+    `library` / `player` / `transcript` / `settings`）目前仅参与解析，Android 仍使用现有页面骨架。
 
 改完 JNI 后用 `tools/build-mobile-core.ps1` 重新交叉编译 `.so`，真机/模拟器才会走到新的 Rust 入口；
-JVM 单测始终走 Kotlin 回退。
+JVM 单测始终走 Kotlin 回退。主题库与渲染测试见
+`ThemeStoreTest` / `ThemeSchemaTest` / `ExpressiveThemeRuntimeTest` / `ExpressiveThemeLibraryUiTest`。
