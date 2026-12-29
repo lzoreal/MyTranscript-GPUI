@@ -243,6 +243,29 @@ fn copy_asset(src: &Path, dst: &Path) -> Result<u64, String> {
         .map_err(|e| format!("复制 {} → {} 失败：{e}", src.display(), dst.display()))
 }
 
+/// 校验单个声明资源：`bytes` 与文件大小一致、`sha256` 与文件摘要一致（未声明则跳过）。
+fn verify_declared_asset(asset: &mt_core::theme::ThemeAsset, src: &Path) -> Result<(), String> {
+    if let Some(expected) = asset.bytes {
+        let actual = std::fs::metadata(src)
+            .map_err(|e| format!("读取资源 {} 失败：{e}", asset.id))?
+            .len();
+        if actual != expected {
+            return Err(format!(
+                "资源 {} 大小不符：期望 {expected} 字节，实际 {actual} 字节",
+                asset.id
+            ));
+        }
+    }
+    if let Some(expected) = &asset.sha256 {
+        let actual = sha256_file(src)
+            .ok_or_else(|| format!("读取资源 {} 摘要失败", asset.id))?;
+        if !actual.eq_ignore_ascii_case(expected.trim()) {
+            return Err(format!("资源 {} sha256 不匹配：期望 {expected}，实际 {actual}", asset.id));
+        }
+    }
+    Ok(())
+}
+
 fn copy_declared_assets(
     spec: &ThemeSpec,
     theme_path: &str,
@@ -259,6 +282,7 @@ fn copy_declared_assets(
         let Some(src) = locate_asset(theme_path, explicit_root, &asset.path) else {
             return Err(format!("缺少资源 {}（{}）", asset.id, asset.path));
         };
+        verify_declared_asset(asset, &src)?;
         let dst = dest_root.join(&asset.path);
         copy_asset(&src, &dst)?;
         copied.push(asset.id.clone());
@@ -1609,6 +1633,41 @@ mod tests {
             1
         );
         assert!(!themes2.join("active.json").exists());
+        // 声明摘要/大小不符：apply 明确失败且不写 active.json
+        let tampered = dir.join("tampered");
+        std::fs::create_dir_all(tampered.join("assets/bg")).unwrap();
+        std::fs::write(tampered.join("assets/bg/hero.png"), b"not-a-real-png").unwrap();
+        let mut bad = s.clone();
+        bad.assets[0].sha256 = Some("0".repeat(64));
+        std::fs::write(tampered.join("theme.json"), bad.to_json()).unwrap();
+        let themes3 = dir.join("themes3");
+        assert_eq!(
+            run(&[
+                "apply".into(),
+                tampered.display().to_string(),
+                "--dir".into(),
+                themes3.display().to_string(),
+            ]),
+            1
+        );
+        assert!(!themes3.join("active.json").exists());
+        assert!(!themes3.join("assets/bundle-theme/bg/hero.png").exists());
+        let tampered_bytes = dir.join("tampered-bytes");
+        std::fs::create_dir_all(tampered_bytes.join("assets/bg")).unwrap();
+        std::fs::write(tampered_bytes.join("assets/bg/hero.png"), b"not-a-real-png").unwrap();
+        let mut bad_bytes = s.clone();
+        bad_bytes.assets[0].bytes = Some(999);
+        std::fs::write(tampered_bytes.join("theme.json"), bad_bytes.to_json()).unwrap();
+        assert_eq!(
+            run(&[
+                "apply".into(),
+                tampered_bytes.display().to_string(),
+                "--dir".into(),
+                themes3.display().to_string(),
+            ]),
+            1
+        );
+        assert!(!themes3.join("active.json").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

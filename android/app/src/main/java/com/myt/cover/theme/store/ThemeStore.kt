@@ -13,6 +13,7 @@ import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -259,17 +260,24 @@ object ThemeStore {
         val id = check.id
         val assets = parseAssets(payload.themeJson)
         val missing = ArrayList<String>()
+        val invalid = ArrayList<String>()
         val resolved = ArrayList<Pair<ThemeAsset, ByteArray>>()
         for (asset in assets) {
             val data = payload.files["$ASSETS/${asset.path}"] ?: payload.files[asset.path]
             if (data == null) {
                 missing.add("${asset.id} (${asset.path})")
             } else {
-                resolved.add(asset to data)
+                val problem = verifyAssetData(asset, data)
+                if (problem != null) invalid.add(problem) else resolved.add(asset to data)
             }
         }
         if (missing.isNotEmpty()) {
             val message = "缺少资源：${missing.joinToString(", ")}"
+            lastError = message
+            return ThemeImportResult(ok = false, error = message)
+        }
+        if (invalid.isNotEmpty()) {
+            val message = "资源校验失败：${invalid.joinToString("; ")}"
             lastError = message
             return ThemeImportResult(ok = false, error = message)
         }
@@ -377,6 +385,23 @@ object ThemeStore {
 
     private fun decodeText(bytes: ByteArray): String =
         bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF")
+
+    /** 校验主题声明的 `bytes` 与 `sha256`（任一不符返回原因；未声明则跳过）。 */
+    internal fun verifyAssetData(asset: ThemeAsset, data: ByteArray): String? {
+        asset.bytes?.let { expected ->
+            if (data.size.toLong() != expected) {
+                return "${asset.id}: 大小不符（期望 $expected 字节，实际 ${data.size} 字节）"
+            }
+        }
+        asset.sha256?.let { expected ->
+            val digest = MessageDigest.getInstance("SHA-256").digest(data)
+            val actual = digest.joinToString("") { "%02x".format(it) }
+            if (!actual.equals(expected.trim(), ignoreCase = true)) {
+                return "${asset.id}: sha256 不匹配"
+            }
+        }
+        return null
+    }
 
     private fun parseAssets(themeJson: String): List<ThemeAsset> {
         val arr = runCatching { JSONObject(themeJson).optJSONArray("assets") }.getOrNull() ?: return emptyList()

@@ -14,6 +14,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.ByteArrayInputStream
+import java.io.File
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -247,6 +248,42 @@ class ThemeStoreTest {
         assertTrue(ThemeStore.assetFile(app, "paper-pack", "cards/nine.png")!!.delete())
         assertNull(ThemeStore.exportBundle(app, "paper-pack"))
         assertTrue(ThemeStore.lastError!!.contains("缺少资源"))
+    }
+
+    @Test
+    fun importVerifiesDeclaredAssetBytesAndSha256() {
+        val data = "fake-png-bytes".toByteArray()
+        val sha = java.security.MessageDigest.getInstance("SHA-256").digest(data)
+            .joinToString("") { "%02x".format(it) }
+        val themed = withAsset.replace(
+            "{ \"id\": \"paper-bg\", \"kind\": \"image\", \"path\": \"backgrounds/bg.png\" }",
+            "{ \"id\": \"paper-bg\", \"kind\": \"image\", \"path\": \"backgrounds/bg.png\", \"bytes\": " + data.size + ", \"sha256\": \"" + sha + "\" }",
+        )
+        val good = ThemeStore.importTheme(
+            app,
+            zip("theme.json" to themed.toByteArray(), "assets/backgrounds/bg.png" to data, "assets/cards/nine.png" to "c".toByteArray()),
+        )
+        assertTrue(good.error, good.ok)
+
+        // 声明的大小不符：拒绝且不写盘。
+        ThemeStore.resetForTests(app)
+        val badBytes = themed.replace("\"bytes\": " + data.size, "\"bytes\": 999")
+        val r1 = ThemeStore.importTheme(
+            app,
+            zip("theme.json" to badBytes.toByteArray(), "assets/backgrounds/bg.png" to data, "assets/cards/nine.png" to "c".toByteArray()),
+        )
+        assertFalse(r1.ok)
+        assertTrue(r1.error, r1.error!!.contains("大小不符"))
+        assertFalse(File(app.filesDir, "themes/paper-pack").exists())
+
+        // 声明的 sha256 不符：同样拒绝。
+        val badHash = themed.replace(sha, "0".repeat(64))
+        val r2 = ThemeStore.importTheme(
+            app,
+            zip("theme.json" to badHash.toByteArray(), "assets/backgrounds/bg.png" to data, "assets/cards/nine.png" to "c".toByteArray()),
+        )
+        assertFalse(r2.ok)
+        assertTrue(r2.error, r2.error!!.contains("sha256"))
     }
 }
 

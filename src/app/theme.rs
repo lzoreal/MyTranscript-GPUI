@@ -1,6 +1,45 @@
 use crate::app::*;
 use crate::theme::Palette;
 use gpui::{Div, div, px};
+/// 校验主题声明的资源 `bytes` / `sha256`；未声明或通过返回 None。
+fn theme_asset_problem(
+    asset: &mt_core::theme::ThemeAsset,
+    src: &std::path::Path,
+) -> Option<String> {
+    if let Some(expected) = asset.bytes {
+        let actual = std::fs::metadata(src).map(|m| m.len()).unwrap_or(u64::MAX);
+        if actual != expected {
+            return Some(format!(
+                "{} 大小不符（期望 {expected} 字节，实际 {actual} 字节）",
+                asset.id
+            ));
+        }
+    }
+    if let Some(expected) = &asset.sha256 {
+        use sha2::{Digest, Sha256};
+        use std::io::Read as _;
+        let mut file = match std::fs::File::open(src) {
+            Ok(f) => f,
+            Err(e) => return Some(format!("{} 读取失败：{e}", asset.id)),
+        };
+        let mut hasher = Sha256::new();
+        let mut buf = [0u8; 64 * 1024];
+        loop {
+            match file.read(&mut buf) {
+                Ok(0) => break,
+                Ok(n) => hasher.update(&buf[..n]),
+                Err(e) => return Some(format!("{} 读取失败：{e}", asset.id)),
+            }
+        }
+        let out = hasher.finalize();
+        let actual: String = out.iter().map(|b| format!("{b:02x}")).collect();
+        if !actual.eq_ignore_ascii_case(expected.trim()) {
+            return Some(format!("{} sha256 不匹配", asset.id));
+        }
+    }
+    None
+}
+
 impl AppState {
     /// 顶栏主题弹层里直接选一套主题（真壳 `setTheme`：基础主题写 kind，主题包写 pack）。
     pub(crate) fn apply_theme_choice(
@@ -551,6 +590,7 @@ impl AppState {
         }
         let mut sources = Vec::new();
         let mut missing = Vec::new();
+        let mut invalid = Vec::new();
         for asset in &spec.assets {
             let found = [
                 bundle_dir.join("assets").join(&asset.path),
@@ -559,12 +599,21 @@ impl AppState {
             .into_iter()
             .find(|p| p.is_file());
             match found {
-                Some(src) => sources.push((asset, src)),
+                Some(src) => {
+                    if let Some(problem) = theme_asset_problem(asset, &src) {
+                        invalid.push(problem);
+                    } else {
+                        sources.push((asset, src));
+                    }
+                }
                 None => missing.push(format!("{} ({})", asset.id, asset.path)),
             }
         }
         if !missing.is_empty() {
             return Err(format!("缺少资源：{}", missing.join(", ")));
+        }
+        if !invalid.is_empty() {
+            return Err(format!("资源校验失败：{}", invalid.join("; ")));
         }
         // 覆盖安装前清掉旧版本资源，避免残留文件与新主题混用。
         let _ = std::fs::remove_dir_all(Self::theme_asset_dir(&spec.id));
