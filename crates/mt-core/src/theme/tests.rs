@@ -316,11 +316,103 @@ fn json_schema_covers_every_field() {
         font_body: Some("Georgia".into()),
         font_mono: Some("Consolas".into()),
         font_title: Some("Georgia".into()),
+        card_background: Some(NineSlice {
+            asset: "card".into(),
+            slice: 16.0,
+            tile: false,
+            opacity: 1.0,
+        }),
     };
+    spec.assets = vec![
+        ThemeAsset {
+            id: "card".into(),
+            kind: AssetKind::Image,
+            path: "cards/card.png".into(),
+            sha256: None,
+            bytes: Some(1024),
+        },
+        ThemeAsset {
+            id: "body-font".into(),
+            kind: AssetKind::Font,
+            path: "fonts/body.ttf".into(),
+            sha256: Some("a".repeat(64)),
+            bytes: None,
+        },
+    ];
+    spec.background = ThemeBackground {
+        light: Some(BackgroundLayer {
+            asset: "card".into(),
+            fit: BackgroundFit::Cover,
+            opacity: 1.0,
+            blur: 4.0,
+            dim: 0.2,
+        }),
+        dark: None,
+    };
+    spec.effects = ThemeEffects {
+        background: EffectKind::Glow,
+        intensity: 0.6,
+        cover_glow: true,
+    };
+    let mut recipes = ThemeRecipes::new();
+    recipes.insert(
+        "card".into(),
+        Recipe {
+            surface: Some(SurfaceRole::Panel),
+            border: Some(SurfaceRole::Panel2),
+            text: Some(SurfaceRole::Accent2),
+            radius: Some(12.0),
+            border_width: Some(1.0),
+            shadow: Some(0.5),
+            blur: Some(4.0),
+            padding: Some(12.0),
+            font: Some(FontRole::Body),
+        },
+    );
+    spec.recipes = recipes;
     let doc = serde_json::to_value(&spec).unwrap();
     let root_keys: Vec<&String> = doc.as_object().unwrap().keys().collect();
     let schema_root: Vec<&String> = schema["properties"].as_object().unwrap().keys().collect();
     assert_eq!(sorted(root_keys), sorted(schema_root));
+    // 扩展字段的枚举值都在 schema 里
+    for (prop, values) in [
+        (
+            "asset.kind",
+            AssetKind::ALL.iter().map(|v| v.key()).collect::<Vec<_>>(),
+        ),
+        (
+            "background_layer.fit",
+            BackgroundFit::ALL
+                .iter()
+                .map(|v| v.key())
+                .collect::<Vec<_>>(),
+        ),
+        (
+            "effects.background",
+            EffectKind::ALL.iter().map(|v| v.key()).collect::<Vec<_>>(),
+        ),
+    ] {
+        let wire = match prop {
+            "asset.kind" => schema["$defs"]["asset"]["properties"]["kind"]["enum"].clone(),
+            "background_layer.fit" => {
+                schema["$defs"]["background_layer"]["properties"]["fit"]["enum"].clone()
+            }
+            _ => schema["$defs"]["effects"]["properties"]["background"]["enum"].clone(),
+        };
+        assert_eq!(wire, serde_json::json!(values), "schema 枚举不一致：{prop}");
+    }
+    assert_eq!(
+        schema["$defs"]["recipe"]["properties"]["surface"]["enum"],
+        serde_json::json!(SurfaceRole::ALL.iter().map(|v| v.key()).collect::<Vec<_>>())
+    );
+    assert_eq!(
+        schema["$defs"]["recipe"]["properties"]["font"]["enum"],
+        serde_json::json!(FontRole::ALL.iter().map(|v| v.key()).collect::<Vec<_>>())
+    );
+    assert_eq!(
+        schema["properties"]["recipes"]["propertyNames"]["enum"],
+        serde_json::json!(RECIPE_SLOTS)
+    );
     for part in ["light", "dark"] {
         let keys: Vec<&String> = doc[part].as_object().unwrap().keys().collect();
         assert_eq!(
@@ -536,4 +628,151 @@ fn library_validate_all_and_serde_roundtrip() {
     let text = serde_json::to_string(&good).unwrap();
     let back: ThemeLibrary = serde_json::from_str(&text).unwrap();
     assert_eq!(back, good);
+}
+fn extras_spec() -> ThemeSpec {
+    let mut spec = minimal_spec();
+    spec.assets = vec![
+        ThemeAsset {
+            id: "hero-bg".into(),
+            kind: AssetKind::Image,
+            path: "backgrounds/hero.jpg".into(),
+            sha256: None,
+            bytes: None,
+        },
+        ThemeAsset {
+            id: "font-body".into(),
+            kind: AssetKind::Font,
+            path: "fonts/body.ttf".into(),
+            sha256: None,
+            bytes: None,
+        },
+    ];
+    spec.background = ThemeBackground {
+        light: Some(BackgroundLayer {
+            asset: "hero-bg".into(),
+            fit: BackgroundFit::Cover,
+            opacity: 0.9,
+            blur: 2.0,
+            dim: 0.1,
+        }),
+        dark: None,
+    };
+    spec.style.card_background = Some(NineSlice {
+        asset: "hero-bg".into(),
+        slice: 24.0,
+        tile: true,
+        opacity: 0.8,
+    });
+    spec.effects = ThemeEffects {
+        background: EffectKind::Ripple,
+        intensity: 0.4,
+        cover_glow: true,
+    };
+    spec.recipes.insert(
+        "card".into(),
+        Recipe {
+            surface: Some(SurfaceRole::Panel),
+            radius: Some(14.0),
+            border_width: Some(1.5),
+            shadow: Some(0.5),
+            blur: Some(6.0),
+            padding: Some(10.0),
+            border: Some(SurfaceRole::Panel2),
+            text: Some(SurfaceRole::Accent),
+            font: Some(FontRole::Body),
+        },
+    );
+    spec
+}
+
+#[test]
+fn extras_validate_resolve_and_roundtrip() {
+    let spec = extras_spec();
+    assert!(
+        !spec.validate().iter().any(Issue::is_error),
+        "{:?}",
+        spec.validate()
+    );
+    let resolved = spec.resolve(ThemeMode::Light).unwrap();
+    assert_eq!(resolved.assets.len(), 2);
+    assert_eq!(resolved.background.light.as_ref().unwrap().asset, "hero-bg");
+    assert_eq!(resolved.card_background.as_ref().unwrap().slice, 24.0);
+    assert_eq!(resolved.effects.background, EffectKind::Ripple);
+    assert_eq!(resolved.recipes.get("card").unwrap().padding, Some(10.0));
+    let json = spec.to_json();
+    let back = ThemeSpec::parse(&json).unwrap();
+    assert_eq!(back.assets, spec.assets);
+    assert_eq!(back.background, spec.background);
+    assert_eq!(back.style.card_background, spec.style.card_background);
+    assert_eq!(back.effects, spec.effects);
+    assert_eq!(back.recipes, spec.recipes);
+    // 缺省时序列化不写出空扩展字段，旧主题 JSON 保持精简
+    let plain = minimal_spec().to_json();
+    let plain_v: Value = serde_json::from_str(&plain).unwrap();
+    let plain_obj = plain_v.as_object().unwrap();
+    assert!(!plain_obj.contains_key("assets"));
+    assert!(!plain_obj.contains_key("background"));
+    assert!(!plain_obj.contains_key("recipes"));
+    assert!(
+        !plain_v["style"]
+            .as_object()
+            .unwrap()
+            .contains_key("card_background")
+    );
+    assert!(plain_obj.contains_key("effects"));
+}
+
+#[test]
+fn extras_reject_bad_refs_paths_and_recipes() {
+    let mut spec = extras_spec();
+    spec.assets[0].path = "../escape.png".into();
+    spec.assets[1].id = "hero-bg".into(); // 重复 id
+    spec.background.dark = Some(BackgroundLayer {
+        asset: "font-body".into(), // 字体不能当背景图
+        fit: BackgroundFit::Tile,
+        opacity: 1.5,
+        blur: -1.0,
+        dim: 2.0,
+    });
+    spec.style.card_background.as_mut().unwrap().slice = 0.0;
+    spec.style.card_background.as_mut().unwrap().asset = "missing".into();
+    spec.effects.intensity = 3.0;
+    spec.recipes.insert(
+        "unknown-slot".into(),
+        Recipe {
+            radius: Some(200.0),
+            ..Default::default()
+        },
+    );
+    let issues = spec.validate();
+    let errors: Vec<&Issue> = issues.iter().filter(|i| i.is_error()).collect();
+    let fields: Vec<&str> = errors.iter().map(|i| i.field.as_str()).collect();
+    assert!(fields.contains(&"assets[0].path"));
+    assert!(fields.iter().any(|f| f.ends_with(".id")));
+    assert!(fields.contains(&"background.dark.asset"));
+    assert!(fields.contains(&"background.dark.opacity"));
+    assert!(fields.contains(&"background.dark.blur"));
+    assert!(fields.contains(&"background.dark.dim"));
+    assert!(fields.contains(&"style.card_background.asset"));
+    assert!(fields.contains(&"style.card_background.slice"));
+    assert!(fields.contains(&"effects.intensity"));
+    assert!(fields.contains(&"recipes.unknown-slot"));
+    assert!(fields.contains(&"recipes.unknown-slot.radius"));
+}
+
+#[test]
+fn asset_path_and_hash_rules() {
+    let mut spec = extras_spec();
+    spec.assets[0].path = "/abs/hero.png".into();
+    spec.assets[0].sha256 = Some("xyz".into());
+    spec.assets[1].path = "fonts\\\\bad.ttf".into();
+    let issues = spec.validate();
+    let fields: Vec<&str> = issues
+        .iter()
+        .filter(|i| i.is_error())
+        .map(|i| i.field.as_str())
+        .collect();
+    assert!(fields.contains(&"assets[0].path"));
+    assert!(fields.contains(&"assets[0].sha256"));
+    assert!(fields.contains(&"assets[1].path"));
 }

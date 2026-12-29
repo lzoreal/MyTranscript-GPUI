@@ -4,8 +4,8 @@ use serde_json::{Value, json};
 
 use super::tokens::{COLOR_FIELDS, REQUIRED_FIELDS};
 use super::{
-    HomeArchetype, LibraryArchetype, PlayerArchetype, SCHEMA, SettingsArchetype,
-    TranscriptArchetype,
+    AssetKind, BackgroundFit, EffectKind, FontRole, HomeArchetype, LibraryArchetype,
+    PlayerArchetype, RECIPE_SLOTS, SCHEMA, SettingsArchetype, SurfaceRole, TranscriptArchetype,
 };
 
 fn color_field() -> Value {
@@ -32,6 +32,11 @@ pub fn json_schema() -> Value {
     let settings_values: Vec<&str> = SettingsArchetype::ALL.iter().map(|v| v.key()).collect();
     let home_modules = ["hero", "search", "continue", "latest", "shows", "picks"];
     let library_modules = ["search", "tabs", "groups", "shows", "episodes"];
+    let asset_kinds: Vec<&str> = AssetKind::ALL.iter().map(|v| v.key()).collect();
+    let background_fits: Vec<&str> = BackgroundFit::ALL.iter().map(|v| v.key()).collect();
+    let effect_kinds: Vec<&str> = EffectKind::ALL.iter().map(|v| v.key()).collect();
+    let surface_roles: Vec<&str> = SurfaceRole::ALL.iter().map(|v| v.key()).collect();
+    let font_roles: Vec<&str> = FontRole::ALL.iter().map(|v| v.key()).collect();
 
     json!({
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -54,7 +59,18 @@ pub fn json_schema() -> Value {
             "light": { "$ref": "#/$defs/tokens" },
             "dark": { "$ref": "#/$defs/tokens" },
             "style": { "$ref": "#/$defs/style" },
-            "layout": { "$ref": "#/$defs/layout" }
+            "layout": { "$ref": "#/$defs/layout" },
+            "assets": {
+                "type": "array",
+                "items": { "$ref": "#/$defs/asset" }
+            },
+            "background": { "$ref": "#/$defs/background" },
+            "effects": { "$ref": "#/$defs/effects" },
+            "recipes": {
+                "type": "object",
+                "propertyNames": { "enum": RECIPE_SLOTS },
+                "additionalProperties": { "$ref": "#/$defs/recipe" }
+            }
         },
         "$defs": {
             "color": {
@@ -82,7 +98,8 @@ pub fn json_schema() -> Value {
                     "font_ui": font_field(),
                     "font_body": font_field(),
                     "font_mono": font_field(),
-                    "font_title": font_field()
+                    "font_title": font_field(),
+                    "card_background": { "$ref": "#/$defs/nine_slice" }
                 }
             },
             "layout": {
@@ -107,6 +124,73 @@ pub fn json_schema() -> Value {
                         "uniqueItems": true,
                         "items": { "type": "string", "enum": library_modules }
                     }
+                }
+            },
+            "asset": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["id", "path"],
+                "properties": {
+                    "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                    "kind": { "type": "string", "enum": asset_kinds },
+                    "path": { "type": "string", "minLength": 1, "maxLength": 200 },
+                    "sha256": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" },
+                    "bytes": { "type": "integer", "minimum": 0, "maximum": 536870912 }
+                }
+            },
+            "background_layer": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["asset"],
+                "properties": {
+                    "asset": { "type": "string", "minLength": 1 },
+                    "fit": { "type": "string", "enum": background_fits },
+                    "opacity": { "type": "number", "minimum": 0, "maximum": 1 },
+                    "blur": { "type": "number", "minimum": 0, "maximum": 40 },
+                    "dim": { "type": "number", "minimum": 0, "maximum": 1 }
+                }
+            },
+            "background": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "light": { "$ref": "#/$defs/background_layer" },
+                    "dark": { "$ref": "#/$defs/background_layer" }
+                }
+            },
+            "nine_slice": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["asset", "slice"],
+                "properties": {
+                    "asset": { "type": "string", "minLength": 1 },
+                    "slice": { "type": "number", "minimum": 1, "maximum": 128 },
+                    "tile": { "type": "boolean" },
+                    "opacity": { "type": "number", "minimum": 0, "maximum": 1 }
+                }
+            },
+            "effects": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "background": { "type": "string", "enum": effect_kinds },
+                    "intensity": { "type": "number", "minimum": 0, "maximum": 1 },
+                    "cover_glow": { "type": "boolean" }
+                }
+            },
+            "recipe": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "surface": { "type": "string", "enum": surface_roles },
+                    "border": { "type": "string", "enum": surface_roles },
+                    "text": { "type": "string", "enum": surface_roles },
+                    "radius": { "type": "number", "minimum": 0, "maximum": 48 },
+                    "border_width": { "type": "number", "minimum": 0, "maximum": 4 },
+                    "shadow": { "type": "number", "minimum": 0, "maximum": 4 },
+                    "blur": { "type": "number", "minimum": 0, "maximum": 40 },
+                    "padding": { "type": "number", "minimum": 0, "maximum": 64 },
+                    "font": { "type": "string", "enum": font_roles }
                 }
             }
         }

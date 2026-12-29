@@ -3,6 +3,10 @@
 use serde::{Deserialize, Serialize};
 
 use super::color::Color;
+use super::extras::{
+    AssetKind, BackgroundLayer, NineSlice, RECIPE_SLOTS, Recipe, ThemeAsset, ThemeBackground,
+    ThemeEffects, ThemeRecipes,
+};
 use super::tokens::ThemeTokens;
 use super::{
     Issue, ResolvedStyle, ResolvedTheme, SCHEMA, ThemeError, ThemeLayout, ThemeMode, ThemeStyle,
@@ -59,6 +63,18 @@ pub struct ThemeSpec {
     pub style: ThemeStyle,
     #[serde(default)]
     pub layout: ThemeLayout,
+    /// 主题包携带的资源清单（字体 / 位图），路径相对 `assets/`。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub assets: Vec<ThemeAsset>,
+    /// 亮 / 暗页面背景图。
+    #[serde(default, skip_serializing_if = "ThemeBackground::is_empty")]
+    pub background: ThemeBackground,
+    /// 装饰特效。
+    #[serde(default)]
+    pub effects: ThemeEffects,
+    /// 组件级 Recipe 覆盖（键必须是 [`RECIPE_SLOTS`] 之一）。
+    #[serde(default, skip_serializing_if = "ThemeRecipes::is_empty")]
+    pub recipes: ThemeRecipes,
 }
 
 impl ThemeSpec {
@@ -72,6 +88,10 @@ impl ThemeSpec {
             dark: None,
             style: ThemeStyle::default(),
             layout: ThemeLayout::default(),
+            assets: Vec::new(),
+            background: ThemeBackground::default(),
+            effects: ThemeEffects::default(),
+            recipes: ThemeRecipes::new(),
         }
     }
 
@@ -184,6 +204,27 @@ impl ThemeSpec {
             &self.layout.library_modules,
         );
 
+        check_assets(&mut issues, &self.assets);
+        let image_ids: Vec<&str> = self
+            .assets
+            .iter()
+            .filter(|a| a.kind == AssetKind::Image)
+            .map(|a| a.id.as_str())
+            .collect();
+        for (field, layer) in [
+            ("background.light", &self.background.light),
+            ("background.dark", &self.background.dark),
+        ] {
+            if let Some(layer) = layer {
+                check_background_layer(&mut issues, field, layer, &image_ids);
+            }
+        }
+        if let Some(card) = &self.style.card_background {
+            check_nine_slice(&mut issues, "style.card_background", card, &image_ids);
+        }
+        check_effects(&mut issues, &self.effects);
+        check_recipes(&mut issues, &self.recipes);
+
         issues
     }
 
@@ -259,6 +300,11 @@ impl ThemeSpec {
                 font_title,
             },
             layout: self.layout.clone(),
+            assets: self.assets.clone(),
+            background: self.background.clone(),
+            card_background: self.style.card_background.clone(),
+            effects: self.effects.clone(),
+            recipes: self.recipes.clone(),
         })
     }
 }
@@ -310,6 +356,187 @@ fn check_modules<T: Eq + std::fmt::Debug>(issues: &mut Vec<Issue>, field: &str, 
             break;
         }
     }
+}
+
+fn check_assets(issues: &mut Vec<Issue>, assets: &[ThemeAsset]) {
+    let mut ids: Vec<&str> = Vec::new();
+    for (i, asset) in assets.iter().enumerate() {
+        let base = format!("assets[{i}]");
+        if let Err(message) = check_asset_id(&asset.id) {
+            issues.push(Issue::error(format!("{base}.id"), message));
+        } else if ids.contains(&asset.id.as_str()) {
+            issues.push(Issue::error(
+                format!("{base}.id"),
+                format!("资源 id 重复：{}", asset.id),
+            ));
+        } else {
+            ids.push(asset.id.as_str());
+        }
+        if let Err(message) = check_asset_path(&asset.path) {
+            issues.push(Issue::error(format!("{base}.path"), message));
+        }
+        if let Some(hash) = &asset.sha256
+            && (hash.len() != 64 || !hash.chars().all(|c| c.is_ascii_hexdigit()))
+        {
+            issues.push(Issue::error(
+                format!("{base}.sha256"),
+                "sha256 必须是 64 位十六进制",
+            ));
+        }
+        if let Some(bytes) = asset.bytes
+            && bytes > 512 * 1024 * 1024
+        {
+            issues.push(Issue::error(
+                format!("{base}.bytes"),
+                "资源体积不能超过 512MB",
+            ));
+        }
+    }
+}
+
+fn check_asset_id(id: &str) -> Result<(), String> {
+    if id.is_empty() {
+        return Err("资源 id 不能为空".into());
+    }
+    if id.chars().count() > 64 {
+        return Err("资源 id 不能超过 64 个字符".into());
+    }
+    if !id
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') || c == '/')
+    {
+        return Err("资源 id 只能包含 ASCII 字母、数字、-、_、.、/".into());
+    }
+    if id.starts_with('/') || id.contains("..") {
+        return Err("资源 id 不能以 / 开头或包含 ..".into());
+    }
+    Ok(())
+}
+
+fn check_asset_path(path: &str) -> Result<(), String> {
+    let p = path.trim();
+    if p.is_empty() {
+        return Err("资源路径不能为空".into());
+    }
+    if p.chars().count() > 200 {
+        return Err("资源路径不能超过 200 个字符".into());
+    }
+    if p.contains('\\') {
+        return Err("资源路径必须使用 / 分隔".into());
+    }
+    if p.starts_with('/') || p.contains(':') {
+        return Err("资源路径必须是相对路径".into());
+    }
+    if p.chars().any(char::is_control) {
+        return Err("资源路径不能包含控制字符".into());
+    }
+    for part in p.split('/') {
+        if part.is_empty() || part == "." || part == ".." {
+            return Err("资源路径不能包含空段、. 或 ..".into());
+        }
+    }
+    Ok(())
+}
+
+fn check_asset_ref(issues: &mut Vec<Issue>, field: &str, asset_id: &str, image_ids: &[&str]) {
+    if asset_id.trim().is_empty() {
+        issues.push(Issue::error(field, "未填写引用资源 id"));
+    } else if !image_ids.contains(&asset_id) {
+        issues.push(Issue::error(
+            field,
+            format!("引用了不存在的图片资源：{asset_id}"),
+        ));
+    }
+}
+
+fn check_background_layer(
+    issues: &mut Vec<Issue>,
+    field: &str,
+    layer: &BackgroundLayer,
+    image_ids: &[&str],
+) {
+    check_asset_ref(issues, &format!("{field}.asset"), &layer.asset, image_ids);
+    check_range(
+        issues,
+        &format!("{field}.opacity"),
+        Some(layer.opacity),
+        0.0,
+        1.0,
+    );
+    check_range(
+        issues,
+        &format!("{field}.blur"),
+        Some(layer.blur),
+        0.0,
+        40.0,
+    );
+    check_range(issues, &format!("{field}.dim"), Some(layer.dim), 0.0, 1.0);
+}
+
+fn check_nine_slice(issues: &mut Vec<Issue>, field: &str, card: &NineSlice, image_ids: &[&str]) {
+    check_asset_ref(issues, &format!("{field}.asset"), &card.asset, image_ids);
+    check_range(
+        issues,
+        &format!("{field}.slice"),
+        Some(card.slice),
+        1.0,
+        128.0,
+    );
+    check_range(
+        issues,
+        &format!("{field}.opacity"),
+        Some(card.opacity),
+        0.0,
+        1.0,
+    );
+}
+
+fn check_effects(issues: &mut Vec<Issue>, effects: &ThemeEffects) {
+    check_range(
+        issues,
+        "effects.intensity",
+        Some(effects.intensity),
+        0.0,
+        1.0,
+    );
+    if effects.background != super::EffectKind::None && effects.intensity <= 0.0 {
+        issues.push(Issue::warning(
+            "effects.intensity",
+            "背景特效强度为 0，不会产生可见效果",
+        ));
+    }
+}
+
+fn check_recipes(issues: &mut Vec<Issue>, recipes: &ThemeRecipes) {
+    for (slot, recipe) in recipes {
+        if !RECIPE_SLOTS.contains(&slot.as_str()) {
+            issues.push(Issue::error(
+                format!("recipes.{slot}"),
+                format!("未知组件插槽，可用：{}", RECIPE_SLOTS.join(", ")),
+            ));
+        }
+        check_recipe(issues, &format!("recipes.{slot}"), recipe);
+    }
+}
+
+fn check_recipe(issues: &mut Vec<Issue>, field: &str, recipe: &Recipe) {
+    check_range(issues, &format!("{field}.radius"), recipe.radius, 0.0, 48.0);
+    check_range(
+        issues,
+        &format!("{field}.border_width"),
+        recipe.border_width,
+        0.0,
+        4.0,
+    );
+    check_range(issues, &format!("{field}.shadow"), recipe.shadow, 0.0, 4.0);
+    check_range(issues, &format!("{field}.blur"), recipe.blur, 0.0, 40.0);
+    check_range(
+        issues,
+        &format!("{field}.padding"),
+        recipe.padding,
+        0.0,
+        64.0,
+    );
 }
 
 fn check_font(issues: &mut Vec<Issue>, field: &str, value: &Option<String>) {

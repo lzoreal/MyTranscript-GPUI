@@ -7,6 +7,7 @@
 //! - 旧版单槽 `css_override` 通过 [`ThemeSpec::from_legacy`] 迁成正式主题。
 
 mod color;
+mod extras;
 mod library;
 mod schema;
 mod spec;
@@ -15,6 +16,10 @@ mod tests;
 mod tokens;
 
 pub use color::Color;
+pub use extras::{
+    AssetKind, BackgroundFit, BackgroundLayer, EffectKind, FontRole, NineSlice, RECIPE_SLOTS,
+    Recipe, SurfaceRole, ThemeAsset, ThemeBackground, ThemeEffects, ThemeRecipes,
+};
 pub use library::ThemeLibrary;
 pub use schema::json_schema;
 pub use spec::{LEGACY_CSS_VARS, ThemeSpec, parse_color, parse_legacy_css};
@@ -356,6 +361,9 @@ pub struct ThemeStyle {
     pub font_mono: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub font_title: Option<String>,
+    /// 卡片背景九宫格材质（引用 `assets` 里的图片）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card_background: Option<NineSlice>,
 }
 
 /// 解析后的形状/材质/字体令牌（缺省值已经补齐）。
@@ -384,6 +392,11 @@ pub struct ResolvedTheme {
     pub tokens: ResolvedTokens,
     pub style: ResolvedStyle,
     pub layout: ThemeLayout,
+    pub assets: Vec<ThemeAsset>,
+    pub background: ThemeBackground,
+    pub card_background: Option<NineSlice>,
+    pub effects: ThemeEffects,
+    pub recipes: ThemeRecipes,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
