@@ -1,13 +1,14 @@
 package com.myt.cover.theme.expressive
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -128,45 +129,7 @@ fun ExpressiveApp(
             Box(Modifier.fillMaxSize()) {
                     AnimatedContent(
                         targetState = state.view,
-                        transitionSpec = {
-                            // 播放页 / 字幕 / 视频 / 学习卡片都是底部上滑的圆角 sheet：
-                            // 进入时新 sheet 上滑盖住底层页，返回时当前 sheet 下滑露出目标页；
-                            // 其余页面按层级整页横向位移（新页盖旧页，两页全程不透明，避免中段双半透明发灰）；
-                            // 关闭「界面动效」时全部直接切换。
-                            fun sheetDepth(view: ExView): Int = when (view) {
-                                ExView.Player -> 0
-                                ExView.Transcript, ExView.Video, ExView.Cards -> 1
-                                else -> -1
-                            }
-                            val fromDepth = sheetDepth(initialState)
-                            val toDepth = sheetDepth(targetState)
-                            val fromLevel = exPageLevel(initialState)
-                            val toLevel = exPageLevel(targetState)
-                            val fromTab = exDockTabIndex(initialState)
-                            val toTab = exDockTabIndex(targetState)
-                            when {
-                                !state.motion -> EnterTransition.None togetherWith ExitTransition.None
-                                toDepth >= 0 && (fromDepth < 0 || toDepth >= fromDepth) -> (
-                                    slideInVertically(
-                                        animationSpec = Matter.Enter.typed(),
-                                        initialOffsetY = { it },
-                                    ) + fadeIn(tween(durationMillis = 260, delayMillis = 100))
-                                ) togetherWith ExitTransition.None
-                                fromDepth >= 0 && (toDepth < 0 || fromDepth > toDepth) -> EnterTransition.None togetherWith slideOutVertically(
-                                    animationSpec = Matter.Drag.typed(),
-                                    targetOffsetY = { it },
-                                )
-                                // 底栏三个一级页互切：按 dock 顺序横滑整页（左→右按下标递增），旧页反向让出 1/4 屏做视差。
-                                fromTab >= 0 && toTab >= 0 && fromTab != toTab -> {
-                                    val dir = if (toTab > fromTab) 1 else -1
-                                    pressSlide(dir) togetherWith pressSlideExit(dir)
-                                }
-                                // 前进到更深的层级 / 同级兄弟页：新页从右侧整幅推入盖住旧页，旧页向左让 1/4 屏。
-                                toLevel >= fromLevel -> pressSlide(1) togetherWith pressSlideExit(1)
-                                // 返回：目标页从左侧整幅推回，当前页向右让 1/4 屏，方向与进入严格镜像。
-                                else -> pressSlide(-1) togetherWith pressSlideExit(-1)
-                            }
-                        },
+                        transitionSpec = { exViewContentTransform(initialState, targetState, state.motion) },
                         label = "exView",
                     ) { view ->
                         // 这里的接收者 AnimatedContentScope 就是当前页面的 AnimatedVisibilityScope。
@@ -323,6 +286,59 @@ private fun exDockTabIndex(view: ExView): Int = when (view) {
 }
 
 /**
+ * 根页面转场：播放页 / 字幕 / 视频 / 学习卡片都是底部上滑的圆角 sheet：
+ * 进入时 sheet 在上层不透明上滑盖住底层页，返回时 sheet 在下滑期间保持在目标页之上；
+ * 其余页面按层级整页横向位移（新页盖旧页，两页全程不透明，避免中段双半透明发灰）；
+ * 关闭「界面动效」时全部直接切换。
+ */
+internal fun exViewContentTransform(initial: ExView, target: ExView, motionOn: Boolean): ContentTransform {
+    fun sheetDepth(view: ExView): Int = when (view) {
+        ExView.Player -> 0
+        ExView.Transcript, ExView.Video, ExView.Cards -> 1
+        else -> -1
+    }
+    val fromDepth = sheetDepth(initial)
+    val toDepth = sheetDepth(target)
+    val fromLevel = exPageLevel(initial)
+    val toLevel = exPageLevel(target)
+    val fromTab = exDockTabIndex(initial)
+    val toTab = exDockTabIndex(target)
+    return when {
+        !motionOn -> EnterTransition.None togetherWith ExitTransition.None
+        // 进入 sheet：目标 sheet 在上层；底层页用 alpha 维持 1 的 tween 撑到 sheet 完全盖住屏幕，
+        // 不能用 ExitTransition.None（底层页会立刻移除，上滑期间露出 root surface 空白 / 闪白底）。
+        toDepth >= 0 && (fromDepth < 0 || toDepth >= fromDepth) -> (
+            slideInVertically(
+                animationSpec = Matter.Enter.typed(),
+                initialOffsetY = { it },
+            ) togetherWith fadeOut(
+                // Fade 的目标值与初值相等会被 Transition 直接判为已完成、底层页立即移除；
+                // 留 0.1% 差额让 tween 真实跑满，底层页保持不透明直到 sheet 盖满屏幕。
+                animationSpec = tween(durationMillis = Motion.SLOW, easing = Motion.Linear),
+                targetAlpha = 0.999f,
+            )
+        ).apply { targetContentZIndex = 1f }
+        // 退出 sheet：目标页在下层立即就位，退场 sheet 在上层按 EXIT + Accel 下滑露出目标页。
+        // targetContentZIndex < 0 防止目标页以 EnterTransition.None 立即盖住退场 sheet（表现为 1 帧瞬灭）。
+        fromDepth >= 0 && (toDepth < 0 || fromDepth > toDepth) -> (
+            EnterTransition.None togetherWith slideOutVertically(
+                animationSpec = tween(durationMillis = Motion.EXIT, easing = Motion.Accel),
+                targetOffsetY = { it },
+            )
+        ).apply { targetContentZIndex = -1f }
+        // 底栏三个一级页互切：按 dock 顺序横滑整页（左→右按下标递增），旧页反向让出 1/4 屏做视差。
+        fromTab >= 0 && toTab >= 0 && fromTab != toTab -> {
+            val dir = if (toTab > fromTab) 1 else -1
+            pressSlide(dir) togetherWith pressSlideExit(dir)
+        }
+        // 前进到更深的层级 / 同级兄弟页：新页从右侧整幅推入盖住旧页，旧页向左让 1/4 屏。
+        toLevel >= fromLevel -> pressSlide(1) togetherWith pressSlideExit(1)
+        // 返回：目标页从左侧整幅推回，当前页向右让 1/4 屏，方向与进入严格镜像。
+        else -> pressSlide(-1) togetherWith pressSlideExit(-1)
+    }
+}
+
+/**
  * 整页横滑转场：新页整幅滑入盖住旧页，旧页反向让出 1/4 屏做视差（两页全程不透明，
  * 不再用旧版 fadeIn/fadeOut 双半透明 crossfade——中段两页同时发灰正是它造成的）。
  * [dir] = 1：新页从右侧进入（前进 / 向右切 tab）；-1：新页从左侧进入（返回 / 向左切 tab）。
@@ -333,14 +349,13 @@ private fun pressSlide(dir: Int): EnterTransition = slideInHorizontally(
 )
 
 private fun pressSlideExit(dir: Int): ExitTransition = slideOutHorizontally(
-    animationSpec = tween(durationMillis = Motion.PAGE, easing = Motion.Decel),
+    animationSpec = tween(durationMillis = Motion.EXIT, easing = Motion.Accel),
     targetOffsetX = { -dir * it / 4 },
 )
 
 /**
  * 沉浸式页面（播放 / 字幕 / 视频 / 学习卡片）的底部上滑转场外壳：滑入时顶部 28dp 圆角随落位收平，滑出时重新起圆角；静止态全屏无圆角。
- * 圆角与整页上滑用同一条 Matter.Enter 弹簧，不再挂在 220ms+160ms 延迟的 tween 上（旧版 380ms 才收平，比页面落位晚半拍，
- * 收尾能看到圆角在页面已经停住后又自己「抹平」一下）。关闭界面动效时直接跳变。
+ * 进场圆角与整页上滑用同一条 Matter.Enter 弹簧，退场与整页下滑同用 EXIT + Accel；关闭界面动效时直接跳变。
  */
 @Composable
 private fun ExPlayerSheet(content: @Composable () -> Unit) {
@@ -350,7 +365,13 @@ private fun ExPlayerSheet(content: @Composable () -> Unit) {
         0.dp
     } else {
         val r by scope.transition.animateFloat(
-            transitionSpec = { if (motionOn) Matter.Enter else snap() },
+            transitionSpec = {
+                when {
+                    !motionOn -> snap()
+                    targetState == EnterExitState.PostExit -> tween(Motion.EXIT, easing = Motion.Accel)
+                    else -> Matter.Enter
+                }
+            },
             label = "exPlayerSheetCorner",
         ) { state -> if (state == EnterExitState.Visible) 0f else 28f }
         // 弹簧（ζ0.86）收尾会极轻过冲：0 以下会得到负圆角，RoundedCornerShape 直接抛 IllegalArgumentException，必须夹住。
@@ -359,7 +380,6 @@ private fun ExPlayerSheet(content: @Composable () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .zIndex(1f)
             .clip(RoundedCornerShape(topStart = radius, topEnd = radius))
             .background(exPalette().surface),
     ) {
