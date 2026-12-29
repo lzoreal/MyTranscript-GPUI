@@ -242,6 +242,40 @@ class ExpressiveBridge internal constructor(
     private var transcriptSearchLoadingState by mutableStateOf(false)
     private val uiHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
+    // 点击播放 / 起播后的乐观中间态：播放器真正进入 isPlaying（或报错 / 结束 / 超时）前，
+    // 主播放键先切到暂停并显示等待环，避免点按后长时间停在播放键像卡住。
+    private var playPending by mutableStateOf(false)
+    private var playPendingSince = 0L
+    private var playPendingPoll: Runnable? = null
+
+    private fun startPlayPending() {
+        playPendingSince = android.os.SystemClock.uptimeMillis()
+        if (playPending) return
+        playPending = true
+        val poll = object : Runnable {
+            override fun run() {
+                if (!playPending) return
+                val pb = vm.playbackState
+                val timedOut = android.os.SystemClock.uptimeMillis() - playPendingSince > 8_000L
+                if (pb.isPlaying || pb.error != null || pb.ended || timedOut) {
+                    playPending = false
+                    if (playPendingPoll === this) playPendingPoll = null
+                } else {
+                    uiHandler.postDelayed(this, 60L)
+                }
+            }
+        }
+        playPendingPoll?.let(uiHandler::removeCallbacks)
+        playPendingPoll = poll
+        uiHandler.postDelayed(poll, 60L)
+    }
+
+    private fun clearPlayPending() {
+        playPendingPoll?.let(uiHandler::removeCallbacks)
+        playPendingPoll = null
+        if (playPending) playPending = false
+    }
+
     /** 宿主 LaunchedEffect 在搜索视图 / 关键词变化时调用：清空旧结果并发起本机缓存文字稿检索。 */
     suspend fun refreshTranscriptSearch() {
         val q = ui.searchQuery.trim()
@@ -561,6 +595,7 @@ class ExpressiveBridge internal constructor(
             }
 
             val pb = vm.playbackState
+            val pendingStart = playPending
             val nowId = pb.currentMediaId ?: vm.selectedEpisodeId
             val tState = vm.transcriptState
             val trForNow = nowId != null && vm.transcriptEpisodeId == nowId
@@ -765,7 +800,8 @@ class ExpressiveBridge internal constructor(
                         station = live,
                         isFavorite = vm.radioFavorites.any { it.id == live.id },
                         playing = cur && pb.isPlaying && !pb.ended,
-                        buffering = cur && pb.isBuffering,
+                        // 乐观起播 / 缓冲期也当作等待中：主播控立即切暂停并显示等待环。
+                        buffering = cur && (pb.isBuffering || (pendingStart && !pb.isPlaying)),
                         error = if (cur) pb.error else null,
                         nowPlaying = vm.radioNowPlayingFor(live),
                         schedule = if (same) vm.radioSchedule else null,
@@ -1524,6 +1560,9 @@ class ExpressiveBridge internal constructor(
                 sleepLabel = ExpressiveMapping.sleepLabelFromKey(vm.sleepKey),
                 extras = ExUiExtras(
                     yeSubject = ui.yeSubject,
+                    playStarting = !playing && pb.error == null && !pb.ended &&
+                        (pendingStart || (pb.connected && pb.isBuffering)),
+                    vocabReviewWord = ui.vocabReviewWord,
                     sleepRemainingMin = vm.sleepRemainingMs?.let { ((it + 59_999L) / 60_000L).toInt().coerceAtLeast(1) },
                     sleepFade = vm.sleepFade,
                     skipSilence = vm.skipSilence,
@@ -1649,12 +1688,25 @@ class ExpressiveBridge internal constructor(
         when (intent) {
             ExIntent.TogglePlay -> {
                 val s = state
-                if (vm.playbackState.currentMediaId == null || s.nowPlaying == null) {
+                // 起播等待 / 缓冲期间再点一次：立即取消 / 暂停，不等播放器真正进入播放态。
+                if (playPending || s.playStarting) {
+                    clearPlayPending()
+                    vm.pausePlayback()
+                    return
+                }
+                val pbNow = vm.playbackState
+                val playingNow = pbNow.connected && pbNow.isPlaying && !pbNow.ended
+                val nowPlaying = s.nowPlaying
+                if (vm.playbackState.currentMediaId == null || nowPlaying == null) {
                     // 播放器空着，或正被电台等非单集媒体占用：把首页 Hero 当"当前集"起播
                     // （与既有 togglePlay 无当前集时的语义对齐，避免往暂停电台上按播放）
                     val hero = s.hero ?: return
-                    if (hero.episode.hasAudio) vm.playEpisode(hero.episode)
+                    if (hero.episode.hasAudio) {
+                        startPlayPending()
+                        vm.playEpisode(hero.episode)
+                    }
                 } else {
+                    if (!playingNow && nowPlaying.episode.hasAudio) startPlayPending()
                     vm.togglePlay()
                 }
             }
@@ -2438,7 +2490,16 @@ class ExpressiveBridge internal constructor(
                 }
             }
             is ExIntent.ToggleRadioFavorite -> station(intent.id)?.let { vm.toggleRadioFavorite(it) }
-            ExIntent.ToggleRadioPlay -> vm.togglePlay()
+            is ExIntent.ToggleRadioPlay -> {
+                if (playPending || state.radioPlayer?.buffering == true) {
+                    clearPlayPending()
+                    vm.pausePlayback()
+                } else {
+                    val pb = vm.playbackState
+                    if (!pb.isPlaying && vm.activeStation != null) startPlayPending()
+                    vm.togglePlay()
+                }
+            }
             ExIntent.RetryRadio -> loadRadio(ui.radioCategory, force = true)
             // 电台详情浮层：点一行打开（非播放键），并拉取该台今日节目单（加载 / 缓存 / 不支持由 VM 决定）。
             is ExIntent.OpenStation -> station(intent.id)?.let { st ->
@@ -2564,7 +2625,18 @@ class ExpressiveBridge internal constructor(
             ExIntent.OpenVocabReview -> if (!vm.moduleTranscript) {
                 vm.toast("文字稿与字幕模块已关闭，可在设置 → 模块开关重新开启")
             } else {
-                ui = ui.copy(sheet = ExSheet.VocabReview, word = null)
+                ui = ui.copy(
+                    sheet = ExSheet.VocabReview,
+                    word = null,
+                    extras = ui.extras.copy(vocabReviewWord = null),
+                )
+            }
+            is ExIntent.ReviewVocabWord -> if (vm.moduleTranscript) {
+                ui = ui.copy(
+                    sheet = ExSheet.VocabReview,
+                    word = null,
+                    extras = ui.extras.copy(vocabReviewWord = intent.word),
+                )
             }
             // ---- 设置：自动刷新 / 收件箱 / 自动下载 ----
             is ExIntent.SetRefreshHours -> vm.applyRefreshHours(intent.hours)
@@ -2946,6 +3018,7 @@ class ExpressiveBridge internal constructor(
                     return
                 }
                 val ret = if (ui.view == ExView.Player) ui.playerReturn else ui.view
+                if (ep.hasAudio) startPlayPending()
                 vm.playFromBeginning(ep.id)
                 ui = ui.copy(
                     sheet = ExSheet.None,
@@ -3125,6 +3198,7 @@ class ExpressiveBridge internal constructor(
         val target = state.episode(intent.id) ?: return
         if (vm.playbackState.currentMediaId != target.id && target.episode.hasAudio) {
             // 交给既有起播编排：断点续播、已下载文件优先、进度落库都在 VM 内完成
+            startPlayPending()
             vm.playEpisode(target.episode)
         }
         val ret = if (ui.view == ExView.Player) ui.playerReturn else ui.view

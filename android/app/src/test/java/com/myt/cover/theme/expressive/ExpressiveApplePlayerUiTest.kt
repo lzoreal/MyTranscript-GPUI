@@ -200,4 +200,17 @@ class ExpressiveApplePlayerUiTest {
         compose.onNodeWithContentDescription("播放队列").performClick()
         assertEquals(ExIntent.OpenQueue, intents.last())
     }
+
+    @Test
+    fun apple_music_transport_switches_to_pause_immediately_while_starting() {
+        launch()
+        compose.runOnIdle {
+            state = state.copy(extras = state.extras.copy(playStarting = true))
+        }
+        // 起播等待期：主键立刻切暂停（可再点取消），不再停在播放键像卡住。
+        compose.onNodeWithContentDescription("暂停").assertExists()
+        compose.onNodeWithContentDescription("播放").assertDoesNotExist()
+        compose.onNodeWithContentDescription("暂停").performClick()
+        assertEquals(ExIntent.TogglePlay, intents.last())
+    }
 }

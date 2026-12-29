@@ -2529,7 +2529,14 @@ class ExpressiveDemoController(
         ExIntent.ResetHomeModules -> s.copy(
             extras = s.extras.copy(homeModules = HomeLayoutRules.DEFAULT_ORDER, homeHidden = HomeLayoutRules.DEFAULT_HIDDEN),
         )
-        ExIntent.OpenVocabReview -> if (!s.moduleTranscript) s else s.copy(sheet = ExSheet.VocabReview)
+        ExIntent.OpenVocabReview -> if (!s.moduleTranscript) s else s.copy(
+            sheet = ExSheet.VocabReview,
+            extras = s.extras.copy(vocabReviewWord = null),
+        )
+        is ExIntent.ReviewVocabWord -> if (!s.moduleTranscript) s else s.copy(
+            sheet = ExSheet.VocabReview,
+            extras = s.extras.copy(vocabReviewWord = intent.word),
+        )
         is ExIntent.SetRefreshHours -> s.copy(refreshHours = intent.hours)
         // 预览不联网：立即刷新只回一个空的刷新动作，不改状态。
         ExIntent.RefreshFeedsNow -> s

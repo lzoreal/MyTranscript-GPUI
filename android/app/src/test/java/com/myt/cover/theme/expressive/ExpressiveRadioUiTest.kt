@@ -867,7 +867,8 @@ class ExpressiveRadioUiTest {
             )
         )
         compose.onNodeWithText("缓冲中…").assertExists()
-        compose.onNodeWithContentDescription("播放直播").assertExists()
+        // 缓冲中主键即切暂停态（可再点中断），等待环表达起播中间态。
+        compose.onNodeWithContentDescription("暂停直播").assertExists()
 
         // 播放出错：错误提示 + 重试 → RetryRadioPlayback
         state = radioState().copy(

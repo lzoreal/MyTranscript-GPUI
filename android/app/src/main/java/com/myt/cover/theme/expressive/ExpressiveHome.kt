@@ -1205,17 +1205,26 @@ fun ExMiniBar(
             }
         }
         Spacer(Modifier.width(8.dp))
+        val miniPlayActive = state.isPlaying || state.playStarting
         Box(
             Modifier
                 .size(40.dp)
                 .clip(CircleShape)
                 .background(p.primary)
                 .exClick(onClick = { send(ExIntent.TogglePlay) }, pressScale = 0.92f)
-                .semantics { contentDescription = if (state.isPlaying) "迷你条暂停" else "迷你条播放" },
+                .semantics { contentDescription = if (miniPlayActive) "迷你条暂停" else "迷你条播放" },
             contentAlignment = Alignment.Center,
         ) {
-            ExSwapContent(target = state.isPlaying, contentAlignment = Alignment.Center) { playing ->
+            ExSwapContent(target = miniPlayActive, contentAlignment = Alignment.Center) { playing ->
                 MpIcon(if (playing) MpIconKind.Pause else MpIconKind.Play, Modifier.size(19.dp), p.onPrimary)
+            }
+            if (state.playStarting) {
+                ExPlaySpinnerRing(
+                    active = true,
+                    color = p.onPrimary,
+                    modifier = Modifier.matchParentSize().padding(2.dp),
+                    strokeWidth = 1.5.dp,
+                )
             }
         }
     }

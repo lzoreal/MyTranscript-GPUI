@@ -225,7 +225,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawExMarkRanges(
 ) {
     if (ranges.isEmpty()) return
     val len = layout.layoutInput.text.length
-    val stroke = 1.dp.toPx()
+    val stroke = 1.5.dp.toPx()
     ranges.forEach { range ->
         val color = exStudyMarkColor(range.status, dark)
         if (color.alpha <= 0f) return@forEach
@@ -407,6 +407,7 @@ private fun ExTranscriptNormal(
                             send(ExIntent.WordTap(word, id, line.en, line.zh, line.startSec))
                         }
                     },
+                    onMarkTap = { _, word -> send(ExIntent.ReviewVocabWord(word)) },
                 )
                 // 底部只留圆角进度条 + 右侧小播放/暂停键（取代原悬浮迷你胶囊；实时识别占用正文时不显示）。
                 ExTranscriptTimeBar(state, send, onPreviewSec = { previewSec = it })
@@ -555,6 +556,7 @@ val zh = state.trLang == ExTrLang.Zh && state.bilingual
                             send(ExIntent.WordTap(word, id, line.en, line.zh, line.startSec))
                         }
                     },
+                    onMarkTap = { word -> send(ExIntent.ReviewVocabWord(word)) },
                     wordMode = state.trWordMode && active >= 0,
                     wordBaseMs = state.positionMs,
                     wordPlaying = state.isPlaying,
@@ -637,6 +639,8 @@ private fun TranscriptLines(
     /** 生词三态索引：正文按词形查表，给学习/已掌握词画下划线，忽略词降透明。 */
     marks: Map<String, VocabStatus> = emptyMap(),
     onWordTap: (ExTranscriptLine, String) -> Unit = { _, _ -> },
+    /** 普通模式点带下划线的生词：打开复习（与查词模式的逐词查词分开）。 */
+    onMarkTap: (ExTranscriptLine, String) -> Unit = { _, _ -> },
     /** 真正处于句内、可走逐词时钟的句下标（专注模式句间静音时沿用 [current] 居中但不再是 [wordCurrent]）。 */
     wordCurrent: Int = current,
     /** 拖动时间条时的预览秒数：把竖向交线投到对应句并居中跟随；松手清空。 */
@@ -730,6 +734,7 @@ val metrics = remember(state.readerFontSp, state.readerLead, state.readerParaDp)
                 onClick = { send(ExIntent.Seek(line.startMs)) },
                 onLongClick = { send(ExIntent.TrLineLongPress(i)) },
                 onWordTap = { word -> onWordTap(line, word) },
+                onMarkTap = { word -> onMarkTap(line, word) },
                 rangesEn = if (searchLive) rangesEn[i].orEmpty() else emptyList(),
                 rangesZh = if (searchLive) rangesZh[i].orEmpty() else emptyList(),
                 activeEn = if (hitLine && activeHit?.field == SearchField.EN) activeHit.range else null,
@@ -765,6 +770,7 @@ internal fun TranscriptLineItem(
     /** 生词三态索引：给含生词的词画学习/掌握下划线，忽略词降透明。 */
     marks: Map<String, VocabStatus> = emptyMap(),
     onWordTap: (String) -> Unit = {},
+    onMarkTap: (String) -> Unit = {},
     rangesEn: List<IntRange> = emptyList(),
     rangesZh: List<IntRange> = emptyList(),
     activeEn: IntRange? = null,
@@ -843,6 +849,8 @@ internal fun TranscriptLineItem(
                     motionOn = motionOn,
                     wordLookup = lookup,
                     onWordTap = onWordTap,
+                    onMarkTap = onMarkTap,
+                    onRowClick = onClick,
                     onLongClick = onLongClick,
                     marks = marks,
                 )
@@ -851,6 +859,8 @@ internal fun TranscriptLineItem(
                     text = plainEn,
                     lookup = lookup,
                     onWordTap = onWordTap,
+                    onMarkTap = onMarkTap,
+                    onRowClick = onClick,
                     onLongClick = onLongClick,
                     marks = marks,
                     size = metrics.focusEnSp.sp,
@@ -935,6 +945,8 @@ Box(Modifier.fillMaxWidth().then(wrapperModifier)) {
                         motionOn = motionOn,
                         wordLookup = lookup,
                         onWordTap = onWordTap,
+                        onMarkTap = onMarkTap,
+                        onRowClick = onClick,
                         onLongClick = onLongClick,
                         marks = marks,
                     )
@@ -952,6 +964,8 @@ Box(Modifier.fillMaxWidth().then(wrapperModifier)) {
                         text = if (lookup) line.en else plainEn,
                         lookup = lookup,
                         onWordTap = onWordTap,
+                        onMarkTap = onMarkTap,
+                        onRowClick = onClick,
                         onLongClick = onLongClick,
                         marks = marks,
                         size = if (isCurrent) metrics.currentEnSp.sp else metrics.normalEnSp.sp,
@@ -980,6 +994,8 @@ Box(Modifier.fillMaxWidth().then(wrapperModifier)) {
                         motionOn = motionOn,
                         wordLookup = lookup,
                         onWordTap = onWordTap,
+                        onMarkTap = onMarkTap,
+                        onRowClick = onClick,
                         onLongClick = onLongClick,
                         marks = marks,
                     )
@@ -997,6 +1013,8 @@ Box(Modifier.fillMaxWidth().then(wrapperModifier)) {
                         text = if (lookup) line.en else plainEn,
                         lookup = lookup,
                         onWordTap = onWordTap,
+                        onMarkTap = onMarkTap,
+                        onRowClick = onClick,
                         onLongClick = onLongClick,
                         marks = marks,
                         size = if (isCurrent) metrics.zhCurrentEnSp.sp else metrics.zhNormalEnSp.sp,
@@ -1091,6 +1109,10 @@ private fun WordTimedLineText(
     /** 逐词查词（常规查词模式或实时识别）：点词发 onWordTap，长按发句子操作。 */
     wordLookup: Boolean = false,
     onWordTap: (String) -> Unit = {},
+    /** 普通模式点带下划线的生词：打开复习。 */
+    onMarkTap: (String) -> Unit = {},
+    /** 普通模式点到非生词文字：沿用整行寻址。 */
+    onRowClick: () -> Unit = {},
     onLongClick: () -> Unit = {},
     /** 生词三态索引：给含生词的词画学习/掌握下划线，忽略词降透明。 */
     marks: Map<String, VocabStatus> = emptyMap(),
@@ -1151,6 +1173,8 @@ private fun WordTimedLineText(
     }
     val tapText = remember(words) { words.joinToString(" ") { it.text } }
     val latestWordTap by rememberUpdatedState(onWordTap)
+    val latestMarkTap by rememberUpdatedState(onMarkTap)
+    val latestRowClick by rememberUpdatedState(onRowClick)
     val latestLongClick by rememberUpdatedState(onLongClick)
     var layout by remember(line) { mutableStateOf<TextLayoutResult?>(null) }
     val dark = exPalette().dark
@@ -1218,9 +1242,10 @@ private fun WordTimedLineText(
         modifier = Modifier
             .fillMaxWidth()
             .then(
-                if (wordLookup) {
-                    Modifier.pointerInput(line, words, wordLookup, tapText) {
+                if (wordLookup || marks.isNotEmpty()) {
+                    Modifier.pointerInput(line, words, wordLookup, tapText, marks) {
                         var downWord: String? = null
+                        var downMarked = false
                         detectTapGestures(
                             onPress = { down ->
                                 val l = layout
@@ -1230,20 +1255,29 @@ private fun WordTimedLineText(
                                     null
                                 }
                                 val word = range?.let { WordSelection.wordOf(tapText, it) }
+                                val status = word?.let { marks[VocabStore.keyOf(it)] }
+                                val marked = status != null && status != VocabStatus.Ignored
                                 if (l != null && range != null && word != null) {
                                     downWord = word
-                                    val b = WordSelection.boundsOf(l, range)
-                                    lookupRect = b?.let {
-                                        Rect(
-                                            left = it.left - lookupPadH,
-                                            top = it.top - lookupPadV,
-                                            right = it.right + lookupPadH,
-                                            bottom = it.bottom + lookupPadV,
-                                        )
+                                    downMarked = !wordLookup && marked
+                                    if (wordLookup || marked) {
+                                        val b = WordSelection.boundsOf(l, range)
+                                        lookupRect = b?.let {
+                                            Rect(
+                                                left = it.left - lookupPadH,
+                                                top = it.top - lookupPadV,
+                                                right = it.right + lookupPadH,
+                                                bottom = it.bottom + lookupPadV,
+                                            )
+                                        }
+                                        lookupPressed = lookupRect != null
+                                    } else {
+                                        lookupRect = null
+                                        lookupPressed = false
                                     }
-                                    lookupPressed = lookupRect != null
                                 } else {
                                     downWord = null
+                                    downMarked = false
                                     lookupRect = null
                                     lookupPressed = false
                                 }
@@ -1259,12 +1293,19 @@ private fun WordTimedLineText(
                             },
                             onTap = { _ ->
                                 val word = downWord
+                                val mark = downMarked
                                 downWord = null
+                                downMarked = false
                                 lookupRect = null
-                                if (word != null) latestWordTap(word)
+                                when {
+                                    wordLookup -> if (word != null) latestWordTap(word)
+                                    mark && word != null -> latestMarkTap(word)
+                                    else -> latestRowClick()
+                                }
                             },
                             onLongPress = {
                                 downWord = null
+                                downMarked = false
                                 lookupRect = null
                                 lookupPressed = false
                                 latestLongClick()
@@ -1591,19 +1632,28 @@ private fun ExTranscriptTimeBar(
                 )
             }
             Spacer(Modifier.width(6.dp))
+            val footerPlayActive = state.isPlaying || state.playStarting
             Box(
                 modifier = Modifier
                     .size(32.dp)
                     .testTag("ex-tr-play")
                     .exClick(onClick = { send(ExIntent.TogglePlay) }, pressScale = 0.82f, highlight = 0f)
-                    .semantics { contentDescription = if (state.isPlaying) "暂停" else "播放" },
+                    .semantics { contentDescription = if (footerPlayActive) "暂停" else "播放" },
                 contentAlignment = Alignment.Center,
             ) {
-                ExSwapContent(target = state.isPlaying, contentAlignment = Alignment.Center) { isPlaying ->
+                ExSwapContent(target = footerPlayActive, contentAlignment = Alignment.Center) { isPlaying ->
                     MpIcon(
                         if (isPlaying) MpIconKind.Pause else MpIconKind.Play,
                         Modifier.size(19.dp),
                         p.onSurface,
+                    )
+                }
+                if (state.playStarting) {
+                    ExPlaySpinnerRing(
+                        active = true,
+                        color = p.onSurfaceVariant,
+                        modifier = Modifier.matchParentSize(),
+                        strokeWidth = 1.5.dp,
                     )
                 }
             }
@@ -1628,6 +1678,10 @@ private fun EnLineText(
     letterSpacing: TextUnit,
     onLongClick: () -> Unit = {},
     marks: Map<String, VocabStatus> = emptyMap(),
+    /** 普通模式点带下划线的生词：打开复习。 */
+    onMarkTap: (String) -> Unit = {},
+    /** 普通模式点到非生词文字：沿用整行寻址。 */
+    onRowClick: () -> Unit = {},
 ) {
     if (!lookup && marks.isEmpty()) {
         ExText(
@@ -1652,6 +1706,8 @@ private fun EnLineText(
     val pressedColor = p.primary.copy(alpha = 0.26f)
     val (annotated, markRanges) = remember(text, color, marks) { exMarkedPlainText(text, color, marks) }
     val latestTap by rememberUpdatedState(onWordTap)
+    val latestMark by rememberUpdatedState(onMarkTap)
+    val latestRow by rememberUpdatedState(onRowClick)
     val latestLong by rememberUpdatedState(onLongClick)
     var layout by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
     var lookupRect by remember(text) { mutableStateOf<Rect?>(null) }
@@ -1686,9 +1742,10 @@ private fun EnLineText(
                 layout?.let { drawExMarkRanges(it, markRanges, fontPx, dark) }
             }
             .then(
-                if (lookup) {
-                    Modifier.pointerInput(text) {
+                if (lookup || marks.isNotEmpty()) {
+                    Modifier.pointerInput(text, lookup, marks) {
                         var downWord: String? = null
+                        var downMarked = false
                         detectTapGestures(
                             onPress = { down ->
                                 val l = layout
@@ -1698,20 +1755,29 @@ private fun EnLineText(
                                     null
                                 }
                                 val word = range?.let { WordSelection.wordOf(text, it) }
+                                val status = word?.let { marks[VocabStore.keyOf(it)] }
+                                val marked = status != null && status != VocabStatus.Ignored
                                 if (l != null && range != null && word != null) {
                                     downWord = word
-                                    val b = WordSelection.boundsOf(l, range)
-                                    lookupRect = b?.let {
-                                        Rect(
-                                            left = it.left - lookupPadH,
-                                            top = it.top - lookupPadV,
-                                            right = it.right + lookupPadH,
-                                            bottom = it.bottom + lookupPadV,
-                                        )
+                                    downMarked = !lookup && marked
+                                    if (lookup || marked) {
+                                        val b = WordSelection.boundsOf(l, range)
+                                        lookupRect = b?.let {
+                                            Rect(
+                                                left = it.left - lookupPadH,
+                                                top = it.top - lookupPadV,
+                                                right = it.right + lookupPadH,
+                                                bottom = it.bottom + lookupPadV,
+                                            )
+                                        }
+                                        lookupPressed = lookupRect != null
+                                    } else {
+                                        lookupRect = null
+                                        lookupPressed = false
                                     }
-                                    lookupPressed = lookupRect != null
                                 } else {
                                     downWord = null
+                                    downMarked = false
                                     lookupRect = null
                                     lookupPressed = false
                                 }
@@ -1727,12 +1793,19 @@ private fun EnLineText(
                             },
                             onTap = { _ ->
                                 val word = downWord
+                                val mark = downMarked
                                 downWord = null
+                                downMarked = false
                                 lookupRect = null
-                                if (word != null) latestTap(word)
+                                when {
+                                    lookup -> if (word != null) latestTap(word)
+                                    mark && word != null -> latestMark(word)
+                                    else -> latestRow()
+                                }
                             },
                             onLongPress = {
                                 downWord = null
+                                downMarked = false
                                 lookupRect = null
                                 lookupPressed = false
                                 latestLong()

@@ -5,12 +5,17 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -43,9 +48,13 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -198,14 +207,67 @@ private fun PlayerTopBar(
     }
 }
 
+/** 起播 / 缓冲等待环：围绕主播放键的细旋转弧，表达「已切到暂停，等待真正起播」。 */
+@Composable
+internal fun ExPlaySpinnerRing(
+    active: Boolean,
+    color: Color,
+    modifier: Modifier = Modifier,
+    strokeWidth: Dp = 2.dp,
+) {
+    if (!active) return
+    val motionOn = LocalExpressiveMotion.current
+    val angle = if (motionOn) {
+        val transition = rememberInfiniteTransition(label = "exPlayPendingRing")
+        val a by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 900, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "exPlayPendingAngle",
+        )
+        a
+    } else {
+        24f
+    }
+    Canvas(modifier) {
+        val stroke = strokeWidth.toPx()
+        if (size.minDimension <= stroke * 2f) return@Canvas
+        val inset = stroke / 2f
+        val arcSize = Size(size.width - stroke, size.height - stroke)
+        drawArc(
+            color = color.copy(alpha = 0.22f),
+            startAngle = 0f,
+            sweepAngle = 360f,
+            useCenter = false,
+            topLeft = Offset(inset, inset),
+            size = arcSize,
+            style = Stroke(width = stroke),
+        )
+        drawArc(
+            color = color,
+            startAngle = angle - 90f,
+            sweepAngle = 84f,
+            useCenter = false,
+            topLeft = Offset(inset, inset),
+            size = arcSize,
+            style = Stroke(width = stroke, cap = StrokeCap.Round),
+        )
+    }
+}
+
 @Composable
 private fun ExPlayButton(
     size: Dp,
     container: Color,
     content: Color,
     playing: Boolean,
+    starting: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val active = playing || starting
     Box(
         modifier = Modifier
             .size(size)
@@ -214,11 +276,19 @@ private fun ExPlayButton(
             .exClick(onClick = onClick, pressScale = 0.94f, highlight = 0f),
         contentAlignment = Alignment.Center,
     ) {
-        ExSwapContent(target = playing, contentAlignment = Alignment.Center) { isPlaying ->
+        ExSwapContent(target = active, contentAlignment = Alignment.Center) { isPlaying ->
             MpIcon(
                 kind = if (isPlaying) MpIconKind.Pause else MpIconKind.Play,
                 modifier = Modifier.size(size * 0.42f),
                 tint = content,
+            )
+        }
+        if (starting) {
+            ExPlaySpinnerRing(
+                active = true,
+                color = content,
+                modifier = Modifier.matchParentSize().padding(3.dp),
+                strokeWidth = 2.dp,
             )
         }
     }
@@ -449,8 +519,9 @@ private fun ExpressiveTransportRow(
         ) { MpIcon(MpIconKind.Back15, Modifier.size(23.dp), p.onSecondaryContainer) }
         // 播放键：主色胶囊，圆角随播放态在 22dp（播放中）↔ 34dp（暂停）间形变；关闭界面动效时直接切换。
         val motionOn = LocalExpressiveMotion.current
+        val playActive = state.isPlaying || state.playStarting
         val playCorner by animateDpAsState(
-            targetValue = if (state.isPlaying) 22.dp else 34.dp,
+            targetValue = if (playActive) 22.dp else 34.dp,
             animationSpec = if (motionOn) tween(260) else snap(),
             label = "exPlayCorner",
         )
@@ -461,12 +532,22 @@ private fun ExpressiveTransportRow(
                 .clip(RoundedCornerShape(playCorner))
                 .background(p.primary)
                 .exClick(onClick = { send(ExIntent.TogglePlay) }, pressScale = 0.95f, highlight = 0.05f)
-                .semantics { contentDescription = if (state.isPlaying) "暂停" else "播放" },
+                .semantics { contentDescription = if (playActive) "暂停" else "播放" },
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ExSwapContent(target = state.isPlaying, contentAlignment = Alignment.Center) { playing ->
-                MpIcon(if (playing) MpIconKind.Pause else MpIconKind.Play, Modifier.size(32.dp), p.onPrimary)
+            Box(contentAlignment = Alignment.Center) {
+                ExSwapContent(target = playActive, contentAlignment = Alignment.Center) { playing ->
+                    MpIcon(if (playing) MpIconKind.Pause else MpIconKind.Play, Modifier.size(32.dp), p.onPrimary)
+                }
+                if (state.playStarting) {
+                    ExPlaySpinnerRing(
+                        active = true,
+                        color = p.onPrimary,
+                        modifier = Modifier.size(44.dp),
+                        strokeWidth = 2.dp,
+                    )
+                }
             }
         }
         Row(
@@ -535,7 +616,13 @@ private fun FiveKeyTransport(
     ) {
         ExTransportTap(MpIconKind.SkipPrev, "上一集", tapSize, iconSize, tint) { send(ExIntent.PrevEpisode) }
         ExTransportTap(MpIconKind.Back15, "后退 $backSec 秒", tapSize, iconSize, tint) { send(ExIntent.SkipBy(-backSec)) }
-        ExPlayButton(playSize, playContainer, playContent, state.isPlaying) { send(ExIntent.TogglePlay) }
+        ExPlayButton(
+            playSize,
+            playContainer,
+            playContent,
+            playing = state.isPlaying,
+            starting = state.playStarting,
+        ) { send(ExIntent.TogglePlay) }
         ExTransportTapGlyph(ExGlyphKind.Fwd30, "前进 $forwardSec 秒", tapSize, iconSize, tint) { send(ExIntent.SkipBy(forwardSec)) }
         ExTransportTap(MpIconKind.SkipNext, "下一集", tapSize, iconSize, tint) { send(ExIntent.NextEpisode) }
     }

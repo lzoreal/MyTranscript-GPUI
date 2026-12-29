@@ -1135,6 +1135,10 @@ data class ExUiExtras(
     val homeHidden: Set<HomeModule> = HomeLayoutRules.DEFAULT_HIDDEN,
     /** 年度榜单对象筛选（show = 节目 / episode = 单集 / channel = 频道）。 */
     val yeSubject: String = "show",
+    /** 已点播放 / 起播，但播放器尚未真正进入播放态（连接 / 缓冲中）：按钮先切到暂停并显示等待环。 */
+    val playStarting: Boolean = false,
+    /** 从文字稿生词下划线点入复习浮层时要置顶的词（null = 从首页/生词面板正常进入）。 */
+    val vocabReviewWord: String? = null,
 )
 
 val ExUiState.sleepRemainingMin: Int? get() = extras.sleepRemainingMin
@@ -1169,6 +1173,8 @@ val ExUiState.aiCustomModel: Boolean get() = extras.aiCustomModel
 val ExUiState.homeModules: List<HomeModule> get() = extras.homeModules
 val ExUiState.homeHidden: Set<HomeModule> get() = extras.homeHidden
 val ExUiState.yeSubject: String get() = extras.yeSubject
+val ExUiState.playStarting: Boolean get() = extras.playStarting
+val ExUiState.vocabReviewWord: String? get() = extras.vocabReviewWord
 
 data class ExUiState(
     /** 近一轮新增的播放增强 / 下载自动化 / 节目偏好 / 搜索文字稿 / 浮层引用等扩展字段；独立分组避免主构造函数超过 JVM 255 槽上限。 */
@@ -2022,6 +2028,8 @@ sealed interface ExIntent {
     data object ResetHomeModules : ExIntent
     /** 打开首页「复习生词」浮层。 */
     data object OpenVocabReview : ExIntent
+    /** 点文字稿里带下划线的生词：打开复习浮层并优先显示该词。 */
+    data class ReviewVocabWord(val word: String) : ExIntent
     // ---- 设置：自动刷新 / 收件箱 / 自动下载 ----
     data class SetRefreshHours(val hours: Int) : ExIntent
     data object RefreshFeedsNow : ExIntent

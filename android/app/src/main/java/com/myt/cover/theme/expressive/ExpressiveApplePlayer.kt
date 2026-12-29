@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.myt.cover.theme.expressive
 
 import android.os.Build
@@ -14,6 +16,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
@@ -310,7 +313,14 @@ internal fun ExPlayerAppleMusic(
                                 weight = FontWeight.SemiBold,
                                 color = if (state.live.err) white.copy(alpha = 0.62f) else white.copy(alpha = 0.90f),
                                 maxLines = 1,
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .basicMarquee(
+                                        iterations = Int.MAX_VALUE,
+                                        initialDelayMillis = 1200,
+                                        repeatDelayMillis = 1400,
+                                        velocity = 28.dp,
+                                    ),
                             )
                         } else {
                             val lyricKey = currentLine?.takeIf { it.isNotBlank() }
@@ -344,6 +354,14 @@ internal fun ExPlayerAppleMusic(
                                 } else {
                                     ExText(
                                         text = line,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .basicMarquee(
+                                                iterations = Int.MAX_VALUE,
+                                                initialDelayMillis = 1200,
+                                                repeatDelayMillis = 1400,
+                                                velocity = 28.dp,
+                                            ),
                                         size = 14.sp,
                                         weight = FontWeight.SemiBold,
                                         color = white.copy(alpha = 0.90f),
@@ -563,17 +581,18 @@ internal fun ExPlayerAppleMusic(
                         size = 46.dp,
                         onClick = { send(ExIntent.SkipBy(-backSec)) },
                     ) { tint -> AppleMusicGlyph(AppleGlyph.Rewind, tint, 32.dp) }
+                    val playActive = state.isPlaying || state.playStarting
                     Box(
                         modifier = Modifier
                             .size(64.dp)
                             .clip(CircleShape)
                             .exClick(onClick = { send(ExIntent.TogglePlay) }, pressScale = 0.92f, highlight = 0.06f)
-                            .semantics { contentDescription = if (state.isPlaying) "暂停" else "播放" },
+                            .semantics { contentDescription = if (playActive) "暂停" else "播放" },
                         contentAlignment = Alignment.Center,
                     ) {
                         if (motionOn) {
                             AnimatedContent(
-                                targetState = state.isPlaying,
+                                targetState = playActive,
                                 transitionSpec = {
                                     fadeIn(tween(Motion.CONTROL, easing = Motion.Decel)) togetherWith
                                         fadeOut(tween(Motion.EXIT, easing = Motion.Accel))
@@ -588,9 +607,17 @@ internal fun ExPlayerAppleMusic(
                             }
                         } else {
                             MpIcon(
-                                if (state.isPlaying) MpIconKind.Pause else MpIconKind.Play,
+                                if (playActive) MpIconKind.Pause else MpIconKind.Play,
                                 Modifier.size(50.dp),
                                 white,
+                            )
+                        }
+                        if (state.playStarting) {
+                            ExPlaySpinnerRing(
+                                active = true,
+                                color = white,
+                                modifier = Modifier.matchParentSize().padding(2.dp),
+                                strokeWidth = 2.dp,
                             )
                         }
                     }

@@ -6,6 +6,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -64,10 +65,10 @@ internal class ExSheetDragState(
         offsetY = (offsetY + dy).coerceAtLeast(0f)
     }
 
-    fun endDrag() {
+    fun endDrag(velocityY: Float = 0f) {
         pointerActive = false
         if (dismissPending) return
-        settle(velocityY = 0f)
+        settle(velocityY = velocityY)
     }
 
     fun cancelDrag() {
@@ -161,6 +162,9 @@ internal class ExSheetDragState(
         }
     }
 }
+
+/** 沉浸式播放 sheet 的拖拽关闭状态：由 [ExPlayerSheet] 提供，抓手组件消费。 */
+internal val LocalExPlayerSheetDrag = staticCompositionLocalOf<ExSheetDragState?> { null }
 
 @Composable
 internal fun rememberExSheetDragState(

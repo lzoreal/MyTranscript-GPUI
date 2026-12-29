@@ -5,6 +5,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -243,17 +246,30 @@ internal fun Modifier.exAppleCoverMask(topFadeFraction: Float, bottomStart: Floa
             )
         }
 
-/** 播放页顶部居中抓手（36×5，白色 35%，64×28 点击区）；与 SimpMusic 的 Android ModalBottomSheet 抓手一致。 */
+/** 播放页顶部居中抓手（36×5，白色 35%，64×28 点击区）；与 SimpMusic 的 Android ModalBottomSheet 抓手一致。点按收起，竖向拖动跟手下滑关闭。 */
 @Composable
 internal fun ExAppleGrabber(
     description: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val drag = LocalExPlayerSheetDrag.current
     Box(
         modifier = modifier
             .size(width = 64.dp, height = 28.dp)
             .clip(RoundedCornerShape(50))
+            .then(
+                if (drag != null) {
+                    Modifier.draggable(
+                        state = rememberDraggableState { delta -> drag.dragBy(delta) },
+                        orientation = Orientation.Vertical,
+                        onDragStarted = { drag.beginDrag() },
+                        onDragStopped = { velocity -> drag.endDrag(velocity) },
+                    )
+                } else {
+                    Modifier
+                }
+            )
             .exClick(onClick = onClick, pressScale = 0.94f, highlight = 0.06f)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,

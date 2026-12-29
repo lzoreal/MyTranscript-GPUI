@@ -190,10 +190,32 @@ internal fun ExHomeVocabCard(
 internal fun VocabReviewSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
     val p = exPalette()
     val learning = state.vocab.filter { it.status == VocabStatus.Learning }
-    val size = learning.size
+    // 从文字稿生词下划线点入时，先复习这一词；复习完（切换状态或下一词）即回到正常待复习队列。
+    var targetWord by remember(state.sheet, state.vocabReviewWord) { mutableStateOf(state.vocabReviewWord) }
+    val target = targetWord?.let { w -> state.vocab.firstOrNull { it.word.equals(w, ignoreCase = true) } }
+    val pool = when {
+        target == null -> learning
+        target.status == VocabStatus.Learning -> listOf(target) + learning.filter { it.word != target.word }
+        else -> listOf(target) + learning
+    }
+    val size = pool.size
     var index by remember { mutableStateOf(0) }
     val idx = if (size == 0) 0 else ((index % size) + size) % size
-    val item = learning.getOrNull(idx)
+    val item = pool.getOrNull(idx)
+    val advanceNext: (cur: ExVocabItem?) -> Unit = { cur ->
+        if (targetWord != null && cur != null && cur.word.equals(targetWord, ignoreCase = true)) {
+            targetWord = null
+            index = 0
+        } else if (size > 0) {
+            index = (idx + 1) % size
+        }
+    }
+    val advanceKnown: (cur: ExVocabItem?) -> Unit = { cur ->
+        if (targetWord != null && cur != null && cur.word.equals(targetWord, ignoreCase = true)) {
+            targetWord = null
+            index = 0
+        }
+    }
     Column(
         modifier = Modifier.fillMaxWidth().testTag("ex-vocab-review-sheet"),
     ) {
@@ -314,8 +336,11 @@ internal fun VocabReviewSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
                             primary = false,
                             modifier = Modifier.weight(1f),
                             onClick = {
+                                if (item.status == VocabStatus.Known) {
+                                    send(ExIntent.SetWordStatus(item.word, VocabStatus.Learning))
+                                }
                                 revealed = false
-                                index = (idx + 1) % size
+                                advanceNext(item)
                             },
                         )
                         ExInsightActionButton(
@@ -324,8 +349,11 @@ internal fun VocabReviewSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
                             primary = true,
                             modifier = Modifier.weight(1f),
                             onClick = {
-                                send(ExIntent.SetWordStatus(item.word, VocabStatus.Known))
+                                if (item.status != VocabStatus.Known) {
+                                    send(ExIntent.SetWordStatus(item.word, VocabStatus.Known))
+                                }
                                 revealed = false
+                                advanceKnown(item)
                             },
                         )
                     }

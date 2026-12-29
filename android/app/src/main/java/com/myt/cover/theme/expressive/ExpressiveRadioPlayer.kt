@@ -459,27 +459,30 @@ private fun ExRadioAppleBody(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    val playActive = rp.playing || rp.buffering
                     Box(
                         modifier = Modifier
                             .size(64.dp)
                             .clip(CircleShape)
                             .exClick(onClick = { send(ExIntent.ToggleRadioPlay) }, pressScale = 0.92f, highlight = 0.06f)
-                            .semantics { contentDescription = if (rp.playing) "暂停直播" else "播放直播" },
+                            .semantics { contentDescription = if (playActive) "暂停直播" else "播放直播" },
                         contentAlignment = Alignment.Center,
                     ) {
-                        // 缓冲中仍保留暂停 / 取消键：缓冲文案已经表达等待状态，
-                        // 把按钮换成三点会让用户以为不可点，无法中断卡住的直播流。
-                        val controlMode = if (rp.playing) 1 else 0
-                        ExSwapContent(target = controlMode, contentAlignment = Alignment.Center) { mode ->
-                            if (mode == 0 && rp.buffering) {
-                                StackedLoadingDots(white.copy(alpha = 0.9f))
-                            } else {
-                                MpIcon(
-                                    if (mode == 1) MpIconKind.Pause else MpIconKind.Play,
-                                    Modifier.size(50.dp),
-                                    white,
-                                )
-                            }
+                        // 点击起播 / 缓冲中立即切到暂停键并环绕等待弧，既能表达等待态，也可再点中断卡住的直播流。
+                        ExSwapContent(target = playActive, contentAlignment = Alignment.Center) { active ->
+                            MpIcon(
+                                if (active) MpIconKind.Pause else MpIconKind.Play,
+                                Modifier.size(50.dp),
+                                white,
+                            )
+                        }
+                        if (rp.buffering) {
+                            ExPlaySpinnerRing(
+                                active = true,
+                                color = white,
+                                modifier = Modifier.matchParentSize().padding(2.dp),
+                                strokeWidth = 2.dp,
+                            )
                         }
                     }
                 }
@@ -937,6 +940,7 @@ private fun ExRadioPlayerBody(
                 )
                 RadioPlayButton(
                     playing = rp.playing,
+                    buffering = rp.buffering,
                     apple = apple,
                     onClick = { send(ExIntent.ToggleRadioPlay) },
                 )
@@ -993,21 +997,23 @@ private fun ExRadioPlayerBody(
 
 /** 电台播放页主播放键（80dp 主色圆键；Apple 样式下为白色大播键；带「暂停直播 / 播放直播」无障碍描述）。 */
 @Composable
-private fun RadioPlayButton(playing: Boolean, apple: Boolean, onClick: () -> Unit) {
+private fun RadioPlayButton(playing: Boolean, apple: Boolean, buffering: Boolean = false, onClick: () -> Unit) {
     val p = exPalette()
     val motionOn = LocalExpressiveMotion.current
+    val active = playing || buffering
+    val glyphTint = if (apple) Color.White else p.onPrimary
     Box(
         modifier = Modifier
             .size(80.dp)
             .clip(CircleShape)
             .background(if (apple) Color.Transparent else p.primary)
             .exClick(onClick = onClick, pressScale = 0.94f, highlight = 0f)
-            .semantics { contentDescription = if (playing) "暂停直播" else "播放直播" },
+            .semantics { contentDescription = if (active) "暂停直播" else "播放直播" },
         contentAlignment = Alignment.Center,
     ) {
         if (motionOn) {
             AnimatedContent(
-                targetState = playing,
+                targetState = active,
                 transitionSpec = {
                     fadeIn(tween(Motion.CONTROL, easing = Motion.Decel)) togetherWith
                         fadeOut(tween(Motion.EXIT, easing = Motion.Accel))
@@ -1017,14 +1023,22 @@ private fun RadioPlayButton(playing: Boolean, apple: Boolean, onClick: () -> Uni
                 MpIcon(
                     if (isPlaying) MpIconKind.Pause else MpIconKind.Play,
                     Modifier.size(if (apple) 52.dp else 32.dp),
-                    if (apple) Color.White else p.onPrimary,
+                    glyphTint,
                 )
             }
         } else {
             MpIcon(
-                if (playing) MpIconKind.Pause else MpIconKind.Play,
+                if (active) MpIconKind.Pause else MpIconKind.Play,
                 Modifier.size(if (apple) 52.dp else 32.dp),
-                if (apple) Color.White else p.onPrimary,
+                glyphTint,
+            )
+        }
+        if (buffering) {
+            ExPlaySpinnerRing(
+                active = true,
+                color = glyphTint,
+                modifier = Modifier.matchParentSize().padding(if (apple) 2.dp else 6.dp),
+                strokeWidth = 2.dp,
             )
         }
     }

@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -253,7 +254,7 @@ fun ExpressiveApp(
                     ExView.Settings -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
                         ExSettingsView(state = state, send = send, contentPadding = pad)
                     }
-                    ExView.Player -> ExPlayerSheet {
+                    ExView.Player -> ExPlayerSheet(onDismiss = { send(ExIntent.Back) }) {
                         if (state.radioPlayer != null) {
                             ExRadioPlayerView(
                                 state = state,
@@ -268,10 +269,10 @@ fun ExpressiveApp(
                             )
                         }
                     }
-                    ExView.Transcript -> ExPlayerSheet {
+                    ExView.Transcript -> ExPlayerSheet(onDismiss = { send(ExIntent.Back) }) {
                         ExTranscriptView(state = state, send = send, bass = bass)
                     }
-                    ExView.Video -> ExPlayerSheet {
+                    ExView.Video -> ExPlayerSheet(onDismiss = { send(ExIntent.Back) }) {
                         ExVideoView(
                             state = state,
                             send = send,
@@ -279,7 +280,7 @@ fun ExpressiveApp(
                             videoPlayer = videoPlayer,
                         )
                     }
-                    ExView.Cards -> ExPlayerSheet {
+                    ExView.Cards -> ExPlayerSheet(onDismiss = { send(ExIntent.Back) }) {
                         ExCardsView(
                             state = state,
                             send = send,
@@ -410,9 +411,13 @@ private fun pressSlideExit(dir: Int): ExitTransition = slideOutHorizontally(
  * 进场圆角与整页上滑用同一条 Matter.Enter 弹簧，退场与整页下滑同用 EXIT + Accel；关闭界面动效时直接跳变。
  */
 @Composable
-private fun ExPlayerSheet(content: @Composable () -> Unit) {
+private fun ExPlayerSheet(
+    onDismiss: () -> Unit,
+    content: @Composable () -> Unit,
+) {
     val scope = LocalExTransitionScope.current
     val motionOn = LocalExpressiveMotion.current
+    val drag = rememberExSheetDragState(onDismiss = onDismiss)
     val radius = if (scope == null) {
         0.dp
     } else {
@@ -429,13 +434,17 @@ private fun ExPlayerSheet(content: @Composable () -> Unit) {
         // 弹簧（ζ0.86）收尾会极轻过冲：0 以下会得到负圆角，RoundedCornerShape 直接抛 IllegalArgumentException，必须夹住。
         r.coerceIn(0f, 28f).dp
     }
+    // 抓手向下拖时整页跟手位移（只在图层阶段读 offsetY，不触发整页重组），松手回弹或按阈值收起。
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .graphicsLayer { translationY = drag.offsetY }
             .clip(RoundedCornerShape(topStart = radius, topEnd = radius))
             .background(exPalette().surface),
     ) {
-        content()
+        CompositionLocalProvider(LocalExPlayerSheetDrag provides drag) {
+            content()
+        }
     }
 }
 
