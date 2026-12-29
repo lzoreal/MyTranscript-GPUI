@@ -1260,9 +1260,8 @@ class RadioRepository(
         // 1) 快速路径：命中缓存且种子版本未漂移时，只流式读缓存；离线种子缓存带 fallback 标记。
         if (!force && cacheIsFresh && metaMatches && cached != null && cached.isNotEmpty()) {
             val offlineOnly = cachedSource == "offline"
-            if (offlineOnly && cacheAgeMs() > OFFLINE_REFRESH_INTERVAL_MS) {
-                scheduleBackgroundRefresh(cached)
-            }
+            // 离线种子缓存不是完整结果：每次进入电台页都尝试后台补全，成功后再标记为 online。
+            if (offlineOnly) scheduleBackgroundRefresh(cached)
             remember(cached, offlineOnly)
             return Loaded(cached, offlineOnly)
         }
@@ -1311,10 +1310,11 @@ class RadioRepository(
             return Loaded(merged, useFallback)
         }
 
-        // 4) 首次冷启动（无缓存）：不等待网络，直接以共享种子构建离线目录并落盘（后续启动秒开）。
+        // 4) 首次冷启动（无缓存）：不等待网络，直接以共享种子构建离线目录并落盘，同时后台刷新在线增量。
         val offline = RadioParsing.mergeStations(fallback, loadSeedStations(), "all")
         writeCache(offline, "offline")
         remember(offline, true)
+        scheduleBackgroundRefresh(offline)
         return Loaded(offline, true)
     }
 
@@ -1572,7 +1572,6 @@ class RadioRepository(
         /** 电台在线刷新时同时在飞的 HTTP 请求上限。 */
         const val NETWORK_FETCH_CONCURRENCY = 6
         const val CACHE_TTL_MS = 12 * 60 * 60 * 1000L
-        const val OFFLINE_REFRESH_INTERVAL_MS = 6 * 60 * 60 * 1000L
         const val CACHE_SCHEMA = 5
         /** 紧凑二进制缓存文件；[CACHE_SCHEMA] 变化时旧文件由 meta 校验或格式头自然失效并重建。 */
         const val CACHE_BIN_NAME = "catalog.bin"
