@@ -392,43 +392,13 @@ impl AppState {
         let layer = spec.background.for_mode(p.dark)?;
         let asset = spec.assets.iter().find(|a| a.id == layer.asset)?;
         let path = self.theme_asset_file(&spec.id, &asset.path)?;
-        let fit = match layer.fit {
-            mt_core::theme::BackgroundFit::Cover | mt_core::theme::BackgroundFit::Tile => {
-                gpui::ObjectFit::Cover
-            }
-            mt_core::theme::BackgroundFit::Contain => gpui::ObjectFit::Contain,
-            mt_core::theme::BackgroundFit::Stretch => gpui::ObjectFit::Fill,
-        };
-        let img = div()
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
-            .opacity(layer.opacity.clamp(0.0, 1.0))
-            .child(gpui::img(path).size_full().object_fit(fit));
-        let mut root = div()
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
-            .overflow_hidden()
-            .child(img);
-        if layer.dim > 0.0 {
-            root = root.child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .size_full()
-                    .bg(gpui::Rgba {
-                        r: 0.0,
-                        g: 0.0,
-                        b: 0.0,
-                        a: layer.dim.clamp(0.0, 1.0),
-                    }),
-            );
-        }
-        Some(root)
+        Some(crate::theme::backdrop_layer(
+            &path.to_string_lossy(),
+            layer.fit,
+            layer.blur,
+            layer.opacity,
+            layer.dim,
+        ))
     }
 
     /// 自定义主题的装饰特效层（低动效/强度 0 时自动隐身）。

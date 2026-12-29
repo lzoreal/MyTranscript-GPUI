@@ -8,6 +8,7 @@ use gpui::{Pixels, Rgba, px, rgb, rgba};
 
 mod css;
 mod impls;
+mod layer;
 mod pack;
 mod pair;
 mod presets;
@@ -15,6 +16,7 @@ pub mod tokens;
 
 pub(crate) use css::css_color;
 pub use impls::gradient_for;
+pub(crate) use layer::{backdrop_layer, card_material_layer};
 pub use pack::Pack;
 pub use pair::Pair as ThemePair;
 pub use presets::{BuiltinPreset, builtin_presets, is_builtin_preset_id};

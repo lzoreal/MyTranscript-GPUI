@@ -1,8 +1,6 @@
 //! `Palette` 的便捷取值：圆角、字体、洗底色、阴影、封面渐变。
 
 use super::*;
-use gpui::{ParentElement as _, Styled as _, StyledImage as _, div};
-
 impl Palette {
     /// 圆角：报纸 / 影集 / 播控台一律直角；自定义主题可全局指定圆角令牌。
     pub fn r(&self, v: f32) -> Pixels {
@@ -206,27 +204,16 @@ impl Palette {
         self.card_backdrop_layer().unwrap_or_else(gpui::div)
     }
 
-    /// 卡片材质层：铺在卡片内容之下的绝对定位图片（`style.card_background`）。
-    ///
-    /// GPUI 0.3 的 `img` 不支持九宫格切片贴图，这里按声明的不透明度铺满卡片并裁到圆角；
-    /// `slice` 预留给后续自绘切片，当前不影响布局。
+    /// 卡片材质层：铺在卡片内容之下的 9-Slice / 平铺图片（`style.card_background`），裁剪到卡片圆角。
     pub fn card_backdrop_layer(&self) -> Option<gpui::Div> {
         let bg = self.card_backdrop?;
-        Some(
-            div()
-                .absolute()
-                .top_0()
-                .left_0()
-                .size_full()
-                .rounded(self.card_r())
-                .overflow_hidden()
-                .opacity(bg.opacity)
-                .child(
-                    gpui::img(bg.path.to_string())
-                        .size_full()
-                        .object_fit(gpui::ObjectFit::Fill),
-                ),
-        )
+        Some(super::card_material_layer(
+            bg.path,
+            bg.slice,
+            bg.tile,
+            bg.opacity,
+            self.card_r(),
+        ))
     }
 
     /// 阴影强度系数（自定义主题 `style.shadow`，内置为 1）。
