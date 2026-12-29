@@ -1,10 +1,25 @@
 package com.myt.cover.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RadioEnrichmentTest {
+
+    @Test
+    fun parsesVersionFileAndOnlyUpdatesWhenGeneratedAtDiffers() {
+        val version = """{"schema":1,"generatedAt":"2026-12-29T20:08:45Z","file":"radio-catalog-update.json"}"""
+        assertEquals("2026-12-29T20:08:45Z", RadioParsing.parseUpdateVersion(version))
+        assertNull(RadioParsing.parseUpdateVersion("""{"schema":2,"generatedAt":"2026-12-29T20:08:45Z"}"""))
+        assertNull(RadioParsing.parseUpdateVersion("""{"schema":1,"generatedAt":""}"""))
+        assertNull(RadioParsing.parseUpdateVersion("not json"))
+        assertFalse(RadioParsing.updateVersionDiffers("2026-12-29T20:08:45Z", "2026-12-29T20:08:45Z"))
+        assertTrue(RadioParsing.updateVersionDiffers("2026-12-30T00:00:00Z", "2026-12-29T20:08:45Z"))
+        assertTrue(RadioParsing.updateVersionDiffers("2026-12-29T20:08:45Z", ""))
+        assertFalse(RadioParsing.updateVersionDiffers(null, "2026-12-29T20:08:45Z"))
+    }
 
     @Test
     fun parsesSparseGithubPagesOverridesWithoutNameOrUrl() {

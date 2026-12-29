@@ -25,6 +25,9 @@ pub const YEAR_END_URL: &str =
 /// 电台目录字段补全的稀疏增量包（GitHub Pages 自动更新）。
 pub const RADIO_UPDATE_URL: &str =
     "https://lzoreal.github.io/MyTranscript-GPUI/data/radio-catalog-update.json";
+/// 轻量更新时间文件：先读它，和本地 `generatedAt` 不一致才下载完整增量包。
+pub const RADIO_UPDATE_VERSION_URL: &str =
+    "https://lzoreal.github.io/MyTranscript-GPUI/data/radio-catalog-version.json";
 
 /// 内置兜底：离线 / 远程版本过新 / 文件缺失时仍能展示完整档案。
 const YEAR_END_EMBEDDED: &str = include_str!("../data/year-end-lists.json");

@@ -173,6 +173,24 @@ pub struct RadioUpdateDoc {
     pub stations: Vec<RadioOverride>,
 }
 
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct RadioVersionDoc {
+    #[serde(default)]
+    pub schema: u32,
+    #[serde(default, rename = "generatedAt")]
+    pub generated_at: String,
+}
+
+/// 解析轻量更新时间文件；只接受 schema=1 且带非空 `generatedAt`。
+pub fn parse_radio_version(raw: &str) -> Option<String> {
+    let doc = serde_json::from_str::<RadioVersionDoc>(raw).ok()?;
+    let at = doc.generated_at.trim();
+    if doc.schema != 1 || at.is_empty() {
+        return None;
+    }
+    Some(at.to_string())
+}
+
 /// 解析并校验在线补全增量（只接受 schema=1 且至少有一条补全）。
 pub fn parse_radio_update(raw: &str) -> Option<RadioUpdateDoc> {
     let doc = serde_json::from_str::<RadioUpdateDoc>(raw).ok()?;

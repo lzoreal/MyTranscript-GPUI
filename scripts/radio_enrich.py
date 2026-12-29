@@ -608,6 +608,12 @@ def main() -> int:
     out = pathlib.Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(doc, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    # 轻量更新时间文件：客户端先读它，和本地 generatedAt 不一致才下载完整增量包。
+    version_out = out.with_name("radio-catalog-version.json")
+    version_out.write_text(
+        json.dumps({"schema": 1, "generatedAt": generated_at, "file": out.name}, ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
+    )
     after = coverage(stations)
     report = {
         "generatedAt": generated_at,
