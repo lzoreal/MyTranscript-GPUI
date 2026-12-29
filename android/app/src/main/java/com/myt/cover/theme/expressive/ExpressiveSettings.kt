@@ -1701,6 +1701,7 @@ private fun ExThemeLibrarySection(state: ExUiState, send: (ExIntent) -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     ExPillButton("编辑") { editingId = if (editingId == theme.id) null else theme.id }
+                    ExPillButton("分享预览") { send(ExIntent.ShareCustomTheme(theme.id)) }
                     ExPillButton("导出 JSON") { send(ExIntent.ExportCustomTheme(theme.id, bundle = false)) }
                     ExPillButton("导出主题包") { send(ExIntent.ExportCustomTheme(theme.id, bundle = true)) }
                     ExPillButton("删除") { send(ExIntent.DeleteCustomTheme(theme.id)) }

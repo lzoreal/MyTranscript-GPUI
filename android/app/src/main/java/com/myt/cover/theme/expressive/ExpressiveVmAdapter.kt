@@ -3216,6 +3216,18 @@ class ExpressiveBridge internal constructor(
                 val result = ThemeStore.updateThemeJson(app, intent.id, intent.json)
                 if (!result.ok) vm.toast(result.error ?: "保存主题失败")
             }
+            is ExIntent.ShareCustomTheme -> {
+                val theme = ThemeStore.theme(intent.id)
+                if (theme == null) {
+                    vm.toast("找不到主题")
+                } else {
+                    val preferDark = (app.resources.configuration.uiMode and
+                        android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                        android.content.res.Configuration.UI_MODE_NIGHT_YES
+                    val ok = runCatching { ThemeShareCard.buildAndShare(app, theme, preferDark) }.getOrDefault(false)
+                    if (!ok) vm.toast("生成主题预览卡失败")
+                }
+            }
             ExIntent.DismissThemeError -> ThemeStore.clearError()
             else -> return false
         }

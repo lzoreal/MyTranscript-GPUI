@@ -2407,6 +2407,8 @@ sealed interface ExIntent {
     data class ExportCustomTheme(val id: String, val bundle: Boolean = false) : ExIntent
     /** 保存结构化主题编辑结果（保留已有 assets）。 */
     data class UpdateCustomTheme(val id: String, val json: String) : ExIntent
+    /** 生成竖版主题预览卡并调起系统分享。 */
+    data class ShareCustomTheme(val id: String) : ExIntent
     data object DismissThemeError : ExIntent
     data object Back : ExIntent
 }
