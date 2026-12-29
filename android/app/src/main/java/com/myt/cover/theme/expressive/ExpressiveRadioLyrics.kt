@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -218,14 +219,24 @@ internal fun ExRadioLyricsTranscript(
                     val phaseBody: @Composable (RadioLyricsPhase) -> Unit = { shown ->
                         when (shown.kind) {
                             0 -> Box(
-                                Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.Center,
+                                Modifier
+                                    .fillMaxSize()
+                                    .testTag("ex-radio-lyrics-loading")
+                                    .semantics { contentDescription = "正在匹配歌词" },
                             ) {
-                                ExThinkingText(
-                                    text = "正在匹配歌词…",
-                                    color = p.onSurfaceFaint,
-                                    size = 13.sp,
-                                    weight = FontWeight.Medium,
+                                ExSkeletonLines(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(
+                                            start = ExPageGutter,
+                                            end = ExPageGutter,
+                                            top = 12.dp,
+                                        ),
+                                    lineCount = 8,
+                                    lineHeight = 15.dp,
+                                    lineSpacing = 18.dp,
+                                    widths = listOf(0.76f, 0.92f, 0.54f, 0.84f, 0.66f, 0.88f, 0.48f, 0.72f),
+                                    radius = 5.dp,
                                 )
                             }
                             1 -> Box(

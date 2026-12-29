@@ -333,6 +333,7 @@ class ExpressiveBridge internal constructor(
 
     // ---------- 电台播放页歌词：桥接持有（对应经典 RadioPlayerScreen 内的歌词本地状态），UI 只读 state.radioLyrics ----------
     private var radioLyrics by mutableStateOf(ExRadioLyrics())
+    private val radioLyricGate = RadioLyricFetchGate()
 
     /** 搜歌词请求计数：宿主观察到变化后调 [runRadioLyricSearch]（挂起调用 VM）。 */
     var lyricSearchTicket by mutableStateOf(0)
@@ -341,18 +342,21 @@ class ExpressiveBridge internal constructor(
 
     /**
      * 电台播放页：在播歌曲变化时按「艺人 + 歌名」匹配歌词（LRCLIB，经 VM）。
-     * 同一个键只匹配一次（已载入 / 正在匹配都跳过）；空键表示当前没有可匹配歌曲，清空歌词状态。
+     * 已载入（fetched）的同一个键跳过；空键表示当前没有可匹配歌曲，清空歌词状态。
+     * 正在匹配时允许重新发起：页面在播放页与歌词页之间切换会取消上一个 LaunchedEffect，
+     * 桥接状态若仍停在 loading=true，新调用必须重新拉取，否则会永远卡在「正在匹配歌词…」。
      */
     suspend fun loadRadioLyrics(artist: String, title: String) {
         val key = ExpressiveMapping.radioLyricKey(artist, title)
         if (key.isEmpty()) {
+            radioLyricGate.invalidate()
             if (radioLyrics.key.isNotEmpty()) radioLyrics = ExRadioLyrics()
             return
         }
-        if (radioLyrics.key == key && (radioLyrics.loading || radioLyrics.fetched)) return
+        val token = radioLyricGate.begin(radioLyrics, key) ?: return
         radioLyrics = ExRadioLyrics(key = key, loading = true)
         val versions = vm.radioLyricVersions(artist, title)
-        if (radioLyrics.key != key) return
+        if (!radioLyricGate.isCurrent(token, radioLyrics, key)) return
         radioLyrics = ExRadioLyrics(
             key = key,
             loading = false,

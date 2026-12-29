@@ -1026,7 +1026,9 @@ class ExpressiveRadioUiTest {
             radioPlayer = onAirPlayer,
             radioLyrics = ExRadioLyrics(key = "miles davis|so what", loading = true),
         )
-        compose.onNodeWithText("正在匹配歌词…").assertExists()
+        compose.onNodeWithContentDescription("正在匹配歌词").assertExists()
+        compose.onNodeWithTag("ex-radio-lyrics-loading").assertExists()
+        compose.onNodeWithTag("ex-skeleton", useUnmergedTree = true).assertExists()
 
         // 未拉取 / 已拉取但无歌词：两种空态各明说一句
         state = state.copy(

@@ -242,7 +242,7 @@ internal fun exSkeletonLineAlpha(wave: Float, index: Int): Float {
     return 0.50f + 0.32f * (0.5f + 0.5f * kotlin.math.cos(2.0 * Math.PI * phase).toFloat())
 }
 
-/** 骨架屏占位：逐行错峰明暗波（0.50↔0.82，约 900ms 一循环），沿列表向下连续流动；关闭动效时静态 0.7。 */
+/** 骨架屏占位：逐行错峰明暗波（0.50↔0.82，约 900ms 一循环），沿列表向下连续流动；关闭动效时静态 0.72。 */
 @Composable
 fun ExSkeletonLines(
     modifier: Modifier = Modifier,
@@ -283,10 +283,10 @@ fun ExSkeletonLines(
                     .fillMaxWidth(widthFraction.coerceIn(0.05f, 1f))
                     .height(lineHeight)
                     .clip(RoundedCornerShape(radius))
-                    .background(p.onSurface.copy(alpha = 0.06f))
+                    .background(p.onSurface.copy(alpha = 0.11f))
                     .graphicsLayer {
                         val t = wave?.value
-                        alpha = if (t == null) 0.7f else exSkeletonLineAlpha(t, index)
+                        alpha = if (t == null) 0.72f else exSkeletonLineAlpha(t, index)
                     },
             )
         }
