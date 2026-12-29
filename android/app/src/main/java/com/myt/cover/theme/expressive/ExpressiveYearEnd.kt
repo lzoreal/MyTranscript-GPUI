@@ -100,6 +100,7 @@ fun ExYearEndView(
                 Column(
                     Modifier
                         .fillMaxWidth()
+                        .then(exAnimateItem())
                         .padding(horizontal = 20.dp)
                         .padding(top = 10.dp)
                         .testTag("ye-loading")
@@ -179,18 +180,22 @@ fun ExYearEndView(
             years.firstOrNull() ?: 0
         }
 
-        item(key = "masthead") { ExYeMasthead(archive, years) }
+        item(key = "masthead") {
+            Box(Modifier.fillMaxWidth().then(exAnimateItem())) { ExYeMasthead(archive, years) }
+        }
         item(key = "filters") {
-            ExYeFilters(
-                archive = archive,
-                years = years,
-                allYears = state.yeAllYears,
-                currentYear = currentYear,
-                lang = lang,
-                source = source,
-                subject = subject,
-                send = send,
-            )
+            Box(Modifier.fillMaxWidth().then(exAnimateItem())) {
+                ExYeFilters(
+                    archive = archive,
+                    years = years,
+                    allYears = state.yeAllYears,
+                    currentYear = currentYear,
+                    lang = lang,
+                    source = source,
+                    subject = subject,
+                    send = send,
+                )
+            }
         }
 
         if (state.yeAllYears) {
@@ -207,7 +212,9 @@ fun ExYearEndView(
                     val rows = filtered.filter { it.year == y }
                     if (rows.isNotEmpty()) {
                         item(key = "dir-head-$y", contentType = "dir-head") {
-                            ExYeDirectoryHeader(y, rows.size)
+                            Box(Modifier.fillMaxWidth().then(exAnimateItem())) {
+                                ExYeDirectoryHeader(y, rows.size)
+                            }
                         }
                         items(rows, key = { "dir-${it.id}" }) { list ->
                             ExYeDirectoryRow(list, send, modifier = exAnimateItem())
@@ -232,12 +239,14 @@ fun ExYearEndView(
         val list = rail[selIdx]
 
         item(key = "rail") {
-            ExYeRail(
-                year = currentYear,
-                rail = rail,
-                selIdx = selIdx,
-                send = send,
-            )
+            Box(Modifier.fillMaxWidth().then(exAnimateItem())) {
+                ExYeRail(
+                    year = currentYear,
+                    rail = rail,
+                    selIdx = selIdx,
+                    send = send,
+                )
+            }
         }
         if (list.sections.isEmpty()) {
             item(key = "nocontent") { ExYeEmpty("暂无榜单内容") }
@@ -247,18 +256,21 @@ fun ExYearEndView(
         val secIdx = state.yeSection.coerceIn(0, sections.size - 1)
         val section = sections[secIdx]
         item(key = "focus-head-${list.id}") {
-            ExYeFocusHead(
-                list = list,
-                rail = rail,
-                selIdx = selIdx,
-                send = send,
-            )
+            Box(Modifier.fillMaxWidth().then(exAnimateItem())) {
+                ExYeFocusHead(
+                    list = list,
+                    rail = rail,
+                    selIdx = selIdx,
+                    send = send,
+                )
+            }
         }
         if (sections.size > 1) {
             item(key = "sections-${list.id}") {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .then(exAnimateItem())
                         .exHScrollFade()
                         .padding(horizontal = 20.dp)
                         .padding(bottom = 6.dp),
@@ -502,6 +514,11 @@ private fun ExYeRail(
                 animationSpec = spec,
                 label = "yeRailTitle",
             )
+            val outletTint by animateColorAsState(
+                targetValue = if (active) p.primary else p.primary.copy(alpha = 0.68f),
+                animationSpec = spec,
+                label = "yeRailOutlet",
+            )
             Column(
                 modifier = Modifier
                     .then(exAnimateItem())
@@ -527,7 +544,7 @@ private fun ExYeRail(
                         text = list.outlet.uppercase(Locale.ROOT),
                         size = 9.5.sp,
                         weight = FontWeight.Bold,
-                        color = if (active) p.primary else p.primary.copy(alpha = 0.68f),
+                        color = outletTint,
                         maxLines = 1,
                         letterSpacing = 0.3.sp,
                         modifier = Modifier.weight(1f),
@@ -746,54 +763,68 @@ private fun ExYeCard(
                 maxLines = 1,
             )
         }
-        when {
-            !showList -> ExText(
-                text = if (entry.isPiece) entry.entryTypeLabel else list.subjectLabel,
-                size = 10.5.sp,
-                weight = FontWeight.Medium,
-                color = p.onSurfaceFaint,
-                maxLines = 1,
-                modifier = Modifier.padding(start = 2.dp),
-            )
-            entry.isPiece -> ExText(
-                text = entry.entryTypeLabel,
-                size = 10.5.sp,
-                weight = FontWeight.Medium,
-                color = p.onSurfaceFaint,
-                maxLines = 1,
-                modifier = Modifier.padding(start = 2.dp),
-            )
-            !canSub -> ExText(
-                text = show?.feedStatusLabel ?: "待匹配",
-                size = 10.5.sp,
-                weight = FontWeight.Medium,
-                color = p.onSurfaceFaint,
-                maxLines = 1,
-                modifier = Modifier.padding(start = 2.dp),
-            )
-            on -> ExText(
-                text = "已订阅",
-                size = 11.sp,
-                weight = FontWeight.SemiBold,
-                color = p.primary,
-                maxLines = 1,
-                modifier = Modifier.testTag("ye-subscribed-$globalIdx"),
-            )
-            else -> Box(
-                modifier = Modifier
-                    .height(30.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(p.primary.copy(alpha = 0.14f))
-                    .exClick(
-                        onClick = { send(ExIntent.SubscribeYearEndShow(feed, show?.name ?: entry.name)) },
-                        pressScale = 0.94f,
-                        highlight = 0.06f,
+        val actionKey = when {
+            !showList -> "subject"
+            entry.isPiece -> "piece"
+            !canSub -> "status"
+            on -> "subscribed"
+            else -> "subscribe"
+        }
+        Box(
+            modifier = Modifier.widthIn(min = 48.dp),
+            contentAlignment = Alignment.CenterEnd,
+        ) {
+            ExSwapContent(target = actionKey, contentAlignment = Alignment.CenterEnd) { key ->
+                when (key) {
+                    "subject" -> ExText(
+                        text = if (entry.isPiece) entry.entryTypeLabel else list.subjectLabel,
+                        size = 10.5.sp,
+                        weight = FontWeight.Medium,
+                        color = p.onSurfaceFaint,
+                        maxLines = 1,
+                        modifier = Modifier.padding(start = 2.dp),
                     )
-                    .testTag("ye-subscribe-$globalIdx")
-                    .padding(horizontal = 12.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                ExText("订阅", size = 11.5.sp, weight = FontWeight.Bold, color = p.primary, maxLines = 1)
+                    "piece" -> ExText(
+                        text = entry.entryTypeLabel,
+                        size = 10.5.sp,
+                        weight = FontWeight.Medium,
+                        color = p.onSurfaceFaint,
+                        maxLines = 1,
+                        modifier = Modifier.padding(start = 2.dp),
+                    )
+                    "status" -> ExText(
+                        text = show?.feedStatusLabel ?: "待匹配",
+                        size = 10.5.sp,
+                        weight = FontWeight.Medium,
+                        color = p.onSurfaceFaint,
+                        maxLines = 1,
+                        modifier = Modifier.padding(start = 2.dp),
+                    )
+                    "subscribed" -> ExText(
+                        text = "已订阅",
+                        size = 11.sp,
+                        weight = FontWeight.SemiBold,
+                        color = p.primary,
+                        maxLines = 1,
+                        modifier = Modifier.testTag("ye-subscribed-$globalIdx"),
+                    )
+                    else -> Box(
+                        modifier = Modifier
+                            .height(30.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(p.primary.copy(alpha = 0.14f))
+                            .exClick(
+                                onClick = { send(ExIntent.SubscribeYearEndShow(feed, show?.name ?: entry.name)) },
+                                pressScale = 0.94f,
+                                highlight = 0.06f,
+                            )
+                            .testTag("ye-subscribe-$globalIdx")
+                            .padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ExText("订阅", size = 11.5.sp, weight = FontWeight.Bold, color = p.primary, maxLines = 1)
+                    }
+                }
             }
         }
     }
@@ -884,22 +915,27 @@ internal fun ExYeCover(
             .background(p.surfaceHigh),
         contentAlignment = Alignment.Center,
     ) {
-        val image = art
-        if (image != null) {
-            Image(
-                bitmap = image,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            ExText(
-                text = name.trim().take(2).uppercase(Locale.ROOT).ifBlank { "??" },
-                size = if (large) 26.sp else 15.sp,
-                weight = FontWeight.Bold,
-                color = p.onSurfaceVariant,
-                maxLines = 1,
-            )
+        ExSwapContent(
+            target = art,
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) { image ->
+            if (image != null) {
+                Image(
+                    bitmap = image,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                ExText(
+                    text = name.trim().take(2).uppercase(Locale.ROOT).ifBlank { "??" },
+                    size = if (large) 26.sp else 15.sp,
+                    weight = FontWeight.Bold,
+                    color = p.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
@@ -994,72 +1030,85 @@ fun ExYearEndShowSheet(
                     letterSpacing = 0.4.sp,
                     modifier = Modifier.padding(horizontal = 20.dp).padding(top = 20.dp, bottom = 4.dp),
                 )
-                when {
-                    !preview.hasFeed -> ExText(
-                        text = show.feedStatusLabel,
-                        size = 12.sp,
-                        weight = FontWeight.Medium,
-                        color = p.onSurfaceFaint,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                    )
-                    preview.loading -> ExThinkingText(
-                        text = "正在获取最近单集…",
-                        size = 12.sp,
-                        weight = FontWeight.Medium,
-                        color = p.onSurfaceFaint,
-                        maxLines = 1,
-                        dotSize = 3.5.dp,
-                        dotGap = 3.dp,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                    )
-                    preview.error != null -> ExText(
-                        text = preview.error,
-                        size = 12.sp,
-                        weight = FontWeight.Medium,
-                        color = p.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                    )
-                    preview.episodes.isEmpty() -> ExText(
-                        text = "暂无单集",
-                        size = 12.sp,
-                        weight = FontWeight.Medium,
-                        color = p.onSurfaceFaint,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                    )
-                    else -> Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-                        preview.episodes.forEachIndexed { i, ep ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.Top,
-                            ) {
-                                ExText(
-                                    text = "%02d".format(i + 1),
-                                    size = 10.5.sp,
-                                    weight = FontWeight.SemiBold,
-                                    color = if (i == 0) p.primary else p.onSurfaceFaint,
-                                    modifier = Modifier.width(20.dp).padding(top = 2.dp),
-                                )
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                val episodesKey = when {
+                    !preview.hasFeed -> "no-feed"
+                    preview.loading -> "loading"
+                    preview.error != null -> "error"
+                    preview.episodes.isEmpty() -> "empty"
+                    else -> "episodes"
+                }
+                ExSwapContent(
+                    target = episodesKey,
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.TopStart,
+                ) { key ->
+                    when (key) {
+                        "no-feed" -> ExText(
+                            text = show.feedStatusLabel,
+                            size = 12.sp,
+                            weight = FontWeight.Medium,
+                            color = p.onSurfaceFaint,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                        )
+                        "loading" -> ExThinkingText(
+                            text = "正在获取最近单集…",
+                            size = 12.sp,
+                            weight = FontWeight.Medium,
+                            color = p.onSurfaceFaint,
+                            maxLines = 1,
+                            dotSize = 3.5.dp,
+                            dotGap = 3.dp,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                        )
+                        "error" -> ExText(
+                            text = preview.error.orEmpty(),
+                            size = 12.sp,
+                            weight = FontWeight.Medium,
+                            color = p.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                        )
+                        "empty" -> ExText(
+                            text = "暂无单集",
+                            size = 12.sp,
+                            weight = FontWeight.Medium,
+                            color = p.onSurfaceFaint,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                        )
+                        else -> Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                            preview.episodes.forEachIndexed { i, ep ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalAlignment = Alignment.Top,
+                                ) {
                                     ExText(
-                                        text = ep.title,
-                                        size = 13.sp,
-                                        weight = if (i == 0) FontWeight.SemiBold else FontWeight.Medium,
-                                        color = if (i == 0) p.onSurface else p.onSurface.copy(alpha = 0.90f),
-                                        maxLines = 1,
+                                        text = "%02d".format(i + 1),
+                                        size = 10.5.sp,
+                                        weight = FontWeight.SemiBold,
+                                        color = if (i == 0) p.primary else p.onSurfaceFaint,
+                                        modifier = Modifier.width(20.dp).padding(top = 2.dp),
                                     )
-                                    val tail = listOfNotNull(
-                                        ep.date.takeIf { it.isNotBlank() },
-                                        formatDuration(ep.seconds).takeIf { it.isNotBlank() },
-                                    ).joinToString("  ·  ")
-                                    if (tail.isNotEmpty()) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         ExText(
-                                            text = tail,
-                                            size = 10.5.sp,
-                                            weight = FontWeight.Medium,
-                                            color = p.onSurfaceVariant.copy(alpha = 0.86f),
+                                            text = ep.title,
+                                            size = 13.sp,
+                                            weight = if (i == 0) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = if (i == 0) p.onSurface else p.onSurface.copy(alpha = 0.90f),
                                             maxLines = 1,
                                         )
+                                        val tail = listOfNotNull(
+                                            ep.date.takeIf { it.isNotBlank() },
+                                            formatDuration(ep.seconds).takeIf { it.isNotBlank() },
+                                        ).joinToString("  ·  ")
+                                        if (tail.isNotEmpty()) {
+                                            ExText(
+                                                text = tail,
+                                                size = 10.5.sp,
+                                                weight = FontWeight.Medium,
+                                                color = p.onSurfaceVariant.copy(alpha = 0.86f),
+                                                maxLines = 1,
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -1159,46 +1208,58 @@ private fun ExYePreviewAction(preview: ExYearPreview, show: YearEndShow, send: (
         .padding(horizontal = 20.dp)
         .padding(top = 14.dp)
         .height(44.dp)
-    when {
-        !preview.hasFeed -> Box(
-            modifier = base.clip(shape).background(p.surfaceHigh),
-            contentAlignment = Alignment.Center,
-        ) {
-            ExText(show.feedStatusLabel, size = 13.sp, weight = FontWeight.SemiBold, color = p.onSurfaceVariant)
-        }
-        preview.subscribedShowId != null -> Box(
-            modifier = base
-                .clip(shape)
-                .background(p.primary)
-                .exClick(
-                    onClick = { send(ExIntent.OpenShow(preview.subscribedShowId)) },
-                    pressScale = 0.98f,
-                    highlight = 0.06f,
-                )
-                .testTag("ye-view-show"),
-            contentAlignment = Alignment.Center,
-        ) {
-            ExText("查看节目", size = 13.sp, weight = FontWeight.Bold, color = p.onPrimary)
-        }
-        preview.pending -> Box(
-            modifier = base.clip(shape).background(p.surfaceHigh),
-            contentAlignment = Alignment.Center,
-        ) {
-            ExStateText(text = "正在订阅…", size = 13.sp, weight = FontWeight.SemiBold, color = p.onSurfaceVariant)
-        }
-        else -> Box(
-            modifier = base
-                .clip(shape)
-                .background(p.primary)
-                .exClick(
-                    onClick = { send(ExIntent.SubscribeYearEndShow(preview.feedUrl, show.name)) },
-                    pressScale = 0.98f,
-                    highlight = 0.06f,
-                )
-                .testTag("ye-subscribe"),
-            contentAlignment = Alignment.Center,
-        ) {
-            ExText("订阅节目", size = 13.sp, weight = FontWeight.Bold, color = p.onPrimary)
+    val actionKey = when {
+        !preview.hasFeed -> "no-feed"
+        preview.subscribedShowId != null -> "view"
+        preview.pending -> "pending"
+        else -> "subscribe"
+    }
+    ExSwapContent(
+        target = actionKey,
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center,
+    ) { key ->
+        when (key) {
+            "no-feed" -> Box(
+                modifier = base.clip(shape).background(p.surfaceHigh),
+                contentAlignment = Alignment.Center,
+            ) {
+                ExText(show.feedStatusLabel, size = 13.sp, weight = FontWeight.SemiBold, color = p.onSurfaceVariant)
+            }
+            "view" -> Box(
+                modifier = base
+                    .clip(shape)
+                    .background(p.primary)
+                    .exClick(
+                        onClick = { send(ExIntent.OpenShow(preview.subscribedShowId.orEmpty())) },
+                        pressScale = 0.98f,
+                        highlight = 0.06f,
+                    )
+                    .testTag("ye-view-show"),
+                contentAlignment = Alignment.Center,
+            ) {
+                ExText("查看节目", size = 13.sp, weight = FontWeight.Bold, color = p.onPrimary)
+            }
+            "pending" -> Box(
+                modifier = base.clip(shape).background(p.surfaceHigh),
+                contentAlignment = Alignment.Center,
+            ) {
+                ExStateText(text = "正在订阅…", size = 13.sp, weight = FontWeight.SemiBold, color = p.onSurfaceVariant)
+            }
+            else -> Box(
+                modifier = base
+                    .clip(shape)
+                    .background(p.primary)
+                    .exClick(
+                        onClick = { send(ExIntent.SubscribeYearEndShow(preview.feedUrl, show.name)) },
+                        pressScale = 0.98f,
+                        highlight = 0.06f,
+                    )
+                    .testTag("ye-subscribe"),
+                contentAlignment = Alignment.Center,
+            ) {
+                ExText("订阅节目", size = 13.sp, weight = FontWeight.Bold, color = p.onPrimary)
+            }
         }
     }
 }
