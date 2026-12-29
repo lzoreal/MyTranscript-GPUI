@@ -115,6 +115,10 @@ struct SharedSeedRow {
     #[serde(default)]
     favicon: String,
     #[serde(default)]
+    homepage: String,
+    #[serde(default)]
+    codec: String,
+    #[serde(default)]
     alt_urls: Option<Vec<String>>,
     #[serde(default)]
     epg_config: Option<String>,
@@ -126,6 +130,119 @@ struct SharedSeedRow {
     lyrics_offset_ms: Option<i64>,
     #[serde(default)]
     hq: Option<bool>,
+}
+
+/// GitHub Pages 下发的稀疏补全条目：只需 `stationuuid` 与要补的字段。
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct RadioOverride {
+    #[serde(default, alias = "id")]
+    pub stationuuid: String,
+    #[serde(default)]
+    pub favicon: String,
+    #[serde(default)]
+    pub homepage: String,
+    #[serde(default)]
+    pub country: String,
+    #[serde(default)]
+    pub city: String,
+    #[serde(default)]
+    pub codec: String,
+    #[serde(default)]
+    pub bitrate: u32,
+    #[serde(default)]
+    pub alt_urls: Vec<String>,
+    #[serde(default)]
+    pub epg_config: String,
+    #[serde(default)]
+    pub now_playing_config: String,
+    #[serde(default)]
+    pub meta_type: String,
+    #[serde(default)]
+    pub lyrics_offset_ms: i64,
+    #[serde(default)]
+    pub hq: bool,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct RadioUpdateDoc {
+    #[serde(default)]
+    pub schema: u32,
+    #[serde(default, rename = "generatedAt")]
+    pub generated_at: String,
+    #[serde(default)]
+    pub stations: Vec<RadioOverride>,
+}
+
+/// 解析并校验在线补全增量（只接受 schema=1 且至少有一条补全）。
+pub fn parse_radio_update(raw: &str) -> Option<RadioUpdateDoc> {
+    let doc = serde_json::from_str::<RadioUpdateDoc>(raw).ok()?;
+    if doc.schema != 1 {
+        return None;
+    }
+    let valid = doc.stations.iter().filter(|s| !s.stationuuid.trim().is_empty()).count();
+    if valid == 0 {
+        return None;
+    }
+    Some(doc)
+}
+
+fn apply_seed_overrides(rows: &mut [SharedSeedRow], overrides: &[RadioOverride]) {
+    use std::collections::HashMap;
+    let mut by_id: HashMap<&str, &RadioOverride> = HashMap::with_capacity(overrides.len());
+    for o in overrides {
+        let id = o.stationuuid.trim();
+        if !id.is_empty() {
+            by_id.entry(id).or_insert(o);
+        }
+    }
+    for row in rows {
+        let Some(o) = by_id.get(row.stationuuid.trim()) else {
+            continue;
+        };
+        // 与 Android 一致：只补空缺，不覆盖内置种子已有的非空值。
+        if row.favicon.trim().is_empty() && !o.favicon.trim().is_empty() {
+            row.favicon = o.favicon.clone();
+        }
+        if row.homepage.trim().is_empty() && !o.homepage.trim().is_empty() {
+            row.homepage = o.homepage.clone();
+        }
+        if row.country.trim().is_empty() && !o.country.trim().is_empty() {
+            row.country = o.country.clone();
+        }
+        if row.city.trim().is_empty() && !o.city.trim().is_empty() {
+            row.city = o.city.clone();
+        }
+        if row.codec.trim().is_empty() && !o.codec.trim().is_empty() {
+            row.codec = o.codec.clone();
+        }
+        if row.bitrate == 0 && o.bitrate > 0 {
+            row.bitrate = o.bitrate;
+        }
+        if row.alt_urls.as_ref().is_none_or(Vec::is_empty) && !o.alt_urls.is_empty() {
+            row.alt_urls = Some(o.alt_urls.clone());
+        }
+        if row.epg_config.as_deref().unwrap_or("").trim().is_empty()
+            && !o.epg_config.trim().is_empty()
+        {
+            row.epg_config = Some(o.epg_config.clone());
+        }
+        if row.now_playing_config.as_deref().unwrap_or("").trim().is_empty()
+            && !o.now_playing_config.trim().is_empty()
+        {
+            row.now_playing_config = Some(o.now_playing_config.clone());
+        }
+        if row.meta_type.as_deref().unwrap_or("").trim().is_empty()
+            && !o.meta_type.trim().is_empty()
+        {
+            row.meta_type = Some(o.meta_type.clone());
+        }
+        if row.lyrics_offset_ms.unwrap_or(0) == 0 && o.lyrics_offset_ms > 0 {
+            row.lyrics_offset_ms = Some(o.lyrics_offset_ms);
+        }
+        if !row.hq.unwrap_or(false) && o.hq {
+            row.hq = Some(true);
+        }
+    }
 }
 
 /// 共享种子中的一行：`station` 用于 UI，其余键保留完整分类/来源标签供本地过滤。
@@ -165,15 +282,37 @@ fn shared_seed() -> &'static [SeedStation] {
             let Ok(text) = std::fs::read_to_string(path) else {
                 return Vec::new();
             };
-            parse_seed_entries(&text)
+            let overrides = load_cached_radio_overrides();
+            parse_seed_entries_with_overrides(&text, &overrides)
         })
         .as_slice()
 }
 
-fn parse_seed_entries(body: &str) -> Vec<SeedStation> {
-    let Ok(rows) = serde_json::from_str::<Vec<SharedSeedRow>>(body) else {
+/// 读本地缓存的在线补全包；文件不存在或损坏时静默退回内置种子。
+fn load_cached_radio_overrides() -> Vec<RadioOverride> {
+    let path = crate::probe::var("MYT_RADIO_UPDATE")
+        .filter(|p| !p.trim().is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(crate::store::radio_catalog_path);
+    let Ok(raw) = std::fs::read_to_string(path) else {
         return Vec::new();
     };
+    parse_radio_update(&raw)
+        .map(|d| d.stations)
+        .unwrap_or_default()
+}
+
+fn parse_seed_entries(body: &str) -> Vec<SeedStation> {
+    parse_seed_entries_with_overrides(body, &[])
+}
+
+fn parse_seed_entries_with_overrides(body: &str, overrides: &[RadioOverride]) -> Vec<SeedStation> {
+    let Ok(mut rows) = serde_json::from_str::<Vec<SharedSeedRow>>(body) else {
+        return Vec::new();
+    };
+    if !overrides.is_empty() {
+        apply_seed_overrides(&mut rows, overrides);
+    }
     let mut out = Vec::with_capacity(rows.len());
     for row in rows {
         let name = row.name.trim().to_string();
@@ -210,6 +349,8 @@ fn parse_seed_entries(body: &str) -> Vec<SeedStation> {
                 bitrate: row.bitrate,
                 url,
                 favicon: row.favicon.trim().to_string(),
+                homepage: row.homepage.trim().to_string(),
+                codec: row.codec.trim().to_string(),
                 alt_urls: row.alt_urls.unwrap_or_default(),
                 epg_config: row.epg_config.unwrap_or_default(),
                 now_playing_config: row.now_playing_config.unwrap_or_default(),
@@ -442,6 +583,18 @@ fn parse_radio_body(body: &str) -> Vec<Station> {
                 .unwrap_or("")
                 .trim()
                 .to_string(),
+            homepage: r
+                .get("homepage")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string(),
+            codec: r
+                .get("codec")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string(),
             ..Default::default()
         });
         if out.len() >= 24 {
@@ -476,6 +629,39 @@ mod tests {
         assert_eq!(entries[0].subcategories, vec!["pop", "hits"]);
         assert!(entries[0].tags_key.contains("catalan"));
         assert_eq!(entries[1].station.url, "http://b.example/cnr");
+    }
+
+    #[test]
+    fn hosted_radio_update_fills_only_missing_fields() {
+        let raw = r#"{
+          "schema": 1,
+          "generatedAt": "2026-12-29T00:00:00Z",
+          "stations": [
+            {"stationuuid":"a","favicon":"https://override.example/logo.png","bitrate":320,"homepage":"https://a.example/home"},
+            {"stationuuid":"b","favicon":"https://b.example/icon.png","homepage":"https://b.example","codec":"AAC","bitrate":128,"city":"北京"}
+          ]
+        }"#;
+        let doc = parse_radio_update(raw).expect("valid update doc");
+        let entries = parse_seed_entries_with_overrides(SAMPLE, &doc.stations);
+        let a = &entries[0].station;
+        // 种子已有 favicon/bitrate 不能被覆盖，只要空字段 homepage 被补齐。
+        assert_eq!(a.favicon, "https://a.example/logo.png");
+        assert_eq!(a.bitrate, 128);
+        assert_eq!(a.homepage, "https://a.example/home");
+        let b = &entries[1].station;
+        assert_eq!(b.favicon, "https://b.example/icon.png");
+        assert_eq!(b.homepage, "https://b.example");
+        assert_eq!(b.codec, "AAC");
+        assert_eq!(b.bitrate, 64);
+        assert_eq!(b.city, "北京");
+    }
+
+    #[test]
+    fn radio_update_rejects_wrong_schema_or_empty_stations() {
+        assert!(parse_radio_update(r#"{"schema":2,"stations":[{"stationuuid":"a","favicon":"https://a/x.ico"}]}"#).is_none());
+        assert!(parse_radio_update(r#"{"schema":1,"stations":[]}"#).is_none());
+        assert!(parse_radio_update(r#"{"schema":1,"stations":[{"favicon":"https://a/x.ico"}]}"#).is_none());
+        assert!(parse_radio_update("not json").is_none());
     }
 
     #[test]

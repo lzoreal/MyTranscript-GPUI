@@ -22,7 +22,10 @@ class RadioEnrichmentTest {
                   "city": "广州",
                   "codec": "AAC",
                   "bitrate": 128,
-                  "alt_urls": ["https://alt.example.com/stream"]
+                  "alt_urls": ["https://alt.example.com/stream"],
+                  "epg_config": "{\"url\":\"https://epg.example.com\"}",
+                  "now_playing_config": "{\"url\":\"https://np.example.com\"}",
+                  "meta_type": "cool"
                 },
                 {
                   "stationuuid": "uuid-2",
@@ -43,6 +46,9 @@ class RadioEnrichmentTest {
         assertEquals("AAC", first.codec)
         assertEquals(128, first.bitrate)
         assertEquals(listOf("https://alt.example.com/stream"), first.altUrls)
+        assertEquals("{\"url\":\"https://epg.example.com\"}", first.epgConfig)
+        assertEquals("{\"url\":\"https://np.example.com\"}", first.nowPlayingConfig)
+        assertEquals("cool", first.metaType)
         assertTrue(list[1].hq)
         assertEquals(500, list[1].lyricsOffsetMs)
     }

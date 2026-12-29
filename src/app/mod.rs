@@ -218,6 +218,7 @@ impl AppState {
         // 年度榜单：内置快照按需解析（年度榜单页 / 后台同步线程里第一次用到才 parse，1.2MB JSON
         // 约 30ms，不占启动）；后台向 GitHub Pages 取更新，下次启动生效。
         crate::services::year_end::spawn_sync(this.rt.writer().clone());
+        crate::services::radio_catalog::spawn_sync();
         if crate::probe::on("MYT_TOAST") {
             this.toast("已把第 1 集移到第 4 位", cx);
         }

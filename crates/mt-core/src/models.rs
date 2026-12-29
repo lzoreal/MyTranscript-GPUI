@@ -244,6 +244,12 @@ pub struct Station {
     pub url: String,
     #[serde(default)]
     pub favicon: String,
+    /// 官网地址（在线补全字段）。
+    #[serde(default)]
+    pub homepage: String,
+    /// 音频编码，如 MP3 / AAC（在线补全字段）。
+    #[serde(default)]
+    pub codec: String,
     /// 备用直播线路（主线路优先，失败时按顺序尝试）。
     #[serde(default)]
     pub alt_urls: Vec<String>,

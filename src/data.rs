@@ -22,6 +22,10 @@ pub const SITE: &str = "https://lzoreal.github.io/MyTranscript/";
 pub const YEAR_END_URL: &str =
     "https://lzoreal.github.io/MyTranscript-GPUI/data/year-end-lists.json";
 
+/// 电台目录字段补全的稀疏增量包（GitHub Pages 自动更新）。
+pub const RADIO_UPDATE_URL: &str =
+    "https://lzoreal.github.io/MyTranscript-GPUI/data/radio-catalog-update.json";
+
 /// 内置兜底：离线 / 远程版本过新 / 文件缺失时仍能展示完整档案。
 const YEAR_END_EMBEDDED: &str = include_str!("../data/year-end-lists.json");
 

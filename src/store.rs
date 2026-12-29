@@ -334,6 +334,19 @@ pub fn year_end_save_at(dir: &Path, raw: &str) -> crate::error::AppResult<()> {
     )
 }
 
+/// 电台目录在线补全增量的本地缓存（下次启动加载时合并到共享种子）。
+pub fn radio_catalog_path() -> PathBuf {
+    dir().join("radio-catalog-update.json")
+}
+
+pub fn radio_catalog_save_at(dir: &Path, raw: &str) -> crate::error::AppResult<()> {
+    write_text_atomic(
+        &dir.join("radio-catalog-update.json"),
+        raw,
+        ParentDir::CreateIfMissing,
+    )
+}
+
 /// 学习缓存 + 问答线程：`study-cache.json`（与 `state.json` 分离，见 `mt-core::study_store`）。
 pub fn study_path() -> PathBuf {
     dir().join("study-cache.json")

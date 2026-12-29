@@ -106,6 +106,7 @@ def load_cool(seed_by_sid: dict) -> tuple[dict, int]:
     rows = doc.get("data") or []
     by_sid = {}
     by_url = {}
+    name_seen = {}
     for row in rows:
         sid = (row.get("sid") or "").strip()
         if sid:
@@ -114,7 +115,15 @@ def load_cool(seed_by_sid: dict) -> tuple[dict, int]:
             u = norm_url(part)
             if u:
                 by_url.setdefault(u, row)
-    return {"by_sid": by_sid, "by_url": by_url}, len(rows)
+        name_key = (row.get("name") or "").strip().lower()
+        if name_key:
+            if name_key in name_seen:
+                name_seen[name_key] = None
+            else:
+                name_seen[name_key] = row
+    # 仅保留 COOL 目录内名称唯一的电台，避免同名台串台。
+    by_name = {k: v for k, v in name_seen.items() if v is not None}
+    return {"by_sid": by_sid, "by_url": by_url, "by_name": by_name}, len(rows)
 
 
 def compact_json_obj(value) -> str:
@@ -129,21 +138,28 @@ def apply_cool(stations: list[dict], cool: dict, cool_by_sid: dict) -> int:
     changed = 0
     by_sid = cool["by_sid"]
     by_url = cool["by_url"]
+    by_name = cool.get("by_name", {})
     for s in stations:
-        if not str(s.get("stationuuid", "")).startswith("cooltv:"):
-            continue
         row = None
-        suffix = s["stationuuid"][len("cooltv:"):]
-        # 种子 id 形如 cooltv:<sid>_<hash>；先从右剥离 hash，再按 sid 查。
-        stem = suffix.rsplit("_", 1)[0] if "_" in suffix else suffix
-        row = by_sid.get(stem) or by_sid.get(stem.lower())
-        if row is None:
-            for key in (norm_url(s.get("url_resolved", "")),):
-                if key and key in by_url:
-                    row = by_url[key]
-                    break
-        if row is None and cool_by_sid.get(stem) is not None:
-            row = cool_by_sid[stem]
+        uid = str(s.get("stationuuid", ""))
+        if uid.startswith("cooltv:"):
+            suffix = uid[len("cooltv:"):]
+            # 种子 id 形如 cooltv:<sid>_<hash>；先从右剥离 hash，再按 sid 查。
+            stem = suffix.rsplit("_", 1)[0] if "_" in suffix else suffix
+            row = by_sid.get(stem) or by_sid.get(stem.lower())
+            if row is None:
+                key = norm_url(s.get("url_resolved", ""))
+                if key:
+                    row = by_url.get(key)
+            if row is None and cool_by_sid.get(stem) is not None:
+                row = cool_by_sid[stem]
+        else:
+            # 非 COOL 种子先按播放地址匹配，再退回唯一台名匹配，补齐 EPG/在播配置/城市/台标。
+            key = norm_url(s.get("url_resolved", ""))
+            if key:
+                row = by_url.get(key)
+            if row is None:
+                row = by_name.get((s.get("name") or "").strip().lower())
         if row is None:
             continue
         before = dict(s)
