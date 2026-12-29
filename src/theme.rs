@@ -351,6 +351,42 @@ pub struct Palette {
     pub font_mono: &'static str,
     pub font_title: &'static str,
     pub skeleton: Option<Skeleton>,
+    /// 自定义主题的组件 Recipe 表（按插槽名覆盖表面/边框/圆角/间距/字体）。
+    pub recipes: &'static mt_core::theme::ThemeRecipes,
+    /// 自定义主题的卡片 9-Slice 材质（已解析成本地文件路径）。
+    pub card_backdrop: Option<CardBackdrop>,
+}
+
+/// 解析后的卡片材质：本地资源路径 + 九宫格参数。
+#[derive(Clone, Copy, Debug)]
+pub struct CardBackdrop {
+    pub path: &'static str,
+    pub slice: f32,
+    pub tile: bool,
+    pub opacity: f32,
+}
+
+/// 空 Recipe 表：内置主题与未声明 Recipe 的主题共用。
+static EMPTY_RECIPES: mt_core::theme::ThemeRecipes = std::collections::BTreeMap::new();
+
+fn intern_recipes(recipes: &mt_core::theme::ThemeRecipes) -> &'static mt_core::theme::ThemeRecipes {
+    if recipes.is_empty() {
+        return &EMPTY_RECIPES;
+    }
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    // state-ok: Recipe 驻留表只把解析结果映射到进程内静态引用，不存业务状态
+    static CACHE: OnceLock<Mutex<HashMap<String, &'static mt_core::theme::ThemeRecipes>>> =
+        OnceLock::new();
+    let key = serde_json::to_string(recipes).unwrap_or_default();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut map = cache.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(found) = map.get(&key) {
+        return found;
+    }
+    let leaked: &'static mt_core::theme::ThemeRecipes = Box::leak(Box::new(recipes.clone()));
+    map.insert(key, leaked);
+    leaked
 }
 
 /// 把主题里的字体名驻留成 `&'static str`（`Palette` 是 `Copy`，渲染层要 `'static` 字体名；
@@ -415,7 +451,20 @@ impl Palette {
             font_mono: "",
             font_title: "",
             skeleton: None,
+            recipes: &EMPTY_RECIPES,
+            card_backdrop: None,
         }
+    }
+
+    /// 挂上解析好的卡片 9-Slice 材质（资源路径来自本地主题资源目录）。
+    pub fn with_card_backdrop(mut self, path: &str, slice: f32, tile: bool, opacity: f32) -> Self {
+        self.card_backdrop = Some(CardBackdrop {
+            path: intern_font(path),
+            slice,
+            tile,
+            opacity: opacity.clamp(0., 1.),
+        });
+        self
     }
 
     /// 把 mt-core 解析出的自定义主题映射成渲染层调色板：
@@ -470,6 +519,8 @@ impl Palette {
                 transcript: r.layout.transcript,
                 settings: r.layout.settings,
             }),
+            recipes: intern_recipes(&r.recipes),
+            card_backdrop: None,
         }
     }
 

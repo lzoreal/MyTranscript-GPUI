@@ -416,16 +416,19 @@ impl AppState {
     ) -> Div {
         let cover_r = if p.sharp { 0. } else { p.radius.unwrap_or(8.) };
         let card = div()
+            .relative()
+            .overflow_hidden()
             .w_full()
             .max_w(px(460.))
-            .p(px(18.))
+            .p(p.card_pad())
             .flex()
             .flex_col()
             .gap(px(14.))
             .rounded(p.card_r())
-            .bg(p.panel)
+            .bg(p.card_fill())
             .border_1()
-            .border_color(p.line)
+            .border_color(p.card_line())
+            .child(p.card_material())
             .when(p.shadow_strength > 0., |d| {
                 d.shadow(vec![
                     BoxShadow::new(px(0.), px(10.), p.shadow().into()).blur_radius(px(30.)),

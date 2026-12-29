@@ -160,11 +160,14 @@ impl AppState {
                                 .gap(px(12.))
                                 .w(px(300.))
                                 .h(px(112.))
+                                .relative()
+                                .overflow_hidden()
                                 .p(px(12.))
                                 .rounded(p.card_r())
-                                .bg(p.surface())
+                                .bg(p.card_fill())
                                 .border_1()
-                                .border_color(p.surface_line())
+                                .border_color(p.card_line())
+                                .child(p.card_material())
                                 .cursor_pointer()
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.open_show(&slug, cx);
@@ -219,13 +222,15 @@ impl AppState {
                         continue;
                     }
                     let mut list = div()
+                        .relative()
                         .flex()
                         .flex_col()
                         .rounded(p.card_r())
                         .border_1()
-                        .border_color(p.surface_line())
-                        .bg(p.surface())
+                        .border_color(p.card_line())
+                        .bg(p.card_fill())
                         .overflow_hidden()
+                        .child(p.card_material())
                         .child(
                             div()
                                 .px(px(14.))
@@ -305,15 +310,17 @@ impl AppState {
         }
 
         let mut rows = div()
+            .relative()
             .flex()
             .flex_col()
             .flex_1()
             .min_w(px(0.))
             .rounded(p.card_r())
             .border_1()
-            .border_color(p.surface_line())
-            .bg(p.surface())
-            .overflow_hidden();
+            .border_color(p.card_line())
+            .bg(p.card_fill())
+            .overflow_hidden()
+            .child(p.card_material());
         for (i, show) in shows.iter().enumerate() {
             let slug = show.slug.clone();
             let name = show.name.clone();

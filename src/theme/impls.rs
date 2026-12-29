@@ -1,6 +1,7 @@
 //! `Palette` 的便捷取值：圆角、字体、洗底色、阴影、封面渐变。
 
 use super::*;
+use gpui::{ParentElement as _, Styled as _, StyledImage as _, div};
 
 impl Palette {
     /// 圆角：报纸 / 影集 / 播控台一律直角；自定义主题可全局指定圆角令牌。
@@ -100,6 +101,9 @@ impl Palette {
         if self.sharp {
             return px(0.);
         }
+        if let Some(v) = self.recipe("card").and_then(|r| r.radius) {
+            return px(v);
+        }
         if let Some(v) = self.card_radius {
             return px(v);
         }
@@ -108,6 +112,121 @@ impl Palette {
             Pack::LiquidGlass => px(26.),
             _ => self.r(13.),
         }
+    }
+
+    /// 取某插槽的 Recipe（未声明返回 `None`，调用方按内置缺省回落）。
+    pub fn recipe(&self, slot: &str) -> Option<&'static mt_core::theme::Recipe> {
+        self.recipes.get(slot)
+    }
+
+    /// Recipe 的语义角色 → 实际颜色。
+    pub fn role_color(&self, role: mt_core::theme::SurfaceRole) -> Rgba {
+        use mt_core::theme::SurfaceRole as R;
+        match role {
+            R::Bg => self.bg,
+            R::Panel => self.panel,
+            R::Panel2 => self.panel2,
+            R::Accent => self.accent,
+            R::Accent2 => self.accent2,
+            R::Nav => self.nav,
+            R::Track => self.track,
+            R::Transparent => crate::theme::tokens::clear(),
+        }
+    }
+
+    pub fn recipe_surface(&self, slot: &str) -> Option<Rgba> {
+        self.recipe(slot)?.surface.map(|role| self.role_color(role))
+    }
+
+    pub fn recipe_border(&self, slot: &str) -> Option<Rgba> {
+        self.recipe(slot)?.border.map(|role| self.role_color(role))
+    }
+
+    pub fn recipe_text(&self, slot: &str) -> Option<Rgba> {
+        self.recipe(slot)?.text.map(|role| self.role_color(role))
+    }
+
+    /// 组件圆角：Recipe 指定时优先，否则用调用方缺省；直角主题统一归零。
+    pub fn recipe_radius(&self, slot: &str, default: f32) -> Pixels {
+        let v = self.recipe(slot).and_then(|r| r.radius).unwrap_or(default);
+        px(if self.sharp { 0. } else { v })
+    }
+
+    pub fn recipe_border_width(&self, slot: &str, default: f32) -> Pixels {
+        px(self
+            .recipe(slot)
+            .and_then(|r| r.border_width)
+            .unwrap_or(default))
+    }
+
+    pub fn recipe_padding(&self, slot: &str, default: f32) -> Pixels {
+        px(self.recipe(slot).and_then(|r| r.padding).unwrap_or(default))
+    }
+
+    pub fn recipe_shadow(&self, slot: &str, default: f32) -> f32 {
+        self.recipe(slot)
+            .and_then(|r| r.shadow)
+            .unwrap_or(default)
+            .clamp(0., 1.)
+    }
+
+    pub fn recipe_blur(&self, slot: &str, default: f32) -> f32 {
+        self.recipe(slot)
+            .and_then(|r| r.blur)
+            .unwrap_or(default)
+            .max(0.)
+    }
+
+    /// 组件字体角色：Recipe 指定时按 `font_*` 取，否则回落调用方给的字体。
+    pub fn recipe_font(&self, slot: &str, fallback: &'static str) -> &'static str {
+        match self.recipe(slot).and_then(|r| r.font) {
+            Some(mt_core::theme::FontRole::Ui) => self.font(),
+            Some(mt_core::theme::FontRole::Body) => self.font_body(),
+            Some(mt_core::theme::FontRole::Title) => self.font_title(),
+            Some(mt_core::theme::FontRole::Mono) => self.font_mono(),
+            None => fallback,
+        }
+    }
+
+    /// 卡片表面 / 描边 / 内距（自定义主题可由 `card` Recipe 覆盖）。
+    pub fn card_fill(&self) -> Rgba {
+        self.recipe_surface("card").unwrap_or(self.panel)
+    }
+
+    pub fn card_line(&self) -> Rgba {
+        self.recipe_border("card").unwrap_or(self.line)
+    }
+
+    pub fn card_pad(&self) -> Pixels {
+        self.recipe_padding("card", 18.)
+    }
+
+    /// 同 [`Self::card_backdrop_layer`]，未声明材质时返回空元素，方便容器无条件 `.child(...)`。
+    pub fn card_material(&self) -> gpui::Div {
+        self.card_backdrop_layer().unwrap_or_else(gpui::div)
+    }
+
+    /// 卡片材质层：铺在卡片内容之下的绝对定位图片（`style.card_background`）。
+    ///
+    /// GPUI 0.3 的 `img` 不支持九宫格切片贴图，这里按声明的不透明度铺满卡片并裁到圆角；
+    /// `slice` 预留给后续自绘切片，当前不影响布局。
+    pub fn card_backdrop_layer(&self) -> Option<gpui::Div> {
+        let bg = self.card_backdrop?;
+        Some(
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full()
+                .rounded(self.card_r())
+                .overflow_hidden()
+                .opacity(bg.opacity)
+                .child(
+                    gpui::img(bg.path.to_string())
+                        .size_full()
+                        .object_fit(gpui::ObjectFit::Fill),
+                ),
+        )
     }
 
     /// 阴影强度系数（自定义主题 `style.shadow`，内置为 1）。
@@ -367,5 +486,74 @@ mod tests {
                 .unwrap();
             assert_eq!(fallback.dark, p.dark);
         }
+    }
+
+    #[test]
+    fn recipes_and_card_backdrop_drive_palette() {
+        let text = r##"{
+            "schema": 1,
+            "id": "recipe-test",
+            "name": "Recipe",
+            "light": {
+                "bg": "#ffffff",
+                "panel": "#f0f0f0",
+                "ink": "#111111",
+                "accent": "#3355ff"
+            },
+            "style": {
+                "card_radius": 10,
+                "card_background": {
+                    "asset": "card-bg",
+                    "slice": 16,
+                    "tile": true,
+                    "opacity": 0.5
+                }
+            },
+            "assets": [
+                { "id": "card-bg", "kind": "image", "path": "cards/card.png" }
+            ],
+            "recipes": {
+                "card": {
+                    "surface": "accent",
+                    "radius": 4,
+                    "border_width": 2,
+                    "padding": 6,
+                    "font": "body"
+                },
+                "button": { "radius": 24 }
+            }
+        }"##;
+        let spec = mt_core::theme::ThemeSpec::parse(text).unwrap();
+        assert!(
+            !spec.validate().iter().any(|i| i.is_error()),
+            "{:?}",
+            spec.validate()
+        );
+        let resolved = spec.resolve(mt_core::theme::ThemeMode::Light).unwrap();
+        let p = Palette::from_resolved(&resolved);
+        assert_eq!(p.recipe_radius("card", 13.), px(4.));
+        assert_eq!(p.card_r(), px(4.));
+        assert_eq!(p.recipe_border_width("card", 1.), px(2.));
+        assert_eq!(p.recipe_padding("card", 18.), px(6.));
+        assert_eq!(p.card_pad(), px(6.));
+        assert_eq!(p.recipe_surface("card"), Some(p.accent));
+        assert_eq!(p.recipe_font("card", "Missing"), p.font_body());
+        assert_eq!(p.recipe_radius("button", 8.), px(24.));
+        // 未声明的插槽回落调用方缺省。
+        assert_eq!(p.recipe_radius("chip", 999.), px(999.));
+        assert!(p.recipe_surface("chip").is_none());
+        assert_eq!(resolved.card_background.as_ref().unwrap().slice, 16.);
+        let with_bg = p.with_card_backdrop(
+            "C:/themes/assets/recipe-test/cards/card.png",
+            16.,
+            true,
+            0.5,
+        );
+        let bg = with_bg.card_backdrop.unwrap();
+        assert_eq!(bg.slice, 16.);
+        assert!(bg.tile);
+        assert!((bg.opacity - 0.5).abs() < 1e-6);
+        assert!(with_bg.card_backdrop_layer().is_some());
+        assert!(p.card_backdrop_layer().is_none());
     }
 }

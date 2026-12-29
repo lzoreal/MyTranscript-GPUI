@@ -658,7 +658,19 @@ impl AppState {
     pub fn palette(&self) -> Palette {
         // 启用了自定义主题库里的主题：直接用 mt-core 解析结果，不再叠内置主题包或旧 CSS。
         if let Some(Ok(resolved)) = self.prefs.theme_library().active_resolved() {
-            return Palette::from_resolved(&resolved);
+            let mut p = Palette::from_resolved(&resolved);
+            if let Some(bg) = &resolved.card_background
+                && let Some(id) = self
+                    .prefs
+                    .theme_library()
+                    .active_spec()
+                    .map(|s| s.id.clone())
+                && let Some(asset) = resolved.assets.iter().find(|a| a.id == bg.asset)
+                && let Some(path) = self.theme_asset_file(&id, &asset.path)
+            {
+                p = p.with_card_backdrop(&path.to_string_lossy(), bg.slice, bg.tile, bg.opacity);
+            }
+            return p;
         }
         let mut p = self.prefs.kind().palette().with_pack(self.prefs.pack());
         // 旧版单槽自定义 CSS 覆盖（兼容路径；可迁成正式主题）。

@@ -37,33 +37,99 @@ pub(crate) fn label_node(p: &Palette, label: &str) -> Div {
 /// 只展示信息、不可点的徽标：与未选中的 chip 同外观，但不带手型光标与 hover 渐变，
 /// 避免用户误以为能点。节目详情里「双语词级文字稿 / 文字稿 N/M 集」这类统计标签用它。
 pub fn badge(p: &Palette, label: &str) -> Div {
+    let custom = p.skeleton.is_some();
     div()
         .flex()
         .items_center()
         .gap(px(5.))
         .h(px(28.))
-        .px(px(11.))
-        .rounded(if p.sharp { px(0.) } else { px(999.) })
-        .border_1()
-        .border_color(p.line)
-        .bg(p.panel)
+        .px(if custom {
+            p.recipe_padding("badge", 11.)
+        } else {
+            px(11.)
+        })
+        .rounded(if custom {
+            p.recipe_radius("badge", 999.)
+        } else if p.sharp {
+            px(0.)
+        } else {
+            px(999.)
+        })
+        .border(if custom {
+            p.recipe_border_width("badge", 1.)
+        } else {
+            px(1.)
+        })
+        .border_color(if custom {
+            p.recipe_border("badge").unwrap_or(p.line)
+        } else {
+            p.line
+        })
+        .bg(if custom {
+            p.recipe_surface("badge").unwrap_or(p.panel)
+        } else {
+            p.panel
+        })
         .text_size(px(11.5))
-        .text_color(p.muted)
+        .text_color(if custom {
+            p.recipe_text("badge").unwrap_or(p.muted)
+        } else {
+            p.muted
+        })
         .child(label_node(p, label))
 }
 
 pub fn chip(motion: &crate::motion::Motion, p: &Palette, label: &str, active: bool) -> Div {
+    let custom = p.skeleton.is_some();
     let base = div()
         .flex()
         .items_center()
         .gap(px(5.))
         .h(px(28.))
-        .px(px(11.))
-        .rounded(if p.sharp { px(0.) } else { px(999.) })
-        .border_1()
+        .px(if custom {
+            p.recipe_padding("chip", 11.)
+        } else {
+            px(11.)
+        })
+        .rounded(if custom {
+            p.recipe_radius("chip", 999.)
+        } else if p.sharp {
+            px(0.)
+        } else {
+            px(999.)
+        })
+        .border(if custom {
+            p.recipe_border_width("chip", 1.)
+        } else {
+            px(1.)
+        })
         .text_size(px(11.5))
         .cursor_pointer()
         .child(label_node(p, label));
+    if custom {
+        let line = p.recipe_border("chip").unwrap_or(p.line);
+        let surface = p.recipe_surface("chip").unwrap_or(p.panel);
+        let ink = p
+            .recipe_text("chip")
+            .unwrap_or(if active { p.accent_ink } else { p.muted });
+        if active {
+            return base
+                .border_color(if p.recipe_border("chip").is_some() {
+                    line
+                } else {
+                    p.accent.opacity(0.5)
+                })
+                .bg(if p.recipe_surface("chip").is_some() {
+                    surface
+                } else {
+                    p.accent.opacity(0.12)
+                })
+                .text_color(ink);
+        }
+        return motion.hover_fade(format!("chip-{label}"), line, p.accent, ink, p.ink)(
+            base.border_color(line).bg(surface).text_color(ink),
+        );
+    }
     if active {
         // `.chip.active`：默认 accent 实心；news 是 ink 实心；console 是透明底 + accent 描边
         match p.kind {

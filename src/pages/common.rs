@@ -15,7 +15,20 @@ pub(super) fn card_shell(p: &Palette, title: &str, small: &str) -> Div {
     // 列表行直接落在暗房底上，靠留白与字重分层（调用方自己加 mt 分隔）。
     if !p.pack.poster() {
         let surv = p.pack == crate::theme::Pack::Surveillance;
-        if p.pack == crate::theme::Pack::Glass2 {
+        if p.skeleton.is_some() {
+            // 自定义主题：卡片外观走 `card` Recipe（圆角/内距/表面/描边），缺省回落风格令牌。
+            card = card
+                .relative()
+                .overflow_hidden()
+                .p(p.card_pad())
+                .rounded(p.card_r())
+                .border(p.recipe_border_width("card", 1.))
+                .border_color(p.card_line())
+                .bg(p.card_fill());
+            if let Some(layer) = p.card_backdrop_layer() {
+                card = card.child(layer);
+            }
+        } else if p.pack == crate::theme::Pack::Glass2 {
             // 真壳 glass2 `.card`：白玻璃渐变（.56→.26）、白 72% 描边、22px 圆角、p18。
             card = card
                 .p(px(18.))

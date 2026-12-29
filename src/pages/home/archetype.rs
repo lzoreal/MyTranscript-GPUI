@@ -200,11 +200,13 @@ impl AppState {
                                 .flex_basis(px(300.))
                                 .flex_grow(1.)
                                 .min_w(px(240.))
+                                .overflow_hidden()
                                 .p(px(12.))
                                 .rounded(card_r)
-                                .bg(p.surface())
+                                .bg(p.card_fill())
                                 .border_1()
-                                .border_color(p.surface_line())
+                                .border_color(p.card_line())
+                                .child(p.card_material())
                                 .cursor_pointer()
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     if let Some(found) = this
@@ -266,13 +268,15 @@ impl AppState {
                         false,
                     ));
                     let mut list = div()
+                        .relative()
                         .flex()
                         .flex_col()
                         .rounded(p.card_r())
                         .border_1()
-                        .border_color(p.surface_line())
-                        .bg(p.surface())
-                        .overflow_hidden();
+                        .border_color(p.card_line())
+                        .bg(p.card_fill())
+                        .overflow_hidden()
+                        .child(p.card_material());
                     for (i, ep) in episodes.iter().take(6).enumerate() {
                         let click_id = ep.id.clone();
                         let r = if p.sharp { 0. } else { p.radius.unwrap_or(6.) };
@@ -433,9 +437,12 @@ impl AppState {
                                 .px(px(12.))
                                 .py(px(8.))
                                 .rounded(p.card_r())
-                                .bg(p.panel)
+                                .bg(p.card_fill())
                                 .border_1()
-                                .border_color(p.line2)
+                                .border_color(p.card_line())
+                                .relative()
+                                .overflow_hidden()
+                                .child(p.card_material())
                                 .cursor_pointer()
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.open_show(&slug, cx);

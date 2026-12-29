@@ -309,7 +309,20 @@ impl AppState {
         let hit_move = hit.clone();
 
         let mut area = div().relative().h(px(h));
-        if !bare {
+        if !bare && p.skeleton.is_some() {
+            // 自定义主题：输入框外观走 `input` Recipe，缺省回落风格令牌。
+            area = area
+                .rounded(p.recipe_radius("input", p.radius.unwrap_or(8.)))
+                .border(p.recipe_border_width("input", 1.))
+                .border_color(if focused {
+                    p.accent
+                } else {
+                    p.recipe_border("input").unwrap_or(p.line)
+                })
+                .bg(p
+                    .recipe_surface("input")
+                    .unwrap_or(if focused { p.panel } else { p.panel2 }));
+        } else if !bare {
             let poster = p.pack.poster();
             let island = p.pack.island();
             area = area

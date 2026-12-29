@@ -773,6 +773,8 @@ impl AppState {
             )));
 
         let paper = div()
+            .relative()
+            .overflow_hidden()
             .w_full()
             .max_w(px(760.))
             .flex()
@@ -780,9 +782,10 @@ impl AppState {
             .px(px(56.))
             .py(px(44.))
             .rounded(px(paper_r))
-            .bg(p.panel)
+            .bg(p.card_fill())
             .border_1()
-            .border_color(p.line)
+            .border_color(p.card_line())
+            .child(p.card_material())
             .when(p.shadow_strength > 0., |d| {
                 d.shadow(vec![
                     BoxShadow::new(px(0.), px(14.), p.shadow().into()).blur_radius(px(40.)),

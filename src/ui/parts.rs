@@ -413,38 +413,51 @@ pub fn hairline(p: &Palette) -> Div {
 pub fn pill_button(motion: &crate::motion::Motion, p: &Palette, label: &str, filled: bool) -> Div {
     // 官方 `player.css`：`.btn{height:var(--ctl-h) 36px;padding:0 14px;border-radius:8px;
     // font-size:var(--fs-caption) 12.5;font-weight:700;border:1px solid transparent;gap:8px}`
+    let custom = p.skeleton.is_some();
     let base = div()
         .flex()
         .items_center()
         .justify_center()
         .gap(px(6.))
         .h(px(36.))
-        .px(px(14.))
-        // 主题各自覆盖 `.btn` 圆角：apple / spotify 是 999px 胶囊，news / plate 是直角
-        .rounded(px(if p.pack == crate::theme::Pack::MinimalMaxi {
-            // 真壳 minimal-maxi `.btn`：无衬线大写胶囊（border-radius 999px）。
-            999.
-        } else if p.pack.island() {
-            // Glass2 / LiquidGlass `.btn` 统一胶囊圆角。
-            999.
-        } else if p.sharp {
-            0.
+        .px(if custom {
+            p.recipe_padding("button", 14.)
         } else {
-            match p.kind {
-                crate::theme::Kind::Apple | crate::theme::Kind::Spotify => 999.,
-                crate::theme::Kind::News
-                | crate::theme::Kind::Plate
-                | crate::theme::Kind::Console => 0.,
-                _ => 8.,
-            }
-        }))
-        .border_1()
+            px(14.)
+        })
+        // 主题各自覆盖 `.btn` 圆角：apple / spotify 是 999px 胶囊，news / plate 是直角
+        .rounded(if custom {
+            p.recipe_radius("button", 8.)
+        } else {
+            px(if p.pack == crate::theme::Pack::MinimalMaxi {
+                // 真壳 minimal-maxi `.btn`：无衬线大写胶囊（border-radius 999px）。
+                999.
+            } else if p.pack.island() {
+                // Glass2 / LiquidGlass `.btn` 统一胶囊圆角。
+                999.
+            } else if p.sharp {
+                0.
+            } else {
+                match p.kind {
+                    crate::theme::Kind::Apple | crate::theme::Kind::Spotify => 999.,
+                    crate::theme::Kind::News
+                    | crate::theme::Kind::Plate
+                    | crate::theme::Kind::Console => 0.,
+                    _ => 8.,
+                }
+            })
+        })
+        .border(if custom {
+            p.recipe_border_width("button", 1.)
+        } else {
+            px(1.)
+        })
         .text_size(px(12.5))
         .font_weight(FontWeight::BOLD)
         .cursor_pointer();
     if filled {
         // `.btn.primary`：accent 实心；news 是 ink 实心
-        let (bg, fg) = if p.pack == crate::theme::Pack::MinimalMaxi {
+        let (mut bg, mut fg) = if p.pack == crate::theme::Pack::MinimalMaxi {
             // 真壳 minimal-maxi `.btn.primary`：墨黑底白字（红色只用于眉标/进度）。
             (p.ink, p.panel)
         } else {
@@ -453,9 +466,20 @@ pub fn pill_button(motion: &crate::motion::Motion, p: &Palette, label: &str, fil
                 _ => (p.accent, p.on_accent),
             }
         };
+        if custom {
+            // 自定义主题：`button` Recipe 的 surface/text 覆盖实心按钮底色与字色。
+            if let Some(v) = p.recipe_surface("button") {
+                bg = v;
+            }
+            if let Some(v) = p.recipe_text("button") {
+                fg = v;
+            }
+        }
         // 实心钮 hover 是「底色换成 accent2」，描边同色跟着走；底色也用 wash 叠一层，
         // 保证按下瞬间不出白闪（透明 wash 在 0 进度时不可见）。
-        let edge = if p.kind == crate::theme::Kind::Console {
+        let edge = if custom {
+            p.recipe_border("button").unwrap_or(bg)
+        } else if p.kind == crate::theme::Kind::Console {
             p.accent_ink
         } else {
             bg
@@ -530,10 +554,25 @@ pub fn pill_button(motion: &crate::motion::Motion, p: &Palette, label: &str, fil
                     .child(label_node(p, label)),
             )
         } else {
-            motion.hover_fade(format!("pill-{label}"), p.line, hover_line, p.muted, p.ink)(
-                base.bg(ghost_bg)
-                    .border_color(ghost_line)
-                    .text_color(p.muted)
+            let surface = if custom {
+                p.recipe_surface("button").unwrap_or(ghost_bg)
+            } else {
+                ghost_bg
+            };
+            let line = if custom {
+                p.recipe_border("button").unwrap_or(ghost_line)
+            } else {
+                ghost_line
+            };
+            let ink = if custom {
+                p.recipe_text("button").unwrap_or(p.muted)
+            } else {
+                p.muted
+            };
+            motion.hover_fade(format!("pill-{label}"), line, hover_line, ink, p.ink)(
+                base.bg(surface)
+                    .border_color(line)
+                    .text_color(ink)
                     .child(label_node(p, label)),
             )
         }
