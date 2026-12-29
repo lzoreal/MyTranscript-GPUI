@@ -7,6 +7,7 @@
 //! - 旧版单槽 `css_override` 通过 [`ThemeSpec::from_legacy`] 迁成正式主题。
 
 mod color;
+mod library;
 mod schema;
 mod spec;
 #[cfg(test)]
@@ -14,6 +15,7 @@ mod tests;
 mod tokens;
 
 pub use color::Color;
+pub use library::ThemeLibrary;
 pub use schema::json_schema;
 pub use spec::{LEGACY_CSS_VARS, ThemeSpec, parse_color, parse_legacy_css};
 pub use tokens::{COLOR_FIELDS, REQUIRED_FIELDS, ResolvedTokens, ThemeTokens, tokens_for_mode};

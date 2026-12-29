@@ -402,3 +402,61 @@ fn sorted(mut v: Vec<&String>) -> Vec<&String> {
     v.sort();
     v
 }
+
+#[test]
+fn color_from_rgba_u32_is_inverse() {
+    for v in [0x0000_00ff, 0xf5f6_fbff, 0xffffff1f, 0x1234_5678] {
+        assert_eq!(Color::from_rgba_u32(v).rgba_u32(), v);
+    }
+}
+
+#[test]
+fn library_crud_id_generation_and_activation() {
+    let mut lib = ThemeLibrary::default();
+    let id = lib.unique_id("晨间 纸张!");
+    assert_eq!(id, "theme");
+    let mut a = minimal_spec();
+    a.id = "morning-paper".into();
+    lib.upsert(a.clone());
+    assert_eq!(lib.unique_id("Morning Paper"), "morning-paper-2");
+    assert_eq!(lib.unique_id("!!!"), "theme");
+
+    assert!(lib.activate("morning-paper", ThemeMode::Dark));
+    assert!(!lib.activate("missing", ThemeMode::Light));
+    assert_eq!(lib.active_spec().unwrap().id, "morning-paper");
+    let resolved = lib.active_resolved().unwrap().unwrap();
+    assert_eq!(resolved.mode, ThemeMode::Light, "只有 light 时回退到 light");
+
+    // 覆盖同 id 不增加数量
+    let mut b = a.clone();
+    b.name = "改名".into();
+    lib.upsert(b);
+    assert_eq!(lib.themes.len(), 1);
+    assert_eq!(lib.get("morning-paper").unwrap().name, "改名");
+
+    assert!(lib.remove("morning-paper"));
+    assert!(lib.active.is_empty());
+    assert!(lib.active_resolved().is_none());
+    assert!(lib.validate_all().iter().all(|i| !i.is_error()));
+}
+
+#[test]
+fn library_validate_all_and_serde_roundtrip() {
+    let mut lib = ThemeLibrary::default();
+    let mut a = minimal_spec();
+    a.light.as_mut().unwrap().bg = Some("nope".into());
+    lib.upsert(a);
+    lib.active = "ghost".into();
+    let issues = lib.validate_all();
+    assert!(issues.iter().any(|i| i.field == "morning-paper:light.bg"));
+    assert!(issues.iter().any(|i| i.field == "active"));
+
+    let mut good = ThemeLibrary::default();
+    let mut spec = minimal_spec();
+    spec.id = "paper".into();
+    good.upsert(spec);
+    good.activate("paper", ThemeMode::Dark);
+    let text = serde_json::to_string(&good).unwrap();
+    let back: ThemeLibrary = serde_json::from_str(&text).unwrap();
+    assert_eq!(back, good);
+}

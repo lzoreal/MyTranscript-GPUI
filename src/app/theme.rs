@@ -16,6 +16,9 @@ impl AppState {
         if let Some(pk) = pack {
             *self.prefs.pack_mut() = pk;
         }
+        if kind.is_some() || pack.is_some() {
+            self.prefs.theme_library_mut().deactivate();
+        }
         *self.ui.theme_pop_open_mut() = false;
         self.poster_top_hide(cx);
         self.save();
@@ -24,6 +27,17 @@ impl AppState {
 
     /// 工具抽屉「外观与主题」：真壳 `#themeBtn` 是在最近浅色/深色之间切换，不是跳设置页。
     pub(crate) fn toggle_light_dark(&mut self, cx: &mut Context<Self>) {
+        // 当前启用自定义主题时，明暗切换翻的是主题库的 active_mode，不动内置主题对。
+        if self.prefs.theme_library().active_spec().is_some() {
+            let lib = self.prefs.theme_library_mut();
+            lib.active_mode = match lib.active_mode {
+                mt_core::theme::ThemeMode::Light => mt_core::theme::ThemeMode::Dark,
+                mt_core::theme::ThemeMode::Dark => mt_core::theme::ThemeMode::Light,
+            };
+            self.save();
+            cx.notify();
+            return;
+        }
         let cur = (self.prefs.kind(), self.prefs.pack());
         let dark = self.palette().dark;
         let mut pair = *self.ui.theme_pair();
@@ -314,8 +328,12 @@ impl AppState {
     }
 
     pub fn palette(&self) -> Palette {
+        // 启用了自定义主题库里的主题：直接用 mt-core 解析结果，不再叠内置主题包或旧 CSS。
+        if let Some(Ok(resolved)) = self.prefs.theme_library().active_resolved() {
+            return Palette::from_resolved(&resolved);
+        }
         let mut p = self.prefs.kind().palette().with_pack(self.prefs.pack());
-        // 自定义主题 CSS 里的 `--变量: #hex` 覆盖到色板上（官方也靠 CSS 变量换肤）
+        // 旧版单槽自定义 CSS 覆盖（兼容路径；可迁成正式主题）。
         p.apply_css(self.prefs.css_override());
         p
     }

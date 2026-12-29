@@ -42,7 +42,7 @@ fn default_schema() -> u32 {
 ///
 /// `light` / `dark` 至少给一套；只给一套时另一种模式会复用同一套颜色并在校验里得到警告。
 /// 颜色是稀疏的：每套只要求 `bg` / `panel` / `ink` / `accent`，其余由解析器派生。
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ThemeSpec {
     #[serde(default = "default_schema")]

@@ -266,6 +266,9 @@ pub struct Saved {
     pub html_override: String,
     #[serde(default)]
     pub region_json: String,
+    /// 自定义主题库：多主题对象 + 当前启用的自定义主题与亮暗模式；老档缺省为空库。
+    #[serde(default)]
+    pub theme_library: crate::theme::ThemeLibrary,
     /// 收听流水 —— 统计页的真数据源
     #[serde(default, deserialize_with = "de_listen")]
     pub listen_log: Vec<ListenEntry>,
@@ -463,6 +466,7 @@ impl Default for Saved {
             skeleton: d_skeleton(),
             html_override: String::new(),
             region_json: String::new(),
+            theme_library: crate::theme::ThemeLibrary::default(),
             listen_log: vec![],
             custom: vec![],
             study: Study::default(),
@@ -712,11 +716,36 @@ pub fn merge_saved(local: &Saved, incoming: &Saved) -> Saved {
         }
     }
 
+    if let Some(inc_lib) = inc
+        .get("theme_library")
+        .and_then(|v| serde_json::from_value::<crate::theme::ThemeLibrary>(v.clone()).ok())
+    {
+        let mut merged = l
+            .get("theme_library")
+            .and_then(|v| serde_json::from_value::<crate::theme::ThemeLibrary>(v.clone()).ok())
+            .unwrap_or_default();
+        for theme in inc_lib.themes {
+            if merged.get(&theme.id).is_none() {
+                merged.themes.push(theme);
+            }
+        }
+        if merged.active.is_empty()
+            && !inc_lib.active.is_empty()
+            && merged.get(&inc_lib.active).is_some()
+        {
+            merged.active = inc_lib.active;
+            merged.active_mode = inc_lib.active_mode;
+        }
+        if let Ok(v) = serde_json::to_value(&merged) {
+            l.insert("theme_library".to_string(), v);
+        }
+    }
+
     let handled: HashSet<&str> = STRING_SETS
         .iter()
         .copied()
         .chain(ITEM_SETS.iter().map(|(k, _)| *k))
-        .chain(["study"])
+        .chain(["study", "theme_library"])
         .chain(POSITION_KEYS.iter().copied())
         .chain(MAP_KEYS.iter().copied())
         .chain(EXCLUDED_SYNC_KEYS.iter().copied())

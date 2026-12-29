@@ -14,6 +14,7 @@ pub struct Prefs {
     css_override: String,
     html_override: String,
     region_json: String,
+    theme_library: mt_core::theme::ThemeLibrary,
     sidebar: bool,
     /// 减弱动效（AES-14）：等价 prefers-reduced-motion，落盘；环境变量 `MYT_REDUCED_MOTION` 仍可强制开启。
     reduced_motion: bool,
@@ -98,6 +99,7 @@ impl Default for Prefs {
             css_override: String::new(),
             html_override: String::new(),
             region_json: String::new(),
+            theme_library: mt_core::theme::ThemeLibrary::default(),
             sidebar: true,
             reduced_motion: false,
             global_hotkeys: true,
@@ -178,6 +180,7 @@ impl Prefs {
             css_override: s.css_override.clone(),
             html_override: s.html_override.clone(),
             region_json: s.region_json.clone(),
+            theme_library: s.theme_library.clone(),
             sidebar: s.sidebar,
             reduced_motion: s.reduced_motion,
             global_hotkeys: s.global_hotkeys,
@@ -262,6 +265,7 @@ impl Prefs {
         s.css_override = self.css_override.clone();
         s.html_override = self.html_override.clone();
         s.region_json = self.region_json.clone();
+        s.theme_library = self.theme_library.clone();
         s.sidebar = self.sidebar;
         s.reduced_motion = self.reduced_motion;
         s.global_hotkeys = self.global_hotkeys;
@@ -377,6 +381,12 @@ impl Prefs {
     }
     pub fn region_json_mut(&mut self) -> &mut String {
         &mut self.region_json
+    }
+    pub fn theme_library(&self) -> &mt_core::theme::ThemeLibrary {
+        &self.theme_library
+    }
+    pub fn theme_library_mut(&mut self) -> &mut mt_core::theme::ThemeLibrary {
+        &mut self.theme_library
     }
     pub fn sidebar(&self) -> bool {
         self.sidebar
@@ -754,6 +764,17 @@ mod tests {
     /// 每个字段都必须能存进去再读回来；漏一个就在重启后丢设置。
     #[test]
     fn every_field_round_trips_through_saved() {
+        let mut theme = mt_core::theme::ThemeSpec::new("t1", "测试主题");
+        theme.light = Some(mt_core::theme::ThemeTokens {
+            bg: Some("#ffffff".into()),
+            panel: Some("#fafafa".into()),
+            ink: Some("#111111".into()),
+            accent: Some("#7a4b12".into()),
+            ..Default::default()
+        });
+        let mut library = mt_core::theme::ThemeLibrary::default();
+        library.upsert(theme);
+        library.activate("t1", mt_core::theme::ThemeMode::Dark);
         let p = Prefs {
             kind: Kind::Console,
             pack: Pack::MonoTech,
@@ -763,6 +784,7 @@ mod tests {
             css_override: "css".into(),
             html_override: "html".into(),
             region_json: "rj".into(),
+            theme_library: library,
             sidebar: false,
             reduced_motion: true,
             global_hotkeys: false,

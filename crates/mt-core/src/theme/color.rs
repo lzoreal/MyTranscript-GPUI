@@ -69,6 +69,16 @@ impl Color {
         }
     }
 
+    /// 从 0xRRGGBBAA 数值还原（与 `rgba_u32` 互逆）。
+    pub fn from_rgba_u32(v: u32) -> Color {
+        Color {
+            r: (v >> 24) as u8,
+            g: (v >> 16) as u8,
+            b: (v >> 8) as u8,
+            a: v as u8,
+        }
+    }
+
     /// 与 `gpui::rgba` / `from_hex` 的 0xRRGGBBAA 数值一致。
     pub fn rgba_u32(self) -> u32 {
         (u32::from(self.r) << 24)

@@ -333,6 +333,7 @@ impl AppState {
             skeleton: base.skeleton,
             html_override: base.html_override,
             region_json: base.region_json,
+            theme_library: base.theme_library,
         };
         self.prefs.fill_saved(&mut saved);
         if self.rt.graph_env_forced() {

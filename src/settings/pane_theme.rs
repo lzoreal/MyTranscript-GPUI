@@ -11,6 +11,7 @@ impl AppState {
     pub(crate) fn pane_theme(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
         let now_kind = self.prefs.kind();
         let now_pack = self.prefs.pack();
+        let builtin_active = self.prefs.theme_library().active_spec().is_none();
         // 官方 `.theme-grid`：4 列等宽（卡宽 = (面板宽 - 3×10) / 4，1120 下 196），
         // 12 张内置卡 + 第 4 行第 1 张「存为自定义主题」。
         type Card = (
@@ -27,7 +28,7 @@ impl AppState {
                 k.label(),
                 None,
                 k.palette(),
-                now_pack == Pack::None && now_kind == k,
+                builtin_active && now_pack == Pack::None && now_kind == k,
                 Some(k),
                 None,
             ));
@@ -37,7 +38,7 @@ impl AppState {
                 pk.label(),
                 Some("竖栏档"),
                 now_kind.palette().with_pack(pk),
-                now_pack == pk,
+                builtin_active && now_pack == pk,
                 None,
                 Some(pk),
             ));
@@ -194,6 +195,7 @@ impl AppState {
                     if let Some(pk) = pp {
                         *this.prefs.pack_mut() = pk;
                     }
+                    this.prefs.theme_library_mut().deactivate();
                     this.save();
                     cx.notify();
                 }));

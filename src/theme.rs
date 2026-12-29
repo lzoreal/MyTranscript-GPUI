@@ -324,6 +324,45 @@ pub struct Palette {
 }
 
 impl Palette {
+    /// 把 mt-core 解析出的自定义主题映射成渲染层调色板：
+    /// 颜色逐项来自解析令牌，外壳/衬线/直角来自解析后的样式，不再叠任何主题包装饰。
+    pub fn from_resolved(r: &mt_core::theme::ResolvedTheme) -> Palette {
+        let c = |v: mt_core::theme::Color| rgba(v.rgba_u32());
+        let t = &r.tokens;
+        Palette {
+            kind: Kind::Prototype,
+            pack: Pack::None,
+            bg: c(t.bg),
+            panel: c(t.panel),
+            panel2: c(t.panel2),
+            ink: c(t.ink),
+            soft: c(t.soft),
+            muted: c(t.muted),
+            dim: c(t.dim),
+            bright: c(t.bright),
+            line: c(t.line),
+            line2: c(t.line2),
+            accent: c(t.accent),
+            accent2: c(t.accent2),
+            accent_ink: c(t.accent_ink),
+            on_accent: c(t.on_accent),
+            track: c(t.track),
+            coverbg: c(t.coverbg),
+            nav: c(t.nav),
+            nav2: c(t.nav2),
+            nav_in: c(t.nav_in),
+            nav_muted: c(t.nav_muted),
+            nav_line: c(t.nav_line),
+            dark: r.dark,
+            serif: r.style.serif,
+            sharp: r.style.sharp,
+            shell: match r.layout.shell {
+                mt_core::theme::Shell::Side => Shell::Side,
+                mt_core::theme::Shell::Top => Shell::Top,
+            },
+        }
+    }
+
     /// 瞬时状态色：正在读取 / 直播中 / 查找命中 / 静音 / 错误 / AI 处理中。
     /// 海报墙包里紫色不再当第二强调色（`accent2` 已是中性暖灰），只在状态位出现；
     /// 其它主题沿用 `accent2`，像素不变。

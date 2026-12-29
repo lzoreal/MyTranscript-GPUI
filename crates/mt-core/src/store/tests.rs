@@ -21,6 +21,59 @@ fn old_doc_default_helper_covers_v1_and_v2() {
     assert_old_docs_default("off_modules", |s| s.off_modules.is_empty());
 }
 
+/// 老档没有主题库：默认空库、未启用自定义主题。
+#[test]
+fn old_docs_have_empty_theme_library() {
+    assert_old_docs_default("theme_library", |s| {
+        s.theme_library.themes.is_empty()
+            && s.theme_library.active.is_empty()
+            && s.theme_library.active_mode == crate::theme::ThemeMode::Light
+    });
+}
+
+/// 主题库能随存档往返，并在合并另一台设备存档时按 id 取并集（不覆盖本地同名主题）。
+#[test]
+fn theme_library_roundtrips_and_merges_by_id() {
+    let mut spec = crate::theme::ThemeSpec::new("paper", "纸张");
+    spec.light = Some(crate::theme::ThemeTokens {
+        bg: Some("#faf8f3".into()),
+        panel: Some("#fffdf8".into()),
+        ink: Some("#14130f".into()),
+        accent: Some("#8a5a15".into()),
+        ..Default::default()
+    });
+    let mut lib = crate::theme::ThemeLibrary::default();
+    lib.upsert(spec);
+    lib.activate("paper", crate::theme::ThemeMode::Dark);
+    let s = Saved {
+        theme_library: lib.clone(),
+        ..Default::default()
+    };
+    let raw = serde_json::to_string(&s).unwrap();
+    let back = parse(&raw).unwrap();
+    assert_eq!(back.theme_library, lib);
+
+    let mut local = Saved::default();
+    let mut local_theme = crate::theme::ThemeSpec::new("local", "本地");
+    local_theme.light = lib.themes[0].light.clone();
+    local.theme_library.upsert(local_theme);
+    let merged = merge_saved(&local, &s);
+    assert!(merged.theme_library.get("local").is_some());
+    assert!(merged.theme_library.get("paper").is_some());
+    assert_eq!(
+        merged.theme_library.active, "paper",
+        "本地没有启用自定义主题时沿用另一台的启用项"
+    );
+
+    let mut local_active = local.clone();
+    local_active.theme_library.active = "local".into();
+    let merged = merge_saved(&local_active, &s);
+    assert_eq!(
+        merged.theme_library.active, "local",
+        "本地已有启用主题时不覆盖"
+    );
+}
+
 /// 老档没有 `subscribed_explicit`：默认 false，让恢复层继续沿用首启种子。
 #[test]
 fn old_docs_keep_subscription_flag_unset() {
