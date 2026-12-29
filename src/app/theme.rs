@@ -427,6 +427,17 @@ impl AppState {
     }
 
     /// 自定义主题的装饰特效层（低动效/强度 0 时自动隐身）。
+    /// 当前主题是否启用了需要 tick 推进的装饰特效（关闭动效时返回 false）。
+    pub(crate) fn theme_fx_active(&self) -> bool {
+        let Some(spec) = self.current_theme_spec() else {
+            return false;
+        };
+        let fx = &spec.effects;
+        fx.intensity > 0.0
+            && (fx.background != mt_core::theme::EffectKind::None || fx.cover_glow)
+            && !crate::motion::reduced_motion()
+    }
+
     pub(crate) fn theme_effects_layer(&self, p: &Palette, vw: f32, vh: f32) -> Option<Div> {
         let spec = self.current_theme_spec()?;
         let fx = &spec.effects;
@@ -439,13 +450,16 @@ impl AppState {
         if k <= 0.0 || crate::motion::reduced_motion() {
             return None;
         }
+        let phase = self.ui.fx_phase() as f32;
         use mt_core::theme::EffectKind;
         match kind {
             EffectKind::None => None,
             EffectKind::Glow => {
                 use gpui::{linear_color_stop, linear_gradient};
+                // 呼吸：30fps 下约 3.2 秒一个周期。
+                let breath = 0.75 + 0.25 * (phase * 0.065).sin();
                 let line = gpui::Rgba {
-                    a: 0.22 * k,
+                    a: 0.22 * k * breath,
                     ..p.accent
                 };
                 let clear = gpui::Rgba { a: 0.0, ..p.accent };
@@ -521,7 +535,9 @@ impl AppState {
                     .left_0()
                     .size_full()
                     .overflow_hidden();
-                let mut seed: u32 = 0x9e37_79b9;
+                // 每 3 帧换一次种子，既像胶片颗粒又不会每帧闪得刺眼。
+                let mut seed: u32 =
+                    0x9e37_79b9 ^ ((phase as u32 / 3).wrapping_mul(0x9e37_79b9));
                 let mut next = || {
                     seed ^= seed << 13;
                     seed ^= seed >> 17;
@@ -545,18 +561,20 @@ impl AppState {
                 Some(layer)
             }
             EffectKind::Ripple => {
-                let ring = gpui::Rgba {
-                    a: 0.18 * k,
-                    ..p.accent
-                };
                 let mut layer = div()
                     .absolute()
                     .top_0()
                     .left_0()
                     .size_full()
                     .overflow_hidden();
-                for i in 1..=6 {
-                    let r = (vw.min(vh) * 0.09) * i as f32;
+                // 向外扩散的波纹环（30fps 下约 2 秒循环）。
+                for i in 0..5 {
+                    let t = ((phase * 0.016) + i as f32 / 5.0) % 1.0;
+                    let r = vw.min(vh) * (0.06 + 0.30 * t);
+                    let ring = gpui::Rgba {
+                        a: (1.0 - t) * 0.22 * k,
+                        ..p.accent
+                    };
                     layer = layer.child(
                         div()
                             .absolute()
@@ -568,6 +586,37 @@ impl AppState {
                             .border_color(ring),
                     );
                 }
+                // 底部动态波形底纹：条高按正弦 + 相位起伏。
+                let bars = 64usize;
+                let mut wave = div()
+                    .absolute()
+                    .left_0()
+                    .right_0()
+                    .bottom_0()
+                    .h(px(vh * 0.22))
+                    .flex()
+                    .items_end()
+                    .justify_between()
+                    .overflow_hidden();
+                for i in 0..bars {
+                    let x = i as f32 / bars as f32 * std::f32::consts::TAU;
+                    let amp = 0.35
+                        + 0.35 * (x * 2.0 + phase * 0.11).sin()
+                        + 0.20 * (x * 5.0 - phase * 0.07).sin();
+                    let h = (vh * 0.22) * (amp.clamp(0.0, 1.0)) * 0.7 + 2.0;
+                    let bar = gpui::Rgba {
+                        a: 0.10 + 0.16 * k,
+                        ..p.accent
+                    };
+                    wave = wave.child(
+                        div()
+                            .w(px((vw / bars as f32) * 0.55))
+                            .h(px(h))
+                            .bg(bar)
+                            .rounded_t(px(2.0)),
+                    );
+                }
+                layer = layer.child(wave);
                 Some(layer)
             }
         }
@@ -643,6 +692,57 @@ impl AppState {
                 .map_err(|e| format!("复制资源 {} 失败：{e}", asset.id))?;
         }
         Ok(())
+    }
+
+    /// 统计主题资源目录里的文件数与总字节数。
+    pub(crate) fn theme_asset_stats(theme_id: &str) -> (usize, u64) {
+        let dir = Self::theme_asset_dir(theme_id);
+        let mut count = 0usize;
+        let mut bytes = 0u64;
+        fn walk(dir: &std::path::Path, count: &mut usize, bytes: &mut u64) {
+            let Ok(rd) = std::fs::read_dir(dir) else {
+                return;
+            };
+            for entry in rd.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    walk(&path, count, bytes);
+                } else if let Ok(meta) = entry.metadata()
+                    && meta.is_file()
+                {
+                    *count += 1;
+                    *bytes += meta.len();
+                }
+            }
+        }
+        walk(&dir, &mut count, &mut bytes);
+        (count, bytes)
+    }
+
+    /// 清理主题资源目录里未被 theme.json 声明的残留文件，返回删除数量。
+    pub(crate) fn cleanup_theme_assets(theme_id: &str, declared: &[String]) -> usize {
+        let dir = Self::theme_asset_dir(theme_id);
+        let declared: std::collections::HashSet<&str> =
+            declared.iter().map(String::as_str).collect();
+        let mut removed = 0usize;
+        fn walk(dir: &std::path::Path, root: &std::path::Path, declared: &std::collections::HashSet<&str>, removed: &mut usize) {
+            let Ok(rd) = std::fs::read_dir(dir) else {
+                return;
+            };
+            for entry in rd.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    walk(&path, root, declared, removed);
+                } else if let Ok(rel) = path.strip_prefix(root) {
+                    let rel = rel.to_string_lossy().replace('\\', "/");
+                    if !declared.contains(rel.as_str()) && std::fs::remove_file(&path).is_ok() {
+                        *removed += 1;
+                    }
+                }
+            }
+        }
+        walk(&dir, &dir, &declared, &mut removed);
+        removed
     }
 
     /// 把当前自定义主题声明的字体资源注册进 GPUI 文本系统（每个文件只加载一次）。

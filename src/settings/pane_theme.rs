@@ -441,6 +441,8 @@ impl AppState {
                 let aname = active.name.clone();
                 let copy_id = lib.unique_id(&format!("{aid}-copy"));
                 let copy_name = format!("{aname} 副本");
+                let (asset_count, asset_bytes) = AppState::theme_asset_stats(&aid);
+                let aid_clean = aid.clone();
                 block = block.child(
                     div()
                         .flex()
@@ -451,8 +453,24 @@ impl AppState {
                                 .flex_1()
                                 .text_size(px(11.))
                                 .text_color(p.muted)
-                                .child(format!("当前：{aname}")),
+                                .child(format!(
+                                    "当前：{aname} · 资源 {asset_count} · {} KB",
+                                    asset_bytes / 1024
+                                )),
                         )
+                        .child(btn("清理", "thb-clean", false).on_click(cx.listener(
+                            move |this, _, _, cx| {
+                                let declared: Vec<String> = this
+                                    .prefs
+                                    .theme_library()
+                                    .active_spec()
+                                    .map(|s| s.assets.iter().map(|a| a.path.clone()).collect())
+                                    .unwrap_or_default();
+                                let removed = AppState::cleanup_theme_assets(&aid_clean, &declared);
+                                this.toast(format!("已清理 {removed} 个未引用资源"), cx);
+                                cx.notify();
+                            },
+                        )))
                         .child(btn("编辑", "thb-edit", false).on_click(cx.listener(
                             |this, _, _, cx| {
                                 if let Some(active) =

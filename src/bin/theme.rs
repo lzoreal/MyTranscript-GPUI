@@ -921,9 +921,106 @@ fn cmd_bundle(args: &[String]) -> i32 {
         Ok(o) => o,
         Err(m) => return fail_usage(&m),
     };
-    let Some(path) = opts.pos.first() else {
+    if opts.pos.is_empty() {
         return usage();
-    };
+    }
+    if opts.pos.len() > 1 {
+        let out = opts
+            .flag("out")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("out").join("theme-bundles"));
+        if let Err(e) = std::fs::create_dir_all(&out) {
+            let _ = emit(&json!({ "ok": false, "error": format!("创建主题包目录失败：{e}") }));
+            return 1;
+        }
+        let explicit = opts.flag("assets").map(|s| s.to_string());
+        let mut rows = Vec::new();
+        for path in &opts.pos {
+            let spec = match load(path) {
+                Ok(s) => s,
+                Err(issues) => {
+                    let _ = emit(&json!({ "ok": false, "path": path, "issues": issues }));
+                    return 1;
+                }
+            };
+            let issues = spec.validate();
+            if issues.iter().any(|i| i.is_error()) {
+                let _ = emit(&json!({ "ok": false, "path": path, "issues": issues }));
+                return 1;
+            }
+            let dir = out.join(&spec.id);
+            if let Err(e) = std::fs::create_dir_all(&dir) {
+                let _ = emit(&json!({ "ok": false, "error": format!("创建主题目录失败：{e}") }));
+                return 1;
+            }
+            let copied = match copy_declared_assets(
+                &spec,
+                path,
+                explicit.as_deref(),
+                &dir.join("assets"),
+            ) {
+                Ok(list) => list,
+                Err(e) => {
+                    let _ = emit(&json!({ "ok": false, "id": spec.id, "error": e }));
+                    return 1;
+                }
+            };
+            if let Err(e) = std::fs::write(dir.join("theme.json"), spec.to_json()) {
+                let _ = emit(&json!({ "ok": false, "error": format!("写入 theme.json 失败：{e}") }));
+                return 1;
+            }
+            let png = dir.join("preview.png");
+            if let Err(e) = raster::write_package_preview(&spec, &png, &|rel| {
+                locate_asset(path, explicit.as_deref(), rel)
+            }) {
+                let _ = emit(&json!({ "ok": false, "id": spec.id, "error": e }));
+                return 1;
+            }
+            let theme_manifest = json!({
+                "schema": spec.schema,
+                "id": spec.id,
+                "name": spec.name,
+                "author": spec.author,
+                "theme": "theme.json",
+                "preview": "preview.png",
+                "assets": spec.assets,
+            });
+            let _ = std::fs::write(
+                dir.join("manifest.json"),
+                serde_json::to_string_pretty(&theme_manifest).unwrap_or_default(),
+            );
+            rows.push(json!({
+                "id": spec.id,
+                "name": spec.name,
+                "dir": dir.display().to_string(),
+                "preview": png.display().to_string(),
+                "assets": copied,
+                "warnings": issues.len(),
+            }));
+        }
+        let manifest = json!({
+            "schema": 1,
+            "kind": "multi-theme",
+            "themes": rows.iter().map(|r| json!({
+                "id": r["id"],
+                "name": r["name"],
+                "dir": r["id"],
+            })).collect::<Vec<_>>(),
+        });
+        let _ = std::fs::write(
+            out.join("manifest.json"),
+            serde_json::to_string_pretty(&manifest).unwrap_or_default(),
+        );
+        let _ = emit(&json!({
+            "ok": true,
+            "action": "bundle-many",
+            "dir": out.display().to_string(),
+            "count": rows.len(),
+            "themes": rows,
+        }));
+        return 0;
+    }
+    let path = &opts.pos[0];
     let spec = match load(path) {
         Ok(s) => s,
         Err(issues) => {
@@ -1844,6 +1941,38 @@ mod tests {
                 .expect("baseline for preset");
             assert_eq!(actual, want, "{} 预览基线漂移", preset.id);
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn bundle_many_writes_multi_theme_package() {
+        let dir = std::env::temp_dir().join(format!("myt-theme-many-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let a = dir.join("a.json");
+        let b = dir.join("b.json");
+        std::fs::write(&a, spec("theme-a", "#112233", ThemeLayout::default()).to_json()).unwrap();
+        std::fs::write(&b, spec("theme-b", "#445566", ThemeLayout::default()).to_json()).unwrap();
+        let out = dir.join("bundle");
+        assert_eq!(
+            run(&[
+                "bundle".into(),
+                a.display().to_string(),
+                b.display().to_string(),
+                "--out".into(),
+                out.display().to_string(),
+            ]),
+            0
+        );
+        assert!(out.join("manifest.json").is_file());
+        assert!(out.join("theme-a/theme.json").is_file());
+        assert!(out.join("theme-a/preview.png").is_file());
+        assert!(out.join("theme-b/theme.json").is_file());
+        assert!(out.join("theme-b/preview.png").is_file());
+        let manifest: Value =
+            serde_json::from_str(&std::fs::read_to_string(out.join("manifest.json")).unwrap()).unwrap();
+        assert_eq!(manifest["kind"], "multi-theme");
+        assert_eq!(manifest["themes"].as_array().unwrap().len(), 2);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

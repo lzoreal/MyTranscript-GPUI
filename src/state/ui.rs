@@ -83,6 +83,8 @@ pub struct Ui {
     theme_pair: crate::theme::ThemePair,
     /// 结构化主题编辑器会话（仅本次会话）
     theme_edit: ThemeEditUi,
+    /// 主题特效动画相位（tick 递增，用于辉光呼吸 / 波纹 / 波形）。
+    fx_phase: u32,
     /// 工具抽屉底部「快捷键」折叠提示是否展开
     tools_hint_open: bool,
     /// 液态玻璃首页「三步开始」引导是否已跳过/收起（仅本次会话）
@@ -432,6 +434,7 @@ impl Ui {
             set_sec_gen: 0,
             theme_pop_rect: None,
             theme_edit: ThemeEditUi::default(),
+            fx_phase: 0,
             theme_pair: crate::theme::ThemePair::load(),
             tools_hint_open: false,
             guide_hidden: false,
@@ -887,6 +890,12 @@ impl Ui {
     }
     pub fn take_undo(&mut self) -> Option<UndoAction> {
         self.undo.take()
+    }
+    pub fn fx_phase(&self) -> u32 {
+        self.fx_phase
+    }
+    pub fn fx_phase_mut(&mut self) -> &mut u32 {
+        &mut self.fx_phase
     }
     pub fn theme_edit(&self) -> &ThemeEditUi {
         &self.theme_edit

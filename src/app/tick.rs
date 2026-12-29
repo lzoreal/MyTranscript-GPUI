@@ -26,6 +26,10 @@ impl AppState {
         if self.poll_theme_hot() {
             dirty = true;
         }
+        if self.theme_fx_active() {
+            *self.ui.fx_phase_mut() = self.ui.fx_phase().wrapping_add(1);
+            dirty = true;
+        }
         let radio_catalog_updated = crate::feed::take_radio_catalog_updated();
         if crate::data::take_year_end_updated() || radio_catalog_updated {
             dirty = true;
@@ -153,7 +157,9 @@ impl AppState {
     /// 下一次 tick 的间隔：播放/迷你窗要跟帧，空闲时放慢到 400ms。
     /// hover 渐变由 `drive_hover` 自己的 16ms 循环驱动，不再把主 tick 拉紧。
     pub(crate) fn tick_delay(&self) -> std::time::Duration {
-        if self.ui.chrome_animating() {
+        if self.theme_fx_active() {
+            std::time::Duration::from_millis(33)
+        } else if self.ui.chrome_animating() {
             std::time::Duration::from_millis(16)
         } else if self.library.playing() || self.rt.vid_playing() || self.ui.float_open() {
             // 30fps。以前是 50ms（20fps），因为那时阅读页一帧要重排 900 多句、单帧
