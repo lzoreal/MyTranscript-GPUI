@@ -38,6 +38,30 @@ fn dec(s: &str) -> Option<(Kind, Pack)> {
 }
 
 impl Pair {
+    /// 旧 `theme_pair.json` 里的两条编码引用（文件不存在或无效时返回 None）。
+    pub fn load_encoded() -> Option<(String, String)> {
+        let path = crate::store::dir().join("theme_pair.json");
+        let text = std::fs::read_to_string(path).ok()?;
+        let v = serde_json::from_str::<serde_json::Value>(&text).ok()?;
+        let light = v.get("light").and_then(|x| x.as_str()).and_then(dec)?;
+        let dark = v.get("dark").and_then(|x| x.as_str()).and_then(dec)?;
+        Some((enc(light), enc(dark)))
+    }
+
+    /// 解析内置引用 `kind|pack`。
+    pub fn parse_builtin(s: &str) -> Option<(Kind, Pack)> {
+        dec(s.trim())
+    }
+
+    pub fn builtin_ref(t: (Kind, Pack)) -> String {
+        enc(t)
+    }
+
+    pub fn remove_legacy_file() {
+        let path = crate::store::dir().join("theme_pair.json");
+        let _ = std::fs::remove_file(path);
+    }
+
     pub fn load() -> Self {
         let mut pair = Self::default();
         let path = crate::store::dir().join("theme_pair.json");

@@ -16,6 +16,12 @@ pub struct ThemeLibrary {
     pub active: String,
     #[serde(default)]
     pub active_mode: ThemeMode,
+    /// 亮色快切记忆：内置引用 `kind|pack` 或自定义主题 `theme:<id>`。
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub light_pair: String,
+    /// 暗色快切记忆（同上）。
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub dark_pair: String,
 }
 
 impl ThemeLibrary {
@@ -52,6 +58,7 @@ impl ThemeLibrary {
             self.active.clear();
             self.active_mode = ThemeMode::Light;
         }
+        self.clear_pair_theme(id);
         self.themes.len() != before
     }
 
@@ -68,6 +75,33 @@ impl ThemeLibrary {
     pub fn deactivate(&mut self) {
         self.active.clear();
         self.active_mode = ThemeMode::Light;
+    }
+
+    /// 读取指定模式的亮暗配对引用；空串表示未记录。
+    pub fn pair_ref(&self, mode: ThemeMode) -> &str {
+        match mode {
+            ThemeMode::Light => &self.light_pair,
+            ThemeMode::Dark => &self.dark_pair,
+        }
+    }
+
+    pub fn set_pair_ref(&mut self, mode: ThemeMode, value: &str) {
+        let slot = match mode {
+            ThemeMode::Light => &mut self.light_pair,
+            ThemeMode::Dark => &mut self.dark_pair,
+        };
+        *slot = value.trim().to_string();
+    }
+
+    /// 删除主题时清掉指向它的配对引用。
+    pub fn clear_pair_theme(&mut self, id: &str) {
+        let target = format!("theme:{id}");
+        if self.light_pair == target {
+            self.light_pair.clear();
+        }
+        if self.dark_pair == target {
+            self.dark_pair.clear();
+        }
     }
 
     /// 生成不与现有主题冲突的 id：`base`、`base-2`、`base-3`…

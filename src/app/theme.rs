@@ -66,21 +66,38 @@ impl AppState {
 
     /// 工具抽屉「外观与主题」：真壳 `#themeBtn` 是在最近浅色/深色之间切换，不是跳设置页。
     pub(crate) fn toggle_light_dark(&mut self, cx: &mut Context<Self>) {
-        // 当前启用自定义主题时，明暗切换翻的是主题库的 active_mode，不动内置主题对。
-        if self.prefs.theme_library().active_spec().is_some() {
-            let lib = self.prefs.theme_library_mut();
-            lib.active_mode = match lib.active_mode {
-                mt_core::theme::ThemeMode::Light => mt_core::theme::ThemeMode::Dark,
-                mt_core::theme::ThemeMode::Dark => mt_core::theme::ThemeMode::Light,
-            };
+        use mt_core::theme::ThemeMode;
+        let cur_dark = self.palette().dark;
+        let cur_mode = if cur_dark { ThemeMode::Dark } else { ThemeMode::Light };
+        let next_mode = if cur_dark { ThemeMode::Light } else { ThemeMode::Dark };
+        let cur_ref = if let Some(active) = self.prefs.theme_library().active_spec() {
+            format!("theme:{}", active.id)
+        } else {
+            crate::theme::ThemePair::builtin_ref((self.prefs.kind(), self.prefs.pack()))
+        };
+        let next_ref = self.prefs.theme_library().pair_ref(next_mode).to_string();
+        self.prefs
+            .theme_library_mut()
+            .set_pair_ref(cur_mode, &cur_ref);
+        if let Some(id) = next_ref.strip_prefix("theme:") {
+            if self.prefs.theme_library_mut().activate(id, next_mode) {
+                self.save();
+                cx.notify();
+                return;
+            }
+        }
+        if let Some((k, pk)) = crate::theme::ThemePair::parse_builtin(&next_ref) {
+            *self.prefs.kind_mut() = k;
+            *self.prefs.pack_mut() = pk;
+            self.prefs.theme_library_mut().deactivate();
             self.save();
             cx.notify();
             return;
         }
+        // 没有有效配对时退回旧的内置主题对逻辑，并把结果同步写进主题库。
         let cur = (self.prefs.kind(), self.prefs.pack());
-        let dark = self.palette().dark;
         let mut pair = *self.ui.theme_pair();
-        if dark {
+        if cur_dark {
             pair.dark = cur;
             let next = pair.light;
             *self.prefs.kind_mut() = next.0;
@@ -93,6 +110,14 @@ impl AppState {
         }
         *self.ui.theme_pair_mut() = pair;
         pair.save();
+        self.prefs.theme_library_mut().set_pair_ref(
+            ThemeMode::Light,
+            &crate::theme::ThemePair::builtin_ref(pair.light),
+        );
+        self.prefs.theme_library_mut().set_pair_ref(
+            ThemeMode::Dark,
+            &crate::theme::ThemePair::builtin_ref(pair.dark),
+        );
         self.save();
         cx.notify();
     }
@@ -735,6 +760,26 @@ fn migrate_legacy_css_into(
 }
 
 impl AppState {
+    /// 启动恢复时把旧 `theme_pair.json` 迁入主题库亮暗配对，并移除旧文件。
+    pub(crate) fn migrate_theme_pair(&mut self) {
+        if !self.prefs.theme_library().light_pair.is_empty()
+            || !self.prefs.theme_library().dark_pair.is_empty()
+        {
+            return;
+        }
+        let Some((light, dark)) = crate::theme::ThemePair::load_encoded() else {
+            return;
+        };
+        self.prefs
+            .theme_library_mut()
+            .set_pair_ref(mt_core::theme::ThemeMode::Light, &light);
+        self.prefs
+            .theme_library_mut()
+            .set_pair_ref(mt_core::theme::ThemeMode::Dark, &dark);
+        crate::theme::ThemePair::remove_legacy_file();
+        self.save();
+    }
+
     /// 启动恢复时把旧 css_override 自动迁移进主题库并清空旧字段。
     pub(crate) fn migrate_legacy_css(&mut self) {
         let css = self.prefs.css_override().clone();
@@ -794,5 +839,23 @@ mod tests {
         assert!(migrate_legacy_css_into(&mut lib, &p, "--accent: not-a-color;").is_none());
         assert!(lib.themes.is_empty());
         assert!(lib.active.is_empty());
+    }
+
+    #[test]
+    fn theme_pair_migration_and_custom_refs() {
+        let mut lib = ThemeLibrary::default();
+        assert_eq!(lib.pair_ref(mt_core::theme::ThemeMode::Light), "");
+        lib.set_pair_ref(mt_core::theme::ThemeMode::Light, "news|glass2");
+        lib.set_pair_ref(mt_core::theme::ThemeMode::Dark, "theme:night");
+        assert_eq!(
+            crate::theme::ThemePair::parse_builtin(lib.pair_ref(mt_core::theme::ThemeMode::Light)),
+            Some((crate::theme::Kind::News, crate::theme::Pack::Glass2))
+        );
+        let mut spec = mt_core::theme::ThemeSpec::new("night", "Night");
+        spec.light = Some(mt_core::theme::ThemeTokens::default());
+        lib.upsert(spec);
+        lib.remove("night");
+        assert_eq!(lib.pair_ref(mt_core::theme::ThemeMode::Dark), "");
+        assert_eq!(lib.pair_ref(mt_core::theme::ThemeMode::Light), "news|glass2");
     }
 }
