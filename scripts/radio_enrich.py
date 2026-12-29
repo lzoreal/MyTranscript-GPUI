@@ -614,6 +614,16 @@ def main() -> int:
         json.dumps({"schema": 1, "generatedAt": generated_at, "file": out.name}, ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8",
     )
+    # 完整在线目录：App 不再内置 catalog_seed.json，首次/更新时拉取整份目录并落本地缓存。
+    full_out = out.with_name("radio-catalog-full.json")
+    full_out.write_text(
+        json.dumps(stations, ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
+    )
+    out.with_name("radio-catalog-full-version.json").write_text(
+        json.dumps({"schema": 1, "generatedAt": generated_at, "file": full_out.name}, ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
+    )
     after = coverage(stations)
     report = {
         "generatedAt": generated_at,

@@ -8,6 +8,15 @@ plugins {
     id("androidx.baselineprofile")
 }
 
+val sharedAndroidAssetsDir = layout.buildDirectory.dir("generated/shared-assets")
+val syncSharedAndroidAssets = tasks.register<Copy>("syncSharedAndroidAssets") {
+    // 只共享 audio-plugins 等真正需要的资产；电台目录种子与年度榜单不再打进 APK（改为线上更新）。
+    from(rootProject.file("../assets")) {
+        include("audio-plugins/**")
+    }
+    into(sharedAndroidAssetsDir)
+}
+
 android {
     namespace = "com.myt.cover"
     compileSdk = 37
@@ -62,9 +71,16 @@ android {
 
     sourceSets {
         getByName("main") {
-            // 多端共享：仓库根 assets/ 直接作为 Android 资产源，radio/catalog_seed.json 只维护一份。
-            assets.srcDir(rootProject.file("../assets"))
+            // 多端共享的轻量资产（audio-plugins）由构建任务过滤复制；不再打包 assets/radio/* 与 year-end-lists.json。
+            assets.srcDir(sharedAndroidAssetsDir.get().asFile)
         }
+    }
+
+    tasks.matching {
+        it.name != "syncSharedAndroidAssets" &&
+            (it.name.contains("Assets", ignoreCase = true) || it.name.contains("Lint", ignoreCase = true))
+    }.configureEach {
+        dependsOn(syncSharedAndroidAssets)
     }
 
     // Robolectric 界面测试需要合并后的资源与资产（真实目录/封面资源）。

@@ -4,6 +4,7 @@ import android.app.Application
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -12,17 +13,23 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
 
-/** 随包内置年度档案真实快照与本地缓存回退（Robolectric 读取合并后的 assets）。 */
+/** 年度档案仓库快照（仓库源数据仍用于覆盖校验，但不再打进 APK）与本地缓存/远程版本判断。 */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class YearEndAssetTest {
     private val app: Application get() = RuntimeEnvironment.getApplication()
 
-    private fun readAsset(): String =
-        app.assets.open(YearEndRepository.FILE_NAME).bufferedReader(Charsets.UTF_8).use { it.readText() }
+    private fun readAsset(): String {
+        val file = listOf(
+            File("../../data/year-end-lists.json"),
+            File("../data/year-end-lists.json"),
+            File("data/year-end-lists.json"),
+        ).firstOrNull { it.isFile } ?: error("repo year-end-lists.json not found")
+        return file.readText(Charsets.UTF_8)
+    }
 
     @Test
-    fun bundled_snapshot_matches_windows_archive_coverage() {
+    fun repo_snapshot_matches_windows_archive_coverage() {
         val archive = requireNotNull(YearEndArchive.parse(readAsset())) { "bundled year-end asset must parse" }
         assertEquals(1, archive.schemaVersion)
         assertEquals("2026-12-29T13:48:53Z", archive.generatedAt)
@@ -98,21 +105,19 @@ class YearEndAssetTest {
     }
 
     @Test
-    fun repository_falls_back_to_asset_on_corrupt_cache_and_prefers_valid_cache() {
+    fun repository_uses_cache_only_and_waits_for_remote_on_missing_or_corrupt_cache() {
         val repo = YearEndRepository(app)
         val cache = File(app.filesDir, YearEndRepository.FILE_NAME)
+
+        // 无缓存 → 不再回退随包资产，交由远程同步补齐
         cache.delete()
+        assertNull(repo.loadLocal())
 
-        // 无缓存 → 读内置快照
-        val fresh = requireNotNull(repo.loadLocal())
-        assertEquals(143, fresh.lists.size)
-
-        // 缓存损坏 → 回退内置快照
+        // 缓存损坏 → 视为无缓存
         cache.writeText("{broken", Charsets.UTF_8)
-        val recovered = requireNotNull(repo.loadLocal())
-        assertEquals(143, recovered.lists.size)
+        assertNull(repo.loadLocal())
 
-        // 缓存是更高版本的镜像 → 优先使用缓存
+        // 缓存合法 → 直接使用缓存
         cache.writeText(
             """{"schemaVersion":1,"generatedAt":"2026-12-26T00:00:00Z","lists":[],"shows":[]}""",
             Charsets.UTF_8,
@@ -121,19 +126,19 @@ class YearEndAssetTest {
         assertEquals("2026-12-26T00:00:00Z", cached.generatedAt)
         assertTrue(cached.lists.isEmpty())
 
-        // 缓存是更高 schema → 不能解析，继续回退内置快照
+        // 缓存是更高 schema → 不能解析
         cache.writeText("""{"schemaVersion":99,"lists":[],"shows":[]}""", Charsets.UTF_8)
-        assertEquals(143, requireNotNull(repo.loadLocal()).lists.size)
+        assertNull(repo.loadLocal())
         cache.delete()
     }
 
     @Test
-    fun remote_snapshot_is_newer_only_when_generated_at_is_lexicographically_greater() {
-        assertTrue(YearEndRepository.isNewer("2026-12-26T00:00:00Z", "2026-12-25T06:25:28Z"))
-        assertFalse(YearEndRepository.isNewer("2026-12-25T06:25:28Z", "2026-12-25T06:25:28Z"))
-        assertFalse(YearEndRepository.isNewer("2026-12-24T00:00:00Z", "2026-12-25T06:25:28Z"))
-        assertTrue(YearEndRepository.isNewer("2026-12-25T00:00:00Z", ""))
-        assertFalse(YearEndRepository.isNewer("", "2026-12-25T06:25:28Z"))
-        assertFalse(YearEndRepository.isNewer("", ""))
+    fun remote_snapshot_updates_when_generated_at_differs_from_local() {
+        assertTrue(YearEndRepository.isDifferent("2026-12-26T00:00:00Z", "2026-12-25T06:25:28Z"))
+        assertFalse(YearEndRepository.isDifferent("2026-12-25T06:25:28Z", "2026-12-25T06:25:28Z"))
+        assertTrue(YearEndRepository.isDifferent("2026-12-24T00:00:00Z", "2026-12-25T06:25:28Z"))
+        assertTrue(YearEndRepository.isDifferent("2026-12-25T00:00:00Z", ""))
+        assertFalse(YearEndRepository.isDifferent("", "2026-12-25T06:25:28Z"))
+        assertFalse(YearEndRepository.isDifferent("", ""))
     }
 }

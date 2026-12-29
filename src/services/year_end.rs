@@ -1,7 +1,8 @@
-//! 年度榜单远程快照同步：GitHub Pages 主源 → 本地缓存 → 下次启动生效。
+//! 年度榜单远程快照同步：GitHub Pages 主源 → 本地缓存 + 进程内快照。
 //!
-//! 不阻塞启动，也不直接写盘：拉到合法且 `generatedAt` 更新的快照后交给 `app::writer`
-//! 原子落盘；失败 / 离线 / 远程版本过新时静默保留本地或内置快照，页面始终可用。
+//! 不阻塞启动：拉到合法且 `generatedAt` 与本地不一致的快照后立即替换进程内快照
+//! （页面下一帧重绘），同时交给 `app::writer` 原子落盘；失败 / 离线时保留本地缓存，
+//! 首次启动无缓存时页面显示空态等待同步完成。
 
 use std::io::Read as _;
 use std::sync::Arc;
@@ -13,13 +14,13 @@ use crate::app::writer::Writer;
 
 const MAX_BYTES: u64 = 2 * 1024 * 1024;
 
-fn is_newer(remote: &str, current: &str) -> bool {
-    !remote.is_empty() && (current.is_empty() || remote > current)
+/// 先读线上更新时间（`generatedAt`）：与本地不同就更新，不只是接受更新的版本。
+fn is_different(remote: &str, current: &str) -> bool {
+    !remote.is_empty() && remote != current
 }
 
 /// 起一条后台线程拉取远程快照。**调用方不要在 UI 线程先调用 `data::year_end()`**：
-/// 内置 1.2MB 快照的 JSON 解析实测 30–37ms，只有年度榜单页和这条同步线需要它，
-/// 放进后台线程按需解析（`OnceLock` 保证只解析一次），启动路径省掉这一整段。
+/// 榜单 JSON 解析约 30–40ms，放进后台线程按需解析，启动路径省掉这一整段。
 pub(crate) fn spawn_sync(writer: Arc<Writer>) {
     if crate::probe::on("MYT_NO_YEAR_END_SYNC") || crate::probe::var("MYT_YEAR_END").is_some() {
         return;
@@ -44,7 +45,7 @@ pub(crate) fn spawn_sync(writer: Arc<Writer>) {
 fn sync_once(url: &str, writer: &Arc<Writer>, current_generated_at: &str) {
     let resp = match ureq::AgentBuilder::new()
         .timeout_connect(Duration::from_secs(6))
-        .timeout_read(Duration::from_secs(10))
+        .timeout_read(Duration::from_secs(15))
         .user_agent("MyTranscript/0.1")
         .build()
         .get(url)
@@ -79,32 +80,33 @@ fn sync_once(url: &str, writer: &Arc<Writer>, current_generated_at: &str) {
         crate::log_debug!("year-end", "远程快照 schema 不兼容或损坏");
         return;
     };
-    if !is_newer(&archive.generated_at, current_generated_at) {
+    if !is_different(&archive.generated_at, current_generated_at) {
         return;
     }
+    crate::data::publish_year_end(archive.clone());
     writer.push_year_end(&text);
-    crate::log_debug!("year-end", "远程快照入队：{}", archive.generated_at);
+    crate::log_debug!("year-end", "远程快照生效：{}", archive.generated_at);
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{is_newer, sync_once};
+    use super::{is_different, sync_once};
     use crate::app::writer::Writer;
     use std::io::{Read as _, Write as _};
     use std::net::TcpListener;
     use std::time::Duration;
 
     #[test]
-    fn only_newer_generated_at_replaces_current() {
-        assert!(is_newer("2026-12-25T00:00:00Z", "2026-12-24T00:00:00Z"));
-        assert!(!is_newer("2026-12-24T00:00:00Z", "2026-12-24T00:00:00Z"));
-        assert!(!is_newer("2026-12-23T00:00:00Z", "2026-12-24T00:00:00Z"));
-        assert!(is_newer("2026-12-24T00:00:00Z", ""));
-        assert!(!is_newer("", "2026-12-24T00:00:00Z"));
+    fn only_changed_generated_at_replaces_current() {
+        assert!(is_different("2026-12-25T00:00:00Z", "2026-12-24T00:00:00Z"));
+        assert!(!is_different("2026-12-24T00:00:00Z", "2026-12-24T00:00:00Z"));
+        assert!(is_different("2026-12-23T00:00:00Z", "2026-12-24T00:00:00Z"));
+        assert!(is_different("2026-12-24T00:00:00Z", ""));
+        assert!(!is_different("", "2026-12-24T00:00:00Z"));
     }
 
     #[test]
-    fn newer_snapshot_is_fetched_and_cached_through_writer() {
+    fn changed_snapshot_is_fetched_and_cached_through_writer() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
         let body =

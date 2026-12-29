@@ -12,31 +12,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 import java.io.File
 
 class AndroidRadioGateway(context: Context) : RadioGateway {
     private val app = context.applicationContext
     private val refreshScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    // 种子版本来自很小的 taxonomy.json；只有缓存缺失/种子版本变化时才会重新读取 17MB 种子并解析，
-    // 且不在进程内长期持有种子原文 String，避免 18MB 常驻内存。
-    private val seedVersion: String? by lazy {
-        runCatching {
-            val raw = app.assets.open("radio/taxonomy.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
-            JSONObject(raw).optString("seed_sha256").ifBlank { null }
-        }.getOrNull()
-    }
-
+    // 电台目录不再内置进 APK：无缓存时同步拉取线上完整目录并写入磁盘缓存，之后每次冷启动先读
+    // 版本文件，和本地 hosted_at 不一致才重新下载完整目录。
     private val catalog = RadioRepository(
         cacheRoot = File(app.cacheDir, "radio-catalog-cache"),
-        seedLoader = { null },
-        seedReaderLoader = {
-            runCatching {
-                app.assets.open("radio/catalog_seed.json").bufferedReader(Charsets.UTF_8)
-            }.getOrNull()
-        },
-        seedVersion = seedVersion,
         backgroundScope = refreshScope,
     )
     private val scheduleCache = RadioScheduleRepository(File(app.cacheDir, "radio-schedule-cache"))

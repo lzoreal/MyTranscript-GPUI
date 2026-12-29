@@ -2032,7 +2032,9 @@ class ExpressiveBridge internal constructor(
                                 yearEndArchive = loaded,
                                 discoverRandomShows = pickDiscoverYearEndShows(loaded, ui.discoverRandomShows),
                             )
-                            vm.syncYearEndArchive(loaded) { newer -> ui = ui.copy(yearEndArchive = newer) }
+                        }
+                        vm.syncYearEndArchive(loaded ?: vm.yearEndController.cached()) { newer ->
+                            ui = ui.copy(yearEndArchive = newer)
                         }
                     }
                 }
@@ -2155,9 +2157,9 @@ class ExpressiveBridge internal constructor(
                     vm.loadYearEndArchive { loaded ->
                         if (loaded != null) {
                             ui = ui.copy(yearEndArchive = loaded)
-                            vm.syncYearEndArchive(vm.yearEndController.cached() ?: loaded) { newer ->
-                                ui = ui.copy(yearEndArchive = newer)
-                            }
+                        }
+                        vm.syncYearEndArchive(loaded ?: vm.yearEndController.cached()) { newer ->
+                            ui = ui.copy(yearEndArchive = newer)
                         }
                     }
                 }

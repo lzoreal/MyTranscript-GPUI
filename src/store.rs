@@ -347,6 +347,31 @@ pub fn radio_catalog_save_at(dir: &Path, raw: &str) -> crate::error::AppResult<(
     )
 }
 
+/// 在线完整电台目录本地缓存（App 不内置种子，首次启动联网拉取后落盘）。
+pub fn radio_catalog_full_path() -> PathBuf {
+    dir().join("radio-catalog-full.json")
+}
+
+pub fn radio_catalog_full_save_at(dir: &Path, raw: &str) -> crate::error::AppResult<()> {
+    write_text_atomic(
+        &dir.join("radio-catalog-full.json"),
+        raw,
+        ParentDir::CreateIfMissing,
+    )
+}
+
+pub fn radio_catalog_full_version_path() -> PathBuf {
+    dir().join("radio-catalog-full-version.json")
+}
+
+pub fn radio_catalog_full_version_save_at(dir: &Path, raw: &str) -> crate::error::AppResult<()> {
+    write_text_atomic(
+        &dir.join("radio-catalog-full-version.json"),
+        raw,
+        ParentDir::CreateIfMissing,
+    )
+}
+
 /// 学习缓存 + 问答线程：`study-cache.json`（与 `state.json` 分离，见 `mt-core::study_store`）。
 pub fn study_path() -> PathBuf {
     dir().join("study-cache.json")

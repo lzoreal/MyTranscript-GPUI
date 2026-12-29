@@ -11,12 +11,12 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** 年度档案远程快照同步：GitHub Pages 主源 → 本地缓存 → 下次启动生效（同 Windows `services/year_end.rs`）。 */
+/** 年度档案远程快照同步：GitHub Pages 主源 → 本地缓存（年度榜单不再内置进 App）。 */
 class YearEndRepository(context: Context) {
     private val app = context.applicationContext
     private val cacheFile: File get() = File(app.filesDir, FILE_NAME)
 
-    /** 先读本地缓存（上次远程同步落盘），损坏 / 缺失 / schema 不兼容时回退随包内置快照。 */
+    /** 只读本地缓存（上次远程同步落盘）；首次启动无缓存返回 null，由远程同步补齐。 */
     fun loadLocal(): YearEndArchive? {
         runCatching {
             val file = cacheFile
@@ -25,21 +25,18 @@ class YearEndRepository(context: Context) {
                 YearEndArchive.parse(text)?.let { return it }
             }
         }
-        return runCatching {
-            val text = app.assets.open(FILE_NAME).bufferedReader(Charsets.UTF_8).use { it.readText() }
-            YearEndArchive.parse(text)
-        }.getOrNull()
+        return null
     }
 
     /**
-     * 同步拉取远程快照（阻塞，调用方放 IO 线程）：
-     * 仅 HTTP 200、体积不超过 2MB、合法 UTF-8、schema 兼容且 generatedAt 比当前新时才原子写缓存并返回；
+     * 拉取远程快照（阻塞，调用方放 IO 线程）：
+     * 仅 HTTP 200、体积不超过 2MB、合法 UTF-8、schema 兼容且 generatedAt 与本地不一致时原子写缓存并返回；
      * 失败 / 离线 / 版本过新静默返回 null，继续用当前快照。
      */
     fun syncRemote(currentGeneratedAt: String): YearEndArchive? {
         val text = runCatching { download(REMOTE_URL) }.getOrNull() ?: return null
         val archive = YearEndArchive.parse(text) ?: return null
-        if (!isNewer(archive.generatedAt, currentGeneratedAt)) return null
+        if (!isDifferent(archive.generatedAt, currentGeneratedAt)) return null
         runCatching {
             val dir = app.filesDir
             if (!dir.isDirectory) dir.mkdirs()
@@ -88,10 +85,11 @@ class YearEndRepository(context: Context) {
         const val FILE_NAME = "year-end-lists.json"
         const val REMOTE_URL = "https://lzoreal.github.io/MyTranscript-GPUI/data/year-end-lists.json"
         const val MAX_BYTES = 2L * 1024 * 1024
+        const val SYNC_MIN_INTERVAL_MS = 60_000L
 
-        /** 与 Windows `is_newer` 同口径：ISO8601 字符串按字典序比较，远程为空永远不算更新。 */
-        fun isNewer(remote: String, current: String): Boolean =
-            remote.isNotEmpty() && (current.isEmpty() || remote > current)
+        /** 与 Windows `is_different` 同口径：先读 generatedAt，与本地不一致才更新。 */
+        fun isDifferent(remote: String, current: String): Boolean =
+            remote.isNotEmpty() && remote != current
     }
 }
 
@@ -114,12 +112,12 @@ class YearEndController(
     private var archive: YearEndArchive? = null
     private val waiters = ArrayList<(YearEndArchive?) -> Unit>()
     private var loading = false
-    private var syncStarted = false
+    private var lastSyncAt = 0L
     private var previewJob: Job? = null
 
     fun cached(): YearEndArchive? = archive
 
-    /** 读取本地/内置快照；命中内存缓存直接回调，否则 IO 加载一次（并发调用并入同一批等待）。 */
+    /** 读取本地缓存；命中内存缓存直接回调，否则 IO 加载一次（并发调用并入同一批等待）。 */
     fun loadLocal(onReady: (YearEndArchive?) -> Unit) {
         archive?.let { onReady(it); return }
         waiters += onReady
@@ -135,10 +133,11 @@ class YearEndController(
         }
     }
 
-    /** 本次进程只尝试一次远程同步；拉到更新快照落缓存后通过 [onNewer] 通知页面刷新。 */
+    /** 每分钟最多检查一次远程；本地无缓存也触发同步，拉到新快照后通过 [onNewer] 通知页面刷新。 */
     fun syncRemote(current: YearEndArchive?, onNewer: (YearEndArchive) -> Unit) {
-        if (syncStarted) return
-        syncStarted = true
+        val now = System.currentTimeMillis()
+        if (now - lastSyncAt in 0 until YearEndRepository.SYNC_MIN_INTERVAL_MS) return
+        lastSyncAt = now
         val currentGen = current?.generatedAt.orEmpty()
         scope.launch {
             val newer = withContext(Dispatchers.IO) {

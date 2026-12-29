@@ -60,6 +60,19 @@ impl AppState {
     /// 「全部」是按年份分列的纯文字目录（封面数为 0）。
     fn year_end_archive(&self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
         let archive = crate::data::year_end();
+        if archive.lists.is_empty() {
+            return div()
+                .flex()
+                .flex_1()
+                .w_full()
+                .h(px((self.ui.page_h() - 300.).clamp(320., 760.)))
+                .items_center()
+                .justify_center()
+                .font_family(ye_meta_font(p))
+                .text_size(px(11.))
+                .text_color(p.dim)
+                .child("正在同步年度榜单…");
+        }
         let years = archive.years();
         let lang = self.ui.disc_ye_lang().to_string();
         let source = self.ui.disc_ye_source().to_string();
@@ -93,7 +106,7 @@ impl AppState {
             (self.ui.page_h() - 414.).clamp(410., 760.)
         };
         let stage_content = if all_years {
-            self.ye_directory(p, archive, &years, &lang, &source, &subject, cx)
+            self.ye_directory(p, &archive, &years, &lang, &source, &subject, cx)
         } else {
             let rail: Vec<&YearList> = archive
                 .lists
@@ -196,10 +209,10 @@ impl AppState {
             .flex()
             .flex_col()
             .w_full()
-            .child(self.ye_masthead(p, archive, &years))
+            .child(self.ye_masthead(p, &archive, &years))
             .child(self.ye_yearbar(
                 p,
-                archive,
+                &archive,
                 &years,
                 all_years,
                 current_year,

@@ -1,11 +1,12 @@
-//! 电台目录：桌面端与 Android 共用仓库根 `assets/radio/catalog_seed.json`，
-//! 在线 radio-browser 仅作种子缺失时的兜底。
+//! 电台目录：App 不内置种子，首次启动/版本变化时从 GitHub Pages 拉取完整目录并缓存；
+//! 在线 radio-browser 仅作无缓存时的兜底。
 
 use super::*;
 use serde::Deserialize;
 use std::io::Read as _;
 use std::path::PathBuf;
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock, RwLock};
 
 // —— 电台（radio-browser 公开目录） ——
 
@@ -273,51 +274,57 @@ struct SeedStation {
     subcategories: Vec<String>,
 }
 
-static SHARED_SEED: OnceLock<Vec<SeedStation>> = OnceLock::new();
+static SHARED_SEED: OnceLock<RwLock<Arc<Vec<SeedStation>>>> = OnceLock::new();
+static SHARED_SEED_UPDATED: AtomicBool = AtomicBool::new(false);
 
-fn shared_seed_path() -> Option<PathBuf> {
-    let mut candidates = Vec::new();
-    if let Ok(path) = std::env::var("MYT_RADIO_SEED")
-        && !path.trim().is_empty()
-    {
-        candidates.push(PathBuf::from(path));
-    }
-    candidates.push(PathBuf::from("assets/radio/catalog_seed.json"));
-    candidates.push(PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/assets/radio/catalog_seed.json"
-    )));
-    candidates.push(PathBuf::from("../assets/radio/catalog_seed.json"));
-    candidates.into_iter().find(|p| p.is_file())
+fn seed_slot() -> &'static RwLock<Arc<Vec<SeedStation>>> {
+    SHARED_SEED.get_or_init(|| RwLock::new(Arc::new(Vec::new())))
 }
 
-fn shared_seed() -> &'static [SeedStation] {
-    SHARED_SEED
-        .get_or_init(|| {
-            let Some(path) = shared_seed_path() else {
-                return Vec::new();
-            };
-            let Ok(text) = std::fs::read_to_string(path) else {
-                return Vec::new();
-            };
-            let overrides = load_cached_radio_overrides();
-            parse_seed_entries_with_overrides(&text, &overrides)
-        })
-        .as_slice()
-}
-
-/// 读本地缓存的在线补全包；文件不存在或损坏时静默退回内置种子。
-fn load_cached_radio_overrides() -> Vec<RadioOverride> {
-    let path = crate::probe::var("MYT_RADIO_UPDATE")
+fn load_local_seed() -> Vec<SeedStation> {
+    let path = crate::probe::var("MYT_RADIO_SEED")
         .filter(|p| !p.trim().is_empty())
         .map(PathBuf::from)
-        .unwrap_or_else(crate::store::radio_catalog_path);
-    let Ok(raw) = std::fs::read_to_string(path) else {
+        .unwrap_or_else(crate::store::radio_catalog_full_path);
+    let Ok(text) = std::fs::read_to_string(path) else {
         return Vec::new();
     };
-    parse_radio_update(&raw)
-        .map(|d| d.stations)
-        .unwrap_or_default()
+    parse_seed_entries(&text)
+}
+
+fn shared_seed() -> Arc<Vec<SeedStation>> {
+    if let Ok(g) = seed_slot().read()
+        && !g.is_empty()
+    {
+        return g.clone();
+    }
+    let loaded = Arc::new(load_local_seed());
+    if let Ok(mut g) = seed_slot().write() {
+        if !g.is_empty() {
+            return g.clone();
+        }
+        *g = loaded.clone();
+        return loaded;
+    }
+    loaded
+}
+
+/// 后台同步下载完整目录后替换进程内种子并通知 tick 重绘；返回可用电台数。
+pub fn publish_radio_catalog(raw: &str) -> usize {
+    let entries = parse_seed_entries(raw);
+    if entries.is_empty() {
+        return 0;
+    }
+    let n = entries.len();
+    if let Ok(mut g) = seed_slot().write() {
+        *g = Arc::new(entries);
+        SHARED_SEED_UPDATED.store(true, Ordering::Release);
+    }
+    n
+}
+
+pub fn take_radio_catalog_updated() -> bool {
+    SHARED_SEED_UPDATED.swap(false, Ordering::AcqRel)
 }
 
 fn parse_seed_entries(body: &str) -> Vec<SeedStation> {
@@ -517,7 +524,7 @@ pub fn fetch_radio_url(url: &str) -> Vec<Station> {
         }
         return fetch_radio_online(url);
     }
-    filter_seed_entries(shared_seed(), url, SHARED_PAGE_LIMIT)
+    filter_seed_entries(&shared_seed(), url, SHARED_PAGE_LIMIT)
 }
 
 fn fetch_radio_online(url: &str) -> Vec<Station> {
@@ -727,40 +734,45 @@ mod tests {
 
     #[test]
     fn shared_seed_is_available_to_desktop_and_covers_multi_source_catalog() {
-        let entries = shared_seed();
+        let body = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/assets/radio/catalog_seed.json"
+        ))
+        .unwrap();
+        let entries = parse_seed_entries(&body);
         assert!(
             entries.len() >= 36_000,
             "shared radio seed len={}",
             entries.len()
         );
-        let top = filter_seed_entries(entries, &radio_top_url(), 48);
+        let top = filter_seed_entries(&entries, &radio_top_url(), 48);
         assert_eq!(top.len(), 48);
-        let cn = filter_seed_entries(entries, &radio_country_url("CN"), 48);
+        let cn = filter_seed_entries(&entries, &radio_country_url("CN"), 48);
         assert!(!cn.is_empty());
         assert!(
             cn.iter()
                 .all(|s| s.country.contains("China") || s.country.contains("中国"))
         );
-        let news = filter_seed_entries(entries, &radio_tag_url("news"), 48);
+        let news = filter_seed_entries(&entries, &radio_tag_url("news"), 48);
         assert!(!news.is_empty());
-        let jazz = filter_seed_entries(entries, &radio_tag_url("jazz"), 48);
+        let jazz = filter_seed_entries(&entries, &radio_tag_url("jazz"), 48);
         assert!(!jazz.is_empty());
-        let sports = filter_seed_entries(entries, &radio_tag_url("sports"), 48);
+        let sports = filter_seed_entries(&entries, &radio_tag_url("sports"), 48);
         assert!(!sports.is_empty());
-        let classical = filter_seed_entries(entries, &radio_tag_url("classical"), 48);
+        let classical = filter_seed_entries(&entries, &radio_tag_url("classical"), 48);
         assert!(!classical.is_empty());
-        let culture = filter_seed_entries(entries, &radio_tag_url("culture"), 48);
+        let culture = filter_seed_entries(&entries, &radio_tag_url("culture"), 48);
         assert!(!culture.is_empty());
-        let music = filter_seed_entries(entries, &radio_tag_url("music"), 48);
+        let music = filter_seed_entries(&entries, &radio_tag_url("music"), 48);
         assert_eq!(music.len(), 48);
-        let kids = filter_seed_entries(entries, &radio_tag_url("kids"), 48);
+        let kids = filter_seed_entries(&entries, &radio_tag_url("kids"), 48);
         assert!(!kids.is_empty());
-        let chinese = filter_seed_entries(entries, &radio_tag_url("chinese"), 48);
+        let chinese = filter_seed_entries(&entries, &radio_tag_url("chinese"), 48);
         assert!(!chinese.is_empty());
-        let search = filter_seed_entries(entries, &radio_search_url("BBC"), 48);
+        let search = filter_seed_entries(&entries, &radio_search_url("BBC"), 48);
         assert!(!search.is_empty());
         assert!(search.iter().any(|s| s.name.to_lowercase().contains("bbc")));
-        let search_cn = filter_seed_entries(entries, &radio_search_url("爵士"), 48);
+        let search_cn = filter_seed_entries(&entries, &radio_search_url("爵士"), 48);
         assert!(!search_cn.is_empty());
         assert!(entries.iter().all(|e| !e.categories.is_empty()));
         assert!(entries.iter().all(|e| !e.subcategories.is_empty()));

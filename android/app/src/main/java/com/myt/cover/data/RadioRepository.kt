@@ -1192,12 +1192,14 @@ private class JsonSource(private val reader: Reader) {
  */
 class RadioRepository(
     private val cacheRoot: File? = null,
-    private val seedLoader: () -> String? = { null },
+    private val seedLoader: (() -> String?)? = null,
     private val seedVersion: String? = null,
     private val backgroundScope: CoroutineScope? = null,
-    /** 流式种子读取器：直接按 Reader 解析 17.9MB asset，避免整份读成 String/JSONObject 造成内存峰值。 */
+    /** 流式种子读取器：测试或本地注入用；正式 App 不内置目录，种子为空时走线上完整目录。 */
     private val seedReaderLoader: (() -> java.io.Reader?)? = null,
 ) {
+
+    private val hasInjectedSeed: Boolean get() = seedLoader != null || seedReaderLoader != null
 
     private data class Loaded(val stations: List<RadioStation>, val fallback: Boolean)
 
@@ -1276,8 +1278,8 @@ class RadioRepository(
         // 1) 快速路径：命中缓存且种子版本未漂移时，只流式读缓存；离线种子缓存带 fallback 标记。
         if (!force && cacheIsFresh && metaMatches && cached != null && cached.isNotEmpty()) {
             val offlineOnly = cachedSource == "offline"
-            // 离线种子缓存不是完整结果：每次进入电台页都尝试后台补全，成功后再标记为 online。
-            if (offlineOnly) scheduleBackgroundRefresh(cached)
+            // 在线缓存也做一次轻量版本探测：版本文件一致就只读几 KB，不同才后台下载完整目录。
+            if (!hasInjectedSeed && (offlineOnly || backgroundScope != null)) scheduleBackgroundRefresh(cached)
             remember(cached, offlineOnly)
             return Loaded(cached, offlineOnly)
         }
@@ -1299,7 +1301,12 @@ class RadioRepository(
             }
             val stale = readCache()?.takeIf { it.isNotEmpty() }
             if (stale != null) {
-                val merged = if (metaMatches) stale else RadioParsing.mergeStations(fallback, stale + loadSeedStations(), "all")
+                if (metaMatches) {
+                    // 版本一致（没有新目录）且本地缓存正常：强制刷新仍算在线可用，不切回离线提示。
+                    remember(stale, false)
+                    return Loaded(stale, false)
+                }
+                val merged = RadioParsing.mergeStations(fallback, stale + loadSeedStations(), "all")
                 remember(merged, true)
                 return Loaded(merged, true)
             }
@@ -1331,11 +1338,24 @@ class RadioRepository(
             return Loaded(merged, useFallback)
         }
 
-        // 4) 首次冷启动（无缓存）：不等待网络，直接以共享种子构建离线目录并落盘，同时后台刷新在线增量。
+        // 4) 首次冷启动（无缓存）：
+        // 正式 App 不内置种子 -> 同步拉取线上完整目录（离线/失败时退回内置小兜底并后台重试）；
+        // 测试/本地注入种子 -> 直接以种子构建离线目录并后台刷新。
+        if (!hasInjectedSeed) {
+            val full = runCatching {
+                withContext(Dispatchers.IO) { fetchFullCatalog("") }
+            }.getOrNull()
+            if (full != null && full.stations.isNotEmpty()) {
+                val merged = RadioParsing.mergeStations(fallback, full.stations, "all")
+                writeCache(merged, "online", full.generatedAt)
+                remember(merged, false)
+                return Loaded(merged, false)
+            }
+        }
         val offline = RadioParsing.mergeStations(fallback, loadSeedStations(), "all")
         writeCache(offline, "offline")
         remember(offline, true)
-        scheduleBackgroundRefresh(offline)
+        if (backgroundScope != null && !hasInjectedSeed) scheduleBackgroundRefresh(offline)
         return Loaded(offline, true)
     }
 
@@ -1383,7 +1403,7 @@ class RadioRepository(
             if (seedReaderLoader != null) {
                 seedReaderLoader()?.use { reader -> RadioParsing.parseStations(reader) } ?: emptyList()
             } else {
-                seedLoader()?.let { RadioParsing.parseStations(it) } ?: emptyList()
+                seedLoader?.invoke()?.let { RadioParsing.parseStations(it) } ?: emptyList()
             }
         }.getOrDefault(emptyList())
         StartupTrace.mark("repo.loadSeed(n=${loaded.size}) ${(System.nanoTime() - t0) / 1_000_000}ms")
@@ -1397,63 +1417,55 @@ class RadioRepository(
     }
 
     private suspend fun fetchOnline(): OnlineFetch = coroutineScope {
-        // 全部并发启动，慢源不阻塞其他来源；单个源失败只丢该源，全部失败才走兜底。
-        val coolTvJob = async {
-            safeList {
-                RadioCatalogSources.parseCoolTvStations(
-                    get(
-                        url = COOLTV_CATALOG_URL,
-                        accept = "application/json,*/*;q=0.8",
-                        headers = mapOf("Referer" to "https://cooltv.top/", "Origin" to "https://cooltv.top"),
-                        userAgent = BROWSER_USER_AGENT,
-                    )
-                )
-            }
+        // 完整目录已包含所有来源与字段补全；先读版本文件，不同才下载整份目录。
+        val hosted = withContext(Dispatchers.IO) {
+            runCatching { fetchFullCatalog(cacheMetaHostedAt()) }.getOrNull()
+                ?: HostedUpdate(emptyList(), null)
         }
-        val rbJobs = RADIO_BROWSER_QUERIES.map { query ->
-            async { safeList { RadioParsing.parseStations(get(radioBrowserUrl(query), "application/json,*/*;q=0.8")) } }
-        }
-        val deroJob = async { fetchDeroverda() }
-        val somaJob = async {
-            safeList {
-                RadioCatalogSources.parseSomaFmStations(
-                    get("https://api.somafm.com/channels.json", "application/json,*/*;q=0.8")
-                )
-            }
-        }
-        val localHostedAt = cacheMetaHostedAt()
-        val hostedJob = async {
-            withContext(Dispatchers.IO) {
-                fetchGate.withPermit { fetchHostedUpdate(localHostedAt) }
-            }
-        }
-        val coolTv = coolTvJob.await()
-        val rb = rbJobs.awaitAll().flatten()
-        val dero = deroJob.await()
-        val soma = somaJob.await()
-        val hosted = hostedJob.await()
-        // GitHub Pages 补全包排在最前，只在字段缺失时生效；优先于零散在线源补齐长尾。
-        OnlineFetch(hosted.stations + coolTv + rb + dero + soma, hosted.generatedAt)
+        OnlineFetch(hosted.stations, hosted.generatedAt)
     }
 
-    /** 先读轻量更新时间：与本地不一致才下载完整补全包；旧服务缺版本文件时回退完整检查。 */
-    private fun fetchHostedUpdate(localAt: String): HostedUpdate = try {
-        val versionRaw = runCatching { get(RADIO_UPDATE_VERSION_URL, "application/json,*/*;q=0.8") }.getOrNull()
+    /** 先读轻量更新时间：与本地不一致才下载完整目录（约 19MB），版本一致返回空。 */
+    private fun fetchFullCatalog(localAt: String): HostedUpdate = try {
+        val versionRaw = runCatching { get(RADIO_FULL_VERSION_URL, "application/json,*/*;q=0.8") }.getOrNull()
         val remoteAt = versionRaw?.let { RadioParsing.parseUpdateVersion(it) }
-        if (remoteAt != null && !RadioParsing.updateVersionDiffers(remoteAt, localAt)) {
-            HostedUpdate(emptyList(), null)
-        } else {
-            val raw = get(RADIO_UPDATE_URL, "application/json,*/*;q=0.8")
-            val stations = RadioParsing.parseOverrides(raw)
-            val actualAt = RadioParsing.parseUpdateVersion(raw)?.takeIf { stations.isNotEmpty() }
-            if (actualAt != null && !RadioParsing.updateVersionDiffers(actualAt, localAt)) {
+        if (remoteAt != null) {
+            if (!RadioParsing.updateVersionDiffers(remoteAt, localAt)) {
                 HostedUpdate(emptyList(), null)
             } else {
-                HostedUpdate(stations, actualAt)
+                val stations = getStationsStreaming(RADIO_FULL_URL)
+                if (stations.isEmpty()) HostedUpdate(emptyList(), null)
+                else HostedUpdate(stations, remoteAt)
             }
+        } else if (localAt.isNotBlank()) {
+            // 版本文件暂不可用且本地已有目录：不反复拉 19MB，保留本地。
+            HostedUpdate(emptyList(), null)
+        } else {
+            val stations = getStationsStreaming(RADIO_FULL_URL)
+            HostedUpdate(stations, null)
         }
     } catch (_: Exception) {
         HostedUpdate(emptyList(), null)
+    }
+
+    /** 流式解析完整目录数组，不把 19MB 原文常驻为 String。 */
+    private fun getStationsStreaming(url: String): List<RadioStation> {
+        val conn = NetRoute.open(url, NetKind.CATALOG).apply {
+            connectTimeout = 6_000
+            readTimeout = 30_000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", DEFAULT_USER_AGENT)
+            setRequestProperty("Accept", "application/json,*/*;q=0.8")
+        }
+        try {
+            val code = conn.responseCode
+            if (code !in 200..299) throw IOException("HTTP $code")
+            return conn.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+                RadioParsing.parseStations(reader)
+            }
+        } finally {
+            conn.disconnect()
+        }
     }
 
     private suspend fun fetchDeroverda(): List<RadioStation> = coroutineScope {
@@ -1625,10 +1637,12 @@ class RadioRepository(
         const val LEGACY_CACHE_NAME = "catalog.json"
         const val CACHE_META_NAME = "catalog.meta.json"
         const val COOLTV_CATALOG_URL = "https://cooltv.top/radio_public.json"
-        /** GitHub Pages 托管的在线补全包；由 scripts/radio_enrich.py 周期生成。 */
+        /** GitHub Pages 托管的在线补全包（旧版稀疏增量，保留给解析测试/兼容）。 */
         const val RADIO_UPDATE_URL = "https://lzoreal.github.io/MyTranscript-GPUI/data/radio-catalog-update.json"
-        /** 轻量更新时间文件：先读它，和本地 hosted_at 不一致才下载完整补全包。 */
         const val RADIO_UPDATE_VERSION_URL = "https://lzoreal.github.io/MyTranscript-GPUI/data/radio-catalog-version.json"
+        /** 完整电台目录：App 不再内置种子，首次启动或版本变化时下载整份并写入磁盘缓存。 */
+        const val RADIO_FULL_URL = "https://lzoreal.github.io/MyTranscript-GPUI/data/radio-catalog-full.json"
+        const val RADIO_FULL_VERSION_URL = "https://lzoreal.github.io/MyTranscript-GPUI/data/radio-catalog-full-version.json"
         private const val DEFAULT_USER_AGENT = "MyTranscript-Android/0.1"
         private const val BROWSER_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"

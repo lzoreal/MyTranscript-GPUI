@@ -43,9 +43,11 @@ jobs:
           mkdir -p /tmp/myt-gh-pages/data
           cp out/radio-catalog-update.json /tmp/myt-gh-pages/data/radio-catalog-update.json
           cp out/radio-catalog-version.json /tmp/myt-gh-pages/data/radio-catalog-version.json
+          cp out/radio-catalog-full.json /tmp/myt-gh-pages/data/radio-catalog-full.json
+          cp out/radio-catalog-full-version.json /tmp/myt-gh-pages/data/radio-catalog-full-version.json
           cp out/radio-enrichment-report.json /tmp/myt-gh-pages/data/radio-enrichment-report.json
           cd /tmp/myt-gh-pages
-          git add data/radio-catalog-update.json data/radio-catalog-version.json data/radio-enrichment-report.json
+          git add data/radio-catalog-update.json data/radio-catalog-version.json data/radio-catalog-full.json data/radio-catalog-full-version.json data/radio-enrichment-report.json
           if git diff --cached --quiet; then
             echo "No radio catalog changes."
             exit 0

@@ -26,6 +26,26 @@ impl AppState {
         if self.poll_theme_hot() {
             dirty = true;
         }
+        let radio_catalog_updated = crate::feed::take_radio_catalog_updated();
+        if crate::data::take_year_end_updated() || radio_catalog_updated {
+            dirty = true;
+        }
+        if radio_catalog_updated {
+            // 完整目录刚下载/替换：当前若停留在某电台目录 key，重新从本地目录取一次，避免停在旧兜底列表。
+            let key = self.library.radio_key().to_string();
+            let url = if key == "all" {
+                crate::feed::radio_top_url()
+            } else if let Some(cat) = key.strip_prefix("cat:") {
+                crate::feed::radio_category_url(cat)
+            } else if let Some(q) = key.strip_prefix("q:") {
+                crate::feed::radio_search_url(q)
+            } else {
+                String::new()
+            };
+            if !url.is_empty() {
+                self.radio_load(key, url, cx);
+            }
+        }
         self.float_sync(cx);
         self.caption_publish_sync();
         mark("pre", &mut parts, &mut last);
