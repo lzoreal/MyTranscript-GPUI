@@ -14,7 +14,7 @@ impl AppState {
         p: &Palette,
         cx: &mut gpui::Context<Self>,
     ) -> Div {
-        let light = p.pack == crate::theme::Pack::Glass2;
+        let light = !p.dark;
         let episodes = self.library.episodes().clone();
         let subscribed = self.library.subscribed().clone();
         let n_subs = subscribed.len();

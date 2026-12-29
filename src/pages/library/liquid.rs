@@ -18,7 +18,7 @@ impl AppState {
         sub_label: &str,
         query_empty: bool,
     ) -> Div {
-        let light = p.pack == crate::theme::Pack::Glass2;
+        let light = !p.dark;
         let head = ui::page_head(
             p,
             "YOUR COLLECTION",

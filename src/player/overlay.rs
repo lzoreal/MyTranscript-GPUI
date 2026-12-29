@@ -60,6 +60,20 @@ impl AppState {
         if self.library.live() {
             return self.live_overlay(p, cx);
         }
+        if let Some(sk) = p.skeleton {
+            match sk.player {
+                mt_core::theme::PlayerArchetype::Stage => {
+                    return self.player_arch_stage(p, &ep, cx);
+                }
+                mt_core::theme::PlayerArchetype::Split => {
+                    return self.player_arch_split(p, &ep, cx);
+                }
+                mt_core::theme::PlayerArchetype::Minimal => {
+                    return self.player_arch_minimal(p, &ep, cx);
+                }
+                mt_core::theme::PlayerArchetype::Dock => {}
+            }
+        }
         let surv = p.pack == crate::theme::Pack::Surveillance;
         let duration = ep.seconds.max(1) as f32;
         let ratio = (self.library.elapsed() / duration).clamp(0., 1.);

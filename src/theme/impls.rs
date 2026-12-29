@@ -3,13 +3,20 @@
 use super::*;
 
 impl Palette {
-    /// 圆角：报纸 / 影集 / 播控台一律直角。
+    /// 圆角：报纸 / 影集 / 播控台一律直角；自定义主题可全局指定圆角令牌。
     pub fn r(&self, v: f32) -> Pixels {
-        px(if self.sharp { 0. } else { v })
+        px(if self.sharp {
+            0.
+        } else {
+            self.radius.unwrap_or(v)
+        })
     }
 
-    /// 标题字体：报纸 / 影集用衬线，其余主题跟着系统无衬线（对应各主题覆盖 --serif）。
+    /// 标题/界面字体：自定义主题走解析出的字体角色；内置主题保持原硬编码。
     pub fn font(&self) -> &'static str {
+        if !self.font_ui.is_empty() {
+            return self.font_ui;
+        }
         if self.pack == Pack::Surveillance {
             return "Bahnschrift";
         }
@@ -17,6 +24,33 @@ impl Palette {
             return "Consolas";
         }
         if self.serif { "Georgia" } else { "Segoe UI" }
+    }
+
+    /// 正文字体（文字稿/阅读）。
+    pub fn font_body(&self) -> &'static str {
+        if !self.font_body.is_empty() {
+            self.font_body
+        } else {
+            self.font()
+        }
+    }
+
+    /// 标题字体。
+    pub fn font_title(&self) -> &'static str {
+        if !self.font_title.is_empty() {
+            self.font_title
+        } else {
+            self.font()
+        }
+    }
+
+    /// 等宽字体（时间码/读数）。
+    pub fn font_mono(&self) -> &'static str {
+        if !self.font_mono.is_empty() {
+            self.font_mono
+        } else {
+            "Consolas"
+        }
     }
 
     /// 悬浮/按压用的浅洗色。
@@ -60,13 +94,25 @@ impl Palette {
         }
     }
 
-    /// 真壳 `.card` 圆角：Glass2 22px、LiquidGlass 26px，其它主题沿用 13px。
+    /// 真壳 `.card` 圆角：Glass2 22px、LiquidGlass 26px，其它主题沿用 13px；
+    /// 自定义主题优先用卡片圆角令牌，缺省跟全局圆角。
     pub fn card_r(&self) -> Pixels {
+        if self.sharp {
+            return px(0.);
+        }
+        if let Some(v) = self.card_radius {
+            return px(v);
+        }
         match self.pack {
             Pack::Glass2 => px(22.),
             Pack::LiquidGlass => px(26.),
             _ => self.r(13.),
         }
+    }
+
+    /// 阴影强度系数（自定义主题 `style.shadow`，内置为 1）。
+    pub fn shadow_alpha(&self, base: f32) -> f32 {
+        (base * self.shadow_strength).clamp(0., 1.)
     }
 
     /// 卡片内 hover / 次级表面（真壳 `--panel2`：白 7%）。
@@ -123,10 +169,12 @@ impl Palette {
     }
 
     pub fn shadow(&self) -> Rgba {
+        let base = if self.dark { 0xa6 } else { 0x2e };
+        let a = (base as f32 * self.shadow_strength).clamp(0., 255.) as u8;
         if self.dark {
-            rgba(0x000000a6)
+            rgba(a as u32)
         } else {
-            rgba(0x14130f2e)
+            rgba(0x14130f00 | a as u32)
         }
     }
 
@@ -200,10 +248,44 @@ impl Palette {
         }
         spec.style.serif = Some(self.serif);
         spec.style.sharp = Some(self.sharp);
+        if let Some(r) = self.radius {
+            spec.style.radius = Some(r);
+        }
+        if let Some(r) = self.card_radius {
+            spec.style.card_radius = Some(r);
+        }
+        if (self.border_width - 1.).abs() > f32::EPSILON {
+            spec.style.border_width = Some(self.border_width);
+        }
+        if (self.shadow_strength - 1.).abs() > f32::EPSILON {
+            spec.style.shadow = Some(self.shadow_strength);
+        }
+        if self.blur > 0. {
+            spec.style.blur = Some(self.blur);
+        }
+        if !self.font_ui.is_empty() && self.font_ui != "Segoe UI" {
+            spec.style.font_ui = Some(self.font_ui.to_string());
+        }
+        if !self.font_body.is_empty() {
+            spec.style.font_body = Some(self.font_body.to_string());
+        }
+        if !self.font_mono.is_empty() && self.font_mono != "Consolas" {
+            spec.style.font_mono = Some(self.font_mono.to_string());
+        }
+        if !self.font_title.is_empty() {
+            spec.style.font_title = Some(self.font_title.to_string());
+        }
         spec.layout.shell = match self.shell {
             Shell::Side => mt_core::theme::Shell::Side,
             Shell::Top => mt_core::theme::Shell::Top,
         };
+        if let Some(sk) = self.skeleton {
+            spec.layout.home = sk.home;
+            spec.layout.library = sk.library;
+            spec.layout.player = sk.player;
+            spec.layout.transcript = sk.transcript;
+            spec.layout.settings = sk.settings;
+        }
         spec
     }
 }

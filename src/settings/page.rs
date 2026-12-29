@@ -8,7 +8,33 @@ use crate::ui;
 use crate::settings::*;
 
 impl AppState {
+    /// 当前选中的设置分组内容（原设置页与自定义骨架共用）。
+    pub(crate) fn settings_pane(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
+        match self.pane_of() {
+            "play" => self.pane_play(p, cx),
+            "modules" => self.pane_modules(p, cx),
+            "nav" => self.pane_nav(p, cx),
+            "sidebar" => self.pane_sidebar(p, cx),
+            "study" => self.pane_study(p, cx),
+            "models" => self.pane_models(p, cx),
+            "plugins" => self.pane_plugins(p, cx),
+            "reader" => self.pane_reader(p, cx),
+            "theme" => self.pane_theme(p, cx),
+            "auto" => self.pane_auto(p, cx),
+            "rss" => self.pane_rss(p, cx),
+            "data" => self.pane_data(p, cx),
+            _ => Self::pane_about(p),
+        }
+    }
+
     pub fn page_settings(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
+        if let Some(sk) = p.skeleton {
+            match sk.settings {
+                mt_core::theme::SettingsArchetype::Sidebar => {}
+                mt_core::theme::SettingsArchetype::Tabs => return self.page_settings_tabs(p, cx),
+                mt_core::theme::SettingsArchetype::Cards => return self.page_settings_cards(p, cx),
+            }
+        }
         let head = ui::page_head(p, "SETTINGS", "设置", "", div());
 
         // ---- 左菜单：官方 `.card.settings-menu`，200px 一列 ----
@@ -163,21 +189,7 @@ impl AppState {
         }
 
         // ---- 右面板 ----
-        let pane = match self.pane_of() {
-            "play" => self.pane_play(p, cx),
-            "modules" => self.pane_modules(p, cx),
-            "nav" => self.pane_nav(p, cx),
-            "sidebar" => self.pane_sidebar(p, cx),
-            "study" => self.pane_study(p, cx),
-            "models" => self.pane_models(p, cx),
-            "plugins" => self.pane_plugins(p, cx),
-            "reader" => self.pane_reader(p, cx),
-            "theme" => self.pane_theme(p, cx),
-            "auto" => self.pane_auto(p, cx),
-            "rss" => self.pane_rss(p, cx),
-            "data" => self.pane_data(p, cx),
-            _ => Self::pane_about(p),
-        };
+        let pane = self.settings_pane(p, cx);
 
         let name = PANES
             .iter()

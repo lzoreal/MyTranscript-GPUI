@@ -14,6 +14,19 @@ impl AppState {
         window: &mut gpui::Window,
         cx: &mut gpui::Context<Self>,
     ) -> Div {
+        // 自定义主题：页面骨架由主题 layout 声明，与配色解耦（同一套颜色可换任意骨架）。
+        if let Some(sk) = p.skeleton {
+            use mt_core::theme::HomeArchetype as H;
+            return match sk.home {
+                H::Ledger => self.home_ledger_modular(p, cx),
+                H::Editorial => self.home_news(p, cx),
+                H::Shelf => self.home_plate(p, cx),
+                H::Console => self.home_console(p, cx),
+                H::Spotlight => self.home_maxi(p, cx),
+                H::Terminal => self.home_mono(p, cx),
+                H::Glass => self.home_liquid(p, cx),
+            };
+        }
         if p.pack.poster() {
             return self.home_poster(p, window, cx);
         }

@@ -115,9 +115,13 @@ impl Render for AppState {
             *self.ui.set_sec_last_mut() = self.ui.set_sec();
         }
         // 迷你播放器：只在「不可见 → 可见」时递增世代；切集保持整条稳定，不闪出重来。
+        let custom_non_dock = self
+            .palette()
+            .skeleton
+            .is_some_and(|s| s.player != mt_core::theme::PlayerArchetype::Dock);
         let mini_wanted = !self.ui.player_open()
             && !self.ui.immersive()
-            && self.ui.page() != Page::Reader
+            && (self.ui.page() != Page::Reader || custom_non_dock)
             && !self.prefs.pack().poster()
             && self.current_episode().is_some();
         if mini_wanted != self.ui.mini_visible_last() {
@@ -897,7 +901,11 @@ impl Render for AppState {
         // 真壳 `@media(max-width:1080px)`：阅读侧栏改为浮层，正文不再让出 220/250 宽度。
         let surv_inset = surv_reader && vw > 1080.;
         if top_shell {
-            root = root.child(self.console_strip(&p, vw, cx));
+            if p.skeleton.is_some() {
+                root = root.child(self.top_nav(&p, vw, cx));
+            } else {
+                root = root.child(self.console_strip(&p, vw, cx));
+            }
         } else if self.prefs.sidebar() && !surv_reader {
             let bar = self.sidebar(&p, cx);
             if p.pack.island() {
@@ -975,7 +983,13 @@ impl Render for AppState {
         } else if let Some(el) = surv_reader_el {
             main = main.child(el);
         }
-        if !self.ui.player_open() && !self.ui.immersive() && self.ui.page() != Page::Reader {
+        let custom_non_dock = p
+            .skeleton
+            .is_some_and(|s| s.player != mt_core::theme::PlayerArchetype::Dock);
+        if !self.ui.player_open()
+            && !self.ui.immersive()
+            && (self.ui.page() != Page::Reader || custom_non_dock)
+        {
             main = main.child(self.mini_player(&p, cx));
         }
         if self.ui.page() == Page::Reader
@@ -1012,7 +1026,8 @@ impl Render for AppState {
         }
 
         // 整屏阅读器的底 dock 由 player_overlay 提供；没有当前集时不叠，露出读者的空态。
-        if self.ui.player_open() || (surv_reader && self.current_episode().is_some()) {
+        let reader_overlay = surv_reader && self.current_episode().is_some() && !custom_non_dock;
+        if self.ui.player_open() || reader_overlay {
             root = root.child(self.player_layer(
                 &p,
                 window,

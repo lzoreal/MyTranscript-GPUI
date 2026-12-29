@@ -327,6 +327,26 @@ impl AppState {
             )
     }
 
+    /// 当前自定义主题声明的首页模块顺序；未启用自定义主题时返回默认全集。
+    pub(crate) fn home_modules_effective(&self) -> Vec<mt_core::theme::HomeModule> {
+        self.prefs
+            .theme_library()
+            .active_spec()
+            .map(|s| s.layout.home_modules.clone())
+            .filter(|v| !v.is_empty())
+            .unwrap_or_else(|| mt_core::theme::HomeModule::ALL.to_vec())
+    }
+
+    /// 当前自定义主题声明的资料库模块顺序；未启用自定义主题时返回默认全集。
+    pub(crate) fn library_modules_effective(&self) -> Vec<mt_core::theme::LibraryModule> {
+        self.prefs
+            .theme_library()
+            .active_spec()
+            .map(|s| s.layout.library_modules.clone())
+            .filter(|v| !v.is_empty())
+            .unwrap_or_else(|| mt_core::theme::LibraryModule::ALL.to_vec())
+    }
+
     pub fn palette(&self) -> Palette {
         // 启用了自定义主题库里的主题：直接用 mt-core 解析结果，不再叠内置主题包或旧 CSS。
         if let Some(Ok(resolved)) = self.prefs.theme_library().active_resolved() {

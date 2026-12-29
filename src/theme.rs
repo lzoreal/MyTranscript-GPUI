@@ -137,6 +137,7 @@ impl Kind {
                 serif: true,
                 sharp: false,
                 shell: Shell::Side,
+                ..Palette::base()
             },
             // --bg:#f5f5f7  --accent:#7d2bbd
             Kind::Apple => Palette {
@@ -167,6 +168,7 @@ impl Kind {
                 serif: false,
                 sharp: false,
                 shell: Shell::Side,
+                ..Palette::base()
             },
             // --bg:#121212  --accent:#1db954
             Kind::Spotify => Palette {
@@ -197,6 +199,7 @@ impl Kind {
                 serif: false,
                 sharp: false,
                 shell: Shell::Side,
+                ..Palette::base()
             },
             // --bg:#faf8f3  --accent:#8a5a15  圆角 0 + 衬线
             Kind::News => Palette {
@@ -227,6 +230,7 @@ impl Kind {
                 serif: true,
                 sharp: true,
                 shell: Shell::Side,
+                ..Palette::base()
             },
             // --bg:#15140f  --accent:#c8b98f  圆角 0 + 衬线
             Kind::Plate => Palette {
@@ -257,6 +261,7 @@ impl Kind {
                 serif: true,
                 sharp: true,
                 shell: Shell::Side,
+                ..Palette::base()
             },
             // --bg:#0f1112  --accent:#d8a33c  侧栏搬成 62px 顶栏
             Kind::Console => Palette {
@@ -287,10 +292,21 @@ impl Kind {
                 serif: true,
                 sharp: true,
                 shell: Shell::Top,
+                ..Palette::base()
             },
         }
     }
 }
+/// 当前自定义主题声明的页面骨架组合（内置主题为 `None`，沿用旧的按 `Kind`/`Pack` 分派）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Skeleton {
+    pub home: mt_core::theme::HomeArchetype,
+    pub library: mt_core::theme::LibraryArchetype,
+    pub player: mt_core::theme::PlayerArchetype,
+    pub transcript: mt_core::theme::TranscriptArchetype,
+    pub settings: mt_core::theme::SettingsArchetype,
+}
+
 #[derive(Clone, Copy)]
 pub struct Palette {
     pub kind: Kind,
@@ -321,9 +337,85 @@ pub struct Palette {
     pub serif: bool,
     pub sharp: bool,
     pub shell: Shell,
+    /// 自定义主题解析出的非颜色样式；内置主题用 `base()` 的缺省值保持原样。
+    pub radius: Option<f32>,
+    pub card_radius: Option<f32>,
+    pub border_width: f32,
+    pub shadow_strength: f32,
+    pub blur: f32,
+    /// 字体角色：内置主题留空字符串，回退旧的按 `Kind`/`Pack` 硬编码逻辑。
+    pub font_ui: &'static str,
+    pub font_body: &'static str,
+    pub font_mono: &'static str,
+    pub font_title: &'static str,
+    pub skeleton: Option<Skeleton>,
+}
+
+/// 把主题里的字体名驻留成 `&'static str`（`Palette` 是 `Copy`，渲染层要 `'static` 字体名；
+/// 每个不同名字只泄漏一次，字体名数量很少）。
+fn intern_font(name: &str) -> &'static str {
+    use std::collections::HashSet;
+    use std::sync::{Mutex, OnceLock};
+    // state-ok: 主题字体名驻留表只把字体名映射到进程内已驻留的静态串，不存业务状态
+    static CACHE: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return "";
+    }
+    let cache = CACHE.get_or_init(|| Mutex::new(HashSet::new()));
+    let mut set = cache.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(found) = set.get(trimmed) {
+        return found;
+    }
+    let leaked: &'static str = Box::leak(trimmed.to_string().into_boxed_str());
+    set.insert(leaked);
+    leaked
 }
 
 impl Palette {
+    /// 内置主题的新增字段缺省值（配合结构体更新语法 `..Palette::base()` 保持旧像素不变）。
+    pub fn base() -> Palette {
+        Palette {
+            kind: Kind::Prototype,
+            pack: Pack::None,
+            bg: rgba(0),
+            panel: rgba(0),
+            panel2: rgba(0),
+            ink: rgba(0),
+            soft: rgba(0),
+            muted: rgba(0),
+            dim: rgba(0),
+            bright: rgba(0),
+            line: rgba(0),
+            line2: rgba(0),
+            accent: rgba(0),
+            accent2: rgba(0),
+            accent_ink: rgba(0),
+            on_accent: rgba(0),
+            track: rgba(0),
+            coverbg: rgba(0),
+            nav: rgba(0),
+            nav2: rgba(0),
+            nav_in: rgba(0),
+            nav_muted: rgba(0),
+            nav_line: rgba(0),
+            dark: false,
+            serif: false,
+            sharp: false,
+            shell: Shell::Side,
+            radius: None,
+            card_radius: None,
+            border_width: 1.,
+            shadow_strength: 1.,
+            blur: 0.,
+            font_ui: "",
+            font_body: "",
+            font_mono: "",
+            font_title: "",
+            skeleton: None,
+        }
+    }
+
     /// 把 mt-core 解析出的自定义主题映射成渲染层调色板：
     /// 颜色逐项来自解析令牌，外壳/衬线/直角来自解析后的样式，不再叠任何主题包装饰。
     pub fn from_resolved(r: &mt_core::theme::ResolvedTheme) -> Palette {
@@ -360,6 +452,22 @@ impl Palette {
                 mt_core::theme::Shell::Side => Shell::Side,
                 mt_core::theme::Shell::Top => Shell::Top,
             },
+            radius: r.style.radius,
+            card_radius: r.style.card_radius,
+            border_width: r.style.border_width,
+            shadow_strength: r.style.shadow,
+            blur: r.style.blur,
+            font_ui: intern_font(&r.style.font_ui),
+            font_body: intern_font(&r.style.font_body),
+            font_mono: intern_font(&r.style.font_mono),
+            font_title: intern_font(&r.style.font_title),
+            skeleton: Some(Skeleton {
+                home: r.layout.home,
+                library: r.layout.library,
+                player: r.layout.player,
+                transcript: r.layout.transcript,
+                settings: r.layout.settings,
+            }),
         }
     }
 

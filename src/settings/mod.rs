@@ -365,6 +365,7 @@ pub(crate) fn opml_outlines(xml: &str) -> Vec<(String, String)> {
     out
 }
 
+mod archetype;
 mod layout;
 mod ops;
 mod page;

@@ -219,6 +219,8 @@ impl AppState {
             let rail0: f32 = crate::layout::rail_w(p.pack);
             let side0 = if p.kind == crate::theme::Kind::Console {
                 rail0
+            } else if p.shell == crate::theme::Shell::Top {
+                0.
             } else if self.prefs.sidebar() {
                 rail0.max(crate::layout::SIDEBAR_W)
             } else {
@@ -275,6 +277,8 @@ impl AppState {
             0.
         } else if console {
             rail
+        } else if p.shell == crate::theme::Shell::Top {
+            0.
         } else if self.prefs.sidebar() {
             rail.max(crate::layout::SIDEBAR_W)
         } else {

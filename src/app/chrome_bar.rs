@@ -184,4 +184,78 @@ impl AppState {
                 ),
             )
     }
+
+    /// 自定义主题 `layout.shell = top` 的顶栏：品牌 + 横向页面标签（无侧栏）。
+    pub(crate) fn top_nav(&self, p: &Palette, vw: f32, cx: &mut Context<Self>) -> Div {
+        let compact = vw < 1080.;
+        let mut nav = div().flex().items_center().gap(px(2.)).min_w(px(0.));
+        for (icon, label, page) in Self::nav_items() {
+            if !self.module_on(icon) || self.prefs.nav_hidden().iter().any(|h| h == icon) {
+                continue;
+            }
+            let active = self.nav_active(&page) && self.ui.page() != Page::Reader;
+            let col = if active { p.accent_ink } else { p.muted };
+            let key = format!("tnav-{}", icon);
+            nav = nav.child(
+                div()
+                    .id(("topnav", page as usize))
+                    .relative()
+                    .flex()
+                    .items_center()
+                    .gap(px(5.))
+                    .h(px(32.))
+                    .px(px(if compact { 7. } else { 10. }))
+                    .rounded(p.r(8.))
+                    .when(active, |d| d.bg(p.accent.opacity(0.16)))
+                    .cursor_pointer()
+                    .child(
+                        self.rt
+                            .motion()
+                            .hover_wash(key, gpui::Hsla::from(p.wash()), p.r(8.)),
+                    )
+                    .child(icons::icon(icon, 13., col))
+                    .when(!compact, |d| {
+                        d.child(
+                            div()
+                                .font_family(p.font())
+                                .text_size(px(11.5))
+                                .text_color(col)
+                                .child(label),
+                        )
+                    })
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.go(page, cx);
+                    })),
+            );
+        }
+        div()
+            .w_full()
+            .h(px(54.))
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .px(px(14.))
+            .flex_shrink_0()
+            .bg(p.nav)
+            .border_b_1()
+            .border_color(p.nav_line)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(7.))
+                    .flex_none()
+                    .mr(px(6.))
+                    .child(icons::icon("brand", 15., p.accent_ink))
+                    .child(
+                        div()
+                            .font_family(p.font_mono())
+                            .text_size(px(10.5))
+                            .text_color(p.nav_in)
+                            .child(ui::tracked("MYTRANSCRIPT")),
+                    ),
+            )
+            .child(nav)
+            .child(div().flex_1())
+    }
 }

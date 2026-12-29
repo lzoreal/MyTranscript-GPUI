@@ -17,6 +17,11 @@ impl AppState {
         let Some(ep) = self.current_episode().cloned() else {
             return self.reader_empty_state(p, cx);
         };
+        if let Some(sk) = p.skeleton
+            && sk.transcript != mt_core::theme::TranscriptArchetype::Flow
+        {
+            return self.reader_arch_transcript(p, window, &ep, sk.transcript, cx);
+        }
         let duration = ep.seconds.max(1) as f32;
         // 正文标记（真壳 `studyApplyWordMarks`）：术语表只取一次，逐句做 1–6 词窗口匹配。
         let terms = self.study_term_map();
