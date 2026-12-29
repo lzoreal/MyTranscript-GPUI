@@ -209,6 +209,13 @@ function normalizeActions(actions, screen) {
       const keyMap = { back: "4", home: "3", enter: "66" };
       return { type, key: String(keyMap[a.key] ?? a.key) };
     }
+    if (type === "inputText") {
+      const value = a.value;
+      if (typeof value !== "string" || value.length === 0) {
+        throw new Error(`第 ${i + 1} 个 inputText 需要非空 value（ASCII 文本）`);
+      }
+      return { type, value };
+    }
     if (type === "sleep") return { type, ms: Number(a.ms ?? 500) };
     throw new Error(`不支持的 action 类型（第 ${i + 1} 个）：${type}`);
   });
@@ -219,6 +226,7 @@ function estimateActionMs(actions) {
     if (a.type === "sleep") return sum + a.ms;
     if (a.type === "longpress") return sum + (a.locator ? 1500 : 0) + a.ms + 250;
     if (a.type === "swipe") return sum + a.ms + 250;
+    if (a.type === "inputText") return sum + 300 + a.value.length * 40;
     if (a.locator) return sum + 1500;
     return sum + 350;
   }, 0);
@@ -306,6 +314,8 @@ async function execAction(device, a) {
     adb(device, "shell", "input", "swipe", String(a.x1), String(a.y1), String(a.x2), String(a.y2), String(a.ms));
   } else if (a.type === "key") {
     adb(device, "shell", "input", "keyevent", String(a.key));
+  } else if (a.type === "inputText") {
+    adb(device, "shell", "input", "text", String(a.value).replace(/ /g, "%s"));
   } else if (a.type === "sleep") {
     await sleep(a.ms);
   }
@@ -323,6 +333,7 @@ function describeAction(a) {
   }
   if (a.type === "swipe") return `swipe (${a.x1}, ${a.y1}) → (${a.x2}, ${a.y2}) ${a.ms}ms`;
   if (a.type === "key") return `keyevent ${a.key}`;
+  if (a.type === "inputText") return `inputText "${a.value}"`;
   if (a.type === "sleep") return `sleep ${a.ms}ms`;
   return a.type;
 }
