@@ -358,3 +358,100 @@ impl AppState {
         p
     }
 }
+
+/// 旧版单槽 css_override 自动迁成主题库里的正式主题（迁完清空 css_override）。
+/// 返回迁出的主题 id；没有可迁内容或当前已激活自定义主题时返回 None。
+fn migrate_legacy_css_into(
+    lib: &mut mt_core::theme::ThemeLibrary,
+    p: &Palette,
+    css: &str,
+) -> Option<String> {
+    if css.trim().is_empty() || lib.active_spec().is_some() {
+        return None;
+    }
+    let mut tokens = p.to_theme_tokens();
+    if tokens.overlay_legacy_css(css) == 0 {
+        return None;
+    }
+    let id = lib.unique_id("legacy-css");
+    let mut spec =
+        mt_core::theme::ThemeSpec::from_legacy(&id, "旧版自定义", tokens.clone(), tokens, "");
+    let base_spec = p.to_theme_spec(&id, "旧版自定义");
+    spec.style = base_spec.style;
+    spec.layout = base_spec.layout;
+    spec.author = "MyTranscript".into();
+    if spec.validate().iter().any(|i| i.is_error()) {
+        return None;
+    }
+    let mode = if p.dark {
+        mt_core::theme::ThemeMode::Dark
+    } else {
+        mt_core::theme::ThemeMode::Light
+    };
+    lib.upsert(spec);
+    lib.activate(&id, mode);
+    Some(id)
+}
+
+impl AppState {
+    /// 启动恢复时把旧 css_override 自动迁移进主题库并清空旧字段。
+    pub(crate) fn migrate_legacy_css(&mut self) {
+        let css = self.prefs.css_override().clone();
+        if css.trim().is_empty() {
+            return;
+        }
+        let p = self.prefs.kind().palette().with_pack(self.prefs.pack());
+        let migrated = migrate_legacy_css_into(self.prefs.theme_library_mut(), &p, &css);
+        if migrated.is_some() {
+            self.prefs.css_override_mut().clear();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mt_core::theme::{ThemeLibrary, ThemeMode};
+
+    #[test]
+    fn legacy_css_migrates_once_into_library() {
+        let mut lib = ThemeLibrary::default();
+        let p = crate::theme::Kind::Prototype.palette();
+        let id =
+            migrate_legacy_css_into(&mut lib, &p, "--accent: #112233;\n--bg: #fafafa;").unwrap();
+        assert_eq!(id, "legacy-css");
+        assert_eq!(lib.active, id);
+        assert_eq!(lib.active_mode, ThemeMode::Light);
+        let spec = lib.active_spec().unwrap();
+        let resolved = spec.resolve(ThemeMode::Light).unwrap();
+        assert_eq!(resolved.tokens.accent.to_hex(), "#112233");
+        assert_eq!(resolved.tokens.bg.to_hex(), "#fafafa");
+        // 已有激活主题时不再迁移
+        let mut css2 = ThemeLibrary::default();
+        assert!(migrate_legacy_css_into(&mut css2, &p, "").is_none());
+        assert!(migrate_legacy_css_into(&mut lib, &p, "--accent:#445566;").is_none());
+        assert_eq!(lib.themes.len(), 1);
+        // 暗色内置主题迁到暗色模式
+        let mut lib3 = ThemeLibrary::default();
+        let dark = crate::theme::Kind::Console.palette();
+        let id3 = migrate_legacy_css_into(&mut lib3, &dark, "--accent: #ff0033;").unwrap();
+        assert_eq!(id3, "legacy-css");
+        assert_eq!(lib3.active_mode, ThemeMode::Dark);
+        let r = lib3
+            .active_spec()
+            .unwrap()
+            .resolve(ThemeMode::Dark)
+            .unwrap();
+        assert!(r.dark);
+        assert_eq!(r.tokens.accent.to_hex(), "#ff0033");
+    }
+
+    #[test]
+    fn invalid_legacy_css_is_not_migrated() {
+        let mut lib = ThemeLibrary::default();
+        let p = crate::theme::Kind::Prototype.palette();
+        assert!(migrate_legacy_css_into(&mut lib, &p, "--accent: not-a-color;").is_none());
+        assert!(lib.themes.is_empty());
+        assert!(lib.active.is_empty());
+    }
+}

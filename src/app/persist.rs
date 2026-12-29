@@ -41,6 +41,8 @@ impl AppState {
         self.ui
             .set_radio(saved.radio_label.clone(), saved.radio_segs.clone());
         self.prefs = Prefs::from_saved(&saved);
+        // 旧版单槽 css_override 自动迁进主题库（迁完清空旧字段）。
+        self.migrate_legacy_css();
         // 设置页「减弱动效」随存档回灌（与环境变量取或），必须在首帧渲染前落进 motion 的进程级状态。
         crate::motion::set_reduced_motion(self.prefs.reduced_motion());
         self.rt.audio().set_speed(self.prefs.speed());
