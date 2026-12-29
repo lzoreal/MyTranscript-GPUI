@@ -1325,6 +1325,11 @@ fn cmd_preview(args: &[String]) -> i32 {
         "files": files,
         "pages": pages,
         "layout": resolved.layout,
+        "assets": resolved.assets,
+        "background": resolved.background,
+        "card_background": resolved.card_background,
+        "effects": resolved.effects,
+        "recipes": resolved.recipes,
         "warnings": issues.len(),
     });
     let _ = std::fs::write(
