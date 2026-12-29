@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -77,6 +78,7 @@ import com.myt.cover.reader.ReaderStyle
 import com.myt.cover.reader.SkipLevel
 import java.util.Locale
 import kotlin.math.abs
+import com.myt.cover.theme.store.ThemeStore
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
 import com.myt.cover.ui.Motion
@@ -1628,6 +1630,9 @@ private fun ExGlassInput(
 @Composable
 private fun ExThemeLibrarySection(state: ExUiState, send: (ExIntent) -> Unit) {
     val p = exPalette()
+    val ctx = LocalContext.current
+    var editingId by remember { mutableStateOf<String?>(null) }
+    val stats = ThemeStore.stats(ctx)
     Column(Modifier.padding(top = 8.dp, bottom = 4.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1637,6 +1642,13 @@ private fun ExThemeLibrarySection(state: ExUiState, send: (ExIntent) -> Unit) {
             ExText("我的主题", size = 16.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
             ExPillButton("导入主题", onClick = { send(ExIntent.ImportTheme) })
         }
+        ExText(
+            text = "${stats.themeCount} 个主题 · ${stats.assetCount} 个资源 · ${formatThemeBytes(stats.assetBytes)}",
+            size = 11.5.sp,
+            weight = FontWeight.Medium,
+            color = p.onSurfaceFaint,
+            modifier = Modifier.padding(top = 4.dp).testTag("ex-theme-storage"),
+        )
         state.customThemeError?.let { error ->
             Spacer(Modifier.height(6.dp))
             Row(
@@ -1688,9 +1700,25 @@ private fun ExThemeLibrarySection(state: ExUiState, send: (ExIntent) -> Unit) {
                     modifier = Modifier.padding(top = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    ExPillButton("编辑") { editingId = if (editingId == theme.id) null else theme.id }
                     ExPillButton("导出 JSON") { send(ExIntent.ExportCustomTheme(theme.id, bundle = false)) }
                     ExPillButton("导出主题包") { send(ExIntent.ExportCustomTheme(theme.id, bundle = true)) }
                     ExPillButton("删除") { send(ExIntent.DeleteCustomTheme(theme.id)) }
+                }
+                if (editingId == theme.id) {
+                    val currentJson = ThemeStore.theme(theme.id)?.themeJson
+                    if (currentJson != null) {
+                        ExThemeEditorPanel(
+                            themeId = theme.id,
+                            themeName = theme.name,
+                            themeJson = currentJson,
+                            onSave = { updated ->
+                                send(ExIntent.UpdateCustomTheme(theme.id, updated))
+                                editingId = null
+                            },
+                            onCancel = { editingId = null },
+                        )
+                    }
                 }
             }
         }

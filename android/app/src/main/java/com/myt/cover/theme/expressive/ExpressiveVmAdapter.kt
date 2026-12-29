@@ -3212,6 +3212,10 @@ class ExpressiveBridge internal constructor(
                     themeExportTicket += 1
                 }
             }
+            is ExIntent.UpdateCustomTheme -> {
+                val result = ThemeStore.updateThemeJson(app, intent.id, intent.json)
+                if (!result.ok) vm.toast(result.error ?: "保存主题失败")
+            }
             ExIntent.DismissThemeError -> ThemeStore.clearError()
             else -> return false
         }

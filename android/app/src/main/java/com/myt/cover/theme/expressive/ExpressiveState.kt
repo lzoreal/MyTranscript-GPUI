@@ -2405,6 +2405,8 @@ sealed interface ExIntent {
     data class DeleteCustomTheme(val id: String) : ExIntent
     /** 导出主题：`bundle=false` 只导出 theme.json，`bundle=true` 打包 zip（含资源）。 */
     data class ExportCustomTheme(val id: String, val bundle: Boolean = false) : ExIntent
+    /** 保存结构化主题编辑结果（保留已有 assets）。 */
+    data class UpdateCustomTheme(val id: String, val json: String) : ExIntent
     data object DismissThemeError : ExIntent
     data object Back : ExIntent
 }
