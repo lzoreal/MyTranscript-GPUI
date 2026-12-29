@@ -1,0 +1,99 @@
+# 主题平台（schema v1）
+
+主题是一份声明式 `theme.json` 加可选的 `assets/` 目录；不执行任意 CSS / HTML / 脚本。
+领域模型在 `crates/mt-core/src/theme/`（纯 `serde` / `serde_json`），桌面与 CLI 共用同一解析器。
+
+## 文件结构
+
+```json
+{
+  "schema": 1,
+  "id": "night-study",
+  "name": "夜读",
+  "author": "",
+  "light": { "bg": "#f6f3ec", "panel": "#fffdf8", "ink": "#1c1a16", "accent": "#7a4b12" },
+  "dark":  { "bg": "#14120f", "panel": "#1d1a16", "ink": "#efe9dc", "accent": "#d8a35a" },
+  "style": {
+    "radius": 10, "card_radius": 16, "border_width": 1, "shadow": 0.8,
+    "blur": 0, "serif": true, "sharp": false,
+    "font_ui": "Segoe UI", "font_body": "Georgia", "font_title": "Georgia", "font_mono": "Consolas",
+    "card_background": { "asset": "card-nine", "slice": 24, "tile": true, "opacity": 1 }
+  },
+  "layout": {
+    "shell": "top",
+    "home": "editorial", "library": "list", "player": "stage",
+    "transcript": "paper", "settings": "cards",
+    "home_modules": ["hero", "search", "continue", "latest", "shows", "picks"],
+    "library_modules": ["search", "tabs", "groups", "shows", "episodes"]
+  },
+  "assets": [
+    { "id": "paper-bg", "kind": "image", "path": "backgrounds/paper.jpg" },
+    { "id": "body-font", "kind": "font", "path": "fonts/body.ttf" }
+  ],
+  "background": {
+    "light": { "asset": "paper-bg", "fit": "cover", "opacity": 1, "blur": 0, "dim": 0.1 }
+  },
+  "effects": { "background": "glow", "intensity": 0.4, "cover_glow": true },
+  "recipes": {
+    "card": { "surface": "panel", "border": "panel2", "radius": 14, "padding": 12, "font": "body" },
+    "button": { "surface": "accent", "text": "panel", "radius": 12 }
+  }
+}
+```
+
+- `light` / `dark` 至少给一套；每套只需 `bg`、`panel`、`ink`、`accent`，其余令牌由解析器派生。
+- 颜色支持 `#rgb` / `#rrggbb` / `#rrggbbaa`；对比度不足会给出警告但不阻断。
+- `assets` 的 `path` 是相对主题包 `assets/` 的正斜杠路径，不能是绝对路径或包含 `..`。
+- `background.*.asset` 与 `style.card_background.asset` 只能引用 `kind=image` 的资源。
+- `effects.background`：`none | glow | scanlines | grain | ripple`；`intensity` 为 `0..1`。
+- `recipes` 允许的插槽：`panel card button chip input nav dock overlay badge tab`；字段可取
+  `surface/border/text`（`bg panel panel2 accent accent2 nav track transparent`）、`radius`、
+  `border_width`、`shadow`、`blur`、`padding`、`font`（`ui body title mono`）。
+
+## 页面骨架
+
+- `layout.shell`：`side`（左侧栏）或 `top`（顶部导航）。
+- `home`：`ledger editorial shelf console spotlight terminal glass`；`ledger` 按
+  `layout.home_modules` 顺序渲染 `hero search continue latest shows picks`。
+- `library`：`grid list console spotlight terminal glass`；`grid` 按
+  `layout.library_modules` 顺序渲染 `search tabs groups shows episodes`。
+- `player`：`dock stage split minimal`；非 `dock` 时播放器作为独立全屏层打开。
+- `transcript`：`flow split focus paper`。
+- `settings`：`sidebar tabs cards`。
+
+## CLI（agent 闭环）
+
+```powershell
+$env:CARGO_TARGET_DIR='D:\gpui-target'
+cargo build --bin theme
+& D:\gpui-target\debug\theme.exe schema
+& D:\gpui-target\debug\theme.exe validate out/theme.json
+& D:\gpui-target\debug\theme.exe explain out/theme.json --mode dark
+& D:\gpui-target\debug\theme.exe audit out/theme.json
+& D:\gpui-target\debug\theme.exe diff a.json b.json --mode light
+& D:\gpui-target\debug\theme.exe preview out/theme.json --out out/theme-preview/night-study
+& D:\gpui-target\debug\theme.exe assets out/theme.json
+& D:\gpui-target\debug\theme.exe bundle out/theme.json --out out/theme-bundles/night-study
+& D:\gpui-target\debug\theme.exe unbundle out/theme-bundles/night-study --out out/theme-import/night-study
+& D:\gpui-target\debug\theme.exe apply out/theme-bundles/night-study --dir "$env:LOCALAPPDATA\myt-gpui\themes"
+& D:\gpui-target\debug\theme.exe rollback --dir "$env:LOCALAPPDATA\myt-gpui\themes"
+& D:\gpui-target\debug\theme.exe presets
+& D:\gpui-target\debug\theme.exe preset builtin-news --out out/news.json
+```
+
+- `preview` 生成 `matrix.svg`（五页灰度线框矩阵）、每页 SVG、`index.html` 与 `preview.json`；
+  “只看灰度线框也能看出骨架不同”是骨架验收口径。
+- `apply` 写 `<dir>/active.json` 与 `active.meta.json`，旧版本按时间压入 `<dir>/history/`；
+  带资源时校验并复制到 `<dir>/assets/<theme-id>/<path>`，缺资源明确失败且不覆盖当前主题。
+  目录默认取 `MYT_THEMES_DIR`，否则 `<MYT_STATE_DIR|LOCALAPPDATA>/myt-gpui/themes`。
+- 桌面端在每个 tick 轮询 `active.json` 指纹变化实现热加载；设置页的「导入主题 / 导入主题包 /
+  导出主题 / 导出主题包」与之共用同一套校验和资源复制。
+- `presets` 列出 12 套内置主题（6 个基础 `Kind` + 6 个主题包 `Pack`）的只读预设；
+  内置渲染仍走旧 `Kind` / `Pack` 路径，像素不变。`preset <id> --out` 可导出为模板 JSON。
+
+## 兼容与迁移
+
+- 旧单槽 `css_override` 在启动恢复（`AppState::restore_from`）时自动迁成主题库里的
+  `legacy-css` 主题并清空旧字段；没有有效变量或当前已启用自定义主题时不迁移。
+- 既有 `Saved.theme_library` 主题库继续用；当前激活自定义主题时 `Palette` 由
+  `ThemeSpec::resolve(mode)` 得到，不再叠 `with_pack` / `apply_css`。
