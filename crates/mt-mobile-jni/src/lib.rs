@@ -1226,3 +1226,60 @@ pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativePodcastDecodeEntit
         Ok(mt_mobile::podcast::decode_entities(&value))
     })
 }
+
+// ---------------------------------------------------------------- 主题 schema（mt-mobile::theme）
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeThemeSchema<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+) -> jstring {
+    guard(&mut env, "schema", || Ok(mt_mobile::theme::schema()))
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeThemeCheck<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    theme_json: JString<'local>,
+) -> jstring {
+    let theme_json = match read_jstring(&mut env, &theme_json) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "check", move || {
+        Ok(mt_mobile::theme::check(&theme_json))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_rust_RustCore_nativeThemeResolve<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JClass<'local>,
+    theme_json: JString<'local>,
+    mode: JString<'local>,
+) -> jstring {
+    let theme_json = match read_jstring(&mut env, &theme_json) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    let mode = match read_jstring(&mut env, &mode) {
+        Ok(s) => s,
+        Err(e) => return to_jstring(&mut env, &error_json(&e)),
+    };
+    guard(&mut env, "theme", move || {
+        mt_mobile::theme::resolve(&theme_json, &mode).map_err(|issues| {
+            issues
+                .into_iter()
+                .map(|i| {
+                    if i.field.is_empty() {
+                        i.message
+                    } else {
+                        format!("{}: {}", i.field, i.message)
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join("; ")
+        })
+    })
+}

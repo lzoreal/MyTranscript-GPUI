@@ -30,6 +30,8 @@ import com.myt.cover.reader.ReaderStyle
 import com.myt.cover.reader.SearchHit
 import com.myt.cover.reader.StudyCards
 import com.myt.cover.reader.TranscriptSearch
+import com.myt.cover.theme.schema.ThemeMode
+import com.myt.cover.theme.schema.ThemeSchemaKotlin
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.ZoneId
@@ -623,6 +625,67 @@ object RustSelfCheck {
             val kStem = SafeNames.stemKotlin(id)
             val rStem = RustCore.safeNameStem(id)
             check("safeName[$idx]", rStem == kStem, "id=$id kotlin=$kStem rust=$rStem")
+        }
+
+        // 9) 主题 schema（mt-mobile::theme）
+        val rSchema = RustCore.themeSchema()?.let { runCatching { JSONObject(it) }.getOrNull() }
+        check(
+            "theme:schema",
+            sameJson(rSchema, ThemeSchemaKotlin.schema()),
+            "rust=${rSchema?.length()} kotlin=${ThemeSchemaKotlin.schema().length()}",
+        )
+        val themeSamples = listOf(
+            """
+                { "schema": 1, "id": "morning-paper", "name": "晨间纸张",
+                  "light": { "bg": "#f6f3ec", "panel": "#fffdf8", "ink": "#1c1a16", "accent": "#7a4b12" } }
+            """.trimIndent(),
+            """
+                { "schema": 1, "id": "night-study", "name": "夜读", "author": "me",
+                  "light": { "bg": "#f6f3ec", "panel": "#fffdf8", "ink": "#1c1a16", "accent": "#7a4b12" },
+                  "dark": { "bg": "#14120f", "panel": "#1d1a16", "ink": "#efe9dc", "accent": "#d8a35a", "panel2": "#24201b", "soft": "#b9b1a2", "dim": "#8a8376", "line": "#3a342c" },
+                  "style": { "radius": 10, "card_radius": 16, "border_width": 1, "shadow": 0.8, "blur": 4, "serif": true, "font_ui": "Inter", "font_title": "Georgia", "font_mono": "Consolas",
+                             "card_background": { "asset": "card-nine", "slice": 24, "tile": true, "opacity": 0.9 } },
+                  "layout": { "shell": "top", "home": "editorial", "library": "list", "player": "stage", "transcript": "paper", "settings": "cards",
+                              "home_modules": ["hero", "latest"], "library_modules": ["search", "shows"] },
+                  "assets": [ { "id": "paper-bg", "kind": "image", "path": "backgrounds/paper.jpg" },
+                              { "id": "card-nine", "kind": "image", "path": "cards/nine.png" },
+                              { "id": "body-font", "kind": "font", "path": "fonts/body.ttf" } ],
+                  "background": { "light": { "asset": "paper-bg", "fit": "contain", "opacity": 0.6, "dim": 0.1 },
+                                  "dark": { "asset": "paper-bg", "fit": "cover", "opacity": 0.8, "blur": 4, "dim": 0.2 } },
+                  "effects": { "background": "glow", "intensity": 0.4, "cover_glow": true },
+                  "recipes": { "card": { "surface": "panel", "border": "panel2", "radius": 14, "padding": 12, "font": "body" },
+                               "button": { "surface": "accent", "text": "panel", "radius": 12 } } }
+            """.trimIndent(),
+            """
+                { "schema": 1, "id": "bad-color", "name": "坏颜色",
+                  "light": { "bg": "#f6f3ec", "panel": "#fffdf8", "ink": "1c1a16", "accent": "#7a4b12" } }
+            """.trimIndent(),
+        )
+        for ((idx, json) in themeSamples.withIndex()) {
+            val rc = RustCore.themeCheck(json)
+            val kc = ThemeSchemaKotlin.check(json)
+            check(
+                "theme:check[$idx]:meta",
+                rc != null && rc.ok == kc.ok && rc.id == kc.id && rc.name == kc.name,
+                "rust=${rc?.ok}/${rc?.id} kotlin=${kc.ok}/${kc.id}",
+            )
+            check(
+                "theme:check[$idx]:issues",
+                rc != null && rc.issues.size == kc.issues.size &&
+                    rc.issues.zip(kc.issues).all { (a, b) ->
+                        a.severity == b.severity && a.field == b.field && a.message == b.message
+                    },
+                "rust=${rc?.issues} kotlin=${kc.issues}",
+            )
+            for (mode in listOf(ThemeMode.Light, ThemeMode.Dark)) {
+                val rr = RustCore.themeResolve(json, mode.key)?.let { runCatching { JSONObject(it) }.getOrNull() }
+                val kr = ThemeSchemaKotlin.resolve(json, mode)
+                check(
+                    "theme:resolve[$idx][${mode.key}]",
+                    rr != null && kr != null && sameJson(rr, kr),
+                    "rust=${rr?.length()} kotlin=${kr?.length()}",
+                )
+            }
         }
 
         val summary = "PARITY ${if (ok) "PASS" else "FAIL"} ${passed.size} checks: ${passed.joinToString(",")}"

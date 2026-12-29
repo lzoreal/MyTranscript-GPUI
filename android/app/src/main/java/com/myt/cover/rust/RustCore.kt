@@ -37,6 +37,8 @@ import java.util.OptionalInt
 import java.util.OptionalLong
 import com.myt.cover.reader.ReaderTextMetrics
 import com.myt.cover.reader.SearchField
+import com.myt.cover.theme.schema.ThemeCheck
+import com.myt.cover.theme.schema.ThemeIssue
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -147,6 +149,9 @@ object RustCore {
     private external fun nativePodcastHostOf(url: String): String
     private external fun nativePodcastStripHtml(value: String): String
     private external fun nativePodcastDecodeEntities(value: String): String
+    private external fun nativeThemeSchema(): String
+    private external fun nativeThemeCheck(themeJson: String): String
+    private external fun nativeThemeResolve(themeJson: String, mode: String): String
 
     // ------------------------------------------------------------ 文字稿
 
@@ -1355,6 +1360,54 @@ private fun nullableString(o: JSONObject, key: String): String? =
             )
         }
         return out
+    }
+
+    // ------------------------------------------------------------ 主题 schema（mt-mobile::theme）
+
+    /** schema v1 的 JSON Schema 文档（与桌面 `mt_core::theme::json_schema()` 同一份）。 */
+    fun themeSchema(): String? {
+        if (!available) return null
+        val rawJson = runCatching { nativeThemeSchema() }.getOrNull()
+        return envelope(rawJson, "themeSchema") { root ->
+            root.optJSONObject("schema")?.toString()
+        }
+    }
+
+    /** 校验一份 `theme.json`：id/name、ok 与全部 error/warning 问题。 */
+    fun themeCheck(themeJson: String): ThemeCheck? {
+        if (!available) return null
+        val rawJson = runCatching { nativeThemeCheck(themeJson) }.getOrNull()
+        return envelope(rawJson, "themeCheck") { root ->
+            val o = root.optJSONObject("check") ?: return@envelope null
+            val issues = ArrayList<ThemeIssue>()
+            o.optJSONArray("issues")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    issues.add(
+                        ThemeIssue(
+                            severity = item.optString("severity", ThemeIssue.SEVERITY_ERROR),
+                            field = item.optString("field", ""),
+                            message = item.optString("message", ""),
+                        )
+                    )
+                }
+            }
+            ThemeCheck(
+                id = o.optString("id", ""),
+                name = o.optString("name", ""),
+                ok = o.optBoolean("ok", false),
+                issues = issues,
+            )
+        }
+    }
+
+    /** 按 `light` / `dark` 解析成完整主题 JSON（与桌面 `ThemeSpec::resolve` 同口径）。 */
+    fun themeResolve(themeJson: String, mode: String): String? {
+        if (!available) return null
+        val rawJson = runCatching { nativeThemeResolve(themeJson, mode) }.getOrNull()
+        return envelope(rawJson, "themeResolve") { root ->
+            root.optJSONObject("theme")?.toString()
+        }
     }
 
     // ------------------------------------------------------------ 信封解析 / 日志

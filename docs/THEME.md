@@ -97,3 +97,22 @@ cargo build --bin theme
   `legacy-css` 主题并清空旧字段；没有有效变量或当前已启用自定义主题时不迁移。
 - 既有 `Saved.theme_library` 主题库继续用；当前激活自定义主题时 `Palette` 由
   `ThemeSpec::resolve(mode)` 得到，不再叠 `with_pack` / `apply_css`。
+
+## Android
+
+Android 与桌面共用同一份 schema / 解析器，不另起一套主题格式：
+
+- `crates/mt-mobile/src/theme.rs` 是纯 Rust 门面：`schema()` 输出 JSON Schema，
+  `check()` 返回 id/name 与问题列表，`resolve(mode)` 返回与桌面一致的 `ResolvedTheme`；
+- JNI 入口 `nativeThemeSchema` / `nativeThemeCheck` / `nativeThemeResolve` 经
+  `libmt_mobile_jni.so` 暴露给 `com.myt.cover.rust.RustCore`（`themeSchema` / `themeCheck` /
+  `themeResolve`）；
+- Kotlin 消费入口是 `com.myt.cover.theme.schema.ThemeSchema`：
+  `schemaJson()` / `check()` / `validate()` / `resolveRaw()` / `resolve()`。
+  内核不可用（JVM 单测、ABI 不符、JNI 失败）时回退 `ThemeSchemaKotlin`，校验规则、颜色派生、
+  对比度警告与 `ResolvedTheme` JSON 形状与 `mt-core` 对齐，`RustSelfCheck` 在调试包做 parity；
+- `ExpressiveThemePalettes.fromTheme(resolved)` / `fromJson(themeJson, mode)` 把解析后的颜色令牌
+  映射到 `ExpressivePalette`（表现力主题色板），不引入第二套主题颜色事实来源。
+
+改完 JNI 后用 `tools/build-mobile-core.ps1` 重新交叉编译 `.so`，真机/模拟器才会走到新的 Rust 入口；
+JVM 单测始终走 Kotlin 回退。
