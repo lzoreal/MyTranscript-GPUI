@@ -25,32 +25,51 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - uses: actions/cache@v4
+      - name: Cache radio icon cache
+        uses: actions/cache@v4
         with:
           path: out/radio-icon-cache.json
           key: radio-icon-cache-v1-${{ github.run_id }}
           restore-keys: radio-icon-cache-v1-
+      - name: Fetch previous published catalog
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          git fetch origin gh-pages
+          rm -rf /tmp/myt-gh-pages
+          git worktree add /tmp/myt-gh-pages FETCH_HEAD
+          if [ -f /tmp/myt-gh-pages/data/radio-catalog-full.json ]; then
+            cp /tmp/myt-gh-pages/data/radio-catalog-full.json out/radio-catalog-full-prev.json
+          fi
+          if [ -f /tmp/myt-gh-pages/data/radio-catalog-full-version.json ]; then
+            cp /tmp/myt-gh-pages/data/radio-catalog-full-version.json out/radio-catalog-full-version-prev.json
+          fi
       - name: Build radio enrichment delta
         run: python scripts/radio_enrich.py --icon-limit 2500 --out out/radio-catalog-update.json --report out/radio-enrichment-report.json
+      - name: Build incremental catalog delta
+        run: |
+          python scripts/radio_catalog_delta.py \
+            --base out/radio-catalog-full-prev.json \
+            --next out/radio-catalog-full.json \
+            --prev-version out/radio-catalog-full-version-prev.json \
+            --out-dir out
       - name: Publish to gh-pages
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch origin gh-pages
-          rm -rf /tmp/myt-gh-pages
-          git worktree add /tmp/myt-gh-pages origin/gh-pages
           mkdir -p /tmp/myt-gh-pages/data
           cp out/radio-catalog-update.json /tmp/myt-gh-pages/data/radio-catalog-update.json
           cp out/radio-catalog-version.json /tmp/myt-gh-pages/data/radio-catalog-version.json
           cp out/radio-catalog-full.json /tmp/myt-gh-pages/data/radio-catalog-full.json
           cp out/radio-catalog-full-version.json /tmp/myt-gh-pages/data/radio-catalog-full-version.json
+          cp out/radio-catalog-delta-*.json /tmp/myt-gh-pages/data/ 2>/dev/null || true
           cp out/radio-enrichment-report.json /tmp/myt-gh-pages/data/radio-enrichment-report.json
           cd /tmp/myt-gh-pages
-          git add data/radio-catalog-update.json data/radio-catalog-version.json data/radio-catalog-full.json data/radio-catalog-full-version.json data/radio-enrichment-report.json
+          git add data
           if git diff --cached --quiet; then
             echo "No radio catalog changes."
             exit 0
           fi
-          git commit -m "data: 更新电台目录在线补全字段"
+          git commit -m "data: 更新电台目录在线补全字段与增量补丁"
           git push origin HEAD:gh-pages

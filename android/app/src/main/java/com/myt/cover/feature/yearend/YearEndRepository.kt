@@ -15,6 +15,31 @@ import java.net.URL
 class YearEndRepository(context: Context) {
     private val app = context.applicationContext
     private val cacheFile: File get() = File(app.filesDir, FILE_NAME)
+    private val checkFile: File get() = File(app.filesDir, "$FILE_NAME.last-check")
+
+    @Volatile
+    private var lastCheckCache: Long? = null
+
+    /** 上次向远端检查年度榜单的时间（持久化到 filesDir，跨进程重启仍遵守一天一次）。 */
+    fun lastCheckAt(): Long {
+        lastCheckCache?.let { return it }
+        val value = runCatching { checkFile.readText(Charsets.UTF_8).trim().toLong() }.getOrDefault(0L)
+        lastCheckCache = value
+        return value
+    }
+
+    fun markChecked(at: Long) {
+        lastCheckCache = at
+        runCatching {
+            if (!app.filesDir.isDirectory) app.filesDir.mkdirs()
+            checkFile.writeText(at.toString(), Charsets.UTF_8)
+        }
+    }
+
+    fun clearChecked() {
+        lastCheckCache = 0L
+        runCatching { checkFile.delete() }
+    }
 
     /** 只读本地缓存（上次远程同步落盘）；首次启动无缓存返回 null，由远程同步补齐。 */
     fun loadLocal(): YearEndArchive? {
@@ -86,6 +111,7 @@ class YearEndRepository(context: Context) {
         const val REMOTE_URL = "https://lzoreal.github.io/MyTranscript-GPUI/data/year-end-lists.json"
         const val MAX_BYTES = 2L * 1024 * 1024
         const val SYNC_MIN_INTERVAL_MS = 60_000L
+        const val SYNC_INTERVAL_MS = 24L * 60L * 60L * 1000L
 
         /** 与 Windows `is_different` 同口径：先读 generatedAt，与本地不一致才更新。 */
         fun isDifferent(remote: String, current: String): Boolean =
@@ -113,6 +139,7 @@ class YearEndController(
     private val waiters = ArrayList<(YearEndArchive?) -> Unit>()
     private var loading = false
     private var lastSyncAt = 0L
+    private var syncJob: Job? = null
     private var previewJob: Job? = null
 
     fun cached(): YearEndArchive? = archive
@@ -133,19 +160,34 @@ class YearEndController(
         }
     }
 
-    /** 每分钟最多检查一次远程；本地无缓存也触发同步，拉到新快照后通过 [onNewer] 通知页面刷新。 */
+    /** 每天最多检查一次远程；本地无缓存也触发同步，拉到新快照后通过 [onNewer] 通知页面刷新。 */
     fun syncRemote(current: YearEndArchive?, onNewer: (YearEndArchive) -> Unit) {
         val now = System.currentTimeMillis()
-        if (now - lastSyncAt in 0 until YearEndRepository.SYNC_MIN_INTERVAL_MS) return
-        lastSyncAt = now
+        if (syncJob?.isActive == true) return
+        if (now - lastSyncAt in 0 until YearEndRepository.SYNC_INTERVAL_MS) return
         val currentGen = current?.generatedAt.orEmpty()
-        scope.launch {
+        val hasArchive = archive != null || current != null
+        lastSyncAt = now
+        syncJob = scope.launch {
+            val allowed = withContext(Dispatchers.IO) {
+                val last = repo.lastCheckAt()
+                if (now - last in 0 until YearEndRepository.SYNC_INTERVAL_MS) {
+                    false
+                } else {
+                    repo.markChecked(now)
+                    true
+                }
+            }
+            if (!allowed) return@launch
             val newer = withContext(Dispatchers.IO) {
                 runCatching { repo.syncRemote(currentGen) }.getOrNull()
             }
             if (newer != null) {
                 archive = newer
                 onNewer(newer)
+            } else if (!hasArchive) {
+                // 首次无缓存且这次失败/离线：不锁死整天，下次打开年度页再重试。
+                withContext(Dispatchers.IO) { repo.clearChecked() }
             }
         }
     }

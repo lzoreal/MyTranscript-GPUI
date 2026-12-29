@@ -53,6 +53,8 @@ interface RadioPrefs {
 
 interface RadioGateway {
     suspend fun fetchStations(category: String, force: Boolean): Pair<List<RadioStation>, Boolean>
+    /** 进入电台页时做一次版本/增量更新检查；没有更新返回 null。 */
+    suspend fun checkCatalogUpdates(): List<RadioStation>? = null
     suspend fun fetchSchedule(station: RadioStation, nowMs: Long, force: Boolean): RadioScheduleResult
     suspend fun fetchNowPlaying(station: RadioStation): RadioNowPlaying?
     /** 释放网关层可重建的目录内存缓存；默认空实现（单测假实现无需关心）。 */
@@ -82,6 +84,8 @@ class RadioController(
     private var radioJob: Job? = null
     private var filterJob: Job? = null
     private var nowPlayingJob: Job? = null
+    private var updateCheckJob: Job? = null
+    private var lastUpdateCheckAt: Long = 0L
 
     private val scheduleLoader = RadioScheduleLoader(
         scope = scope,
@@ -175,6 +179,11 @@ class RadioController(
         if (category == "fav") return
         StartupTrace.mark("radio.load($category)")
         requestedCategory = category
+        if (!force && catalogStations.isNotEmpty()) checkCatalogUpdatesInBackground()
+        if (force) {
+            updateCheckJob?.cancel()
+            updateCheckJob = null
+        }
         if (!force && categoryLoaded == category && catalogStations.isNotEmpty()) {
             if (filterJob?.isActive == true) {
                 filterJob?.cancel()
@@ -253,6 +262,37 @@ class RadioController(
             emit(state.copy(loading = false))
         }
         radioJob = job
+    }
+
+    /** 每次打开电台页触发轻量版本检查：远端版本未变只读几 KB，变化时走增量链并静默刷新列表。 */
+    private fun checkCatalogUpdatesInBackground() {
+        if (catalogStations.isEmpty()) return
+        if (updateCheckJob?.isActive == true) return
+        val now = System.currentTimeMillis()
+        if (now - lastUpdateCheckAt in 0 until UPDATE_CHECK_MIN_INTERVAL_MS) return
+        lastUpdateCheckAt = now
+        updateCheckJob = scope.launch {
+            val updated = runRadio { gateway.checkCatalogUpdates() }.getOrNull() ?: return@launch
+            if (updated.isEmpty()) return@launch
+            catalogStations = updated
+            categoryCache.clear()
+            categoryCache["all"] = updated
+            val requested = requestedCategory
+            val filtered = computeFilter(updated, requested)
+            val latest = requestedCategory
+            val finalStations = if (latest == requested) filtered else computeFilter(updated, latest)
+            if (latest == requested) categoryCache[requested] = filtered
+            categoryCache[latest] = finalStations
+            categoryLoaded = latest
+            emit(
+                state.copy(
+                    stations = finalStations,
+                    totalCount = updated.size,
+                    fallback = false,
+                    error = null,
+                )
+            )
+        }
     }
 
     /** 统一网络调用边界：取消异常原样上抛，只有真实失败才进入错误/空结果分支。 */
@@ -395,5 +435,6 @@ class RadioController(
 
     companion object {
         const val RADIO_NOW_PLAYING_POLL_MS = 30_000L
+        private const val UPDATE_CHECK_MIN_INTERVAL_MS = 3_000L
     }
 }

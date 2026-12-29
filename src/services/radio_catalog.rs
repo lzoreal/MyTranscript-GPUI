@@ -6,10 +6,66 @@
 
 use std::io::Read as _;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 const MAX_BYTES: u64 = 32 * 1024 * 1024;
+const MAX_DELTA_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_VERSION_BYTES: u64 = 8 * 1024;
+static SYNC_RUNNING: AtomicBool = AtomicBool::new(false);
+
+fn delta_url_for(full_url: &str, file: &str) -> Option<String> {
+    let file = file.trim();
+    if file.is_empty() {
+        return None;
+    }
+    if file.starts_with("https://") || file.starts_with("http://") {
+        return Some(file.to_string());
+    }
+    let prefix = full_url.rsplit_once('/').map(|(p, _)| p)?;
+    Some(format!("{prefix}/{}", file.trim_start_matches('/')))
+}
+
+/// 从本地完整目录 + 版本文件的 deltas 链增量推到远端版本；任何一步失败返回 None。
+fn patch_from_deltas(
+    agent: &ureq::Agent,
+    url: &str,
+    dir: &Path,
+    current: &str,
+    remote_at: &str,
+    version_raw: &str,
+) -> Option<String> {
+    let doc = crate::feed::parse_radio_version_doc(version_raw)?;
+    if !doc.generated_at.eq(remote_at) || doc.deltas.is_empty() {
+        return None;
+    }
+    let mut base = std::fs::read_to_string(dir.join("radio-catalog-full.json")).ok()?;
+    if base.trim().is_empty() {
+        return None;
+    }
+    let mut by_from = std::collections::HashMap::new();
+    for edge in &doc.deltas {
+        by_from.entry(edge.from.trim().to_string()).or_insert(edge);
+    }
+    let mut at = current.trim().to_string();
+    let mut steps = 0usize;
+    while at != remote_at {
+        steps += 1;
+        if steps > 32 {
+            return None;
+        }
+        let edge = by_from.get(&at)?;
+        let to = edge.to.trim();
+        if to.is_empty() || to == at {
+            return None;
+        }
+        let delta_url = delta_url_for(url, &edge.file)?;
+        let raw = fetch_text(agent, &delta_url, MAX_DELTA_BYTES).ok()?;
+        base = crate::feed::apply_radio_delta(&base, &raw, &at, to)?;
+        at = to.to_string();
+    }
+    Some(base)
+}
 
 fn is_different(remote: &str, current: &str) -> bool {
     !remote.is_empty() && remote != current
@@ -43,24 +99,32 @@ fn fetch_text(agent: &ureq::Agent, url: &str, limit: u64) -> Result<String, Stri
     String::from_utf8(bytes).map_err(|_| "不是 UTF-8".into())
 }
 
-/// 启动后后台检查一次更新时间；远端与本地不一致才拉完整目录，失败/离线静默忽略。
+/// 进入电台页时后台检查一次更新时间；首次无缓存拉完整目录，之后优先沿增量链更新。
 pub(crate) fn spawn_sync() {
     if crate::probe::on("MYT_NO_RADIO_UPDATE_SYNC")
         || crate::probe::var("MYT_RADIO_SEED").is_some()
     {
         return;
     }
+    if SYNC_RUNNING.swap(true, Ordering::AcqRel) {
+        return;
+    }
     let url = crate::probe::var("MYT_RADIO_FULL_URL")
         .filter(|u| !u.trim().is_empty())
         .unwrap_or_else(|| crate::data::RADIO_FULL_URL.to_string());
     if !(url.starts_with("https://") || url.starts_with("http://")) {
+        SYNC_RUNNING.store(false, Ordering::Release);
         return;
     }
     let dir = crate::store::dir();
     let spawned = std::thread::Builder::new()
         .name("radio-catalog-sync".into())
-        .spawn(move || sync_once(&url, &dir, true));
+        .spawn(move || {
+            sync_once(&url, &dir, true);
+            SYNC_RUNNING.store(false, Ordering::Release);
+        });
     if spawned.is_err() {
+        SYNC_RUNNING.store(false, Ordering::Release);
         crate::log_debug!("radio", "完整目录同步线程起不来，继续用本地缓存");
     }
 }
@@ -108,12 +172,28 @@ fn sync_once(url: &str, dir: &Path, apply: bool) {
         }
     }
 
-    let text = match fetch_text(&agent, url, MAX_BYTES) {
-        Ok(t) => t,
-        Err(e) => {
-            crate::log_debug!("radio", "完整目录拉取失败：{e}");
-            return;
+    // 首次全量下载后，本地已有完整目录且远端给出 from→to 链时优先应用增量补丁（每段几百 KB）。
+    let mut patched: Option<String> = None;
+    if !current.is_empty() {
+        if let Some(raw) = remote_version_raw.as_deref() {
+            if let Some(full) = patch_from_deltas(&agent, url, dir, &current, &remote_at, raw) {
+                crate::log_debug!("radio", "完整目录增量链已应用：{current} -> {remote_at}");
+                patched = Some(full);
+            } else {
+                crate::log_debug!("radio", "增量链不可用或校验失败，回退整份目录");
+            }
         }
+    }
+
+    let text = match patched {
+        Some(t) => t,
+        None => match fetch_text(&agent, url, MAX_BYTES) {
+            Ok(t) => t,
+            Err(e) => {
+                crate::log_debug!("radio", "完整目录拉取失败：{e}");
+                return;
+            }
+        },
     };
     let count = if apply {
         let n = crate::feed::publish_radio_catalog(&text);
@@ -284,6 +364,41 @@ mod tests {
         assert!(paths.iter().any(|p| p.ends_with("/radio-catalog-full-version.json")));
         assert!(!paths.iter().any(|p| p.ends_with("/radio-catalog-full.json")));
         assert_eq!(std::fs::read_to_string(dir.join("radio-catalog-full.json")).unwrap(), original);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn delta_chain_is_applied_instead_of_downloading_full_catalog() {
+        let version = r#"{"schema":1,"generatedAt":"2026-12-31T00:00:00Z","file":"radio-catalog-full.json","deltas":[{"from":"2026-12-29T00:00:00Z","to":"2026-12-31T00:00:00Z","file":"radio-catalog-delta-old__new.json"}]}"#;
+        let delta = r#"{"schema":1,"from":"2026-12-29T00:00:00Z","to":"2026-12-31T00:00:00Z","stations":[{"stationuuid":"a","name":"A New","url_resolved":"https://a.example/stream","categories":["music"]},{"stationuuid":"c","name":"C","url_resolved":"https://c.example/stream"}],"removed":["b"]}"#;
+        let (base, server) = spawn_server(
+            vec![
+                ("/radio-catalog-full-version.json", version),
+                ("/radio-catalog-delta-old__new.json", delta),
+            ],
+            2,
+        );
+        let dir = temp_dir("delta");
+        let original = r#"[{"stationuuid":"a","name":"A","url_resolved":"https://a.example/stream"},{"stationuuid":"b","name":"B","url_resolved":"https://b.example/stream"}]"#;
+        let old_version = r#"{"schema":1,"generatedAt":"2026-12-29T00:00:00Z","file":"radio-catalog-full.json"}"#;
+        std::fs::write(dir.join("radio-catalog-full.json"), original).unwrap();
+        std::fs::write(dir.join("radio-catalog-full-version.json"), old_version).unwrap();
+        sync_once(&format!("{base}/radio-catalog-full.json"), &dir, false);
+        let paths = server.join().unwrap();
+        assert!(paths.iter().any(|p| p.ends_with("/radio-catalog-full-version.json")));
+        assert!(paths.iter().any(|p| p.ends_with("/radio-catalog-delta-old__new.json")));
+        assert!(!paths.iter().any(|p| p.ends_with("/radio-catalog-full.json")));
+        let updated = std::fs::read_to_string(dir.join("radio-catalog-full.json")).unwrap();
+        let rows: Vec<serde_json::Value> = serde_json::from_str(&updated).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert!(rows.iter().any(|r| r["stationuuid"] == "a" && r["name"] == "A New"));
+        assert!(rows.iter().any(|r| r["stationuuid"] == "c"));
+        assert!(!rows.iter().any(|r| r["stationuuid"] == "b"));
+        let v = crate::feed::parse_radio_version(
+            &std::fs::read_to_string(dir.join("radio-catalog-full-version.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(v, "2026-12-31T00:00:00Z");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

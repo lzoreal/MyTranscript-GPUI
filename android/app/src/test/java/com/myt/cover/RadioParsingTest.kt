@@ -6,6 +6,7 @@ import com.myt.cover.data.stationMono
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -383,5 +384,25 @@ class RadioParsingTest {
             if (Character.isHighSurrogate(c)) assertTrue(Character.isLowSurrogate(mono[i + 1]))
         }
         assertFalse(mono.any { it == '\uFFFD' })
+    }
+
+    @Test
+    fun deltaVersionAndPatchParsingRoundTrip() {
+        val version = """{"schema":1,"generatedAt":"2026-12-31T00:00:00Z","file":"radio-catalog-full.json","deltas":[{"from":"2026-12-29T00:00:00Z","to":"2026-12-31T00:00:00Z","file":"radio-catalog-delta-a__b.json"}]}"""
+        assertEquals("2026-12-31T00:00:00Z", RadioParsing.parseUpdateVersion(version))
+        val refs = RadioParsing.parseDeltaRefs(version)
+        assertEquals(1, refs.size)
+        assertEquals("2026-12-29T00:00:00Z", refs[0].from)
+        assertEquals("2026-12-31T00:00:00Z", refs[0].to)
+        assertEquals("radio-catalog-delta-a__b.json", refs[0].file)
+
+        val delta = """{"schema":1,"from":"2026-12-29T00:00:00Z","to":"2026-12-31T00:00:00Z","stations":[{"stationuuid":"a","name":"A New","url_resolved":"https://a.example/live","categories":["music"]}],"removed":["gone-1","gone-2"]}"""
+        val stations = RadioParsing.parseStations(delta)
+        assertEquals(1, stations.size)
+        assertEquals("A New", stations[0].name)
+        assertEquals("2026-12-29T00:00:00Z", RadioParsing.parseDeltaMeta(delta)?.from)
+        assertEquals("2026-12-31T00:00:00Z", RadioParsing.parseDeltaMeta(delta)?.to)
+        assertEquals(listOf("gone-1", "gone-2"), RadioParsing.parseDeltaRemoved(delta))
+        assertNull(RadioParsing.parseDeltaMeta("""{"schema":2,"from":"a","to":"b"}"""))
     }
 }

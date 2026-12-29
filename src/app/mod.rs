@@ -43,6 +43,8 @@ pub enum Page {
     Settings,
     Episode,
     Reader,
+    /// 音源页（声明式音源插件：音乐 / 有声书）
+    Audio,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -218,7 +220,10 @@ impl AppState {
         // 年度榜单：内置快照按需解析（年度榜单页 / 后台同步线程里第一次用到才 parse，1.2MB JSON
         // 约 30ms，不占启动）；后台向 GitHub Pages 取更新，下次启动生效。
         crate::services::year_end::spawn_sync(this.rt.writer().clone());
-        crate::services::radio_catalog::spawn_sync();
+        // 电台目录不随启动更新：只在进入电台页时检查版本/增量。
+        if this.ui.page() == Page::Radio {
+            crate::services::radio_catalog::spawn_sync();
+        }
         if crate::probe::on("MYT_TOAST") {
             this.toast("已把第 1 集移到第 4 位", cx);
         }
@@ -390,6 +395,12 @@ impl AppState {
             return;
         }
         *self.ui.page_mut() = page;
+        if page == Page::Radio {
+            crate::services::radio_catalog::spawn_sync();
+        }
+        if page == Page::Discover {
+            crate::services::year_end::spawn_sync(self.rt.writer().clone());
+        }
         *self.ui.sheet_mut() = None;
         // 离开首页/切页时收起海报墙点选放大与封面舞台，避免回来时残留
         *self.ui.poster_peek_mut() = None;

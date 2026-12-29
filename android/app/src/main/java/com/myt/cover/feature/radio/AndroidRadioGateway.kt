@@ -35,6 +35,9 @@ class AndroidRadioGateway(context: Context) : RadioGateway {
     override suspend fun fetchStations(category: String, force: Boolean): Pair<List<RadioStation>, Boolean> =
         withContext(Dispatchers.IO) { catalog.fetch(category, force) }
 
+    override suspend fun checkCatalogUpdates(): List<RadioStation>? =
+        withContext(Dispatchers.IO) { catalog.checkForUpdates() }
+
     override suspend fun fetchSchedule(
         station: RadioStation,
         nowMs: Long,

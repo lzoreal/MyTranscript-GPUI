@@ -6,13 +6,15 @@
 
 use std::io::Read as _;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use mt_core::year_end::Archive;
 
 use crate::app::writer::Writer;
 
 const MAX_BYTES: u64 = 2 * 1024 * 1024;
+const SYNC_INTERVAL_SECS: u64 = 24 * 60 * 60;
+const CHECK_FILE: &str = "year-end-sync-last-check";
 
 /// 先读线上更新时间（`generatedAt`）：与本地不同就更新，不只是接受更新的版本。
 fn is_different(remote: &str, current: &str) -> bool {
@@ -34,15 +36,32 @@ pub(crate) fn spawn_sync(writer: Arc<Writer>) {
     let spawned = std::thread::Builder::new()
         .name("year-end-sync".into())
         .spawn(move || {
+            let dir = crate::store::dir();
+            let check_path = dir.join(CHECK_FILE);
+            let now = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            let last = std::fs::read_to_string(&check_path)
+                .ok()
+                .and_then(|s| s.trim().parse::<u64>().ok())
+                .unwrap_or(0);
+            if now.saturating_sub(last) < SYNC_INTERVAL_SECS {
+                crate::log_debug!("year-end", "今日已检查过年度榜单，跳过");
+                return;
+            }
             let current_generated_at = crate::data::year_end().generated_at.clone();
-            sync_once(&url, &writer, &current_generated_at);
+            if sync_once(&url, &writer, &current_generated_at) {
+                let _ = std::fs::create_dir_all(&dir);
+                let _ = std::fs::write(&check_path, now.to_string());
+            }
         });
     if spawned.is_err() {
         crate::log_debug!("year-end", "远程同步线程起不来，继续用本地快照");
     }
 }
 
-fn sync_once(url: &str, writer: &Arc<Writer>, current_generated_at: &str) {
+fn sync_once(url: &str, writer: &Arc<Writer>, current_generated_at: &str) -> bool {
     let resp = match ureq::AgentBuilder::new()
         .timeout_connect(Duration::from_secs(6))
         .timeout_read(Duration::from_secs(15))
@@ -54,11 +73,11 @@ fn sync_once(url: &str, writer: &Arc<Writer>, current_generated_at: &str) {
         Ok(r) if r.status() == 200 => r,
         Ok(r) => {
             crate::log_debug!("year-end", "远程快照 HTTP {}", r.status());
-            return;
+            return false;
         }
         Err(e) => {
             crate::log_debug!("year-end", "远程快照拉取失败：{e}");
-            return;
+            return false;
         }
     };
     let mut bytes = Vec::with_capacity(64 * 1024);
@@ -70,22 +89,23 @@ fn sync_once(url: &str, writer: &Arc<Writer>, current_generated_at: &str) {
         || bytes.len() as u64 > MAX_BYTES
     {
         crate::log_debug!("year-end", "远程快照读取失败或超过大小上限");
-        return;
+        return false;
     }
     let Ok(text) = String::from_utf8(bytes) else {
         crate::log_debug!("year-end", "远程快照不是 UTF-8");
-        return;
+        return false;
     };
     let Some(archive) = Archive::parse(&text) else {
         crate::log_debug!("year-end", "远程快照 schema 不兼容或损坏");
-        return;
+        return false;
     };
     if !is_different(&archive.generated_at, current_generated_at) {
-        return;
+        return true;
     }
     crate::data::publish_year_end(archive.clone());
     writer.push_year_end(&text);
     crate::log_debug!("year-end", "远程快照生效：{}", archive.generated_at);
+    true
 }
 
 #[cfg(test)]

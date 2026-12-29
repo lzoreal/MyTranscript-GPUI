@@ -239,6 +239,53 @@ object RadioParsing {
     fun updateVersionDiffers(remote: String?, local: String): Boolean =
         !remote.isNullOrBlank() && remote != local
 
+    data class RadioDeltaRef(val from: String, val to: String, val file: String)
+
+    data class RadioDeltaMeta(val from: String, val to: String)
+
+    /** 版本文件中的增量链：客户端从本机 generatedAt 沿 from→to 走到远端版本。 */
+    fun parseDeltaRefs(raw: String): List<RadioDeltaRef> = try {
+        val obj = JSONObject(raw)
+        val arr = obj.optJSONArray("deltas") ?: return emptyList()
+        val out = ArrayList<RadioDeltaRef>(arr.length())
+        for (i in 0 until arr.length()) {
+            val item = arr.optJSONObject(i) ?: continue
+            val from = item.optString("from").trim()
+            val to = item.optString("to").trim()
+            val file = item.optString("file").trim()
+            if (from.isNotEmpty() && to.isNotEmpty() && file.isNotEmpty()) {
+                out.add(RadioDeltaRef(from, to, file))
+            }
+        }
+        out
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    fun parseDeltaMeta(raw: String): RadioDeltaMeta? = try {
+        val obj = JSONObject(raw)
+        if (obj.optInt("schema") == 1) {
+            val from = obj.optString("from").trim()
+            val to = obj.optString("to").trim()
+            if (from.isNotEmpty() && to.isNotEmpty()) RadioDeltaMeta(from, to) else null
+        } else null
+    } catch (_: Exception) {
+        null
+    }
+
+    fun parseDeltaRemoved(raw: String): List<String> = try {
+        val obj = JSONObject(raw)
+        val arr = obj.optJSONArray("removed") ?: return emptyList()
+        val out = ArrayList<String>(arr.length())
+        for (i in 0 until arr.length()) {
+            val id = arr.optString(i).trim()
+            if (id.isNotEmpty()) out.add(id)
+        }
+        out
+    } catch (_: Exception) {
+        emptyList()
+    }
+
     /**
      * 解析 GitHub Pages 下发的字段补全增量。
      * 条目只需要 `stationuuid` 与要补的字段，不要求 name/url；合并时仅作为补全来源，不会新增电台。
@@ -1257,6 +1304,30 @@ class RadioRepository(
         return filterCategory(loaded.stations, category) to loaded.fallback
     }
 
+    /**
+     * 进入电台页时调用：先读版本文件，仅当远端版本与本地缓存不一致时沿增量链更新；
+     * 增量链缺失或损坏才回退整份目录。无更新返回 null。
+     */
+    suspend fun checkForUpdates(): List<RadioStation>? {
+        val localAt = cacheMetaHostedAt()
+        if (localAt.isBlank()) return null
+        val base = memoryStations?.takeIf { it.isNotEmpty() }
+            ?: withContext(Dispatchers.IO) { readCache()?.takeIf { it.isNotEmpty() } }
+            ?: return null
+        val epoch = memoryEpoch
+        val hosted = withContext(Dispatchers.IO) {
+            runCatching { fetchCatalogUpdate(localAt, base) }.getOrNull()
+        } ?: return null
+        if (hosted.stations.isEmpty() || hosted.generatedAt.isNullOrBlank()) return null
+        return loadMutex.withLock {
+            if (memoryEpoch != epoch) return@withLock null
+            val merged = RadioParsing.mergeStations(RadioCatalogSources.fallbackStations(), hosted.stations, "all")
+            writeCache(merged, "online", hosted.generatedAt)
+            remember(merged, false)
+            merged
+        }
+    }
+
     private fun memoryFastPath(): Loaded? {
         val memory = memoryStations ?: return null
         val age = System.currentTimeMillis() - memoryAt
@@ -1292,7 +1363,7 @@ class RadioRepository(
                 val base = if (online.hostedAt == null) {
                     readCache()?.takeIf { it.isNotEmpty() } ?: loadSeedStations()
                 } else {
-                    loadSeedStations()
+                    emptyList()
                 }
                 val merged = RadioParsing.mergeStations(fallback, online.stations + base, "all")
                 writeCache(merged, "online", online.hostedAt)
@@ -1343,7 +1414,7 @@ class RadioRepository(
         // 测试/本地注入种子 -> 直接以种子构建离线目录并后台刷新。
         if (!hasInjectedSeed) {
             val full = runCatching {
-                withContext(Dispatchers.IO) { fetchFullCatalog("") }
+                withContext(Dispatchers.IO) { fetchCatalogUpdate("", emptyList()) }
             }.getOrNull()
             if (full != null && full.stations.isNotEmpty()) {
                 val merged = RadioParsing.mergeStations(fallback, full.stations, "all")
@@ -1377,7 +1448,12 @@ class RadioRepository(
                     // 合并 37k+ 在线源要再分配 ~20MB 堆并写 16MB 缓存，正是后台最不该做的事。
                     if (memoryEpoch != epoch) return@withLock
                     val fallback = RadioCatalogSources.fallbackStations()
-                    val merged = RadioParsing.mergeStations(fallback, online.stations + base, "all")
+                    val merged = if (online.hostedAt != null) {
+                        // 增量/整份下载都返回完整目录；不能再把旧目录拼回去，否则已删除条目会复活。
+                        RadioParsing.mergeStations(fallback, online.stations, "all")
+                    } else {
+                        RadioParsing.mergeStations(fallback, online.stations + base, "all")
+                    }
                     writeCache(merged, "online", online.hostedAt)
                     remember(merged, false)
                 }
@@ -1417,25 +1493,36 @@ class RadioRepository(
     }
 
     private suspend fun fetchOnline(): OnlineFetch = coroutineScope {
-        // 完整目录已包含所有来源与字段补全；先读版本文件，不同才下载整份目录。
+        // 完整目录已包含所有来源与字段补全；先读版本文件，不同才走增量链，链缺失才回退整份。
         val hosted = withContext(Dispatchers.IO) {
-            runCatching { fetchFullCatalog(cacheMetaHostedAt()) }.getOrNull()
+            val localAt = cacheMetaHostedAt()
+            val base = memoryStations?.takeIf { it.isNotEmpty() }
+                ?: readCache()?.takeIf { it.isNotEmpty() }
+                ?: emptyList()
+            runCatching { fetchCatalogUpdate(localAt, base) }.getOrNull()
                 ?: HostedUpdate(emptyList(), null)
         }
         OnlineFetch(hosted.stations, hosted.generatedAt)
     }
 
-    /** 先读轻量更新时间：与本地不一致才下载完整目录（约 19MB），版本一致返回空。 */
-    private fun fetchFullCatalog(localAt: String): HostedUpdate = try {
+    /** 先读轻量更新时间：与本地不一致时优先沿 from→to 增量链更新，链不可用才整份下载。 */
+    private fun fetchCatalogUpdate(localAt: String, base: List<RadioStation>): HostedUpdate = try {
         val versionRaw = runCatching { get(RADIO_FULL_VERSION_URL, "application/json,*/*;q=0.8") }.getOrNull()
         val remoteAt = versionRaw?.let { RadioParsing.parseUpdateVersion(it) }
         if (remoteAt != null) {
             if (!RadioParsing.updateVersionDiffers(remoteAt, localAt)) {
                 HostedUpdate(emptyList(), null)
             } else {
-                val stations = getStationsStreaming(RADIO_FULL_URL)
-                if (stations.isEmpty()) HostedUpdate(emptyList(), null)
-                else HostedUpdate(stations, remoteAt)
+                val patched = if (localAt.isNotBlank() && base.isNotEmpty()) {
+                    runCatching { applyDeltaChain(base, localAt, versionRaw, remoteAt) }.getOrNull()
+                } else null
+                if (patched != null && patched.isNotEmpty()) {
+                    HostedUpdate(patched, remoteAt)
+                } else {
+                    val stations = getStationsStreaming(RADIO_FULL_URL)
+                    if (stations.isEmpty()) HostedUpdate(emptyList(), null)
+                    else HostedUpdate(stations, remoteAt)
+                }
             }
         } else if (localAt.isNotBlank()) {
             // 版本文件暂不可用且本地已有目录：不反复拉 19MB，保留本地。
@@ -1446,6 +1533,43 @@ class RadioRepository(
         }
     } catch (_: Exception) {
         HostedUpdate(emptyList(), null)
+    }
+
+    private fun radioDataUrl(file: String): String {
+        if (file.startsWith("https://", ignoreCase = true) || file.startsWith("http://", ignoreCase = true)) return file
+        val base = RADIO_FULL_URL.substringBeforeLast('/')
+        return "$base/${file.trimStart('/')}"
+    }
+
+    /** 沿版本文件的 deltas 链把本地完整目录推到远端版本；任一步缺失/损坏返回 null 由调用方整份下载。 */
+    private fun applyDeltaChain(
+        base: List<RadioStation>,
+        localAt: String,
+        versionRaw: String,
+        remoteAt: String,
+    ): List<RadioStation>? {
+        val refs = RadioParsing.parseDeltaRefs(versionRaw)
+        if (refs.isEmpty()) return null
+        val byFrom = HashMap<String, RadioParsing.RadioDeltaRef>(refs.size * 2)
+        refs.forEach { byFrom.putIfAbsent(it.from, it) }
+        val byId = LinkedHashMap<String, RadioStation>(base.size * 2)
+        base.forEach { byId[it.id] = it }
+        var current = localAt
+        var steps = 0
+        while (current != remoteAt) {
+            if (++steps > 32) return null
+            val ref = byFrom[current] ?: return null
+            if (ref.to == current) return null
+            val raw = get(radioDataUrl(ref.file), "application/json,*/*;q=0.8", readTimeoutMs = 20_000)
+            val meta = RadioParsing.parseDeltaMeta(raw) ?: return null
+            if (meta.from != current || meta.to != ref.to) return null
+            val changed = RadioParsing.parseStations(raw)
+            val removed = RadioParsing.parseDeltaRemoved(raw)
+            for (station in changed) byId[station.id] = station
+            for (id in removed) byId.remove(id)
+            current = ref.to
+        }
+        return byId.values.toList()
     }
 
     /** 流式解析完整目录数组，不把 19MB 原文常驻为 String。 */
@@ -1513,10 +1637,11 @@ class RadioRepository(
         accept: String,
         headers: Map<String, String> = emptyMap(),
         userAgent: String = DEFAULT_USER_AGENT,
+        readTimeoutMs: Int = 8_000,
     ): String {
         val conn = NetRoute.open(url, NetKind.CATALOG).apply {
             connectTimeout = 4_000
-            readTimeout = 8_000
+            readTimeout = readTimeoutMs
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", userAgent)
             setRequestProperty("Accept", accept)

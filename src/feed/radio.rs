@@ -2,7 +2,7 @@
 //! 在线 radio-browser 仅作无缓存时的兜底。
 
 use super::*;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::io::Read as _;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -91,7 +91,7 @@ pub fn radio_search_url(q: &str) -> String {
     format!("{RADIO_BASE}/search?name={enc}&limit=24")
 }
 
-#[derive(Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
 struct SharedSeedRow {
     #[serde(default, alias = "id")]
     stationuuid: String,
@@ -119,17 +119,17 @@ struct SharedSeedRow {
     homepage: String,
     #[serde(default)]
     codec: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     alt_urls: Option<Vec<String>>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     epg_config: Option<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     now_playing_config: Option<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     meta_type: Option<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     lyrics_offset_ms: Option<i64>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     hq: Option<bool>,
 }
 
@@ -174,22 +174,107 @@ pub struct RadioUpdateDoc {
     pub stations: Vec<RadioOverride>,
 }
 
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct RadioDeltaRef {
+    #[serde(default)]
+    pub from: String,
+    #[serde(default)]
+    pub to: String,
+    #[serde(default)]
+    pub file: String,
+}
+
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct RadioVersionDoc {
     #[serde(default)]
     pub schema: u32,
     #[serde(default, rename = "generatedAt")]
     pub generated_at: String,
+    #[serde(default)]
+    pub deltas: Vec<RadioDeltaRef>,
 }
 
-/// 解析轻量更新时间文件；只接受 schema=1 且带非空 `generatedAt`。
-pub fn parse_radio_version(raw: &str) -> Option<String> {
-    let doc = serde_json::from_str::<RadioVersionDoc>(raw).ok()?;
+/// 解析完整版本文件（含可选的 from→to 增量链）。
+pub fn parse_radio_version_doc(raw: &str) -> Option<RadioVersionDoc> {
+    let mut doc = serde_json::from_str::<RadioVersionDoc>(raw).ok()?;
     let at = doc.generated_at.trim();
     if doc.schema != 1 || at.is_empty() {
         return None;
     }
-    Some(at.to_string())
+    doc.generated_at = at.to_string();
+    doc.deltas.retain(|d| {
+        !d.from.trim().is_empty() && !d.to.trim().is_empty() && !d.file.trim().is_empty()
+    });
+    Some(doc)
+}
+
+/// 解析轻量更新时间文件；只接受 schema=1 且带非空 `generatedAt`。
+pub fn parse_radio_version(raw: &str) -> Option<String> {
+    parse_radio_version_doc(raw).map(|doc| doc.generated_at)
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+struct RadioDeltaDoc {
+    #[serde(default)]
+    schema: u32,
+    #[serde(default)]
+    from: String,
+    #[serde(default)]
+    to: String,
+    #[serde(default)]
+    stations: Vec<SharedSeedRow>,
+    #[serde(default)]
+    removed: Vec<String>,
+}
+
+/// 把一份完整目录增量包应用到本地完整目录 JSON 上，返回新的完整目录 JSON。
+/// 任一步版本校验不通过返回 None，由调用方回退整份下载。
+pub fn apply_radio_delta(
+    base_full: &str,
+    delta_raw: &str,
+    expected_from: &str,
+    expected_to: &str,
+) -> Option<String> {
+    let mut doc = serde_json::from_str::<RadioDeltaDoc>(delta_raw).ok()?;
+    if doc.schema != 1
+        || doc.from.trim() != expected_from
+        || doc.to.trim() != expected_to
+    {
+        return None;
+    }
+    let mut rows = serde_json::from_str::<Vec<SharedSeedRow>>(base_full).ok()?;
+    let mut index: std::collections::HashMap<String, usize> =
+        std::collections::HashMap::with_capacity(rows.len());
+    for (i, row) in rows.iter().enumerate() {
+        let id = row.stationuuid.trim();
+        if !id.is_empty() {
+            index.entry(id.to_string()).or_insert(i);
+        }
+    }
+    for row in doc.stations.drain(..) {
+        let id = row.stationuuid.trim().to_string();
+        if id.is_empty() {
+            continue;
+        }
+        if let Some(&i) = index.get(&id) {
+            rows[i] = row;
+        } else {
+            index.insert(id, rows.len());
+            rows.push(row);
+        }
+    }
+    if !doc.removed.is_empty() {
+        let removed: std::collections::HashSet<String> = doc
+            .removed
+            .into_iter()
+            .map(|id| id.trim().to_string())
+            .filter(|id| !id.is_empty())
+            .collect();
+        if !removed.is_empty() {
+            rows.retain(|row| !removed.contains(row.stationuuid.trim()));
+        }
+    }
+    serde_json::to_string(&rows).ok()
 }
 
 /// 解析并校验在线补全增量（只接受 schema=1 且至少有一条补全）。
