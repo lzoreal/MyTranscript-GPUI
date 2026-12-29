@@ -39,7 +39,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -444,34 +443,23 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
             }
             when (state) {
                 TranscriptUiState.Idle, TranscriptUiState.Loading -> {
+                    // 骨架本身已表达加载中：不再叠转圈与「正在加载文字稿…」重复提示，
+                    // 只用一条主句块 + 一条短句块保留文字稿段落层级。
                     Column(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        modifier = Modifier.weight(1f).fillMaxWidth().semantics {
+                            contentDescription = "正在加载文字稿"
+                        },
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        CircularProgressIndicator(
-                            color = Tokens.Accent,
-                            strokeWidth = 2.5.dp,
-                            modifier = Modifier.size(28.dp),
-                        )
-                        // L2：3 行文本骨架替代重复的「正在加载文字稿…」文字；统一走 SkeletonBlock 呼吸动画。
                         Column(
                             modifier = Modifier.width(260.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            listOf(1f, 0.94f, 0.68f).forEach { w ->
-                                SkeletonBlock(
-                                    Modifier.fillMaxWidth(w).height(13.dp),
-                                    radius = Radius.Micro,
-                                )
-                            }
+                            SkeletonBlock(Modifier.fillMaxWidth().height(14.dp), radius = Radius.Micro)
+                            SkeletonBlock(Modifier.fillMaxWidth(0.86f).height(14.dp), radius = Radius.Micro)
+                            SkeletonBlock(Modifier.fillMaxWidth(0.52f).height(11.dp), radius = Radius.Micro)
                         }
-                        Text(
-                            text = "正在加载文字稿…",
-                            color = Tokens.T3,
-                            fontSize = TypeScale.Meta,
-                            modifier = Modifier.padding(top = 14.dp),
-                        )
                     }
                 }
                 is TranscriptUiState.Error -> {

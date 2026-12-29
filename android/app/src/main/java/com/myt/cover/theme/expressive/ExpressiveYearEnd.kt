@@ -107,13 +107,66 @@ fun ExYearEndView(
                         .testTag("ye-loading")
                         .semantics { contentDescription = "正在加载年度档案" },
                 ) {
-                    ExSkeletonLines(
-                        modifier = Modifier.fillMaxWidth(),
-                        lineCount = 6,
-                        lineHeight = 16.dp,
-                        lineSpacing = 14.dp,
-                        widths = listOf(0.46f, 0.82f, 0.96f, 0.58f, 1f, 0.88f),
-                    )
+                    val wave = rememberExSkeletonWave()
+                    Column(Modifier.fillMaxWidth().testTag("ex-skeleton")) {
+                        // 报头：标题独立，三项统计的「数字+标签」各自合并为一块。
+                        ExSkeletonBlock(
+                            modifier = Modifier.width(128.dp).height(23.dp),
+                            wave = wave,
+                            phase = 0,
+                            shape = RoundedCornerShape(6.dp),
+                        )
+                        Spacer(Modifier.height(13.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                            ExSkeletonBlock(Modifier.width(54.dp).height(14.dp), wave = wave, phase = 1, shape = RoundedCornerShape(5.dp))
+                            ExSkeletonBlock(Modifier.width(48.dp).height(14.dp), wave = wave, phase = 2, shape = RoundedCornerShape(5.dp))
+                            ExSkeletonBlock(Modifier.width(52.dp).height(14.dp), wave = wave, phase = 3, shape = RoundedCornerShape(5.dp))
+                        }
+                        Spacer(Modifier.height(20.dp))
+                        // 年份筛选芯片行：只保留胶囊形，不画文字/描边。
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ExSkeletonBlock(Modifier.width(66.dp).height(28.dp), wave = wave, phase = 4, shape = RoundedCornerShape(50))
+                            ExSkeletonBlock(Modifier.width(52.dp).height(28.dp), wave = wave, phase = 5, shape = RoundedCornerShape(50))
+                            ExSkeletonBlock(Modifier.width(58.dp).height(28.dp), wave = wave, phase = 6, shape = RoundedCornerShape(50))
+                            ExSkeletonBlock(Modifier.width(50.dp).height(28.dp), wave = wave, phase = 7, shape = RoundedCornerShape(50))
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        // 榜单行：省略名次数字与订阅键但保留列宽，封面独立，右侧只留标题/元信息两条文字块。
+                        val titleWidths = listOf(0.76f, 0.62f, 0.70f)
+                        val metaWidths = listOf(0.46f, 0.40f, 0.50f)
+                        repeat(3) { row ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Spacer(Modifier.width(28.dp))
+                                ExSkeletonBlock(
+                                    modifier = Modifier.size(46.dp),
+                                    wave = wave,
+                                    phase = 8 + row * 3,
+                                    shape = RoundedCornerShape(4.dp),
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                                ) {
+                                    ExSkeletonBlock(
+                                        modifier = Modifier.fillMaxWidth(titleWidths[row]).height(13.dp),
+                                        wave = wave,
+                                        phase = 9 + row * 3,
+                                        shape = RoundedCornerShape(5.dp),
+                                    )
+                                    ExSkeletonBlock(
+                                        modifier = Modifier.fillMaxWidth(metaWidths[row]).height(10.dp),
+                                        wave = wave,
+                                        phase = 10 + row * 3,
+                                    )
+                                }
+                                Spacer(Modifier.width(52.dp))
+                            }
+                        }
+                    }
                 }
             }
             return@LazyColumn

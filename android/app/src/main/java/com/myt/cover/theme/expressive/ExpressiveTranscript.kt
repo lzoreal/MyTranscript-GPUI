@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -504,13 +505,32 @@ private fun ExTranscriptFocus(
             loading = loading,
             modifier = Modifier.fillMaxSize(),
             skeleton = {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    ExSkeletonLines(
-                        modifier = Modifier.width(260.dp),
-                        lineCount = 3,
-                        lineHeight = 14.dp,
-                        lineSpacing = 12.dp,
-                    )
+                val wave = rememberExSkeletonWave()
+                // 专注模式只给当前句一条主文本块 + 一条译语块：保留版式层级，省略时间/书签等细碎占位。
+                Box(Modifier.fillMaxSize().testTag("ex-skeleton"), contentAlignment = Alignment.Center) {
+                    Column(
+                        modifier = Modifier.width(280.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        ExSkeletonBlock(
+                            modifier = Modifier.width(244.dp).height(20.dp),
+                            wave = wave,
+                            phase = 0,
+                            shape = RoundedCornerShape(6.dp),
+                        )
+                        ExSkeletonBlock(
+                            modifier = Modifier.width(184.dp).height(20.dp),
+                            wave = wave,
+                            phase = 1,
+                            shape = RoundedCornerShape(6.dp),
+                        )
+                        ExSkeletonBlock(
+                            modifier = Modifier.width(126.dp).height(11.dp),
+                            wave = wave,
+                            phase = 2,
+                        )
+                    }
                 }
             },
             content = {
@@ -693,12 +713,46 @@ val metrics = remember(state.readerFontSp, state.readerLead, state.readerParaDp)
         loading = lines.isEmpty() && state.transcriptLoading,
         modifier = modifier,
         skeleton = {
-            ExSkeletonLines(
-                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp),
-                lineCount = 5,
-                lineHeight = 13.dp,
-                lineSpacing = 16.dp,
+            val wave = rememberExSkeletonWave()
+            // 普通文字稿骨架对齐真实行结构：省略左侧时间戳但保留 42dp 时间列宽，
+            // 右侧按句长只画 1–2 条文本块，避免整页等宽横条像占位表格。
+            val rows = listOf(
+                listOf(0.94f, 0.62f),
+                listOf(0.86f),
+                listOf(0.92f, 0.44f),
+                listOf(0.88f, 0.64f),
+                listOf(0.74f),
             )
+            Box(
+                Modifier.fillMaxSize().testTag("ex-skeleton"),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = 640.dp)
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 20.dp, top = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
+                    rows.forEachIndexed { row, widths ->
+                        Row(Modifier.fillMaxWidth()) {
+                            Spacer(Modifier.width(42.dp))
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                widths.forEachIndexed { col, fraction ->
+                                    ExSkeletonBlock(
+                                        modifier = Modifier.fillMaxWidth(fraction).height(13.dp),
+                                        wave = wave,
+                                        phase = row * 2 + col,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         },
         content = {
     LazyColumn(
