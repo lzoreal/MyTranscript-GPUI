@@ -24,7 +24,7 @@ pub use extras::{
 };
 pub use library::ThemeLibrary;
 pub use schema::json_schema;
-pub use spec::{LEGACY_CSS_VARS, ThemeSpec, parse_color, parse_legacy_css};
+pub use spec::{ContrastFix, LEGACY_CSS_VARS, ThemeSpec, parse_color, parse_legacy_css};
 pub use tokens::{COLOR_FIELDS, REQUIRED_FIELDS, ResolvedTokens, ThemeTokens, tokens_for_mode};
 
 use serde::{Deserialize, Serialize};

@@ -139,6 +139,31 @@ impl Color {
             Color::BLACK
         }
     }
+
+    /// 把当前颜色朝黑/白调整到与 `other` 至少达到 `min` 对比度；已达标返回自身。
+    pub fn ensure_contrast(self, other: Color, min: f64) -> Color {
+        if self.contrast(other) >= min {
+            return self;
+        }
+        let target = if Color::BLACK.contrast(other) >= Color::WHITE.contrast(other) {
+            Color::BLACK
+        } else {
+            Color::WHITE
+        };
+        if self.mix(target, 1.0).contrast(other) < min {
+            return target;
+        }
+        let (mut lo, mut hi) = (0.0f32, 1.0f32);
+        for _ in 0..20 {
+            let mid = (lo + hi) / 2.0;
+            if self.mix(target, mid).contrast(other) >= min {
+                hi = mid;
+            } else {
+                lo = mid;
+            }
+        }
+        self.mix(target, hi)
+    }
 }
 
 impl fmt::Display for Color {

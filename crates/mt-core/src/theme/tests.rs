@@ -776,3 +776,28 @@ fn asset_path_and_hash_rules() {
     assert!(fields.contains(&"assets[0].sha256"));
     assert!(fields.contains(&"assets[1].path"));
 }
+
+#[test]
+fn fix_contrast_clears_all_contrast_warnings() {
+    let mut spec = ThemeSpec::new("low-contrast", "Low");
+    let mut light = ThemeTokens::default();
+    light.bg = Some("#ffffff".into());
+    light.panel = Some("#ffffff".into());
+    light.ink = Some("#d0d0d0".into());
+    light.muted = Some("#e0e0e0".into());
+    light.accent = Some("#f0f0f0".into());
+    light.on_accent = Some("#ffffff".into());
+    spec.light = Some(light);
+    let before = spec.validate();
+    assert!(before.iter().any(|i| i.message.contains("对比度")));
+    let fixes = spec.fix_contrast();
+    assert!(fixes.iter().any(|f| f.field == "ink"));
+    let after = spec.validate();
+    assert!(!after.iter().any(|i| i.message.contains("对比度")));
+    let resolved = spec.resolve(ThemeMode::Light).unwrap();
+    assert!(resolved.tokens.ink.contrast(resolved.tokens.bg) >= 4.5);
+    assert!(resolved.tokens.accent.contrast(resolved.tokens.bg) >= 3.0);
+    assert!(resolved.tokens.on_accent.contrast(resolved.tokens.accent) >= 3.0);
+    // 已达标主题不产生修改
+    assert!(spec.fix_contrast().is_empty());
+}

@@ -113,6 +113,53 @@ impl ThemeSpec {
         spec
     }
 
+    /// 自动修正对比度警告：调整 ink/muted/accent 对 bg 以及 on_accent 对 accent 的对比度。
+    /// 返回每项实际修改（已达标项不动）。
+    pub fn fix_contrast(&mut self) -> Vec<ContrastFix> {
+        let mut fixes = Vec::new();
+        for mode in [ThemeMode::Light, ThemeMode::Dark] {
+            let Ok(resolved) = self.resolve(mode) else {
+                continue;
+            };
+            let tokens = resolved.tokens;
+            let bg = tokens.bg;
+            let new_ink = tokens.ink.ensure_contrast(bg, 4.5);
+            let new_muted = tokens.muted.ensure_contrast(bg, 3.0);
+            let new_accent = tokens.accent.ensure_contrast(bg, 3.0);
+            let new_on_accent = tokens.on_accent.ensure_contrast(new_accent, 3.0);
+            let slot = if mode == ThemeMode::Light {
+                self.light.as_mut()
+            } else {
+                self.dark.as_mut()
+            };
+            let Some(slot) = slot else { continue };
+            let mut record = |field: &'static str, before: Color, after: Color, out: &mut Option<String>| {
+                if before != after {
+                    fixes.push(ContrastFix {
+                        mode: mode.key(),
+                        field,
+                        from: before.to_hex(),
+                        to: after.to_hex(),
+                    });
+                    *out = Some(after.to_hex());
+                }
+            };
+            let mut ink = slot.ink.clone();
+            let mut muted = slot.muted.clone();
+            let mut accent = slot.accent.clone();
+            let mut on_accent = slot.on_accent.clone();
+            record("ink", tokens.ink, new_ink, &mut ink);
+            record("muted", tokens.muted, new_muted, &mut muted);
+            record("accent", tokens.accent, new_accent, &mut accent);
+            record("on_accent", tokens.on_accent, new_on_accent, &mut on_accent);
+            slot.ink = ink;
+            slot.muted = muted;
+            slot.accent = accent;
+            slot.on_accent = on_accent;
+        }
+        fixes
+    }
+
     pub fn parse(text: &str) -> Result<Self, ThemeError> {
         serde_json::from_str::<Self>(text)
             .map_err(|e| ThemeError::errors(vec![Issue::error("", e.to_string())]))
@@ -552,6 +599,15 @@ fn check_font(issues: &mut Vec<Issue>, field: &str, value: &Option<String>) {
 }
 
 /// 解析一个主题颜色字符串（给调用方做单字段校验用）。
+/// 对比度自动修正记录。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ContrastFix {
+    pub mode: &'static str,
+    pub field: &'static str,
+    pub from: String,
+    pub to: String,
+}
+
 pub fn parse_color(raw: &str) -> Result<Color, String> {
     Color::parse(raw)
 }

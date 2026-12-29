@@ -27,6 +27,7 @@ const USAGE: &str = "用法：
   theme explain <theme.json> [--mode light|dark]
   theme diff <a.json> <b.json> [--mode light|dark]
   theme audit <theme.json>
+  theme fix <theme.json> [--out <path>]
   theme export <theme.json> [--out <file>]
   theme presets
   theme preset <preset-id> [--out <file>]
@@ -63,6 +64,7 @@ fn run(args: &[String]) -> i32 {
         "explain" => cmd_explain(rest),
         "diff" => cmd_diff(rest),
         "audit" => cmd_audit(rest),
+        "fix" => cmd_fix(rest),
         "export" => cmd_export(rest),
         "presets" => cmd_presets(),
         "preset" => cmd_preset(rest),
@@ -608,6 +610,49 @@ fn cmd_audit(args: &[String]) -> i32 {
         "issues": issues,
     }));
     if ok { 0 } else { 1 }
+}
+
+fn cmd_fix(args: &[String]) -> i32 {
+    let opts = match parse_opts(args, &["out"]) {
+        Ok(o) => o,
+        Err(m) => return fail_usage(&m),
+    };
+    let Some(path) = opts.pos.first() else {
+        return usage();
+    };
+    let mut spec = match load(path) {
+        Ok(s) => s,
+        Err(issues) => {
+            let _ = emit(&json!({ "ok": false, "issues": issues }));
+            return 1;
+        }
+    };
+    let before = spec.validate();
+    if before.iter().any(|i| i.is_error()) {
+        let _ = emit(&json!({ "ok": false, "issues": before }));
+        return 1;
+    }
+    let fixes = spec.fix_contrast();
+    let after = spec.validate();
+    let mut out_path: Option<String> = None;
+    if let Some(out) = opts.flag("out") {
+        if let Err(e) = std::fs::write(out, spec.to_json()) {
+            let _ = emit(&json!({ "ok": false, "error": format!("写入 {out} 失败：{e}") }));
+            return 1;
+        }
+        out_path = Some(out.to_string());
+    }
+    let _ = emit(&json!({
+        "ok": true,
+        "id": spec.id,
+        "fixed": fixes,
+        "warnings_before": before.len(),
+        "warnings_after": after.len(),
+        "issues": after,
+        "out": out_path,
+        "spec": if out_path.is_none() { Some(serde_json::to_value(&spec).unwrap_or_default()) } else { None },
+    }));
+    0
 }
 
 // ---------------- export ----------------
@@ -1574,6 +1619,29 @@ mod tests {
         assert_eq!(active.id, "theme-a");
         // 没有更多历史：再回滚应失败（退出码 1）
         assert_eq!(run(&["rollback".into(), "--dir".into(), dir_s.clone()]), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn fix_command_writes_contrast_corrected_theme() {
+        let dir = std::env::temp_dir().join(format!("myt-theme-fix-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("theme.json");
+        let mut s = spec("low-contrast", "#f0f0f0", ThemeLayout::default());
+        if let Some(light) = s.light.as_mut() {
+            light.ink = Some("#d0d0d0".into());
+            light.muted = Some("#e0e0e0".into());
+        }
+        std::fs::write(&src, s.to_json()).unwrap();
+        let out = dir.join("fixed.json");
+        let src_s = src.display().to_string();
+        assert_eq!(run(&["fix".into(), src_s.clone(), "--out".into(), out.display().to_string()]), 0);
+        let fixed = ThemeSpec::parse(&std::fs::read_to_string(&out).unwrap()).unwrap();
+        assert!(!fixed.validate().iter().any(|i| i.message.contains("对比度")));
+        // 输入文件不被原地覆盖
+        let original = ThemeSpec::parse(&std::fs::read_to_string(&src).unwrap()).unwrap();
+        assert!(original.validate().iter().any(|i| i.message.contains("对比度")));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
