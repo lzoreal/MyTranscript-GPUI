@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-29T19:56:36Z",
+  "generatedAt": "2026-12-29T20:08:45Z",
   "seedBytes": 19358095,
-  "deltaBytes": 37382,
-  "deltaStations": 345,
+  "deltaBytes": 274628,
+  "deltaStations": 853,
   "before": {
     "favicon": 26266,
     "homepage": 33901,
@@ -18,17 +18,17 @@
     "hq": 1268
   },
   "after": {
-    "favicon": 26525,
+    "favicon": 26717,
     "homepage": 33909,
-    "country": 37751,
-    "city": 1360,
+    "country": 37756,
+    "city": 1548,
     "codec": 25850,
     "bitrate": 22893,
-    "alt_urls": 1043,
-    "epg_config": 1074,
-    "now_playing_config": 187,
-    "meta_type": 256,
-    "lyrics_offset_ms": 53,
-    "hq": 1268
+    "alt_urls": 1562,
+    "epg_config": 1265,
+    "now_playing_config": 256,
+    "meta_type": 352,
+    "lyrics_offset_ms": 81,
+    "hq": 1657
   }
 }
