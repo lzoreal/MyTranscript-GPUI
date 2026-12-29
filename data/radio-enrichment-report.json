@@ -1,0 +1,34 @@
+{
+  "generatedAt": "2026-12-29T19:56:36Z",
+  "seedBytes": 19358095,
+  "deltaBytes": 37382,
+  "deltaStations": 345,
+  "before": {
+    "favicon": 26266,
+    "homepage": 33901,
+    "country": 37750,
+    "city": 1360,
+    "codec": 25768,
+    "bitrate": 22835,
+    "alt_urls": 1043,
+    "epg_config": 1074,
+    "now_playing_config": 187,
+    "meta_type": 256,
+    "lyrics_offset_ms": 53,
+    "hq": 1268
+  },
+  "after": {
+    "favicon": 26525,
+    "homepage": 33909,
+    "country": 37751,
+    "city": 1360,
+    "codec": 25850,
+    "bitrate": 22893,
+    "alt_urls": 1043,
+    "epg_config": 1074,
+    "now_playing_config": 187,
+    "meta_type": 256,
+    "lyrics_offset_ms": 53,
+    "hq": 1268
+  }
+}
