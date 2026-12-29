@@ -28,9 +28,12 @@ const USAGE: &str = "用法：
   theme export <theme.json> [--out <file>]
   theme presets
   theme preset <preset-id> [--out <file>]
-  theme apply <theme.json> [--dir <dir>] [--mode light|dark]
+  theme assets <theme.json|bundle-dir> [--dir <asset-root>]
+  theme bundle <theme.json> [--out <dir>] [--assets <dir>]
+  theme unbundle <bundle-dir> [--out <dir>]
+  theme apply <theme.json|bundle-dir> [--dir <dir>] [--mode light|dark]
   theme rollback [--dir <dir>]
-  theme preview <theme.json> [--out <dir>] [--mode light|dark]";
+  theme preview <theme.json|bundle-dir> [--out <dir>] [--mode light|dark]";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -61,6 +64,9 @@ fn run(args: &[String]) -> i32 {
         "export" => cmd_export(rest),
         "presets" => cmd_presets(),
         "preset" => cmd_preset(rest),
+        "assets" => cmd_assets(rest),
+        "bundle" => cmd_bundle(rest),
+        "unbundle" => cmd_unbundle(rest),
         "apply" => cmd_apply(rest),
         "rollback" => cmd_rollback(rest),
         "preview" => cmd_preview(rest),
@@ -182,14 +188,82 @@ fn resolve(path: &str, mode: ThemeMode) -> i32 {
     }
 }
 
+/// 主题路径既可以是 `theme.json`，也可以是包含 `theme.json` 的目录（主题包）。
+fn theme_file(path: &str) -> PathBuf {
+    let p = PathBuf::from(path);
+    if p.is_dir() { p.join("theme.json") } else { p }
+}
+
 fn load(path: &str) -> Result<ThemeSpec, Vec<mt_core::theme::Issue>> {
-    let text = std::fs::read_to_string(path).map_err(|e| {
+    let file = theme_file(path);
+    let text = std::fs::read_to_string(&file).map_err(|e| {
         vec![mt_core::theme::Issue::error(
             "",
-            format!("读取 {path} 失败：{e}"),
+            format!("读取 {} 失败：{e}", file.display()),
         )]
     })?;
     ThemeSpec::parse(&text).map_err(|e| e.issues)
+}
+
+/// 找到主题资源的源文件：优先 `--assets` 指定的根目录，其次主题包目录下的 `assets/`，
+/// 最后是主题文件同目录（兼容平铺资源）。
+fn locate_asset(theme_path: &str, explicit_root: Option<&str>, rel: &str) -> Option<PathBuf> {
+    let file = theme_file(theme_path);
+    let parent = file.parent().unwrap_or_else(|| Path::new("."));
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Some(root) = explicit_root
+        && !root.trim().is_empty()
+    {
+        candidates.push(Path::new(root).join(rel));
+    }
+    candidates.push(parent.join("assets").join(rel));
+    candidates.push(parent.join(rel));
+    candidates.into_iter().find(|p| p.is_file())
+}
+
+fn missing_assets(spec: &ThemeSpec, theme_path: &str, explicit_root: Option<&str>) -> Vec<String> {
+    spec.assets
+        .iter()
+        .filter(|a| locate_asset(theme_path, explicit_root, &a.path).is_none())
+        .map(|a| format!("{} ({})", a.id, a.path))
+        .collect()
+}
+
+fn copy_asset(src: &Path, dst: &Path) -> Result<u64, String> {
+    if let Some(parent) = dst.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("创建 {} 失败：{e}", parent.display()))?;
+    }
+    if src == dst {
+        return std::fs::metadata(dst)
+            .map(|m| m.len())
+            .map_err(|e| format!("读取 {} 失败：{e}", dst.display()));
+    }
+    std::fs::copy(src, dst)
+        .map_err(|e| format!("复制 {} → {} 失败：{e}", src.display(), dst.display()))
+}
+
+fn copy_declared_assets(
+    spec: &ThemeSpec,
+    theme_path: &str,
+    explicit_root: Option<&str>,
+    dest_root: &Path,
+) -> Result<Vec<String>, String> {
+    let mut missing = missing_assets(spec, theme_path, explicit_root);
+    if !missing.is_empty() {
+        missing.sort();
+        return Err(format!("缺少资源文件：{}", missing.join(", ")));
+    }
+    let mut copied = Vec::new();
+    for asset in &spec.assets {
+        let Some(src) = locate_asset(theme_path, explicit_root, &asset.path) else {
+            return Err(format!("缺少资源 {}（{}）", asset.id, asset.path));
+        };
+        let dst = dest_root.join(&asset.path);
+        copy_asset(&src, &dst)?;
+        copied.push(asset.id.clone());
+    }
+    Ok(copied)
 }
 
 // ---------------- explain / render plan ----------------
@@ -365,6 +439,11 @@ fn cmd_explain(args: &[String]) -> i32 {
             "tokens": r.tokens,
             "style": r.style,
             "layout": r.layout,
+            "assets": r.assets,
+            "background": r.background,
+            "card_background": r.card_background,
+            "effects": r.effects,
+            "recipes": r.recipes,
         })),
         "issues": issues,
     });
@@ -401,12 +480,28 @@ fn diff_resolved(a: &ResolvedTheme, b: &ResolvedTheme) -> Value {
     let tokens = diff_object(&ta, &tb);
     let style = diff_object(&sa, &sb);
     let layout = diff_object(&la, &lb);
+    let extras_a = json!({
+        "assets": a.assets,
+        "background": a.background,
+        "card_background": a.card_background,
+        "effects": a.effects,
+        "recipes": a.recipes,
+    });
+    let extras_b = json!({
+        "assets": b.assets,
+        "background": b.background,
+        "card_background": b.card_background,
+        "effects": b.effects,
+        "recipes": b.recipes,
+    });
+    let extras = diff_object(&extras_a, &extras_b);
     json!({
-        "same": tokens.is_empty() && style.is_empty() && layout.is_empty(),
+        "same": tokens.is_empty() && style.is_empty() && layout.is_empty() && extras.is_empty(),
         "mode": { "a": a.mode.key(), "b": b.mode.key() },
         "tokens": tokens,
         "style": style,
         "layout": layout,
+        "extras": extras,
     })
 }
 
@@ -479,6 +574,11 @@ fn cmd_audit(args: &[String]) -> i32 {
         "layout": spec.layout,
         "render_plan": render_plan(&spec.layout),
         "style": spec.style,
+        "assets": spec.assets,
+        "background": spec.background,
+        "card_background": spec.style.card_background,
+        "effects": spec.effects,
+        "recipes": spec.recipes,
         "issues": issues,
     }));
     if ok { 0 } else { 1 }
@@ -605,6 +705,221 @@ fn cmd_preset(args: &[String]) -> i32 {
     }
 }
 
+// ---------------- assets / bundle ----------------
+
+fn sha256_file(path: &Path) -> Option<String> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read as _;
+    let mut f = std::fs::File::open(path).ok()?;
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        let n = f.read(&mut buf).ok()?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    let out = hasher.finalize();
+    let mut hex = String::with_capacity(out.len() * 2);
+    for b in out {
+        use std::fmt::Write as _;
+        let _ = write!(&mut hex, "{b:02x}");
+    }
+    Some(hex)
+}
+
+fn cmd_assets(args: &[String]) -> i32 {
+    let opts = match parse_opts(args, &["dir"]) {
+        Ok(o) => o,
+        Err(m) => return fail_usage(&m),
+    };
+    let Some(path) = opts.pos.first() else {
+        return usage();
+    };
+    let spec = match load(path) {
+        Ok(s) => s,
+        Err(issues) => {
+            let _ = emit(&json!({ "ok": false, "issues": issues }));
+            return 1;
+        }
+    };
+    let issues = spec.validate();
+    let ok = !issues.iter().any(|i| i.is_error());
+    let explicit = opts.flag("dir");
+    let mut rows = Vec::new();
+    let mut missing = 0usize;
+    let mut hash_mismatch = 0usize;
+    for asset in &spec.assets {
+        let found = locate_asset(path, explicit, &asset.path);
+        let actual_bytes = found
+            .as_ref()
+            .and_then(|p| std::fs::metadata(p).ok().map(|m| m.len()));
+        let hash_ok = match (&asset.sha256, &found) {
+            (Some(expected), Some(file)) => {
+                let actual = sha256_file(file);
+                let good = actual
+                    .as_deref()
+                    .is_some_and(|h| h.eq_ignore_ascii_case(expected));
+                if !good {
+                    hash_mismatch += 1;
+                }
+                Some(good)
+            }
+            _ => None,
+        };
+        if found.is_none() {
+            missing += 1;
+        }
+        rows.push(json!({
+            "id": asset.id,
+            "kind": asset.kind,
+            "path": asset.path,
+            "present": found.is_some(),
+            "source": found.as_ref().map(|p| p.display().to_string()),
+            "declared_bytes": asset.bytes,
+            "actual_bytes": actual_bytes,
+            "sha256_ok": hash_ok,
+        }));
+    }
+    let _ = emit(&json!({
+        "ok": ok,
+        "id": spec.id,
+        "name": spec.name,
+        "count": spec.assets.len(),
+        "missing": missing,
+        "hash_mismatch": hash_mismatch,
+        "assets": rows,
+        "issues": issues,
+    }));
+    if ok && missing == 0 && hash_mismatch == 0 {
+        0
+    } else {
+        1
+    }
+}
+
+fn cmd_bundle(args: &[String]) -> i32 {
+    let opts = match parse_opts(args, &["out", "assets"]) {
+        Ok(o) => o,
+        Err(m) => return fail_usage(&m),
+    };
+    let Some(path) = opts.pos.first() else {
+        return usage();
+    };
+    let spec = match load(path) {
+        Ok(s) => s,
+        Err(issues) => {
+            let _ = emit(&json!({ "ok": false, "issues": issues }));
+            return 1;
+        }
+    };
+    let issues = spec.validate();
+    if issues.iter().any(|i| i.is_error()) {
+        let _ = emit(&json!({ "ok": false, "issues": issues }));
+        return 1;
+    }
+    let out = opts
+        .flag("out")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("out").join("theme-bundles").join(&spec.id));
+    if let Err(e) = std::fs::create_dir_all(&out) {
+        let _ = emit(&json!({ "ok": false, "error": format!("创建主题包目录失败：{e}") }));
+        return 1;
+    }
+    let copied = match copy_declared_assets(&spec, path, opts.flag("assets"), &out.join("assets")) {
+        Ok(list) => list,
+        Err(e) => {
+            let _ = emit(&json!({ "ok": false, "error": e }));
+            return 1;
+        }
+    };
+    if let Err(e) = std::fs::write(out.join("theme.json"), spec.to_json()) {
+        let _ = emit(&json!({ "ok": false, "error": format!("写入 theme.json 失败：{e}") }));
+        return 1;
+    }
+    let manifest = json!({
+        "schema": spec.schema,
+        "id": spec.id,
+        "name": spec.name,
+        "author": spec.author,
+        "theme": "theme.json",
+        "assets": spec.assets,
+    });
+    let _ = std::fs::write(
+        out.join("manifest.json"),
+        serde_json::to_string_pretty(&manifest).unwrap_or_default(),
+    );
+    let _ = emit(&json!({
+        "ok": true,
+        "action": "bundle",
+        "id": spec.id,
+        "name": spec.name,
+        "dir": out.display().to_string(),
+        "theme": out.join("theme.json").display().to_string(),
+        "assets": copied,
+        "warnings": issues.len(),
+    }));
+    0
+}
+
+fn cmd_unbundle(args: &[String]) -> i32 {
+    let opts = match parse_opts(args, &["out"]) {
+        Ok(o) => o,
+        Err(m) => return fail_usage(&m),
+    };
+    let Some(bundle) = opts.pos.first() else {
+        return usage();
+    };
+    let file = theme_file(bundle);
+    if !file.is_file() {
+        let _ = emit(&json!({ "ok": false, "error": format!("找不到 {}", file.display()) }));
+        return 1;
+    }
+    let spec = match load(bundle) {
+        Ok(s) => s,
+        Err(issues) => {
+            let _ = emit(&json!({ "ok": false, "issues": issues }));
+            return 1;
+        }
+    };
+    let issues = spec.validate();
+    if issues.iter().any(|i| i.is_error()) {
+        let _ = emit(&json!({ "ok": false, "issues": issues }));
+        return 1;
+    }
+    let out = opts
+        .flag("out")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("out").join("theme-import").join(&spec.id));
+    if let Err(e) = std::fs::create_dir_all(&out) {
+        let _ = emit(&json!({ "ok": false, "error": format!("创建导入目录失败：{e}") }));
+        return 1;
+    }
+    let copied = match copy_declared_assets(&spec, bundle, None, &out.join("assets")) {
+        Ok(list) => list,
+        Err(e) => {
+            let _ = emit(&json!({ "ok": false, "error": e }));
+            return 1;
+        }
+    };
+    if let Err(e) = std::fs::write(out.join("theme.json"), spec.to_json()) {
+        let _ = emit(&json!({ "ok": false, "error": format!("写入 theme.json 失败：{e}") }));
+        return 1;
+    }
+    let _ = emit(&json!({
+        "ok": true,
+        "action": "unbundle",
+        "id": spec.id,
+        "name": spec.name,
+        "dir": out.display().to_string(),
+        "theme": out.join("theme.json").display().to_string(),
+        "assets": copied,
+        "warnings": issues.len(),
+    }));
+    0
+}
+
 // ---------------- apply / rollback ----------------
 
 struct ThemePaths {
@@ -724,7 +1039,7 @@ fn push_history(paths: &ThemePaths, spec: &Value, mode: &str) -> bool {
 }
 
 fn cmd_apply(args: &[String]) -> i32 {
-    let opts = match parse_opts(args, &["dir", "mode"]) {
+    let opts = match parse_opts(args, &["dir", "mode", "assets"]) {
         Ok(o) => o,
         Err(m) => return fail_usage(&m),
     };
@@ -755,6 +1070,18 @@ fn cmd_apply(args: &[String]) -> i32 {
     if let Err(e) = std::fs::create_dir_all(&paths.dir) {
         let _ = emit(&json!({ "ok": false, "error": format!("创建主题目录失败：{e}") }));
         return 1;
+    }
+    // 主题包带资源时先校验并复制到 `<themes>/assets/<id>/`，缺文件明确报错不覆盖。
+    let mut copied_assets = Vec::new();
+    if !spec.assets.is_empty() {
+        let dest_root = paths.dir.join("assets").join(&spec.id);
+        copied_assets = match copy_declared_assets(&spec, path, opts.flag("assets"), &dest_root) {
+            Ok(list) => list,
+            Err(e) => {
+                let _ = emit(&json!({ "ok": false, "error": e }));
+                return 1;
+            }
+        };
     }
     // 当前激活主题先压进历史，供 rollback 恢复。
     if paths.active.exists() {
@@ -801,6 +1128,7 @@ fn cmd_apply(args: &[String]) -> i32 {
         "dir": paths.dir.display().to_string(),
         "active": paths.active.display().to_string(),
         "history": history_entries(&paths.history).len(),
+        "assets": copied_assets,
         "warnings": issues.len(),
     }));
     0
@@ -1190,6 +1518,92 @@ mod tests {
         assert_eq!(active.id, "theme-a");
         // 没有更多历史：再回滚应失败（退出码 1）
         assert_eq!(run(&["rollback".into(), "--dir".into(), dir_s.clone()]), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn bundle_unbundle_and_apply_copy_assets() {
+        use mt_core::theme::{AssetKind, BackgroundLayer, ThemeAsset, ThemeBackground};
+        let dir =
+            std::env::temp_dir().join(format!("myt-theme-bundle-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let src = dir.join("src");
+        std::fs::create_dir_all(src.join("assets/bg")).unwrap();
+        std::fs::write(src.join("assets/bg/hero.png"), b"not-a-real-png").unwrap();
+        let mut s = spec("bundle-theme", "#3355ff", ThemeLayout::default());
+        s.name = "主题包".into();
+        s.assets.push(ThemeAsset {
+            id: "hero-bg".into(),
+            kind: AssetKind::Image,
+            path: "bg/hero.png".into(),
+            sha256: Some(sha256_file(&src.join("assets/bg/hero.png")).unwrap()),
+            bytes: Some(15),
+        });
+        s.background = ThemeBackground {
+            light: Some(BackgroundLayer {
+                asset: "hero-bg".into(),
+                fit: mt_core::theme::BackgroundFit::Cover,
+                opacity: 1.0,
+                blur: 0.0,
+                dim: 0.0,
+            }),
+            dark: None,
+        };
+        std::fs::write(src.join("theme.json"), s.to_json()).unwrap();
+        let src_s = src.display().to_string();
+        assert_eq!(run(&["assets".into(), src_s.clone()]), 0);
+        let bundle = dir.join("bundle");
+        assert_eq!(
+            run(&[
+                "bundle".into(),
+                src_s.clone(),
+                "--out".into(),
+                bundle.display().to_string(),
+            ]),
+            0
+        );
+        assert!(bundle.join("theme.json").is_file());
+        assert!(bundle.join("manifest.json").is_file());
+        assert!(bundle.join("assets/bg/hero.png").is_file());
+        let imported = dir.join("imported");
+        assert_eq!(
+            run(&[
+                "unbundle".into(),
+                bundle.display().to_string(),
+                "--out".into(),
+                imported.display().to_string(),
+            ]),
+            0
+        );
+        assert!(imported.join("theme.json").is_file());
+        assert!(imported.join("assets/bg/hero.png").is_file());
+        let themes = dir.join("themes");
+        assert_eq!(
+            run(&[
+                "apply".into(),
+                bundle.display().to_string(),
+                "--dir".into(),
+                themes.display().to_string(),
+            ]),
+            0
+        );
+        assert!(themes.join("active.json").is_file());
+        assert!(themes.join("assets/bundle-theme/bg/hero.png").is_file());
+        // 缺资源时 apply 明确失败且不写 active.json
+        let broken = dir.join("broken");
+        std::fs::create_dir_all(broken.join("assets")).unwrap();
+        std::fs::write(broken.join("theme.json"), s.to_json()).unwrap();
+        let themes2 = dir.join("themes2");
+        assert_eq!(
+            run(&[
+                "apply".into(),
+                broken.display().to_string(),
+                "--dir".into(),
+                themes2.display().to_string(),
+            ]),
+            1
+        );
+        assert!(!themes2.join("active.json").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
