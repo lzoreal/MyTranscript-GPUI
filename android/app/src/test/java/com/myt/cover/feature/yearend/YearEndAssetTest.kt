@@ -25,14 +25,14 @@ class YearEndAssetTest {
     fun bundled_snapshot_matches_windows_archive_coverage() {
         val archive = requireNotNull(YearEndArchive.parse(readAsset())) { "bundled year-end asset must parse" }
         assertEquals(1, archive.schemaVersion)
-        assertEquals("2026-12-29T09:18:34Z", archive.generatedAt)
-        assertEquals(137, archive.lists.size)
-        assertEquals(1275, archive.shows.size)
-        assertEquals(2376, archive.entryCount)
+        assertEquals("2026-12-29T10:49:08Z", archive.generatedAt)
+        assertEquals(142, archive.lists.size)
+        assertEquals(1400, archive.shows.size)
+        assertEquals(2736, archive.entryCount)
         assertEquals(listOf(2026, 2025, 2024, 2023, 2022), archive.years())
-        assertEquals(1197, archive.shows.count { it.subscribable })
-        assertEquals(22, archive.lists.count { it.partial })
-        assertEquals(150, archive.lists.sumOf { it.sections.size })
+        assertEquals(1288, archive.shows.count { it.subscribable })
+        assertEquals(19, archive.lists.count { it.partial })
+        assertEquals(155, archive.lists.sumOf { it.sections.size })
         assertEquals(4, archive.lists.count { it.subject == "episode" })
         assertEquals(3, archive.lists.count { it.subject == "channel" })
         assertTrue(archive.lists.filter { !it.isShowList }.all { l -> l.sections.all { s -> s.entries.all { it.showId.isEmpty() } } })
@@ -44,23 +44,23 @@ class YearEndAssetTest {
         )
         assertEquals(66, archive.countFor(sourceType = "editorial"))
         assertEquals(33, archive.countFor(sourceType = "platform_chart"))
-        assertEquals(2, archive.countFor(sourceType = "audience_metric"))
+        assertEquals(7, archive.countFor(sourceType = "audience_metric"))
         assertEquals(4, archive.countFor(sourceType = "audience_choice"))
         assertEquals(23, archive.countFor(sourceType = "industry_award"))
         assertEquals(9, archive.countFor(sourceType = "genre_selection"))
         // 语言与年份分布
         assertEquals(16, archive.countFor(language = "zh"))
-        assertEquals(121, archive.countFor(language = "en"))
-        assertEquals(43, archive.countForYear(2026))
-        assertEquals(31, archive.countForYear(2025))
+        assertEquals(126, archive.countFor(language = "en"))
+        assertEquals(47, archive.countForYear(2026))
+        assertEquals(32, archive.countForYear(2025))
         assertEquals(23, archive.countForYear(2024))
         assertEquals(20, archive.countForYear(2023))
         assertEquals(20, archive.countForYear(2022))
         // 对象筛选口径：默认只看节目；单集/频道榜不计入节目年份条
-        assertEquals(130, archive.countFor(subject = "show"))
+        assertEquals(135, archive.countFor(subject = "show"))
         assertEquals(4, archive.countFor(subject = "episode"))
         assertEquals(3, archive.countFor(subject = "channel"))
-        assertEquals(39, archive.countForYear(2026, subject = "show"))
+        assertEquals(43, archive.countForYear(2026, subject = "show"))
         assertEquals(2, archive.countForYear(2026, subject = "episode"))
         assertEquals(2, archive.countForYear(2026, subject = "channel"))
         assertEquals(1, archive.countForYear(2025, subject = "channel"))
@@ -91,12 +91,12 @@ class YearEndAssetTest {
 
         // 无缓存 → 读内置快照
         val fresh = requireNotNull(repo.loadLocal())
-        assertEquals(137, fresh.lists.size)
+        assertEquals(142, fresh.lists.size)
 
         // 缓存损坏 → 回退内置快照
         cache.writeText("{broken", Charsets.UTF_8)
         val recovered = requireNotNull(repo.loadLocal())
-        assertEquals(137, recovered.lists.size)
+        assertEquals(142, recovered.lists.size)
 
         // 缓存是更高版本的镜像 → 优先使用缓存
         cache.writeText(
@@ -109,7 +109,7 @@ class YearEndAssetTest {
 
         // 缓存是更高 schema → 不能解析，继续回退内置快照
         cache.writeText("""{"schemaVersion":99,"lists":[],"shows":[]}""", Charsets.UTF_8)
-        assertEquals(137, requireNotNull(repo.loadLocal()).lists.size)
+        assertEquals(142, requireNotNull(repo.loadLocal()).lists.size)
         cache.delete()
     }
 

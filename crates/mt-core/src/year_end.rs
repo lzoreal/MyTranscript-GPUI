@@ -496,9 +496,9 @@ mod tests {
     fn real_snapshot_is_valid_and_respects_invariants() {
         let text = include_str!("../../../data/year-end-lists.json");
         let a = Archive::parse(text).expect("bundled year-end snapshot must parse");
-        assert_eq!(a.lists.len(), 137);
-        assert_eq!(a.shows.len(), 1275);
-        assert_eq!(a.entry_count(), 2376);
+        assert_eq!(a.lists.len(), 142);
+        assert_eq!(a.shows.len(), 1400);
+        assert_eq!(a.entry_count(), 2736);
         assert_eq!(
             a.lists
                 .iter()
@@ -539,7 +539,7 @@ mod tests {
                 .iter()
                 .filter(|l| l.source_type == "audience_metric")
                 .count(),
-            2
+            7
         );
         assert!(
             a.lists
@@ -552,12 +552,15 @@ mod tests {
             for sec in &list.sections {
                 for e in &sec.entries {
                     if list.is_show_list() {
-                        assert!(
-                            ids.contains(e.show_id.as_str()),
-                            "dangling showId {} in {}",
-                            e.show_id,
-                            list.id
-                        );
+                        // 奖项/作品型条目（如 Webby Individual Episode）没有对应节目档案时保持只读，不伪造 showId。
+                        if !e.show_id.is_empty() {
+                            assert!(
+                                ids.contains(e.show_id.as_str()),
+                                "dangling showId {} in {}",
+                                e.show_id,
+                                list.id
+                            );
+                        }
                     } else {
                         assert!(
                             e.show_id.is_empty(),
