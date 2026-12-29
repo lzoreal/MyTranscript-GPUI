@@ -38,7 +38,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * 表现力「年度榜单档案」界面验收：年份/类型/语言筛选、纯文字榜单索引、单榜头与名次、
- * 仅当前页 10 条分页、全部年份目录与节目详情浮层（订阅 / 查看节目）。
+ * 列表懒加载（无分页）、全部年份目录与节目详情浮层（订阅 / 查看节目）。
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.LEGACY)
@@ -233,27 +233,26 @@ class ExpressiveYearEndUiTest {
         }
     }
 
-    /** 只落年度档案的选择/筛选/分页状态；订阅、外链、打开节目等外部动作只记录意图。 */
+    /** 只落年度档案的选择/筛选状态；订阅、链接、打开节目等外部动作只记录意图。 */
     private fun reduce(s: ExUiState, i: ExIntent): ExUiState = when (i) {
         ExIntent.SelectYearEndAll -> s.copy(
-            yeAllYears = true, yeYear = 0, yeListId = "", yeSection = 0, yePage = 0,
+            yeAllYears = true, yeYear = 0, yeListId = "", yeSection = 0,
         )
         is ExIntent.SelectYearEndYear -> s.copy(
-            yeAllYears = false, yeYear = i.year, yeListId = "", yeSection = 0, yePage = 0,
+            yeAllYears = false, yeYear = i.year, yeListId = "", yeSection = 0,
         )
         is ExIntent.SelectYearEndList -> {
             val list = s.yearEndArchive?.lists?.firstOrNull { it.id == i.id }
             if (list == null) s else s.copy(
-                yeAllYears = false, yeYear = list.year, yeListId = list.id, yeSection = 0, yePage = 0,
+                yeAllYears = false, yeYear = list.year, yeListId = list.id, yeSection = 0,
             )
         }
-        is ExIntent.SelectYearEndSection -> s.copy(yeSection = i.index.coerceAtLeast(0), yePage = 0)
-        is ExIntent.SelectYearEndPage -> s.copy(yePage = i.page)
-        is ExIntent.SetYearEndLanguage -> s.copy(yeLanguage = i.language, yeSection = 0, yePage = 0)
-        is ExIntent.SetYearEndSource -> s.copy(yeSourceType = i.sourceType, yeSection = 0, yePage = 0)
+        is ExIntent.SelectYearEndSection -> s.copy(yeSection = i.index.coerceAtLeast(0))
+        is ExIntent.SetYearEndLanguage -> s.copy(yeLanguage = i.language, yeSection = 0)
+        is ExIntent.SetYearEndSource -> s.copy(yeSourceType = i.sourceType, yeSection = 0)
         is ExIntent.SetYearEndSubject -> s.copy(
             extras = s.extras.copy(yeSubject = i.subject),
-            yeListId = "", yeSection = 0, yePage = 0,
+            yeListId = "", yeSection = 0,
         )
         ExIntent.OpenYearEnd -> s.copy(view = ExView.YearEnd)
         ExIntent.CloseYearEndShow -> s.copy(yearPreview = null)
@@ -261,7 +260,7 @@ class ExpressiveYearEndUiTest {
     }
 
     @Test
-    fun year_end_view_focus_shows_masthead_filters_rail_and_first_page_of_ten() {
+    fun year_end_view_focus_shows_masthead_filters_rail_and_lazy_list() {
         launch(ExUiState(view = ExView.YearEnd, yearEndArchive = yearEndArchive()))
         // 报头与统计（「提及」为统计标签唯一文案）
         compose.onNodeWithText("年度档案").assertExists()
@@ -287,26 +286,29 @@ class ExpressiveYearEndUiTest {
         compose.onNodeWithText("原榜 nytimes.com ↗").assertExists()
         compose.onNodeWithText("收录 12 / 12").assertExists()
         compose.onNodeWithText("01 / 02").assertExists()
-        // 第 1 页 10 条（01..12 中仅前 10 条进入当前页，卡片下标 0..9）
-        compose.onNodeWithTag("ye-cards").assertExists()
-        compose.onAllNodesWithTag("ye-card-0").assertCountEquals(1)
-        compose.onAllNodesWithTag("ye-card-9").assertCountEquals(1)
-        compose.onAllNodesWithTag("ye-card-10").assertCountEquals(0)
-        compose.onNodeWithTag("ex-year-end").performScrollToNode(hasTestTag("ye-pager-label"))
-        compose.onNodeWithTag("ye-pager-label").assertExists()
-        compose.onNodeWithText("第 1/2 页 · 共 12 条").assertExists()
-        compose.onNodeWithTag("ex-year-end").performScrollToNode(hasTestTag("ye-card-0"))
-        // 节目资料文案
+        // 懒加载：首屏只组合可视区附近的条目，不存在分页控件
+        compose.onNodeWithTag("ye-card-0").assertExists()
+        compose.onAllNodesWithTag("ye-card-11").assertCountEquals(0)
+        compose.onAllNodesWithTag("ye-pager-label").assertCountEquals(0)
+        compose.onAllNodesWithTag("ye-pager-prev").assertCountEquals(0)
+        compose.onAllNodesWithTag("ye-pager-next").assertCountEquals(0)
         compose.onAllNodesWithText("科技 · 10 集 · 主播甲").onFirst().assertExists()
-        // 订阅 / 平台限定 / 待匹配 / 作品条目四态（默认 yeOnFeeds 为空：s0 与 s2 可订阅，s1、缺失 show 与作品条目只读）
-        compose.onAllNodesWithText("已订阅").assertCountEquals(0)
-        compose.onAllNodesWithText("平台限定").assertCountEquals(1)
-        compose.onAllNodesWithText("待匹配").assertCountEquals(6)
-        compose.onAllNodesWithText("单集作品").assertCountEquals(1)
-        compose.onAllNodesWithText("未关联节目档案").assertCountEquals(7)
         compose.onNodeWithTag("ye-subscribe-0").assertExists()
-        compose.onNodeWithTag("ye-subscribe-2").assertExists()
+        compose.onAllNodesWithText("已订阅").assertCountEquals(0)
+        // 滚动到 s1：平台限定只读
+        compose.onNodeWithTag("ex-year-end").performScrollToNode(hasTestTag("ye-card-1"))
+        compose.onNodeWithText("平台限定").assertExists()
         compose.onAllNodesWithTag("ye-subscribe-1").assertCountEquals(0)
+        // 滚动到 s2：可订阅
+        compose.onNodeWithTag("ex-year-end").performScrollToNode(hasTestTag("ye-card-2"))
+        compose.onNodeWithTag("ye-subscribe-2").assertExists()
+        // 滚动到作品条目：单集作品 + 未关联节目档案
+        compose.onNodeWithTag("ex-year-end").performScrollToNode(hasTestTag("ye-card-3"))
+        compose.onNodeWithText("单集作品").assertExists()
+        compose.onAllNodesWithText("未关联节目档案").onFirst().assertExists()
+        // 滚动到缺失 show：待匹配
+        compose.onNodeWithTag("ex-year-end").performScrollToNode(hasTestTag("ye-card-4"))
+        compose.onAllNodesWithText("待匹配").onFirst().assertExists()
     }
 
     @Test
@@ -362,29 +364,17 @@ class ExpressiveYearEndUiTest {
     }
 
     @Test
-    fun second_page_shows_remaining_entries_and_pager_emits_navigation() {
-        launch(ExUiState(view = ExView.YearEnd, yearEndArchive = yearEndArchive(), yePage = 1))
+    fun lazy_list_reveals_remaining_entries_without_pager() {
+        launch(ExUiState(view = ExView.YearEnd, yearEndArchive = yearEndArchive()))
+        compose.onAllNodesWithTag("ye-pager-label").assertCountEquals(0)
+        compose.onAllNodesWithTag("ye-pager-prev").assertCountEquals(0)
+        compose.onAllNodesWithTag("ye-pager-next").assertCountEquals(0)
+        compose.onAllNodesWithTag("ye-card-11").assertCountEquals(0)
+        compose.onNodeWithTag("ex-year-end").performScrollToNode(hasTestTag("ye-card-11"))
         compose.onNodeWithTag("ye-card-10").assertExists()
         compose.onNodeWithTag("ye-card-11").assertExists()
-        compose.onAllNodesWithTag("ye-card-0").assertCountEquals(0)
-        compose.onNodeWithText("第 2/2 页 · 共 12 条").assertExists()
-        compose.onNodeWithTag("ex-year-end").performScrollToNode(hasTestTag("ye-pager-next"))
-        // 已是末页：「下一页」禁用不派发
-        var before = intents.size
-        compose.onNodeWithTag("ye-pager-next").performClick()
-        assertEquals(before, intents.size)
-        // 上一页回第 1 页：状态 yePage 归零，卡片换回 01..10、分页口径更新
-        compose.onNodeWithTag("ye-pager-prev").performClick()
-        assertEquals(ExIntent.SelectYearEndPage(0), intents.last())
-        assertEquals(0, state.yePage)
-        compose.onNodeWithTag("ex-year-end").performScrollToNode(hasTestTag("ye-pager-next"))
-        compose.onNodeWithText("第 1/2 页 · 共 12 条").assertExists()
-        compose.onNodeWithTag("ye-card-0").assertExists()
-        compose.onAllNodesWithTag("ye-card-10").assertCountEquals(0)
-        before = intents.size
-        compose.onNodeWithTag("ye-pager-next").performClick()
-        assertEquals(ExIntent.SelectYearEndPage(1), intents.last())
-        assertTrue(intents.size > before)
+        compose.onNodeWithText("节目 12").assertExists()
+        compose.onAllNodesWithTag("ye-pager-label").assertCountEquals(0)
     }
 
     @Test

@@ -64,14 +64,12 @@ import com.myt.cover.ui.Motion
 import com.myt.cover.ui.MpIconKind
 import java.util.Locale
 
-private const val YE_PAGE_SIZE = 10
-
 /**
  * 发现 · 年度榜单档案（对齐 Windows `src/pages/discover/year_end.rs`，全部主题共用的档案逻辑）：
  * - 报头：年份范围 + 原榜 / 节目 / 提及三项统计；
  * - 年份条（全部 + 各年份，附当前语言/类型下的榜数）+ 来源类型 / 语言筛选；
- * - 「全部」按年份分列的纯文字目录（0 封面）；单年聚焦：纯文字榜单索引 + 当前榜头 + 分榜 + 每页最多 10 条；
- * - 卡片显示名次（排名 / 字母序 / 不排名）、封面（仅当前页最多 10 张懒加载）、节目资料、订阅态；
+ * - 「全部」按年份分列的纯文字目录（0 封面）；单年聚焦：纯文字榜单索引 + 当前榜头 + 分榜 + 列表懒加载；
+ * - 卡片显示名次（排名 / 字母序 / 不排名）、封面（随列表懒加载）、节目资料、订阅态；
  * - 未解析到可用 feed 只读并按 feedStatus 标精确状态；有 show 可点开节目预览（档案资料 + 上榜记录 + RSS 最近 8 集）。
  */
 @Composable
@@ -248,12 +246,6 @@ fun ExYearEndView(
         val sections = list.sections
         val secIdx = state.yeSection.coerceIn(0, sections.size - 1)
         val section = sections[secIdx]
-        val total = section.entries.size
-        val pages = ((total + YE_PAGE_SIZE - 1) / YE_PAGE_SIZE).coerceAtLeast(1)
-        val page = state.yePage.coerceIn(0, pages - 1)
-        val start = page * YE_PAGE_SIZE
-        val pageEntries = section.entries.subList(start, (start + YE_PAGE_SIZE).coerceAtMost(total))
-
         item(key = "focus-head-${list.id}") {
             ExYeFocusHead(
                 list = list,
@@ -286,32 +278,27 @@ fun ExYearEndView(
                 }
             }
         }
-        // 仅当前页最多 10 条进入组合并各自异步加载封面，切页/切榜不会预取其它榜单。
-        item(key = "cards-${list.id}-$secIdx-$page") {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).testTag("ye-cards").then(exAnimateItem())) {
-                pageEntries.forEachIndexed { offset, entry ->
-                    val globalIdx = start + offset
-                    ExYeCard(
-                        list = list,
-                        section = section,
-                        entry = entry,
-                        show = archive.show(entry.showId),
-                        globalIdx = globalIdx,
-                        top = secIdx == 0 && globalIdx == 0,
-                        onFeeds = state.yeOnFeeds,
-                        send = send,
-                    )
-                }
-            }
-        }
-        if (pages > 1) {
-            item(key = "pager-${list.id}-$secIdx-$page") {
-                ExYePager(
-                    page = page,
-                    pages = pages,
-                    total = total,
-                    onPrev = { send(ExIntent.SelectYearEndPage(page - 1)) },
-                    onNext = { send(ExIntent.SelectYearEndPage(page + 1)) },
+        // 每行一个 LazyColumn item：仅组合可视区附近的条目并按需加载封面，长榜不再分页。
+        itemsIndexed(
+            section.entries,
+            key = { globalIdx, _ -> "ye-card-${list.id}-$secIdx-$globalIdx" },
+            contentType = { _, _ -> "ye-card" },
+        ) { globalIdx, entry ->
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .then(exAnimateItem())
+            ) {
+                ExYeCard(
+                    list = list,
+                    section = section,
+                    entry = entry,
+                    show = archive.show(entry.showId),
+                    globalIdx = globalIdx,
+                    top = secIdx == 0 && globalIdx == 0,
+                    onFeeds = state.yeOnFeeds,
+                    send = send,
                 )
             }
         }
@@ -809,26 +796,6 @@ private fun ExYeCard(
                 ExText("订阅", size = 11.5.sp, weight = FontWeight.Bold, color = p.primary, maxLines = 1)
             }
         }
-    }
-}
-
-@Composable
-private fun ExYePager(page: Int, pages: Int, total: Int, onPrev: () -> Unit, onNext: () -> Unit) {
-    val p = exPalette()
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 10.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        ExYeStepButton("‹", enabled = page > 0, description = "上一页", tag = "ye-pager-prev", onClick = onPrev)
-        ExText(
-            text = "第 ${page + 1}/$pages 页 · 共 $total 条",
-            size = 11.sp,
-            weight = FontWeight.Medium,
-            color = p.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 10.dp).testTag("ye-pager-label"),
-        )
-        ExYeStepButton("›", enabled = page + 1 < pages, description = "下一页", tag = "ye-pager-next", onClick = onNext)
     }
 }
 

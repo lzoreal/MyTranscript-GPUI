@@ -1295,7 +1295,6 @@ class ExpressiveBridge internal constructor(
                 yeYear = ui.yeYear,
                 yeListId = ui.yeListId,
                 yeSection = ui.yeSection,
-                yePage = ui.yePage,
                 yeLanguage = ui.yeLanguage,
                 yeSourceType = ui.yeSourceType,
                 yearPreview = yearPreview,
@@ -2045,7 +2044,6 @@ class ExpressiveBridge internal constructor(
                     yeYear = 0,
                     yeListId = "",
                     yeSection = 0,
-                    yePage = 0,
                     yeLanguage = "",
                     yeSourceType = "",
                     extras = ui.extras.copy(yeSubject = "show"),
@@ -2064,21 +2062,20 @@ class ExpressiveBridge internal constructor(
                 }
             }
             ExIntent.SelectYearEndAll -> ui = ui.copy(
-                yeAllYears = true, yeYear = 0, yeListId = "", yeSection = 0, yePage = 0,
+                yeAllYears = true, yeYear = 0, yeListId = "", yeSection = 0,
             )
             is ExIntent.SelectYearEndYear -> ui = ui.copy(
-                yeAllYears = false, yeYear = intent.year, yeListId = "", yeSection = 0, yePage = 0,
+                yeAllYears = false, yeYear = intent.year, yeListId = "", yeSection = 0,
             )
             is ExIntent.SelectYearEndList -> {
                 val list = ui.yearEndArchive?.lists?.firstOrNull { it.id == intent.id } ?: return
                 ui = ui.copy(
-                    yeAllYears = false, yeYear = list.year, yeListId = list.id, yeSection = 0, yePage = 0,
+                    yeAllYears = false, yeYear = list.year, yeListId = list.id, yeSection = 0,
                 )
             }
             is ExIntent.SelectYearEndSection -> ui = ui.copy(
-                yeSection = intent.index.coerceAtLeast(0), yePage = 0,
+                yeSection = intent.index.coerceAtLeast(0),
             )
-            is ExIntent.SelectYearEndPage -> ui = ui.copy(yePage = intent.page.coerceAtLeast(0))
             is ExIntent.SetYearEndLanguage -> {
                 val archive = ui.yearEndArchive
                 val cur = archive?.lists?.firstOrNull { it.id == ui.yeListId }
@@ -2093,7 +2090,6 @@ class ExpressiveBridge internal constructor(
                     yeLanguage = intent.language,
                     yeListId = if (keep) ui.yeListId else "",
                     yeSection = 0,
-                    yePage = 0,
                 )
             }
             is ExIntent.SetYearEndSource -> {
@@ -2110,7 +2106,6 @@ class ExpressiveBridge internal constructor(
                     yeSourceType = intent.sourceType,
                     yeListId = if (keep) ui.yeListId else "",
                     yeSection = 0,
-                    yePage = 0,
                 )
             }
             is ExIntent.SetYearEndSubject -> {
@@ -2127,7 +2122,6 @@ class ExpressiveBridge internal constructor(
                 ui = ui.copy(
                     yeListId = if (keep) ui.yeListId else "",
                     yeSection = 0,
-                    yePage = 0,
                     extras = ui.extras.copy(yeSubject = nextSubject),
                 )
             }

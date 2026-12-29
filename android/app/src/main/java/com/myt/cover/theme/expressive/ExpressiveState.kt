@@ -1363,7 +1363,6 @@ data class ExUiState(
     /** 当前聚焦的原榜 id；空串 / 不在当前筛选里时取筛选结果第一份。 */
     val yeListId: String = "",
     val yeSection: Int = 0,
-    val yePage: Int = 0,
     /** 语言 / 来源类型筛选（空串 = 全部）。 */
     val yeLanguage: String = "",
     val yeSourceType: String = "",
@@ -1887,7 +1886,6 @@ sealed interface ExIntent {
     data class SelectYearEndYear(val year: Int) : ExIntent
     data class SelectYearEndList(val id: String) : ExIntent
     data class SelectYearEndSection(val index: Int) : ExIntent
-    data class SelectYearEndPage(val page: Int) : ExIntent
     /** 语言筛选（空串 = 全部）。 */
     data class SetYearEndLanguage(val language: String) : ExIntent
     /** 来源类型筛选（空串 = 全部，或 editorial / industry_award / ...）。 */
