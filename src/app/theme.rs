@@ -599,6 +599,62 @@ impl AppState {
         Ok(())
     }
 
+    /// 把当前自定义主题声明的字体资源注册进 GPUI 文本系统（每个文件只加载一次）。
+    pub(crate) fn ensure_theme_fonts(&self, cx: &mut Context<Self>) {
+        use std::borrow::Cow;
+        use std::sync::{Mutex, OnceLock};
+        // state-ok: 已加载字体文件指纹表，只记录进程内注册过的字体资源路径，不存业务状态
+        static LOADED: OnceLock<Mutex<std::collections::HashSet<String>>> = OnceLock::new();
+        let Some(spec) = self.prefs.theme_library().active_spec() else {
+            return;
+        };
+        let mut pending = Vec::new();
+        for asset in spec
+            .assets
+            .iter()
+            .filter(|a| a.kind == mt_core::theme::AssetKind::Font)
+        {
+            let path = Self::theme_asset_dir(&spec.id).join(&asset.path);
+            let Ok(meta) = std::fs::metadata(&path) else {
+                continue;
+            };
+            let key = format!("{}|{}", path.display(), meta.len());
+            let cache = LOADED.get_or_init(|| Mutex::new(std::collections::HashSet::new()));
+            let seen = cache.lock().unwrap_or_else(|e| e.into_inner());
+            if !seen.contains(&key) {
+                pending.push((key, path));
+            }
+        }
+        if pending.is_empty() {
+            return;
+        }
+        let mut fonts: Vec<Cow<'static, [u8]>> = Vec::new();
+        let mut loaded = Vec::new();
+        for (key, path) in pending {
+            match std::fs::read(&path) {
+                Ok(bytes) => {
+                    fonts.push(Cow::Owned(bytes));
+                    loaded.push(key);
+                }
+                Err(e) => {
+                    crate::log_debug!("theme", "读取字体 {} 失败：{e}", path.display());
+                }
+            }
+        }
+        if !fonts.is_empty() {
+            if let Err(e) = cx.text_system().add_fonts(fonts) {
+                crate::log_debug!("theme", "注册字体失败：{e}");
+            } else {
+                let cache = LOADED.get_or_init(|| Mutex::new(std::collections::HashSet::new()));
+                let mut set = cache.lock().unwrap_or_else(|e| e.into_inner());
+                for key in loaded {
+                    set.insert(key);
+                }
+                cx.refresh_windows();
+            }
+        }
+    }
+
     pub fn palette(&self) -> Palette {
         // 启用了自定义主题库里的主题：直接用 mt-core 解析结果，不再叠内置主题包或旧 CSS。
         if let Some(Ok(resolved)) = self.prefs.theme_library().active_resolved() {

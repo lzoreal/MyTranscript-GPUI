@@ -18,6 +18,7 @@ impl Render for AppState {
         }
         // hover 事件要能立刻把当前窗口标脏（以前只能等空闲 tick 400ms 一轮，hover 先卡半秒）。
         self.ensure_motion_waker(cx);
+        self.ensure_theme_fonts(cx);
         // 构树耗时探针：`MYT_PROF=1` 每帧一行，平时只在超过 3ms 时打。
         // 为什么用 Drop 而不是在函数末尾打：阅读页那条分支是提前 `return root` 的，
         // 末尾那句永远走不到——曾经因此以为「阅读页构树很快」，其实是没在量。
