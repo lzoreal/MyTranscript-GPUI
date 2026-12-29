@@ -528,7 +528,7 @@ internal fun LazyGridItemScope.exAnimateGridItem(): Modifier {
     }
 }
 
-/** 胶囊小键：筛选、快捷操作、页脚操作。选中态 = 浅蓝 primary 实底 + 深字（对齐 SimpMusic 胶囊）。 */
+/** 胶囊小键：筛选、快捷操作、页脚操作。选中态 = 浅蓝 primary 实底 + 深字（对齐 SimpMusic 胶囊）；切换时颜色过渡 + 轻弹落位。 */
 @Composable
 fun ExChip(
     text: String,
@@ -560,8 +560,29 @@ fun ExChip(
         animationSpec = spec,
         label = "exChipText",
     )
+    // 首次组合不弹；之后每次选中从 0.92 落回 1（接近临界阻尼、无过冲），关闭界面动效时直接置 1。
+    val selectScale = remember { Animatable(1f) }
+    var selectionReady by remember { mutableStateOf(false) }
+    LaunchedEffect(selected) {
+        if (!selectionReady) {
+            selectionReady = true
+            return@LaunchedEffect
+        }
+        if (!motionOn) {
+            selectScale.snapTo(1f)
+            return@LaunchedEffect
+        }
+        if (selected) {
+            selectScale.snapTo(0.92f)
+            selectScale.animateTo(1f, Motion.Spring.Settle)
+        }
+    }
     Row(
         modifier = modifier
+            .graphicsLayer {
+                scaleX = selectScale.value
+                scaleY = selectScale.value
+            }
             .height(height)
             .clip(shape)
             .background(bg)
