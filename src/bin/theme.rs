@@ -4,6 +4,8 @@
 //! 输出 JSON 到 stdout（`export` / `preview` 例外：`export` 无 `--out` 时输出主题 JSON），
 //! 退出码 0=通过 / 1=校验或操作失败 / 2=用法错误。
 
+#[path = "theme/raster.rs"]
+mod raster;
 #[path = "theme/wireframe.rs"]
 mod wireframe;
 
@@ -862,18 +864,32 @@ fn cmd_bundle(args: &[String]) -> i32 {
         let _ = emit(&json!({ "ok": false, "error": format!("写入 theme.json 失败：{e}") }));
         return 1;
     }
+    let bundle_path = path.clone();
+    let explicit_assets = opts.flag("assets").map(|s| s.to_string());
+    let preview_path = out.join("preview.png");
+    let mut preview_ok = true;
+    if let Err(e) = raster::write_package_preview(&spec, &preview_path, &|rel| {
+        locate_asset(&bundle_path, explicit_assets.as_deref(), rel)
+    }) {
+        preview_ok = false;
+        let _ = emit(&json!({ "ok": false, "error": e }));
+    }
     let manifest = json!({
         "schema": spec.schema,
         "id": spec.id,
         "name": spec.name,
         "author": spec.author,
         "theme": "theme.json",
+        "preview": if preview_ok { Some("preview.png") } else { None },
         "assets": spec.assets,
     });
     let _ = std::fs::write(
         out.join("manifest.json"),
         serde_json::to_string_pretty(&manifest).unwrap_or_default(),
     );
+    if !preview_ok {
+        return 1;
+    }
     let _ = emit(&json!({
         "ok": true,
         "action": "bundle",
@@ -881,6 +897,7 @@ fn cmd_bundle(args: &[String]) -> i32 {
         "name": spec.name,
         "dir": out.display().to_string(),
         "theme": out.join("theme.json").display().to_string(),
+        "preview": preview_path.display().to_string(),
         "assets": copied,
         "warnings": issues.len(),
     }));
@@ -1339,6 +1356,16 @@ fn cmd_preview(args: &[String]) -> i32 {
         return 1;
     }
     files.push("index.html".into());
+    let asset_path = path.clone();
+    match raster::write_preview_set(&spec, &out_dir, &|rel| {
+        locate_asset(&asset_path, None, rel)
+    }) {
+        Ok(pngs) => files.extend(pngs),
+        Err(e) => {
+            let _ = emit(&json!({ "ok": false, "error": e }));
+            return 1;
+        }
+    }
     let summary = json!({
         "ok": true,
         "id": resolved.id,
@@ -1566,7 +1593,7 @@ mod tests {
             kind: AssetKind::Image,
             path: "bg/hero.png".into(),
             sha256: Some(sha256_file(&src.join("assets/bg/hero.png")).unwrap()),
-            bytes: Some(15),
+            bytes: Some(14),
         });
         s.background = ThemeBackground {
             light: Some(BackgroundLayer {
@@ -1593,6 +1620,7 @@ mod tests {
         );
         assert!(bundle.join("theme.json").is_file());
         assert!(bundle.join("manifest.json").is_file());
+        assert!(bundle.join("preview.png").is_file());
         assert!(bundle.join("assets/bg/hero.png").is_file());
         let imported = dir.join("imported");
         assert_eq!(
