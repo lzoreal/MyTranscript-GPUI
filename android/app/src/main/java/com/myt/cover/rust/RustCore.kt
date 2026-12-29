@@ -8,6 +8,7 @@ import com.myt.cover.data.RssItem
 import com.myt.cover.data.SyncPrefs
 import com.myt.cover.data.SyncSnapshot
 import com.myt.cover.data.SyncTheme
+import com.myt.cover.data.SyncThemeAsset
 import com.myt.cover.data.normalizeExpressiveAppearance
 import com.myt.cover.data.normalizeExpressivePlayerStyle
 import com.myt.cover.data.normalizeExpressiveTheme
@@ -1003,7 +1004,15 @@ private fun progressPairs(progress: Map<String, List<Boolean>>): JSONArray {
         s.progress.forEach { (k, v) -> progress.put(JSONArray().put(k).put(v)) }
         val themes = JSONArray()
         s.themes.filter { it.id.trim().isNotEmpty() }.sortedBy { it.id.trim() }.forEach { t ->
-            themes.put(JSONObject().put("id", t.id.trim()).put("themeJson", t.themeJson))
+            val o = JSONObject().put("id", t.id.trim()).put("themeJson", t.themeJson)
+            if (t.assets.isNotEmpty()) {
+                o.put("assets", JSONArray().apply {
+                    t.assets.sortedBy { it.path }.forEach { a ->
+                        put(JSONObject().put("path", a.path).put("base64", a.base64))
+                    }
+                })
+            }
+            themes.put(o)
         }
         val active = s.activeThemeId?.trim()?.takeIf { it.isNotEmpty() }
         return JSONObject()
@@ -1063,16 +1072,25 @@ private fun progressPairs(progress: Map<String, List<Boolean>>): JSONArray {
             expressiveMotion = po.optBoolean("expressiveMotion", true),
             expressiveDynamicColor = po.optBoolean("expressiveDynamicColor", true),
         )
-        val byId = LinkedHashMap<String, String>()
+        val byId = LinkedHashMap<String, SyncTheme>()
         s.optJSONArray("themes")?.let { arr ->
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
                 val id = o.optString("id", "").trim()
                 if (id.isEmpty()) continue
-                byId[id] = o.optString("themeJson", "")
+                val assets = ArrayList<SyncThemeAsset>()
+                o.optJSONArray("assets")?.let { aa ->
+                    for (j in 0 until aa.length()) {
+                        val ao = aa.optJSONObject(j) ?: continue
+                        val path = ao.optString("path", "").trim()
+                        val b64 = ao.optString("base64", "")
+                        if (path.isNotEmpty() && b64.isNotEmpty()) assets.add(SyncThemeAsset(path, b64))
+                    }
+                }
+                byId[id] = SyncTheme(id, o.optString("themeJson", ""), assets)
             }
         }
-        val themes = byId.entries.sortedBy { it.key }.map { SyncTheme(it.key, it.value) }
+        val themes = byId.entries.sortedBy { it.key }.map { it.value }
         val activeThemeId = if (s.isNull("activeThemeId")) null
         else s.optString("activeThemeId", "").trim().takeIf { it.isNotEmpty() }
         return SyncSnapshot(

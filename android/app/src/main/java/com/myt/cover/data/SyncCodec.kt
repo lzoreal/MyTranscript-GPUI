@@ -44,9 +44,16 @@ data class SyncPrefs(
 )
 
 /** 同步快照里携带的自定义主题声明（只含 theme.json，不含二进制资源）。 */
+/** 同步携带的主题资源（path 相对 assets/，base64 为文件原始字节）。 */
+data class SyncThemeAsset(
+    val path: String,
+    val base64: String,
+)
+
 data class SyncTheme(
     val id: String,
     val themeJson: String,
+    val assets: List<SyncThemeAsset> = emptyList(),
 )
 
 data class SyncSnapshot(
@@ -117,7 +124,15 @@ object SyncCodec {
                 .filter { it.id.trim().isNotEmpty() }
                 .sortedBy { it.id.trim() }
                 .forEach { t ->
-                    put(JSONObject().put("id", t.id.trim()).put("themeJson", t.themeJson))
+                    val o = JSONObject().put("id", t.id.trim()).put("themeJson", t.themeJson)
+                    if (t.assets.isNotEmpty()) {
+                        o.put("assets", JSONArray().apply {
+                            t.assets.sortedBy { it.path }.forEach { a ->
+                                put(JSONObject().put("path", a.path).put("base64", a.base64))
+                            }
+                        })
+                    }
+                    put(o)
                 }
         })
         val active = snapshot.activeThemeId?.trim()?.takeIf { it.isNotEmpty() }
@@ -190,14 +205,23 @@ object SyncCodec {
 
     internal fun decodeSyncThemes(arr: JSONArray?): List<SyncTheme> {
         if (arr == null) return emptyList()
-        val byId = LinkedHashMap<String, String>()
+        val byId = LinkedHashMap<String, SyncTheme>()
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
             val id = o.optString("id", "").trim()
             if (id.isEmpty()) continue
-            byId[id] = o.optString("themeJson", "")
+            val assets = ArrayList<SyncThemeAsset>()
+            o.optJSONArray("assets")?.let { aa ->
+                for (j in 0 until aa.length()) {
+                    val ao = aa.optJSONObject(j) ?: continue
+                    val path = ao.optString("path", "").trim()
+                    val b64 = ao.optString("base64", "")
+                    if (path.isNotEmpty() && b64.isNotEmpty()) assets.add(SyncThemeAsset(path, b64))
+                }
+            }
+            byId[id] = SyncTheme(id, o.optString("themeJson", ""), assets)
         }
-        return byId.entries.sortedBy { it.key }.map { SyncTheme(it.key, it.value) }
+        return byId.entries.sortedBy { it.key }.map { it.value }
     }
 
     fun merge(local: SyncSnapshot, incoming: SyncSnapshot): SyncSnapshot =
@@ -210,9 +234,15 @@ object SyncCodec {
             val old = progress[k] ?: 0L
             if (v > old) progress[k] = v
         }
-        val themed = LinkedHashMap<String, String>()
-        local.themes.forEach { if (it.id.trim().isNotEmpty()) themed[it.id.trim()] = it.themeJson }
-        incoming.themes.forEach { if (it.id.trim().isNotEmpty()) themed[it.id.trim()] = it.themeJson }
+        val themed = LinkedHashMap<String, SyncTheme>()
+        local.themes.forEach { if (it.id.trim().isNotEmpty()) themed[it.id.trim()] = it }
+        incoming.themes.forEach {
+            val id = it.id.trim()
+            if (id.isEmpty()) return@forEach
+            val prev = themed[id]
+            val assets = if (it.assets.isNotEmpty()) it.assets else prev?.assets.orEmpty()
+            themed[id] = it.copy(id = id, assets = assets)
+        }
         return SyncSnapshot(
             version = maxOf(local.version, incoming.version),
             exportedAt = incoming.exportedAt,
@@ -220,7 +250,7 @@ object SyncCodec {
             subscriptions = local.subscriptions + incoming.subscriptions,
             favorites = local.favorites + incoming.favorites,
             prefs = incoming.prefs,
-            themes = themed.entries.sortedBy { it.key }.map { SyncTheme(it.key, it.value) },
+            themes = themed.entries.sortedBy { it.key }.map { it.value },
             activeThemeId = incoming.activeThemeId?.trim()?.takeIf { it.isNotEmpty() }
                 ?: local.activeThemeId?.trim()?.takeIf { it.isNotEmpty() },
         )

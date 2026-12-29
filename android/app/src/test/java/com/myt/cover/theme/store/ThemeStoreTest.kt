@@ -322,6 +322,37 @@ class ThemeStoreTest {
     }
 
     @Test
+    fun syncThemesCarryAssetsAndApplyRestoresVerifiedFiles() {
+        val bundle = zip(
+            "theme.json" to withAsset.toByteArray(),
+            "assets/backgrounds/bg.png" to "bg".toByteArray(),
+            "assets/cards/nine.png" to "nine".toByteArray(),
+        )
+        assertTrue(ThemeStore.importTheme(app, bundle).ok)
+        val synced = ThemeStore.syncThemes(app)
+        val pack = synced.first { it.id == "paper-pack" }
+        assertEquals(setOf("backgrounds/bg.png", "cards/nine.png"), pack.assets.map { it.path }.toSet())
+        ThemeStore.remove(app, "paper-pack")
+        assertFalse(File(app.filesDir, "themes/paper-pack/assets/backgrounds/bg.png").exists())
+
+        // 非法 base64 资源跳过写入，但主题声明仍写入
+        val tampered = pack.copy(assets = pack.assets.map {
+            if (it.path == "backgrounds/bg.png") it.copy(base64 = "%%%") else it
+        })
+        val applied = ThemeStore.applySyncThemes(app, listOf(tampered), activeId = "paper-pack")
+        assertEquals(1, applied)
+        assertEquals("paper-pack", ThemeStore.state.activeId)
+        assertFalse(File(app.filesDir, "themes/paper-pack/assets/backgrounds/bg.png").exists())
+        assertEquals("nine", File(app.filesDir, "themes/paper-pack/assets/cards/nine.png").readText())
+
+        // 正常同步携带资源
+        ThemeStore.remove(app, "paper-pack")
+        assertEquals(1, ThemeStore.applySyncThemes(app, synced, activeId = "paper-pack"))
+        assertEquals("bg", File(app.filesDir, "themes/paper-pack/assets/backgrounds/bg.png").readText())
+        assertEquals("nine", File(app.filesDir, "themes/paper-pack/assets/cards/nine.png").readText())
+    }
+
+    @Test
     fun statsListAssetsAndUpdateThemePreservesAssets() {
         val bundle = zip(
             "theme.json" to withAsset.toByteArray(),

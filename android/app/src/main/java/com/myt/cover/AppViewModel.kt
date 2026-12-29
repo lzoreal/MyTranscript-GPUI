@@ -2036,7 +2036,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             expressiveTrLang = look.trLang.name,
             expressiveMotion = look.motion,
             expressiveDynamicColor = look.dynamicColor,
-            themes = ThemeStore.state.themes.map { SyncTheme(it.id, it.themeJson) },
+            themes = ThemeStore.syncThemes(getApplication()),
             activeThemeId = ThemeStore.state.activeId,
         )
     }
@@ -2055,9 +2055,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         favorites = merged.favorites
         prefs.favorites = favorites
         applySyncPrefs(merged.prefs)
-        ThemeStore.applySyncLibrary(
+        ThemeStore.applySyncThemes(
             getApplication(),
-            merged.themes.map { it.id to it.themeJson },
+            merged.themes,
             merged.activeThemeId,
         )
     }

@@ -2,12 +2,15 @@ package com.myt.cover.theme.store
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.util.Base64
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.myt.cover.theme.schema.ThemeAsset
 import com.myt.cover.theme.schema.ThemeIssue
 import com.myt.cover.theme.schema.ThemeSchema
+import com.myt.cover.data.SyncTheme
+import com.myt.cover.data.SyncThemeAsset
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
@@ -215,30 +218,59 @@ object ThemeStore {
      * 激活 id 以同步快照为准（指向本地不存在主题时停用）。
      */
     @Synchronized
-    fun applySyncLibrary(context: Context, themes: List<Pair<String, String>>, activeId: String?): Int {
+    /** 导出同步用主题列表：携带 theme.json 与已落盘的声明资源（base64）。 */
+    fun syncThemes(context: Context): List<SyncTheme> {
+        ensure(context)
+        return state.themes.map { t ->
+            val assets = ArrayList<SyncThemeAsset>()
+            for (a in parseAssets(t.themeJson)) {
+                val f = assetFile(context, t.id, a.path)
+                if (f != null && f.isFile) {
+                    val b64 = runCatching {
+                        Base64.encodeToString(f.readBytes(), Base64.NO_WRAP)
+                    }.getOrNull()
+                    if (!b64.isNullOrEmpty()) assets.add(SyncThemeAsset(a.path, b64))
+                }
+            }
+            SyncTheme(t.id, t.themeJson, assets.sortedBy { it.path })
+        }
+    }
+
+    /** 同步合入主题与携带资源：校验通过才写 theme.json；资源按声明校验后写入，保留本地已有文件。 */
+    fun applySyncThemes(context: Context, themes: List<SyncTheme>, activeId: String?): Int {
         ensure(context)
         val dir = root ?: return 0
         if (!dir.exists() && !dir.mkdirs()) return 0
         var applied = 0
-        for ((rawId, json) in themes) {
-            val id = rawId.trim()
+        for (theme in themes) {
+            val id = theme.id.trim()
             if (id.isEmpty()) continue
-            val check = ThemeSchema.check(json)
+            val check = ThemeSchema.check(theme.themeJson)
             if (!check.ok || check.id != id) continue
             val target = File(dir, id)
             if (!target.exists() && !target.mkdirs()) continue
-            val tmp = File(target, ".theme.json.tmp")
-            val ok = runCatching {
-                tmp.writeText(json, Charsets.UTF_8)
-                val dest = File(target, "theme.json")
-                if (dest.exists() && !dest.delete()) return@runCatching false
-                if (!tmp.renameTo(dest)) {
-                    dest.writeText(json, Charsets.UTF_8)
-                    tmp.delete()
-                }
-                true
-            }.getOrDefault(false)
-            if (ok) applied++
+            val jsonOk = writeThemeFile(target, theme.themeJson)
+            if (!jsonOk) continue
+            val declared = parseAssets(theme.themeJson).associateBy { it.path }
+            for (asset in theme.assets) {
+                val decl = declared[asset.path] ?: continue
+                val bytes = runCatching { Base64.decode(asset.base64, Base64.DEFAULT) }.getOrNull() ?: continue
+                if (bytes.isEmpty() || verifyAssetData(decl, bytes) != null) continue
+                val file = assetFile(context, id, asset.path) ?: continue
+                if (!file.parentFile.exists() && !file.parentFile.mkdirs()) continue
+                val tmp = File(file.parentFile, ".${file.name}.tmp")
+                val ok = runCatching {
+                    tmp.writeBytes(bytes)
+                    if (file.exists() && !file.delete()) return@runCatching false
+                    if (!tmp.renameTo(file)) {
+                        file.writeBytes(bytes)
+                        tmp.delete()
+                    }
+                    true
+                }.getOrDefault(false)
+                if (!ok) tmp.delete()
+            }
+            applied++
         }
         val wanted = activeId?.trim()?.takeIf { it.isNotEmpty() }?.takeIf { File(dir, it).isDirectory }
         sp?.edit()?.let { ed ->
@@ -248,6 +280,9 @@ object ThemeStore {
         lastError = null
         return applied
     }
+
+    fun applySyncLibrary(context: Context, themes: List<Pair<String, String>>, activeId: String?): Int =
+        applySyncThemes(context, themes.map { SyncTheme(it.first, it.second) }, activeId)
 
     fun remove(context: Context, id: String): Boolean {
         ensure(context)

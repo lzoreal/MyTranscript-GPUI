@@ -4,6 +4,7 @@ import com.myt.cover.data.SyncCodec
 import com.myt.cover.data.SyncPrefs
 import com.myt.cover.data.SyncSnapshot
 import com.myt.cover.data.SyncTheme
+import com.myt.cover.data.SyncThemeAsset
 import com.myt.cover.reader.AdEdit
 import com.myt.cover.reader.AdRange
 import com.myt.cover.reader.Excerpt
@@ -269,5 +270,27 @@ class SyncCodecTest {
         assertEquals("local", merged.activeThemeId)
         val mergedActive = SyncCodec.merge(local, SyncSnapshot(activeThemeId = "paper"))
         assertEquals("paper", mergedActive.activeThemeId)
+    }
+
+    @Test
+    fun themeAssetsRoundTripAndMergePreservesLocalWhenIncomingEmpty() {
+        val asset = SyncThemeAsset("bg/hero.png", "aGVsbG8=")
+        val local = SyncSnapshot(
+            themes = listOf(SyncTheme("paper", "{\"id\":\"paper\"}", listOf(asset))),
+        )
+        val raw = SyncCodec.encodeKotlin(local)
+        assertTrue(raw.contains("\"assets\"[") || raw.contains("\"assets\""))
+        val decoded = SyncCodec.decodeKotlin(raw)
+        assertEquals(listOf(asset), decoded.themes.single().assets)
+        assertTrue(SyncCodec.encodeKotlin(SyncSnapshot(themes = listOf(SyncTheme("plain", "{}"))))
+            .contains("\"themeJson\":\"{}\""))
+
+        val incoming = SyncSnapshot(themes = listOf(SyncTheme("paper", "{\"id\":\"paper\",\"name\":\"v2\"}")))
+        val merged = SyncCodec.mergeKotlin(local, incoming)
+        assertEquals(listOf(asset), merged.themes.single().assets)
+        assertEquals("{\"id\":\"paper\",\"name\":\"v2\"}", merged.themes.single().themeJson)
+        // 旧快照缺 assets 字段
+        val old = SyncCodec.decodeKotlin("""{"app":"MyTranscript-Android","themes":[{"id":"paper","themeJson":"{}"}]}""")
+        assertTrue(old.themes.single().assets.isEmpty())
     }
 }

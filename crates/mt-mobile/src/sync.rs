@@ -83,12 +83,22 @@ impl Default for SyncPrefs {
     }
 }
 
-/// 同步快照携带的自定义主题声明（只含 theme.json，不含二进制资源）。
+/// 同步携带的主题资源：`path` 相对 `assets/`，`base64` 为文件原始字节。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncThemeAsset {
+    pub path: String,
+    pub base64: String,
+}
+
+/// 同步快照携带的自定义主题声明与可选资源（旧快照缺 `assets` 时为空）。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SyncTheme {
     pub id: String,
     pub theme_json: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub assets: Vec<SyncThemeAsset>,
 }
 
 /// 同步快照（`progress` / `ad_edits` / `intensive_progress` 用有序键值对保住写入顺序）。
@@ -259,9 +269,16 @@ fn normalize_themes(raw: &[SyncTheme]) -> Vec<SyncTheme> {
         if id.is_empty() {
             continue;
         }
+        let mut assets = t.assets.clone();
+        assets.retain(|a| !a.path.trim().is_empty() && !a.base64.is_empty());
+        for a in &mut assets {
+            a.path = a.path.trim().to_string();
+        }
+        assets.sort_by(|a, b| a.path.encode_utf16().cmp(b.path.encode_utf16()));
         let item = SyncTheme {
             id: id.to_string(),
             theme_json: t.theme_json.clone(),
+            assets,
         };
         if let Some(pos) = out.iter().position(|x| x.id == item.id) {
             out[pos] = item;
@@ -286,9 +303,23 @@ fn decode_themes(v: Option<&Value>) -> Vec<SyncTheme> {
         if id.trim().is_empty() {
             continue;
         }
+        let mut assets = Vec::new();
+        if let Some(Value::Array(aa)) = o.get("assets") {
+            for a in aa {
+                let Value::Object(ao) = a else {
+                    continue;
+                };
+                let path = value_text(ao.get("path"), "");
+                let base64 = value_text(ao.get("base64"), "");
+                if !path.trim().is_empty() && !base64.is_empty() {
+                    assets.push(SyncThemeAsset { path, base64 });
+                }
+            }
+        }
         raw.push(SyncTheme {
             id,
             theme_json: value_text(o.get("themeJson"), ""),
+            assets,
         });
     }
     normalize_themes(&raw)
@@ -568,7 +599,15 @@ pub fn merge(local: &SyncSnapshot, incoming: &SyncSnapshot) -> SyncSnapshot {
         }
     }
     let mut all_themes = local.themes.clone();
-    all_themes.extend(incoming.themes.iter().cloned());
+    for t in &incoming.themes {
+        let mut next = t.clone();
+        if next.assets.is_empty()
+            && let Some(prev) = local.themes.iter().find(|x| x.id.trim() == next.id.trim())
+        {
+            next.assets = prev.assets.clone();
+        }
+        all_themes.push(next);
+    }
     let themes = normalize_themes(&all_themes);
     let active_theme_id = normalize_active(incoming.active_theme_id.as_deref())
         .or_else(|| normalize_active(local.active_theme_id.as_deref()));
@@ -605,6 +644,7 @@ mod tests {
             themes: vec![SyncTheme {
                 id: "paper".into(),
                 theme_json: "{\"schema\":1,\"id\":\"paper\",\"name\":\"Paper\"}".into(),
+                assets: Vec::new(),
             }],
             active_theme_id: Some("paper".into()),
             prefs: SyncPrefs {
@@ -821,20 +861,58 @@ mod tests {
     }
 
     #[test]
+    fn roundtrip_theme_assets_and_merge_preserves_local_when_incoming_empty() {
+        let asset = SyncThemeAsset {
+            path: "bg/hero.png".into(),
+            base64: "aGVsbG8=".into(),
+        };
+        let local = SyncSnapshot {
+            themes: vec![SyncTheme {
+                id: "paper".into(),
+                theme_json: "{\"id\":\"paper\"}".into(),
+                assets: vec![asset.clone()],
+            }],
+            ..SyncSnapshot::default()
+        };
+        let raw = encode(&local).unwrap();
+        let v: Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(v["themes"][0]["assets"][0]["path"], "bg/hero.png");
+        assert_eq!(v["themes"][0]["assets"][0]["base64"], "aGVsbG8=");
+        assert_eq!(decode(&raw).unwrap(), local);
+
+        let incoming = SyncSnapshot {
+            themes: vec![SyncTheme {
+                id: "paper".into(),
+                theme_json: "{\"id\":\"paper\",\"name\":\"v2\"}".into(),
+                assets: Vec::new(),
+            }],
+            ..SyncSnapshot::default()
+        };
+        let merged = merge(&local, &incoming);
+        assert_eq!(merged.themes[0].assets, vec![asset]);
+        // 旧快照缺 assets 字段也能解码
+        let old = decode(r#"{"app":"MyTranscript-Android","themes":[{"id":"paper","themeJson":"{}"}]}"#).unwrap();
+        assert!(old.themes[0].assets.is_empty());
+    }
+
+    #[test]
     fn roundtrip_theme_library_metadata_and_merge() {
         let snapshot = SyncSnapshot {
             themes: vec![
                 SyncTheme {
                     id: "paper".into(),
                     theme_json: "{\"schema\":1,\"id\":\"paper\",\"name\":\"Paper\"}".into(),
+                    assets: Vec::new(),
                 },
                 SyncTheme {
                     id: "midnight".into(),
                     theme_json: "{\"schema\":1,\"id\":\"midnight\",\"name\":\"Midnight\"}".into(),
+                    assets: Vec::new(),
                 },
                 SyncTheme {
                     id: "paper".into(),
                     theme_json: "{\"schema\":1,\"id\":\"paper\",\"name\":\"Paper v2\"}".into(),
+                    assets: Vec::new(),
                 },
             ],
             active_theme_id: Some("paper".into()),
@@ -861,10 +939,12 @@ mod tests {
                 SyncTheme {
                     id: "local".into(),
                     theme_json: "{\"schema\":1,\"id\":\"local\",\"name\":\"Local\"}".into(),
+                    assets: Vec::new(),
                 },
                 SyncTheme {
                     id: "paper".into(),
                     theme_json: "{\"schema\":1,\"id\":\"paper\",\"name\":\"Paper old\"}".into(),
+                    assets: Vec::new(),
                 },
             ],
             active_theme_id: Some("local".into()),
@@ -874,6 +954,7 @@ mod tests {
             themes: vec![SyncTheme {
                 id: "paper".into(),
                 theme_json: "{\"schema\":1,\"id\":\"paper\",\"name\":\"Paper new\"}".into(),
+                assets: Vec::new(),
             }],
             active_theme_id: None,
             ..SyncSnapshot::default()
