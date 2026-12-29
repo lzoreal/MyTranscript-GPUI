@@ -125,8 +125,11 @@ object ExpressiveColor {
 }
 
 object ExpressivePalettes {
-    /** 关闭「封面动态取色」后的固定暖赭色相（仍是同一套角色色，不另起配色系统）。 */
-    const val FALLBACK_HUE = 24f
+    /**
+     * 关闭封面动态取色 / 浏览页无封面种子时的固定色相：品牌冷蓝（OKLCH H≈245，对齐暗色浅蓝主色）。
+     * 原先的 24f 在 OKLCH 里是珊瑚粉/红橙，会把整套强调色和表面染成粉色。
+     */
+    const val FALLBACK_HUE = 245f
 
     private fun color(l: Float, c: Float, h: Float): Color = Color(ExpressiveColor.toArgb(l, c, h))
 

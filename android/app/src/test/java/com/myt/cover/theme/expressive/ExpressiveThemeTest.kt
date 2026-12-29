@@ -43,11 +43,18 @@ class ExpressiveThemeTest {
         assertTrue("hue=${tealDark.hue}", tealDark.hue in 150f..230f)
         assertNotEquals(tealDark.surface, tealLight.surface)
 
-        // 关闭封面动态取色：不管封面是什么色相，都回退固定赭色相
+        // 关闭封面动态取色：不管封面是什么色相，都回退固定品牌冷蓝色相（而不是会发粉的暖红橙）
         val fixed = ExpressivePalettes.from(0xFF0F3F5D, 0xFF051F2E, dark = true, dynamic = false)
         assertEquals(ExpressivePalettes.FALLBACK_HUE, fixed.hue, 0.001f)
+        assertTrue("fallback hue=${ExpressivePalettes.FALLBACK_HUE}", ExpressivePalettes.FALLBACK_HUE in 220f..280f)
+        val primaryHue = ExpressiveColor.fromArgb(0xFF000000L or argb(fixed.primary)).h
+        assertEquals(ExpressivePalettes.FALLBACK_HUE, primaryHue, 10f)
         val glowHue = ExpressiveColor.fromArgb(0xFF000000L or argb(fixed.glowB)).h
         assertEquals(ExpressivePalettes.FALLBACK_HUE, glowHue, 8f)
+        // 亮色回退表面应是冷中性，不再带粉色偏色（R 不应明显高于 B）。
+        val lightFixed = ExpressivePalettes.from(0xFF0F3F5D, 0xFF051F2E, dark = false, dynamic = false)
+        val surfaceHue = ExpressiveColor.fromArgb(0xFF000000L or argb(lightFixed.surface)).h
+        assertEquals(ExpressivePalettes.FALLBACK_HUE, surfaceHue, 12f)
     }
 
     @Test
