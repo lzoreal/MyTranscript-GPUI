@@ -566,6 +566,8 @@ impl AppState {
         if !missing.is_empty() {
             return Err(format!("缺少资源：{}", missing.join(", ")));
         }
+        // 覆盖安装前清掉旧版本资源，避免残留文件与新主题混用。
+        let _ = std::fs::remove_dir_all(Self::theme_asset_dir(&spec.id));
         for (asset, src) in sources {
             let dst = Self::theme_asset_dir(&spec.id).join(&asset.path);
             crate::store::copy_theme_asset(&src, &dst)

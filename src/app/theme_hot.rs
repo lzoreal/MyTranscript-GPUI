@@ -97,6 +97,16 @@ impl AppState {
         Self::themes_dir().join("assets").join(theme_id)
     }
 
+    /// 删除主题时清掉它的本地资源目录。
+    pub(crate) fn remove_theme_assets(theme_id: &str) {
+        let dir = Self::theme_asset_dir(theme_id);
+        if dir.exists()
+            && let Err(e) = std::fs::remove_dir_all(&dir)
+        {
+            crate::log_debug!("theme", "清理主题资源 {} 失败：{e}", dir.display());
+        }
+    }
+
     pub(crate) fn theme_asset_file(&self, theme_id: &str, rel: &str) -> Option<PathBuf> {
         let path = Self::theme_asset_dir(theme_id).join(rel);
         if path.is_file() {

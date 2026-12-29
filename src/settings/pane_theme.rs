@@ -475,6 +475,7 @@ impl AppState {
                         .child(btn("删除", "thb-del", false).on_click(cx.listener(
                             move |this, _, _, cx| {
                                 if this.prefs.theme_library_mut().remove(&aid) {
+                                    AppState::remove_theme_assets(&aid);
                                     this.save();
                                     this.toast("已删除自定义主题", cx);
                                     cx.notify();
