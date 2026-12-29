@@ -357,6 +357,11 @@ class PrefsStore(context: Context) {
         get() = sp.getInt("home_module_defaults_version", 0)
         set(value) = sp.edit().putInt("home_module_defaults_version", value).apply()
 
+    /** 表现力首页模块样式变体（`Module=style` 逗号分隔；空 = 全部默认样式）。 */
+    var homeModuleStyles: String
+        get() = sp.getString("home_module_styles", "") ?: ""
+        set(value) = sp.edit().putString("home_module_styles", value).apply()
+
     var favorites: Set<String>
         get() = sp.getStringSet("favorites", emptySet())?.toSet() ?: emptySet()
         set(value) = sp.edit().putStringSet("favorites", value).apply()

@@ -9,12 +9,15 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import com.myt.cover.data.HomeLayoutRules
 import com.myt.cover.data.HomeModule
@@ -30,7 +33,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** 表现力首页模块化验收：自定义排序、开关、默认关闭的新模块（更新日历 / 收听小结 / 复习生词）与交互。 */
+/** 表现力首页模块化验收：调整布局（拖动排序 / 移除 / 恢复默认）、添加组件画廊、样式变体与数据回顾组件。 */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.LEGACY)
 @Config(sdk = [36], qualifiers = "w411dp-h915dp-xxhdpi")
@@ -50,6 +53,15 @@ class ExpressiveHomeModulesUiTest {
         isPlaying = false,
     )
 
+    private fun resumeItem() = ExHistoryItem(
+        id = "ep-4",
+        episode = eps[4],
+        title = eps[4].episode.title,
+        showName = eps[4].show.name,
+        positionMs = 600_000L,
+        finished = false,
+    )
+
     private fun reduce(s: ExUiState, i: ExIntent): ExUiState = when (i) {
         ExIntent.OpenHomeModules -> s.copy(sheet = ExSheet.HomeModules)
         ExIntent.OpenVocabReview -> if (s.moduleTranscript) s.copy(sheet = ExSheet.VocabReview) else s
@@ -62,8 +74,15 @@ class ExpressiveHomeModulesUiTest {
         is ExIntent.MoveHomeModule -> s.copy(
             extras = s.extras.copy(homeModules = HomeLayoutRules.move(s.homeModules, i.module, i.delta)),
         )
+        is ExIntent.SetHomeModuleStyle -> s.copy(
+            extras = s.extras.copy(homeStyles = HomeLayoutRules.setStyle(s.homeStyles, i.module, i.style)),
+        )
         ExIntent.ResetHomeModules -> s.copy(
-            extras = s.extras.copy(homeModules = HomeLayoutRules.DEFAULT_ORDER, homeHidden = HomeLayoutRules.DEFAULT_HIDDEN),
+            extras = s.extras.copy(
+                homeModules = HomeLayoutRules.DEFAULT_ORDER,
+                homeHidden = HomeLayoutRules.DEFAULT_HIDDEN,
+                homeStyles = emptyMap(),
+            ),
         )
         is ExIntent.SetWordStatus -> s.copy(
             vocab = s.vocab.map {
@@ -112,19 +131,30 @@ class ExpressiveHomeModulesUiTest {
         ),
     )
 
+    private fun invokeCustomAction(tag: String, label: String) {
+        val node = compose.onNodeWithTag(tag).fetchSemanticsNode()
+        val actions = node.config[SemanticsActions.CustomActions]
+        compose.runOnUiThread {
+            actions.first { it.label == label }.action()
+        }
+        compose.waitForIdle()
+    }
+
+    private fun scrollGalleryTo(tag: String) {
+        compose.onNodeWithTag("ex-home-gallery-grid").performScrollToNode(hasTestTag(tag))
+        compose.waitForIdle()
+    }
+
+    private fun scrollHomeTo(tag: String) {
+        compose.onNodeWithTag("ex-home-list").performScrollToNode(hasTestTag(tag))
+        compose.waitForIdle()
+    }
+
     @Test
     fun home_follows_custom_module_order_and_stops_rendering_hidden_modules() {
-        val resume = ExHistoryItem(
-            id = "ep-4",
-            episode = eps[4],
-            title = eps[4].episode.title,
-            showName = eps[4].show.name,
-            positionMs = 600_000L,
-            finished = false,
-        )
         val custom = listOf(HomeModule.Resume, HomeModule.Hero) +
             HomeModule.entries.filterNot { it == HomeModule.Resume || it == HomeModule.Hero }
-        launch(baseState().copy(history = listOf(resume), extras = ExUiExtras(homeModules = custom)))
+        launch(baseState().copy(history = listOf(resumeItem()), extras = ExUiExtras(homeModules = custom)))
 
         val resumeTop = compose.onNodeWithTag("ex-home-resume").fetchSemanticsNode().boundsInRoot.top
         val heroTop = compose.onNodeWithTag("ex-hero", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
@@ -141,7 +171,7 @@ class ExpressiveHomeModulesUiTest {
     }
 
     @Test
-    fun settings_entry_opens_sheet_and_sheet_switches_moves_and_resets_modules() {
+    fun layout_editor_drags_removes_and_resets_modules_without_switches() {
         launch(ExUiState(view = ExView.Settings, episodes = eps))
         compose.onNodeWithTag("ex-home-modules-entry")
             .performScrollTo()
@@ -150,71 +180,133 @@ class ExpressiveHomeModulesUiTest {
         compose.waitForIdle()
 
         compose.onNodeWithTag("ex-home-module-sheet-list").assertExists()
-        compose.onNodeWithText("已开启 9/12").assertExists()
+        compose.onNodeWithText("调整布局").assertExists()
+        compose.onAllNodesWithTag("ex-home-mod-switch-Hero").assertCountEquals(0)
+        compose.onAllNodesWithTag("ex-home-mod-up-Hero").assertCountEquals(0)
+
         val heroTop = compose.onNodeWithTag("ex-home-mod-Hero").fetchSemanticsNode().boundsInRoot.top
         val resumeTop = compose.onNodeWithTag("ex-home-mod-Resume").fetchSemanticsNode().boundsInRoot.top
         assertTrue("默认顶部主卡应排在继续收听前", heroTop < resumeTop)
 
-        // 下移顶部主卡 → 继续收听升到第一位。
-        compose.onNodeWithTag("ex-home-mod-down-Hero").performClick()
+        // 把手无障碍动作「下移顶部主卡」→ 继续收听升到第一位（与拖动把手同一实现）。
+        invokeCustomAction("ex-home-mod-drag-Hero", "下移顶部主卡")
         assertEquals(ExIntent.MoveHomeModule(HomeModule.Hero, 1), intents.last())
         compose.waitForIdle()
         assertEquals(HomeModule.Resume, state.homeModules.first())
         val resumeTopMoved = compose.onNodeWithTag("ex-home-mod-Resume").fetchSemanticsNode().boundsInRoot.top
         val heroTopMoved = compose.onNodeWithTag("ex-home-mod-Hero").fetchSemanticsNode().boundsInRoot.top
         assertTrue("下移后继续收听应排在顶部主卡前", resumeTopMoved < heroTopMoved)
-        // 重排后列表不因锚点保持而把新排到首位的行卷出视口。
-        compose.onNodeWithTag("ex-home-mod-Resume").assertIsDisplayed()
-        compose.onNodeWithTag("ex-home-mod-Hero").assertIsDisplayed()
 
-        // 关闭「接下来播放」：开关发出意图，隐藏集合即时更新，计数同步。
-        compose.onNodeWithTag("ex-home-mod-switch-Queue").performClick()
+        // × 移除「接下来播放」：发出关闭意图并从布局列表消失。
+        compose.onNodeWithTag("ex-home-mod-remove-Queue").performClick()
         assertEquals(ExIntent.ToggleHomeModule(HomeModule.Queue), intents.last())
         compose.waitForIdle()
         assertTrue(HomeModule.Queue in state.homeHidden)
-        compose.onNodeWithText("已开启 8/12").assertExists()
+        compose.onAllNodesWithTag("ex-home-mod-Queue").assertCountEquals(0)
 
-        // 自定义后出现「恢复默认」，点击后顺序与默认开关复原（新模块回到默认关闭）。
+        // 自定义后出现「恢复默认」，点击后顺序 / 开关 / 样式全部复原。
+        compose.runOnIdle {
+            state = state.copy(
+                extras = state.extras.copy(homeStyles = mapOf(HomeModule.Resume to "stack")),
+            )
+        }
+        compose.waitForIdle()
         compose.onNodeWithTag("ex-home-mod-reset").performClick()
         assertEquals(ExIntent.ResetHomeModules, intents.last())
         compose.waitForIdle()
         assertEquals(HomeLayoutRules.DEFAULT_ORDER, state.homeModules)
         assertEquals(HomeLayoutRules.DEFAULT_HIDDEN, state.homeHidden)
-        compose.onNodeWithText("已开启 9/12").assertExists()
+        assertTrue(state.homeStyles.isEmpty())
+        compose.onAllNodesWithTag("ex-home-mod-reset").assertCountEquals(0)
     }
 
     @Test
-    fun new_module_rows_are_disabled_by_parent_modules_and_can_be_enabled_and_reset() {
+    fun gallery_previews_adds_removes_and_switches_variants() {
+        launch(
+            baseState().copy(
+                history = listOf(resumeItem()),
+                calendar = ExpressiveDemoData.calendar(),
+                stats = ExpressiveDemoData.stats(),
+                extras = ExUiExtras(homeStyles = emptyMap(), homeHidden = HomeLayoutRules.DEFAULT_HIDDEN),
+            )
+        )
+        // 直接从设置进入更贴近真实入口；这里先打开浮层。
+        compose.runOnIdle { state = state.copy(sheet = ExSheet.HomeModules) }
+        compose.waitForIdle()
+        compose.onNodeWithTag("ex-home-mod-add").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("添加组件").assertExists()
+        compose.onNodeWithTag("ex-home-gallery-grid").assertExists()
+        // 同能力多变体各占一张卡。
+        compose.onNodeWithTag("ex-home-gallery-Resume-cards").assertExists()
+        compose.onNodeWithTag("ex-home-gallery-Resume-stack").assertExists()
+        compose.onNodeWithTag("ex-home-gallery-Resume-compact").assertExists()
+        scrollGalleryTo("ex-home-gallery-Stats-ring")
+        compose.onNodeWithTag("ex-home-gallery-Stats-ring").assertExists()
+        scrollGalleryTo("ex-home-gallery-Stats-bars")
+        compose.onNodeWithTag("ex-home-gallery-Stats-bars").assertExists()
+        // 分类筛选：切到数据后只剩数据组件。
+        compose.onNodeWithTag("ex-home-gallery-tab-data").performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithTag("ex-home-gallery-Resume-stack").assertCountEquals(0)
+        compose.onNodeWithTag("ex-home-gallery-Heatmap-default").assertExists()
+        compose.onNodeWithTag("ex-home-gallery-tab-all").performClick()
+        compose.waitForIdle()
+
+        // 选中 Resume 的另一个变体：同一可见模块只切样式，不重复开关。
+        scrollGalleryTo("ex-home-gallery-Resume-stack")
+        compose.onNodeWithTag("ex-home-gallery-Resume-stack").performClick()
+        assertEquals(ExIntent.SetHomeModuleStyle(HomeModule.Resume, "stack"), intents.last())
+        compose.waitForIdle()
+        assertEquals("stack", state.homeStyles[HomeModule.Resume])
+        assertFalse(HomeModule.Resume in state.homeHidden)
+
+        // 隐藏中的 Stats 点击变体卡：先开启再切到 ring。
+        scrollGalleryTo("ex-home-gallery-Stats-ring")
+        compose.onNodeWithTag("ex-home-gallery-Stats-ring").performClick()
+        compose.waitForIdle()
+        assertFalse(HomeModule.Stats in state.homeHidden)
+        assertEquals("ring", state.homeStyles[HomeModule.Stats])
+
+        // 已选中的卡片再点一次 → 移除（回到隐藏）。
+        scrollGalleryTo("ex-home-gallery-Resume-stack")
+        compose.onNodeWithTag("ex-home-gallery-Resume-stack").performClick()
+        compose.waitForIdle()
+        assertTrue(HomeModule.Resume in state.homeHidden)
+
+        // 返回调整布局：Resume 行不在；Stats 行带当前变体副标题。
+        compose.onNodeWithTag("ex-home-gallery-back").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("调整布局").assertExists()
+        compose.onAllNodesWithTag("ex-home-mod-Resume").assertCountEquals(0)
+        compose.onNodeWithText("单项半环").assertExists()
+        compose.onNodeWithTag("ex-home-mod-reset").assertExists()
+    }
+
+    @Test
+    fun gallery_marks_blocked_modules_disabled_with_reason() {
         launch(
             ExUiState(
                 view = ExView.Settings,
                 sheet = ExSheet.HomeModules,
+                moduleDiscover = false,
                 moduleStats = false,
                 moduleTranscript = false,
                 episodes = eps,
             )
         )
-        compose.onNodeWithTag("ex-home-mod-Calendar").performScrollTo()
-        compose.onNodeWithTag("ex-home-mod-switch-Calendar").assertIsDisplayed()
-        assertTrue(HomeModule.Calendar in state.homeHidden)
-        // 三个新模块默认关闭，未自定义时不显示「恢复默认」。
-        compose.onAllNodesWithTag("ex-home-mod-reset").assertCountEquals(0)
-
-        compose.onNodeWithTag("ex-home-mod-Calendar").performScrollTo()
-        compose.onNodeWithTag("ex-home-mod-switch-Calendar").performClick()
-        assertEquals(ExIntent.ToggleHomeModule(HomeModule.Calendar), intents.last())
+        compose.onNodeWithTag("ex-home-mod-add").performClick()
         compose.waitForIdle()
-        assertFalse(HomeModule.Calendar in state.homeHidden)
-        compose.onNodeWithText("已开启 10/12").assertExists()
-        compose.onNodeWithTag("ex-home-mod-reset").assertExists()
-
-        // 父模块关闭：收听小结 / 复习生词禁用并说明原因。
-        compose.onNodeWithTag("ex-home-mod-Stats").performScrollTo()
-        compose.onNodeWithText("收听统计已关闭").assertExists()
-        compose.onNodeWithTag("ex-home-mod-switch-Stats").assertIsNotEnabled()
-        compose.onNodeWithTag("ex-home-mod-Vocab").performScrollTo()
-        compose.onNodeWithText("文字稿与字幕已关闭").assertExists()
-        compose.onNodeWithTag("ex-home-mod-switch-Vocab").assertIsNotEnabled()
+        scrollGalleryTo("ex-home-gallery-Discover-default")
+        compose.onNodeWithTag("ex-home-gallery-Discover-default").assertIsNotEnabled()
+        compose.onNodeWithTag("ex-home-gallery-tab-data").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("ex-home-gallery-Stats-metrics").assertIsNotEnabled()
+        assertTrue(compose.onAllNodesWithText("收听统计已关闭").fetchSemanticsNodes().isNotEmpty())
+        compose.onNodeWithTag("ex-home-gallery-tab-review").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("ex-home-gallery-Vocab-default").assertIsNotEnabled()
+        assertTrue(compose.onAllNodesWithText("文字稿与字幕已关闭").fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test
@@ -227,9 +319,12 @@ class ExpressiveHomeModulesUiTest {
                 extras = ExUiExtras(homeModules = listOf(HomeModule.Calendar, HomeModule.Stats, HomeModule.Vocab)),
             )
         )
-        compose.onAllNodesWithTag("ex-home-calendar").assertCountEquals(0)
-        compose.onAllNodesWithTag("ex-home-stats").assertCountEquals(0)
-        compose.onAllNodesWithTag("ex-home-vocab").assertCountEquals(0)
+        listOf(
+            "ex-home-calendar", "ex-home-stats", "ex-home-vocab", "ex-home-heatmap",
+            "ex-home-milestone", "ex-home-categories", "ex-home-achievements", "ex-home-yearmonths",
+        ).forEach { tag -> compose.onAllNodesWithTag(tag).assertCountEquals(0) }
+        // 默认开启的 RandomPick 不在默认隐藏集合内。
+        assertFalse(HomeModule.RandomPick in HomeLayoutRules.DEFAULT_HIDDEN)
     }
 
     @Test
@@ -242,7 +337,7 @@ class ExpressiveHomeModulesUiTest {
                 vocab = learningVocab(),
                 extras = ExUiExtras(
                     homeModules = listOf(HomeModule.Calendar, HomeModule.Stats, HomeModule.Vocab),
-                    homeHidden = emptySet(),
+                    homeHidden = HomeModule.entries.toSet() - setOf(HomeModule.Calendar, HomeModule.Stats, HomeModule.Vocab),
                 ),
             )
         )
@@ -321,20 +416,106 @@ class ExpressiveHomeModulesUiTest {
             )
         )
         compose.onNodeWithTag("ex-home-calendar").assertExists()
-        compose.onAllNodesWithTag("ex-home-stats").assertCountEquals(0)
-        compose.onAllNodesWithTag("ex-home-vocab").assertCountEquals(0)
+        listOf(
+            "ex-home-stats", "ex-home-vocab", "ex-home-heatmap", "ex-home-milestone",
+            "ex-home-categories", "ex-home-achievements", "ex-home-yearmonths",
+        ).forEach { tag -> compose.onAllNodesWithTag(tag).assertCountEquals(0) }
     }
 
     @Test
-    fun discover_module_row_is_disabled_when_global_discover_module_is_off() {
-        launch(ExUiState(view = ExView.Settings, sheet = ExSheet.HomeModules, moduleDiscover = false, episodes = eps))
-        compose.onNodeWithTag("ex-home-mod-Discover").performScrollTo()
-        compose.onNodeWithText("发现模块已关闭").assertExists()
-        compose.onNodeWithTag("ex-home-mod-switch-Discover").assertIsNotEnabled()
+    fun variant_styles_render_their_layouts_on_home() {
+        val only = setOf(HomeModule.Resume, HomeModule.Queue, HomeModule.Calendar, HomeModule.Stats)
+        launch(
+            baseState().copy(
+                history = listOf(resumeItem()),
+                calendar = ExpressiveDemoData.calendar(),
+                stats = ExpressiveDemoData.stats(),
+                extras = ExUiExtras(
+                    homeHidden = HomeModule.entries.toSet() - only,
+                    homeStyles = mapOf(
+                        HomeModule.Resume to "stack",
+                        HomeModule.Queue to "cards",
+                        HomeModule.Calendar to "week",
+                        HomeModule.Stats to "ring",
+                    ),
+                ),
+            )
+        )
+        compose.onNodeWithTag("ex-home-resume-stack").assertExists()
+        compose.onNodeWithTag("ex-home-queue-cards").assertExists()
+        scrollHomeTo("ex-home-calendar-week")
+        compose.onNodeWithTag("ex-home-calendar-week").assertExists()
+        compose.onNodeWithTag("ex-home-calendar-week").performClick()
+        assertEquals(ExIntent.OpenCalendar, intents.last())
+        scrollHomeTo("ex-home-stats-ring")
+        compose.onNodeWithTag("ex-home-stats-ring").assertExists()
+        compose.onNodeWithTag("ex-home-stats-ring").performClick()
+        assertEquals(ExIntent.OpenStats, intents.last())
+
+        // 切换其余变体：compact / list / list / bars。
+        compose.runOnIdle {
+            state = state.copy(
+                extras = state.extras.copy(
+                    homeStyles = mapOf(
+                        HomeModule.Resume to "compact",
+                        HomeModule.Queue to "list",
+                        HomeModule.Calendar to "list",
+                        HomeModule.Stats to "bars",
+                    ),
+                ),
+            )
+        }
+        compose.waitForIdle()
+        scrollHomeTo("ex-home-resume-compact")
+        compose.onNodeWithTag("ex-home-resume-compact").assertExists()
+        scrollHomeTo("ex-home-queue")
+        compose.onNodeWithTag("ex-home-queue").assertExists()
+        scrollHomeTo("ex-home-calendar")
+        compose.onNodeWithTag("ex-home-calendar").assertExists()
+        scrollHomeTo("ex-home-stats-bars")
+        compose.onNodeWithTag("ex-home-stats-bars").assertExists()
     }
 
     @Test
-    fun demo_controller_routes_home_module_intents_and_vocab_review() {
+    fun data_review_widgets_render_real_data_and_open_stats_or_play() {
+        val targets = setOf(
+            HomeModule.Heatmap, HomeModule.Milestone, HomeModule.Categories,
+            HomeModule.Achievements, HomeModule.YearMonths, HomeModule.RandomPick,
+        )
+        launch(
+            baseState().copy(
+                stats = ExpressiveDemoData.stats(),
+                extras = ExUiExtras(homeHidden = HomeModule.entries.toSet() - targets),
+            )
+        )
+        compose.onNodeWithTag("ex-home-heatmap").assertExists()
+        compose.onNodeWithTag("ex-home-heatmap").performClick()
+        assertEquals(ExIntent.OpenStats, intents.last())
+
+        scrollHomeTo("ex-home-milestone")
+        compose.onNodeWithTag("ex-home-milestone").assertExists()
+        compose.onNodeWithTag("ex-home-milestone").performClick()
+        assertEquals(ExIntent.OpenStats, intents.last())
+
+        scrollHomeTo("ex-home-categories")
+        compose.onNodeWithTag("ex-home-categories").assertExists()
+        compose.onNodeWithTag("ex-home-categories").performClick()
+        assertEquals(ExIntent.OpenStats, intents.last())
+
+        scrollHomeTo("ex-home-achievements")
+        compose.onNodeWithTag("ex-home-achievements").assertExists()
+        scrollHomeTo("ex-home-yearmonths")
+        compose.onNodeWithTag("ex-home-yearmonths").assertExists()
+
+        scrollHomeTo("ex-home-random")
+        compose.onNodeWithTag("ex-home-random").assertExists()
+        compose.onNodeWithText("换一期").performClick()
+        compose.onNodeWithTag("ex-home-random").performClick()
+        assertTrue(intents.last() is ExIntent.PlayEpisode)
+    }
+
+    @Test
+    fun demo_controller_routes_home_module_intents_styles_and_vocab_review() {
         val c = ExpressiveDemoController(systemDark = { true })
         c.send(ExIntent.OpenHomeModules)
         assertEquals(ExSheet.HomeModules, c.state.sheet)
@@ -342,9 +523,12 @@ class ExpressiveHomeModulesUiTest {
         assertEquals(HomeModule.Resume, c.state.homeModules.first())
         c.send(ExIntent.ToggleHomeModule(HomeModule.Hero))
         assertTrue(HomeModule.Hero in c.state.homeHidden)
+        c.send(ExIntent.SetHomeModuleStyle(HomeModule.Resume, "stack"))
+        assertEquals("stack", c.state.homeStyles[HomeModule.Resume])
         c.send(ExIntent.ResetHomeModules)
         assertEquals(HomeLayoutRules.DEFAULT_ORDER, c.state.homeModules)
         assertEquals(HomeLayoutRules.DEFAULT_HIDDEN, c.state.homeHidden)
+        assertTrue(c.state.homeStyles.isEmpty())
 
         c.send(ExIntent.OpenVocabReview)
         assertEquals(ExSheet.VocabReview, c.state.sheet)

@@ -75,6 +75,8 @@ import com.myt.cover.reader.VocabStatus
 import com.myt.cover.ui.Motion
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 private val PageShape = RoundedCornerShape(28.dp)
@@ -274,7 +276,11 @@ fun ExHomeView(
                             )
                         }
                         item(key = "resume-shelf", contentType = "shelf") {
-                            ExHomeResumeShelf(resumeItems, state, send, modifier = exAnimateItem())
+                            when (HomeLayoutRules.styleOf(state.homeStyles, HomeModule.Resume)) {
+                                "stack" -> ExHomeResumeStackCard(resumeItems, state, send, modifier = exAnimateItem())
+                                "compact" -> ExHomeResumeCompactList(resumeItems, state, send, modifier = exAnimateItem())
+                                else -> ExHomeResumeShelf(resumeItems, state, send, modifier = exAnimateItem())
+                            }
                         }
                     }
                     HomeModule.Queue -> if (queueNext.isNotEmpty()) {
@@ -286,7 +292,11 @@ fun ExHomeView(
                             )
                         }
                         item(key = "queue-strip", contentType = "card") {
-                            ExHomeQueueStrip(queueNext, send, modifier = exAnimateItem())
+                            if (HomeLayoutRules.styleOf(state.homeStyles, HomeModule.Queue) == "cards") {
+                                ExHomeQueueCards(queueNext, send, modifier = exAnimateItem())
+                            } else {
+                                ExHomeQueueStrip(queueNext, send, modifier = exAnimateItem())
+                            }
                         }
                     }
                     HomeModule.Inbox -> if (state.inboxUnread > 0 && newShowCount > 0) {
@@ -375,12 +385,22 @@ fun ExHomeView(
                                 )
                             }
                             item(key = "calendar-card", contentType = "card") {
-                                ExHomeCalendarCard(
-                                    predictions = cal.predictions,
-                                    todayMs = cal.todayMs,
-                                    onOpenShow = { send(ExIntent.OpenShow(it)) },
-                                    modifier = Modifier.padding(horizontal = 15.dp).then(exAnimateItem()),
-                                )
+                                if (HomeLayoutRules.styleOf(state.homeStyles, HomeModule.Calendar) == "week") {
+                                    ExHomeCalendarWeekCard(
+                                        predictions = cal.predictions,
+                                        todayMs = cal.todayMs,
+                                        onOpenShow = { send(ExIntent.OpenShow(it)) },
+                                        onOpenCalendar = { send(ExIntent.OpenCalendar) },
+                                        modifier = Modifier.padding(horizontal = ExPageGutter).then(exAnimateItem()),
+                                    )
+                                } else {
+                                    ExHomeCalendarCard(
+                                        predictions = cal.predictions,
+                                        todayMs = cal.todayMs,
+                                        onOpenShow = { send(ExIntent.OpenShow(it)) },
+                                        modifier = Modifier.padding(horizontal = ExPageGutter).then(exAnimateItem()),
+                                    )
+                                }
                             }
                         }
                     }
@@ -399,11 +419,23 @@ fun ExHomeView(
                                 )
                             }
                             item(key = "stats-card", contentType = "card") {
-                                ExHomeStatsCard(
-                                    stats = st,
-                                    onClick = { send(ExIntent.OpenStats) },
-                                    modifier = Modifier.padding(horizontal = 15.dp).then(exAnimateItem()),
-                                )
+                                when (HomeLayoutRules.styleOf(state.homeStyles, HomeModule.Stats)) {
+                                    "ring" -> ExHomeStatsRingCard(
+                                        stats = st,
+                                        onClick = { send(ExIntent.OpenStats) },
+                                        modifier = Modifier.padding(horizontal = ExPageGutter).then(exAnimateItem()),
+                                    )
+                                    "bars" -> ExHomeStatsBarsCard(
+                                        stats = st,
+                                        onClick = { send(ExIntent.OpenStats) },
+                                        modifier = Modifier.padding(horizontal = ExPageGutter).then(exAnimateItem()),
+                                    )
+                                    else -> ExHomeStatsCard(
+                                        stats = st,
+                                        onClick = { send(ExIntent.OpenStats) },
+                                        modifier = Modifier.padding(horizontal = ExPageGutter).then(exAnimateItem()),
+                                    )
+                                }
                             }
                         }
                     }
@@ -428,6 +460,109 @@ fun ExHomeView(
                                     modifier = Modifier.padding(horizontal = 15.dp).then(exAnimateItem()),
                                 )
                             }
+                        }
+                    }
+                    HomeModule.Heatmap -> {
+                        val st = state.stats
+                        if (state.moduleStats && st != null && st.heatDays.any { it.totalMs > 0L }) {
+                            item(key = "heatmap-head", contentType = "section") {
+                                ExSectionHeader(
+                                    title = "收听日历",
+                                    modifier = Modifier.padding(horizontal = 6.dp).then(exAnimateItem()),
+                                    trailing = { ExSectionAction("统计", onClick = { send(ExIntent.OpenStats) }) },
+                                )
+                            }
+                            item(key = "heatmap-card", contentType = "card") {
+                                ExHomeHeatmapCard(
+                                    heat = st.heatDays,
+                                    streakDays = st.streakDays,
+                                    onClick = { send(ExIntent.OpenStats) },
+                                    modifier = Modifier.padding(horizontal = ExPageGutter).then(exAnimateItem()),
+                                )
+                            }
+                        }
+                    }
+                    HomeModule.Milestone -> {
+                        val st = state.stats
+                        val hasData = st != null && (st.totalMs > 0L || st.listenedCount > 0 || st.finishedCount > 0)
+                        if (state.moduleStats && hasData) {
+                            item(key = "milestone-head", contentType = "section") {
+                                ExSectionHeader(
+                                    title = "收听里程碑",
+                                    modifier = Modifier.padding(horizontal = 6.dp).then(exAnimateItem()),
+                                    trailing = { ExSectionAction("统计", onClick = { send(ExIntent.OpenStats) }) },
+                                )
+                            }
+                            item(key = "milestone-card", contentType = "card") {
+                                ExHomeMilestoneCard(
+                                    stats = st!!,
+                                    onClick = { send(ExIntent.OpenStats) },
+                                    modifier = Modifier.padding(horizontal = ExPageGutter).then(exAnimateItem()),
+                                )
+                            }
+                        }
+                    }
+                    HomeModule.Categories -> {
+                        val st = state.stats
+                        if (state.moduleStats && st != null && st.topShows.isNotEmpty()) {
+                            item(key = "categories-head", contentType = "section") {
+                                ExSectionHeader(
+                                    title = "常听类型",
+                                    modifier = Modifier.padding(horizontal = 6.dp).then(exAnimateItem()),
+                                    trailing = { ExSectionAction("统计", onClick = { send(ExIntent.OpenStats) }) },
+                                )
+                            }
+                            item(key = "categories-card", contentType = "card") {
+                                ExHomeCategoriesCard(
+                                    topShows = st.topShows,
+                                    onClick = { send(ExIntent.OpenStats) },
+                                    modifier = Modifier.padding(horizontal = ExPageGutter).then(exAnimateItem()),
+                                )
+                            }
+                        }
+                    }
+                    HomeModule.Achievements -> {
+                        val st = state.stats
+                        val hasData = st != null && (st.totalMs > 0L || st.listenedCount > 0 || st.finishedCount > 0 || st.streakDays > 0)
+                        if (state.moduleStats && hasData) {
+                            item(key = "achievements-head", contentType = "section") {
+                                ExSectionHeader(
+                                    title = "收听成就",
+                                    modifier = Modifier.padding(horizontal = 6.dp).then(exAnimateItem()),
+                                    trailing = { ExSectionAction("统计", onClick = { send(ExIntent.OpenStats) }) },
+                                )
+                            }
+                            item(key = "achievements-card", contentType = "card") {
+                                ExHomeAchievementsCard(
+                                    stats = st!!,
+                                    onClick = { send(ExIntent.OpenStats) },
+                                    modifier = Modifier.padding(horizontal = ExPageGutter).then(exAnimateItem()),
+                                )
+                            }
+                        }
+                    }
+                    HomeModule.YearMonths -> {
+                        val st = state.stats
+                        if (state.moduleStats && st != null && st.yearMonths.any { it.totalMs > 0L }) {
+                            item(key = "yearmonths-head", contentType = "section") {
+                                ExSectionHeader(
+                                    title = "月度节奏",
+                                    modifier = Modifier.padding(horizontal = 6.dp).then(exAnimateItem()),
+                                    trailing = { ExSectionAction("统计", onClick = { send(ExIntent.OpenStats) }) },
+                                )
+                            }
+                            item(key = "yearmonths-card", contentType = "card") {
+                                ExHomeYearMonthsCard(
+                                    stats = st,
+                                    onClick = { send(ExIntent.OpenStats) },
+                                    modifier = Modifier.padding(horizontal = ExPageGutter).then(exAnimateItem()),
+                                )
+                            }
+                        }
+                    }
+                    HomeModule.RandomPick -> {
+                        item(key = "random-pick", contentType = "card") {
+                            ExHomeRandomPickBlock(state, send, modifier = exAnimateItem())
                         }
                     }
                 }

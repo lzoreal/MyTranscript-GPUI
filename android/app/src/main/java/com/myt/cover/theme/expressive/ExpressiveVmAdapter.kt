@@ -842,7 +842,8 @@ class ExpressiveBridge internal constructor(
             var stats: ExStats? = null
             var statsDay = -1
             var statsDayDetail: List<ExStatDayEpisode> = emptyList()
-            val homeStatsOn = ui.view == ExView.Home && vm.moduleStats && HomeModule.Stats !in vm.homeModuleHidden
+            val homeStatsOn = ui.view == ExView.Home && vm.moduleStats &&
+                HomeModule.entries.any { it.usesStats && it !in vm.homeModuleHidden }
             if (ui.view == ExView.Stats || homeStatsOn) {
                 val log = vm.listenLog
                 val progress = vm.progress
@@ -858,6 +859,7 @@ class ExpressiveBridge internal constructor(
                         summary = vm.listeningSummary(),
                         progressCount = progress.size,
                         showOf = { vm.show(it) },
+                        dayTotals = log.days.mapValues { it.value.totalMs },
                     ).also { cachedStats = it }
                 }
                 if (ui.view == ExView.Stats) {
@@ -1594,6 +1596,7 @@ class ExpressiveBridge internal constructor(
                     lineShare = if (ui.sheet == ExSheet.ShareLine) ui.lineShare else null,
                     homeModules = vm.homeModuleOrder,
                     homeHidden = vm.homeModuleHidden,
+                    homeStyles = vm.homeModuleStyles,
                 ),
                 liked = nowId != null && nowId in favorites,
                 inQueue = nowId != null && nowId in vm.queueIds,
@@ -2621,6 +2624,7 @@ class ExpressiveBridge internal constructor(
             ExIntent.OpenHomeModules -> ui = ui.copy(sheet = ExSheet.HomeModules)
             is ExIntent.ToggleHomeModule -> vm.toggleHomeModule(intent.module)
             is ExIntent.MoveHomeModule -> vm.moveHomeModule(intent.module, intent.delta)
+            is ExIntent.SetHomeModuleStyle -> vm.setHomeModuleStyle(intent.module, intent.style)
             ExIntent.ResetHomeModules -> vm.resetHomeModules()
             ExIntent.OpenVocabReview -> if (!vm.moduleTranscript) {
                 vm.toast("文字稿与字幕模块已关闭，可在设置 → 模块开关重新开启")

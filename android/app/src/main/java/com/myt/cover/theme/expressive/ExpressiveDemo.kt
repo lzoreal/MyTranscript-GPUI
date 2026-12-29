@@ -343,6 +343,20 @@ object ExpressiveDemoData {
                     current = m == 12,
                 )
             },
+            heatDays = run {
+                val today = LocalDate.now()
+                (125 downTo 0).map { back ->
+                    val date = today.minusDays(back.toLong())
+                    val ms = when {
+                        back == 0 -> 2_400_000L
+                        back % 7 == 3 -> 0L
+                        back % 5 == 0 -> 5_400_000L
+                        back % 3 == 0 -> 3_600_000L
+                        else -> 1_200_000L
+                    }
+                    ExStatHeat(date.toString(), ms, today = back == 0)
+                }
+            },
         )
     }
 
@@ -2526,8 +2540,15 @@ class ExpressiveDemoController(
         is ExIntent.MoveHomeModule -> s.copy(
             extras = s.extras.copy(homeModules = HomeLayoutRules.move(s.homeModules, intent.module, intent.delta)),
         )
+        is ExIntent.SetHomeModuleStyle -> s.copy(
+            extras = s.extras.copy(homeStyles = HomeLayoutRules.setStyle(s.homeStyles, intent.module, intent.style)),
+        )
         ExIntent.ResetHomeModules -> s.copy(
-            extras = s.extras.copy(homeModules = HomeLayoutRules.DEFAULT_ORDER, homeHidden = HomeLayoutRules.DEFAULT_HIDDEN),
+            extras = s.extras.copy(
+                homeModules = HomeLayoutRules.DEFAULT_ORDER,
+                homeHidden = HomeLayoutRules.DEFAULT_HIDDEN,
+                homeStyles = emptyMap(),
+            ),
         )
         ExIntent.OpenVocabReview -> if (!s.moduleTranscript) s else s.copy(
             sheet = ExSheet.VocabReview,

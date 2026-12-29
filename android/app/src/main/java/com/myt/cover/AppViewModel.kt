@@ -964,6 +964,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     })
         private set
+    /** 表现力首页模块样式变体（只含非默认样式）。 */
+    var homeModuleStyles by mutableStateOf(HomeLayoutRules.parseStyles(prefs.homeModuleStyles))
+        private set
     var favorites by mutableStateOf(prefs.favorites)
         private set
 
@@ -2437,12 +2440,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prefs.homeModuleOrder = HomeLayoutRules.encodeOrder(next)
     }
 
-    /** 表现力首页模块：恢复默认顺序与默认开关（默认关闭的新模块保持关闭）。 */
+    /** 表现力首页模块：切换视觉样式变体（即时落偏好）。 */
+    fun setHomeModuleStyle(module: HomeModule, style: String) {
+        val next = HomeLayoutRules.setStyle(homeModuleStyles, module, style)
+        if (next == homeModuleStyles) return
+        homeModuleStyles = next
+        prefs.homeModuleStyles = HomeLayoutRules.encodeStyles(next)
+    }
+
+    /** 表现力首页模块：恢复默认顺序、默认开关与默认样式（默认关闭的新模块保持关闭）。 */
     fun resetHomeModules() {
         homeModuleOrder = HomeLayoutRules.DEFAULT_ORDER
         homeModuleHidden = HomeLayoutRules.DEFAULT_HIDDEN
+        homeModuleStyles = emptyMap()
         prefs.homeModuleOrder = HomeLayoutRules.encodeOrder(HomeLayoutRules.DEFAULT_ORDER)
         prefs.homeModuleHidden = HomeLayoutRules.encodeHidden(HomeLayoutRules.DEFAULT_HIDDEN)
+        prefs.homeModuleStyles = ""
         prefs.homeModuleDefaultsVersion = HomeLayoutRules.HIDDEN_DEFAULTS_VERSION
     }
 

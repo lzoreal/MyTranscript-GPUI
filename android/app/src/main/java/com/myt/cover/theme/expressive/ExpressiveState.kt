@@ -264,6 +264,16 @@ data class ExStats(
     val topShows: List<ExStatShow>,
     val year: Int,
     val yearMonths: List<ExStatMonth>,
+    /** 最近 18 周（126 天，旧 → 新，含未收听的 0 值天）收听热力。 */
+    val heatDays: List<ExStatHeat> = emptyList(),
+)
+
+/** 收听热力图的一格。 */
+@Immutable
+data class ExStatHeat(
+    val date: String,
+    val totalMs: Long,
+    val today: Boolean = false,
 )
 
 /** 最近 7 天的一根柱。 */
@@ -1133,6 +1143,8 @@ data class ExUiExtras(
     val homeModules: List<HomeModule> = HomeModule.entries.toList(),
     /** 表现力首页已关闭的模块（含默认关闭的新模块）。 */
     val homeHidden: Set<HomeModule> = HomeLayoutRules.DEFAULT_HIDDEN,
+    /** 表现力首页模块样式变体（只存非默认样式）。 */
+    val homeStyles: Map<HomeModule, String> = emptyMap(),
     /** 年度榜单对象筛选（show = 节目 / episode = 单集 / channel = 频道）。 */
     val yeSubject: String = "show",
     /** 已点播放 / 起播，但播放器尚未真正进入播放态（连接 / 缓冲中）：按钮先切到暂停并显示等待环。 */
@@ -1172,6 +1184,7 @@ val ExUiState.aiEditableBaseUrl: Boolean get() = extras.aiEditableBaseUrl
 val ExUiState.aiCustomModel: Boolean get() = extras.aiCustomModel
 val ExUiState.homeModules: List<HomeModule> get() = extras.homeModules
 val ExUiState.homeHidden: Set<HomeModule> get() = extras.homeHidden
+val ExUiState.homeStyles: Map<HomeModule, String> get() = extras.homeStyles
 val ExUiState.yeSubject: String get() = extras.yeSubject
 val ExUiState.playStarting: Boolean get() = extras.playStarting
 val ExUiState.vocabReviewWord: String? get() = extras.vocabReviewWord
@@ -2024,7 +2037,9 @@ sealed interface ExIntent {
     data class ToggleHomeModule(val module: HomeModule) : ExIntent
     /** 首页模块上移（delta < 0）/ 下移（delta > 0）。 */
     data class MoveHomeModule(val module: HomeModule, val delta: Int) : ExIntent
-    /** 恢复默认顺序与默认开关（默认关闭的新模块保持关闭）。 */
+    /** 首页模块切换视觉样式变体（传默认样式 key 即恢复默认）。 */
+    data class SetHomeModuleStyle(val module: HomeModule, val style: String) : ExIntent
+    /** 恢复默认顺序、默认开关与默认样式（默认关闭的新模块保持关闭）。 */
     data object ResetHomeModules : ExIntent
     /** 打开首页「复习生词」浮层。 */
     data object OpenVocabReview : ExIntent

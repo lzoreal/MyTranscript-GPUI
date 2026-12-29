@@ -43,6 +43,7 @@ import com.myt.cover.reader.VocabStatus
 import com.myt.cover.reader.VocabStore
 import com.myt.cover.ui.WordSelection
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -252,23 +253,38 @@ object ExpressiveMapping {
         summary: ListeningSummary,
         progressCount: Int,
         showOf: (String) -> Show?,
-    ): ExStats = ExStats(
-        monthTotalMs = overview.monthTotalMs,
-        monthFinished = overview.monthFinished,
-        monthRead = overview.monthRead,
-        streakDays = overview.streakDays,
-        weekBars = overview.weekBars.map { ExStatBar(it.date, it.label, it.dayOfMonth, it.totalMs, it.today) },
-        monthTop = overview.topShows.map { statShow(it, showOf) },
-        totalMs = summary.totalMs,
-        listenedCount = summary.listenedCount,
-        finishedCount = summary.finishedCount,
-        progressCount = progressCount,
-        topShows = summary.topShows.map { statShow(it, showOf) },
-        year = overview.year,
-        yearMonths = overview.yearMonths.map {
-            ExStatMonth(it.month, it.totalMs, it.episodes, it.activeDays, it.averageDailyMs, it.current)
-        },
-    )
+        /** date(yyyy-MM-dd) -> 当天真实收听毫秒；用于最近 18 周热力图，缺省按全 0 生成。 */
+        dayTotals: Map<String, Long> = emptyMap(),
+        nowMs: Long = System.currentTimeMillis(),
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): ExStats {
+        val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+        val heat = (HEATMAP_DAYS - 1 downTo 0).map { back ->
+            val day = today.minusDays(back.toLong()).toString()
+            ExStatHeat(date = day, totalMs = dayTotals[day] ?: 0L, today = back == 0)
+        }
+        return ExStats(
+            monthTotalMs = overview.monthTotalMs,
+            monthFinished = overview.monthFinished,
+            monthRead = overview.monthRead,
+            streakDays = overview.streakDays,
+            weekBars = overview.weekBars.map { ExStatBar(it.date, it.label, it.dayOfMonth, it.totalMs, it.today) },
+            monthTop = overview.topShows.map { statShow(it, showOf) },
+            totalMs = summary.totalMs,
+            listenedCount = summary.listenedCount,
+            finishedCount = summary.finishedCount,
+            progressCount = progressCount,
+            topShows = summary.topShows.map { statShow(it, showOf) },
+            year = overview.year,
+            yearMonths = overview.yearMonths.map {
+                ExStatMonth(it.month, it.totalMs, it.episodes, it.activeDays, it.averageDailyMs, it.current)
+            },
+            heatDays = heat,
+        )
+    }
+
+    /** 首页「收听日历」热力图覆盖天数（18 周）。 */
+    const val HEATMAP_DAYS: Int = 18 * 7
 
     /** 某天明细：App 的 DayEpisodeUse（逐集毫秒）→ 主题行（标题由 App 的 listenDayEpisodeTitle 解析）。 */
     fun statDayDetail(uses: List<DayEpisodeUse>, titleOf: (String) -> String): List<ExStatDayEpisode> =
