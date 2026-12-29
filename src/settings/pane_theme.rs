@@ -608,6 +608,36 @@ impl AppState {
                                     cx.notify();
                                 },
                             )))
+                            .child(btn("修正对比度", "thb-edit-fix", false).on_click(
+                                cx.listener(|this, _, _, cx| {
+                                    let edit = this.ui.theme_edit().clone();
+                                    let Ok(json) =
+                                        mt_core::theme::apply_edit(&edit.base_json, &edit.values)
+                                    else {
+                                        this.ui.theme_edit_mut().error = "数值格式无效".into();
+                                        cx.notify();
+                                        return;
+                                    };
+                                    let Ok(mut spec) = mt_core::theme::ThemeSpec::parse(&json)
+                                    else {
+                                        this.ui.theme_edit_mut().error = "主题解析失败".into();
+                                        cx.notify();
+                                        return;
+                                    };
+                                    let fixes = spec.fix_contrast();
+                                    if fixes.is_empty() {
+                                        this.toast("对比度已达标", cx);
+                                    } else {
+                                        this.ui
+                                            .begin_theme_edit(&edit.id, &spec.to_json());
+                                        this.toast(
+                                            format!("已修正 {} 项对比度", fixes.len()),
+                                            cx,
+                                        );
+                                    }
+                                    cx.notify();
+                                }),
+                            ))
                             .child(btn("取消编辑", "thb-edit-cancel", false).on_click(
                                 cx.listener(|this, _, _, cx| {
                                     this.ui.theme_edit_mut().close();
