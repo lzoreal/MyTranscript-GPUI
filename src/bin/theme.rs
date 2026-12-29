@@ -1,15 +1,34 @@
-//! `theme` —— 主题文件工具：输出 JSON Schema、校验、解析。
+//! `theme` —— 主题文件工具（agent 闭环）：schema / validate / resolve / explain /
+//! diff / audit / export / apply / rollback / preview。
 //!
-//! 用法：
-//!   theme schema
-//!   theme validate <theme.json>
-//!   theme resolve <theme.json> [--mode light|dark]
-//!
-//! 输出 JSON 到 stdout，退出码 0=通过 / 1=校验失败 / 2=用法错误。
+//! 输出 JSON 到 stdout（`export` / `preview` 例外：`export` 无 `--out` 时输出主题 JSON），
+//! 退出码 0=通过 / 1=校验或操作失败 / 2=用法错误。
 
-use mt_core::theme::{ThemeMode, ThemeSpec, json_schema};
-use serde_json::{Value, json};
+#[path = "theme/wireframe.rs"]
+mod wireframe;
+
+use std::collections::HashMap;
 use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use mt_core::theme::{
+    COLOR_FIELDS, HomeArchetype, LibraryArchetype, PlayerArchetype, ResolvedTheme,
+    SettingsArchetype, Shell, ThemeLayout, ThemeMode, ThemeSpec, ThemeTokens, TranscriptArchetype,
+    json_schema, tokens_for_mode,
+};
+use serde_json::{Map, Value, json};
+
+const USAGE: &str = "用法：
+  theme schema
+  theme validate <theme.json>
+  theme resolve <theme.json> [--mode light|dark]
+  theme explain <theme.json> [--mode light|dark]
+  theme diff <a.json> <b.json> [--mode light|dark]
+  theme audit <theme.json>
+  theme export <theme.json> [--out <file>]
+  theme apply <theme.json> [--dir <dir>] [--mode light|dark]
+  theme rollback [--dir <dir>]
+  theme preview <theme.json> [--out <dir>] [--mode light|dark]";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -17,31 +36,92 @@ fn main() {
 }
 
 fn run(args: &[String]) -> i32 {
-    match args.first().map(String::as_str) {
-        Some("schema") => emit(&json_schema()),
-        Some("validate") => match args.get(1) {
+    let Some(cmd) = args.first().map(String::as_str) else {
+        return usage();
+    };
+    let rest = &args[1..];
+    match cmd {
+        "schema" => emit(&json_schema()),
+        "validate" => match rest.first() {
             Some(path) => validate(path),
             None => usage(),
         },
-        Some("resolve") => match args.get(1) {
-            Some(path) => match parse_mode(&args[2..]) {
+        "resolve" => match rest.first() {
+            Some(path) => match parse_mode_args(&rest[1..]) {
                 Ok(mode) => resolve(path, mode),
                 Err(message) => fail_usage(&message),
             },
             None => usage(),
         },
-        Some("help" | "-h" | "--help") => {
-            say(
-                "用法：\n  theme schema\n  theme validate <theme.json>\n  theme resolve <theme.json> [--mode light|dark]",
-            );
+        "explain" => cmd_explain(rest),
+        "diff" => cmd_diff(rest),
+        "audit" => cmd_audit(rest),
+        "export" => cmd_export(rest),
+        "apply" => cmd_apply(rest),
+        "rollback" => cmd_rollback(rest),
+        "preview" => cmd_preview(rest),
+        "help" | "-h" | "--help" => {
+            say(USAGE);
             0
         }
-        Some(other) => fail_usage(&format!("未知子命令：{other}")),
-        None => usage(),
+        other => fail_usage(&format!("未知子命令：{other}")),
     }
 }
 
-fn parse_mode(rest: &[String]) -> Result<ThemeMode, String> {
+#[derive(Default)]
+struct Opts {
+    pos: Vec<String>,
+    flags: HashMap<String, String>,
+}
+
+impl Opts {
+    fn flag(&self, name: &str) -> Option<&str> {
+        self.flags.get(name).map(String::as_str)
+    }
+
+    fn mode(&self, default: ThemeMode) -> Result<ThemeMode, String> {
+        match self.flag("mode") {
+            None => Ok(default),
+            Some("light") => Ok(ThemeMode::Light),
+            Some("dark") => Ok(ThemeMode::Dark),
+            Some(other) => Err(format!("--mode 只能是 light 或 dark，收到 {other:?}")),
+        }
+    }
+}
+
+fn parse_opts(args: &[String], allowed: &[&str]) -> Result<Opts, String> {
+    let mut opts = Opts::default();
+    let mut i = 0;
+    while i < args.len() {
+        let arg = &args[i];
+        if let Some(rest) = arg.strip_prefix("--") {
+            let (name, value) = match rest.split_once('=') {
+                Some((n, v)) => (n.to_string(), v.to_string()),
+                None => {
+                    if !allowed.contains(&rest) {
+                        return Err(format!("未知参数：--{rest}"));
+                    }
+                    i += 1;
+                    let v = args
+                        .get(i)
+                        .cloned()
+                        .ok_or_else(|| format!("--{rest} 缺少值"))?;
+                    (rest.to_string(), v)
+                }
+            };
+            if !allowed.contains(&name.as_str()) {
+                return Err(format!("未知参数：--{name}"));
+            }
+            opts.flags.insert(name, value);
+        } else {
+            opts.pos.push(arg.clone());
+        }
+        i += 1;
+    }
+    Ok(opts)
+}
+
+fn parse_mode_args(rest: &[String]) -> Result<ThemeMode, String> {
     let mut mode = ThemeMode::Light;
     let mut i = 0;
     while i < rest.len() {
@@ -108,6 +188,750 @@ fn load(path: &str) -> Result<ThemeSpec, Vec<mt_core::theme::Issue>> {
     ThemeSpec::parse(&text).map_err(|e| e.issues)
 }
 
+// ---------------- explain / render plan ----------------
+
+fn token_field<'a>(tokens: &'a ThemeTokens, field: &str) -> Option<&'a str> {
+    let raw = match field {
+        "bg" => &tokens.bg,
+        "panel" => &tokens.panel,
+        "panel2" => &tokens.panel2,
+        "ink" => &tokens.ink,
+        "soft" => &tokens.soft,
+        "muted" => &tokens.muted,
+        "dim" => &tokens.dim,
+        "bright" => &tokens.bright,
+        "line" => &tokens.line,
+        "line2" => &tokens.line2,
+        "accent" => &tokens.accent,
+        "accent2" => &tokens.accent2,
+        "accent_ink" => &tokens.accent_ink,
+        "on_accent" => &tokens.on_accent,
+        "track" => &tokens.track,
+        "coverbg" => &tokens.coverbg,
+        "nav" => &tokens.nav,
+        "nav2" => &tokens.nav2,
+        "nav_in" => &tokens.nav_in,
+        "nav_muted" => &tokens.nav_muted,
+        "nav_line" => &tokens.nav_line,
+        _ => return None,
+    };
+    raw.as_deref()
+}
+
+fn home_renderer(a: HomeArchetype) -> &'static str {
+    match a {
+        HomeArchetype::Ledger => "pages/home::archetype (ledger_modular)",
+        HomeArchetype::Editorial => "pages/home::news",
+        HomeArchetype::Shelf => "pages/home::plate",
+        HomeArchetype::Console => "pages/home::console",
+        HomeArchetype::Spotlight => "pages/home::maxi",
+        HomeArchetype::Terminal => "pages/home::mono",
+        HomeArchetype::Glass => "pages/home::liquid",
+    }
+}
+
+fn library_renderer(a: LibraryArchetype) -> &'static str {
+    match a {
+        LibraryArchetype::Grid => "pages/library::archetype (grid_modular)",
+        LibraryArchetype::List => "pages/library::archetype (list)",
+        LibraryArchetype::Console => "pages/library::console",
+        LibraryArchetype::Spotlight => "pages/library::maxi",
+        LibraryArchetype::Terminal => "pages/library::mono",
+        LibraryArchetype::Glass => "pages/library::liquid",
+    }
+}
+
+fn player_renderer(a: PlayerArchetype) -> &'static str {
+    match a {
+        PlayerArchetype::Dock => "player/overlay (dock)",
+        PlayerArchetype::Stage => "player/archetype::stage",
+        PlayerArchetype::Split => "player/archetype::split",
+        PlayerArchetype::Minimal => "player/archetype::minimal",
+    }
+}
+
+fn transcript_renderer(a: TranscriptArchetype) -> &'static str {
+    match a {
+        TranscriptArchetype::Flow => "player/reader_full (flow)",
+        TranscriptArchetype::Split => "player/transcript_archetype::split",
+        TranscriptArchetype::Focus => "player/transcript_archetype::focus",
+        TranscriptArchetype::Paper => "player/transcript_archetype::paper",
+    }
+}
+
+fn settings_renderer(a: SettingsArchetype) -> &'static str {
+    match a {
+        SettingsArchetype::Sidebar => "settings/page (sidebar)",
+        SettingsArchetype::Tabs => "settings/archetype::tabs",
+        SettingsArchetype::Cards => "settings/archetype::cards",
+    }
+}
+
+fn module_key(v: impl serde::Serialize) -> String {
+    serde_json::to_value(v)
+        .ok()
+        .and_then(|x| x.as_str().map(str::to_string))
+        .unwrap_or_default()
+}
+
+fn render_plan(layout: &ThemeLayout) -> Value {
+    json!({
+        "shell": match layout.shell {
+            Shell::Side => "sidebar",
+            Shell::Top => "app/chrome_bar::top_nav",
+        },
+        "home": home_renderer(layout.home),
+        "home_modules": layout.home_modules.iter().map(|m| module_key(*m)).collect::<Vec<_>>(),
+        "library": library_renderer(layout.library),
+        "library_modules": layout.library_modules.iter().map(|m| module_key(*m)).collect::<Vec<_>>(),
+        "player": player_renderer(layout.player),
+        "transcript": transcript_renderer(layout.transcript),
+        "settings": settings_renderer(layout.settings),
+    })
+}
+
+fn modes_json(spec: &ThemeSpec) -> Value {
+    let mut out = Map::new();
+    for mode in [ThemeMode::Light, ThemeMode::Dark] {
+        let present = match mode {
+            ThemeMode::Light => spec.light.is_some(),
+            ThemeMode::Dark => spec.dark.is_some(),
+        };
+        let resolved = spec.resolve(mode).ok();
+        let source = tokens_for_mode(&spec.light, &spec.dark, mode);
+        let mut explicit = Vec::new();
+        let mut derived = Vec::new();
+        for field in COLOR_FIELDS {
+            if source.and_then(|t| token_field(t, field)).is_some() {
+                explicit.push(field);
+            } else {
+                derived.push(field);
+            }
+        }
+        out.insert(
+            mode.key().to_string(),
+            json!({
+                "present": present,
+                "fallback": !present,
+                "explicit": explicit,
+                "derived": derived,
+                "tokens": resolved.as_ref().map(|r| serde_json::to_value(&r.tokens).unwrap_or_default()),
+                "style": resolved.as_ref().map(|r| serde_json::to_value(&r.style).unwrap_or_default()),
+            }),
+        );
+    }
+    Value::Object(out)
+}
+
+fn cmd_explain(args: &[String]) -> i32 {
+    let opts = match parse_opts(args, &["mode"]) {
+        Ok(o) => o,
+        Err(m) => return fail_usage(&m),
+    };
+    let Some(path) = opts.pos.first() else {
+        return usage();
+    };
+    let mode = match opts.mode(ThemeMode::Light) {
+        Ok(m) => m,
+        Err(m) => return fail_usage(&m),
+    };
+    let spec = match load(path) {
+        Ok(s) => s,
+        Err(issues) => {
+            let _ = emit(&json!({ "ok": false, "issues": issues }));
+            return 1;
+        }
+    };
+    let issues = spec.validate();
+    let ok = !issues.iter().any(|i| i.is_error());
+    let selected = spec.resolve(mode).ok();
+    let value = json!({
+        "ok": ok,
+        "schema": spec.schema,
+        "id": spec.id,
+        "name": spec.name,
+        "author": spec.author,
+        "mode": mode.key(),
+        "modes": modes_json(&spec),
+        "layout": spec.layout,
+        "render_plan": render_plan(&spec.layout),
+        "resolved": selected.as_ref().map(|r| json!({
+            "mode": r.mode.key(),
+            "dark": r.dark,
+            "tokens": r.tokens,
+            "style": r.style,
+            "layout": r.layout,
+        })),
+        "issues": issues,
+    });
+    let _ = emit(&value);
+    if ok { 0 } else { 1 }
+}
+
+// ---------------- diff / audit ----------------
+
+fn diff_object(a: &Value, b: &Value) -> Vec<Value> {
+    let mut out = Vec::new();
+    if let (Some(ma), Some(mb)) = (a.as_object(), b.as_object()) {
+        let mut keys: Vec<&String> = ma.keys().chain(mb.keys()).collect();
+        keys.sort();
+        keys.dedup();
+        for k in keys {
+            let va = ma.get(k);
+            let vb = mb.get(k);
+            if va != vb {
+                out.push(json!({ "field": k, "a": va, "b": vb }));
+            }
+        }
+    }
+    out
+}
+
+fn diff_resolved(a: &ResolvedTheme, b: &ResolvedTheme) -> Value {
+    let ta = serde_json::to_value(&a.tokens).unwrap_or_default();
+    let tb = serde_json::to_value(&b.tokens).unwrap_or_default();
+    let sa = serde_json::to_value(&a.style).unwrap_or_default();
+    let sb = serde_json::to_value(&b.style).unwrap_or_default();
+    let la = serde_json::to_value(&a.layout).unwrap_or_default();
+    let lb = serde_json::to_value(&b.layout).unwrap_or_default();
+    let tokens = diff_object(&ta, &tb);
+    let style = diff_object(&sa, &sb);
+    let layout = diff_object(&la, &lb);
+    json!({
+        "same": tokens.is_empty() && style.is_empty() && layout.is_empty(),
+        "mode": { "a": a.mode.key(), "b": b.mode.key() },
+        "tokens": tokens,
+        "style": style,
+        "layout": layout,
+    })
+}
+
+fn cmd_diff(args: &[String]) -> i32 {
+    let opts = match parse_opts(args, &["mode"]) {
+        Ok(o) => o,
+        Err(m) => return fail_usage(&m),
+    };
+    if opts.pos.len() < 2 {
+        return usage();
+    }
+    let mode = match opts.mode(ThemeMode::Light) {
+        Ok(m) => m,
+        Err(m) => return fail_usage(&m),
+    };
+    let (a, b) = match (load(&opts.pos[0]), load(&opts.pos[1])) {
+        (Ok(a), Ok(b)) => (a, b),
+        (Err(issues), _) | (_, Err(issues)) => {
+            let _ = emit(&json!({ "ok": false, "issues": issues }));
+            return 1;
+        }
+    };
+    let (ra, rb) = match (a.resolve(mode), b.resolve(mode)) {
+        (Ok(ra), Ok(rb)) => (ra, rb),
+        (Err(e), _) | (_, Err(e)) => {
+            let _ = emit(&json!({ "ok": false, "issues": e.issues }));
+            return 1;
+        }
+    };
+    let mut value = diff_resolved(&ra, &rb);
+    if let Some(obj) = value.as_object_mut() {
+        obj.insert("ok".into(), json!(true));
+        obj.insert("a".into(), json!({ "id": a.id, "name": a.name }));
+        obj.insert("b".into(), json!({ "id": b.id, "name": b.name }));
+    }
+    let _ = emit(&value);
+    0
+}
+
+fn cmd_audit(args: &[String]) -> i32 {
+    let opts = match parse_opts(args, &[]) {
+        Ok(o) => o,
+        Err(m) => return fail_usage(&m),
+    };
+    let Some(path) = opts.pos.first() else {
+        return usage();
+    };
+    let spec = match load(path) {
+        Ok(s) => s,
+        Err(issues) => {
+            let _ = emit(&json!({ "ok": false, "issues": issues }));
+            return 1;
+        }
+    };
+    let issues = spec.validate();
+    let errors = issues.iter().filter(|i| i.is_error()).count();
+    let warnings = issues.len() - errors;
+    let ok = errors == 0;
+    let _ = emit(&json!({
+        "ok": ok,
+        "id": spec.id,
+        "name": spec.name,
+        "schema": spec.schema,
+        "errors": errors,
+        "warnings": warnings,
+        "modes": {
+            "light": spec.light.is_some(),
+            "dark": spec.dark.is_some(),
+        },
+        "layout": spec.layout,
+        "render_plan": render_plan(&spec.layout),
+        "style": spec.style,
+        "issues": issues,
+    }));
+    if ok { 0 } else { 1 }
+}
+
+// ---------------- export ----------------
+
+fn cmd_export(args: &[String]) -> i32 {
+    let opts = match parse_opts(args, &["out"]) {
+        Ok(o) => o,
+        Err(m) => return fail_usage(&m),
+    };
+    let Some(path) = opts.pos.first() else {
+        return usage();
+    };
+    let spec = match load(path) {
+        Ok(s) => s,
+        Err(issues) => {
+            let _ = emit(&json!({ "ok": false, "issues": issues }));
+            return 1;
+        }
+    };
+    let issues = spec.validate();
+    if issues.iter().any(|i| i.is_error()) {
+        let _ = emit(&json!({ "ok": false, "issues": issues }));
+        return 1;
+    }
+    let canonical = spec.to_json();
+    if let Some(out) = opts.flag("out") {
+        if let Some(parent) = Path::new(out).parent()
+            && !parent.as_os_str().is_empty()
+            && let Err(e) = std::fs::create_dir_all(parent)
+        {
+            let _ = emit(&json!({ "ok": false, "error": format!("创建目录失败：{e}") }));
+            return 1;
+        }
+        if let Err(e) = std::fs::write(out, &canonical) {
+            let _ = emit(&json!({ "ok": false, "error": format!("写入 {out} 失败：{e}") }));
+            return 1;
+        }
+        let _ = emit(&json!({
+            "ok": true,
+            "id": spec.id,
+            "name": spec.name,
+            "path": out,
+            "bytes": canonical.len(),
+            "warnings": issues.len(),
+        }));
+        0
+    } else {
+        say(&canonical);
+        0
+    }
+}
+
+// ---------------- apply / rollback ----------------
+
+struct ThemePaths {
+    dir: PathBuf,
+    active: PathBuf,
+    meta: PathBuf,
+    history: PathBuf,
+}
+
+fn resolve_themes_dir(explicit: Option<&str>) -> PathBuf {
+    if let Some(dir) = explicit
+        && !dir.trim().is_empty()
+    {
+        return PathBuf::from(dir);
+    }
+    if let Some(dir) = std::env::var_os("MYT_THEMES_DIR")
+        && !dir.is_empty()
+    {
+        return PathBuf::from(dir);
+    }
+    let base = std::env::var_os("MYT_STATE_DIR")
+        .filter(|v| !v.is_empty())
+        .or_else(|| std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()))
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir)
+        .join("myt-gpui");
+    base.join("themes")
+}
+
+impl ThemePaths {
+    fn new(explicit: Option<&str>) -> Self {
+        let dir = resolve_themes_dir(explicit);
+        Self {
+            active: dir.join("active.json"),
+            meta: dir.join("active.meta.json"),
+            history: dir.join("history"),
+            dir,
+        }
+    }
+}
+
+fn now_ms() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0)
+}
+
+fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent)?;
+    }
+    let tmp = path.with_extension(format!("tmp-{}", std::process::id()));
+    std::fs::write(&tmp, text)?;
+    if path.exists() {
+        let _ = std::fs::remove_file(path);
+    }
+    std::fs::rename(&tmp, path).or_else(|_| {
+        std::fs::write(path, text)?;
+        let _ = std::fs::remove_file(&tmp);
+        Ok(())
+    })
+}
+
+fn history_entries(history: &Path) -> Vec<PathBuf> {
+    let Ok(rd) = std::fs::read_dir(history) else {
+        return Vec::new();
+    };
+    let mut files: Vec<PathBuf> = rd
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.extension().is_some_and(|e| e == "json"))
+        .collect();
+    files.sort();
+    files
+}
+
+fn prune_history(history: &Path, keep: usize) {
+    let files = history_entries(history);
+    if files.len() > keep {
+        for f in &files[..files.len() - keep] {
+            let _ = std::fs::remove_file(f);
+        }
+    }
+}
+
+fn read_meta_mode(meta: &Path) -> String {
+    std::fs::read_to_string(meta)
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .and_then(|v| v.get("mode").and_then(|m| m.as_str()).map(str::to_string))
+        .unwrap_or_else(|| "light".into())
+}
+
+fn push_history(paths: &ThemePaths, spec: &Value, mode: &str) -> bool {
+    if std::fs::create_dir_all(&paths.history).is_err() {
+        return false;
+    }
+    let mut ts = now_ms();
+    let mut path = paths.history.join(format!("{ts:013}.json"));
+    while path.exists() {
+        ts += 1;
+        path = paths.history.join(format!("{ts:013}.json"));
+    }
+    let entry = json!({ "spec": spec, "mode": mode });
+    if write_atomic(
+        &path,
+        &serde_json::to_string_pretty(&entry).unwrap_or_default(),
+    )
+    .is_err()
+    {
+        return false;
+    }
+    prune_history(&paths.history, 32);
+    true
+}
+
+fn cmd_apply(args: &[String]) -> i32 {
+    let opts = match parse_opts(args, &["dir", "mode"]) {
+        Ok(o) => o,
+        Err(m) => return fail_usage(&m),
+    };
+    let Some(path) = opts.pos.first() else {
+        return usage();
+    };
+    let spec = match load(path) {
+        Ok(s) => s,
+        Err(issues) => {
+            let _ = emit(&json!({ "ok": false, "issues": issues }));
+            return 1;
+        }
+    };
+    let issues = spec.validate();
+    if issues.iter().any(|i| i.is_error()) {
+        let _ = emit(&json!({ "ok": false, "issues": issues }));
+        return 1;
+    }
+    let mode = match opts.mode(if spec.light.is_some() || spec.dark.is_none() {
+        ThemeMode::Light
+    } else {
+        ThemeMode::Dark
+    }) {
+        Ok(m) => m,
+        Err(m) => return fail_usage(&m),
+    };
+    let paths = ThemePaths::new(opts.flag("dir"));
+    if let Err(e) = std::fs::create_dir_all(&paths.dir) {
+        let _ = emit(&json!({ "ok": false, "error": format!("创建主题目录失败：{e}") }));
+        return 1;
+    }
+    // 当前激活主题先压进历史，供 rollback 恢复。
+    if paths.active.exists() {
+        match std::fs::read_to_string(&paths.active)
+            .ok()
+            .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        {
+            Some(prev) => {
+                let prev_mode = read_meta_mode(&paths.meta);
+                push_history(&paths, &prev, &prev_mode);
+            }
+            None => {
+                let _ = emit(
+                    &json!({ "ok": false, "error": "当前 active.json 不是合法 JSON，未覆盖" }),
+                );
+                return 1;
+            }
+        }
+    }
+    let canonical = spec.to_json();
+    if let Err(e) = write_atomic(&paths.active, &canonical) {
+        let _ = emit(&json!({ "ok": false, "error": format!("写入 active.json 失败：{e}") }));
+        return 1;
+    }
+    let meta = json!({
+        "id": spec.id,
+        "name": spec.name,
+        "mode": mode.key(),
+        "applied_at_ms": now_ms(),
+    });
+    if let Err(e) = write_atomic(
+        &paths.meta,
+        &serde_json::to_string_pretty(&meta).unwrap_or_default(),
+    ) {
+        let _ = emit(&json!({ "ok": false, "error": format!("写入 active.meta.json 失败：{e}") }));
+        return 1;
+    }
+    let _ = emit(&json!({
+        "ok": true,
+        "action": "apply",
+        "id": spec.id,
+        "name": spec.name,
+        "mode": mode.key(),
+        "dir": paths.dir.display().to_string(),
+        "active": paths.active.display().to_string(),
+        "history": history_entries(&paths.history).len(),
+        "warnings": issues.len(),
+    }));
+    0
+}
+
+fn cmd_rollback(args: &[String]) -> i32 {
+    let opts = match parse_opts(args, &["dir"]) {
+        Ok(o) => o,
+        Err(m) => return fail_usage(&m),
+    };
+    let paths = ThemePaths::new(opts.flag("dir"));
+    let files = history_entries(&paths.history);
+    let Some(last) = files.last() else {
+        let _ = emit(&json!({ "ok": false, "error": "没有可回滚的历史版本" }));
+        return 1;
+    };
+    let entry = match std::fs::read_to_string(last)
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+    {
+        Some(v) => v,
+        None => {
+            let _ = emit(&json!({ "ok": false, "error": "最末历史文件损坏，未回滚" }));
+            return 1;
+        }
+    };
+    let spec_value = entry.get("spec").cloned().unwrap_or(Value::Null);
+    let spec: ThemeSpec = match serde_json::from_value(spec_value) {
+        Ok(s) => s,
+        Err(e) => {
+            let _ = emit(&json!({ "ok": false, "error": format!("历史主题反序列化失败：{e}") }));
+            return 1;
+        }
+    };
+    let issues = spec.validate();
+    if issues.iter().any(|i| i.is_error()) {
+        let _ = emit(&json!({ "ok": false, "issues": issues }));
+        return 1;
+    }
+    let mode = entry
+        .get("mode")
+        .and_then(|v| v.as_str())
+        .unwrap_or("light")
+        .to_string();
+    if let Err(e) = std::fs::create_dir_all(&paths.dir) {
+        let _ = emit(&json!({ "ok": false, "error": format!("创建主题目录失败：{e}") }));
+        return 1;
+    }
+    if let Err(e) = write_atomic(&paths.active, &spec.to_json()) {
+        let _ = emit(&json!({ "ok": false, "error": format!("写入 active.json 失败：{e}") }));
+        return 1;
+    }
+    let meta = json!({ "id": spec.id, "name": spec.name, "mode": mode, "applied_at_ms": now_ms() });
+    if let Err(e) = write_atomic(
+        &paths.meta,
+        &serde_json::to_string_pretty(&meta).unwrap_or_default(),
+    ) {
+        let _ = emit(&json!({ "ok": false, "error": format!("写入 active.meta.json 失败：{e}") }));
+        return 1;
+    }
+    let _ = std::fs::remove_file(last);
+    let _ = emit(&json!({
+        "ok": true,
+        "action": "rollback",
+        "id": spec.id,
+        "name": spec.name,
+        "mode": mode,
+        "dir": paths.dir.display().to_string(),
+        "history": history_entries(&paths.history).len(),
+    }));
+    0
+}
+
+// ---------------- preview ----------------
+
+fn html_escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+fn cmd_preview(args: &[String]) -> i32 {
+    let opts = match parse_opts(args, &["out", "mode"]) {
+        Ok(o) => o,
+        Err(m) => return fail_usage(&m),
+    };
+    let Some(path) = opts.pos.first() else {
+        return usage();
+    };
+    let spec = match load(path) {
+        Ok(s) => s,
+        Err(issues) => {
+            let _ = emit(&json!({ "ok": false, "issues": issues }));
+            return 1;
+        }
+    };
+    let issues = spec.validate();
+    if issues.iter().any(|i| i.is_error()) {
+        let _ = emit(&json!({ "ok": false, "issues": issues }));
+        return 1;
+    }
+    let requested = match opts.mode(ThemeMode::Light) {
+        Ok(m) => m,
+        Err(m) => return fail_usage(&m),
+    };
+    let resolved = match spec.resolve(requested) {
+        Ok(r) => r,
+        Err(e) => {
+            let _ = emit(&json!({ "ok": false, "issues": e.issues }));
+            return 1;
+        }
+    };
+    let out_dir = opts
+        .flag("out")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("out").join("theme-preview").join(&spec.id));
+    if let Err(e) = std::fs::create_dir_all(&out_dir) {
+        let _ = emit(&json!({ "ok": false, "error": format!("创建预览目录失败：{e}") }));
+        return 1;
+    }
+    let w = wireframe::WireSpec {
+        id: &resolved.id,
+        name: &resolved.name,
+        dark: resolved.dark,
+        layout: &resolved.layout,
+        style: &resolved.style,
+    };
+    let mut files = Vec::new();
+    let mut pages = Map::new();
+    for page in wireframe::PAGES {
+        let name = format!("{page}.svg");
+        let svg = wireframe::page_svg(&w, page);
+        if let Err(e) = std::fs::write(out_dir.join(&name), &svg) {
+            let _ = emit(&json!({ "ok": false, "error": format!("写入 {name} 失败：{e}") }));
+            return 1;
+        }
+        files.push(name.clone());
+        pages.insert(
+            page.to_string(),
+            json!({
+                "file": name,
+                "title": wireframe::page_title(page),
+                "archetype": wireframe::page_archetype(&w, page),
+            }),
+        );
+    }
+    let matrix = wireframe::matrix_svg(&w);
+    if let Err(e) = std::fs::write(out_dir.join("matrix.svg"), &matrix) {
+        let _ = emit(&json!({ "ok": false, "error": format!("写入 matrix.svg 失败：{e}") }));
+        return 1;
+    }
+    files.push("matrix.svg".into());
+    let mut html = String::new();
+    html.push_str("<!doctype html><meta charset=\"utf-8\">");
+    html.push_str(&format!(
+        "<title>{} · {}</title><style>body{{font-family:system-ui,sans-serif;margin:24px;background:#f1f1f1;color:#222}}img{{max-width:100%;border:1px solid #ccc;background:#fff}}.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:16px}}</style>",
+        html_escape(&resolved.name),
+        html_escape(&resolved.id)
+    ));
+    html.push_str(&format!(
+        "<h1>{} <small>{}</small></h1><p>mode={} shell={} home={} library={} player={} transcript={} settings={}</p><h2>{{}}</h2><img src=\"matrix.svg\" alt=\"matrix\">",
+        html_escape(&resolved.name),
+        html_escape(&resolved.id),
+        resolved.mode.key(),
+        format!("{:?}", resolved.layout.shell).to_lowercase(),
+        wireframe::page_archetype(&w, "home"),
+        wireframe::page_archetype(&w, "library"),
+        wireframe::page_archetype(&w, "player"),
+        wireframe::page_archetype(&w, "transcript"),
+        wireframe::page_archetype(&w, "settings"),
+    ));
+    html = html.replace("<h2>{}</h2>", "<h2>灰度线框矩阵</h2><div class=\"grid\">");
+    for page in wireframe::PAGES {
+        html.push_str(&format!(
+            "<figure><figcaption>{} · {}</figcaption><img src=\"{page}.svg\" alt=\"{page}\"></figure>",
+            html_escape(&wireframe::page_title(page)),
+            html_escape(&wireframe::page_archetype(&w, page)),
+        ));
+    }
+    html.push_str("</div>");
+    if let Err(e) = std::fs::write(out_dir.join("index.html"), html) {
+        let _ = emit(&json!({ "ok": false, "error": format!("写入 index.html 失败：{e}") }));
+        return 1;
+    }
+    files.push("index.html".into());
+    let summary = json!({
+        "ok": true,
+        "id": resolved.id,
+        "name": resolved.name,
+        "mode": resolved.mode.key(),
+        "dark": resolved.dark,
+        "dir": out_dir.display().to_string(),
+        "files": files,
+        "pages": pages,
+        "layout": resolved.layout,
+        "warnings": issues.len(),
+    });
+    let _ = std::fs::write(
+        out_dir.join("preview.json"),
+        serde_json::to_string_pretty(&summary).unwrap_or_default(),
+    );
+    let _ = emit(&summary);
+    0
+}
+
 fn emit(value: &Value) -> i32 {
     let text = serde_json::to_string_pretty(value).unwrap_or_default();
     let ok = writeln!(std::io::stdout().lock(), "{text}").is_ok();
@@ -124,9 +948,173 @@ fn fail_usage(message: &str) -> i32 {
 }
 
 fn usage() -> i32 {
-    let _ = writeln!(
-        std::io::stderr(),
-        "用法：\n  theme schema\n  theme validate <theme.json>\n  theme resolve <theme.json> [--mode light|dark]"
-    );
+    let _ = writeln!(std::io::stderr(), "{USAGE}");
     2
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mt_core::theme::{HomeModule, LibraryModule, ResolvedStyle, ThemeTokens};
+
+    fn tokens(bg: &str, accent: &str) -> ThemeTokens {
+        ThemeTokens {
+            bg: Some(bg.into()),
+            panel: Some("#ffffff".into()),
+            ink: Some("#111111".into()),
+            accent: Some(accent.into()),
+            ..Default::default()
+        }
+    }
+
+    fn spec(id: &str, accent: &str, layout: ThemeLayout) -> ThemeSpec {
+        let mut s = ThemeSpec::new(id, id);
+        s.light = Some(tokens("#f6f6f6", accent));
+        s.layout = layout;
+        s
+    }
+
+    #[test]
+    fn diff_reports_token_and_layout_changes() {
+        let mut la = ThemeLayout {
+            home: HomeArchetype::Ledger,
+            ..ThemeLayout::default()
+        };
+        let lb = ThemeLayout {
+            home: HomeArchetype::Editorial,
+            home_modules: vec![HomeModule::Hero, HomeModule::Latest],
+            ..ThemeLayout::default()
+        };
+        let a = spec("a", "#3355ff", la.clone())
+            .resolve(ThemeMode::Light)
+            .unwrap();
+        let b = spec("b", "#cc4400", lb).resolve(ThemeMode::Light).unwrap();
+        let d = diff_resolved(&a, &b);
+        assert_eq!(d["same"], json!(false));
+        let t = d["tokens"].as_array().unwrap();
+        assert!(t.iter().any(|x| x["field"] == "accent"));
+        let lay = d["layout"].as_array().unwrap();
+        assert!(lay.iter().any(|x| x["field"] == "home"));
+        assert!(lay.iter().any(|x| x["field"] == "home_modules"));
+        // 同布局不同色：只报 token
+        la.home = HomeArchetype::Editorial;
+        let a2 = spec("a2", "#3355ff", la.clone())
+            .resolve(ThemeMode::Light)
+            .unwrap();
+        let b2 = spec("b2", "#3355ff", la).resolve(ThemeMode::Light).unwrap();
+        let same = diff_resolved(&a2, &b2);
+        assert_eq!(same["same"], json!(true));
+    }
+
+    #[test]
+    fn explain_render_plan_maps_every_archetype() {
+        let l = ThemeLayout {
+            shell: Shell::Top,
+            home: HomeArchetype::Spotlight,
+            library: LibraryArchetype::List,
+            player: PlayerArchetype::Split,
+            transcript: TranscriptArchetype::Paper,
+            settings: SettingsArchetype::Cards,
+            home_modules: vec![HomeModule::Hero, HomeModule::Picks],
+            library_modules: mt_core::theme::LibraryModule::ALL.to_vec(),
+        };
+        let plan = render_plan(&l);
+        assert_eq!(plan["shell"], json!("app/chrome_bar::top_nav"));
+        assert_eq!(plan["home"], json!("pages/home::maxi"));
+        assert_eq!(plan["library"], json!("pages/library::archetype (list)"));
+        assert_eq!(plan["player"], json!("player/archetype::split"));
+        assert_eq!(
+            plan["transcript"],
+            json!("player/transcript_archetype::paper")
+        );
+        assert_eq!(plan["settings"], json!("settings/archetype::cards"));
+        assert_eq!(plan["home_modules"], json!(["hero", "picks"]));
+        // 每个枚举值都有渲染器映射
+        for a in HomeArchetype::ALL {
+            assert!(!home_renderer(a).is_empty());
+        }
+        for a in LibraryArchetype::ALL {
+            assert!(!library_renderer(a).is_empty());
+        }
+        for a in PlayerArchetype::ALL {
+            assert!(!player_renderer(a).is_empty());
+        }
+        for a in TranscriptArchetype::ALL {
+            assert!(!transcript_renderer(a).is_empty());
+        }
+        for a in SettingsArchetype::ALL {
+            assert!(!settings_renderer(a).is_empty());
+        }
+        for m in [
+            HomeModule::Hero,
+            HomeModule::Search,
+            HomeModule::Continue,
+            HomeModule::Latest,
+            HomeModule::Shows,
+            HomeModule::Picks,
+        ] {
+            assert!(!module_key(m).is_empty());
+        }
+        for m in [
+            LibraryModule::Search,
+            LibraryModule::Tabs,
+            LibraryModule::Groups,
+            LibraryModule::Shows,
+            LibraryModule::Episodes,
+        ] {
+            assert!(!module_key(m).is_empty());
+        }
+        let _ = ResolvedStyle {
+            radius: None,
+            card_radius: None,
+            border_width: 1.0,
+            shadow: 1.0,
+            blur: 0.0,
+            serif: false,
+            sharp: false,
+            font_ui: String::new(),
+            font_body: String::new(),
+            font_mono: String::new(),
+            font_title: String::new(),
+        };
+    }
+
+    #[test]
+    fn apply_and_rollback_swap_active_theme() {
+        let dir = std::env::temp_dir().join(format!("myt-theme-cli-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let dir_s = dir.display().to_string();
+        let a_path = dir.join("a.json");
+        let b_path = dir.join("b.json");
+        let mut a = spec("theme-a", "#3355ff", ThemeLayout::default());
+        a.name = "主题 A".into();
+        let mut b = spec("theme-b", "#cc4400", ThemeLayout::default());
+        b.name = "主题 B".into();
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(&a_path, a.to_json()).unwrap();
+        std::fs::write(&b_path, b.to_json()).unwrap();
+        let apply = |p: &Path| {
+            run(&[
+                "apply".into(),
+                p.display().to_string(),
+                "--dir".into(),
+                dir_s.clone(),
+            ])
+        };
+        assert_eq!(apply(&a_path), 0);
+        let active: ThemeSpec =
+            ThemeSpec::parse(&std::fs::read_to_string(dir.join("active.json")).unwrap()).unwrap();
+        assert_eq!(active.id, "theme-a");
+        assert_eq!(apply(&b_path), 0);
+        let active: ThemeSpec =
+            ThemeSpec::parse(&std::fs::read_to_string(dir.join("active.json")).unwrap()).unwrap();
+        assert_eq!(active.id, "theme-b");
+        assert_eq!(run(&["rollback".into(), "--dir".into(), dir_s.clone()]), 0);
+        let active: ThemeSpec =
+            ThemeSpec::parse(&std::fs::read_to_string(dir.join("active.json")).unwrap()).unwrap();
+        assert_eq!(active.id, "theme-a");
+        // 没有更多历史：再回滚应失败（退出码 1）
+        assert_eq!(run(&["rollback".into(), "--dir".into(), dir_s.clone()]), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
