@@ -85,6 +85,7 @@ cargo build --bin theme
   “只看灰度线框也能看出骨架不同”是骨架验收口径。
 - `apply` 写 `<dir>/active.json` 与 `active.meta.json`，旧版本按时间压入 `<dir>/history/`；
   带资源时校验并复制到 `<dir>/assets/<theme-id>/<path>`，缺资源明确失败且不覆盖当前主题。
+  资源声明若包含 `bytes` / `sha256`，导入、打包与 `apply` 都会核对实际文件，不符明确报错。
   目录默认取 `MYT_THEMES_DIR`，否则 `<MYT_STATE_DIR|LOCALAPPDATA>/myt-gpui/themes`。
 - 桌面端在每个 tick 轮询 `active.json` 指纹变化实现热加载；设置页的「导入主题 / 导入主题包 /
   导出主题 / 导出主题包」与之共用同一套校验和资源复制。
@@ -115,8 +116,9 @@ Android 与桌面共用同一份 schema / 解析器，不另起一套主题格�
   映射到 `ExpressivePalette`（表现力主题色板），不引入第二套主题颜色事实来源。
 - 主题库 `com.myt.cover.theme.store.ThemeStore` 把主题存到 `filesDir/themes/<id>/theme.json` +
   `assets/`，`SharedPreferences(myt_themes)` 保存激活 id。导入支持单文件 `theme.json` 或
-  zip 主题包（根目录或单层目录里的 `theme.json` + `assets/`），校验 schema、声明资源齐全与
-  路径安全；导出 JSON 或含 `theme.json` + `manifest.json` + `assets/` 的 zip 主题包。
+  zip 主题包（根目录或单层目录里的 `theme.json` + `assets/`），校验 schema、声明资源齐全、
+  声明的 `bytes` / `sha256` 与实际文件一致及路径安全；导出 JSON 或含 `theme.json` +
+  `manifest.json` + `assets/` 的 zip 主题包。
 - 设置页 → 外观 →「我的主题」提供导入主题 / 启用 / 停用 / 导出 JSON / 导出主题包 / 删除；
   激活主题时颜色、背景图、装饰特效与字体优先于封面动态取色。
 - 渲染扩展（`ExpressiveThemeRuntime.kt`）：
@@ -124,13 +126,37 @@ Android 与桌面共用同一份 schema / 解析器，不另起一套主题格�
   - `effects`：`glow` / `scanlines` / `grain` / `ripple`，关闭界面动效时隐藏；
   - `style`：`sharp` 与 `radius` / `card_radius` / `border_width` 覆盖卡片、面板、芯片等圆角与描边；
   - `recipes`：`panel` / `card` / `button` / `chip` 等插槽的表面、描边、文字角色、圆角、描边宽度与
-    内边距覆盖（`button` 目前覆盖芯片/设置胶囊按钮，`panel`/`card` 覆盖玻璃面板与卡片）；
-  - `style.card_background`：铺在卡片表面之上并按卡片形状裁剪（`slice` / `tile` 暂保留在模型层，
-    Android 暂按整卡平铺，不做九宫格切片）；
-  - `assets` 中 `kind=font` 的字体文件加载为界面字体族，无法解析时回退默认 Poppins / 系统族；
-  - `layout.home_modules` 可重排或显式展示首页模块；其余 `layout` 骨架字段（`shell` / `home` /
-    `library` / `player` / `transcript` / `settings`）目前仅参与解析，Android 仍使用现有页面骨架。
+    内边距覆盖（`panel`/`card` 覆盖玻璃面板与卡片，`button`/`chip` 覆盖芯片、设置页胶囊按钮与
+    设置卡片）；
+  - `style.card_background`：铺在卡片表面之上并按卡片形状裁剪，`exGlass` 按 slot（`card` / `panel`）
+    以九宫格切片（`slice`）或平铺（`tile`）自绘，受 `opacity` 控制；
+  - `assets` 中 `kind=font` 的字体文件（TTF/OTF 魔数校验）加载为界面字体族，无法解析时回退
+    `style.serif` / `font_ui` 或默认 Poppins / 系统族；
+  - `layout.home_modules` 可重排或显式展示首页模块；
+  - 页面骨架映射：
+    - 首页：`ledger` 保持现有首页，`editorial` / `shelf` / `console` / `spotlight` / `terminal` /
+      `glass` 按预设重排模块并应用模块默认样式（用户非默认样式优先）；
+    - 资料库：`list` / `console` / `terminal` 走列表，`spotlight` / `glass` 走网格（`grid` 保留
+      用户列表/网格切换），`layout.library_modules` 控制搜索框与筛选芯片显隐；
+    - 播放器：`stage` 走 Expressive，`split` 走 Classic，`minimal` 走 Circle（`dock` 保持用户偏好）；
+    - 文字稿：`paper` / `split` 使用独立的纸页/分栏文字稿骨架，`focus` 强制专注模式；
+    - 设置：`tabs` 用顶部分段分类，`cards` 展示全部设置卡片，`sidebar` 保持默认设置页。
+
+### 同步元数据
+
+同步快照（`SyncCodec` / `crates/mt-mobile/src/sync.rs` / `RustCore` 回退解码）在既有备份、
+自动备份与 WebDAV 同步中额外携带：
+
+- `themes`：自定义主题声明列表（`id` + `themeJson`，只含 `theme.json`，不含二进制资源），
+  输出按 `id` 排序，重复 id 后者覆盖；旧快照缺省为空。
+- `activeThemeId`：当前激活的自定义主题 id，可为 `null`。
+
+合并时主题声明取本地与导入的并集，同 id 以导入文件为准；激活 id 以导入文件有值为准，缺省保留
+本地。Android 合入后调用 `ThemeStore.applySyncLibrary` 写入通过 schema 校验的主题声明并切换激活
+状态（激活 id 指向本地不存在主题时停用），本地已有 `assets/` 保留；同步不传输二进制资源，
+引用资源的主题需另行导入 `assets/`。
 
 改完 JNI 后用 `tools/build-mobile-core.ps1` 重新交叉编译 `.so`，真机/模拟器才会走到新的 Rust 入口；
 JVM 单测始终走 Kotlin 回退。主题库与渲染测试见
-`ThemeStoreTest` / `ThemeSchemaTest` / `ExpressiveThemeRuntimeTest` / `ExpressiveThemeLibraryUiTest`。
+`ThemeStoreTest` / `ThemeSchemaTest` / `ExpressiveThemeRuntimeTest` / `ExpressiveThemeLibraryUiTest`，
+同步元数据测试见 `SyncCodecTest` / `SyncPayloadTest` / `RustSelfCheck` 与 `mt-mobile` 的 `sync` 测试。
