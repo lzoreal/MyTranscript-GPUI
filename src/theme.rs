@@ -12,6 +12,7 @@ mod layer;
 mod pack;
 mod pair;
 mod presets;
+pub mod raster;
 pub mod tokens;
 
 pub(crate) use css::css_color;

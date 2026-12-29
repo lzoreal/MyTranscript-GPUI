@@ -855,8 +855,18 @@ impl AppState {
                                 "name": spec.name,
                                 "author": spec.author,
                                 "theme": "theme.json",
+                                "preview": "preview.png",
                                 "assets": spec.assets,
                             });
+                            let preview_path = dir.join("preview.png");
+                            let preview_ok = crate::theme::raster::write_package_preview(
+                                &spec,
+                                &preview_path,
+                                &|rel| {
+                                    let p = AppState::theme_asset_dir(&spec.id).join(rel);
+                                    p.is_file().then_some(p)
+                                },
+                            );
                             let write = crate::store::write_text_file(
                                 &dir.join("theme.json"),
                                 &spec.to_json(),
@@ -866,9 +876,13 @@ impl AppState {
                                     &dir.join("manifest.json"),
                                     &serde_json::to_string_pretty(&manifest).unwrap_or_default(),
                                 )
-                            });
+                            })
+                            ;
                             match write {
-                                Ok(()) => this.toast("主题包已导出", cx),
+                                Ok(()) => match preview_ok {
+                                    Ok(()) => this.toast("主题包已导出", cx),
+                                    Err(e) => this.toast(format!("主题包导出失败：{e}"), cx),
+                                },
                                 Err(e) => this.toast(format!("主题包导出失败：{e}"), cx),
                             }
                             cx.notify();

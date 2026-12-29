@@ -4,8 +4,7 @@
 //! 输出 JSON 到 stdout（`export` / `preview` 例外：`export` 无 `--out` 时输出主题 JSON），
 //! 退出码 0=通过 / 1=校验或操作失败 / 2=用法错误。
 
-#[path = "theme/raster.rs"]
-mod raster;
+use mytranscript::theme::raster;
 #[path = "theme/wireframe.rs"]
 mod wireframe;
 
