@@ -1,0 +1,209 @@
+package com.myt.cover.theme.expressive
+
+import android.app.Application
+import android.graphics.Bitmap
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import com.myt.cover.theme.schema.ResolvedTheme
+import com.myt.cover.theme.schema.SurfaceRole
+import com.myt.cover.theme.schema.ThemeMode
+import com.myt.cover.theme.schema.ThemeResolveResult
+import com.myt.cover.theme.schema.ThemeSchema
+import com.myt.cover.ui.LocalCoverLoader
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.nio.file.Files
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.LEGACY)
+@Config(sdk = [36], qualifiers = "w411dp-h915dp-xxhdpi")
+class ExpressiveThemeRuntimeTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val app: Application get() = RuntimeEnvironment.getApplication()
+
+    private val fullTheme = """
+        {
+          "schema": 1,
+          "id": "runtime-test",
+          "name": "Runtime",
+          "light": { "bg": "#101010", "panel": "#202020", "panel2": "#303030", "ink": "#f0f0f0", "soft": "#c0c0c0", "dim": "#808080", "line": "#444444", "accent": "#aa5500", "accent2": "#0055aa" },
+          "style": { "radius": 3, "card_radius": 7, "border_width": 2, "sharp": false, "serif": false, "font_ui": "Segoe UI" },
+          "recipes": {
+            "chip": { "surface": "panel2", "border": "accent", "text": "accent2", "radius": 4, "border_width": 3, "padding": 9 },
+            "card": { "surface": "panel", "border": "panel2", "text": "accent", "radius": 6, "border_width": 4 }
+          },
+          "effects": { "background": "scanlines", "intensity": 0.5 },
+          "assets": [
+            { "id": "bg", "kind": "image", "path": "bg.png" },
+            { "id": "font", "kind": "font", "path": "font.ttf" }
+          ],
+          "background": { "light": { "asset": "bg", "fit": "tile", "opacity": 0.8, "dim": 0.2 } }
+        }
+    """.trimIndent()
+
+    private fun resolve(json: String, mode: ThemeMode = ThemeMode.Light): ResolvedTheme {
+        val result = ThemeSchema.resolve(json, mode)
+        assertTrue("resolve failed: $result", result is ThemeResolveResult.Ok)
+        return (result as ThemeResolveResult.Ok).theme
+    }
+
+    @Test
+    fun roleColorsComeFromResolvedTokens() {
+        val theme = resolve(fullTheme)
+        assertEquals(Color(theme.tokens.color("bg")), themeRoleColor(theme, SurfaceRole.Bg))
+        assertEquals(Color(theme.tokens.color("panel")), themeRoleColor(theme, SurfaceRole.Panel))
+        assertEquals(Color(theme.tokens.color("nav")), themeRoleColor(theme, SurfaceRole.Nav))
+        assertEquals(Color.Transparent, themeRoleColor(theme, SurfaceRole.Transparent))
+    }
+
+    @Test
+    fun recipeHelpersHonorRecipeAndSharpStyle() {
+        val theme = resolve(fullTheme)
+        assertEquals(Color(theme.tokens.color("panel2")), themeRecipeSurface(theme, "chip"))
+        assertEquals(Color(theme.tokens.color("accent")), themeRecipeBorder(theme, "chip"))
+        assertEquals(Color(theme.tokens.color("accent2")), themeRecipeText(theme, "chip"))
+        assertEquals(4f, themeRecipeRadius(theme, "chip", 50f))
+        assertEquals(3f, themeRecipeBorderWidth(theme, "chip", 1f))
+        assertEquals(9f, themeRecipePadding(theme, "chip", 13f))
+        assertNull(themeRecipeSurface(theme, "missing"))
+
+        assertEquals(3f, themeStyleRadius(theme, 12f))
+        assertEquals(7f, themeStyleRadius(theme, 12f, card = true))
+        assertEquals(2f, themeStyleBorderWidth(theme, 0.75f))
+        assertNull(themeRecipeSurface(null, "chip"))
+        assertEquals(50f, themeRecipeRadius(null, "chip", 50f))
+
+        val sharp = resolve(fullTheme.replace("\"sharp\": false", "\"sharp\": true"))
+        assertEquals(0f, themeRecipeRadius(sharp, "chip", 50f))
+        assertEquals(0f, themeStyleRadius(sharp, 12f))
+        assertEquals(0f, themeRecipeRadius(sharp, "missing", 50f))
+    }
+
+    @Test
+    fun surfaceDecorationFollowsBackgroundAndEffects() {
+        val theme = resolve(fullTheme)
+        assertTrue(theme.hasSurfaceDecoration())
+        val none = resolve(
+            """{ "schema": 1, "id": "plain", "name": "Plain", "light": { "bg": "#ffffff", "panel": "#eeeeee", "ink": "#111111", "accent": "#0000ff" } }"""
+        )
+        assertFalse(none.hasSurfaceDecoration())
+        val glow = resolve(
+            """{ "schema": 1, "id": "glow", "name": "Glow", "light": { "bg": "#ffffff", "panel": "#eeeeee", "ink": "#111111", "accent": "#0000ff" }, "effects": { "cover_glow": true, "intensity": 0.4 } }"""
+        )
+        assertTrue(glow.hasSurfaceDecoration())
+    }
+
+    @Test
+    fun safeAssetFileRejectsTraversalAndOutsidePaths() {
+        val dir = Files.createTempDirectory("theme-assets").toFile()
+        val file = File(dir, "cards/a.png")
+        file.parentFile!!.mkdirs()
+        file.writeBytes(byteArrayOf(1, 2, 3))
+        assertEquals(file.canonicalFile, safeThemeAssetFile(dir.path, "cards/a.png"))
+        assertNull(safeThemeAssetFile(dir.path, "../outside.png"))
+        assertNull(safeThemeAssetFile(dir.path, "cards/../../outside.png"))
+        assertNull(safeThemeAssetFile(dir.path, "/absolute.png"))
+        assertNull(safeThemeAssetFile(dir.path, "cards\\a.png"))
+        assertNull(safeThemeAssetFile(dir.path, ""))
+    }
+
+    private fun writeTinyPng(name: String): File {
+        val dir = File(app.filesDir, "themes/runtime-test/assets")
+        dir.mkdirs()
+        val file = File(dir, name)
+        val bitmap = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(0xFFAA5500.toInt())
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        return dir
+    }
+
+    @Test
+    fun activeThemeRendersBackdropEffectsAndSurvivesBadFontAsset() {
+        val assets = writeTinyPng("bg.png")
+        // 非法字体文件应被跳过并回落到默认字体，不崩溃。
+        File(assets, "font.ttf").writeText("not-a-font")
+        val themeJson = """
+            {
+              "schema": 1,
+              "id": "runtime-test",
+              "name": "Runtime",
+              "light": { "bg": "#101010", "panel": "#202020", "panel2": "#303030", "ink": "#f0f0f0", "soft": "#c0c0c0", "dim": "#808080", "line": "#444444", "accent": "#aa5500", "accent2": "#0055aa" },
+              "style": { "radius": 3, "card_radius": 7, "border_width": 2, "card_background": { "asset": "bg", "slice": 12 } },
+              "recipes": { "chip": { "radius": 4, "surface": "panel2" }, "card": { "surface": "panel", "border": "accent" } },
+              "effects": { "background": "ripple", "intensity": 0.6 },
+              "assets": [
+                { "id": "bg", "kind": "image", "path": "bg.png" },
+                { "id": "font", "kind": "font", "path": "font.ttf" }
+              ],
+              "background": { "light": { "asset": "bg", "fit": "tile", "opacity": 0.8, "dim": 0.2 } }
+            }
+        """.trimIndent()
+        val state = ExUiState(
+            view = ExView.Settings,
+            extras = ExUiExtras(
+                customThemes = listOf(ExCustomTheme("runtime-test", "Runtime", hasAssets = true)),
+                activeCustomThemeId = "runtime-test",
+                activeCustomThemeJson = themeJson,
+                activeCustomThemeAssetsDir = assets.path,
+            ),
+        )
+        compose.setContent {
+            CompositionLocalProvider(LocalCoverLoader provides NullCoverLoader) {
+                ExpressiveApp(state = state, send = {})
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("ex-theme-backdrop").assertExists()
+        compose.onNodeWithTag("ex-theme-effects").assertExists()
+        compose.onNodeWithTag("ex-pager").assertExists()
+    }
+
+    @Test
+    fun effectsHiddenWhenMotionDisabled() {
+        writeTinyPng("bg.png")
+        val themeJson = """
+            {
+              "schema": 1,
+              "id": "runtime-test",
+              "name": "Runtime",
+              "light": { "bg": "#101010", "panel": "#202020", "ink": "#f0f0f0", "accent": "#aa5500" },
+              "effects": { "background": "grain", "intensity": 0.6 }
+            }
+        """.trimIndent()
+        val state = ExUiState(
+            motion = false,
+            view = ExView.Settings,
+            extras = ExUiExtras(
+                activeCustomThemeId = "runtime-test",
+                activeCustomThemeJson = themeJson,
+                customThemes = listOf(ExCustomTheme("runtime-test", "Runtime")),
+                activeCustomThemeAssetsDir = File(app.filesDir, "themes/runtime-test/assets").path,
+            ),
+        )
+        compose.setContent {
+            CompositionLocalProvider(LocalCoverLoader provides NullCoverLoader) {
+                ExpressiveApp(state = state, send = {})
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("ex-theme-effects").assertDoesNotExist()
+    }
+}

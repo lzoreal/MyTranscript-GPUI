@@ -211,7 +211,7 @@ fun ExSettingsView(
             modifier = Modifier
                 .fillMaxWidth()
                 .bringIntoViewRequester(appearanceReq)
-                .exGlass(RoundedCornerShape(20.dp), 20.dp)
+                .exGlass(RoundedCornerShape(20.dp), 20.dp, slot = "card")
                 .padding(horizontal = 16.dp, vertical = 6.dp),
         ) {
             Column(Modifier.padding(vertical = 10.dp)) {

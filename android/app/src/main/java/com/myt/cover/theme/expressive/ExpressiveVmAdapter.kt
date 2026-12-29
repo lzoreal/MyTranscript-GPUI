@@ -1722,6 +1722,7 @@ class ExpressiveBridge internal constructor(
     }
 
     fun send(intent: ExIntent) {
+        if (handleThemeIntent(intent)) return
         when (intent) {
             ExIntent.TogglePlay -> {
                 val s = state
@@ -3176,6 +3177,14 @@ class ExpressiveBridge internal constructor(
             is ExIntent.SetMotion -> ExpressivePrefs.setMotion(app, intent.on)
             is ExIntent.SetMatter -> ExpressivePrefs.setMatter(app, intent.on)
             is ExIntent.SetDynamicColor -> ExpressivePrefs.setDynamicColor(app, intent.on)
+            ExIntent.Back -> back()
+            else -> Unit
+        }
+    }
+
+    /** 设置 · 我的主题意图独立分派，避免主 `send` 字节码继续膨胀超过 JVM 方法上限。 */
+    private fun handleThemeIntent(intent: ExIntent): Boolean {
+        when (intent) {
             ExIntent.ImportTheme -> themeImportTicket += 1
             is ExIntent.ActivateCustomTheme -> if (!ThemeStore.activate(app, intent.id)) {
                 vm.toast(ThemeStore.lastError ?: "启用主题失败")
@@ -3202,8 +3211,9 @@ class ExpressiveBridge internal constructor(
                 }
             }
             ExIntent.DismissThemeError -> ThemeStore.clearError()
-            ExIntent.Back -> back()
+            else -> return false
         }
+        return true
     }
 
     /** 分享面板一行完成后：收起面板并提示（空文案不提示）。 */

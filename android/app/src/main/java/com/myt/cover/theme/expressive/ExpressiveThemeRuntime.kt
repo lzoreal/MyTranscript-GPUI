@@ -1,0 +1,375 @@
+package com.myt.cover.theme.expressive
+
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.myt.cover.theme.schema.AssetKind
+import com.myt.cover.theme.schema.BackgroundFit
+import com.myt.cover.theme.schema.EffectKind
+import com.myt.cover.theme.schema.FontRole
+import com.myt.cover.theme.schema.Recipe
+import com.myt.cover.theme.schema.ResolvedStyle
+import com.myt.cover.theme.schema.ResolvedTheme
+import com.myt.cover.theme.schema.SurfaceRole
+import java.io.File
+import kotlin.math.min
+
+/** 当前激活的自定义主题解析结果（null = 内置表现力配色）。 */
+val LocalExTheme = staticCompositionLocalOf<ResolvedTheme?> { null }
+
+/** 当前激活主题的 `assets/` 目录（背景图 / 字体 / 卡片材质从这里读取）。 */
+val LocalExThemeAssetsDir = staticCompositionLocalOf<String?> { null }
+
+/** 当前生效的界面字体族：默认 Poppins，自定义主题注入字体资源或系统族。 */
+val LocalExFontFamily = staticCompositionLocalOf { ExDefaultFontFamily }
+
+/** 主题是否声明了需要显示在页面内容之下的背景/特效层。 */
+fun ResolvedTheme.hasSurfaceDecoration(): Boolean {
+    val layer = background.forMode(dark)
+    if (layer != null && layer.opacity > 0f) return true
+    val fx = effects
+    return (fx.background != EffectKind.None || fx.coverGlow) && fx.intensity > 0f
+}
+
+/** 语义角色 → 实际颜色（与 Rust `Palette::role_color` 同口径）。 */
+fun themeRoleColor(theme: ResolvedTheme, role: SurfaceRole): Color = when (role) {
+    SurfaceRole.Bg -> Color(theme.tokens.color("bg"))
+    SurfaceRole.Panel -> Color(theme.tokens.color("panel"))
+    SurfaceRole.Panel2 -> Color(theme.tokens.color("panel2"))
+    SurfaceRole.Accent -> Color(theme.tokens.color("accent"))
+    SurfaceRole.Accent2 -> Color(theme.tokens.color("accent2"))
+    SurfaceRole.Nav -> Color(theme.tokens.color("nav"))
+    SurfaceRole.Track -> Color(theme.tokens.color("track"))
+    SurfaceRole.Transparent -> Color.Transparent
+}
+
+fun themeRecipeColor(
+    theme: ResolvedTheme?,
+    slot: String,
+    pick: (Recipe) -> SurfaceRole?,
+): Color? {
+    val recipe = theme?.recipes?.get(slot) ?: return null
+    val role = pick(recipe) ?: return null
+    return themeRoleColor(theme, role)
+}
+
+fun themeRecipeSurface(theme: ResolvedTheme?, slot: String): Color? =
+    themeRecipeColor(theme, slot) { it.surface }
+
+fun themeRecipeBorder(theme: ResolvedTheme?, slot: String): Color? =
+    themeRecipeColor(theme, slot) { it.border }
+
+fun themeRecipeText(theme: ResolvedTheme?, slot: String): Color? =
+    themeRecipeColor(theme, slot) { it.text }
+
+/** 组件圆角：Recipe 指定优先，否则回落调用方缺省；直角主题统一归零。 */
+fun themeRecipeRadius(theme: ResolvedTheme?, slot: String, default: Float): Float {
+    val theme = theme ?: return default
+    val value = theme.recipes[slot]?.radius ?: default
+    return if (theme.style.sharp) 0f else value.coerceAtLeast(0f)
+}
+
+fun themeRecipeBorderWidth(theme: ResolvedTheme?, slot: String, default: Float): Float {
+    val theme = theme ?: return default
+    val value = theme.recipes[slot]?.borderWidth ?: default
+    return value.coerceAtLeast(0f)
+}
+
+fun themeRecipePadding(theme: ResolvedTheme?, slot: String, default: Float): Float =
+    theme?.recipes?.get(slot)?.padding ?: default
+
+/** 全局样式圆角：`sharp` 归零；显式 `radius` / `card_radius` 覆盖调用方缺省。 */
+fun themeStyleRadius(theme: ResolvedTheme?, default: Float, card: Boolean = false): Float {
+    val theme = theme ?: return default
+    if (theme.style.sharp) return 0f
+    val value = if (card) theme.style.cardRadius ?: theme.style.radius else theme.style.radius
+    return (value ?: default).coerceAtLeast(0f)
+}
+
+fun themeStyleBorderWidth(theme: ResolvedTheme?, default: Float): Float {
+    val theme = theme ?: return default
+    return theme.style.borderWidth.coerceAtLeast(0f)
+}
+
+/** Recipe 指定的字体角色名，未指定返回 null。 */
+fun themeRecipeFontRole(theme: ResolvedTheme?, slot: String): FontRole? =
+    theme?.recipes?.get(slot)?.font
+
+/** 解析主题资源文件，拒绝越出资源目录的相对路径。 */
+fun safeThemeAssetFile(assetsDir: String, relPath: String): File? {
+    if (relPath.isEmpty() || relPath.startsWith("/") || relPath.contains('\\') || relPath.contains(':')) return null
+    val base = runCatching { File(assetsDir).canonicalFile }.getOrNull() ?: return null
+    val file = runCatching { File(base, relPath).canonicalFile }.getOrNull() ?: return null
+    val prefix = base.path + File.separator
+    if (file.path != base.path && !file.path.startsWith(prefix)) return null
+    return file
+}
+
+private fun looksLikeFont(file: File): Boolean {
+    if (!file.isFile || file.length() < 12) return false
+    val head = runCatching {
+        file.inputStream().use { input ->
+            val buf = ByteArray(4)
+            if (input.read(buf) != 4) return@use null
+            buf
+        }
+    }.getOrNull() ?: return false
+    val tag = String(head, Charsets.ISO_8859_1)
+    if (tag == "OTTO" || tag == "ttcf" || tag == "true" || tag == "typ1") return true
+    return head[0].toInt() == 0 && head[1].toInt() == 1 && head[2].toInt() == 0 && head[3].toInt() == 0
+}
+
+private fun fallbackFontFamily(style: ResolvedStyle?): FontFamily {
+    if (style == null) return ExDefaultFontFamily
+    if (style.serif) return FontFamily.Serif
+    val ui = style.fontUi.lowercase()
+    return when {
+        "mono" in ui || "consol" in ui || "code" in ui -> FontFamily.Monospace
+        "serif" in ui || "georgia" in ui || "times" in ui -> FontFamily.Serif
+        else -> ExDefaultFontFamily
+    }
+}
+
+/** 按当前主题加载字体资源（TTF/OTF）；无有效字体时按 `serif` / `font_ui` 回落到系统族或默认 Poppins。 */
+@Composable
+fun rememberExFontFamily(theme: ResolvedTheme?, assetsDir: String?): FontFamily {
+    val fontFiles = remember(theme?.id, theme?.assets, assetsDir) {
+        if (theme == null || assetsDir == null) {
+            emptyList()
+        } else {
+            theme.assets
+                .filter { it.kind == AssetKind.Font }
+                .mapNotNull { safeThemeAssetFile(assetsDir, it.path) }
+                .filter(::looksLikeFont)
+        }
+    }
+    val signature = remember(fontFiles) {
+        fontFiles.joinToString("|") { "${it.path}:${it.lastModified()}:${it.length()}" }
+    }
+    return remember(theme?.style?.serif, theme?.style?.fontUi, fontFiles, signature) {
+        if (fontFiles.isEmpty()) {
+            fallbackFontFamily(theme?.style)
+        } else {
+            val fonts = fontFiles.mapNotNull { file -> runCatching { Font(file) }.getOrNull() }
+            if (fonts.isEmpty()) fallbackFontFamily(theme?.style) else FontFamily(*fonts.toTypedArray())
+        }
+    }
+}
+
+@Composable
+private fun rememberThemeBitmap(file: File): ImageBitmap? {
+    val key = remember(file.absolutePath, file.lastModified(), file.length()) { "${file.absolutePath}:${file.lastModified()}:${file.length()}" }
+    return remember(key) {
+        runCatching { BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap() }.getOrNull()
+    }
+}
+
+@Composable
+private fun Modifier.themeBlur(blur: Float): Modifier =
+    if (blur > 0.01f) blur(blur.dp) else this
+
+/** 自定义主题背景图：铺在根内容之下，支持 cover/contain/stretch/tile、透明度、模糊与暗化。 */
+@Composable
+fun ExThemeBackdrop(modifier: Modifier = Modifier) {
+    val theme = LocalExTheme.current ?: return
+    val layer = theme.background.forMode(theme.dark) ?: return
+    val assetsDir = LocalExThemeAssetsDir.current ?: return
+    val asset = theme.asset(layer.asset) ?: return
+    if (asset.kind != AssetKind.Image) return
+    val file = safeThemeAssetFile(assetsDir, asset.path) ?: return
+    val bitmap = rememberThemeBitmap(file) ?: return
+    val alpha = layer.opacity.coerceIn(0f, 1f)
+    if (alpha <= 0f) return
+    val blurModifier = Modifier.themeBlur(layer.blur.coerceAtLeast(0f))
+    Box(modifier.fillMaxSize().testTag("ex-theme-backdrop")) {
+        if (layer.fit == BackgroundFit.Tile) {
+            Canvas(Modifier.fillMaxSize().graphicsLayer(alpha = alpha).then(blurModifier)) {
+                val shader = ImageShader(bitmap, TileMode.Repeated, TileMode.Repeated)
+                drawRect(brush = ShaderBrush(shader))
+            }
+        } else {
+            val scale = when (layer.fit) {
+                BackgroundFit.Contain -> ContentScale.Fit
+                BackgroundFit.Stretch -> ContentScale.FillBounds
+                else -> ContentScale.Crop
+            }
+            Image(
+                bitmap = bitmap,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize().graphicsLayer(alpha = alpha).then(blurModifier),
+                contentScale = scale,
+            )
+        }
+        val dim = layer.dim.coerceIn(0f, 1f)
+        if (dim > 0f) {
+            Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = dim)))
+        }
+    }
+}
+
+/** 自定义主题装饰特效层（Glow / Scanlines / Grain / Ripple），关闭界面动效时隐藏。 */
+@Composable
+fun ExThemeEffects(modifier: Modifier = Modifier) {
+    val theme = LocalExTheme.current ?: return
+    val motionOn = LocalExpressiveMotion.current
+    val p = exPalette()
+    val fx = theme.effects
+    val kind = when {
+        fx.background != EffectKind.None -> fx.background
+        fx.coverGlow -> EffectKind.Glow
+        else -> return
+    }
+    val k = fx.intensity.coerceIn(0f, 1f)
+    if (!motionOn || k <= 0f) return
+    Canvas(modifier.fillMaxSize().testTag("ex-theme-effects")) {
+        val w = size.width
+        val h = size.height
+        when (kind) {
+            EffectKind.None -> Unit
+            EffectKind.Glow -> {
+                val line = p.primary.copy(alpha = 0.22f * k)
+                val clear = p.primary.copy(alpha = 0f)
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(line, clear),
+                        start = Offset(w, 0f),
+                        end = Offset(w * 0.44f, h * 0.56f),
+                    ),
+                    topLeft = Offset(w * 0.44f, 0f),
+                    size = Size(w * 0.56f, h * 0.56f),
+                )
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(line, clear),
+                        start = Offset(0f, h),
+                        end = Offset(w * 0.48f, h * 0.52f),
+                    ),
+                    topLeft = Offset(0f, h * 0.52f),
+                    size = Size(w * 0.48f, h * 0.48f),
+                )
+            }
+            EffectKind.Scanlines -> {
+                val alpha = (0.04f + 0.08f * k).coerceAtMost(0.24f)
+                val line = p.onSurface.copy(alpha = alpha)
+                val gap = 3.dp.toPx()
+                val thickness = 1.dp.toPx()
+                var y = 0f
+                while (y < h) {
+                    drawRect(color = line, topLeft = Offset(0f, y), size = Size(w, thickness))
+                    y += gap
+                }
+            }
+            EffectKind.Grain -> {
+                val alpha = 0.06f + 0.10f * k
+                val dot = p.onSurface.copy(alpha = alpha)
+                var seed = 0x9e3779b9.toInt()
+                fun next(): Float {
+                    seed = seed xor (seed shl 13)
+                    seed = seed xor (seed ushr 17)
+                    seed = seed xor (seed shl 5)
+                    return (seed ushr 8) / 16_777_216f
+                }
+                val count = (90f + 160f * k).toInt()
+                repeat(count) {
+                    val x = next() * w
+                    val y = next() * h
+                    val dotSize = (1f + next() * 1.5f).dp.toPx()
+                    drawRect(color = dot, topLeft = Offset(x, y), size = Size(dotSize, dotSize))
+                }
+            }
+            EffectKind.Ripple -> {
+                val ring = p.primary.copy(alpha = 0.18f * k)
+                val center = Offset(w * 0.72f, h * 0.55f)
+                val unit = min(w, h) * 0.09f
+                for (i in 1..6) {
+                    drawCircle(
+                        color = ring,
+                        radius = unit * i,
+                        center = center,
+                        style = Stroke(width = 1.dp.toPx()),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 主题卡片/面板的圆角形状：`sharp` 归零，`style.radius` / `card_radius` / Recipe 圆角覆盖。 */
+@Composable
+fun exThemeShape(
+    shape: Shape,
+    cornerRadius: Dp,
+    circle: Boolean,
+    slot: String? = null,
+): Shape {
+    val theme = LocalExTheme.current ?: return shape
+    if (circle) return shape
+    if (theme.style.sharp) return if (shape is CornerBasedShape) RectangleShape else shape
+    val explicit = slot?.let { theme.recipes[it]?.radius }
+    val radius = explicit ?: if (cornerRadius >= 14.dp) {
+        theme.style.cardRadius ?: theme.style.radius
+    } else {
+        theme.style.radius
+    } ?: return shape
+    return RoundedCornerShape(radius.coerceAtLeast(0f).dp)
+}
+
+/** 卡片材质（`style.card_background`）：铺在卡片内容之下并按卡片圆角裁剪。 */
+@Composable
+fun Modifier.exCardBackdrop(shape: Shape, slot: String): Modifier {
+    val theme = LocalExTheme.current ?: return this
+    if (slot != "card" && slot != "panel") return this
+    val bg = theme.cardBackground ?: return this
+    val assetsDir = LocalExThemeAssetsDir.current ?: return this
+    val asset = theme.asset(bg.asset) ?: return this
+    if (asset.kind != AssetKind.Image) return this
+    val file = safeThemeAssetFile(assetsDir, asset.path) ?: return this
+    val bitmap = rememberThemeBitmap(file) ?: return this
+    val alpha = bg.opacity.coerceIn(0f, 1f)
+    if (alpha <= 0f) return this
+    return this.clip(shape).then(
+        Modifier.graphicsLayer(alpha = alpha).drawBehindBitmap(bitmap)
+    )
+}
+
+private fun Modifier.drawBehindBitmap(bitmap: ImageBitmap): Modifier =
+    this.then(
+        Modifier.drawBehind {
+            drawImage(
+                image = bitmap,
+                dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
+                alpha = 1f,
+            )
+        }
+    )

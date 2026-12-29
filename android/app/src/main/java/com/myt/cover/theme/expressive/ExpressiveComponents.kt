@@ -44,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -120,13 +121,19 @@ import kotlin.math.sin
  * 表现力主题统一字体：Poppins Medium（SIL OFL）。
  * 对齐 SimpMusic：整套界面只有这一个字体文件，所有字重都映射到它（不做字重切换，仅靠字号与颜色分层）。
  */
-val ExFontFamily: FontFamily = FontFamily(
+val ExDefaultFontFamily: FontFamily = FontFamily(
     Font(R.font.poppins_medium, FontWeight.Normal),
     Font(R.font.poppins_medium, FontWeight.Medium),
     Font(R.font.poppins_medium, FontWeight.SemiBold),
     Font(R.font.poppins_medium, FontWeight.Bold),
     Font(R.font.poppins_medium, FontWeight.ExtraBold),
 )
+
+/** 当前界面字体族：自定义主题激活时由 [LocalExFontFamily] 注入，否则回落到默认 Poppins。 */
+val ExFontFamily: FontFamily
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalExFontFamily.current
 
 @Composable
 fun exPalette(): ExpressivePalette = LocalExpressiveChrome.current.palette
@@ -265,25 +272,34 @@ fun Modifier.exGlass(
     fill: Color? = null,
     /** 浮层/模态面板用实底，不采样后景：彻底避免底层列表与按钮透成重影。 */
     opaqueFill: Boolean = false,
+    /** 主题 Recipe 插槽（panel / card / overlay 等），缺省按面板处理。 */
+    slot: String = "panel",
 ): Modifier {
     val chrome = LocalExpressiveChrome.current
     val p = chrome.palette
+    val theme = LocalExTheme.current
+    val glassShape = exThemeShape(shape, cornerRadius, circle, slot)
+    val recipeFill = themeRecipeSurface(theme, slot)
+    val recipeBorder = themeRecipeBorder(theme, slot) ?: p.onSurface.copy(alpha = 0.06f)
+    val borderWidth = themeRecipeBorderWidth(theme, slot, themeStyleBorderWidth(theme, 0.75f)).dp
+    val recipeBackdrop = Modifier.exCardBackdrop(glassShape, slot)
     if (opaqueFill) {
-        val solid = fill ?: p.sheet
+        val solid = fill ?: recipeFill ?: p.sheet
         return this
-            .clip(shape)
+            .clip(glassShape)
             .background(solid)
+            .then(recipeBackdrop)
             .background(
                 Brush.verticalGradient(
                     0f to Color.White.copy(alpha = if (p.dark) 0.045f else 0.14f),
                     0.45f to Color.Transparent,
                 )
             )
-            .border(0.75.dp, p.onSurface.copy(alpha = 0.06f), shape)
+            .border(borderWidth, recipeBorder, glassShape)
     }
     val quality = LocalGlassQuality.current
     val effective = resolveGlassQuality(quality)
-    val base = fill?.let { opaqueOver(it, p.surfaceHigh) } ?: p.surfaceHigh
+    val base = fill?.let { opaqueOver(it, p.surfaceHigh) } ?: recipeFill ?: p.surfaceHigh
     val look = resolveExGlassLook(p.dark, chrome.glass, effective, chrome.glassStrength)
     val backdrop = LocalExBackdrop.current
     if (look.active && backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -292,7 +308,7 @@ fun Modifier.exGlass(
         return this
             .drawBackdrop(
                 backdrop = backdrop,
-                shape = { shape },
+                shape = { glassShape },
                 highlight = {
                     Highlight(
                         width = 0.75.dp,
@@ -307,26 +323,29 @@ fun Modifier.exGlass(
                         color = Color.Black.copy(alpha = look.innerShadowAlpha),
                     )
                 },
-                effects = { exGlassEffects(look, large, shape) },
+                effects = { exGlassEffects(look, large, glassShape) },
                 onDrawSurface = { drawExGlassVeil(p.dark, look, fill) },
             )
+            .then(recipeBackdrop)
     }
     val layers = resolveExGlassLayers(p.dark, effective, chrome.glass, chrome.glassStrength)
     if (!layers.active) {
         return this
-            .clip(shape)
+            .clip(glassShape)
             .background(base)
+            .then(recipeBackdrop)
             .background(
                 Brush.verticalGradient(
                     0f to Color.White.copy(alpha = if (p.dark) 0.045f else 0.30f),
                     0.5f to Color.Transparent,
                 )
             )
-            .border(0.75.dp, p.onSurface.copy(alpha = 0.06f), shape)
+            .border(borderWidth, recipeBorder, glassShape)
     }
     return this
-        .clip(shape)
+        .clip(glassShape)
         .background(base)
+        .then(recipeBackdrop)
         // 与关闭态同一层基线高光/弱描边保底，保证强度从 1% 往上时质感单调增强，不会低于 0% 的实底观感。
         .background(
             Brush.verticalGradient(
@@ -350,7 +369,7 @@ fun Modifier.exGlass(
                 1f to p.glassEdge.copy(alpha = layers.bottomWashAlpha),
             )
         )
-        .border(0.75.dp, p.onSurface.copy(alpha = 0.06f), shape)
+        .border(borderWidth, recipeBorder, glassShape)
         .border(
             1.dp,
             Brush.linearGradient(
@@ -359,7 +378,7 @@ fun Modifier.exGlass(
                 0.65f to p.glassEdge.copy(alpha = layers.edgeAlpha * 0.25f),
                 1f to p.glassEdge.copy(alpha = layers.edgeAlpha),
             ),
-            shape,
+            glassShape,
         )
 }
 
@@ -541,12 +560,16 @@ fun ExChip(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val p = exPalette()
+    val theme = LocalExTheme.current
     val motionOn = LocalExpressiveMotion.current
     val spec = if (motionOn) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap()
-    val shape = RoundedCornerShape(50)
-    val idleBorder = p.onSurface.copy(alpha = if (p.dark) 0.16f else 0.14f)
+    val shape = RoundedCornerShape(themeRecipeRadius(theme, "chip", 50f).dp)
+    val recipeBorder = themeRecipeBorder(theme, "chip")
+    val idleBorder = recipeBorder ?: p.onSurface.copy(alpha = if (p.dark) 0.16f else 0.14f)
+    val borderWidth = themeRecipeBorderWidth(theme, "chip", themeStyleBorderWidth(theme, 1f)).dp
+    val chipPadding = theme?.recipes?.get("chip")?.padding?.let { it.dp } ?: horizontalPadding
     val bg by animateColorAsState(
-        targetValue = if (selected) p.primary else Color.Transparent,
+        targetValue = if (selected) p.primary else themeRecipeSurface(theme, "chip") ?: Color.Transparent,
         animationSpec = spec,
         label = "exChipBg",
     )
@@ -556,7 +579,7 @@ fun ExChip(
         label = "exChipBorder",
     )
     val textTint by animateColorAsState(
-        targetValue = if (selected) p.onPrimary else p.onSurfaceVariant,
+        targetValue = if (selected) p.onPrimary else themeRecipeText(theme, "chip") ?: p.onSurfaceVariant,
         animationSpec = spec,
         label = "exChipText",
     )
@@ -586,9 +609,9 @@ fun ExChip(
             .height(height)
             .clip(shape)
             .background(bg)
-            .border(1.dp, borderTint, shape)
+            .border(borderWidth, borderTint, shape)
             .exClick(onClick = onClick, pressScale = 0.96f)
-            .padding(horizontal = horizontalPadding),
+            .padding(horizontal = chipPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {

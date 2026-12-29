@@ -115,6 +115,8 @@ fun ExpressiveApp(
     val chrome = remember(palette, state.glass, state.glassStrength) {
         ExpressiveChrome(palette, state.glass, state.glassStrength)
     }
+    val fontFamily = rememberExFontFamily(customTheme, state.activeCustomThemeAssetsDir)
+    val themeHasDecoration = customTheme?.hasSurfaceDecoration() == true
     // 收纳锚点：Dock 图标位置，浮层与底栏长按菜单从对应图标长出/收回。
     val tuckAnchors = remember { ExTuckAnchors() }
     // 低音包络只在文字稿视图需要：播放中跟真实音频（或合成包络）；关闭界面动效或未开拟物动效时固定 0.5。
@@ -128,8 +130,15 @@ fun ExpressiveApp(
         LocalExpressiveMatter provides matterOn,
         LocalMotionEnabled provides state.motion,
         LocalExTuckAnchors provides tuckAnchors,
+        LocalExTheme provides customTheme,
+        LocalExThemeAssetsDir provides state.activeCustomThemeAssetsDir,
+        LocalExFontFamily provides fontFamily,
     ) {
         Box(modifier.fillMaxSize().background(palette.surface)) {
+            if (customTheme != null) {
+                ExThemeBackdrop(Modifier.matchParentSize())
+                ExThemeEffects(Modifier.matchParentSize())
+            }
             val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
             val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             // 底栏指示器接力：记住上一帧所在页的底栏槽位，只有「从另一个一级页切过来」时交给新页的底栏当起滑点；
@@ -201,7 +210,12 @@ fun ExpressiveApp(
                         // sheet 页自带 surface 实底与顶部圆角，不再包背景，保留圆角露出下层的效果。
                         val pageScope = this
                         val sheet = view.isPlayerSheetView()
-                        Box(if (sheet) Modifier else Modifier.fillMaxSize().background(exPalette().surface)) {
+                        val pageModifier = if (sheet || themeHasDecoration) {
+                            Modifier.fillMaxSize()
+                        } else {
+                            Modifier.fillMaxSize().background(exPalette().surface)
+                        }
+                        Box(pageModifier) {
                             CompositionLocalProvider(
                                 LocalExTransitionScope provides pageScope,
                                 LocalExDockFromSlot provides dockFrom,
