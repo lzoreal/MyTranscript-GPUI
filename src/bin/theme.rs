@@ -67,6 +67,7 @@ fn run(args: &[String]) -> i32 {
         "fix" => cmd_fix(rest),
         "export" => cmd_export(rest),
         "presets" => cmd_presets(),
+        "baseline" => cmd_baseline(rest),
         "preset" => cmd_preset(rest),
         "assets" => cmd_assets(rest),
         "bundle" => cmd_bundle(rest),
@@ -727,6 +728,52 @@ fn cmd_presets() -> i32 {
         })
         .collect();
     let _ = emit(&json!({ "ok": true, "presets": list }));
+    0
+}
+
+fn cmd_baseline(args: &[String]) -> i32 {
+    let opts = match parse_opts(args, &["out"]) {
+        Ok(o) => o,
+        Err(m) => return fail_usage(&m),
+    };
+    let out = opts
+        .flag("out")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("out").join("theme-baselines"));
+    if let Err(e) = std::fs::create_dir_all(&out) {
+        let _ = emit(&json!({ "ok": false, "error": format!("创建基线目录失败：{e}") }));
+        return 1;
+    }
+    let mut rows = Vec::new();
+    for preset in mytranscript::theme::builtin_presets() {
+        let spec = preset.spec();
+        let png = out.join(format!("{}.png", preset.id));
+        if let Err(e) = raster::write_package_preview(&spec, &png, &|_| None) {
+            let _ = emit(&json!({ "ok": false, "error": e }));
+            return 1;
+        }
+        let hash = sha256_file(&png).unwrap_or_default();
+        let bytes = std::fs::metadata(&png).map(|m| m.len()).unwrap_or(0);
+        rows.push(json!({
+            "id": preset.id,
+            "name": preset.name,
+            "group": preset.group,
+            "file": format!("{}.png", preset.id),
+            "sha256": hash,
+            "bytes": bytes,
+        }));
+    }
+    let manifest = json!({
+        "ok": true,
+        "count": rows.len(),
+        "dir": out.display().to_string(),
+        "baselines": rows,
+    });
+    let _ = std::fs::write(
+        out.join("manifest.json"),
+        serde_json::to_string_pretty(&manifest).unwrap_or_default(),
+    );
+    let _ = emit(&manifest);
     0
 }
 
@@ -1764,6 +1811,40 @@ mod tests {
             1
         );
         assert!(!themes3.join("active.json").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn twelve_builtin_previews_match_screenshot_baselines() {
+        let expected = [
+            ("builtin-prototype", "f6eb95d2593f186becf8daaaaf7ecfcc916186c65c511c5ee6487c0542f7bfc2"),
+            ("builtin-apple", "09f6cfb0b67603bce5de116316ce6d8e672b13af05f6b10607309d520a8353d7"),
+            ("builtin-spotify", "4cdda26cd38d83e6a2e228ef42335ff3751b51807e7b6e570a689122e3aff0f1"),
+            ("builtin-news", "5ca36a9469a1ea5298f47429f115094ba0c96a5116cf53c0d23a9044045c17c2"),
+            ("builtin-plate", "e9a779fd8321b1ca979d37d62cc6efc36611c303d7358317cf93f0c709f14f45"),
+            ("builtin-console", "3c841872e7b3ef4f36efdbf75729dd536f7408de63817f85c08a667306198ef9"),
+            ("builtin-pack-liquid-glass", "3f64d508462b9c1602c38aa0c0e0cdcd7a63549ebdb40876f24d8d63ef08d2c7"),
+            ("builtin-pack-glass2", "a161b592f2cb931e5b9a2c6098ea16cc578fe984394aef1d171144b715869d5f"),
+            ("builtin-pack-minimal-maxi", "ae6766d9a99e0359df794f94e33fddabe86176a65f4a66cba45679b33b6888f2"),
+            ("builtin-pack-mono-tech", "73bb0862479326dee82cc3374d9d25efc762f6a50a1dabb1e7f03fb01d48caaa"),
+            ("builtin-pack-surveillance", "8050673e0b67b7169ccf70959762e4c40f613235a258c6221ad308a64662b1bb"),
+            ("builtin-pack-folia-poster", "ff36b0017b4e621723e5a8b3086dd4919857fc23ce0a556ac9146afa805ea9b3"),
+        ];
+        let dir = std::env::temp_dir().join(format!("myt-theme-baseline-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for preset in mytranscript::theme::builtin_presets() {
+            let spec = preset.spec();
+            let png = dir.join(format!("{}.png", preset.id));
+            raster::write_package_preview(&spec, &png, &|_| None).unwrap();
+            let actual = sha256_file(&png).unwrap();
+            let want = expected
+                .iter()
+                .find(|(id, _)| *id == preset.id)
+                .map(|(_, h)| *h)
+                .expect("baseline for preset");
+            assert_eq!(actual, want, "{} 预览基线漂移", preset.id);
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

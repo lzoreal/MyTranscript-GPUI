@@ -346,7 +346,6 @@ pub fn render_preview(
     let origin_x = nav_w;
     let origin_y = if side { 0 } else { nav_h };
     let content_w = CARD_W as i32 - origin_x;
-    let content_h = CARD_H as i32 - origin_y;
     // 品牌 + 导航项。
     if side {
         c.circle(28, 32, 9, t.accent, 1.0);
@@ -536,12 +535,10 @@ fn blur_image(src: &RgbaImage, radius: u32) -> RgbaImage {
     let (w, h) = (src.width() as i32, src.height() as i32);
     let mut out = RgbaImage::new(src.width(), src.height());
     let r = radius as i32;
-    let mut sum = [0u32; 3];
-    let mut count = 0u32;
     for y in 0..h {
         for x in 0..w {
-            sum = [0; 3];
-            count = 0;
+            let mut sum = [0u32; 3];
+            let mut count = 0u32;
             for dy in -r..=r {
                 for dx in -r..=r {
                     let sx = (x + dx).clamp(0, w - 1) as u32;
