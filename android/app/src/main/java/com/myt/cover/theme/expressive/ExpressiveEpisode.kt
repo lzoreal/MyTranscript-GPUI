@@ -151,13 +151,15 @@ fun ExEpisodeView(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
                 ) {
-                    MpIcon(
-                        kind = if (d.playing) MpIconKind.Pause else MpIconKind.Play,
-                        modifier = Modifier.size(17.dp),
-                        tint = p.onPrimary,
-                    )
+                    ExSwapContent(target = d.playing, contentAlignment = Alignment.Center) { isPlaying ->
+                        MpIcon(
+                            kind = if (isPlaying) MpIconKind.Pause else MpIconKind.Play,
+                            modifier = Modifier.size(17.dp),
+                            tint = p.onPrimary,
+                        )
+                    }
                     Spacer(Modifier.width(7.dp))
-                    ExText(text = d.playLabel, size = 15.sp, weight = FontWeight.SemiBold, color = p.onPrimary)
+                    ExStateText(text = d.playLabel, size = 15.sp, weight = FontWeight.SemiBold, color = p.onPrimary)
                 }
                 if (state.moduleTranscript) {
                     Box(

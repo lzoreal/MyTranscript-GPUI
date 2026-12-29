@@ -751,11 +751,13 @@ private fun ExHomeEpisodeShelf(
                                 .background(p.primary),
                             contentAlignment = Alignment.Center,
                         ) {
-                            MpIcon(
-                                kind = if (playing) MpIconKind.Pause else MpIconKind.Play,
-                                modifier = Modifier.size(15.dp),
-                                tint = p.onPrimary,
-                            )
+                            ExSwapContent(target = playing, contentAlignment = Alignment.Center) { isPlaying ->
+                                MpIcon(
+                                    kind = if (isPlaying) MpIconKind.Pause else MpIconKind.Play,
+                                    modifier = Modifier.size(15.dp),
+                                    tint = p.onPrimary,
+                                )
+                            }
                         }
                     }
                 }
@@ -985,11 +987,13 @@ private fun ExHeroBody(
                 .semantics { contentDescription = if (playing) "暂停这一集" else "播放这一集" },
             contentAlignment = Alignment.Center,
         ) {
-            MpIcon(
-                kind = if (playing) MpIconKind.Pause else MpIconKind.Play,
-                modifier = Modifier.size(22.dp),
-                tint = p.onPrimary,
-            )
+            ExSwapContent(target = playing, contentAlignment = Alignment.Center) { isPlaying ->
+                MpIcon(
+                    kind = if (isPlaying) MpIconKind.Pause else MpIconKind.Play,
+                    modifier = Modifier.size(22.dp),
+                    tint = p.onPrimary,
+                )
+            }
         }
     }
 }

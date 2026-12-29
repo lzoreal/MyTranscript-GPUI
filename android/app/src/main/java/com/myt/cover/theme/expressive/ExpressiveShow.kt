@@ -516,11 +516,13 @@ private fun ExShowEpisodeRow(
                     .semantics { contentDescription = cd },
                 contentAlignment = Alignment.Center,
             ) {
-                MpIcon(
-                    kind = if (playingThis) MpIconKind.Pause else MpIconKind.Play,
-                    modifier = Modifier.size(17.dp),
-                    tint = if (ep.isCurrent) p.onPrimary else p.onSurface,
-                )
+                ExSwapContent(target = playingThis, contentAlignment = Alignment.Center) { isPlaying ->
+                    MpIcon(
+                        kind = if (isPlaying) MpIconKind.Pause else MpIconKind.Play,
+                        modifier = Modifier.size(17.dp),
+                        tint = if (ep.isCurrent) p.onPrimary else p.onSurface,
+                    )
+                }
             }
         }
     }

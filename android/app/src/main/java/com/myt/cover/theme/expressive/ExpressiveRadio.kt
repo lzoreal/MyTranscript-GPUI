@@ -1493,7 +1493,15 @@ fun ExRadioMiniBar(
                 .exClick(onClick = { send(ExIntent.ToggleRadioPlay) }, pressScale = 0.92f)
                 .semantics { contentDescription = if (playing) "暂停电台" else "播放电台" },
             contentAlignment = Alignment.Center,
-        ) { MpIcon(if (playing) MpIconKind.Pause else MpIconKind.Play, Modifier.size(19.dp), p.onPrimary) }
+        ) {
+            ExSwapContent(target = playing, contentAlignment = Alignment.Center) { isPlaying ->
+                MpIcon(
+                    if (isPlaying) MpIconKind.Pause else MpIconKind.Play,
+                    Modifier.size(19.dp),
+                    p.onPrimary,
+                )
+            }
+        }
     }
 }
 

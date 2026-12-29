@@ -1599,11 +1599,13 @@ private fun ExTranscriptTimeBar(
                     .semantics { contentDescription = if (state.isPlaying) "暂停" else "播放" },
                 contentAlignment = Alignment.Center,
             ) {
-                MpIcon(
-                    if (state.isPlaying) MpIconKind.Pause else MpIconKind.Play,
-                    Modifier.size(19.dp),
-                    p.onSurface,
-                )
+                ExSwapContent(target = state.isPlaying, contentAlignment = Alignment.Center) { isPlaying ->
+                    MpIcon(
+                        if (isPlaying) MpIconKind.Pause else MpIconKind.Play,
+                        Modifier.size(19.dp),
+                        p.onSurface,
+                    )
+                }
             }
         }
         // 时间已在正文左侧时间列逐句给出；进度条只保留轨道与当前句回声，不再重复一排数字。
