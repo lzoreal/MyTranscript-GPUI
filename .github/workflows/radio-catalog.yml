@@ -1,0 +1,53 @@
+name: radio-catalog
+
+# 定期从公开网络补全电台目录字段，并把增量包发布到 GitHub Pages：
+# https://lzoreal.github.io/MyTranscript-GPUI/data/radio-catalog-update.json
+# Android 客户端在目录刷新时自动拉取并合并，不需要重新发版。
+on:
+  schedule:
+    - cron: "23 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: radio-catalog
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/cache@v4
+        with:
+          path: out/radio-icon-cache.json
+          key: radio-icon-cache-v1-${{ github.run_id }}
+          restore-keys: radio-icon-cache-v1-
+      - name: Build radio enrichment delta
+        run: python scripts/radio_enrich.py --icon-limit 2500 --out out/radio-catalog-update.json --report out/radio-enrichment-report.json
+      - name: Publish to gh-pages
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin gh-pages
+          rm -rf /tmp/myt-gh-pages
+          git worktree add /tmp/myt-gh-pages origin/gh-pages
+          mkdir -p /tmp/myt-gh-pages/data
+          cp out/radio-catalog-update.json /tmp/myt-gh-pages/data/radio-catalog-update.json
+          cp out/radio-enrichment-report.json /tmp/myt-gh-pages/data/radio-enrichment-report.json
+          cd /tmp/myt-gh-pages
+          git add data/radio-catalog-update.json data/radio-enrichment-report.json
+          if git diff --cached --quiet; then
+            echo "No radio catalog changes."
+            exit 0
+          fi
+          git commit -m "data: 更新电台目录在线补全字段"
+          git push origin HEAD:gh-pages

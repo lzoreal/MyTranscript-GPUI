@@ -219,10 +219,33 @@ object RadioParsing {
         val seen = HashSet<String>(8192)
         source.skipWs()
         when (source.peek()) {
-            '['.code -> parseStationArray(source, pool, listPool, out, seen)
-            '{'.code -> parseWrapper(source, pool, listPool, out, seen)
+            '['.code -> parseStationArray(source, pool, listPool, out, seen, sparse = false)
+            '{'.code -> parseWrapper(source, pool, listPool, out, seen, sparse = false)
             -1 -> return emptyList()
             else -> throw IllegalArgumentException("radio catalog must be a JSON array")
+        }
+        return out
+    }
+
+    /**
+     * 解析 GitHub Pages 下发的字段补全增量。
+     * 条目只需要 `stationuuid` 与要补的字段，不要求 name/url；合并时仅作为补全来源，不会新增电台。
+     */
+    fun parseOverrides(raw: String): List<RadioStation> =
+        if (raw.isBlank()) emptyList() else parseOverrides(StringReader(raw))
+
+    fun parseOverrides(reader: Reader): List<RadioStation> {
+        val source = JsonSource(reader)
+        val pool = HashMap<String, String>(256)
+        val listPool = HashMap<List<String>, List<String>>(64)
+        val out = ArrayList<RadioStation>(1024)
+        val seen = HashSet<String>(1024)
+        source.skipWs()
+        when (source.peek()) {
+            '['.code -> parseStationArray(source, pool, listPool, out, seen, sparse = true)
+            '{'.code -> parseWrapper(source, pool, listPool, out, seen, sparse = true)
+            -1 -> return emptyList()
+            else -> throw IllegalArgumentException("radio overrides must be a JSON object or array")
         }
         return out
     }
@@ -233,6 +256,7 @@ object RadioParsing {
         listPool: HashMap<List<String>, List<String>>,
         out: ArrayList<RadioStation>,
         seen: HashSet<String>,
+        sparse: Boolean,
     ) {
         source.skipWs()
         if (source.next() != '{'.code) throw IllegalArgumentException("expected '{'")
@@ -248,7 +272,7 @@ object RadioParsing {
             if (source.next() != ':'.code) throw IllegalArgumentException("expected ':'")
             source.skipWs()
             if (key == "stations" && source.peek() == '['.code) {
-                parseStationArray(source, pool, listPool, out, seen)
+                parseStationArray(source, pool, listPool, out, seen, sparse)
                 return
             }
             source.skipValue()
@@ -267,6 +291,7 @@ object RadioParsing {
         listPool: HashMap<List<String>, List<String>>,
         out: ArrayList<RadioStation>,
         seen: HashSet<String>,
+        sparse: Boolean,
     ) {
         source.skipWs()
         if (source.next() != '['.code) throw IllegalArgumentException("expected '['")
@@ -278,8 +303,11 @@ object RadioParsing {
         while (true) {
             source.skipWs()
             if (source.peek() == '{'.code) {
-                val station = parseStationObject(source, pool, listPool)
-                if (station != null && seen.add(station.url)) out.add(station)
+                val station = parseStationObject(source, pool, listPool, sparse)
+                val dedupeKey = if (station != null) {
+                    if (sparse) "id:${station.id}" else station.url
+                } else ""
+                if (station != null && seen.add(dedupeKey)) out.add(station)
             } else {
                 source.skipValue()
             }
@@ -296,6 +324,7 @@ object RadioParsing {
         source: JsonSource,
         pool: HashMap<String, String>,
         listPool: HashMap<List<String>, List<String>>,
+        sparse: Boolean,
     ): RadioStation? {
         source.skipWs()
         if (source.next() != '{'.code) throw IllegalArgumentException("expected '{'")
@@ -358,6 +387,31 @@ object RadioParsing {
                 '}'.code -> break
                 else -> throw IllegalArgumentException("expected ',' or '}'")
             }
+        }
+        if (sparse) {
+            if (id.isBlank()) return null
+            val sparseUrl = urlResolved.ifBlank { urlPlain }
+            return RadioStation(
+                id = id,
+                name = name,
+                url = sparseUrl,
+                tags = tags,
+                country = country,
+                city = city,
+                favicon = favicon,
+                codec = codec,
+                bitrate = bitrate,
+                homepage = homepage,
+                builtin = builtin,
+                categories = categories,
+                subcategories = subcategories,
+                altUrls = altUrls.distinct(),
+                epgConfig = epgConfig,
+                nowPlayingConfig = nowPlayingConfig,
+                metaType = metaType,
+                lyricsOffsetMs = lyricsOffsetMs.coerceAtLeast(0),
+                hq = hq,
+            )
         }
         if (name.isBlank()) return null
         val candidates = ArrayList<String>(2)
@@ -767,10 +821,12 @@ object RadioParsing {
         if (extras.isEmpty()) {
             return primary.map { it.ensureClassified() }
         }
-        val extrasReady = extras.map { it.ensureClassified() }
+        val extrasReady = extras.map { if (it.url.isBlank() || it.name.isBlank()) it else it.ensureClassified() }
         val extrasKeys = ArrayList<List<String>>(extrasReady.size)
         val byKey = HashMap<String, RadioStation>(extrasReady.size * 2)
         val enrichByKey = HashMap<String, RadioStation>(extrasReady.size)
+        val byId = HashMap<String, RadioStation>(extrasReady.size)
+        val enrichById = HashMap<String, RadioStation>(extrasReady.size)
         for (s in extrasReady) {
             val keys = stationKeys(s)
             extrasKeys.add(keys)
@@ -778,18 +834,29 @@ object RadioParsing {
                 byKey.putIfAbsent(k, s)
                 if (s.hasRadioMetadata()) enrichByKey.putIfAbsent(k, s)
             }
+            if (s.id.isNotBlank()) {
+                byId.putIfAbsent(s.id, s)
+                if (s.hasRadioMetadata()) enrichById.putIfAbsent(s.id, s)
+            }
         }
         val out = ArrayList<RadioStation>(primary.size + extrasReady.size)
         val usedKeys = HashSet<String>(primary.size * 3 + extrasReady.size)
+        val usedIds = HashSet<String>(primary.size + extrasReady.size)
         for (s in primary) {
             val sourceKeys = stationKeys(s)
-            val match = sourceKeys.firstNotNullOfOrNull { byKey[it] }
-            val enrich = sourceKeys.firstNotNullOfOrNull { enrichByKey[it] } ?: match
+            val match = byId[s.id] ?: sourceKeys.firstNotNullOfOrNull { byKey[it] }
+            val enrich = enrichById[s.id]
+                ?: sourceKeys.firstNotNullOfOrNull { enrichByKey[it] }
+                ?: match
             out.add(s.enrichFrom(enrich).ensureClassified())
             usedKeys.addAll(sourceKeys)
+            if (s.id.isNotBlank()) usedIds.add(s.id)
         }
         for (i in extrasReady.indices) {
             val s = extrasReady[i]
+            // 稀疏补全条目没有可播放地址 / 台名，只用于 enrich 已有电台，不能作为新台追加。
+            if (s.url.isBlank() || s.name.isBlank()) continue
+            if (s.id.isNotBlank() && s.id in usedIds) continue
             if (category != "all" && !s.matches(category)) continue
             val keys = extrasKeys[i]
             var duplicate = false
@@ -800,9 +867,11 @@ object RadioParsing {
                 }
             }
             if (!duplicate) {
-                val enrich = keys.firstNotNullOfOrNull { enrichByKey[it] }
+                val enrich = enrichById[s.id]
+                    ?: keys.firstNotNullOfOrNull { enrichByKey[it] }
                 out.add(s.enrichFrom(enrich).ensureClassified())
                 usedKeys.addAll(keys)
+                if (s.id.isNotBlank()) usedIds.add(s.id)
             }
         }
         return out
@@ -810,13 +879,20 @@ object RadioParsing {
 
     /** 在线/旧缓存缺少元数据时，用同台的种子/在线结果补全；已有字段不覆盖。 */
     private fun RadioStation.hasRadioMetadata(): Boolean =
-        altUrls.isNotEmpty() || epgConfig.isNotBlank() || nowPlayingConfig.isNotBlank() ||
+        favicon.isNotBlank() || homepage.isNotBlank() || country.isNotBlank() ||
+            codec.isNotBlank() || bitrate > 0 ||
+            altUrls.isNotEmpty() || epgConfig.isNotBlank() || nowPlayingConfig.isNotBlank() ||
             metaType.isNotBlank() || city.isNotBlank() || lyricsOffsetMs != 0 || hq
 
     private fun RadioStation.enrichFrom(seed: RadioStation?): RadioStation {
         if (seed == null || seed === this) return this
         val needClass = categories.isEmpty() && seed.categories.isNotEmpty()
         val needMeta = (!hasRadioMetadata() && seed.hasRadioMetadata()) ||
+            (favicon.isBlank() && seed.favicon.isNotBlank()) ||
+            (homepage.isBlank() && seed.homepage.isNotBlank()) ||
+            (country.isBlank() && seed.country.isNotBlank()) ||
+            (codec.isBlank() && seed.codec.isNotBlank()) ||
+            (bitrate == 0 && seed.bitrate > 0) ||
             (altUrls.isEmpty() && seed.altUrls.isNotEmpty()) ||
             (epgConfig.isBlank() && seed.epgConfig.isNotBlank()) ||
             (nowPlayingConfig.isBlank() && seed.nowPlayingConfig.isNotBlank()) ||
@@ -826,6 +902,11 @@ object RadioParsing {
             (!hq && seed.hq)
         if (!needClass && !needMeta) return this
         return copy(
+            favicon = if (favicon.isBlank()) seed.favicon else favicon,
+            homepage = if (homepage.isBlank()) seed.homepage else homepage,
+            country = if (country.isBlank()) seed.country else country,
+            codec = if (codec.isBlank()) seed.codec else codec,
+            bitrate = if (bitrate == 0) seed.bitrate else bitrate,
             tags = if (needClass) seed.tags else tags,
             categories = if (needClass) seed.categories else categories,
             subcategories = if (needClass) seed.subcategories else subcategories,
@@ -1224,7 +1305,7 @@ class RadioRepository(
                 }
                 writeCache(merged, source)
             }
-            if (!cacheIsFresh || offlineOnly) scheduleBackgroundRefresh(merged)
+            if (!metaMatches || !cacheIsFresh || offlineOnly) scheduleBackgroundRefresh(merged)
             val useFallback = !cacheIsFresh || offlineOnly
             remember(merged, useFallback)
             return Loaded(merged, useFallback)
@@ -1319,11 +1400,18 @@ class RadioRepository(
                 )
             }
         }
+        val hostedJob = async {
+            safeList {
+                RadioParsing.parseOverrides(get(RADIO_UPDATE_URL, "application/json,*/*;q=0.8"))
+            }
+        }
         val coolTv = coolTvJob.await()
         val rb = rbJobs.awaitAll().flatten()
         val dero = deroJob.await()
         val soma = somaJob.await()
-        coolTv + rb + dero + soma
+        val hosted = hostedJob.await()
+        // GitHub Pages 补全包排在最前，只在字段缺失时生效；优先于零散在线源补齐长尾。
+        hosted + coolTv + rb + dero + soma
     }
 
     private suspend fun fetchDeroverda(): List<RadioStation> = coroutineScope {
@@ -1485,12 +1573,14 @@ class RadioRepository(
         const val NETWORK_FETCH_CONCURRENCY = 6
         const val CACHE_TTL_MS = 12 * 60 * 60 * 1000L
         const val OFFLINE_REFRESH_INTERVAL_MS = 6 * 60 * 60 * 1000L
-        const val CACHE_SCHEMA = 4
+        const val CACHE_SCHEMA = 5
         /** 紧凑二进制缓存文件；[CACHE_SCHEMA] 变化时旧文件由 meta 校验或格式头自然失效并重建。 */
         const val CACHE_BIN_NAME = "catalog.bin"
         const val LEGACY_CACHE_NAME = "catalog.json"
         const val CACHE_META_NAME = "catalog.meta.json"
         const val COOLTV_CATALOG_URL = "https://cooltv.top/radio_public.json"
+        /** GitHub Pages 托管的在线补全包；由 scripts/radio_enrich.py 周期生成。 */
+        const val RADIO_UPDATE_URL = "https://lzoreal.github.io/MyTranscript-GPUI/data/radio-catalog-update.json"
         private const val DEFAULT_USER_AGENT = "MyTranscript-Android/0.1"
         private const val BROWSER_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
