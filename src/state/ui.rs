@@ -41,7 +41,20 @@ pub struct Ui {
     sheet_ghost: bool,
     toast_gen: u64,
     toast_last: Option<String>,
+    /// toast 到点后先进入淡出，清理由下一次 tick 完成。
+    toast_fading: bool,
     player_open: bool,
+    /// 播放器上一帧状态、每次开合世代、正在退场的世代。
+    player_open_last: bool,
+    player_gen: u64,
+    player_closing: Option<u64>,
+    /// 迷你播放器可见性上一帧与世代：切集不重播淡入，只在重新出现时播。
+    mini_visible_last: bool,
+    mini_gen: u64,
+    /// 查词面板上一帧快照、世代与退场残影。
+    word_last: Option<WordPanel>,
+    word_gen: u64,
+    word_closing: Option<(WordPanel, u64)>,
     /// 全屏壁纸模式（真壳 `body.wallpaper-mode` + `#wallpaper` 层，与主题包无关）
     wallpaper_open: bool,
     /// 壁纸样式面板（真壳 `#wpStylePanel`）
@@ -56,6 +69,14 @@ pub struct Ui {
     theme_pop_open: bool,
     /// 主题弹层每次打开自增，用于让 GPUI 动画 id 不缓存上一次完成态。
     theme_pop_gen: u64,
+    /// 主题弹层上一帧开关与正在退场的世代。
+    theme_pop_last: bool,
+    theme_pop_closing: Option<u64>,
+    /// 发现页页签 / 设置分组切换世代：用来给正文做轻换场，页头不重播。
+    disc_tab_last: u8,
+    disc_tab_gen: u64,
+    set_sec_last: usize,
+    set_sec_gen: u64,
     /// 主题弹层上一帧实际绘制矩形 (x, y, w, h)：外点判定按真实面板边界，不写死 310×402。
     theme_pop_rect: Option<(f32, f32, f32, f32)>,
     /// 「外观与主题」快切记住的最近浅色/深色主题
@@ -116,6 +137,8 @@ pub struct Ui {
     disc_ye_lang: String,
     /// 年度榜单来源类型：`editorial` / `platform_chart` / `audience_choice` 等，空串为全部。
     disc_ye_source: String,
+    /// 年度榜单对象：`show`（默认）/ `episode` / `channel`，避免单集榜、频道榜混进节目榜。
+    disc_ye_subject: String,
     /// 监控主题年度档案：是否选中「全部年份」目录（与 year=0 分开，0 表示默认最新年份）。
     disc_ye_all: bool,
     /// 监控主题当前聚焦的原榜 id、分区与分页（每页 10 条）。
@@ -380,7 +403,16 @@ impl Ui {
             sheet_ghost: false,
             toast_gen: 0,
             toast_last: None,
+            toast_fading: false,
             player_open: false,
+            player_open_last: false,
+            player_gen: 0,
+            player_closing: None,
+            mini_visible_last: false,
+            mini_gen: 0,
+            word_last: None,
+            word_gen: 0,
+            word_closing: None,
             wallpaper_open: false,
             wp_style_open: false,
             wp_style: crate::player::wallpaper::WpStyle::load(),
@@ -388,6 +420,12 @@ impl Ui {
             wp_fs: false,
             theme_pop_open: false,
             theme_pop_gen: 0,
+            theme_pop_last: false,
+            theme_pop_closing: None,
+            disc_tab_last: 0,
+            disc_tab_gen: 0,
+            set_sec_last: 0,
+            set_sec_gen: 0,
             theme_pop_rect: None,
             theme_pair: crate::theme::ThemePair::load(),
             tools_hint_open: false,
@@ -427,6 +465,7 @@ impl Ui {
             disc_ye_outlet: String::new(),
             disc_ye_lang: String::new(),
             disc_ye_source: String::new(),
+            disc_ye_subject: "show".into(),
             disc_ye_all: false,
             disc_ye_list: String::new(),
             disc_ye_section: 0,
@@ -648,6 +687,60 @@ impl Ui {
     pub fn player_open_mut(&mut self) -> &mut bool {
         &mut self.player_open
     }
+    pub fn player_open_last(&self) -> bool {
+        self.player_open_last
+    }
+    pub fn player_open_last_mut(&mut self) -> &mut bool {
+        &mut self.player_open_last
+    }
+    pub fn player_gen(&self) -> u64 {
+        self.player_gen
+    }
+    pub fn player_gen_mut(&mut self) -> &mut u64 {
+        &mut self.player_gen
+    }
+    pub fn player_closing(&self) -> Option<u64> {
+        self.player_closing
+    }
+    pub fn player_closing_mut(&mut self) -> &mut Option<u64> {
+        &mut self.player_closing
+    }
+    pub fn mini_visible_last(&self) -> bool {
+        self.mini_visible_last
+    }
+    pub fn mini_visible_last_mut(&mut self) -> &mut bool {
+        &mut self.mini_visible_last
+    }
+    pub fn mini_gen(&self) -> u64 {
+        self.mini_gen
+    }
+    pub fn mini_gen_mut(&mut self) -> &mut u64 {
+        &mut self.mini_gen
+    }
+    pub fn toast_fading(&self) -> bool {
+        self.toast_fading
+    }
+    pub fn toast_fading_mut(&mut self) -> &mut bool {
+        &mut self.toast_fading
+    }
+    pub fn word_last(&self) -> &Option<WordPanel> {
+        &self.word_last
+    }
+    pub fn word_last_mut(&mut self) -> &mut Option<WordPanel> {
+        &mut self.word_last
+    }
+    pub fn word_gen(&self) -> u64 {
+        self.word_gen
+    }
+    pub fn word_gen_mut(&mut self) -> &mut u64 {
+        &mut self.word_gen
+    }
+    pub fn word_closing(&self) -> Option<(WordPanel, u64)> {
+        self.word_closing.clone()
+    }
+    pub fn word_closing_mut(&mut self) -> &mut Option<(WordPanel, u64)> {
+        &mut self.word_closing
+    }
     pub fn float_open(&self) -> bool {
         self.float_open
     }
@@ -692,6 +785,42 @@ impl Ui {
     }
     pub fn theme_pop_gen_mut(&mut self) -> &mut u64 {
         &mut self.theme_pop_gen
+    }
+    pub fn theme_pop_last(&self) -> bool {
+        self.theme_pop_last
+    }
+    pub fn theme_pop_last_mut(&mut self) -> &mut bool {
+        &mut self.theme_pop_last
+    }
+    pub fn theme_pop_closing(&self) -> Option<u64> {
+        self.theme_pop_closing
+    }
+    pub fn theme_pop_closing_mut(&mut self) -> &mut Option<u64> {
+        &mut self.theme_pop_closing
+    }
+    pub fn disc_tab_last(&self) -> u8 {
+        self.disc_tab_last
+    }
+    pub fn disc_tab_last_mut(&mut self) -> &mut u8 {
+        &mut self.disc_tab_last
+    }
+    pub fn disc_tab_gen(&self) -> u64 {
+        self.disc_tab_gen
+    }
+    pub fn disc_tab_gen_mut(&mut self) -> &mut u64 {
+        &mut self.disc_tab_gen
+    }
+    pub fn set_sec_last(&self) -> usize {
+        self.set_sec_last
+    }
+    pub fn set_sec_last_mut(&mut self) -> &mut usize {
+        &mut self.set_sec_last
+    }
+    pub fn set_sec_gen(&self) -> u64 {
+        self.set_sec_gen
+    }
+    pub fn set_sec_gen_mut(&mut self) -> &mut u64 {
+        &mut self.set_sec_gen
     }
     pub fn theme_pop_rect(&self) -> Option<(f32, f32, f32, f32)> {
         self.theme_pop_rect
@@ -854,6 +983,12 @@ impl Ui {
     }
     pub fn disc_ye_source_mut(&mut self) -> &mut String {
         &mut self.disc_ye_source
+    }
+    pub fn disc_ye_subject(&self) -> &str {
+        &self.disc_ye_subject
+    }
+    pub fn disc_ye_subject_mut(&mut self) -> &mut String {
+        &mut self.disc_ye_subject
     }
     pub fn disc_ye_all(&self) -> bool {
         self.disc_ye_all

@@ -821,11 +821,36 @@ impl AppState {
                 },
             ),
         ));
+        let closing = self.ui.theme_pop_closing().is_some() && !self.ui.theme_pop_open();
+        let pop_generation = self.ui.theme_pop_gen();
         panel
             .with_animation(
-                ("theme-pop-in", self.ui.theme_pop_gen()),
-                Animation::new(crate::motion::anim_dur(160)).with_easing(gpui::ease_out_quint()),
-                |el, t| el.opacity(t).top(px(62. - 4. * (1. - t))),
+                gpui::ElementId::Name(
+                    format!(
+                        "theme-pop-{}-{pop_generation}",
+                        if closing { "out" } else { "in" }
+                    )
+                    .into(),
+                ),
+                Animation::new(crate::motion::anim_dur(if closing {
+                    crate::motion::THEME_POP_OUT_MS
+                } else {
+                    crate::motion::THEME_POP_IN_MS
+                }))
+                .with_easing(move |t| {
+                    if closing {
+                        t * t
+                    } else {
+                        1. - (1. - t).powi(5)
+                    }
+                }),
+                move |el, t| {
+                    if closing {
+                        el.opacity(1. - t).top(px(62. - 4. * t))
+                    } else {
+                        el.opacity(t).top(px(62. - 4. * (1. - t)))
+                    }
+                },
             )
             .into_any_element()
     }

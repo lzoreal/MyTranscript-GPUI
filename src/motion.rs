@@ -109,6 +109,33 @@ const HOVER_FADE_TAU_SECS: f32 = 0.044;
 /// hover 弹簧与表驱动渐变的统一收尾窗口：残差 < 0.5%，移出后挂载/清理最长保留到此刻。
 pub const HOVER_SETTLE_SECS: f32 = 0.30;
 
+/// 桌面端瞬时界面的语义时长（ms）：进场略缓，退场更快，统一落在 120–240ms。
+/// 这些常量只决定 `with_animation` 的窗口，实际动画仍必须走 [`anim_dur`] 以受减弱动效门控。
+pub const PLAYER_ENTER_MS: u64 = 220;
+pub const PLAYER_EXIT_MS: u64 = 160;
+pub const TOAST_ENTER_MS: u64 = 220;
+pub const TOAST_EXIT_MS: u64 = 150;
+pub const MINI_ENTER_MS: u64 = 180;
+pub const WORD_IN_MS: u64 = 180;
+pub const WORD_OUT_MS: u64 = 140;
+pub const THEME_POP_IN_MS: u64 = 160;
+pub const THEME_POP_OUT_MS: u64 = 120;
+/// 页内切页签/设置分组时的内容轻换场（只动正文，不重播页头）。
+pub const PANE_SWAP_MS: u64 = 180;
+
+/// 页内内容轻换场：180ms ease-out-quint 淡入 + 6px 上浮，只包切换的正文区。
+/// geometry wrapper 由调用方保持原有布局，这里只加 `.relative()` 做位移。
+pub fn swap_in<E>(el: E, key: &'static str, generation: u64) -> impl gpui::IntoElement
+where
+    E: gpui::Styled + gpui::IntoElement + 'static,
+{
+    el.with_animation(
+        gpui::ElementId::Name(format!("swap-{key}-{generation}").into()),
+        gpui::Animation::new(anim_dur(PANE_SWAP_MS)).with_easing(gpui::ease_out_quint()),
+        |el, t| el.opacity(t).relative().top(gpui::px(6. * (1. - t))),
+    )
+}
+
 /// 弹簧阶跃响应（0→1）：`secs` 为经过的秒数，返回 0..1。
 /// 刚度 300 / 阻尼 34 → 阻尼比约 0.98，几乎不回弹；320ms 走到 97.9%，400ms 走到 99.4%。
 pub fn spring_step(secs: f32) -> f32 {
@@ -602,6 +629,22 @@ mod tests {
         // 同一个 on_hover 布尔重复送出，不应重置当前进度
         assert!(!m.set_hovered("btn", true));
         assert_eq!(m.fade("btn"), mid);
+    }
+
+    /// 瞬时浮层：进场不拖沓，退场必须快于进场且不短于 100ms。
+    #[test]
+    fn transient_surface_tokens_stay_brisk_and_exit_faster() {
+        for (enter, exit) in [
+            (PLAYER_ENTER_MS, PLAYER_EXIT_MS),
+            (TOAST_ENTER_MS, TOAST_EXIT_MS),
+            (WORD_IN_MS, WORD_OUT_MS),
+            (THEME_POP_IN_MS, THEME_POP_OUT_MS),
+        ] {
+            assert!((120..=240).contains(&enter), "enter={enter}");
+            assert!(exit <= enter && exit >= 100, "enter={enter} exit={exit}");
+        }
+        assert_eq!(MINI_ENTER_MS, 180);
+        assert_eq!(PANE_SWAP_MS, 180);
     }
 
     /// AES-14：chrome 与墙面共用的弹簧曲线（刚度 300 / 阻尼 34）。

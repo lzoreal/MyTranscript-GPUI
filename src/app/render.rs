@@ -71,6 +71,115 @@ impl Render for AppState {
             *self.ui.toast_last_mut() = self.ui.toast().clone();
             *self.ui.toast_gen_mut() += 1;
         }
+        // 播放器覆盖层：开合都递增世代；关掉后保留退场层，160ms 后再卸载。
+        if self.ui.player_open() != self.ui.player_open_last() {
+            let prev = self.ui.player_open_last();
+            let open = self.ui.player_open();
+            *self.ui.player_open_last_mut() = open;
+            *self.ui.player_gen_mut() += 1;
+            let g = self.ui.player_gen();
+            if open {
+                *self.ui.player_closing_mut() = None;
+            } else if prev && !crate::motion::reduced_motion() {
+                *self.ui.player_closing_mut() = Some(g);
+                let ms = crate::motion::anim_ms(crate::motion::PLAYER_EXIT_MS + 40);
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(ms))
+                        .await;
+                    let _ = this.update(cx, |this, cx| {
+                        if this.ui.player_closing() == Some(g) {
+                            *this.ui.player_closing_mut() = None;
+                            cx.notify();
+                        }
+                    });
+                })
+                .detach();
+            }
+        }
+        // 页内 tab / 设置分组切换世代：只在对应页面里记录，避免离页改状态导致入场叠动画。
+        if self.ui.page() == Page::Discover {
+            if self.ui.disc_tab() != self.ui.disc_tab_last() {
+                *self.ui.disc_tab_last_mut() = self.ui.disc_tab();
+                *self.ui.disc_tab_gen_mut() += 1;
+            }
+        } else {
+            *self.ui.disc_tab_last_mut() = self.ui.disc_tab();
+        }
+        if self.ui.page() == Page::Settings {
+            if self.ui.set_sec() != self.ui.set_sec_last() {
+                *self.ui.set_sec_last_mut() = self.ui.set_sec();
+                *self.ui.set_sec_gen_mut() += 1;
+            }
+        } else {
+            *self.ui.set_sec_last_mut() = self.ui.set_sec();
+        }
+        // 迷你播放器：只在「不可见 → 可见」时递增世代；切集保持整条稳定，不闪出重来。
+        let mini_wanted = !self.ui.player_open()
+            && !self.ui.immersive()
+            && self.ui.page() != Page::Reader
+            && !self.prefs.pack().poster()
+            && self.current_episode().is_some();
+        if mini_wanted != self.ui.mini_visible_last() {
+            *self.ui.mini_visible_last_mut() = mini_wanted;
+            if mini_wanted {
+                *self.ui.mini_gen_mut() += 1;
+            }
+        }
+        // 查词面板：关闭时把上一份快照留给退场残影，140ms 后清掉。
+        if self.ui.word().is_some() != self.ui.word_last().is_some() {
+            let prev = self.ui.word_last().clone();
+            let cur = self.ui.word().clone();
+            *self.ui.word_last_mut() = cur.clone();
+            *self.ui.word_gen_mut() += 1;
+            let g = self.ui.word_gen();
+            if cur.is_some() {
+                *self.ui.word_closing_mut() = None;
+            } else if let Some(prev_panel) = prev
+                && !crate::motion::reduced_motion()
+            {
+                *self.ui.word_closing_mut() = Some((prev_panel, g));
+                let ms = crate::motion::anim_ms(crate::motion::WORD_OUT_MS + 40);
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(ms))
+                        .await;
+                    let _ = this.update(cx, |this, cx| {
+                        if matches!(this.ui.word_closing(), Some((_, cg)) if cg == g) {
+                            *this.ui.word_closing_mut() = None;
+                            cx.notify();
+                        }
+                    });
+                })
+                .detach();
+            }
+        }
+        // 主题弹层：关闭后保留一小段退场层，120ms 后卸载。
+        if self.ui.theme_pop_open() != self.ui.theme_pop_last() {
+            let prev = self.ui.theme_pop_last();
+            let open = self.ui.theme_pop_open();
+            *self.ui.theme_pop_last_mut() = open;
+            *self.ui.theme_pop_gen_mut() += 1;
+            let g = self.ui.theme_pop_gen();
+            if open {
+                *self.ui.theme_pop_closing_mut() = None;
+            } else if prev && !crate::motion::reduced_motion() {
+                *self.ui.theme_pop_closing_mut() = Some(g);
+                let ms = crate::motion::anim_ms(crate::motion::THEME_POP_OUT_MS + 40);
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(ms))
+                        .await;
+                    let _ = this.update(cx, |this, cx| {
+                        if this.ui.theme_pop_closing() == Some(g) {
+                            *this.ui.theme_pop_closing_mut() = None;
+                            cx.notify();
+                        }
+                    });
+                })
+                .detach();
+            }
+        }
         // 输入焦点同步到窗口：`MYT_FIELD` 注入只改 `field_focus`，不走点击路径，
         // 而字符/IME 只有窗口焦点落在 `field_handle` 上才会送进 handler ——
         // 不补这一下，自动化打字全部丢失。
@@ -726,7 +835,7 @@ impl Render for AppState {
             {
                 root = root.child(self.poster_locate_btn(&p, cx));
             }
-            if self.ui.theme_pop_open() {
+            if self.ui.theme_pop_open() || self.ui.theme_pop_closing().is_some() {
                 root = root.child(self.theme_picker_layer(&p, vw, cx));
             }
             if let Some(live) = self.live_bar_layer(&p, cx) {
@@ -735,21 +844,13 @@ impl Render for AppState {
             if let Some(clip) = self.clip_now_layer(&p, cx) {
                 root = root.child(clip);
             }
-            if self.ui.player_open() {
-                let overlay = self.player_overlay(&p, window, cx).with_animation(
-                    ("player-in", self.ui.page_gen()),
-                    Animation::new(crate::motion::anim_dur(220))
-                        .with_easing(gpui::ease_out_quint()),
-                    |el, t| el.opacity(t).top(px(12.0 * (1.0 - t))),
-                );
-                root = root.child(overlay);
+            if self.ui.player_open() || self.ui.player_closing().is_some() {
+                root = root.child(self.player_layer(&p, window, cx, true));
             }
             if self.ui.sheet().is_some() || self.ui.sheet_closing().is_some() {
                 root = root.child(self.sheet_overlay(&p, vw, cx));
             }
-            if self.ui.page() == Page::Reader || self.ui.word().is_some() {
-                root = root.child(self.word_panel_layer(&p, cx));
-            }
+            root = root.child(self.word_panel_layer(&p, cx));
             root = root.child(self.study_sheet_layer(&p, cx));
             root = root.child(self.quote_card_layer(&p, cx));
             if let Some(ask) = self.excerpt_clear_layer(&p, cx) {
@@ -900,7 +1001,7 @@ impl Render for AppState {
             root = root.child(self.poster_series_rail(&p, vw, cx));
             root = root.child(self.poster_notes_rail(&p, vw, cx));
         }
-        if self.ui.theme_pop_open() {
+        if self.ui.theme_pop_open() || self.ui.theme_pop_closing().is_some() {
             root = root.child(self.theme_picker_layer(&p, vw, cx));
         }
         if let Some(live) = self.live_bar_layer(&p, cx) {
@@ -912,23 +1013,20 @@ impl Render for AppState {
 
         // 整屏阅读器的底 dock 由 player_overlay 提供；没有当前集时不叠，露出读者的空态。
         if self.ui.player_open() || (surv_reader && self.current_episode().is_some()) {
-            // 注意：这里不能写 `.relative()` —— 覆盖层自己是 `.absolute().top_0().left_0().size_full()`，
-            // 在动画闭包里再 `.relative()` 会把定位改回相对定位，变成流内元素把整页挤成 0 宽
-            // （默认主题一开播放器就白屏的元凶）。`.top()` 直接作用在绝对定位层上即可。
-            let overlay = self.player_overlay(&p, window, cx).with_animation(
-                ("player-in", self.ui.page_gen()),
-                Animation::new(crate::motion::anim_dur(220)).with_easing(gpui::ease_out_quint()),
-                |el, t| el.opacity(t).top(px(12.0 * (1.0 - t))),
-            );
-            root = root.child(overlay);
+            root = root.child(self.player_layer(
+                &p,
+                window,
+                cx,
+                !self.ui.player_open() && !surv_reader,
+            ));
+        } else if self.ui.player_closing().is_some() {
+            root = root.child(self.player_layer(&p, window, cx, true));
         }
         if self.ui.sheet().is_some() || self.ui.sheet_closing().is_some() {
             root = root.child(self.sheet_overlay(&p, vw, cx));
         }
         // 阅读页的查词面板（position:fixed 语义，挂在窗口根）
-        if self.ui.page() == Page::Reader || self.ui.word().is_some() {
-            root = root.child(self.word_panel_layer(&p, cx));
-        }
+        root = root.child(self.word_panel_layer(&p, cx));
         // AI 学英语浮层（任何页面都能开，真壳是全局 fixed 面板）
         root = root.child(self.study_sheet_layer(&p, cx));
         // 金句卡预览（真壳 #quoteCardWrap）同样全局，且压在最上

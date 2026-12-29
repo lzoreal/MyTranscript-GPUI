@@ -6,8 +6,47 @@ use crate::pages::MONO;
 use crate::player::*;
 use crate::theme::Palette;
 use crate::ui::{self};
-use gpui::{Context, Div, Window, div, px};
+use gpui::{Animation, AnimationExt, AnyElement, Context, Div, IntoElement, Window, div, px};
 impl AppState {
+    /// 播放器覆盖层的进出场包装：进场 220ms 上浮淡入；关掉后保留 160ms 加速退回淡出。
+    /// `animate_out` 由调用方传入：Surveillance 阅读页常驻播放器时不走退场。
+    ///
+    /// 覆盖层自身是 `.absolute().top_0().left_0().size_full()`，动画闭包只能直接改 `.top()`，
+    /// 不能再加 `.relative()`，否则会退回流内布局把整页挤成 0 宽。
+    pub fn player_layer(
+        &mut self,
+        p: &Palette,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        animate_out: bool,
+    ) -> AnyElement {
+        let closing = animate_out && self.ui.player_closing().is_some() && !self.ui.player_open();
+        let player_generation = self.ui.player_gen();
+        let page_gen = self.ui.page_gen();
+        let overlay = self.player_overlay(p, window, cx);
+        if closing {
+            overlay
+                .with_animation(
+                    ("player-out", player_generation),
+                    Animation::new(crate::motion::anim_dur(crate::motion::PLAYER_EXIT_MS))
+                        .with_easing(|d| d * d),
+                    |el, t| el.opacity(1. - t).top(px(8. * t)),
+                )
+                .into_any_element()
+        } else {
+            overlay
+                .with_animation(
+                    gpui::ElementId::Name(
+                        format!("player-in-{player_generation}-{page_gen}").into(),
+                    ),
+                    Animation::new(crate::motion::anim_dur(crate::motion::PLAYER_ENTER_MS))
+                        .with_easing(gpui::ease_out_quint()),
+                    |el, t| el.opacity(t).top(px(12. * (1. - t))),
+                )
+                .into_any_element()
+        }
+    }
+
     /// 全屏播放器：封面 + 八枚芯片 + 可点的进度线 + 运输键 + 文字稿条。
     pub fn player_overlay(
         &mut self,

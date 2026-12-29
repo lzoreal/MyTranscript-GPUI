@@ -226,7 +226,11 @@ impl AppState {
                         .child(name.to_string()),
                 )
             })
-            .child(pane);
+            .child(crate::motion::swap_in(
+                pane,
+                "set-sec",
+                self.ui.set_sec_gen(),
+            ));
         div()
             .flex()
             .flex_col()

@@ -53,7 +53,7 @@ impl AppState {
         if self.tick_radio(cx) {
             dirty = true;
         }
-        if self.poll_toast() {
+        if self.poll_toast(cx) {
             dirty = true;
         }
         self.poll_tr_prime(cx);

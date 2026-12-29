@@ -306,6 +306,8 @@ impl AppState {
     /// 写一条自动消失的 toast，不触发重绘（供 tick 轮询里已有 dirty 标记的路径用）。
     pub(crate) fn arm_toast(&mut self, msg: impl Into<String>, ms: u64) {
         *self.ui.toast_mut() = Some(msg.into());
+        *self.ui.toast_fading_mut() = false;
+        *self.ui.toast_gen_mut() += 1;
         *self.ui.toast_hide_at_mut() = Some(std::time::Instant::now() + Duration::from_millis(ms));
     }
 

@@ -269,15 +269,38 @@ impl AppState {
     /// 视口级浮层：真壳 `#wordPanel` 是 `position:fixed`，必须挂在窗口根上，
     /// 不能挂在阅读页根里——那一层会被长稿撑高，`bottom:109px` 会落到视口外面。
     pub fn word_panel_layer(&mut self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
-        if self.ui.word().is_none() {
+        let (panel, ghost, word_generation) = if let Some(panel) = self.ui.word().clone() {
+            (panel, false, self.ui.word_gen())
+        } else if let Some((panel, g)) = self.ui.word_closing() {
+            (panel, true, g)
+        } else {
             return div().into_any_element();
-        }
+        };
+        let view = self.word_panel_for(panel, p, cx);
+        let animated = if ghost {
+            view.with_animation(
+                ("word-panel-out", word_generation),
+                Animation::new(crate::motion::anim_dur(crate::motion::WORD_OUT_MS))
+                    .with_easing(|d| d * d),
+                |el, t| el.opacity(1. - t).top(px(6. * t)),
+            )
+            .into_any_element()
+        } else {
+            view.with_animation(
+                ("word-panel-in", word_generation),
+                Animation::new(crate::motion::anim_dur(crate::motion::WORD_IN_MS))
+                    .with_easing(gpui::ease_out_quint()),
+                |el, t| el.opacity(t).top(px(6. * (1. - t))),
+            )
+            .into_any_element()
+        };
         div()
             .absolute()
             .right(px(16.))
             // 真壳 `bottom: calc(var(--dock,120px) + 14px)`，桌面端 dock 量到 95
             .bottom(px(109.))
-            .child(self.word_panel(p, cx))
+            .when(ghost, |d| d.occlude())
+            .child(animated)
             .into_any_element()
     }
 
@@ -286,6 +309,15 @@ impl AppState {
         let Some(panel) = self.ui.word().clone() else {
             return div().into_any_element();
         };
+        self.word_panel_for(panel, p, cx).into_any_element()
+    }
+
+    fn word_panel_for(
+        &mut self,
+        panel: WordPanel,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> impl gpui::IntoElement + gpui::Styled + 'static {
         let bright = p.ink;
         let mono = crate::pages::MONO;
 
@@ -500,6 +532,5 @@ impl AppState {
                 gpui::MouseButton::Left,
                 cx.listener(|_, _: &gpui::MouseDownEvent, _, cx| cx.stop_propagation()),
             )
-            .into_any_element()
     }
 }

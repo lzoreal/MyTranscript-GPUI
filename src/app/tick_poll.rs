@@ -238,17 +238,52 @@ impl AppState {
         dirty
     }
 
-    /// 提示条到点自动收起。
-    pub(crate) fn poll_toast(&mut self) -> bool {
+    /// 提示条到点先走 150ms 退场淡出，随后由独立定时器清理，避免透明层残留可点；
+    /// 减弱动效下直接收起。
+    pub(crate) fn poll_toast(&mut self, cx: &mut Context<Self>) -> bool {
+        let now = std::time::Instant::now();
         if let Some(at) = self.ui.toast_hide_at()
-            && std::time::Instant::now() >= at
+            && now >= at
         {
-            *self.ui.toast_mut() = None;
-            *self.ui.toast_hide_at_mut() = None;
-            if self.ui.undo().is_some() {
-                self.ui.set_undo(None);
+            if self.ui.toast().is_none() {
+                *self.ui.toast_hide_at_mut() = None;
+                *self.ui.toast_fading_mut() = false;
+                return true;
             }
-            return true;
+            if crate::motion::reduced_motion() {
+                *self.ui.toast_mut() = None;
+                *self.ui.toast_hide_at_mut() = None;
+                *self.ui.toast_fading_mut() = false;
+                if self.ui.undo().is_some() {
+                    self.ui.set_undo(None);
+                }
+                return true;
+            }
+            if !self.ui.toast_fading() {
+                *self.ui.toast_fading_mut() = true;
+                *self.ui.toast_hide_at_mut() = None;
+                let generation = self.ui.toast_gen();
+                let ms = crate::motion::anim_ms(crate::motion::TOAST_EXIT_MS + 20);
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(ms))
+                        .await;
+                    let _ = this.update(cx, |this, cx| {
+                        if this.ui.toast_fading() && this.ui.toast_gen() == generation {
+                            *this.ui.toast_mut() = None;
+                            *this.ui.toast_hide_at_mut() = None;
+                            *this.ui.toast_fading_mut() = false;
+                            if this.ui.undo().is_some() {
+                                this.ui.set_undo(None);
+                            }
+                            cx.notify();
+                        }
+                    });
+                })
+                .detach();
+                return true;
+            }
+            return false;
         }
         false
     }

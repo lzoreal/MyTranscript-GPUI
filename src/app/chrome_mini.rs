@@ -5,6 +5,21 @@ use crate::theme::{Kind, Palette};
 use crate::ui::{self};
 use gpui::{AnimationExt, AnyElement, Context, Div, div, px};
 impl AppState {
+    /// 迷你播放器整条淡入：id 用「可见世代」而不是单集 id，切集时不会整条闪出重播。
+    fn mini_enter<E>(&self, el: E) -> AnyElement
+    where
+        E: gpui::IntoElement + gpui::Styled + 'static,
+    {
+        let generation = self.ui.mini_gen();
+        el.with_animation(
+            ("mini-in", generation),
+            gpui::Animation::new(crate::motion::anim_dur(crate::motion::MINI_ENTER_MS))
+                .with_easing(gpui::ease_out_quint()),
+            |el, t| el.opacity(t),
+        )
+        .into_any_element()
+    }
+
     pub(crate) fn mini_player(&self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
         let Some(ep) = self.current_episode().cloned() else {
             return div().into_any_element();
@@ -60,168 +75,169 @@ impl AppState {
                     .child(icons::icon(icon, 13., p.muted))
             };
 
-            return div()
-                .id("mini-player")
-                .flex_none()
-                .w_full()
-                .px(px(22.))
-                .pt(px(8.))
-                .pb(px(10.))
-                .bg(p.panel)
-                .border_t_1()
-                .border_color(p.line)
-                .flex()
-                .items_center()
-                .gap(px(16.))
-                .child(
-                    div()
-                        .id("mini-cover")
-                        .size(px(48.))
-                        .flex_none()
-                        .border_1()
-                        .border_color(p.line2)
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .cursor_pointer()
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.open_player(cx);
-                        }))
-                        .child(ui::cover(
-                            self.rt.art(),
-                            ui::initial_of(&ep.show),
-                            46.,
-                            &ep.slug,
-                            0.,
-                        )),
-                )
-                .child(
-                    div()
-                        .id("mini-info")
-                        .flex()
-                        .flex_col()
-                        .gap(px(4.))
-                        .flex_1()
-                        .min_w_0()
-                        .cursor_pointer()
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.open_player(cx);
-                        }))
-                        .child(
-                            div()
-                                .text_size(px(13.5))
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .text_color(p.bright)
-                                .overflow_hidden()
-                                .whitespace_nowrap()
-                                .child(title_line.clone()),
-                        )
-                        .child(
-                            div()
-                                .text_size(px(11.))
-                                .font_family(mono)
-                                .text_color(p.muted)
-                                .overflow_hidden()
-                                .child(format!("{} · {}", ep.show.to_uppercase(), ep.date)),
-                        ),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(4.))
-                        .flex_none()
-                        .child(step("mini-prev", "skip_prev").on_click(cx.listener(
-                            |this, _, _, cx| {
-                                this.prev_episode();
-                                cx.notify();
-                            },
-                        )))
-                        .child(
-                            div()
-                                .id("mini-toggle")
-                                .relative()
-                                .size(px(44.))
-                                .rounded_full()
-                                .bg(p.accent)
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .cursor_pointer()
-                                .child(self.rt.motion().hover_wash(
-                                    "mini-toggle",
-                                    gpui::Hsla::from(p.bg).opacity(0.12),
-                                    px(999.),
-                                ))
-                                .child(icons::icon(
-                                    if self.library.playing() {
-                                        "pause"
-                                    } else {
-                                        "play"
-                                    },
-                                    16.,
-                                    p.on_accent,
-                                ))
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.toggle_play();
-                                    cx.notify();
-                                })),
-                        )
-                        .child(step("mini-next", "skip_next").on_click(cx.listener(
-                            |this, _, _, cx| {
-                                this.next_episode();
-                                cx.notify();
-                            },
-                        ))),
-                )
-                .child(
-                    div()
-                        .w(px(357.))
-                        .h(px(48.))
-                        .flex_none()
-                        .flex()
-                        .flex_col()
-                        .justify_center()
-                        .gap(px(10.))
-                        .child(ui::meter_anim(
-                            self.rt.motion(),
-                            p,
-                            ratio,
-                            3.,
-                            "mini-meter-a",
-                        ))
-                        .child(
-                            div().flex().justify_end().child(
+            return self.mini_enter(
+                div()
+                    .id("mini-player")
+                    .flex_none()
+                    .w_full()
+                    .px(px(22.))
+                    .pt(px(8.))
+                    .pb(px(10.))
+                    .bg(p.panel)
+                    .border_t_1()
+                    .border_color(p.line)
+                    .flex()
+                    .items_center()
+                    .gap(px(16.))
+                    .child(
+                        div()
+                            .id("mini-cover")
+                            .size(px(48.))
+                            .flex_none()
+                            .border_1()
+                            .border_color(p.line2)
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.open_player(cx);
+                            }))
+                            .child(ui::cover(
+                                self.rt.art(),
+                                ui::initial_of(&ep.show),
+                                46.,
+                                &ep.slug,
+                                0.,
+                            )),
+                    )
+                    .child(
+                        div()
+                            .id("mini-info")
+                            .flex()
+                            .flex_col()
+                            .gap(px(4.))
+                            .flex_1()
+                            .min_w_0()
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.open_player(cx);
+                            }))
+                            .child(
+                                div()
+                                    .text_size(px(13.5))
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .text_color(p.bright)
+                                    .overflow_hidden()
+                                    .whitespace_nowrap()
+                                    .child(title_line.clone()),
+                            )
+                            .child(
                                 div()
                                     .text_size(px(11.))
                                     .font_family(mono)
-                                    .text_color(p.dim)
-                                    .child(format!("{} / {}", clock(cur), clock(total as f32))),
+                                    .text_color(p.muted)
+                                    .overflow_hidden()
+                                    .child(format!("{} · {}", ep.show.to_uppercase(), ep.date)),
                             ),
-                        ),
-                )
-                .child(
-                    div()
-                        .id("mini-open")
-                        .relative()
-                        .size(px(28.))
-                        .flex_none()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .cursor_pointer()
-                        .child(self.rt.motion().hover_wash(
-                            "mini-open",
-                            gpui::Hsla::from(p.line2),
-                            px(0.),
-                        ))
-                        .child(icons::icon("chevron_down", 14., p.dim))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            *this.ui.player_open_mut() = false;
-                            cx.notify();
-                        })),
-                )
-                .into_any_element();
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(4.))
+                            .flex_none()
+                            .child(step("mini-prev", "skip_prev").on_click(cx.listener(
+                                |this, _, _, cx| {
+                                    this.prev_episode();
+                                    cx.notify();
+                                },
+                            )))
+                            .child(
+                                div()
+                                    .id("mini-toggle")
+                                    .relative()
+                                    .size(px(44.))
+                                    .rounded_full()
+                                    .bg(p.accent)
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .cursor_pointer()
+                                    .child(self.rt.motion().hover_wash(
+                                        "mini-toggle",
+                                        gpui::Hsla::from(p.bg).opacity(0.12),
+                                        px(999.),
+                                    ))
+                                    .child(icons::icon(
+                                        if self.library.playing() {
+                                            "pause"
+                                        } else {
+                                            "play"
+                                        },
+                                        16.,
+                                        p.on_accent,
+                                    ))
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.toggle_play();
+                                        cx.notify();
+                                    })),
+                            )
+                            .child(step("mini-next", "skip_next").on_click(cx.listener(
+                                |this, _, _, cx| {
+                                    this.next_episode();
+                                    cx.notify();
+                                },
+                            ))),
+                    )
+                    .child(
+                        div()
+                            .w(px(357.))
+                            .h(px(48.))
+                            .flex_none()
+                            .flex()
+                            .flex_col()
+                            .justify_center()
+                            .gap(px(10.))
+                            .child(ui::meter_anim(
+                                self.rt.motion(),
+                                p,
+                                ratio,
+                                3.,
+                                "mini-meter-a",
+                            ))
+                            .child(
+                                div().flex().justify_end().child(
+                                    div()
+                                        .text_size(px(11.))
+                                        .font_family(mono)
+                                        .text_color(p.dim)
+                                        .child(format!("{} / {}", clock(cur), clock(total as f32))),
+                                ),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .id("mini-open")
+                            .relative()
+                            .size(px(28.))
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .child(self.rt.motion().hover_wash(
+                                "mini-open",
+                                gpui::Hsla::from(p.line2),
+                                px(0.),
+                            ))
+                            .child(icons::icon("chevron_down", 14., p.dim))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                *this.ui.player_open_mut() = false;
+                                cx.notify();
+                            })),
+                    ),
+            );
         }
         // 监控美学真壳 `.dock` / `.mini-player`：贴底居中的宽条（≤1160），
         // 方角 + #334039 框 + 红色方形播放键与光晕、红色细进度条，位于底栏上方。
@@ -250,184 +266,189 @@ impl AppState {
                     )
                     .child(icons::icon(icon, 13., p.muted))
             };
-            return div()
-                .flex_none()
-                .w_full()
-                .flex()
-                .justify_center()
-                .px(px(20.))
-                .pb(px(12.))
-                .child(
-                    div()
-                        .id("mini-player")
-                        .flex()
-                        .items_center()
-                        .gap(px(16.))
-                        .w_full()
-                        .max_w(px(if self.ui.page() == crate::app::Page::Reader {
-                            880.
-                        } else {
-                            1160.
-                        }))
-                        .px(px(18.))
-                        .py(px(10.))
-                        .border_1()
-                        .border_color(edge)
-                        .bg(crate::theme::tokens::fixed_rgba_0a0e0cff())
-                        .shadow(vec![
-                            gpui::BoxShadow::new(
-                                px(0.),
-                                px(0.),
-                                gpui::Hsla::from(p.accent.opacity(0.24)),
+            return self.mini_enter(
+                div()
+                    .flex_none()
+                    .w_full()
+                    .flex()
+                    .justify_center()
+                    .px(px(20.))
+                    .pb(px(12.))
+                    .child(
+                        div()
+                            .id("mini-player")
+                            .flex()
+                            .items_center()
+                            .gap(px(16.))
+                            .w_full()
+                            .max_w(px(if self.ui.page() == crate::app::Page::Reader {
+                                880.
+                            } else {
+                                1160.
+                            }))
+                            .px(px(18.))
+                            .py(px(10.))
+                            .border_1()
+                            .border_color(edge)
+                            .bg(crate::theme::tokens::fixed_rgba_0a0e0cff())
+                            .shadow(vec![
+                                gpui::BoxShadow::new(
+                                    px(0.),
+                                    px(0.),
+                                    gpui::Hsla::from(p.accent.opacity(0.24)),
+                                )
+                                .blur_radius(px(34.))
+                                .spread_radius(px(-16.)),
+                            ])
+                            .child(
+                                div()
+                                    .id("mini-cover")
+                                    .size(px(48.))
+                                    .flex_none()
+                                    .border_1()
+                                    .border_color(p.line)
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.open_player(cx);
+                                    }))
+                                    .child(ui::cover(
+                                        self.rt.art(),
+                                        ui::initial_of(&ep.show),
+                                        46.,
+                                        &ep.slug,
+                                        0.,
+                                    )),
                             )
-                            .blur_radius(px(34.))
-                            .spread_radius(px(-16.)),
-                        ])
-                        .child(
-                            div()
-                                .id("mini-cover")
-                                .size(px(48.))
-                                .flex_none()
-                                .border_1()
-                                .border_color(p.line)
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .cursor_pointer()
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.open_player(cx);
-                                }))
-                                .child(ui::cover(
-                                    self.rt.art(),
-                                    ui::initial_of(&ep.show),
-                                    46.,
-                                    &ep.slug,
-                                    0.,
-                                )),
-                        )
-                        .child(
-                            div()
-                                .id("mini-info")
-                                .flex()
-                                .flex_col()
-                                .gap(px(4.))
-                                .flex_1()
-                                .min_w_0()
-                                .cursor_pointer()
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.open_player(cx);
-                                }))
-                                .child(
-                                    div()
-                                        .text_size(px(13.))
-                                        .font_weight(gpui::FontWeight::MEDIUM)
-                                        .text_color(p.bright)
-                                        .overflow_hidden()
-                                        .whitespace_nowrap()
-                                        .child(title_line.clone()),
-                                )
-                                .child(
-                                    div()
-                                        .font_family(mono)
-                                        .text_size(px(10.5))
-                                        .text_color(p.muted)
-                                        .overflow_hidden()
-                                        .whitespace_nowrap()
-                                        .child(format!("{} · {}", ep.show.to_uppercase(), ep.date)),
-                                ),
-                        )
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(2.))
-                                .flex_none()
-                                .child(step("mini-prev", "skip_prev").on_click(cx.listener(
-                                    |this, _, _, cx| {
-                                        this.prev_episode();
-                                        cx.notify();
-                                    },
-                                )))
-                                .child(
-                                    div()
-                                        .id("mini-toggle")
-                                        .relative()
-                                        .size(px(42.))
-                                        .bg(p.accent)
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .cursor_pointer()
-                                        .shadow(vec![
-                                            gpui::BoxShadow::new(
-                                                px(0.),
-                                                px(0.),
-                                                gpui::Hsla::from(p.accent.opacity(0.5)),
-                                            )
-                                            .blur_radius(px(16.)),
-                                        ])
-                                        .child(self.rt.motion().hover_wash(
-                                            "mini-toggle",
-                                            gpui::Hsla::from(p.bg).opacity(0.14),
-                                            px(0.),
-                                        ))
-                                        .child(icons::icon(
-                                            if self.library.playing() {
-                                                "pause"
-                                            } else {
-                                                "play"
-                                            },
-                                            16.,
-                                            crate::theme::tokens::white_solid(),
-                                        ))
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.toggle_play();
-                                            cx.notify();
-                                        })),
-                                )
-                                .child(step("mini-next", "skip_next").on_click(cx.listener(
-                                    |this, _, _, cx| {
-                                        this.next_episode();
-                                        cx.notify();
-                                    },
-                                ))),
-                        )
-                        .child(
-                            div()
-                                .flex_none()
-                                .w(px(if self.ui.page() == crate::app::Page::Reader {
-                                    360.
-                                } else {
-                                    520.
-                                }))
-                                .min_w(px(180.))
-                                .flex()
-                                .flex_col()
-                                .justify_center()
-                                .gap(px(9.))
-                                .child(ui::meter_anim(
-                                    self.rt.motion(),
-                                    p,
-                                    ratio,
-                                    3.,
-                                    "mini-meter-s",
-                                ))
-                                .child(
-                                    div().flex().justify_end().child(
+                            .child(
+                                div()
+                                    .id("mini-info")
+                                    .flex()
+                                    .flex_col()
+                                    .gap(px(4.))
+                                    .flex_1()
+                                    .min_w_0()
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.open_player(cx);
+                                    }))
+                                    .child(
+                                        div()
+                                            .text_size(px(13.))
+                                            .font_weight(gpui::FontWeight::MEDIUM)
+                                            .text_color(p.bright)
+                                            .overflow_hidden()
+                                            .whitespace_nowrap()
+                                            .child(title_line.clone()),
+                                    )
+                                    .child(
                                         div()
                                             .font_family(mono)
                                             .text_size(px(10.5))
                                             .text_color(p.muted)
+                                            .overflow_hidden()
+                                            .whitespace_nowrap()
                                             .child(format!(
-                                                "{} / {}",
-                                                clock(cur),
-                                                clock(total as f32)
+                                                "{} · {}",
+                                                ep.show.to_uppercase(),
+                                                ep.date
                                             )),
                                     ),
-                                ),
-                        ),
-                )
-                .into_any_element();
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(2.))
+                                    .flex_none()
+                                    .child(step("mini-prev", "skip_prev").on_click(cx.listener(
+                                        |this, _, _, cx| {
+                                            this.prev_episode();
+                                            cx.notify();
+                                        },
+                                    )))
+                                    .child(
+                                        div()
+                                            .id("mini-toggle")
+                                            .relative()
+                                            .size(px(42.))
+                                            .bg(p.accent)
+                                            .flex()
+                                            .items_center()
+                                            .justify_center()
+                                            .cursor_pointer()
+                                            .shadow(vec![
+                                                gpui::BoxShadow::new(
+                                                    px(0.),
+                                                    px(0.),
+                                                    gpui::Hsla::from(p.accent.opacity(0.5)),
+                                                )
+                                                .blur_radius(px(16.)),
+                                            ])
+                                            .child(self.rt.motion().hover_wash(
+                                                "mini-toggle",
+                                                gpui::Hsla::from(p.bg).opacity(0.14),
+                                                px(0.),
+                                            ))
+                                            .child(icons::icon(
+                                                if self.library.playing() {
+                                                    "pause"
+                                                } else {
+                                                    "play"
+                                                },
+                                                16.,
+                                                crate::theme::tokens::white_solid(),
+                                            ))
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.toggle_play();
+                                                cx.notify();
+                                            })),
+                                    )
+                                    .child(step("mini-next", "skip_next").on_click(cx.listener(
+                                        |this, _, _, cx| {
+                                            this.next_episode();
+                                            cx.notify();
+                                        },
+                                    ))),
+                            )
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .w(px(if self.ui.page() == crate::app::Page::Reader {
+                                        360.
+                                    } else {
+                                        520.
+                                    }))
+                                    .min_w(px(180.))
+                                    .flex()
+                                    .flex_col()
+                                    .justify_center()
+                                    .gap(px(9.))
+                                    .child(ui::meter_anim(
+                                        self.rt.motion(),
+                                        p,
+                                        ratio,
+                                        3.,
+                                        "mini-meter-s",
+                                    ))
+                                    .child(
+                                        div().flex().justify_end().child(
+                                            div()
+                                                .font_family(mono)
+                                                .text_size(px(10.5))
+                                                .text_color(p.muted)
+                                                .child(format!(
+                                                    "{} / {}",
+                                                    clock(cur),
+                                                    clock(total as f32)
+                                                )),
+                                        ),
+                                    ),
+                            ),
+                    ),
+            );
         }
         // 右下角悬浮药丸：位置保持不动，皮肤按各主题真壳 `.mini-player` / `.mini-play`
         // 规则取值（Glass2 白玻璃大圆角、LG 深海军蓝渐变+青紫渐变播放键、极简白胶囊、
@@ -556,76 +577,71 @@ impl AppState {
         } else {
             play_btn.bg(p.accent)
         };
-        pill.child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(12.))
-                .px(px(12.))
-                .py(px(10.))
-                .child(ui::cover(
-                    self.rt.art(),
-                    ui::initial_of(&ep.show),
-                    40.,
-                    &ep.slug,
-                    if p.pack == crate::theme::Pack::LiquidGlass {
-                        16.
-                    } else {
-                        8.
-                    },
-                ))
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .flex_1()
-                        .min_w_0()
-                        .child(
-                            div()
-                                .text_size(px(11.))
-                                .text_color(p.muted)
-                                .child(ui::tracked(&ep.show.to_uppercase())),
-                        )
-                        .child(
-                            div()
-                                .font_family(p.font())
-                                .text_size(px(12.5))
-                                .text_color(p.ink)
-                                .overflow_hidden()
-                                .child(title_line.clone()),
-                        ),
-                )
-                .child(
-                    play_btn
-                        .child(icons::icon(
-                            if self.library.playing() {
-                                "pause"
-                            } else {
-                                "play"
-                            },
-                            14.,
-                            play_icon_color,
-                        ))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.toggle_play();
-                            cx.notify();
-                        })),
-                ),
-        )
-        .child(div().px(px(12.)).pb(px(8.)).child(ui::meter_anim(
-            self.rt.motion(),
-            p,
-            ratio,
-            2.,
-            "mini-meter-b",
-        )))
-        // 首次出现/切集时轻微淡入，避免右下角药丸突兀闪现。
-        .with_animation(
-            gpui::ElementId::Name(format!("mini-in-{}", ep.id).into()),
-            gpui::Animation::new(crate::motion::anim_dur(180)).with_easing(gpui::ease_out_quint()),
-            |el, t| el.opacity(t),
-        )
-        .into_any_element()
+        pill = pill
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(12.))
+                    .px(px(12.))
+                    .py(px(10.))
+                    .child(ui::cover(
+                        self.rt.art(),
+                        ui::initial_of(&ep.show),
+                        40.,
+                        &ep.slug,
+                        if p.pack == crate::theme::Pack::LiquidGlass {
+                            16.
+                        } else {
+                            8.
+                        },
+                    ))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .text_color(p.muted)
+                                    .child(ui::tracked(&ep.show.to_uppercase())),
+                            )
+                            .child(
+                                div()
+                                    .font_family(p.font())
+                                    .text_size(px(12.5))
+                                    .text_color(p.ink)
+                                    .overflow_hidden()
+                                    .child(title_line.clone()),
+                            ),
+                    )
+                    .child(
+                        play_btn
+                            .child(icons::icon(
+                                if self.library.playing() {
+                                    "pause"
+                                } else {
+                                    "play"
+                                },
+                                14.,
+                                play_icon_color,
+                            ))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.toggle_play();
+                                cx.notify();
+                            })),
+                    ),
+            )
+            .child(div().px(px(12.)).pb(px(8.)).child(ui::meter_anim(
+                self.rt.motion(),
+                p,
+                ratio,
+                2.,
+                "mini-meter-b",
+            )));
+        self.mini_enter(pill)
     }
     pub(crate) fn toast_layer(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Option<Div> {
         let msg = self.ui.toast().clone()?;
@@ -640,6 +656,8 @@ impl AppState {
         } else {
             71.
         };
+        let toast_gen = self.ui.toast_gen();
+        let fading = self.ui.toast_fading();
         Some(
             div()
                 .absolute()
@@ -704,10 +722,25 @@ impl AppState {
                                 }),
                         )
                         .with_animation(
-                            ("toast-in", self.ui.toast_gen()),
-                            gpui::Animation::new(crate::motion::anim_dur(220))
-                                .with_easing(gpui::ease_out_quint()),
-                            |el, t| el.opacity(t).relative().bottom(px(8.0 * (1.0 - t))),
+                            gpui::ElementId::Name(
+                                format!("toast-{}-{toast_gen}", if fading { "out" } else { "in" })
+                                    .into(),
+                            ),
+                            gpui::Animation::new(crate::motion::anim_dur(if fading {
+                                crate::motion::TOAST_EXIT_MS
+                            } else {
+                                crate::motion::TOAST_ENTER_MS
+                            }))
+                            .with_easing(move |t| {
+                                if fading { t * t } else { 1. - (1. - t).powi(5) }
+                            }),
+                            move |el, t| {
+                                if fading {
+                                    el.opacity(1. - t).relative().bottom(px(-4.0 * t))
+                                } else {
+                                    el.opacity(t).relative().bottom(px(8.0 * (1.0 - t)))
+                                }
+                            },
                         ),
                 ),
         )

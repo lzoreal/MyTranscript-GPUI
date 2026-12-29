@@ -962,18 +962,25 @@ impl AppState {
             root = root.child(div().mt(px(14.)).child(self.year_end_card(p, cx)));
         } else {
             root = root.child(tabs_row);
+            // 切页签只让正文做 180ms 轻换场，页头与页签条保持不动。
+            let mut body = div();
             if let Some(chart) = chart_card {
-                root = root.child(chart);
+                body = body.child(chart);
             }
             if dtab == 1 {
-                root = root.child(online);
+                body = body.child(online);
             }
             if dtab == 2 {
-                root = root.child(directory);
+                body = body.child(directory);
             }
             if let Some(ye) = year_end_card {
-                root = root.child(ye);
+                body = body.child(ye);
             }
+            root = root.child(crate::motion::swap_in(
+                body,
+                "disc-tab",
+                self.ui.disc_tab_gen(),
+            ));
         }
         if (dtab == 2 || custom) && poster {
             let ext_n = self.library.custom().len();
