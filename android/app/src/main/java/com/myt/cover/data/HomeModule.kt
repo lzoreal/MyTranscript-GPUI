@@ -112,6 +112,7 @@ enum class HomeModule(
     ),
     RandomPick(
         "随机推荐",
+        defaultOn = false,
         category = HomeModuleCategory.Review,
         description = "随机挑一期，可随时换一期",
     ),

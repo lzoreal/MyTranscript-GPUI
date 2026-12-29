@@ -136,10 +136,12 @@ class HomeLayoutRulesTest {
                 HomeModule.Categories,
                 HomeModule.Achievements,
                 HomeModule.YearMonths,
+                HomeModule.RandomPick,
             ),
             HomeLayoutRules.DEFAULT_HIDDEN,
         )
-        assertFalse(HomeModule.RandomPick in HomeLayoutRules.DEFAULT_HIDDEN)
+        // 本轮新增的六个数据/回顾组件默认关闭，由用户从画廊主动添加。
+        assertTrue(HomeModule.RandomPick in HomeLayoutRules.DEFAULT_HIDDEN)
         // 首次安装 / 老版本没写过隐藏集合：默认关闭的新模块全部隐藏。
         assertEquals(
             HomeLayoutRules.DEFAULT_HIDDEN,

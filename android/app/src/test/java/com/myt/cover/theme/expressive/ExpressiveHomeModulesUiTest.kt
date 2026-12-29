@@ -323,8 +323,9 @@ class ExpressiveHomeModulesUiTest {
             "ex-home-calendar", "ex-home-stats", "ex-home-vocab", "ex-home-heatmap",
             "ex-home-milestone", "ex-home-categories", "ex-home-achievements", "ex-home-yearmonths",
         ).forEach { tag -> compose.onAllNodesWithTag(tag).assertCountEquals(0) }
-        // 默认开启的 RandomPick 不在默认隐藏集合内。
-        assertFalse(HomeModule.RandomPick in HomeLayoutRules.DEFAULT_HIDDEN)
+        // 随机推荐同样默认关闭，由添加组件画廊主动开启。
+        compose.onAllNodesWithTag("ex-home-random-block").assertCountEquals(0)
+        assertTrue(HomeModule.RandomPick in HomeLayoutRules.DEFAULT_HIDDEN)
     }
 
     @Test
