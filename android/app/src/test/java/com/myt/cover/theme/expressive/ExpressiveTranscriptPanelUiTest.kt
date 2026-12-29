@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -95,7 +96,7 @@ class ExpressiveTranscriptPanelUiTest {
     }
 
     private fun clickChip(label: String) {
-        compose.onNode(hasText(label) and hasClickAction()).performClick()
+        compose.onNodeWithContentDescription(label).performClick()
     }
 
     private fun assertNoText(label: String) {
@@ -107,20 +108,22 @@ class ExpressiveTranscriptPanelUiTest {
         launch(base(tab = ExTrTab.Notes).copy(moduleNotes = false))
         // 分段只剩文字稿 / 生词 / 章节；当前分段即使停在已关闭的「笔记」也回落到文字稿正文
         for (label in listOf("文字稿", "生词", "章节")) {
-            compose.onNode(hasText(label) and hasClickAction()).assertExists()
+            compose.onNodeWithContentDescription(label).assertExists()
         }
         assertNoText("笔记")
         assertNoText("书签")
+        compose.onNode(hasText("文字稿") and hasClickAction()).assertDoesNotExist()
         compose.onNodeWithContentDescription("更多").assertExists()
     }
 
     @Test
     fun tabs_show_five_segments_and_switch_panels() {
         launch(base())
-        // 文字稿分段：分段芯片 + 查词 / 查找 / 更多 行
+        // 文字稿分段：图标分段键（当前项选中）+ 查词 / 查找 / 更多 收进「更多」
         for (label in listOf("文字稿", "笔记", "书签", "生词", "章节")) {
-            compose.onNode(hasText(label) and hasClickAction()).assertExists()
+            compose.onNodeWithContentDescription(label).assertExists()
         }
+        compose.onNodeWithContentDescription("文字稿").assertIsSelected()
         compose.onNodeWithContentDescription("更多").assertExists()
         compose.onAllNodesWithText("查词").assertCountEquals(0)
         compose.onAllNodesWithText("查找").assertCountEquals(0)
@@ -256,7 +259,7 @@ class ExpressiveTranscriptPanelUiTest {
         launch(base(tab = ExTrTab.Notes))
         assertNoText("查词")
         assertNoText("查找")
-        compose.onNode(hasText("文字稿") and hasClickAction()).performClick()
+        clickChip("文字稿")
         assertEquals(ExTrTab.Text, state.trTab)
         compose.onNodeWithContentDescription("更多").assertExists()
         compose.onAllNodesWithText("查词").assertCountEquals(0)
