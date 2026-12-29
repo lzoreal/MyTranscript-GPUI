@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-29T11:52:15Z",
+  "generatedAt": "2026-12-29T12:35:00Z",
   "lists": [
     {
       "id": "theweek-2026",
@@ -26902,16 +26902,16 @@
       "name": "Dodger Blue Dream",
       "language": "en",
       "aliases": [],
-      "feedUrl": null,
+      "feedUrl": "https://rss.libsyn.com/shows/633439/destinations/5592724.xml",
       "artwork": "https://m.media-amazon.com/images/I/514lRhdRR1L._SL500_.jpg",
       "author": "Richard Parks III | iHeartPodcasts",
       "genre": "Sports",
-      "episodeCount": 0,
-      "appleId": null,
+      "episodeCount": 130,
+      "appleId": 1737629802,
       "appleName": "Dodger Blue Dream",
-      "appleUrl": "https://www.audible.co.uk/podcast/Dodger-Blue-Dream/B0CYYLYKLR",
-      "resolution": "manual",
-      "resolutionNote": "iHeartPodcasts / Audible (Apple listing unavailable)"
+      "appleUrl": "https://podcasts.apple.com/us/podcast/dodger-blue-dream/id1737629802?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "search:us:1737629802"
     },
     {
       "id": "what-the-hell-is-my-job",
@@ -28600,7 +28600,7 @@
       "name": "Dear Poetry",
       "language": "en",
       "aliases": [],
-      "feedUrl": null,
+      "feedUrl": "https://rss.art19.com/dear-poetry",
       "artwork": "https://content.production.cdn.art19.com/images/dd/ec/99/dd/ddec99dd-7122-43f4-93f3-741692f9230a/a0e48742dcd7fa413bce476f2b8d40b7b8be6339acde61271f86f2f7d82a58cca3bec11d833e540d2a48dcbf29ae24831afa06a6812a7e13952662c82e4ffb79.jpeg",
       "author": "Audible | Luisa Beck",
       "genre": "Arts",
@@ -28609,7 +28609,7 @@
       "appleName": "Dear Poetry",
       "appleUrl": "https://www.art19.com/shows/dear-poetry",
       "resolution": "manual",
-      "resolutionNote": "Audible Original (ART19)"
+      "resolutionNote": "manual:web:art19"
     },
     {
       "id": "cover-story",
@@ -29817,7 +29817,7 @@
       "name": "Maejor Frequency",
       "language": "en",
       "aliases": [],
-      "feedUrl": null,
+      "feedUrl": "https://rss.art19.com/maejor-frequency",
       "artwork": "https://content.production.cdn.art19.com/images/c9/e0/8c/d4/c9e08cd4-0440-4f1d-8a07-160cb74090f9/45f076d226e1a5e053c30817d21d2b6c307b8bd66d83b21adceee82668f578810c6af0dcddf6d52a72f8933629ea3d18f6eb45cb8f10fd38bbbf043ead2007f1.jpeg",
       "author": "Audible | Maejor",
       "genre": "Health & Fitness",
@@ -29826,7 +29826,7 @@
       "appleName": "Maejor Frequency",
       "appleUrl": "https://www.art19.com/shows/maejor-frequency",
       "resolution": "manual",
-      "resolutionNote": "Audible Original (ART19)"
+      "resolutionNote": "manual:web:art19"
     },
     {
       "id": "teaching-texas",
@@ -29849,7 +29849,7 @@
       "name": "Kym",
       "language": "en",
       "aliases": [],
-      "feedUrl": null,
+      "feedUrl": "https://rss.art19.com/kym",
       "artwork": "https://m.media-amazon.com/images/I/51POjQXrnVL._SL500_.jpg",
       "author": "Audible | Lena Waithe, Kym Whitley",
       "genre": "Comedy",
@@ -29858,7 +29858,7 @@
       "appleName": "Kym",
       "appleUrl": "https://www.audible.com/podcast/Kym/B0B31YG36S",
       "resolution": "manual",
-      "resolutionNote": "Audible Original"
+      "resolutionNote": "manual:web:art19"
     },
     {
       "id": "father-wants-us-dead-uncle-paul",
@@ -31780,7 +31780,7 @@
       "name": "First Conviction",
       "language": "en",
       "aliases": [],
-      "feedUrl": "",
+      "feedUrl": "https://www.omnycontent.com/d/playlist/c7d3b33c-f943-4afb-8665-b0b200e579f7/fc4fa259-0599-486a-87be-b24900bf29c3/40d01f96-e404-4786-ad12-b24900bf29df/podcast.rss",
       "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/0d/4c/05/0d4c0525-7701-a689-74f5-40d1223cb318/mza_12518804925816668518.jpg/600x600bb.jpg",
       "author": "RTÉ Documentary on One",
       "genre": "True Crime",
@@ -31789,7 +31789,7 @@
       "appleName": "First Conviction",
       "appleUrl": "https://podcasts.apple.com/us/podcast/first-conviction/id1861406433?uo=4",
       "resolution": "apple",
-      "resolutionNote": "manual:1861406433"
+      "resolutionNote": "manual:1861406433:parent-feed:107923803"
     },
     {
       "id": "sick-to-death",
@@ -32829,7 +32829,7 @@
       "name": "The Runaway Princesses",
       "language": "en",
       "aliases": [],
-      "feedUrl": null,
+      "feedUrl": "https://feeds.megaphone.fm/CNE3915766304",
       "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/67/d5/37/67d537b9-b27e-240b-b9a2-43c13bdfd7fb/mza_4163719876671560348.jpeg/600x600bb.jpg",
       "author": "The New Yorker | In The Dark",
       "genre": "News",
@@ -32838,7 +32838,7 @@
       "appleName": "The Runaway Princesses",
       "appleUrl": "https://podcasts.apple.com/us/podcast/in-the-dark/id1148175292",
       "resolution": "manual",
-      "resolutionNote": "In The Dark 第 5 季，保持独立标题，沿用母节目封面"
+      "resolutionNote": "manual:parent-feed:1148175292 (In The Dark)"
     },
     {
       "id": "radical",
@@ -32997,7 +32997,7 @@
       "name": "The Boy in the Water",
       "language": "en",
       "aliases": [],
-      "feedUrl": null,
+      "feedUrl": "https://feeds.acast.com/public/shows/657cccfdd39db4001633e51b",
       "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/ff/76/54/ff765402-dd4e-c7c7-73a6-9ed923e22688/mza_14713126269419177925.jpeg/600x600bb.jpg",
       "author": "Melanie Reid | newsroom.co.nz",
       "genre": "True Crime",
@@ -33006,7 +33006,7 @@
       "appleName": "The Boy in the Water",
       "appleUrl": "https://podcasts.apple.com/us/podcast/delve/id1691056155",
       "resolution": "manual",
-      "resolutionNote": "DELVE 第 3 季调查系列，保持独立标题，沿用母节目封面"
+      "resolutionNote": "manual:parent-feed:1691056155 (DELVE)"
     },
     {
       "id": "who-trolled-amber",
@@ -33761,7 +33761,7 @@
       "name": "Are You Afraid of the Dark? The Official Podcast",
       "language": "en",
       "aliases": [],
-      "feedUrl": null,
+      "feedUrl": "https://rss.art19.com/are-you-afraid-of-the-dark-the-official-podcast",
       "artwork": "https://m.media-amazon.com/images/I/511P02Z905L._SL500_.jpg",
       "author": "Nickelodeon Podcasts | Audible Originals",
       "genre": "Kids & Family",
@@ -33770,7 +33770,7 @@
       "appleName": "Are You Afraid of the Dark? The Official Podcast",
       "appleUrl": "https://www.audible.com/podcast/Are-You-Afraid-of-the-Dark-The-Official-Podcast/B0CG6XFQQD",
       "resolution": "manual",
-      "resolutionNote": "Audible Original"
+      "resolutionNote": "manual:web:art19"
     },
     {
       "id": "diversity-work",
@@ -34156,7 +34156,7 @@
       "name": "A Slight Change of Plans",
       "language": "en",
       "aliases": [],
-      "feedUrl": "",
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/0f1283e2-80fe-460b-b157-ae3900375d38/d548f2c1-d522-4aa8-9ff3-ae3900375d41/podcast.rss",
       "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/50/de/d3/50ded35f-3c7d-d57f-6606-c2ca461fc004/mza_18381570380758453984.jpg/600x600bb.jpg",
       "author": "Pushkin Industries",
       "genre": "Society & Culture",
@@ -34165,7 +34165,7 @@
       "appleName": "A Slight Change of Plans",
       "appleUrl": "https://podcasts.apple.com/us/podcast/a-slight-change-of-plans/id1561860622?uo=4",
       "resolution": "apple",
-      "resolutionNote": "manual:1561860622"
+      "resolutionNote": "manual:1561860622:web-feed:omny"
     },
     {
       "id": "come-as-you-are",
@@ -34589,7 +34589,7 @@
       "name": "Pink Card",
       "language": "en",
       "aliases": [],
-      "feedUrl": null,
+      "feedUrl": "https://feeds.megaphone.fm/ESP5765452710",
       "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/cf/92/db/cf92db5e-937c-da6b-60ec-c16443f0f112/mza_11017366135574542073.jpg/600x600bb.jpg",
       "author": "ESPN | 30 for 30 Podcasts",
       "genre": "Sports",
@@ -34598,7 +34598,7 @@
       "appleName": "Pink Card",
       "appleUrl": "https://podcasts.apple.com/us/podcast/30-for-30-podcasts/id1244784611",
       "resolution": "manual",
-      "resolutionNote": "ESPN 30 for 30 Podcasts 第 10 季，保持独立标题，沿用母节目封面"
+      "resolutionNote": "manual:parent-feed:1244784611 (30 for 30 Podcasts)"
     },
     {
       "id": "finding-tamika",
@@ -34639,7 +34639,7 @@
       "name": "Racism in Health: the harms of biased medicine",
       "language": "en",
       "aliases": [],
-      "feedUrl": null,
+      "feedUrl": "https://feeds.acast.com/public/shows/0185cea5-9e3b-4b82-a887-26f91f92765f",
       "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/d8/c8/39/d8c839e8-9ad2-e260-d99a-602a7d7b290f/mza_17204377400575465837.jpeg/600x600bb.jpg",
       "author": "Nature Podcast",
       "genre": "Science",
@@ -34648,7 +34648,7 @@
       "appleName": "Racism in Health: the harms of biased medicine",
       "appleUrl": "https://podcasts.apple.com/us/podcast/nature-podcast/id81934659",
       "resolution": "manual",
-      "resolutionNote": "Nature Podcast 2022 专题，保持独立标题，沿用母节目封面"
+      "resolutionNote": "manual:parent-feed:81934659 (Nature Podcast)"
     },
     {
       "id": "million-bazillion",
@@ -35191,7 +35191,7 @@
       "name": "Billie Was a Black Woman",
       "language": "en",
       "aliases": [],
-      "feedUrl": null,
+      "feedUrl": "https://rss.art19.com/billie-was-a-black-woman",
       "artwork": "https://m.media-amazon.com/images/I/81Vvz-dfUhL._SL500_.jpg",
       "author": "Rebecca Carroll | Audible Originals",
       "genre": "Society & Culture",
@@ -35200,7 +35200,7 @@
       "appleName": "Billie Was a Black Woman",
       "appleUrl": null,
       "resolution": "manual",
-      "resolutionNote": "Audible Original"
+      "resolutionNote": "manual:web:art19"
     },
     {
       "id": "back-issue",
@@ -35649,7 +35649,7 @@
       "name": "All Music Is Black Music",
       "language": "en",
       "aliases": [],
-      "feedUrl": null,
+      "feedUrl": "https://feeds.simplecast.com/1453hZFC",
       "artwork": "https://image.simplecastcdn.com/images/66a92839-6dce-416e-906d-9362eb76bfed/abd052be-203f-4287-980c-1354be59fee6/allmusicisblackmusic-1920x1920-sxmbug.jpg",
       "author": "SiriusXM | Smithsonian NMAAHC",
       "genre": "Music",
@@ -35658,7 +35658,7 @@
       "appleName": "All Music Is Black Music",
       "appleUrl": "https://all-music-is-black-music.simplecast.com/",
       "resolution": "manual",
-      "resolutionNote": "SiriusXM / Smithsonian 原创播客，封面取自官方 Simplecast 站点"
+      "resolutionNote": "manual:web:simplecast"
     },
     {
       "id": "toxic",
@@ -35783,7 +35783,7 @@
       "name": "Killing Hollywood: The Cotton Club Murder",
       "language": "en",
       "aliases": [],
-      "feedUrl": null,
+      "feedUrl": "https://rss.art19.com/killing-hollywood",
       "artwork": "https://m.media-amazon.com/images/I/61W1y-bepnS._SL500_.jpg",
       "author": "Treefort Media | Audible Originals",
       "genre": "True Crime",
@@ -35792,7 +35792,7 @@
       "appleName": "Killing Hollywood: The Cotton Club Murder",
       "appleUrl": "https://www.audible.com/pd/Killing-Hollywood-The-Cotton-Club-Murder-Audiobook/B0932MSB78",
       "resolution": "manual",
-      "resolutionNote": "Audible Original"
+      "resolutionNote": "manual:web:art19"
     },
     {
       "id": "we-stay-looking",
@@ -36433,7 +36433,7 @@
       "name": "The Ben Shapiro Show",
       "language": "en",
       "aliases": [],
-      "feedUrl": null,
+      "feedUrl": "https://feeds.megaphone.fm/BVDWV5370667266",
       "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/b6/2c/2c/b62c2c46-3fd6-5733-2c82-b95b781a4b40/mza_17718419788103424619.jpg/600x600bb.jpg",
       "author": "The Daily Wire",
       "genre": "News Commentary",
@@ -36441,8 +36441,8 @@
       "appleId": 1047335260,
       "appleName": "The Ben Shapiro Show",
       "appleUrl": "https://podcasts.apple.com/us/podcast/the-ben-shapiro-show/id1047335260?uo=4",
-      "resolution": "unresolved",
-      "resolutionNote": "lookup:1047335260"
+      "resolution": "manual",
+      "resolutionNote": "manual:web:megaphone"
     },
     {
       "id": "the-bible-in-a-year-with-fr-mike-schmitz",
