@@ -606,6 +606,14 @@ impl Render for AppState {
         if p.pack.island() {
             root = root.child(self.glass_backdrop(&p, vw, vh));
         }
+        if p.skeleton.is_some() {
+            if let Some(bg) = self.theme_backdrop(&p) {
+                root = root.child(bg);
+            }
+            if let Some(fx) = self.theme_effects_layer(&p, vw, vh) {
+                root = root.child(fx);
+            }
+        }
         if p.pack == crate::theme::Pack::MonoTech {
             // 真壳 mono-tech `body`：28px 白 2.8% 方格纸底（横向 100%/28px、纵向 28px/100%）。
             let mut grid = div()

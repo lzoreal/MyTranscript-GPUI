@@ -18,7 +18,7 @@ struct Fingerprint {
 static SEEN: OnceLock<Mutex<Option<Fingerprint>>> = OnceLock::new();
 
 impl AppState {
-    fn themes_dir() -> PathBuf {
+    pub(crate) fn themes_dir() -> PathBuf {
         if let Some(dir) = std::env::var_os("MYT_THEMES_DIR")
             && !dir.is_empty()
         {
@@ -88,5 +88,22 @@ impl AppState {
         self.save();
         self.arm_toast(format!("已应用主题：{name}"), 2600);
         true
+    }
+
+    /// 主题包资源在本地磁盘上的位置（`theme apply` / 设置导入会把资源放到
+    /// `<themes>/assets/<theme-id>/<path>`）。
+    /// 主题资源目录：`<themes>/assets/<theme-id>/<path>`。
+    pub(crate) fn theme_asset_dir(theme_id: &str) -> PathBuf {
+        Self::themes_dir().join("assets").join(theme_id)
+    }
+
+    pub(crate) fn theme_asset_file(&self, theme_id: &str, rel: &str) -> Option<PathBuf> {
+        let path = Self::theme_asset_dir(theme_id).join(rel);
+        if path.is_file() {
+            return Some(path);
+        }
+        // 兼容直接把主题包目录作为 `MYT_THEMES_DIR` 的调试场景。
+        let alt = Self::themes_dir().join(rel);
+        alt.is_file().then_some(alt)
     }
 }

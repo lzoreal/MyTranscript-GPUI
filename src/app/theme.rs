@@ -347,6 +347,258 @@ impl AppState {
             .unwrap_or_else(|| mt_core::theme::LibraryModule::ALL.to_vec())
     }
 
+    /// 自定义主题的页面背景图（按当前亮/暗模式取 `background.light/dark`）。
+    pub(crate) fn theme_backdrop(&self, p: &Palette) -> Option<Div> {
+        let spec = self.prefs.theme_library().active_spec()?;
+        let layer = spec.background.for_mode(p.dark)?;
+        let asset = spec.assets.iter().find(|a| a.id == layer.asset)?;
+        let path = self.theme_asset_file(&spec.id, &asset.path)?;
+        let fit = match layer.fit {
+            mt_core::theme::BackgroundFit::Cover | mt_core::theme::BackgroundFit::Tile => {
+                gpui::ObjectFit::Cover
+            }
+            mt_core::theme::BackgroundFit::Contain => gpui::ObjectFit::Contain,
+            mt_core::theme::BackgroundFit::Stretch => gpui::ObjectFit::Fill,
+        };
+        let img = div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .opacity(layer.opacity.clamp(0.0, 1.0))
+            .child(gpui::img(path).size_full().object_fit(fit));
+        let mut root = div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .overflow_hidden()
+            .child(img);
+        if layer.dim > 0.0 {
+            root = root.child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .bg(gpui::Rgba {
+                        r: 0.0,
+                        g: 0.0,
+                        b: 0.0,
+                        a: layer.dim.clamp(0.0, 1.0),
+                    }),
+            );
+        }
+        Some(root)
+    }
+
+    /// 自定义主题的装饰特效层（低动效/强度 0 时自动隐身）。
+    pub(crate) fn theme_effects_layer(&self, p: &Palette, vw: f32, vh: f32) -> Option<Div> {
+        let spec = self.prefs.theme_library().active_spec()?;
+        let fx = &spec.effects;
+        let kind = match fx.background {
+            mt_core::theme::EffectKind::None if fx.cover_glow => mt_core::theme::EffectKind::Glow,
+            mt_core::theme::EffectKind::None => return None,
+            kind => kind,
+        };
+        let k = fx.intensity.clamp(0.0, 1.0);
+        if k <= 0.0 || crate::motion::reduced_motion() {
+            return None;
+        }
+        use mt_core::theme::EffectKind;
+        match kind {
+            EffectKind::None => None,
+            EffectKind::Glow => {
+                use gpui::{linear_color_stop, linear_gradient};
+                let line = gpui::Rgba {
+                    a: 0.22 * k,
+                    ..p.accent
+                };
+                let clear = gpui::Rgba { a: 0.0, ..p.accent };
+                Some(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .size_full()
+                        .overflow_hidden()
+                        .child(
+                            div()
+                                .absolute()
+                                .top_0()
+                                .right_0()
+                                .w(px(vw * 0.56))
+                                .h(px(vh * 0.56))
+                                .bg(linear_gradient(
+                                    135.,
+                                    linear_color_stop(line, 0.),
+                                    linear_color_stop(clear, 0.85),
+                                )),
+                        )
+                        .child(
+                            div()
+                                .absolute()
+                                .bottom_0()
+                                .left_0()
+                                .w(px(vw * 0.48))
+                                .h(px(vh * 0.48))
+                                .bg(linear_gradient(
+                                    315.,
+                                    linear_color_stop(line, 0.),
+                                    linear_color_stop(clear, 0.85),
+                                )),
+                        ),
+                )
+            }
+            EffectKind::Scanlines => {
+                let line = gpui::Rgba {
+                    a: (0.04 + 0.08 * k).min(0.24),
+                    ..p.ink
+                };
+                let mut scan = div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .right_0()
+                    .flex()
+                    .flex_col();
+                for _ in 0..260 {
+                    scan = scan.child(div().h(px(1.)).w_full().flex_none().bg(line));
+                    scan = scan.child(div().h(px(2.)).w_full().flex_none());
+                }
+                Some(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .size_full()
+                        .overflow_hidden()
+                        .child(scan),
+                )
+            }
+            EffectKind::Grain => {
+                let dot = gpui::Rgba {
+                    a: 0.06 + 0.10 * k,
+                    ..p.ink
+                };
+                let mut layer = div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .overflow_hidden();
+                let mut seed: u32 = 0x9e37_79b9;
+                let mut next = || {
+                    seed ^= seed << 13;
+                    seed ^= seed >> 17;
+                    seed ^= seed << 5;
+                    (seed >> 8) as f32 / 16_777_216.0
+                };
+                let count = (90.0 + 160.0 * k) as usize;
+                for _ in 0..count {
+                    let x = next() * vw;
+                    let y = next() * vh;
+                    let size = 1.0 + next() * 1.5;
+                    layer = layer.child(
+                        div()
+                            .absolute()
+                            .left(px(x))
+                            .top(px(y))
+                            .size(px(size))
+                            .bg(dot),
+                    );
+                }
+                Some(layer)
+            }
+            EffectKind::Ripple => {
+                let ring = gpui::Rgba {
+                    a: 0.18 * k,
+                    ..p.accent
+                };
+                let mut layer = div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .overflow_hidden();
+                for i in 1..=6 {
+                    let r = (vw.min(vh) * 0.09) * i as f32;
+                    layer = layer.child(
+                        div()
+                            .absolute()
+                            .left(px(vw * 0.72 - r))
+                            .top(px(vh * 0.55 - r))
+                            .size(px(r * 2.0))
+                            .rounded_full()
+                            .border(px(1.0))
+                            .border_color(ring),
+                    );
+                }
+                Some(layer)
+            }
+        }
+    }
+
+    /// 从主题包目录（`theme.json` 同级的 `assets/` 或平铺资源）把声明的资源装进
+    /// 本地主题资源目录；缺任何一个文件都明确报错且不写一半。
+    pub(crate) fn import_theme_assets(
+        &mut self,
+        spec: &mt_core::theme::ThemeSpec,
+        bundle_dir: &std::path::Path,
+    ) -> Result<(), String> {
+        if spec.assets.is_empty() {
+            return Ok(());
+        }
+        let mut sources = Vec::new();
+        let mut missing = Vec::new();
+        for asset in &spec.assets {
+            let found = [
+                bundle_dir.join("assets").join(&asset.path),
+                bundle_dir.join(&asset.path),
+            ]
+            .into_iter()
+            .find(|p| p.is_file());
+            match found {
+                Some(src) => sources.push((asset, src)),
+                None => missing.push(format!("{} ({})", asset.id, asset.path)),
+            }
+        }
+        if !missing.is_empty() {
+            return Err(format!("缺少资源：{}", missing.join(", ")));
+        }
+        for (asset, src) in sources {
+            let dst = Self::theme_asset_dir(&spec.id).join(&asset.path);
+            crate::store::copy_theme_asset(&src, &dst)
+                .map_err(|e| format!("复制资源 {} 失败：{e}", asset.id))?;
+        }
+        Ok(())
+    }
+
+    /// 把当前主题声明的资源从本地主题目录复制到导出包目录。
+    pub(crate) fn export_theme_assets(
+        &self,
+        spec: &mt_core::theme::ThemeSpec,
+        bundle_dir: &std::path::Path,
+    ) -> Result<(), String> {
+        let mut missing = Vec::new();
+        for asset in &spec.assets {
+            let src = Self::theme_asset_dir(&spec.id).join(&asset.path);
+            if !src.is_file() {
+                missing.push(format!("{} ({})", asset.id, asset.path));
+            }
+        }
+        if !missing.is_empty() {
+            return Err(format!("缺少资源：{}", missing.join(", ")));
+        }
+        for asset in &spec.assets {
+            let src = Self::theme_asset_dir(&spec.id).join(&asset.path);
+            let dst = bundle_dir.join("assets").join(&asset.path);
+            crate::store::copy_theme_asset(&src, &dst)
+                .map_err(|e| format!("复制资源 {} 失败：{e}", asset.id))?;
+        }
+        Ok(())
+    }
+
     pub fn palette(&self) -> Palette {
         // 启用了自定义主题库里的主题：直接用 mt-core 解析结果，不再叠内置主题包或旧 CSS。
         if let Some(Ok(resolved)) = self.prefs.theme_library().active_resolved() {

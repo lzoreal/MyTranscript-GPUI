@@ -585,6 +585,15 @@ pub fn write_text_file(path: &Path, body: &str) -> crate::error::AppResult<()> {
     write_text_atomic(path, body, ParentDir::CreateIfMissing)
 }
 
+/// 复制主题包资源到主题目录（源/目标都由调用方给出；自动建父目录）。
+pub fn copy_theme_asset(src: &Path, dst: &Path) -> crate::error::AppResult<()> {
+    if let Some(parent) = dst.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::copy(src, dst)?;
+    Ok(())
+}
+
 /// 文件字节数；读不到元信息按 0（设置页展示用，不让 UI 直接摸 `std::fs::metadata`）。
 pub fn file_len(path: &Path) -> u64 {
     std::fs::metadata(path).map(|m| m.len()).unwrap_or(0)
