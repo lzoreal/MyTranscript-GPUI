@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.myt.cover.data.HomeModule
 import com.myt.cover.theme.schema.AssetKind
 import com.myt.cover.theme.schema.BackgroundFit
 import com.myt.cover.theme.schema.EffectKind
@@ -42,6 +43,7 @@ import com.myt.cover.theme.schema.Recipe
 import com.myt.cover.theme.schema.ResolvedStyle
 import com.myt.cover.theme.schema.ResolvedTheme
 import com.myt.cover.theme.schema.SurfaceRole
+import com.myt.cover.theme.schema.ThemeLayout
 import java.io.File
 import kotlin.math.min
 
@@ -361,6 +363,47 @@ fun Modifier.exCardBackdrop(shape: Shape, slot: String): Modifier {
     return this.clip(shape).then(
         Modifier.graphicsLayer(alpha = alpha).drawBehindBitmap(bitmap)
     )
+}
+
+/** 主题 `layout.home_modules` 令牌 → Android 首页模块。 */
+fun themeHomeModule(token: String): HomeModule? = when (token.trim().lowercase()) {
+    "hero" -> HomeModule.Hero
+    "search" -> null
+    "continue", "resume" -> HomeModule.Resume
+    "latest" -> HomeModule.Latest
+    "shows" -> HomeModule.Shows
+    "picks", "random", "randompick" -> HomeModule.RandomPick
+    "queue" -> HomeModule.Queue
+    "inbox" -> HomeModule.Inbox
+    "replay" -> HomeModule.Replay
+    "shortcuts" -> HomeModule.Shortcuts
+    "discover" -> HomeModule.Discover
+    "stats" -> HomeModule.Stats
+    "vocab" -> HomeModule.Vocab
+    "heatmap" -> HomeModule.Heatmap
+    "milestone" -> HomeModule.Milestone
+    "categories" -> HomeModule.Categories
+    "achievements" -> HomeModule.Achievements
+    "months", "yearmonths" -> HomeModule.YearMonths
+    "calendar" -> HomeModule.Calendar
+    else -> HomeModule.fromKey(token)
+}
+
+/**
+ * 主题首页模块编排：`layout.home_modules` 非默认时把列出的模块提到前面并取消隐藏，
+ * 其余模块按用户原顺序补在后面；默认值不覆盖用户偏好。
+ */
+fun themeHomeLayout(
+    theme: ResolvedTheme?,
+    fallbackOrder: List<HomeModule>,
+    fallbackHidden: Set<HomeModule>,
+): Pair<List<HomeModule>, Set<HomeModule>> {
+    val layout = theme?.layout ?: return fallbackOrder to fallbackHidden
+    if (layout.homeModules == ThemeLayout.HOME_MODULES) return fallbackOrder to fallbackHidden
+    val mapped = layout.homeModules.mapNotNull(::themeHomeModule).distinct()
+    if (mapped.isEmpty()) return fallbackOrder to fallbackHidden
+    val order = mapped + fallbackOrder.filterNot { it in mapped }
+    return order to (fallbackHidden - mapped.toSet())
 }
 
 private fun Modifier.drawBehindBitmap(bitmap: ImageBitmap): Modifier =

@@ -102,6 +102,8 @@ fun ExHomeView(
     modifier: Modifier = Modifier,
 ) {
     val p = exPalette()
+    val (themeOrder, themeHidden) = themeHomeLayout(LocalExTheme.current, state.homeModules, state.homeHidden)
+    val visibleModules = HomeLayoutRules.visibleLayout(themeOrder, themeHidden)
     val hero = state.hero
     val all = state.homePool
     val heroId = hero?.id
@@ -248,7 +250,6 @@ fun ExHomeView(
             }
         } else {
             // 模块区按用户自定义顺序与开关渲染（默认顺序与历史固定版式一致）。
-            val visibleModules = HomeLayoutRules.visibleLayout(state.homeModules, state.homeHidden)
             var shortcutsShown = false
             visibleModules.forEach { module ->
                 when (module) {

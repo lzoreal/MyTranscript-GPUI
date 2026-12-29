@@ -112,6 +112,42 @@ class ExpressiveThemeRuntimeTest {
     }
 
     @Test
+    fun homeLayoutOrchestrationReordersModulesAndRevealsListedOnes() {
+        val fallback = com.myt.cover.data.HomeModule.entries.toList()
+        val hidden = setOf(com.myt.cover.data.HomeModule.Stats, com.myt.cover.data.HomeModule.Hero)
+        // 无主题或默认模块表：不覆盖用户布局。
+        val plain = resolve(
+            """{ "schema": 1, "id": "plain", "name": "Plain", "light": { "bg": "#ffffff", "panel": "#eeeeee", "ink": "#111111", "accent": "#0000ff" } }"""
+        )
+        assertEquals(fallback to hidden, themeHomeLayout(plain, fallback, hidden))
+        // 自定义模块顺序：列出的模块提前并取消隐藏，其余保持原相对顺序。
+        val themed = resolve(
+            """
+            {
+              "schema": 1, "id": "layout-test", "name": "Layout",
+              "light": { "bg": "#ffffff", "panel": "#eeeeee", "ink": "#111111", "accent": "#0000ff" },
+              "layout": { "home_modules": ["stats", "shows", "hero", "unknown"] }
+            }
+            """.trimIndent()
+        )
+        val (order, hiddenAfter) = themeHomeLayout(themed, fallback, hidden)
+        assertEquals(
+            listOf(
+                com.myt.cover.data.HomeModule.Stats,
+                com.myt.cover.data.HomeModule.Shows,
+                com.myt.cover.data.HomeModule.Hero,
+            ) + fallback.filterNot {
+                it == com.myt.cover.data.HomeModule.Stats ||
+                    it == com.myt.cover.data.HomeModule.Shows ||
+                    it == com.myt.cover.data.HomeModule.Hero
+            },
+            order,
+        )
+        assertFalse(com.myt.cover.data.HomeModule.Stats in hiddenAfter)
+        assertFalse(com.myt.cover.data.HomeModule.Hero in hiddenAfter)
+    }
+
+    @Test
     fun safeAssetFileRejectsTraversalAndOutsidePaths() {
         val dir = Files.createTempDirectory("theme-assets").toFile()
         val file = File(dir, "cards/a.png")
