@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.Font
@@ -347,7 +348,43 @@ fun exThemeShape(
     return RoundedCornerShape(radius.coerceAtLeast(0f).dp)
 }
 
-/** 卡片材质（`style.card_background`）：铺在卡片内容之下并按卡片圆角裁剪。 */
+/** 九宫格切片几何：源图四边切片 + 目标四角尺寸（像素）。 */
+internal data class NineSlicePlan(
+    val srcSlice: Int,
+    val dstSlice: Int,
+) {
+    fun sx(i: Int, width: Int): Int = when (i) {
+        0 -> 0
+        1 -> srcSlice
+        else -> width - srcSlice
+    }
+
+    fun dx(i: Int, width: Int): Int = when (i) {
+        0 -> 0
+        1 -> dstSlice
+        else -> width - dstSlice
+    }
+}
+
+/** 计算九宫格切片计划：`slice` 是源图像素，目标角保持 1:1 dp 比例，超出卡片一半时收缩。 */
+internal fun nineSlicePlan(
+    srcWidth: Int,
+    srcHeight: Int,
+    dstWidth: Int,
+    dstHeight: Int,
+    slice: Float,
+    density: Float,
+): NineSlicePlan? {
+    if (srcWidth <= 0 || srcHeight <= 0 || dstWidth <= 0 || dstHeight <= 0) return null
+    val srcSlice = slice.toInt().coerceIn(1, min(srcWidth, srcHeight) / 2)
+    if (srcSlice <= 0 || srcWidth <= srcSlice * 2 || srcHeight <= srcSlice * 2) return null
+    val scaled = (slice * density).toInt().coerceAtLeast(1)
+    val dstSlice = min(scaled, min(dstWidth, dstHeight) / 2)
+    if (dstSlice <= 0) return null
+    return NineSlicePlan(srcSlice, dstSlice)
+}
+
+/** 卡片材质（`style.card_background`）：九宫格切片铺在卡片内容之下并按卡片圆角裁剪。 */
 @Composable
 fun Modifier.exCardBackdrop(shape: Shape, slot: String): Modifier {
     val theme = LocalExTheme.current ?: return this
@@ -360,9 +397,79 @@ fun Modifier.exCardBackdrop(shape: Shape, slot: String): Modifier {
     val bitmap = rememberThemeBitmap(file) ?: return this
     val alpha = bg.opacity.coerceIn(0f, 1f)
     if (alpha <= 0f) return this
-    return this.clip(shape).then(
-        Modifier.graphicsLayer(alpha = alpha).drawBehindBitmap(bitmap)
-    )
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    return this
+        .clip(shape)
+        .then(
+            Modifier.drawBehind {
+                val w = size.width.toInt()
+                val h = size.height.toInt()
+                val plan = nineSlicePlan(bitmap.width, bitmap.height, w, h, bg.slice, density)
+                if (plan == null) {
+                    drawImage(
+                        image = bitmap,
+                        dstSize = androidx.compose.ui.unit.IntSize(w, h),
+                        alpha = alpha,
+                    )
+                    return@drawBehind
+                }
+                val sw = bitmap.width
+                val sh = bitmap.height
+                for (iy in 0..2) {
+                    for (ix in 0..2) {
+                        val sx0 = plan.sx(ix, sw)
+                        val sy0 = plan.sx(iy, sh)
+                        val sx1 = if (ix == 2) sw else plan.sx(ix + 1, sw).let { if (ix == 1) sw - plan.srcSlice else it }
+                        val sy1 = if (iy == 2) sh else plan.sx(iy + 1, sh).let { if (iy == 1) sh - plan.srcSlice else it }
+                        val srcW = when (ix) { 0 -> plan.srcSlice; 1 -> sw - plan.srcSlice * 2; else -> plan.srcSlice }
+                        val srcH = when (iy) { 0 -> plan.srcSlice; 1 -> sh - plan.srcSlice * 2; else -> plan.srcSlice }
+                        val dx0 = plan.dx(ix, w)
+                        val dx1 = if (ix == 2) w else plan.dx(ix + 1, w).let { if (ix == 1) w - plan.dstSlice else it }
+                        val dy0 = plan.dx(iy, h)
+                        val dy1 = if (iy == 2) h else plan.dx(iy + 1, h).let { if (iy == 1) h - plan.dstSlice else it }
+                        val tile = bg.tile && (ix == 1 || iy == 1)
+                        if (tile) {
+                            val startX = if (ix == 1) plan.dstSlice else dx0
+                            val endX = if (ix == 1) w - plan.dstSlice else dx1
+                            val startY = if (iy == 1) plan.dstSlice else dy0
+                            val endY = if (iy == 1) h - plan.dstSlice else dy1
+                            val clipW = endX - startX
+                            val clipH = endY - startY
+                            if (clipW <= 0 || clipH <= 0 || srcW <= 0 || srcH <= 0) continue
+                            clipRect(startX.toFloat(), startY.toFloat(), endX.toFloat(), endY.toFloat()) {
+                                var ty = startY
+                                while (ty < endY) {
+                                    var tx = startX
+                                    while (tx < endX) {
+                                        val tw = min(srcW, endX - tx)
+                                        val th = min(srcH, endY - ty)
+                                        drawImage(
+                                            image = bitmap,
+                                            srcOffset = androidx.compose.ui.unit.IntOffset(sx0, sy0),
+                                            srcSize = androidx.compose.ui.unit.IntSize(tw, th),
+                                            dstOffset = androidx.compose.ui.unit.IntOffset(tx, ty),
+                                            dstSize = androidx.compose.ui.unit.IntSize(tw, th),
+                                            alpha = alpha,
+                                        )
+                                        tx += srcW
+                                    }
+                                    ty += srcH
+                                }
+                            }
+                        } else {
+                            drawImage(
+                                image = bitmap,
+                                srcOffset = androidx.compose.ui.unit.IntOffset(sx0, sy0),
+                                srcSize = androidx.compose.ui.unit.IntSize(srcW, srcH),
+                                dstOffset = androidx.compose.ui.unit.IntOffset(dx0, dy0),
+                                dstSize = androidx.compose.ui.unit.IntSize((dx1 - dx0).coerceAtLeast(1), (dy1 - dy0).coerceAtLeast(1)),
+                                alpha = alpha,
+                            )
+                        }
+                    }
+                }
+            }
+        )
 }
 
 /** 主题 `layout.home_modules` 令牌 → Android 首页模块。 */

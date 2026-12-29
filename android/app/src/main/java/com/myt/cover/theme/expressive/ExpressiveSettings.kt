@@ -17,6 +17,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -271,7 +272,7 @@ fun ExSettingsView(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .exGlass(RoundedCornerShape(20.dp), 20.dp)
+                .exGlass(RoundedCornerShape(20.dp), 20.dp, slot = "card")
                 .padding(horizontal = 16.dp, vertical = 6.dp),
         ) {
             ExSwitchRow("实时识别", state.live.moduleOn, onCheckedChange = { send(ExIntent.SetModuleLiveAsr(it)) })
@@ -300,7 +301,7 @@ fun ExSettingsView(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .exGlass(RoundedCornerShape(20.dp), 20.dp)
+                .exGlass(RoundedCornerShape(20.dp), 20.dp, slot = "card")
                 .padding(horizontal = 16.dp, vertical = 6.dp),
         ) {
             ExSwitchRow("自动连播下一集", state.autoNext, onCheckedChange = { send(ExIntent.SetAutoNext(it)) })
@@ -343,7 +344,7 @@ fun ExSettingsView(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .exGlass(RoundedCornerShape(20.dp), 20.dp)
+                .exGlass(RoundedCornerShape(20.dp), 20.dp, slot = "card")
                 .padding(horizontal = 16.dp, vertical = 6.dp),
         ) {
             Column(Modifier.padding(top = 12.dp, bottom = 2.dp)) {
@@ -374,7 +375,7 @@ fun ExSettingsView(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .exGlass(RoundedCornerShape(20.dp), 20.dp)
+                .exGlass(RoundedCornerShape(20.dp), 20.dp, slot = "card")
                 .padding(horizontal = 16.dp, vertical = 6.dp),
         ) {
             ExHomeModulesEntry(state, onClick = { send(ExIntent.OpenHomeModules) })
@@ -393,7 +394,7 @@ fun ExSettingsView(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .exGlass(RoundedCornerShape(20.dp), 20.dp)
+                .exGlass(RoundedCornerShape(20.dp), 20.dp, slot = "card")
                 .padding(horizontal = 16.dp, vertical = 6.dp),
         ) {
             ExSwitchRow("广告区间跳过", state.skipAds, onCheckedChange = { send(ExIntent.SetSkipAds(it)) })
@@ -412,7 +413,7 @@ fun ExSettingsView(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .exGlass(RoundedCornerShape(20.dp), 20.dp)
+                .exGlass(RoundedCornerShape(20.dp), 20.dp, slot = "card")
                 .padding(horizontal = 16.dp, vertical = 6.dp),
         ) {
             ExSettingsChoice(
@@ -459,7 +460,7 @@ fun ExSettingsView(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .exGlass(RoundedCornerShape(20.dp), 20.dp)
+                .exGlass(RoundedCornerShape(20.dp), 20.dp, slot = "card")
                 .padding(horizontal = 16.dp, vertical = 6.dp),
         ) {
             val provider = AiProviders.byId(state.aiProvider)
@@ -663,7 +664,7 @@ fun ExSettingsView(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .exGlass(RoundedCornerShape(20.dp), 20.dp)
+                .exGlass(RoundedCornerShape(20.dp), 20.dp, slot = "card")
                 .padding(horizontal = 16.dp, vertical = 6.dp),
         ) {
             Column(Modifier.padding(top = 12.dp, bottom = 4.dp)) {
@@ -745,7 +746,7 @@ fun ExSettingsView(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .exGlass(RoundedCornerShape(20.dp), 20.dp)
+                .exGlass(RoundedCornerShape(20.dp), 20.dp, slot = "card")
                 .padding(horizontal = 16.dp, vertical = 6.dp),
         ) {
             Row(
@@ -792,7 +793,7 @@ fun ExSettingsView(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .exGlass(RoundedCornerShape(20.dp), 20.dp)
+                .exGlass(RoundedCornerShape(20.dp), 20.dp, slot = "card")
                 .padding(horizontal = 16.dp, vertical = 6.dp),
         ) {
             ExActionRow(
@@ -878,7 +879,7 @@ fun ExSettingsView(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .exGlass(RoundedCornerShape(20.dp), 20.dp)
+                .exGlass(RoundedCornerShape(20.dp), 20.dp, slot = "card")
                 .padding(horizontal = 16.dp, vertical = 6.dp),
         ) {
             ExSwitchRow("自动备份", state.autoBackup, onCheckedChange = { send(ExIntent.SetAutoBackup(it)) })
@@ -982,7 +983,7 @@ fun ExSettingsView(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .exGlass(RoundedCornerShape(20.dp), 20.dp)
+                .exGlass(RoundedCornerShape(20.dp), 20.dp, slot = "card")
                 .padding(horizontal = 16.dp, vertical = 6.dp),
         ) {
             ExActionRow(
@@ -1187,7 +1188,7 @@ fun ExSettingsView(
             modifier = Modifier
                 .fillMaxWidth()
                 .bringIntoViewRequester(pluginsReq)
-                .exGlass(RoundedCornerShape(20.dp), 20.dp)
+                .exGlass(RoundedCornerShape(20.dp), 20.dp, slot = "card")
                 .padding(horizontal = 16.dp, vertical = 6.dp),
         ) {
             if (state.moduleTranscript) {
@@ -1250,7 +1251,7 @@ fun ExSettingsView(
             modifier = Modifier
                 .fillMaxWidth()
                 .bringIntoViewRequester(aboutReq)
-                .exGlass(RoundedCornerShape(20.dp), 20.dp)
+                .exGlass(RoundedCornerShape(20.dp), 20.dp, slot = "card")
                 .padding(horizontal = 16.dp, vertical = 6.dp),
         ) {
             Column(Modifier.padding(top = 12.dp, bottom = 4.dp)) {
@@ -1711,24 +1712,30 @@ private fun <T> ExSettingsChoice(
 @Composable
 private fun ExPillButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
     val p = exPalette()
+    val theme = LocalExTheme.current
     val colorSpec = if (LocalExpressiveMotion.current) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap()
     val bg by animateColorAsState(
-        targetValue = if (enabled) p.surfaceHigh else p.surfaceLow,
+        targetValue = if (enabled) themeRecipeSurface(theme, "button") ?: p.surfaceHigh else p.surfaceLow,
         animationSpec = colorSpec,
         label = "settingsPillBg",
     )
     val tint by animateColorAsState(
-        targetValue = if (enabled) p.onSurfaceVariant else p.onSurfaceFaint,
+        targetValue = if (enabled) themeRecipeText(theme, "button") ?: p.onSurfaceVariant else p.onSurfaceFaint,
         animationSpec = colorSpec,
         label = "settingsPillTint",
     )
+    val shape = RoundedCornerShape(themeRecipeRadius(theme, "button", 50f).dp)
+    val borderColor = themeRecipeBorder(theme, "button")
+    val borderWidth = themeRecipeBorderWidth(theme, "button", themeStyleBorderWidth(theme, 0f))
+    val padH = (theme?.recipes?.get("button")?.padding ?: 14f).dp
     Box(
         modifier = Modifier
             .height(32.dp)
-            .clip(RoundedCornerShape(50))
+            .clip(shape)
             .background(bg)
+            .then(if (borderColor != null && borderWidth > 0f) Modifier.border(borderWidth.dp, borderColor, shape) else Modifier)
             .exClick(onClick = onClick, enabled = enabled, pressScale = 0.95f)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = padH),
         contentAlignment = Alignment.Center,
     ) {
         ExStateText(
@@ -1744,21 +1751,27 @@ private fun ExPillButton(label: String, enabled: Boolean = true, onClick: () -> 
 @Composable
 private fun ExPrimaryPillButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
     val p = exPalette()
+    val theme = LocalExTheme.current
     val bg by animateColorAsState(
-        targetValue = if (enabled) p.primary else p.primary.copy(alpha = 0.35f),
+        targetValue = if (enabled) themeRecipeSurface(theme, "button") ?: p.primary else p.primary.copy(alpha = 0.35f),
         animationSpec = if (LocalExpressiveMotion.current) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap(),
         label = "settingsPrimaryPillBg",
     )
+    val shape = RoundedCornerShape(themeRecipeRadius(theme, "button", 50f).dp)
+    val borderColor = themeRecipeBorder(theme, "button")
+    val borderWidth = themeRecipeBorderWidth(theme, "button", themeStyleBorderWidth(theme, 0f))
+    val padH = (theme?.recipes?.get("button")?.padding ?: 16f).dp
     Box(
         modifier = Modifier
             .height(34.dp)
-            .clip(RoundedCornerShape(50))
+            .clip(shape)
             .background(bg)
+            .then(if (borderColor != null && borderWidth > 0f) Modifier.border(borderWidth.dp, borderColor, shape) else Modifier)
             .exClick(onClick = onClick, enabled = enabled, pressScale = 0.95f)
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = padH),
         contentAlignment = Alignment.Center,
     ) {
-        ExStateText(text = label, size = 12.5.sp, weight = FontWeight.Bold, color = p.onPrimary)
+        ExStateText(text = label, size = 12.5.sp, weight = FontWeight.Bold, color = themeRecipeText(theme, "button") ?: p.onPrimary)
     }
 }
 

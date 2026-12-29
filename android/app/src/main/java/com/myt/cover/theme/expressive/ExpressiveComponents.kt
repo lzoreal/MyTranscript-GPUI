@@ -503,7 +503,7 @@ private fun ExIconButtonShell(
     content: @Composable () -> Unit,
 ) {
     val bg = if (glass) {
-        Modifier.exGlass(shape, size / 2, circle = shape == CircleShape, fill = container)
+        Modifier.exGlass(shape, size / 2, circle = shape == CircleShape, fill = container, slot = "button")
     } else {
         Modifier.clip(shape).background(container ?: Color.Transparent)
     }

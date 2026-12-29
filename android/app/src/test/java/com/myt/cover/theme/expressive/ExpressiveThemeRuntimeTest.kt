@@ -242,4 +242,27 @@ class ExpressiveThemeRuntimeTest {
         compose.waitForIdle()
         compose.onNodeWithTag("ex-theme-effects").assertDoesNotExist()
     }
+
+    @Test
+    fun nineSlicePlanComputesSourceAndTargetInsets() {
+        val plan = nineSlicePlan(30, 30, 100, 60, slice = 10f, density = 1f)
+        assertNotNull(plan)
+        assertEquals(10, plan!!.srcSlice)
+        assertEquals(10, plan.dstSlice)
+        assertEquals(0, plan.sx(0, 30))
+        assertEquals(10, plan.sx(1, 30))
+        assertEquals(20, plan.sx(2, 30))
+        assertEquals(0, plan.dx(0, 100))
+        assertEquals(10, plan.dx(1, 100))
+        assertEquals(90, plan.dx(2, 100))
+        // 目标角随密度放大，但不超过短边一半。
+        val dense = nineSlicePlan(90, 90, 400, 100, slice = 10f, density = 3f)
+        assertEquals(30, dense!!.dstSlice)
+        val narrow = nineSlicePlan(40, 40, 12, 60, slice = 10f, density = 3f)
+        assertEquals(6, narrow!!.dstSlice)
+        // 图像过小或尺寸为零时不切片，回退整图铺满。
+        assertNull(nineSlicePlan(8, 8, 100, 100, slice = 10f, density = 1f))
+        assertNull(nineSlicePlan(0, 30, 100, 100, slice = 10f, density = 1f))
+        assertNull(nineSlicePlan(30, 30, 0, 100, slice = 10f, density = 1f))
+    }
 }
