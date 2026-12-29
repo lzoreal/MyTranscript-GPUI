@@ -41,6 +41,22 @@ data class ThemeImportResult(
     val warnings: Int = 0,
 )
 
+/** 主题库占用统计（主题数 / 已落盘资源文件数 / 资源总字节数）。 */
+data class ThemeStorageStats(
+    val themeCount: Int = 0,
+    val assetCount: Int = 0,
+    val assetBytes: Long = 0L,
+)
+
+/** 单个主题的已声明资源信息（供资源列表 / 占用统计展示）。 */
+data class ThemeAssetInfo(
+    val id: String,
+    val path: String,
+    val kind: String,
+    val bytes: Long,
+    val exists: Boolean,
+)
+
 /**
  * Android 主题库持久化：导入 / 激活 / 停用 / 删除 / 导出。
  *
@@ -133,8 +149,69 @@ object ThemeStore {
         if (state.activeId != null) state = state.copy(activeId = null)
     }
 
-    /**
-     * 同步合入主题库元数据：按 id 写入声明的 `theme.json`（保留本地已有 assets），跳过校验失败条目；
+    /** 原子写回编辑后的 theme.json；校验通过才覆盖，保留该主题已有 assets/。 */
+    @Synchronized
+    fun updateThemeJson(context: Context, id: String, rawJson: String): ThemeImportResult {
+        ensure(context)
+        lastError = null
+        val check = ThemeSchema.check(rawJson)
+        if (!check.ok) return fail(formatIssues(check.issues))
+        if (check.id != id) return fail("主题 id 不一致：$id / ${check.id}")
+        val dir = root ?: return fail("主题目录未就绪")
+        val targetDir = File(dir, id)
+        if (!targetDir.isDirectory) return fail("找不到主题：$id")
+        val ok = writeThemeFile(targetDir, rawJson)
+        if (!ok) return fail("写入主题失败：$id")
+        reload()
+        val warnings = ThemeSchema.check(rawJson).warnings.size
+        return ThemeImportResult(ok = true, id = id, name = check.name, warnings = warnings)
+    }
+
+    /** 列出主题声明的资源及实际落盘大小；未声明/未找到时按实际扫描补全。 */
+    fun listAssets(context: Context, id: String): List<ThemeAssetInfo> {
+        ensure(context)
+        val theme = theme(id) ?: return emptyList()
+        val out = ArrayList<ThemeAssetInfo>()
+        runCatching {
+            val arr = JSONObject(theme.themeJson).optJSONArray("assets") ?: JSONArray()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val aid = o.optString("id", "")
+                val rel = o.optString("path", "")
+                val kind = o.optString("kind", "image")
+                if (aid.isBlank() || rel.isBlank()) continue
+                val f = assetFile(context, id, rel)
+                out += ThemeAssetInfo(
+                    id = aid,
+                    path = rel,
+                    kind = kind,
+                    bytes = if (f != null && f.isFile) f.length() else 0L,
+                    exists = f != null && f.isFile,
+                )
+            }
+        }
+        return out
+    }
+
+    /** 主题库占用统计：扫描所有主题的 assets/ 实际文件，包含未声明的残留文件。 */
+    fun stats(context: Context): ThemeStorageStats {
+        ensure(context)
+        val dir = root ?: return ThemeStorageStats()
+        var count = 0
+        var bytes = 0L
+        dir.listFiles()?.filter { it.isDirectory }?.forEach { td ->
+            val assets = File(td, ASSETS)
+            if (assets.isDirectory) {
+                assets.walkTopDown().filter { it.isFile }.forEach {
+                    count += 1
+                    bytes += it.length()
+                }
+            }
+        }
+        return ThemeStorageStats(themeCount = state.themes.size, assetCount = count, assetBytes = bytes)
+    }
+
+    /** 同步合入主题库元数据：按 id 写入声明的 `theme.json`（保留本地已有 assets），跳过校验失败条目；
      * 激活 id 以同步快照为准（指向本地不存在主题时停用）。
      */
     @Synchronized
@@ -472,6 +549,22 @@ object ThemeStore {
             .put("assets", arr)
             .toString(2)
     }
+
+    private fun writeThemeFile(themeDir: File, rawJson: String): Boolean = runCatching {
+        if (!themeDir.exists() && !themeDir.mkdirs()) return false
+        val tmp = File(themeDir, ".theme.json.tmp")
+        tmp.writeText(rawJson, Charsets.UTF_8)
+        val dest = File(themeDir, "theme.json")
+        if (dest.exists() && !dest.delete()) {
+            tmp.delete()
+            return false
+        }
+        if (!tmp.renameTo(dest)) {
+            dest.writeText(rawJson, Charsets.UTF_8)
+            tmp.delete()
+        }
+        true
+    }.getOrDefault(false)
 
     private fun formatIssues(issues: List<ThemeIssue>): String {
         if (issues.isEmpty()) return "主题校验失败"

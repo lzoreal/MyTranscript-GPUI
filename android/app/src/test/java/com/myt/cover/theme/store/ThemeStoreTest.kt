@@ -319,6 +319,33 @@ class ThemeStoreTest {
         assertEquals(2, ThemeStore.state.themes.size)
         assertNotNull(ThemeStore.theme("paper-pack"))
     }
+
+    @Test
+    fun statsListAssetsAndUpdateThemePreservesAssets() {
+        val bundle = zip(
+            "theme.json" to withAsset.toByteArray(),
+            "assets/backgrounds/bg.png" to "bg".toByteArray(),
+            "assets/cards/nine.png" to "nine".toByteArray(),
+        )
+        assertTrue(ThemeStore.importTheme(app, bundle).ok)
+        val assets = ThemeStore.listAssets(app, "paper-pack")
+        assertEquals(setOf("backgrounds/bg.png", "cards/nine.png"), assets.map { it.path }.toSet())
+        assertTrue(assets.all { it.exists })
+        assertEquals(2L + 4L, assets.sumOf { it.bytes })
+        val stats = ThemeStore.stats(app)
+        assertEquals(1, stats.themeCount)
+        assertEquals(2, stats.assetCount)
+        assertEquals(6L, stats.assetBytes)
+
+        // 编辑 theme.json：校验失败不覆盖；成功后保留 assets/
+        assertFalse(ThemeStore.updateThemeJson(app, "paper-pack", "{bad").ok)
+        assertNotNull(ThemeStore.lastError)
+        val renamed = withAsset.replace("纸张主题包", "纸张主题包 2")
+        assertTrue(ThemeStore.updateThemeJson(app, "paper-pack", renamed).ok)
+        assertEquals("纸张主题包 2", ThemeStore.theme("paper-pack")!!.name)
+        assertEquals("bg", File(app.filesDir, "themes/paper-pack/assets/backgrounds/bg.png").readText())
+        assertFalse(ThemeStore.updateThemeJson(app, "paper-pack", night).ok)
+    }
 }
 
 /** 模拟进程重启：只清内存缓存，保留磁盘主题库。 */
