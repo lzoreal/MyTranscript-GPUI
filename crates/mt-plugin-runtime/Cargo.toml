@@ -1,0 +1,18 @@
+[package]
+name = "mt-plugin-runtime"
+version = "0.1.0"
+edition = "2024"
+description = "MyTranscript 插件运行时：Rust + QuickJS 封装、宿主调用桥与资源限制"
+
+[lib]
+name = "mt_plugin_runtime"
+path = "src/lib.rs"
+
+[dependencies]
+mt-plugin-protocol = { path = "../mt-plugin-protocol" }
+rquickjs = { version = "0.15", features = ["loader"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[lints]
+workspace = true

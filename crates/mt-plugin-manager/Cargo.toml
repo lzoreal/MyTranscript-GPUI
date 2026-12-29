@@ -1,0 +1,19 @@
+[package]
+name = "mt-plugin-manager"
+version = "0.1.0"
+edition = "2024"
+description = "MyTranscript 主程序侧插件管理能力代理：安装、启用、权限、存储、凭据、受控 HTTP 与插件宿主进程客户端"
+
+[lib]
+name = "mt_plugin_manager"
+path = "src/lib.rs"
+
+[dependencies]
+mt-plugin-protocol = { path = "../mt-plugin-protocol" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = "2.12"
+url = "2"
+
+[lints]
+workspace = true

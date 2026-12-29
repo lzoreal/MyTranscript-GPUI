@@ -494,52 +494,380 @@ impl AppState {
         )
     }
 
-    pub(crate) fn pane_plugins(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
+pub(crate) fn pane_plugins(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
+        use crate::services::plugins as ps;
+        use mt_plugin_manager::{Permission, PluginSummary};
+
         let mut out = div().flex().flex_col();
-        let ghost =
-            |motion: &crate::motion::Motion, key: &str, label: &str| -> gpui::Stateful<Div> {
-                div()
-                    .id(format!("plug-{key}"))
-                    .h(px(30.))
-                    .px(px(10.))
-                    .flex()
-                    .items_center()
-                    .rounded(p.r(if p.sharp { 0. } else { 7. }))
-                    .border_1()
-                    .border_color(motion.hover_color(format!("set-{label}"), p.line, p.ink))
-                    .text_size(px(11.))
-                    .text_color(motion.hover_color(format!("set-{label}"), p.muted, p.ink))
-                    .cursor_pointer()
-                    .relative()
-                    .child(motion.hover_probe(format!("set-{label}"), format!("set-{label}")))
-                    .child(label.to_string())
-            };
-        let open_dir = ghost(self.rt.motion(), "dir", "打开插件目录").on_click(cx.listener(
-            |this, _, _, cx| match crate::services::plugins::open_dir() {
-                Ok(dir) => this.toast(format!("已打开 {}", dir.display()), cx),
-                Err(e) => this.toast(e, cx),
-            },
-        ));
+        let motion = self.rt.motion();
+
+        let action_btn = |key: String, label: &str, primary: bool, disabled: bool| {
+            asr_btn(motion, p, key.clone(), label, primary, disabled).id(key)
+        };
+        let pill = |txt: String| {
+            div()
+                .px(px(6.))
+                .py(px(2.))
+                .border_1()
+                .border_color(p.line2)
+                .rounded(p.r(if p.sharp { 0. } else { 8. }))
+                .text_size(px(9.))
+                .line_height(px(12.))
+                .font_family(if p.kind == crate::theme::Kind::Console {
+                    "Consolas"
+                } else {
+                    p.font()
+                })
+                .text_color(p.dim)
+                .child(txt)
+        };
+
+        // ── 顶栏：宿主状态与全局动作 ─────────────────────────────────────
+        let start_result = ps::start();
+        let host_on = ps::host_running();
+        let panel = ps::panel_snapshot();
+        let summaries: Vec<PluginSummary> = match &start_result {
+            Ok(manager) => manager.list_plugins(),
+            Err(_) => Vec::new(),
+        };
+        let sample_installed = summaries.iter().any(|s| s.id == "archive-audio");
+
+        let mut controls = div().flex().items_center().gap(px(8.)).flex_shrink_0();
+        if !sample_installed {
+            controls = controls.child(
+                action_btn("plug-sample".into(), "安装示例音源", true, false).on_click(
+                    cx.listener(|this, _, _, cx| {
+                        match crate::services::plugins::install_sample() {
+                            Ok(s) => this.toast(format!("已安装「{}」，启用前请确认权限", s.name), cx),
+                            Err(e) => this.toast(e, cx),
+                        }
+                        cx.notify();
+                    }),
+                ),
+            );
+        }
+        controls = controls.child(
+            action_btn("plug-install".into(), "安装本地插件", false, false).on_click(
+                cx.listener(|this, _, _, cx| {
+                    let Some(dir) = rfd::FileDialog::new()
+                        .set_title("选择插件包目录（包含 manifest.json）")
+                        .pick_folder()
+                    else {
+                        return;
+                    };
+                    if let Err(e) = crate::services::plugins::install_from_dir(&dir) {
+                        this.toast(e, cx);
+                    } else {
+                        this.toast("插件已安装，启用前请确认权限", cx);
+                    }
+                    cx.notify();
+                }),
+            ),
+        );
+        controls = controls.child(
+            action_btn("plug-restart".into(), "重启宿主", false, !host_on).on_click(cx.listener(
+                |this, _, _, cx| match crate::services::plugins::restart_host() {
+                    Ok(()) => this.toast("插件宿主已重启", cx),
+                    Err(e) => this.toast(e, cx),
+                },
+            )),
+        );
+        controls = controls.child(
+            action_btn("plug-dir".into(), "打开目录", false, false).on_click(cx.listener(
+                |this, _, _, cx| match crate::services::plugins::open_dir() {
+                    Ok(dir) => this.toast(format!("已打开 {}", dir.display()), cx),
+                    Err(e) => this.toast(e, cx),
+                },
+            )),
+        );
+
         out = out.child(row(
             p,
-            "本机插件",
-            "",
-            div()
+            "插件平台",
+            if host_on {
+                "宿主运行中 · 插件在独立进程运行，权限逐项授予"
+            } else {
+                "宿主未运行"
+            },
+            controls,
+        ));
+
+        if let Err(ref error) = start_result {
+            out = out.child(
+                div()
+                    .mt(px(12.))
+                    .text_size(px(11.))
+                    .line_height(px(17.6))
+                    .text_color(p.accent_ink)
+                    .child(error.to_string()),
+            );
+        }
+        if let Some(error) = panel.error.or_else(ps::taken_error) {
+            out = out.child(
+                div()
+                    .mt(px(12.))
+                    .text_size(px(11.))
+                    .line_height(px(17.6))
+                    .text_color(p.accent_ink)
+                    .child(error),
+            );
+        }
+        if summaries.is_empty() && start_result.is_ok() {
+            out = out.child(
+                div()
+                    .mt(px(12.))
+                    .text_size(px(11.))
+                    .line_height(px(17.6))
+                    .text_color(p.muted)
+                    .child("尚未安装插件。可安装示例音源，或选择包含 manifest.json 的插件包目录。"),
+            );
+        }
+
+        for summary in &summaries {
+            let id = summary.id.clone();
+            let perms: Vec<Permission> = summary.permissions.clone();
+            let is_confirming = panel.confirming.as_deref() == Some(id.as_str());
+
+            let mut head = div()
                 .flex()
                 .items_center()
                 .gap(px(8.))
-                .flex_shrink_0()
-                .child(open_dir),
-        ));
-        out = out.child(
-            div()
-                .mt(px(10.))
-                .text_size(px(11.))
-                .line_height(px(17.6))
-                .text_color(p.muted)
-                .child(""),
-        );
+                .flex_wrap()
+                .child(
+                    div()
+                        .text_size(px(14.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .line_height(px(19.))
+                        .text_color(p.ink)
+                        .child(format!("{} {}", summary.name, summary.version)),
+                )
+                .child(pill(id.clone()));
+            let mut status = div().flex().items_center().gap(px(6.)).mt(px(6.)).flex_wrap();
+            if summary.enabled {
+                status = status.child(pill("已启用".into()));
+                status = status.child(pill(if summary.loaded { "运行中" } else { "未加载" }.into()));
+                if !summary.healthy {
+                    status = status.child(pill("异常".into()));
+                }
+            } else {
+                status = status.child(pill("已停用".into()));
+            }
+            if !summary.author.is_empty() {
+                head = head.child(pill(format!("作者 {}", summary.author)));
+            }
+            if !summary.description.is_empty() {
+                status = status.child(pill(summary.description.clone()));
+            }
+            if !summary.granted_permissions.is_empty() {
+                let granted = summary
+                    .granted_permissions
+                    .iter()
+                    .map(|perm| ps::permission_label(*perm))
+                    .collect::<Vec<_>>()
+                    .join("、");
+                status = status.child(pill(format!("已授权：{granted}")));
+            }
+            if let Some(error) = &summary.last_error {
+                status = status.child(pill(format!("最近错误：{error}")));
+            }
 
+            let mut actions = div().flex().items_center().gap(px(8.)).flex_shrink_0();
+            if summary.enabled {
+                if summary.granted_permissions.contains(&Permission::UiSlots) {
+                    let preview_id = id.clone();
+                    actions = actions.child(
+                        action_btn(
+                            format!("plug-ui-{id}"),
+                            if panel.preview_id.as_deref() == Some(id.as_str()) {
+                                "收起视图"
+                            } else {
+                                "插件视图"
+                            },
+                            false,
+                            false,
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            crate::services::plugins::toggle_preview(&preview_id);
+                            cx.notify();
+                            let _ = this;
+                        })),
+                    );
+                }
+                let disable_id = id.clone();
+                actions = actions.child(
+                    action_btn(format!("plug-off-{id}"), "停用", false, false).on_click(
+                        cx.listener(move |this, _, _, cx| {
+                            match crate::services::plugins::disable(&disable_id) {
+                                Ok(()) => this.toast("插件已停用", cx),
+                                Err(e) => this.toast(e, cx),
+                            }
+                            cx.notify();
+                        }),
+                    ),
+                );
+            } else {
+                let enable_id = id.clone();
+                let enable_perms = perms.clone();
+                actions = actions.child(
+                    action_btn(format!("plug-on-{id}"), "启用", true, false).on_click(
+                        cx.listener(move |this, _, _, cx| {
+                            if enable_perms.is_empty() {
+                                match crate::services::plugins::enable(&enable_id, &[]) {
+                                    Ok(()) => this.toast("插件已启用", cx),
+                                    Err(e) => this.toast(e, cx),
+                                }
+                            } else {
+                                crate::services::plugins::begin_confirm(
+                                    &enable_id,
+                                    &enable_perms,
+                                );
+                            }
+                            cx.notify();
+                        }),
+                    ),
+                );
+            }
+            let uninstall_id = id.clone();
+            actions = actions.child(
+                action_btn(format!("plug-del-{id}"), "卸载", false, false).on_click(
+                    cx.listener(move |this, _, _, cx| {
+                        match crate::services::plugins::uninstall(&uninstall_id) {
+                            Ok(()) => this.toast("插件与数据已卸载", cx),
+                            Err(e) => this.toast(e, cx),
+                        }
+                        cx.notify();
+                    }),
+                ),
+            );
+
+            let row_el = div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(16.))
+                .py(px(10.))
+                .border_b_1()
+                .border_color(p.line)
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.))
+                        .flex()
+                        .flex_col()
+                        .items_start()
+                        .child(head)
+                        .child(status),
+                )
+                .child(actions);
+            out = out.child(row_el);
+
+            // 启用前逐项确认权限：默认全不勾选，全部勾选后才允许启用。
+            if is_confirming {
+                let mut grant = div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .py(px(10.))
+                    .border_b_1()
+                    .border_color(p.line)
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .line_height(px(17.6))
+                            .text_color(p.ink)
+                            .child(format!("启用「{}」需要授予以下权限：", summary.name)),
+                    );
+                for perm in &perms {
+                    let checked = panel.checked.contains(perm);
+                    let perm_key = *perm;
+                    let perm_label = ps::permission_label(perm_key);
+                    let high = if perm_key.is_high_risk() {
+                        "（高风险）"
+                    } else {
+                        ""
+                    };
+                    grant = grant.child(
+                        div()
+                            .id(format!("plug-perm-{id}-{}", perm_key.as_str()))
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .cursor_pointer()
+                            .text_size(px(11.))
+                            .line_height(px(17.6))
+                            .text_color(if checked { p.ink } else { p.muted })
+                            .child(if checked { "☑" } else { "☐" })
+                            .child(format!("{perm_label}{high} · {}", perm_key.as_str()))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                crate::services::plugins::toggle_checked(perm_key);
+                                cx.notify();
+                                let _ = this;
+                            })),
+                    );
+                }
+                let all_checked = ps::all_checked(&perms);
+                let confirm_id = id.clone();
+                let confirm_perms = perms.clone();
+                let cancel_id = id.clone();
+                grant = grant.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .mt(px(4.))
+                        .child(
+                            action_btn(
+                                format!("plug-confirm-{id}"),
+                                "确认授予并启用",
+                                true,
+                                !all_checked,
+                            )
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                if !crate::services::plugins::all_checked(&confirm_perms) {
+                                    return;
+                                }
+                                match crate::services::plugins::enable(
+                                    &confirm_id,
+                                    &confirm_perms,
+                                ) {
+                                    Ok(()) => this.toast("权限已授予，插件已启用", cx),
+                                    Err(e) => this.toast(e, cx),
+                                }
+                                cx.notify();
+                            })),
+                        )
+                        .child(action_btn(format!("plug-cancel-{id}"), "取消", false, false).on_click(
+                            cx.listener(move |this, _, _, cx| {
+                                crate::services::plugins::cancel_confirm();
+                                cx.notify();
+                                let _ = (&this, &cancel_id);
+                            }),
+                        )),
+                );
+                out = out.child(grant);
+            }
+
+            // 插件提交的宿主渲染组件树预览。
+            if panel.preview_id.as_deref() == Some(id.as_str()) {
+                let mut box_el = div().flex().flex_col().gap(px(4.)).py(px(10.)).border_b_1().border_color(p.line);
+                match &panel.preview_tree {
+                    Some(Ok(tree)) => box_el = box_el.child(plugin_ui_node(p, tree)),
+                    Some(Err(error)) => {
+                        box_el = box_el.child(
+                            div()
+                                .text_size(px(11.))
+                                .line_height(px(17.6))
+                                .text_color(p.accent_ink)
+                                .child(error.clone()),
+                        );
+                    }
+                    None => {}
+                }
+                out = out.child(box_el);
+            }
+        }
+
+        // 保留内置功能模块开关，旧模块偏好继续生效。
         let plugins: [(&str, &str); 8] = [
             ("podcast20", "Podcasting 2.0 扩展"),
             ("downloads", "下载管理"),
@@ -550,8 +878,17 @@ impl AppState {
             ("ask", "本集问答"),
             ("adscan", "广告区间"),
         ];
-        for (i, (id, name)) in plugins.iter().enumerate() {
-            let key = format!("plugin:{id}");
+        out = out.child(
+            div()
+                .mt(px(18.))
+                .text_size(px(12.5))
+                .font_weight(FontWeight::SEMIBOLD)
+                .line_height(px(17.5))
+                .text_color(p.ink)
+                .child("内置功能模块"),
+        );
+        for (i, (mid, name)) in plugins.iter().enumerate() {
+            let key = format!("plugin:{mid}");
             let on = self.module_on(&key);
             let sw = ui::switch(p, on)
                 .id(("plug-sw", i))
@@ -576,56 +913,12 @@ impl AppState {
                             this.prefs
                                 .off_modules_mut()
                                 .retain(|m| crate::settings::canonical_module(m) != ckey);
-                            this.toast(format!("已授权并启用「{name}」。"), cx);
+                            this.toast(format!("已启用「{name}」。"), cx);
                         }
                         this.save();
                         cx.notify();
                     }
                 }));
-            let pill = |txt: String| {
-                div()
-                    .px(px(6.))
-                    .py(px(2.))
-                    .border_1()
-                    .border_color(p.line2)
-                    .rounded(p.r(if p.sharp { 0. } else { 8. }))
-                    .text_size(px(9.))
-                    .line_height(px(12.))
-                    .font_family(if p.kind == crate::theme::Kind::Console {
-                        "Consolas"
-                    } else {
-                        p.font()
-                    })
-                    .text_color(p.dim)
-                    .child(txt)
-            };
-            let mut pills1 = div().flex().items_center().gap(px(6.)).mt(px(4.));
-            if on {
-                pills1 = pills1.child(pill("已授权运行".to_string()));
-                let key_rev = key.clone();
-                let name_rev = name.to_string();
-                pills1 = pills1.child(
-                    div()
-                        .id(("plug-rev", i))
-                        .text_size(px(10.))
-                        .text_color(p.muted)
-                        .border_b_1()
-                        .border_color(p.line2)
-                        .cursor_pointer()
-                        .child("撤销授权")
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.request_confirm(
-                                crate::state::ui::ConfirmAction::RevokePlugin(
-                                    key_rev.clone(),
-                                    name_rev.clone(),
-                                ),
-                                cx,
-                            );
-                        })),
-                );
-            } else {
-                pills1 = pills1.child(pill("已停用".to_string()));
-            }
             let row = div()
                 .flex()
                 .items_center()
@@ -640,29 +933,102 @@ impl AppState {
                         .min_w(px(0.))
                         .flex()
                         .flex_col()
-                        // 徽标 / 权限 / 授权状态都按内容收缩，不能被 flex_col 默认 stretch 拉成整行边框。
                         .items_start()
                         .child(
                             div()
-                                .flex()
-                                .items_center()
-                                .gap(px(8.))
-                                .child(
-                                    div()
-                                        .text_size(px(14.))
-                                        .font_weight(FontWeight::MEDIUM)
-                                        .line_height(px(19.))
-                                        .text_color(p.ink)
-                                        .child(name.to_string()),
-                                )
-                                .child(pill(id.to_string())),
+                                .text_size(px(13.))
+                                .font_weight(FontWeight::MEDIUM)
+                                .line_height(px(18.))
+                                .text_color(p.ink)
+                                .child(name.to_string()),
                         )
-                        .child(pills1)
-                        .child(div().mt(px(4.)).child(pill("未签名".to_string()))),
+                        .child(pill(mid.to_string())),
                 )
                 .child(sw);
             out = out.child(row);
         }
         out
+    }
+}
+
+fn plugin_ui_node(p: &Palette, node: &mt_plugin_manager::UiNode) -> Div {
+    use mt_plugin_manager::UiComponent;
+    let prop = |key: &str| -> String {
+        node.props
+            .get(key)
+            .and_then(|v| v.as_str())
+            .unwrap_or_default()
+            .to_string()
+    };
+    match node.component {
+        UiComponent::Text => div()
+            .text_size(px(12.))
+            .line_height(px(18.))
+            .text_color(p.ink)
+            .child(prop("text")),
+        UiComponent::Button | UiComponent::IconButton => {
+            let label = {
+                let l = prop("label");
+                if l.is_empty() { prop("text") } else { l }
+            };
+            let primary = prop("variant") == "primary";
+            div()
+                .px(px(10.))
+                .h(px(28.))
+                .flex()
+                .items_center()
+                .rounded(p.r(if p.sharp { 0. } else { 7. }))
+                .border_1()
+                .border_color(if primary { p.accent } else { p.line2 })
+                .text_size(px(11.))
+                .text_color(if primary { p.on_accent } else { p.ink })
+                .child(label)
+        }
+        UiComponent::Row => {
+            let mut d = div().flex().items_center().gap(px(8.));
+            for child in &node.children {
+                d = d.child(plugin_ui_node(p, child));
+            }
+            d
+        }
+        UiComponent::List | UiComponent::ListItem | UiComponent::Page | UiComponent::Section
+        | UiComponent::Stack => {
+            let mut d = div().flex().flex_col().gap(px(4.));
+            if node.component == UiComponent::Page {
+                d = d.gap(px(8.));
+            }
+            for child in &node.children {
+                d = d.child(plugin_ui_node(p, child));
+            }
+            d
+        }
+        UiComponent::Badge => div()
+            .px(px(6.))
+            .py(px(2.))
+            .rounded(p.r(if p.sharp { 0. } else { 8. }))
+            .border_1()
+            .border_color(p.line2)
+            .text_size(px(9.))
+            .text_color(p.dim)
+            .child(prop("label")),
+        UiComponent::Image => {
+            let alt = prop("alt");
+            div()
+                .text_size(px(11.))
+                .text_color(p.muted)
+                .child(if alt.is_empty() { "[图片]".into() } else { alt })
+        }
+        UiComponent::Progress | UiComponent::Slider | UiComponent::Switch
+        | UiComponent::TextField | UiComponent::Select => {
+            let label = {
+                let l = prop("label");
+                if l.is_empty() { prop("value") } else { l }
+            };
+            div()
+                .text_size(px(11.))
+                .text_color(p.muted)
+                .child(label)
+        }
+        UiComponent::Spacer => div().h(px(4.)),
     }
 }
