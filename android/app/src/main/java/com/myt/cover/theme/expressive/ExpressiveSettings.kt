@@ -262,6 +262,7 @@ fun ExSettingsView(
                     contentDescription = "播放页样式",
                 )
             }
+            ExThemeLibrarySection(state, send)
         }
         Spacer(Modifier.height(16.dp))
         }
@@ -1603,6 +1604,79 @@ private fun ExGlassInput(
             cursorBrush = SolidColor(p.primary),
             modifier = Modifier.fillMaxWidth().semantics { contentDescription = contentDesc },
         )
+    }
+}
+
+/** 设置 · 我的主题：导入 theme.json / 主题包，列出主题库并启用 / 停用 / 导出 / 删除。 */
+@Composable
+private fun ExThemeLibrarySection(state: ExUiState, send: (ExIntent) -> Unit) {
+    val p = exPalette()
+    Column(Modifier.padding(top = 8.dp, bottom = 4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ExText("我的主题", size = 16.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            ExPillButton("导入主题", onClick = { send(ExIntent.ImportTheme) })
+        }
+        state.customThemeError?.let { error ->
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ExText(
+                    text = error,
+                    size = 12.sp,
+                    weight = FontWeight.Medium,
+                    color = p.primary,
+                    maxLines = 3,
+                    modifier = Modifier.weight(1f).testTag("ex-theme-error"),
+                )
+                ExPillButton("关闭", onClick = { send(ExIntent.DismissThemeError) })
+            }
+        }
+        state.customThemes.forEach { theme ->
+            val active = theme.id == state.activeCustomThemeId
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp)
+                    .testTag("ex-theme-${theme.id}"),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        ExText(theme.name, size = 14.sp, weight = FontWeight.SemiBold)
+                        val meta = buildList {
+                            if (theme.author.isNotBlank()) add(theme.author)
+                            if (theme.hasAssets) add("含资源")
+                        }.joinToString(" · ")
+                        if (meta.isNotBlank()) {
+                            ExText(meta, size = 11.5.sp, weight = FontWeight.Medium, color = p.onSurfaceFaint)
+                        }
+                    }
+                    if (active) {
+                        ExPillButton("停用") { send(ExIntent.DeactivateCustomTheme) }
+                    } else {
+                        ExPillButton("启用") { send(ExIntent.ActivateCustomTheme(theme.id)) }
+                    }
+                }
+                Row(
+                    modifier = Modifier.padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ExPillButton("导出 JSON") { send(ExIntent.ExportCustomTheme(theme.id, bundle = false)) }
+                    ExPillButton("导出主题包") { send(ExIntent.ExportCustomTheme(theme.id, bundle = true)) }
+                    ExPillButton("删除") { send(ExIntent.DeleteCustomTheme(theme.id)) }
+                }
+            }
+        }
     }
 }
 

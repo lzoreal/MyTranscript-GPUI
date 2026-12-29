@@ -48,6 +48,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.myt.cover.theme.schema.ThemeMode
+import com.myt.cover.theme.schema.ThemeResolveResult
+import com.myt.cover.theme.schema.ThemeSchema
 import com.myt.cover.ui.LocalMotionEnabled
 import com.myt.cover.ui.Motion
 import com.myt.cover.ui.motion.Matter
@@ -95,11 +98,18 @@ fun ExpressiveApp(
     // 电台占用播放器时没有单集封面（nowPlaying 为空）：固定回落到品牌暖赭色相，
     // 不拿 episodes.firstOrNull 的种子封面色顶替，避免整个应用在电台/单集之间整屏变蓝或变色。
     val hasCoverSeed = seedShow != null && seedShow.c1 != 0L && seedShow.c2 != 0L
-    val palette = remember(seedShow?.c1, seedShow?.c2, dark, state.dynamicColor, hasCoverSeed, state.view) {
-        if (hasCoverSeed) {
-            ExpressivePalettes.from(seedShow.c1, seedShow.c2, dark, state.dynamicColor)
-        } else {
-            ExpressivePalettes.from(0L, 0L, dark, dynamic = false)
+    // 激活自定义主题时，主题颜色令牌优先于封面动态取色；解析失败回退内置表现力配色。
+    val customTheme = remember(state.activeCustomThemeJson, dark) {
+        state.activeCustomThemeJson?.let { json ->
+            val mode = if (dark) ThemeMode.Dark else ThemeMode.Light
+            (ThemeSchema.resolve(json, mode) as? ThemeResolveResult.Ok)?.theme
+        }
+    }
+    val palette = remember(customTheme, seedShow?.c1, seedShow?.c2, dark, state.dynamicColor, hasCoverSeed, state.view) {
+        when {
+            customTheme != null -> ExpressiveThemePalettes.fromTheme(customTheme)
+            hasCoverSeed -> ExpressivePalettes.from(seedShow.c1, seedShow.c2, dark, state.dynamicColor)
+            else -> ExpressivePalettes.from(0L, 0L, dark, dynamic = false)
         }
     }
     val chrome = remember(palette, state.glass, state.glassStrength) {

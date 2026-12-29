@@ -215,8 +215,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import kotlin.coroutines.resume
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import com.myt.cover.theme.store.ThemeStore
 
 /**
  * 迁移桥：把既有 [AppViewModel] 映射成 [ExUiState]，把 [ExIntent] 路由回 ViewModel 的既有方法。
@@ -232,6 +235,7 @@ class ExpressiveBridge internal constructor(
 ) {
     init {
         ExpressivePrefs.ensure(app)
+        ThemeStore.ensure(app)
     }
 
     private val dateLabel: String = SimpleDateFormat("M月d日 EEEE", Locale.CHINESE).format(Date())
@@ -347,6 +351,31 @@ class ExpressiveBridge internal constructor(
     /** 「录一段」请求计数：宿主检查 / 申请麦克风权限后再调 VM 开录。 */
     var recordTicket by mutableStateOf(0)
         private set
+
+    // ---------- 设置 · 我的主题：导入 / 导出请求与待写载荷 ----------
+    var themeImportTicket by mutableStateOf(0)
+        private set
+    var themeExportTicket by mutableStateOf(0)
+        private set
+    private var themeExportPayload: ThemeExportPayload? = null
+    val themeExportName: String get() = themeExportPayload?.name.orEmpty()
+    val themeExportIsBundle: Boolean get() = themeExportPayload?.bundle == true
+    val themeExportBytes: ByteArray get() = themeExportPayload?.bytes ?: ByteArray(0)
+    private data class ThemeExportPayload(val name: String, val bytes: ByteArray, val bundle: Boolean)
+
+    /** 宿主拿到文件选择结果后调用：读取 theme.json / 主题包 zip，交主题库校验落盘并激活。 */
+    suspend fun importThemeFromUri(uri: Uri) {
+        val bytes = withContext(Dispatchers.IO) {
+            runCatching { app.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+        }
+        if (bytes == null) {
+            ThemeStore.reportError("读取主题文件失败")
+            vm.toast("读取主题文件失败")
+            return
+        }
+        val result = withContext(Dispatchers.IO) { ThemeStore.importTheme(app, bytes) }
+        vm.toast(if (result.ok) "已导入主题「${result.name}」" else (result.error ?: "主题导入失败"))
+    }
 
     /** 节目分享请求：计数驱动宿主拉起系统分享面板，[sharePayload] 是待分享文案。 */
     var shareTicket by mutableStateOf(0)
@@ -1597,6 +1626,11 @@ class ExpressiveBridge internal constructor(
                     homeModules = vm.homeModuleOrder,
                     homeHidden = vm.homeModuleHidden,
                     homeStyles = vm.homeModuleStyles,
+                    customThemes = ThemeStore.state.themes.map { ExCustomTheme(it.id, it.name, it.author, it.hasAssets) },
+                    activeCustomThemeId = ThemeStore.state.activeId,
+                    activeCustomThemeJson = ThemeStore.activeTheme()?.themeJson,
+                    activeCustomThemeAssetsDir = ThemeStore.state.activeId?.let { ThemeStore.assetDir(app, it).absolutePath },
+                    customThemeError = ThemeStore.lastError,
                 ),
                 liked = nowId != null && nowId in favorites,
                 inQueue = nowId != null && nowId in vm.queueIds,
@@ -3142,6 +3176,32 @@ class ExpressiveBridge internal constructor(
             is ExIntent.SetMotion -> ExpressivePrefs.setMotion(app, intent.on)
             is ExIntent.SetMatter -> ExpressivePrefs.setMatter(app, intent.on)
             is ExIntent.SetDynamicColor -> ExpressivePrefs.setDynamicColor(app, intent.on)
+            ExIntent.ImportTheme -> themeImportTicket += 1
+            is ExIntent.ActivateCustomTheme -> if (!ThemeStore.activate(app, intent.id)) {
+                vm.toast(ThemeStore.lastError ?: "启用主题失败")
+            }
+            ExIntent.DeactivateCustomTheme -> ThemeStore.deactivate(app)
+            is ExIntent.DeleteCustomTheme -> if (!ThemeStore.remove(app, intent.id)) {
+                vm.toast(ThemeStore.lastError ?: "删除主题失败")
+            }
+            is ExIntent.ExportCustomTheme -> {
+                val payload = if (intent.bundle) {
+                    ThemeStore.exportBundle(app, intent.id)?.let {
+                        ThemeExportPayload("${intent.id}.zip", it, true)
+                    }
+                } else {
+                    ThemeStore.exportJson(app, intent.id)?.let {
+                        ThemeExportPayload("${intent.id}.json", it.toByteArray(Charsets.UTF_8), false)
+                    }
+                }
+                if (payload == null) {
+                    vm.toast(ThemeStore.lastError ?: "导出主题失败")
+                } else {
+                    themeExportPayload = payload
+                    themeExportTicket += 1
+                }
+            }
+            ExIntent.DismissThemeError -> ThemeStore.clearError()
             ExIntent.Back -> back()
         }
     }
@@ -3531,6 +3591,38 @@ fun ExpressiveThemeHost(
     }
     LaunchedEffect(bridge.importJsonTicket) {
         if (bridge.importJsonTicket > 0) jsonImportLauncher.launch(arrayOf("*/*"))
+    }
+    // 设置 · 我的主题：导入 theme.json 或主题包 zip；导出单文件 JSON / 带资源 zip。
+    val themeScope = rememberCoroutineScope()
+    val themeImportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri -> if (uri != null) themeScope.launch { bridge.importThemeFromUri(uri) } }
+    LaunchedEffect(bridge.themeImportTicket) {
+        if (bridge.themeImportTicket > 0) {
+            themeImportLauncher.launch(arrayOf("application/json", "application/zip", "*/*"))
+        }
+    }
+    val themeJsonExportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) themeScope.launch {
+            val ok = SafTextWriter.writeBytes(appContext, uri, bridge.themeExportBytes)
+            vm.toast(if (ok) "已导出主题" else "导出主题失败")
+        }
+    }
+    val themeZipExportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip"),
+    ) { uri ->
+        if (uri != null) themeScope.launch {
+            val ok = SafTextWriter.writeBytes(appContext, uri, bridge.themeExportBytes)
+            vm.toast(if (ok) "已导出主题包" else "导出主题包失败")
+        }
+    }
+    LaunchedEffect(bridge.themeExportTicket) {
+        if (bridge.themeExportTicket > 0) {
+            if (bridge.themeExportIsBundle) themeZipExportLauncher.launch(bridge.themeExportName)
+            else themeJsonExportLauncher.launch(bridge.themeExportName)
+        }
     }
     LaunchedEffect(bridge.recordTicket) {
         if (bridge.recordTicket > 0) {

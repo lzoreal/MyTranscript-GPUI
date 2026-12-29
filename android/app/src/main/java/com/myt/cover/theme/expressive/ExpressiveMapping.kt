@@ -1055,7 +1055,7 @@ object ExpressiveMapping {
     /** 设置 · 设置项搜索：每张设置卡的可搜索词（卡片标题 + 卡内每一项的标签 / 别名，与经典 SettingRow 的 name/summary/keywords 同口径）。 */
     private val SETTINGS_CARD_KEYWORDS: Map<ExSettingsCard, List<String>> = mapOf(
         ExSettingsCard.Appearance to listOf(
-            "外观", "外观模式", "主题", "暗色", "亮色", "跟随系统", "深色", "浅色",
+            "外观", "外观模式", "主题", "我的主题", "导入主题", "主题包", "暗色", "亮色", "跟随系统", "深色", "浅色",
             "封面动态取色", "动态取色", "液态玻璃", "玻璃", "玻璃强度", "强度", "通透", "透明", "界面动效", "动效", "学习卡片",
             "播放器样式", "表现力", "经典", "圆封面", "沉浸",
         ),

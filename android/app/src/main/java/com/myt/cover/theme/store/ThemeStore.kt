@@ -76,6 +76,10 @@ object ThemeStore {
         if (lastError != null) lastError = null
     }
 
+    fun reportError(message: String) {
+        lastError = message
+    }
+
     fun theme(id: String): StoredTheme? = state.themes.firstOrNull { it.id == id }
 
     fun activeTheme(): StoredTheme? = state.activeId?.let(::theme)

@@ -1151,6 +1151,23 @@ data class ExUiExtras(
     val playStarting: Boolean = false,
     /** 从文字稿生词下划线点入复习浮层时要置顶的词（null = 从首页/生词面板正常进入）。 */
     val vocabReviewWord: String? = null,
+    // ---- 设置 · 我的主题（Android 主题库；解析与渲染由 ExpressiveThemePalettes / 主题平台消费）----
+    val customThemes: List<ExCustomTheme> = emptyList(),
+    val activeCustomThemeId: String? = null,
+    /** 当前激活主题的 theme.json 原文；无激活主题为 null。 */
+    val activeCustomThemeJson: String? = null,
+    /** 当前激活主题的 assets 目录绝对路径（主题包自带背景图/字体从这里读）。 */
+    val activeCustomThemeAssetsDir: String? = null,
+    val customThemeError: String? = null,
+)
+
+/** 设置页「我的主题」一行：主题库里的已安装主题。 */
+@Immutable
+data class ExCustomTheme(
+    val id: String,
+    val name: String,
+    val author: String = "",
+    val hasAssets: Boolean = false,
 )
 
 val ExUiState.sleepRemainingMin: Int? get() = extras.sleepRemainingMin
@@ -1188,6 +1205,11 @@ val ExUiState.homeStyles: Map<HomeModule, String> get() = extras.homeStyles
 val ExUiState.yeSubject: String get() = extras.yeSubject
 val ExUiState.playStarting: Boolean get() = extras.playStarting
 val ExUiState.vocabReviewWord: String? get() = extras.vocabReviewWord
+val ExUiState.customThemes: List<ExCustomTheme> get() = extras.customThemes
+val ExUiState.activeCustomThemeId: String? get() = extras.activeCustomThemeId
+val ExUiState.activeCustomThemeJson: String? get() = extras.activeCustomThemeJson
+val ExUiState.activeCustomThemeAssetsDir: String? get() = extras.activeCustomThemeAssetsDir
+val ExUiState.customThemeError: String? get() = extras.customThemeError
 
 data class ExUiState(
     /** 近一轮新增的播放增强 / 下载自动化 / 节目偏好 / 搜索文字稿 / 浮层引用等扩展字段；独立分组避免主构造函数超过 JVM 255 槽上限。 */
@@ -2376,6 +2398,14 @@ sealed interface ExIntent {
     data class SetMotion(val on: Boolean) : ExIntent
     data class SetMatter(val on: Boolean) : ExIntent
     data class SetDynamicColor(val on: Boolean) : ExIntent
+    /** 设置 · 我的主题：导入 theme.json / 主题包 zip。 */
+    data object ImportTheme : ExIntent
+    data class ActivateCustomTheme(val id: String) : ExIntent
+    data object DeactivateCustomTheme : ExIntent
+    data class DeleteCustomTheme(val id: String) : ExIntent
+    /** 导出主题：`bundle=false` 只导出 theme.json，`bundle=true` 打包 zip（含资源）。 */
+    data class ExportCustomTheme(val id: String, val bundle: Boolean = false) : ExIntent
+    data object DismissThemeError : ExIntent
     data object Back : ExIntent
 }
 
