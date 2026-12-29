@@ -560,6 +560,17 @@ impl AppState {
                                         } else {
                                             let id = spec.id.clone();
                                             let name = spec.name.clone();
+                                            let assets_dir = path
+                                                .parent()
+                                                .unwrap_or_else(|| std::path::Path::new("."))
+                                                .to_path_buf();
+                                            if let Err(e) =
+                                                this.import_theme_assets(&spec, &assets_dir)
+                                            {
+                                                this.toast(format!("主题导入失败：{e}"), cx);
+                                                cx.notify();
+                                                return;
+                                            }
                                             let mode = if this.palette().dark {
                                                 mt_core::theme::ThemeMode::Dark
                                             } else {
@@ -603,6 +614,101 @@ impl AppState {
                                     }
                                 }
                                 Err(e) => this.toast(format!("主题文件读取失败：{e}"), cx),
+                            }
+                            cx.notify();
+                        },
+                    )))
+                    .child(btn("导入主题包", "thb-inb", false).on_click(cx.listener(
+                        |this, _, _, cx| {
+                            let Some(dir) = pick_dir("导入主题包目录（含 theme.json 与 assets/）")
+                            else {
+                                return;
+                            };
+                            let file = dir.join("theme.json");
+                            let text = match crate::store::read_text_file(&file) {
+                                Ok(t) => t,
+                                Err(e) => {
+                                    this.toast(format!("读取 theme.json 失败：{e}"), cx);
+                                    cx.notify();
+                                    return;
+                                }
+                            };
+                            let spec = match mt_core::theme::ThemeSpec::parse(&text) {
+                                Ok(s) => s,
+                                Err(e) => {
+                                    this.toast(format!("主题包解析失败：{e}"), cx);
+                                    cx.notify();
+                                    return;
+                                }
+                            };
+                            if let Some(first) = spec.validate().into_iter().find(|i| i.is_error())
+                            {
+                                let field = if first.field.is_empty() {
+                                    String::new()
+                                } else {
+                                    format!("{}: ", first.field)
+                                };
+                                this.toast(format!("主题包校验失败：{field}{}", first.message), cx);
+                                cx.notify();
+                                return;
+                            }
+                            if let Err(e) = this.import_theme_assets(&spec, &dir) {
+                                this.toast(format!("主题包导入失败：{e}"), cx);
+                                cx.notify();
+                                return;
+                            }
+                            let id = spec.id.clone();
+                            let name = spec.name.clone();
+                            let mode = if this.palette().dark {
+                                mt_core::theme::ThemeMode::Dark
+                            } else {
+                                mt_core::theme::ThemeMode::Light
+                            };
+                            let lib = this.prefs.theme_library_mut();
+                            lib.upsert(spec);
+                            lib.activate(&id, mode);
+                            this.save();
+                            this.toast(format!("已导入主题包「{name}」"), cx);
+                            cx.notify();
+                        },
+                    )))
+                    .child(btn("导出主题包", "thb-outb", false).on_click(cx.listener(
+                        |this, _, _, cx| {
+                            let Some(spec) = this.prefs.theme_library().active_spec().cloned()
+                            else {
+                                this.toast("请先启用自定义主题再导出主题包", cx);
+                                cx.notify();
+                                return;
+                            };
+                            let Some(dir) = pick_dir("导出主题包到目录") else {
+                                return;
+                            };
+                            if let Err(e) = this.export_theme_assets(&spec, &dir) {
+                                this.toast(format!("主题包导出失败：{e}"), cx);
+                                cx.notify();
+                                return;
+                            }
+                            let manifest = serde_json::json!({
+                                "schema": spec.schema,
+                                "id": spec.id,
+                                "name": spec.name,
+                                "author": spec.author,
+                                "theme": "theme.json",
+                                "assets": spec.assets,
+                            });
+                            let write = crate::store::write_text_file(
+                                &dir.join("theme.json"),
+                                &spec.to_json(),
+                            )
+                            .and_then(|_| {
+                                crate::store::write_text_file(
+                                    &dir.join("manifest.json"),
+                                    &serde_json::to_string_pretty(&manifest).unwrap_or_default(),
+                                )
+                            });
+                            match write {
+                                Ok(()) => this.toast("主题包已导出", cx),
+                                Err(e) => this.toast(format!("主题包导出失败：{e}"), cx),
                             }
                             cx.notify();
                         },
