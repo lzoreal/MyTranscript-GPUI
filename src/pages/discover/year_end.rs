@@ -481,6 +481,7 @@ impl AppState {
         let types: Vec<(&str, &str)> = [
             "editorial",
             "platform_chart",
+            "audience_metric",
             "audience_choice",
             "industry_award",
             "genre_selection",

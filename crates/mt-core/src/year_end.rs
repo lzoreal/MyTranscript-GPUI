@@ -56,7 +56,7 @@ pub struct YearList {
     /// `ranked` / `unranked` / `alphabetical`
     #[serde(default)]
     pub kind: String,
-    /// `editorial` / `industry_award` / `platform_chart` / `audience_choice` / `genre_selection`
+    /// `editorial` / `industry_award` / `platform_chart` / `audience_choice` / `genre_selection` / `audience_metric`
     #[serde(default)]
     pub source_type: String,
     /// `complete` / `partial`
@@ -310,6 +310,7 @@ pub fn source_type_label(source_type: &str) -> &'static str {
         "platform_chart" => "平台榜单",
         "audience_choice" => "听众选择",
         "genre_selection" => "类型精选",
+        "audience_metric" => "受众数据",
         _ => "其他",
     }
 }
@@ -479,6 +480,7 @@ mod tests {
         assert_eq!(source_type_label("platform_chart"), "平台榜单");
         assert_eq!(source_type_label("industry_award"), "行业奖项");
         assert_eq!(source_type_label("genre_selection"), "类型精选");
+        assert_eq!(source_type_label("audience_metric"), "受众数据");
         assert_eq!(source_type_label("unknown"), "其他");
         assert_eq!(bbc.coverage_text(), "3 / 10 条");
         assert_eq!(a.lists[1].coverage_text(), "1 条");
@@ -494,9 +496,9 @@ mod tests {
     fn real_snapshot_is_valid_and_respects_invariants() {
         let text = include_str!("../../../data/year-end-lists.json");
         let a = Archive::parse(text).expect("bundled year-end snapshot must parse");
-        assert_eq!(a.lists.len(), 123);
-        assert_eq!(a.shows.len(), 1161);
-        assert_eq!(a.entry_count(), 2108);
+        assert_eq!(a.lists.len(), 137);
+        assert_eq!(a.shows.len(), 1275);
+        assert_eq!(a.entry_count(), 2376);
         assert_eq!(
             a.lists
                 .iter()
@@ -509,7 +511,7 @@ mod tests {
                 .iter()
                 .filter(|l| l.source_type == "platform_chart")
                 .count(),
-            23
+            33
         );
         assert_eq!(
             a.lists
@@ -523,7 +525,7 @@ mod tests {
                 .iter()
                 .filter(|l| l.source_type == "industry_award")
                 .count(),
-            21
+            23
         );
         assert_eq!(
             a.lists
@@ -531,6 +533,13 @@ mod tests {
                 .filter(|l| l.source_type == "genre_selection")
                 .count(),
             9
+        );
+        assert_eq!(
+            a.lists
+                .iter()
+                .filter(|l| l.source_type == "audience_metric")
+                .count(),
+            2
         );
         assert!(
             a.lists
@@ -560,8 +569,8 @@ mod tests {
                 }
             }
         }
-        assert_eq!(a.lists.iter().filter(|l| l.subject == "episode").count(), 2);
-        assert_eq!(a.lists.iter().filter(|l| l.subject == "channel").count(), 1);
+        assert_eq!(a.lists.iter().filter(|l| l.subject == "episode").count(), 4);
+        assert_eq!(a.lists.iter().filter(|l| l.subject == "channel").count(), 3);
         assert_eq!(subject_label("show"), "节目");
         assert_eq!(subject_label("episode"), "单集");
         assert_eq!(subject_label("channel"), "频道");

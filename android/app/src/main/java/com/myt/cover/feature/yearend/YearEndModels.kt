@@ -211,6 +211,7 @@ private fun matchesLanguageSource(list: YearEndList, language: String, sourceTyp
 val SOURCE_TYPE_ORDER: List<String> = listOf(
     "editorial",
     "platform_chart",
+    "audience_metric",
     "audience_choice",
     "industry_award",
     "genre_selection",
@@ -234,6 +235,7 @@ fun sourceTypeLabel(sourceType: String): String = when (sourceType) {
     "editorial", "" -> "媒体评选"
     "industry_award" -> "行业奖项"
     "platform_chart" -> "平台榜单"
+    "audience_metric" -> "受众数据"
     "audience_choice" -> "听众选择"
     "genre_selection" -> "类型精选"
     else -> "其他"

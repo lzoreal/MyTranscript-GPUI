@@ -1,7 +1,1220 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-29T07:09:06Z",
+  "generatedAt": "2026-12-29T09:18:34Z",
   "lists": [
+    {
+      "id": "iheart-top-2026",
+      "outlet": "iHeartRadio",
+      "year": 2026,
+      "title": "Top Podcasts of 2026",
+      "url": "https://www.iheart.com/charts/top-podcasts-of-the-year/top-podcasts-of-2026/",
+      "language": "en",
+      "kind": "ranked",
+      "sourceType": "platform_chart",
+      "completeness": "complete",
+      "coverage": {
+        "collected": 100,
+        "total": 100
+      },
+      "note": "iHeartRadio 平台内 2026 年收听量 Top 100，按 iHeartRadio 听众的收听情况排名，不代表全行业总收听量。",
+      "sections": [
+        {
+          "name": "overall",
+          "title": "",
+          "ranked": true,
+          "entries": [
+            {
+              "rank": 1,
+              "name": "Stuff You Should Know",
+              "showId": "stuff-you-should-know"
+            },
+            {
+              "rank": 2,
+              "name": "Dateline NBC",
+              "showId": "dateline-nbc"
+            },
+            {
+              "rank": 3,
+              "name": "The Breakfast Club",
+              "showId": "the-breakfast-club"
+            },
+            {
+              "rank": 4,
+              "name": "Love Trapped",
+              "showId": "love-trapped"
+            },
+            {
+              "rank": 5,
+              "name": "The Joe Rogan Experience",
+              "showId": "the-joe-rogan-experience"
+            },
+            {
+              "rank": 6,
+              "name": "Betrayal Season 6",
+              "showId": "betrayal"
+            },
+            {
+              "rank": 7,
+              "name": "Hey Jonas!",
+              "showId": "hey-jonas"
+            },
+            {
+              "rank": 8,
+              "name": "ok storytime",
+              "showId": "ok-storytime"
+            },
+            {
+              "rank": 9,
+              "name": "The Clay Travis and Buck Sexton Show",
+              "showId": "the-clay-travis-and-buck-sexton-show"
+            },
+            {
+              "rank": 10,
+              "name": "Las Culturistas with Matt Rogers and Bowen Yang",
+              "showId": "las-culturistas"
+            },
+            {
+              "rank": 11,
+              "name": "SmartLess",
+              "showId": "smartless"
+            },
+            {
+              "rank": 12,
+              "name": "Mojo In The Morning",
+              "showId": "mojo-in-the-morning"
+            },
+            {
+              "rank": 13,
+              "name": "On Purpose with Jay Shetty",
+              "showId": "on-purpose-with-jay-shetty"
+            },
+            {
+              "rank": 14,
+              "name": "The Herd with Colin Cowherd",
+              "showId": "the-herd-with-colin-cowherd"
+            },
+            {
+              "rank": 15,
+              "name": "The Questlove Show",
+              "showId": "the-questlove-show"
+            },
+            {
+              "rank": 16,
+              "name": "My Favorite Murder with Karen Kilgariff and Georgia Hardstark",
+              "showId": "my-favorite-murder"
+            },
+            {
+              "rank": 17,
+              "name": "The Bobby Bones Show",
+              "showId": "the-bobby-bones-show"
+            },
+            {
+              "rank": 18,
+              "name": "The Mel Robbins Podcast",
+              "showId": "the-mel-robbins-podcast"
+            },
+            {
+              "rank": 19,
+              "name": "Raiders Of The Lost Podcast",
+              "showId": "raiders-of-the-lost-podcast"
+            },
+            {
+              "rank": 20,
+              "name": "NFL Daily with Gregg Rosenthal",
+              "showId": "nfl-daily-with-gregg-rosenthal"
+            },
+            {
+              "rank": 21,
+              "name": "Snapped: Women Who Murder",
+              "showId": "snapped"
+            },
+            {
+              "rank": 22,
+              "name": "iHeartRadio 24/7 News: The Latest",
+              "showId": "iheartradio-24-7-news-the-latest"
+            },
+            {
+              "rank": 23,
+              "name": "The Glenn Beck Program",
+              "showId": "the-glenn-beck-program"
+            },
+            {
+              "rank": 24,
+              "name": "The Dan Bongino Show",
+              "showId": "the-dan-bongino-show"
+            },
+            {
+              "rank": 25,
+              "name": "Armstrong & Getty On Demand",
+              "showId": "armstrong-getty-on-demand"
+            },
+            {
+              "rank": 26,
+              "name": "The Steve Harvey Morning Show",
+              "showId": "the-steve-harvey-morning-show"
+            },
+            {
+              "rank": 27,
+              "name": "The Jesse Kelly Show",
+              "showId": "the-jesse-kelly-show"
+            },
+            {
+              "rank": 28,
+              "name": "DISGRACELAND",
+              "showId": "disgraceland"
+            },
+            {
+              "rank": 29,
+              "name": "The Best of Coast to Coast AM",
+              "showId": "the-best-of-coast-to-coast-am"
+            },
+            {
+              "rank": 30,
+              "name": "20/20",
+              "showId": "20-20"
+            },
+            {
+              "rank": 31,
+              "name": "The Ben Shapiro Show",
+              "showId": "the-ben-shapiro-show"
+            },
+            {
+              "rank": 32,
+              "name": "The Megyn Kelly Show",
+              "showId": "the-megyn-kelly-show"
+            },
+            {
+              "rank": 33,
+              "name": "Elvis Duran and the Morning Show ON DEMAND",
+              "showId": "elvis-duran-and-the-morning-show-on-demand"
+            },
+            {
+              "rank": 34,
+              "name": "48 Hours",
+              "showId": "48-hours"
+            },
+            {
+              "rank": 35,
+              "name": "The Clifford Show",
+              "showId": "the-clifford-show"
+            },
+            {
+              "rank": 36,
+              "name": "Morbid",
+              "showId": "morbid"
+            },
+            {
+              "rank": 37,
+              "name": "Delivering Happiness with Nick Turturro",
+              "showId": "delivering-happiness-with-nick-turturro"
+            },
+            {
+              "rank": 38,
+              "name": "Lively Lewis Stories",
+              "showId": "lively-lewis-stories"
+            },
+            {
+              "rank": 39,
+              "name": "Eating, Interrupted",
+              "showId": "eating-interrupted"
+            },
+            {
+              "rank": 40,
+              "name": "The Tucker Carlson Show",
+              "showId": "the-tucker-carlson-show"
+            },
+            {
+              "rank": 41,
+              "name": "The Michael Berry Show",
+              "showId": "the-michael-berry-show"
+            },
+            {
+              "rank": 42,
+              "name": "KSR",
+              "showId": "kentucky-sports-radio"
+            },
+            {
+              "rank": 43,
+              "name": "War of the Roses - To Catch a Cheater - The Jubal Show",
+              "showId": "show-af8fa83da2"
+            },
+            {
+              "rank": 44,
+              "name": "New Heights with Jason & Travis Kelce",
+              "showId": "new-heights-with-jason-travis-kelce"
+            },
+            {
+              "rank": 45,
+              "name": "The Sean Hannity Show",
+              "showId": "the-sean-hannity-show"
+            },
+            {
+              "rank": 46,
+              "name": "Up First from NPR",
+              "showId": "up-first-from-npr"
+            },
+            {
+              "rank": 47,
+              "name": "Crime Stories with Nancy Grace",
+              "showId": "crime-stories-with-nancy-grace"
+            },
+            {
+              "rank": 48,
+              "name": "Strawberry Letter",
+              "showId": "strawberry-letter"
+            },
+            {
+              "rank": 49,
+              "name": "Bible in a Year with Jack Graham",
+              "showId": "bible-in-a-year-with-jack-graham"
+            },
+            {
+              "rank": 50,
+              "name": "Ice-T's Daily Game",
+              "showId": "ice-t-s-daily-game"
+            },
+            {
+              "rank": 51,
+              "name": "Mark Levin Podcast",
+              "showId": "the-mark-levin-podcast"
+            },
+            {
+              "rank": 52,
+              "name": "The Dan Patrick Show",
+              "showId": "the-dan-patrick-show"
+            },
+            {
+              "rank": 53,
+              "name": "Joy 101 with Hoda Kotb",
+              "showId": "joy-101-with-hoda-kotb"
+            },
+            {
+              "rank": 54,
+              "name": "The Happiness Lab with Dr. Laurie Santos",
+              "showId": "the-happiness-lab-with-dr-laurie-santos"
+            },
+            {
+              "rank": 55,
+              "name": "Elliot In The Morning",
+              "showId": "elliot-in-the-morning"
+            },
+            {
+              "rank": 56,
+              "name": "The Shawn Ryan Show",
+              "showId": "the-shawn-ryan-show"
+            },
+            {
+              "rank": 57,
+              "name": "The Ramsey Show",
+              "showId": "the-ramsey-show"
+            },
+            {
+              "rank": 58,
+              "name": "NPR News Now",
+              "showId": "npr-news-now"
+            },
+            {
+              "rank": 59,
+              "name": "Johnjay & Rich On Demand",
+              "showId": "johnjay-rich-on-demand"
+            },
+            {
+              "rank": 60,
+              "name": "UnderGround Zero: 9/11 & The Mob | Starring Michael Imperioli & Steve Schirripa",
+              "showId": "underground-zero-9-11-the-mob"
+            },
+            {
+              "rank": 61,
+              "name": "Fudd Around And Find Out",
+              "showId": "fudd-around-and-find-out"
+            },
+            {
+              "rank": 62,
+              "name": "Park Predators",
+              "showId": "park-predators"
+            },
+            {
+              "rank": 63,
+              "name": "The Power Trip",
+              "showId": "the-power-trip"
+            },
+            {
+              "rank": 64,
+              "name": "The Mark Belling Podcast",
+              "showId": "the-mark-belling-podcast"
+            },
+            {
+              "rank": 65,
+              "name": "MrBallen Podcast: Strange, Dark & Mysterious Stories",
+              "showId": "mrballen-podcast-strange-dark-mysterious-stories"
+            },
+            {
+              "rank": 66,
+              "name": "Rover's Morning Glory",
+              "showId": "rover-s-morning-glory"
+            },
+            {
+              "rank": 67,
+              "name": "The Survivor Files with Elizabeth Smart",
+              "showId": "the-survivor-files-with-elizabeth-smart"
+            },
+            {
+              "rank": 68,
+              "name": "The Woody Show",
+              "showId": "the-woody-show"
+            },
+            {
+              "rank": 69,
+              "name": "Life Will Be the Death of Me with Chelsea Handler",
+              "showId": "show-4f5404412f"
+            },
+            {
+              "rank": 70,
+              "name": "The Daily",
+              "showId": "the-daily"
+            },
+            {
+              "rank": 71,
+              "name": "Daily Meditation Podcast",
+              "showId": "daily-meditation-podcast"
+            },
+            {
+              "rank": 72,
+              "name": "The Mark Simone Show",
+              "showId": "the-mark-simone-show"
+            },
+            {
+              "rank": 73,
+              "name": "Bill O’Reilly’s No Spin News and Analysis",
+              "showId": "bill-o-reilly-s-no-spin-news-and-analysis"
+            },
+            {
+              "rank": 74,
+              "name": "Behind the Bastards",
+              "showId": "behind-the-bastards"
+            },
+            {
+              "rank": 75,
+              "name": "Wait Wait... Don't Tell Me!",
+              "showId": "wait-wait-don-t-tell-me"
+            },
+            {
+              "rank": 76,
+              "name": "The Girlfriends: Spotlight",
+              "showId": "the-girlfriends-spotlight"
+            },
+            {
+              "rank": 77,
+              "name": "Bobby Bones Presents: The BobbyCast",
+              "showId": "bobby-bones-presents-the-bobbycast"
+            },
+            {
+              "rank": 78,
+              "name": "Stuff You Missed in History Class",
+              "showId": "stuff-you-missed-in-history-class"
+            },
+            {
+              "rank": 79,
+              "name": "The John Kobylt Show",
+              "showId": "the-john-kobylt-show"
+            },
+            {
+              "rank": 80,
+              "name": "The Jubal Show ON DEMAND",
+              "showId": "the-jubal-show-on-demand"
+            },
+            {
+              "rank": 81,
+              "name": "Artists on Artists on Artists on Artists",
+              "showId": "artists-on-artists-on-artists-on-artists"
+            },
+            {
+              "rank": 82,
+              "name": "Burden of Guilt",
+              "showId": "burden-of-guilt"
+            },
+            {
+              "rank": 83,
+              "name": "The Deck",
+              "showId": "the-deck"
+            },
+            {
+              "rank": 84,
+              "name": "Gary and Shannon",
+              "showId": "gary-and-shannon"
+            },
+            {
+              "rank": 85,
+              "name": "Good Hang with Amy Poehler",
+              "showId": "good-hang-with-amy-poehler"
+            },
+            {
+              "rank": 86,
+              "name": "The Charlie Kirk Show",
+              "showId": "the-charlie-kirk-show"
+            },
+            {
+              "rank": 87,
+              "name": "Math & Magic: Stories from the Frontiers of Marketing with Bob Pittman",
+              "showId": "show-0cc588ae37"
+            },
+            {
+              "rank": 88,
+              "name": "The Ron Burgundy Podcast",
+              "showId": "the-ron-burgundy-podcast"
+            },
+            {
+              "rank": 89,
+              "name": "Our American Stories",
+              "showId": "our-american-stories"
+            },
+            {
+              "rank": 90,
+              "name": "Two Guys, Five Rings: Matt, Bowen & The Olympics",
+              "showId": "two-guys-five-rings-matt-bowen-the-olympics"
+            },
+            {
+              "rank": 91,
+              "name": "Joel Osteen Podcast",
+              "showId": "joel-osteen-podcast"
+            },
+            {
+              "rank": 92,
+              "name": "This Past Weekend w/ Theo Von",
+              "showId": "this-past-weekend-w-theo-von"
+            },
+            {
+              "rank": 93,
+              "name": "QUESTION EVERYTHING",
+              "showId": "question-everything"
+            },
+            {
+              "rank": 94,
+              "name": "True Crime with Kendall Rae",
+              "showId": "true-crime-with-kendall-rae"
+            },
+            {
+              "rank": 95,
+              "name": "Story Pirates",
+              "showId": "story-pirates"
+            },
+            {
+              "rank": 96,
+              "name": "Paul Allen",
+              "showId": "paul-allen"
+            },
+            {
+              "rank": 97,
+              "name": "Bill Cunningham",
+              "showId": "bill-cunningham"
+            },
+            {
+              "rank": 98,
+              "name": "The Way I Heard It with Mike Rowe",
+              "showId": "the-way-i-heard-it-with-mike-rowe"
+            },
+            {
+              "rank": 99,
+              "name": "The Matt Walsh Show",
+              "showId": "the-matt-walsh-show"
+            },
+            {
+              "rank": 100,
+              "name": "Cold Case Files",
+              "showId": "cold-case-files"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "apple-cn-channels-2026",
+      "outlet": "Apple Podcasts 中国区",
+      "year": 2026,
+      "title": "2026 年度热门频道",
+      "url": "https://podcasts.apple.com/cn/multi-room/6820670547",
+      "language": "zh",
+      "subject": "channel",
+      "kind": "ranked",
+      "sourceType": "platform_chart",
+      "completeness": "complete",
+      "coverage": {
+        "collected": 10,
+        "total": 10
+      },
+      "note": "Apple 播客 2026 年中国区年度热门频道榜；整理自声湃对 Apple 中国区官方榜单的完整记录。",
+      "sections": [
+        {
+          "name": "overall",
+          "title": "",
+          "ranked": true,
+          "entries": [
+            {
+              "rank": 1,
+              "name": "JustPod品牌播客",
+              "subtitle": "",
+              "showId": ""
+            },
+            {
+              "rank": 2,
+              "name": "声动活泼",
+              "subtitle": "",
+              "showId": ""
+            },
+            {
+              "rank": 3,
+              "name": "凹凸宇宙",
+              "subtitle": "",
+              "showId": ""
+            },
+            {
+              "rank": 4,
+              "name": "有知有行",
+              "subtitle": "",
+              "showId": ""
+            },
+            {
+              "rank": 5,
+              "name": "心理解码",
+              "subtitle": "",
+              "showId": ""
+            },
+            {
+              "rank": 6,
+              "name": "史话天下",
+              "subtitle": "",
+              "showId": ""
+            },
+            {
+              "rank": 7,
+              "name": "纵横四海",
+              "subtitle": "",
+              "showId": ""
+            },
+            {
+              "rank": 8,
+              "name": "要听WhatYouHear",
+              "subtitle": "",
+              "showId": ""
+            },
+            {
+              "rank": 9,
+              "name": "喜马拉雅",
+              "subtitle": "",
+              "showId": ""
+            },
+            {
+              "rank": 10,
+              "name": "看理想精选",
+              "subtitle": "",
+              "showId": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "edison-top50-2026-q3",
+      "outlet": "Edison Research at SSRS",
+      "year": 2026,
+      "title": "Top 50 Podcasts in the U.S. — Q3 2026",
+      "url": "https://ssrs.com/news/the-top-50-podcasts-in-the-u-s-q3-2026/",
+      "language": "en",
+      "kind": "ranked",
+      "sourceType": "audience_metric",
+      "completeness": "complete",
+      "coverage": {
+        "collected": 50,
+        "total": 50
+      },
+      "note": "Edison Podcast Metrics 2026 年 Q3 美国 Top 50；基于 5,223 名 13 岁以上每周播客消费者的调查，按受众覆盖率排名，非下载量或单一平台榜。",
+      "sections": [
+        {
+          "name": "overall",
+          "title": "",
+          "ranked": true,
+          "entries": [
+            {
+              "rank": 1,
+              "name": "The Joe Rogan Experience",
+              "showId": "the-joe-rogan-experience"
+            },
+            {
+              "rank": 2,
+              "name": "Crime Junkie",
+              "showId": "crime-junkie"
+            },
+            {
+              "rank": 3,
+              "name": "The Daily",
+              "showId": "the-daily"
+            },
+            {
+              "rank": 4,
+              "name": "Call Her Daddy",
+              "showId": "call-her-daddy"
+            },
+            {
+              "rank": 5,
+              "name": "SmartLess",
+              "showId": "smartless"
+            },
+            {
+              "rank": 6,
+              "name": "New Heights with Jason & Travis Kelce",
+              "showId": "new-heights-with-jason-travis-kelce"
+            },
+            {
+              "rank": 7,
+              "name": "This Past Weekend w/ Theo Von",
+              "showId": "this-past-weekend-w-theo-von"
+            },
+            {
+              "rank": 8,
+              "name": "Dateline NBC",
+              "showId": "dateline-nbc"
+            },
+            {
+              "rank": 9,
+              "name": "Rotten Mango",
+              "showId": "rotten-mango"
+            },
+            {
+              "rank": 10,
+              "name": "The Breakfast Club",
+              "showId": "the-breakfast-club"
+            },
+            {
+              "rank": 11,
+              "name": "MrBallen Podcast: Strange, Dark & Mysterious Stories",
+              "showId": "mrballen-podcast-strange-dark-mysterious-stories"
+            },
+            {
+              "rank": 12,
+              "name": "Morbid",
+              "showId": "morbid"
+            },
+            {
+              "rank": 13,
+              "name": "Huberman Lab",
+              "showId": "huberman-lab"
+            },
+            {
+              "rank": 14,
+              "name": "Bad Friends",
+              "showId": "bad-friends"
+            },
+            {
+              "rank": 15,
+              "name": "Stuff You Should Know",
+              "showId": "stuff-you-should-know"
+            },
+            {
+              "rank": 16,
+              "name": "The Diary Of A CEO with Steven Bartlett",
+              "showId": "the-diary-of-a-ceo-with-steven-bartlett"
+            },
+            {
+              "rank": 17,
+              "name": "Dumb Blonde",
+              "showId": "dumb-blonde"
+            },
+            {
+              "rank": 18,
+              "name": "Good Hang with Amy Poehler",
+              "showId": "good-hang-with-amy-poehler"
+            },
+            {
+              "rank": 19,
+              "name": "Conan O'Brien Needs A Friend",
+              "showId": "conan-obrien-needs-a-friend"
+            },
+            {
+              "rank": 20,
+              "name": "The MeidasTouch Podcast",
+              "showId": "the-meidastouch-podcast"
+            },
+            {
+              "rank": 21,
+              "name": "This American Life",
+              "showId": "this-american-life"
+            },
+            {
+              "rank": 22,
+              "name": "The Pat McAfee Show",
+              "showId": "the-pat-mcafee-show"
+            },
+            {
+              "rank": 23,
+              "name": "Pardon My Take",
+              "showId": "pardon-my-take"
+            },
+            {
+              "rank": 24,
+              "name": "Kill Tony",
+              "showId": "kill-tony"
+            },
+            {
+              "rank": 25,
+              "name": "The Mel Robbins Podcast",
+              "showId": "the-mel-robbins-podcast"
+            },
+            {
+              "rank": 26,
+              "name": "Pod Save America",
+              "showId": "pod-save-america"
+            },
+            {
+              "rank": 27,
+              "name": "The Ramsey Show",
+              "showId": "the-ramsey-show"
+            },
+            {
+              "rank": 28,
+              "name": "Up First from NPR",
+              "showId": "up-first-from-npr"
+            },
+            {
+              "rank": 29,
+              "name": "The Bill Simmons Podcast",
+              "showId": "the-bill-simmons-podcast"
+            },
+            {
+              "rank": 30,
+              "name": "Murder, Mystery & Makeup",
+              "showId": "murder-mystery-makeup"
+            },
+            {
+              "rank": 31,
+              "name": "Radiolab",
+              "showId": "radiolab"
+            },
+            {
+              "rank": 32,
+              "name": "Wait Wait... Don't Tell Me!",
+              "showId": "wait-wait-don-t-tell-me"
+            },
+            {
+              "rank": 33,
+              "name": "Club Shay Shay",
+              "showId": "club-shay-shay"
+            },
+            {
+              "rank": 34,
+              "name": "My Favorite Murder",
+              "showId": "my-favorite-murder"
+            },
+            {
+              "rank": 35,
+              "name": "The Shawn Ryan Show",
+              "showId": "the-shawn-ryan-show"
+            },
+            {
+              "rank": 36,
+              "name": "StarTalk Radio",
+              "showId": "startalk-radio"
+            },
+            {
+              "rank": 37,
+              "name": "Nightcap",
+              "showId": "nightcap"
+            },
+            {
+              "rank": 38,
+              "name": "Candace",
+              "showId": "candace"
+            },
+            {
+              "rank": 39,
+              "name": "Club 520",
+              "showId": "club-520"
+            },
+            {
+              "rank": 40,
+              "name": "48 Hours",
+              "showId": "48-hours"
+            },
+            {
+              "rank": 41,
+              "name": "The Ben Shapiro Show",
+              "showId": "the-ben-shapiro-show"
+            },
+            {
+              "rank": 42,
+              "name": "Distractible",
+              "showId": "distractible"
+            },
+            {
+              "rank": 43,
+              "name": "The Stephen A. Smith Show/Straight Shooter",
+              "showId": "straight-shooter-with-stephen-a-smith"
+            },
+            {
+              "rank": 44,
+              "name": "Hang Out with Sean Hannity",
+              "showId": "hang-out-with-sean-hannity"
+            },
+            {
+              "rank": 45,
+              "name": "The Joe Budden Podcast",
+              "showId": "the-joe-budden-podcast"
+            },
+            {
+              "rank": 46,
+              "name": "No Jumper",
+              "showId": "no-jumper"
+            },
+            {
+              "rank": 47,
+              "name": "Smosh Reads Reddit Stories",
+              "showId": "smosh-reads-reddit-stories"
+            },
+            {
+              "rank": 48,
+              "name": "TED Talks Daily",
+              "showId": "ted-talks-daily"
+            },
+            {
+              "rank": 49,
+              "name": "Impaulsive with Logan Paul",
+              "showId": "impaulsive-with-logan-paul"
+            },
+            {
+              "rank": 50,
+              "name": "Planet Money",
+              "showId": "planet-money"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "podtrac-us-2026-11",
+      "outlet": "Podtrac",
+      "year": 2026,
+      "title": "Top U.S. Podcasts — November 2026",
+      "url": "https://analytics.podtrac.com/podcast-rankings",
+      "language": "en",
+      "kind": "ranked",
+      "sourceType": "audience_metric",
+      "completeness": "complete",
+      "coverage": {
+        "collected": 20,
+        "total": 20
+      },
+      "note": "Podtrac 2026 年 11 月美国月度独立受众规模 Top 20；仅统计完整参与 Podtrac 测量的节目，不覆盖所有播客。",
+      "sections": [
+        {
+          "name": "overall",
+          "title": "",
+          "ranked": true,
+          "entries": [
+            {
+              "rank": 1,
+              "name": "The Daily",
+              "showId": "the-daily"
+            },
+            {
+              "rank": 2,
+              "name": "Crime Junkie",
+              "showId": "crime-junkie"
+            },
+            {
+              "rank": 3,
+              "name": "NPR News Now",
+              "showId": "npr-news-now"
+            },
+            {
+              "rank": 4,
+              "name": "Up First from NPR",
+              "showId": "up-first-from-npr"
+            },
+            {
+              "rank": 5,
+              "name": "Dateline NBC",
+              "showId": "dateline-nbc"
+            },
+            {
+              "rank": 6,
+              "name": "Pod Save America",
+              "showId": "pod-save-america"
+            },
+            {
+              "rank": 7,
+              "name": "Fox News Hourly Update",
+              "showId": "fox-news-hourly-update"
+            },
+            {
+              "rank": 8,
+              "name": "Pardon My Take",
+              "showId": "pardon-my-take"
+            },
+            {
+              "rank": 9,
+              "name": "The Ben Shapiro Show",
+              "showId": "the-ben-shapiro-show"
+            },
+            {
+              "rank": 10,
+              "name": "This American Life",
+              "showId": "this-american-life"
+            },
+            {
+              "rank": 11,
+              "name": "Stuff You Should Know",
+              "showId": "stuff-you-should-know"
+            },
+            {
+              "rank": 12,
+              "name": "The Ezra Klein Show",
+              "showId": "the-ezra-klein-show"
+            },
+            {
+              "rank": 13,
+              "name": "The NPR Politics Podcast",
+              "showId": "the-npr-politics-podcast"
+            },
+            {
+              "rank": 14,
+              "name": "Today, Explained",
+              "showId": "today-explained"
+            },
+            {
+              "rank": 15,
+              "name": "48 Hours",
+              "showId": "48-hours"
+            },
+            {
+              "rank": 16,
+              "name": "My Favorite Murder with Karen Kilgariff and Georgia Hardstark",
+              "showId": "my-favorite-murder"
+            },
+            {
+              "rank": 17,
+              "name": "Fresh Air",
+              "showId": "fresh-air"
+            },
+            {
+              "rank": 18,
+              "name": "The Dan Bongino Show",
+              "showId": "the-dan-bongino-show"
+            },
+            {
+              "rank": 19,
+              "name": "Wait Wait... Don't Tell Me!",
+              "showId": "wait-wait-don-t-tell-me"
+            },
+            {
+              "rank": 20,
+              "name": "The Shawn Ryan Show",
+              "showId": "the-shawn-ryan-show"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "goldenglobes-2026",
+      "outlet": "Golden Globes",
+      "year": 2026,
+      "title": "2026 Golden Globes — Best Podcast",
+      "url": "https://goldenglobes.com/articles/good-hang-with-amy-poehler-wins-the-first-golden-globe-for-best-podcast/",
+      "language": "en",
+      "kind": "unranked",
+      "sourceType": "industry_award",
+      "completeness": "complete",
+      "coverage": {
+        "collected": 1,
+        "total": 1
+      },
+      "note": "首届 Golden Globes Best Podcast 获奖节目。提名：Armchair Expert with Dax Shepard、Call Her Daddy、SmartLess、The Mel Robbins Podcast、Up First；仅收录获奖节目。",
+      "sections": [
+        {
+          "name": "overall",
+          "title": "",
+          "ranked": false,
+          "entries": [
+            {
+              "rank": null,
+              "name": "Best Podcast · Good Hang with Amy Poehler",
+              "showId": "good-hang-with-amy-poehler"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "britishpodcastawards-2026",
+      "outlet": "British Podcast Awards",
+      "year": 2026,
+      "title": "British Podcast Awards 2026 Winners",
+      "url": "https://www.britishpodcastawards.com/winners-2026",
+      "language": "en",
+      "kind": "unranked",
+      "sourceType": "industry_award",
+      "completeness": "partial",
+      "coverage": {
+        "collected": 28,
+        "total": 31
+      },
+      "note": "第 10 届英国播客奖，共 31 个奖项类别；收录 28 个节目类奖项（27 项评审奖 + 1 项听众选择奖），未收录 Best Host(s)、Best Network / Publisher、Rising Star 三项非节目类奖项。",
+      "sections": [
+        {
+          "name": "overall",
+          "title": "",
+          "ranked": false,
+          "entries": [
+            {
+              "rank": null,
+              "name": "Best Arts & Culture Podcast · Legend: The Bruce Springsteen Story",
+              "showId": "legend-the-bruce-springsteen-story"
+            },
+            {
+              "rank": null,
+              "name": "Best Business Podcast · The Factory Next Door",
+              "showId": "the-factory-next-door"
+            },
+            {
+              "rank": null,
+              "name": "Best Comedy Podcast · When The Cops Say No, We Say Yes",
+              "showId": "when-the-cops-say-no-we-say-yes"
+            },
+            {
+              "rank": null,
+              "name": "Best Daily Podcast · The Intelligence",
+              "showId": "the-intelligence"
+            },
+            {
+              "rank": null,
+              "name": "Best Documentary Podcast · The Birth Keepers",
+              "showId": "the-birth-keepers"
+            },
+            {
+              "rank": null,
+              "name": "Best Education Podcast · Talking Rubbish",
+              "showId": "talking-rubbish"
+            },
+            {
+              "rank": null,
+              "name": "Best Entertainment Podcast · NewlyParents",
+              "showId": "newlyparents"
+            },
+            {
+              "rank": null,
+              "name": "Best Factual Podcast · Hold or Fold",
+              "showId": "hold-or-fold"
+            },
+            {
+              "rank": null,
+              "name": "Best Fiction Podcast · Project Bläckfisk",
+              "showId": "project-blackfisk"
+            },
+            {
+              "rank": null,
+              "name": "Best Food & Drink Podcast · Bottoms Up! with Alan Carr and Lee Peart",
+              "showId": "bottoms-up-with-alan-carr-and-lee-peart"
+            },
+            {
+              "rank": null,
+              "name": "Best Health & Wellbeing Podcast · Pete Wicks' Man Made",
+              "showId": "pete-wicks-man-made"
+            },
+            {
+              "rank": null,
+              "name": "Best History Podcast · The House at Number 48",
+              "showId": "the-house-at-number-48"
+            },
+            {
+              "rank": null,
+              "name": "Best Impact Podcast · SEND in the Spotlight",
+              "showId": "send-in-the-spotlight"
+            },
+            {
+              "rank": null,
+              "name": "Best Interview Podcast · Pete Wicks' Man Made",
+              "showId": "pete-wicks-man-made"
+            },
+            {
+              "rank": null,
+              "name": "Best Kids Podcast · Audiomoves in Space",
+              "showId": "audiomoves-in-space"
+            },
+            {
+              "rank": null,
+              "name": "Best Lifestyle Podcast · Get Birding",
+              "showId": "get-birding"
+            },
+            {
+              "rank": null,
+              "name": "Best New Podcast · Do I Detect A Problem?",
+              "showId": "do-i-detect-a-problem"
+            },
+            {
+              "rank": null,
+              "name": "Best News, Politics & Current Affairs Podcast · The Wargame",
+              "showId": "the-wargame"
+            },
+            {
+              "rank": null,
+              "name": "Best Parenting Podcast · ADHD Women's Wellbeing Podcast",
+              "showId": "adhd-women-s-wellbeing-podcast"
+            },
+            {
+              "rank": null,
+              "name": "Best Sex & Relationships Podcast · Atonement: The John Paulk Story",
+              "showId": "atonement-the-john-paulk-story"
+            },
+            {
+              "rank": null,
+              "name": "Best Sport Podcast · That Peter Crouch Podcast",
+              "showId": "that-peter-crouch-podcast"
+            },
+            {
+              "rank": null,
+              "name": "Best True Crime Podcast · Coining It",
+              "showId": "coining-it"
+            },
+            {
+              "rank": null,
+              "name": "Best Video Innovation · Get Birding",
+              "showId": "get-birding"
+            },
+            {
+              "rank": null,
+              "name": "Best Welsh Language Podcast · Hanes Mawr Cymru",
+              "showId": "hanes-mawr-cymru"
+            },
+            {
+              "rank": null,
+              "name": "Editors' Choice: Specialist · The Dementia Perspective",
+              "showId": "the-dementia-perspective"
+            },
+            {
+              "rank": null,
+              "name": "Spotlight Award · Dish from Waitrose",
+              "showId": "dish-from-waitrose"
+            },
+            {
+              "rank": null,
+              "name": "Podcast of the Year · Hold or Fold",
+              "showId": "hold-or-fold"
+            }
+          ]
+        },
+        {
+          "name": "listeners_choice",
+          "title": "听众选择",
+          "ranked": false,
+          "entries": [
+            {
+              "rank": null,
+              "name": "Listeners' Choice powered by Spotify · Hard Launch with Dan & Phil",
+              "showId": "hard-launch-with-dan-phil"
+            }
+          ]
+        }
+      ]
+    },
     {
       "id": "nytimes-2026",
       "outlet": "The New York Times",
@@ -237,193 +1450,6 @@
               "rank": null,
               "name": "The Secret World of Roald Dahl",
               "showId": "the-secret-world-of-roald-dahl"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "iheart-top-2026",
-      "outlet": "iHeartRadio",
-      "year": 2026,
-      "title": "Top Podcasts of 2026",
-      "url": "https://news.iheart.com/charts/top-podcasts-of-the-year/top-podcasts-of-2026/",
-      "language": "en",
-      "kind": "ranked",
-      "sourceType": "platform_chart",
-      "completeness": "partial",
-      "coverage": {
-        "collected": 31,
-        "total": 100
-      },
-      "note": "原榜为 iHeartRadio 2026 年收听量 Top 100；官方未公开可抓取的完整榜单页面，当前仅收录新闻稿确认的前 10 名，以及另 21 档点名上榜但未公布名次的节目。",
-      "sections": [
-        {
-          "name": "overall",
-          "title": "",
-          "ranked": true,
-          "entries": [
-            {
-              "rank": 1,
-              "name": "Stuff You Should Know",
-              "showId": "stuff-you-should-know"
-            },
-            {
-              "rank": 2,
-              "name": "Dateline NBC",
-              "showId": "dateline-nbc"
-            },
-            {
-              "rank": 3,
-              "name": "The Breakfast Club",
-              "showId": "the-breakfast-club"
-            },
-            {
-              "rank": 4,
-              "name": "Love Trapped",
-              "showId": "love-trapped"
-            },
-            {
-              "rank": 5,
-              "name": "The Joe Rogan Experience",
-              "showId": "the-joe-rogan-experience"
-            },
-            {
-              "rank": 6,
-              "name": "Betrayal",
-              "showId": "betrayal"
-            },
-            {
-              "rank": 7,
-              "name": "Hey Jonas!",
-              "showId": "hey-jonas"
-            },
-            {
-              "rank": 8,
-              "name": "ok storytime",
-              "showId": "ok-storytime"
-            },
-            {
-              "rank": 9,
-              "name": "The Clay Travis and Buck Sexton Show",
-              "showId": "the-clay-travis-and-buck-sexton-show"
-            },
-            {
-              "rank": 10,
-              "name": "Las Culturistas with Matt Rogers and Bowen Yang",
-              "showId": "las-culturistas"
-            }
-          ]
-        },
-        {
-          "name": "mentioned",
-          "title": "其余上榜（未公布名次）",
-          "ranked": false,
-          "entries": [
-            {
-              "rank": null,
-              "name": "My Favorite Murder",
-              "showId": "my-favorite-murder"
-            },
-            {
-              "rank": null,
-              "name": "Morbid",
-              "showId": "morbid"
-            },
-            {
-              "rank": null,
-              "name": "Snapped",
-              "showId": "snapped"
-            },
-            {
-              "rank": null,
-              "name": "48 Hours",
-              "showId": "48-hours"
-            },
-            {
-              "rank": null,
-              "name": "Up First",
-              "showId": "up-first-from-npr"
-            },
-            {
-              "rank": null,
-              "name": "The Daily",
-              "showId": "the-daily"
-            },
-            {
-              "rank": null,
-              "name": "The Ben Shapiro Show",
-              "showId": "the-ben-shapiro-show"
-            },
-            {
-              "rank": null,
-              "name": "The Megyn Kelly Show",
-              "showId": "the-megyn-kelly-show"
-            },
-            {
-              "rank": null,
-              "name": "SmartLess",
-              "showId": "smartless"
-            },
-            {
-              "rank": null,
-              "name": "Good Hang with Amy Poehler",
-              "showId": "good-hang-with-amy-poehler"
-            },
-            {
-              "rank": null,
-              "name": "This Past Weekend w/ Theo Von",
-              "showId": "this-past-weekend-w-theo-von"
-            },
-            {
-              "rank": null,
-              "name": "The Herd with Colin Cowherd",
-              "showId": "the-herd-with-colin-cowherd"
-            },
-            {
-              "rank": null,
-              "name": "New Heights with Jason & Travis Kelce",
-              "showId": "new-heights-with-jason-travis-kelce"
-            },
-            {
-              "rank": null,
-              "name": "On Purpose with Jay Shetty",
-              "showId": "on-purpose-with-jay-shetty"
-            },
-            {
-              "rank": null,
-              "name": "The Mel Robbins Podcast",
-              "showId": "the-mel-robbins-podcast"
-            },
-            {
-              "rank": null,
-              "name": "The Ramsey Show",
-              "showId": "the-ramsey-show"
-            },
-            {
-              "rank": null,
-              "name": "Joel Osteen Podcast",
-              "showId": "joel-osteen-podcast"
-            },
-            {
-              "rank": null,
-              "name": "Stuff You Missed in History Class",
-              "showId": "stuff-you-missed-in-history-class"
-            },
-            {
-              "rank": null,
-              "name": "Mojo In The Morning",
-              "showId": "mojo-in-the-morning"
-            },
-            {
-              "rank": null,
-              "name": "The Bobby Bones Show",
-              "showId": "the-bobby-bones-show"
-            },
-            {
-              "rank": null,
-              "name": "The Steve Harvey Morning Show",
-              "showId": "the-steve-harvey-morning-show"
             }
           ]
         }
@@ -3567,6 +4593,714 @@
               "rank": null,
               "name": "Television & Film · How Did This Get Made",
               "showId": "how-did-this-get-made"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "apple-us-top-shows-2025",
+      "outlet": "Apple Podcasts 美国",
+      "year": 2025,
+      "title": "2025 Top Shows",
+      "url": "https://www.apple.com/newsroom/2025/11/apple-podcasts-unveils-the-most-popular-shows-and-trends-of-2025/",
+      "language": "en",
+      "kind": "ranked",
+      "sourceType": "platform_chart",
+      "completeness": "complete",
+      "coverage": {
+        "collected": 10,
+        "total": 10
+      },
+      "note": "Apple 官方 2025 年美国区年度榜单。",
+      "sections": [
+        {
+          "name": "overall",
+          "title": "",
+          "ranked": true,
+          "entries": [
+            {
+              "rank": 1,
+              "name": "The Joe Rogan Experience",
+              "showId": "the-joe-rogan-experience"
+            },
+            {
+              "rank": 2,
+              "name": "The Daily",
+              "showId": "the-daily"
+            },
+            {
+              "rank": 3,
+              "name": "The Mel Robbins Podcast",
+              "showId": "the-mel-robbins-podcast"
+            },
+            {
+              "rank": 4,
+              "name": "Crime Junkie",
+              "showId": "crime-junkie"
+            },
+            {
+              "rank": 5,
+              "name": "Dateline NBC",
+              "showId": "dateline-nbc"
+            },
+            {
+              "rank": 6,
+              "name": "SmartLess",
+              "showId": "smartless"
+            },
+            {
+              "rank": 7,
+              "name": "Call Her Daddy",
+              "showId": "call-her-daddy"
+            },
+            {
+              "rank": 8,
+              "name": "This American Life",
+              "showId": "this-american-life"
+            },
+            {
+              "rank": 9,
+              "name": "Huberman Lab",
+              "showId": "huberman-lab"
+            },
+            {
+              "rank": 10,
+              "name": "The Ezra Klein Show",
+              "showId": "the-ezra-klein-show"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "apple-us-new-2025",
+      "outlet": "Apple Podcasts 美国",
+      "year": 2025,
+      "title": "2025 Top New Shows",
+      "url": "https://www.apple.com/newsroom/2025/11/apple-podcasts-unveils-the-most-popular-shows-and-trends-of-2025/",
+      "language": "en",
+      "kind": "ranked",
+      "sourceType": "platform_chart",
+      "completeness": "complete",
+      "coverage": {
+        "collected": 10,
+        "total": 10
+      },
+      "note": "Apple 官方 2025 年美国区年度榜单。",
+      "sections": [
+        {
+          "name": "overall",
+          "title": "",
+          "ranked": true,
+          "entries": [
+            {
+              "rank": 1,
+              "name": "Good Hang with Amy Poehler",
+              "showId": "good-hang-with-amy-poehler"
+            },
+            {
+              "rank": 2,
+              "name": "Not Gonna Lie with Kylie Kelce",
+              "showId": "not-gonna-lie-with-kylie-kelce"
+            },
+            {
+              "rank": 3,
+              "name": "Deadly Mirage",
+              "showId": "deadly-mirage"
+            },
+            {
+              "rank": 4,
+              "name": "Blink | Jake Haendel’s Story",
+              "showId": "blink-jake-haendels-story"
+            },
+            {
+              "rank": 5,
+              "name": "Murder in the Moonlight",
+              "showId": "murder-in-the-moonlight"
+            },
+            {
+              "rank": 6,
+              "name": "Devil in the Desert",
+              "showId": "devil-in-the-desert"
+            },
+            {
+              "rank": 7,
+              "name": "What Happened to Holly Bobo?",
+              "showId": "what-happened-to-holly-bobo"
+            },
+            {
+              "rank": 8,
+              "name": "Cold Blooded: Mystery in Alaska",
+              "showId": "cold-blooded-mystery-in-alaska"
+            },
+            {
+              "rank": 9,
+              "name": "Unicorn Girl",
+              "showId": "unicorn-girl"
+            },
+            {
+              "rank": 10,
+              "name": "The Best People with Nicolle Wallace",
+              "showId": "the-best-people-with-nicolle-wallace"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "apple-us-series-2025",
+      "outlet": "Apple Podcasts 美国",
+      "year": 2025,
+      "title": "2025 Top Series",
+      "url": "https://www.apple.com/newsroom/2025/11/apple-podcasts-unveils-the-most-popular-shows-and-trends-of-2025/",
+      "language": "en",
+      "kind": "ranked",
+      "sourceType": "platform_chart",
+      "completeness": "complete",
+      "coverage": {
+        "collected": 10,
+        "total": 10
+      },
+      "note": "Apple 官方 2025 年美国区年度榜单。",
+      "sections": [
+        {
+          "name": "overall",
+          "title": "",
+          "ranked": true,
+          "entries": [
+            {
+              "rank": 1,
+              "name": "The Telepathy Tapes",
+              "showId": "the-telepathy-tapes"
+            },
+            {
+              "rank": 2,
+              "name": "The Binge Cases",
+              "showId": "the-binge-cases"
+            },
+            {
+              "rank": 3,
+              "name": "Deadly Mirage",
+              "showId": "deadly-mirage"
+            },
+            {
+              "rank": 4,
+              "name": "Blink | Jake Haendel’s Story",
+              "showId": "blink-jake-haendels-story"
+            },
+            {
+              "rank": 5,
+              "name": "Dateline Originals",
+              "showId": "dateline-originals"
+            },
+            {
+              "rank": 6,
+              "name": "Murder in the Moonlight",
+              "showId": "murder-in-the-moonlight"
+            },
+            {
+              "rank": 7,
+              "name": "Serial",
+              "showId": "serial"
+            },
+            {
+              "rank": 8,
+              "name": "THREE",
+              "showId": "three"
+            },
+            {
+              "rank": 9,
+              "name": "Devil in the Desert",
+              "showId": "devil-in-the-desert"
+            },
+            {
+              "rank": 10,
+              "name": "CounterClock",
+              "showId": "counterclock"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "apple-us-shared-2025",
+      "outlet": "Apple Podcasts 美国",
+      "year": 2025,
+      "title": "2025 Most Shared Shows",
+      "url": "https://www.apple.com/newsroom/2025/11/apple-podcasts-unveils-the-most-popular-shows-and-trends-of-2025/",
+      "language": "en",
+      "kind": "ranked",
+      "sourceType": "platform_chart",
+      "completeness": "complete",
+      "coverage": {
+        "collected": 10,
+        "total": 10
+      },
+      "note": "Apple 官方 2025 年美国区年度榜单。",
+      "sections": [
+        {
+          "name": "overall",
+          "title": "",
+          "ranked": true,
+          "entries": [
+            {
+              "rank": 1,
+              "name": "The Telepathy Tapes",
+              "showId": "the-telepathy-tapes"
+            },
+            {
+              "rank": 2,
+              "name": "The Mel Robbins Podcast",
+              "showId": "the-mel-robbins-podcast"
+            },
+            {
+              "rank": 3,
+              "name": "Sold a Story",
+              "showId": "sold-a-story"
+            },
+            {
+              "rank": 4,
+              "name": "Blink | Jake Haendel’s Story",
+              "showId": "blink-jake-haendels-story"
+            },
+            {
+              "rank": 5,
+              "name": "The Bible in a Year (with Fr. Mike Schmitz)",
+              "showId": "the-bible-in-a-year-with-fr-mike-schmitz"
+            },
+            {
+              "rank": 6,
+              "name": "The Daily",
+              "showId": "the-daily"
+            },
+            {
+              "rank": 7,
+              "name": "Huberman Lab",
+              "showId": "huberman-lab"
+            },
+            {
+              "rank": 8,
+              "name": "The Bible Recap",
+              "showId": "the-bible-recap"
+            },
+            {
+              "rank": 9,
+              "name": "Scamanda",
+              "showId": "scamanda"
+            },
+            {
+              "rank": 10,
+              "name": "The Ezra Klein Show",
+              "showId": "the-ezra-klein-show"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "apple-us-followed-2025",
+      "outlet": "Apple Podcasts 美国",
+      "year": 2025,
+      "title": "2025 Most Followed Shows",
+      "url": "https://www.apple.com/newsroom/2025/11/apple-podcasts-unveils-the-most-popular-shows-and-trends-of-2025/",
+      "language": "en",
+      "kind": "ranked",
+      "sourceType": "platform_chart",
+      "completeness": "complete",
+      "coverage": {
+        "collected": 10,
+        "total": 10
+      },
+      "note": "Apple 官方 2025 年美国区年度榜单。",
+      "sections": [
+        {
+          "name": "overall",
+          "title": "",
+          "ranked": true,
+          "entries": [
+            {
+              "rank": 1,
+              "name": "The Mel Robbins Podcast",
+              "showId": "the-mel-robbins-podcast"
+            },
+            {
+              "rank": 2,
+              "name": "The Joe Rogan Experience",
+              "showId": "the-joe-rogan-experience"
+            },
+            {
+              "rank": 3,
+              "name": "Good Hang with Amy Poehler",
+              "showId": "good-hang-with-amy-poehler"
+            },
+            {
+              "rank": 4,
+              "name": "The Charlie Kirk Show",
+              "showId": "the-charlie-kirk-show"
+            },
+            {
+              "rank": 5,
+              "name": "Not Gonna Lie with Kylie Kelce",
+              "showId": "not-gonna-lie-with-kylie-kelce"
+            },
+            {
+              "rank": 6,
+              "name": "The Telepathy Tapes",
+              "showId": "the-telepathy-tapes"
+            },
+            {
+              "rank": 7,
+              "name": "The MeidasTouch Podcast",
+              "showId": "the-meidastouch-podcast"
+            },
+            {
+              "rank": 8,
+              "name": "The Shawn Ryan Show",
+              "showId": "the-shawn-ryan-show"
+            },
+            {
+              "rank": 9,
+              "name": "Call Her Daddy",
+              "showId": "call-her-daddy"
+            },
+            {
+              "rank": 10,
+              "name": "The Daily",
+              "showId": "the-daily"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "apple-us-subscriber-2025",
+      "outlet": "Apple Podcasts 美国",
+      "year": 2025,
+      "title": "2025 Top Subscriber Shows",
+      "url": "https://www.apple.com/newsroom/2025/11/apple-podcasts-unveils-the-most-popular-shows-and-trends-of-2025/",
+      "language": "en",
+      "kind": "ranked",
+      "sourceType": "platform_chart",
+      "completeness": "complete",
+      "coverage": {
+        "collected": 10,
+        "total": 10
+      },
+      "note": "Apple 官方 2025 年美国区年度榜单。",
+      "sections": [
+        {
+          "name": "overall",
+          "title": "",
+          "ranked": true,
+          "entries": [
+            {
+              "rank": 1,
+              "name": "The Daily",
+              "showId": "the-daily"
+            },
+            {
+              "rank": 2,
+              "name": "Apple News+ Narrated",
+              "showId": "apple-news-narrated"
+            },
+            {
+              "rank": 3,
+              "name": "The Ezra Klein Show",
+              "showId": "the-ezra-klein-show"
+            },
+            {
+              "rank": 4,
+              "name": "Unicorn Girl",
+              "showId": "unicorn-girl"
+            },
+            {
+              "rank": 5,
+              "name": "Morbid",
+              "showId": "morbid"
+            },
+            {
+              "rank": 6,
+              "name": "Extrasensory",
+              "showId": "extrasensory"
+            },
+            {
+              "rank": 7,
+              "name": "Dateline NBC",
+              "showId": "dateline-nbc"
+            },
+            {
+              "rank": 8,
+              "name": "Scamtown",
+              "showId": "scamtown"
+            },
+            {
+              "rank": 9,
+              "name": "Big Time",
+              "showId": "big-time"
+            },
+            {
+              "rank": 10,
+              "name": "The New York Times Narrated",
+              "showId": "the-new-york-times-narrated"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "apple-us-episodes-2025",
+      "outlet": "Apple Podcasts 美国",
+      "year": 2025,
+      "title": "2025 Top Episodes",
+      "url": "https://www.apple.com/newsroom/2025/11/apple-podcasts-unveils-the-most-popular-shows-and-trends-of-2025/",
+      "language": "en",
+      "subject": "episode",
+      "kind": "ranked",
+      "sourceType": "platform_chart",
+      "completeness": "complete",
+      "coverage": {
+        "collected": 10,
+        "total": 10
+      },
+      "note": "Apple 官方 2025 年美国区年度榜单。",
+      "sections": [
+        {
+          "name": "overall",
+          "title": "",
+          "ranked": true,
+          "entries": [
+            {
+              "rank": 1,
+              "name": "“Unveiling the Hidden World of Telepathic Communication in a Silenced Community”",
+              "subtitle": "The Telepathy Tapes",
+              "showId": ""
+            },
+            {
+              "rank": 2,
+              "name": "“MURDERED: The Feeney Family”",
+              "subtitle": "Crime Junkie",
+              "showId": ""
+            },
+            {
+              "rank": 3,
+              "name": "“The Taylor Swift Episode”",
+              "subtitle": "New Heights with Jason & Travis Kelce",
+              "showId": ""
+            },
+            {
+              "rank": 4,
+              "name": "“#2223 - Elon Musk”",
+              "subtitle": "The Joe Rogan Experience",
+              "showId": ""
+            },
+            {
+              "rank": 5,
+              "name": "“Trump, Again”",
+              "subtitle": "The Daily",
+              "showId": ""
+            },
+            {
+              "rank": 6,
+              "name": "“Blink”",
+              "subtitle": "Blink | Jake Haendel’s Story",
+              "showId": ""
+            },
+            {
+              "rank": 7,
+              "name": "“Death in the High Desert”",
+              "subtitle": "Deadly Mirage",
+              "showId": ""
+            },
+            {
+              "rank": 8,
+              "name": "“Amy Poehler”",
+              "subtitle": "SmartLess",
+              "showId": ""
+            },
+            {
+              "rank": 9,
+              "name": "“Tina Fey”",
+              "subtitle": "Good Hang with Amy Poehler",
+              "showId": ""
+            },
+            {
+              "rank": 10,
+              "name": "“In Cold Blood”",
+              "subtitle": "Murder in the Moonlight",
+              "showId": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "apple-us-shared-episodes-2025",
+      "outlet": "Apple Podcasts 美国",
+      "year": 2025,
+      "title": "2025 Most Shared Episodes",
+      "url": "https://www.apple.com/newsroom/2025/11/apple-podcasts-unveils-the-most-popular-shows-and-trends-of-2025/",
+      "language": "en",
+      "subject": "episode",
+      "kind": "ranked",
+      "sourceType": "platform_chart",
+      "completeness": "complete",
+      "coverage": {
+        "collected": 10,
+        "total": 10
+      },
+      "note": "Apple 官方 2025 年美国区年度榜单。",
+      "sections": [
+        {
+          "name": "overall",
+          "title": "",
+          "ranked": true,
+          "entries": [
+            {
+              "rank": 1,
+              "name": "“The Body Reset: How Women Should Eat & Exercise for Health, Fat Loss, & Energy”",
+              "subtitle": "The Mel Robbins Podcast",
+              "showId": ""
+            },
+            {
+              "rank": 2,
+              "name": "“Unveiling the Hidden World of Telepathic Communication in a Silenced Community”",
+              "subtitle": "The Telepathy Tapes",
+              "showId": ""
+            },
+            {
+              "rank": 3,
+              "name": "“Don’t Believe Him”",
+              "subtitle": "The Ezra Klein Show",
+              "showId": ""
+            },
+            {
+              "rank": 4,
+              "name": "“#163 Gary Brecka - Biohacking Secrets to Longevity, Aging Myths and the Science of Nutrition”",
+              "subtitle": "The Shawn Ryan Show",
+              "showId": ""
+            },
+            {
+              "rank": 5,
+              "name": "“Women’s sexual health, menopause, and hormone replacement therapy (HRT) | Rachel Rubin, M.D.”",
+              "subtitle": "The Peter Attia Drive",
+              "showId": ""
+            },
+            {
+              "rank": 6,
+              "name": "“#2294 - Dr. Suzanne Humphries”",
+              "subtitle": "The Joe Rogan Experience",
+              "showId": ""
+            },
+            {
+              "rank": 7,
+              "name": "“Trump Won. What Now? with Heather Cox Richardson”",
+              "subtitle": "The Weekly Show with Jon Stewart",
+              "showId": ""
+            },
+            {
+              "rank": 8,
+              "name": "“The Secret Power of Siblings”",
+              "subtitle": "The Daily",
+              "showId": ""
+            },
+            {
+              "rank": 9,
+              "name": "“Mel Robbins: How to Use the ‘Let Them Theory’ (A Life Changing Mindset Hack That 15 Million People Can’t Stop Talking About)”",
+              "subtitle": "On Purpose with Jay Shetty",
+              "showId": ""
+            },
+            {
+              "rank": 10,
+              "name": "“Mary Claire Haver (on menopause)”",
+              "subtitle": "Armchair Expert with Dax Shepard",
+              "showId": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "apple-us-channels-2025",
+      "outlet": "Apple Podcasts 美国",
+      "year": 2025,
+      "title": "2025 Top Channels",
+      "url": "https://www.apple.com/newsroom/2025/11/apple-podcasts-unveils-the-most-popular-shows-and-trends-of-2025/",
+      "language": "en",
+      "subject": "channel",
+      "kind": "ranked",
+      "sourceType": "platform_chart",
+      "completeness": "complete",
+      "coverage": {
+        "collected": 10,
+        "total": 10
+      },
+      "note": "Apple 官方 2025 年美国区年度榜单。",
+      "sections": [
+        {
+          "name": "overall",
+          "title": "",
+          "ranked": true,
+          "entries": [
+            {
+              "rank": 1,
+              "name": "SiriusXM Podcasts",
+              "subtitle": "",
+              "showId": ""
+            },
+            {
+              "rank": 2,
+              "name": "Wondery",
+              "subtitle": "",
+              "showId": ""
+            },
+            {
+              "rank": 3,
+              "name": "iHeartPodcasts",
+              "subtitle": "",
+              "showId": ""
+            },
+            {
+              "rank": 4,
+              "name": "The New York Times",
+              "subtitle": "",
+              "showId": ""
+            },
+            {
+              "rank": 5,
+              "name": "audiochuck",
+              "subtitle": "",
+              "showId": ""
+            },
+            {
+              "rank": 6,
+              "name": "Dateline NBC",
+              "subtitle": "",
+              "showId": ""
+            },
+            {
+              "rank": 7,
+              "name": "Dear Media",
+              "subtitle": "",
+              "showId": ""
+            },
+            {
+              "rank": 8,
+              "name": "Cumulus Podcast Network",
+              "subtitle": "",
+              "showId": ""
+            },
+            {
+              "rank": 9,
+              "name": "Audacy",
+              "subtitle": "",
+              "showId": ""
+            },
+            {
+              "rank": 10,
+              "name": "Vox Media Podcast Network",
+              "subtitle": "",
+              "showId": ""
             }
           ]
         }
@@ -32817,6 +34551,1912 @@
       "appleUrl": "https://podcasts.apple.com/us/podcast/woo-woo-with-rachel-dratch/id1710044536?uo=4",
       "resolution": "apple",
       "resolutionNote": "us:Woo Woo with Rachel Dratch:matched"
+    },
+    {
+      "id": "20-20",
+      "name": "20/20",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.megaphone.fm/ESP3456903052",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/81/6c/5d/816c5d57-7c3f-3df9-1557-08e17469dfe4/mza_1433648970787567135.jpg/600x600bb.jpg",
+      "author": "ABC News",
+      "genre": "True Crime",
+      "episodeCount": 607,
+      "appleId": 987967575,
+      "appleName": "20/20",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/20-20/id987967575?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:20/20:matched"
+    },
+    {
+      "id": "adhd-women-s-wellbeing-podcast",
+      "name": "ADHD Women's Wellbeing Podcast",
+      "language": "en",
+      "aliases": [
+        "Best Parenting Podcast · ADHD Women's Wellbeing Podcast"
+      ],
+      "feedUrl": "https://feeds.megaphone.fm/MP4976389905",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/41/a8/af/41a8afd3-f183-e210-4f5d-dca27bb6a2e0/mza_2258033550612798197.jpeg/600x600bb.jpg",
+      "author": "Kate Moryoussef",
+      "genre": "Mental Health",
+      "episodeCount": 333,
+      "appleId": 1605386171,
+      "appleName": "ADHD Women's Wellbeing Podcast",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/adhd-womens-wellbeing-podcast/id1605386171?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "lookup:us:1605386171"
+    },
+    {
+      "id": "armstrong-getty-on-demand",
+      "name": "Armstrong & Getty On Demand",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/0516ff28-c0d6-492a-b264-ae3900375fc8/4db37684-c7ed-4964-843c-ae3900375fd7/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/bd/d3/be/bdd3bec2-5c7a-a76d-1773-45c3193d0275/mza_15358514701081750643.jpg/600x600bb.jpg",
+      "author": "iHeartPodcasts",
+      "genre": "Daily News",
+      "episodeCount": 2000,
+      "appleId": 1259438987,
+      "appleName": "Armstrong & Getty On Demand",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/armstrong-getty-on-demand/id1259438987?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Armstrong & Getty On Demand:matched"
+    },
+    {
+      "id": "artists-on-artists-on-artists-on-artists",
+      "name": "Artists on Artists on Artists on Artists",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/6d886f90-58de-4b3f-8ad5-b3e60141e413/ef763190-6833-4cd4-93a3-b3e60141e425/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/5e/ad/2a/5ead2a62-be82-99f7-f352-37e60683738c/mza_16117433102171280648.jpg/600x600bb.jpg",
+      "author": "iHeartPodcasts",
+      "genre": "Improv",
+      "episodeCount": 264,
+      "appleId": 1570368735,
+      "appleName": "Artists on Artists on Artists on Artists",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/artists-on-artists-on-artists-on-artists/id1570368735?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Artists on Artists on Artists on Artists:matched"
+    },
+    {
+      "id": "atonement-the-john-paulk-story",
+      "name": "Atonement: The John Paulk Story",
+      "language": "en",
+      "aliases": [
+        "Best Sex & Relationships Podcast · Atonement: The John Paulk Story"
+      ],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/8940a6f7-460d-4601-91ee-b3b501006edf/6a5c4791-d7c5-4c83-bb80-b3b501007327/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/9b/3d/fe/9b3dfe1c-1d51-ab5c-cf5e-2249fcdbf89a/mza_1300275340491636591.jpg/600x600bb.jpg",
+      "author": "iHeartPodcasts",
+      "genre": "Documentary",
+      "episodeCount": 9,
+      "appleId": 1866802827,
+      "appleName": "Atonement: The John Paulk Story",
+      "appleUrl": "https://podcasts.apple.com/gb/podcast/atonement-the-john-paulk-story/id1866802827?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "gb:Atonement: The John Paulk Story:matched"
+    },
+    {
+      "id": "audiomoves-in-space",
+      "name": "Audiomoves in Space",
+      "language": "en",
+      "aliases": [
+        "Best Kids Podcast · Audiomoves in Space"
+      ],
+      "feedUrl": null,
+      "artwork": null,
+      "author": null,
+      "genre": null,
+      "episodeCount": 0,
+      "appleId": null,
+      "appleName": null,
+      "appleUrl": null,
+      "resolution": "unresolved",
+      "resolutionNote": "unresolved"
+    },
+    {
+      "id": "bible-in-a-year-with-jack-graham",
+      "name": "Bible in a Year with Jack Graham",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/37dc7680-6659-42bf-91de-b4d5012823dc/d6047d2e-966c-460a-99d5-b4d5012823e3/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/d3/c7/0e/d3c70eef-c152-b2a6-1363-e1b280f46d93/mza_13652174134627300163.jpg/600x600bb.jpg",
+      "author": "iHeartPodcasts and Pray.com",
+      "genre": "Christianity",
+      "episodeCount": 1276,
+      "appleId": 1646273281,
+      "appleName": "Bible in a Year with Jack Graham",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/bible-in-a-year-with-jack-graham/id1646273281?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Bible in a Year with Jack Graham:matched"
+    },
+    {
+      "id": "big-time",
+      "name": "Big Time",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://rss.art19.com/big-time",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/96/72/33/9672333f-99a2-89d7-049c-df720aebd89c/mza_13131616650271600765.jpeg/600x600bb.jpg",
+      "author": "Apple TV / Campside Media",
+      "genre": "True Crime",
+      "episodeCount": 15,
+      "appleId": 1796235259,
+      "appleName": "Big Time",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/big-time/id1796235259?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Big Time:matched"
+    },
+    {
+      "id": "bill-cunningham",
+      "name": "Bill Cunningham",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/98a2599f-cd9b-4f2a-9be4-b22c00e585f2/df6f1e25-197c-477b-9c3b-b36800ff6eb0/223f28db-d1cc-4fe5-9424-b36800ff6ebd/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/c4/28/17/c42817c0-c6d8-c621-aca8-7ac572946935/mza_13420574862504228338.jpg/600x600bb.jpg",
+      "author": "iHeartRadio and Newsradio 700 WLW",
+      "genre": "Society & Culture",
+      "episodeCount": 868,
+      "appleId": 1601499435,
+      "appleName": "Bill Cunningham",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/bill-cunningham/id1601499435?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Bill Cunningham:matched"
+    },
+    {
+      "id": "bill-o-reilly-s-no-spin-news-and-analysis",
+      "name": "Bill O'Reilly's No Spin News and Analysis",
+      "language": "en",
+      "aliases": [
+        "Bill O’Reilly’s No Spin News and Analysis"
+      ],
+      "feedUrl": "https://feeds.megaphone.fm/RSV2429196838",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/6f/34/ae/6f34aeb7-a3bb-a619-669b-682b008d03ec/mza_18188268795095744181.jpeg/600x600bb.jpg",
+      "author": "Bill O'Reilly",
+      "genre": "News Commentary",
+      "episodeCount": 2001,
+      "appleId": 1126543994,
+      "appleName": "Bill O’Reilly’s No Spin News and Analysis",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/bill-oreillys-no-spin-news-and-analysis/id1126543994?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Bill O'Reilly's No Spin News and Analysis:matched"
+    },
+    {
+      "id": "blink-jake-haendels-story",
+      "name": "Blink | Jake Haendel’s Story",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.megaphone.fm/blink",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/4c/85/7b/4c857bc0-6256-8ae2-00ba-ee0eefaa6016/mza_4382376433893365881.png/600x600bb.jpg",
+      "author": "Sony Music, Corinne Vien, Jacob Haendel",
+      "genre": "True Crime",
+      "episodeCount": 21,
+      "appleId": 1779813806,
+      "appleName": "Blink | Jake Haendel's Story",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/blink-jake-haendels-story/id1779813806?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Blink | Jake Haendel’s Story:matched"
+    },
+    {
+      "id": "bobby-bones-presents-the-bobbycast",
+      "name": "Bobby Bones Presents: The BobbyCast",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/a69fc5d5-e818-4c23-8d21-ae320081d883/87c8bef8-9ed4-45bf-b882-ae320081d891/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/80/aa/08/80aa085e-4ae8-d027-8cac-3576d90013df/mza_4270228405069270522.jpg/600x600bb.jpg",
+      "author": "Nashville Podcast Network",
+      "genre": "Music Interviews",
+      "episodeCount": 899,
+      "appleId": 1220200987,
+      "appleName": "Bobby Bones Presents: The BobbyCast",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/bobby-bones-presents-the-bobbycast/id1220200987?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Bobby Bones Presents: The BobbyCast:matched"
+    },
+    {
+      "id": "bottoms-up-with-alan-carr-and-lee-peart",
+      "name": "Bottoms Up! with Alan Carr and Lee Peart",
+      "language": "en",
+      "aliases": [
+        "Best Food & Drink Podcast · Bottoms Up! with Alan Carr and Lee Peart"
+      ],
+      "feedUrl": "https://feeds.megaphone.fm/GLT2696747469",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/ca/c4/28/cac42840-bd67-a798-cdf8-f1fef1e2a599/mza_8468353792840038333.jpg/600x600bb.jpg",
+      "author": "Platform Media",
+      "genre": "Comedy",
+      "episodeCount": 57,
+      "appleId": 1853058074,
+      "appleName": "Bottoms Up! With Alan Carr and Lee Peart",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/bottoms-up-with-alan-carr-and-lee-peart/id1853058074?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Bottoms Up! with Alan Carr and Lee Peart:matched"
+    },
+    {
+      "id": "burden-of-guilt",
+      "name": "Burden of Guilt",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/ec39cd51-11c3-432e-aa44-b08500fd66ca/240645c5-ee68-49b9-8b4e-b08501009bb0/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/fb/99/a2/fb99a206-7c76-5d40-3c05-6e437656d201/mza_2519636879912791062.jpg/600x600bb.jpg",
+      "author": "iHeartPodcasts | Glass Podcasts",
+      "genre": "True Crime",
+      "episodeCount": 46,
+      "appleId": 1711277020,
+      "appleName": "Burden of Guilt",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/burden-of-guilt/id1711277020?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Burden of Guilt:matched"
+    },
+    {
+      "id": "candace",
+      "name": "Candace",
+      "language": "en",
+      "aliases": [
+        "Candace Owens Podcast"
+      ],
+      "feedUrl": "https://feeds.megaphone.fm/candace",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/33/6f/c6/336fc616-d502-e275-2b71-7cb67da75009/mza_4089989466656231139.jpeg/600x600bb.jpg",
+      "author": "Candace Owens",
+      "genre": "Politics",
+      "episodeCount": 471,
+      "appleId": 1750591415,
+      "appleName": "Candace",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/candace/id1750591415?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Candace Owens:matched"
+    },
+    {
+      "id": "club-520",
+      "name": "Club 520",
+      "language": "en",
+      "aliases": [
+        "Club 520 Podcast"
+      ],
+      "feedUrl": "https://rss.pdrl.fm/15126f/www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/77a6df17-4a8a-4929-ac1b-b088010683dd/e3575515-668a-4eb8-8c52-b0880106843a/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/2d/20/a3/2d20a3bb-b385-4ea7-4356-4aab244fd7aa/mza_622772307170205954.jpg/600x600bb.jpg",
+      "author": "iHeartPodcasts and The Volume",
+      "genre": "Basketball",
+      "episodeCount": 854,
+      "appleId": 1397682720,
+      "appleName": "Club 520 Podcast",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/club-520-podcast/id1397682720?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Club 520 Podcast:matched"
+    },
+    {
+      "id": "coining-it",
+      "name": "Coining It",
+      "language": "en",
+      "aliases": [
+        "Best True Crime Podcast · Coining It"
+      ],
+      "feedUrl": "https://feeds.captivate.fm/coining-it/",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/b4/8f/a5/b48fa501-bd3e-cf98-3ca3-e0ef8aacaf65/mza_6794914207437736535.jpg/600x600bb.jpg",
+      "author": "Global",
+      "genre": "Documentary",
+      "episodeCount": 7,
+      "appleId": 1866939439,
+      "appleName": "Coining It",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/coining-it/id1866939439?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Coining It:matched"
+    },
+    {
+      "id": "cold-blooded-mystery-in-alaska",
+      "name": "Cold Blooded: Mystery in Alaska",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.megaphone.fm/ESP1723116401",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/a4/f1/5d/a4f15d95-b018-6e85-2fde-4125734d4398/mza_5051650691445165972.jpg/600x600bb.jpg",
+      "author": "ABC News",
+      "genre": "True Crime",
+      "episodeCount": 8,
+      "appleId": 6835993145,
+      "appleName": "Cold Blooded: Mystery in Alaska",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/cold-blooded-mystery-in-alaska/id6835993145?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Cold Blooded: Mystery in Alaska:matched"
+    },
+    {
+      "id": "cold-case-files",
+      "name": "Cold Case Files",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://rss.pdrl.fm/ae0c22/rss.art19.com/cold-case-files",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/1e/9c/69/1e9c69bf-c17f-0db5-4725-e58b6a08defb/mza_13232965948556492967.jpeg/600x600bb.jpg",
+      "author": "A&E / PodcastOne",
+      "genre": "True Crime",
+      "episodeCount": 848,
+      "appleId": 1241386674,
+      "appleName": "Cold Case Files",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/cold-case-files/id1241386674?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Cold Case Files:matched"
+    },
+    {
+      "id": "crime-stories-with-nancy-grace",
+      "name": "Crime Stories with Nancy Grace",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/2dbb83f5-53f6-4048-84fa-ae510011dbf6/d8d2d357-5feb-4992-8bb3-ae510011dc04/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/fa/27/3e/fa273ec2-3831-cf94-35f6-d666b70246bc/mza_16185472179132251992.jpg/600x600bb.jpg",
+      "author": "iHeartPodcasts and CrimeOnline",
+      "genre": "True Crime",
+      "episodeCount": 2003,
+      "appleId": 1193068130,
+      "appleName": "Crime Stories with Nancy Grace",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/crime-stories-with-nancy-grace/id1193068130?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Crime Stories with Nancy Grace:matched"
+    },
+    {
+      "id": "daily-meditation-podcast",
+      "name": "Daily Meditation Podcast",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://dailymeditation.libsyn.com/rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts115/v4/95/3d/d3/953dd33c-2e59-ede0-41e6-e0eae9be002d/mza_2918278465925559251.png/600x600bb.jpg",
+      "author": "Declutter The Mind",
+      "genre": "Mental Health",
+      "episodeCount": 379,
+      "appleId": 1545805204,
+      "appleName": "Daily Meditation Podcast",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/daily-meditation-podcast/id1545805204?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Daily Meditation Podcast:matched"
+    },
+    {
+      "id": "deadly-mirage",
+      "name": "Deadly Mirage",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.simplecast.com/g_JdvI7_",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/1a/5a/8b/1a5a8b36-02fc-f8b1-cef6-d5a0b889a9df/mza_14455969112874975972.jpg/600x600bb.jpg",
+      "author": "NBC News",
+      "genre": "True Crime",
+      "episodeCount": 7,
+      "appleId": 1781332339,
+      "appleName": "Deadly Mirage",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/deadly-mirage/id1781332339?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Deadly Mirage:matched"
+    },
+    {
+      "id": "delivering-happiness-with-nick-turturro",
+      "name": "Delivering Happiness with Nick Turturro",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/dd41a72d-7e31-4717-90c0-b474010a3349/88489002-58d2-4168-b5d1-b474010a394d/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/c3/37/ed/c337ed9a-7aa1-5315-518f-19e0d7cea739/mza_8516306945052613994.jpg/600x600bb.jpg",
+      "author": "TikTok Podcast Network",
+      "genre": "Society & Culture",
+      "episodeCount": 30,
+      "appleId": 6791161340,
+      "appleName": "Delivering Happiness with Nick Turturro",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/delivering-happiness-with-nick-turturro/id6791161340?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Delivering Happiness with Nick Turturro:matched"
+    },
+    {
+      "id": "devil-in-the-desert",
+      "name": "Devil in the Desert",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.megaphone.fm/ESP3709234327",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/a0/d8/c8/a0d8c8fd-81f4-dc58-edb6-b2edbdef94fd/mza_784304221520151471.jpg/600x600bb.jpg",
+      "author": "ABC News",
+      "genre": "True Crime",
+      "episodeCount": 9,
+      "appleId": 1818132861,
+      "appleName": "Devil in the Desert",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/devil-in-the-desert/id1818132861?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Devil in the Desert:matched"
+    },
+    {
+      "id": "dish-from-waitrose",
+      "name": "Dish from Waitrose",
+      "language": "en",
+      "aliases": [
+        "Dish from Waitrose with Nick Grimshaw & Angela Hartnett",
+        "Dish",
+        "Spotlight Award · Dish from Waitrose"
+      ],
+      "feedUrl": "https://feeds.megaphone.fm/dish",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/61/84/88/6184889e-826a-dcaf-0e9d-76e6c6d05f9f/mza_2601383526890745965.jpg/600x600bb.jpg",
+      "author": "Cold Glass Productions",
+      "genre": "Food",
+      "episodeCount": 195,
+      "appleId": 1626354833,
+      "appleName": "Dish",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/dish/id1626354833?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Dish from Waitrose:matched"
+    },
+    {
+      "id": "distractible",
+      "name": "Distractible",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.megaphone.fm/QCD8163454930",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/1c/96/f1/1c96f1b4-ca15-4ebe-25f5-b6508407873a/mza_17829339688185936437.jpeg/600x600bb.jpg",
+      "author": "Distractible",
+      "genre": "Comedy",
+      "episodeCount": 469,
+      "appleId": 1567659047,
+      "appleName": "Distractible",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/distractible/id1567659047?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Distractible:matched"
+    },
+    {
+      "id": "do-i-detect-a-problem",
+      "name": "Do I Detect A Problem?",
+      "language": "en",
+      "aliases": [
+        "Do I detect a problem?",
+        "Best New Podcast · Do I Detect A Problem?"
+      ],
+      "feedUrl": "https://feeds.megaphone.fm/didap",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/66/62/9c/66629cd6-cdba-6a7f-58b9-cd3d8fd43513/mza_7725767230825988344.jpg/600x600bb.jpg",
+      "author": "Sync Clap",
+      "genre": "Hobbies",
+      "episodeCount": 26,
+      "appleId": 1868360670,
+      "appleName": "Do I detect a problem?",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/do-i-detect-a-problem/id1868360670?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Do I Detect A Problem?:matched"
+    },
+    {
+      "id": "dumb-blonde",
+      "name": "Dumb Blonde",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://rss.amperwave.net/v2/feed/audacynetwork/fa4e8283cfd9be5c58b3376e4c3dffcb",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/77/e1/f8/77e1f8ed-6a22-5abf-fad6-4b5fb259ec59/mza_10075021056573857981.jpg/600x600bb.jpg",
+      "author": "Bunnie DeFord",
+      "genre": "Comedy",
+      "episodeCount": 475,
+      "appleId": 1465273008,
+      "appleName": "Dumb Blonde",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/dumb-blonde/id1465273008?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Dumb Blonde:matched"
+    },
+    {
+      "id": "eating-interrupted",
+      "name": "Eating, Interrupted",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/01f02fff-0dae-4023-afa9-b46c01218b02/7b5e3664-31a1-4f2f-b95d-b46c01219059/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/da/36/c5/da36c5d8-4295-8761-d3e3-72ef5de6d644/mza_13430695330229543558.jpg/600x600bb.jpg",
+      "author": "iHeartPodcasts",
+      "genre": "Health & Fitness",
+      "episodeCount": 9,
+      "appleId": 6783970632,
+      "appleName": "Eating, Interrupted",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/eating-interrupted/id6783970632?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Eating, Interrupted:matched"
+    },
+    {
+      "id": "elliot-in-the-morning",
+      "name": "Elliot In The Morning",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/98a2599f-cd9b-4f2a-9be4-b22c00e585f2/43f8dfb2-b5f2-4ab3-89d7-b3640118993a/aec2e3d3-1fdd-4ead-a35c-b36401189943/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/2b/8e/2a/2b8e2a39-e2e5-ef68-249f-25d8836a0bed/mza_7767609790006867118.jpg/600x600bb.jpg",
+      "author": "iHeartRadio and DC101",
+      "genre": "Leisure",
+      "episodeCount": 1792,
+      "appleId": 1253584901,
+      "appleName": "Elliot In The Morning",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/elliot-in-the-morning/id1253584901?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Elliot In The Morning:matched"
+    },
+    {
+      "id": "elvis-duran-and-the-morning-show-on-demand",
+      "name": "Elvis Duran and the Morning Show ON DEMAND",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/575ecc2c-e420-4f71-b88b-ae2b00350fc3/e9fb1569-9d8b-4f38-99d7-ae2b00350fd1/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/f3/70/86/f3708669-c70f-c2af-c3ec-fb513313feb4/mza_9592768522630614224.jpg/600x600bb.jpg",
+      "author": "Elvis Duran Podcast Network and iHeartPodcasts",
+      "genre": "Comedy",
+      "episodeCount": 2027,
+      "appleId": 1218892983,
+      "appleName": "Elvis Duran and the Morning Show ON DEMAND",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/elvis-duran-and-the-morning-show-on-demand/id1218892983?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Elvis Duran and the Morning Show ON DEMAND:matched"
+    },
+    {
+      "id": "fox-news-hourly-update",
+      "name": "Fox News Hourly Update",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.megaphone.fm/FOXM2252206613",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/ca/5c/f5/ca5cf5f4-75d5-145e-94e9-927bfad28d9c/mza_4285544112961375075.jpg/600x600bb.jpg",
+      "author": "FOX News Podcasts",
+      "genre": "Daily News",
+      "episodeCount": 50,
+      "appleId": 209991975,
+      "appleName": "Fox News Hourly Update",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/fox-news-hourly-update/id209991975?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Fox News Hourly Update:matched"
+    },
+    {
+      "id": "fresh-air",
+      "name": "Fresh Air",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.npr.org/381444908/podcast.xml",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/68/35/32/683532c0-dd91-676a-eeef-3ace951cd6e9/mza_6896198885971355473.jpg/600x600bb.jpg",
+      "author": "NPR",
+      "genre": "Books",
+      "episodeCount": 1762,
+      "appleId": 214089682,
+      "appleName": "Fresh Air",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/fresh-air/id214089682?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Fresh Air:matched"
+    },
+    {
+      "id": "fudd-around-and-find-out",
+      "name": "Fudd Around And Find Out",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/3749c66b-e886-4410-8784-b307011102d8/a829f705-0dce-46ad-b235-b30701110829/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/7e/84/94/7e8494b9-554e-0257-4e12-3ba2480e2b54/mza_8826453693201114431.jpg/600x600bb.jpg",
+      "author": "iHeartPodcasts and Unanimous Media",
+      "genre": "Basketball",
+      "episodeCount": 65,
+      "appleId": 1827167720,
+      "appleName": "Fudd Around And Find Out",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/fudd-around-and-find-out/id1827167720?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Fudd Around And Find Out:matched"
+    },
+    {
+      "id": "gary-and-shannon",
+      "name": "Gary and Shannon",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/98a2599f-cd9b-4f2a-9be4-b22c00e585f2/1a2b9afa-6a45-4773-9765-b3670130debf/85b6e4c7-a305-4bae-b549-b3670130dec4/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/c8/e7/30/c8e730ac-3232-0eb8-934e-04a9c6be6e0f/mza_13411829311362328607.jpg/600x600bb.jpg",
+      "author": "iHeartRadio and KFI AM 640",
+      "genre": "News",
+      "episodeCount": 2111,
+      "appleId": 1049059569,
+      "appleName": "Gary and Shannon",
+      "appleUrl": "https://podcasts.apple.com/ca/podcast/gary-and-shannon/id1049059569?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "ca:Gary and Shannon:matched"
+    },
+    {
+      "id": "hanes-mawr-cymru",
+      "name": "Hanes Mawr Cymru",
+      "language": "en",
+      "aliases": [
+        "Best Welsh Language Podcast · Hanes Mawr Cymru"
+      ],
+      "feedUrl": "https://podcasts.files.bbci.co.uk/p0c80fp9.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/PodcastSource116/v4/01/13/78/011378c8-878b-9d8a-13fd-c57d0104492e/bd28e5c6-b799-4951-8d32-307e639c3333.jpg/600x600bb.jpg",
+      "author": "BBC Radio Cymru",
+      "genre": "Kids & Family",
+      "episodeCount": 19,
+      "appleId": 1625286525,
+      "appleName": "Hanes Mawr Cymru",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/hanes-mawr-cymru/id1625286525?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Hanes Mawr Cymru:matched"
+    },
+    {
+      "id": "hang-out-with-sean-hannity",
+      "name": "Hang Out with Sean Hannity",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.megaphone.fm/FOXM2742726179",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/ef/16/02/ef1602c0-5b22-4697-8164-76d1a61d71c3/mza_11976549683956134854.jpg/600x600bb.jpg",
+      "author": "Fox News Media",
+      "genre": "Society & Culture",
+      "episodeCount": 87,
+      "appleId": 1895630609,
+      "appleName": "Hang Out with Sean Hannity",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/hang-out-with-sean-hannity/id1895630609?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Hang Out with Sean Hannity:matched"
+    },
+    {
+      "id": "hard-launch-with-dan-phil",
+      "name": "Hard Launch with Dan & Phil",
+      "language": "en",
+      "aliases": [
+        "Listeners' Choice powered by Spotify · Hard Launch with Dan & Phil"
+      ],
+      "feedUrl": "https://feeds.megaphone.fm/hardlaunch",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/ef/e8/4a/efe84a20-d27c-7a67-d93a-3608ab6c6779/mza_7454989031001993591.jpg/600x600bb.jpg",
+      "author": "Dan and Phil",
+      "genre": "Comedy",
+      "episodeCount": 57,
+      "appleId": 1846707791,
+      "appleName": "HARD LAUNCH with Dan and Phil",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/hard-launch-with-dan-and-phil/id1846707791?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Hard Launch Dan Phil:matched"
+    },
+    {
+      "id": "hold-or-fold",
+      "name": "Hold or Fold",
+      "language": "en",
+      "aliases": [
+        "Best Factual Podcast · Hold or Fold",
+        "Podcast of the Year · Hold or Fold"
+      ],
+      "feedUrl": "https://feeds.acast.com/public/shows/679a5dc265f7409510478540",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/45/45/48/45454866-0ce9-348f-b950-fd7cc05fb019/mza_6624052125872198415.png/600x600bb.jpg",
+      "author": "National Prison Radio",
+      "genre": "Personal Journals",
+      "episodeCount": 41,
+      "appleId": 1761131472,
+      "appleName": "Hold or Fold",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/hold-or-fold/id1761131472?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Hold or Fold:matched"
+    },
+    {
+      "id": "ice-t-s-daily-game",
+      "name": "Ice-T's Daily Game",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/06072d7d-a7bf-4243-9a52-af88011b8c5c/4b372f27-0f4a-41b0-988e-af88011cae15/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/90/ce/94/90ce94bb-32bc-bfb4-90db-0b7a46c14b77/mza_15441323282671187368.jpg/600x600bb.jpg",
+      "author": "iHeartPodcasts",
+      "genre": "Mental Health",
+      "episodeCount": 261,
+      "appleId": 1668711197,
+      "appleName": "Ice-T's Daily Game",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/ice-ts-daily-game/id1668711197?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Ice-T's Daily Game:matched"
+    },
+    {
+      "id": "iheartradio-24-7-news-the-latest",
+      "name": "iHeartRadio 24/7 News: The Latest",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/d4464a10-d03a-40e9-9549-b2a700f8f347/e6deb50c-e11c-47eb-ae45-b2a700f8f363/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/56/35/b9/5635b95d-d012-ff63-5755-fbc81cd88cd8/mza_35155843627961817.jpg/600x600bb.jpg",
+      "author": "iHeartPodcasts and TTWN",
+      "genre": "Daily News",
+      "episodeCount": 1002,
+      "appleId": 1776663057,
+      "appleName": "iHeartRadio 24/7 News: The Latest",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/iheartradio-24-7-news-the-latest/id1776663057?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:iHeartRadio 24/7 News: The Latest:matched"
+    },
+    {
+      "id": "impaulsive-with-logan-paul",
+      "name": "Impaulsive with Logan Paul",
+      "language": "en",
+      "aliases": [
+        "IMPAULSIVE"
+      ],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/acd3f8a1-3824-4e5f-ab92-b4b300f0cf57/f4ff3c4f-5606-4c61-9c5a-b4b300f0cf7a/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/c6/29/53/c62953fc-02dd-77f4-a95b-689fb82adfea/mza_9768309687643324577.jpg/600x600bb.jpg",
+      "author": "Fanatics",
+      "genre": "Comedy",
+      "episodeCount": 523,
+      "appleId": 1442164847,
+      "appleName": "Impaulsive with Logan Paul",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/impaulsive-with-logan-paul/id1442164847?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:IMPAULSIVE:matched"
+    },
+    {
+      "id": "johnjay-rich-on-demand",
+      "name": "Johnjay & Rich On Demand",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/98a2599f-cd9b-4f2a-9be4-b22c00e585f2/03bf6ab8-30b2-4360-9282-b2c6012213f5/a79483eb-aa3a-431e-bdb0-b2c6012216ca/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/a3/c8/18/a3c81806-c13d-689d-8cbb-09bdfe95f966/mza_11885095768604838271.jpg/600x600bb.jpg",
+      "author": "iHeartRadio",
+      "genre": "Comedy",
+      "episodeCount": 2064,
+      "appleId": 1243635889,
+      "appleName": "Johnjay & Rich On Demand",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/johnjay-rich-on-demand/id1243635889?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Johnjay & Rich On Demand:matched"
+    },
+    {
+      "id": "joy-101-with-hoda-kotb",
+      "name": "Joy 101 with Hoda Kotb",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/d0761c66-fc8f-4bcd-85a7-b435012001e3/d6222ab7-ea9e-4a0e-bd65-b43501200646/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/29/67/3b/29673b52-dcff-ff52-60c2-ddabce10fbc7/mza_7322333516713042735.jpg/600x600bb.jpg",
+      "author": "iHeartPodcasts",
+      "genre": "Society & Culture",
+      "episodeCount": 34,
+      "appleId": 1896878765,
+      "appleName": "Joy 101 with Hoda Kotb",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/joy-101-with-hoda-kotb/id1896878765?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Joy 101 with Hoda Kotb:matched"
+    },
+    {
+      "id": "kentucky-sports-radio",
+      "name": "Kentucky Sports Radio",
+      "language": "en",
+      "aliases": [
+        "KSR"
+      ],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/b3a0ce7b-2fe2-4963-a010-b15e0117d538/3d810e26-96da-41aa-886a-b15e0117d55e/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/7b/0b/45/7b0b45b1-6440-cdd2-32f2-9edd4270c879/mza_12693939459960533834.jpg/600x600bb.jpg",
+      "author": "iHeartPodcasts and Sports Talk 790 (WKRD-AM)",
+      "genre": "Sports",
+      "episodeCount": 1727,
+      "appleId": 1251078708,
+      "appleName": "KSR",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/ksr/id1251078708?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "lookup:us:1251078708"
+    },
+    {
+      "id": "kill-tony",
+      "name": "Kill Tony",
+      "language": "en",
+      "aliases": [
+        "KILL TONY"
+      ],
+      "feedUrl": "https://feeds.simplecast.com/JZSQrle9",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/8a/d7/20/8ad7206b-5d11-e7ff-1169-ea09c8269116/mza_15555803723273736564.jpg/600x600bb.jpg",
+      "author": "Tony Hinchcliffe",
+      "genre": "Comedy",
+      "episodeCount": 820,
+      "appleId": 1042361179,
+      "appleName": "KILL TONY",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/kill-tony/id1042361179?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Kill Tony:matched"
+    },
+    {
+      "id": "legend-the-bruce-springsteen-story",
+      "name": "Legend: The Bruce Springsteen Story",
+      "language": "en",
+      "aliases": [
+        "Best Arts & Culture Podcast · Legend: The Bruce Springsteen Story"
+      ],
+      "feedUrl": "https://podcasts.files.bbci.co.uk/m001ryq1.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/57/4d/d8/574dd80c-4bf9-3c63-7422-6f7342f08e03/mza_7051222135036231776.jpg/600x600bb.jpg",
+      "author": "BBC Radio 4",
+      "genre": "Music History",
+      "episodeCount": 19,
+      "appleId": 1713697707,
+      "appleName": "Legend",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/legend/id1713697707?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Legend: The Bruce Springsteen Story:matched"
+    },
+    {
+      "id": "show-4f5404412f",
+      "name": "Life Will Be the Death of Me with Chelsea Handler",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/86b35e32-caad-4f17-8f9d-ae39005b24fa/b6ae1030-2ee8-4665-aa9d-ae39005b2508/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/51/be/26/51be2688-cef8-5d5d-9fa6-7ed2ab9a9e1c/mza_2299096670716359009.jpg/600x600bb.jpg",
+      "author": "iHeartPodcasts",
+      "genre": "Comedy Interviews",
+      "episodeCount": 383,
+      "appleId": 1462096941,
+      "appleName": "Life Will Be the Death of Me with Chelsea Handler",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/life-will-be-the-death-of-me-with-chelsea-handler/id1462096941?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Life Will Be the Death of Me with Chelsea Handler:matched"
+    },
+    {
+      "id": "lively-lewis-stories",
+      "name": "Lively Lewis Stories",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/6cf2769f-894c-4045-80d6-b1390159056a/cb204715-690c-4cbd-9834-b1390159057d/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/e1/46/4f/e1464f63-4807-d3f3-a2d2-368cee9bcd5a/mza_1111698453551637812.jpg/600x600bb.jpg",
+      "author": "Lively Lewis Stories",
+      "genre": "Stories for Kids",
+      "episodeCount": 280,
+      "appleId": 1650468812,
+      "appleName": "Lively Lewis Stories",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/lively-lewis-stories/id1650468812?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Lively Lewis Stories:matched"
+    },
+    {
+      "id": "show-0cc588ae37",
+      "name": "Math & Magic: Stories from the Frontiers of Marketing with Bob Pittman",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/1dc8e179-7be7-43b3-96bd-ae320081d9ff/718ab1ad-4882-4192-b532-ae320081da1b/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/83/68/2a/83682afa-0fc6-0b74-f160-c0bb9f3af41f/mza_15584768270144541146.jpg/600x600bb.jpg",
+      "author": "iHeartPodcasts",
+      "genre": "Business",
+      "episodeCount": 124,
+      "appleId": 1458008620,
+      "appleName": "Math & Magic: Stories from the Frontiers of Marketing with Bob Pittman",
+      "appleUrl": "https://podcasts.apple.com/ca/podcast/math-magic-stories-from-the-frontiers-of-marketing/id1458008620?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "ca:Math & Magic: Stories from the Frontiers of Marketing with Bob Pittman:matched"
+    },
+    {
+      "id": "mrballen-podcast-strange-dark-mysterious-stories",
+      "name": "MrBallen Podcast: Strange, Dark & Mysterious Stories",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://media.rss.com/audiobooks-pod6/feed.xml",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/db/14/93/db149322-c1f6-70eb-db31-6213bf58ce7b/mza_12779190523906029957.jpg/600x600bb.jpg",
+      "author": "Noe",
+      "genre": "Books",
+      "episodeCount": 140,
+      "appleId": 6807541116,
+      "appleName": "MrBallen Podcast: Strange, Dark & Mysterious Stories",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/mrballen-podcast-strange-dark-mysterious-stories/id6807541116?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:MrBallen Podcast: Strange, Dark & Mysterious Stories:matched"
+    },
+    {
+      "id": "murder-in-the-moonlight",
+      "name": "Murder in the Moonlight",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.simplecast.com/TKUQ2Pih",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/56/76/02/56760261-f073-a533-d1bf-40e3a4a0a705/mza_13055381529411178094.jpg/600x600bb.jpg",
+      "author": "NBC News",
+      "genre": "True Crime",
+      "episodeCount": 9,
+      "appleId": 1794421874,
+      "appleName": "Murder in the Moonlight",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/murder-in-the-moonlight/id1794421874?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Murder in the Moonlight:matched"
+    },
+    {
+      "id": "murder-mystery-makeup",
+      "name": "Murder, Mystery & Makeup",
+      "language": "en",
+      "aliases": [
+        "Murder, Mystery & Makeup with Bailey Sarian"
+      ],
+      "feedUrl": "https://audioboom.com/channels/5063197.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/b4/e5/ed/b4e5edbf-bba3-4253-66bb-586360e17758/mza_2647529800897623010.jpg/600x600bb.jpg",
+      "author": "Audioboom Studios",
+      "genre": "True Crime",
+      "episodeCount": 196,
+      "appleId": 1591653048,
+      "appleName": "Murder, Mystery & Makeup",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/murder-mystery-makeup/id1591653048?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Murder, Mystery & Makeup:matched"
+    },
+    {
+      "id": "newlyparents",
+      "name": "NewlyParents",
+      "language": "en",
+      "aliases": [
+        "Best Entertainment Podcast · NewlyParents"
+      ],
+      "feedUrl": "https://feeds.acast.com/public/shows/nearlyweds",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/22/03/7a/22037ad5-6e55-9a64-131c-a66008ee1d52/mza_4134225282251547372.jpeg/600x600bb.jpg",
+      "author": "JamPot Productions",
+      "genre": "Comedy",
+      "episodeCount": 242,
+      "appleId": 1616527518,
+      "appleName": "NewlyParents",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/newlyparents/id1616527518?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:NewlyParents:matched"
+    },
+    {
+      "id": "nfl-daily-with-gregg-rosenthal",
+      "name": "NFL Daily with Gregg Rosenthal",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/9ce11dad-e86a-444f-ba83-ae27003475be/deff018f-4b51-4501-937c-ae27003475d1/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/e4/4e/d6/e44ed62e-77b5-39ef-7b90-e565565f6c99/mza_7522118139460873751.jpg/600x600bb.jpg",
+      "author": "NFL",
+      "genre": "Football",
+      "episodeCount": 2000,
+      "appleId": 680904259,
+      "appleName": "NFL Daily with Gregg Rosenthal",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/nfl-daily-with-gregg-rosenthal/id680904259?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:NFL Daily with Gregg Rosenthal:matched"
+    },
+    {
+      "id": "nightcap",
+      "name": "Nightcap",
+      "language": "en",
+      "aliases": [
+        "Nightcap with Unc and Stuckey"
+      ],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/6ced0da2-f257-4234-bf7c-b07601488685/99f1543b-ae3c-4f45-90f2-b076014995d9/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/f3/40/d9/f340d949-5194-e491-e03e-3c1eda5da6d4/mza_6236218219405892976.jpg/600x600bb.jpg",
+      "author": "Shay Shay Media & Playmaker",
+      "genre": "Football",
+      "episodeCount": 1999,
+      "appleId": 1706534198,
+      "appleName": "Nightcap",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/nightcap/id1706534198?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Nightcap:matched"
+    },
+    {
+      "id": "no-jumper",
+      "name": "No Jumper",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.megaphone.fm/NJP4856622419",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/4a/44/b9/4a44b957-65d6-6e02-3518-7bc6a426bdb0/mza_9451337480943717626.png/600x600bb.jpg",
+      "author": "No Jumper",
+      "genre": "Music Interviews",
+      "episodeCount": 2000,
+      "appleId": 1001659715,
+      "appleName": "No Jumper",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/no-jumper/id1001659715?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:No Jumper:matched"
+    },
+    {
+      "id": "npr-news-now",
+      "name": "NPR News Now",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.npr.org/500005/podcast.xml",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/27/a0/ab/27a0abb7-817f-d80c-4fed-6fd04d424333/mza_16804553558295235422.jpg/600x600bb.jpg",
+      "author": "NPR",
+      "genre": "Daily News",
+      "episodeCount": 4,
+      "appleId": 121493675,
+      "appleName": "NPR News Now",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/npr-news-now/id121493675?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:NPR News Now:matched"
+    },
+    {
+      "id": "our-american-stories",
+      "name": "Our American Stories",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/92931f23-37b2-498b-b6d9-ae33003467c0/b56da3b8-3b3d-433e-92b3-ae33003467ce/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts122/v4/13/d9/33/13d9337f-f236-781e-c134-097e16324d0b/mza_2683254407169366304.jpg/600x600bb.jpg",
+      "author": "iHeartPodcasts",
+      "genre": "Documentary",
+      "episodeCount": 2004,
+      "appleId": 1172372010,
+      "appleName": "Our American Stories",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/our-american-stories/id1172372010?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Our American Stories:matched"
+    },
+    {
+      "id": "park-predators",
+      "name": "Park Predators",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.simplecast.com/T0BOyX6l",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/eb/95/39/eb9539bf-2d25-8928-9274-11f1d3364e98/mza_9186932073749396122.jpg/600x600bb.jpg",
+      "author": "Audiochuck",
+      "genre": "True Crime",
+      "episodeCount": 192,
+      "appleId": 1517651197,
+      "appleName": "Park Predators",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/park-predators/id1517651197?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Park Predators:matched"
+    },
+    {
+      "id": "paul-allen",
+      "name": "Paul Allen",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/98a2599f-cd9b-4f2a-9be4-b22c00e585f2/1efc2e73-a472-4407-9d26-b299014c6648/08dceeb2-b75e-48ff-abdb-b299014c665f/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/32/ac/39/32ac39f4-ebff-b4b6-ebf6-9800afa1f02b/mza_7119071291993928163.jpg/600x600bb.jpg",
+      "author": "iHeartRadio and KFAN FM 100.3",
+      "genre": "Society & Culture",
+      "episodeCount": 1700,
+      "appleId": 1253616150,
+      "appleName": "Paul Allen",
+      "appleUrl": "https://podcasts.apple.com/ca/podcast/paul-allen/id1253616150?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "ca:Paul Allen:matched"
+    },
+    {
+      "id": "pete-wicks-man-made",
+      "name": "Pete Wicks' Man Made",
+      "language": "en",
+      "aliases": [
+        "Pete Wicks’ Man Made",
+        "Man Made with Pete Wicks",
+        "Best Health & Wellbeing Podcast · Pete Wicks' Man Made",
+        "Best Interview Podcast · Pete Wicks' Man Made"
+      ],
+      "feedUrl": "https://rss.podplaystudio.com/3500.xml",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/fe/ad/db/feaddb65-ffc5-7fee-02c9-3a98c3e57b29/mza_18153925466522225849.jpg/600x600bb.jpg",
+      "author": "Bauer Media",
+      "genre": "Society & Culture",
+      "episodeCount": 32,
+      "appleId": 1811990387,
+      "appleName": "Pete Wicks' Man Made",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/pete-wicks-man-made/id1811990387?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Pete Wicks Man Made:matched"
+    },
+    {
+      "id": "project-blackfisk",
+      "name": "Project Bläckfisk",
+      "language": "en",
+      "aliases": [
+        "Project Blackfisk",
+        "Best Fiction Podcast · Project Bläckfisk"
+      ],
+      "feedUrl": "https://feeds.redcircle.com/1256f09d-430b-4161-9780-29813789a31d",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/50/97/07/509707d5-e81a-b75c-c196-b70aa1962481/mza_4414877714989026592.jpg/600x600bb.jpg",
+      "author": "Amber Sykes",
+      "genre": "Science Fiction",
+      "episodeCount": 7,
+      "appleId": 1836397771,
+      "appleName": "Project Bläckfisk",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/project-bl%C3%A4ckfisk/id1836397771?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Project Blackfisk:matched"
+    },
+    {
+      "id": "question-everything",
+      "name": "QUESTION EVERYTHING",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/42bda98c-0825-46dc-b69f-b4cf01179be4/21300391-747b-48e4-b611-b4cf01179bf3/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/6f/51/c0/6f51c0e6-d2e8-f07e-d025-53118364d3b2/mza_12680176511993783044.jpg/600x600bb.jpg",
+      "author": "KCRW",
+      "genre": "Documentary",
+      "episodeCount": 97,
+      "appleId": 1765799296,
+      "appleName": "Question Everything",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/question-everything/id1765799296?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:QUESTION EVERYTHING:matched"
+    },
+    {
+      "id": "raiders-of-the-lost-podcast",
+      "name": "Raiders Of The Lost Podcast",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": null,
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/38/19/04/38190485-2146-a60d-54b8-a16224bfa586/mza_11122317967009154712.jpg/600x600bb.jpg",
+      "author": "TikTok Podcast Network",
+      "genre": "Film Reviews",
+      "episodeCount": 1135,
+      "appleId": 1519147221,
+      "appleName": "Raiders Of The Lost Podcast",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/raiders-of-the-lost-podcast/id1519147221?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "lookup:us:1519147221"
+    },
+    {
+      "id": "rotten-mango",
+      "name": "Rotten Mango",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.simplecast.com/6Qp23t6h",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/13/8f/fa/138ffad5-1aee-a955-b73b-6aea47b55197/mza_13457757566766616901.jpg/600x600bb.jpg",
+      "author": "Stephanie Soo",
+      "genre": "True Crime",
+      "episodeCount": 584,
+      "appleId": 1517954480,
+      "appleName": "Rotten Mango",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/rotten-mango/id1517954480?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Rotten Mango:matched"
+    },
+    {
+      "id": "rover-s-morning-glory",
+      "name": "Rover's Morning Glory",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/98a2599f-cd9b-4f2a-9be4-b22c00e585f2/3d284e75-5e75-4844-944f-b27b014063fb/93514ec9-30e7-47d8-b294-b27b01406418/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/13/34/47/13344713-c78d-7106-dc4c-ca25ee5e7fec/mza_6909025217663921092.jpg/600x600bb.jpg",
+      "author": "Rover, Duji, Dieter, Charlie, Jeffrey LaRocque, Snitzer and Krystle (WMMS)",
+      "genre": "Society & Culture",
+      "episodeCount": 2001,
+      "appleId": 1259581345,
+      "appleName": "Rover's Morning Glory",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/rovers-morning-glory/id1259581345?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Rover's Morning Glory:matched"
+    },
+    {
+      "id": "send-in-the-spotlight",
+      "name": "SEND in the Spotlight",
+      "language": "en",
+      "aliases": [
+        "Best Impact Podcast · SEND in the Spotlight"
+      ],
+      "feedUrl": "https://podcasts.files.bbci.co.uk/p0mksq4x.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/6a/4d/c6/6a4dc6d7-0833-4bdd-00ca-03d8e4d13a1f/mza_16173001852178474624.jpg/600x600bb.jpg",
+      "author": "BBC Sounds",
+      "genre": "Parenting",
+      "episodeCount": 14,
+      "appleId": 1857606106,
+      "appleName": "SEND in the Spotlight",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/send-in-the-spotlight/id1857606106?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:SEND in the Spotlight:matched"
+    },
+    {
+      "id": "smosh-reads-reddit-stories",
+      "name": "Smosh Reads Reddit Stories",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://rss.pdrl.fm/ff8ba6/audioboom.com/channels/5148149.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/d4/21/ce/d421ce58-1ee8-2912-f80e-a1515a9f50b4/mza_12481147650872197567.jpg/600x600bb.jpg",
+      "author": "Smosh",
+      "genre": "Comedy",
+      "episodeCount": 189,
+      "appleId": 1697425543,
+      "appleName": "Smosh Reads Reddit Stories",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/smosh-reads-reddit-stories/id1697425543?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Smosh Reads Reddit Stories:matched"
+    },
+    {
+      "id": "startalk-radio",
+      "name": "StarTalk Radio",
+      "language": "en",
+      "aliases": [
+        "Startalk Radio",
+        "StarTalk with Neil deGrasse Tyson"
+      ],
+      "feedUrl": "https://feeds.simplecast.com/4T39_jAj",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/d7/88/9b/d7889bab-dca5-77ba-3d0c-7fae8f16ab11/mza_8810454848871508.jpg/600x600bb.jpg",
+      "author": "Neil deGrasse Tyson",
+      "genre": "Science",
+      "episodeCount": 1162,
+      "appleId": 325404506,
+      "appleName": "StarTalk with Neil deGrasse Tyson",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/startalk-with-neil-degrasse-tyson/id325404506?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:StarTalk Radio:matched"
+    },
+    {
+      "id": "straight-shooter-with-stephen-a-smith",
+      "name": "Straight Shooter with Stephen A. Smith",
+      "language": "en",
+      "aliases": [
+        "Straight Shooter with Stephen A.",
+        "The Stephen A. Smith Show/Straight Shooter"
+      ],
+      "feedUrl": "https://feeds.simplecast.com/e9PEEGqn",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/eb/ce/10/ebce10ee-fc05-801c-2c1b-8c3628845517/mza_13909077595489344649.jpg/600x600bb.jpg",
+      "author": "Stephen A. Smith & SiriusXM",
+      "genre": "Society & Culture",
+      "episodeCount": 958,
+      "appleId": 1645921498,
+      "appleName": "Straight Shooter with Stephen A.",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/straight-shooter-with-stephen-a/id1645921498?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Straight Shooter with Stephen A. Smith:matched"
+    },
+    {
+      "id": "strawberry-letter",
+      "name": "Strawberry Letter",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/f20e7a97-8856-44c6-bb0f-ae2c007b3c14/627875dd-a5c9-4c71-84c4-ae2c007b3c1e/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts116/v4/20/20/30/2020301f-3576-d2bb-b02a-64c34a16f4a4/mza_8255495773115751111.jpg/600x600bb.jpg",
+      "author": "iHeartPodcasts",
+      "genre": "Relationships",
+      "episodeCount": 2107,
+      "appleId": 1231454703,
+      "appleName": "Strawberry Letter",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/strawberry-letter/id1231454703?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Strawberry Letter:matched"
+    },
+    {
+      "id": "talking-rubbish",
+      "name": "Talking Rubbish",
+      "language": "en",
+      "aliases": [
+        "Best Education Podcast · Talking Rubbish"
+      ],
+      "feedUrl": null,
+      "artwork": null,
+      "author": null,
+      "genre": null,
+      "episodeCount": 0,
+      "appleId": null,
+      "appleName": null,
+      "appleUrl": null,
+      "resolution": "unresolved",
+      "resolutionNote": "unresolved"
+    },
+    {
+      "id": "ted-talks-daily",
+      "name": "TED Talks Daily",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.acast.com/public/shows/67587e77c705e441797aff96",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts116/v4/2e/cf/99/2ecf996f-71f7-604f-b0a0-43116b9d6619/mza_10257768296573848480.png/600x600bb.jpg",
+      "author": "TED",
+      "genre": "Society & Culture",
+      "episodeCount": 2194,
+      "appleId": 160904630,
+      "appleName": "TED Talks Daily",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/ted-talks-daily/id160904630?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:TED Talks Daily:matched"
+    },
+    {
+      "id": "that-peter-crouch-podcast",
+      "name": "That Peter Crouch Podcast",
+      "language": "en",
+      "aliases": [
+        "Best Sport Podcast · That Peter Crouch Podcast"
+      ],
+      "feedUrl": "https://podcasts.files.bbci.co.uk/p06kyljg.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts112/v4/39/42/7c/39427cf9-ab34-a91e-231d-3b546d7089c7/mza_15234863797958347624.jpg/600x600bb.jpg",
+      "author": "BBC Radio 5 Live",
+      "genre": "Soccer",
+      "episodeCount": 79,
+      "appleId": 1436030381,
+      "appleName": "That Peter Crouch Podcast",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/that-peter-crouch-podcast/id1436030381?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:That Peter Crouch Podcast:matched"
+    },
+    {
+      "id": "the-best-of-coast-to-coast-am",
+      "name": "The Best of Coast to Coast AM",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/61c1535a-56bb-431a-ad6b-ae2b00350f5c/b95f0c24-c199-4939-b52c-ae2b00350f65/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts126/v4/2c/86/4e/2c864e7c-beb9-8088-b0cf-919131a8bec2/mza_11913273163357553802.jpg/600x600bb.jpg",
+      "author": "iHeartPodcasts and Coast to Coast AM",
+      "genre": "Science",
+      "episodeCount": 2010,
+      "appleId": 1206175991,
+      "appleName": "The Best of Coast to Coast AM",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-best-of-coast-to-coast-am/id1206175991?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:The Best of Coast to Coast AM:matched"
+    },
+    {
+      "id": "the-best-people-with-nicolle-wallace",
+      "name": "The Best People with Nicolle Wallace",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.simplecast.com/a_oJqxkb",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/71/b9/a2/71b9a281-ef14-3317-3407-317b2c86feda/mza_2951453104086058545.jpg/600x600bb.jpg",
+      "author": "MS NOW, Nicolle Wallace",
+      "genre": "Society & Culture",
+      "episodeCount": 101,
+      "appleId": 1817225413,
+      "appleName": "The Best People with Nicolle Wallace",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-best-people-with-nicolle-wallace/id1817225413?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:The Best People with Nicolle Wallace:matched"
+    },
+    {
+      "id": "the-bible-recap",
+      "name": "The Bible Recap",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feed.podbean.com/thebiblerecap/feed.xml",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts116/v4/a9/39/6e/a9396eee-5799-ca86-3338-c425ac92d5f8/mza_4094078393490984677.png/600x600bb.jpg",
+      "author": "Tara-Leigh Cobble",
+      "genre": "Christianity",
+      "episodeCount": 999,
+      "appleId": 1440833267,
+      "appleName": "The Bible Recap",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-bible-recap/id1440833267?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:The Bible Recap:matched"
+    },
+    {
+      "id": "the-birth-keepers",
+      "name": "The Birth Keepers",
+      "language": "en",
+      "aliases": [
+        "Best Documentary Podcast · The Birth Keepers"
+      ],
+      "feedUrl": "https://www.theguardian.com/world/series/thebirthkeepers/podcast.xml",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/4f/dc/92/4fdc9228-2ca2-cbc7-1e15-e71de0054e3d/mza_8302418483604781098.jpg/600x600bb.jpg",
+      "author": "The Guardian",
+      "genre": "Documentary",
+      "episodeCount": 6,
+      "appleId": 6788341973,
+      "appleName": "The Birth Keepers",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-birth-keepers/id6788341973?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:The Birth Keepers:matched"
+    },
+    {
+      "id": "the-charlie-kirk-show",
+      "name": "The Charlie Kirk Show",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/5e27a451-e6e6-4c51-aa03-a7370003783c/c865b590-c84f-4f7e-a43e-ac64014b61d9/8978e846-cacd-4d65-b085-ac64014cd49f/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/a4/ec/27/a4ec2744-0819-caea-f34a-98a9384b53a8/mza_198406029451208643.jpg/600x600bb.jpg",
+      "author": "Charlie Kirk",
+      "genre": "News Commentary",
+      "episodeCount": 2197,
+      "appleId": 1460600818,
+      "appleName": "The Charlie Kirk Show",
+      "appleUrl": "https://podcasts.apple.com/ca/podcast/the-charlie-kirk-show/id1460600818?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "ca:The Charlie Kirk Show:matched"
+    },
+    {
+      "id": "the-clifford-show",
+      "name": "The Clifford Show",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/db147805-b21c-4e5c-bca6-b42401341145/adde38f7-287b-41ea-be25-b4240134154f/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/c2/9c/ce/c29cce57-0a0d-d8cf-4d14-48e659d1ef75/mza_1354058397812314452.jpg/600x600bb.jpg",
+      "author": "TikTok Podcast Network",
+      "genre": "Sports",
+      "episodeCount": 39,
+      "appleId": 1893087436,
+      "appleName": "The Clifford Show",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-clifford-show/id1893087436?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:The Clifford Show:matched"
+    },
+    {
+      "id": "the-dan-bongino-show",
+      "name": "The Dan Bongino Show",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.megaphone.fm/WWO3519750118",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/5b/c5/91/5bc59191-e0fe-ea3d-2ea9-e93d764f0996/mza_17020828405094667327.jpg/600x600bb.jpg",
+      "author": "Cumulus Podcast Network | Dan Bongino",
+      "genre": "News Commentary",
+      "episodeCount": 2000,
+      "appleId": 965293227,
+      "appleName": "The Dan Bongino Show",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-dan-bongino-show/id965293227?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:The Dan Bongino Show:matched"
+    },
+    {
+      "id": "the-dan-patrick-show",
+      "name": "The Dan Patrick Show",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/2c906e2b-2518-466c-a457-ae320005bafb/4818243e-950b-4fc4-8a22-ae320005bb09/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/90/b1/9a/90b19a5c-d764-343c-97d8-84f56ae74395/mza_7113890044180766507.jpg/600x600bb.jpg",
+      "author": "iHeartPodcasts and Dan Patrick Podcast Network",
+      "genre": "Sports",
+      "episodeCount": 2000,
+      "appleId": 279241099,
+      "appleName": "The Dan Patrick Show",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-dan-patrick-show/id279241099?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:The Dan Patrick Show:matched"
+    },
+    {
+      "id": "the-deck",
+      "name": "The Deck",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.simplecast.com/ZH32N6UM",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts116/v4/39/70/89/3970894c-87fc-e9b1-2bf3-f8c1f7d362d0/mza_7224143132000797712.jpg/600x600bb.jpg",
+      "author": "Audiochuck",
+      "genre": "True Crime",
+      "episodeCount": 250,
+      "appleId": 1603011962,
+      "appleName": "The Deck",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-deck/id1603011962?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:The Deck:matched"
+    },
+    {
+      "id": "the-dementia-perspective",
+      "name": "The Dementia Perspective",
+      "language": "en",
+      "aliases": [
+        "Editors' Choice: Specialist · The Dementia Perspective"
+      ],
+      "feedUrl": "https://anchor.fm/s/1045943b8/podcast/rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/2b/d5/9d/2bd59dd6-6d84-07f6-c5f3-64b295dfde91/mza_10454086969368267287.jpg/600x600bb.jpg",
+      "author": "Guernsey Alzheimer's Association",
+      "genre": "Health & Fitness",
+      "episodeCount": 17,
+      "appleId": 1812947688,
+      "appleName": "The Dementia Perspective",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-dementia-perspective/id1812947688?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:The Dementia Perspective:matched"
+    },
+    {
+      "id": "the-factory-next-door",
+      "name": "The Factory Next Door",
+      "language": "en",
+      "aliases": [
+        "Best Business Podcast · The Factory Next Door"
+      ],
+      "feedUrl": "https://feeds.acast.com/public/shows/682f19c6ffbddaf282e88ca0",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/b8/a7/8f/b8a78f6d-564e-98c2-7920-b70f5018e69c/mza_3835686286400638807.jpeg/600x600bb.jpg",
+      "author": "Steve Duke",
+      "genre": "Entrepreneurship",
+      "episodeCount": 67,
+      "appleId": 1694901287,
+      "appleName": "The Factory Next Door",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-factory-next-door/id1694901287?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:The Factory Next Door:matched"
+    },
+    {
+      "id": "the-girlfriends-spotlight",
+      "name": "The Girlfriends: Spotlight",
+      "language": "en",
+      "aliases": [
+        "The Girlfriends"
+      ],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/c2c81cb2-988e-4194-8382-b02e011bf37a/289822ba-519c-4151-be1f-b02e011e1914/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/95/4a/b6/954ab64a-e27c-2459-8dbe-7affa9bd2c55/mza_2153706009297930715.jpg/600x600bb.jpg",
+      "author": "iHeartPodcasts and Novel",
+      "genre": "True Crime",
+      "episodeCount": 37,
+      "appleId": 1695875823,
+      "appleName": "The Girlfriends: Spotlight",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-girlfriends-spotlight/id1695875823?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:The Girlfriends: Spotlight:matched"
+    },
+    {
+      "id": "the-glenn-beck-program",
+      "name": "The Glenn Beck Program",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.megaphone.fm/BMDC3567910388",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/46/a0/12/46a0122e-5011-ffbd-cd2f-3c7a2d27777e/mza_6245367014521206082.jpg/600x600bb.jpg",
+      "author": "Mercury Radio Arts",
+      "genre": "News Commentary",
+      "episodeCount": 2000,
+      "appleId": 620967489,
+      "appleName": "The Glenn Beck Program",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-glenn-beck-program/id620967489?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:The Glenn Beck Program:matched"
+    },
+    {
+      "id": "the-house-at-number-48",
+      "name": "The House at Number 48",
+      "language": "en",
+      "aliases": [
+        "Best History Podcast · The House at Number 48"
+      ],
+      "feedUrl": null,
+      "artwork": null,
+      "author": null,
+      "genre": null,
+      "episodeCount": 0,
+      "appleId": null,
+      "appleName": null,
+      "appleUrl": null,
+      "resolution": "unresolved",
+      "resolutionNote": "unresolved"
+    },
+    {
+      "id": "the-intelligence",
+      "name": "The Intelligence",
+      "language": "en",
+      "aliases": [
+        "Best Daily Podcast · The Intelligence"
+      ],
+      "feedUrl": "https://access.acast.com/rss/d556eb54-6160-4c85-95f4-47d9f5216c49",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/63/dd/cf/63ddcf01-0ea9-b6da-72f0-67fe5bba6ff7/mza_9059330379365777168.jpeg/600x600bb.jpg",
+      "author": "The Economist",
+      "genre": "Daily News",
+      "episodeCount": 2177,
+      "appleId": 1449631195,
+      "appleName": "The Intelligence from The Economist",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-intelligence-from-the-economist/id1449631195?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "lookup:us:1449631195"
+    },
+    {
+      "id": "the-jesse-kelly-show",
+      "name": "The Jesse Kelly Show",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/723a5526-8c62-4255-8c8b-ae2c007cfcc1/f2551c6e-95ed-4d33-9cfb-ae2c007cfcf9/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts126/v4/eb/fd/b8/ebfdb800-e073-d324-eb3c-d0814337387d/mza_4743885983940664727.jpeg/600x600bb.jpg",
+      "author": "iHeartPodcasts",
+      "genre": "News Commentary",
+      "episodeCount": 2003,
+      "appleId": 1506063411,
+      "appleName": "The Jesse Kelly Show",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-jesse-kelly-show/id1506063411?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:The Jesse Kelly Show:matched"
+    },
+    {
+      "id": "the-joe-budden-podcast",
+      "name": "The Joe Budden Podcast",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://rss.libsyn.com/shows/128607/destinations/2422538.xml",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts113/v4/f2/21/fa/f221fabd-017f-5125-633b-f1fe4f39802a/mza_182995249085044287.jpg/600x600bb.jpg",
+      "author": "The Joe Budden Network",
+      "genre": "Music",
+      "episodeCount": 790,
+      "appleId": 1535809341,
+      "appleName": "The Joe Budden Podcast",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-joe-budden-podcast/id1535809341?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:The Joe Budden Podcast:matched"
+    },
+    {
+      "id": "the-john-kobylt-show",
+      "name": "The John Kobylt Show",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/600b5c07-3919-414b-837f-afbe001cb8e4/16b4b805-5019-4f40-a3b8-afbe001cb90a/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/f9/8d/87/f98d876e-ac0a-fcaf-3016-5c32db5cd293/mza_7726081331155013020.jpg/600x600bb.jpg",
+      "author": "iHeartPodcasts",
+      "genre": "Politics",
+      "episodeCount": 2104,
+      "appleId": 1243130823,
+      "appleName": "The John Kobylt Show",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-john-kobylt-show/id1243130823?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:The John Kobylt Show:matched"
+    },
+    {
+      "id": "the-jubal-show-on-demand",
+      "name": "The Jubal Show ON DEMAND",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/ca82127c-9289-4ab7-9107-b05401356219/73e354ad-9cc9-4f32-b88f-b05401356264/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/99/bb/14/99bb141b-4f13-b7d5-e5d1-33c7c86b9a6c/mza_7399588465002451980.jpg/600x600bb.jpg",
+      "author": "The Jubal Show",
+      "genre": "Comedy",
+      "episodeCount": 2001,
+      "appleId": 1534009830,
+      "appleName": "The Jubal Show ON DEMAND",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-jubal-show-on-demand/id1534009830?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:The Jubal Show ON DEMAND:matched"
+    },
+    {
+      "id": "the-mark-belling-podcast",
+      "name": "The Mark Belling Podcast",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/98a2599f-cd9b-4f2a-9be4-b22c00e585f2/699e2944-64f1-45aa-a5a4-b2d100f3633b/f37f8e6a-f2f1-48f9-b8f4-b2d100f36927/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/d4/5d/bf/d45dbf1e-f9e2-8472-25e0-db4d3d894470/mza_6165453037154674556.jpg/600x600bb.jpg",
+      "author": "Mark Belling",
+      "genre": "News",
+      "episodeCount": 212,
+      "appleId": 1810741548,
+      "appleName": "The Mark Belling Podcast",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-mark-belling-podcast/id1810741548?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:The Mark Belling Podcast:matched"
+    },
+    {
+      "id": "the-mark-levin-podcast",
+      "name": "The Mark Levin Podcast",
+      "language": "en",
+      "aliases": [
+        "Mark Levin Podcast"
+      ],
+      "feedUrl": "https://feeds.megaphone.fm/mark-levin-podcast",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/46/bf/a0/46bfa07e-d13f-9635-445f-ac2578d5c755/mza_14035070316013714857.jpeg/600x600bb.jpg",
+      "author": "Cumulus Podcast Network",
+      "genre": "News Commentary",
+      "episodeCount": 2000,
+      "appleId": 209377688,
+      "appleName": "Mark Levin Podcast",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/mark-levin-podcast/id209377688?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:The Mark Levin Podcast:matched"
+    },
+    {
+      "id": "the-mark-simone-show",
+      "name": "The Mark Simone Show",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/98a2599f-cd9b-4f2a-9be4-b22c00e585f2/51dd84b3-4d1f-4fc0-9c7b-b2950110863e/516c09c1-4c10-46a7-8852-b29501108662/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/46/01/77/4601779c-3d9a-6039-9c83-ee48113c7a43/mza_14017436089024855837.jpg/600x600bb.jpg",
+      "author": "iHeartRadio and Mark Simone",
+      "genre": "News",
+      "episodeCount": 2000,
+      "appleId": 1574715801,
+      "appleName": "The Mark Simone Show",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-mark-simone-show/id1574715801?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:The Mark Simone Show:matched"
+    },
+    {
+      "id": "the-matt-walsh-show",
+      "name": "The Matt Walsh Show",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://rss.pdrl.fm/1fc256/feeds.megaphone.fm/BVDWV7762869899",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/45/40/6e/45406e30-1af5-f3e6-67c6-86aaffe9522e/mza_1644857351055524075.jpg/600x600bb.jpg",
+      "author": "The Daily Wire",
+      "genre": "News Commentary",
+      "episodeCount": 2000,
+      "appleId": 1367210511,
+      "appleName": "The Matt Walsh Show",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-matt-walsh-show/id1367210511?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:The Matt Walsh Show:matched"
+    },
+    {
+      "id": "the-michael-berry-show",
+      "name": "The Michael Berry Show",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/32ad6995-949b-47b5-bfa5-b2ce01483175/785d2727-e393-40b7-8309-b2ce01483193/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/bb/98/cb/bb98cbe1-15d8-6a76-a52c-5182e9079428/mza_5537864524448011959.jpg/600x600bb.jpg",
+      "author": "KTRH (KTRH-AM)",
+      "genre": "Politics",
+      "episodeCount": 2124,
+      "appleId": 1253076699,
+      "appleName": "The Michael Berry Show",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-michael-berry-show/id1253076699?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:The Michael Berry Show:matched"
+    },
+    {
+      "id": "the-pat-mcafee-show",
+      "name": "The Pat McAfee Show",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.megaphone.fm/ESP7297553965",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/d4/1e/fd/d41efd6c-1286-3647-be02-e53a3f349d6e/mza_14569431522144413673.jpg/600x600bb.jpg",
+      "author": "Pat McAfee, ESPN",
+      "genre": "Football",
+      "episodeCount": 1706,
+      "appleId": 1435183458,
+      "appleName": "The Pat McAfee Show",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-pat-mcafee-show/id1435183458?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:The Pat McAfee Show:matched"
+    },
+    {
+      "id": "the-power-trip",
+      "name": "The Power Trip",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/98a2599f-cd9b-4f2a-9be4-b22c00e585f2/bce6d9b2-d722-420d-9b06-b295011caa9a/97a52528-167d-4110-8770-b295011caaac/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/bb/f8/b4/bbf8b4da-b167-b2ee-a5fa-34377e5dc773/mza_7881419153588002621.jpg/600x600bb.jpg",
+      "author": "Chris Hawkey, Cory Cove, Paul Lambert (KFXN)",
+      "genre": "Sports",
+      "episodeCount": 2041,
+      "appleId": 1253053148,
+      "appleName": "The Power Trip",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-power-trip/id1253053148?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:The Power Trip:matched"
+    },
+    {
+      "id": "the-ron-burgundy-podcast",
+      "name": "The Ron Burgundy Podcast",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/ccb4c211-7bd5-47f3-b821-ae300188d20c/9422b585-faf3-408e-b5ce-ae300188d22d/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/75/14/76/75147684-b6d1-c351-3e23-34820eece626/mza_12575005871886868983.jpg/600x600bb.jpg",
+      "author": "Big Money Players Network and iHeartPodcasts",
+      "genre": "Comedy",
+      "episodeCount": 76,
+      "appleId": 1449766796,
+      "appleName": "The Ron Burgundy Podcast",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-ron-burgundy-podcast/id1449766796?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:The Ron Burgundy Podcast:matched"
+    },
+    {
+      "id": "the-sean-hannity-show",
+      "name": "The Sean Hannity Show",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/4a0aa31f-d7ec-4ee3-915f-ae300188d2da/554b2774-1072-4afc-88b3-ae300188d2e8/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts116/v4/09/8e/2b/098e2b8e-97f2-ee6b-cecf-bb67e442a322/mza_1449305054898352608.jpg/600x600bb.jpg",
+      "author": "Sean Hannity",
+      "genre": "Daily News",
+      "episodeCount": 2004,
+      "appleId": 1112194905,
+      "appleName": "The Sean Hannity Show",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-sean-hannity-show/id1112194905?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:The Sean Hannity Show:matched"
+    },
+    {
+      "id": "the-survivor-files-with-elizabeth-smart",
+      "name": "The Survivor Files with Elizabeth Smart",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/6182b3b8-7b16-4b8e-92d0-b49e00ef02ef/21c7e826-82f2-4aee-a3de-b49e00ef075d/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/53/84/27/53842709-7bf0-c7d5-18cc-7e9e29ac825e/mza_7651114281971095690.jpg/600x600bb.jpg",
+      "author": "iHeartPodcasts",
+      "genre": "True Crime",
+      "episodeCount": 23,
+      "appleId": 6799944065,
+      "appleName": "The Survivor Files with Elizabeth Smart",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-survivor-files-with-elizabeth-smart/id6799944065?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:The Survivor Files with Elizabeth Smart:matched"
+    },
+    {
+      "id": "the-way-i-heard-it-with-mike-rowe",
+      "name": "The Way I Heard It with Mike Rowe",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://rss.libsyn.com/shows/74011/destinations/323283.xml",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/a6/ae/97/a6ae972f-7a3c-d72b-5035-2f574bd583be/mza_13441619415709233309.jpg/600x600bb.jpg",
+      "author": "The Way I Heard It with Mike Rowe",
+      "genre": "Society & Culture",
+      "episodeCount": 519,
+      "appleId": 1087110764,
+      "appleName": "The Way I Heard It with Mike Rowe",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-way-i-heard-it-with-mike-rowe/id1087110764?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:The Way I Heard It with Mike Rowe:matched"
+    },
+    {
+      "id": "the-woody-show",
+      "name": "The Woody Show",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/98a2599f-cd9b-4f2a-9be4-b22c00e585f2/9bfc6a5a-6498-46a3-9b75-b338002e4b67/ac7ce980-e019-477d-bf64-b338002e4b97/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/2a/e5/df/2ae5df13-d40c-baae-645a-1c15f1a48ad9/mza_787296412866486391.jpg/600x600bb.jpg",
+      "author": "iHeartRadio and ALT 98.7 FM",
+      "genre": "Society & Culture",
+      "episodeCount": 1583,
+      "appleId": 868388885,
+      "appleName": "The Woody Show",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-woody-show/id868388885?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:The Woody Show:matched"
+    },
+    {
+      "id": "three",
+      "name": "THREE",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.simplecast.com/q8EXDCJg",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/dd/78/64/dd7864eb-29cd-aecc-0159-07adb76eb100/mza_5713252224120261429.jpg/600x600bb.jpg",
+      "author": "Audiochuck",
+      "genre": "True Crime",
+      "episodeCount": 22,
+      "appleId": 1728272114,
+      "appleName": "THREE",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/three/id1728272114?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:THREE:matched"
+    },
+    {
+      "id": "true-crime-with-kendall-rae",
+      "name": "True Crime with Kendall Rae",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://audioboom.com/channels/5074524.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/ae/08/83/ae088306-bdd2-d8e9-d7a0-8157876106ac/mza_3960900746207066868.png/600x600bb.jpg",
+      "author": "Mile Higher Media & Audioboom Studios",
+      "genre": "True Crime",
+      "episodeCount": 315,
+      "appleId": 1618050230,
+      "appleName": "True Crime with Kendall Rae",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/true-crime-with-kendall-rae/id1618050230?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:True Crime with Kendall Rae:matched"
+    },
+    {
+      "id": "two-guys-five-rings-matt-bowen-the-olympics",
+      "name": "Two Guys, Five Rings: Matt, Bowen & The Olympics",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/c37bdce0-a2a0-47f0-b8bd-b17300f8edb2/df7f01d8-d260-4ad2-bc70-b1730100d702/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/2f/67/8c/2f678cb7-d978-d75a-b160-00f60c6d7e8b/mza_6003336567831969197.jpg/600x600bb.jpg",
+      "author": "iHeartPodcasts",
+      "genre": "Comedy",
+      "episodeCount": 32,
+      "appleId": 1752763043,
+      "appleName": "Two Guys, Five Rings: Matt, Bowen & The Olympics",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/two-guys-five-rings-matt-bowen-the-olympics/id1752763043?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Two Guys, Five Rings: Matt, Bowen & The Olympics:matched"
+    },
+    {
+      "id": "underground-zero-9-11-the-mob",
+      "name": "UnderGround Zero: 9/11 & The Mob",
+      "language": "en",
+      "aliases": [
+        "UnderGround Zero: 9/11 & The Mob | Starring Michael Imperioli & Steve Schirripa"
+      ],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/943b225a-5a93-4465-8f6c-b4ab0112645b/9d814865-d09e-45db-9c6b-b4ab0112686b/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/e9/5c/d6/e95cd66f-2ce5-e558-e8b8-49371cbbb982/mza_1635337542532642440.jpg/600x600bb.jpg",
+      "author": "iHeartPodcasts",
+      "genre": "Drama",
+      "episodeCount": 6,
+      "appleId": 6804012117,
+      "appleName": "UnderGround Zero: 9/11 & The Mob | Starring Michael Imperioli & Steve Schirripa",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/underground-zero-9-11-the-mob-starring-michael/id6804012117?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:UnderGround Zero: 9/11 & The Mob:matched"
+    },
+    {
+      "id": "wait-wait-don-t-tell-me",
+      "name": "Wait Wait... Don't Tell Me!",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.npr.org/344098539/podcast.xml",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/e9/94/fe/e994fed6-50a1-6519-9b84-b0beaa205242/mza_2290751556169099993.jpg/600x600bb.jpg",
+      "author": "NPR",
+      "genre": "Comedy",
+      "episodeCount": 474,
+      "appleId": 121493804,
+      "appleName": "Wait Wait... Don't Tell Me!",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/wait-wait-dont-tell-me/id121493804?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Wait Wait... Don't Tell Me!:matched"
+    },
+    {
+      "id": "show-af8fa83da2",
+      "name": "War of the Roses - To Catch a Cheater - The Jubal Show",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/ae54b392-578f-4de5-b5f2-b05401367a89/d8aa541f-4442-413a-a9f6-b05401367c83/podcast.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/41/88/8f/41888f0f-dc13-1369-85ff-56f476483aae/mza_1818213211617175590.jpg/600x600bb.jpg",
+      "author": "The Jubal Show",
+      "genre": "Comedy",
+      "episodeCount": 814,
+      "appleId": 1601531428,
+      "appleName": "War of the Roses - To Catch a Cheater - The Jubal Show",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/war-of-the-roses-to-catch-a-cheater-the-jubal-show/id1601531428?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:War of the Roses - To Catch a Cheater - The Jubal Show:matched"
+    },
+    {
+      "id": "what-happened-to-holly-bobo",
+      "name": "What Happened to Holly Bobo?",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.megaphone.fm/ESP7743651567",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/52/85/32/52853233-f2ba-b820-274f-42d7d3cd8288/mza_4348629566726139567.jpg/600x600bb.jpg",
+      "author": "ABC News",
+      "genre": "True Crime",
+      "episodeCount": 8,
+      "appleId": 1808997893,
+      "appleName": "What Happened to Holly Bobo?",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/what-happened-to-holly-bobo/id1808997893?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:What Happened to Holly Bobo?:matched"
+    },
+    {
+      "id": "when-the-cops-say-no-we-say-yes",
+      "name": "When The Cops Say No, We Say Yes",
+      "language": "en",
+      "aliases": [
+        "Best Comedy Podcast · When The Cops Say No, We Say Yes"
+      ],
+      "feedUrl": null,
+      "artwork": null,
+      "author": null,
+      "genre": null,
+      "episodeCount": 0,
+      "appleId": null,
+      "appleName": null,
+      "appleUrl": null,
+      "resolution": "unresolved",
+      "resolutionNote": "unresolved"
     }
   ]
 }

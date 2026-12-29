@@ -234,6 +234,7 @@ class YearEndModelsTest {
         assertEquals("", yearEndDomain("/local/path"))
 
         assertEquals("平台榜单", sourceTypeLabel("platform_chart"))
+        assertEquals("受众数据", sourceTypeLabel("audience_metric"))
         assertEquals("听众选择", sourceTypeLabel("audience_choice"))
         assertEquals("类型精选", sourceTypeLabel("genre_selection"))
         assertEquals("媒体评选", sourceTypeLabel(""))
