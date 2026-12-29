@@ -150,6 +150,92 @@ object RadioLyricsRules {
     private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 }
 
+data class RadioLyricMatch(val lineIndex: Int, val matchedTokens: Int, val score: Float)
+
+/**
+ * 电台直播歌词对齐：直播流拿不到已播秒数，歌曲播到中段才搜到官方歌词时默认时间轴会错位。
+ * 用实时识别出的最新一句去匹配官方歌词行，找到「现在唱到哪句」的歌词锚点；
+ * 只做保守匹配（至少 2 个实词、覆盖率 ≥ 50%），并在已定位行的后窗内继续找，避免同名句/副歌误跳回前面。
+ */
+object RadioLyricAligner {
+    private val stopWords = setOf(
+        "the", "a", "an", "and", "or", "but", "i", "you", "we", "they", "he", "she", "it",
+        "to", "of", "in", "on", "at", "for", "with", "is", "are", "was", "were", "be", "been",
+        "my", "your", "our", "me", "that", "this", "so", "just", "like", "if", "when", "do",
+        "did", "got", "get", "can", "will", "not", "no", "oh", "yeah", "ooh", "ah", "la",
+    )
+    private val wordRegex = Regex("[\\p{L}\\p{N}']+")
+    private const val FORWARD_WINDOW = 8
+
+    fun tokens(text: String): List<String> {
+        val out = ArrayList<String>()
+        for (m in wordRegex.findAll(text.lowercase())) {
+            val word = m.value
+            val cjk = word.filter { it.code in 0x3400..0x9FFF }
+            if (cjk.isNotEmpty()) {
+                for (ch in cjk) out.add(ch.toString())
+            } else {
+                out.add(word)
+            }
+        }
+        return out
+    }
+
+    private fun informative(words: List<String>): List<String> {
+        val content = words.filter { it !in stopWords && it.isNotBlank() }
+        return if (content.isNotEmpty()) content else words
+    }
+
+    private fun lcs(a: List<String>, b: List<String>): Int {
+        if (a.isEmpty() || b.isEmpty()) return 0
+        var prev = IntArray(b.size + 1)
+        var cur = IntArray(b.size + 1)
+        for (x in a) {
+            for (j in b.indices) {
+                cur[j + 1] = if (x == b[j]) prev[j] + 1 else maxOf(prev[j + 1], cur[j])
+            }
+            val tmp = prev
+            prev = cur
+            cur = tmp
+            cur.fill(0)
+        }
+        return prev[b.size]
+    }
+
+    /**
+     * @param activeHint 上一次定位到的歌词行；>=0 时只在 [hint, hint + 8] 内找下一句。
+     */
+    fun match(recognized: String, lyricLines: List<String>, activeHint: Int = -1): RadioLyricMatch? {
+        if (recognized.trim().length < 3 || lyricLines.isEmpty()) return null
+        val rec = informative(tokens(recognized))
+        if (rec.isEmpty()) return null
+        val start = if (activeHint in lyricLines.indices) activeHint else 0
+        val end = if (activeHint in lyricLines.indices) {
+            minOf(lyricLines.lastIndex, activeHint + FORWARD_WINDOW)
+        } else {
+            lyricLines.lastIndex
+        }
+        var best: RadioLyricMatch? = null
+        for (i in start..end) {
+            val line = informative(tokens(lyricLines[i]))
+            if (line.isEmpty()) continue
+            val matched = lcs(rec, line)
+            val denom = minOf(rec.size, line.size)
+            if (matched < 2 || denom <= 0) continue
+            val ratio = matched.toFloat() / denom
+            if (ratio < 0.5f) continue
+            val score = matched + ratio
+            val cur = best
+            if (cur == null || score > cur.score + 1e-4f ||
+                (kotlin.math.abs(score - cur.score) <= 1e-4f && i < cur.lineIndex)
+            ) {
+                best = RadioLyricMatch(i, matched, score)
+            }
+        }
+        return best
+    }
+}
+
 class RadioLyricsRepository {
     private fun getJson(url: String): String? = runCatching {
         val conn = NetRoute.open(url, NetKind.API).apply {
