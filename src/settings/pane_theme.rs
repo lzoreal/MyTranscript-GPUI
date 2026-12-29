@@ -453,6 +453,16 @@ impl AppState {
                                 .text_color(p.muted)
                                 .child(format!("当前：{aname}")),
                         )
+                        .child(btn("编辑", "thb-edit", false).on_click(cx.listener(
+                            |this, _, _, cx| {
+                                if let Some(active) =
+                                    this.prefs.theme_library().active_spec().cloned()
+                                {
+                                    this.ui.begin_theme_edit(&active.id, &active.to_json());
+                                    cx.notify();
+                                }
+                            },
+                        )))
                         .child(btn("复制", "thb-dup", false).on_click(cx.listener(
                             move |this, _, _, cx| {
                                 let Some(active) =
@@ -487,53 +497,141 @@ impl AppState {
             custom_section = Some(block);
         }
 
-        // ---- 自定义主题表单（官方 #themeForm 的字段顺序）----
-        // 真壳的「结构（骨架）base/a/b/c」是整块替换 HTML 壳层区域，本应用没有 HTML 壳，
-        // 不再提供无效的骨架变体开关（存档里的旧 skeleton 字段保留但不读取）。
-        let form = div()
+        // ---- 自定义主题：结构化表单（直接编辑 schema 字段，不手写 CSS/HTML/JSON）----
+        let editing_id = self.ui.theme_edit().id.clone();
+        let editing_spec = self
+            .prefs
+            .theme_library()
+            .active_spec()
+            .filter(|s| !editing_id.is_empty() && s.id == editing_id)
+            .cloned();
+        let editor_error = self.ui.theme_edit().error.clone();
+        let mut form = div()
             .mt(px(12.))
             .flex()
             .flex_col()
-            .child(section(
-                p,
-                "自定义主题",
-                "桌面读「CSS 覆盖」＋「手机 CSS」；手机只读「手机 CSS」。",
-            ))
-            .child(self.input_row(p, crate::form::Field::ThemeName, "主题名称", "", 300., cx))
-            .child(self.input_row(p, crate::form::Field::Css, "CSS 覆盖", "", 800., cx))
-            .child(self.input_row(p, crate::form::Field::ThemeMobile, "手机 CSS", "", 800., cx))
-            .child(self.input_row(p, crate::form::Field::Html, "HTML 区块", "", 800., cx))
-            .child(self.input_row(p, crate::form::Field::Region, "区域覆盖 JSON", "", 800., cx))
+            .child(section(p, "自定义主题", ""))
+            .child(self.input_row(p, crate::form::Field::ThemeName, "名称", "", 300., cx));
+        if let Some(spec) = editing_spec.clone() {
+            let mut fields = div().flex().flex_col().w_full();
+            if !editor_error.is_empty() {
+                fields = fields.child(
+                    div()
+                        .text_size(px(11.5))
+                        .text_color(p.accent)
+                        .child(editor_error.clone()),
+                );
+            }
+            for (i, f) in mt_core::theme::THEME_EDIT_FIELDS.iter().enumerate() {
+                fields = fields.child(self.input_row(
+                    p,
+                    crate::form::Field::ThemeField(i as u8),
+                    f.label,
+                    "",
+                    420.,
+                    cx,
+                ));
+            }
+            let mode = if p.dark {
+                mt_core::theme::ThemeMode::Dark
+            } else {
+                mt_core::theme::ThemeMode::Light
+            };
+            form = form.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .py(px(10.))
+                            .text_size(px(11.))
+                            .text_color(p.muted)
+                            .child(format!("编辑：{}（{}）", spec.name, spec.id)),
+                    )
+                    .child(fields)
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .py(px(14.))
+                            .child(btn("保存", "thb-edit-save", true).on_click(cx.listener(
+                                move |this, _, _, cx| {
+                                    let edit = this.ui.theme_edit().clone();
+                                    let result = mt_core::theme::apply_edit(
+                                        &edit.base_json,
+                                        &edit.values,
+                                    );
+                                    let next = match result {
+                                        Ok(json) => json,
+                                        Err(e) => {
+                                            this.ui.theme_edit_mut().error = e;
+                                            cx.notify();
+                                            return;
+                                        }
+                                    };
+                                    let spec = match mt_core::theme::ThemeSpec::parse(&next) {
+                                        Ok(s) => s,
+                                        Err(e) => {
+                                            this.ui.theme_edit_mut().error = e.to_string();
+                                            cx.notify();
+                                            return;
+                                        }
+                                    };
+                                    if let Some(first) =
+                                        spec.validate().into_iter().find(|i| i.is_error())
+                                    {
+                                        let field = if first.field.is_empty() {
+                                            String::new()
+                                        } else {
+                                            format!("{}: ", first.field)
+                                        };
+                                        this.ui.theme_edit_mut().error =
+                                            format!("{field}{}", first.message);
+                                        cx.notify();
+                                        return;
+                                    }
+                                    if spec.id != edit.id {
+                                        this.ui.theme_edit_mut().error =
+                                            format!("主题 id 不一致：{} / {}", edit.id, spec.id);
+                                        cx.notify();
+                                        return;
+                                    }
+                                    let id = spec.id.clone();
+                                    this.prefs.theme_library_mut().upsert(spec);
+                                    if this.prefs.theme_library().active == id {
+                                        let _ = this.prefs.theme_library_mut().activate(&id, mode);
+                                    }
+                                    this.ui.theme_edit_mut().close();
+                                    this.save();
+                                    this.toast("已保存自定义主题", cx);
+                                    cx.notify();
+                                },
+                            )))
+                            .child(btn("取消编辑", "thb-edit-cancel", false).on_click(
+                                cx.listener(|this, _, _, cx| {
+                                    this.ui.theme_edit_mut().close();
+                                    cx.notify();
+                                }),
+                            )),
+                    ),
+            );
+        }
+        let active_now = self.prefs.theme_library().active_spec().cloned();
+        form = form
             .child(
                 div()
                     .flex()
+                    .flex_wrap()
                     .items_center()
                     .gap(px(8.))
                     .py(px(14.))
-                    .child(btn("保存并应用", "thb-save", true).on_click(cx.listener(
+                    .child(btn("停用", "thb-off", false).on_click(cx.listener(
                         |this, _, _, cx| {
                             this.prefs.theme_library_mut().deactivate();
-                            this.save();
-                            this.toast("已保存并应用自定义主题", cx);
-                        },
-                    )))
-                    .child(
-                        btn("停用", "thb-off", false).on_click(cx.listener(|this, _, _, cx| {
-                            this.prefs.css_override_mut().clear();
-                            this.prefs.theme_mobile_mut().clear();
-                            this.prefs.html_override_mut().clear();
-                            this.prefs.region_json_mut().clear();
-                            this.prefs.theme_library_mut().deactivate();
+                            this.ui.theme_edit_mut().close();
                             this.save();
                             this.toast("已停用自定义主题，回到内置主题", cx);
-                            cx.notify();
-                        })),
-                    )
-                    .child(btn("插入模板", "thb-tpl", false).on_click(cx.listener(
-                        |this, _, _, cx| {
-                            *this.prefs.css_override_mut() =
-                                ":root{\n  --accent:#8fb3ff;\n  --surface-1:#141821;\n}"
-                                    .to_string();
                             cx.notify();
                         },
                     )))
@@ -584,6 +682,7 @@ impl AppState {
                                             this.toast(format!("已导入主题「{name}」"), cx);
                                         }
                                     } else {
+                                        // 旧版 CSS/HTML 主题 JSON：转成正式主题对象迁入主题库。
                                         match serde_json::from_str::<serde_json::Value>(&text) {
                                             Ok(v) => {
                                                 let get = |k: &str| {
@@ -592,21 +691,52 @@ impl AppState {
                                                         .unwrap_or("")
                                                         .to_string()
                                                 };
-                                                *this.prefs.theme_name_mut() = get("name");
-                                                *this.prefs.css_override_mut() = v
-                                                    .get("css")
-                                                    .and_then(|x| x.as_str())
-                                                    .unwrap_or("")
-                                                    .to_string();
-                                                *this.prefs.theme_mobile_mut() = v
-                                                    .get("mobileCss")
-                                                    .and_then(|x| x.as_str())
-                                                    .unwrap_or("")
-                                                    .to_string();
-                                                *this.prefs.html_override_mut() = get("html");
-                                                *this.prefs.region_json_mut() = get("region");
+                                                let name = {
+                                                    let n = get("name");
+                                                    if n.trim().is_empty() {
+                                                        "旧版主题".to_string()
+                                                    } else {
+                                                        n
+                                                    }
+                                                };
+                                                let id = this.prefs.theme_library().unique_id(&name);
+                                                let base = this.palette().to_theme_spec(&id, &name);
+                                                let mut light = base
+                                                    .light
+                                                    .clone()
+                                                    .or_else(|| base.dark.clone())
+                                                    .unwrap_or_default();
+                                                let mut dark = base
+                                                    .dark
+                                                    .clone()
+                                                    .or_else(|| base.light.clone())
+                                                    .unwrap_or_default();
+                                                let css = get("css");
+                                                let mobile = get("mobileCss");
+                                                let style_css = if css.is_empty() {
+                                                    mobile.as_str()
+                                                } else {
+                                                    css.as_str()
+                                                };
+                                                if !style_css.is_empty() {
+                                                    light.overlay_legacy_css(style_css);
+                                                    dark.overlay_legacy_css(style_css);
+                                                }
+                                                let mut spec = mt_core::theme::ThemeSpec::from_legacy(
+                                                    &id, &name, light, dark, "",
+                                                );
+                                                spec.style = base.style;
+                                                spec.layout = base.layout;
+                                                let mode = if this.palette().dark {
+                                                    mt_core::theme::ThemeMode::Dark
+                                                } else {
+                                                    mt_core::theme::ThemeMode::Light
+                                                };
+                                                let lib = this.prefs.theme_library_mut();
+                                                lib.upsert(spec);
+                                                lib.activate(&id, mode);
                                                 this.save();
-                                                this.toast("已导入主题并应用", cx);
+                                                this.toast("已导入旧版主题并迁入主题库", cx);
                                             }
                                             Err(e) => {
                                                 this.toast(format!("主题文件解析失败：{e}"), cx);
@@ -726,22 +856,19 @@ impl AppState {
                                     }
                                 }
                             } else {
-                                let payload = serde_json::json!({
-                                    "name": this.prefs.theme_name(),
-                                    "css": this.prefs.css_override(),
-                                    "mobileCss": this.prefs.theme_mobile(),
-                                    "html": this.prefs.html_override(),
-                                    "region": this.prefs.region_json(),
-                                });
-                                let name = if this.prefs.theme_name().is_empty() {
-                                    "my-theme.json".to_string()
-                                } else {
-                                    format!("{}.json", this.prefs.theme_name())
+                                let name = {
+                                    let n = this.prefs.theme_name().trim();
+                                    if n.is_empty() {
+                                        "my-theme"
+                                    } else {
+                                        n
+                                    }
                                 };
-                                if let Some(path) = save_file("json", &name, "导出主题") {
-                                    let body =
-                                        serde_json::to_string_pretty(&payload).unwrap_or_default();
-                                    match crate::store::write_text_file(&path, &body) {
+                                let spec = this.palette().to_theme_spec("custom", name);
+                                if let Some(path) =
+                                    save_file("json", &format!("{name}.json"), "导出主题")
+                                {
+                                    match crate::store::write_text_file(&path, &spec.to_json()) {
                                         Ok(()) => this.toast("主题已导出", cx),
                                         Err(e) => this.toast(format!("主题导出失败：{e}"), cx),
                                     }
@@ -751,15 +878,23 @@ impl AppState {
                     )))
                     .child(btn("复制配置", "thb-copy", false).on_click(cx.listener(
                         |this, _, _, cx| {
-                            let payload = serde_json::json!({
-                                "name": this.prefs.theme_name(),
-                                "css": this.prefs.css_override(),
-                                "mobileCss": this.prefs.theme_mobile(),
-                                "html": this.prefs.html_override(),
-                                "region": this.prefs.region_json(),
-                            });
-                            crate::app::copy_to_clipboard(&payload.to_string());
-                            this.toast("配置 JSON 已复制", cx);
+                            let body = if let Some(spec) =
+                                this.prefs.theme_library().active_spec().cloned()
+                            {
+                                spec.to_json()
+                            } else {
+                                let name = {
+                                    let n = this.prefs.theme_name().trim();
+                                    if n.is_empty() {
+                                        "自定义主题"
+                                    } else {
+                                        n
+                                    }
+                                };
+                                this.palette().to_theme_spec("custom", name).to_json()
+                            };
+                            crate::app::copy_to_clipboard(&body);
+                            this.toast("主题 JSON 已复制", cx);
                         },
                     )))
                     .child(btn("恢复默认", "thb-reset", false).on_click(cx.listener(
@@ -770,6 +905,7 @@ impl AppState {
                             this.prefs.html_override_mut().clear();
                             this.prefs.region_json_mut().clear();
                             this.prefs.theme_library_mut().deactivate();
+                            this.ui.theme_edit_mut().close();
                             this.save();
                             this.toast("已恢复默认主题配置", cx);
                             cx.notify();
@@ -777,6 +913,7 @@ impl AppState {
                     ))),
             )
             .child(note(p, ""));
+        let _ = (editing_spec, active_now);
 
         let motion_row = div()
             .mt(px(12.))

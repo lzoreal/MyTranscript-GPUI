@@ -363,3 +363,47 @@ pub struct PodcastPreviewEpisode {
     pub date: String,
     pub seconds: u32,
 }
+
+/// 结构化主题编辑器会话（桌面设置页「我的主题」）。
+#[derive(Clone, Default)]
+pub struct ThemeEditUi {
+    /// 正在编辑的自定义主题 id；空表示未打开编辑器。
+    pub id: String,
+    /// 原始 theme.json 底稿（保留未在表单展开的声明）。
+    pub base_json: String,
+    /// 与 `mt_core::theme::THEME_EDIT_FIELDS` 一一对应的输入值。
+    pub values: Vec<String>,
+    pub error: String,
+}
+
+impl ThemeEditUi {
+    pub fn begin(id: &str, json: &str) -> Self {
+        let mut values = mt_core::theme::edit_values(json);
+        values.resize(mt_core::theme::THEME_EDIT_FIELDS.len(), String::new());
+        Self {
+            id: id.to_string(),
+            base_json: json.to_string(),
+            values,
+            error: String::new(),
+        }
+    }
+    pub fn close(&mut self) {
+        self.id.clear();
+        self.base_json.clear();
+        self.values.clear();
+        self.error.clear();
+    }
+    pub fn field(&self, i: usize) -> &String {
+        static EMPTY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+        self.values
+            .get(i)
+            .unwrap_or_else(|| EMPTY.get_or_init(String::new))
+    }
+    pub fn field_mut(&mut self, i: usize) -> &mut String {
+        if self.values.len() < mt_core::theme::THEME_EDIT_FIELDS.len() {
+            self.values
+                .resize(mt_core::theme::THEME_EDIT_FIELDS.len(), String::new());
+        }
+        &mut self.values[i]
+    }
+}

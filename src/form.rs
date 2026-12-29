@@ -88,6 +88,8 @@ pub enum Field {
     RuleName,
     /// 播客库节目分组改名输入框
     GroupName,
+    /// 结构化主题编辑器字段（下标对应 `mt_core::theme::THEME_EDIT_FIELDS`）。
+    ThemeField(u8),
 }
 
 impl Field {
@@ -129,6 +131,10 @@ impl Field {
             Field::SpeakerRename => "spk_name",
             Field::RuleName => "rule_name",
             Field::GroupName => "group_name",
+            Field::ThemeField(i) => mt_core::theme::THEME_EDIT_FIELDS
+                .get(i as usize)
+                .map(|f| f.path)
+                .unwrap_or("theme_field"),
         }
     }
     pub fn placeholder(self) -> &'static str {
@@ -169,6 +175,10 @@ impl Field {
             Field::SpeakerRename => "例如：主持人 小明",
             Field::RuleName => "例如：通勤精选",
             Field::GroupName => "例如：必听节目",
+            Field::ThemeField(i) => mt_core::theme::THEME_EDIT_FIELDS
+                .get(i as usize)
+                .map(|f| f.placeholder)
+                .unwrap_or(""),
         }
     }
     /// 直接当搜索框用：不套设置页那种「标题 + 副标 + 分隔线」的外壳。
@@ -252,6 +262,13 @@ impl Field {
         ]
         .into_iter()
         .find(|f| f.key() == key)
+        .or_else(|| {
+            mt_core::theme::THEME_EDIT_FIELDS
+                .iter()
+                .enumerate()
+                .find(|(_, f)| f.path == key)
+                .map(|(i, _)| Field::ThemeField(i as u8))
+        })
     }
 }
 
@@ -320,6 +337,7 @@ impl AppState {
             Field::SpeakerRename => self.ui.spk_draft(),
             Field::RuleName => self.ui.rule_draft(),
             Field::GroupName => self.ui.group_draft(),
+            Field::ThemeField(i) => self.ui.theme_field(i as usize),
         }
     }
 
@@ -361,6 +379,7 @@ impl AppState {
             Field::SpeakerRename => self.ui.spk_draft_mut(),
             Field::RuleName => self.ui.rule_draft_mut(),
             Field::GroupName => self.ui.group_draft_mut(),
+            Field::ThemeField(i) => self.ui.theme_field_mut(i as usize),
         }
     }
 

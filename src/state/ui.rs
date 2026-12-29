@@ -81,6 +81,8 @@ pub struct Ui {
     theme_pop_rect: Option<(f32, f32, f32, f32)>,
     /// 「外观与主题」快切记住的最近浅色/深色主题
     theme_pair: crate::theme::ThemePair,
+    /// 结构化主题编辑器会话（仅本次会话）
+    theme_edit: ThemeEditUi,
     /// 工具抽屉底部「快捷键」折叠提示是否展开
     tools_hint_open: bool,
     /// 液态玻璃首页「三步开始」引导是否已跳过/收起（仅本次会话）
@@ -429,6 +431,7 @@ impl Ui {
             set_sec_last: 0,
             set_sec_gen: 0,
             theme_pop_rect: None,
+            theme_edit: ThemeEditUi::default(),
             theme_pair: crate::theme::ThemePair::load(),
             tools_hint_open: false,
             guide_hidden: false,
@@ -884,6 +887,21 @@ impl Ui {
     }
     pub fn take_undo(&mut self) -> Option<UndoAction> {
         self.undo.take()
+    }
+    pub fn theme_edit(&self) -> &ThemeEditUi {
+        &self.theme_edit
+    }
+    pub fn theme_edit_mut(&mut self) -> &mut ThemeEditUi {
+        &mut self.theme_edit
+    }
+    pub fn begin_theme_edit(&mut self, id: &str, json: &str) {
+        self.theme_edit = ThemeEditUi::begin(id, json);
+    }
+    pub fn theme_field(&self, i: usize) -> &String {
+        self.theme_edit.field(i)
+    }
+    pub fn theme_field_mut(&mut self, i: usize) -> &mut String {
+        self.theme_edit.field_mut(i)
     }
     pub fn fav_q(&self) -> &String {
         &self.fav_q

@@ -7,6 +7,7 @@
 //! - 旧版单槽 `css_override` 通过 [`ThemeSpec::from_legacy`] 迁成正式主题。
 
 mod color;
+mod editor;
 mod extras;
 mod library;
 mod schema;
@@ -16,6 +17,7 @@ mod tests;
 mod tokens;
 
 pub use color::Color;
+pub use editor::{EditKind, THEME_EDIT_FIELDS, ThemeEditField, apply_edit, edit_values};
 pub use extras::{
     AssetKind, BackgroundFit, BackgroundLayer, EffectKind, FontRole, NineSlice, RECIPE_SLOTS,
     Recipe, SurfaceRole, ThemeAsset, ThemeBackground, ThemeEffects, ThemeRecipes,
