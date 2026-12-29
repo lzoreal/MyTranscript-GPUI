@@ -70,8 +70,10 @@ cargo build --bin theme
 & D:\gpui-target\debug\theme.exe validate out/theme.json
 & D:\gpui-target\debug\theme.exe explain out/theme.json --mode dark
 & D:\gpui-target\debug\theme.exe audit out/theme.json
+& D:\gpui-target\debug\theme.exe fix out/theme.json --out out/theme-fixed.json
 & D:\gpui-target\debug\theme.exe diff a.json b.json --mode light
 & D:\gpui-target\debug\theme.exe preview out/theme.json --out out/theme-preview/night-study
+& D:\gpui-target\debug\theme.exe baseline --out out/theme-baselines
 & D:\gpui-target\debug\theme.exe assets out/theme.json
 & D:\gpui-target\debug\theme.exe bundle out/theme.json --out out/theme-bundles/night-study
 & D:\gpui-target\debug\theme.exe unbundle out/theme-bundles/night-study --out out/theme-import/night-study
@@ -81,8 +83,15 @@ cargo build --bin theme
 & D:\gpui-target\debug\theme.exe preset builtin-news --out out/news.json
 ```
 
-- `preview` 生成 `matrix.svg`（五页灰度线框矩阵）、每页 SVG、`index.html` 与 `preview.json`；
-  “只看灰度线框也能看出骨架不同”是骨架验收口径。
+- `preview` 生成 `matrix.svg`（五页灰度线框矩阵）、每页 SVG、`index.html`、`preview.json`，
+  以及真实彩色 PNG：`preview-light.png` / `preview-dark.png`（可解析的模式各一张）与浅深拼图
+  `collage.png` / 主预览 `preview.png`。PNG 使用解析后的令牌、骨架、背景资源与卡片材质绘制。
+- `bundle` 生成 `theme.json`、`manifest.json`、`assets/` 与 `preview.png`（浅深都有时为拼图）；
+  `assets` 列出声明资源、实际大小与 `sha256` 校验结果。
+- `fix` 自动修正对比度警告（`ink`/`muted`/`accent` 对 `bg`、`on_accent` 对 `accent`），
+  输出修正记录；不原地覆盖输入文件，`--out` 写出修正后的 `theme.json`。
+- `baseline` 为 12 套内置预设生成 PNG 预览与 `manifest.json`（含哈希）；`cargo test --bin theme`
+  内置 12 张基线哈希回归。
 - `apply` 写 `<dir>/active.json` 与 `active.meta.json`，旧版本按时间压入 `<dir>/history/`；
   带资源时校验并复制到 `<dir>/assets/<theme-id>/<path>`，缺资源明确失败且不覆盖当前主题。
   资源声明若包含 `bytes` / `sha256`，导入、打包与 `apply` 都会核对实际文件，不符明确报错。
@@ -96,8 +105,14 @@ cargo build --bin theme
 
 - 旧单槽 `css_override` 在启动恢复（`AppState::restore_from`）时自动迁成主题库里的
   `legacy-css` 主题并清空旧字段；没有有效变量或当前已启用自定义主题时不迁移。
+- 旧 `theme_pair.json` 启动时迁入主题库的 `light_pair` / `dark_pair`（内置引用 `kind|pack`
+  或自定义主题 `theme:<id>`），随后移除旧文件；工具抽屉明暗快切优先读写主题库配对。
 - 既有 `Saved.theme_library` 主题库继续用；当前激活自定义主题时 `Palette` 由
   `ThemeSpec::resolve(mode)` 得到，不再叠 `with_pack` / `apply_css`。
+- 桌面设置页「我的主题」提供结构化可视化编辑器：字段路径来自
+  `mt_core::theme::THEME_EDIT_FIELDS`（`apply_edit` / `edit_values`），保存时保留 `assets` /
+  `recipes` 等未展示声明并走完整校验；旧 CSS / HTML / 区域 JSON 表单已移除，旧主题 JSON 导入会
+  转为正式主题对象迁入主题库。桌面渲染已支持背景 `tile` / `blur` 与卡片九宫格 `slice` / `tile`。
 
 ## Android
 
@@ -119,7 +134,10 @@ Android 与桌面共用同一份 schema / 解析器，不另起一套主题格�
   zip 主题包（根目录或单层目录里的 `theme.json` + `assets/`），校验 schema、声明资源齐全、
   声明的 `bytes` / `sha256` 与实际文件一致及路径安全；导出 JSON 或含 `theme.json` +
   `manifest.json` + `assets/` 的 zip 主题包。
-- 设置页 → 外观 →「我的主题」提供导入主题 / 启用 / 停用 / 导出 JSON / 导出主题包 / 删除；
+- 设置页 → 外观 →「我的主题」提供导入主题 / 启用 / 停用 / 编辑 / 资源 / 分享预览 / 导出 JSON /
+  导出主题包 / 删除；结构化编辑器由 `ThemeEditorJson` 映射 `THEME_EDIT_FIELDS` 并保留未展示声明；
+  资源图库支持搜索、按大小/路径排序、SAF 导入、移除、未引用清理与主题库占用统计；
+  「分享预览」用 `ThemeShareCard` 生成 1080×1920 竖版 PNG 并走系统分享。
   激活主题时颜色、背景图、装饰特效与字体优先于封面动态取色。
 - 渲染扩展（`ExpressiveThemeRuntime.kt`）：
   - `background`：`cover` / `contain` / `stretch` / `tile`，支持 `opacity`、`dim`、`blur`；
@@ -147,14 +165,15 @@ Android 与桌面共用同一份 schema / 解析器，不另起一套主题格�
 同步快照（`SyncCodec` / `crates/mt-mobile/src/sync.rs` / `RustCore` 回退解码）在既有备份、
 自动备份与 WebDAV 同步中额外携带：
 
-- `themes`：自定义主题声明列表（`id` + `themeJson`，只含 `theme.json`，不含二进制资源），
+- `themes`：自定义主题声明列表（`id` + `themeJson` + 可选 `assets`：`path` + `base64` 原始字节），
   输出按 `id` 排序，重复 id 后者覆盖；旧快照缺省为空。
 - `activeThemeId`：当前激活的自定义主题 id，可为 `null`。
 
-合并时主题声明取本地与导入的并集，同 id 以导入文件为准；激活 id 以导入文件有值为准，缺省保留
-本地。Android 合入后调用 `ThemeStore.applySyncLibrary` 写入通过 schema 校验的主题声明并切换激活
-状态（激活 id 指向本地不存在主题时停用），本地已有 `assets/` 保留；同步不传输二进制资源，
-引用资源的主题需另行导入 `assets/`。
+合并时主题声明取本地与导入的并集，同 id 以导入文件为准；导入条目 `assets` 为空时保留本地资源
+列表；激活 id 以导入文件有值为准，缺省保留本地。Android 合入后调用
+`ThemeStore.applySyncThemes` 写入通过 schema 校验的主题声明与携带资源（base64 解码后按声明
+`bytes`/`sha256` 校验，空/非法资源跳过，本地已有 `assets/` 保留）并切换激活状态（激活 id 指向
+本地不存在主题时停用）；`ThemeStore.syncThemes` 导出时收集已落盘的声明资源。
 
 改完 JNI 后用 `tools/build-mobile-core.ps1` 重新交叉编译 `.so`，真机/模拟器才会走到新的 Rust 入口；
 JVM 单测始终走 Kotlin 回退。主题库与渲染测试见
