@@ -159,6 +159,111 @@ impl Palette {
             a: 0.48,
         }
     }
+
+    /// 把当前解析后的调色板导成一份完整主题令牌（所有 21 个角色显式写入）。
+    pub fn to_theme_tokens(&self) -> mt_core::theme::ThemeTokens {
+        let h = |c: Rgba| -> String { theme_color(c).to_hex() };
+        mt_core::theme::ThemeTokens {
+            bg: Some(h(self.bg)),
+            panel: Some(h(self.panel)),
+            panel2: Some(h(self.panel2)),
+            ink: Some(h(self.ink)),
+            soft: Some(h(self.soft)),
+            muted: Some(h(self.muted)),
+            dim: Some(h(self.dim)),
+            bright: Some(h(self.bright)),
+            line: Some(h(self.line)),
+            line2: Some(h(self.line2)),
+            accent: Some(h(self.accent)),
+            accent2: Some(h(self.accent2)),
+            accent_ink: Some(h(self.accent_ink)),
+            on_accent: Some(h(self.on_accent)),
+            track: Some(h(self.track)),
+            coverbg: Some(h(self.coverbg)),
+            nav: Some(h(self.nav)),
+            nav2: Some(h(self.nav2)),
+            nav_in: Some(h(self.nav_in)),
+            nav_muted: Some(h(self.nav_muted)),
+            nav_line: Some(h(self.nav_line)),
+        }
+    }
+
+    /// 以当前外观为底生成可入主题库的主题规格：只填当前外观对应的模式槽（另一模式缺省
+    /// 回退同一套，不会把深色令牌错放进浅色槽导致 `dark` 标记翻转），样式沿用当前形态。
+    pub fn to_theme_spec(&self, id: &str, name: &str) -> mt_core::theme::ThemeSpec {
+        let tokens = self.to_theme_tokens();
+        let mut spec = mt_core::theme::ThemeSpec::new(id, name);
+        if self.dark {
+            spec.dark = Some(tokens);
+        } else {
+            spec.light = Some(tokens);
+        }
+        spec.style.serif = Some(self.serif);
+        spec.style.sharp = Some(self.sharp);
+        spec.layout.shell = match self.shell {
+            Shell::Side => mt_core::theme::Shell::Side,
+            Shell::Top => mt_core::theme::Shell::Top,
+        };
+        spec
+    }
+}
+
+/// gpui 的浮点 RGBA → 主题领域颜色（按 8 位量化）。
+fn theme_color(c: Rgba) -> mt_core::theme::Color {
+    let ch = |v: f32| (v.clamp(0., 1.) * 255.).round() as u8;
+    mt_core::theme::Color {
+        r: ch(c.r),
+        g: ch(c.g),
+        b: ch(c.b),
+        a: ch(c.a),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn theme_spec_roundtrip_preserves_tokens_and_shape() {
+        for kind in [Kind::Prototype, Kind::News, Kind::Console] {
+            let p = kind.palette().with_pack(Pack::None);
+            let spec = p.to_theme_spec("copy", "副本");
+            assert_eq!(spec.light.is_some(), !p.dark);
+            assert_eq!(spec.dark.is_some(), p.dark);
+            let mode = if p.dark {
+                mt_core::theme::ThemeMode::Dark
+            } else {
+                mt_core::theme::ThemeMode::Light
+            };
+            let resolved = spec.resolve(mode).unwrap();
+            let back = Palette::from_resolved(&resolved);
+            assert_eq!(back.dark, p.dark);
+            assert_eq!(back.serif, p.serif);
+            assert_eq!(back.sharp, p.sharp);
+            assert_eq!(back.shell, p.shell);
+            for (a, b) in [
+                (p.bg, back.bg),
+                (p.panel, back.panel),
+                (p.ink, back.ink),
+                (p.accent, back.accent),
+                (p.accent_ink, back.accent_ink),
+                (p.on_accent, back.on_accent),
+                (p.nav, back.nav),
+                (p.nav_line, back.nav_line),
+            ] {
+                assert_eq!(theme_color(a), theme_color(b));
+            }
+            // 另一模式缺省回退：仍解析为原模式，dark 标记不翻。
+            let fallback = spec
+                .resolve(if p.dark {
+                    mt_core::theme::ThemeMode::Light
+                } else {
+                    mt_core::theme::ThemeMode::Dark
+                })
+                .unwrap();
+            assert_eq!(fallback.dark, p.dark);
+        }
+    }
 }
 
 /// 生成封面用的八组渐变（照原版「渐变 + 首字母」的兜底封面配色）。

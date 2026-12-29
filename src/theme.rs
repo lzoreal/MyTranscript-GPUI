@@ -28,7 +28,7 @@ pub enum Kind {
 }
 
 /// 外壳形态：左侧栏，或播控台的顶部横栏。
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Shell {
     Side,
     Top,
