@@ -47,7 +47,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -243,14 +242,19 @@ internal fun exSkeletonLineAlpha(wave: Float, index: Int): Float {
     return 0.50f + 0.32f * (0.5f + 0.5f * kotlin.math.cos(2.0 * Math.PI * phase).toFloat())
 }
 
-/**
- * 骨架波共享时钟：同一组骨架共用一条向下流动的明暗波，避免每个占位块各自呼吸造成视觉噪点。
- * 关闭动效返回 null，骨架块退化为静态 0.7。
- */
+/** 骨架屏占位：逐行错峰明暗波（0.50↔0.82，约 900ms 一循环），沿列表向下连续流动；关闭动效时静态 0.7。 */
 @Composable
-fun rememberExSkeletonWave(): State<Float>? {
+fun ExSkeletonLines(
+    modifier: Modifier = Modifier,
+    lineCount: Int = 3,
+    lineHeight: Dp = 13.dp,
+    lineSpacing: Dp = 10.dp,
+    widths: List<Float> = emptyList(),
+    radius: Dp = 4.dp,
+) {
+    val p = exPalette()
     val motionOn = exMicroMotionOn()
-    return if (motionOn) {
+    val wave: State<Float>? = if (motionOn) {
         val transition = rememberInfiniteTransition(label = "exSkeleton")
         transition.animateFloat(
             initialValue = 0f,
@@ -264,42 +268,6 @@ fun rememberExSkeletonWave(): State<Float>? {
     } else {
         null
     }
-}
-
-/**
- * 骨架基础块：只保留形态（圆角/胶囊/圆形由 shape 决定）与共享波相位，不画边框与分隔线。
- * [phase] 用整数格错峰，调用方按阅读顺序递增，让明暗波沿版面向下流动。
- */
-@Composable
-fun ExSkeletonBlock(
-    modifier: Modifier = Modifier,
-    wave: State<Float>?,
-    phase: Int = 0,
-    shape: Shape = RoundedCornerShape(4.dp),
-) {
-    val p = exPalette()
-    Box(
-        modifier
-            .clip(shape)
-            .background(p.onSurface.copy(alpha = 0.06f))
-            .graphicsLayer {
-                val t = wave?.value
-                alpha = if (t == null) 0.7f else exSkeletonLineAlpha(t, phase)
-            },
-    )
-}
-
-/** 骨架屏占位：逐行错峰明暗波（0.50↔0.82，约 900ms 一循环），沿列表向下连续流动；关闭动效时静态 0.7。 */
-@Composable
-fun ExSkeletonLines(
-    modifier: Modifier = Modifier,
-    lineCount: Int = 3,
-    lineHeight: Dp = 13.dp,
-    lineSpacing: Dp = 10.dp,
-    widths: List<Float> = emptyList(),
-    radius: Dp = 4.dp,
-) {
-    val wave = rememberExSkeletonWave()
     val resolvedWidths = if (widths.isEmpty()) {
         List(lineCount) { i -> when (i % 3) { 0 -> 1f; 1 -> 0.94f; else -> 0.68f } }
     } else {
@@ -310,13 +278,16 @@ fun ExSkeletonLines(
         verticalArrangement = Arrangement.spacedBy(lineSpacing),
     ) {
         resolvedWidths.forEachIndexed { index, widthFraction ->
-            ExSkeletonBlock(
-                modifier = Modifier
+            Box(
+                Modifier
                     .fillMaxWidth(widthFraction.coerceIn(0.05f, 1f))
-                    .height(lineHeight),
-                wave = wave,
-                phase = index,
-                shape = RoundedCornerShape(radius),
+                    .height(lineHeight)
+                    .clip(RoundedCornerShape(radius))
+                    .background(p.onSurface.copy(alpha = 0.06f))
+                    .graphicsLayer {
+                        val t = wave?.value
+                        alpha = if (t == null) 0.7f else exSkeletonLineAlpha(t, index)
+                    },
             )
         }
     }

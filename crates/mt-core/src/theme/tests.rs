@@ -1,0 +1,404 @@
+use super::*;
+use serde_json::Value;
+
+fn minimal_spec() -> ThemeSpec {
+    let mut spec = ThemeSpec::new("morning-paper", "晨间纸张");
+    spec.light = Some(ThemeTokens {
+        bg: Some("#f6f3ec".into()),
+        panel: Some("#fffdf8".into()),
+        ink: Some("#1c1a16".into()),
+        accent: Some("#7a4b12".into()),
+        ..Default::default()
+    });
+    spec
+}
+
+fn full_tokens() -> ThemeTokens {
+    ThemeTokens {
+        bg: Some("#f5f6fb".into()),
+        panel: Some("#ffffff".into()),
+        panel2: Some("#f8f9fd".into()),
+        ink: Some("#17213b".into()),
+        soft: Some("#4b5770".into()),
+        muted: Some("#55617a".into()),
+        dim: Some("#636f89".into()),
+        bright: Some("#0d1730".into()),
+        line: Some("#dfe4ef".into()),
+        line2: Some("#e9edf5".into()),
+        accent: Some("#6558ee".into()),
+        accent2: Some("#887bff".into()),
+        accent_ink: Some("#6558ee".into()),
+        on_accent: Some("#ffffff".into()),
+        track: Some("#dce1ec".into()),
+        coverbg: Some("#e8ecf5".into()),
+        nav: Some("#11172b".into()),
+        nav2: Some("#1b2440".into()),
+        nav_in: Some("#ffffff".into()),
+        nav_muted: Some("#aab4d0".into()),
+        nav_line: Some("#ffffff1f".into()),
+    }
+}
+
+#[test]
+fn hex_shapes_and_roundtrip() {
+    assert_eq!(Color::parse("#abc").unwrap().to_hex(), "#aabbcc");
+    assert_eq!(Color::parse("#112233").unwrap().rgba_u32(), 0x1122_33ff);
+    assert_eq!(Color::parse("#11223344").unwrap().to_hex(), "#11223344");
+    assert_eq!(Color::parse("#f5f6fb").unwrap().rgba_u32(), 0xf5f6_fbff);
+    for bad in ["112233", "#12", "#1234567", "#gggggg", "#你好", ""] {
+        assert!(Color::parse(bad).is_err(), "应当拒绝 {bad}");
+    }
+}
+
+#[test]
+fn contrast_and_best_on() {
+    let ratio = Color::BLACK.contrast(Color::WHITE);
+    assert!((ratio - 21.0).abs() < 1e-6);
+    assert_eq!(Color::parse("#ffe066").unwrap().best_on(), Color::BLACK);
+    assert_eq!(Color::parse("#1b1b3a").unwrap().best_on(), Color::WHITE);
+}
+
+#[test]
+fn minimal_theme_derives_every_token() {
+    let spec = minimal_spec();
+    let resolved = spec.resolve(ThemeMode::Light).unwrap();
+    let t = &resolved.tokens;
+    assert!(!resolved.dark);
+    assert_eq!(t.bg.to_hex(), "#f6f3ec");
+    // 派生文字层级：soft 靠近 ink，dim 更靠近 bg
+    assert!(t.soft.contrast(t.bg) > t.muted.contrast(t.bg));
+    assert!(t.muted.contrast(t.bg) > t.dim.contrast(t.bg));
+    assert_eq!(t.accent_ink, t.accent);
+    assert_eq!(t.accent2, t.accent);
+    assert_eq!(t.bright, t.ink);
+    assert_eq!(t.on_accent, t.accent.best_on());
+    assert_eq!(t.nav, t.panel);
+    assert_eq!(t.nav2, t.panel2);
+    assert_eq!(t.nav_in, t.ink);
+    assert_eq!(t.nav_muted, t.muted);
+    assert_eq!(t.nav_line, t.line);
+    assert_eq!(t.coverbg, t.panel2);
+    assert_eq!(resolved.style.font_ui, "Segoe UI");
+    assert_eq!(resolved.style.font_body, "Segoe UI");
+    assert_eq!(resolved.style.font_mono, "Consolas");
+    assert_eq!(resolved.style.border_width, 1.0);
+    assert_eq!(resolved.layout.shell, Shell::Side);
+}
+
+#[test]
+fn missing_dark_warns_and_falls_back() {
+    let spec = minimal_spec();
+    let issues = spec.validate();
+    assert!(
+        issues
+            .iter()
+            .any(|i| !i.is_error() && i.field == "dark" && i.severity == Severity::Warning)
+    );
+    let resolved = spec.resolve(ThemeMode::Dark).unwrap();
+    assert_eq!(resolved.mode, ThemeMode::Light);
+    assert!(!resolved.dark);
+    assert_eq!(resolved.tokens.bg.to_hex(), "#f6f3ec");
+}
+
+#[test]
+fn dark_only_falls_back_for_light() {
+    let mut spec = ThemeSpec::new("night", "夜航");
+    spec.dark = Some(ThemeTokens {
+        bg: Some("#0b1020".into()),
+        panel: Some("#121a30".into()),
+        ink: Some("#eef2ff".into()),
+        accent: Some("#8fe3ff".into()),
+        ..Default::default()
+    });
+    let resolved = spec.resolve(ThemeMode::Light).unwrap();
+    assert_eq!(resolved.mode, ThemeMode::Dark);
+    assert!(resolved.dark);
+    assert_eq!(resolved.tokens.on_accent, Color::BLACK);
+}
+
+#[test]
+fn both_modes_missing_is_error() {
+    let spec = ThemeSpec::new("empty", "空主题");
+    let issues = spec.validate();
+    assert!(issues.iter().any(|i| i.is_error() && i.field == "light"));
+    assert!(spec.resolve(ThemeMode::Light).is_err());
+}
+
+#[test]
+fn invalid_color_reports_field_path() {
+    let mut spec = minimal_spec();
+    spec.light.as_mut().unwrap().bg = Some("blue".into());
+    let err = spec.resolve(ThemeMode::Light).unwrap_err();
+    assert!(err.issues.iter().any(|i| i.field == "light.bg"));
+    assert!(
+        spec.validate()
+            .iter()
+            .any(|i| i.field == "light.bg" && i.is_error())
+    );
+}
+
+#[test]
+fn missing_required_color_is_reported() {
+    let mut spec = ThemeSpec::new("sparse", "缺色");
+    spec.light = Some(ThemeTokens {
+        bg: Some("#ffffff".into()),
+        ink: Some("#111111".into()),
+        ..Default::default()
+    });
+    let err = spec.resolve(ThemeMode::Light).unwrap_err();
+    let fields: Vec<&str> = err.issues.iter().map(|i| i.field.as_str()).collect();
+    assert!(fields.contains(&"light.panel"));
+    assert!(fields.contains(&"light.accent"));
+}
+
+#[test]
+fn id_name_and_schema_validation() {
+    for bad in ["", ".hidden", "a..b", "-dash", "中文", &"a".repeat(65)] {
+        let mut spec = minimal_spec();
+        spec.id = bad.into();
+        assert!(
+            spec.validate()
+                .iter()
+                .any(|i| i.field == "id" && i.is_error()),
+            "应当拒绝 id {bad:?}"
+        );
+    }
+    for ok in ["a", "morning-paper", "x_1.2"] {
+        let mut spec = minimal_spec();
+        spec.id = ok.into();
+        assert!(spec.is_valid(), "应当接受 id {ok:?}: {:?}", spec.validate());
+    }
+
+    let mut spec = minimal_spec();
+    spec.name = "   ".into();
+    assert!(
+        spec.validate()
+            .iter()
+            .any(|i| i.field == "name" && i.is_error())
+    );
+    spec.name = "x".repeat(81);
+    assert!(
+        spec.validate()
+            .iter()
+            .any(|i| i.field == "name" && i.is_error())
+    );
+
+    let mut spec = minimal_spec();
+    spec.schema = 2;
+    let err = spec.resolve(ThemeMode::Light).unwrap_err();
+    assert!(err.issues.iter().any(|i| i.field == "schema"));
+}
+
+#[test]
+fn style_ranges_and_fonts() {
+    let mut spec = minimal_spec();
+    spec.style.radius = Some(0.0);
+    let resolved = spec.resolve(ThemeMode::Light).unwrap();
+    assert!(resolved.style.sharp);
+    assert_eq!(resolved.style.radius, Some(0.0));
+
+    let mut spec = minimal_spec();
+    spec.style.serif = Some(true);
+    let resolved = spec.resolve(ThemeMode::Light).unwrap();
+    assert_eq!(resolved.style.font_body, "Georgia");
+    assert_eq!(resolved.style.font_title, "Georgia");
+
+    let mut spec = minimal_spec();
+    spec.style.border_width = Some(9.0);
+    spec.style.blur = Some(-1.0);
+    spec.style.font_ui = Some("  ".into());
+    spec.style.font_body = Some("A\u{0007}B".into());
+    let issues = spec.validate();
+    for field in [
+        "style.border_width",
+        "style.blur",
+        "style.font_ui",
+        "style.font_body",
+    ] {
+        assert!(
+            issues.iter().any(|i| i.field == field && i.is_error()),
+            "缺少 {field} 错误: {issues:?}"
+        );
+    }
+    assert!(spec.resolve(ThemeMode::Light).is_err());
+}
+
+#[test]
+fn contrast_warnings_do_not_block_resolution() {
+    let mut spec = minimal_spec();
+    spec.light = Some(ThemeTokens {
+        bg: Some("#808080".into()),
+        panel: Some("#808080".into()),
+        ink: Some("#8a8a8a".into()),
+        accent: Some("#828282".into()),
+        ..Default::default()
+    });
+    let issues = spec.validate();
+    assert!(
+        issues
+            .iter()
+            .any(|i| !i.is_error() && i.field == "light.ink")
+    );
+    assert!(spec.resolve(ThemeMode::Light).is_ok());
+}
+
+#[test]
+fn unknown_fields_are_rejected() {
+    let text = r##"{
+        "id": "x",
+        "name": "X",
+        "light": { "bg": "#fff", "panel": "#fff", "ink": "#000", "accent": "#f00", "glow": "#fff" }
+    }"##;
+    let err = ThemeSpec::parse(text).unwrap_err();
+    assert!(err.to_string().contains("glow"));
+
+    let text = r##"{"id":"x","name":"X","light":{"bg":"#fff","panel":"#fff","ink":"#000","accent":"#f00"},"extra":1}"##;
+    assert!(ThemeSpec::parse(text).is_err());
+}
+
+#[test]
+fn legacy_css_parses_and_overlays() {
+    let css = ":root{\n  --accent:#8fb3ff;\n  --surface-1:#141821;\n  --bg: not-a-color;\n  --nav: #102030;\n}";
+    let pairs = parse_legacy_css(css);
+    assert_eq!(
+        pairs,
+        vec![
+            ("accent".to_string(), "#8fb3ff".to_string()),
+            ("bg".to_string(), "not-a-color".to_string()),
+            ("nav".to_string(), "#102030".to_string()),
+        ]
+    );
+
+    let mut tokens = full_tokens();
+    let n = tokens.overlay_legacy_css(css);
+    assert_eq!(n, 2);
+    assert_eq!(tokens.accent.as_deref(), Some("#8fb3ff"));
+    assert_eq!(tokens.nav.as_deref(), Some("#102030"));
+    assert_eq!(tokens.bg.as_deref(), Some("#f5f6fb"));
+
+    let spec = ThemeSpec::from_legacy("legacy-1", "旧主题", full_tokens(), full_tokens(), css);
+    let light = spec.resolve(ThemeMode::Light).unwrap();
+    assert_eq!(light.tokens.accent_ink, light.tokens.accent);
+    assert_eq!(light.tokens.accent.to_hex(), "#8fb3ff");
+    let dark = spec.resolve(ThemeMode::Dark).unwrap();
+    assert_eq!(dark.tokens.nav.to_hex(), "#102030");
+}
+
+#[test]
+fn json_schema_covers_every_field() {
+    let schema = json_schema();
+    assert_eq!(schema["properties"]["schema"]["const"], 1);
+    assert_eq!(
+        schema["$defs"]["tokens"]["properties"]
+            .as_object()
+            .unwrap()
+            .len(),
+        COLOR_FIELDS.len()
+    );
+    assert_eq!(
+        schema["$defs"]["tokens"]["required"],
+        serde_json::json!(REQUIRED_FIELDS)
+    );
+
+    let mut spec = ThemeSpec::new("full", "完整");
+    spec.author = "tester".into();
+    spec.light = Some(full_tokens());
+    spec.dark = Some(full_tokens());
+    spec.style = ThemeStyle {
+        radius: Some(12.0),
+        card_radius: Some(16.0),
+        border_width: Some(1.0),
+        shadow: Some(1.0),
+        blur: Some(8.0),
+        serif: Some(true),
+        sharp: Some(false),
+        font_ui: Some("Segoe UI".into()),
+        font_body: Some("Georgia".into()),
+        font_mono: Some("Consolas".into()),
+        font_title: Some("Georgia".into()),
+    };
+    let doc = serde_json::to_value(&spec).unwrap();
+    let root_keys: Vec<&String> = doc.as_object().unwrap().keys().collect();
+    let schema_root: Vec<&String> = schema["properties"].as_object().unwrap().keys().collect();
+    assert_eq!(sorted(root_keys), sorted(schema_root));
+    for part in ["light", "dark"] {
+        let keys: Vec<&String> = doc[part].as_object().unwrap().keys().collect();
+        assert_eq!(
+            sorted(keys),
+            sorted(
+                schema["$defs"]["tokens"]["properties"]
+                    .as_object()
+                    .unwrap()
+                    .keys()
+                    .collect()
+            )
+        );
+    }
+    let style_keys: Vec<&String> = doc["style"].as_object().unwrap().keys().collect();
+    assert_eq!(
+        sorted(style_keys),
+        sorted(
+            schema["$defs"]["style"]["properties"]
+                .as_object()
+                .unwrap()
+                .keys()
+                .collect()
+        )
+    );
+    let layout_keys: Vec<&String> = doc["layout"].as_object().unwrap().keys().collect();
+    assert_eq!(
+        sorted(layout_keys),
+        sorted(
+            schema["$defs"]["layout"]["properties"]
+                .as_object()
+                .unwrap()
+                .keys()
+                .collect()
+        )
+    );
+    // Shell 的 serde 形态必须都在 schema 枚举里
+    for shell in [Shell::Side, Shell::Top] {
+        let wire = serde_json::to_value(shell).unwrap();
+        let allowed = schema["$defs"]["layout"]["properties"]["shell"]["enum"]
+            .as_array()
+            .unwrap();
+        assert!(allowed.contains(&wire), "schema 缺少 shell {wire}");
+    }
+}
+
+#[test]
+fn resolved_theme_serializes_colors_as_hex() {
+    let value = serde_json::to_value(minimal_spec().resolve(ThemeMode::Light).unwrap()).unwrap();
+    assert_eq!(value["tokens"]["bg"], "#f6f3ec");
+    assert_eq!(value["tokens"]["on_accent"], "#ffffff");
+    assert_eq!(value["dark"], false);
+    assert_eq!(value["style"]["font_ui"], "Segoe UI");
+    assert_eq!(value["layout"]["shell"], "side");
+}
+
+#[test]
+fn spec_roundtrips_through_json() {
+    let mut spec = minimal_spec();
+    spec.dark = Some(ThemeTokens {
+        bg: Some("#0b1020".into()),
+        panel: Some("#121a30".into()),
+        ink: Some("#eef2ff".into()),
+        accent: Some("#8fe3ff".into()),
+        ..Default::default()
+    });
+    spec.style.serif = Some(true);
+    spec.layout.shell = Shell::Top;
+    let text = spec.to_json();
+    let back = ThemeSpec::parse(&text).unwrap();
+    assert_eq!(back.id, spec.id);
+    assert_eq!(back.dark, spec.dark);
+    assert_eq!(back.style.serif, Some(true));
+    assert_eq!(back.layout.shell, Shell::Top);
+    let value: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(value["light"]["bg"], "#f6f3ec");
+}
+
+fn sorted(mut v: Vec<&String>) -> Vec<&String> {
+    v.sort();
+    v
+}

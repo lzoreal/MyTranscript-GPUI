@@ -19,7 +19,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -84,7 +83,14 @@ fun ExCardsView(
                     )
                 }
             }
-            c.loading -> ExCardsSkeleton()
+            c.loading -> ExSkeletonLines(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
+                lineCount = 3,
+                lineHeight = 64.dp,
+                lineSpacing = 14.dp,
+                widths = listOf(0.9f, 0.76f, 0.86f),
+                radius = 18.dp,
+            )
             c.error != null -> Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp)) {
                 ExText(
                     text = c.error,
@@ -193,76 +199,6 @@ fun ExCardsView(
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-/**
- * 学习卡片加载骨架：按真实版式只保留封面、节目信息与两组「英文原句 + 中文译句 + 来源」卡片。
- * 「去听」行动键与句间装饰省略，避免把加载态画成满屏按钮；整组共用一条骨架波。
- */
-@Composable
-private fun ExCardsSkeleton() {
-    val wave = rememberExSkeletonWave()
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 18.dp)
-            .testTag("ex-skeleton"),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            ExSkeletonBlock(
-                modifier = Modifier.size(56.dp),
-                wave = wave,
-                phase = 0,
-                shape = RoundedCornerShape(4.dp),
-            )
-            Spacer(Modifier.width(14.dp))
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ExSkeletonBlock(
-                    modifier = Modifier.fillMaxWidth(0.74f).height(15.dp),
-                    wave = wave,
-                    phase = 1,
-                    shape = RoundedCornerShape(5.dp),
-                )
-                ExSkeletonBlock(
-                    modifier = Modifier.fillMaxWidth(0.42f).height(10.dp),
-                    wave = wave,
-                    phase = 2,
-                )
-            }
-        }
-        repeat(2) { card ->
-            Spacer(Modifier.height(26.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                ExSkeletonBlock(
-                    modifier = Modifier.fillMaxWidth(0.96f).height(15.dp),
-                    wave = wave,
-                    phase = 3 + card * 5,
-                    shape = RoundedCornerShape(5.dp),
-                )
-                ExSkeletonBlock(
-                    modifier = Modifier.fillMaxWidth(0.66f).height(15.dp),
-                    wave = wave,
-                    phase = 4 + card * 5,
-                    shape = RoundedCornerShape(5.dp),
-                )
-                Spacer(Modifier.height(1.dp))
-                ExSkeletonBlock(
-                    modifier = Modifier.fillMaxWidth(0.52f).height(11.dp),
-                    wave = wave,
-                    phase = 5 + card * 5,
-                )
-                Spacer(Modifier.height(5.dp))
-                ExSkeletonBlock(
-                    modifier = Modifier.fillMaxWidth(0.34f).height(9.dp),
-                    wave = wave,
-                    phase = 6 + card * 5,
-                )
             }
         }
     }

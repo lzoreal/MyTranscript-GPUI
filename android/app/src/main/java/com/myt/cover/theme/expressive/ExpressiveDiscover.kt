@@ -1,5 +1,9 @@
 package com.myt.cover.theme.expressive
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -263,8 +267,7 @@ fun ExDiscoverView(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        val wave = rememberExSkeletonWave()
-                        repeat(3) { index -> ExChartRankSkeleton(wave, phaseBase = index * 3) }
+                        repeat(3) { ExChartRankSkeleton() }
                     }
                 }
                 else -> if (!state.chartOpen) item(key = "rank-error", contentType = "rank-row") {
@@ -491,34 +494,48 @@ private fun ExChartRankCard(
     }
 }
 
-/**
- * 排行榜加载骨架：封面独立保留，下方只给「标题 + 元信息」两条文字块；
- * 名次徽标与订阅态省略，不画多余占位块；与全页共用一条骨架波，按卡片相位错峰。
- */
+/** 排行榜加载骨架：封面色块 + 两行文字，随加载态呼吸（关闭动效时静态）。 */
 @Composable
-private fun ExChartRankSkeleton(wave: State<Float>?, phaseBase: Int) {
+private fun ExChartRankSkeleton() {
+    val p = exPalette()
+    val motionOn = LocalExpressiveMotion.current
+    val pulse: State<Float>? = if (motionOn) {
+        val transition = rememberInfiniteTransition(label = "exRankSkeleton")
+        transition.animateFloat(
+            initialValue = 0.55f,
+            targetValue = 0.85f,
+            animationSpec = infiniteRepeatable(tween(1200), repeatMode = RepeatMode.Reverse),
+            label = "exRankSkeletonPulse",
+        )
+    } else {
+        null
+    }
     Column(Modifier.width(132.dp).testTag("ex-rank-skeleton")) {
-        ExSkeletonBlock(
-            modifier = Modifier.size(132.dp),
-            wave = wave,
-            phase = phaseBase,
-            shape = RoundedCornerShape(4.dp),
+        Box(
+            Modifier
+                .size(132.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(p.onSurface.copy(alpha = 0.06f))
+                .graphicsLayer { alpha = pulse?.value ?: 0.7f },
         )
-        Spacer(Modifier.height(8.dp))
-        ExSkeletonBlock(
-            modifier = Modifier.fillMaxWidth(0.88f).height(12.dp),
-            wave = wave,
-            phase = phaseBase + 1,
-            shape = RoundedCornerShape(5.dp),
+        Spacer(Modifier.height(10.dp))
+        Box(
+            Modifier
+                .fillMaxWidth(0.92f)
+                .height(11.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(p.onSurface.copy(alpha = 0.06f))
+                .graphicsLayer { alpha = pulse?.value ?: 0.7f },
         )
-        Spacer(Modifier.height(8.dp))
-        ExSkeletonBlock(
-            modifier = Modifier.fillMaxWidth(0.54f).height(10.dp),
-            wave = wave,
-            phase = phaseBase + 2,
+        Spacer(Modifier.height(7.dp))
+        Box(
+            Modifier
+                .fillMaxWidth(0.58f)
+                .height(11.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(p.onSurface.copy(alpha = 0.06f))
+                .graphicsLayer { alpha = pulse?.value ?: 0.7f },
         )
-        // 预留标题第二行与订阅态的高度，加载完成时下方分区不跳动。
-        Spacer(Modifier.height(22.dp))
     }
 }
 
@@ -707,7 +724,14 @@ internal fun ExChartSheet(state: ExUiState, send: (ExIntent) -> Unit) {
             ExSkeletonReveal(
                 loading = state.chartLoading,
                 modifier = Modifier.fillMaxWidth(),
-                skeleton = { ExChartRowsSkeleton() },
+                skeleton = {
+                    ExSkeletonLines(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
+                        lineCount = 4,
+                        lineHeight = 12.dp,
+                        lineSpacing = 14.dp,
+                    )
+                },
             ) {
             when {
                 state.chartError != null -> {
@@ -892,57 +916,6 @@ private fun ExChartPreview(
                             .padding(horizontal = 10.dp, vertical = 12.dp),
                     )
                 }
-            }
-        }
-    }
-}
-
-/**
- * 榜单浮层加载骨架：按真实榜单行布局（名次列 + 44dp 封面 + 文字列 + 订阅键）排布。
- * 名次数字与订阅键省略但保留列宽；只保留封面与「标题/元信息」文字块，避免整排小方块造成噪点。
- */
-@Composable
-private fun ExChartRowsSkeleton() {
-    val wave = rememberExSkeletonWave()
-    val titleWidths = listOf(0.74f, 0.62f, 0.82f, 0.56f, 0.70f)
-    val metaWidths = listOf(0.44f, 0.38f, 0.50f, 0.42f, 0.46f)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 4.dp)
-            .testTag("ex-skeleton"),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        repeat(5) { row ->
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Spacer(Modifier.width(22.dp))
-                ExSkeletonBlock(
-                    modifier = Modifier.size(44.dp),
-                    wave = wave,
-                    phase = row * 3,
-                    shape = RoundedCornerShape(4.dp),
-                )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(7.dp),
-                ) {
-                    ExSkeletonBlock(
-                        modifier = Modifier.fillMaxWidth(titleWidths[row]).height(13.dp),
-                        wave = wave,
-                        phase = row * 3 + 1,
-                        shape = RoundedCornerShape(5.dp),
-                    )
-                    ExSkeletonBlock(
-                        modifier = Modifier.fillMaxWidth(metaWidths[row]).height(10.dp),
-                        wave = wave,
-                        phase = row * 3 + 2,
-                    )
-                }
-                Spacer(Modifier.width(58.dp))
             }
         }
     }
