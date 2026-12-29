@@ -63,6 +63,12 @@ impl AppState {
         let years = archive.years();
         let lang = self.ui.disc_ye_lang().to_string();
         let source = self.ui.disc_ye_source().to_string();
+        let raw_subject = self.ui.disc_ye_subject().to_string();
+        let subject = if raw_subject.is_empty() {
+            "show".to_string()
+        } else {
+            raw_subject
+        };
         let all_years = self.ui.disc_ye_all();
         let raw_year = self.ui.disc_ye_year();
         let current_year = if !all_years && raw_year != 0 && years.contains(&raw_year) {
@@ -74,7 +80,8 @@ impl AppState {
             .lists
             .iter()
             .filter(|l| {
-                (lang.is_empty() || l.language == lang)
+                l.subject == subject
+                    && (lang.is_empty() || l.language == lang)
                     && (source.is_empty() || l.source_type == source)
             })
             .count();
@@ -86,13 +93,14 @@ impl AppState {
             (self.ui.page_h() - 414.).clamp(410., 760.)
         };
         let stage_content = if all_years {
-            self.ye_directory(p, archive, &years, &lang, &source, cx)
+            self.ye_directory(p, archive, &years, &lang, &source, &subject, cx)
         } else {
             let rail: Vec<&YearList> = archive
                 .lists
                 .iter()
                 .filter(|l| {
                     l.year == current_year
+                        && l.subject == subject
                         && (lang.is_empty() || l.language == lang)
                         && (source.is_empty() || l.source_type == source)
                 })
@@ -197,6 +205,7 @@ impl AppState {
                 current_year,
                 &lang,
                 &source,
+                &subject,
                 filtered_total,
                 cx,
             ))
@@ -350,6 +359,7 @@ impl AppState {
         current_year: i32,
         lang: &str,
         source: &str,
+        subject: &str,
         filtered_total: usize,
         cx: &mut gpui::Context<Self>,
     ) -> Div {
@@ -420,6 +430,7 @@ impl AppState {
                 .iter()
                 .filter(|l| {
                     l.year == y
+                        && l.subject == subject
                         && (lang.is_empty() || l.language == lang)
                         && (source.is_empty() || l.source_type == source)
                 })
@@ -524,6 +535,65 @@ impl AppState {
                         cx.notify();
                     }));
                 bar = bar.child(type_tab);
+            }
+        }
+
+        // 对象筛选：单集榜 / 频道榜不与节目榜混排；默认只看节目。
+        let subjects: Vec<(&str, &str)> =
+            [("show", "节目"), ("episode", "单集"), ("channel", "频道")]
+                .into_iter()
+                .filter(|(value, _)| {
+                    *value == "show" || archive.lists.iter().any(|l| l.subject == *value)
+                })
+                .collect();
+        if subjects.len() > 1 {
+            bar = bar
+                .child(div().w(px(1.)).h(px(12.)).bg(p.line).mx(px(6.)))
+                .child(label("对象"));
+            for (value, text) in subjects {
+                let active = subject == value;
+                let value_owned = value.to_string();
+                let subject_tab = div()
+                    .id(format!("ye-subject-{value}"))
+                    .flex()
+                    .items_center()
+                    .h(px(24.))
+                    .px(px(6.))
+                    .cursor_pointer()
+                    .text_size(px(10.5))
+                    .font_weight(if active {
+                        FontWeight::BOLD
+                    } else {
+                        FontWeight::NORMAL
+                    })
+                    .text_color(if active { p.accent } else { p.muted })
+                    .whitespace_nowrap()
+                    .when(active, |d| d.border_b_2().border_color(p.accent))
+                    .child(text)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let next = value_owned.clone();
+                        let cur_list = this.ui.disc_ye_list().to_string();
+                        let all_flag = this.ui.disc_ye_all();
+                        let raw_year = this.ui.disc_ye_year();
+                        let check_year = if all_flag { 0 } else { raw_year };
+                        let cur_lang = this.ui.disc_ye_lang().to_string();
+                        let cur_source = this.ui.disc_ye_source().to_string();
+                        let keep_list = crate::data::year_end().lists.iter().any(|l| {
+                            l.id == cur_list
+                                && l.subject == next
+                                && (cur_lang.is_empty() || l.language == cur_lang)
+                                && (cur_source.is_empty() || l.source_type == cur_source)
+                                && (all_flag || l.year == check_year)
+                        });
+                        *this.ui.disc_ye_subject_mut() = next;
+                        if !keep_list && !all_flag {
+                            this.ui.disc_ye_list_mut().clear();
+                        }
+                        *this.ui.disc_ye_section_mut() = 0;
+                        *this.ui.disc_ye_page_mut() = 0;
+                        cx.notify();
+                    }));
+                bar = bar.child(subject_tab);
             }
         }
 
@@ -942,10 +1012,15 @@ impl AppState {
                     .text_color(p.muted)
                     .whitespace_nowrap()
                     .child(format!(
-                        "{} · {} · {} · ",
+                        "{} · {} · {}{} · ",
                         list.language_label(),
                         list.source_type_label(),
-                        list.kind_label()
+                        list.kind_label(),
+                        if list.is_show_list() {
+                            String::new()
+                        } else {
+                            format!(" · {}", list.subject_label())
+                        }
                     )),
             )
             .child(
@@ -1281,22 +1356,30 @@ impl AppState {
                 || self.rt.pending_feeds().iter().any(|u| u == &feed)
                 || self.rt.feed_waiting().as_deref() == Some(feed.as_str()));
 
-        let mut meta_parts: Vec<String> = Vec::new();
-        if let Some(s) = show {
-            if let Some(g) = s.genre.as_deref().filter(|g| !g.trim().is_empty()) {
-                meta_parts.push(g.to_string());
+        let meta = if !list.is_show_list() {
+            if entry.subtitle.trim().is_empty() {
+                list.subject_label().to_string()
+            } else {
+                entry.subtitle.clone()
             }
-            if s.episode_count > 0 {
-                meta_parts.push(format!("{} 集", s.episode_count));
-            }
-            if let Some(a) = s.author.as_deref().filter(|a| !a.trim().is_empty()) {
-                meta_parts.push(a.to_string());
-            }
-        }
-        let meta = if meta_parts.is_empty() {
-            "暂无节目资料".to_string()
         } else {
-            meta_parts.join(" · ")
+            let mut meta_parts: Vec<String> = Vec::new();
+            if let Some(s) = show {
+                if let Some(g) = s.genre.as_deref().filter(|g| !g.trim().is_empty()) {
+                    meta_parts.push(g.to_string());
+                }
+                if s.episode_count > 0 {
+                    meta_parts.push(format!("{} 集", s.episode_count));
+                }
+                if let Some(a) = s.author.as_deref().filter(|a| !a.trim().is_empty()) {
+                    meta_parts.push(a.to_string());
+                }
+            }
+            if meta_parts.is_empty() {
+                "暂无节目资料".to_string()
+            } else {
+                meta_parts.join(" · ")
+            }
         };
 
         let label = if let Some(r) = entry.rank {
@@ -1432,7 +1515,24 @@ impl AppState {
                     ),
             );
 
-        if !can_sub {
+        if !list.is_show_list() {
+            card = card.child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .h(px(23.))
+                    .px(px(6.))
+                    .rounded(px(small_rad))
+                    .border_1()
+                    .border_color(p.line2)
+                    .font_family(meta_font)
+                    .text_size(px(9.))
+                    .text_color(p.dim)
+                    .child(list.subject_label()),
+            );
+        } else if !can_sub {
             card = card.child(
                 div()
                     .flex_none()
@@ -1516,6 +1616,7 @@ impl AppState {
     }
 
     /// 「全部」目录：按年份分列（当前 5 年一屏五列），每列纯文字原榜行、0 封面。
+    #[allow(clippy::too_many_arguments)]
     fn ye_directory(
         &self,
         p: &Palette,
@@ -1523,6 +1624,7 @@ impl AppState {
         years: &[i32],
         lang: &str,
         source: &str,
+        subject: &str,
         cx: &mut gpui::Context<Self>,
     ) -> Div {
         let motion = self.rt.motion();
@@ -1543,6 +1645,7 @@ impl AppState {
             .filter(|&y| {
                 archive.lists.iter().any(|l| {
                     l.year == y
+                        && l.subject == subject
                         && (lang.is_empty() || l.language == lang)
                         && (source.is_empty() || l.source_type == source)
                 })
@@ -1560,6 +1663,7 @@ impl AppState {
                 .iter()
                 .filter(|l| {
                     l.year == year
+                        && l.subject == subject
                         && (lang.is_empty() || l.language == lang)
                         && (source.is_empty() || l.source_type == source)
                 })
@@ -1656,9 +1760,14 @@ impl AppState {
                                     .text_size(px(8.))
                                     .text_color(if partial { p.accent } else { p.dim })
                                     .child(format!(
-                                        "{} · {} · {sub}",
+                                        "{} · {}{} · {sub}",
                                         l.source_type_label(),
-                                        l.kind_label()
+                                        l.kind_label(),
+                                        if l.is_show_list() {
+                                            String::new()
+                                        } else {
+                                            format!(" · {}", l.subject_label())
+                                        }
                                     )),
                             )
                             .child(
@@ -1779,7 +1888,11 @@ impl AppState {
                 break;
             }
             for section in &list.sections {
-                if let Some(entry) = section.entries.iter().find(|e| e.show_id == show.id) {
+                if let Some(entry) = section
+                    .entries
+                    .iter()
+                    .find(|e| !e.show_id.is_empty() && e.show_id == show.id)
+                {
                     let label = if let Some(r) = entry.rank {
                         format!("{} {} · 第 {} 名", list.outlet, list.year, r)
                     } else if let Some(title) = section.display_title() {

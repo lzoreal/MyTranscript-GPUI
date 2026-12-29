@@ -326,6 +326,9 @@ impl AppState {
         if let Some(s) = crate::probe::var("MYT_YE_SOURCE") {
             *self.ui.disc_ye_source_mut() = s.trim().to_string();
         }
+        if let Some(s) = crate::probe::var("MYT_YE_SUBJECT") {
+            *self.ui.disc_ye_subject_mut() = s.trim().to_string();
+        }
         if let Some(l) = crate::probe::var("MYT_YE_LIST") {
             *self.ui.disc_ye_list_mut() = l.trim().to_string();
         }

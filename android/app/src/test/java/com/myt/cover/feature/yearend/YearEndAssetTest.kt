@@ -25,29 +25,32 @@ class YearEndAssetTest {
     fun bundled_snapshot_matches_windows_archive_coverage() {
         val archive = requireNotNull(YearEndArchive.parse(readAsset())) { "bundled year-end asset must parse" }
         assertEquals(1, archive.schemaVersion)
-        assertEquals("2026-12-25T06:25:28Z", archive.generatedAt)
-        assertEquals(113, archive.lists.size)
-        assertEquals(1106, archive.shows.size)
-        assertEquals(1977, archive.entryCount)
+        assertEquals("2026-12-29T07:09:06Z", archive.generatedAt)
+        assertEquals(123, archive.lists.size)
+        assertEquals(1161, archive.shows.size)
+        assertEquals(2108, archive.entryCount)
         assertEquals(listOf(2026, 2025, 2024, 2023, 2022), archive.years())
-        assertEquals(1040, archive.shows.count { it.subscribable })
-        assertEquals(21, archive.lists.count { it.partial })
-        assertEquals(125, archive.lists.sumOf { it.sections.size })
+        assertEquals(1088, archive.shows.count { it.subscribable })
+        assertEquals(22, archive.lists.count { it.partial })
+        assertEquals(136, archive.lists.sumOf { it.sections.size })
+        assertEquals(2, archive.lists.count { it.subject == "episode" })
+        assertEquals(1, archive.lists.count { it.subject == "channel" })
+        assertTrue(archive.lists.filter { !it.isShowList }.all { l -> l.sections.all { s -> s.entries.all { it.showId.isEmpty() } } })
 
         // 5 类来源都存在且固定顺序
         assertEquals(
             listOf("editorial", "platform_chart", "audience_choice", "industry_award", "genre_selection"),
             archive.presentSourceTypes(),
         )
-        assertEquals(63, archive.countFor(sourceType = "editorial"))
-        assertEquals(17, archive.countFor(sourceType = "platform_chart"))
+        assertEquals(66, archive.countFor(sourceType = "editorial"))
+        assertEquals(23, archive.countFor(sourceType = "platform_chart"))
         assertEquals(4, archive.countFor(sourceType = "audience_choice"))
-        assertEquals(20, archive.countFor(sourceType = "industry_award"))
+        assertEquals(21, archive.countFor(sourceType = "industry_award"))
         assertEquals(9, archive.countFor(sourceType = "genre_selection"))
         // 语言与年份分布
         assertEquals(15, archive.countFor(language = "zh"))
-        assertEquals(98, archive.countFor(language = "en"))
-        assertEquals(28, archive.countForYear(2026))
+        assertEquals(108, archive.countFor(language = "en"))
+        assertEquals(38, archive.countForYear(2026))
         assertEquals(22, archive.countForYear(2025))
         assertEquals(23, archive.countForYear(2024))
         assertEquals(20, archive.countForYear(2023))
@@ -79,12 +82,12 @@ class YearEndAssetTest {
 
         // 无缓存 → 读内置快照
         val fresh = requireNotNull(repo.loadLocal())
-        assertEquals(113, fresh.lists.size)
+        assertEquals(123, fresh.lists.size)
 
         // 缓存损坏 → 回退内置快照
         cache.writeText("{broken", Charsets.UTF_8)
         val recovered = requireNotNull(repo.loadLocal())
-        assertEquals(113, recovered.lists.size)
+        assertEquals(123, recovered.lists.size)
 
         // 缓存是更高版本的镜像 → 优先使用缓存
         cache.writeText(
@@ -97,7 +100,7 @@ class YearEndAssetTest {
 
         // 缓存是更高 schema → 不能解析，继续回退内置快照
         cache.writeText("""{"schemaVersion":99,"lists":[],"shows":[]}""", Charsets.UTF_8)
-        assertEquals(113, requireNotNull(repo.loadLocal()).lists.size)
+        assertEquals(123, requireNotNull(repo.loadLocal()).lists.size)
         cache.delete()
     }
 

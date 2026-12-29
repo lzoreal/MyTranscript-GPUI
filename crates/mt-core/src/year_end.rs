@@ -16,6 +16,10 @@ fn default_schema() -> u32 {
     SCHEMA_VERSION
 }
 
+fn default_subject() -> String {
+    "show".to_string()
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Archive {
@@ -46,6 +50,9 @@ pub struct YearList {
     pub url: String,
     #[serde(default)]
     pub language: String,
+    /// 榜单对象：`show`（默认）/ `episode` / `channel`。
+    #[serde(default = "default_subject")]
+    pub subject: String,
     /// `ranked` / `unranked` / `alphabetical`
     #[serde(default)]
     pub kind: String,
@@ -96,7 +103,10 @@ pub struct Entry {
     /// 原榜上的写法（可能带副标题或季数）。
     #[serde(default)]
     pub name: String,
-    /// 对应 `shows[].id`。
+    /// 非节目对象的补充说明：单集所属节目、频道所属机构等。
+    #[serde(default)]
+    pub subtitle: String,
+    /// 对应 `shows[].id`；单集 / 频道对象为空。
     #[serde(default)]
     pub show_id: String,
 }
@@ -220,6 +230,14 @@ impl YearList {
     pub fn source_type_label(&self) -> &'static str {
         source_type_label(&self.source_type)
     }
+
+    pub fn subject_label(&self) -> &'static str {
+        subject_label(&self.subject)
+    }
+
+    pub fn is_show_list(&self) -> bool {
+        self.subject.is_empty() || self.subject == "show"
+    }
 }
 
 impl ListSection {
@@ -296,6 +314,14 @@ pub fn source_type_label(source_type: &str) -> &'static str {
     }
 }
 
+pub fn subject_label(subject: &str) -> &'static str {
+    match subject {
+        "episode" => "单集",
+        "channel" => "频道",
+        _ => "节目",
+    }
+}
+
 /// 原榜里排名的展示文本；不排名 / 字母序返回占位符。
 pub fn rank_label(entry: &Entry, section: &ListSection, list: &YearList) -> String {
     if let Some(r) = entry.rank {
@@ -336,6 +362,13 @@ mod tests {
         assert_eq!(a.schema_version, 1);
         assert_eq!(a.lists.len(), 3);
         assert_eq!(a.shows.len(), 4);
+        // 旧快照没有 subject / subtitle 字段，按节目与空串兼容读取。
+        assert!(
+            a.lists
+                .iter()
+                .all(|l| l.subject == "show" && l.is_show_list())
+        );
+        assert!(a.lists[1].sections[0].entries[0].subtitle.is_empty());
         // s3 只有必填/默认字段，仍应被读取，缺省为不可订阅。
         let s3 = a.shows.iter().find(|s| s.id == "s3").unwrap();
         assert_eq!(s3.name, "Show A");
@@ -461,22 +494,22 @@ mod tests {
     fn real_snapshot_is_valid_and_respects_invariants() {
         let text = include_str!("../../../data/year-end-lists.json");
         let a = Archive::parse(text).expect("bundled year-end snapshot must parse");
-        assert_eq!(a.lists.len(), 113);
-        assert_eq!(a.shows.len(), 1106);
-        assert_eq!(a.entry_count(), 1977);
+        assert_eq!(a.lists.len(), 123);
+        assert_eq!(a.shows.len(), 1161);
+        assert_eq!(a.entry_count(), 2108);
         assert_eq!(
             a.lists
                 .iter()
                 .filter(|l| l.source_type == "editorial")
                 .count(),
-            63
+            66
         );
         assert_eq!(
             a.lists
                 .iter()
                 .filter(|l| l.source_type == "platform_chart")
                 .count(),
-            17
+            23
         );
         assert_eq!(
             a.lists
@@ -490,7 +523,7 @@ mod tests {
                 .iter()
                 .filter(|l| l.source_type == "industry_award")
                 .count(),
-            20
+            21
         );
         assert_eq!(
             a.lists
@@ -509,14 +542,35 @@ mod tests {
         for list in &a.lists {
             for sec in &list.sections {
                 for e in &sec.entries {
-                    assert!(
-                        ids.contains(e.show_id.as_str()),
-                        "dangling showId {}",
-                        e.show_id
-                    );
+                    if list.is_show_list() {
+                        assert!(
+                            ids.contains(e.show_id.as_str()),
+                            "dangling showId {} in {}",
+                            e.show_id,
+                            list.id
+                        );
+                    } else {
+                        assert!(
+                            e.show_id.is_empty(),
+                            "non-show entry should not point at a show: {} / {}",
+                            list.id,
+                            e.name
+                        );
+                    }
                 }
             }
         }
+        assert_eq!(a.lists.iter().filter(|l| l.subject == "episode").count(), 2);
+        assert_eq!(a.lists.iter().filter(|l| l.subject == "channel").count(), 1);
+        assert_eq!(subject_label("show"), "节目");
+        assert_eq!(subject_label("episode"), "单集");
+        assert_eq!(subject_label("channel"), "频道");
+        assert!(
+            a.lists
+                .iter()
+                .filter(|l| !l.is_show_list())
+                .all(|l| l.subject_label() == subject_label(&l.subject))
+        );
         assert!(a.unresolved_shows() > 0, "无订阅源的节目要保留只读");
         assert_eq!(
             a.shows.iter().filter(|s| is_subscribable(s)).count() + a.unresolved_shows(),

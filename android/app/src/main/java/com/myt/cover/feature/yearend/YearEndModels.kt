@@ -20,6 +20,7 @@ data class YearEndCoverage(
 data class YearEndEntry(
     val rank: Int? = null,
     val name: String = "",
+    val subtitle: String = "",
     val showId: String = "",
 )
 
@@ -40,6 +41,8 @@ data class YearEndList(
     val title: String = "",
     val url: String = "",
     val language: String = "",
+    /** 榜单对象：`show`（默认）/ `episode` / `channel`。 */
+    val subject: String = "show",
     /** `ranked` / `unranked` / `alphabetical` */
     val kind: String = "",
     /** `editorial` / `industry_award` / `platform_chart` / `audience_choice` / `genre_selection` */
@@ -70,6 +73,8 @@ data class YearEndList(
     val kindLabel: String get() = kindLabel(kind)
     val languageLabel: String get() = languageLabel(language)
     val sourceTypeLabel: String get() = sourceTypeLabel(sourceType)
+    val subjectLabel: String get() = subjectLabel(subject)
+    val isShowList: Boolean get() = subject.isEmpty() || subject == "show"
 }
 
 data class YearEndShow(
@@ -140,7 +145,7 @@ data class YearEndArchive(
         for (list in lists) {
             if (out.size >= limit) break
             for (section in list.sections) {
-                val entry = section.entries.firstOrNull { it.showId == showId } ?: continue
+                val entry = section.entries.firstOrNull { it.showId.isNotEmpty() && it.showId == showId } ?: continue
                 val label = when {
                     entry.rank != null -> "${list.outlet} ${list.year} · 第 ${entry.rank} 名"
                     section.displayTitle != null -> "${list.outlet} ${list.year} · ${section.displayTitle}"
@@ -234,6 +239,12 @@ fun sourceTypeLabel(sourceType: String): String = when (sourceType) {
     else -> "其他"
 }
 
+fun subjectLabel(subject: String): String = when (subject) {
+    "episode" -> "单集"
+    "channel" -> "频道"
+    else -> "节目"
+}
+
 /** 原榜里排名的展示文本；不排名 / 字母序返回占位符（Windows `rank_label`）。 */
 fun yearEndRankLabel(entry: YearEndEntry, section: YearEndSection, list: YearEndList): String =
     when {
@@ -301,6 +312,7 @@ private fun JSONObject.toYearList(): YearEndList {
         title = str("title"),
         url = str("url"),
         language = str("language"),
+        subject = str("subject").ifEmpty { "show" },
         kind = str("kind"),
         sourceType = str("sourceType"),
         completeness = str("completeness"),
@@ -322,7 +334,7 @@ private fun JSONObject.toSection(): YearEndSection = YearEndSection(
 
 private fun JSONObject.toEntry(): YearEndEntry {
     val rank = if (has("rank") && !isNull("rank")) optInt("rank") else null
-    return YearEndEntry(rank = rank, name = str("name"), showId = str("showId"))
+    return YearEndEntry(rank = rank, name = str("name"), subtitle = str("subtitle"), showId = str("showId"))
 }
 
 private fun JSONObject.toShow(): YearEndShow = YearEndShow(
