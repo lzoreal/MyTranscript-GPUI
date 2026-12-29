@@ -3,6 +3,7 @@ package com.myt.cover
 import com.myt.cover.data.SyncCodec
 import com.myt.cover.data.SyncPrefs
 import com.myt.cover.data.SyncSnapshot
+import com.myt.cover.data.SyncTheme
 import com.myt.cover.reader.AdEdit
 import com.myt.cover.reader.AdRange
 import com.myt.cover.reader.Excerpt
@@ -10,6 +11,7 @@ import com.myt.cover.reader.NoteItem
 import com.myt.cover.reader.SkipLevel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -221,5 +223,51 @@ class SyncCodecTest {
         assertThrows(IllegalArgumentException::class.java) {
             SyncCodec.decode("""{"app":"OtherApp","version":1}""")
         }
+    }
+
+    @Test
+    fun themeLibraryMetadataRoundTripsDefaultsAndMerges() {
+        val paper = """{"schema":1,"id":"paper","name":"Paper"}"""
+        val midnight = """{"schema":1,"id":"midnight","name":"Midnight"}"""
+        val snapshot = SyncSnapshot(
+            themes = listOf(SyncTheme("paper", paper), SyncTheme("midnight", midnight)),
+            activeThemeId = "paper",
+        )
+        val raw = SyncCodec.encode(snapshot)
+        val decoded = SyncCodec.decode(raw)
+        // 输出按 id 排序，避免跨端编码顺序差异
+        assertEquals(listOf("midnight", "paper"), decoded.themes.map { it.id })
+        assertEquals(midnight, decoded.themes[0].themeJson)
+        assertEquals(paper, decoded.themes[1].themeJson)
+        assertEquals("paper", decoded.activeThemeId)
+
+        // 旧备份没有主题元数据 → 空主题库、无激活主题
+        val old = SyncCodec.decode("""{"app":"MyTranscript-Android","version":1}""")
+        assertTrue(old.themes.isEmpty())
+        assertNull(old.activeThemeId)
+
+        // 重复 id 后者覆盖，空白 id 丢弃，非对象条目忽略
+        val messy = SyncCodec.decode(
+            """{"app":"MyTranscript-Android","version":1,"themes":[{"id":"a","themeJson":"1"},{"id":" ","themeJson":"x"},"oops",{"id":"a","themeJson":"2"},{"id":"b","themeJson":"3"}],"activeThemeId":" a "}"""
+        )
+        assertEquals(listOf("a", "b"), messy.themes.map { it.id })
+        assertEquals("2", messy.themes[0].themeJson)
+        assertEquals("a", messy.activeThemeId)
+
+        // 合并：主题并集、同 id 以导入文件为准；激活 id 导入文件有值则覆盖，缺省保留本地
+        val local = SyncSnapshot(
+            themes = listOf(SyncTheme("local", "L"), SyncTheme("paper", "old")),
+            activeThemeId = "local",
+        )
+        val incoming = SyncSnapshot(
+            themes = listOf(SyncTheme("paper", "new")),
+            activeThemeId = null,
+        )
+        val merged = SyncCodec.merge(local, incoming)
+        assertEquals(listOf("local", "paper"), merged.themes.map { it.id })
+        assertEquals("new", merged.themes[1].themeJson)
+        assertEquals("local", merged.activeThemeId)
+        val mergedActive = SyncCodec.merge(local, SyncSnapshot(activeThemeId = "paper"))
+        assertEquals("paper", mergedActive.activeThemeId)
     }
 }

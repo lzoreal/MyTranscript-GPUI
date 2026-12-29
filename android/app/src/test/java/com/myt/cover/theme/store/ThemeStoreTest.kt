@@ -285,6 +285,40 @@ class ThemeStoreTest {
         assertFalse(r2.ok)
         assertTrue(r2.error, r2.error!!.contains("sha256"))
     }
+
+    @Test
+    fun applySyncLibraryInstallsThemesPreservesAssetsAndSkipsInvalid() {
+        val bundle = zip(
+            "theme.json" to withAsset.toByteArray(),
+            "assets/backgrounds/bg.png" to "bg".toByteArray(),
+            "assets/cards/nine.png" to "nine".toByteArray(),
+        )
+        assertTrue(ThemeStore.importTheme(app, bundle).ok)
+        val good = night
+        val invalid = paper.replace("\"name\"", "\"name\": ")
+        val applied = ThemeStore.applySyncLibrary(
+            app,
+            listOf(
+                "paper-pack" to withAsset.replace("纸张主题包", "同步改名"),
+                "night-study" to good,
+                "bad-theme" to invalid,
+            ),
+            activeId = "night-study",
+        )
+        assertEquals(2, applied)
+        assertEquals("night-study", ThemeStore.state.activeId)
+        assertEquals("同步改名", ThemeStore.theme("paper-pack")!!.name)
+        assertEquals("夜读", ThemeStore.theme("night-study")!!.name)
+        assertNull(ThemeStore.theme("bad-theme"))
+        // 保留本地已有资源文件
+        assertEquals("bg", File(app.filesDir, "themes/paper-pack/assets/backgrounds/bg.png").readText())
+        // 激活 id 指向不存在主题 → 停用
+        assertEquals(0, ThemeStore.applySyncLibrary(app, emptyList(), activeId = "missing"))
+        assertNull(ThemeStore.state.activeId)
+        // 空同步（旧备份合并后）不清掉本地主题定义
+        assertEquals(2, ThemeStore.state.themes.size)
+        assertNotNull(ThemeStore.theme("paper-pack"))
+    }
 }
 
 /** 模拟进程重启：只清内存缓存，保留磁盘主题库。 */

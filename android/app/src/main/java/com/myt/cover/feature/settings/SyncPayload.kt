@@ -2,6 +2,7 @@ package com.myt.cover.feature.settings
 
 import com.myt.cover.data.SyncPrefs
 import com.myt.cover.data.SyncSnapshot
+import com.myt.cover.data.SyncTheme
 import com.myt.cover.feature.library.NotesController
 import com.myt.cover.feature.playback.AdSkipController
 import com.myt.cover.reader.AdEdit
@@ -42,6 +43,8 @@ fun buildSyncSnapshot(
     expressiveTrLang: String,
     expressiveMotion: Boolean,
     expressiveDynamicColor: Boolean,
+    themes: List<SyncTheme> = emptyList(),
+    activeThemeId: String? = null,
 ): SyncSnapshot = SyncSnapshot(
     version = 1,
     exportedAt = nowMs,
@@ -77,6 +80,8 @@ fun buildSyncSnapshot(
         expressiveMotion = expressiveMotion,
         expressiveDynamicColor = expressiveDynamicColor,
     ),
+    themes = themes,
+    activeThemeId = activeThemeId,
 )
 
 /** 把导入快照的偏好分发给各域控制器（对应原 AppViewModel#applySyncPrefs）。 */

@@ -43,6 +43,12 @@ data class SyncPrefs(
     val expressiveDynamicColor: Boolean = true,
 )
 
+/** 同步快照里携带的自定义主题声明（只含 theme.json，不含二进制资源）。 */
+data class SyncTheme(
+    val id: String,
+    val themeJson: String,
+)
+
 data class SyncSnapshot(
     val version: Int = 1,
     val exportedAt: Long = 0L,
@@ -50,6 +56,8 @@ data class SyncSnapshot(
     val subscriptions: Set<String> = emptySet(),
     val favorites: Set<String> = emptySet(),
     val prefs: SyncPrefs = SyncPrefs(),
+    val themes: List<SyncTheme> = emptyList(),
+    val activeThemeId: String? = null,
 )
 
 /**
@@ -104,6 +112,16 @@ object SyncCodec {
                 .put("expressiveMotion", p.expressiveMotion)
                 .put("expressiveDynamicColor", p.expressiveDynamicColor)
         )
+        root.put("themes", JSONArray().apply {
+            snapshot.themes
+                .filter { it.id.trim().isNotEmpty() }
+                .sortedBy { it.id.trim() }
+                .forEach { t ->
+                    put(JSONObject().put("id", t.id.trim()).put("themeJson", t.themeJson))
+                }
+        })
+        val active = snapshot.activeThemeId?.trim()?.takeIf { it.isNotEmpty() }
+        root.put("activeThemeId", active ?: JSONObject.NULL)
         return root.toString()
     }
 
@@ -164,7 +182,22 @@ object SyncCodec {
             subscriptions = root.optJSONArray("subscriptions").toStringSet(),
             favorites = root.optJSONArray("favorites").toStringSet(),
             prefs = prefs,
+            themes = decodeSyncThemes(root.optJSONArray("themes")),
+            activeThemeId = if (root.isNull("activeThemeId")) null
+            else root.optString("activeThemeId", "").trim().takeIf { it.isNotEmpty() },
         )
+    }
+
+    internal fun decodeSyncThemes(arr: JSONArray?): List<SyncTheme> {
+        if (arr == null) return emptyList()
+        val byId = LinkedHashMap<String, String>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val id = o.optString("id", "").trim()
+            if (id.isEmpty()) continue
+            byId[id] = o.optString("themeJson", "")
+        }
+        return byId.entries.sortedBy { it.key }.map { SyncTheme(it.key, it.value) }
     }
 
     fun merge(local: SyncSnapshot, incoming: SyncSnapshot): SyncSnapshot =
@@ -177,6 +210,9 @@ object SyncCodec {
             val old = progress[k] ?: 0L
             if (v > old) progress[k] = v
         }
+        val themed = LinkedHashMap<String, String>()
+        local.themes.forEach { if (it.id.trim().isNotEmpty()) themed[it.id.trim()] = it.themeJson }
+        incoming.themes.forEach { if (it.id.trim().isNotEmpty()) themed[it.id.trim()] = it.themeJson }
         return SyncSnapshot(
             version = maxOf(local.version, incoming.version),
             exportedAt = incoming.exportedAt,
@@ -184,6 +220,9 @@ object SyncCodec {
             subscriptions = local.subscriptions + incoming.subscriptions,
             favorites = local.favorites + incoming.favorites,
             prefs = incoming.prefs,
+            themes = themed.entries.sortedBy { it.key }.map { SyncTheme(it.key, it.value) },
+            activeThemeId = incoming.activeThemeId?.trim()?.takeIf { it.isNotEmpty() }
+                ?: local.activeThemeId?.trim()?.takeIf { it.isNotEmpty() },
         )
     }
 

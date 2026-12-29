@@ -133,6 +133,45 @@ object ThemeStore {
         if (state.activeId != null) state = state.copy(activeId = null)
     }
 
+    /**
+     * 同步合入主题库元数据：按 id 写入声明的 `theme.json`（保留本地已有 assets），跳过校验失败条目；
+     * 激活 id 以同步快照为准（指向本地不存在主题时停用）。
+     */
+    @Synchronized
+    fun applySyncLibrary(context: Context, themes: List<Pair<String, String>>, activeId: String?): Int {
+        ensure(context)
+        val dir = root ?: return 0
+        if (!dir.exists() && !dir.mkdirs()) return 0
+        var applied = 0
+        for ((rawId, json) in themes) {
+            val id = rawId.trim()
+            if (id.isEmpty()) continue
+            val check = ThemeSchema.check(json)
+            if (!check.ok || check.id != id) continue
+            val target = File(dir, id)
+            if (!target.exists() && !target.mkdirs()) continue
+            val tmp = File(target, ".theme.json.tmp")
+            val ok = runCatching {
+                tmp.writeText(json, Charsets.UTF_8)
+                val dest = File(target, "theme.json")
+                if (dest.exists() && !dest.delete()) return@runCatching false
+                if (!tmp.renameTo(dest)) {
+                    dest.writeText(json, Charsets.UTF_8)
+                    tmp.delete()
+                }
+                true
+            }.getOrDefault(false)
+            if (ok) applied++
+        }
+        val wanted = activeId?.trim()?.takeIf { it.isNotEmpty() }?.takeIf { File(dir, it).isDirectory }
+        sp?.edit()?.let { ed ->
+            if (wanted != null) ed.putString(K_ACTIVE, wanted) else ed.remove(K_ACTIVE)
+        }?.apply()
+        reload()
+        lastError = null
+        return applied
+    }
+
     fun remove(context: Context, id: String): Boolean {
         ensure(context)
         lastError = null

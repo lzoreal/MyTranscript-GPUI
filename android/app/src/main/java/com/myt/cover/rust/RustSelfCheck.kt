@@ -9,6 +9,7 @@ import com.myt.cover.data.SafeNames
 import com.myt.cover.data.SyncCodec
 import com.myt.cover.data.SyncPrefs
 import com.myt.cover.data.SyncSnapshot
+import com.myt.cover.data.SyncTheme
 import com.myt.cover.data.TranscriptParser
 import com.myt.cover.model.Episode
 import com.myt.cover.model.Show
@@ -393,6 +394,8 @@ object RustSelfCheck {
             subscriptions = linkedSetOf("smartless", "office"),
             favorites = linkedSetOf("smartless:abc"),
             prefs = syncPrefs,
+            themes = listOf(SyncTheme("paper", """{"schema":1,"id":"paper","name":"Paper"}""")),
+            activeThemeId = "paper",
         )
         val kSyncStr = SyncCodec.encodeKotlin(syncSnap)
         val rSyncStr = RustCore.syncEncode(syncSnap)
@@ -416,6 +419,8 @@ object RustSelfCheck {
             subscriptions = linkedSetOf("s1"),
             favorites = linkedSetOf("f1"),
             prefs = SyncPrefs(speed = 1f, wallpaper = "tint"),
+            themes = listOf(SyncTheme("local", "{}"), SyncTheme("paper", "old")),
+            activeThemeId = "local",
         )
         val incomingSnap = SyncSnapshot(
             version = 2,
@@ -424,6 +429,7 @@ object RustSelfCheck {
             subscriptions = linkedSetOf("s2"),
             favorites = linkedSetOf("f2"),
             prefs = SyncPrefs(speed = 2f, wallpaper = "dusk", wallCols = 3, expressiveTheme = "expressive"),
+            themes = listOf(SyncTheme("paper", "new")),
         )
         val kMerge = SyncCodec.mergeKotlin(localSnap, incomingSnap)
         val rMerge = RustCore.syncMerge(localSnap, incomingSnap)

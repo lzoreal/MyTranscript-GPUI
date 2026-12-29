@@ -92,6 +92,7 @@ import com.myt.cover.playback.LiveLine
 import com.myt.cover.playback.LiveAsrRules
 import com.myt.cover.feature.settings.applySyncPrefsToControllers
 import com.myt.cover.feature.settings.buildSyncSnapshot
+import com.myt.cover.theme.store.ThemeStore
 import com.myt.cover.feature.playback.VideoController
 import com.myt.cover.feature.files.LocalDataWiper
 import com.myt.cover.feature.playback.PlaybackCoordinator
@@ -174,6 +175,7 @@ import com.myt.cover.data.RssFeed
 import com.myt.cover.data.RssItem
 import com.myt.cover.data.SyncPrefs
 import com.myt.cover.data.SyncSnapshot
+import com.myt.cover.data.SyncTheme
 import com.myt.cover.theme.expressive.ExpressivePrefs
 import com.myt.cover.data.TranscriptRepository
 import com.myt.cover.data.TranscriptSearchHitData
@@ -2019,6 +2021,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun currentSyncSnapshot(): SyncSnapshot {
         // 表现力主题开关与外观偏好落在独立偏好文件里：出快照前确保已从磁盘读过
         ExpressivePrefs.ensure(getApplication())
+        ThemeStore.ensure(getApplication())
         val look = ExpressivePrefs.look
         return buildSyncSnapshot(
             nowMs = System.currentTimeMillis(), progress = progress, subscriptions = subscriptions, favorites = favorites,
@@ -2033,6 +2036,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             expressiveTrLang = look.trLang.name,
             expressiveMotion = look.motion,
             expressiveDynamicColor = look.dynamicColor,
+            themes = ThemeStore.state.themes.map { SyncTheme(it.id, it.themeJson) },
+            activeThemeId = ThemeStore.state.activeId,
         )
     }
 
@@ -2050,6 +2055,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         favorites = merged.favorites
         prefs.favorites = favorites
         applySyncPrefs(merged.prefs)
+        ThemeStore.applySyncLibrary(
+            getApplication(),
+            merged.themes.map { it.id to it.themeJson },
+            merged.activeThemeId,
+        )
     }
 
     private fun applySyncPrefs(p: SyncPrefs) {

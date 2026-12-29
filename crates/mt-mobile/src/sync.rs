@@ -83,6 +83,14 @@ impl Default for SyncPrefs {
     }
 }
 
+/// 同步快照携带的自定义主题声明（只含 theme.json，不含二进制资源）。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncTheme {
+    pub id: String,
+    pub theme_json: String,
+}
+
 /// 同步快照（`progress` / `ad_edits` / `intensive_progress` 用有序键值对保住写入顺序）。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -99,6 +107,10 @@ pub struct SyncSnapshot {
     pub favorites: Vec<String>,
     #[serde(default)]
     pub prefs: SyncPrefs,
+    #[serde(default)]
+    pub themes: Vec<SyncTheme>,
+    #[serde(default)]
+    pub active_theme_id: Option<String>,
 }
 
 fn default_version() -> i64 {
@@ -114,6 +126,8 @@ impl Default for SyncSnapshot {
             subscriptions: Vec::new(),
             favorites: Vec::new(),
             prefs: SyncPrefs::default(),
+            themes: Vec::new(),
+            active_theme_id: None,
         }
     }
 }
@@ -237,6 +251,62 @@ fn sort_utf16(list: &mut [String]) {
     list.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
 }
 
+/// 归一化主题元数据：去空白 id、按 id 去重（后者覆盖）并按 UTF-16 排序。
+fn normalize_themes(raw: &[SyncTheme]) -> Vec<SyncTheme> {
+    let mut out: Vec<SyncTheme> = Vec::new();
+    for t in raw {
+        let id = t.id.trim();
+        if id.is_empty() {
+            continue;
+        }
+        let item = SyncTheme {
+            id: id.to_string(),
+            theme_json: t.theme_json.clone(),
+        };
+        if let Some(pos) = out.iter().position(|x| x.id == item.id) {
+            out[pos] = item;
+        } else {
+            out.push(item);
+        }
+    }
+    out.sort_by(|a, b| a.id.encode_utf16().cmp(b.id.encode_utf16()));
+    out
+}
+
+fn decode_themes(v: Option<&Value>) -> Vec<SyncTheme> {
+    let Some(Value::Array(arr)) = v else {
+        return Vec::new();
+    };
+    let mut raw = Vec::new();
+    for item in arr {
+        let Value::Object(o) = item else {
+            continue;
+        };
+        let id = value_text(o.get("id"), "");
+        if id.trim().is_empty() {
+            continue;
+        }
+        raw.push(SyncTheme {
+            id,
+            theme_json: value_text(o.get("themeJson"), ""),
+        });
+    }
+    normalize_themes(&raw)
+}
+
+fn normalize_active(raw: Option<&str>) -> Option<String> {
+    raw.map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
+fn opt_theme_id(v: Option<&Value>) -> Option<String> {
+    match v {
+        Some(Value::String(s)) => normalize_active(Some(s.as_str())),
+        _ => None,
+    }
+}
+
 fn key_array(root: &Map<String, Value>, key: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     if let Some(Value::Array(arr)) = root.get(key) {
@@ -347,6 +417,15 @@ pub fn encode(snapshot: &SyncSnapshot) -> Result<String, String> {
         Value::from(p.expressive_dynamic_color),
     );
     root.insert("prefs".into(), Value::Object(prefs));
+    let themes = normalize_themes(&snapshot.themes);
+    root.insert(
+        "themes".into(),
+        serde_json::to_value(themes).map_err(|e| e.to_string())?,
+    );
+    let active = normalize_active(snapshot.active_theme_id.as_deref())
+        .map(Value::from)
+        .unwrap_or(Value::Null);
+    root.insert("activeThemeId".into(), active);
     Ok(Value::Object(root).to_string())
 }
 
@@ -449,6 +528,8 @@ pub fn decode(raw: &str) -> Result<SyncSnapshot, String> {
             d.expressive_dynamic_color,
         ),
     };
+    let themes = decode_themes(root.get("themes"));
+    let active_theme_id = opt_theme_id(root.get("activeThemeId"));
     Ok(SyncSnapshot {
         version: opt_int(root.get("version"), 1),
         exported_at: opt_long(root.get("exportedAt"), 0),
@@ -456,6 +537,8 @@ pub fn decode(raw: &str) -> Result<SyncSnapshot, String> {
         subscriptions,
         favorites,
         prefs,
+        themes,
+        active_theme_id,
     })
 }
 
@@ -484,6 +567,11 @@ pub fn merge(local: &SyncSnapshot, incoming: &SyncSnapshot) -> SyncSnapshot {
             favorites.push(s.clone());
         }
     }
+    let mut all_themes = local.themes.clone();
+    all_themes.extend(incoming.themes.iter().cloned());
+    let themes = normalize_themes(&all_themes);
+    let active_theme_id = normalize_active(incoming.active_theme_id.as_deref())
+        .or_else(|| normalize_active(local.active_theme_id.as_deref()));
     SyncSnapshot {
         version: local.version.max(incoming.version),
         exported_at: incoming.exported_at,
@@ -491,6 +579,8 @@ pub fn merge(local: &SyncSnapshot, incoming: &SyncSnapshot) -> SyncSnapshot {
         subscriptions,
         favorites,
         prefs: incoming.prefs.clone(),
+        themes,
+        active_theme_id,
     }
 }
 
@@ -512,6 +602,11 @@ mod tests {
             ],
             subscriptions: vec!["smartless".into(), "office".into()],
             favorites: vec!["smartless:abc".into()],
+            themes: vec![SyncTheme {
+                id: "paper".into(),
+                theme_json: "{\"schema\":1,\"id\":\"paper\",\"name\":\"Paper\"}".into(),
+            }],
+            active_theme_id: Some("paper".into()),
             prefs: SyncPrefs {
                 speed: 1.5,
                 bilingual: false,
@@ -546,6 +641,8 @@ mod tests {
         assert_eq!(decoded.prefs, snapshot.prefs);
         assert_eq!(decoded.subscriptions, vec!["office", "smartless"]);
         assert_eq!(decoded.favorites, snapshot.favorites);
+        assert_eq!(decoded.themes, snapshot.themes);
+        assert_eq!(decoded.active_theme_id, Some("paper".into()));
         // subscriptions/favorites 输出时排序
         let v: Value = serde_json::from_str(&raw).unwrap();
         assert_eq!(v["subscriptions"][0], "office");
@@ -721,5 +818,78 @@ mod tests {
         assert_eq!(merged.subscriptions, vec!["s1", "s2"]);
         assert_eq!(merged.favorites, vec!["f1", "f2"]);
         assert_eq!(merged.prefs, incoming.prefs);
+    }
+
+    #[test]
+    fn roundtrip_theme_library_metadata_and_merge() {
+        let snapshot = SyncSnapshot {
+            themes: vec![
+                SyncTheme {
+                    id: "paper".into(),
+                    theme_json: "{\"schema\":1,\"id\":\"paper\",\"name\":\"Paper\"}".into(),
+                },
+                SyncTheme {
+                    id: "midnight".into(),
+                    theme_json: "{\"schema\":1,\"id\":\"midnight\",\"name\":\"Midnight\"}".into(),
+                },
+                SyncTheme {
+                    id: "paper".into(),
+                    theme_json: "{\"schema\":1,\"id\":\"paper\",\"name\":\"Paper v2\"}".into(),
+                },
+            ],
+            active_theme_id: Some("paper".into()),
+            ..SyncSnapshot::default()
+        };
+        let raw = encode(&snapshot).unwrap();
+        let v: Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(v["themes"][0]["id"], "midnight");
+        assert_eq!(v["themes"][1]["themeJson"], snapshot.themes[2].theme_json);
+        assert_eq!(v["activeThemeId"], "paper");
+        let decoded = decode(&raw).unwrap();
+        assert_eq!(decoded.themes.len(), 2);
+        assert_eq!(decoded.themes[1].theme_json, snapshot.themes[2].theme_json);
+        assert_eq!(decoded.active_theme_id, Some("paper".into()));
+
+        // 旧同步文件缺省主题字段 → 空库/未激活，不报错。
+        let old = decode(r#"{"app":"MyTranscript-Android","version":1}"#).unwrap();
+        assert!(old.themes.is_empty());
+        assert_eq!(old.active_theme_id, None);
+
+        // 合并：同 id 以导入文件为准，local 独有主题保留；激活 id 以导入文件为准，缺省保留本地。
+        let local = SyncSnapshot {
+            themes: vec![
+                SyncTheme {
+                    id: "local".into(),
+                    theme_json: "{\"schema\":1,\"id\":\"local\",\"name\":\"Local\"}".into(),
+                },
+                SyncTheme {
+                    id: "paper".into(),
+                    theme_json: "{\"schema\":1,\"id\":\"paper\",\"name\":\"Paper old\"}".into(),
+                },
+            ],
+            active_theme_id: Some("local".into()),
+            ..SyncSnapshot::default()
+        };
+        let incoming = SyncSnapshot {
+            themes: vec![SyncTheme {
+                id: "paper".into(),
+                theme_json: "{\"schema\":1,\"id\":\"paper\",\"name\":\"Paper new\"}".into(),
+            }],
+            active_theme_id: None,
+            ..SyncSnapshot::default()
+        };
+        let merged = merge(&local, &incoming);
+        assert_eq!(merged.themes.len(), 2);
+        assert_eq!(merged.themes[0].id, "local");
+        assert_eq!(merged.themes[1].theme_json, incoming.themes[0].theme_json);
+        assert_eq!(merged.active_theme_id, Some("local".into()));
+        let incoming_active = SyncSnapshot {
+            active_theme_id: Some("paper".into()),
+            ..SyncSnapshot::default()
+        };
+        assert_eq!(
+            merge(&local, &incoming_active).active_theme_id,
+            Some("paper".into())
+        );
     }
 }
