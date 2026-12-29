@@ -301,6 +301,28 @@ fn theme_color(c: Rgba) -> mt_core::theme::Color {
     }
 }
 
+/// 生成封面用的八组渐变（照原版「渐变 + 首字母」的兜底封面配色）。
+pub const COVER_GRADIENTS: [(u32, u32); 8] = [
+    (0x2f4f4a, 0x0f2a26),
+    (0x4a2f4a, 0x1b1220),
+    (0x8a5a15, 0x3b2a12),
+    (0x2b3a5c, 0x121a2c),
+    (0x6b2f2f, 0x2a1212),
+    (0x3f4a2f, 0x1a1f12),
+    (0x53306b, 0x1e1226),
+    (0x7a4a2a, 0x2e1a0f),
+];
+
+/// 稳定的封面配色下标（对 slug 做 FNV-1a，避免每次渲染跳色）。
+pub fn gradient_for(seed: &str) -> (u32, u32) {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in seed.as_bytes() {
+        h ^= *b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    COVER_GRADIENTS[(h % COVER_GRADIENTS.len() as u64) as usize]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -346,26 +368,4 @@ mod tests {
             assert_eq!(fallback.dark, p.dark);
         }
     }
-}
-
-/// 生成封面用的八组渐变（照原版「渐变 + 首字母」的兜底封面配色）。
-pub const COVER_GRADIENTS: [(u32, u32); 8] = [
-    (0x2f4f4a, 0x0f2a26),
-    (0x4a2f4a, 0x1b1220),
-    (0x8a5a15, 0x3b2a12),
-    (0x2b3a5c, 0x121a2c),
-    (0x6b2f2f, 0x2a1212),
-    (0x3f4a2f, 0x1a1f12),
-    (0x53306b, 0x1e1226),
-    (0x7a4a2a, 0x2e1a0f),
-];
-
-/// 稳定的封面配色下标（对 slug 做 FNV-1a，避免每次渲染跳色）。
-pub fn gradient_for(seed: &str) -> (u32, u32) {
-    let mut h: u64 = 0xcbf29ce484222325;
-    for b in seed.as_bytes() {
-        h ^= *b as u64;
-        h = h.wrapping_mul(0x100000001b3);
-    }
-    COVER_GRADIENTS[(h % COVER_GRADIENTS.len() as u64) as usize]
 }
