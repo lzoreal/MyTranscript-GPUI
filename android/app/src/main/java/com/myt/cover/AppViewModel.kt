@@ -276,8 +276,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var dockExpanded by mutableStateOf(false)
     /** 电台详情弹层打开时隐藏底栏，避免底栏浮在弹层之上。 */
     var radioSheetOpen by mutableStateOf(false)
-    /** 搜索页「最近搜索」（进程内状态，对齐原型 S.recent）。 */
-    var recentSearches by mutableStateOf(listOf("剧本", "排练", "地铁图"))
+    /** 搜索页「最近搜索」：首次安装为空，真实搜索后落盘（最多 8 条）。 */
+    var recentSearches by mutableStateOf(prefs.recentSearches)
         private set
     /** 全部功能面板/底栏菜单进入设置时请求直接打开的 pane（11 组 key 之一），进入设置后消费。 */
     var requestedSettingsPane by mutableStateOf<String?>(null)
@@ -1389,20 +1389,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             result.onSuccess { loaded ->
                 data = loaded
-                if (!prefs.hasSubscriptionsPref) {
-                    val defaults = LibraryRules.DEFAULT_SUBSCRIPTIONS
-                        .filter { id -> loaded.shows.any { it.id == id } }
-                        .toSet()
-                    subscriptions = defaults
-                    prefs.subscriptions = defaults
+                // 旧版本首次启动会自动写入原型的 5 个演示订阅；升级后一次性清掉这组遗留默认值，
+                // 但用户自己调整过的订阅集合不动。全新安装本来就没有订阅，保持空白。
+                if (!prefs.legacySubscriptionDefaultsCleared) {
+                    if (subscriptions == LibraryRules.LEGACY_DEFAULT_SUBSCRIPTIONS) {
+                        subscriptions = emptySet()
+                        prefs.subscriptions = emptySet()
+                    }
+                    prefs.legacySubscriptionDefaultsCleared = true
                 }
                 progress = withContext(Dispatchers.IO) { prefs.loadProgress() }
                 backupSyncController.maybeAutoBackup()
                 val savedLast = prefs.lastEpisodeId?.takeIf { loaded.episodesById.containsKey(it) }
-                val defaultEp = savedLast?.let { loaded.episodesById[it] }
-                    ?: loaded.episodesByShow["hwmym"]?.firstOrNull()
-                    ?: loaded.episodesById.values.firstOrNull()
-                selectedEpisodeId = defaultEp?.id
+                // 首次安装还没有播放记录：不默认选中目录首集，避免底部迷你播放条/播放页像是已有内容。
+                selectedEpisodeId = savedLast
                 StartupTrace.mark("reload.dataReady")
                 isLoading = false
                 StartupTrace.mark("catalog.loaded")
@@ -1622,15 +1622,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val t = term.trim()
         if (t.isEmpty()) return
         recentSearches = (listOf(t) + recentSearches.filter { it != t }).take(8)
+        prefs.recentSearches = recentSearches
     }
 
     fun removeRecentSearch(term: String) {
         recentSearches = recentSearches.filter { it != term }
+        prefs.recentSearches = recentSearches
     }
 
     fun clearRecentSearches() {
         val n = recentSearches.size
         recentSearches = emptyList()
+        prefs.recentSearches = emptyList()
         toast(if (n == 0) "最近搜索已经是空的" else "已清空 $n 条最近搜索")
     }
 

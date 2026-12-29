@@ -101,7 +101,7 @@ fun ExHomeView(
 ) {
     val p = exPalette()
     val hero = state.hero
-    val all = state.episodes
+    val all = state.homePool
     val heroId = hero?.id
     val used = HashSet<String>().apply {
         heroId?.let(::add)

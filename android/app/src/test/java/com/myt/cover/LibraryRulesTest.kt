@@ -36,7 +36,8 @@ class LibraryRulesTest {
         assertEquals("list", LibraryRules.normalizeView("list"))
         assertEquals("all", LibraryRules.normalizeChip(null))
         assertEquals("unread", LibraryRules.normalizeChip("unread"))
-        assertEquals(setOf("hwmym", "99pi", "daily", "office", "hidden"), LibraryRules.DEFAULT_SUBSCRIPTIONS)
+        assertTrue("首次安装不预置订阅", LibraryRules.DEFAULT_SUBSCRIPTIONS.isEmpty())
+        assertEquals(setOf("hwmym", "99pi", "daily", "office", "hidden"), LibraryRules.LEGACY_DEFAULT_SUBSCRIPTIONS)
     }
 
     @Test

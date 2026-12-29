@@ -408,6 +408,7 @@ class ExpressiveBridge internal constructor(
     private var cachedDownloaded: Set<String>? = null
     private var cachedInboxKey: List<Any?>? = null
     private var cachedEpisodes: List<ExEpisode> = emptyList()
+    private var cachedLibraryEpisodes: List<ExEpisode> = emptyList()
     private var cachedFavoriteEpisodes: List<ExEpisode> = emptyList()
     private var cachedById: Map<String, ExEpisode> = emptyMap()
     private var cachedUnreadCount: Int = 0
@@ -551,6 +552,7 @@ class ExpressiveBridge internal constructor(
                 cachedDownloaded = downloaded
                 cachedInboxKey = inboxKey
                 cachedEpisodes = list
+                cachedLibraryEpisodes = list.filter { it.show.id in vm.subscriptions }
                 cachedFavoriteEpisodes = ExpressiveMapping.favorites(shows, { id -> vm.episodesOf(id) }, favorites, downloaded)
                 cachedById = list.associateBy { it.id }
                 cachedUnreadCount = newIds.size
@@ -610,6 +612,10 @@ class ExpressiveBridge internal constructor(
                                 transcript = if (lines.isNotEmpty()) lines else e.transcript,
                             )
                         }
+                    }
+                    val enrichedNow = enrichedResult.firstOrNull { it.id == nowId }
+                    if (enrichedNow != null && cachedLibraryEpisodes.any { it.id == nowId }) {
+                        cachedLibraryEpisodes = cachedLibraryEpisodes.map { e -> if (e.id == nowId) enrichedNow else e }
                     }
                 }
                 episodes = enrichedResult
@@ -1509,6 +1515,7 @@ class ExpressiveBridge internal constructor(
                 glass = vm.glassQualityMode != GlassQuality.OFF,
                 glassStrength = look.glassStrength,
                 episodes = episodes,
+                libraryEpisodes = cachedLibraryEpisodes,
                 queue = queue,
                 nowPlayingId = nowId,
                 positionMs = if (hasMedia) pb.positionMs else savedMs,

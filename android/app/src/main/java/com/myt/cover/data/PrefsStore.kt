@@ -319,6 +319,24 @@ class PrefsStore(context: Context) {
     val hasSubscriptionsPref: Boolean
         get() = sp.contains("subscriptions")
 
+    /** 旧版原型演示默认订阅（hwmym / 99pi / daily / office / hidden）是否已完成一次性清理。 */
+    var legacySubscriptionDefaultsCleared: Boolean
+        get() = sp.getBoolean("legacy_sub_defaults_cleared", false)
+        set(value) = sp.edit().putBoolean("legacy_sub_defaults_cleared", value).apply()
+
+    /** 搜索页最近搜索：真实搜索后落盘，最近在前，最多 8 条；首次安装为空。 */
+    var recentSearches: List<String>
+        get() = sp.getString("recent_searches", "")
+            ?.split('\n')
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.distinct()
+            ?.take(8)
+            ?: emptyList()
+        set(value) = sp.edit()
+            .putString("recent_searches", value.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(8).joinToString("\n"))
+            .apply()
+
     /** 更新日历中隐藏的节目（默认空 = 所有已订阅节目都显示；只存被关掉的，新订阅默认显示）。 */
     var calendarHiddenShows: Set<String>
         get() = sp.getStringSet("calendar_hidden_shows", emptySet())?.toSet() ?: emptySet()

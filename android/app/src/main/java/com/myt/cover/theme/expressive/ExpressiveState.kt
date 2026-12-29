@@ -1209,6 +1209,8 @@ data class ExUiState(
     val matter: Boolean = false,
     val dynamicColor: Boolean = true,
     val episodes: List<ExEpisode> = emptyList(),
+    /** 首页 / 播客库单集池：只含已订阅节目；null = 调用方未提供（演示与单测回落 [episodes]）。 */
+    val libraryEpisodes: List<ExEpisode>? = null,
     val homeFilter: ExHomeFilter = ExHomeFilter.All,
     val heroId: String? = null,
     val nowPlayingId: String? = null,
@@ -1582,9 +1584,13 @@ data class ExUiState(
     val replayEpisodes: List<ExEpisode>
         get() = history.asSequence().filter { it.finished }.mapNotNull { it.episode }.distinctBy { it.id }.toList()
 
+    /** 首页/播客聚合使用的单集池：正式数据仅含已订阅节目；演示/单测未提供时回落全量目录。 */
+    val homePool: List<ExEpisode>
+        get() = libraryEpisodes ?: episodes
+
     /** 每个节目目录里的第一集（保持目录顺序）。 */
     val latestEpisodes: List<ExEpisode>
-        get() = episodes.groupBy { it.show.id }.values.mapNotNull { it.firstOrNull() }
+        get() = homePool.groupBy { it.show.id }.values.mapNotNull { it.firstOrNull() }
 
     private val resumeHero: ExEpisode?
         get() = resumeHistory.firstNotNullOfOrNull { it.episode }
@@ -1592,7 +1598,7 @@ data class ExUiState(
     /** Hero 选片优先级：显式指定 → 正在播放 → 有进度的续播 → 最新未读新单集 → 最近更新首集。 */
     val hero: ExEpisode?
         get() = episode(heroId) ?: episode(nowPlayingId) ?: resumeHero
-            ?: episodes.firstOrNull { it.isNew } ?: latestEpisodes.firstOrNull()
+            ?: homePool.firstOrNull { it.isNew } ?: latestEpisodes.firstOrNull()
 
     val heroReason: ExHeroReason
         get() {
@@ -1634,9 +1640,9 @@ data class ExUiState(
     val progress: Float
         get() = if (durationMs <= 0L) 0f else (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
 
-    fun count(filter: ExHomeFilter): Int = episodes.count { filter.matches(it) }
+    fun count(filter: ExHomeFilter): Int = homePool.count { filter.matches(it) }
 
-    val homeEpisodes: List<ExEpisode> get() = episodes.filter { homeFilter.matches(it) }
+    val homeEpisodes: List<ExEpisode> get() = homePool.filter { homeFilter.matches(it) }
 
     /** 电台首页 Hero：正在播的台；没有活动台时回落到收藏 / 自建 / 目录首台（文案改「继续收听」）。 */
     val radioHero: ExStation?

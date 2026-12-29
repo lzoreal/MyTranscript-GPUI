@@ -14,8 +14,11 @@ object LibraryRules {
     val VIEWS = listOf("wall", "grid", "list")
     val CHIPS = listOf("all", "recent", "unread", "cat")
 
-    /** 首次安装默认订阅，逐项对齐原型 app.js 的 S.subs。 */
-    val DEFAULT_SUBSCRIPTIONS = setOf("hwmym", "99pi", "daily", "office", "hidden")
+    /** 首次安装不预置订阅：用户从发现/搜索/全部节目中自行订阅。 */
+    val DEFAULT_SUBSCRIPTIONS = emptySet<String>()
+
+    /** 旧版本首次安装写过的原型演示订阅；升级时由 ViewModel 一次性清掉。 */
+    val LEGACY_DEFAULT_SUBSCRIPTIONS = setOf("hwmym", "99pi", "daily", "office", "hidden")
 
     fun normalizeView(raw: String?): String =
         raw?.takeIf { it in VIEWS } ?: "wall"
