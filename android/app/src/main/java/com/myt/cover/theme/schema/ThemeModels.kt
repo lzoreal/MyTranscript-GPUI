@@ -145,6 +145,226 @@ data class ResolvedStyle(
     }
 }
 
+enum class AssetKind(val key: String) {
+    Font("font"),
+    Image("image");
+
+    companion object {
+        fun fromKey(raw: String?): AssetKind = entries.firstOrNull { it.key == raw } ?: Image
+    }
+}
+
+/** 主题包里的一个资源引用；`path` 相对主题包 `assets/` 的正斜杠路径。 */
+data class ThemeAsset(
+    val id: String,
+    val kind: AssetKind,
+    val path: String,
+    val sha256: String? = null,
+    val bytes: Long? = null,
+) {
+    companion object {
+        internal fun fromJson(o: JSONObject): ThemeAsset = ThemeAsset(
+            id = o.optString("id", ""),
+            kind = AssetKind.fromKey(o.optString("kind", "image")),
+            path = o.optString("path", ""),
+            sha256 = o.optStringOrNull("sha256"),
+            bytes = (o.opt("bytes") as? Number)?.toLong(),
+        )
+    }
+}
+
+enum class BackgroundFit(val key: String) {
+    Cover("cover"),
+    Contain("contain"),
+    Tile("tile"),
+    Stretch("stretch");
+
+    companion object {
+        fun fromKey(raw: String?): BackgroundFit = entries.firstOrNull { it.key == raw } ?: Cover
+    }
+}
+
+data class BackgroundLayer(
+    val asset: String,
+    val fit: BackgroundFit = BackgroundFit.Cover,
+    val opacity: Float = 1f,
+    val blur: Float = 0f,
+    val dim: Float = 0f,
+) {
+    companion object {
+        internal fun fromJson(o: JSONObject): BackgroundLayer = BackgroundLayer(
+            asset = o.optString("asset", ""),
+            fit = BackgroundFit.fromKey(o.optString("fit", "cover")),
+            opacity = o.optDouble("opacity", 1.0).toFloat(),
+            blur = o.optDouble("blur", 0.0).toFloat(),
+            dim = o.optDouble("dim", 0.0).toFloat(),
+        )
+    }
+}
+
+data class ThemeBackground(
+    val light: BackgroundLayer? = null,
+    val dark: BackgroundLayer? = null,
+) {
+    val isEmpty: Boolean get() = light == null && dark == null
+
+    /** 缺当前模式时回退另一模式，与 Rust `for_mode` 一致。 */
+    fun forMode(isDark: Boolean): BackgroundLayer? =
+        if (isDark) dark ?: light else light ?: dark
+
+    companion object {
+        internal fun fromJson(o: JSONObject?): ThemeBackground {
+            if (o == null) return ThemeBackground()
+            return ThemeBackground(
+                light = o.optJSONObject("light")?.let { BackgroundLayer.fromJson(it) },
+                dark = o.optJSONObject("dark")?.let { BackgroundLayer.fromJson(it) },
+            )
+        }
+    }
+}
+
+data class NineSlice(
+    val asset: String,
+    val slice: Float,
+    val tile: Boolean = false,
+    val opacity: Float = 1f,
+) {
+    companion object {
+        internal fun fromJson(o: JSONObject): NineSlice = NineSlice(
+            asset = o.optString("asset", ""),
+            slice = o.optDouble("slice", 1.0).toFloat(),
+            tile = o.optBoolean("tile", false),
+            opacity = o.optDouble("opacity", 1.0).toFloat(),
+        )
+    }
+}
+
+enum class EffectKind(val key: String) {
+    None("none"),
+    Glow("glow"),
+    Scanlines("scanlines"),
+    Grain("grain"),
+    Ripple("ripple");
+
+    companion object {
+        fun fromKey(raw: String?): EffectKind = entries.firstOrNull { it.key == raw } ?: None
+    }
+}
+
+data class ThemeEffects(
+    val background: EffectKind = EffectKind.None,
+    val intensity: Float = 0.5f,
+    val coverGlow: Boolean = false,
+) {
+    companion object {
+        val DEFAULT = ThemeEffects()
+
+        internal fun fromJson(o: JSONObject?): ThemeEffects {
+            if (o == null) return DEFAULT
+            return ThemeEffects(
+                background = EffectKind.fromKey(o.optString("background", "none")),
+                intensity = o.optDouble("intensity", 0.5).toFloat(),
+                coverGlow = o.optBoolean("cover_glow", false),
+            )
+        }
+    }
+}
+
+enum class SurfaceRole(val key: String) {
+    Bg("bg"),
+    Panel("panel"),
+    Panel2("panel2"),
+    Accent("accent"),
+    Accent2("accent2"),
+    Nav("nav"),
+    Track("track"),
+    Transparent("transparent");
+
+    companion object {
+        fun fromKey(raw: String?): SurfaceRole? = entries.firstOrNull { it.key == raw }
+    }
+}
+
+enum class FontRole(val key: String) {
+    Ui("ui"),
+    Body("body"),
+    Title("title"),
+    Mono("mono");
+
+    companion object {
+        fun fromKey(raw: String?): FontRole? = entries.firstOrNull { it.key == raw }
+    }
+}
+
+data class Recipe(
+    val surface: SurfaceRole? = null,
+    val border: SurfaceRole? = null,
+    val text: SurfaceRole? = null,
+    val radius: Float? = null,
+    val borderWidth: Float? = null,
+    val shadow: Float? = null,
+    val blur: Float? = null,
+    val padding: Float? = null,
+    val font: FontRole? = null,
+) {
+    companion object {
+        internal fun fromJson(o: JSONObject): Recipe = Recipe(
+            surface = SurfaceRole.fromKey(o.optStringOrNull("surface")),
+            border = SurfaceRole.fromKey(o.optStringOrNull("border")),
+            text = SurfaceRole.fromKey(o.optStringOrNull("text")),
+            radius = o.optDoubleOrNull("radius")?.toFloat(),
+            borderWidth = o.optDoubleOrNull("border_width")?.toFloat(),
+            shadow = o.optDoubleOrNull("shadow")?.toFloat(),
+            blur = o.optDoubleOrNull("blur")?.toFloat(),
+            padding = o.optDoubleOrNull("padding")?.toFloat(),
+            font = FontRole.fromKey(o.optStringOrNull("font")),
+        )
+    }
+}
+
+data class ThemeLayout(
+    val shell: String = "side",
+    val home: String = "ledger",
+    val library: String = "grid",
+    val player: String = "dock",
+    val transcript: String = "flow",
+    val settings: String = "sidebar",
+    val homeModules: List<String> = HOME_MODULES,
+    val libraryModules: List<String> = LIBRARY_MODULES,
+) {
+    companion object {
+        val HOME_MODULES: List<String> = listOf("hero", "search", "continue", "latest", "shows", "picks")
+        val LIBRARY_MODULES: List<String> = listOf("search", "tabs", "groups", "shows", "episodes")
+        val DEFAULT = ThemeLayout()
+
+        internal fun fromJson(o: JSONObject?): ThemeLayout {
+            if (o == null) return DEFAULT
+            fun text(key: String, fallback: String): String =
+                o.optString(key, fallback).ifEmpty { fallback }
+            return ThemeLayout(
+                shell = text("shell", "side"),
+                home = text("home", "ledger"),
+                library = text("library", "grid"),
+                player = text("player", "dock"),
+                transcript = text("transcript", "flow"),
+                settings = text("settings", "sidebar"),
+                homeModules = stringList(o, "home_modules", HOME_MODULES),
+                libraryModules = stringList(o, "library_modules", LIBRARY_MODULES),
+            )
+        }
+
+        private fun stringList(o: JSONObject, key: String, fallback: List<String>): List<String> {
+            val arr = o.optJSONArray(key) ?: return fallback
+            val out = ArrayList<String>(arr.length())
+            for (i in 0 until arr.length()) {
+                val item = arr.opt(i)
+                if (item is String) out.add(item)
+            }
+            return out.ifEmpty { fallback }
+        }
+    }
+}
+
 data class ResolvedTheme(
     val id: String,
     val name: String,
@@ -152,12 +372,36 @@ data class ResolvedTheme(
     val dark: Boolean,
     val tokens: ResolvedTokens,
     val style: ResolvedStyle,
+    val layout: ThemeLayout = ThemeLayout.DEFAULT,
+    val assets: List<ThemeAsset> = emptyList(),
+    val background: ThemeBackground = ThemeBackground(),
+    val cardBackground: NineSlice? = null,
+    val effects: ThemeEffects = ThemeEffects.DEFAULT,
+    val recipes: Map<String, Recipe> = emptyMap(),
 ) {
+    fun asset(id: String): ThemeAsset? = assets.firstOrNull { it.id == id }
+
+    fun recipe(slot: String): Recipe? = recipes[slot]
+
     companion object {
         fun fromJson(o: JSONObject): ResolvedTheme? {
             val mode = ThemeMode.fromKey(o.optString("mode", "")) ?: return null
             val tokens = o.optJSONObject("tokens") ?: return null
             val style = o.optJSONObject("style") ?: return null
+            val assets = ArrayList<ThemeAsset>()
+            o.optJSONArray("assets")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    arr.optJSONObject(i)?.let { assets.add(ThemeAsset.fromJson(it)) }
+                }
+            }
+            val recipes = LinkedHashMap<String, Recipe>()
+            o.optJSONObject("recipes")?.let { obj ->
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val slot = keys.next()
+                    obj.optJSONObject(slot)?.let { recipes[slot] = Recipe.fromJson(it) }
+                }
+            }
             return ResolvedTheme(
                 id = o.optString("id", ""),
                 name = o.optString("name", ""),
@@ -165,6 +409,12 @@ data class ResolvedTheme(
                 dark = o.optBoolean("dark", mode == ThemeMode.Dark),
                 tokens = ResolvedTokens.fromJson(tokens),
                 style = ResolvedStyle.fromJson(style),
+                layout = ThemeLayout.fromJson(o.optJSONObject("layout")),
+                assets = assets,
+                background = ThemeBackground.fromJson(o.optJSONObject("background")),
+                cardBackground = o.optJSONObject("card_background")?.let { NineSlice.fromJson(it) },
+                effects = ThemeEffects.fromJson(o.optJSONObject("effects")),
+                recipes = recipes,
             )
         }
     }
@@ -213,4 +463,9 @@ object ThemeColor {
 internal fun JSONObject.optDoubleOrNull(key: String): Double? {
     if (!has(key) || isNull(key)) return null
     return (opt(key) as? Number)?.toDouble()
+}
+
+internal fun JSONObject.optStringOrNull(key: String): String? {
+    if (!has(key) || isNull(key)) return null
+    return optString(key, "")
 }

@@ -221,6 +221,84 @@ class ThemeSchemaTest {
     }
 
     @Test
+    fun resolvedThemeExposesLayoutAssetsBackgroundEffectsAndRecipes() {
+        val full = """
+            { "schema": 1, "id": "night-study", "name": "夜读",
+              "light": { "bg": "#f6f3ec", "panel": "#fffdf8", "ink": "#1c1a16", "accent": "#7a4b12" },
+              "dark": { "bg": "#14120f", "panel": "#1d1a16", "ink": "#efe9dc", "accent": "#d8a35a" },
+              "style": {
+                "radius": 10, "card_radius": 16, "border_width": 2, "shadow": 0.8, "blur": 4, "serif": true,
+                "font_ui": "Inter", "font_title": "Georgia",
+                "card_background": { "asset": "card-nine", "slice": 24, "tile": true, "opacity": 0.9 }
+              },
+              "layout": {
+                "shell": "top", "home": "editorial", "library": "list", "player": "stage",
+                "transcript": "paper", "settings": "cards",
+                "home_modules": ["hero", "latest"], "library_modules": ["search", "shows"]
+              },
+              "assets": [
+                { "id": "paper-bg", "kind": "image", "path": "backgrounds/paper.jpg", "bytes": 1234 },
+                { "id": "card-nine", "kind": "image", "path": "cards/nine.png" },
+                { "id": "body-font", "kind": "font", "path": "fonts/body.ttf" }
+              ],
+              "background": {
+                "dark": { "asset": "paper-bg", "fit": "contain", "opacity": 0.8, "blur": 4, "dim": 0.2 }
+              },
+              "effects": { "background": "scanlines", "intensity": 0.4, "cover_glow": true },
+              "recipes": {
+                "card": { "surface": "panel", "border": "panel2", "text": "accent",
+                          "radius": 14, "border_width": 2, "padding": 12, "font": "body" },
+                "button": { "surface": "accent", "text": "panel", "radius": 12 }
+              }
+            }
+        """.trimIndent()
+        val result = ThemeSchema.resolve(full, ThemeMode.Dark)
+        assertTrue(result is ThemeResolveResult.Ok)
+        val theme = (result as ThemeResolveResult.Ok).theme
+        assertEquals(10f, theme.style.radius!!, 0.0001f)
+        assertEquals(16f, theme.style.cardRadius!!, 0.0001f)
+        assertEquals(2f, theme.style.borderWidth, 0.0001f)
+        assertEquals(4f, theme.style.blur, 0.0001f)
+        assertTrue(theme.style.serif)
+        assertEquals("Inter", theme.style.fontUi)
+        assertEquals("Georgia", theme.style.fontTitle)
+        val cardBg = theme.cardBackground!!
+        assertEquals("card-nine", cardBg.asset)
+        assertEquals(24f, cardBg.slice, 0.0001f)
+        assertTrue(cardBg.tile)
+        assertEquals(0.9f, cardBg.opacity, 0.0001f)
+        assertEquals("top", theme.layout.shell)
+        assertEquals("editorial", theme.layout.home)
+        assertEquals(listOf("hero", "latest"), theme.layout.homeModules)
+        assertEquals(listOf("search", "shows"), theme.layout.libraryModules)
+        assertEquals(3, theme.assets.size)
+        val bgAsset = theme.asset("paper-bg")!!
+        assertEquals(AssetKind.Image, bgAsset.kind)
+        assertEquals(1234L, bgAsset.bytes)
+        assertEquals(AssetKind.Font, theme.asset("body-font")!!.kind)
+        val layer = theme.background.forMode(isDark = true)!!
+        assertEquals("paper-bg", layer.asset)
+        assertEquals(BackgroundFit.Contain, layer.fit)
+        assertEquals(0.8f, layer.opacity, 0.0001f)
+        assertEquals(4f, layer.blur, 0.0001f)
+        assertEquals(0.2f, layer.dim, 0.0001f)
+        assertEquals(EffectKind.Scanlines, theme.effects.background)
+        assertEquals(0.4f, theme.effects.intensity, 0.0001f)
+        assertTrue(theme.effects.coverGlow)
+        val card = theme.recipe("card")!!
+        assertEquals(SurfaceRole.Panel, card.surface)
+        assertEquals(SurfaceRole.Panel2, card.border)
+        assertEquals(SurfaceRole.Accent, card.text)
+        assertEquals(14f, card.radius!!, 0.0001f)
+        assertEquals(2f, card.borderWidth!!, 0.0001f)
+        assertEquals(12f, card.padding!!, 0.0001f)
+        assertEquals(FontRole.Body, card.font)
+        assertEquals(SurfaceRole.Accent, theme.recipe("button")!!.surface)
+        // 浅色模式缺背景层时回退到 dark 层，与 Rust `for_mode` 一致。
+        assertEquals("paper-bg", theme.background.forMode(isDark = false)!!.asset)
+    }
+
+    @Test
     fun resolvedThemeMapsToExpressivePalette() {
         val darkTheme = """
             { "schema": 1, "id": "night", "name": "Night",
