@@ -1,7 +1,281 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-29T10:49:08Z",
+  "generatedAt": "2026-12-29T11:52:15Z",
   "lists": [
+    {
+      "id": "theweek-2026",
+      "outlet": "The Week",
+      "year": 2026,
+      "title": "Best podcasts of 2026 by genre: from true crime to history",
+      "url": "https://theweek.com/podcasts/best-podcasts-of-2026-by-genre-from-true-crime-to-history",
+      "language": "en",
+      "kind": "unranked",
+      "sourceType": "genre_selection",
+      "completeness": "complete",
+      "coverage": {
+        "collected": 40,
+        "total": 40
+      },
+      "note": "The Week 2026 年度按类型编辑精选（2026-12-28 发布），覆盖过去一年左右的节目；原文无排名，按 8 个原始类别分组。",
+      "sections": [
+        {
+          "name": "art-literature",
+          "title": "Art & Literature",
+          "ranked": false,
+          "entries": [
+            {
+              "rank": null,
+              "name": "Waldy and Bendy’s Adventures in Art",
+              "showId": "waldy-and-bendys-adventures-in-art"
+            },
+            {
+              "rank": null,
+              "name": "Stories of Art",
+              "showId": "stories-of-art"
+            },
+            {
+              "rank": null,
+              "name": "The Book Club",
+              "showId": "the-book-club"
+            },
+            {
+              "rank": null,
+              "name": "A Great Book with Barack Obama",
+              "showId": "a-great-book-with-barack-obama"
+            }
+          ]
+        },
+        {
+          "name": "comedy",
+          "title": "Comedy",
+          "ranked": false,
+          "entries": [
+            {
+              "rank": null,
+              "name": "The Harry Hill Show",
+              "showId": "the-harry-hill-show"
+            },
+            {
+              "rank": null,
+              "name": "Archive of Pop Culture",
+              "showId": "josh-widdicombes-archive-of-pop-culture"
+            },
+            {
+              "rank": null,
+              "name": "Conan O’Brien Needs a Friend",
+              "showId": "conan-obrien-needs-a-friend"
+            }
+          ]
+        },
+        {
+          "name": "society",
+          "title": "Society",
+          "ranked": false,
+          "entries": [
+            {
+              "rank": null,
+              "name": "The Reith Lectures",
+              "showId": "the-reith-lectures"
+            },
+            {
+              "rank": null,
+              "name": "Everything Is Fake (And Nobody Cares)",
+              "showId": "everything-is-fake"
+            },
+            {
+              "rank": null,
+              "name": "About the Girls",
+              "showId": "about-the-girls"
+            },
+            {
+              "rank": null,
+              "name": "In Our Time",
+              "showId": "in-our-time"
+            },
+            {
+              "rank": null,
+              "name": "Autocracy in America",
+              "showId": "autocracy-in-america"
+            },
+            {
+              "rank": null,
+              "name": "Dan Taberski's Manifesto",
+              "showId": "dan-taberski-s-manifesto"
+            },
+            {
+              "rank": null,
+              "name": "Foundling",
+              "showId": "foundling"
+            },
+            {
+              "rank": null,
+              "name": "Stuff Matters",
+              "showId": "stuff-matters"
+            },
+            {
+              "rank": null,
+              "name": "The Walkers",
+              "showId": "the-walkers"
+            }
+          ]
+        },
+        {
+          "name": "drama",
+          "title": "Drama",
+          "ranked": false,
+          "entries": [
+            {
+              "rank": null,
+              "name": "Bram Stoker's Dracula",
+              "showId": "bram-stokers-dracula"
+            },
+            {
+              "rank": null,
+              "name": "Pride and Prejudice",
+              "showId": "pride-and-prejudice"
+            },
+            {
+              "rank": null,
+              "name": "Intimacy",
+              "showId": "arc"
+            },
+            {
+              "rank": null,
+              "name": "Exoplanet",
+              "showId": "exoplanet"
+            },
+            {
+              "rank": null,
+              "name": "Sober Companion",
+              "showId": "arc"
+            },
+            {
+              "rank": null,
+              "name": "The School Run",
+              "showId": "the-school-run"
+            }
+          ]
+        },
+        {
+          "name": "music",
+          "title": "Music",
+          "ranked": false,
+          "entries": [
+            {
+              "rank": null,
+              "name": "Key Changes: Radio 3's Essential History of Classical Music",
+              "showId": "key-changes"
+            },
+            {
+              "rank": null,
+              "name": "The Rise and Fall of... The Smiths",
+              "showId": "the-rise-and-fall-of"
+            },
+            {
+              "rank": null,
+              "name": "Hit That Perfect Beat: The London Records Story",
+              "showId": "hit-that-perfect-beat"
+            },
+            {
+              "rank": null,
+              "name": "Legend: The Miles Davis Story",
+              "showId": "legend"
+            }
+          ]
+        },
+        {
+          "name": "history",
+          "title": "History",
+          "ranked": false,
+          "entries": [
+            {
+              "rank": null,
+              "name": "A History of the United States in 100 Objects",
+              "showId": "a-history-of-the-united-states-in-100-objects"
+            },
+            {
+              "rank": null,
+              "name": "Invisible Hands: The American Century",
+              "showId": "the-history-podcast"
+            },
+            {
+              "rank": null,
+              "name": "The Hitler Diaries Scandal",
+              "showId": "the-history-podcast"
+            },
+            {
+              "rank": null,
+              "name": "Tocqueville Road Trip",
+              "showId": "tocqueville-road-trip"
+            },
+            {
+              "rank": null,
+              "name": "Real Vikings",
+              "showId": "real-vikings"
+            }
+          ]
+        },
+        {
+          "name": "true-crime",
+          "title": "True Crime",
+          "ranked": false,
+          "entries": [
+            {
+              "rank": null,
+              "name": "Blood Memory",
+              "showId": "blood-memory"
+            },
+            {
+              "rank": null,
+              "name": "Intrigue: To Catch a King",
+              "showId": "intrigue"
+            },
+            {
+              "rank": null,
+              "name": "The Mindhunter",
+              "showId": "the-mindhunter"
+            },
+            {
+              "rank": null,
+              "name": "The Last 12 Weeks",
+              "showId": "the-last-12-weeks"
+            }
+          ]
+        },
+        {
+          "name": "science-sport-more",
+          "title": "Science, Sport & More",
+          "ranked": false,
+          "entries": [
+            {
+              "rank": null,
+              "name": "The Rest Is Science",
+              "showId": "the-rest-is-science"
+            },
+            {
+              "rank": null,
+              "name": "Better Known",
+              "showId": "better-known"
+            },
+            {
+              "rank": null,
+              "name": "Foul Play",
+              "showId": "foul-play"
+            },
+            {
+              "rank": null,
+              "name": "Our Copa",
+              "showId": "our-copa"
+            },
+            {
+              "rank": null,
+              "name": "Get Birding",
+              "showId": "get-birding"
+            }
+          ]
+        }
+      ]
+    },
     {
       "id": "edison-top50-2026-q2",
       "outlet": "Edison Research at SSRS",
@@ -21723,7 +21997,8 @@
       "name": "Arc",
       "language": "en",
       "aliases": [
-        "Intimacy"
+        "Intimacy",
+        "Sober Companion"
       ],
       "feedUrl": "https://podcasts.files.bbci.co.uk/p0fds1bs.rss",
       "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/58/26/2f/58262f0f-b28c-407b-87aa-99f1d4148779/mza_4329504238236032800.jpg/600x600bb.jpg",
@@ -22248,7 +22523,8 @@
       "name": "Hit That Perfect Beat",
       "language": "en",
       "aliases": [
-        "Hit That Perfect Beat – The London Records Story"
+        "Hit That Perfect Beat – The London Records Story",
+        "Hit That Perfect Beat: The London Records Story"
       ],
       "feedUrl": "https://feeds.acast.com/public/shows/69c128043bbfcfe8db4fba20",
       "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/f3/da/44/f3da445a-769b-2f35-7a30-a9e4ace71d38/mza_5213224074590005326.jpeg/600x600bb.jpg",
@@ -22825,7 +23101,8 @@
       "name": "The History Podcast",
       "language": "en",
       "aliases": [
-        "Invisible Hands: The American Century"
+        "Invisible Hands: The American Century",
+        "The Hitler Diaries Scandal"
       ],
       "feedUrl": "https://podcasts.files.bbci.co.uk/m001z66c.rss",
       "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/29/f9/0f/29f90f22-57c9-b6eb-4732-f7093984c660/mza_12965013722868010677.jpg/600x600bb.jpg",
@@ -24810,7 +25087,8 @@
       "name": "The Rise and Fall of ...",
       "language": "en",
       "aliases": [
-        "The Rise and Fall of ... Indie Sleaze"
+        "The Rise and Fall of ... Indie Sleaze",
+        "The Rise and Fall of... The Smiths"
       ],
       "feedUrl": "https://podcasts.files.bbci.co.uk/p0ftp7pt.rss",
       "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/04/b2/9c/04b29c03-84f8-6611-7f0a-6ef234595500/mza_11321334437291886601.jpg/600x600bb.jpg",
@@ -40655,6 +40933,332 @@
       "appleUrl": "https://podcasts.apple.com/us/podcast/you-should-know-podcast/id1494064011?uo=4",
       "resolution": "apple",
       "resolutionNote": "us:You Should Know Podcast:matched"
+    },
+    {
+      "id": "waldy-and-bendys-adventures-in-art",
+      "name": "Waldy and Bendy’s Adventures in Art",
+      "language": "en",
+      "aliases": [
+        "Waldy and Bendy"
+      ],
+      "feedUrl": "https://feed.podbean.com/waldyandbendy/feed.xml",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts124/v4/e1/22/00/e12200aa-468e-c6c4-402e-dd02062d2429/mza_8649886408013440021.jpg/600x600bb.jpg",
+      "author": "ZCZ Films",
+      "genre": "Arts",
+      "episodeCount": 73,
+      "appleId": 1510587218,
+      "appleName": "Waldy and Bendy’s Adventures in Art",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/waldy-and-bendys-adventures-in-art/id1510587218?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Waldy and Bendy’s Adventures in Art:base:1510587218"
+    },
+    {
+      "id": "the-harry-hill-show",
+      "name": "The Harry Hill Show",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.acast.com/public/shows/6a993de1a389b713aeb67534",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/a7/86/73/a78673bd-8f82-4636-7e23-4d8bcbc6ed97/mza_12054880008783452582.jpeg/600x600bb.jpg",
+      "author": "The Harry Hill Show",
+      "genre": "Society & Culture",
+      "episodeCount": 100,
+      "appleId": 1742178595,
+      "appleName": "The Harry Hill Show",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-harry-hill-show/id1742178595?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:The Harry Hill Show:base:1742178595"
+    },
+    {
+      "id": "josh-widdicombes-archive-of-pop-culture",
+      "name": "Josh Widdicombe's Archive of Pop Culture",
+      "language": "en",
+      "aliases": [
+        "Archive of Pop Culture"
+      ],
+      "feedUrl": "https://feeds.captivate.fm/museum-of-pop-culture/",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/17/8c/77/178c7776-0302-7b61-d346-4e7d5f776612/mza_9949230203377267613.jpg/600x600bb.jpg",
+      "author": "Keep It Light Media",
+      "genre": "Comedy",
+      "episodeCount": 77,
+      "appleId": 1863943807,
+      "appleName": "Josh Widdicombe's Archive of Pop Culture",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/josh-widdicombes-archive-of-pop-culture/id1863943807?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Josh Widdicombe's Archive of Pop Culture:base:1863943807"
+    },
+    {
+      "id": "the-reith-lectures",
+      "name": "The Reith Lectures",
+      "language": "en",
+      "aliases": [
+        "Reith Lectures"
+      ],
+      "feedUrl": "https://podcasts.files.bbci.co.uk/b00729d9.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/1a/73/9d/1a739dcb-471e-896a-a93a-aa9cca5a50ce/mza_14978815171596890626.jpg/600x600bb.jpg",
+      "author": "BBC Radio 4",
+      "genre": "Society & Culture",
+      "episodeCount": 314,
+      "appleId": 318705261,
+      "appleName": "The Reith Lectures",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-reith-lectures/id318705261?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:The Reith Lectures:base:318705261"
+    },
+    {
+      "id": "everything-is-fake",
+      "name": "Everything Is Fake",
+      "language": "en",
+      "aliases": [
+        "Everything Is Fake (And Nobody Cares)"
+      ],
+      "feedUrl": "https://podcasts.files.bbci.co.uk/m001w207.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/99/db/43/99db43a9-39c6-d8bc-23a9-c7b052135cd6/mza_3514744363109902343.jpg/600x600bb.jpg",
+      "author": "BBC Radio 4",
+      "genre": "Technology",
+      "episodeCount": 19,
+      "appleId": 1728044298,
+      "appleName": "Everything Is Fake",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/everything-is-fake/id1728044298?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Everything Is Fake:base:1728044298"
+    },
+    {
+      "id": "about-the-girls",
+      "name": "About the Girls",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": null,
+      "artwork": "https://ichef.bbci.co.uk/images/ic/400x400/p0nb9c3f.jpg",
+      "author": "BBC Sounds",
+      "genre": "Society & Culture",
+      "episodeCount": 0,
+      "appleId": null,
+      "appleName": null,
+      "appleUrl": null,
+      "resolution": "unresolved",
+      "resolutionNote": "bbc-sounds-only:no-public-rss"
+    },
+    {
+      "id": "in-our-time",
+      "name": "In Our Time",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://podcasts.files.bbci.co.uk/b006qykl.rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/f3/12/e7/f312e703-b626-0091-5bdf-73d79cce25c5/mza_16900938594910783199.jpg/600x600bb.jpg",
+      "author": "BBC Radio 4",
+      "genre": "History",
+      "episodeCount": 1197,
+      "appleId": 73330895,
+      "appleName": "In Our Time",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/in-our-time/id73330895?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:In Our Time:base:73330895"
+    },
+    {
+      "id": "autocracy-in-america",
+      "name": "Autocracy in America",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.megaphone.fm/autocracyinamerica",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/39/5a/43/395a4305-a7a1-40cb-efa4-df6d4a6ff71f/mza_14064867098974009872.jpeg/600x600bb.jpg",
+      "author": "The Atlantic",
+      "genre": "Politics",
+      "episodeCount": 37,
+      "appleId": 1763234285,
+      "appleName": "Autocracy in America",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/autocracy-in-america/id1763234285?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Autocracy in America:base:1763234285"
+    },
+    {
+      "id": "stuff-matters",
+      "name": "Stuff Matters with Ed Conway",
+      "language": "en",
+      "aliases": [
+        "Stuff Matters"
+      ],
+      "feedUrl": "https://feeds.captivate.fm/stuff-matters/",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/66/ce/86/66ce8690-5ec0-2446-1e79-f761668e62ae/mza_12049652280805206107.jpg/600x600bb.jpg",
+      "author": "Sky News",
+      "genre": "Documentary",
+      "episodeCount": 11,
+      "appleId": 1563573558,
+      "appleName": "Stuff Matters with Ed Conway",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/stuff-matters-with-ed-conway/id1563573558?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Stuff Matters with Ed Conway:base:1563573558"
+    },
+    {
+      "id": "the-walkers",
+      "name": "The Walkers: The real Salt Path",
+      "language": "en",
+      "aliases": [
+        "The Walkers"
+      ],
+      "feedUrl": "https://feeds.acast.com/public/shows/69c1067e62f6c66afe8cf4b0",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/45/05/b6/4505b609-38dc-463f-f39b-b047a36dcb2c/mza_7913000048597976687.jpeg/600x600bb.jpg",
+      "author": "The Observer",
+      "genre": "News",
+      "episodeCount": 8,
+      "appleId": 1887499486,
+      "appleName": "The Walkers: The real Salt Path",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/the-walkers-the-real-salt-path/id1887499486?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:The Walkers: The real Salt Path:base:1887499486"
+    },
+    {
+      "id": "bram-stokers-dracula",
+      "name": "Bram Stoker's Dracula",
+      "language": "en",
+      "aliases": [
+        "Bram Stoker's Dracula (Audible)"
+      ],
+      "feedUrl": null,
+      "artwork": "https://m.media-amazon.com/images/I/51nLhYS-rhL._SL500_.jpg",
+      "author": "Audible Originals",
+      "genre": "Drama",
+      "episodeCount": 0,
+      "appleId": null,
+      "appleName": null,
+      "appleUrl": null,
+      "resolution": "unresolved",
+      "resolutionNote": "audible-original:no-public-rss"
+    },
+    {
+      "id": "pride-and-prejudice",
+      "name": "Pride and Prejudice",
+      "language": "en",
+      "aliases": [
+        "Pride and Prejudice (Audible)"
+      ],
+      "feedUrl": null,
+      "artwork": "https://m.media-amazon.com/images/I/518WZRzMndL._SL500_.jpg",
+      "author": "Audible Originals",
+      "genre": "Drama",
+      "episodeCount": 0,
+      "appleId": null,
+      "appleName": null,
+      "appleUrl": null,
+      "resolution": "unresolved",
+      "resolutionNote": "audible-original:no-public-rss"
+    },
+    {
+      "id": "exoplanet",
+      "name": "Exoplanet",
+      "language": "en",
+      "aliases": [
+        "Exoplanet (Audible)"
+      ],
+      "feedUrl": null,
+      "artwork": "https://m.media-amazon.com/images/I/51QMmltt5IL._SL500_.jpg",
+      "author": "Audible Originals · Andy Weir",
+      "genre": "Drama",
+      "episodeCount": 0,
+      "appleId": null,
+      "appleName": null,
+      "appleUrl": null,
+      "resolution": "unresolved",
+      "resolutionNote": "audible-original:no-public-rss"
+    },
+    {
+      "id": "the-school-run",
+      "name": "The School Run",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": null,
+      "artwork": null,
+      "author": "BBC Sounds",
+      "genre": "Drama",
+      "episodeCount": 0,
+      "appleId": null,
+      "appleName": null,
+      "appleUrl": null,
+      "resolution": "unresolved",
+      "resolutionNote": "bbc-sounds-only:no-public-rss"
+    },
+    {
+      "id": "key-changes",
+      "name": "Key Changes: Radio 3's Essential History of Classical Music",
+      "language": "en",
+      "aliases": [
+        "Key Changes"
+      ],
+      "feedUrl": null,
+      "artwork": "https://ichef.bbci.co.uk/images/ic/400x400/p0n6kcc9.jpg",
+      "author": "BBC Radio 3",
+      "genre": "Music",
+      "episodeCount": 0,
+      "appleId": null,
+      "appleName": null,
+      "appleUrl": null,
+      "resolution": "unresolved",
+      "resolutionNote": "bbc-sounds-only:no-public-rss"
+    },
+    {
+      "id": "tocqueville-road-trip",
+      "name": "Tocqueville Road Trip from The Economist",
+      "language": "en",
+      "aliases": [
+        "Tocqueville Road Trip"
+      ],
+      "feedUrl": "https://access.acast.com/rss/69e7c7181e1e812364e52084/default",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/03/d6/9d/03d69d72-d072-0ccb-a309-2a878f47d8b8/mza_2643074564668278483.jpeg/600x600bb.jpg",
+      "author": "The Economist",
+      "genre": "Politics",
+      "episodeCount": 7,
+      "appleId": 1896918330,
+      "appleName": "Tocqueville Road Trip from The Economist",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/tocqueville-road-trip-from-the-economist/id1896918330?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Tocqueville Road Trip from The Economist:base:1896918330"
+    },
+    {
+      "id": "real-vikings",
+      "name": "Real Vikings",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.acast.com/public/shows/real-vikings",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/b6/a1/fb/b6a1fb25-502a-1074-ad30-2b11f4ad07c5/mza_4684654594397029030.jpeg/600x600bb.jpg",
+      "author": "NOISER",
+      "genre": "History",
+      "episodeCount": 11,
+      "appleId": 1876255143,
+      "appleName": "Real Vikings",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/real-vikings/id1876255143?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Real Vikings:base:1876255143"
+    },
+    {
+      "id": "better-known",
+      "name": "Better Known",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://media.zencast.fm/better-known/rss",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts116/v4/4b/0f/e1/4b0fe1bd-bba6-5fe7-65e3-1195471d0b9f/mza_12754154851792453537.png/600x600bb.jpg",
+      "author": "Ivan Wise",
+      "genre": "Society & Culture",
+      "episodeCount": 461,
+      "appleId": 1302791677,
+      "appleName": "Better Known",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/better-known/id1302791677?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Better Known:base:1302791677"
+    },
+    {
+      "id": "our-copa",
+      "name": "Our Copa",
+      "language": "en",
+      "aliases": [],
+      "feedUrl": "https://feeds.megaphone.fm/HUHHN7133460982",
+      "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/e6/cf/6b/e6cf6b32-7bfe-7845-166b-519e6585fb7c/mza_4866634883677460274.jpeg/600x600bb.jpg",
+      "author": "VALOR Media Network Now",
+      "genre": "Sports",
+      "episodeCount": 8,
+      "appleId": 1896874897,
+      "appleName": "Our Copa",
+      "appleUrl": "https://podcasts.apple.com/us/podcast/our-copa/id1896874897?uo=4",
+      "resolution": "apple",
+      "resolutionNote": "us:Our Copa:base:1896874897"
     }
   ]
 }

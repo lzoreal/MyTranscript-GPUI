@@ -496,9 +496,9 @@ mod tests {
     fn real_snapshot_is_valid_and_respects_invariants() {
         let text = include_str!("../../../data/year-end-lists.json");
         let a = Archive::parse(text).expect("bundled year-end snapshot must parse");
-        assert_eq!(a.lists.len(), 142);
-        assert_eq!(a.shows.len(), 1400);
-        assert_eq!(a.entry_count(), 2736);
+        assert_eq!(a.lists.len(), 143);
+        assert_eq!(a.shows.len(), 1419);
+        assert_eq!(a.entry_count(), 2776);
         assert_eq!(
             a.lists
                 .iter()
@@ -532,7 +532,7 @@ mod tests {
                 .iter()
                 .filter(|l| l.source_type == "genre_selection")
                 .count(),
-            9
+            10
         );
         assert_eq!(
             a.lists
