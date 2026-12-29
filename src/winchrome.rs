@@ -4,6 +4,7 @@
 
 #[cfg(windows)]
 mod imp {
+    use std::sync::atomic::{AtomicIsize, Ordering};
     use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM, RECT};
     use windows_sys::Win32::Graphics::Dwm::{
         DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE,
@@ -12,9 +13,17 @@ mod imp {
     use windows_sys::Win32::System::Threading::GetCurrentProcessId;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         EnumWindows, GWL_STYLE, GetClientRect, GetForegroundWindow, GetWindowLongW, GetWindowRect,
-        GetWindowThreadProcessId, IsWindowVisible, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
-        SWP_NOSIZE, SWP_NOZORDER, SetWindowLongW, SetWindowPos,
+        GetWindowThreadProcessId, IsWindow, IsWindowVisible, SWP_FRAMECHANGED, SWP_NOACTIVATE,
+        SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowLongW, SetWindowPos,
     };
+
+    /// 主窗 HWND（在主窗创建回调里锁存）。悬浮迷你窗/字幕窗同进程且先枚举到，
+    /// 不能靠「第一个可见顶层窗口」猜主窗，否则去边框/DWM 染色会打到浮窗上。
+    static MAIN_WINDOW: AtomicIsize = AtomicIsize::new(0);
+
+    pub fn set_main_window(hwnd: isize) {
+        MAIN_WINDOW.store(hwnd, Ordering::Relaxed);
+    }
 
     /// `DWMWA_COLOR_NONE`：让 DWM 不画那圈 1px 描边。
     const COLOR_NONE: u32 = 0xFFFF_FFFF;
@@ -41,6 +50,14 @@ mod imp {
     }
 
     fn own_window() -> Option<HWND> {
+        let latched = MAIN_WINDOW.load(Ordering::Relaxed);
+        if latched != 0 {
+            let hwnd = latched as HWND;
+            // SAFETY: 只查询锁存句柄是否仍有效（窗口可能已经销毁，IsWindow 不访问用户内存）。
+            if unsafe { IsWindow(hwnd) } != 0 {
+                return Some(hwnd);
+            }
+        }
         let mut found = Found(std::ptr::null_mut());
         // SAFETY: 回调与 &mut found 都是活到本次调用返回的栈数据；EnumWindows 同步遍历、
         // 不保存回调指针，返回后 found 的所有权回到这里。
@@ -201,7 +218,10 @@ mod imp {
 }
 
 #[cfg(windows)]
-pub use imp::{apply, begin_drag};
+pub use imp::{apply, begin_drag, set_main_window};
+
+#[cfg(not(windows))]
+pub fn set_main_window(_hwnd: isize) {}
 
 #[cfg(not(windows))]
 pub fn apply(_bg: (u8, u8, u8), _ink: (u8, u8, u8)) {}

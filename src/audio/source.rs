@@ -526,7 +526,7 @@ fn spawn_hls_live(url: &str) -> io::Result<Box<dyn Read + Send + Sync>> {
     let ff = crate::video::ffmpeg_path().ok_or_else(|| {
         io::Error::new(io::ErrorKind::NotFound, "播放 HLS 电台需要本机安装 ffmpeg")
     })?;
-    let mut cmd = std::process::Command::new(ff);
+    let mut cmd = crate::proc::hidden(ff);
     cmd.args(hls_ffmpeg_args(url))
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())

@@ -134,14 +134,18 @@ mod win {
                 crate::log_debug!("smtc", "DisplayUpdater.Update 失败：{e}");
             }
         }
-        if st.dur_ms > 0
-            && let Ok(tl) = SystemMediaTransportControlsTimelineProperties::new()
-        {
+        // 时长未知（dur_ms=0）也要显式把时间线清零：否则系统媒体卡片会残留
+        // 上一集的时长/进度，切到直播或新集还没拿到元数据时显示错误进度条。
+        if let Ok(tl) = SystemMediaTransportControlsTimelineProperties::new() {
             let _ = tl.SetStartTime(ts(0));
             let _ = tl.SetMinSeekTime(ts(0));
             let _ = tl.SetEndTime(ts(st.dur_ms));
             let _ = tl.SetMaxSeekTime(ts(st.dur_ms));
-            let _ = tl.SetPosition(ts(st.pos_ms.min(st.dur_ms)));
+            let _ = tl.SetPosition(ts(if st.dur_ms > 0 {
+                st.pos_ms.min(st.dur_ms)
+            } else {
+                0
+            }));
             if let Err(e) = smtc.UpdateTimelineProperties(&tl) {
                 crate::log_debug!("smtc", "UpdateTimelineProperties 失败：{e}");
             }

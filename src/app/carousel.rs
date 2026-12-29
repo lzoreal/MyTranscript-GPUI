@@ -5,6 +5,57 @@
 use crate::app::*;
 use mt_core::carousel::{self, CarouselCard};
 
+/// 一张轮播卡的纯数据描述：在 UI 线程从文字稿/摘录挑好后交给后台线程逐张光栅化。
+struct CarouselSpec {
+    show: String,
+    title: String,
+    en: String,
+    zh: String,
+    time: String,
+    stem: String,
+}
+
+impl CarouselSpec {
+    fn render(&self, dir: &std::path::Path) -> crate::error::AppResult<std::path::PathBuf> {
+        let card = crate::sharecard::Card {
+            kind: crate::sharecard::Kind::Quote,
+            show: &self.show,
+            title: &self.title,
+            en: &self.en,
+            zh: &self.zh,
+            time: &self.time,
+            stem: self.stem.clone(),
+        };
+        crate::sharecard::render_to(&card, dir)
+    }
+}
+
+fn carousel_spec(
+    ep: &crate::data::Episode,
+    c: &CarouselCard,
+    safe: &str,
+    seq: usize,
+) -> CarouselSpec {
+    let en = if c.en.trim().is_empty() {
+        c.zh.as_str()
+    } else {
+        c.en.as_str()
+    };
+    let zh = if c.en.trim().is_empty() {
+        ""
+    } else {
+        c.zh.as_str()
+    };
+    CarouselSpec {
+        show: ep.show.clone(),
+        title: ep.title.clone(),
+        en: en.to_string(),
+        zh: zh.to_string(),
+        time: mt_core::clock(c.t as f32),
+        stem: format!("{safe}-{seq:02}"),
+    }
+}
+
 impl AppState {
     /// 循环切换轮播图导出张数：3 → 4 → 5 → 3。
     pub fn carousel_cycle_n(&mut self, cx: &mut Context<Self>) {
@@ -15,7 +66,7 @@ impl AppState {
         cx.notify();
     }
 
-    /// 导出本集金句轮播图（先摘录，再按信息量从文字稿选句）。
+    /// 导出本集金句轮播图（先摘录，再按信息量从文字稿选句，光栅化放后台线程）。
     pub fn carousel_export(&mut self, cx: &mut Context<Self>) {
         let Some(ep) = self.current_episode().cloned() else {
             self.toast("还没有在看的单集", cx);
@@ -56,69 +107,48 @@ impl AppState {
                 }
             })
             .collect();
+        let specs: Vec<CarouselSpec> = cards
+            .iter()
+            .enumerate()
+            .map(|(i, c)| carousel_spec(&ep, c, &safe, i + 1))
+            .collect();
         let dir = crate::app::dirs_export().join(format!("carousel-{safe}"));
-        let _ = std::fs::remove_dir_all(&dir);
-        let _ = std::fs::create_dir_all(&dir);
-        let mut ok = 0usize;
-        let mut first = String::new();
-        let mut fail: Option<String> = None;
-        for (i, c) in cards.iter().enumerate() {
-            let path = match self.render_carousel_card(&ep, c, &dir, &safe, i + 1) {
-                Ok(p) => p,
-                Err(e) => {
-                    fail = Some(e.to_string());
-                    break;
+        let tx = self.rt.bus().sender();
+        let ok = crate::task::spawn("carousel-export", move || {
+            let _ = std::fs::remove_dir_all(&dir);
+            let _ = std::fs::create_dir_all(&dir);
+            let mut ok = 0usize;
+            let mut first = String::new();
+            let mut fail: Option<String> = None;
+            for spec in &specs {
+                let path = match spec.render(&dir) {
+                    Ok(p) => p,
+                    Err(e) => {
+                        fail = Some(e.to_string());
+                        break;
+                    }
+                };
+                if first.is_empty() {
+                    first = path.display().to_string();
                 }
-            };
-            if first.is_empty() {
-                first = path.display().to_string();
+                ok += 1;
             }
-            ok += 1;
+            let res = if ok == 0 {
+                let why = fail.unwrap_or_else(|| "没有写出图片".to_string());
+                Err(format!("轮播图导出失败：{why}"))
+            } else {
+                Ok(match fail {
+                    Some(e) => format!(
+                        "已导出 {ok} 张轮播图（第 {} 张起失败：{e}）→ {first}",
+                        ok + 1
+                    ),
+                    None => format!("已导出 {ok} 张金句轮播图 → {first}"),
+                })
+            };
+            let _ = tx.send(crate::events::AppEvent::Carousel(res));
+        });
+        if !ok {
+            self.toast("轮播图导出失败：起后台线程失败，请重试。", cx);
         }
-        if ok == 0 {
-            let why = fail.unwrap_or_else(|| "没有写出图片".to_string());
-            self.toast(format!("轮播图导出失败：{why}"), cx);
-            return;
-        }
-        let msg = match fail {
-            Some(e) => format!(
-                "已导出 {ok} 张轮播图（第 {} 张起失败：{e}）→ {first}",
-                ok + 1
-            ),
-            None => format!("已导出 {ok} 张金句轮播图 → {first}"),
-        };
-        self.toast(msg, cx);
-    }
-
-    fn render_carousel_card(
-        &self,
-        ep: &crate::data::Episode,
-        c: &CarouselCard,
-        dir: &std::path::Path,
-        safe: &str,
-        seq: usize,
-    ) -> crate::error::AppResult<std::path::PathBuf> {
-        let time = mt_core::clock(c.t as f32);
-        let stem = format!("{safe}-{seq:02}");
-        let en = if c.en.trim().is_empty() {
-            c.zh.as_str()
-        } else {
-            c.en.as_str()
-        };
-        let zh = if c.en.trim().is_empty() {
-            ""
-        } else {
-            c.zh.as_str()
-        };
-        let card = crate::sharecard::Card {
-            kind: crate::sharecard::Kind::Quote,
-            show: &ep.show,
-            title: &ep.title,
-            en,
-            zh,
-            time: &time,
-            stem,
-        };
-        crate::sharecard::render_to(&card, dir)
     }
 }

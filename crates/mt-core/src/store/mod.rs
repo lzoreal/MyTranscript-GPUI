@@ -61,6 +61,10 @@ pub struct Saved {
     pub video_pos: Vec<PosItem>,
     #[serde(default)]
     pub subscribed: Vec<String>,
+    /// 用户是否动过订阅集合（含「退订全部」）。老档没有该字段：`subscribed` 为空时
+    /// 仍按首启默认保留全部内置订阅；有存档且显式为 true 时空列表也是用户的明确状态。
+    #[serde(default)]
+    pub subscribed_explicit: bool,
     /// 节目级设置：key 是节目 slug（真壳 `myt-showprefs`）。纯加字段，老档缺省为空表。
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pub show_prefs: HashMap<String, ShowPref>,
@@ -372,6 +376,7 @@ impl Default for Saved {
             excerpts: vec![],
             bites: vec![],
             subscribed: vec![],
+            subscribed_explicit: false,
             downloaded: vec![],
             queue: vec![],
             playlists: vec![],

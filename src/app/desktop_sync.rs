@@ -12,20 +12,23 @@ use std::time::Instant;
 impl AppState {
     /// 主进程侧：发布当前播放态。
     pub(crate) fn desktop_sync_publish(&mut self) {
-        let Some(ep) = self.current_episode().cloned() else {
+        let now = Instant::now();
+        // 没有当前集或正在播直播电台：发布空快照，让壁纸退出旧单集，
+        // 不能停在上一集继续外推进度。
+        let Some(ep) = self
+            .current_episode()
+            .cloned()
+            .filter(|_| !self.library.live())
+        else {
+            self.ui
+                .desktop_sync_mut()
+                .publish("", "", "", "", 0, 0, false, now);
             return;
         };
         let elapsed_ms = (self.library.elapsed().max(0.) * 1000.) as u64;
         let playing = self.library.playing();
         self.ui.desktop_sync_mut().publish(
-            &ep.id,
-            &ep.title,
-            &ep.show,
-            &ep.slug,
-            ep.seconds,
-            elapsed_ms,
-            playing,
-            Instant::now(),
+            &ep.id, &ep.title, &ep.show, &ep.slug, ep.seconds, elapsed_ms, playing, now,
         );
     }
 

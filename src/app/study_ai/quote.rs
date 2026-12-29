@@ -23,53 +23,65 @@ impl AppState {
             .unwrap_or_default();
         let time = mt_core::clock(cue.t as f32);
         let stem = format!("myt-quote-{}", cue.t as u32);
-        let card = crate::sharecard::Card {
-            kind: crate::sharecard::Kind::Quote,
-            show: &show,
-            title: &title,
-            en: &cue.en,
-            zh: cue.zh.as_deref().unwrap_or(""),
-            time: &time,
-            stem: stem.clone(),
-        };
+        let en = cue.en.clone();
+        let zh = cue.zh.as_deref().unwrap_or("").to_string();
+        // 复制文字：真壳 `cue.text / cue.zh / — 节目 · 集 · 时间`
+        let mut lines: Vec<String> = vec![en.clone()];
+        if let Some(z) = cue.zh.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            lines.push(z.to_string());
+        }
+        let meta = [show.as_str(), title.as_str(), time.as_str()]
+            .iter()
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join(" · ");
+        if !meta.is_empty() {
+            lines.push(format!("— {meta}"));
+        }
+        let text = lines.join("\n");
+        let stamp = [time.as_str(), show.as_str()]
+            .iter()
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join(" · ");
         // 预览缓存：跟存档同目录（`MYT_STATE_DIR` 注入时也落在 verify-state 里，不污染用户下载夹）
         let dir = crate::store::dir().join("quote-cards");
-        match crate::sharecard::render_to(&card, &dir) {
-            Ok(path) => {
-                // 复制文字：真壳 `cue.text / cue.zh / — 节目 · 集 · 时间`
-                let mut lines: Vec<String> = vec![cue.en.clone()];
-                if let Some(zh) = cue.zh.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-                    lines.push(zh.to_string());
-                }
-                let meta = [show.as_str(), title.as_str(), time.as_str()]
-                    .iter()
-                    .map(|s| s.trim())
-                    .filter(|s| !s.is_empty())
-                    .collect::<Vec<_>>()
-                    .join(" · ");
-                if !meta.is_empty() {
-                    lines.push(format!("— {meta}"));
-                }
-                let stamp = [time.as_str(), show.as_str()]
-                    .iter()
-                    .map(|s| s.trim())
-                    .filter(|s| !s.is_empty())
-                    .collect::<Vec<_>>()
-                    .join(" · ");
-                *self.ui.quote_card_mut() = Some(crate::state::ui::QuoteCard {
-                    path,
-                    text: lines.join("\n"),
-                    stamp,
-                    stem,
-                });
-                cx.notify();
-            }
-            Err(e) => self.toast(format!("生成失败：{e}"), cx),
+        let seq = {
+            *self.ui.quote_seq_mut() += 1;
+            self.ui.quote_seq()
+        };
+        let tx = self.rt.bus().sender();
+        let ok = crate::task::spawn("study-quote-card", move || {
+            let res = {
+                let card = crate::sharecard::Card {
+                    kind: crate::sharecard::Kind::Quote,
+                    show: &show,
+                    title: &title,
+                    en: &en,
+                    zh: &zh,
+                    time: &time,
+                    stem: stem.clone(),
+                };
+                crate::sharecard::render_to(&card, &dir)
+            };
+            let _ = tx.send(crate::events::AppEvent::StudyQuoteCard {
+                seq,
+                stem,
+                text,
+                stamp,
+                res,
+            });
+        });
+        if !ok {
+            self.toast("生成失败：起后台线程失败，请重试。", cx);
         }
     }
 
     /// 关掉金句卡预览（真壳 `studyCloseQuoteCard`：✕、点遮罩、Esc 都走这里）。
     pub fn quote_card_close(&mut self, cx: &mut Context<Self>) {
+        *self.ui.quote_seq_mut() += 1;
         if self.ui.quote_card_mut().take().is_some() {
             cx.notify();
         }

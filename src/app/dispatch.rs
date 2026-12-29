@@ -949,6 +949,85 @@ impl AppState {
                 }
                 true
             }
+            AppEvent::ShareCard {
+                show,
+                time,
+                en,
+                zh,
+                res,
+            } => {
+                match res {
+                    Ok(path) => self.toast(format!("分享图已保存：{}", path.display()), cx),
+                    Err(e) => {
+                        // 平台没有 System.Drawing 时如实降级，并仍然给出可用的文本。
+                        let text = format!("{show} @ {time}\n{en}\n{zh}");
+                        copy_to_clipboard(&text);
+                        self.toast(format!("分享图不可用（{e}），已复制文本"), cx);
+                    }
+                }
+                true
+            }
+            AppEvent::StudyQuoteCard {
+                seq,
+                stem,
+                text,
+                stamp,
+                res,
+            } => {
+                if seq != self.ui.quote_seq() {
+                    return false;
+                }
+                match res {
+                    Ok(path) => {
+                        *self.ui.quote_card_mut() = Some(crate::state::ui::QuoteCard {
+                            path,
+                            text,
+                            stamp,
+                            stem,
+                        });
+                        cx.notify();
+                    }
+                    Err(e) => self.toast(format!("生成失败：{e}"), cx),
+                }
+                true
+            }
+            AppEvent::Carousel(res) => {
+                match res {
+                    Ok(msg) => self.toast(msg, cx),
+                    Err(msg) => self.toast(msg, cx),
+                }
+                true
+            }
+            AppEvent::SoundBite { bite, res } => {
+                match res {
+                    Ok(bytes) => {
+                        let (t, end, secs, path) =
+                            (bite.t, bite.end, bite.seconds, bite.path.clone());
+                        let mut bite = bite;
+                        bite.bytes = bytes;
+                        self.library.bites_mut().insert(0, bite);
+                        self.library.bites_mut().truncate(crate::store::BITE_MAX);
+                        let n = self.library.bites().len();
+                        self.save();
+                        crate::log_info!(
+                            "soundbite",
+                            "裁好片段 {t}..{end}（{secs}s，{bytes} B）→ {path}"
+                        );
+                        self.toast(
+                            format!(
+                                "已裁好 {} 片段 · 共 {n} 个",
+                                crate::app::soundbite::clock_label(secs)
+                            ),
+                            cx,
+                        );
+                    }
+                    Err(err) => {
+                        crate::log_warn!("soundbite", "裁片段失败：{err}");
+                        self.toast(format!("裁片段失败：{err}"), cx);
+                    }
+                }
+                true
+            }
             AppEvent::HotkeyFail { id, err } => {
                 crate::log_warn!("hotkey", "热键 {id} 注册失败：{err}");
                 if let Some(a) = crate::hotkey::HotkeyAction::from_id(id) {

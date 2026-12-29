@@ -17,6 +17,11 @@ pub struct Mini {
 /// 真壳 `always_on_top + skip_taskbar` 在 gpui 的 WindowOptions 里没有对应项，
 /// 这里在首帧按标题找到本进程的迷你窗 HWND，补上 `WS_EX_TOOLWINDOW`（不进任务栏）
 /// 与 `HWND_TOPMOST`（置顶）。只在 Windows 生效，其它平台是空实现。
+// 记录已去边框/置顶的 HWND，而不是布尔值：关掉迷你窗再开是新 HWND，
+// 布尔值永不复位会让第二个窗口带着系统标题栏、出现在任务栏里。
+#[cfg(windows)]
+static PINNED: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+
 #[cfg(windows)]
 fn pin_mini() {
     // `AtomicBool` / `Ordering` 已由文件头的 `use super::*` 带进来，不再重复导入
@@ -29,7 +34,7 @@ fn pin_mini() {
         WS_EX_TOOLWINDOW, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
         WS_VISIBLE,
     };
-    static PINNED: AtomicBool = AtomicBool::new(false);
+
     struct Found(HWND);
     /// # Safety
     ///
@@ -73,8 +78,8 @@ fn pin_mini() {
     if found.0.is_null() {
         return;
     }
-    if PINNED.load(Ordering::Relaxed) {
-        // 已无边框/置顶：只轻轻重申一次 z-order，不重复 FRAMECHANGED（会打断呈现）
+    if PINNED.load(Ordering::Relaxed) == found.0 as isize {
+        // 同一个窗口已去边框/置顶：只轻轻重申一次 z-order，不重复 FRAMECHANGED（会打断呈现）
         // SAFETY: found.0 是刚枚举到的本进程窗口句柄（非空已判）；只调 z-order，不传任何指针。
         unsafe {
             SetWindowPos(
@@ -110,12 +115,17 @@ fn pin_mini() {
             0,
             SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
         );
-        PINNED.store(true, Ordering::Relaxed);
+        PINNED.store(found.0 as isize, Ordering::Relaxed);
     }
 }
 
 #[cfg(not(windows))]
 fn pin_mini() {}
+
+pub(super) fn unpin() {
+    #[cfg(windows)]
+    PINNED.store(0, Ordering::Relaxed);
+}
 
 impl Mini {
     pub fn new(
@@ -173,6 +183,10 @@ fn glyph(p: &crate::theme::Palette, s: &str, on: bool) -> gpui::Div {
 
 impl Render for Mini {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if !OPEN.load(Ordering::Relaxed) {
+            // 关窗竞态兜底：open() 之后首帧前已被关掉时不能让窗口成为孤儿。
+            window.remove_window();
+        }
         pin_mini();
         if let Ok(mut g) = HANDLE.lock() {
             *g = Some(window.window_handle());

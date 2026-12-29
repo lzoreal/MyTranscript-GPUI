@@ -7,7 +7,7 @@
 //! 跟随时钟，漂了超过 0.4s 就重开一次抽帧进程（等价于真壳拖动后 `videoAsrAnchor`）。
 
 use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::mpsc::{Receiver, TryRecvError, sync_channel};
 
 /// 抽帧帧率。真壳是浏览器自己的 60fps 合成；这里 12fps 足够肉眼连续，
@@ -27,18 +27,42 @@ fn ffmpeg() -> Option<PathBuf> {
             return Some(p);
         }
     }
-    // 常见几处安装位置（winget / scoop / choco），最后再退回 PATH
-    for cand in [
-        r"C:\Users\游梦\AppData\Local\Microsoft\WinGet\Packages\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-9.0.2-full_build\bin\ffmpeg.exe",
-        r"C:\ffmpeg\bin\ffmpeg.exe",
-    ] {
-        let p = PathBuf::from(cand);
-        if p.exists() {
-            return Some(p);
+    // 不写死某个用户名的绝对路径：常见安装位置都从环境变量/目录扫描推导。
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        let local = PathBuf::from(local);
+        let link = local
+            .join("Microsoft")
+            .join("WinGet")
+            .join("Links")
+            .join("ffmpeg.exe");
+        if link.is_file() {
+            return Some(link);
+        }
+        let pkgs = local.join("Microsoft").join("WinGet").join("Packages");
+        if let Ok(rd) = std::fs::read_dir(&pkgs) {
+            for ent in rd.flatten() {
+                let name = ent.file_name().to_string_lossy().to_lowercase();
+                if !name.contains("ffmpeg") {
+                    continue;
+                }
+                if let Ok(sub) = std::fs::read_dir(ent.path()) {
+                    for d in sub.flatten() {
+                        let cand = d.path().join("bin").join("ffmpeg.exe");
+                        if cand.is_file() {
+                            return Some(cand);
+                        }
+                    }
+                }
+            }
         }
     }
-    let out = Command::new("ffmpeg")
+    let p = PathBuf::from(r"C:\ffmpeg\bin\ffmpeg.exe");
+    if p.is_file() {
+        return Some(p);
+    }
+    let out = crate::proc::hidden("ffmpeg")
         .arg("-version")
+        .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status();
@@ -47,7 +71,6 @@ fn ffmpeg() -> Option<PathBuf> {
     }
     None
 }
-
 pub fn available() -> bool {
     ffmpeg().is_some()
 }
@@ -71,7 +94,7 @@ impl Frames {
         let w = (w.max(2) / 2) * 2;
         let h = (h.max(2) / 2) * 2;
         let ff = ffmpeg()?;
-        let mut cmd = Command::new(ff);
+        let mut cmd = crate::proc::hidden(ff);
         cmd.arg("-v")
             .arg("quiet")
             .arg("-ss")
@@ -92,11 +115,7 @@ impl Frames {
             .arg("-")
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x0800_0000);
-        }
+
         let mut child = cmd.spawn().ok()?;
         let mut out = child.stdout.take()?;
         let (tx, rx) = sync_channel::<Vec<u8>>(4);
@@ -163,9 +182,22 @@ impl Drop for Frames {
 /// 转写用的是同一份 WAV，画面和声音仍然是同一条时间轴。
 pub fn prepare_audio(path: &str) -> Option<PathBuf> {
     let ff = ffmpeg()?;
+    // 缓存键包含路径 + 大小 + 修改时间：同名文件被替换后不能继续拿旧 wav。
     let mut h: u64 = 1469598103934665603;
     for b in path.as_bytes() {
         h ^= *b as u64;
+        h = h.wrapping_mul(1099511628211);
+    }
+    if let Ok(m) = std::fs::metadata(path) {
+        h ^= m.len();
+        h = h.wrapping_mul(1099511628211);
+        let mt = m
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_nanos() as u64)
+            .unwrap_or(0);
+        h ^= mt;
         h = h.wrapping_mul(1099511628211);
     }
     let dir = crate::store::dir().join("video");
@@ -174,7 +206,13 @@ pub fn prepare_audio(path: &str) -> Option<PathBuf> {
     if out.exists() && out.metadata().map(|m| m.len() > 1024).unwrap_or(false) {
         return Some(out);
     }
-    let mut cmd = Command::new(ff);
+    // 先写临时文件，成功后原子改名：崩溃或中途退出不会留下被当缓存的半截 wav。
+    let seq = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let tmp = dir.join(format!("{:x}.{}-{seq}.part.wav", h, std::process::id()));
+    let mut cmd = crate::proc::hidden(ff);
     cmd.arg("-y")
         .arg("-v")
         .arg("quiet")
@@ -187,16 +225,17 @@ pub fn prepare_audio(path: &str) -> Option<PathBuf> {
         .arg("44100")
         .arg("-f")
         .arg("wav")
-        .arg(&out)
+        .arg(&tmp)
+        .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000);
-    }
     let ok = cmd.status().map(|s| s.success()).unwrap_or(false);
-    if ok && out.exists() { Some(out) } else { None }
+    if ok && tmp.exists() && std::fs::rename(&tmp, &out).is_ok() {
+        Some(out)
+    } else {
+        let _ = std::fs::remove_file(&tmp);
+        None
+    }
 }
 
 /// BGRA 裸帧 → `RenderImage`（gpui 这边要的是 RGBA 字节序，和 `art.rs` 反向）。

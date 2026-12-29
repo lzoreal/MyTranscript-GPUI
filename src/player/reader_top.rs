@@ -480,10 +480,7 @@ impl AppState {
                                 px(0.),
                             ))
                             .child(icons::icon("x", 12., p.dim))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.flush_store();
-                                cx.quit()
-                            })),
+                            .on_click(cx.listener(|this, _, _, cx| this.save_and_quit(cx))),
                     ),
             )
     }

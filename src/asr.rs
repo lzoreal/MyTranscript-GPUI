@@ -38,9 +38,7 @@ fn candidates() -> Vec<PathBuf> {
     {
         v.push(PathBuf::from(p));
     }
-    v.push(PathBuf::from(
-        r"C:\Users\游梦\AppData\Local\Programs\Python\Python310\python.exe",
-    ));
+    // 不写死某个用户名下的绝对路径：先看当前用户目录，再退回 PATH。
     if let Ok(home) = std::env::var("USERPROFILE") {
         v.push(PathBuf::from(format!(
             r"{home}\AppData\Local\Programs\Python\Python310\python.exe"
@@ -55,11 +53,12 @@ fn candidates() -> Vec<PathBuf> {
 /// 进程内缓存由 `Runtime::asr_engine()` 持有，不再用全局 `OnceLock`）。
 pub fn detect() -> Engine {
     for py in candidates() {
-        let out = std::process::Command::new(&py)
+        let out = crate::proc::hidden(&py)
             .args([
                 "-c",
                 "import faster_whisper,sys;print(faster_whisper.__version__)",
             ])
+            .stdin(std::process::Stdio::null())
             .output();
         if let Ok(o) = out
             && o.status.success()
@@ -197,7 +196,7 @@ pub fn transcribe_ctl(
     let prog = dir.join(format!("prog-{stamp}.json"));
     let errlog = dir.join(format!("err-{stamp}.log"));
     let errfile = std::fs::File::create(&errlog).map_err(|e| e.to_string())?;
-    let mut cmd = std::process::Command::new(py);
+    let mut cmd = crate::proc::hidden(py);
     cmd.arg(&sc)
         .arg(audio)
         .arg(model)
@@ -211,12 +210,6 @@ pub fn transcribe_ctl(
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::from(errfile));
-    #[cfg(windows)]
-    {
-        // 别弹出黑窗
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000);
-    }
     // 不调用 status()/wait()/output()：从 GUI 进程拉起的子进程在 Windows 上出现过
     // 子进程已经写完结果并退出、父线程仍卡在等待句柄不返回的情况。这里改成轮询结果文件，
     // 子进程用 try_wait 判断是否已退出，超时直接 kill，不让任何后台线程永久挂住。
@@ -373,7 +366,7 @@ impl Warm {
         let _ = std::fs::create_dir_all(&dir);
         let errlog = dir.join("spawn-err.log");
         let errfile = std::fs::File::create(&errlog).ok()?;
-        let mut cmd = std::process::Command::new(&py);
+        let mut cmd = crate::proc::hidden(&py);
         cmd.arg(&sc)
             .arg(model)
             .arg(lang)
@@ -384,11 +377,6 @@ impl Warm {
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::from(errfile));
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x0800_0000);
-        }
         let mut child = cmd.spawn().ok()?;
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(45);
         loop {
@@ -400,7 +388,9 @@ impl Warm {
                 return None;
             }
             if std::time::Instant::now() >= deadline {
-                let _ = std::fs::write(dir.join("stop"), "1");
+                // 超时必须真正结束子进程再删目录：只写 stop 就 remove_dir_all 会留下
+                // 已经结束等待但仍在后台加载模型的孤儿 Python。
+                stop_warm_child(&mut child, &dir);
                 let _ = std::fs::remove_dir_all(&dir);
                 return None;
             }
@@ -463,16 +453,29 @@ impl Warm {
     }
 }
 
+/// 先给常驻进程 600ms 优雅退出（stop 文件），超时直接 kill + wait，再允许删目录。
+fn stop_warm_child(child: &mut std::process::Child, dir: &Path) {
+    let _ = std::fs::write(dir.join("stop"), "1");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(600);
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => return,
+            Ok(None) => {}
+            Err(_) => break,
+        }
+        if std::time::Instant::now() >= deadline {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
 impl Drop for Warm {
     fn drop(&mut self) {
-        let _ = std::fs::write(self.dir.join("stop"), "1");
-        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(600);
-        while std::time::Instant::now() < deadline {
-            if matches!(self.child.try_wait(), Ok(Some(_))) {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        }
+        // 加载模型慢时 600ms 内未必响应 stop：必须 kill + wait，不能丢下孤儿进程。
+        stop_warm_child(&mut self.child, &self.dir);
         let _ = std::fs::remove_dir_all(&self.dir);
     }
 }

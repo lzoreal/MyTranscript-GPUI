@@ -219,6 +219,8 @@ pub struct Ui {
     ask_input: String,
     /// 金句卡预览浮层（真壳 `#quoteCardWrap`），不进存档
     quote_card: Option<QuoteCard>,
+    /// 金句卡生成代号：每次生成/关闭递增，用来丢弃迟到的后台结果
+    quote_seq: u64,
 
     // —— 草稿（笔记 / RSS / 列表 / 电台）——
     note_title: String,
@@ -516,6 +518,7 @@ impl Ui {
             ask: crate::app::ask::AskPanel::default(),
             ask_input: String::new(),
             quote_card: None,
+            quote_seq: 0,
 
             note_title: String::new(),
             note_body: String::new(),
@@ -1282,6 +1285,12 @@ impl Ui {
     }
     pub fn quote_card_mut(&mut self) -> &mut Option<QuoteCard> {
         &mut self.quote_card
+    }
+    pub fn quote_seq(&self) -> u64 {
+        self.quote_seq
+    }
+    pub fn quote_seq_mut(&mut self) -> &mut u64 {
+        &mut self.quote_seq
     }
     pub fn note_title(&self) -> &String {
         &self.note_title

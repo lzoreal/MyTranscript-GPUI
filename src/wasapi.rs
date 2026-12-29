@@ -399,7 +399,17 @@ mod imp {
                 if frames > 0 {
                     let silent = flags & 0x2 != 0;
                     if silent || data.is_null() {
-                        out.extend(std::iter::repeat_n(0.0f32, frames as usize));
+                        // 静音包同样要过重采样器：一帧输入只产出一帧/step 个 16k 样本。
+                        // 以前直接 push `frames` 个零，48k 下会比有声包多约 3 倍样本，
+                        // 实时字幕/ASR 时间轴会瞬间漂移，低通状态也会断掉。
+                        resample_into(
+                            &mut self.phase,
+                            self.step,
+                            &mut self.lp,
+                            frames as usize,
+                            |_| 0.0,
+                            out,
+                        );
                     } else {
                         // SAFETY: data 指向 frames 帧、channels 声道的混音数据，格式由打开
                         // 时按 is_float/bits 分支确认；convert 按同一帧布局读取。
@@ -416,33 +426,34 @@ mod imp {
 
         unsafe fn convert(&mut self, data: *mut u8, frames: u32, out: &mut Vec<f32>) {
             let ch = self.channels.max(1);
-            for f in 0..frames as usize {
-                let mut sum = 0.0f32;
-                for c in 0..ch {
-                    let idx = f * ch + c;
-                    let s = if self.is_float {
-                        // SAFETY: 调用方按 is_float 保证 data 为 f32 数组且长度覆盖 frames*ch。
-                        unsafe { *(data as *const f32).add(idx) }
-                    } else if self.bits == 16 {
-                        // SAFETY: 同上，位深 16 时布局为 i16 数组。
-                        (unsafe { *(data as *const i16).add(idx) } as f32) / 32768.0
-                    } else {
-                        // SAFETY: 同上，位深 32 整数时布局为 i32 数组。
-                        (unsafe { *(data as *const i32).add(idx) } as f32) / 2147483648.0
-                    };
-                    sum += s;
-                }
-                let mono = sum / ch as f32;
-                let filtered = match &mut self.lp {
-                    Some(lp) => lp.process(mono),
-                    None => mono,
-                };
-                self.phase += 1.0;
-                while self.phase >= self.step {
-                    self.phase -= self.step;
-                    out.push(filtered);
-                }
-            }
+            let is_float = self.is_float;
+            let bits = self.bits;
+            let data = data as *const u8;
+            resample_into(
+                &mut self.phase,
+                self.step,
+                &mut self.lp,
+                frames as usize,
+                |f| {
+                    let mut sum = 0.0f32;
+                    for c in 0..ch {
+                        let idx = f * ch + c;
+                        let s = if is_float {
+                            // SAFETY: 调用方按 is_float 保证 data 为 f32 数组且长度覆盖 frames*ch。
+                            unsafe { *(data as *const f32).add(idx) }
+                        } else if bits == 16 {
+                            // SAFETY: 同上，位深 16 时布局为 i16 数组。
+                            (unsafe { *(data as *const i16).add(idx) } as f32) / 32768.0
+                        } else {
+                            // SAFETY: 同上，位深 32 整数时布局为 i32 数组。
+                            (unsafe { *(data as *const i32).add(idx) } as f32) / 2147483648.0
+                        };
+                        sum += s;
+                    }
+                    sum / ch as f32
+                },
+                out,
+            );
         }
 
         pub fn stop(&self) {
@@ -514,6 +525,31 @@ mod imp {
         }
     }
 
+    /// 把 `frames` 个单声道输入样本经低通 + 线性相位重采样到 16 kHz。
+    /// 有声包与 `AUDCLNT_BUFFERFLAGS_SILENT` 静音包共用同一条路径，保证输出样本数只由
+    /// 输入帧数与本包 `step` 决定，不会因为静音把时间轴拉长。
+    fn resample_into(
+        phase: &mut f64,
+        step: f64,
+        lp: &mut Option<Biquad>,
+        frames: usize,
+        mut sample: impl FnMut(usize) -> f32,
+        out: &mut Vec<f32>,
+    ) {
+        for f in 0..frames {
+            let mono = sample(f);
+            let filtered = match lp {
+                Some(lp) => lp.process(mono),
+                None => mono,
+            };
+            *phase += 1.0;
+            while *phase >= step {
+                *phase -= step;
+                out.push(filtered);
+            }
+        }
+    }
+
     struct Biquad {
         b0: f32,
         b1: f32,
@@ -546,6 +582,59 @@ mod imp {
             self.z1 = self.b1 * x - self.a1 * y + self.z2;
             self.z2 = self.b2 * x - self.a2 * y;
             y
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        /// 48 kHz 一个 10 ms 包是 480 帧，应稳定产出 160 个 16 kHz 样本；
+        /// 静音包与有声包必须完全同口径（原来静音包塞 480 个零，时间轴直接 3 倍速）。
+        #[test]
+        fn silent_and_audible_packets_produce_same_16k_count() {
+            let mut p1 = 0.0;
+            let mut lp1 = Some(Biquad::lowpass(7000.0, 48000.0));
+            let mut audible = Vec::new();
+            resample_into(
+                &mut p1,
+                3.0,
+                &mut lp1,
+                480,
+                |i| (i as f32 * 0.05).sin(),
+                &mut audible,
+            );
+
+            let mut p2 = 0.0;
+            let mut lp2 = Some(Biquad::lowpass(7000.0, 48000.0));
+            let mut silent = Vec::new();
+            resample_into(&mut p2, 3.0, &mut lp2, 480, |_| 0.0, &mut silent);
+
+            assert_eq!(audible.len(), 160);
+            assert_eq!(silent.len(), audible.len());
+            assert!(silent.iter().all(|v| v.abs() < 1e-6));
+        }
+
+        /// 44.1 kHz 非整数步长下，静音包也要与有声包同长度，且相位跨包连续。
+        #[test]
+        fn silent_resampling_keeps_fractional_phase() {
+            let step = 44100.0 / 16000.0;
+            let mut p1 = 0.0;
+            let mut p2 = 0.0;
+            let mut lp1 = None;
+            let mut lp2 = None;
+            let mut a = Vec::new();
+            let mut b = Vec::new();
+            for _ in 0..10 {
+                resample_into(&mut p1, step, &mut lp1, 441, |_| 0.3, &mut a);
+                resample_into(&mut p2, step, &mut lp2, 441, |_| 0.0, &mut b);
+            }
+            assert_eq!(a.len(), b.len());
+            assert!(
+                (a.len() as i32 - 1600).abs() <= 2,
+                "10×441 帧≈1.6k 样本，实际 {}",
+                b.len()
+            );
         }
     }
 }

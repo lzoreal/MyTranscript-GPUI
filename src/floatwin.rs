@@ -85,6 +85,7 @@ pub fn is_open() -> bool {
 /// 主窗/设置页调：关掉迷你窗（真壳 `close_mini`）。
 pub fn close(cx: &mut App) {
     OPEN.store(false, Ordering::Relaxed);
+    mini::unpin();
     let h = HANDLE.lock().ok().and_then(|mut g| g.take());
     if let Some(h) = h {
         let _ = h.update(cx, |_, window, _| window.remove_window());
@@ -130,7 +131,16 @@ pub fn open(
         return;
     }
     let opts = options(x, y);
-    let t = cx.open_window(opts, |_w, cx| {
+    let t = cx.open_window(opts, |w, cx| {
+        // Alt+F4 / 任务栏关闭不经过自绘 ✕：同步清 OPEN/HANDLE，下次才能重新打开。
+        w.on_window_should_close(cx, |_w, _cx| {
+            OPEN.store(false, Ordering::Relaxed);
+            mini::unpin();
+            if let Ok(mut g) = HANDLE.lock() {
+                *g = None;
+            }
+            true
+        });
         crate::log_debug!("mini", "build root");
         cx.new(|cx| Mini::new(cx, art, motion))
     });

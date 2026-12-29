@@ -231,7 +231,11 @@ $bmp.Dispose()
         zh = b64(card.zh),
         time = b64(card.time),
         show = b64(card.show),
-        out = path.display().to_string().replace('\\', "/"),
+        out = path
+            .display()
+            .to_string()
+            .replace('\\', "/")
+            .replace('\'', "''"),
     )
 }
 
@@ -311,40 +315,29 @@ $bmp.Dispose()
         time = b64(card.time),
         title = b64(card.title),
         show = b64(&show),
-        out = path.display().to_string().replace('\\', "/"),
+        out = path
+            .display()
+            .to_string()
+            .replace('\\', "/")
+            .replace('\'', "''"),
     )
-}
-
-/// 找 PowerShell 解释器。
-///
-/// 不能只靠 `Command::new("powershell")`：从某些宿主（精简 PATH 的启动器、
-/// 带自己 PATH 的 IDE / 沙箱终端）拉起来时 PATH 里没有 System32，直接报
-/// `program not found`。先试绝对路径，再退回 PATH 查找。
-fn powershell() -> std::ffi::OsString {
-    if let Some(root) = std::env::var_os("SystemRoot") {
-        let p = std::path::PathBuf::from(root)
-            .join("System32")
-            .join("WindowsPowerShell")
-            .join("v1.0")
-            .join("powershell.exe");
-        if p.is_file() {
-            return p.into_os_string();
-        }
-    }
-    "powershell".into()
 }
 
 /// 跑一次 PowerShell。脚本落临时目录，**带 BOM**：PowerShell 5.1 按 ANSI 读 `.ps1`，
 /// 不带 BOM 时中文用户目录会乱码成非法路径。
 fn run(script: &str) -> crate::error::AppResult<()> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SEQ: AtomicU64 = AtomicU64::new(0);
     let dir = std::env::temp_dir().join("myt-share");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let ps1 = dir.join("card.ps1");
+    // 每次生成用独立脚本名：并发生成两张卡不会互相覆盖/读到对方的中途脚本。
+    let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+    let ps1 = dir.join(format!("card-{}-{seq}.ps1", std::process::id()));
     let mut bytes = vec![0xEF, 0xBB, 0xBF];
     bytes.extend_from_slice(script.as_bytes());
     std::fs::write(&ps1, bytes).map_err(|e| e.to_string())?;
 
-    let st = std::process::Command::new(powershell())
+    let out = crate::proc::hidden(crate::proc::powershell())
         .args([
             "-NoProfile",
             "-NonInteractive",
@@ -353,10 +346,12 @@ fn run(script: &str) -> crate::error::AppResult<()> {
             "-File",
         ])
         .arg(&ps1)
+        .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::piped())
-        .output()
-        .map_err(|e| e.to_string())?;
+        .output();
+    let _ = std::fs::remove_file(&ps1);
+    let st = out.map_err(|e| e.to_string())?;
     if !st.status.success() {
         let msg = String::from_utf8_lossy(&st.stderr);
         return Err(msg

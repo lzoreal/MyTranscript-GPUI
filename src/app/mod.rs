@@ -210,19 +210,8 @@ impl AppState {
                 this.load_doc_for(&e);
             }
         }
-        // 笔记页空态由页面自己给「还没有笔记」占位，不再塞一条示例文案冒充用户笔记
-        // 真壳首次启动就是「全部内置节目都已订阅」（15 张卡），这里同样把目录全订阅，
-        // 否则播客库只有 3 张卡，叠图和真实使用都对不上。
-        let seeds: Vec<String> = this
-            .library
-            .catalog()
-            .shows
-            .iter()
-            .map(|s| s.slug.clone())
-            .collect();
-        for s in seeds {
-            this.library.subscribed_mut().insert(s);
-        }
+        // 首次启动的「全部内置节目已订阅」由 `Library::bootstrap` 负责；这里不能再
+        // 无条件补种，否则用户退订过的节目每次重启都会被重新订阅回来。
         this.start_clock(cx);
         this.apply_env_defaults();
         // 年度榜单：内置快照按需解析（年度榜单页 / 后台同步线程里第一次用到才 parse，1.2MB JSON
@@ -669,6 +658,7 @@ impl AppState {
                             && let RawWindowHandle::Win32(w) = h.as_raw()
                         {
                             crate::smtc::set_hwnd(w.hwnd.get());
+                            crate::winchrome::set_main_window(w.hwnd.get());
                         }
                     }
                     if desktop_wp {
@@ -684,7 +674,19 @@ impl AppState {
                             }
                         }
                     }
-                    cx.new(AppState::new)
+                    let view = cx.new(AppState::new);
+                    // Alt+F4 / 任务栏「关闭窗口」走系统关闭路径，不经过自绘 ✕，必须在这里
+                    // 把最后不足一个保存周期的状态入队并等写线程排空。
+                    {
+                        let weak = view.downgrade();
+                        window.on_window_should_close(cx, move |_window, cx| {
+                            if let Some(view) = weak.upgrade() {
+                                view.update(cx, |this, _| this.persist_before_exit());
+                            }
+                            true
+                        });
+                    }
+                    view
                 },
             )
             .detach_and_log_err(cx);
@@ -785,50 +787,15 @@ pub fn reorder<T>(items: &mut Vec<T>, current: &mut usize, from: usize, to: usiz
 }
 
 pub(crate) fn copy_to_clipboard(text: &str) {
-    use std::io::Write;
-    // clip.exe 走控制台代码页，直接喂 UTF-8 中文会乱码：先写 UTF-8 临时文件，
-    // 让 PowerShell 按 UTF-8 读出来再 Set-Clipboard（整段 Unicode 安全）。
-    let tmp = std::env::temp_dir().join(format!("myt-clip-{}.txt", std::process::id()));
-    if text.is_ascii() {
-        // 纯 ASCII（分享链接等）走原来的 clip 快路径，不拉 PowerShell。
-        if let Ok(mut child) = std::process::Command::new("cmd")
-            .args(["/C", "clip"])
-            .stdin(std::process::Stdio::piped())
-            .spawn()
-        {
-            if let Some(mut stdin) = child.stdin.take() {
-                let _ = stdin.write_all(text.as_bytes());
-            }
-            let _ = child.wait();
-        }
-        return;
-    }
-    if std::fs::write(&tmp, text).is_ok() {
-        let p = tmp.to_string_lossy().replace('\'', "''");
-        let script = format!("Set-Clipboard -Value (Get-Content -Raw -Encoding UTF8 '{p}')");
-        let ok = std::process::Command::new("powershell")
-            .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
-            .status()
-            .map(|s| s.success())
-            .unwrap_or(false);
-        let _ = std::fs::remove_file(&tmp);
-        if ok {
-            return;
-        }
-    }
-    // 兜底：仍然尝试 clip（至少 ASCII 部分可用）。
-    if let Ok(mut child) = std::process::Command::new("cmd")
-        .args(["/C", "clip"])
-        .stdin(std::process::Stdio::piped())
-        .spawn()
-    {
-        if let Some(mut stdin) = child.stdin.take() {
-            let _ = stdin.write_all(text.as_bytes());
-        }
-        let _ = child.wait();
+    // Windows 直写原生剪贴板：不拉 PowerShell、不等子进程，复制中文/分享链接不再卡主线程。
+    if !crate::clipboard::set_text(text) {
+        crate::log_warn!(
+            "clipboard",
+            "写入系统剪贴板失败（{} 字符）",
+            text.chars().count()
+        );
     }
 }
-
 pub(crate) fn dirs_export() -> std::path::PathBuf {
     std::env::var_os("LOCALAPPDATA")
         .map(std::path::PathBuf::from)

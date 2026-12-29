@@ -364,9 +364,14 @@ pub fn free_bytes() -> Option<u64> {
             lptotalnumberoffreebytes: *mut u64,
         ) -> i32;
     }
+    // 模型目录首次使用前可能还不存在：沿父目录找到最近的已存在目录，
+    // 跟随用户实际数据盘（D: 等），不再无条件退回 C: 盘报错误剩余空间。
     let mut root_dir = root();
-    if !root_dir.exists() {
-        root_dir = PathBuf::from("C:\\");
+    while !root_dir.exists() {
+        match root_dir.parent() {
+            Some(parent) if parent != root_dir => root_dir = parent.to_path_buf(),
+            _ => return None,
+        }
     }
     let mut wide: Vec<u16> = root_dir.as_os_str().encode_wide().collect();
     wide.push(0);

@@ -64,7 +64,7 @@ impl AppState {
             let errlog = dir.join(format!("clip-err-{seq}.log"));
             let errfile = std::fs::File::create(&errlog);
             let status: Result<bool, String> = match errfile {
-                Ok(f) => match std::process::Command::new(&ff)
+                Ok(f) => match crate::proc::hidden(&ff)
                     .args(["-hide_banner", "-loglevel", "error", "-y", "-ss"])
                     .arg(format!("{start:.2}"))
                     .arg("-t")
@@ -368,7 +368,7 @@ impl AppState {
 /// 轮询 ffmpeg 输出文件：大小 >44 且连续 6 次轮询（约 180ms）不再变化视为写完，
 /// 错误日志非空且无产出则失败；超时不等待子进程句柄。绕开 Windows 上 GUI 进程等待子进程句柄卡死的问题。
 fn wait_for_audio_file(
-    _child: std::process::Child,
+    mut child: std::process::Child,
     wav: &std::path::Path,
     errlog: &std::path::Path,
     secs: u64,
@@ -395,11 +395,15 @@ fn wait_for_audio_file(
                 std::thread::sleep(std::time::Duration::from_millis(400));
                 let len2 = std::fs::metadata(wav).map(|m| m.len()).unwrap_or(0);
                 if len2 <= 44 {
+                    let _ = child.kill();
+                    let _ = child.wait();
                     return Ok(false);
                 }
             }
         }
         if std::time::Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
             return Err(format!("ffmpeg {secs} 秒内没有产出音频"));
         }
         std::thread::sleep(std::time::Duration::from_millis(30));

@@ -567,7 +567,9 @@ pub struct SyncView {
 #[derive(Default)]
 pub struct LiveSyncState {
     last_read: Option<Instant>,
-    last_key: Option<(String, u64, bool)>,
+    /// 去重键：集 id + 时间片 + 播放态 + 秒数 + 标题/节目/分集三组元数据。
+    /// 缺任何一项都会让暂停同秒拖动或元数据更新被吞掉。
+    last_key: Option<(String, u64, bool, u32, String, String, String)>,
     id: String,
     title: String,
     show: String,
@@ -687,12 +689,22 @@ impl LiveSyncState {
         playing: bool,
     ) -> Option<LiveSync> {
         // 暂停时用 1s 粒度去重，播放时 400ms
+        // 播放时按 400ms 分桶节流；暂停时按精确毫秒去重——同秒内拖动进度也必须同步，
+        // 而静止暂停的同一毫秒仍不会重复写盘。
         let q = if playing {
             elapsed_ms / 400
         } else {
-            elapsed_ms / 1000
+            elapsed_ms
         };
-        let key = (id.to_string(), q, playing);
+        let key = (
+            id.to_string(),
+            q,
+            playing,
+            seconds,
+            title.to_string(),
+            show.to_string(),
+            slug.to_string(),
+        );
         if self.last_key.as_ref() == Some(&key) {
             return None;
         }
@@ -749,11 +761,12 @@ impl LiveSyncState {
         };
         let id_changed = p.id != self.id;
         let predicted = self.extrapolate(now);
-        if id_changed {
-            self.show = p.show;
-            self.slug = p.slug;
-            self.seconds = p.seconds;
-        }
+        // 元数据与秒数每次都跟随最新快照：暂停中同一秒内拖动、标题/节目名变化
+        // 也不能等到下次切集才刷新。
+        self.title = p.title.clone();
+        self.show = p.show.clone();
+        self.slug = p.slug.clone();
+        self.seconds = p.seconds;
         // 主进程文件每 400ms 才写一次：用 updated_ms 补上「文件写完后到此刻」的播放量，
         // 再和本地外推比，否则每次读到旧文件都会误判漂移把进度拽回去。
         let now_wall = std::time::SystemTime::now()
@@ -769,12 +782,9 @@ impl LiveSyncState {
                 self.read_changed = true;
             }
             self.id = p.id;
-            self.title = p.title;
             self.playing = p.playing;
             self.base_ms = main_now;
             self.base_at = Some(now);
-        } else {
-            self.title = p.title;
         }
     }
 
@@ -904,6 +914,41 @@ mod sync_tests {
             false,
             Instant::now() + Duration::from_millis(1000)
         ));
+        // 暂停态同一秒内拖动进度也要同步（旧实现按整秒分桶会吞掉）
+        assert!(main.publish_at(
+            &path,
+            "ep1",
+            "第一集",
+            "节目",
+            "show-slug",
+            3600,
+            5300,
+            false,
+            Instant::now()
+        ));
+        std::thread::sleep(Duration::from_millis(150));
+        let v3 = wall.tick_at(&path, Instant::now()).unwrap();
+        assert!(
+            (v3.elapsed_ms - 5300.).abs() < 1.,
+            "暂停拖动应同步到 5300ms，实际 {}",
+            v3.elapsed_ms
+        );
+        // 集名/时长变化即使进度不动也要同步
+        assert!(main.publish_at(
+            &path,
+            "ep1",
+            "改名后的第一集",
+            "节目",
+            "show-slug",
+            4000,
+            5300,
+            false,
+            Instant::now()
+        ));
+        std::thread::sleep(Duration::from_millis(150));
+        let v4 = wall.tick_at(&path, Instant::now()).unwrap();
+        assert_eq!(v4.title, "改名后的第一集");
+        assert!((v4.elapsed_ms - 5300.).abs() < 1.);
         // 切集：id_changed 只报一次
         assert!(main.publish_at(
             &path,

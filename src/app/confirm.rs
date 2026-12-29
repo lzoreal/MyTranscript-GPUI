@@ -153,6 +153,15 @@ impl AppState {
                 self.library.favorites_mut().clear();
                 self.library.downloaded_mut().clear();
                 self.library.subscribed_mut().clear();
+                // 「回到默认值」= 重新订阅全部内置节目（与首启种子一致）
+                let defaults: Vec<String> = self
+                    .library
+                    .catalog()
+                    .shows
+                    .iter()
+                    .map(|s| s.slug.clone())
+                    .collect();
+                self.library.subscribed_mut().extend(defaults);
                 self.library.notes_mut().clear();
                 self.prefs.off_modules_mut().clear();
                 self.prefs.nav_hidden_mut().clear();

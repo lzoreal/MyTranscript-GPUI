@@ -25,7 +25,10 @@ impl AppState {
         // 两条进度在 1:1 验收里是固定的基线，灌真实进度会让叠图对不上真壳参考帧。
         // 这一条记在 `docs/ARCHITECTURE.md §10` 的待决清单里。
         *self.library.downloaded_mut() = saved.downloaded.iter().cloned().collect();
-        if !saved.subscribed.is_empty() {
+        // 订阅集合按存档恢复：空集合若是用户主动退订（新档 explicit=true），重启后
+        // 不能又被 `AppState::new` 的内置全订阅种子覆盖；老档没有该标志且为空时
+        // 仍按历史语义保留首启种子（Library::bootstrap）。
+        if saved.subscribed_explicit || !saved.subscribed.is_empty() {
             *self.library.subscribed_mut() = saved.subscribed.iter().cloned().collect();
         }
         *self.library.show_prefs_mut() = saved
@@ -203,6 +206,7 @@ impl AppState {
                 v
             },
             subscribed: self.library.subscribed().iter().cloned().collect(),
+            subscribed_explicit: true,
             show_prefs: self.library.show_prefs().clone(),
             ad_edits: self.library.ad_edits().clone(),
             speaker_names: self.library.speaker_names().clone(),
@@ -353,6 +357,18 @@ impl AppState {
             return;
         }
         self.rt.writer().push_study(self.library.study_store());
+    }
+
+    /// 系统关窗（Alt+F4 / 任务栏关闭）：把最后不足一个保存周期的进度与设置写进去再排空。
+    pub fn persist_before_exit(&mut self) {
+        self.save();
+        self.flush_store();
+    }
+
+    /// 自绘关闭按钮：先入队最新状态、再等写通道排空，最后退出。
+    pub fn save_and_quit(&mut self, cx: &mut Context<Self>) {
+        self.persist_before_exit();
+        cx.quit();
     }
 
     /// 等写通道排空（关窗路径调用；最多 1.5s，超时只留日志不阻塞退出）。

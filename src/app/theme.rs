@@ -53,6 +53,7 @@ impl AppState {
             *self.ui.sel_menu_mut() = None;
             *self.ui.word_mut() = None;
             *self.ui.quote_card_mut() = None;
+            *self.ui.quote_seq_mut() += 1;
             *self.ui.excerpt_clear_ask_mut() = false;
             *self.ui.player_open_mut() = false;
             if self.ui.study().open {

@@ -7,7 +7,7 @@
 //! （「当前壳没有本机媒体能力（网页版不支持裁片段）。」），不假装成功。
 
 use crate::app::*;
-use crate::store::{BITE_MAX, Bite};
+use crate::store::Bite;
 use mt_core::hash::{SafeStem, safe_id};
 use std::path::PathBuf;
 
@@ -99,65 +99,59 @@ impl AppState {
         ));
         let span = (end.saturating_sub(start)).max(1);
         let ff = crate::video::ffmpeg_path().expect("上面已判定存在");
-        // -ss 在 -i 前是快速定位；-c copy 不重编码（真壳 media.cut 也是切片不重编码）
-        let status = std::process::Command::new(ff)
-            .args(["-hide_banner", "-loglevel", "error", "-y"])
-            .arg("-ss")
-            .arg(start.to_string())
-            .arg("-t")
-            .arg(span.to_string())
-            .arg("-i")
-            .arg(&src)
-            .args(["-vn", "-c", "copy"])
-            .arg(&out)
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::piped())
-            .output();
-        match status {
-            Ok(o) if o.status.success() && out.exists() => {
-                let bytes = std::fs::metadata(&out).map(|m| m.len()).unwrap_or(0);
-                let id = format!(
-                    "sbt-{}-{:04x}",
-                    base36(crate::word::now_ms()),
-                    (crate::word::now_ms() % 0xffff) as u16
-                );
-                let bite = Bite {
-                    id,
-                    show: ep.slug.clone(),
-                    show_name: ep.show.clone(),
-                    ep: ep.id.clone(),
-                    title: ep.title.clone(),
-                    t: start,
-                    end,
-                    seconds: span,
-                    bytes,
-                    path: out.display().to_string(),
-                    at: crate::word::now_ms(),
-                };
-                self.library.bites_mut().insert(0, bite);
-                self.library.bites_mut().truncate(BITE_MAX);
-                let n = self.library.bites().len();
-                self.save();
-                crate::log_info!(
-                    "soundbite",
-                    "裁好片段 {start}..{end}（{span}s，{bytes} B）→ {}",
-                    out.display()
-                );
-                self.toast(format!("已裁好 {} 片段 · 共 {n} 个", fmt_clock(span)), cx);
-            }
-            Ok(o) => {
-                let err = String::from_utf8_lossy(&o.stderr)
-                    .lines()
-                    .next()
-                    .unwrap_or("")
-                    .to_string();
-                crate::log_warn!("soundbite", "裁片段失败：{err}");
-                self.toast(format!("裁片段失败：{err}"), cx);
-            }
-            Err(e) => {
-                crate::log_warn!("soundbite", "调 ffmpeg 失败：{e}");
-                self.toast(format!("裁片段失败：{e}"), cx);
-            }
+        let now = crate::word::now_ms();
+        let id = format!("sbt-{}-{:04x}", base36(now), (now % 0xffff) as u16);
+        let bite = Bite {
+            id,
+            show: ep.slug.clone(),
+            show_name: ep.show.clone(),
+            ep: ep.id.clone(),
+            title: ep.title.clone(),
+            t: start,
+            end,
+            seconds: span,
+            bytes: 0,
+            path: out.display().to_string(),
+            at: now,
+        };
+        let tx = self.rt.bus().sender();
+        let ok = crate::task::spawn("soundbite-cut", move || {
+            // -ss 在 -i 前是快速定位；-c copy 不重编码（真壳 media.cut 也是切片不重编码）
+            let status = crate::proc::hidden(ff)
+                .args(["-hide_banner", "-loglevel", "error", "-y"])
+                .arg("-ss")
+                .arg(start.to_string())
+                .arg("-t")
+                .arg(span.to_string())
+                .arg("-i")
+                .arg(&src)
+                .args(["-vn", "-c", "copy"])
+                .arg(&out)
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::piped())
+                .output();
+            let res = match status {
+                Ok(o) if o.status.success() && out.exists() => {
+                    Ok(std::fs::metadata(&out).map(|m| m.len()).unwrap_or(0))
+                }
+                Ok(o) => {
+                    let err = String::from_utf8_lossy(&o.stderr)
+                        .lines()
+                        .next()
+                        .unwrap_or("")
+                        .to_string();
+                    Err(if err.is_empty() {
+                        format!("ffmpeg 退出码 {:?}", o.status.code())
+                    } else {
+                        err
+                    })
+                }
+                Err(e) => Err(e.to_string()),
+            };
+            let _ = tx.send(crate::events::AppEvent::SoundBite { bite, res });
+        });
+        if !ok {
+            self.toast("裁片段失败：起后台线程失败，请重试。", cx);
         }
     }
 
@@ -172,21 +166,9 @@ impl AppState {
         }
     }
 
-    /// 「复制路径」：写进剪贴板（Windows 走 clip.exe；失败就 toast 报错）。
+    /// 「复制路径」：写进剪贴板
     pub fn bite_copy_path(&mut self, path: &str, cx: &mut Context<Self>) {
-        let ok = std::process::Command::new("cmd")
-            .args(["/c", "clip"])
-            .stdin(std::process::Stdio::piped())
-            .spawn()
-            .and_then(|mut c| {
-                use std::io::Write;
-                if let Some(si) = c.stdin.as_mut() {
-                    si.write_all(path.as_bytes())?;
-                }
-                c.wait()
-            })
-            .map(|s| s.success())
-            .unwrap_or(false);
+        let ok = crate::clipboard::set_text(path);
         if ok {
             self.toast("片段路径已复制", cx);
         } else {

@@ -478,12 +478,10 @@ impl AppState {
                             )
                             .on_click(cx.listener(|_, _, window, _| window.zoom_window())),
                         )
-                        .child(win_btn("poster-win-close", "x", true, "关闭窗口").on_click(
-                            cx.listener(|this, _, _, cx| {
-                                this.flush_store();
-                                cx.quit();
-                            }),
-                        )),
+                        .child(
+                            win_btn("poster-win-close", "x", true, "关闭窗口")
+                                .on_click(cx.listener(|this, _, _, cx| this.save_and_quit(cx))),
+                        ),
                 )
                 .with_animation(
                     ("poster-top-actions", top_gen),
@@ -2010,12 +2008,8 @@ impl AppState {
                 .on_click(cx.listener(|_, _, window, _| window.zoom_window())),
             )
             .child(
-                win_btn("poster-rd-win-close", "x", true, "关闭窗口").on_click(cx.listener(
-                    |this, _, _, cx| {
-                        this.flush_store();
-                        cx.quit();
-                    },
-                )),
+                win_btn("poster-rd-win-close", "x", true, "关闭窗口")
+                    .on_click(cx.listener(|this, _, _, cx| this.save_and_quit(cx))),
             );
         // 真壳 @media(max-width:1320px)：阅读页隐藏右上节目名药丸，给侧栏让位。
         if vw > 1320. {

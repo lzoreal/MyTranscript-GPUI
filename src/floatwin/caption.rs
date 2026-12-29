@@ -69,7 +69,16 @@ pub fn open(cx: &mut gpui::AsyncApp, x: f32, y: f32) {
         return;
     }
     let opts = options(x, y);
-    let t = cx.open_window(opts, |_w, cx| cx.new(CaptionWindow::new));
+    let t = cx.open_window(opts, |w, cx| {
+        w.on_window_should_close(cx, |_w, _cx| {
+            OPEN.store(false, Ordering::Relaxed);
+            if let Ok(mut g) = HANDLE.lock() {
+                *g = None;
+            }
+            true
+        });
+        cx.new(CaptionWindow::new)
+    });
     cx.spawn(async move |_cx| match t.await {
         Ok(_) => crate::log_debug!("caption-win", "created"),
         Err(e) => {
@@ -102,6 +111,10 @@ impl CaptionWindow {
 
 impl Render for CaptionWindow {
     fn render(&mut self, window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        if !OPEN.load(Ordering::Relaxed) {
+            // open() 后首帧前就被 close() 的竞态：此时 HANDLE 还没写入，靠这里自清。
+            window.remove_window();
+        }
         if let Ok(mut g) = HANDLE.lock() {
             *g = Some(window.window_handle());
         }

@@ -216,6 +216,29 @@ pub enum AppEvent {
     },
     /// 个人电台离线混剪导出（ffmpeg 拼接各段 → m4a，后台线程完成回传）。
     RadioMix(Result<String, String>),
+    /// 分享图后台生成：失败时由分发处降级为复制文案。
+    ShareCard {
+        show: String,
+        time: String,
+        en: String,
+        zh: String,
+        res: AppResult<PathBuf>,
+    },
+    /// 学习金句卡后台生成：`seq` 用于丢弃关掉预览后的迟到结果。
+    StudyQuoteCard {
+        seq: u64,
+        stem: String,
+        text: String,
+        stamp: String,
+        res: AppResult<PathBuf>,
+    },
+    /// 金句轮播图整批后台导出：Ok 为成功 toast，Err 为失败 toast。
+    Carousel(Result<String, String>),
+    /// 裁片段后台完成：Ok 带回输出字节数，Err 带回 ffmpeg 错误文案。
+    SoundBite {
+        bite: crate::store::Bite,
+        res: Result<u64, String>,
+    },
     /// 全局热键 `RegisterHotKey` 失败（被其他程序占用等），`id` 对应 `HotkeyAction::from_id`。
     HotkeyFail {
         id: i32,
@@ -320,6 +343,10 @@ impl AppEvent {
             Self::DlAsrProg { .. } => "dl-asr-prog",
             Self::AiAds { .. } => "ai-ads",
             Self::RadioMix(_) => "radio-mix",
+            Self::ShareCard { .. } => "share-card",
+            Self::StudyQuoteCard { .. } => "study-quote-card",
+            Self::Carousel(_) => "carousel",
+            Self::SoundBite { .. } => "sound-bite",
             Self::RadioNowPlaying { .. } => "radio-now-playing",
             Self::RadioSchedule { .. } => "radio-schedule",
             Self::RadioDetailSchedule { .. } => "radio-detail-schedule",

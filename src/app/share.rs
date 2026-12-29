@@ -86,29 +86,34 @@ impl AppState {
             .map(|e| e.show.clone())
             .unwrap_or_else(|| "MyTranscript".into());
         let sec = cue.t.max(0.).round() as i64;
-        let card = crate::sharecard::Card {
-            kind: crate::sharecard::Kind::Share,
-            show: &show,
-            title: "",
-            en: cue.en.trim(),
-            zh: cue.zh.as_deref().unwrap_or("").trim(),
-            time: &clock(cue.t as f32),
-            stem: format!("cue-{sec}"),
-        };
-        match crate::sharecard::render(&card) {
-            Ok(path) => self.toast(format!("分享图已保存：{}", path.display()), cx),
-            Err(e) => {
-                // 平台没有 System.Drawing 时如实降级，并仍然给出可用的文本。
-                let text = format!(
-                    "{} @ {}\n{}\n{}",
-                    show,
-                    clock(cue.t as f32),
-                    cue.en.trim(),
-                    cue.zh.as_deref().unwrap_or("").trim()
-                );
-                copy_to_clipboard(&text);
-                self.toast(format!("分享图不可用（{e}），已复制文本"), cx);
-            }
+        let en = cue.en.trim().to_string();
+        let zh = cue.zh.as_deref().unwrap_or("").trim().to_string();
+        let time = clock(cue.t as f32);
+        let stem = format!("cue-{sec}");
+        let tx = self.rt.bus().sender();
+        let ok = crate::task::spawn("share-card-render", move || {
+            let res = {
+                let card = crate::sharecard::Card {
+                    kind: crate::sharecard::Kind::Share,
+                    show: &show,
+                    title: "",
+                    en: &en,
+                    zh: &zh,
+                    time: &time,
+                    stem: stem.clone(),
+                };
+                crate::sharecard::render(&card)
+            };
+            let _ = tx.send(crate::events::AppEvent::ShareCard {
+                show,
+                time,
+                en,
+                zh,
+                res,
+            });
+        });
+        if !ok {
+            self.toast("生成分享图失败：起后台线程失败，请重试。", cx);
         }
     }
 

@@ -115,7 +115,7 @@ pub(crate) fn radio_mix_run(
         return Err("没有可混剪的片段".into());
     }
     let args = radio_mix_args(inputs, out);
-    let mut cmd = std::process::Command::new(ff);
+    let mut cmd = crate::proc::hidden(ff);
     cmd.args(&args)
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::piped());

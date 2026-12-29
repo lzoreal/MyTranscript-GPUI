@@ -21,6 +21,18 @@ fn old_doc_default_helper_covers_v1_and_v2() {
     assert_old_docs_default("off_modules", |s| s.off_modules.is_empty());
 }
 
+/// 老档没有 `subscribed_explicit`：默认 false，让恢复层继续沿用首启种子。
+#[test]
+fn old_docs_keep_subscription_flag_unset() {
+    assert_old_docs_default("subscribed_explicit", |s| !s.subscribed_explicit);
+    let s = parse(r#"{"v":4,"subscribed":[],"subscribed_explicit":true}"#).unwrap();
+    assert!(s.subscribed_explicit, "显式退订全部必须能被读回来");
+    assert!(s.subscribed.is_empty());
+    let round = parse(&serde_json::to_string(&s).unwrap()).unwrap();
+    assert!(round.subscribed_explicit);
+    assert!(round.subscribed.is_empty());
+}
+
 /// 裁片段窗口：正常位置往前 20 秒起 60 秒；靠尾部时整体前移，至少 5 秒。
 #[test]
 fn bite_window_matches_shell() {
