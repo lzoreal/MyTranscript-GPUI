@@ -17,6 +17,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -42,6 +43,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.myt.cover.ui.LocalMotionEnabled
@@ -126,7 +129,56 @@ fun ExpressiveApp(
             SideEffect { prevDockTab[0] = curDockTab }
             // 页面转场：播放页等沉浸页由底部整页上滑，封面随 sheet 一起进场；
             // 不使用跨页共享封面覆盖层，避免整页上滑时覆盖层提前停在落位造成收尾融合。
-            Box(Modifier.fillMaxSize()) {
+            val pagerOrder = buildList {
+                add(ExView.Home)
+                add(ExView.Radio)
+                if (state.moduleDiscover) add(ExView.Discover)
+            }
+            val pagerIndex = pagerOrder.indexOf(state.view)
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .testTag("ex-pager")
+                    .then(
+                        if (pagerIndex >= 0) {
+                            Modifier.pointerInput(pagerIndex, pagerOrder.size) {
+                                // 一级页左右滑动切页：与底栏拖动同序（播客 ↔ 电台 ↔ 发现）。
+                                // 横向滚动列表/书架的已消费事件会先取消本手势，互不抢交互。
+                                val threshold = 72.dp.toPx()
+                                var total = 0f
+                                detectHorizontalDragGestures(
+                                    onDragStart = { total = 0f },
+                                    onHorizontalDrag = { change, dragAmount ->
+                                        change.consume()
+                                        total += dragAmount
+                                    },
+                                    onDragEnd = {
+                                        val step = when {
+                                            total <= -threshold -> 1
+                                            total >= threshold -> -1
+                                            else -> 0
+                                        }
+                                        if (step != 0) {
+                                            val target = pagerOrder.getOrNull(pagerIndex + step)
+                                            if (target != null) {
+                                                when (target) {
+                                                    ExView.Home -> send(ExIntent.OpenHome)
+                                                    ExView.Radio -> send(ExIntent.OpenRadio)
+                                                    ExView.Discover -> send(ExIntent.OpenDiscover)
+                                                    else -> Unit
+                                                }
+                                            }
+                                        }
+                                        total = 0f
+                                    },
+                                    onDragCancel = { total = 0f },
+                                )
+                            }
+                        } else {
+                            Modifier
+                        }
+                    ),
+            ) {
                     AnimatedContent(
                         targetState = state.view,
                         transitionSpec = { exViewContentTransform(initialState, targetState, state.motion) },

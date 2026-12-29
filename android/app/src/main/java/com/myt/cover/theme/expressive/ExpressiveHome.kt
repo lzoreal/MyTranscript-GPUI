@@ -1309,7 +1309,59 @@ fun ExDock(
                 modifier = Modifier
                     .matchParentSize()
                     .padding(horizontal = 6.dp)
-                    .selectableGroup(),
+                    .selectableGroup()
+                    .pointerInput(showDiscover, activeTab, motionOn) {
+                        // 按住底栏左右拖动：玻璃跟手在格间移动，松手吸附到最近格并切换页面。
+                        val count = if (showDiscover) 3 else 2
+                        var dragPos = activeTab.coerceAtLeast(0).toFloat()
+                        var lastTime = 0L
+                        var dragging = false
+                        detectHorizontalDragGestures(
+                            onDragStart = {
+                                dragging = true
+                                dragPos = lens.startDrag()
+                                lastTime = 0L
+                            },
+                            onHorizontalDrag = { change, dragAmount ->
+                                if (!dragging) return@detectHorizontalDragGestures
+                                change.consume()
+                                val slotPx = size.width.toFloat() / count
+                                if (slotPx <= 0f) return@detectHorizontalDragGestures
+                                dragPos = (dragPos + dragAmount / slotPx).coerceIn(0f, (count - 1).toFloat())
+                                val now = change.uptimeMillis
+                                val dt = if (lastTime == 0L) 16f else (now - lastTime).coerceIn(1L, 64L).toFloat()
+                                lastTime = now
+                                val velocity = if (motionOn) (dragAmount / slotPx) / (dt / 1000f) else 0f
+                                lens.dragMove(dragPos, velocity)
+                            },
+                            onDragEnd = {
+                                if (dragging) {
+                                    dragging = false
+                                    val target = dragPos.roundToInt().coerceIn(0, count - 1)
+                                    lensScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                        lens.endDrag(target.toFloat(), motionOn)
+                                    }
+                                    if (target != activeTab) {
+                                        when (target) {
+                                            0 -> send(ExIntent.OpenHome)
+                                            1 -> send(ExIntent.OpenRadio)
+                                            2 -> if (showDiscover) send(ExIntent.OpenDiscover)
+                                        }
+                                    }
+                                }
+                            },
+                            onDragCancel = {
+                                if (dragging) {
+                                    dragging = false
+                                    val back = activeTab.coerceAtLeast(0).toFloat()
+                                    lensScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                        lens.endDrag(back, motionOn)
+                                    }
+                                }
+                            },
+                        )
+                    }
+                    .testTag("ex-dock-track"),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 val slotW = maxWidth / (if (showDiscover) 3 else 2)

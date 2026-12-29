@@ -19,7 +19,11 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -98,14 +102,25 @@ internal class ExDockLensDynamics(initialSlot: Float = 0f, private val scope: ko
     private val energyAnim = Animatable(0f)
     private var pulseJob: kotlinx.coroutines.Job? = null
 
-    val position: Float get() = slot.value
-    val velocity: Float get() = slot.velocity
-    val stretch: Float get() = stretchAnim.value
-    val tilt: Float get() = tiltAnim.value
-    val highlightLag: Float get() = lagAnim.value
-    val energy: Float get() = energyAnim.value
+    // 按住拖动时接管位置与形变：直接跟手，松手后把状态交还给弹簧。
+    private var dragActive by mutableStateOf(false)
+    private var dragPosition by mutableFloatStateOf(initialSlot)
+    private var dragVelocity by mutableFloatStateOf(0f)
+    private var dragStretch by mutableFloatStateOf(0f)
+    private var dragTilt by mutableFloatStateOf(0f)
+    private var dragLag by mutableFloatStateOf(0f)
+    private var dragEnergy by mutableFloatStateOf(0f)
+
+    val position: Float get() = if (dragActive) dragPosition else slot.value
+    val velocity: Float get() = if (dragActive) dragVelocity else slot.velocity
+    val stretch: Float get() = if (dragActive) dragStretch else stretchAnim.value
+    val tilt: Float get() = if (dragActive) dragTilt else tiltAnim.value
+    val highlightLag: Float get() = if (dragActive) dragLag else lagAnim.value
+    val energy: Float get() = if (dragActive) dragEnergy else energyAnim.value
 
     suspend fun snapTo(slotValue: Float) {
+        pulseJob?.cancel()
+        dragActive = false
         slot.snapTo(slotValue)
         stretchAnim.snapTo(0f)
         tiltAnim.snapTo(0f)
@@ -113,11 +128,70 @@ internal class ExDockLensDynamics(initialSlot: Float = 0f, private val scope: ko
         energyAnim.snapTo(0f)
     }
 
+    /** 开始按住拖动：截断当前脉冲并从玻璃当前所在位置起拖，避免按下瞬间跳位。 */
+    fun startDrag(): Float {
+        pulseJob?.cancel()
+        dragPosition = slot.value
+        dragVelocity = 0f
+        dragStretch = stretchAnim.value
+        dragTilt = tiltAnim.value
+        dragLag = lagAnim.value
+        dragEnergy = energyAnim.value
+        dragActive = true
+        return dragPosition
+    }
+
+    /** 拖动中：位置直接跟手；拉伸/倾角/高光滞后/能量由拖动速度实时驱动，停住时自然回落。 */
+    fun dragMove(position: Float, velocitySlotsPerSec: Float) {
+        if (!dragActive) return
+        dragPosition = position
+        dragVelocity = dragVelocity * 0.55f + velocitySlotsPerSec * 0.45f
+        val speed = abs(velocitySlotsPerSec)
+        val dir = if (velocitySlotsPerSec >= 0f) 1f else -1f
+        dragStretch = (speed * 0.0075f).coerceIn(0f, DOCK_STRETCH_MAX)
+        dragTilt = dir * (speed * 0.20f).coerceIn(0f, DOCK_TILT_MAX)
+        dragLag = -dir * (speed * 0.032f).coerceIn(0f, DOCK_LAG_MAX)
+        dragEnergy = (speed / 16f).coerceIn(0.08f, DOCK_ENERGY_MAX)
+    }
+
+    /** 松手：把拖动位置交还给位移弹簧并吸附到目标格；形变用各自阻尼弹簧回正。 */
+    suspend fun endDrag(target: Float, animate: Boolean) {
+        if (!dragActive) return
+        val p = dragPosition
+        val curStretch = dragStretch
+        val curTilt = dragTilt
+        val curLag = dragLag
+        val curEnergy = dragEnergy
+        slot.snapTo(p)
+        stretchAnim.snapTo(curStretch)
+        tiltAnim.snapTo(curTilt)
+        lagAnim.snapTo(curLag)
+        energyAnim.snapTo(curEnergy)
+        dragActive = false
+        if (!animate) {
+            slot.snapTo(target)
+            stretchAnim.snapTo(0f)
+            tiltAnim.snapTo(0f)
+            lagAnim.snapTo(0f)
+            energyAnim.snapTo(0f)
+            return
+        }
+        pulseJob?.cancel()
+        pulseJob = scope.launch {
+            launch { stretchAnim.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.42f, stiffness = 430f)) }
+            launch { tiltAnim.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.34f, stiffness = 330f)) }
+            launch { lagAnim.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.36f, stiffness = 280f)) }
+            launch { energyAnim.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.58f, stiffness = 240f)) }
+        }
+        slot.animateTo(target, DOCK_POS_SPRING)
+    }
+
     /**
      * 驱动到目标格：只挂起等待位移弹簧（约 0.4s 内落位）；四个形变脉冲挂在独立 scope 上并随下一次换格取消，
      * 允许位移落位后高光/倾角继续做收尾回摆，不阻塞 LaunchedEffect 的切换与测试时钟。
      */
     suspend fun animateTo(target: Float) {
+        dragActive = false
         val from = slot.value
         val dist = abs(target - from)
         if (dist < 0.001f) {
@@ -156,6 +230,7 @@ internal class ExDockLensDynamics(initialSlot: Float = 0f, private val scope: ko
         slot.animateTo(target, DOCK_POS_SPRING)
     }
 }
+
 /** 底栏静态轨道层（底层）：不参与移动，只提供实底、圆角裁切和静态高光。 */
 @Composable
 internal fun ExDockTrackLayer(
@@ -190,19 +265,22 @@ internal fun ExDockGlassLens(
     val padPx = with(density) { pad.toPx() }
     val slotWidthPx = with(density) { slotWidth.toPx() }
     val lensHeight = 56.dp
+    val glowColor = lerp(palette.primary, palette.glowA, 0.35f)
+    // 玻璃体取当前主题表面色阶，顶部略提亮、底部压回 surfaceHigh；高光不再用纯白，
+    // 而是掺入主题强调色（深色 30% / 浅色 14%），让玻璃和当前主题同一色温。
     val tintTop = if (palette.dark) {
-        lerp(palette.surfaceTop, Color.White, 0.06f)
+        lerp(lerp(palette.surfaceTop, palette.surfaceHigh, 0.32f), glowColor, 0.09f)
     } else {
-        lerp(palette.surfaceTop, Color.White, 0.35f)
+        lerp(palette.surfaceTop, Color.White, 0.42f)
     }
     val tintBottom = if (palette.dark) {
-        lerp(palette.surfaceTop, palette.surfaceHigh, 0.52f)
+        lerp(lerp(palette.surfaceLow, palette.surfaceHigh, 0.62f), glowColor, 0.05f)
     } else {
         lerp(palette.surfaceTop, palette.surfaceHigh, 0.34f)
     }
-    val glowColor = lerp(palette.primary, palette.glowA, 0.35f)
-    val shadowColor = if (palette.dark) Color.Black else Color(0.06f, 0.07f, 0.10f)
-    val baseAlpha = if (palette.dark) 0.70f else 0.74f
+    val specColor = lerp(Color.White, glowColor, if (palette.dark) 0.30f else 0.14f)
+    val shadowColor = if (palette.dark) lerp(Color.Black, palette.surfaceLow, 0.25f) else Color(0.06f, 0.07f, 0.10f)
+    val baseAlpha = if (palette.dark) 0.64f else 0.78f
 
     // wrapContentSize(unbounded=true) 让阴影绘制区（56+2×10dp）不被轨道 64dp 高度约束裁掉；
     // 布局仍居中对齐，本体 56dp 正好落在轨道 4dp 上下留白内。
@@ -233,6 +311,7 @@ internal fun ExDockGlassLens(
             tintTop = tintTop,
             tintBottom = tintBottom,
             glowColor = glowColor,
+            specColor = specColor,
             shadowColor = shadowColor,
             baseAlpha = baseAlpha,
             dark = palette.dark,
@@ -255,6 +334,7 @@ private fun ExDockLensCanvas(
     tintTop: Color,
     tintBottom: Color,
     glowColor: Color,
+    specColor: Color,
     shadowColor: Color,
     baseAlpha: Float,
     dark: Boolean,
@@ -278,6 +358,7 @@ private fun ExDockLensCanvas(
             tintTop = tintTop,
             tintBottom = tintBottom,
             glowColor = glowColor,
+            specColor = specColor,
             shadowColor = shadowColor,
         )
         if (!drawnByShader) {
@@ -285,6 +366,7 @@ private fun ExDockLensCanvas(
                 tintTop = tintTop,
                 tintBottom = tintBottom,
                 glowColor = glowColor,
+                specColor = specColor,
                 shadowColor = shadowColor,
                 dark = dark,
                 baseAlpha = baseAlpha,
@@ -319,6 +401,7 @@ uniform float highlight;
 uniform float3 tintTop;
 uniform float3 tintBottom;
 uniform float3 glowColor;
+uniform float3 specColor;
 uniform float3 shadowColor;
 
 float sdRoundBox(float2 p, float2 b, float r) {
@@ -374,7 +457,7 @@ half4 main(float2 coord) {
     // 2) 玻璃体：底材取主题色，顶部偏亮、底部偏深；顶部再叠一层体积漫射。
     float3 body = mix(tintBottom, tintTop, topness);
     float topWash = 1.0 - smoothstep(-1.0, 0.15, yN);
-    body += float3(1.0, 1.0, 1.0) * topWash * mix(0.045, 0.035, dark);
+    body += mix(specColor, float3(1.0), 0.35) * topWash * mix(0.045, 0.032, dark);
 
     // 折射壁：越靠边越像进入厚玻璃的侧壁，偏暗并带主题色弯折光。
     float wallPx = clamp(radius * 0.26, 2.4, 7.0);
@@ -386,7 +469,7 @@ half4 main(float2 coord) {
 
     // 左右壁内侧的弯月折射带：让玻璃体不是一块平面色，而是有厚度的弧面。
     float meniscus = exp(-sq((abs(n.x) - 0.80) / 0.10)) * exp(-sq(yN * 0.65));
-    body += float3(1.0, 1.0, 1.0) * meniscus * (0.030 + 0.028 * energy);
+    body += specColor * meniscus * (0.026 + 0.026 * energy);
     body += glowColor * meniscus * 0.035;
 
     // 椭圆高光：主高光 + 细长条；随 highlight 横向滞后，移动时像内部反射追不上玻璃体。
@@ -394,45 +477,45 @@ half4 main(float2 coord) {
     float glint = exp(-dot(gq, gq) * 1.7);
     float2 sq2 = (n - float2(0.10 + hx * 1.18, -0.74)) / float2(0.43, 0.075);
     float streak = exp(-dot(sq2, sq2) * 2.0);
-    body += float3(1.0, 1.0, 1.0) * glint * (0.13 + 0.055 * energy);
-    body += float3(1.0, 1.0, 1.0) * streak * (0.15 + 0.05 * energy);
+    body += specColor * glint * (0.105 + 0.05 * energy);
+    body += mix(specColor, float3(1.0), 0.25) * streak * (0.12 + 0.045 * energy);
 
     // 底部焦散：光从下壁弯折回来的一团有色亮斑，随高光同向滞后。
     float2 bq = (n - float2(0.02 + hx * 0.70, 0.80)) / float2(0.62, 0.12);
     float bounce = exp(-dot(bq, bq) * 1.8);
-    body += glowColor * bounce * (0.15 + 0.06 * energy);
-    body += float3(1.0, 1.0, 1.0) * bounce * 0.055;
+    body += glowColor * bounce * (0.17 + 0.065 * energy);
+    body += specColor * bounce * 0.045;
 
     // 内壁焦散线：贴着底/侧壁的一条窄亮边，交代壁厚。
     float causticBand = exp(-sq((tWall - 0.30) / 0.22));
     float causticMask = causticBand * clamp(down * 0.85 + side * 0.55, 0.0, 1.0);
-    body += glowColor * causticMask * (0.16 + 0.05 * energy);
-    body += float3(1.0, 1.0, 1.0) * causticMask * 0.035;
+    body += glowColor * causticMask * (0.18 + 0.055 * energy);
+    body += specColor * causticMask * 0.03;
 
     // 边缘色散：只在侧壁明显，速度越快越可见；暖左冷右，幅度克制不出现彩虹边。
     float disp = (0.25 + 0.75 * energy) * (0.45 + 0.55 * abs(motion));
-    float3 fringeCol = mix(float3(1.0, 0.72, 0.48), float3(0.55, 0.78, 1.0), clamp(nrm.x * 0.5 + 0.5, 0.0, 1.0));
+    float3 fringeCol = mix(mix(glowColor, float3(1.0), 0.35), mix(tintTop, float3(1.0), 0.20), clamp(nrm.x * 0.5 + 0.5, 0.0, 1.0));
     float fringe = side * side * wallSq * disp;
-    body = mix(body, fringeCol, clamp(fringe * 0.20, 0.0, 0.22));
+    body = mix(body, fringeCol, clamp(fringe * 0.16, 0.0, 0.18));
 
     // 顶部倒角内侧阴影：紧贴亮边下方压一道暗线，玻璃边缘才会“厚”。
     float topInnerShade = up * exp(-sq((depth - 2.4) / 1.4));
-    body *= 1.0 - 0.08 * topInnerShade;
+    body *= 1.0 - mix(0.09, 0.12, 1.0 - dark) * topInnerShade;
 
     // 4) 上沿与侧沿高光。
     float rim = 1.0 - smoothstep(0.0, 1.7, depth);
     float topBevel = up * exp(-depth / 1.35);
-    float rimLight = rim * (0.50 * up + 0.20 * side + 0.05);
-    float topGlowWide = up * exp(-depth / (wallPx * 0.55)) * 0.16;
+    float rimLight = rim * (0.36 * up + 0.15 * side + 0.035);
+    float topGlowWide = up * exp(-depth / (wallPx * 0.55)) * 0.12;
 
     // 玻璃厚边 alpha 稍高，内部稍透，能透出底轨的色阶。
-    float bodyAlpha = clamp(baseAlpha + wallSq * 0.10 + rim * 0.12, 0.0, 0.96) * inside;
+    float bodyAlpha = clamp(baseAlpha + wallSq * 0.09 + rim * 0.10, 0.0, 0.94) * inside;
     float3 col = clamp(body, 0.0, 1.0);
     float3 premul = col * bodyAlpha;
     float a = bodyAlpha;
 
     float specA = clamp(rimLight + topGlowWide + topBevel * 0.22 + glint * 0.20 + streak * 0.18, 0.0, 0.90) * inside;
-    premul = float3(1.0, 1.0, 1.0) * specA + premul * (1.0 - specA);
+    premul = mix(specColor, float3(1.0), 0.22) * specA + premul * (1.0 - specA);
     a = specA + a * (1.0 - specA);
 
     // 5) 合成到外部阴影上。
@@ -476,6 +559,7 @@ private class ExDockLensRenderer {
         tintTop: Color,
         tintBottom: Color,
         glowColor: Color,
+        specColor: Color,
         shadowColor: Color,
     ): Boolean {
         val s = shader ?: return false
@@ -491,6 +575,7 @@ private class ExDockLensRenderer {
         s.setFloatUniform("tintTop", tintTop.red, tintTop.green, tintTop.blue)
         s.setFloatUniform("tintBottom", tintBottom.red, tintBottom.green, tintBottom.blue)
         s.setFloatUniform("glowColor", glowColor.red, glowColor.green, glowColor.blue)
+        s.setFloatUniform("specColor", specColor.red, specColor.green, specColor.blue)
         s.setFloatUniform("shadowColor", shadowColor.red, shadowColor.green, shadowColor.blue)
         paint.shader = s
         canvas.drawRect(0f, 0f, width, height, paint)
@@ -503,6 +588,7 @@ private fun DrawScope.drawExDockLensFallback(
     tintTop: Color,
     tintBottom: Color,
     glowColor: Color,
+    specColor: Color,
     shadowColor: Color,
     dark: Boolean,
     baseAlpha: Float,
@@ -548,10 +634,10 @@ private fun DrawScope.drawExDockLensFallback(
     )
 
     clipPath(path) {
-        val topWash = if (dark) 0.10f else 0.22f
+        val topWash = if (dark) 0.08f else 0.20f
         drawRect(
             brush = Brush.verticalGradient(
-                colors = listOf(Color.White.copy(alpha = topWash), Color.Transparent),
+                colors = listOf(specColor.copy(alpha = topWash), Color.Transparent),
                 startY = top,
                 endY = top + lensH * 0.62f,
             ),
@@ -566,7 +652,7 @@ private fun DrawScope.drawExDockLensFallback(
             brush = Brush.horizontalGradient(
                 colors = listOf(
                     Color.Transparent,
-                    Color.White.copy(alpha = (0.30f + energy * 0.10f).coerceAtMost(0.5f)),
+                    specColor.copy(alpha = (0.24f + energy * 0.09f).coerceAtMost(0.42f)),
                     Color.Transparent,
                 ),
                 startX = glintX - glintW / 2f,
@@ -607,7 +693,7 @@ private fun DrawScope.drawExDockLensFallback(
 
     // 外沿亮边：顶部亮、底部弱；Canvas 兜底用整圈细描边 + 顶部亮弧即可读成玻璃边。
     drawRoundRect(
-        color = Color.White.copy(alpha = if (dark) 0.26f else 0.55f),
+        color = specColor.copy(alpha = if (dark) 0.30f else 0.55f),
         topLeft = lensTopLeft,
         size = lensSize,
         cornerRadius = cr,
@@ -630,7 +716,7 @@ private fun DrawScope.drawExDockLensFallback(
         }
     ) {
         drawRoundRect(
-            color = Color.White.copy(alpha = if (dark) 0.30f else 0.62f),
+            color = specColor.copy(alpha = if (dark) 0.34f else 0.62f),
             topLeft = Offset(left + arcInset, top + arcInset),
             size = Size(lensW - arcInset * 2f, lensH * 0.52f),
             cornerRadius = CornerRadius(r - arcInset, r - arcInset),

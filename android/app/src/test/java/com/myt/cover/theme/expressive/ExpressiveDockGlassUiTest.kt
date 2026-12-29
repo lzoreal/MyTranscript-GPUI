@@ -7,7 +7,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -34,6 +36,7 @@ class ExpressiveDockGlassUiTest {
 
     private var view by mutableStateOf(ExView.Home)
     private var motion by mutableStateOf(true)
+    private val sent = mutableListOf<ExIntent>()
 
     private val dockState = ExUiState(
         episodes = ExpressiveDemoData.episodes(),
@@ -41,10 +44,11 @@ class ExpressiveDockGlassUiTest {
     )
 
     private fun launchDock() {
+        sent.clear()
         compose.setContent {
             CompositionLocalProvider(LocalExpressiveMotion provides motion) {
                 Box(Modifier.fillMaxWidth()) {
-                    ExDock(state = dockState.copy(view = view), send = {})
+                    ExDock(state = dockState.copy(view = view), send = { sent += it })
                 }
             }
         }
@@ -114,6 +118,29 @@ class ExpressiveDockGlassUiTest {
         compose.waitForIdle()
         assertEquals("收尾后玻璃宽度应回到格宽", restWidth, bounds("ex-dock-indicator").width, 1.5f)
         compose.onAllNodesWithTag("ex-dock-indicator").assertCountEquals(1)
+    }
+
+    @Test
+    fun dock_glass_follows_horizontal_drag_and_snaps_to_nearest_tab() {
+        launchDock()
+        compose.waitForIdle()
+        val track = bounds("ex-dock-track")
+        val podcasts = bounds("ex-dock-podcasts")
+        val radio = bounds("ex-dock-radio")
+        val start = Offset(podcasts.center.x - track.left, track.center.y - track.top)
+        val end = Offset(radio.center.x - track.left, track.center.y - track.top)
+
+        // 按住底栏从播客格拖到电台格：松手吸附电台并只派发一次 OpenRadio，不触发底栏点击。
+        compose.onNodeWithTag("ex-dock-track").performTouchInput {
+            down(start)
+            moveTo(Offset(start.x + (end.x - start.x) * 0.35f, start.y), delayMillis = 60)
+            moveTo(Offset(start.x + (end.x - start.x) * 0.7f, start.y), delayMillis = 60)
+            moveTo(end, delayMillis = 60)
+            up()
+        }
+        compose.waitForIdle()
+        assertEquals(listOf(ExIntent.OpenRadio), sent)
+        assertEquals(radio.center.x, indicatorCenterX(), 1.5f)
     }
 
     @Test
