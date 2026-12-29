@@ -57,12 +57,277 @@ pub enum Shell {
     Top,
 }
 
-/// 页面级骨架与模块编排（P0 只开放外壳；后续增加首页/资料库/播放器/文字稿骨架）。
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// 首页骨架：同一套颜色可换完全不同结构的首页。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum HomeArchetype {
+    /// 模块化账本：大标题 + 可编排分区（默认）。
+    #[default]
+    Ledger,
+    /// 报纸头版式多栏。
+    Editorial,
+    /// 货架式封面墙。
+    Shelf,
+    /// 三栏播控台。
+    Console,
+    /// 大字号聚焦主推。
+    Spotlight,
+    /// 终端式高密度列表。
+    Terminal,
+    /// 玻璃卡片仪表盘。
+    Glass,
+}
+
+impl HomeArchetype {
+    pub const ALL: [HomeArchetype; 7] = [
+        HomeArchetype::Ledger,
+        HomeArchetype::Editorial,
+        HomeArchetype::Shelf,
+        HomeArchetype::Console,
+        HomeArchetype::Spotlight,
+        HomeArchetype::Terminal,
+        HomeArchetype::Glass,
+    ];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Ledger => "ledger",
+            Self::Editorial => "editorial",
+            Self::Shelf => "shelf",
+            Self::Console => "console",
+            Self::Spotlight => "spotlight",
+            Self::Terminal => "terminal",
+            Self::Glass => "glass",
+        }
+    }
+}
+
+/// 资料库骨架。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum LibraryArchetype {
+    /// 模块化卡片网格：筛选/分组/节目/最新单集（默认）。
+    #[default]
+    Grid,
+    /// 索引栏 + 密集行列表。
+    List,
+    /// 播控台三栏资料库。
+    Console,
+    /// 大字号主推卡片。
+    Spotlight,
+    /// 终端式目录树。
+    Terminal,
+    /// 玻璃卡片墙。
+    Glass,
+}
+
+impl LibraryArchetype {
+    pub const ALL: [LibraryArchetype; 6] = [
+        LibraryArchetype::Grid,
+        LibraryArchetype::List,
+        LibraryArchetype::Console,
+        LibraryArchetype::Spotlight,
+        LibraryArchetype::Terminal,
+        LibraryArchetype::Glass,
+    ];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Grid => "grid",
+            Self::List => "list",
+            Self::Console => "console",
+            Self::Spotlight => "spotlight",
+            Self::Terminal => "terminal",
+            Self::Glass => "glass",
+        }
+    }
+}
+
+/// 播放器骨架。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PlayerArchetype {
+    /// 贴底播放器条 + 文字稿条（默认）。
+    #[default]
+    Dock,
+    /// 居中舞台：大封面 + 大标题 + 大控制。
+    Stage,
+    /// 左右分栏：左封面信息 + 右文字稿/队列预览。
+    Split,
+    /// 极简窄卡：小封面 + 单行进度 + 运输键。
+    Minimal,
+}
+
+impl PlayerArchetype {
+    pub const ALL: [PlayerArchetype; 4] = [
+        PlayerArchetype::Dock,
+        PlayerArchetype::Stage,
+        PlayerArchetype::Split,
+        PlayerArchetype::Minimal,
+    ];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Dock => "dock",
+            Self::Stage => "stage",
+            Self::Split => "split",
+            Self::Minimal => "minimal",
+        }
+    }
+}
+
+/// 文字稿（阅读）页骨架。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum TranscriptArchetype {
+    /// 居中通栏逐句稿（默认）。
+    #[default]
+    Flow,
+    /// 左侧信息/大纲栏 + 右侧正文。
+    Split,
+    /// 窄栏大字专注模式。
+    Focus,
+    /// 纸页卡片：内嵌带边框的文稿页。
+    Paper,
+}
+
+impl TranscriptArchetype {
+    pub const ALL: [TranscriptArchetype; 4] = [
+        TranscriptArchetype::Flow,
+        TranscriptArchetype::Split,
+        TranscriptArchetype::Focus,
+        TranscriptArchetype::Paper,
+    ];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Flow => "flow",
+            Self::Split => "split",
+            Self::Focus => "focus",
+            Self::Paper => "paper",
+        }
+    }
+}
+
+/// 设置页骨架。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SettingsArchetype {
+    /// 左侧菜单 + 右侧面板（默认）。
+    #[default]
+    Sidebar,
+    /// 顶部标签条 + 通栏面板。
+    Tabs,
+    /// 顶部平铺卡片网格 + 下方面板。
+    Cards,
+}
+
+impl SettingsArchetype {
+    pub const ALL: [SettingsArchetype; 3] = [
+        SettingsArchetype::Sidebar,
+        SettingsArchetype::Tabs,
+        SettingsArchetype::Cards,
+    ];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Sidebar => "sidebar",
+            Self::Tabs => "tabs",
+            Self::Cards => "cards",
+        }
+    }
+}
+
+/// 首页可编排模块（`layout.home_modules` 的顺序即渲染顺序，缺省全开）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum HomeModule {
+    Hero,
+    Search,
+    Continue,
+    Latest,
+    Shows,
+    Picks,
+}
+
+impl HomeModule {
+    pub const ALL: [HomeModule; 6] = [
+        HomeModule::Hero,
+        HomeModule::Search,
+        HomeModule::Continue,
+        HomeModule::Latest,
+        HomeModule::Shows,
+        HomeModule::Picks,
+    ];
+}
+
+/// 资料库可编排模块（`layout.library_modules` 的顺序即渲染顺序，缺省全开）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum LibraryModule {
+    Search,
+    Tabs,
+    Groups,
+    Shows,
+    Episodes,
+}
+
+impl LibraryModule {
+    pub const ALL: [LibraryModule; 5] = [
+        LibraryModule::Search,
+        LibraryModule::Tabs,
+        LibraryModule::Groups,
+        LibraryModule::Shows,
+        LibraryModule::Episodes,
+    ];
+}
+
+fn default_home_modules() -> Vec<HomeModule> {
+    HomeModule::ALL.to_vec()
+}
+
+fn default_library_modules() -> Vec<LibraryModule> {
+    LibraryModule::ALL.to_vec()
+}
+
+/// 页面级骨架与模块编排。
+///
+/// 每个页面可以独立选骨架；`home_modules` / `library_modules` 决定模块化骨架里的
+/// 分区顺序与显隐（省略时使用默认全集，顺序固定）。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ThemeLayout {
     #[serde(default)]
     pub shell: Shell,
+    #[serde(default)]
+    pub home: HomeArchetype,
+    #[serde(default)]
+    pub library: LibraryArchetype,
+    #[serde(default)]
+    pub player: PlayerArchetype,
+    #[serde(default)]
+    pub transcript: TranscriptArchetype,
+    #[serde(default)]
+    pub settings: SettingsArchetype,
+    #[serde(default = "default_home_modules")]
+    pub home_modules: Vec<HomeModule>,
+    #[serde(default = "default_library_modules")]
+    pub library_modules: Vec<LibraryModule>,
+}
+
+impl Default for ThemeLayout {
+    fn default() -> Self {
+        Self {
+            shell: Shell::Side,
+            home: HomeArchetype::Ledger,
+            library: LibraryArchetype::Grid,
+            player: PlayerArchetype::Dock,
+            transcript: TranscriptArchetype::Flow,
+            settings: SettingsArchetype::Sidebar,
+            home_modules: default_home_modules(),
+            library_modules: default_library_modules(),
+        }
+    }
 }
 
 /// 形状、材质、字体等非颜色令牌（亮暗共用）。

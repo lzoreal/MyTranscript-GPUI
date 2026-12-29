@@ -173,6 +173,17 @@ impl ThemeSpec {
         check_font(&mut issues, "style.font_mono", &self.style.font_mono);
         check_font(&mut issues, "style.font_title", &self.style.font_title);
 
+        check_modules(
+            &mut issues,
+            "layout.home_modules",
+            &self.layout.home_modules,
+        );
+        check_modules(
+            &mut issues,
+            "layout.library_modules",
+            &self.layout.library_modules,
+        );
+
         issues
     }
 
@@ -282,6 +293,22 @@ fn check_range(issues: &mut Vec<Issue>, field: &str, value: Option<f32>, lo: f32
             field,
             format!("必须在 {lo}–{hi} 之间，收到 {x}"),
         ));
+    }
+}
+
+fn check_modules<T: Eq + std::fmt::Debug>(issues: &mut Vec<Issue>, field: &str, value: &[T]) {
+    if value.is_empty() {
+        issues.push(Issue::error(field, "至少保留一个模块"));
+        return;
+    }
+    for (i, item) in value.iter().enumerate() {
+        if value[..i].contains(item) {
+            issues.push(Issue::error(
+                field,
+                format!("模块重复：{item:?}（每个模块只能出现一次）"),
+            ));
+            break;
+        }
     }
 }
 

@@ -2,8 +2,11 @@
 
 use serde_json::{Value, json};
 
-use super::SCHEMA;
 use super::tokens::{COLOR_FIELDS, REQUIRED_FIELDS};
+use super::{
+    HomeArchetype, LibraryArchetype, PlayerArchetype, SCHEMA, SettingsArchetype,
+    TranscriptArchetype,
+};
 
 fn color_field() -> Value {
     json!({ "$ref": "#/$defs/color" })
@@ -22,6 +25,13 @@ pub fn json_schema() -> Value {
 
     // 与 [`Shell`] 的 serde 形态保持一致（新增骨架时同步扩这里，测试会逐项核对）。
     let shell_values = ["side", "top"];
+    let home_values: Vec<&str> = HomeArchetype::ALL.iter().map(|v| v.key()).collect();
+    let library_values: Vec<&str> = LibraryArchetype::ALL.iter().map(|v| v.key()).collect();
+    let player_values: Vec<&str> = PlayerArchetype::ALL.iter().map(|v| v.key()).collect();
+    let transcript_values: Vec<&str> = TranscriptArchetype::ALL.iter().map(|v| v.key()).collect();
+    let settings_values: Vec<&str> = SettingsArchetype::ALL.iter().map(|v| v.key()).collect();
+    let home_modules = ["hero", "search", "continue", "latest", "shows", "picks"];
+    let library_modules = ["search", "tabs", "groups", "shows", "episodes"];
 
     json!({
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -79,7 +89,24 @@ pub fn json_schema() -> Value {
                 "type": "object",
                 "additionalProperties": false,
                 "properties": {
-                    "shell": { "type": "string", "enum": shell_values }
+                    "shell": { "type": "string", "enum": shell_values },
+                    "home": { "type": "string", "enum": home_values },
+                    "library": { "type": "string", "enum": library_values },
+                    "player": { "type": "string", "enum": player_values },
+                    "transcript": { "type": "string", "enum": transcript_values },
+                    "settings": { "type": "string", "enum": settings_values },
+                    "home_modules": {
+                        "type": "array",
+                        "minItems": 1,
+                        "uniqueItems": true,
+                        "items": { "type": "string", "enum": home_modules }
+                    },
+                    "library_modules": {
+                        "type": "array",
+                        "minItems": 1,
+                        "uniqueItems": true,
+                        "items": { "type": "string", "enum": library_modules }
+                    }
                 }
             }
         }

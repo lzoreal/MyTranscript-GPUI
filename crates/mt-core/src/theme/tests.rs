@@ -364,6 +364,83 @@ fn json_schema_covers_every_field() {
             .unwrap();
         assert!(allowed.contains(&wire), "schema 缺少 shell {wire}");
     }
+    for (prop, values) in [
+        (
+            "home",
+            HomeArchetype::ALL
+                .iter()
+                .map(|v| v.key())
+                .collect::<Vec<_>>(),
+        ),
+        (
+            "library",
+            LibraryArchetype::ALL.iter().map(|v| v.key()).collect(),
+        ),
+        (
+            "player",
+            PlayerArchetype::ALL.iter().map(|v| v.key()).collect(),
+        ),
+        (
+            "transcript",
+            TranscriptArchetype::ALL.iter().map(|v| v.key()).collect(),
+        ),
+        (
+            "settings",
+            SettingsArchetype::ALL.iter().map(|v| v.key()).collect(),
+        ),
+    ] {
+        let allowed = schema["$defs"]["layout"]["properties"][prop]["enum"]
+            .as_array()
+            .unwrap();
+        assert_eq!(allowed.len(), values.len(), "schema {prop} 枚举数量不符");
+        for v in values {
+            assert!(allowed.iter().any(|x| x == v), "schema {prop} 缺少 {v}");
+        }
+    }
+}
+
+#[test]
+fn layout_archetypes_and_modules_roundtrip_and_validate() {
+    let mut spec = minimal_spec();
+    spec.layout.home = HomeArchetype::Editorial;
+    spec.layout.library = LibraryArchetype::List;
+    spec.layout.player = PlayerArchetype::Stage;
+    spec.layout.transcript = TranscriptArchetype::Focus;
+    spec.layout.settings = SettingsArchetype::Tabs;
+    spec.layout.home_modules = vec![HomeModule::Hero, HomeModule::Continue, HomeModule::Latest];
+    spec.layout.library_modules = vec![LibraryModule::Search, LibraryModule::Shows];
+    assert!(spec.is_valid(), "{:?}", spec.validate());
+    let text = spec.to_json();
+    let back = ThemeSpec::parse(&text).unwrap();
+    assert_eq!(back.layout, spec.layout);
+    let resolved = spec.resolve(ThemeMode::Light).unwrap();
+    assert_eq!(resolved.layout.player, PlayerArchetype::Stage);
+    assert_eq!(resolved.layout.home_modules.len(), 3);
+
+    // 未知枚举值拒绝
+    let bad = text.replace("\"stage\"", "\"bogus\"");
+    assert!(ThemeSpec::parse(&bad).is_err());
+
+    // 重复模块与空模块报错
+    spec.layout.home_modules = vec![HomeModule::Hero, HomeModule::Hero];
+    assert!(
+        spec.validate()
+            .iter()
+            .any(|i| i.field == "layout.home_modules" && i.is_error())
+    );
+    spec.layout.home_modules = vec![];
+    assert!(
+        spec.validate()
+            .iter()
+            .any(|i| i.field == "layout.home_modules" && i.is_error())
+    );
+
+    // 省略字段时使用全量默认顺序
+    let plain = ThemeSpec::parse(r##"{"id":"x","name":"X","light":{"bg":"#fff","panel":"#fff","ink":"#000","accent":"#f00"}}"##).unwrap();
+    assert_eq!(plain.layout.home_modules, HomeModule::ALL);
+    assert_eq!(plain.layout.library_modules, LibraryModule::ALL);
+    assert_eq!(plain.layout.home, HomeArchetype::Ledger);
+    assert_eq!(plain.layout.settings, SettingsArchetype::Sidebar);
 }
 
 #[test]
