@@ -35,6 +35,16 @@ class MotionTokensTest {
     }
 
     @Test
+    fun decelFirstFrameStaysUnderFortyPercent() {
+        // 60Hz 首帧（16.7ms）位移必须 ≤ 总位移 40%，避免页面转场第一帧就跳掉近半路程。
+        val firstFrame = Motion.Decel.transform(16.7f / Motion.PAGE)
+        assertTrue("Motion.Decel 60Hz 首帧位移 ${firstFrame * 100}% > 40%", firstFrame <= 0.40f)
+        // 末帧增量必须 ≤ 8%，不能收尾硬跳。
+        val lastFrame = 1f - Motion.Decel.transform((Motion.PAGE - 16.7f) / Motion.PAGE)
+        assertTrue("Motion.Decel 末帧增量 ${lastFrame * 100}% > 8%", lastFrame <= 0.08f)
+    }
+
+    @Test
     fun staggerStaysWithinSixtyFourMillis() {
         assertTrue(Motion.MAX_STAGGER >= 1)
         assertTrue("STEP×MAX_STAGGER ≤ 64ms", Motion.STEP * Motion.MAX_STAGGER <= 64)

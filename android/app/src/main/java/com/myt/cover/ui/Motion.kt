@@ -76,8 +76,8 @@ object Motion {
 
     /** 屏内位移 / 控件状态：ease-in-out。 */
     val Std = CubicBezierEasing(0.2f, 0f, 0f, 1f)
-    /** 进场：ease-out；退场见 [Accel]：ease-in 且更短。 */
-    val Decel = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+    /** 进场：ease-out（标准减速曲线，60Hz 首帧位移 ≤ 40%、无前置跳格）；退场见 [Accel]：ease-in 且更短。 */
+    val Decel = CubicBezierEasing(0f, 0f, 0.2f, 1f)
     val Accel = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
     /** 循环呼吸：对称 ease-in-out（避免往返一头快一头慢）。 */
     val Breathe = CubicBezierEasing(0.37f, 0f, 0.63f, 1f)
