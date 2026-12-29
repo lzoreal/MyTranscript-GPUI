@@ -1513,6 +1513,7 @@ class ExpressiveBridge internal constructor(
                 speed = displaySpeed,
                 sleepLabel = ExpressiveMapping.sleepLabelFromKey(vm.sleepKey),
                 extras = ExUiExtras(
+                    yeSubject = ui.yeSubject,
                     sleepRemainingMin = vm.sleepRemainingMs?.let { ((it + 59_999L) / 60_000L).toInt().coerceAtLeast(1) },
                     sleepFade = vm.sleepFade,
                     skipSilence = vm.skipSilence,
@@ -2047,6 +2048,7 @@ class ExpressiveBridge internal constructor(
                     yePage = 0,
                     yeLanguage = "",
                     yeSourceType = "",
+                    extras = ui.extras.copy(yeSubject = "show"),
                 )
                 if (cached != null) {
                     vm.syncYearEndArchive(cached) { newer -> ui = ui.copy(yearEndArchive = newer) }
@@ -2085,6 +2087,7 @@ class ExpressiveBridge internal constructor(
                 val keep = cur != null &&
                     (intent.language.isEmpty() || cur.language == intent.language) &&
                     (ui.yeSourceType.isEmpty() || cur.sourceType == ui.yeSourceType) &&
+                    (ui.yeSubject.isEmpty() || cur.subjectKey == ui.yeSubject) &&
                     (ui.yeAllYears || cur.year == effYear)
                 ui = ui.copy(
                     yeLanguage = intent.language,
@@ -2101,12 +2104,31 @@ class ExpressiveBridge internal constructor(
                 val keep = cur != null &&
                     (intent.sourceType.isEmpty() || cur.sourceType == intent.sourceType) &&
                     (ui.yeLanguage.isEmpty() || cur.language == ui.yeLanguage) &&
+                    (ui.yeSubject.isEmpty() || cur.subjectKey == ui.yeSubject) &&
                     (ui.yeAllYears || cur.year == effYear)
                 ui = ui.copy(
                     yeSourceType = intent.sourceType,
                     yeListId = if (keep) ui.yeListId else "",
                     yeSection = 0,
                     yePage = 0,
+                )
+            }
+            is ExIntent.SetYearEndSubject -> {
+                val archive = ui.yearEndArchive
+                val cur = archive?.lists?.firstOrNull { it.id == ui.yeListId }
+                val years = archive?.years().orEmpty()
+                val effYear = if (ui.yeYear != 0 && ui.yeYear in years) ui.yeYear else years.firstOrNull() ?: 0
+                val nextSubject = intent.subject.ifEmpty { "show" }
+                val keep = cur != null &&
+                    cur.subjectKey == nextSubject &&
+                    (ui.yeLanguage.isEmpty() || cur.language == ui.yeLanguage) &&
+                    (ui.yeSourceType.isEmpty() || cur.sourceType == ui.yeSourceType) &&
+                    (ui.yeAllYears || cur.year == effYear)
+                ui = ui.copy(
+                    yeListId = if (keep) ui.yeListId else "",
+                    yeSection = 0,
+                    yePage = 0,
+                    extras = ui.extras.copy(yeSubject = nextSubject),
                 )
             }
             is ExIntent.OpenYearEndShow -> {

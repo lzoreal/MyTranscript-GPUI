@@ -56,6 +56,14 @@ class YearEndAssetTest {
         assertEquals(23, archive.countForYear(2024))
         assertEquals(20, archive.countForYear(2023))
         assertEquals(20, archive.countForYear(2022))
+        // 对象筛选口径：默认只看节目；单集/频道榜不计入节目年份条
+        assertEquals(130, archive.countFor(subject = "show"))
+        assertEquals(4, archive.countFor(subject = "episode"))
+        assertEquals(3, archive.countFor(subject = "channel"))
+        assertEquals(39, archive.countForYear(2026, subject = "show"))
+        assertEquals(2, archive.countForYear(2026, subject = "episode"))
+        assertEquals(2, archive.countForYear(2026, subject = "channel"))
+        assertEquals(1, archive.countForYear(2025, subject = "channel"))
         // 筛选条口径：某年 + 语言下的原榜计数
         assertEquals(archive.lists.count { it.year == 2026 && it.language == "en" }, archive.countForYear(2026, "en"))
         assertEquals(archive.lists.count { it.year == 2026 && it.sourceType == "editorial" }, archive.countForYear(2026, "", "editorial"))

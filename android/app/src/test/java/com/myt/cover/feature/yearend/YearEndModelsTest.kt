@@ -243,4 +243,35 @@ class YearEndModelsTest {
         assertEquals("其他", languageLabel("ja"))
         assertEquals("原榜", kindLabel(""))
     }
+
+    @Test
+    fun subject_filter_keeps_show_episode_and_channel_lists_separate() {
+        val mixed = YearEndArchive.parse(
+            """
+            {"schemaVersion":1,"generatedAt":"2026-12-25T10:00:00Z","lists":[
+              {"id":"show-2025","outlet":"O","year":2025,"title":"节目榜","language":"en","sourceType":"editorial",
+               "sections":[{"name":"overall","title":"","ranked":true,"entries":[{"rank":1,"name":"Show A","showId":"s1"}]}]},
+              {"id":"ep-2025","outlet":"O","year":2025,"title":"单集榜","language":"en","sourceType":"editorial","subject":"episode",
+               "sections":[{"name":"overall","title":"","ranked":true,"entries":[{"rank":1,"name":"Episode A"}]}]},
+              {"id":"ch-2025","outlet":"O","year":2025,"title":"频道榜","language":"zh","sourceType":"platform_chart","subject":"channel",
+               "sections":[{"name":"overall","title":"","ranked":true,"entries":[{"rank":1,"name":"频道 A","subtitle":"制作方"}]}]}
+            ],"shows":[]}
+            """.trimIndent()
+        )
+        assertNotNull(mixed)
+        mixed!!
+        assertEquals(1, mixed.countFor(subject = "show"))
+        assertEquals(1, mixed.countFor(subject = "episode"))
+        assertEquals(1, mixed.countFor(subject = "channel"))
+        assertEquals(0, mixed.countFor(sourceType = "editorial", subject = "channel"))
+        assertEquals(0, mixed.countForYear(2024, subject = "episode"))
+        assertEquals(2, mixed.countFor(language = "en", subject = "show") + mixed.countFor(language = "en", subject = "episode"))
+        assertEquals(listOf("ep-2025"), filterYearEndLists(mixed, null, subject = "episode").map { it.id })
+        assertEquals(listOf("ch-2025"), filterYearEndLists(mixed, null, language = "zh", subject = "channel").map { it.id })
+        assertTrue(YearEndFilter(subject = "channel").matches(mixed.lists[2]))
+        assertFalse(YearEndFilter(subject = "show").matches(mixed.lists[2]))
+        assertEquals("单集", mixed.lists[1].subjectLabel)
+        assertEquals("频道", mixed.lists[2].subjectLabel)
+        assertFalse(mixed.lists[2].isShowList)
+    }
 }

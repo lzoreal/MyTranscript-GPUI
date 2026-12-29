@@ -1133,6 +1133,8 @@ data class ExUiExtras(
     val homeModules: List<HomeModule> = HomeModule.entries.toList(),
     /** 表现力首页已关闭的模块（含默认关闭的新模块）。 */
     val homeHidden: Set<HomeModule> = HomeLayoutRules.DEFAULT_HIDDEN,
+    /** 年度榜单对象筛选（show = 节目 / episode = 单集 / channel = 频道）。 */
+    val yeSubject: String = "show",
 )
 
 val ExUiState.sleepRemainingMin: Int? get() = extras.sleepRemainingMin
@@ -1166,6 +1168,7 @@ val ExUiState.aiEditableBaseUrl: Boolean get() = extras.aiEditableBaseUrl
 val ExUiState.aiCustomModel: Boolean get() = extras.aiCustomModel
 val ExUiState.homeModules: List<HomeModule> get() = extras.homeModules
 val ExUiState.homeHidden: Set<HomeModule> get() = extras.homeHidden
+val ExUiState.yeSubject: String get() = extras.yeSubject
 
 data class ExUiState(
     /** 近一轮新增的播放增强 / 下载自动化 / 节目偏好 / 搜索文字稿 / 浮层引用等扩展字段；独立分组避免主构造函数超过 JVM 255 槽上限。 */
@@ -1889,6 +1892,8 @@ sealed interface ExIntent {
     data class SetYearEndLanguage(val language: String) : ExIntent
     /** 来源类型筛选（空串 = 全部，或 editorial / industry_award / ...）。 */
     data class SetYearEndSource(val sourceType: String) : ExIntent
+    /** 对象筛选（show = 节目 / episode = 单集 / channel = 频道）。 */
+    data class SetYearEndSubject(val subject: String) : ExIntent
     /** 点榜单卡片：打开节目详情预览（档案资料 + 上榜记录 + RSS 最近单集）。 */
     data class OpenYearEndShow(val showId: String) : ExIntent
     data object CloseYearEndShow : ExIntent

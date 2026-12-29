@@ -142,6 +142,38 @@ class ExpressiveYearEndUiTest {
                         )
                     )
             )
+            .put(
+                JSONObject()
+                    .put("id", "channel")
+                    .put("outlet", "Apple Podcasts")
+                    .put("year", 2025)
+                    .put("title", "2025 热门频道")
+                    .put("url", "https://podcasts.apple.com/cn/charts")
+                    .put("language", "zh")
+                    .put("kind", "ranked")
+                    .put("sourceType", "platform_chart")
+                    .put("subject", "channel")
+                    .put("completeness", "complete")
+                    .put("coverage", JSONObject().put("collected", 1).put("total", 1))
+                    .put(
+                        "sections",
+                        JSONArray().put(
+                            JSONObject()
+                                .put("name", "overall")
+                                .put("title", "")
+                                .put("ranked", true)
+                                .put(
+                                    "entries",
+                                    JSONArray().put(
+                                        JSONObject()
+                                            .put("rank", 1)
+                                            .put("name", "频道甲")
+                                            .put("subtitle", "制作方")
+                                    )
+                                )
+                        )
+                    )
+            )
         val shows = JSONArray()
             .put(
                 JSONObject()
@@ -214,6 +246,10 @@ class ExpressiveYearEndUiTest {
         is ExIntent.SelectYearEndPage -> s.copy(yePage = i.page)
         is ExIntent.SetYearEndLanguage -> s.copy(yeLanguage = i.language, yeSection = 0, yePage = 0)
         is ExIntent.SetYearEndSource -> s.copy(yeSourceType = i.sourceType, yeSection = 0, yePage = 0)
+        is ExIntent.SetYearEndSubject -> s.copy(
+            extras = s.extras.copy(yeSubject = i.subject),
+            yeListId = "", yeSection = 0, yePage = 0,
+        )
         ExIntent.OpenYearEnd -> s.copy(view = ExView.YearEnd)
         ExIntent.CloseYearEndShow -> s.copy(yearPreview = null)
         else -> s
@@ -234,6 +270,9 @@ class ExpressiveYearEndUiTest {
         compose.onNodeWithTag("ye-source-all").assertExists()
         compose.onNodeWithTag("ye-source-editorial").assertExists()
         compose.onNodeWithTag("ye-source-platform_chart").assertExists()
+        compose.onNodeWithTag("ye-subject-show").assertExists()
+        compose.onNodeWithTag("ye-subject-episode").assertExists()
+        compose.onNodeWithTag("ye-subject-channel").assertExists()
         compose.onNodeWithTag("ye-lang-all").assertExists()
         compose.onNodeWithTag("ye-lang-zh").assertExists()
         // 默认聚焦最新年第一份榜：纯文字索引 + 标题 + 口径
@@ -306,6 +345,12 @@ class ExpressiveYearEndUiTest {
         assertEquals(ExIntent.SetYearEndLanguage("zh"), intents.last())
         compose.onNodeWithTag("ye-lang-all").performClick()
         assertEquals(ExIntent.SetYearEndLanguage(""), intents.last())
+        compose.onNodeWithTag("ye-subject-channel").performClick()
+        assertEquals(ExIntent.SetYearEndSubject("channel"), intents.last())
+        assertEquals("channel", state.yeSubject)
+        compose.onNodeWithTag("ye-subject-show").performClick()
+        assertEquals(ExIntent.SetYearEndSubject("show"), intents.last())
+        assertEquals("show", state.yeSubject)
     }
 
     @Test
@@ -347,6 +392,25 @@ class ExpressiveYearEndUiTest {
         compose.onNodeWithTag("ex-year-end").performScrollToNode(hasTestTag("ye-dir-award"))
         compose.onNodeWithTag("ye-dir-award").performClick()
         assertEquals(ExIntent.SelectYearEndList("award"), intents.last())
+    }
+
+    @Test
+    fun channel_subject_renders_read_only_channel_rows_and_keeps_filters() {
+        launch(
+            ExUiState(
+                view = ExView.YearEnd,
+                yearEndArchive = yearEndArchive(),
+                extras = ExUiExtras(yeSubject = "channel"),
+            )
+        )
+        compose.onAllNodesWithText("2025 热门频道").onFirst().assertExists()
+        compose.onNodeWithText("频道甲").assertExists()
+        compose.onNodeWithText("制作方").assertExists()
+        compose.onAllNodesWithText("暂无源").assertCountEquals(0)
+        compose.onAllNodesWithTag("ye-subscribe-0").assertCountEquals(0)
+        compose.onAllNodesWithText("频道").onFirst().assertExists()
+        compose.onNodeWithTag("ye-subject-channel").performClick()
+        assertEquals(ExIntent.SetYearEndSubject("channel"), intents.last())
     }
 
     @Test

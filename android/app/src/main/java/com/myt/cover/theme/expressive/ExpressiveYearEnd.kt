@@ -174,6 +174,7 @@ fun ExYearEndView(
         val years = archive.years()
         val lang = state.yeLanguage
         val source = state.yeSourceType
+        val subject = state.yeSubject.ifEmpty { "show" }
         val currentYear = if (!state.yeAllYears && state.yeYear != 0 && state.yeYear in years) {
             state.yeYear
         } else {
@@ -189,6 +190,7 @@ fun ExYearEndView(
                 currentYear = currentYear,
                 lang = lang,
                 source = source,
+                subject = subject,
                 send = send,
             )
         }
@@ -196,7 +198,9 @@ fun ExYearEndView(
         if (state.yeAllYears) {
             // 「全部」：按年份分列的纯文字目录（0 封面）；点任意一行回到该年并聚焦该榜。
             val filtered = archive.lists.filter {
-                (lang.isEmpty() || it.language == lang) && (source.isEmpty() || it.sourceType == source)
+                it.subjectKey == subject &&
+                    (lang.isEmpty() || it.language == lang) &&
+                    (source.isEmpty() || it.sourceType == source)
             }
             if (filtered.isEmpty()) {
                 item(key = "dir-empty") { ExYeEmpty("该筛选下暂无原榜") }
@@ -218,6 +222,7 @@ fun ExYearEndView(
 
         val rail = archive.lists.filter {
             it.year == currentYear &&
+                it.subjectKey == subject &&
                 (lang.isEmpty() || it.language == lang) &&
                 (source.isEmpty() || it.sourceType == source)
         }
@@ -361,16 +366,17 @@ private fun ExYeFilters(
     currentYear: Int,
     lang: String,
     source: String,
+    subject: String,
     send: (ExIntent) -> Unit,
 ) {
     val p = exPalette()
-    val filteredTotal = archive.countFor(lang, source)
+    val filteredTotal = archive.countFor(lang, source, subject)
     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .exHScrollFade()
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = ExPageGutter),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -384,7 +390,7 @@ private fun ExYeFilters(
                 modifier = Modifier.testTag("ye-year-all"),
             )
             years.forEach { y ->
-                val count = archive.countForYear(y, lang, source)
+                val count = archive.countForYear(y, lang, source, subject)
                 ExChip(
                     text = "$y $count",
                     selected = !allYears && currentYear == y,
@@ -399,7 +405,7 @@ private fun ExYeFilters(
             modifier = Modifier
                 .fillMaxWidth()
                 .exHScrollFade()
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = ExPageGutter)
                 .padding(top = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -428,7 +434,28 @@ private fun ExYeFilters(
             modifier = Modifier
                 .fillMaxWidth()
                 .exHScrollFade()
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = ExPageGutter)
+                .padding(top = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ExText("对象", size = 10.5.sp, weight = FontWeight.SemiBold, color = p.onSurfaceFaint)
+            listOf("show" to "节目", "episode" to "单集", "channel" to "频道").forEach { (value, label) ->
+                ExChip(
+                    text = label,
+                    selected = subject == value,
+                    onClick = { send(ExIntent.SetYearEndSubject(value)) },
+                    height = 30.dp,
+                    horizontalPadding = 11.dp,
+                    modifier = Modifier.testTag("ye-subject-$value"),
+                )
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .exHScrollFade()
+                .padding(horizontal = ExPageGutter)
                 .padding(top = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -676,13 +703,14 @@ private fun ExYeCard(
     val p = exPalette()
     val rankLabel = yearEndCardRank(entry, section, list, globalIdx)
     val numeric = yearEndIsNumericRank(rankLabel)
+    val showList = list.isShowList
     val feed = show?.feedUrl.orEmpty()
-    val canSub = show?.subscribable == true
+    val canSub = showList && show?.subscribable == true
     val on = canSub && yearEndFeedKey(feed) in onFeeds
     val cardModifier = Modifier
         .fillMaxWidth()
         .then(
-            if (show != null) {
+            if (showList && show != null) {
                 Modifier.exClick(
                     onClick = { send(ExIntent.OpenYearEndShow(show.id)) },
                     pressScale = 0.99f,
@@ -724,7 +752,7 @@ private fun ExYeCard(
                 lineHeight = 17.sp,
             )
             ExText(
-                text = yearEndShowMeta(show),
+                text = if (showList) yearEndShowMeta(show) else entry.subtitle.ifBlank { list.subjectLabel },
                 size = 10.5.sp,
                 weight = FontWeight.Medium,
                 color = p.onSurfaceVariant.copy(alpha = 0.86f),
@@ -732,6 +760,14 @@ private fun ExYeCard(
             )
         }
         when {
+            !showList -> ExText(
+                text = list.subjectLabel,
+                size = 10.5.sp,
+                weight = FontWeight.Medium,
+                color = p.onSurfaceFaint,
+                maxLines = 1,
+                modifier = Modifier.padding(start = 2.dp),
+            )
             !canSub -> ExText(
                 text = "暂无源",
                 size = 10.5.sp,
@@ -831,7 +867,13 @@ private fun ExYeDirectoryRow(list: YearEndList, send: (ExIntent) -> Unit, modifi
             lineHeight = 18.sp,
         )
         ExText(
-            text = "${list.outlet} · ${list.languageLabel} · ${list.sourceTypeLabel} · ${list.coverageText()}",
+            text = listOf(
+                list.outlet,
+                if (list.isShowList) "" else list.subjectLabel,
+                list.languageLabel,
+                list.sourceTypeLabel,
+                list.coverageText(),
+            ).filter { it.isNotBlank() }.joinToString(" · "),
             size = 10.5.sp,
             weight = FontWeight.Medium,
             color = if (list.partial) p.primary.copy(alpha = 0.86f) else p.onSurfaceVariant.copy(alpha = 0.86f),

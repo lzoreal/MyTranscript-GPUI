@@ -45,7 +45,7 @@ data class YearEndList(
     val subject: String = "show",
     /** `ranked` / `unranked` / `alphabetical` */
     val kind: String = "",
-    /** `editorial` / `industry_award` / `platform_chart` / `audience_choice` / `genre_selection` */
+    /** `editorial` / `industry_award` / `platform_chart` / `audience_metric` / `audience_choice` / `genre_selection` */
     val sourceType: String = "",
     /** `complete` / `partial` */
     val completeness: String = "",
@@ -75,6 +75,7 @@ data class YearEndList(
     val sourceTypeLabel: String get() = sourceTypeLabel(sourceType)
     val subjectLabel: String get() = subjectLabel(subject)
     val isShowList: Boolean get() = subject.isEmpty() || subject == "show"
+    val subjectKey: String get() = subject.ifEmpty { "show" }
 }
 
 data class YearEndShow(
@@ -129,12 +130,12 @@ data class YearEndArchive(
     fun presentSourceTypes(): List<String> =
         SOURCE_TYPE_ORDER.filter { key -> lists.any { it.sourceType == key } }
 
-    /** 数量口径：按年 / 语言 / 类型统计（与 Windows 年份条附带的榜数一致）。 */
-    fun countForYear(year: Int, language: String = "", sourceType: String = ""): Int =
-        lists.count { it.year == year && matchesLanguageSource(it, language, sourceType) }
+    /** 数量口径：按年 / 语言 / 类型 / 对象统计（与 Windows 年份条附带的榜数一致）。 */
+    fun countForYear(year: Int, language: String = "", sourceType: String = "", subject: String = ""): Int =
+        lists.count { it.year == year && matchesFilters(it, language, sourceType, subject) }
 
-    fun countFor(language: String = "", sourceType: String = ""): Int =
-        lists.count { matchesLanguageSource(it, language, sourceType) }
+    fun countFor(language: String = "", sourceType: String = "", subject: String = ""): Int =
+        lists.count { matchesFilters(it, language, sourceType, subject) }
 
     /**
      * 节目上榜记录（最多 3 条），口径同 Windows `open_podcast_detail`：
@@ -184,12 +185,14 @@ data class YearEndFilter(
     val outlet: String? = null,
     val language: String? = null,
     val sourceType: String? = null,
+    val subject: String? = null,
 ) {
     fun matches(list: YearEndList): Boolean =
         (year == null || list.year == year) &&
             (outlet == null || list.outlet == outlet) &&
             (language == null || list.language == language) &&
-            (sourceType == null || list.sourceType == sourceType)
+            (sourceType == null || list.sourceType == sourceType) &&
+            (subject == null || subject.isEmpty() || list.subjectKey == subject)
 }
 
 fun filterYearEndLists(archive: YearEndArchive, filter: YearEndFilter): List<YearEndList> =
@@ -200,13 +203,15 @@ fun filterYearEndLists(
     year: Int?,
     language: String = "",
     sourceType: String = "",
+    subject: String = "",
 ): List<YearEndList> = archive.lists.filter {
-    (year == null || it.year == year) && matchesLanguageSource(it, language, sourceType)
+    (year == null || it.year == year) && matchesFilters(it, language, sourceType, subject)
 }
 
-private fun matchesLanguageSource(list: YearEndList, language: String, sourceType: String): Boolean =
+private fun matchesFilters(list: YearEndList, language: String, sourceType: String, subject: String): Boolean =
     (language.isEmpty() || list.language == language) &&
-        (sourceType.isEmpty() || list.sourceType == sourceType)
+        (sourceType.isEmpty() || list.sourceType == sourceType) &&
+        (subject.isEmpty() || list.subjectKey == subject)
 
 val SOURCE_TYPE_ORDER: List<String> = listOf(
     "editorial",
