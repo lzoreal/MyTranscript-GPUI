@@ -2,8 +2,8 @@
 //!
 //! 数据来自 `data/year-end-lists.json`（GitHub Pages 主源 + 内置兜底）。
 //! 只按原文形态展示：保留原榜标题、分区、名次 / 不排名 / 字母序与覆盖口径；
-//! 不把多份榜单压成聚合总榜，也不改写原榜写法。能解析到 feed 的行复用
-//! `subscribe_feed`，其余保留只读并标「暂无订阅源」。
+//! 不把多份榜单压成聚合总榜，也不改写原榜写法。能解析到可用 feed 的行复用
+//! `subscribe_feed`，其余保留只读并按 feedStatus 标注精确状态；作品型条目显示作品类型。
 //!
 //! 全主题共用同一套「年度档案」展示逻辑：单榜聚焦、左侧纯文字榜单索引（0 封面）、
 //! 只对当前页最多 10 条排队封面、长榜分页；「全部」进入按年份分列的纯文字目录。
@@ -1357,11 +1357,19 @@ impl AppState {
                 || self.rt.pending_feeds().iter().any(|u| u == &feed)
                 || self.rt.feed_waiting().as_deref() == Some(feed.as_str()));
 
+        let is_piece = entry.is_piece();
         let meta = if !list.is_show_list() {
             if entry.subtitle.trim().is_empty() {
                 list.subject_label().to_string()
             } else {
                 entry.subtitle.clone()
+            }
+        } else if is_piece {
+            let sub = entry.subtitle.trim();
+            if sub.is_empty() {
+                "未关联节目档案".to_string()
+            } else {
+                format!("未关联节目档案 · {sub}")
             }
         } else {
             let mut meta_parts: Vec<String> = Vec::new();
@@ -1377,7 +1385,11 @@ impl AppState {
                 }
             }
             if meta_parts.is_empty() {
-                "暂无节目资料".to_string()
+                if show.is_some() {
+                    "暂无节目资料".to_string()
+                } else {
+                    "未关联节目档案".to_string()
+                }
             } else {
                 meta_parts.join(" · ")
             }
@@ -1517,6 +1529,11 @@ impl AppState {
             );
 
         if !list.is_show_list() {
+            let badge = if is_piece {
+                entry.entry_type_label()
+            } else {
+                list.subject_label()
+            };
             card = card.child(
                 div()
                     .flex_none()
@@ -1531,9 +1548,27 @@ impl AppState {
                     .font_family(meta_font)
                     .text_size(px(9.))
                     .text_color(p.dim)
-                    .child(list.subject_label()),
+                    .child(badge),
+            );
+        } else if is_piece {
+            card = card.child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .h(px(23.))
+                    .px(px(6.))
+                    .rounded(px(small_rad))
+                    .border_1()
+                    .border_color(p.line2)
+                    .font_family(meta_font)
+                    .text_size(px(9.))
+                    .text_color(p.dim)
+                    .child(entry.entry_type_label()),
             );
         } else if !can_sub {
+            let badge = show.map(|s| s.feed_status_label()).unwrap_or("待匹配");
             card = card.child(
                 div()
                     .flex_none()
@@ -1548,7 +1583,7 @@ impl AppState {
                     .font_family(meta_font)
                     .text_size(px(9.))
                     .text_color(p.dim)
-                    .child("暂无源"),
+                    .child(badge),
             );
         } else if on {
             card = card.child(
@@ -1908,8 +1943,12 @@ impl AppState {
                 }
             }
         }
-        let feed = show.feed_url.clone().unwrap_or_default();
-        let has_feed = feed.starts_with("http://") || feed.starts_with("https://");
+        let has_feed = is_subscribable(show);
+        let feed = if has_feed {
+            show.feed_url.clone().unwrap_or_default()
+        } else {
+            String::new()
+        };
         let artwork = show.artwork.clone().unwrap_or_default();
         let art_key = format!("ye-{}", show.id);
         if artwork.starts_with("http") {
@@ -1930,6 +1969,8 @@ impl AppState {
             } else {
                 PodcastPreviewStatus::Failed(String::new())
             },
+            feed_status: show.effective_feed_status().to_string(),
+            feed_status_note: show.feed_status_note.clone(),
         });
         *self.ui.sheet_mut() = Some(Sheet::PodcastDetail);
         if has_feed {

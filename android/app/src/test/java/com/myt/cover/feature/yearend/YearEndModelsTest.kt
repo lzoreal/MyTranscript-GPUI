@@ -228,6 +228,9 @@ class YearEndModelsTest {
         assertEquals("暂无节目资料", yearEndShowMeta(a.show("s2")))
         assertEquals("暂无节目资料", yearEndShowMeta(null))
         assertEquals("小说 · Host A", yearEndShowMeta(a.show("s1")!!.copy(episodeCount = 0)))
+        assertEquals("未关联节目档案", yearEndEntryMeta(null, YearEndEntry(name = "x")))
+        assertEquals("未关联节目档案", yearEndEntryMeta(a.show("s1"), YearEndEntry(name = "x", entryType = "episode")))
+        assertEquals("小说 · 12 集 · Host A", yearEndEntryMeta(a.show("s1"), YearEndEntry(name = "Show A")))
 
         assertEquals("nytimes.com", yearEndDomain("https://www.nytimes.com/2025/best-podcasts"))
         assertEquals("example.com", yearEndDomain("http://example.com"))
@@ -242,6 +245,58 @@ class YearEndModelsTest {
         assertEquals("未标注", languageLabel(""))
         assertEquals("其他", languageLabel("ja"))
         assertEquals("原榜", kindLabel(""))
+    }
+
+    @Test
+    fun feed_status_and_entry_type_are_precise_and_backward_compatible() {
+        val a = archive()
+        assertTrue(a.show("s1")!!.subscribable)
+        assertEquals("available", a.show("s1")!!.effectiveFeedStatus)
+        assertEquals("订阅", a.show("s1")!!.feedStatusLabel)
+        assertEquals("unresolved", a.show("s2")!!.effectiveFeedStatus)
+        assertEquals("待匹配", a.show("s2")!!.feedStatusLabel)
+
+        val broken = YearEndShow(
+            id = "b", name = "Broken", feedUrl = "https://example.com/b.xml",
+            feedStatus = "feed_broken", feedStatusNote = "HTTP 403",
+        )
+        assertFalse(broken.subscribable)
+        assertEquals("源失效", broken.feedStatusLabel)
+        assertEquals("HTTP 403", broken.feedStatusNote)
+        assertFalse(YearEndShow(id = "p", name = "Private", feedStatus = "private").subscribable)
+        assertEquals("私有源", YearEndShow(id = "p", name = "Private", feedStatus = "private").feedStatusLabel)
+
+        assertEquals("平台限定", feedStatusLabel("platform_only"))
+        assertEquals("待查找", feedStatusLabel("feed_missing"))
+        assertEquals("作品条目", feedStatusLabel("non_show"))
+        assertEquals("已停止更新", feedStatusLabel("discontinued"))
+        assertEquals("待匹配", feedStatusLabel("unknown"))
+
+        val parsed = requireNotNull(YearEndArchive.parse(
+            """
+            {"schemaVersion":1,"generatedAt":"2026-12-29T00:00:00Z","lists":[
+              {"id":"w","outlet":"Webby","year":2026,"title":"Webby","language":"en","sourceType":"industry_award",
+               "sections":[{"name":"overall","title":"","ranked":false,"entries":[
+                 {"name":"Piece","entryType":"episode"},
+                 {"name":"Live","entryType":"live_recording"},
+                 {"name":"Guest","entryType":"guest"},
+                 {"name":"Score","entryType":"soundtrack"},
+                 {"name":"Show"}]}]}
+            ],"shows":[{"id":"s","name":"S","feedUrl":"https://example.com/s.xml","feedStatus":"feed_broken"}]}
+            """.trimIndent()
+        ))
+        val entries = parsed.lists[0].sections[0].entries
+        assertEquals("episode", entries[0].entryType)
+        assertTrue(entries[0].isPiece)
+        assertEquals("单集作品", entries[0].entryTypeLabel)
+        assertEquals("现场录音", entries[1].entryTypeLabel)
+        assertEquals("嘉宾作品", entries[2].entryTypeLabel)
+        assertEquals("原创配乐", entries[3].entryTypeLabel)
+        assertEquals("show", entries[4].entryType)
+        assertFalse(entries[4].isPiece)
+        assertEquals("", entries[4].entryTypeLabel)
+        assertEquals("源失效", parsed.show("s")!!.feedStatusLabel)
+        assertFalse(parsed.show("s")!!.subscribable)
     }
 
     @Test

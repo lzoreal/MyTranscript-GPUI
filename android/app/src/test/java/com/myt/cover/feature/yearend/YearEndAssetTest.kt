@@ -25,12 +25,26 @@ class YearEndAssetTest {
     fun bundled_snapshot_matches_windows_archive_coverage() {
         val archive = requireNotNull(YearEndArchive.parse(readAsset())) { "bundled year-end asset must parse" }
         assertEquals(1, archive.schemaVersion)
-        assertEquals("2026-12-29T12:35:00Z", archive.generatedAt)
+        assertEquals("2026-12-29T13:48:53Z", archive.generatedAt)
         assertEquals(143, archive.lists.size)
         assertEquals(1419, archive.shows.size)
         assertEquals(2776, archive.entryCount)
         assertEquals(listOf(2026, 2025, 2024, 2023, 2022), archive.years())
-        assertEquals(1316, archive.shows.count { it.subscribable })
+        assertEquals(1363, archive.shows.count { it.subscribable })
+        assertEquals(1363, archive.shows.count { it.feedStatus == "available" })
+        assertEquals(4, archive.shows.count { it.feedStatus == "feed_broken" && !it.subscribable })
+        assertEquals(24, archive.shows.count { it.feedStatus == "platform_only" })
+        assertEquals(13, archive.shows.count { it.feedStatus == "private" })
+        assertEquals(15, archive.shows.count { it.feedStatus == "feed_missing" })
+        assertTrue(archive.shows.all { it.feedStatus.isNotEmpty() })
+        val webby = archive.lists.first { it.id == "webby-2026" }
+        val pieces = webby.sections.flatMap { it.entries }.filter { it.isPiece }
+        assertEquals(17, pieces.size)
+        assertTrue(pieces.all { it.showId.isEmpty() })
+        assertEquals(14, pieces.count { it.entryType == "episode" })
+        assertEquals(1, pieces.count { it.entryType == "live_recording" })
+        assertEquals(1, pieces.count { it.entryType == "guest" })
+        assertEquals(1, pieces.count { it.entryType == "soundtrack" })
         assertEquals(19, archive.lists.count { it.partial })
         assertEquals(163, archive.lists.sumOf { it.sections.size })
         assertEquals(4, archive.lists.count { it.subject == "episode" })

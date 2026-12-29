@@ -22,7 +22,12 @@ data class YearEndEntry(
     val name: String = "",
     val subtitle: String = "",
     val showId: String = "",
-)
+    /** 作品型条目：`episode` / `live_recording` / `guest` / `soundtrack`；普通节目条目为 `show`。 */
+    val entryType: String = "show",
+) {
+    val isPiece: Boolean get() = entryType.isNotEmpty() && entryType != "show"
+    val entryTypeLabel: String get() = entryTypeLabel(entryType)
+}
 
 data class YearEndSection(
     val name: String = "",
@@ -93,9 +98,20 @@ data class YearEndShow(
     val appleUrl: String? = null,
     val resolution: String = "",
     val resolutionNote: String = "",
+    val feedStatus: String = "",
+    val feedStatusNote: String = "",
 ) {
-    val subscribable: Boolean
+    val hasHttpFeed: Boolean
         get() = feedUrl?.let { it.startsWith("http://") || it.startsWith("https://") } == true
+
+    /** 旧快照没有 feedStatus：有 http feed 视为 available，否则 unresolved。 */
+    val effectiveFeedStatus: String
+        get() = feedStatus.ifEmpty { if (hasHttpFeed) "available" else "unresolved" }
+
+    val subscribable: Boolean
+        get() = hasHttpFeed && effectiveFeedStatus == "available"
+
+    val feedStatusLabel: String get() = feedStatusLabel(effectiveFeedStatus)
 }
 
 data class YearEndArchive(
@@ -252,6 +268,27 @@ fun subjectLabel(subject: String): String = when (subject) {
     else -> "节目"
 }
 
+fun feedStatusLabel(status: String): String = when (status) {
+    "available" -> "订阅"
+    "private" -> "私有源"
+    "platform_only" -> "平台限定"
+    "feed_missing" -> "待查找"
+    "feed_broken" -> "源失效"
+    "unresolved" -> "待匹配"
+    "non_show" -> "作品条目"
+    "discontinued" -> "已停止更新"
+    else -> "待匹配"
+}
+
+fun entryTypeLabel(entryType: String): String = when (entryType) {
+    "episode" -> "单集作品"
+    "live_recording" -> "现场录音"
+    "guest" -> "嘉宾作品"
+    "soundtrack" -> "原创配乐"
+    "" , "show" -> ""
+    else -> "其他作品"
+}
+
 /** 原榜里排名的展示文本；不排名 / 字母序返回占位符（Windows `rank_label`）。 */
 fun yearEndRankLabel(entry: YearEndEntry, section: YearEndSection, list: YearEndList): String =
     when {
@@ -277,6 +314,13 @@ fun yearEndDomain(url: String): String {
     val after = url.substringAfter("://", "")
     if (after.isEmpty()) return ""
     return after.substringBefore('/').removePrefix("www.")
+}
+
+/** 卡片 meta：作品条目 / 未关联档案优先给出明确状态，其余沿用节目资料。 */
+fun yearEndEntryMeta(show: YearEndShow?, entry: YearEndEntry): String {
+    if (entry.isPiece) return "未关联节目档案"
+    if (show == null) return "未关联节目档案"
+    return yearEndShowMeta(show)
 }
 
 /** 卡片 meta：类型 · N 集 · 作者；全空时「暂无节目资料」。 */
@@ -341,7 +385,13 @@ private fun JSONObject.toSection(): YearEndSection = YearEndSection(
 
 private fun JSONObject.toEntry(): YearEndEntry {
     val rank = if (has("rank") && !isNull("rank")) optInt("rank") else null
-    return YearEndEntry(rank = rank, name = str("name"), subtitle = str("subtitle"), showId = str("showId"))
+    return YearEndEntry(
+        rank = rank,
+        name = str("name"),
+        subtitle = str("subtitle"),
+        showId = str("showId"),
+        entryType = str("entryType").ifEmpty { "show" },
+    )
 }
 
 private fun JSONObject.toShow(): YearEndShow = YearEndShow(
@@ -359,4 +409,6 @@ private fun JSONObject.toShow(): YearEndShow = YearEndShow(
     appleUrl = strOrNull("appleUrl"),
     resolution = str("resolution"),
     resolutionNote = str("resolutionNote"),
+    feedStatus = str("feedStatus"),
+    feedStatusNote = str("feedStatusNote"),
 )

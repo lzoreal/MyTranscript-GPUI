@@ -1,6 +1,6 @@
 {
  "schemaVersion": 1,
- "generatedAt": "2026-12-29T12:35:06Z",
+ "generatedAt": "2026-12-29T13:48:59Z",
  "scope": "2022–2026 annual podcast lists; Year-End Lists index audit + existing archive cross-check, synced 2026-12-29",
  "methodology": "原始链接、发布日期、条目数来自 Year-End Lists 详情页、媒体官网与官方 API；2026-12-29 按当前年度档案同步来源状态，补齐 The Week、Edison Research、Podtrac、iHeartRadio、Golden Globes、Astra Podcast Awards 与 2025/2026 Apple 分类榜；Year-End Lists 会给所有条目按顺序编号，不等于原媒体声明了排名。",
  "stats": {

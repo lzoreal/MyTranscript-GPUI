@@ -59,7 +59,7 @@ import com.myt.cover.feature.yearend.sourceTypeLabel
 import com.myt.cover.feature.yearend.yearEndCardRank
 import com.myt.cover.feature.yearend.yearEndDomain
 import com.myt.cover.feature.yearend.yearEndIsNumericRank
-import com.myt.cover.feature.yearend.yearEndShowMeta
+import com.myt.cover.feature.yearend.yearEndEntryMeta
 import com.myt.cover.ui.Motion
 import com.myt.cover.ui.MpIconKind
 import java.util.Locale
@@ -72,7 +72,7 @@ private const val YE_PAGE_SIZE = 10
  * - 年份条（全部 + 各年份，附当前语言/类型下的榜数）+ 来源类型 / 语言筛选；
  * - 「全部」按年份分列的纯文字目录（0 封面）；单年聚焦：纯文字榜单索引 + 当前榜头 + 分榜 + 每页最多 10 条；
  * - 卡片显示名次（排名 / 字母序 / 不排名）、封面（仅当前页最多 10 张懒加载）、节目资料、订阅态；
- * - 未解析到 feed 只读标「暂无源」；有 show 可点开节目预览（档案资料 + 上榜记录 + RSS 最近 8 集）。
+ * - 未解析到可用 feed 只读并按 feedStatus 标精确状态；有 show 可点开节目预览（档案资料 + 上榜记录 + RSS 最近 8 集）。
  */
 @Composable
 fun ExYearEndView(
@@ -752,7 +752,7 @@ private fun ExYeCard(
                 lineHeight = 17.sp,
             )
             ExText(
-                text = if (showList) yearEndShowMeta(show) else entry.subtitle.ifBlank { list.subjectLabel },
+                text = if (showList) yearEndEntryMeta(show, entry) else entry.subtitle.ifBlank { list.subjectLabel },
                 size = 10.5.sp,
                 weight = FontWeight.Medium,
                 color = p.onSurfaceVariant.copy(alpha = 0.86f),
@@ -761,7 +761,15 @@ private fun ExYeCard(
         }
         when {
             !showList -> ExText(
-                text = list.subjectLabel,
+                text = if (entry.isPiece) entry.entryTypeLabel else list.subjectLabel,
+                size = 10.5.sp,
+                weight = FontWeight.Medium,
+                color = p.onSurfaceFaint,
+                maxLines = 1,
+                modifier = Modifier.padding(start = 2.dp),
+            )
+            entry.isPiece -> ExText(
+                text = entry.entryTypeLabel,
                 size = 10.5.sp,
                 weight = FontWeight.Medium,
                 color = p.onSurfaceFaint,
@@ -769,7 +777,7 @@ private fun ExYeCard(
                 modifier = Modifier.padding(start = 2.dp),
             )
             !canSub -> ExText(
-                text = "暂无源",
+                text = show?.feedStatusLabel ?: "待匹配",
                 size = 10.5.sp,
                 weight = FontWeight.Medium,
                 color = p.onSurfaceFaint,
@@ -1021,7 +1029,7 @@ fun ExYearEndShowSheet(
                 )
                 when {
                     !preview.hasFeed -> ExText(
-                        text = "暂无公开 RSS，只读档案",
+                        text = show.feedStatusLabel,
                         size = 12.sp,
                         weight = FontWeight.Medium,
                         color = p.onSurfaceFaint,
@@ -1189,7 +1197,7 @@ private fun ExYePreviewAction(preview: ExYearPreview, show: YearEndShow, send: (
             modifier = base.clip(shape).background(p.surfaceHigh),
             contentAlignment = Alignment.Center,
         ) {
-            ExText("暂无订阅源", size = 13.sp, weight = FontWeight.SemiBold, color = p.onSurfaceVariant)
+            ExText(show.feedStatusLabel, size = 13.sp, weight = FontWeight.SemiBold, color = p.onSurfaceVariant)
         }
         preview.subscribedShowId != null -> Box(
             modifier = base

@@ -345,6 +345,9 @@ pub struct PodcastPreview {
     /// 这份榜单档案里的上榜记录：`TIME · 2024 · 第 1 名`
     pub ranks: Vec<String>,
     pub status: PodcastPreviewStatus,
+    /// 精确的订阅源状态（available / private / platform_only / feed_missing / feed_broken ...）
+    pub feed_status: String,
+    pub feed_status_note: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]

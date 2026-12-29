@@ -2137,7 +2137,7 @@ class ExpressiveBridge internal constructor(
                     vm.toast("找不到这个节目")
                     return
                 }
-                val feed = show.feedUrl.orEmpty()
+                val feed = if (show.subscribable) show.feedUrl.orEmpty() else ""
                 ui = ui.copy(
                     yearPreview = ExYearPreview(
                         showId = show.id,

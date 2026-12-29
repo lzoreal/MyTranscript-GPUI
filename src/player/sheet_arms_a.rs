@@ -1177,7 +1177,7 @@ impl AppState {
                             .text_size(px(12.))
                             .font_weight(gpui::FontWeight::MEDIUM)
                             .text_color(p.soft)
-                            .child("暂无公开 RSS"),
+                            .child(mt_core::year_end::feed_status_label(&pv.feed_status)),
                     ),
             );
             return body.child(eps_area);

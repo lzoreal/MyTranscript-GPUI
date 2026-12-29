@@ -65,7 +65,11 @@ class ExpressiveYearEndUiTest {
                 3 -> "s2"
                 else -> "missing-$i"
             }
-            longEntries.put(entry(i, "节目 $i", showId))
+            if (i == 4) {
+                longEntries.put(entry(i, "作品 4", null).put("entryType", "episode"))
+            } else {
+                longEntries.put(entry(i, "节目 $i", showId))
+            }
         }
         val lists = JSONArray()
             .put(
@@ -192,6 +196,7 @@ class ExpressiveYearEndUiTest {
                     .put("language", "en")
                     .put("feedUrl", JSONObject.NULL)
                     .put("author", "主播乙")
+                    .put("feedStatus", "platform_only")
             )
             .put(
                 JSONObject()
@@ -293,9 +298,12 @@ class ExpressiveYearEndUiTest {
         compose.onNodeWithTag("ex-year-end").performScrollToNode(hasTestTag("ye-card-0"))
         // 节目资料文案
         compose.onAllNodesWithText("科技 · 10 集 · 主播甲").onFirst().assertExists()
-        // 已订阅 / 暂无源 / 订阅 三态（默认 yeOnFeeds 为空：s0 与 s2 可订阅，s1 与缺失 show 只读）
+        // 订阅 / 平台限定 / 待匹配 / 作品条目四态（默认 yeOnFeeds 为空：s0 与 s2 可订阅，s1、缺失 show 与作品条目只读）
         compose.onAllNodesWithText("已订阅").assertCountEquals(0)
-        compose.onAllNodesWithText("暂无源").assertCountEquals(8)
+        compose.onAllNodesWithText("平台限定").assertCountEquals(1)
+        compose.onAllNodesWithText("待匹配").assertCountEquals(6)
+        compose.onAllNodesWithText("单集作品").assertCountEquals(1)
+        compose.onAllNodesWithText("未关联节目档案").assertCountEquals(7)
         compose.onNodeWithTag("ye-subscribe-0").assertExists()
         compose.onNodeWithTag("ye-subscribe-2").assertExists()
         compose.onAllNodesWithTag("ye-subscribe-1").assertCountEquals(0)
@@ -406,7 +414,8 @@ class ExpressiveYearEndUiTest {
         compose.onAllNodesWithText("2025 热门频道").onFirst().assertExists()
         compose.onNodeWithText("频道甲").assertExists()
         compose.onNodeWithText("制作方").assertExists()
-        compose.onAllNodesWithText("暂无源").assertCountEquals(0)
+        compose.onAllNodesWithText("平台限定").assertCountEquals(0)
+        compose.onAllNodesWithText("待匹配").assertCountEquals(0)
         compose.onAllNodesWithTag("ye-subscribe-0").assertCountEquals(0)
         compose.onAllNodesWithText("频道").onFirst().assertExists()
         compose.onNodeWithTag("ye-subject-channel").performClick()
@@ -533,8 +542,7 @@ class ExpressiveYearEndUiTest {
             )
         )
         compose.waitForIdle()
-        compose.onAllNodesWithText("暂无订阅源").onFirst().assertExists()
-        compose.onNodeWithText("暂无公开 RSS，只读档案").assertExists()
+        compose.onAllNodesWithText("平台限定").onFirst().assertExists()
         compose.onAllNodesWithTag("ye-subscribe").assertCountEquals(0)
     }
 

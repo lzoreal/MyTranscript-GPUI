@@ -109,6 +109,19 @@ pub struct Entry {
     /// 对应 `shows[].id`；单集 / 频道对象为空。
     #[serde(default)]
     pub show_id: String,
+    /// 作品型条目：`episode` / `live_recording` / `guest` / `soundtrack`；普通节目条目为空。
+    #[serde(default)]
+    pub entry_type: String,
+}
+
+impl Entry {
+    pub fn is_piece(&self) -> bool {
+        !self.entry_type.is_empty() && self.entry_type != "show"
+    }
+
+    pub fn entry_type_label(&self) -> &'static str {
+        entry_type_label(&self.entry_type)
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -143,6 +156,36 @@ pub struct ArchiveShow {
     pub resolution: String,
     #[serde(default)]
     pub resolution_note: String,
+    /// `available` / `private` / `platform_only` / `feed_missing` / `feed_broken` / `unresolved` / `non_show` / `discontinued`
+    #[serde(default)]
+    pub feed_status: String,
+    #[serde(default)]
+    pub feed_status_note: String,
+}
+
+impl ArchiveShow {
+    pub fn has_http_feed(&self) -> bool {
+        self.feed_url
+            .as_deref()
+            .is_some_and(|u| u.starts_with("http://") || u.starts_with("https://"))
+    }
+
+    /// 旧快照没有 `feedStatus`：有 http feed 视为 available，否则 unresolved。
+    pub fn effective_feed_status(&self) -> &str {
+        if self.feed_status.is_empty() {
+            if self.has_http_feed() {
+                "available"
+            } else {
+                "unresolved"
+            }
+        } else {
+            self.feed_status.as_str()
+        }
+    }
+
+    pub fn feed_status_label(&self) -> &'static str {
+        feed_status_label(self.effective_feed_status())
+    }
 }
 
 impl Archive {
@@ -274,11 +317,34 @@ pub fn filter_lists<'a>(archive: &'a Archive, filter: &ArchiveFilter<'_>) -> Vec
     archive.lists.iter().filter(|l| filter.matches(l)).collect()
 }
 
-/// 只有解析到 http(s) feed 的节目才允许订阅；其余保留只读。
+/// 只有 status 为 available（旧数据缺省时有 http feed）的节目才允许订阅；其余保留只读。
 pub fn is_subscribable(show: &ArchiveShow) -> bool {
-    show.feed_url
-        .as_deref()
-        .is_some_and(|u| u.starts_with("http://") || u.starts_with("https://"))
+    show.has_http_feed() && show.effective_feed_status() == "available"
+}
+
+pub fn feed_status_label(status: &str) -> &'static str {
+    match status {
+        "available" => "订阅",
+        "private" => "私有源",
+        "platform_only" => "平台限定",
+        "feed_missing" => "待查找",
+        "feed_broken" => "源失效",
+        "unresolved" => "待匹配",
+        "non_show" => "作品条目",
+        "discontinued" => "已停止更新",
+        _ => "待匹配",
+    }
+}
+
+pub fn entry_type_label(entry_type: &str) -> &'static str {
+    match entry_type {
+        "episode" => "单集作品",
+        "live_recording" => "现场录音",
+        "guest" => "嘉宾作品",
+        "soundtrack" => "原创配乐",
+        "" | "show" => "",
+        _ => "其他作品",
+    }
 }
 
 pub fn list_entry_count(list: &YearList) -> usize {
@@ -493,6 +559,46 @@ mod tests {
     }
 
     #[test]
+    fn feed_status_and_piece_type_are_backward_compatible() {
+        let a = Archive::parse(SAMPLE).unwrap();
+        let s1 = a.shows.iter().find(|s| s.id == "s1").unwrap();
+        assert_eq!(s1.effective_feed_status(), "available");
+        assert_eq!(s1.feed_status_label(), "订阅");
+        let s2 = a.shows.iter().find(|s| s.id == "s2").unwrap();
+        assert_eq!(s2.effective_feed_status(), "unresolved");
+        assert_eq!(s2.feed_status_label(), "待匹配");
+        // 有 URL 但状态非 available（如 feed_broken）仍不可订阅。
+        let broken: ArchiveShow = serde_json::from_str(
+            r#"{"id":"b1","name":"Broken","feedUrl":"https://example.com/broken.xml","feedStatus":"feed_broken","feedStatusNote":"HTTP 403"}"#,
+        )
+        .unwrap();
+        assert!(!is_subscribable(&broken));
+        assert_eq!(broken.feed_status_label(), "源失效");
+        let unavailable: ArchiveShow = serde_json::from_str(
+            r#"{"id":"p1","name":"Private","feedStatus":"private"}"#,
+        )
+        .unwrap();
+        assert_eq!(unavailable.feed_status_label(), "私有源");
+        assert_eq!(feed_status_label("platform_only"), "平台限定");
+        assert_eq!(feed_status_label("feed_missing"), "待查找");
+        assert_eq!(feed_status_label("discontinued"), "已停止更新");
+        assert_eq!(feed_status_label("unknown"), "待匹配");
+        // 旧条目没有 entryType：不是作品型条目。
+        let plain: Entry = serde_json::from_str(r#"{"name":"Show A"}"#).unwrap();
+        assert!(!plain.is_piece());
+        assert_eq!(plain.entry_type_label(), "");
+        let piece: Entry =
+            serde_json::from_str(r#"{"name":"Episode","entryType":"episode"}"#).unwrap();
+        assert!(piece.is_piece());
+        assert_eq!(piece.entry_type_label(), "单集作品");
+        assert_eq!(entry_type_label("live_recording"), "现场录音");
+        assert_eq!(entry_type_label("guest"), "嘉宾作品");
+        assert_eq!(entry_type_label("soundtrack"), "原创配乐");
+        assert_eq!(entry_type_label("other"), "其他作品");
+        assert!(ArchiveShow::default().feed_status.is_empty());
+    }
+
+    #[test]
     fn real_snapshot_is_valid_and_respects_invariants() {
         let text = include_str!("../../../data/year-end-lists.json");
         let a = Archive::parse(text).expect("bundled year-end snapshot must parse");
@@ -587,6 +693,69 @@ mod tests {
         assert_eq!(
             a.shows.iter().filter(|s| is_subscribable(s)).count() + a.unresolved_shows(),
             a.shows.len()
+        );
+        assert_eq!(a.shows.iter().filter(|s| is_subscribable(s)).count(), 1363);
+        assert_eq!(
+            a.shows
+                .iter()
+                .filter(|s| s.feed_status == "feed_broken" && !is_subscribable(s))
+                .count(),
+            4
+        );
+        assert_eq!(
+            a.shows
+                .iter()
+                .filter(|s| s.feed_status == "platform_only")
+                .count(),
+            24
+        );
+        assert_eq!(
+            a.shows
+                .iter()
+                .filter(|s| s.feed_status == "private")
+                .count(),
+            13
+        );
+        assert_eq!(
+            a.shows
+                .iter()
+                .filter(|s| s.feed_status == "feed_missing")
+                .count(),
+            15
+        );
+        assert!(
+            a.shows
+                .iter()
+                .all(|s| !s.feed_status.is_empty() && s.feed_status_label() != "待匹配"
+                    || s.feed_status == "unresolved")
+        );
+        let webby = a.lists.iter().find(|l| l.id == "webby-2026").unwrap();
+        let pieces: Vec<&Entry> = webby
+            .sections
+            .iter()
+            .flat_map(|sec| sec.entries.iter())
+            .filter(|e| e.is_piece())
+            .collect();
+        assert_eq!(pieces.len(), 17, "Webby 作品型条目都要标 entryType");
+        assert!(pieces.iter().all(|e| e.show_id.is_empty()));
+        assert_eq!(
+            pieces.iter().filter(|e| e.entry_type == "episode").count(),
+            14
+        );
+        assert_eq!(
+            pieces
+                .iter()
+                .filter(|e| e.entry_type == "live_recording")
+                .count(),
+            1
+        );
+        assert_eq!(
+            pieces.iter().filter(|e| e.entry_type == "guest").count(),
+            1
+        );
+        assert_eq!(
+            pieces.iter().filter(|e| e.entry_type == "soundtrack").count(),
+            1
         );
     }
 }
