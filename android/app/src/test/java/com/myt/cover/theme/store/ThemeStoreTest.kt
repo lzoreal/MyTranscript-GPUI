@@ -1,0 +1,256 @@
+package com.myt.cover.theme.store
+
+import android.app.Application
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class ThemeStoreTest {
+    private val app: Application get() = RuntimeEnvironment.getApplication()
+
+    private val paper = """
+        {
+          "schema": 1,
+          "id": "morning-paper",
+          "name": "晨间纸张",
+          "author": "me",
+          "light": { "bg": "#f6f3ec", "panel": "#fffdf8", "ink": "#1c1a16", "accent": "#7a4b12" },
+          "dark": { "bg": "#14120f", "panel": "#1d1a16", "ink": "#efe9dc", "accent": "#d8a35a" }
+        }
+    """.trimIndent()
+
+    private val night = """
+        {
+          "schema": 1,
+          "id": "night-study",
+          "name": "夜读",
+          "dark": { "bg": "#14120f", "panel": "#1d1a16", "ink": "#efe9dc", "accent": "#d8a35a" }
+        }
+    """.trimIndent()
+
+    private val withAsset = """
+        {
+          "schema": 1,
+          "id": "paper-pack",
+          "name": "纸张主题包",
+          "light": { "bg": "#f6f3ec", "panel": "#fffdf8", "ink": "#1c1a16", "accent": "#7a4b12" },
+          "assets": [
+            { "id": "paper-bg", "kind": "image", "path": "backgrounds/bg.png" },
+            { "id": "card-nine", "kind": "image", "path": "cards/nine.png" }
+          ],
+          "background": { "light": { "asset": "paper-bg", "fit": "cover", "opacity": 1, "blur": 0, "dim": 0.1 } },
+          "style": { "card_background": { "asset": "card-nine", "slice": 24 } }
+        }
+    """.trimIndent()
+
+    @Before
+    fun fresh() {
+        ThemeStore.resetForTests(app)
+    }
+
+    private fun zip(vararg entries: Pair<String, ByteArray>): ByteArray {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { z ->
+            for ((name, data) in entries) {
+                z.putNextEntry(ZipEntry(name))
+                z.write(data)
+                z.closeEntry()
+            }
+        }
+        return out.toByteArray()
+    }
+
+    private fun unzip(bytes: ByteArray): Map<String, ByteArray> {
+        val out = LinkedHashMap<String, ByteArray>()
+        ZipInputStream(ByteArrayInputStream(bytes)).use { z ->
+            while (true) {
+                val e = z.nextEntry ?: break
+                if (!e.isDirectory) out[e.name] = z.readBytes()
+            }
+        }
+        return out
+    }
+
+    @Test
+    fun importJsonPersistsAndAutoActivates() {
+        val result = ThemeStore.importTheme(app, paper.toByteArray())
+        assertTrue(result.error, result.ok)
+        assertEquals("morning-paper", result.id)
+        assertEquals("晨间纸张", result.name)
+        assertEquals("morning-paper", ThemeStore.state.activeId)
+        assertEquals(1, ThemeStore.state.themes.size)
+        assertEquals("me", ThemeStore.state.themes.single().author)
+        assertFalse(ThemeStore.state.themes.single().hasAssets)
+        assertEquals(paper, ThemeStore.exportJson(app, "morning-paper"))
+
+        // 冷启动重新从磁盘读取。
+        ThemeStore.resetForTestsKeepData()
+        ThemeStore.ensure(app)
+        assertEquals("morning-paper", ThemeStore.state.activeId)
+        assertEquals("晨间纸张", ThemeStore.state.themes.single().name)
+    }
+
+    @Test
+    fun rejectingInvalidThemeKeepsExistingLibrary() {
+        assertTrue(ThemeStore.importTheme(app, paper.toByteArray()).ok)
+        val bad = paper.replace("#1c1a16", "1c1a16").replace("morning-paper", "bad-theme")
+        val result = ThemeStore.importTheme(app, bad.toByteArray())
+        assertFalse(result.ok)
+        assertNotNull(result.error)
+        assertNotNull(ThemeStore.lastError)
+        assertEquals(1, ThemeStore.state.themes.size)
+        assertEquals("morning-paper", ThemeStore.state.activeId)
+
+        val notJson = ThemeStore.importTheme(app, "not json".toByteArray())
+        assertFalse(notJson.ok)
+    }
+
+    @Test
+    fun importZipExtractsDeclaredAssetsAndExportsBundle() {
+        val bg = "fake-png-bytes".toByteArray()
+        val card = "fake-card-bytes".toByteArray()
+        val bundle = zip(
+            "theme.json" to withAsset.toByteArray(),
+            "assets/backgrounds/bg.png" to bg,
+            "assets/cards/nine.png" to card,
+            "assets/ignored/extra.txt" to "x".toByteArray(),
+        )
+        val result = ThemeStore.importTheme(app, bundle)
+        assertTrue(result.error, result.ok)
+        assertTrue(ThemeStore.state.themes.single().hasAssets)
+        assertEquals("paper-pack", ThemeStore.state.activeId)
+        val bgFile = ThemeStore.assetFile(app, "paper-pack", "backgrounds/bg.png")
+        assertNotNull(bgFile)
+        assertEquals("fake-png-bytes", bgFile!!.readText())
+        // 未声明的多余资源不落地。
+        assertNull(ThemeStore.assetFile(app, "paper-pack", "ignored/extra.txt")?.takeIf { it.exists() })
+        // 越界路径拒绝。
+        assertNull(ThemeStore.assetFile(app, "paper-pack", "../morning-paper/theme.json"))
+
+        val exported = ThemeStore.exportBundle(app, "paper-pack")
+        assertNotNull(exported)
+        val entries = unzip(exported!!)
+        assertTrue(entries.containsKey("theme.json"))
+        assertTrue(entries.containsKey("manifest.json"))
+        assertEquals("fake-png-bytes", entries.getValue("assets/backgrounds/bg.png").toString(Charsets.UTF_8))
+        val manifest = JSONObject(entries.getValue("manifest.json").toString(Charsets.UTF_8))
+        assertEquals("paper-pack", manifest.getString("id"))
+        assertEquals(2, manifest.getJSONArray("assets").length())
+        // 导出包可再次导入（含单层包裹目录的变体）。
+        ThemeStore.remove(app, "paper-pack")
+        val wrapped = zip(
+            "paper-pack/theme.json" to withAsset.toByteArray(),
+            "paper-pack/assets/backgrounds/bg.png" to bg,
+            "paper-pack/assets/cards/nine.png" to card,
+        )
+        assertTrue(ThemeStore.importTheme(app, wrapped).ok)
+        assertEquals("fake-card-bytes", ThemeStore.assetFile(app, "paper-pack", "cards/nine.png")!!.readText())
+    }
+
+    @Test
+    fun missingDeclaredAssetFailsWithoutCreatingTheme() {
+        val bundle = zip(
+            "theme.json" to withAsset.toByteArray(),
+            "assets/backgrounds/bg.png" to "only-bg".toByteArray(),
+        )
+        val result = ThemeStore.importTheme(app, bundle)
+        assertFalse(result.ok)
+        assertTrue(result.error!!.contains("缺少资源"))
+        assertTrue(ThemeStore.state.themes.isEmpty())
+        assertNull(ThemeStore.state.activeId)
+    }
+
+    @Test
+    fun overwriteReplacesAssetsAndRemovesStaleFiles() {
+        val bundle = zip(
+            "theme.json" to withAsset.toByteArray(),
+            "assets/backgrounds/bg.png" to "v1".toByteArray(),
+            "assets/cards/nine.png" to "v1".toByteArray(),
+        )
+        assertTrue(ThemeStore.importTheme(app, bundle).ok)
+        val v2 = """
+            {
+              "schema": 1,
+              "id": "paper-pack",
+              "name": "纸张主题包",
+              "light": { "bg": "#f6f3ec", "panel": "#fffdf8", "ink": "#1c1a16", "accent": "#7a4b12" },
+              "assets": [
+                { "id": "paper-bg", "kind": "image", "path": "backgrounds/bg.png" }
+              ],
+              "background": { "light": { "asset": "paper-bg", "fit": "cover", "opacity": 1, "blur": 0, "dim": 0.1 } }
+            }
+        """.trimIndent()
+        val bundle2 = zip(
+            "theme.json" to v2.toByteArray(),
+            "assets/backgrounds/bg.png" to "v2".toByteArray(),
+        )
+        val replaced = ThemeStore.importTheme(app, bundle2)
+        assertTrue(replaced.error, replaced.ok)
+        assertEquals("v2", ThemeStore.assetFile(app, "paper-pack", "backgrounds/bg.png")!!.readText())
+        val card = ThemeStore.assetFile(app, "paper-pack", "cards/nine.png")
+        assertFalse(card != null && card.exists())
+        assertEquals(1, ThemeStore.state.themes.size)
+    }
+
+    @Test
+    fun activateDeactivateRemoveAndReload() {
+        assertTrue(ThemeStore.importTheme(app, paper.toByteArray()).ok)
+        assertTrue(ThemeStore.importTheme(app, night.toByteArray()).ok)
+        assertEquals(2, ThemeStore.state.themes.size)
+        assertEquals("night-study", ThemeStore.state.activeId)
+
+        assertTrue(ThemeStore.activate(app, "morning-paper"))
+        assertEquals("morning-paper", ThemeStore.state.activeId)
+        assertFalse(ThemeStore.activate(app, "missing"))
+
+        ThemeStore.deactivate(app)
+        assertNull(ThemeStore.state.activeId)
+        ThemeStore.resetForTestsKeepData()
+        ThemeStore.ensure(app)
+        assertNull(ThemeStore.state.activeId)
+        assertEquals(2, ThemeStore.state.themes.size)
+
+        assertTrue(ThemeStore.activate(app, "night-study"))
+        assertTrue(ThemeStore.remove(app, "night-study"))
+        assertNull(ThemeStore.state.activeId)
+        assertEquals(listOf("morning-paper"), ThemeStore.state.themes.map { it.id })
+        assertNull(ThemeStore.exportJson(app, "night-study"))
+        ThemeStore.resetForTestsKeepData()
+        ThemeStore.ensure(app)
+        assertEquals(listOf("morning-paper"), ThemeStore.state.themes.map { it.id })
+    }
+
+    @Test
+    fun exportBundleFailsWhenAssetFileMissing() {
+        val bundle = zip(
+            "theme.json" to withAsset.toByteArray(),
+            "assets/backgrounds/bg.png" to "a".toByteArray(),
+            "assets/cards/nine.png" to "b".toByteArray(),
+        )
+        assertTrue(ThemeStore.importTheme(app, bundle).ok)
+        assertTrue(ThemeStore.assetFile(app, "paper-pack", "cards/nine.png")!!.delete())
+        assertNull(ThemeStore.exportBundle(app, "paper-pack"))
+        assertTrue(ThemeStore.lastError!!.contains("缺少资源"))
+    }
+}
+
+/** 模拟进程重启：只清内存缓存，保留磁盘主题库。 */
+private fun ThemeStore.resetForTestsKeepData() {
+    clearMemoryForTests()
+}

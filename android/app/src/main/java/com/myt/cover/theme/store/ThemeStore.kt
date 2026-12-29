@@ -1,0 +1,419 @@
+package com.myt.cover.theme.store
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.myt.cover.theme.schema.ThemeAsset
+import com.myt.cover.theme.schema.ThemeIssue
+import com.myt.cover.theme.schema.ThemeSchema
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+
+/** 主题库里的一套已安装主题（落盘在 `files/themes/<id>/theme.json` + `assets/`）。 */
+data class StoredTheme(
+    val id: String,
+    val name: String,
+    val author: String,
+    val themeJson: String,
+    val hasAssets: Boolean,
+    val warnings: List<ThemeIssue> = emptyList(),
+)
+
+data class ThemeLibraryState(
+    val themes: List<StoredTheme> = emptyList(),
+    val activeId: String? = null,
+)
+
+data class ThemeImportResult(
+    val ok: Boolean,
+    val id: String? = null,
+    val name: String? = null,
+    val error: String? = null,
+    val warnings: Int = 0,
+)
+
+/**
+ * Android 主题库持久化：导入 / 激活 / 停用 / 删除 / 导出。
+ *
+ * 与桌面共用同一份 schema（[ThemeSchema] 校验/解析），主题包是 zip：
+ * 根目录 `theme.json`（也接受单层包裹目录）+ `assets/`；资源按 theme.json 的 `assets` 清单
+ * 只复制声明的相对路径，防目录穿越。导入成功自动激活，与桌面设置页行为一致。
+ */
+object ThemeStore {
+    private const val FILE = "myt_themes"
+    private const val K_ACTIVE = "active_id"
+    private const val MAX_BUNDLE_BYTES = 128L * 1024 * 1024
+    private const val ASSETS = "assets"
+
+    private var sp: SharedPreferences? = null
+    private var root: File? = null
+
+    var state by mutableStateOf(ThemeLibraryState())
+        private set
+
+    /** 最近一次导入/激活/删除/导出的失败原因（UI 展示；成功后清空）。 */
+    var lastError by mutableStateOf<String?>(null)
+        private set
+
+    @Synchronized
+    fun ensure(context: Context) {
+        if (sp != null) return
+        val app = context.applicationContext
+        sp = app.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        root = File(app.filesDir, "themes")
+        reload()
+    }
+
+    fun clearError() {
+        if (lastError != null) lastError = null
+    }
+
+    fun theme(id: String): StoredTheme? = state.themes.firstOrNull { it.id == id }
+
+    fun activeTheme(): StoredTheme? = state.activeId?.let(::theme)
+
+    /** 主题资源目录（`files/themes/<id>/assets`），供背景图 / 字体加载。 */
+    fun assetDir(context: Context, themeId: String): File {
+        ensure(context)
+        return File(File(root!!, themeId), ASSETS)
+    }
+
+    /** 解析一个主题资源文件；越界路径返回 null。 */
+    fun assetFile(context: Context, themeId: String, relPath: String): File? {
+        val base = assetDir(context, themeId).canonicalFile
+        val file = File(base, relPath).canonicalFile
+        val prefix = base.path + File.separator
+        if (file.path != base.path && !file.path.startsWith(prefix)) return null
+        return file
+    }
+
+    fun importTheme(context: Context, bytes: ByteArray): ThemeImportResult {
+        ensure(context)
+        lastError = null
+        if (bytes.isEmpty()) return fail("主题文件为空")
+        if (bytes.size > MAX_BUNDLE_BYTES) return fail("主题包超过 128MB")
+        val zip = bytes.size >= 4 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte()
+        val payload = if (zip) extractZip(bytes) ?: return fail(lastError ?: "主题包读取失败") else BundlePayload(
+            themeJson = decodeText(bytes),
+            files = emptyMap(),
+        )
+        return importPayload(payload)
+    }
+
+    fun activate(context: Context, id: String): Boolean {
+        ensure(context)
+        lastError = null
+        if (theme(id) == null) {
+            lastError = "找不到主题：$id"
+            return false
+        }
+        sp?.edit()?.putString(K_ACTIVE, id)?.apply()
+        state = state.copy(activeId = id)
+        return true
+    }
+
+    /** 停用自定义主题，回到内置表现力配色。 */
+    fun deactivate(context: Context) {
+        ensure(context)
+        lastError = null
+        sp?.edit()?.remove(K_ACTIVE)?.apply()
+        if (state.activeId != null) state = state.copy(activeId = null)
+    }
+
+    fun remove(context: Context, id: String): Boolean {
+        ensure(context)
+        lastError = null
+        val dir = File(root!!, id)
+        if (dir.exists() && !dir.deleteRecursively()) {
+            lastError = "删除主题失败：$id"
+            return false
+        }
+        val next = state.themes.filterNot { it.id == id }
+        val nextActive = if (state.activeId == id) null else state.activeId
+        if (nextActive == null && state.activeId != null) {
+            sp?.edit()?.remove(K_ACTIVE)?.apply()
+        }
+        state = ThemeLibraryState(themes = next, activeId = nextActive)
+        return true
+    }
+
+    /** 导出原始 theme.json 文本。 */
+    fun exportJson(context: Context, id: String): String? {
+        ensure(context)
+        lastError = null
+        val theme = theme(id)
+        if (theme == null) {
+            lastError = "找不到主题：$id"
+            return null
+        }
+        return theme.themeJson
+    }
+
+    /** 导出主题包（zip：`theme.json` + `manifest.json` + `assets/` 声明的资源）。 */
+    fun exportBundle(context: Context, id: String): ByteArray? {
+        ensure(context)
+        lastError = null
+        val theme = theme(id)
+        if (theme == null) {
+            lastError = "找不到主题：$id"
+            return null
+        }
+        val assets = parseAssets(theme.themeJson)
+        val out = ByteArrayOutputStream()
+        runCatching {
+            ZipOutputStream(out).use { zip ->
+                zip.putNextEntry(ZipEntry("theme.json"))
+                zip.write(theme.themeJson.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+                zip.putNextEntry(ZipEntry("manifest.json"))
+                zip.write(manifestJson(theme.themeJson, assets).toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+                for (asset in assets) {
+                    val file = assetFile(context, id, asset.path)
+                    if (file == null || !file.isFile) {
+                        lastError = "缺少资源：${asset.id} (${asset.path})"
+                        return null
+                    }
+                    zip.putNextEntry(ZipEntry("$ASSETS/${asset.path}"))
+                    file.inputStream().use { it.copyTo(zip) }
+                    zip.closeEntry()
+                }
+            }
+        }.onFailure {
+            lastError = "导出主题包失败：${it.message ?: "未知错误"}"
+            return null
+        }
+        return out.toByteArray()
+    }
+
+    /** 仅测试用：清掉内存缓存与磁盘主题库。 */
+    @Synchronized
+    internal fun resetForTests(context: Context) {
+        clearMemoryForTests()
+        val app = context.applicationContext
+        app.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().clear().commit()
+        File(app.filesDir, "themes").deleteRecursively()
+    }
+
+    /** 仅测试用：清掉内存缓存（等价冷启动首次 ensure），保留磁盘主题库。 */
+    @Synchronized
+    internal fun clearMemoryForTests() {
+        sp = null
+        root = null
+        state = ThemeLibraryState()
+        lastError = null
+    }
+
+    private fun reload() {
+        val dir = root ?: return
+        val loaded = ArrayList<StoredTheme>()
+        if (dir.isDirectory) {
+            dir.listFiles()
+                ?.filter { it.isDirectory && !it.name.startsWith(".") }
+                ?.sortedBy { it.name }
+                ?.forEach { themeDir ->
+                    val json = runCatching { File(themeDir, "theme.json").readText(Charsets.UTF_8) }.getOrNull()
+                        ?: return@forEach
+                    val check = ThemeSchema.check(json)
+                    if (!check.ok) return@forEach
+                    val obj = runCatching { JSONObject(json) }.getOrNull() ?: return@forEach
+                    loaded.add(
+                        StoredTheme(
+                            id = themeDir.name,
+                            name = check.name.ifBlank { themeDir.name },
+                            author = obj.optString("author", ""),
+                            themeJson = json,
+                            hasAssets = parseAssets(json).isNotEmpty(),
+                            warnings = check.issues.filter { !it.isError },
+                        )
+                    )
+                }
+        }
+        val storedActive = sp?.getString(K_ACTIVE, null)
+        val active = storedActive?.takeIf { id -> loaded.any { it.id == id } }
+        if (storedActive != null && active == null) sp?.edit()?.remove(K_ACTIVE)?.apply()
+        state = ThemeLibraryState(themes = loaded, activeId = active)
+    }
+
+    private data class BundlePayload(val themeJson: String, val files: Map<String, ByteArray>)
+
+    private fun importPayload(payload: BundlePayload): ThemeImportResult {
+        val check = ThemeSchema.check(payload.themeJson)
+        if (!check.ok) {
+            val message = formatIssues(check.errors)
+            lastError = message
+            return ThemeImportResult(ok = false, error = message)
+        }
+        val id = check.id
+        val assets = parseAssets(payload.themeJson)
+        val missing = ArrayList<String>()
+        val resolved = ArrayList<Pair<ThemeAsset, ByteArray>>()
+        for (asset in assets) {
+            val data = payload.files["$ASSETS/${asset.path}"] ?: payload.files[asset.path]
+            if (data == null) {
+                missing.add("${asset.id} (${asset.path})")
+            } else {
+                resolved.add(asset to data)
+            }
+        }
+        if (missing.isNotEmpty()) {
+            val message = "缺少资源：${missing.joinToString(", ")}"
+            lastError = message
+            return ThemeImportResult(ok = false, error = message)
+        }
+        val dir = root ?: return fail("主题目录不可用")
+        if (!dir.exists() && !dir.mkdirs()) return fail("创建主题目录失败")
+        val staging = File(dir, ".tmp-$id-${System.nanoTime()}")
+        val target = File(dir, id)
+        try {
+            val assetsRoot = File(staging, ASSETS)
+            if (!assetsRoot.mkdirs()) return fail("创建主题目录失败")
+            File(staging, "theme.json").writeText(payload.themeJson, Charsets.UTF_8)
+            for ((asset, data) in resolved) {
+                val dest = File(assetsRoot, asset.path).canonicalFile
+                val prefix = assetsRoot.canonicalFile.path + File.separator
+                if (!dest.path.startsWith(prefix)) return fail("资源路径非法：${asset.path}")
+                dest.parentFile?.mkdirs()
+                dest.writeBytes(data)
+            }
+            // 覆盖安装前清掉旧版本目录，避免旧资源与新主题混用。
+            if (target.exists() && !target.deleteRecursively()) return fail("覆盖主题失败：$id")
+            if (!staging.renameTo(target)) {
+                staging.copyRecursively(target, overwrite = true)
+                staging.deleteRecursively()
+            }
+        } catch (e: Exception) {
+            staging.deleteRecursively()
+            val message = "写入主题失败：${e.message ?: "未知错误"}"
+            lastError = message
+            return ThemeImportResult(ok = false, error = message)
+        }
+        val stored = StoredTheme(
+            id = id,
+            name = check.name.ifBlank { id },
+            author = runCatching { JSONObject(payload.themeJson).optString("author", "") }.getOrDefault(""),
+            themeJson = payload.themeJson,
+            hasAssets = assets.isNotEmpty(),
+            warnings = check.issues.filter { !it.isError },
+        )
+        val next = state.themes.filterNot { it.id == id }.plus(stored).sortedBy { it.id }
+        sp?.edit()?.putString(K_ACTIVE, id)?.apply()
+        state = ThemeLibraryState(themes = next, activeId = id)
+        return ThemeImportResult(ok = true, id = id, name = stored.name, warnings = stored.warnings.size)
+    }
+
+    private fun extractZip(bytes: ByteArray): BundlePayload? {
+        val entries = LinkedHashMap<String, ByteArray>()
+        var total = 0L
+        runCatching {
+            ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    val name = entry.name.replace('\\', '/')
+                    if (entry.isDirectory) continue
+                    if (!isSafeEntry(name)) continue
+                    val data = readBounded(zip, MAX_BUNDLE_BYTES - total)
+                    if (data == null) {
+                        lastError = "主题包过大或读取失败"
+                        return null
+                    }
+                    total += data.size
+                    entries[name] = data
+                }
+            }
+        }.onFailure {
+            lastError = "主题包读取失败：${it.message ?: "未知错误"}"
+            return null
+        }
+        if (entries.isEmpty()) {
+            lastError = "压缩包为空"
+            return null
+        }
+        val candidates = entries.keys.filter { it == "theme.json" || it.endsWith("/theme.json") }
+        val themePath = candidates.minByOrNull { it.count { c -> c == '/' } }
+        if (themePath == null) {
+            lastError = "主题包内缺少 theme.json"
+            return null
+        }
+        val prefix = themePath.removeSuffix("theme.json")
+        val files = LinkedHashMap<String, ByteArray>()
+        for ((name, data) in entries) {
+            if (!name.startsWith(prefix)) continue
+            val rel = name.removePrefix(prefix)
+            if (rel.isNotEmpty()) files[rel] = data
+        }
+        return BundlePayload(themeJson = decodeText(entries.getValue(themePath)), files = files)
+    }
+
+    private fun isSafeEntry(name: String): Boolean {
+        if (name.isEmpty() || name.startsWith("/") || name.contains(':')) return false
+        if (name.any { it.code < 0x20 }) return false
+        return name.split('/').all { it.isNotEmpty() && it != "." && it != ".." }
+    }
+
+    private fun readBounded(zip: ZipInputStream, remaining: Long): ByteArray? {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        while (true) {
+            val n = zip.read(buf)
+            if (n < 0) break
+            if (out.size().toLong() + n > remaining) return null
+            out.write(buf, 0, n)
+        }
+        return out.toByteArray()
+    }
+
+    private fun decodeText(bytes: ByteArray): String =
+        bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF")
+
+    private fun parseAssets(themeJson: String): List<ThemeAsset> {
+        val arr = runCatching { JSONObject(themeJson).optJSONArray("assets") }.getOrNull() ?: return emptyList()
+        val out = ArrayList<ThemeAsset>(arr.length())
+        for (i in 0 until arr.length()) {
+            arr.optJSONObject(i)?.let { out.add(ThemeAsset.fromJson(it)) }
+        }
+        return out
+    }
+
+    private fun manifestJson(themeJson: String, assets: List<ThemeAsset>): String {
+        val raw = runCatching { JSONObject(themeJson) }.getOrNull()
+        val arr = JSONArray()
+        for (a in assets) {
+            val o = JSONObject()
+                .put("id", a.id)
+                .put("kind", a.kind.key)
+                .put("path", a.path)
+            a.sha256?.let { o.put("sha256", it) }
+            a.bytes?.let { o.put("bytes", it) }
+            arr.put(o)
+        }
+        return JSONObject()
+            .put("schema", raw?.optInt("schema", 1) ?: 1)
+            .put("id", raw?.optString("id", "") ?: "")
+            .put("name", raw?.optString("name", "") ?: "")
+            .put("author", raw?.optString("author", "") ?: "")
+            .put("theme", "theme.json")
+            .put("assets", arr)
+            .toString(2)
+    }
+
+    private fun formatIssues(issues: List<ThemeIssue>): String {
+        if (issues.isEmpty()) return "主题校验失败"
+        val first = issues.first()
+        val field = if (first.field.isEmpty()) "" else "${first.field}："
+        return "主题校验失败：$field${first.message}"
+    }
+
+    private fun fail(message: String): ThemeImportResult {
+        lastError = message
+        return ThemeImportResult(ok = false, error = message)
+    }
+}
