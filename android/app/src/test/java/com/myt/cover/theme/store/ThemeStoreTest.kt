@@ -1,6 +1,7 @@
 package com.myt.cover.theme.store
 
 import android.app.Application
+import com.myt.cover.theme.schema.ThemeSchema
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -345,6 +346,42 @@ class ThemeStoreTest {
         assertEquals("纸张主题包 2", ThemeStore.theme("paper-pack")!!.name)
         assertEquals("bg", File(app.filesDir, "themes/paper-pack/assets/backgrounds/bg.png").readText())
         assertFalse(ThemeStore.updateThemeJson(app, "paper-pack", night).ok)
+    }
+
+    @Test
+    fun addRemoveAndCleanupAssets() {
+        val bundle = zip(
+            "theme.json" to withAsset.toByteArray(),
+            "assets/backgrounds/bg.png" to "bg".toByteArray(),
+            "assets/cards/nine.png" to "nine".toByteArray(),
+        )
+        assertTrue(ThemeStore.importTheme(app, bundle).ok)
+        // 残留未声明文件
+        val stray = File(app.filesDir, "themes/paper-pack/assets/stray.bin")
+        stray.parentFile.mkdirs()
+        stray.writeBytes("stray".toByteArray())
+        assertEquals(1, ThemeStore.removeUnusedAssets(app, "paper-pack"))
+        assertFalse(stray.exists())
+        assertTrue(File(app.filesDir, "themes/paper-pack/assets/backgrounds/bg.png").exists())
+
+        val rel = ThemeStore.addAsset(app, "paper-pack", "hero.png", "pngdata".toByteArray())
+        assertNotNull(rel)
+        assertEquals("imports/hero.png", rel)
+        val assets = ThemeStore.listAssets(app, "paper-pack")
+        assertTrue(assets.any { it.path == "imports/hero.png" && it.exists && it.bytes == 7L })
+        val themeJson = ThemeStore.theme("paper-pack")!!.themeJson
+        val root = JSONObject(themeJson)
+        val declared = root.getJSONArray("assets")
+        assertTrue((0 until declared.length()).any { declared.getJSONObject(it).optString("path") == "imports/hero.png" })
+        assertTrue(ThemeSchema.check(themeJson).ok)
+        // 同名校验失败/重复导入自动改名
+        val rel2 = ThemeStore.addAsset(app, "paper-pack", "hero.png", "x".toByteArray())
+        assertEquals("imports/hero-2.png", rel2)
+        assertTrue(ThemeStore.removeAsset(app, "paper-pack", rel!!))
+        assertFalse(File(app.filesDir, "themes/paper-pack/assets/imports/hero.png").exists())
+        val after = JSONObject(ThemeStore.theme("paper-pack")!!.themeJson).getJSONArray("assets")
+        assertFalse((0 until after.length()).any { after.getJSONObject(it).optString("path") == "imports/hero.png" })
+        assertNull(ThemeStore.addAsset(app, "missing", "x.png", "x".toByteArray()))
     }
 }
 

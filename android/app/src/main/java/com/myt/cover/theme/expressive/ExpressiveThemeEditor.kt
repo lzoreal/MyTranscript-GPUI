@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -33,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.theme.schema.ThemeEditorJson
 import com.myt.cover.theme.schema.ThemeSchema
+import com.myt.cover.theme.store.ThemeStore
 
 internal fun formatThemeBytes(bytes: Long): String {
     if (bytes < 1024L) return "$bytes B"
@@ -299,6 +301,62 @@ private fun EditorToggles(
                     height = 26.dp,
                     horizontalPadding = 9.dp,
                 )
+            }
+        }
+    }
+}
+
+/** 主题资源图库：搜索、按大小/路径排序、占用统计、按需移除与未引用清理。 */
+@Composable
+internal fun ExThemeAssetsPanel(
+    themeId: String,
+    onAdd: () -> Unit,
+    onRemove: (String) -> Unit,
+    onCleanup: () -> Unit,
+) {
+    val p = exPalette()
+    val ctx = LocalContext.current
+    var query by remember(themeId) { mutableStateOf("") }
+    var bySize by remember(themeId) { mutableStateOf(false) }
+    val all = ThemeStore.listAssets(ctx, themeId)
+    val shown = all
+        .filter { query.isBlank() || it.path.contains(query.trim(), ignoreCase = true) || it.id.contains(query.trim(), ignoreCase = true) }
+        .let { list -> if (bySize) list.sortedByDescending { it.bytes } else list.sortedBy { it.path } }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp, bottom = 6.dp)
+            .background(p.surface.copy(alpha = 0.05f), RoundedCornerShape(14.dp))
+            .padding(10.dp)
+            .testTag("ex-theme-assets"),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ExText("资源 ${all.size}", size = 13.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            ExChip(if (bySize) "按大小" else "按路径", onClick = { bySize = !bySize }, height = 26.dp, horizontalPadding = 9.dp)
+            ExChip("清理未引用", onClick = onCleanup, height = 26.dp, horizontalPadding = 9.dp)
+            ExChip("导入", onClick = onAdd, selected = true, height = 26.dp, horizontalPadding = 9.dp)
+        }
+        EditorInput("搜索资源", query) { query = it }
+        if (shown.isEmpty()) {
+            ExText("暂无资源", size = 12.sp, color = p.onSurfaceFaint)
+        } else {
+            shown.forEach { a ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        ExText(a.path, size = 12.sp, weight = FontWeight.Medium, maxLines = 1)
+                        ExText(
+                            if (a.exists) "${a.kind} · ${formatThemeBytes(a.bytes)}" else "${a.kind} · 缺失",
+                            size = 10.5.sp,
+                            color = if (a.exists) p.onSurfaceFaint else p.primary,
+                        )
+                    }
+                    ExChip("移除", onClick = { onRemove(a.path) }, height = 24.dp, horizontalPadding = 8.dp)
+                }
             }
         }
     }

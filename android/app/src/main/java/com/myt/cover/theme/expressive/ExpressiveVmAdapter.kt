@@ -355,6 +355,9 @@ class ExpressiveBridge internal constructor(
     // ---------- 设置 · 我的主题：导入 / 导出请求与待写载荷 ----------
     var themeImportTicket by mutableStateOf(0)
         private set
+    var themeAssetTicket by mutableStateOf(0)
+        private set
+    private var pendingAssetThemeId: String? = null
     var themeExportTicket by mutableStateOf(0)
         private set
     private var themeExportPayload: ThemeExportPayload? = null
@@ -409,6 +412,35 @@ class ExpressiveBridge internal constructor(
      * 正在匹配时允许重新发起：页面在播放页与歌词页之间切换会取消上一个 LaunchedEffect，
      * 桥接状态若仍停在 loading=true，新调用必须重新拉取，否则会永远卡在「正在匹配歌词…」。
      */
+    /** 资源图库导入：读取 SAF 文件并写入当前主题 assets/，登记到 theme.json。 */
+    suspend fun addThemeAssetFromUri(uri: Uri) {
+        val themeId = pendingAssetThemeId
+        if (themeId == null) {
+            ThemeStore.reportError("请选择主题")
+            return
+        }
+        val name = withContext(Dispatchers.IO) {
+            runCatching {
+                app.contentResolver.query(
+                    uri,
+                    arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                    null,
+                    null,
+                    null,
+                )?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+            }.getOrNull()
+        } ?: uri.lastPathSegment ?: "asset.bin"
+        val bytes = withContext(Dispatchers.IO) {
+            runCatching { app.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+        }
+        if (bytes == null) {
+            ThemeStore.reportError("读取资源失败")
+            return
+        }
+        val rel = ThemeStore.addAsset(app, themeId, name, bytes)
+        if (rel == null) vm.toast(ThemeStore.lastError ?: "导入资源失败") else vm.toast("已导入资源")
+    }
+
     suspend fun loadRadioLyrics(artist: String, title: String) {
         val key = ExpressiveMapping.radioLyricKey(artist, title)
         if (key.isEmpty()) {
@@ -3216,6 +3248,17 @@ class ExpressiveBridge internal constructor(
                 val result = ThemeStore.updateThemeJson(app, intent.id, intent.json)
                 if (!result.ok) vm.toast(result.error ?: "保存主题失败")
             }
+            is ExIntent.AddThemeAsset -> {
+                pendingAssetThemeId = intent.id
+                themeAssetTicket += 1
+            }
+            is ExIntent.RemoveThemeAsset -> if (!ThemeStore.removeAsset(app, intent.id, intent.path)) {
+                vm.toast(ThemeStore.lastError ?: "移除资源失败")
+            }
+            is ExIntent.CleanupThemeAssets -> {
+                val removed = ThemeStore.removeUnusedAssets(app, intent.id)
+                vm.toast("已清理 $removed 个未引用资源")
+            }
             is ExIntent.ShareCustomTheme -> {
                 val theme = ThemeStore.theme(intent.id)
                 if (theme == null) {
@@ -3629,6 +3672,12 @@ fun ExpressiveThemeHost(
         if (bridge.themeImportTicket > 0) {
             themeImportLauncher.launch(arrayOf("application/json", "application/zip", "*/*"))
         }
+    }
+    val themeAssetLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri -> if (uri != null) themeScope.launch { bridge.addThemeAssetFromUri(uri) } }
+    LaunchedEffect(bridge.themeAssetTicket) {
+        if (bridge.themeAssetTicket > 0) themeAssetLauncher.launch(arrayOf("image/*", "*/*"))
     }
     val themeJsonExportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),

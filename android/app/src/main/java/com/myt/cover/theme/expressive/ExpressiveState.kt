@@ -2409,6 +2409,9 @@ sealed interface ExIntent {
     data class UpdateCustomTheme(val id: String, val json: String) : ExIntent
     /** 生成竖版主题预览卡并调起系统分享。 */
     data class ShareCustomTheme(val id: String) : ExIntent
+    data class AddThemeAsset(val id: String) : ExIntent
+    data class RemoveThemeAsset(val id: String, val path: String) : ExIntent
+    data class CleanupThemeAssets(val id: String) : ExIntent
     data object DismissThemeError : ExIntent
     data object Back : ExIntent
 }

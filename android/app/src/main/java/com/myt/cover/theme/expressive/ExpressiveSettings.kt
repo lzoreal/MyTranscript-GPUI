@@ -1632,6 +1632,7 @@ private fun ExThemeLibrarySection(state: ExUiState, send: (ExIntent) -> Unit) {
     val p = exPalette()
     val ctx = LocalContext.current
     var editingId by remember { mutableStateOf<String?>(null) }
+    var assetsId by remember { mutableStateOf<String?>(null) }
     val stats = ThemeStore.stats(ctx)
     Column(Modifier.padding(top = 8.dp, bottom = 4.dp)) {
         Row(
@@ -1701,10 +1702,19 @@ private fun ExThemeLibrarySection(state: ExUiState, send: (ExIntent) -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     ExPillButton("编辑") { editingId = if (editingId == theme.id) null else theme.id }
+                    ExPillButton("资源") { assetsId = if (assetsId == theme.id) null else theme.id }
                     ExPillButton("分享预览") { send(ExIntent.ShareCustomTheme(theme.id)) }
                     ExPillButton("导出 JSON") { send(ExIntent.ExportCustomTheme(theme.id, bundle = false)) }
                     ExPillButton("导出主题包") { send(ExIntent.ExportCustomTheme(theme.id, bundle = true)) }
                     ExPillButton("删除") { send(ExIntent.DeleteCustomTheme(theme.id)) }
+                }
+                if (assetsId == theme.id) {
+                    ExThemeAssetsPanel(
+                        themeId = theme.id,
+                        onAdd = { send(ExIntent.AddThemeAsset(theme.id)) },
+                        onRemove = { path -> send(ExIntent.RemoveThemeAsset(theme.id, path)) },
+                        onCleanup = { send(ExIntent.CleanupThemeAssets(theme.id)) },
+                    )
                 }
                 if (editingId == theme.id) {
                     val currentJson = ThemeStore.theme(theme.id)?.themeJson

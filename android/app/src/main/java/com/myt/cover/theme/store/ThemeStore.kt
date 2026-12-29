@@ -528,6 +528,131 @@ object ThemeStore {
         return out
     }
 
+    /** 往主题 assets/ 导入一个资源文件，并登记到 theme.json 的 assets 声明（返回相对路径）。 */
+    @Synchronized
+    fun addAsset(context: Context, id: String, fileName: String, bytes: ByteArray): String? {
+        ensure(context)
+        lastError = null
+        if (bytes.isEmpty()) {
+            reportError("资源文件为空")
+            return null
+        }
+        val theme = theme(id) ?: run {
+            reportError("找不到主题：$id")
+            return null
+        }
+        val rootDir = root ?: return null
+        val cleanName = fileName.substringAfterLast('/').substringAfterLast('\\')
+            .filter { it.isLetterOrDigit() || it == '.' || it == '_' || it == '-' }
+            .trim('.')
+            .ifEmpty { "asset.bin" }
+        val base = assetDir(context, id)
+        val relDir = "imports"
+        var rel = "$relDir/$cleanName"
+        var n = 2
+        while (assetFile(context, id, rel)?.exists() == true) {
+            val dot = cleanName.lastIndexOf('.')
+            val stem = if (dot > 0) cleanName.substring(0, dot) else cleanName
+            val ext = if (dot > 0) cleanName.substring(dot) else ""
+            rel = "$relDir/$stem-$n$ext"
+            n += 1
+        }
+        val target = assetFile(context, id, rel) ?: run {
+            reportError("资源路径无效：$rel")
+            return null
+        }
+        if (target.parentFile?.let { !it.exists() && !it.mkdirs() } == true) {
+            reportError("创建资源目录失败")
+            return null
+        }
+        if (!runCatching { target.writeBytes(bytes) }.isSuccess) {
+            reportError("写入资源失败：$rel")
+            return null
+        }
+        val rootJson = runCatching { JSONObject(theme.themeJson) }.getOrNull() ?: JSONObject()
+        val arr = rootJson.optJSONArray("assets") ?: JSONArray().also { rootJson.put("assets", it) }
+        val usedIds = HashSet<String>()
+        for (i in 0 until arr.length()) arr.optJSONObject(i)?.optString("id")?.let { if (it.isNotEmpty()) usedIds.add(it) }
+        val stem = cleanName.substringBeforeLast('.').ifEmpty { "asset" }
+        var assetId = "asset-$stem"
+        var k = 2
+        while (assetId in usedIds) { assetId = "asset-$stem-$k"; k += 1 }
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it) }
+        arr.put(
+            JSONObject()
+                .put("id", assetId)
+                .put("kind", "image")
+                .put("path", rel)
+                .put("bytes", bytes.size.toLong())
+                .put("sha256", digest),
+        )
+        if (!writeThemeFile(File(rootDir, id), rootJson.toString(2))) {
+            target.delete()
+            reportError("写入主题失败：$id")
+            return null
+        }
+        reload()
+        return rel
+    }
+
+    /** 删除一个资源文件，并移除 theme.json 里引用它的声明。 */
+    @Synchronized
+    fun removeAsset(context: Context, id: String, relPath: String): Boolean {
+        ensure(context)
+        lastError = null
+        val theme = theme(id) ?: run {
+            reportError("找不到主题：$id")
+            return false
+        }
+        val rootDir = root ?: return false
+        val target = assetFile(context, id, relPath) ?: run {
+            reportError("资源路径无效：$relPath")
+            return false
+        }
+        val rootJson = runCatching { JSONObject(theme.themeJson) }.getOrNull() ?: return false
+        val arr = rootJson.optJSONArray("assets")
+        if (arr != null) {
+            val kept = JSONArray()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                if (o.optString("path", "") != relPath) kept.put(o)
+            }
+            rootJson.put("assets", kept)
+        }
+        val ok = writeThemeFile(File(rootDir, id), rootJson.toString(2))
+        if (!ok) {
+            reportError("写入主题失败：$id")
+            return false
+        }
+        if (target.isFile) target.delete()
+        reload()
+        return true
+    }
+
+    /** 清理主题目录里未被 theme.json 声明的残留资源，返回删除文件数。 */
+    @Synchronized
+    fun removeUnusedAssets(context: Context, id: String): Int {
+        ensure(context)
+        lastError = null
+        val theme = theme(id) ?: return 0
+        val declared = parseAssets(theme.themeJson).map { it.path }.toSet()
+        val base = assetDir(context, id)
+        if (!base.isDirectory) return 0
+        var removed = 0
+        base.walkTopDown().filter { it.isFile }.toList().forEach { f ->
+            val rel = f.relativeTo(base).invariantSeparatorsPath
+            if (rel !in declared && runCatching { f.delete() }.getOrDefault(false)) removed += 1
+        }
+        return removed
+    }
+
+    /** 清理所有主题的未引用资源文件。 */
+    fun removeAllUnusedAssets(context: Context): Int {
+        ensure(context)
+        return state.themes.sumOf { removeUnusedAssets(context, it.id) }
+    }
+
     private fun manifestJson(themeJson: String, assets: List<ThemeAsset>): String {
         val raw = runCatching { JSONObject(themeJson) }.getOrNull()
         val arr = JSONArray()
