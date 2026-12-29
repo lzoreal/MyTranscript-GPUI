@@ -25,12 +25,12 @@ class YearEndAssetTest {
     fun bundled_snapshot_matches_windows_archive_coverage() {
         val archive = requireNotNull(YearEndArchive.parse(readAsset())) { "bundled year-end asset must parse" }
         assertEquals(1, archive.schemaVersion)
-        assertEquals("2026-12-29T11:52:15Z", archive.generatedAt)
+        assertEquals("2026-12-29T12:35:00Z", archive.generatedAt)
         assertEquals(143, archive.lists.size)
         assertEquals(1419, archive.shows.size)
         assertEquals(2776, archive.entryCount)
         assertEquals(listOf(2026, 2025, 2024, 2023, 2022), archive.years())
-        assertEquals(1301, archive.shows.count { it.subscribable })
+        assertEquals(1316, archive.shows.count { it.subscribable })
         assertEquals(19, archive.lists.count { it.partial })
         assertEquals(163, archive.lists.sumOf { it.sections.size })
         assertEquals(4, archive.lists.count { it.subject == "episode" })
