@@ -44,6 +44,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -1245,15 +1246,14 @@ fun ExDock(
         animationSpec = colorSpec,
         label = "exDockSearchTint",
     )
-    // 对齐 SimpMusic 平底栏：64dp 胶囊 + 6dp 横向内边距 + 56dp 实底选中指示器；右侧 56dp 圆形搜索钮。
+    // 底栏拆两层：底层是静态实底轨道（ExDockTrackLayer），上层是整枚可移动玻璃（ExDockGlassLens）。
+    // 玻璃的位移 / 形变 / 倾角 / 内部高光滞后共用一套阻尼弹簧物理（见 ExpressiveDockGlass.kt），
+    // 由同一枚胶囊在三格间连续滑动；从非一级页返回时直接在新格淡入，不横穿整条底栏。
     Row(
         modifier = modifier.fillMaxWidth().height(64.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // 选中指示器是底栏轨道里唯一一枚实体，三格共用它：切页时在格子间滑动（Motion.Spring.Snappy，≈160ms 轻过冲），
-        // 不再每格各自淡入淡出一个底色。每页各有一份底栏，所以进场时从「上一页所在格」（LocalExDockFromSlot）
-        // 起步滑到当前格，跟整页横滑同向；从非一级页进入（我的 / 搜索）没有上一格，直接停在目标格。
         val showDiscover = state.moduleDiscover
         val activeTab = when {
             onHome -> 0
@@ -1261,84 +1261,109 @@ fun ExDock(
             onDiscover && showDiscover -> 2
             else -> -1
         }
-        BoxWithConstraints(
+        val lensScope = rememberCoroutineScope()
+        // HEAD 每页一份底栏：进入一级页时沿用上一格作为起始位置，跟整页横滑同向。
+        val fromSlot = LocalExDockFromSlot.current
+        val startSlot = if (fromSlot >= 0) fromSlot else activeTab.coerceAtLeast(0)
+        val lens = remember { ExDockLensDynamics(startSlot.toFloat(), lensScope) }
+        val presence = remember { Animatable(if (activeTab >= 0) 1f else 0f) }
+        LaunchedEffect(activeTab, motionOn) {
+            if (activeTab < 0) {
+                if (motionOn) {
+                    presence.animateTo(0f, tween(Motion.FAST, easing = Motion.Accel))
+                } else {
+                    presence.snapTo(0f)
+                }
+            } else {
+                val target = activeTab.toFloat()
+                if (presence.value < 1f) {
+                    // 从非一级页回来：直接在新格淡入，不拖着一枚看不见的玻璃横穿底栏。
+                    lens.snapTo(target)
+                    if (motionOn) {
+                        presence.animateTo(1f, tween(Motion.CONTROL, easing = Motion.Decel))
+                    } else {
+                        presence.snapTo(1f)
+                    }
+                } else if (motionOn) {
+                    // 位移弹簧先落位；拉伸/倾角/高光滞后等形变脉冲在独立 scope 收尾，中途改目标自动续接。
+                    lens.animateTo(target)
+                } else {
+                    lens.snapTo(target)
+                }
+            }
+        }
+        Box(
             modifier = Modifier
                 .weight(1f)
                 .height(64.dp)
-                .exGlass(shape, 32.dp, fill = p.surfaceLow, opaqueFill = true)
-                .selectableGroup()
-                .padding(horizontal = 6.dp),
-            contentAlignment = Alignment.CenterStart,
+                .clip(shape),
         ) {
-            val slotW = maxWidth / (if (showDiscover) 3 else 2)
-            val fromSlot = LocalExDockFromSlot.current
-            val startSlot = if (fromSlot >= 0) fromSlot else activeTab.coerceAtLeast(0)
-            val slot = remember { Animatable(startSlot.toFloat()) }
-            val presence = remember { Animatable(if (activeTab >= 0) 1f else 0f) }
-            LaunchedEffect(activeTab, motionOn) {
-                if (activeTab < 0) {
-                    if (motionOn) presence.animateTo(0f, tween(Motion.CONTROL, easing = Motion.Std)) else presence.snapTo(0f)
-                } else {
-                    if (presence.value < 1f) {
-                        if (motionOn) presence.animateTo(1f, tween(Motion.CONTROL, easing = Motion.Std)) else presence.snapTo(1f)
-                    }
-                    if (motionOn) slot.animateTo(activeTab.toFloat(), Motion.Spring.Snappy) else slot.snapTo(activeTab.toFloat())
-                }
-            }
-            Box(
-                Modifier
-                    .offset { IntOffset((slotW.toPx() * slot.value).roundToInt(), 0) }
-                    .width(slotW)
-                    .height(56.dp)
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(p.surfaceTop)
-                    .graphicsLayer { this.alpha = presence.value }
-                    .testTag("ex-dock-indicator"),
+            // 底层：静态底栏轨道（实底 + 圆角裁切），不参与移动。
+            ExDockTrackLayer(
+                shape = shape,
+                palette = p,
+                modifier = Modifier.matchParentSize(),
             )
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                verticalAlignment = Alignment.CenterVertically,
+            // 上层：轨道内 6dp 横向留白里放可移动玻璃 + 图标文字（文字始终压在玻璃之上，保证可读）。
+            BoxWithConstraints(
+                modifier = Modifier
+                    .matchParentSize()
+                    .padding(horizontal = 6.dp)
+                    .selectableGroup(),
+                contentAlignment = Alignment.CenterStart,
             ) {
-            ExDockTab(
-                label = "播客",
-                active = onHome,
-                onClick = { send(ExIntent.OpenHome) },
-                modifier = Modifier.weight(1f).exTuckAnchor(anchors, "podcasts"),
-                icon = { tint -> ExGlyph(ExGlyphKind.Headphones, Modifier, tint, 20.dp) },
-                tint = if (onHome) p.primary else p.onSurfaceVariant,
-                labelColor = if (onHome) p.primary else p.onSurfaceVariant,
-                tag = "ex-dock-podcasts",
-                dot = unread > 0,
-                contentDescription = if (unread > 0) "播客，有 $unread 集未听" else "播客",
-                onLongClick = { send(ExIntent.OpenDockMenu(ExDockMenu.Library)) },
-            )
-            ExDockTab(
-                label = "电台",
-                active = onRadio,
-                onClick = { send(ExIntent.OpenRadio) },
-                modifier = Modifier.weight(1f).exTuckAnchor(anchors, "radio"),
-                icon = { tint -> MpIcon(MpIconKind.Radio, Modifier.size(19.dp), tint) },
-                tint = if (onRadio) p.primary else p.onSurfaceVariant,
-                labelColor = if (onRadio) p.primary else p.onSurfaceVariant,
-                tag = "ex-dock-radio",
-                dot = radioLive,
-                contentDescription = if (radioLive) "电台，正在播放" else "电台",
-                onLongClick = { send(ExIntent.OpenDockMenu(ExDockMenu.Radio)) },
-            )
-            // 「全部功能」从底栏移到「我的」页（仍保留完整入口浮层），底栏第三格给「发现」直达（模块关闭时收回两格）。
-            if (showDiscover) {
-                ExDockTab(
-                    label = "发现",
-                    active = onDiscover,
-                    onClick = { send(ExIntent.OpenDiscover) },
-                    modifier = Modifier.weight(1f).exTuckAnchor(anchors, "discover"),
-                    icon = { tint -> MpIcon(MpIconKind.Grid, Modifier.size(19.dp), tint) },
-                    tint = if (onDiscover) p.primary else p.onSurfaceVariant,
-                    labelColor = if (onDiscover) p.primary else p.onSurfaceVariant,
-                    tag = "ex-dock-discover",
-                    contentDescription = "发现",
+                val slotW = maxWidth / (if (showDiscover) 3 else 2)
+                ExDockGlassLens(
+                    dynamics = lens,
+                    presence = presence,
+                    slotWidth = slotW,
+                    palette = p,
                 )
-            }
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                ExDockTab(
+                    label = "播客",
+                    active = onHome,
+                    onClick = { send(ExIntent.OpenHome) },
+                    modifier = Modifier.weight(1f).exTuckAnchor(anchors, "podcasts"),
+                    icon = { tint -> ExGlyph(ExGlyphKind.Headphones, Modifier, tint, 20.dp) },
+                    tint = if (onHome) p.primary else p.onSurfaceVariant,
+                    labelColor = if (onHome) p.primary else p.onSurfaceVariant,
+                    tag = "ex-dock-podcasts",
+                    dot = unread > 0,
+                    contentDescription = if (unread > 0) "播客，有 $unread 集未听" else "播客",
+                    onLongClick = { send(ExIntent.OpenDockMenu(ExDockMenu.Library)) },
+                )
+                ExDockTab(
+                    label = "电台",
+                    active = onRadio,
+                    onClick = { send(ExIntent.OpenRadio) },
+                    modifier = Modifier.weight(1f).exTuckAnchor(anchors, "radio"),
+                    icon = { tint -> MpIcon(MpIconKind.Radio, Modifier.size(19.dp), tint) },
+                    tint = if (onRadio) p.primary else p.onSurfaceVariant,
+                    labelColor = if (onRadio) p.primary else p.onSurfaceVariant,
+                    tag = "ex-dock-radio",
+                    dot = radioLive,
+                    contentDescription = if (radioLive) "电台，正在播放" else "电台",
+                    onLongClick = { send(ExIntent.OpenDockMenu(ExDockMenu.Radio)) },
+                )
+                // 「全部功能」从底栏移到「我的」页（仍保留完整入口浮层），底栏第三格给「发现」直达（模块关闭时收回两格）。
+                if (showDiscover) {
+                    ExDockTab(
+                        label = "发现",
+                        active = onDiscover,
+                        onClick = { send(ExIntent.OpenDiscover) },
+                        modifier = Modifier.weight(1f).exTuckAnchor(anchors, "discover"),
+                        icon = { tint -> MpIcon(MpIconKind.Grid, Modifier.size(19.dp), tint) },
+                        tint = if (onDiscover) p.primary else p.onSurfaceVariant,
+                        labelColor = if (onDiscover) p.primary else p.onSurfaceVariant,
+                        tag = "ex-dock-discover",
+                        contentDescription = "发现",
+                    )
+                }
+                }
             }
         }
         // 搜索页自身已有顶部搜索框与搜索按钮：底栏不再叠第二枚搜索圆钮，胶囊铺满整行。
