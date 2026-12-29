@@ -102,7 +102,8 @@ fun ExHomeView(
     modifier: Modifier = Modifier,
 ) {
     val p = exPalette()
-    val (themeOrder, themeHidden) = themeHomeLayout(LocalExTheme.current, state.homeModules, state.homeHidden)
+    val theme = LocalExTheme.current
+    val (themeOrder, themeHidden) = themeHomeLayout(theme, state.homeModules, state.homeHidden)
     val visibleModules = HomeLayoutRules.visibleLayout(themeOrder, themeHidden)
     val hero = state.hero
     val all = state.homePool
@@ -277,7 +278,7 @@ fun ExHomeView(
                             )
                         }
                         item(key = "resume-shelf", contentType = "shelf") {
-                            when (HomeLayoutRules.styleOf(state.homeStyles, HomeModule.Resume)) {
+                            when (themeHomeStyle(theme, HomeModule.Resume, state.homeStyles)) {
                                 "stack" -> ExHomeResumeStackCard(resumeItems, state, send, modifier = exAnimateItem())
                                 "compact" -> ExHomeResumeCompactList(resumeItems, state, send, modifier = exAnimateItem())
                                 else -> ExHomeResumeShelf(resumeItems, state, send, modifier = exAnimateItem())
@@ -293,7 +294,7 @@ fun ExHomeView(
                             )
                         }
                         item(key = "queue-strip", contentType = "card") {
-                            if (HomeLayoutRules.styleOf(state.homeStyles, HomeModule.Queue) == "cards") {
+                            if (themeHomeStyle(theme, HomeModule.Queue, state.homeStyles) == "cards") {
                                 ExHomeQueueCards(queueNext, send, modifier = exAnimateItem())
                             } else {
                                 ExHomeQueueStrip(queueNext, send, modifier = exAnimateItem())
@@ -386,7 +387,7 @@ fun ExHomeView(
                                 )
                             }
                             item(key = "calendar-card", contentType = "card") {
-                                if (HomeLayoutRules.styleOf(state.homeStyles, HomeModule.Calendar) == "week") {
+                                if (themeHomeStyle(theme, HomeModule.Calendar, state.homeStyles) == "week") {
                                     ExHomeCalendarWeekCard(
                                         predictions = cal.predictions,
                                         todayMs = cal.todayMs,
@@ -420,7 +421,7 @@ fun ExHomeView(
                                 )
                             }
                             item(key = "stats-card", contentType = "card") {
-                                when (HomeLayoutRules.styleOf(state.homeStyles, HomeModule.Stats)) {
+                                when (themeHomeStyle(theme, HomeModule.Stats, state.homeStyles)) {
                                     "ring" -> ExHomeStatsRingCard(
                                         stats = st,
                                         onClick = { send(ExIntent.OpenStats) },

@@ -106,13 +106,17 @@ fun ExSettingsView(
 ) {
     val p = exPalette()
     val motionOn = LocalExpressiveMotion.current
+    val settingsArchetype = themeSettingsArchetype(LocalExTheme.current)
     // 设置项搜索：页面内局部状态（与经典设置页同为 UI 本地过滤，不进 VM）。
     var query by remember { mutableStateOf("") }
-    var group by remember { mutableStateOf(ExSettingsGroup.Common) }
+    var group by remember(settingsArchetype) {
+        mutableStateOf(if (settingsArchetype == "cards") ExSettingsGroup.All else ExSettingsGroup.Common)
+    }
     val q = query.trim()
     val searching = q.isNotEmpty()
     fun show(card: ExSettingsCard): Boolean =
         if (searching) ExpressiveMapping.settingsCardMatches(card, q)
+        else if (settingsArchetype == "cards") true
         else group == ExSettingsGroup.All || card.settingsGroup() == group
     // 分区直达（全部功能 → 内置插件 / 关于与诊断；主题外观 → 外观）：先切到目标分组，滚到对应卡片后清空定位。
     val appearanceReq = remember { BringIntoViewRequester() }
@@ -170,17 +174,29 @@ fun ExSettingsView(
         Spacer(Modifier.height(12.dp))
         val filterHeader: @Composable (Boolean) -> Unit = { isSearch ->
             if (!isSearch) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().exHScrollFade(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ExSettingsGroup.entries.forEach { g ->
-                        ExChip(
-                            text = g.label,
-                            selected = g == group,
-                            onClick = { group = g },
-                            modifier = Modifier.semantics { contentDescription = "设置分类 ${g.label}" },
-                        )
+                when (settingsArchetype) {
+                    "tabs" -> ExSegment(
+                        options = ExSettingsGroup.entries,
+                        selected = group,
+                        onSelect = { group = it },
+                        label = { it.label },
+                        modifier = Modifier.fillMaxWidth(),
+                        trackHeight = 38.dp,
+                        contentDescription = "设置分类",
+                    )
+                    "cards" -> Unit
+                    else -> Row(
+                        modifier = Modifier.fillMaxWidth().exHScrollFade(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ExSettingsGroup.entries.forEach { g ->
+                            ExChip(
+                                text = g.label,
+                                selected = g == group,
+                                onClick = { group = g },
+                                modifier = Modifier.semantics { contentDescription = "设置分类 ${g.label}" },
+                            )
+                        }
                     }
                 }
             } else {

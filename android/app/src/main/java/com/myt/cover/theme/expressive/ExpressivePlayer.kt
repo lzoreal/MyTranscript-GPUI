@@ -81,13 +81,14 @@ fun ExPlayerView(
 ) {
     val ep = state.nowPlaying ?: return
     val motionOn = LocalExpressiveMotion.current
+    val effectiveStyle = themePlayerStyle(LocalExTheme.current, state.playerStyle)
     if (!motionOn) {
-        PlayerStyleBody(state.playerStyle, state, ep, send, contentPadding, modifier)
+        PlayerStyleBody(effectiveStyle, state, ep, send, contentPadding, modifier)
         return
     }
     // 五套播放样式共用封面共享 key：交叉切换期间临时压制封面接力，切换完成后再交还新样式。
     AnimatedContent(
-        targetState = state.playerStyle,
+        targetState = effectiveStyle,
         contentKey = { it },
         transitionSpec = {
             fadeIn(tween(Motion.BASE, easing = Motion.Decel)) togetherWith

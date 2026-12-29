@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.myt.cover.data.HomeLayoutRules
 import com.myt.cover.data.HomeModule
 import com.myt.cover.theme.schema.AssetKind
 import com.myt.cover.theme.schema.BackgroundFit
@@ -496,9 +497,133 @@ fun themeHomeModule(token: String): HomeModule? = when (token.trim().lowercase()
     else -> HomeModule.fromKey(token)
 }
 
+private val HOME_ARCHETYPES = setOf("ledger", "editorial", "shelf", "console", "spotlight", "terminal", "glass")
+private val LIBRARY_ARCHETYPES = setOf("grid", "list", "console", "spotlight", "terminal", "glass")
+private val TRANSCRIPT_ARCHETYPES = setOf("flow", "split", "focus", "paper")
+private val SETTINGS_ARCHETYPES = setOf("sidebar", "tabs", "cards")
+
+private fun themeArchetype(raw: String?, allowed: Set<String>, fallback: String): String {
+    val key = raw?.trim()?.lowercase().orEmpty()
+    return if (key in allowed) key else fallback
+}
+
+/** 主题 `layout.home` 骨架令牌；未知值回落 `ledger`。 */
+fun themeHomeArchetype(theme: ResolvedTheme?): String =
+    themeArchetype(theme?.layout?.home, HOME_ARCHETYPES, "ledger")
+
+/** 主题 `layout.library` 骨架令牌；未知值回落 `grid`。 */
+fun themeLibraryArchetype(theme: ResolvedTheme?): String =
+    themeArchetype(theme?.layout?.library, LIBRARY_ARCHETYPES, "grid")
+
+/** 主题 `layout.transcript` 骨架令牌；未知值回落 `flow`。 */
+fun themeTranscriptArchetype(theme: ResolvedTheme?): String =
+    themeArchetype(theme?.layout?.transcript, TRANSCRIPT_ARCHETYPES, "flow")
+
+/** 主题 `layout.settings` 骨架令牌；未知值回落 `sidebar`。 */
+fun themeSettingsArchetype(theme: ResolvedTheme?): String =
+    themeArchetype(theme?.layout?.settings, SETTINGS_ARCHETYPES, "sidebar")
+
+/** 主题 `layout.player` → Android 现有播放页样式；`dock`/未知保持用户偏好。 */
+fun themePlayerStyle(theme: ResolvedTheme?, fallback: ExPlayerStyle): ExPlayerStyle =
+    when (theme?.layout?.player?.trim()?.lowercase()) {
+        "stage" -> ExPlayerStyle.Expressive
+        "split" -> ExPlayerStyle.Classic
+        "minimal" -> ExPlayerStyle.Circle
+        else -> fallback
+    }
+
+/** 主题 `layout.library` → 列表/网格；`grid` 与未知保持用户切换。 */
+fun themeLibraryGrid(theme: ResolvedTheme?, fallback: Boolean): Boolean =
+    when (themeLibraryArchetype(theme)) {
+        "list", "console", "terminal" -> false
+        "spotlight", "glass" -> true
+        else -> fallback
+    }
+
+/** 主题资料库模块列表（`search` / `tabs` / `groups` / `shows` / `episodes`）。 */
+fun themeLibraryModules(theme: ResolvedTheme?): List<String> {
+    val modules = theme?.layout?.libraryModules ?: return ThemeLayout.LIBRARY_MODULES
+    val mapped = modules.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct()
+    return mapped.ifEmpty { ThemeLayout.LIBRARY_MODULES }
+}
+
+/** 骨架令牌对首页模块的默认样式偏好（不改写用户已选的非默认样式，默认 `ledger` 不干预）。 */
+fun themeHomeStyle(
+    theme: ResolvedTheme?,
+    module: HomeModule,
+    userStyles: Map<HomeModule, String>,
+): String {
+    val preferred = when (themeHomeArchetype(theme)) {
+        "editorial" -> when (module) {
+            HomeModule.Resume -> "compact"
+            HomeModule.Queue -> "list"
+            else -> null
+        }
+        "shelf" -> when (module) {
+            HomeModule.Resume -> "cards"
+            HomeModule.Queue -> "cards"
+            else -> null
+        }
+        "console" -> when (module) {
+            HomeModule.Resume -> "compact"
+            HomeModule.Queue -> "list"
+            else -> null
+        }
+        "spotlight" -> when (module) {
+            HomeModule.Resume -> "stack"
+            HomeModule.Queue -> "cards"
+            else -> null
+        }
+        "terminal" -> when (module) {
+            HomeModule.Resume -> "compact"
+            HomeModule.Queue -> "list"
+            else -> null
+        }
+        "glass" -> when (module) {
+            HomeModule.Resume -> "cards"
+            HomeModule.Queue -> "cards"
+            else -> null
+        }
+        else -> null
+    }
+    val userStyle = HomeLayoutRules.normalizeStyles(userStyles)[module]
+    if (userStyle != null) return userStyle
+    if (preferred != null && module.allVariants.any { it.key == preferred }) return preferred
+    return HomeLayoutRules.styleOf(userStyles, module)
+}
+
+private fun themeHomeArchetypePreset(archetype: String): List<HomeModule>? = when (archetype) {
+    "editorial" -> listOf(
+        HomeModule.Hero, HomeModule.Resume, HomeModule.Latest, HomeModule.Shows,
+        HomeModule.Queue, HomeModule.Inbox, HomeModule.Replay, HomeModule.Shortcuts, HomeModule.Discover,
+    )
+    "shelf" -> listOf(
+        HomeModule.Hero, HomeModule.Shows, HomeModule.Resume, HomeModule.Latest,
+        HomeModule.Replay, HomeModule.Queue, HomeModule.Shortcuts, HomeModule.Inbox, HomeModule.Discover,
+    )
+    "console" -> listOf(
+        HomeModule.Hero, HomeModule.Queue, HomeModule.Resume, HomeModule.Inbox,
+        HomeModule.Latest, HomeModule.Shows, HomeModule.Shortcuts, HomeModule.Discover,
+    )
+    "spotlight" -> listOf(
+        HomeModule.Hero, HomeModule.Resume, HomeModule.Latest, HomeModule.Replay,
+        HomeModule.Shows, HomeModule.Queue, HomeModule.Discover, HomeModule.Shortcuts,
+    )
+    "terminal" -> listOf(
+        HomeModule.Inbox, HomeModule.Resume, HomeModule.Queue, HomeModule.Latest,
+        HomeModule.Shows, HomeModule.Hero, HomeModule.Shortcuts, HomeModule.Discover,
+    )
+    "glass" -> listOf(
+        HomeModule.Hero, HomeModule.Resume, HomeModule.Latest, HomeModule.Shows,
+        HomeModule.Replay, HomeModule.Queue, HomeModule.Discover, HomeModule.Shortcuts,
+    )
+    else -> null
+}
+
 /**
  * 主题首页模块编排：`layout.home_modules` 非默认时把列出的模块提到前面并取消隐藏，
- * 其余模块按用户原顺序补在后面；默认值不覆盖用户偏好。
+ * 其余模块按用户原顺序补在后面；`layout.home` 非默认骨架再按预设骨架顺序重排。
+ * 默认值不覆盖用户偏好。
  */
 fun themeHomeLayout(
     theme: ResolvedTheme?,
@@ -506,11 +631,20 @@ fun themeHomeLayout(
     fallbackHidden: Set<HomeModule>,
 ): Pair<List<HomeModule>, Set<HomeModule>> {
     val layout = theme?.layout ?: return fallbackOrder to fallbackHidden
-    if (layout.homeModules == ThemeLayout.HOME_MODULES) return fallbackOrder to fallbackHidden
-    val mapped = layout.homeModules.mapNotNull(::themeHomeModule).distinct()
-    if (mapped.isEmpty()) return fallbackOrder to fallbackHidden
-    val order = mapped + fallbackOrder.filterNot { it in mapped }
-    return order to (fallbackHidden - mapped.toSet())
+    var order = fallbackOrder
+    var hidden = fallbackHidden
+    if (layout.homeModules != ThemeLayout.HOME_MODULES) {
+        val mapped = layout.homeModules.mapNotNull(::themeHomeModule).distinct()
+        if (mapped.isNotEmpty()) {
+            order = mapped + order.filterNot { it in mapped }
+            hidden = hidden - mapped.toSet()
+        }
+    }
+    val preset = themeHomeArchetypePreset(themeHomeArchetype(theme))
+    if (preset != null) {
+        order = preset + order.filterNot { it in preset }
+    }
+    return order to hidden
 }
 
 private fun Modifier.drawBehindBitmap(bitmap: ImageBitmap): Modifier =

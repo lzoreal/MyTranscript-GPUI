@@ -52,7 +52,11 @@ fun ExLibraryView(
 ) {
     val p = exPalette()
     val list = state.library
-    val grid = state.libraryGrid
+    val theme = LocalExTheme.current
+    val grid = themeLibraryGrid(theme, state.libraryGrid)
+    val modules = themeLibraryModules(theme)
+    val showSearch = "search" in modules
+    val showTabs = "tabs" in modules
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
         modifier = modifier.fillMaxSize().testTag("ex-library-grid"),
@@ -102,6 +106,7 @@ fun ExLibraryView(
                         )
                     },
                 )
+                if (showSearch) {
                 // 库内搜索：只匹配节目名 / 主播（口径由 LibraryRules 与经典共用）。
                 Row(
                     modifier = Modifier
@@ -144,6 +149,8 @@ fun ExLibraryView(
                         }
                     }
                 }
+                }
+                if (showTabs) {
                 // 四枚筛选芯片：全部 / 最近更新 / 有未读 / 按分类（SimpMusic 筛选行：间距 4dp）。
                 Row(
                     modifier = Modifier
@@ -160,6 +167,7 @@ fun ExLibraryView(
                             onClick = { send(ExIntent.SetLibraryChip(chip)) },
                         )
                     }
+                }
                 }
                 Spacer(Modifier.height(8.dp))
             }

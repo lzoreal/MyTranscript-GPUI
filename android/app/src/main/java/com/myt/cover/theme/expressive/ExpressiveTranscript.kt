@@ -261,11 +261,14 @@ fun ExTranscriptView(
     modifier: Modifier = Modifier,
 ) {
     val apple = isApplePodcastStyle(state.playerStyle)
+    val archetype = themeTranscriptArchetype(LocalExTheme.current)
     val body: @Composable () -> Unit = {
         when {
             // 电台歌词：与播客文字稿共用同一套整页版式 / 专注模式 / 行组件。
             state.trRadioLyrics -> ExRadioLyricsTranscript(state, send, bass, modifier)
-            state.trFocus -> ExTranscriptFocus(state, send, bass, modifier)
+            archetype == "paper" -> ExThemeTranscriptPaper(state, send, bass, modifier)
+            archetype == "split" -> ExThemeTranscriptSplit(state, send, bass, modifier)
+            archetype == "focus" || state.trFocus -> ExTranscriptFocus(state, send, bass, modifier)
             else -> ExTranscriptNormal(state, send, bass, modifier)
         }
     }

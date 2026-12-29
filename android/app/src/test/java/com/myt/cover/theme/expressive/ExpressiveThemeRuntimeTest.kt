@@ -9,6 +9,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import com.myt.cover.data.HomeModule
+import com.myt.cover.model.Episode
+import com.myt.cover.model.Show
 import com.myt.cover.theme.schema.ResolvedTheme
 import com.myt.cover.theme.schema.SurfaceRole
 import com.myt.cover.theme.schema.ThemeMode
@@ -264,5 +267,155 @@ class ExpressiveThemeRuntimeTest {
         assertNull(nineSlicePlan(8, 8, 100, 100, slice = 10f, density = 1f))
         assertNull(nineSlicePlan(0, 30, 100, 100, slice = 10f, density = 1f))
         assertNull(nineSlicePlan(30, 30, 0, 100, slice = 10f, density = 1f))
+    }
+
+
+    private fun sampleEpisode(lines: List<ExTranscriptLine>): ExEpisode = ExEpisode(
+        show = Show(
+            id = "show-test",
+            slug = "show-test",
+            name = "测试节目",
+            host = "",
+            freq = "",
+            cat = "",
+            c1 = 0xFF3355AAL,
+            c2 = 0xFF112244L,
+            mono = "T",
+            unread = 0,
+        ),
+        episode = Episode(
+            id = "ep-test",
+            showId = "show-test",
+            title = "测试单集",
+            dateLabel = "2026",
+            durationSec = 60,
+            audioUrl = null,
+        ),
+        transcript = lines,
+    )
+
+    @Test
+    fun layoutArchetypesMapToAndroidSkeletons() {
+        val layoutJson = """{
+            "schema": 1, "id": "layout-archetypes", "name": "Layout",
+            "light": { "bg": "#ffffff", "panel": "#eeeeee", "ink": "#111111", "accent": "#0000ff" },
+            "layout": {
+              "shell": "top", "home": "editorial", "library": "list", "player": "stage",
+              "transcript": "paper", "settings": "tabs",
+              "library_modules": ["search", "shows"]
+            }
+        }"""
+        val theme = resolve(layoutJson)
+        assertEquals("editorial", themeHomeArchetype(theme))
+        assertEquals("list", themeLibraryArchetype(theme))
+        assertFalse(themeLibraryGrid(theme, true))
+        assertEquals(ExPlayerStyle.Expressive, themePlayerStyle(theme, ExPlayerStyle.Classic))
+        assertEquals("paper", themeTranscriptArchetype(theme))
+        assertEquals("tabs", themeSettingsArchetype(theme))
+        assertEquals(listOf("search", "shows"), themeLibraryModules(theme))
+        assertEquals("compact", themeHomeStyle(theme, HomeModule.Resume, emptyMap()))
+        // 用户已选的非默认模块样式优先于主题默认样式。
+        assertEquals("stack", themeHomeStyle(theme, HomeModule.Resume, mapOf(HomeModule.Resume to "stack")))
+
+        val split = resolve(layoutJson.replace("\"stage\"", "\"split\"").replace("\"paper\"", "\"split\""))
+        assertEquals(ExPlayerStyle.Classic, themePlayerStyle(split, ExPlayerStyle.AppleMusic))
+        assertEquals("split", themeTranscriptArchetype(split))
+        val minimal = resolve(layoutJson.replace("\"stage\"", "\"minimal\"").replace("\"list\"", "\"spotlight\""))
+        assertEquals(ExPlayerStyle.Circle, themePlayerStyle(minimal, ExPlayerStyle.AppleMusic))
+        assertTrue(themeLibraryGrid(minimal, false))
+        assertEquals("ledger", themeHomeArchetype(null))
+        assertEquals("flow", themeTranscriptArchetype(null))
+        assertEquals("grid", themeLibraryArchetype(null))
+        assertEquals("sidebar", themeSettingsArchetype(null))
+
+        val fallback = HomeModule.entries.toList()
+        val (editorialOrder, _) = themeHomeLayout(theme, fallback, emptySet())
+        assertEquals(
+            listOf(
+                HomeModule.Hero, HomeModule.Resume, HomeModule.Latest, HomeModule.Shows,
+                HomeModule.Queue, HomeModule.Inbox, HomeModule.Replay, HomeModule.Shortcuts,
+                HomeModule.Discover,
+            ),
+            editorialOrder.take(9),
+        )
+        val terminal = resolve(layoutJson.replace("\"editorial\"", "\"terminal\""))
+        val (terminalOrder, _) = themeHomeLayout(terminal, fallback, emptySet())
+        assertEquals(HomeModule.Inbox, terminalOrder.first())
+        assertEquals(HomeModule.Hero, terminalOrder[5])
+
+        val plain = resolve(
+            """{ "schema": 1, "id": "plain", "name": "Plain", "light": { "bg": "#ffffff", "panel": "#eeeeee", "ink": "#111111", "accent": "#0000ff" } }"""
+        )
+        assertEquals("ledger", themeHomeArchetype(plain))
+        assertEquals("sidebar", themeSettingsArchetype(plain))
+        assertEquals(ExPlayerStyle.Classic, themePlayerStyle(plain, ExPlayerStyle.Classic))
+        assertTrue(themeLibraryGrid(plain, true))
+        assertFalse(themeLibraryGrid(plain, false))
+        assertEquals(fallback, themeHomeLayout(plain, fallback, emptySet()).first)
+    }
+
+    @Test
+    fun transcriptPaperAndSplitSkeletonsRender() {
+        val paperTheme = """
+            {
+              "schema": 1, "id": "paper-layout", "name": "Paper Layout",
+              "light": { "bg": "#f6f3ec", "panel": "#fffdf8", "ink": "#1c1a16", "accent": "#7a4b12" },
+              "layout": { "transcript": "paper" }
+            }
+        """.trimIndent()
+        val ep = sampleEpisode(
+            listOf(
+                ExTranscriptLine(0.0, 2.0, "hello world", "你好世界"),
+                ExTranscriptLine(2.0, 4.0, "second line", "第二行"),
+            )
+        )
+        val state = ExUiState(
+            view = ExView.Transcript,
+            episodes = listOf(ep),
+            nowPlayingId = ep.id,
+            extras = ExUiExtras(
+                activeCustomThemeId = "paper-layout",
+                activeCustomThemeJson = paperTheme,
+                customThemes = listOf(ExCustomTheme("paper-layout", "Paper Layout")),
+            ),
+        )
+        compose.setContent {
+            CompositionLocalProvider(LocalCoverLoader provides NullCoverLoader) {
+                ExpressiveApp(state = state, send = {})
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("ex-theme-tr-paper").assertExists()
+        compose.onNodeWithTag("ex-theme-tr-paper-list").assertExists()
+    }
+
+    @Test
+    fun transcriptSplitSkeletonRendersInfoAndListPanes() {
+        val splitTheme = """
+            {
+              "schema": 1, "id": "split-layout", "name": "Split Layout",
+              "light": { "bg": "#101010", "panel": "#202020", "ink": "#f0f0f0", "accent": "#aa5500" },
+              "layout": { "transcript": "split" }
+            }
+        """.trimIndent()
+        val ep = sampleEpisode(listOf(ExTranscriptLine(0.0, 2.0, "hello world", "你好世界")))
+        val state = ExUiState(
+            view = ExView.Transcript,
+            episodes = listOf(ep),
+            nowPlayingId = ep.id,
+            extras = ExUiExtras(
+                activeCustomThemeId = "split-layout",
+                activeCustomThemeJson = splitTheme,
+                customThemes = listOf(ExCustomTheme("split-layout", "Split Layout")),
+            ),
+        )
+        compose.setContent {
+            CompositionLocalProvider(LocalCoverLoader provides NullCoverLoader) {
+                ExpressiveApp(state = state, send = {})
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("ex-theme-tr-split").assertExists()
+        compose.onNodeWithTag("ex-theme-tr-split-list").assertExists()
     }
 }
