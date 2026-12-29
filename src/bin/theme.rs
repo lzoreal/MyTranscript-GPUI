@@ -26,6 +26,8 @@ const USAGE: &str = "用法：
   theme diff <a.json> <b.json> [--mode light|dark]
   theme audit <theme.json>
   theme export <theme.json> [--out <file>]
+  theme presets
+  theme preset <preset-id> [--out <file>]
   theme apply <theme.json> [--dir <dir>] [--mode light|dark]
   theme rollback [--dir <dir>]
   theme preview <theme.json> [--out <dir>] [--mode light|dark]";
@@ -57,6 +59,8 @@ fn run(args: &[String]) -> i32 {
         "diff" => cmd_diff(rest),
         "audit" => cmd_audit(rest),
         "export" => cmd_export(rest),
+        "presets" => cmd_presets(),
+        "preset" => cmd_preset(rest),
         "apply" => cmd_apply(rest),
         "rollback" => cmd_rollback(rest),
         "preview" => cmd_preview(rest),
@@ -522,6 +526,77 @@ fn cmd_export(args: &[String]) -> i32 {
             "path": out,
             "bytes": canonical.len(),
             "warnings": issues.len(),
+        }));
+        0
+    } else {
+        say(&canonical);
+        0
+    }
+}
+
+// ---------------- presets ----------------
+
+fn cmd_presets() -> i32 {
+    let list: Vec<Value> = mytranscript::theme::builtin_presets()
+        .into_iter()
+        .map(|p| {
+            let spec = p.spec();
+            json!({
+                "id": p.id,
+                "name": p.name,
+                "group": p.group,
+                "kind": p.kind.id(),
+                "pack": p.pack.id(),
+                "mode": p.mode().key(),
+                "readonly": true,
+                "home": serde_json::to_value(spec.layout.home).unwrap_or_default(),
+                "player": serde_json::to_value(spec.layout.player).unwrap_or_default(),
+                "transcript": serde_json::to_value(spec.layout.transcript).unwrap_or_default(),
+            })
+        })
+        .collect();
+    let _ = emit(&json!({ "ok": true, "presets": list }));
+    0
+}
+
+fn cmd_preset(args: &[String]) -> i32 {
+    let opts = match parse_opts(args, &["out"]) {
+        Ok(o) => o,
+        Err(m) => return fail_usage(&m),
+    };
+    let Some(id) = opts.pos.first() else {
+        return usage();
+    };
+    let Some(preset) = mytranscript::theme::builtin_presets()
+        .into_iter()
+        .find(|p| p.id == id)
+    else {
+        let _ = emit(&json!({ "ok": false, "error": format!("未知内置预设：{id}") }));
+        return 1;
+    };
+    let spec = preset.spec();
+    let canonical = spec.to_json();
+    if let Some(out) = opts.flag("out") {
+        if let Some(parent) = Path::new(out).parent()
+            && !parent.as_os_str().is_empty()
+            && let Err(e) = std::fs::create_dir_all(parent)
+        {
+            let _ = emit(&json!({ "ok": false, "error": format!("创建目录失败：{e}") }));
+            return 1;
+        }
+        if let Err(e) = std::fs::write(out, &canonical) {
+            let _ = emit(&json!({ "ok": false, "error": format!("写入 {out} 失败：{e}") }));
+            return 1;
+        }
+        let _ = emit(&json!({
+            "ok": true,
+            "id": preset.id,
+            "name": preset.name,
+            "group": preset.group,
+            "mode": preset.mode().key(),
+            "readonly": true,
+            "path": out,
+            "bytes": canonical.len(),
         }));
         0
     } else {

@@ -10,12 +10,14 @@ mod css;
 mod impls;
 mod pack;
 mod pair;
+mod presets;
 pub mod tokens;
 
 pub(crate) use css::css_color;
 pub use impls::gradient_for;
 pub use pack::Pack;
 pub use pair::Pair as ThemePair;
+pub use presets::{BuiltinPreset, builtin_presets, is_builtin_preset_id};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
