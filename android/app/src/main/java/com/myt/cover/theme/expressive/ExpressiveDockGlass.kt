@@ -2,7 +2,6 @@ package com.myt.cover.theme.expressive
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
@@ -29,6 +28,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlinx.coroutines.launch
+import com.myt.cover.ui.Motion
 
 /**
  * 底栏上层可移动玻璃指示器（ExDock 专用）。
@@ -43,12 +43,6 @@ import kotlinx.coroutines.launch
  * 一级页外层 `LocalExBackdrop` 由 [ExpressiveApp] 的底栏宿主录制页面内容；底栏轨道与迷你条/搜索钮
  * 共享该 backdrop。若关闭液态玻璃或环境不支持，[exFloatingGlass] 自动退回半透明表面。
  */
-
-/** 位移弹簧：ζ0.78 / k460 ≈ 2% 轻过冲，峰值约 200ms，收尾在 0.45s 内。比开关滑块略沉，保留玻璃惯性。 */
-private val DOCK_POS_SPRING = spring<Float>(
-    dampingRatio = 0.78f,
-    stiffness = 460f,
-)
 
 /** 形变/倾角/高光滞后/能量的柔量分配（按位移格数线性放大，并设上限保持克制）。 */
 private const val DOCK_STRETCH_BASE = 0.038f
@@ -157,12 +151,12 @@ internal class ExDockLensDynamics(initialSlot: Float = 0f, private val scope: ko
         }
         pulseJob?.cancel()
         pulseJob = scope.launch {
-            launch { stretchAnim.animateTo(0f, spring(dampingRatio = 0.42f, stiffness = 430f)) }
-            launch { tiltAnim.animateTo(0f, spring(dampingRatio = 0.34f, stiffness = 330f)) }
-            launch { lagAnim.animateTo(0f, spring(dampingRatio = 0.36f, stiffness = 280f)) }
-            launch { energyAnim.animateTo(0f, spring(dampingRatio = 0.58f, stiffness = 240f)) }
+            launch { stretchAnim.animateTo(0f, Motion.Spring.DockStretch) }
+            launch { tiltAnim.animateTo(0f, Motion.Spring.DockTilt) }
+            launch { lagAnim.animateTo(0f, Motion.Spring.DockLag) }
+            launch { energyAnim.animateTo(0f, Motion.Spring.DockEnergy) }
         }
-        slot.animateTo(target, DOCK_POS_SPRING)
+        slot.animateTo(target, Motion.Spring.DockPos)
     }
 
     /**
@@ -175,7 +169,7 @@ internal class ExDockLensDynamics(initialSlot: Float = 0f, private val scope: ko
         val dist = abs(target - from)
         if (dist < 0.001f) {
             pulseJob?.cancel()
-            slot.animateTo(target, DOCK_POS_SPRING)
+            slot.animateTo(target, Motion.Spring.DockPos)
             return
         }
         val dir = if (target >= from) 1f else -1f
@@ -187,26 +181,26 @@ internal class ExDockLensDynamics(initialSlot: Float = 0f, private val scope: ko
         pulseJob = scope.launch {
             launch {
                 // 形变：起跑被速度拉长变矮，停下后以低阻尼弹簧回弹 1–2 次回到原比例。
-                stretchAnim.animateTo(stretchPeak, tween(78, easing = androidx.compose.animation.core.FastOutSlowInEasing))
-                stretchAnim.animateTo(0f, spring(dampingRatio = 0.42f, stiffness = 430f))
+                stretchAnim.animateTo(stretchPeak, tween(Motion.DOCK_STRETCH_IN, easing = Motion.DockPulse))
+                stretchAnim.animateTo(0f, Motion.Spring.DockStretch)
             }
             launch {
                 // 倾角：沿运动方向轻倾（向右=顺时针），减速后钟摆式回正。
-                tiltAnim.animateTo(tiltPeak, tween(72, easing = androidx.compose.animation.core.FastOutSlowInEasing))
-                tiltAnim.animateTo(0f, spring(dampingRatio = 0.34f, stiffness = 330f))
+                tiltAnim.animateTo(tiltPeak, tween(Motion.DOCK_TILT_IN, easing = Motion.DockPulse))
+                tiltAnim.animateTo(0f, Motion.Spring.DockTilt)
             }
             launch {
                 // 高光/焦散滞后：与运动反向，弹簧更慢，收尾最后安顿。
-                lagAnim.animateTo(lagPeak, tween(92, easing = androidx.compose.animation.core.FastOutSlowInEasing))
-                lagAnim.animateTo(0f, spring(dampingRatio = 0.36f, stiffness = 280f))
+                lagAnim.animateTo(lagPeak, tween(Motion.DOCK_LAG_IN, easing = Motion.DockPulse))
+                lagAnim.animateTo(0f, Motion.Spring.DockLag)
             }
             launch {
                 // 能量：起跑抬起阴影和边缘色散，随后缓慢落回。
-                energyAnim.animateTo(energyPeak, tween(82, easing = androidx.compose.animation.core.FastOutSlowInEasing))
-                energyAnim.animateTo(0f, spring(dampingRatio = 0.58f, stiffness = 240f))
+                energyAnim.animateTo(energyPeak, tween(Motion.DOCK_ENERGY_IN, easing = Motion.DockPulse))
+                energyAnim.animateTo(0f, Motion.Spring.DockEnergy)
             }
         }
-        slot.animateTo(target, DOCK_POS_SPRING)
+        slot.animateTo(target, Motion.Spring.DockPos)
     }
 }
 

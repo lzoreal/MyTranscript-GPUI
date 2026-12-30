@@ -1,7 +1,6 @@
 package com.myt.cover.theme.expressive
 
 import android.graphics.BitmapFactory
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -537,15 +536,21 @@ fun ExThemeEffects(modifier: Modifier = Modifier) {
     }
     val k = fx.intensity.coerceIn(0f, 1f)
     if (!motionOn || k <= 0f) return
-    val phase by rememberInfiniteTransition(label = "theme-fx").animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "phase",
-    )
+    val phase = if (motionOn) {
+        val transition = rememberInfiniteTransition(label = "theme-fx")
+        val p by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = Motion.THEME_FX_LOOP, easing = Motion.Linear),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "phase",
+        )
+        p
+    } else {
+        0f
+    }
     Canvas(modifier.fillMaxSize().testTag("ex-theme-effects")) {
         val w = size.width
         val h = size.height

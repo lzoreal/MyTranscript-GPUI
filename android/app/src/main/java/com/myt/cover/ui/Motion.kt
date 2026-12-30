@@ -73,6 +73,15 @@ object Motion {
     /** 连续波相位周期与唱片旋转周期，只用 Linear。 */
     const val WAVE_LOOP = 2400
     const val SPIN_LOOP = 48000
+    /** 底栏光环加载转圈一周期。 */
+    const val SPIN_FAST = 900
+    /** 自定义主题特效循环相位周期。 */
+    const val THEME_FX_LOOP = 3200
+    /** 底栏换格惯性脉冲：拉伸 / 倾角 / 高光滞后 / 阴影能量起跑时长。 */
+    const val DOCK_STRETCH_IN = 78
+    const val DOCK_TILT_IN = 72
+    const val DOCK_LAG_IN = 92
+    const val DOCK_ENERGY_IN = 82
 
     /** 屏内位移 / 控件状态：ease-in-out。 */
     val Std = CubicBezierEasing(0.2f, 0f, 0f, 1f)
@@ -83,6 +92,8 @@ object Motion {
     val Breathe = CubicBezierEasing(0.37f, 0f, 0.63f, 1f)
     /** 菜单/气泡类容器进场（吸收 DockOverlays 里两处重复定义）。 */
     val Emphasized = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+    /** 底栏换格脉冲起跑（原 FastOutSlowInEasing，保留玻璃惯性起跑曲线）。 */
+    val DockPulse = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
     /** 连续进度 / 波相位 / 旋转（LinearEasing 的命名别名，只用于持续运行，不用于进出场）。 */
     val Linear = LinearEasing
 
@@ -103,6 +114,16 @@ object Motion {
         val SettleSize = spring<androidx.compose.ui.unit.IntSize>(dampingRatio = 0.86f, stiffness = 300f)
         /** Dp 属性（滑块拇指尺寸等 animateDpAsState 场景）版本，参数同 [Snappy]。 */
         val SnappyDp = spring<Dp>(dampingRatio = 0.78f, stiffness = 500f)
+        /** 底栏玻璃指示器位移（ζ0.78 / 460，略沉于开关滑块，保留玻璃惯性）。 */
+        val DockPos = spring<Float>(dampingRatio = 0.78f, stiffness = 460f)
+        /** 底栏玻璃换格后的横向拉伸回正。 */
+        val DockStretch = spring<Float>(dampingRatio = 0.42f, stiffness = 430f)
+        /** 底栏玻璃运动方向轻倾后的钟摆回正。 */
+        val DockTilt = spring<Float>(dampingRatio = 0.34f, stiffness = 330f)
+        /** 底栏玻璃内部高光滞后回正。 */
+        val DockLag = spring<Float>(dampingRatio = 0.36f, stiffness = 280f)
+        /** 底栏玻璃阴影 / 边缘能量回落。 */
+        val DockEnergy = spring<Float>(dampingRatio = 0.58f, stiffness = 240f)
     }
 
     /**
