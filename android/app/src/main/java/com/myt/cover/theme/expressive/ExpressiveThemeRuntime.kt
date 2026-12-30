@@ -1,6 +1,12 @@
 package com.myt.cover.theme.expressive
 
 import android.graphics.BitmapFactory
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -9,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -256,13 +263,23 @@ fun ExThemeEffects(modifier: Modifier = Modifier) {
     }
     val k = fx.intensity.coerceIn(0f, 1f)
     if (!motionOn || k <= 0f) return
+    val phase by rememberInfiniteTransition(label = "theme-fx").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "phase",
+    )
     Canvas(modifier.fillMaxSize().testTag("ex-theme-effects")) {
         val w = size.width
         val h = size.height
         when (kind) {
             EffectKind.None -> Unit
             EffectKind.Glow -> {
-                val line = p.primary.copy(alpha = 0.22f * k)
+                val breath = 0.75f + 0.25f * kotlin.math.sin(phase * 2f * Math.PI.toFloat())
+                val line = p.primary.copy(alpha = 0.22f * k * breath)
                 val clear = p.primary.copy(alpha = 0f)
                 drawRect(
                     brush = Brush.linearGradient(
@@ -297,7 +314,7 @@ fun ExThemeEffects(modifier: Modifier = Modifier) {
             EffectKind.Grain -> {
                 val alpha = 0.06f + 0.10f * k
                 val dot = p.onSurface.copy(alpha = alpha)
-                var seed = 0x9e3779b9.toInt()
+                var seed = 0x9e3779b9.toInt() xor ((phase * 30f).toInt() / 3 * 0x9e3779b9.toInt())
                 fun next(): Float {
                     seed = seed xor (seed shl 13)
                     seed = seed xor (seed ushr 17)
@@ -313,15 +330,26 @@ fun ExThemeEffects(modifier: Modifier = Modifier) {
                 }
             }
             EffectKind.Ripple -> {
-                val ring = p.primary.copy(alpha = 0.18f * k)
                 val center = Offset(w * 0.72f, h * 0.55f)
-                val unit = min(w, h) * 0.09f
-                for (i in 1..6) {
-                    drawCircle(
-                        color = ring,
-                        radius = unit * i,
-                        center = center,
-                        style = Stroke(width = 1.dp.toPx()),
+                val unit = min(w, h)
+                for (i in 0..4) {
+                    val t = ((phase * 2f + i / 5f) % 1f)
+                    val ring = p.primary.copy(alpha = (1f - t) * 0.22f * k)
+                    drawCircle(color = ring, radius = unit * (0.06f + 0.30f * t), center = center, style = Stroke(width = 1.dp.toPx()))
+                }
+                val bars = 48
+                val barColor = p.primary.copy(alpha = 0.10f + 0.16f * k)
+                val barW = w / bars * 0.55f
+                val maxH = h * 0.22f
+                for (i in 0 until bars) {
+                    val x = i.toFloat() / bars
+                    val amp = 0.35f + 0.35f * kotlin.math.sin(x * 4f * Math.PI.toFloat() + phase * 2f * Math.PI.toFloat())
+                        + 0.20f * kotlin.math.sin(x * 10f * Math.PI.toFloat() - phase * 4f * Math.PI.toFloat())
+                    val bh = maxH * amp.coerceIn(0f, 1f) * 0.7f + 2.dp.toPx()
+                    drawRect(
+                        color = barColor,
+                        topLeft = Offset(i * (w / bars), h - bh),
+                        size = Size(barW, bh),
                     )
                 }
             }
