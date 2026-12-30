@@ -234,7 +234,7 @@ val LocalCoverLoader = staticCompositionLocalOf<CoverLoader> {
 enum class MpIconKind {
     Play, Pause, Back, ChevronDown, ChevronRight, Close, Search, Sliders, Person, Grid,
     Share, Star, StarFilled, List, Check, Book, Speed, Sleep, Back15, SkipPrev, SkipNext,
-    Download, DownloadCircle, Plus, More, Refresh, Radio, Chart, Folder, Plug, Info, Mic, Clock,
+    Download, DownloadCircle, Plus, More, Refresh, Radio, Music, Chart, Folder, Plug, Info, Mic, Clock,
     QueueAdd,
     // M5：为「收件箱 / 笔记 / 书签 / 摘录 / 主题外观 / 设置」补齐独立语义图标，避免一个 glyph 多用。
     Inbox, Note, Bookmark, Quote, Palette, Gear, Calendar,
@@ -462,6 +462,14 @@ fun MpIcon(
                     drawCircle(tint, 2.6f, Offset(9f, 14.2f), style = Stroke(stroke))
                     line(14f, 12.8f, 17.5f, 12.8f)
                     line(14f, 16f, 17.5f, 16f)
+                }
+                MpIconKind.Music -> {
+                    drawCircle(tint, 2.3f, Offset(7.5f, 17.2f))
+                    drawCircle(tint, 2.3f, Offset(16.5f, 15.8f))
+                    line(9.8f, 17.2f, 9.8f, 8.2f)
+                    line(18.8f, 15.8f, 18.8f, 6.8f)
+                    line(9.8f, 8.2f, 18.8f, 6.8f)
+                    line(9.8f, 11.4f, 18.8f, 10f)
                 }
                 MpIconKind.Chart -> {
                     line(5f, 19.5f, 19.5f, 19.5f)

@@ -1074,12 +1074,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val showLabel = if (track.artist.isBlank()) providerLabel else "$providerLabel · ${track.artist}"
         val rawShow = "music:${track.provider}:${track.artist}"
         val showId = if (rawShow.length <= 120) rawShow else rawShow.take(120)
-        val show = audioPluginShowsById.getOrPut(showId) {
+        val existingShow = audioPluginShowsById[showId]
+        val show = if (existingShow == null) {
             Show(
                 id = showId, slug = showId, name = showLabel.take(80), host = "", freq = "", cat = "",
                 c1 = 0xFF2E7D7B, c2 = 0xFF1F5F5D, mono = providerLabel.take(2), unread = 0,
                 description = track.album, latestDurationSec = 0, external = true,
-            )
+                imageUrl = track.coverUrl,
+            ).also { audioPluginShowsById[showId] = it }
+        } else if (existingShow.imageUrl.isBlank() && track.coverUrl.isNotBlank()) {
+            existingShow.copy(imageUrl = track.coverUrl).also { audioPluginShowsById[showId] = it }
+        } else {
+            existingShow
         }
         val id = "music:${track.provider}:${track.id}"
         val ep = Episode(

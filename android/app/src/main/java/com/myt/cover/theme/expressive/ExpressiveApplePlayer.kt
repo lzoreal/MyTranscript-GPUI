@@ -114,6 +114,7 @@ internal fun ExPlayerAppleMusic(
 ) {
     val p = exPalette()
     val white = Color.White
+    val musicMode = state.nowPlayingId?.startsWith("music:") == true
     val secondary = Color.White.copy(alpha = 0.68f)
     val showLine = listOf(ep.show.name, ep.numberLabel).filter { it.isNotEmpty() }.joinToString(" · ")
     val transcript = state.transcript
@@ -327,6 +328,9 @@ internal fun ExPlayerAppleMusic(
                         } else {
                             val lyricLine = current?.takeIf { it.en.isNotBlank() || it.zh.isNotBlank() }
                             val emptyLyric = when {
+                                musicMode && state.transcriptLoading -> "歌词加载中…"
+                                musicMode && state.transcriptError != null -> state.transcriptError
+                                musicMode -> "暂无歌词"
                                 state.transcriptError != null -> "文字稿加载失败"
                                 state.transcriptLoading -> "正在加载文字稿…"
                                 else -> "暂无文字稿"

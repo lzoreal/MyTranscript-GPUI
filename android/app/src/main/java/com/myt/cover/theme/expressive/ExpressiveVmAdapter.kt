@@ -661,6 +661,23 @@ class ExpressiveBridge internal constructor(
             val pb = vm.playbackState
             val pendingStart = playPending
             val nowId = pb.currentMediaId ?: vm.selectedEpisodeId
+            // 插件音乐复用原生播放页：把 music-home 的同步歌词映射成同一套文字稿行，
+            // Apple 样式歌词条与播放页共享封面 / 进度 / 播控。
+            val musicNow = nowId != null && nowId.startsWith("music:")
+            val musicCtrl = vm.musicHomeController
+            val musicLines = if (musicNow && musicCtrl.available) {
+                val src = musicCtrl.lyrics
+                src.mapIndexed { i, l ->
+                    val nextMs = src.getOrNull(i + 1)?.timeMs ?: (l.timeMs + 4000L)
+                    ExTranscriptLine(
+                        startSec = l.timeMs / 1000.0,
+                        endSec = (if (nextMs > l.timeMs) nextMs else l.timeMs + 4000L) / 1000.0,
+                        en = l.text,
+                    )
+                }
+            } else {
+                emptyList()
+            }
             val tState = vm.transcriptState
             val trForNow = nowId != null && vm.transcriptEpisodeId == nowId
             val trError = if (trForNow) (tState as? TranscriptUiState.Error)?.message else null
@@ -728,6 +745,11 @@ class ExpressiveBridge internal constructor(
                 ExpressiveMapping.episodes(audioShowsRaw, { sid -> byShow[sid].orEmpty() }, emptySet(), emptySet())
             }
             if (audioMapped.isNotEmpty()) episodes = episodes + audioMapped.filter { a -> episodes.none { it.id == a.id } }
+            if (musicNow && musicLines.isNotEmpty()) {
+                episodes = episodes.map { e ->
+                    if (e.id == nowId) e.copy(transcript = musicLines) else e
+                }
+            }
 
             // 播放队列就是主设置里用户手动排的那份（queueIds）；不拿全量单集冒充队列。
             val queueById = if (audioMapped.isEmpty()) cachedById else cachedById + audioMapped.associateBy { it.id }
@@ -1655,9 +1677,8 @@ class ExpressiveBridge internal constructor(
                     audioDetailTracks = if (!onAudio) emptyList() else audioCtrl.detailTracks.map(::exAudioTrack),
                     audioDetailLoading = onAudio && audioCtrl.detailLoading,
                     audioDetailError = if (onAudio) audioCtrl.detailError else null,
-                    musicHomeAvailable = (onAudio || nowId?.startsWith("music:") == true) &&
-                        com.myt.cover.plugin.PluginMusicHome.available(),
-                    musicHome = if (onAudio || nowId?.startsWith("music:") == true) vm.musicHomeController else null,
+                    musicHomeAvailable = vm.musicHomeController.available,
+                    musicHome = if (vm.musicHomeController.available) vm.musicHomeController else null,
                     yeSubject = ui.yeSubject,
                     playStarting = !playing && pb.error == null && !pb.ended &&
                         (pendingStart || (pb.connected && pb.isBuffering)),
@@ -1704,10 +1725,14 @@ class ExpressiveBridge internal constructor(
                 liked = nowId != null && nowId in favorites,
                 inQueue = nowId != null && nowId in vm.queueIds,
                 dateLabel = dateLabel,
-                transcriptLoading = nowId != null &&
-                    (ui.view == ExView.Transcript || ui.view == ExView.Player) &&
-                    vm.moduleTranscript && trError == null && !trReady,
-                transcriptError = trError,
+                transcriptLoading = if (musicNow) {
+                    musicCtrl.lyricsLoading
+                } else {
+                    nowId != null &&
+                        (ui.view == ExView.Transcript || ui.view == ExView.Player) &&
+                        vm.moduleTranscript && trError == null && !trReady
+                },
+                transcriptError = if (musicNow) musicCtrl.lyricsError else trError,
             )
         }
 
@@ -1794,7 +1819,7 @@ class ExpressiveBridge internal constructor(
         if (handleThemeIntent(intent)) return
         if (handleAudioIntent(intent)) return
         when (intent) {
-            ExIntent.OpenAudioSources, is ExIntent.InstallLxScript, is ExIntent.SetAudioQuery,
+            ExIntent.OpenAudioSources, ExIntent.OpenMusic, is ExIntent.InstallLxScript, is ExIntent.SetAudioQuery,
             is ExIntent.SetAudioPluginFilter, is ExIntent.SetAudioMediaFilter, ExIntent.SearchAudioSources,
             is ExIntent.OpenAudioWork, ExIntent.CloseAudioDetail, is ExIntent.PlayAudioTrack -> Unit
             ExIntent.TogglePlay -> {
@@ -3327,6 +3352,11 @@ class ExpressiveBridge internal constructor(
             vm.musicHomeController.ensureHome()
             true
         }
+        ExIntent.OpenMusic -> {
+            ui = ui.copy(view = ExView.Music, sheet = ExSheet.None)
+            vm.musicHomeController.ensureHome()
+            true
+        }
         is ExIntent.InstallLxScript -> {
             vm.installLxScriptFromUri(intent.uri)
             true
@@ -3482,6 +3512,7 @@ class ExpressiveBridge internal constructor(
                 ui
             }
             s.view == ExView.AudioSources -> ui.copy(view = subReturn, sheet = ExSheet.None)
+            s.view == ExView.Music -> ui.copy(view = ExView.Home, sheet = ExSheet.None)
             // 离开统计视图时顺手收起明细选中态，下次进来回到默认「今天」
             s.view == ExView.Stats -> ui.copy(view = subReturn, sheet = ExSheet.None, statsDay = -1, statsDate = "")
             // 本地文件页内有浮层时先收浮层（录音浮层由录制状态驱动，不靠这一支）

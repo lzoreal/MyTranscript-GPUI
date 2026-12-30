@@ -24,6 +24,7 @@ const SAMPLE_MANIFEST: &str = include_str!("../../../assets/plugin-samples/archi
 const SAMPLE_ENTRY: &str = include_str!("../../../assets/plugin-samples/archive-audio/main.mjs");
 const MUSIC_HOME_MANIFEST: &str = include_str!("../../../assets/plugin-samples/music-home/manifest.json");
 const MUSIC_HOME_ENTRY: &str = include_str!("../../../assets/plugin-samples/music-home/main.mjs");
+const BUILTIN_LX_SCRIPT: &str = include_str!("../../../assets/plugin-samples/lx/lx-music-source.js");
 const AGP_PLUGIN_VERSION: jint = 1;
 
 struct AndroidKeystoreProtector {
@@ -438,6 +439,21 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeInst
         let manager = current_manager()?;
         let summary = manager
             .install_lx_script(&PathBuf::from(path))
+            .map_err(|err| err.to_string())?;
+        Ok(summary_json(&summary))
+    })
+}
+
+/// 测试期内置洛雪脚本：与音乐首页一样随 APK 自带，已装过同一脚本时直接复用，不重复安装。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeInstallBuiltinLxScript<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+) -> jstring {
+    guard(&mut env, || {
+        let manager = current_manager()?;
+        let summary = manager
+            .ensure_lx_script_bytes(BUILTIN_LX_SCRIPT.as_bytes(), "lx-music-source")
             .map_err(|err| err.to_string())?;
         Ok(summary_json(&summary))
     })

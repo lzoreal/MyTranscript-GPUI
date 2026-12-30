@@ -104,6 +104,7 @@ class PluginHostService : Service() {
         "installDir" -> PluginPlatformBridge.nativeInstallDir(args.getString("dir"))
         "installZip" -> PluginPlatformBridge.nativeInstallZip(args.getString("zip"))
         "installLxScript" -> PluginPlatformBridge.nativeInstallLxScript(args.getString("path"))
+        "installBuiltinLxScript" -> PluginPlatformBridge.nativeInstallBuiltinLxScript()
         "enable" -> PluginPlatformBridge.nativeEnable(
             args.getString("id"),
             args.optJSONArray("permissions")?.toString() ?: "[]",

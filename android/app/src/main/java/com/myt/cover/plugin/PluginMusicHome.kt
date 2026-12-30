@@ -85,21 +85,33 @@ object PluginMusicHome {
         val client = PluginHostClient.shared(context)
         val list = callValue(client, "list") as? JSONArray ?: return
         var exists = false
+        var hasLx = false
         for (i in 0 until list.length()) {
-            if (list.optJSONObject(i)?.optBoolean("musicHome") == true) {
-                exists = true
-                break
-            }
+            val obj = list.optJSONObject(i) ?: continue
+            if (obj.optBoolean("musicHome") == true) exists = true
+            if (obj.optBoolean("lxCompat") == true) hasLx = true
         }
         // 每次启动都调用：原生侧按脚本内容判断是否需要随 APK 升级，并保留已安装插件的
         // 启停状态、权限与登录数据；仅首次安装才自动启用。
         val res = client.call("installMusicHome", JSONObject(), 30_000)
-        if (!res.optBoolean("ok")) return
-        if (exists) return
-        val summary = res.optJSONObject("value") ?: return
-        val id = summary.optString("id").trim().ifEmpty { "music-home" }
-        val permissions = summary.optJSONArray("permissions") ?: JSONArray()
-        client.call("enable", JSONObject().put("id", id).put("permissions", permissions))
+        if (res.optBoolean("ok") && !exists) {
+            val summary = res.optJSONObject("value")
+            val id = summary?.optString("id")?.trim()?.ifEmpty { "music-home" } ?: "music-home"
+            val permissions = summary?.optJSONArray("permissions") ?: JSONArray()
+            client.call("enable", JSONObject().put("id", id).put("permissions", permissions))
+        }
+        // 测试期随包内置洛雪脚本：已有任意洛雪音源时保留用户现有安装，不强行覆盖或重新启用。
+        if (!hasLx) {
+            val lx = client.call("installBuiltinLxScript", JSONObject(), 30_000)
+            if (lx.optBoolean("ok")) {
+                val summary = lx.optJSONObject("value")
+                val id = summary?.optString("id")?.trim().orEmpty()
+                if (id.isNotEmpty()) {
+                    val permissions = summary?.optJSONArray("permissions") ?: JSONArray()
+                    client.call("enable", JSONObject().put("id", id).put("permissions", permissions))
+                }
+            }
+        }
     }
 
     fun refresh(context: Context) {
@@ -156,6 +168,16 @@ object PluginMusicHome {
     fun playlists(context: Context, provider: String): List<MusicPlaylist> {
         val v = invoke(context, "music.playlists", JSONObject().put("provider", provider)) as? JSONObject
             ?: return emptyList()
+        return parsePlaylists(v, provider)
+    }
+
+    fun recommended(context: Context, provider: String): List<MusicPlaylist> {
+        val v = invoke(context, "music.recommended", JSONObject().put("provider", provider)) as? JSONObject
+            ?: return emptyList()
+        return parsePlaylists(v, provider)
+    }
+
+    private fun parsePlaylists(v: JSONObject, provider: String): List<MusicPlaylist> {
         val items = v.optJSONArray("items") ?: return emptyList()
         val out = ArrayList<MusicPlaylist>()
         for (i in 0 until items.length()) {

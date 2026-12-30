@@ -17,7 +17,7 @@ import com.myt.cover.reader.VocabStatus
 import java.util.Locale
 
 /** 主题内的一级画面。 */
-enum class ExView { Home, Me, Inbox, History, Stats, Radio, LocalFiles, Notes, Favorites, Downloads, Discover, YearEnd, AllShows, Library, Calendar, ShowDetail, EpisodeDetail, Search, Player, Transcript, Video, Cards, Settings, AudioSources }
+enum class ExView { Home, Me, Inbox, History, Stats, Radio, LocalFiles, Notes, Favorites, Downloads, Discover, YearEnd, AllShows, Library, Calendar, ShowDetail, EpisodeDetail, Search, Player, Transcript, Video, Cards, Settings, AudioSources, Music }
 
 /** 节目详情单集筛选（对应经典 ShowScreen 的 最新/最早/未听/已下载 四枚芯片）。 */
 enum class ExShowTab(val label: String) { New("最新"), Old("最早"), Unheard("未听"), Offline("已下载") }
@@ -2179,6 +2179,7 @@ sealed interface ExIntent {
     data class RemoveInstalledPlugin(val id: String) : ExIntent
     // ---- 插件化音源（搜索 / 详情 / 播放）----
     data object OpenAudioSources : ExIntent
+    data object OpenMusic : ExIntent
     data class InstallLxScript(val uri: String) : ExIntent
     data class SetAudioQuery(val query: String) : ExIntent
     data class SetAudioPluginFilter(val pluginId: String) : ExIntent

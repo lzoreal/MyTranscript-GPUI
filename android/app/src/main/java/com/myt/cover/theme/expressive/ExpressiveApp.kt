@@ -402,16 +402,16 @@ fun ExpressiveApp(
                             ExAudioSourcesView(state = state, send = send, contentPadding = pad)
                         }
                     }
+                    ExView.Music -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
+                        val mh = state.extras.musicHome
+                        if (mh != null) {
+                            ExMusicHomeView(controller = mh, send = send, contentPadding = pad, showBack = false)
+                        } else {
+                            ExAudioSourcesView(state = state, send = send, contentPadding = pad)
+                        }
+                    }
                     ExView.Player -> ExPlayerSheet(onDismiss = { send(ExIntent.Back) }) {
-                        val musicCtrl = state.extras.musicHome
-                        if (state.nowPlayingId?.startsWith("music:") == true && musicCtrl != null) {
-                            ExMusicPlayerView(
-                                state = state,
-                                controller = musicCtrl,
-                                send = send,
-                                contentPadding = PaddingValues(top = statusTop, bottom = navBottom + 8.dp),
-                            )
-                        } else if (state.radioPlayer != null) {
+                        if (state.radioPlayer != null) {
                             ExRadioPlayerView(
                                 state = state,
                                 send = send,
@@ -496,7 +496,7 @@ private fun ExView.isPlayerSheetView(): Boolean = when (this) {
  * 不进底栏的「我的 / 搜索」是 1；从「我的」或发现页二级入口进去的列表页是 2；节目详情 3；单集详情 4。
  */
 private fun exPageLevel(view: ExView): Int = when (view) {
-    ExView.Home, ExView.Radio, ExView.Discover -> 0
+    ExView.Home, ExView.Radio, ExView.Discover, ExView.Music -> 0
     ExView.Me, ExView.Search -> 1
     ExView.Inbox, ExView.History, ExView.Stats, ExView.Notes, ExView.Favorites, ExView.Downloads,
     ExView.YearEnd, ExView.AllShows, ExView.Library, ExView.Calendar, ExView.LocalFiles, ExView.Settings,
@@ -506,11 +506,12 @@ private fun exPageLevel(view: ExView): Int = when (view) {
     else -> 1
 }
 
-/** 底栏三个一级页的下标（决定 tab 互切时的横滑方向）；其它页面返回 -1。 */
+/** 底栏一级页的下标（决定 tab 互切时的横滑方向）；其它页面返回 -1。 */
 private fun exDockTabIndex(view: ExView): Int = when (view) {
     ExView.Home -> 0
     ExView.Radio -> 1
     ExView.Discover -> 2
+    ExView.Music -> 3
     else -> -1
 }
 

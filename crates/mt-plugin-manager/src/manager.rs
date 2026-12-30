@@ -702,10 +702,52 @@ impl PluginManager {
     pub fn install_lx_script(&self, script_path: &Path) -> Result<PluginSummary, ManagerError> {
         let bytes = fs::read(script_path)
             .map_err(|err| ManagerError::Io(format!("读取洛雪脚本失败：{err}")))?;
+        let fallback_name = script_path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("LX 音源")
+            .chars()
+            .take(48)
+            .collect::<String>();
+        self.install_lx_script_bytes(&bytes, &fallback_name)
+    }
+
+    /// 安装随 APK 内置的洛雪脚本：同一份字节内容已经装过时直接返回现有插件，不重复安装。
+    pub fn ensure_lx_script_bytes(
+        &self,
+        bytes: &[u8],
+        fallback_name: &str,
+    ) -> Result<PluginSummary, ManagerError> {
         if bytes.len() > 4 * 1024 * 1024 {
             return Err(ManagerError::Manifest("洛雪脚本超过 4 MB 上限".to_string()));
         }
-        let source = String::from_utf8(bytes.clone())
+        if std::str::from_utf8(bytes).is_err() {
+            return Err(ManagerError::Manifest("洛雪脚本必须是 UTF-8 文本".to_string()));
+        }
+        let id = Self::lx_script_id(bytes);
+        if let Ok(existing) = self.summary(&id) {
+            return Ok(existing);
+        }
+        self.install_lx_script_bytes(bytes, fallback_name)
+    }
+
+    fn lx_script_id(bytes: &[u8]) -> String {
+        // 稳定 ID：同一脚本重复导入会命中“已安装”，不会生成重复插件。
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        std::hash::Hash::hash(&bytes, &mut hasher);
+        let hash = std::hash::Hasher::finish(&hasher);
+        format!("lx.{hash:016x}")
+    }
+
+    fn install_lx_script_bytes(
+        &self,
+        bytes: &[u8],
+        fallback_name: &str,
+    ) -> Result<PluginSummary, ManagerError> {
+        if bytes.len() > 4 * 1024 * 1024 {
+            return Err(ManagerError::Manifest("洛雪脚本超过 4 MB 上限".to_string()));
+        }
+        let source = std::str::from_utf8(bytes)
             .map_err(|_| ManagerError::Manifest("洛雪脚本必须是 UTF-8 文本".to_string()))?;
         let header: String = source.lines().take(40).collect::<Vec<_>>().join("\n");
         let meta = |key: &str| -> Option<String> {
@@ -716,21 +758,11 @@ impl PluginManager {
                 if value.is_empty() { None } else { Some(value.to_string()) }
             })
         };
-        let fallback_name = script_path
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or("LX 音源")
-            .chars()
-            .take(48)
-            .collect::<String>();
+        let fallback_name = fallback_name.chars().take(48).collect::<String>();
         let name = meta("name").unwrap_or(fallback_name);
         let version = meta("version").unwrap_or_else(|| "1.0.0".to_string());
         let author = meta("author").unwrap_or_else(|| "社区".to_string());
-        // 稳定 ID：同一脚本重复导入会命中“已安装”，不会生成重复插件。
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        std::hash::Hash::hash(&bytes, &mut hasher);
-        let hash = std::hash::Hasher::finish(&hasher);
-        let id = format!("lx.{hash:016x}");
+        let id = Self::lx_script_id(bytes);
         let manifest = serde_json::json!({
             "manifestVersion": 1,
             "id": id,
@@ -763,7 +795,7 @@ impl PluginManager {
                     .map_err(|err| ManagerError::Manifest(err.to_string()))?,
             )
             .map_err(|err| ManagerError::Io(format!("写入清单失败：{err}")))?;
-            fs::write(staging.join("main.js"), &bytes)
+            fs::write(staging.join("main.js"), bytes)
                 .map_err(|err| ManagerError::Io(format!("写入脚本失败：{err}")))?;
             self.install_from_dir(&staging)
         })();
@@ -1996,6 +2028,25 @@ mod tests {
         assert!(manifest.contains("\"lx\": true"));
         let again = manager.install_lx_script(&script).unwrap_err();
         assert!(matches!(again, ManagerError::AlreadyExists(_)));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn ensure_lx_script_bytes_is_idempotent_for_builtin_script() {
+        let root = temp_root("lx-builtin");
+        let manager = PluginManager::new(ManagerConfig::new(
+            root.join("plugins"),
+            root.join("data"),
+            root.join("no-host.exe"),
+        ))
+        .unwrap();
+        let script = "/**\n * @name 内置源\n * @version 1.0.0\n */\n(function(){})();\n";
+        let bytes = script.as_bytes();
+        let first = manager.ensure_lx_script_bytes(bytes, "builtin").unwrap();
+        assert!(first.id.starts_with("lx."));
+        let second = manager.ensure_lx_script_bytes(bytes, "builtin").unwrap();
+        assert_eq!(first.id, second.id);
+        assert_eq!(manager.list_plugins().len(), 1);
         let _ = fs::remove_dir_all(root);
     }
 

@@ -387,20 +387,111 @@ async function qqPlaylists(auth) {
   }).filter((p) => p.id);
 }
 
-async function neteasePlaylistTracks(auth, id) {
-  const url = "https://music.163.com/api/playlist/track/all?id=" + encodeURIComponent(String(id)) + "&limit=1000&offset=0";
-  const res = req("GET", url, { headers: { Referer: "https://music.163.com/", Cookie: auth.cookie } });
-  if (res.status < 200 || res.status >= 300) throw new Error("网易云歌单详情返回 " + res.status);
+function coverHttps(value) {
+  const text = String(value || "");
+  return text.startsWith("http://") ? "https://" + text.slice(7) : text;
+}
+
+async function neteaseRecommended(auth) {
+  // 已登录优先取账号的每日推荐歌单；接口不可用时退回公开的个性化推荐歌单。
+  if (auth && auth.cookie) {
+    try {
+      const res = req("GET", "https://music.163.com/api/v1/discovery/recommend/resource?timestamp=" + Date.now(), {
+        headers: { Referer: "https://music.163.com/", Cookie: auth.cookie },
+      });
+      if (res.status >= 200 && res.status < 300) {
+        const data = jsonBody(res);
+        const raw = Array.isArray(data.recommend) ? data.recommend : [];
+        if (raw.length) {
+          return raw.map((p) => ({
+            id: String(p.id || ""),
+            provider: "netease",
+            name: p.name || "推荐歌单",
+            coverUrl: coverHttps(p.picUrl),
+            trackCount: Number(p.trackCount) || 0,
+            creator: (p.creator && p.creator.nickname) || "每日推荐",
+          })).filter((p) => p.id);
+        }
+      }
+    } catch (_) {}
+  }
+  const res = req("GET", "https://music.163.com/api/personalized/playlist?limit=12&offset=0", {
+    headers: { Referer: "https://music.163.com/" },
+  });
+  if (res.status < 200 || res.status >= 300) throw new Error("网易云推荐歌单接口返回 " + res.status);
   const data = jsonBody(res);
-  const list = Array.isArray(data.songs) ? data.songs : [];
-  return list.map(neteaseTrack).filter(Boolean);
+  const raw = Array.isArray(data.result) ? data.result : [];
+  return raw.map((p) => ({
+    id: String(p.id || ""),
+    provider: "netease",
+    name: p.name || "推荐歌单",
+    coverUrl: coverHttps(p.picUrl),
+    trackCount: Number(p.trackCount) || 0,
+    creator: (p.creator && p.creator.nickname) || "网易云推荐",
+  })).filter((p) => p.id);
+}
+
+async function qqRecommended(auth) {
+  const payload = {
+    comm: { ct: 24 },
+    recomPlaylist: {
+      method: "get_hot_recommend",
+      param: { async: 1, cmd: 2 },
+      module: "playlist.HotRecommendServer",
+    },
+  };
+  const url = "https://u.y.qq.com/cgi-bin/musicu.fcg?format=json&inCharset=utf8&outCharset=utf-8&notice=0&platform=yqq.json&needNewCode=0&data=" +
+    encodeURIComponent(JSON.stringify(payload));
+  const headers = { Referer: "https://y.qq.com/" };
+  if (auth && auth.cookie) headers.Cookie = auth.cookie;
+  const res = req("GET", url, { headers });
+  if (res.status < 200 || res.status >= 300) throw new Error("QQ 音乐推荐歌单接口返回 " + res.status);
+  const data = jsonBody(res);
+  const node = data && data.recomPlaylist && data.recomPlaylist.data;
+  const raw = (node && (node.v_hot || node.v_hot_list || node.list)) || [];
+  return (Array.isArray(raw) ? raw : []).map((p) => ({
+    id: String(p.content_id || p.dissid || p.id || p.rid || ""),
+    provider: "qq",
+    name: p.title || p.dissname || p.name || "推荐歌单",
+    coverUrl: coverHttps(p.cover || p.picurl || p.picUrl || p.imgurl || ""),
+    trackCount: Number(p.song_num || p.songnum || p.song_count || p.total) || 0,
+    creator: p.username || p.nickname || p.user_nick || (p.creator && (p.creator.nick || p.creator.name)) || "QQ 音乐推荐",
+  })).filter((p) => p.id);
+}
+
+async function neteasePlaylistTracks(auth, id) {
+  const headers = { Referer: "https://music.163.com/" };
+  if (auth && auth.cookie) headers.Cookie = auth.cookie;
+  // 歌单详情只随带前 10 首歌曲，完整顺序在 trackIds 里；按 trackIds 分批取 song/detail。
+  const detailRes = req("GET", "https://music.163.com/api/v6/playlist/detail?id=" + encodeURIComponent(String(id)) + "&n=1&s=0", { headers });
+  if (detailRes.status < 200 || detailRes.status >= 300) throw new Error("网易云歌单详情返回 " + detailRes.status);
+  const detail = jsonBody(detailRes);
+  const playlist = (detail && detail.playlist) || {};
+  const trackIds = Array.isArray(playlist.trackIds) ? playlist.trackIds.map((t) => t && t.id).filter(Boolean) : [];
+  if (!trackIds.length) {
+    const fallback = Array.isArray(playlist.tracks) ? playlist.tracks : [];
+    return fallback.map(neteaseTrack).filter(Boolean);
+  }
+  const out = [];
+  for (let i = 0; i < trackIds.length && out.length < 1000; i += 200) {
+    const chunk = trackIds.slice(i, i + 200);
+    const res = req("GET", "https://music.163.com/api/song/detail?ids=" + encodeURIComponent(JSON.stringify(chunk)), { headers });
+    if (res.status < 200 || res.status >= 300) throw new Error("网易云歌曲详情返回 " + res.status);
+    const data = jsonBody(res);
+    const songs = Array.isArray(data.songs) ? data.songs : [];
+    out.push(...songs.map(neteaseTrack).filter(Boolean));
+  }
+  return out;
 }
 
 async function qqPlaylistTracks(auth, id) {
+  const gtk = (auth && auth.gtk) || 5381;
   const url = "https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg?type=1&json=1&utf8=1&onlysong=0&disstid=" +
-    encodeURIComponent(String(id)) + "&format=json&g_tk=" + encodeURIComponent(String(auth.gtk || 5381)) +
+    encodeURIComponent(String(id)) + "&format=json&g_tk=" + encodeURIComponent(String(gtk)) +
     "&inCharset=utf8&outCharset=utf-8&notice=0&platform=yqq.json&needNewCode=0&song_begin=0&song_num=200";
-  const res = req("GET", url, { headers: { Referer: "https://y.qq.com/", Cookie: auth.cookie } });
+  const headers = { Referer: "https://y.qq.com/" };
+  if (auth && auth.cookie) headers.Cookie = auth.cookie;
+  const res = req("GET", url, { headers });
   if (res.status < 200 || res.status >= 300) throw new Error("QQ 音乐歌单详情返回 " + res.status);
   const data = jsonBody(res);
   const cdlist = Array.isArray(data.cdlist) ? data.cdlist : [];
@@ -513,11 +604,18 @@ music.register({
     throw new Error("不支持的登录平台：" + provider);
   },
 
+  async recommended(payload) {
+    const provider = String((payload && payload.provider) || "").toLowerCase();
+    const auth = getAuth(provider);
+    if (provider === "netease") return { provider, items: await neteaseRecommended(auth) };
+    if (provider === "qq") return { provider, items: await qqRecommended(auth) };
+    throw new Error("不支持的推荐平台：" + provider);
+  },
+
   async playlistTracks(payload) {
     const provider = String((payload && payload.provider) || "").toLowerCase();
     const id = String((payload && payload.id) || "");
     const auth = getAuth(provider);
-    if (!auth) throw new Error("请先登录" + (provider === "netease" ? "网易云音乐" : "QQ 音乐"));
     if (!id) throw new Error("缺少歌单 ID");
     if (provider === "netease") return { provider, items: await neteasePlaylistTracks(auth, id) };
     if (provider === "qq") return { provider, items: await qqPlaylistTracks(auth, id) };

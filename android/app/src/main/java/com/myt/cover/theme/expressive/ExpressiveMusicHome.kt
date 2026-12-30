@@ -131,7 +131,10 @@ private fun MusicTrackRow(
 @Composable
 private fun MusicPlaylistRow(playlist: MusicPlaylist, onClick: () -> Unit) {
     val p = exPalette()
-    val meta = listOf(playlist.creator, "${playlist.trackCount} 首").filter { it.isNotBlank() }.joinToString(" · ")
+    val meta = listOfNotNull(
+        playlist.creator.takeIf { it.isNotBlank() },
+        playlist.trackCount.takeIf { it > 0 }?.let { "$it 首" },
+    ).joinToString(" · ")
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -169,6 +172,7 @@ fun ExMusicHomeView(
     send: (ExIntent) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
+    showBack: Boolean = true,
 ) {
     val p = exPalette()
     val provider = controller.provider
@@ -186,7 +190,11 @@ fun ExMusicHomeView(
         ),
     ) {
         item(key = "music-header") {
-            ExTopBar(title = "音乐", backContentDescription = "返回", onBack = { send(ExIntent.Back) })
+            ExTopBar(
+                title = "音乐",
+                backContentDescription = "返回",
+                onBack = if (showBack) ({ send(ExIntent.Back) }) else null,
+            )
         }
         item(key = "music-providers") {
             Row(
@@ -331,41 +339,71 @@ fun ExMusicHomeView(
                 MusicTrackRow(index, track, controller.playingId == track.id) { controller.playTrack(track) }
             }
         }
-        if (loggedIn) {
-            val active = controller.activePlaylist
-            if (active != null) {
-                item(key = "music-playlist-head") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        MusicPill("← 歌单", primary = false, onClick = { controller.closePlaylist() })
-                        ExText(
-                            text = active.name,
-                            size = 16.sp,
-                            weight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+        val active = controller.activePlaylist
+        if (active != null) {
+            item(key = "music-playlist-head") {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    MusicPill("← 歌单", primary = false, onClick = { controller.closePlaylist() })
+                    ExText(
+                        text = active.name,
+                        size = 16.sp,
+                        weight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
-                when {
-                    controller.tracksLoading -> item(key = "music-tracks-loading") {
-                        ExThinkingText(text = "正在加载歌曲…", modifier = Modifier.fillMaxWidth().padding(top = 14.dp))
-                    }
-                    controller.tracksError != null -> item(key = "music-tracks-error") {
-                        StateLine(controller.tracksError.orEmpty())
-                    }
-                    else -> itemsIndexed(
-                        controller.tracks,
-                        key = { i, t -> "mp:${t.provider}:${t.id}:$i" },
-                        contentType = { _, _ -> "music-track" },
-                    ) { index, track ->
-                        MusicTrackRow(index, track, controller.playingId == track.id) { controller.playTrack(track) }
-                    }
+            }
+            when {
+                controller.tracksLoading -> item(key = "music-tracks-loading") {
+                    ExThinkingText(text = "正在加载歌曲…", modifier = Modifier.fillMaxWidth().padding(top = 14.dp))
                 }
-            } else {
+                controller.tracksError != null -> item(key = "music-tracks-error") {
+                    StateLine(controller.tracksError.orEmpty())
+                }
+                controller.tracks.isEmpty() -> item(key = "music-tracks-empty") {
+                    StateLine("歌单里没有可播放的歌曲")
+                }
+                else -> itemsIndexed(
+                    controller.tracks,
+                    key = { i, t -> "mp:${t.provider}:${t.id}:$i" },
+                    contentType = { _, _ -> "music-track" },
+                ) { index, track ->
+                    MusicTrackRow(index, track, controller.playingId == track.id) { controller.playTrack(track) }
+                }
+            }
+        } else {
+            item(key = "music-recommend-label") {
+                ExText(
+                    text = "推荐歌单",
+                    size = 12.sp,
+                    weight = FontWeight.Medium,
+                    color = p.onSurfaceFaint,
+                    modifier = Modifier.padding(top = 16.dp, bottom = 2.dp),
+                )
+            }
+            when {
+                controller.recommendedLoading && controller.recommended.isEmpty() -> item(key = "music-rec-loading") {
+                    ExThinkingText(text = "正在加载推荐歌单…", modifier = Modifier.fillMaxWidth().padding(top = 14.dp))
+                }
+                controller.recommendedError != null -> item(key = "music-rec-error") {
+                    StateLine(controller.recommendedError.orEmpty())
+                }
+                controller.recommended.isEmpty() -> item(key = "music-rec-empty") {
+                    StateLine("暂无推荐歌单")
+                }
+                else -> itemsIndexed(
+                    controller.recommended,
+                    key = { i, pl -> "mrec:${pl.provider}:${pl.id}:$i" },
+                    contentType = { _, _ -> "music-playlist" },
+                ) { _, pl ->
+                    MusicPlaylistRow(pl) { controller.openPlaylist(pl) }
+                }
+            }
+            if (loggedIn) {
                 item(key = "music-playlist-label") {
                     ExText(
                         text = "我的歌单",
@@ -396,161 +434,4 @@ fun ExMusicHomeView(
             }
         }
     }
-}
-
-/** 原生音乐播放页：封面、曲目、同步歌词、进度与运输控制（复用宿主播放会话）。 */
-@Composable
-fun ExMusicPlayerView(
-    state: ExUiState,
-    controller: MusicHomeController,
-    send: (ExIntent) -> Unit,
-    contentPadding: PaddingValues,
-    modifier: Modifier = Modifier,
-) {
-    val p = exPalette()
-    val ep = state.nowPlaying ?: return
-    val duration = state.durationMs.coerceAtLeast(1L)
-    val position = state.positionMs.coerceIn(0L, duration)
-    val fraction = (position.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(p.surface)
-            .padding(contentPadding)
-            .padding(horizontal = 22.dp, vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
-            ExIconButton(
-                icon = MpIconKind.ChevronDown,
-                contentDescription = "收起播放页",
-                onClick = { send(ExIntent.Back) },
-                size = 44.dp,
-                iconSize = 22.dp,
-                glass = false,
-                container = p.surfaceHigh,
-                tint = p.onSurface,
-            )
-            Spacer(Modifier.weight(1f))
-            ExText("正在播放", size = 11.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant)
-            Spacer(Modifier.weight(1f))
-            Spacer(Modifier.size(44.dp))
-        }
-        Spacer(Modifier.height(18.dp))
-        Box(
-            modifier = Modifier.size(180.dp).clip(RoundedCornerShape(22.dp)).background(p.surfaceHigh),
-            contentAlignment = Alignment.Center,
-        ) {
-            ExText(ep.episode.title.take(1).ifEmpty { "音" }, size = 58.sp, weight = FontWeight.Bold, color = p.onSurfaceVariant)
-        }
-        Spacer(Modifier.height(16.dp))
-        ExText(ep.episode.title, size = 22.sp, weight = FontWeight.Bold, maxLines = 2, lineHeight = 28.sp, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(4.dp))
-        ExText(ep.show.name, size = 13.sp, color = p.onSurfaceVariant, maxLines = 1)
-
-        // 同步歌词（当前行 + 前后各三行）
-        Box(
-            modifier = Modifier.fillMaxWidth().weight(1f).padding(vertical = 12.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            val lines = controller.lyrics
-            if (lines.isEmpty()) {
-                val msg = when {
-                    controller.lyricsLoading -> "歌词加载中…"
-                    controller.lyricsError != null -> controller.lyricsError.orEmpty()
-                    else -> "暂无歌词"
-                }
-                ExText(msg, size = 13.sp, color = p.onSurfaceVariant, maxLines = 4, textAlign = TextAlign.Center)
-            } else {
-                val activeIdx = lines.indexOfLast { it.timeMs <= position }
-                val start = if (activeIdx >= 0) (activeIdx - 3).coerceAtLeast(0) else 0
-                val end = (start + 7).coerceAtMost(lines.size)
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(7.dp),
-                ) {
-                    for (i in start until end) {
-                        val active = i == activeIdx
-                        ExText(
-                            text = lines[i].text,
-                            size = if (active) 17.sp else 13.sp,
-                            weight = if (active) FontWeight.Bold else FontWeight.Normal,
-                            color = if (active) p.onSurface else p.onSurfaceVariant,
-                            maxLines = 2,
-                            lineHeight = if (active) 24.sp else 19.sp,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                }
-            }
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(22.dp)
-                .pointerInput(duration, state.nowPlayingId) {
-                    detectTapGestures { offset ->
-                        val w = size.width.toFloat().coerceAtLeast(1f)
-                        val target = (offset.x / w).coerceIn(0f, 1f)
-                        send(ExIntent.Seek((target * duration).toLong()))
-                    }
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(p.surfaceHigh))
-            Box(
-                Modifier
-                    .fillMaxWidth(fraction)
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(p.primary)
-                    .align(Alignment.CenterStart),
-            )
-        }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            ExText(formatClock(position), size = 11.sp, color = p.onSurfaceVariant, tabularNums = true)
-            Spacer(Modifier.weight(1f))
-            ExText(formatClock(duration), size = 11.sp, color = p.onSurfaceVariant, tabularNums = true)
-        }
-        Spacer(Modifier.height(14.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 18.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ExIconButton(
-                icon = MpIconKind.Back15,
-                contentDescription = "后退 15 秒",
-                onClick = { send(ExIntent.SkipBy(-15)) },
-                glass = false,
-                tint = p.onSurface,
-            )
-            Spacer(Modifier.width(18.dp))
-            Box(
-                modifier = Modifier
-                    .size(56.dp)
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(p.primary)
-                    .exClick(onClick = { send(ExIntent.TogglePlay) }, pressScale = 0.96f),
-                contentAlignment = Alignment.Center,
-            ) {
-                MpIcon(
-                    if (state.isPlaying) MpIconKind.Pause else MpIconKind.Play,
-                    Modifier.size(24.dp),
-                    p.onPrimary,
-                )
-            }
-            Spacer(Modifier.width(18.dp))
-            MusicPill("+30″", primary = false, onClick = { send(ExIntent.SkipBy(30)) })
-        }
-    }
-}
-
-private fun formatClock(ms: Long): String {
-    val total = (ms.coerceAtLeast(0L) / 1000L).toInt()
-    val m = total / 60
-    val s = total % 60
-    return "%d:%02d".format(m, s)
 }

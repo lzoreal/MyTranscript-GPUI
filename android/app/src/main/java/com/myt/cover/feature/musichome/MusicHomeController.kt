@@ -60,6 +60,13 @@ class MusicHomeController(
     var qrError by mutableStateOf<String?>(null)
         private set
 
+    var recommended by mutableStateOf<List<MusicPlaylist>>(emptyList())
+        private set
+    var recommendedLoading by mutableStateOf(false)
+        private set
+    var recommendedError by mutableStateOf<String?>(null)
+        private set
+
     var playlists by mutableStateOf<List<MusicPlaylist>>(emptyList())
         private set
     var playlistsLoading by mutableStateOf(false)
@@ -130,40 +137,69 @@ class MusicHomeController(
     fun refreshHome() {
         if (!PluginMusicHome.available()) return
         val gen = ++homeGen
+        val activeProvider = provider
         loadingHome = true
         accountError = null
+        recommendedLoading = true
+        recommendedError = null
+        playlistsLoading = true
+        playlistsError = null
         scope.launch {
             val res = withContext(io) {
                 runCatching {
                     val ctx = contextProvider()
                     val accs = PluginMusicHome.accounts(ctx)
-                    val logged = accs.any { it.provider == provider && it.loggedIn }
-                    val lists = if (logged) PluginMusicHome.playlists(ctx, provider) else null
-                    accs to lists
+                    val logged = accs.any { it.provider == activeProvider && it.loggedIn }
+                    val lists = if (logged) runCatching { PluginMusicHome.playlists(ctx, activeProvider) } else null
+                    val rec = runCatching { PluginMusicHome.recommended(ctx, activeProvider) }
+                    HomeResult(accs, lists, rec)
                 }
             }
             if (gen != homeGen) return@launch
             loadingHome = false
-            res.onSuccess { (accs, lists) ->
-                accounts = accs
+            recommendedLoading = false
+            playlistsLoading = false
+            res.onSuccess { home ->
+                accounts = home.accounts
                 accountError = null
-                if (lists != null) {
-                    playlists = lists
+                home.playlists?.onSuccess { list ->
+                    playlists = list
                     playlistsError = null
-                } else {
+                }?.onFailure {
+                    playlists = emptyList()
+                    playlistsError = msg(it)
+                } ?: run {
                     playlists = emptyList()
                     playlistsError = null
                 }
+                home.recommended.onSuccess { list ->
+                    recommended = list
+                    recommendedError = null
+                }.onFailure {
+                    recommended = emptyList()
+                    recommendedError = msg(it)
+                }
             }.onFailure {
                 accountError = msg(it)
+                recommended = emptyList()
+                recommendedError = msg(it)
+                playlists = emptyList()
             }
         }
     }
+
+    private data class HomeResult(
+        val accounts: List<MusicAccount>,
+        val playlists: Result<List<MusicPlaylist>>?,
+        val recommended: Result<List<MusicPlaylist>>,
+    )
 
     fun selectProvider(next: String) {
         if (next == provider) return
         provider = next
         cancelLogin()
+        recommended = emptyList()
+        recommendedError = null
         playlists = emptyList()
         playlistsError = null
         activePlaylist = null
@@ -280,6 +316,7 @@ class MusicHomeController(
                 runCatching { PluginMusicHome.logout(contextProvider(), provider) }
             }
             res.onSuccess {
+                recommended = emptyList()
                 playlists = emptyList()
                 activePlaylist = null
                 tracks = emptyList()

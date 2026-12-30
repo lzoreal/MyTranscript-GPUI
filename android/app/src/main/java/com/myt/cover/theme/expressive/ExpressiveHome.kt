@@ -1386,6 +1386,10 @@ fun ExDock(
     val onHome = state.view == ExView.Home
     val onRadio = state.view == ExView.Radio
     val onDiscover = state.view == ExView.Discover
+    val onMusic = state.view == ExView.Music
+    val showDiscover = state.moduleDiscover
+    val showMusic = state.extras.musicHomeAvailable
+    val tabCount = 2 + (if (showDiscover) 1 else 0) + (if (showMusic) 1 else 0)
     val onSearch = state.view == ExView.Search
     val unread = state.inboxUnread
     // 收纳锚点：底栏各图标在根坐标里的位置，浮层与长按菜单从对应图标长出/收回。
@@ -1405,11 +1409,11 @@ fun ExDock(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        val showDiscover = state.moduleDiscover
         val activeTab = when {
             onHome -> 0
             onRadio -> 1
             onDiscover && showDiscover -> 2
+            onMusic && showMusic -> if (showDiscover) 3 else 2
             else -> -1
         }
         val lensScope = rememberCoroutineScope()
@@ -1457,9 +1461,9 @@ fun ExDock(
                     .matchParentSize()
                     .padding(horizontal = 6.dp)
                     .selectableGroup()
-                    .pointerInput(showDiscover, activeTab, motionOn) {
+                    .pointerInput(showDiscover, showMusic, activeTab, motionOn) {
                         // 按住底栏左右拖动：玻璃跟手在格间移动，松手吸附到最近格并切换页面。
-                        val count = if (showDiscover) 3 else 2
+                        val count = tabCount
                         var dragPos = activeTab.coerceAtLeast(0).toFloat()
                         var lastTime = 0L
                         var dragging = false
@@ -1492,7 +1496,11 @@ fun ExDock(
                                         when (target) {
                                             0 -> send(ExIntent.OpenHome)
                                             1 -> send(ExIntent.OpenRadio)
-                                            2 -> if (showDiscover) send(ExIntent.OpenDiscover)
+                                            else -> when {
+                                                target == 2 && showDiscover -> send(ExIntent.OpenDiscover)
+                                                showMusic -> send(ExIntent.OpenMusic)
+                                                else -> send(ExIntent.OpenHome)
+                                            }
                                         }
                                     }
                                 }
@@ -1511,7 +1519,7 @@ fun ExDock(
                     .testTag("ex-dock-track"),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                val slotW = maxWidth / (if (showDiscover) 3 else 2)
+                val slotW = maxWidth / tabCount
                 ExDockGlassLens(
                     dynamics = lens,
                     presence = presence,
@@ -1561,10 +1569,22 @@ fun ExDock(
                         contentDescription = "发现",
                     )
                 }
+                if (showMusic) {
+                    ExDockTab(
+                        label = "音乐",
+                        active = onMusic,
+                        onClick = { send(ExIntent.OpenMusic) },
+                        modifier = Modifier.weight(1f).exTuckAnchor(anchors, "music"),
+                        icon = { tint -> MpIcon(MpIconKind.Music, Modifier.size(19.dp), tint) },
+                        tint = if (onMusic) p.primary else p.onSurfaceVariant,
+                        labelColor = if (onMusic) p.primary else p.onSurfaceVariant,
+                        tag = "ex-dock-music",
+                        contentDescription = "音乐",
+                    )
+                }
                 }
             }
         }
-        // 搜索页自身已有顶部搜索框与搜索按钮：底栏不再叠第二枚搜索圆钮，胶囊铺满整行。
         if (!onSearch) Box(
             modifier = Modifier
                 .size(56.dp)
