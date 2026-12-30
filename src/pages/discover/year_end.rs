@@ -808,7 +808,12 @@ impl AppState {
             .text_color(p.accent)
             .child(motion.hover_wash(foot_key.clone(), p.accent.opacity(0.06).into(), px(0.)))
             .child(format!("查看全部 {all_count} 份原榜"))
-            .child(div().font_family(meta_font).text_size(crate::ui::fs(11.)).child("→"))
+            .child(
+                div()
+                    .font_family(meta_font)
+                    .text_size(crate::ui::fs(11.))
+                    .child("→"),
+            )
             .on_click(cx.listener(|this, _, _, cx| {
                 *this.ui.disc_ye_all_mut() = true;
                 *this.ui.disc_ye_year_mut() = 0;

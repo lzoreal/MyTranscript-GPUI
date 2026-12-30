@@ -421,7 +421,11 @@ impl AppState {
                                     .gap(px(8.))
                                     .child(
                                         div()
-                                            .text_size(crate::ui::fs(if poster { 13. } else { 12.5 }))
+                                            .text_size(crate::ui::fs(if poster {
+                                                13.
+                                            } else {
+                                                12.5
+                                            }))
                                             .font_weight(FontWeight::SEMIBOLD)
                                             .text_color(p.ink)
                                             .child(l.name.clone()),
@@ -429,7 +433,11 @@ impl AppState {
                                     .child(
                                         div()
                                             .when(!poster, |d| d.font_family(MONO))
-                                            .text_size(crate::ui::fs(if poster { 10. } else { 9.5 }))
+                                            .text_size(crate::ui::fs(if poster {
+                                                10.
+                                            } else {
+                                                9.5
+                                            }))
                                             .text_color(p.dim)
                                             .child(format!(
                                                 "{} 集 · 首集 {}",
@@ -497,7 +505,12 @@ impl AppState {
                                 if poster { p.accent_ink } else { p.muted },
                             ))
                             .when(!poster, |d| {
-                                d.child(div().text_size(crate::ui::fs(10.5)).text_color(p.muted).child("播放"))
+                                d.child(
+                                    div()
+                                        .text_size(crate::ui::fs(10.5))
+                                        .text_color(p.muted)
+                                        .child("播放"),
+                                )
                             })
                             .on_click(cx.listener(move |this, _, _, cx| this.pl_play(i, cx))),
                     )
@@ -526,7 +539,12 @@ impl AppState {
                                 )
                             })
                             .when(!poster, |d| {
-                                d.child(div().text_size(crate::ui::fs(12.)).text_color(p.dim).child("✕"))
+                                d.child(
+                                    div()
+                                        .text_size(crate::ui::fs(12.))
+                                        .text_color(p.dim)
+                                        .child("✕"),
+                                )
                             })
                             .on_click(cx.listener(move |this, _, _, cx| this.pl_del(i, cx))),
                     ),
@@ -818,7 +836,12 @@ impl AppState {
                                     gpui::Hsla::from(p.wash()),
                                     px(999.),
                                 ))
-                                .child(div().text_size(crate::ui::fs(12.)).text_color(p.dim).child("✕"))
+                                .child(
+                                    div()
+                                        .text_size(crate::ui::fs(12.))
+                                        .text_color(p.dim)
+                                        .child("✕"),
+                                )
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.library.downloaded_mut().remove(&e.id);
                                     this.save();

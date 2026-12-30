@@ -5,14 +5,12 @@
 //! Binder 调用进入该 Service。本模块只负责把 `HostSession` 适配成管理器需要的
 //! [`HostTransport`]，不改变插件能力代理与权限模型。
 
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use mt_plugin_host::{HostCaller, HostSession};
-use mt_plugin_manager::{
-    EmbeddedHostFactory, HostCallHandler, HostTransport, ManagerError,
-};
+use mt_plugin_manager::{EmbeddedHostFactory, HostCallHandler, HostTransport, ManagerError};
 use mt_plugin_protocol::rpc::{error_codes, plugin_methods};
 use mt_plugin_protocol::{RpcError, RuntimeKind};
 use mt_plugin_runtime::RuntimeLimits;
@@ -66,10 +64,7 @@ impl HostTransport for EmbeddedTransport {
                     .get("entrySource")
                     .and_then(Value::as_str)
                     .ok_or_else(|| RpcError::invalid_request("plugin.load 缺少 entrySource"))?;
-                let limits = params
-                    .get("limits")
-                    .map(parse_limits)
-                    .unwrap_or_default();
+                let limits = params.get("limits").map(parse_limits).unwrap_or_default();
                 self.session
                     .load(plugin_id, entry_source, limits)
                     .map(|()| json!(true))
@@ -91,8 +86,7 @@ impl HostTransport for EmbeddedTransport {
                     .and_then(Value::as_str)
                     .ok_or_else(|| RpcError::invalid_request("plugin.invoke 缺少 method"))?;
                 let invoke_params = params.get("params").cloned().unwrap_or(Value::Null);
-                self.session
-                    .invoke(plugin_id, plugin_method, invoke_params)
+                self.session.invoke(plugin_id, plugin_method, invoke_params)
             }
             "host.ping" => Ok(json!({ "pong": true })),
             other => Err(RpcError::invalid_request(format!("未知宿主方法：{other}"))),
@@ -158,9 +152,7 @@ fn _assert_runtime_kind(_: RuntimeKind) {}
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mt_plugin_manager::{
-        HostLimits, ManagerConfig, Permission, PluginManager,
-    };
+    use mt_plugin_manager::{HostLimits, ManagerConfig, Permission, PluginManager};
     use std::fs;
     use std::path::PathBuf;
 
@@ -232,7 +224,11 @@ mod tests {
             .unwrap();
         assert!(manager.host_running());
         let result = manager
-            .invoke("com.example.embedded", "sources.search", json!({ "query": "jazz" }))
+            .invoke(
+                "com.example.embedded",
+                "sources.search",
+                json!({ "query": "jazz" }),
+            )
             .unwrap();
         assert_eq!(result["items"][0]["title"], "jazz");
         let logs = manager.logs("com.example.embedded");
@@ -253,10 +249,11 @@ mod tests {
             method: &str,
             params: &serde_json::Value,
         ) -> Result<serde_json::Value, String> {
-            self.calls
-                .lock()
-                .unwrap()
-                .push((plugin_id.to_string(), method.to_string(), params.clone()));
+            self.calls.lock().unwrap().push((
+                plugin_id.to_string(),
+                method.to_string(),
+                params.clone(),
+            ));
             match method {
                 "library.list" => Ok(json!({ "items": [{ "id": "show-1" }] })),
                 "settings.get" => Ok(json!({ "key": params["key"], "value": "dark" })),
@@ -341,21 +338,38 @@ mod tests {
             )
             .unwrap();
         let result = manager
-            .invoke("com.example.caps", "sources.search", json!({ "query": "theme" }))
+            .invoke(
+                "com.example.caps",
+                "sources.search",
+                json!({ "query": "theme" }),
+            )
             .unwrap();
         assert_eq!(result["items"][0]["id"], "show-1");
         assert_eq!(result["items"][0]["title"], "dark");
         let denied = manager
-            .invoke("com.example.caps", "sources.search", json!({ "query": "control" }))
+            .invoke(
+                "com.example.caps",
+                "sources.search",
+                json!({ "query": "control" }),
+            )
             .expect_err("missing player.control must be rejected");
         assert!(
-            denied.to_string().contains("player.control") || denied.to_string().contains("permission"),
+            denied.to_string().contains("player.control")
+                || denied.to_string().contains("permission"),
             "unexpected error: {denied}"
         );
         let calls = provider.calls.lock().unwrap().clone();
-        assert!(calls.iter().any(|(id, method, _)| id == "com.example.caps" && method == "library.list"));
+        assert!(
+            calls
+                .iter()
+                .any(|(id, method, _)| id == "com.example.caps" && method == "library.list")
+        );
         assert!(calls.iter().any(|(_, method, _)| method == "settings.get"));
-        assert!(!calls.iter().any(|(_, method, _)| method == "player.control"));
+        assert!(
+            !calls
+                .iter()
+                .any(|(_, method, _)| method == "player.control")
+        );
         manager.shutdown();
         let _ = fs::remove_dir_all(root);
     }
@@ -433,7 +447,11 @@ export default {
         manager
             .enable_plugin(
                 "com.example.triggers",
-                &[Permission::Background, Permission::Storage, Permission::Commands],
+                &[
+                    Permission::Background,
+                    Permission::Storage,
+                    Permission::Commands,
+                ],
             )
             .unwrap();
         let first = manager.pump_triggers(1_000_000);
@@ -441,7 +459,10 @@ export default {
         assert!(first.iter().all(|run| run.ok));
         assert_eq!(first[0].trigger_id, "boot");
         let second = manager.pump_triggers(1_001_000);
-        assert!(second.is_empty(), "startup fires once and interval not due yet: {second:?}");
+        assert!(
+            second.is_empty(),
+            "startup fires once and interval not due yet: {second:?}"
+        );
         let third = manager.pump_triggers(1_060_000);
         assert_eq!(third.len(), 1);
         assert_eq!(third[0].trigger_id, "tick");
@@ -449,7 +470,11 @@ export default {
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].trigger_id, "sync");
         let state = manager
-            .invoke("com.example.triggers", "commands.invoke", json!({"id": "state"}))
+            .invoke(
+                "com.example.triggers",
+                "commands.invoke",
+                json!({"id": "state"}),
+            )
             .unwrap();
         assert_eq!(state["boot"], json!("startup"));
         assert_eq!(state["ticks"], json!(1));
@@ -498,10 +523,17 @@ export default {
         let manager = PluginManager::new(config).unwrap();
         manager.install_from_dir(&pkg).unwrap();
         manager
-            .enable_plugin("com.example.lx", &[Permission::NetworkHttp, Permission::AudioMusic])
+            .enable_plugin(
+                "com.example.lx",
+                &[Permission::NetworkHttp, Permission::AudioMusic],
+            )
             .unwrap();
         let result = manager
-            .invoke("com.example.lx", "sources.search", json!({"query": "稻香", "options": {"source": "kw"}}))
+            .invoke(
+                "com.example.lx",
+                "sources.search",
+                json!({"query": "稻香", "options": {"source": "kw"}}),
+            )
             .unwrap();
         assert_eq!(result["items"][0]["title"], "稻香@kw");
         manager.shutdown();

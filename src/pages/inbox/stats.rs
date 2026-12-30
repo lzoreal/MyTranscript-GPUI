@@ -451,7 +451,12 @@ impl AppState {
                                     .text_color(p.ink)
                                     .child("听最多的节目"),
                             )
-                            .child(div().text_size(crate::ui::fs(11.)).text_color(p.muted).child(small)),
+                            .child(
+                                div()
+                                    .text_size(crate::ui::fs(11.))
+                                    .text_color(p.muted)
+                                    .child(small),
+                            ),
                     )
                     .child(body)
             } else if lg {
@@ -833,7 +838,11 @@ impl AppState {
                                 .justify_between()
                                 .gap(px(12.))
                                 .mb(px(6.))
-                                .child(div().text_size(crate::ui::fs(12.)).child(format!("{} 月", i + 1)))
+                                .child(
+                                    div()
+                                        .text_size(crate::ui::fs(12.))
+                                        .child(format!("{} 月", i + 1)),
+                                )
                                 .child(
                                     div()
                                         .font_family("Consolas")

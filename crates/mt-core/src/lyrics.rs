@@ -37,7 +37,10 @@ pub fn parse_lrc(raw: &str) -> Vec<LyricLine> {
             continue;
         }
         for ms in stamps {
-            out.push(LyricLine { time_ms: ms, text: rest.to_string() });
+            out.push(LyricLine {
+                time_ms: ms,
+                text: rest.to_string(),
+            });
         }
     }
     out.sort_by_key(|l| l.time_ms);
@@ -50,7 +53,10 @@ fn parse_stamp(tag: &str) -> Option<u64> {
         return None;
     }
     let minutes: u64 = min.parse().ok()?;
-    let (sec, frac) = rest.split_once('.').or_else(|| rest.split_once(':')).unwrap_or((rest, ""));
+    let (sec, frac) = rest
+        .split_once('.')
+        .or_else(|| rest.split_once(':'))
+        .unwrap_or((rest, ""));
     if sec.is_empty() || !sec.chars().all(|c| c.is_ascii_digit()) {
         return None;
     }

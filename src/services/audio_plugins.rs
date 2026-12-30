@@ -7,16 +7,25 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use mt_core::Episode;
 use mt_core::audio_plugins::{
     self as ap, AudioPluginDoc, AudioSourceSpec, AudioTrack, AudioWork, MAX_AUDIO_RESPONSE_BYTES,
 };
-use mt_core::Episode;
 use serde_json::Value;
 
 const BUILTIN_RAW: [(&str, &str); 3] = [
-    ("librivox", include_str!("../../assets/audio-plugins/librivox.json")),
-    ("openverse", include_str!("../../assets/audio-plugins/openverse.json")),
-    ("archive-music", include_str!("../../assets/audio-plugins/archive-music.json")),
+    (
+        "librivox",
+        include_str!("../../assets/audio-plugins/librivox.json"),
+    ),
+    (
+        "openverse",
+        include_str!("../../assets/audio-plugins/openverse.json"),
+    ),
+    (
+        "archive-music",
+        include_str!("../../assets/audio-plugins/archive-music.json"),
+    ),
 ];
 
 pub fn dir() -> PathBuf {
@@ -53,7 +62,10 @@ pub fn builtin() -> Vec<AudioPluginDoc> {
 }
 
 pub fn builtin_ids() -> Vec<String> {
-    BUILTIN_RAW.iter().map(|(id, _)| (*id).to_string()).collect()
+    BUILTIN_RAW
+        .iter()
+        .map(|(id, _)| (*id).to_string())
+        .collect()
 }
 
 /// 内置 + 已安装的用户音源（同 id 时内置优先）。
@@ -67,15 +79,26 @@ pub fn list() -> Vec<AudioPluginDoc> {
     let mut extra: Vec<AudioPluginDoc> = Vec::new();
     for ent in rd.flatten() {
         let path = ent.path();
-        if path.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("json")) != Some(true) {
+        if path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| e.eq_ignore_ascii_case("json"))
+            != Some(true)
+        {
             continue;
         }
-        let Ok(meta) = std::fs::metadata(&path) else { continue };
+        let Ok(meta) = std::fs::metadata(&path) else {
+            continue;
+        };
         if meta.len() > 64 * 1024 {
             continue;
         }
-        let Ok(raw) = std::fs::read_to_string(&path) else { continue };
-        let Ok(doc) = ap::parse_plugin_doc(&raw) else { continue };
+        let Ok(raw) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let Ok(doc) = ap::parse_plugin_doc(&raw) else {
+            continue;
+        };
         if known.contains(&doc.id) || extra.iter().any(|p| p.id == doc.id) {
             continue;
         }
@@ -281,8 +304,14 @@ mod tests {
     fn builtin_manifests_load_and_cover_both_media() {
         let list = builtin();
         assert_eq!(list.len(), 3);
-        assert!(list.iter().any(|p| p.audio_source.as_ref().unwrap().media == ap::MEDIA_MUSIC));
-        assert!(list.iter().any(|p| p.audio_source.as_ref().unwrap().media == ap::MEDIA_AUDIOBOOK));
+        assert!(
+            list.iter()
+                .any(|p| p.audio_source.as_ref().unwrap().media == ap::MEDIA_MUSIC)
+        );
+        assert!(
+            list.iter()
+                .any(|p| p.audio_source.as_ref().unwrap().media == ap::MEDIA_AUDIOBOOK)
+        );
         let ids: Vec<_> = list.iter().map(|p| p.id.as_str()).collect();
         assert!(ids.contains(&"librivox"));
         assert!(ids.contains(&"openverse"));

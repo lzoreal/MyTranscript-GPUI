@@ -60,7 +60,9 @@ pub fn execute_http(policy: &HttpPolicy, params: &Value) -> Result<Value, RpcErr
     let mut body = parse_body(params.get("body"));
     if body.is_some()
         && method == "POST"
-        && !headers.keys().any(|key| key.eq_ignore_ascii_case("content-type"))
+        && !headers
+            .keys()
+            .any(|key| key.eq_ignore_ascii_case("content-type"))
         && params.get("body").is_some_and(|value| !value.is_string())
     {
         headers.insert("content-type".to_string(), "application/json".to_string());
@@ -107,9 +109,9 @@ pub fn execute_http(policy: &HttpPolicy, params: &Value) -> Result<Value, RpcErr
                     "HTTP 重定向次数超过上限",
                 ));
             }
-            let location = response
-                .header("location")
-                .ok_or_else(|| RpcError::new(error_codes::INVALID_RESPONSE, "重定向缺少 Location"))?;
+            let location = response.header("location").ok_or_else(|| {
+                RpcError::new(error_codes::INVALID_RESPONSE, "重定向缺少 Location")
+            })?;
             let next = url
                 .join(location)
                 .map_err(|err| RpcError::invalid_request(format!("无效重定向地址：{err}")))?;
@@ -123,11 +125,13 @@ pub fn execute_http(policy: &HttpPolicy, params: &Value) -> Result<Value, RpcErr
         }
 
         let response_headers = collect_headers(&response);
-        let mut reader = response.into_reader().take((policy.max_response_bytes + 1) as u64);
+        let mut reader = response
+            .into_reader()
+            .take((policy.max_response_bytes + 1) as u64);
         let mut bytes = Vec::new();
-        reader
-            .read_to_end(&mut bytes)
-            .map_err(|err| RpcError::new(error_codes::HOST_ERROR, format!("读取响应失败：{err}")))?;
+        reader.read_to_end(&mut bytes).map_err(|err| {
+            RpcError::new(error_codes::HOST_ERROR, format!("读取响应失败：{err}"))
+        })?;
         if bytes.len() > policy.max_response_bytes {
             return Err(RpcError::new(
                 error_codes::INVALID_RESPONSE,
@@ -211,12 +215,19 @@ fn parse_headers(value: Option<&Value>) -> Result<BTreeMap<String, String>, RpcE
         }
         if matches!(
             lower.as_str(),
-            "host" | "content-length" | "connection" | "transfer-encoding" | "upgrade" | "proxy-authorization"
+            "host"
+                | "content-length"
+                | "connection"
+                | "transfer-encoding"
+                | "upgrade"
+                | "proxy-authorization"
         ) {
             return Err(RpcError::invalid_request(format!("禁止设置请求头：{name}")));
         }
         if value.contains('\r') || value.contains('\n') || value.contains('\0') {
-            return Err(RpcError::invalid_request(format!("请求头值包含非法字符：{name}")));
+            return Err(RpcError::invalid_request(format!(
+                "请求头值包含非法字符：{name}"
+            )));
         }
         total_bytes += name.len() + value.len();
         if total_bytes > MAX_HEADER_BYTES {
@@ -263,8 +274,16 @@ fn base64_encode(bytes: &[u8]) -> String {
         let n = (b0 << 16) | (b1 << 8) | b2;
         out.push(TABLE[((n >> 18) & 63) as usize] as char);
         out.push(TABLE[((n >> 12) & 63) as usize] as char);
-        out.push(if chunk.len() > 1 { TABLE[((n >> 6) & 63) as usize] as char } else { '=' });
-        out.push(if chunk.len() > 2 { TABLE[(n & 63) as usize] as char } else { '=' });
+        out.push(if chunk.len() > 1 {
+            TABLE[((n >> 6) & 63) as usize] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            TABLE[(n & 63) as usize] as char
+        } else {
+            '='
+        });
     }
     out
 }
@@ -299,7 +318,9 @@ pub fn validate_public_https_url(url: &Url) -> Result<(), RpcError> {
             }
             let addrs: Vec<_> = (lower.as_str(), port)
                 .to_socket_addrs()
-                .map_err(|err| RpcError::new(error_codes::HOST_ERROR, format!("域名解析失败：{err}")))?
+                .map_err(|err| {
+                    RpcError::new(error_codes::HOST_ERROR, format!("域名解析失败：{err}"))
+                })?
                 .collect();
             if addrs.is_empty() {
                 return Err(RpcError::new(error_codes::HOST_ERROR, "域名没有可用地址"));
@@ -398,7 +419,9 @@ mod tests {
     #[test]
     fn rejects_non_https_and_private_targets() {
         assert_eq!(
-            validate_public_https_url(&url("http://example.com")).unwrap_err().code,
+            validate_public_https_url(&url("http://example.com"))
+                .unwrap_err()
+                .code,
             error_codes::PERMISSION_DENIED
         );
         for blocked in [
@@ -437,8 +460,11 @@ mod tests {
     #[test]
     fn rejects_unsupported_method_and_forbidden_headers() {
         let policy = HttpPolicy::default();
-        let err = execute_http(&policy, &json!({ "method": "DELETE", "url": "https://example.com" }))
-            .unwrap_err();
+        let err = execute_http(
+            &policy,
+            &json!({ "method": "DELETE", "url": "https://example.com" }),
+        )
+        .unwrap_err();
         assert_eq!(err.code, error_codes::INVALID_REQUEST);
 
         let err = execute_http(

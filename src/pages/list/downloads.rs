@@ -361,10 +361,25 @@ impl AppState {
                             .flex()
                             .flex_col()
                             .gap(px(3.))
-                            .child(div().text_size(crate::ui::fs(13.)).text_color(p.ink).child(label))
-                            .child(div().text_size(crate::ui::fs(10.5)).text_color(p.muted).child(msg)),
+                            .child(
+                                div()
+                                    .text_size(crate::ui::fs(13.))
+                                    .text_color(p.ink)
+                                    .child(label),
+                            )
+                            .child(
+                                div()
+                                    .text_size(crate::ui::fs(10.5))
+                                    .text_color(p.muted)
+                                    .child(msg),
+                            ),
                     )
-                    .child(div().text_size(crate::ui::fs(10.5)).text_color(p.accent).child("失败"))
+                    .child(
+                        div()
+                            .text_size(crate::ui::fs(10.5))
+                            .text_color(p.accent)
+                            .child("失败"),
+                    )
                     .child(
                         div()
                             .id("dl-retry")
@@ -435,8 +450,18 @@ impl AppState {
                             .flex()
                             .flex_col()
                             .gap(px(5.))
-                            .child(div().text_size(crate::ui::fs(13.)).text_color(p.ink).child(label))
-                            .child(div().text_size(crate::ui::fs(10.5)).text_color(p.muted).child(state))
+                            .child(
+                                div()
+                                    .text_size(crate::ui::fs(13.))
+                                    .text_color(p.ink)
+                                    .child(label),
+                            )
+                            .child(
+                                div()
+                                    .text_size(crate::ui::fs(10.5))
+                                    .text_color(p.muted)
+                                    .child(state),
+                            )
                             .child(
                                 div().h(px(4.)).w_full().rounded(px(2.)).bg(p.line).child(
                                     div()
@@ -555,13 +580,16 @@ impl AppState {
                                         .text_color(p.ink)
                                         .child(show.clone()),
                                 )
-                                .child(div().text_size(crate::ui::fs(10.5)).text_color(p.muted).child(
-                                    format!(
-                                        "{} 集 · {}",
-                                        list.len(),
-                                        crate::app::soundbite::bytes_label(gtotal)
-                                    ),
-                                )),
+                                .child(
+                                    div()
+                                        .text_size(crate::ui::fs(10.5))
+                                        .text_color(p.muted)
+                                        .child(format!(
+                                            "{} 集 · {}",
+                                            list.len(),
+                                            crate::app::soundbite::bytes_label(gtotal)
+                                        )),
+                                ),
                         ),
                 );
                 for r in list {

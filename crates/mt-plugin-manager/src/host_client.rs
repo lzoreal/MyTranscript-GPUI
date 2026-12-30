@@ -38,7 +38,10 @@ pub trait HostTransport: Send + Sync {
 
 /// 进程内宿主工厂：由平台层注入（Android JNI 等），避免管理器直接依赖宿主实现。
 pub trait EmbeddedHostFactory: Send + Sync {
-    fn spawn(&self, handler: Arc<dyn HostCallHandler>) -> Result<Arc<dyn HostTransport>, ManagerError>;
+    fn spawn(
+        &self,
+        handler: Arc<dyn HostCallHandler>,
+    ) -> Result<Arc<dyn HostTransport>, ManagerError>;
 }
 
 /// 主程序能力代理提供给宿主客户端的回调。
@@ -77,7 +80,7 @@ impl PluginHostClient {
             )));
         }
         // 进程级加固：清空继承环境（不向插件宿主泄露主程序令牌、代理、签名公钥等变量），
-// 只保留运行库需要的系统变量；工作目录固定为宿主程序所在目录，不继承主程序 stderr。
+        // 只保留运行库需要的系统变量；工作目录固定为宿主程序所在目录，不继承主程序 stderr。
         let mut command = Command::new(program);
         command
             .env_clear()
@@ -86,8 +89,16 @@ impl PluginHostClient {
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
         for key in [
-            "SYSTEMROOT", "WINDIR", "PATH", "TEMP", "TMP", "HOME", "LANG", "LC_ALL",
-            "SystemRoot", "ComSpec",
+            "SYSTEMROOT",
+            "WINDIR",
+            "PATH",
+            "TEMP",
+            "TMP",
+            "HOME",
+            "LANG",
+            "LC_ALL",
+            "SystemRoot",
+            "ComSpec",
         ] {
             if let Some(value) = std::env::var_os(key) {
                 command.env(key, value);
@@ -276,11 +287,7 @@ fn read_loop<R: Read>(
     loop {
         match read_frame(&mut reader) {
             Ok(Some(message)) => match message {
-                RpcMessage::RpcResult {
-                    id,
-                    result,
-                    error,
-                } => {
+                RpcMessage::RpcResult { id, result, error } => {
                     let outcome = match error {
                         Some(error) => Err(error),
                         None => Ok(result),

@@ -5,12 +5,12 @@
 
 use std::io::{self, stdin, stdout};
 use std::process::ExitCode;
-use std::sync::mpsc;
 use std::sync::Arc;
+use std::sync::mpsc;
 use std::thread;
 
 use mt_plugin_host::{HostSession, PendingHostCalls, ProcessHostCaller};
-use mt_plugin_protocol::{read_frame, write_frame, RpcMessage};
+use mt_plugin_protocol::{RpcMessage, read_frame, write_frame};
 
 fn main() -> ExitCode {
     let (out_tx, out_rx) = mpsc::channel::<RpcMessage>();
@@ -75,6 +75,10 @@ fn main() -> ExitCode {
     // 父进程退出、stdin 关闭后宿主也会残留成孤儿进程。
     drop(session);
     drop(out_tx);
-    let _ = writer.and_then(|handle| handle.join().map_err(|_| io::Error::other("writer panicked")));
+    let _ = writer.and_then(|handle| {
+        handle
+            .join()
+            .map_err(|_| io::Error::other("writer panicked"))
+    });
     ExitCode::SUCCESS
 }

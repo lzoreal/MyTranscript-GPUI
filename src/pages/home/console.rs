@@ -27,7 +27,12 @@ impl AppState {
                 .pt(px(14.))
                 .pb(px(10.))
                 .px(px(4.))
-                .child(div().text_size(crate::ui::fs(11.)).text_color(p.muted).child(label))
+                .child(
+                    div()
+                        .text_size(crate::ui::fs(11.))
+                        .text_color(p.muted)
+                        .child(label),
+                )
         };
 
         let mast = div()

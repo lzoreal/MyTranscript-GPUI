@@ -161,12 +161,7 @@ impl AppState {
                 );
         } else {
             account_row = account_row
-                .child(
-                    div()
-                        .text_size(px(12.))
-                        .text_color(p.muted)
-                        .child("未登录"),
-                )
+                .child(div().text_size(px(12.)).text_color(p.muted).child("未登录"))
                 .child(
                     div().flex_1().child(
                         ui::pill_button(&motion, p, "扫码登录", true)
@@ -206,7 +201,12 @@ impl AppState {
                     .child("正在获取二维码…"),
             );
         } else if let Some(qr) = &st.qr {
-            let mut qr_box = div().flex().flex_col().items_start().gap(px(10.)).pb(px(16.));
+            let mut qr_box = div()
+                .flex()
+                .flex_col()
+                .items_start()
+                .gap(px(10.))
+                .pb(px(16.));
             if let Some(image) = qr.image.clone() {
                 qr_box = qr_box.child(img(image).w(px(196.)).h(px(196.)));
             }
@@ -215,12 +215,7 @@ impl AppState {
             } else {
                 st.qr_status.clone()
             };
-            qr_box = qr_box.child(
-                div()
-                    .text_size(px(12.))
-                    .text_color(p.muted)
-                    .child(status),
-            );
+            qr_box = qr_box.child(div().text_size(px(12.)).text_color(p.muted).child(status));
             root = root.child(qr_box);
         } else if let Some(err) = &st.qr_error {
             root = root.child(
@@ -470,7 +465,13 @@ impl AppState {
                     .bg(p.wash())
                     .text_size(px(12.))
                     .text_color(p.muted)
-                    .child(pl.name.chars().next().map(|c| c.to_string()).unwrap_or_default()),
+                    .child(
+                        pl.name
+                            .chars()
+                            .next()
+                            .map(|c| c.to_string())
+                            .unwrap_or_default(),
+                    ),
             )
             .child(
                 div()
@@ -486,12 +487,7 @@ impl AppState {
                             .overflow_hidden()
                             .child(pl.name.clone()),
                     )
-                    .child(
-                        div()
-                            .text_size(px(11.))
-                            .text_color(p.muted)
-                            .child(meta),
-                    ),
+                    .child(div().text_size(px(11.)).text_color(p.muted).child(meta)),
             )
             .child(
                 div()
@@ -503,4 +499,3 @@ impl AppState {
             )
     }
 }
-

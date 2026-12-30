@@ -249,7 +249,11 @@ pub fn row(p: &Palette, title: &str, sub: &str, control: impl IntoElement) -> Di
                             .mt(px(4.))
                             .text_size(crate::ui::fs(11.5))
                             .text_color(p.muted)
-                            .line_height(crate::ui::fs(if p.kind == Kind::Console { 17.5 } else { 18.4 }))
+                            .line_height(crate::ui::fs(if p.kind == Kind::Console {
+                                17.5
+                            } else {
+                                18.4
+                            }))
                             .child(sub.to_string()),
                     )
                 }),

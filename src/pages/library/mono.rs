@@ -326,16 +326,13 @@ impl AppState {
                 .flex_col()
                 .items_center()
                 .gap(px(6.))
-                .child(
-                    div()
-                        .text_size(crate::ui::fs(14.))
-                        .text_color(dim)
-                        .child(if query.is_empty() {
-                            "还没有订阅。"
-                        } else {
-                            "没有匹配的播客。"
-                        }),
-                )
+                .child(div().text_size(crate::ui::fs(14.)).text_color(dim).child(
+                    if query.is_empty() {
+                        "还没有订阅。"
+                    } else {
+                        "没有匹配的播客。"
+                    },
+                ))
         } else {
             grid
         };

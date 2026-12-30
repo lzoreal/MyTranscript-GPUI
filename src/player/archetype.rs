@@ -198,11 +198,16 @@ impl AppState {
                             .text_color(p.ink)
                             .child(ep.title.clone()),
                     )
-                    .child(div().text_size(crate::ui::fs(11.5)).text_color(p.muted).child(format!(
-                        "{} · {}",
-                        ep.date,
-                        crate::data::duration_label(ep.seconds)
-                    )))
+                    .child(
+                        div()
+                            .text_size(crate::ui::fs(11.5))
+                            .text_color(p.muted)
+                            .child(format!(
+                                "{} · {}",
+                                ep.date,
+                                crate::data::duration_label(ep.seconds)
+                            )),
+                    )
                     .child(
                         div()
                             .w_full()
@@ -347,11 +352,16 @@ impl AppState {
                     .text_color(p.ink)
                     .child(ep.title.clone()),
             )
-            .child(div().text_size(crate::ui::fs(11.)).text_color(p.muted).child(format!(
-                "{} · {}",
-                ep.date,
-                crate::data::duration_label(ep.seconds)
-            )))
+            .child(
+                div()
+                    .text_size(crate::ui::fs(11.))
+                    .text_color(p.muted)
+                    .child(format!(
+                        "{} · {}",
+                        ep.date,
+                        crate::data::duration_label(ep.seconds)
+                    )),
+            )
             .child(self.arch_progress(p, ep))
             .child(
                 div()
@@ -462,11 +472,16 @@ impl AppState {
                                     .overflow_hidden()
                                     .child(ep.title.clone()),
                             )
-                            .child(div().text_size(crate::ui::fs(10.5)).text_color(p.muted).child(format!(
-                                "{} · {}",
-                                ep.show,
-                                crate::data::duration_label(ep.seconds)
-                            ))),
+                            .child(
+                                div()
+                                    .text_size(crate::ui::fs(10.5))
+                                    .text_color(p.muted)
+                                    .child(format!(
+                                        "{} · {}",
+                                        ep.show,
+                                        crate::data::duration_label(ep.seconds)
+                                    )),
+                            ),
                     )
                     .child(self.arch_play_btn(p, 44., "arch-min-play", cx)),
             )

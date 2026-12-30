@@ -67,14 +67,7 @@ fn paint_tiled(
                 origin: point(x, y),
                 size: size(tw, th),
             };
-            window.paint_image(
-                bounds,
-                tile,
-                Corners::default(),
-                image.clone(),
-                0,
-                false,
-            )?;
+            window.paint_image(bounds, tile, Corners::default(), image.clone(), 0, false)?;
             x += tw;
         }
         y += th;
@@ -114,10 +107,7 @@ pub(crate) fn backdrop_layer(
                 BackgroundFit::Stretch => ObjectFit::Fill,
                 _ => ObjectFit::Cover,
             };
-            img(render)
-                .size_full()
-                .object_fit(fit)
-                .into_any_element()
+            img(render).size_full().object_fit(fit).into_any_element()
         }
     } else {
         let fit = match fit {
@@ -177,7 +167,9 @@ fn slice_plan(src_w: f32, src_h: f32, dst_w: f32, dst_h: f32, slice: f32) -> Opt
     if src_w <= 0.0 || src_h <= 0.0 || dst_w <= 0.0 || dst_h <= 0.0 {
         return None;
     }
-    let src_slice = slice.to_int_like().clamp(1.0, (src_w.min(src_h) / 2.0).floor());
+    let src_slice = slice
+        .to_int_like()
+        .clamp(1.0, (src_w.min(src_h) / 2.0).floor());
     if src_slice <= 0.0 || src_w <= src_slice * 2.0 || src_h <= src_slice * 2.0 {
         return None;
     }
@@ -202,11 +194,7 @@ trait SliceInt {
 
 impl SliceInt for f32 {
     fn to_int_like(self) -> f32 {
-        if self.is_finite() {
-            self.trunc()
-        } else {
-            1.0
-        }
+        if self.is_finite() { self.trunc() } else { 1.0 }
     }
 }
 

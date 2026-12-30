@@ -141,7 +141,12 @@ impl AppState {
             .flex()
             .items_center()
             .gap(px(10.))
-            .child(div().text_size(crate::ui::fs(11.5)).text_color(p.muted).child("地区"))
+            .child(
+                div()
+                    .text_size(crate::ui::fs(11.5))
+                    .text_color(p.muted)
+                    .child("地区"),
+            )
             .child(region_btn)
             .child(div().flex_1())
             .child(refresh);

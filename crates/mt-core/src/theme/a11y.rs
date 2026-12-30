@@ -5,10 +5,10 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::ResolvedTheme;
 use super::color::Color;
 use super::extras::ThemeBackground;
 use super::tokens::ResolvedTokens;
-use super::ResolvedTheme;
 
 /// 全局字体缩放下限 / 上限（UI 侧按同一范围限制滑杆与持久化值）。
 pub const FONT_SCALE_MIN: f32 = 0.8;

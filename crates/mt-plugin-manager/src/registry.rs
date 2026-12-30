@@ -95,8 +95,7 @@ pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), ManagerError
     let parent = path
         .parent()
         .ok_or_else(|| ManagerError::Io("目标文件没有父目录".to_string()))?;
-    fs::create_dir_all(parent)
-        .map_err(|err| ManagerError::Io(format!("创建目录失败：{err}")))?;
+    fs::create_dir_all(parent).map_err(|err| ManagerError::Io(format!("创建目录失败：{err}")))?;
     let file_name = path
         .file_name()
         .and_then(|name| name.to_str())
@@ -122,7 +121,9 @@ pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), ManagerError
 }
 
 /// 从目录读取并校验插件清单。
-pub(crate) fn read_manifest_from_dir(dir: &Path) -> Result<(PluginManifest, ApiCompatibility), ManagerError> {
+pub(crate) fn read_manifest_from_dir(
+    dir: &Path,
+) -> Result<(PluginManifest, ApiCompatibility), ManagerError> {
     let manifest_path = dir.join("manifest.json");
     let meta = fs::metadata(&manifest_path)
         .map_err(|err| ManagerError::Manifest(format!("找不到 manifest.json：{err}")))?;
@@ -135,7 +136,10 @@ pub(crate) fn read_manifest_from_dir(dir: &Path) -> Result<(PluginManifest, ApiC
 }
 
 /// 把校验过的目录插件包复制到 `plugins_dir/<id>/`。
-pub(crate) fn install_package(source_dir: &Path, plugins_dir: &Path) -> Result<PluginRecord, ManagerError> {
+pub(crate) fn install_package(
+    source_dir: &Path,
+    plugins_dir: &Path,
+) -> Result<PluginRecord, ManagerError> {
     let (manifest, compat) = read_manifest_from_dir(source_dir)?;
     if let Some(entry) = &manifest.entry {
         let entry_path = source_dir.join(entry);
@@ -159,10 +163,7 @@ pub(crate) fn install_package(source_dir: &Path, plugins_dir: &Path) -> Result<P
     if staging.exists() {
         let _ = fs::remove_dir_all(&staging);
     }
-    let mut budget = CopyBudget {
-        files: 0,
-        bytes: 0,
-    };
+    let mut budget = CopyBudget { files: 0, bytes: 0 };
     if let Err(err) = copy_tree(source_dir, &staging, 0, &mut budget) {
         let _ = fs::remove_dir_all(&staging);
         return Err(err);
@@ -174,7 +175,10 @@ pub(crate) fn install_package(source_dir: &Path, plugins_dir: &Path) -> Result<P
 
     let compat_text = match compat {
         ApiCompatibility::Supported => "supported".to_string(),
-        ApiCompatibility::Deprecated { plugin_major, host_major } => {
+        ApiCompatibility::Deprecated {
+            plugin_major,
+            host_major,
+        } => {
             format!("deprecated:{plugin_major}->{host_major}")
         }
         ApiCompatibility::Unsupported { reason } => {
@@ -198,12 +202,19 @@ struct CopyBudget {
     bytes: u64,
 }
 
-fn copy_tree(src: &Path, dst: &Path, depth: usize, budget: &mut CopyBudget) -> Result<(), ManagerError> {
+fn copy_tree(
+    src: &Path,
+    dst: &Path,
+    depth: usize,
+    budget: &mut CopyBudget,
+) -> Result<(), ManagerError> {
     if depth > MAX_PACKAGE_DEPTH {
         return Err(ManagerError::Manifest("插件包目录层级过深".to_string()));
     }
-    fs::create_dir_all(dst).map_err(|err| ManagerError::Io(format!("创建插件包目录失败：{err}")))?;
-    let entries = fs::read_dir(src).map_err(|err| ManagerError::Io(format!("读取插件包目录失败：{err}")))?;
+    fs::create_dir_all(dst)
+        .map_err(|err| ManagerError::Io(format!("创建插件包目录失败：{err}")))?;
+    let entries =
+        fs::read_dir(src).map_err(|err| ManagerError::Io(format!("读取插件包目录失败：{err}")))?;
     for entry in entries {
         let entry = entry.map_err(|err| ManagerError::Io(format!("读取插件包条目失败：{err}")))?;
         let file_type = entry
@@ -220,7 +231,9 @@ fn copy_tree(src: &Path, dst: &Path, depth: usize, budget: &mut CopyBudget) -> R
         } else if file_type.is_file() {
             budget.files += 1;
             if budget.files > MAX_PACKAGE_FILES {
-                return Err(ManagerError::Manifest("插件包文件数量超过上限 200".to_string()));
+                return Err(ManagerError::Manifest(
+                    "插件包文件数量超过上限 200".to_string(),
+                ));
             }
             let len = entry
                 .metadata()
@@ -228,7 +241,9 @@ fn copy_tree(src: &Path, dst: &Path, depth: usize, budget: &mut CopyBudget) -> R
                 .len();
             budget.bytes += len;
             if budget.bytes > MAX_PACKAGE_BYTES {
-                return Err(ManagerError::Manifest("插件包总大小超过上限 16 MB".to_string()));
+                return Err(ManagerError::Manifest(
+                    "插件包总大小超过上限 16 MB".to_string(),
+                ));
             }
             // 安装到目标目录时保留相对路径；只复制普通文件。
             fs::copy(&src_path, &dst_path)

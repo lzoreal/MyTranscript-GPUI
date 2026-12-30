@@ -221,7 +221,9 @@ impl AppState {
             .line_height(crate::ui::fs(14.7))
             .font_weight(FontWeight::BOLD)
             .text_color(if poster || g2 { p.accent } else { p.accent_ink })
-            .when(poster, |d| d.font_family(p.font()).text_size(crate::ui::fs(11.)))
+            .when(poster, |d| {
+                d.font_family(p.font()).text_size(crate::ui::fs(11.))
+            })
             .when(g2, |d| {
                 d.font_family(p.font())
                     .text_size(crate::ui::fs(11.))
@@ -274,8 +276,12 @@ impl AppState {
             .mb(px(13.))
             .text_size(crate::ui::fs(11.))
             .line_height(crate::ui::fs(15.5))
-            .when(mt, |d| d.font_family("Consolas").text_size(crate::ui::fs(11.5)))
-            .when(mx, |d| d.text_size(crate::ui::fs(12.)).gap(px(10.)).mb(px(10.)))
+            .when(mt, |d| {
+                d.font_family("Consolas").text_size(crate::ui::fs(11.5))
+            })
+            .when(mx, |d| {
+                d.text_size(crate::ui::fs(12.)).gap(px(10.)).mb(px(10.))
+            })
             .text_color(p.muted)
             .child(div().child(ep.show.clone()))
             .child(div().child(ep_label));
@@ -687,7 +693,12 @@ impl AppState {
             .font_weight(FontWeight::BOLD)
             .text_color(col)
             .cursor_pointer()
-            .child(div().text_size(crate::ui::fs(13.)).line_height(crate::ui::fs(1.)).child("⋯"))
+            .child(
+                div()
+                    .text_size(crate::ui::fs(13.))
+                    .line_height(crate::ui::fs(1.))
+                    .child("⋯"),
+            )
             .child(
                 div()
                     .text_size(crate::ui::fs(11.))

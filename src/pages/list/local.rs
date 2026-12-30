@@ -132,7 +132,12 @@ impl AppState {
             .flex_wrap()
             .gap(px(4.))
             .mb(px(8.))
-            .child(div().text_size(crate::ui::fs(11.)).text_color(p.muted).child(count))
+            .child(
+                div()
+                    .text_size(crate::ui::fs(11.))
+                    .text_color(p.muted)
+                    .child(count),
+            )
             .child(div().flex().ml_auto().child(batch_btn));
         let mut list = div().flex().flex_col().child(filter_row);
 

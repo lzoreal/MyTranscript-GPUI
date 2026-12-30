@@ -20,11 +20,11 @@ pub use credentials::{CredentialProtector, default_protector};
 pub use error::ManagerError;
 pub use host_client::{EmbeddedHostFactory, HostCallHandler, HostTransport, PluginHostClient};
 pub use http::{HttpPolicy, execute_http, is_public_ip, validate_public_https_url};
-pub use signature::SignatureStatus;
 pub use manager::{
-    HostCapabilityProvider, HostLimits, ManagerConfig, OverlayMount, PluginLogEntry,
-    PluginManager, PluginSummary, SlotMount, TriggerRun,
+    HostCapabilityProvider, HostLimits, ManagerConfig, OverlayMount, PluginLogEntry, PluginManager,
+    PluginSummary, SlotMount, TriggerRun,
 };
 pub use mt_plugin_protocol::{
     Permission, PluginManifest, RuntimeKind, UiComponent, UiNode, all_permissions,
 };
+pub use signature::SignatureStatus;

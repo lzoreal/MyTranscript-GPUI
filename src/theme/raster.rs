@@ -132,12 +132,30 @@ impl Canvas {
         let sw = src.width() as i32;
         let sh = src.height() as i32;
         let mut put = |sx: i32, sy: i32, dx: i32, dy: i32| {
-            if sx < 0 || sy < 0 || sx >= sw || sy >= sh || dx < x || dy < y || dx >= x + w || dy >= y + h {
+            if sx < 0
+                || sy < 0
+                || sx >= sw
+                || sy >= sh
+                || dx < x
+                || dy < y
+                || dx >= x + w
+                || dy >= y + h
+            {
                 return;
             }
             let p = src.get_pixel(sx as u32, sy as u32).0;
             let a = (p[3] as f32 / 255.0) * opacity.clamp(0.0, 1.0);
-            self.blend(dx, dy, Color { r: p[0], g: p[1], b: p[2], a: 255 }, a);
+            self.blend(
+                dx,
+                dy,
+                Color {
+                    r: p[0],
+                    g: p[1],
+                    b: p[2],
+                    a: 255,
+                },
+                a,
+            );
         };
         match fit {
             BackgroundFit::Tile => {
@@ -228,7 +246,9 @@ impl Canvas {
 }
 
 fn lerp_u8(a: u8, b: u8, t: f32) -> u8 {
-    (a as f32 + (b as f32 - a as f32) * t).round().clamp(0.0, 255.0) as u8
+    (a as f32 + (b as f32 - a as f32) * t)
+        .round()
+        .clamp(0.0, 255.0) as u8
 }
 
 fn glyph(c: char) -> Option<[u8; 5]> {
@@ -277,7 +297,11 @@ fn glyph(c: char) -> Option<[u8; 5]> {
     })
 }
 
-fn load_asset(resolved: &ResolvedTheme, asset_id: &str, resolver: &dyn Fn(&str) -> Option<PathBuf>) -> Option<RgbaImage> {
+fn load_asset(
+    resolved: &ResolvedTheme,
+    asset_id: &str,
+    resolver: &dyn Fn(&str) -> Option<PathBuf>,
+) -> Option<RgbaImage> {
     let asset = resolved.assets.iter().find(|a| a.id == asset_id)?;
     let path = resolver(&asset.path)?;
     image::open(&path).ok().map(|img| img.to_rgba8())
@@ -299,7 +323,15 @@ pub fn render_preview(
             } else {
                 img
             };
-            c.draw_fit(&img, 0, 0, CARD_W as i32, CARD_H as i32, layer.fit, layer.opacity);
+            c.draw_fit(
+                &img,
+                0,
+                0,
+                CARD_W as i32,
+                CARD_H as i32,
+                layer.fit,
+                layer.opacity,
+            );
         }
         if layer.dim > 0.0 {
             c.rect(0, 0, CARD_W as i32, CARD_H as i32, Color::BLACK, layer.dim);
@@ -313,7 +345,14 @@ pub fn render_preview(
         }
         EffectKind::Scanlines => {
             for y in (0..CARD_H as i32).step_by(4) {
-                c.rect(0, y, CARD_W as i32, 1, t.ink, 0.05 * resolved.effects.intensity);
+                c.rect(
+                    0,
+                    y,
+                    CARD_W as i32,
+                    1,
+                    t.ink,
+                    0.05 * resolved.effects.intensity,
+                );
             }
         }
         EffectKind::Grain => {
@@ -359,13 +398,27 @@ pub fn render_preview(
                 c.round_rect(14, y, nav_w - 28, 30, 8, t.accent, 0.18);
                 c.rect(24, y + 12, 3, 10, t.accent, 1.0);
             }
-            c.rect(34, y + 11, 88 - i * 8, 7, if i == 0 { t.ink } else { t.nav_muted }, if i == 0 { 0.9 } else { 0.7 });
+            c.rect(
+                34,
+                y + 11,
+                88 - i * 8,
+                7,
+                if i == 0 { t.ink } else { t.nav_muted },
+                if i == 0 { 0.9 } else { 0.7 },
+            );
         }
         c.rect(14, CARD_H as i32 - 66, nav_w - 28, 46, t.nav2, 0.9);
     } else {
         c.circle(30, 28, 9, t.accent, 1.0);
         for i in 0..4 {
-            c.rect(140 + i * 82, 24, 54, 8, if i == 0 { t.ink } else { t.nav_muted }, 0.8);
+            c.rect(
+                140 + i * 82,
+                24,
+                54,
+                8,
+                if i == 0 { t.ink } else { t.nav_muted },
+                0.8,
+            );
         }
     }
 
@@ -377,21 +430,60 @@ pub fn render_preview(
     };
     c.text(origin_x + 28, origin_y + 22, 2, &header_text, t.ink, 0.92);
     c.rect(origin_x + 28, origin_y + 46, 150, 6, t.muted, 0.65);
-    c.round_rect(origin_x + content_w - 150, origin_y + 18, 122, 30, 15, t.panel, 0.9);
-    c.stroke_round_rect(origin_x + content_w - 150, origin_y + 18, 122, 30, 15, t.line, 0.8);
-    c.rect(origin_x + content_w - 136, origin_y + 29, 72, 6, t.muted, 0.7);
+    c.round_rect(
+        origin_x + content_w - 150,
+        origin_y + 18,
+        122,
+        30,
+        15,
+        t.panel,
+        0.9,
+    );
+    c.stroke_round_rect(
+        origin_x + content_w - 150,
+        origin_y + 18,
+        122,
+        30,
+        15,
+        t.line,
+        0.8,
+    );
+    c.rect(
+        origin_x + content_w - 136,
+        origin_y + 29,
+        72,
+        6,
+        t.muted,
+        0.7,
+    );
 
     let top = origin_y + 72;
     let left = origin_x + 28;
     let avail_w = content_w - 56;
     let card = |c: &mut Canvas, x: i32, y: i32, w: i32, h: i32, accent_bar: bool| {
-        c.round_rect(x + 2, y + 4, w, h, 14, Color::BLACK, if dark { 0.25 } else { 0.10 });
+        c.round_rect(
+            x + 2,
+            y + 4,
+            w,
+            h,
+            14,
+            Color::BLACK,
+            if dark { 0.25 } else { 0.10 },
+        );
         c.round_rect(x, y, w, h, 14, t.panel, 0.94);
         c.stroke_round_rect(x, y, w, h, 14, t.line, 0.9);
         if let Some(card_bg) = &resolved.card_background
             && let Some(img) = load_asset(resolved, &card_bg.asset, resolver)
         {
-            c.draw_fit(&img, x + 2, y + 2, w - 4, h - 4, BackgroundFit::Stretch, card_bg.opacity * 0.8);
+            c.draw_fit(
+                &img,
+                x + 2,
+                y + 2,
+                w - 4,
+                h - 4,
+                BackgroundFit::Stretch,
+                card_bg.opacity * 0.8,
+            );
         }
         let bar_w = (w as f32 * 0.56) as i32;
         c.rect(x + 16, y + h - 28, bar_w, 8, t.ink, 0.72);
@@ -419,8 +511,22 @@ pub fn render_preview(
                 let x = left + i * (size + 16);
                 c.round_rect(x, top, size, size.min(240), 16, t.panel2, 0.95);
                 c.stroke_round_rect(x, top, size, size.min(240), 16, t.line, 0.9);
-                c.vgradient(x + 2, top + 2, size - 4, size.min(240) - 4, t.accent, t.accent2);
-                c.rect(x, top + size.min(240) + 12, (size as f32 * 0.7) as i32, 7, t.ink, 0.78);
+                c.vgradient(
+                    x + 2,
+                    top + 2,
+                    size - 4,
+                    size.min(240) - 4,
+                    t.accent,
+                    t.accent2,
+                );
+                c.rect(
+                    x,
+                    top + size.min(240) + 12,
+                    (size as f32 * 0.7) as i32,
+                    7,
+                    t.ink,
+                    0.78,
+                );
             }
         }
         HomeArchetype::Console => {
@@ -444,15 +550,36 @@ pub fn render_preview(
             c.rect(rx + 190, top + 30, rw - 220, 10, t.ink, 0.85);
             c.rect(rx + 190, top + 52, rw - 280, 6, t.muted, 0.65);
             for i in 0..4 {
-                c.rect(rx + 190, top + 86 + i * 16, rw - 240 - i * 20, 6, t.muted, 0.5);
+                c.rect(
+                    rx + 190,
+                    top + 86 + i * 16,
+                    rw - 240 - i * 20,
+                    6,
+                    t.muted,
+                    0.5,
+                );
             }
         }
         HomeArchetype::Spotlight => {
             c.round_rect(left, top, avail_w, 238, 18, t.accent, 0.28);
             c.stroke_round_rect(left, top, avail_w, 238, 18, t.accent, 0.75);
             c.vgradient(left + 24, top + 24, 190, 190, t.accent, t.accent2);
-            c.rect(left + 244, top + 44, (avail_w as f32 * 0.42) as i32, 14, t.ink, 0.9);
-            c.rect(left + 244, top + 72, (avail_w as f32 * 0.3) as i32, 8, t.ink, 0.65);
+            c.rect(
+                left + 244,
+                top + 44,
+                (avail_w as f32 * 0.42) as i32,
+                14,
+                t.ink,
+                0.9,
+            );
+            c.rect(
+                left + 244,
+                top + 72,
+                (avail_w as f32 * 0.3) as i32,
+                8,
+                t.ink,
+                0.65,
+            );
             c.round_rect(left + 244, top + 106, 96, 32, 16, t.accent, 0.95);
             let cw = (avail_w - 24) / 3;
             for i in 0..3 {
@@ -465,7 +592,14 @@ pub fn render_preview(
             for i in 0..12 {
                 let y = top + 20 + i * 32;
                 let len = 120 + ((i * 53) % 260);
-                c.rect(left + 20, y, len, 6, if i % 4 == 0 { t.accent } else { t.ink }, if i % 4 == 0 { 0.85 } else { 0.55 });
+                c.rect(
+                    left + 20,
+                    y,
+                    len,
+                    6,
+                    if i % 4 == 0 { t.accent } else { t.ink },
+                    if i % 4 == 0 { 0.85 } else { 0.55 },
+                );
                 c.rect(left + 560, y, 90, 6, t.muted, 0.55);
             }
         }
@@ -508,14 +642,43 @@ pub fn render_preview(
     c.round_rect(dock_x, dock_y, dock_w, dock_h, 16, t.panel, 0.96);
     c.stroke_round_rect(dock_x, dock_y, dock_w, dock_h, 16, t.line, 0.9);
     let cover_size = dock_h - 16;
-    c.round_rect(dock_x + 8, dock_y + 8, cover_size, cover_size, 10, t.accent, 0.9);
+    c.round_rect(
+        dock_x + 8,
+        dock_y + 8,
+        cover_size,
+        cover_size,
+        10,
+        t.accent,
+        0.9,
+    );
     let tx = dock_x + 8 + cover_size + 14;
     c.rect(tx, dock_y + 20, 150, 7, t.ink, 0.85);
     c.rect(tx, dock_y + 36, 96, 5, t.muted, 0.65);
-    let track_x = tx + if matches!(resolved.layout.player, PlayerArchetype::Stage) { 220 } else { 190 };
+    let track_x = tx
+        + if matches!(resolved.layout.player, PlayerArchetype::Stage) {
+            220
+        } else {
+            190
+        };
     let track_w = (dock_x + dock_w - 110 - track_x).max(60);
-    c.round_rect(track_x, dock_y + dock_h / 2 - 2, track_w, 4, 2, t.track, 0.9);
-    c.round_rect(track_x, dock_y + dock_h / 2 - 2, track_w / 3, 4, 2, t.accent, 1.0);
+    c.round_rect(
+        track_x,
+        dock_y + dock_h / 2 - 2,
+        track_w,
+        4,
+        2,
+        t.track,
+        0.9,
+    );
+    c.round_rect(
+        track_x,
+        dock_y + dock_h / 2 - 2,
+        track_w / 3,
+        4,
+        2,
+        t.accent,
+        1.0,
+    );
     c.circle(track_x + track_w / 3, dock_y + dock_h / 2, 6, t.accent, 1.0);
     c.circle(dock_x + dock_w - 48, dock_y + dock_h / 2, 14, t.accent, 1.0);
     // 当前播放器骨架的辅助标记：stage/split 加侧栏预览，minimal 缩减。
@@ -587,7 +750,8 @@ fn collage(rendered: &[(ThemeMode, Canvas)]) -> Canvas {
         let ox = i as i32 * CARD_W as i32;
         for y in 0..CARD_H {
             for x in 0..CARD_W {
-                out.img.put_pixel(x + ox as u32, y, *canvas.img.get_pixel(x, y));
+                out.img
+                    .put_pixel(x + ox as u32, y, *canvas.img.get_pixel(x, y));
             }
         }
     }

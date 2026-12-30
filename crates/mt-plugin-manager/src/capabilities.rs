@@ -167,7 +167,10 @@ impl HostCapabilityProvider for SnapshotCapabilityProvider {
     fn call(&self, plugin_id: &str, method: &str, params: &Value) -> Result<Value, String> {
         match method {
             host_methods::LIBRARY_LIST => {
-                let state = self.state.read().map_err(|_| "书库快照锁异常".to_string())?;
+                let state = self
+                    .state
+                    .read()
+                    .map_err(|_| "书库快照锁异常".to_string())?;
                 let shows = state
                     .library
                     .get("shows")
@@ -214,7 +217,10 @@ impl HostCapabilityProvider for SnapshotCapabilityProvider {
             }
             host_methods::LIBRARY_GET => {
                 let id = string_param(params, "id")?;
-                let state = self.state.read().map_err(|_| "书库快照锁异常".to_string())?;
+                let state = self
+                    .state
+                    .read()
+                    .map_err(|_| "书库快照锁异常".to_string())?;
                 let show = state
                     .library
                     .get("shows")
@@ -247,7 +253,10 @@ impl HostCapabilityProvider for SnapshotCapabilityProvider {
                 if !patch.is_object() {
                     return Err("library.update 的 patch 必须是对象".to_string());
                 }
-                let mut state = self.state.write().map_err(|_| "书库快照锁异常".to_string())?;
+                let mut state = self
+                    .state
+                    .write()
+                    .map_err(|_| "书库快照锁异常".to_string())?;
                 let mut found = false;
                 for key in ["episodes", "shows"] {
                     if let Some(list) = state.library.get_mut(key).and_then(Value::as_array_mut) {
@@ -274,7 +283,10 @@ impl HostCapabilityProvider for SnapshotCapabilityProvider {
             }
             host_methods::TRANSCRIPT_GET => {
                 let episode_id = string_param(params, "episodeId")?;
-                let state = self.state.read().map_err(|_| "转写快照锁异常".to_string())?;
+                let state = self
+                    .state
+                    .read()
+                    .map_err(|_| "转写快照锁异常".to_string())?;
                 Ok(state
                     .transcripts
                     .get(episode_id)
@@ -291,7 +303,10 @@ impl HostCapabilityProvider for SnapshotCapabilityProvider {
                 Ok(json!({ "ok": true, "episodeId": episode_id }))
             }
             host_methods::PLAYER_GET_STATE => {
-                let state = self.state.read().map_err(|_| "播放器快照锁异常".to_string())?;
+                let state = self
+                    .state
+                    .read()
+                    .map_err(|_| "播放器快照锁异常".to_string())?;
                 Ok(state.player.clone())
             }
             host_methods::PLAYER_CONTROL => {
@@ -307,21 +322,30 @@ impl HostCapabilityProvider for SnapshotCapabilityProvider {
             }
             host_methods::SETTINGS_GET => {
                 let key = string_param(params, "key")?;
-                let state = self.state.read().map_err(|_| "设置快照锁异常".to_string())?;
+                let state = self
+                    .state
+                    .read()
+                    .map_err(|_| "设置快照锁异常".to_string())?;
                 Ok(state.settings.get(key).cloned().unwrap_or(Value::Null))
             }
             host_methods::SETTINGS_SET => {
                 let key = string_param(params, "key")?.to_string();
                 let value = params.get("value").cloned().unwrap_or(Value::Null);
                 {
-                    let mut state = self.state.write().map_err(|_| "设置快照锁异常".to_string())?;
+                    let mut state = self
+                        .state
+                        .write()
+                        .map_err(|_| "设置快照锁异常".to_string())?;
                     state.settings.insert(key.clone(), value);
                 }
                 self.enqueue(plugin_id, method, params);
                 Ok(json!({ "ok": true, "key": key }))
             }
             host_methods::NOTES_LIST => {
-                let state = self.state.read().map_err(|_| "笔记快照锁异常".to_string())?;
+                let state = self
+                    .state
+                    .read()
+                    .map_err(|_| "笔记快照锁异常".to_string())?;
                 let episode_id = params.get("episodeId").and_then(Value::as_str);
                 let notes: Vec<Value> = state
                     .notes
@@ -338,7 +362,10 @@ impl HostCapabilityProvider for SnapshotCapabilityProvider {
             }
             host_methods::NOTES_GET => {
                 let id = string_param(params, "id")?;
-                let state = self.state.read().map_err(|_| "笔记快照锁异常".to_string())?;
+                let state = self
+                    .state
+                    .read()
+                    .map_err(|_| "笔记快照锁异常".to_string())?;
                 state
                     .notes
                     .get(id)
@@ -396,7 +423,11 @@ mod tests {
             json!(1.5)
         );
         provider
-            .call("p", host_methods::SETTINGS_SET, &json!({"key": "speed", "value": 2.0}))
+            .call(
+                "p",
+                host_methods::SETTINGS_SET,
+                &json!({"key": "speed", "value": 2.0}),
+            )
             .unwrap();
         assert_eq!(
             provider
@@ -406,12 +437,20 @@ mod tests {
         );
         provider.set_player_state(json!({"playing": true, "episodeId": "ep1"}));
         assert_eq!(
-            provider.call("p", host_methods::PLAYER_GET_STATE, &json!({})).unwrap()["playing"],
+            provider
+                .call("p", host_methods::PLAYER_GET_STATE, &json!({}))
+                .unwrap()["playing"],
             true
         );
-        assert!(provider
-            .call("p", host_methods::PLAYER_CONTROL, &json!({"action": "bogus"}))
-            .is_err());
+        assert!(
+            provider
+                .call(
+                    "p",
+                    host_methods::PLAYER_CONTROL,
+                    &json!({"action": "bogus"})
+                )
+                .is_err()
+        );
         provider
             .call(
                 "p",
@@ -421,11 +460,17 @@ mod tests {
             .unwrap();
         assert_eq!(
             provider
-                .call("p", host_methods::TRANSCRIPT_GET, &json!({"episodeId": "ep1"}))
+                .call(
+                    "p",
+                    host_methods::TRANSCRIPT_GET,
+                    &json!({"episodeId": "ep1"})
+                )
                 .unwrap()["lines"][0],
             "你好"
         );
-        provider.set_notes(vec![json!({"id": "n1", "episodeId": "ep1", "text": "笔记"})]);
+        provider.set_notes(vec![
+            json!({"id": "n1", "episodeId": "ep1", "text": "笔记"}),
+        ]);
         let notes = provider
             .call("p", host_methods::NOTES_LIST, &json!({"episodeId": "ep1"}))
             .unwrap();

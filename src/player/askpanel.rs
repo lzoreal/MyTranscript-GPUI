@@ -164,7 +164,12 @@ impl AppState {
                 .line_height(crate::ui::fs(20.))
                 .text_color(p.ink);
             if error.as_deref() == Some("setup") {
-                body = body.child(div().text_size(crate::ui::fs(12.)).text_color(p.muted).child(answer));
+                body = body.child(
+                    div()
+                        .text_size(crate::ui::fs(12.))
+                        .text_color(p.muted)
+                        .child(answer),
+                );
                 body = body.child(
                     // 真壳是行内 `.btn.ghost`：包一层 flex 免得被纵向拉伸成整行
                     div().mt(px(8.)).flex().child(
@@ -454,7 +459,12 @@ impl AppState {
                                     .overflow_hidden()
                                     .child(format!("{} · {}", h.show, short(&h.title, 36))),
                             )
-                            .child(div().text_size(crate::ui::fs(13.)).line_height(crate::ui::fs(20.)).child(text_el))
+                            .child(
+                                div()
+                                    .text_size(crate::ui::fs(13.))
+                                    .line_height(crate::ui::fs(20.))
+                                    .child(text_el),
+                            )
                             .when(!h.zh.is_empty(), |d| {
                                 d.child(
                                     div()

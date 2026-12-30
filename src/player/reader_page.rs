@@ -553,7 +553,11 @@ impl AppState {
                                             .w(px(48.))
                                             .flex_none()
                                             .pt(px(if poster { 2. } else { 4. }))
-                                            .text_size(crate::ui::fs(if poster { 10. } else { 11. }))
+                                            .text_size(crate::ui::fs(if poster {
+                                                10.
+                                            } else {
+                                                11.
+                                            }))
                                             .font_family("Consolas")
                                             .text_color(if is_active { p.accent } else { p.dim })
                                             .child(stamp),

@@ -256,7 +256,12 @@ impl AppState {
                             .text_color(title_c)
                             .child(title.to_string()),
                     )
-                    .child(div().text_size(crate::ui::fs(11.)).text_color(tail_c).child(tail));
+                    .child(
+                        div()
+                            .text_size(crate::ui::fs(11.))
+                            .text_color(tail_c)
+                            .child(tail),
+                    );
             }
             if poster {
                 // 真壳 `.card-pad` / `.section-title`：标题 15/19.5 EXTRA_BOLD，
@@ -276,7 +281,12 @@ impl AppState {
                             .text_color(p.ink)
                             .child(title.to_string()),
                     )
-                    .child(div().text_size(crate::ui::fs(11.)).text_color(p.muted).child(tail));
+                    .child(
+                        div()
+                            .text_size(crate::ui::fs(11.))
+                            .text_color(p.muted)
+                            .child(tail),
+                    );
             }
             div()
                 .flex()
@@ -536,7 +546,10 @@ impl AppState {
                                         .text_size(crate::ui::fs(11.))
                                 })
                                 .when(!pstyle, |d| {
-                                    d.h(px(28.)).px(px(11.)).bg(p.panel).text_size(crate::ui::fs(11.5))
+                                    d.h(px(28.))
+                                        .px(px(11.))
+                                        .bg(p.panel)
+                                        .text_size(crate::ui::fs(11.5))
                                 })
                                 .text_color(self.rt.motion().hover_color(
                                     format!("dcq-{i}"),
@@ -587,26 +600,28 @@ impl AppState {
                         .child(
                             div()
                                 .when(pstyle, |d| {
-                                    d.line_height(crate::ui::fs(17.6)).text_size(crate::ui::fs(11.)).text_color(
-                                        if light {
+                                    d.line_height(crate::ui::fs(17.6))
+                                        .text_size(crate::ui::fs(11.))
+                                        .text_color(if light {
                                             p.muted
                                         } else {
                                             crate::theme::tokens::fixed_rgba_f7f4ee9e()
-                                        },
-                                    )
+                                        })
                                 })
-                                .when(!pstyle, |d| d.text_size(crate::ui::fs(11.5)).text_color(p.dim))
+                                .when(!pstyle, |d| {
+                                    d.text_size(crate::ui::fs(11.5)).text_color(p.dim)
+                                })
                                 .child(format!("「{}」没有搜到节目。", term)),
                         ),
                 );
             }
         } else {
-            online_body =
-                online_body.child(div().text_size(crate::ui::fs(11.)).text_color(p.dim).child(format!(
-                    "「{}」· {} 个结果",
-                    term,
-                    hits.len()
-                )));
+            online_body = online_body.child(
+                div()
+                    .text_size(crate::ui::fs(11.))
+                    .text_color(p.dim)
+                    .child(format!("「{}」· {} 个结果", term, hits.len())),
+            );
             for (i, r) in hits.iter().take(6).enumerate() {
                 let feed = r.feed.clone();
                 let on = self
@@ -652,7 +667,12 @@ impl AppState {
                             ),
                     );
                 if on {
-                    row = row.child(div().text_size(crate::ui::fs(11.)).text_color(p.muted).child("已订阅"));
+                    row = row.child(
+                        div()
+                            .text_size(crate::ui::fs(11.))
+                            .text_color(p.muted)
+                            .child("已订阅"),
+                    );
                 } else {
                     row = row.child(
                         ui::pill_button(self.rt.motion(), p, "订阅", false)
@@ -875,9 +895,15 @@ impl AppState {
                                     .items_center()
                                     .justify_between()
                                     .mt(px(6.))
-                                    .child(div().text_size(crate::ui::fs(10.)).text_color(p.dim).child(
-                                        format!("{} 集 · {} 篇", show.episodes, show.transcripts),
-                                    ))
+                                    .child(
+                                        div()
+                                            .text_size(crate::ui::fs(10.))
+                                            .text_color(p.dim)
+                                            .child(format!(
+                                                "{} 集 · {} 篇",
+                                                show.episodes, show.transcripts
+                                            )),
+                                    )
                                     .child(
                                         div()
                                             .id(format!("dsub-{}", sub_slug))

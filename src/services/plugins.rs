@@ -200,14 +200,20 @@ pub fn visible_overlays() -> Vec<OverlayMount> {
     state
         .overlay_cache
         .iter()
-        .filter(|m| !state.hidden_overlays.contains(&overlay_key(&m.plugin_id, &m.overlay)))
+        .filter(|m| {
+            !state
+                .hidden_overlays
+                .contains(&overlay_key(&m.plugin_id, &m.overlay))
+        })
         .cloned()
         .collect()
 }
 
 pub fn hide_overlay(plugin_id: &str, overlay: &str) {
     let mut state = panel().lock().unwrap_or_else(|e| e.into_inner());
-    state.hidden_overlays.insert(overlay_key(plugin_id, overlay));
+    state
+        .hidden_overlays
+        .insert(overlay_key(plugin_id, overlay));
 }
 
 fn overlay_key(plugin_id: &str, overlay: &str) -> String {
@@ -248,13 +254,16 @@ pub fn set_require_signature(require: bool) -> Result<(), String> {
 }
 
 pub fn add_trusted_key_file(path: &PathBuf) -> Result<String, String> {
-    let raw = std::fs::read_to_string(path)
-        .map_err(|e| format!("读取公钥文件失败：{e}"))?;
+    let raw = std::fs::read_to_string(path).map_err(|e| format!("读取公钥文件失败：{e}"))?;
     let trimmed = raw.trim();
     let key = if trimmed.starts_with('{') {
         serde_json::from_str::<serde_json::Value>(trimmed)
             .ok()
-            .and_then(|v| v.get("publicKey").and_then(|k| k.as_str()).map(str::to_string))
+            .and_then(|v| {
+                v.get("publicKey")
+                    .and_then(|k| k.as_str())
+                    .map(str::to_string)
+            })
             .ok_or_else(|| "JSON 中缺少 publicKey 字段".to_string())?
     } else {
         trimmed.to_string()
@@ -280,30 +289,28 @@ pub fn list() -> Result<Vec<PluginSummary>, String> {
 pub fn install_from_dir(path: &Path) -> Result<PluginSummary, String> {
     clear_error();
     let manager = start()?;
-    manager
-        .install_from_dir(path)
-        .map_err(|e| e.to_string())
+    manager.install_from_dir(path).map_err(|e| e.to_string())
 }
 
 pub fn install_from_zip(path: &Path) -> Result<PluginSummary, String> {
     clear_error();
     let manager = start()?;
-    manager
-        .install_from_zip(path)
-        .map_err(|e| e.to_string())
+    manager.install_from_zip(path).map_err(|e| e.to_string())
 }
 
 /// 直接把洛雪音源脚本包装成插件安装（默认停用，等待用户启用并授权）。
 pub fn install_lx_script(path: &Path) -> Result<PluginSummary, String> {
     clear_error();
     let manager = start()?;
-    manager
-        .install_lx_script(path)
-        .map_err(|e| e.to_string())
+    manager.install_lx_script(path).map_err(|e| e.to_string())
 }
 
 /// 直接调用已启用 JS 插件的方法（音乐首页等专用命名空间也走这里）。
-pub fn invoke(id: &str, method: &str, params: serde_json::Value) -> Result<serde_json::Value, String> {
+pub fn invoke(
+    id: &str,
+    method: &str,
+    params: serde_json::Value,
+) -> Result<serde_json::Value, String> {
     let manager = start()?;
     manager.invoke(id, method, params).map_err(describe_error)
 }
@@ -372,9 +379,7 @@ pub fn disable(id: &str) -> Result<(), String> {
 pub fn uninstall(id: &str) -> Result<(), String> {
     clear_error();
     let manager = manager()?;
-    let result = manager
-        .uninstall_plugin(id, true)
-        .map_err(describe_error);
+    let result = manager.uninstall_plugin(id, true).map_err(describe_error);
     if let Ok(mut state) = panel().lock() {
         if state.confirming.as_deref() == Some(id) {
             state.confirming = None;

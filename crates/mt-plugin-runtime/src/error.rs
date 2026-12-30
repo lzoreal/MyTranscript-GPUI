@@ -32,7 +32,9 @@ impl fmt::Display for RuntimeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidLimits(message) => write!(f, "invalid runtime limits: {message}"),
-            Self::EngineInit(message) => write!(f, "failed to initialize QuickJS runtime: {message}"),
+            Self::EngineInit(message) => {
+                write!(f, "failed to initialize QuickJS runtime: {message}")
+            }
             Self::AlreadyLoaded => write!(f, "plugin is already loaded"),
             Self::NotLoaded => write!(f, "plugin is not loaded"),
             Self::Load(message) => write!(f, "plugin load failed: {message}"),

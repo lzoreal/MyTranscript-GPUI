@@ -921,7 +921,9 @@ mod tests {
         let merged = merge(&local, &incoming);
         assert_eq!(merged.themes[0].assets, vec![asset]);
         // 旧快照缺 assets 字段也能解码
-        let old = decode(r#"{"app":"MyTranscript-Android","themes":[{"id":"paper","themeJson":"{}"}]}"#).unwrap();
+        let old =
+            decode(r#"{"app":"MyTranscript-Android","themes":[{"id":"paper","themeJson":"{}"}]}"#)
+                .unwrap();
         assert!(old.themes[0].assets.is_empty());
     }
 

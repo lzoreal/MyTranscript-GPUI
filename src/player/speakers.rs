@@ -58,7 +58,12 @@ impl AppState {
             .gap(px(6.))
             .px(px(26.))
             .py(px(8.))
-            .child(div().text_size(crate::ui::fs(10.5)).text_color(p.dim).child(title))
+            .child(
+                div()
+                    .text_size(crate::ui::fs(10.5))
+                    .text_color(p.dim)
+                    .child(title),
+            )
             .child(self.spk_chip(p, "全部".to_string(), None, active.is_none(), cx));
         for sp in &speakers {
             let name = self.speaker_name(sp);

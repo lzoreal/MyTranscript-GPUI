@@ -131,7 +131,11 @@ impl AppState {
                                 .text_color(p.accent)
                                 .child(clock_label(b.t)),
                         )
-                        .child(div().text_size(crate::ui::fs(12.5)).child(short(&b.label, 48)))
+                        .child(
+                            div()
+                                .text_size(crate::ui::fs(12.5))
+                                .child(short(&b.label, 48)),
+                        )
                         .on_click(cx.listener(move |this, _, _, cx| this.ask_jump(bt as f64, cx))),
                 );
             for (k, c) in b.children.iter().enumerate() {
@@ -165,7 +169,11 @@ impl AppState {
                                 .text_color(p.dim)
                                 .child(clock_label(c.t)),
                         )
-                        .child(div().text_size(crate::ui::fs(11.5)).child(short(&c.label, 52)))
+                        .child(
+                            div()
+                                .text_size(crate::ui::fs(11.5))
+                                .child(short(&c.label, 52)),
+                        )
                         .on_click(cx.listener(move |this, _, _, cx| this.ask_jump(ct, cx))),
                 );
             }

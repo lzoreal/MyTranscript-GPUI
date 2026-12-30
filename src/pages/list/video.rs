@@ -61,7 +61,12 @@ impl AppState {
                         .text_color(p.ink)
                         .child("还没有可播放的视频"),
                 )
-                .child(div().text_size(crate::ui::fs(12.)).text_color(p.muted).child(""))
+                .child(
+                    div()
+                        .text_size(crate::ui::fs(12.))
+                        .text_color(p.muted)
+                        .child(""),
+                )
                 .child(
                     ui::pill_button(self.rt.motion(), p, "＋ 导入视频", true)
                         .id("video-import")

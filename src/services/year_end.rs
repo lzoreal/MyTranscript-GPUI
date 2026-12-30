@@ -119,7 +119,10 @@ mod tests {
     #[test]
     fn only_changed_generated_at_replaces_current() {
         assert!(is_different("2026-12-25T00:00:00Z", "2026-12-24T00:00:00Z"));
-        assert!(!is_different("2026-12-24T00:00:00Z", "2026-12-24T00:00:00Z"));
+        assert!(!is_different(
+            "2026-12-24T00:00:00Z",
+            "2026-12-24T00:00:00Z"
+        ));
         assert!(is_different("2026-12-23T00:00:00Z", "2026-12-24T00:00:00Z"));
         assert!(is_different("2026-12-24T00:00:00Z", ""));
         assert!(!is_different("", "2026-12-24T00:00:00Z"));

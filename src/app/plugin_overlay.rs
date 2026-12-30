@@ -6,8 +6,7 @@
 use crate::app::AppState;
 use crate::theme::Palette;
 use gpui::{
-    Context, Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div,
-    px,
+    Context, Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div, px,
 };
 
 impl AppState {

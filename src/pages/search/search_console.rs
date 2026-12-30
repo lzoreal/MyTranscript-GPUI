@@ -334,7 +334,12 @@ impl AppState {
                                 .text_color(p.ink)
                                 .child(name.clone()),
                         )
-                        .child(div().text_size(crate::ui::fs(10.5)).text_color(p.dim).child("节目")),
+                        .child(
+                            div()
+                                .text_size(crate::ui::fs(10.5))
+                                .text_color(p.dim)
+                                .child("节目"),
+                        ),
                 );
             }
             for ep in rows.iter() {

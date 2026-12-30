@@ -3,8 +3,8 @@
 //! 搜索 / 详情 / 取播放地址都通过 `mt-plugin-manager` 调用 `sources.*`，网络与存储权限由
 //! 共享宿主统一约束；这里只做结果映射与 HTTPS 校验。
 
-use mt_core::Episode;
 use crate::services::audio_plugins as ap;
+use mt_core::Episode;
 use mt_core::audio_plugins::{
     self as model, AudioFieldMap, AudioPluginDoc, AudioQuerySpec, AudioSourceSpec, AudioTrack,
     AudioWork, MAX_AUDIO_TRACKS, MAX_AUDIO_WORKS,
@@ -35,14 +35,15 @@ fn synthetic_spec(media: &str) -> AudioSourceSpec {
 }
 
 fn platform_doc(summary: &PluginSummary, media: &str) -> AudioPluginDoc {
-    let mut capabilities = vec![
-        if media == model::MEDIA_AUDIOBOOK {
-            model::CAP_AUDIOBOOK.to_string()
-        } else {
-            model::CAP_MUSIC.to_string()
-        },
-    ];
-    if summary.granted_permissions.contains(&Permission::NetworkHttp) {
+    let mut capabilities = vec![if media == model::MEDIA_AUDIOBOOK {
+        model::CAP_AUDIOBOOK.to_string()
+    } else {
+        model::CAP_MUSIC.to_string()
+    }];
+    if summary
+        .granted_permissions
+        .contains(&Permission::NetworkHttp)
+    {
         capabilities.push("network.fetch".to_string());
     }
     AudioPluginDoc {
@@ -90,7 +91,10 @@ pub fn is_platform_doc(doc: &AudioPluginDoc) -> bool {
 
 pub fn is_platform_audio(plugin_id: &str) -> bool {
     crate::services::plugins::list()
-        .map(|list| list.iter().any(|s| s.id == plugin_id && audio_media(s).is_some()))
+        .map(|list| {
+            list.iter()
+                .any(|s| s.id == plugin_id && audio_media(s).is_some())
+        })
         .unwrap_or(false)
 }
 
@@ -230,7 +234,11 @@ pub fn detail(plugin_id: &str, work: &AudioWork) -> Result<Vec<AudioTrack>, Stri
     )?;
     let mut tracks = parse_tracks(plugin_id, work, &result);
     if tracks.is_empty() {
-        let detail = invoke(plugin_id, "sources.getDetail", json!({ "workId": work.id, "id": work.id }))?;
+        let detail = invoke(
+            plugin_id,
+            "sources.getDetail",
+            json!({ "workId": work.id, "id": work.id }),
+        )?;
         tracks = parse_tracks(plugin_id, work, &detail);
     }
     Ok(tracks)

@@ -439,7 +439,13 @@ impl AppState {
                                 .text_color(p.accent)
                                 .child(stamp),
                         )
-                        .child(div().flex_1().min_w_0().text_size(crate::ui::fs(12.)).child(text))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .text_size(crate::ui::fs(12.))
+                                .child(text),
+                        )
                         .child(
                             div()
                                 .flex_none()

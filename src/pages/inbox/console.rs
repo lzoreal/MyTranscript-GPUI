@@ -450,11 +450,10 @@ impl AppState {
                                         .child(short(&text, 64)),
                                 )
                                 .child(
-                                    div().text_size(crate::ui::fs(9.5)).text_color(p.muted).child(format!(
-                                        "{} · {}",
-                                        show,
-                                        short(&title, 30)
-                                    )),
+                                    div()
+                                        .text_size(crate::ui::fs(9.5))
+                                        .text_color(p.muted)
+                                        .child(format!("{} · {}", show, short(&title, 30))),
                                 ),
                         )
                         .child(
@@ -619,13 +618,16 @@ impl AppState {
                                 p.bg
                             })
                             .cursor_pointer()
-                            .child(div().text_size(crate::ui::fs(12.5)).text_color(p.ink).child(
-                                if self.ui.note_show().is_empty() {
-                                    "不关联节目".to_string()
-                                } else {
-                                    short(self.ui.note_show(), 34)
-                                },
-                            ))
+                            .child(
+                                div()
+                                    .text_size(crate::ui::fs(12.5))
+                                    .text_color(p.ink)
+                                    .child(if self.ui.note_show().is_empty() {
+                                        "不关联节目".to_string()
+                                    } else {
+                                        short(self.ui.note_show(), 34)
+                                    }),
+                            )
                             .on_click(cx.listener(|this, _, _, cx| {
                                 *this.ui.note_show_open_mut() = !this.ui.note_show_open();
                                 cx.notify();
@@ -854,17 +856,20 @@ impl AppState {
                                         .text_color(p.ink)
                                         .child(n.title.clone()),
                                 )
-                                .child(div().text_size(crate::ui::fs(11.)).text_color(p.muted).child(
-                                    format!(
-                                        "{} · {}",
-                                        if n.show.is_empty() {
-                                            "不关联节目"
-                                        } else {
-                                            n.show.as_str()
-                                        },
-                                        at
-                                    ),
-                                )),
+                                .child(
+                                    div()
+                                        .text_size(crate::ui::fs(11.))
+                                        .text_color(p.muted)
+                                        .child(format!(
+                                            "{} · {}",
+                                            if n.show.is_empty() {
+                                                "不关联节目"
+                                            } else {
+                                                n.show.as_str()
+                                            },
+                                            at
+                                        )),
+                                ),
                         )
                         .child(
                             div()
@@ -881,7 +886,12 @@ impl AppState {
                                     gpui::Hsla::from(p.wash()),
                                     px(999.),
                                 ))
-                                .child(div().text_size(crate::ui::fs(11.)).text_color(p.dim).child("✕"))
+                                .child(
+                                    div()
+                                        .text_size(crate::ui::fs(11.))
+                                        .text_color(p.dim)
+                                        .child("✕"),
+                                )
                                 .tooltip(ui::tip("删除这条笔记"))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     if i < this.library.notes().len() {

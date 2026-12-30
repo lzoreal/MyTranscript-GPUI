@@ -39,7 +39,12 @@ impl AppState {
             .gap(px(10.))
             .px(px(16.))
             .pt(px(10.))
-            .child(div().text_size(crate::ui::fs(11.5)).text_color(p.muted).child("地区"))
+            .child(
+                div()
+                    .text_size(crate::ui::fs(11.5))
+                    .text_color(p.muted)
+                    .child("地区"),
+            )
             .child(
                 div()
                     .id("dc-region")

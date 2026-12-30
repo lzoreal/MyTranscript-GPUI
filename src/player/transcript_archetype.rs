@@ -332,11 +332,12 @@ impl AppState {
                     .text_color(p.ink)
                     .child(ep.title.clone()),
             )
-            .child(div().text_size(crate::ui::fs(11.)).text_color(p.muted).child(format!(
-                "{} · {}",
-                ep.date,
-                duration_label(ep.seconds)
-            )))
+            .child(
+                div()
+                    .text_size(crate::ui::fs(11.))
+                    .text_color(p.muted)
+                    .child(format!("{} · {}", ep.date, duration_label(ep.seconds))),
+            )
             .child(div().h(px(4.)).flex_none())
             .child(self.arch_ts_progress(p, ep))
             .child(self.arch_transport(p, cx, "arch-ts-play", 46.));
@@ -614,11 +615,12 @@ impl AppState {
                     .text_color(p.ink)
                     .child(ep.title.clone()),
             )
-            .child(div().text_size(crate::ui::fs(11.)).text_color(p.muted).child(format!(
-                "{} · {}",
-                ep.date,
-                duration_label(ep.seconds)
-            )));
+            .child(
+                div()
+                    .text_size(crate::ui::fs(11.))
+                    .text_color(p.muted)
+                    .child(format!("{} · {}", ep.date, duration_label(ep.seconds))),
+            );
 
         div()
             .flex()
@@ -765,12 +767,12 @@ impl AppState {
                     .text_color(p.ink)
                     .child(ep.title.clone()),
             )
-            .child(div().text_size(crate::ui::fs(11.5)).text_color(p.muted).child(format!(
-                "{} · {} · {} 句",
-                ep.show,
-                ep.date,
-                cues.len()
-            )));
+            .child(
+                div()
+                    .text_size(crate::ui::fs(11.5))
+                    .text_color(p.muted)
+                    .child(format!("{} · {} · {} 句", ep.show, ep.date, cues.len())),
+            );
 
         let paper = div()
             .relative()

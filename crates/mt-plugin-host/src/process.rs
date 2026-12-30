@@ -35,11 +35,7 @@ impl PendingHostCalls {
     }
 
     /// 用主程序的 `host_result` 完成一次调用。返回是否找到了对应登记。
-    pub fn complete(
-        &self,
-        call_id: &str,
-        result: Result<Value, RpcError>,
-    ) -> bool {
+    pub fn complete(&self, call_id: &str, result: Result<Value, RpcError>) -> bool {
         let sender = self
             .pending
             .lock()
@@ -113,10 +109,7 @@ impl HostCaller for ProcessHostCaller {
                 self.pending.cancel(&call_id);
                 Err(RpcError::new(
                     error_codes::HOST_ERROR,
-                    format!(
-                        "host call timed out after {} ms",
-                        self.timeout.as_millis()
-                    ),
+                    format!("host call timed out after {} ms", self.timeout.as_millis()),
                 ))
             }
         }
@@ -200,8 +193,8 @@ mod tests {
     fn timeout_cleans_pending_entry() {
         let pending = Arc::new(PendingHostCalls::default());
         let (out_tx, _out_rx) = mpsc::channel();
-        let caller = ProcessHostCaller::new(pending.clone(), out_tx)
-            .with_timeout(Duration::from_millis(20));
+        let caller =
+            ProcessHostCaller::new(pending.clone(), out_tx).with_timeout(Duration::from_millis(20));
         let err = caller
             .call(
                 "demo:3".to_string(),

@@ -42,8 +42,14 @@ pub(crate) fn read_schema_version(path: &Path) -> u32 {
 }
 
 pub(crate) fn write_schema_version(path: &Path, version: u32) -> Result<(), RpcError> {
-    let raw = serde_json::to_vec_pretty(&serde_json::json!({ "schemaVersion": version }))
-        .map_err(|err| RpcError::new(error_codes::HOST_ERROR, format!("序列化存储版本失败：{err}")))?;
+    let raw = serde_json::to_vec_pretty(&serde_json::json!({ "schemaVersion": version })).map_err(
+        |err| {
+            RpcError::new(
+                error_codes::HOST_ERROR,
+                format!("序列化存储版本失败：{err}"),
+            )
+        },
+    )?;
     write_atomic(path, &raw).map_err(|err| RpcError::new(error_codes::HOST_ERROR, err.to_string()))
 }
 
@@ -76,31 +82,35 @@ pub(crate) fn read_map(path: &Path) -> Result<Map<String, Value>, RpcError> {
     if !path.exists() {
         return Ok(Map::new());
     }
-    let raw = fs::read_to_string(path)
-        .map_err(|err| RpcError::new(error_codes::HOST_ERROR, format!("读取插件数据失败：{err}")))?;
+    let raw = fs::read_to_string(path).map_err(|err| {
+        RpcError::new(error_codes::HOST_ERROR, format!("读取插件数据失败：{err}"))
+    })?;
     let value: Value = serde_json::from_str(&raw)
         .map_err(|err| RpcError::new(error_codes::HOST_ERROR, format!("插件数据损坏：{err}")))?;
     match value {
         Value::Object(map) => Ok(map),
-        _ => Err(RpcError::new(
-            error_codes::HOST_ERROR,
-            "插件数据不是对象",
-        )),
+        _ => Err(RpcError::new(error_codes::HOST_ERROR, "插件数据不是对象")),
     }
 }
 
 pub(crate) fn write_map(path: &Path, map: &Map<String, Value>) -> Result<(), RpcError> {
-    let raw = serde_json::to_vec_pretty(&Value::Object(map.clone()))
-        .map_err(|err| RpcError::new(error_codes::HOST_ERROR, format!("序列化插件数据失败：{err}")))?;
+    let raw = serde_json::to_vec_pretty(&Value::Object(map.clone())).map_err(|err| {
+        RpcError::new(
+            error_codes::HOST_ERROR,
+            format!("序列化插件数据失败：{err}"),
+        )
+    })?;
     if raw.len() > MAX_TOTAL_BYTES {
         return Err(RpcError::new(
             error_codes::INVALID_REQUEST,
-            format!("插件数据总量超过上限 {} MB", MAX_TOTAL_BYTES / (1024 * 1024)),
+            format!(
+                "插件数据总量超过上限 {} MB",
+                MAX_TOTAL_BYTES / (1024 * 1024)
+            ),
         ));
     }
     write_atomic(path, &raw).map_err(|err| RpcError::new(error_codes::HOST_ERROR, err.to_string()))
 }
-
 
 pub(crate) fn remove_plugin_data(data_dir: &Path, plugin_id: &str) -> Result<(), String> {
     let dir = plugin_data_dir(data_dir, plugin_id);

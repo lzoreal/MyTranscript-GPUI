@@ -64,11 +64,12 @@ impl AppState {
                 .justify_between()
                 .pb(px(6.))
                 .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(px(2.))
-                        .child(div().text_size(crate::ui::fs(13.)).text_color(p.ink).child("播放工具")),
+                    div().flex().flex_col().gap(px(2.)).child(
+                        div()
+                            .text_size(crate::ui::fs(13.))
+                            .text_color(p.ink)
+                            .child("播放工具"),
+                    ),
                 )
                 .child(
                     div()
@@ -292,7 +293,12 @@ impl AppState {
             .py(px(11.))
             .border_b_1()
             .border_color(p.line2)
-            .child(div().text_size(crate::ui::fs(11.5)).text_color(p.muted).child("音量"))
+            .child(
+                div()
+                    .text_size(crate::ui::fs(11.5))
+                    .text_color(p.muted)
+                    .child("音量"),
+            )
             .child(
                 div()
                     .flex()

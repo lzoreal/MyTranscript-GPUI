@@ -10,9 +10,9 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use jni::JNIEnv;
+use jni::JavaVM;
 use jni::objects::{GlobalRef, JObject, JString, JValue};
 use jni::sys::{jboolean, jint, jlong, jstring};
-use jni::JavaVM;
 use mt_plugin_embedded::in_process_host_factory;
 use mt_plugin_manager::{
     CredentialProtector, ManagerConfig, Permission, PluginLogEntry, PluginManager, PluginSummary,
@@ -20,11 +20,14 @@ use mt_plugin_manager::{
 };
 use serde_json::{Value, json};
 
-const SAMPLE_MANIFEST: &str = include_str!("../../../assets/plugin-samples/archive-audio/manifest.json");
+const SAMPLE_MANIFEST: &str =
+    include_str!("../../../assets/plugin-samples/archive-audio/manifest.json");
 const SAMPLE_ENTRY: &str = include_str!("../../../assets/plugin-samples/archive-audio/main.mjs");
-const MUSIC_HOME_MANIFEST: &str = include_str!("../../../assets/plugin-samples/music-home/manifest.json");
+const MUSIC_HOME_MANIFEST: &str =
+    include_str!("../../../assets/plugin-samples/music-home/manifest.json");
 const MUSIC_HOME_ENTRY: &str = include_str!("../../../assets/plugin-samples/music-home/main.mjs");
-const BUILTIN_LX_SCRIPT: &str = include_str!("../../../assets/plugin-samples/lx/lx-music-source.js");
+const BUILTIN_LX_SCRIPT: &str =
+    include_str!("../../../assets/plugin-samples/lx/lx-music-source.js");
 const AGP_PLUGIN_VERSION: jint = 1;
 
 struct AndroidKeystoreProtector {
@@ -69,8 +72,13 @@ impl AndroidKeystoreProtector {
         let input_js = env
             .new_string(input_hex)
             .map_err(|err| format!("input string: {err}"))?;
-        let method_name = if method == "encrypt" { "encrypt" } else { "decrypt" };
-        let sig = "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;";
+        let method_name = if method == "encrypt" {
+            "encrypt"
+        } else {
+            "decrypt"
+        };
+        let sig =
+            "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;";
         let ret = match env.call_static_method(
             &self.keystore_class,
             method_name,
@@ -237,16 +245,27 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeStar
     data_dir: JString<'local>,
     legacy_dir: JString<'local>,
 ) -> jstring {
-    let plugins_dir = match jstr_or_error(&mut env, &plugins_dir) { Ok(v) => v, Err(e) => return e };
-    let data_dir = match jstr_or_error(&mut env, &data_dir) { Ok(v) => v, Err(e) => return e };
-    let legacy_dir = match jstr_or_error(&mut env, &legacy_dir) { Ok(v) => v, Err(e) => return e };
+    let plugins_dir = match jstr_or_error(&mut env, &plugins_dir) {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
+    let data_dir = match jstr_or_error(&mut env, &data_dir) {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
+    let legacy_dir = match jstr_or_error(&mut env, &legacy_dir) {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
     let vm = match env.get_java_vm() {
         Ok(v) => v,
         Err(err) => return to_jstring(&mut env, &error_json(&format!("get java vm: {err}"))),
     };
     let context_global = match env.new_global_ref(&context) {
         Ok(v) => v,
-        Err(err) => return to_jstring(&mut env, &error_json(&format!("global ref context: {err}"))),
+        Err(err) => {
+            return to_jstring(&mut env, &error_json(&format!("global ref context: {err}")));
+        }
     };
     // 趁还在 Java 调用线程（FindClass 能沿调用方 ClassLoader 找到 app 类）把凭据类缓存下来，
     // 后续网络/存储线程只用这个 GlobalRef 调静态方法。
@@ -255,12 +274,18 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeStar
             Ok(v) => v,
             Err(err) => {
                 let _ = env.exception_clear();
-                return to_jstring(&mut env, &error_json(&format!("global ref keystore: {err}")));
+                return to_jstring(
+                    &mut env,
+                    &error_json(&format!("global ref keystore: {err}")),
+                );
             }
         },
         Err(err) => {
             let _ = env.exception_clear();
-            return to_jstring(&mut env, &error_json(&format!("find PluginCredentialStore: {err}")));
+            return to_jstring(
+                &mut env,
+                &error_json(&format!("find PluginCredentialStore: {err}")),
+            );
         }
     };
     guard(&mut env, move || {
@@ -269,7 +294,9 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeStar
                 .lock()
                 .map_err(|_| "plugin manager lock poisoned".to_string())?;
             if let Some(existing) = slot.as_ref() {
-                return Ok(json!({ "alreadyStarted": true, "hostRunning": existing.host_running() }));
+                return Ok(
+                    json!({ "alreadyStarted": true, "hostRunning": existing.host_running() }),
+                );
             }
         }
         let protector: Arc<dyn CredentialProtector> = Arc::new(AndroidKeystoreProtector {
@@ -344,13 +371,18 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeList
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeInstallSample<'local>(
+pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeInstallSample<
+    'local,
+>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
 ) -> jstring {
     guard(&mut env, || {
         let manager = current_manager()?;
-        let staging = manager.config().data_dir.join("sample-staging-archive-audio");
+        let staging = manager
+            .config()
+            .data_dir
+            .join("sample-staging-archive-audio");
         std::fs::create_dir_all(staging.join("archive-audio"))
             .map_err(|err| format!("创建示例暂存目录失败：{err}"))?;
         std::fs::write(staging.join("archive-audio/manifest.json"), SAMPLE_MANIFEST)
@@ -365,7 +397,9 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeInst
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeInstallMusicHome<'local>(
+pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeInstallMusicHome<
+    'local,
+>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
 ) -> jstring {
@@ -374,8 +408,11 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeInst
         let staging = manager.config().data_dir.join("sample-staging-music-home");
         std::fs::create_dir_all(staging.join("music-home"))
             .map_err(|err| format!("创建音乐首页暂存目录失败：{err}"))?;
-        std::fs::write(staging.join("music-home/manifest.json"), MUSIC_HOME_MANIFEST)
-            .map_err(|err| format!("写入音乐首页清单失败：{err}"))?;
+        std::fs::write(
+            staging.join("music-home/manifest.json"),
+            MUSIC_HOME_MANIFEST,
+        )
+        .map_err(|err| format!("写入音乐首页清单失败：{err}"))?;
         std::fs::write(staging.join("music-home/main.mjs"), MUSIC_HOME_ENTRY)
             .map_err(|err| format!("写入音乐首页脚本失败：{err}"))?;
         // 内置音乐首页随 APK 升级：已安装且内容一致时直接返回，避免每次启动重载；
@@ -430,7 +467,10 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeInst
     _this: JObject<'local>,
     dir: JString<'local>,
 ) -> jstring {
-    let dir = match jstr_or_error(&mut env, &dir) { Ok(v) => v, Err(e) => return e };
+    let dir = match jstr_or_error(&mut env, &dir) {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
     guard(&mut env, move || {
         let manager = current_manager()?;
         let summary = manager
@@ -446,7 +486,10 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeInst
     _this: JObject<'local>,
     zip: JString<'local>,
 ) -> jstring {
-    let zip = match jstr_or_error(&mut env, &zip) { Ok(v) => v, Err(e) => return e };
+    let zip = match jstr_or_error(&mut env, &zip) {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
     guard(&mut env, move || {
         let manager = current_manager()?;
         let summary = manager
@@ -457,12 +500,17 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeInst
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeInstallLxScript<'local>(
+pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeInstallLxScript<
+    'local,
+>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     path: JString<'local>,
 ) -> jstring {
-    let path = match jstr_or_error(&mut env, &path) { Ok(v) => v, Err(e) => return e };
+    let path = match jstr_or_error(&mut env, &path) {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
     guard(&mut env, move || {
         let manager = current_manager()?;
         let summary = manager
@@ -474,7 +522,9 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeInst
 
 /// 测试期内置洛雪脚本：与音乐首页一样随 APK 自带，已装过同一脚本时直接复用，不重复安装。
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeInstallBuiltinLxScript<'local>(
+pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeInstallBuiltinLxScript<
+    'local,
+>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
 ) -> jstring {
@@ -503,7 +553,9 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeTrus
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeSetRequireSignature<'local>(
+pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeSetRequireSignature<
+    'local,
+>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     require: jboolean,
@@ -518,12 +570,17 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeSetR
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeAddTrustedKey<'local>(
+pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeAddTrustedKey<
+    'local,
+>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     key: JString<'local>,
 ) -> jstring {
-    let key = match jstr_or_error(&mut env, &key) { Ok(v) => v, Err(e) => return e };
+    let key = match jstr_or_error(&mut env, &key) {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
     guard(&mut env, move || {
         let manager = current_manager()?;
         let normalized = manager
@@ -534,12 +591,17 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeAddT
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeRemoveTrustedKey<'local>(
+pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeRemoveTrustedKey<
+    'local,
+>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     key: JString<'local>,
 ) -> jstring {
-    let key = match jstr_or_error(&mut env, &key) { Ok(v) => v, Err(e) => return e };
+    let key = match jstr_or_error(&mut env, &key) {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
     guard(&mut env, move || {
         let manager = current_manager()?;
         manager
@@ -550,7 +612,9 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeRemo
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeNextTriggerDueMs<'local>(
+pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeNextTriggerDueMs<
+    'local,
+>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
 ) -> jstring {
@@ -567,8 +631,14 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeEnab
     plugin_id: JString<'local>,
     permissions_json: JString<'local>,
 ) -> jstring {
-    let plugin_id = match jstr_or_error(&mut env, &plugin_id) { Ok(v) => v, Err(e) => return e };
-    let permissions_raw = match jstr_or_error(&mut env, &permissions_json) { Ok(v) => v, Err(e) => return e };
+    let plugin_id = match jstr_or_error(&mut env, &plugin_id) {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
+    let permissions_raw = match jstr_or_error(&mut env, &permissions_json) {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
     guard(&mut env, move || {
         let permissions = parse_permissions(&permissions_raw)?;
         let manager = current_manager()?;
@@ -586,7 +656,10 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeDisa
     _this: JObject<'local>,
     plugin_id: JString<'local>,
 ) -> jstring {
-    let plugin_id = match jstr_or_error(&mut env, &plugin_id) { Ok(v) => v, Err(e) => return e };
+    let plugin_id = match jstr_or_error(&mut env, &plugin_id) {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
     guard(&mut env, move || {
         let manager = current_manager()?;
         manager
@@ -597,14 +670,22 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeDisa
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeUpdatePermissions<'local>(
+pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeUpdatePermissions<
+    'local,
+>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     plugin_id: JString<'local>,
     permissions_json: JString<'local>,
 ) -> jstring {
-    let plugin_id = match jstr_or_error(&mut env, &plugin_id) { Ok(v) => v, Err(e) => return e };
-    let permissions_raw = match jstr_or_error(&mut env, &permissions_json) { Ok(v) => v, Err(e) => return e };
+    let plugin_id = match jstr_or_error(&mut env, &plugin_id) {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
+    let permissions_raw = match jstr_or_error(&mut env, &permissions_json) {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
     guard(&mut env, move || {
         let permissions = parse_permissions(&permissions_raw)?;
         let manager = current_manager()?;
@@ -622,7 +703,10 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeUnin
     plugin_id: JString<'local>,
     delete_data: jboolean,
 ) -> jstring {
-    let plugin_id = match jstr_or_error(&mut env, &plugin_id) { Ok(v) => v, Err(e) => return e };
+    let plugin_id = match jstr_or_error(&mut env, &plugin_id) {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
     guard(&mut env, move || {
         let manager = current_manager()?;
         manager
@@ -640,9 +724,18 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeInvo
     method: JString<'local>,
     params_json: JString<'local>,
 ) -> jstring {
-    let plugin_id = match jstr_or_error(&mut env, &plugin_id) { Ok(v) => v, Err(e) => return e };
-    let method = match jstr_or_error(&mut env, &method) { Ok(v) => v, Err(e) => return e };
-    let params_raw = match jstr_or_error(&mut env, &params_json) { Ok(v) => v, Err(e) => return e };
+    let plugin_id = match jstr_or_error(&mut env, &plugin_id) {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
+    let method = match jstr_or_error(&mut env, &method) {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
+    let params_raw = match jstr_or_error(&mut env, &params_json) {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
     guard(&mut env, move || {
         let params: Value =
             serde_json::from_str(&params_raw).map_err(|err| format!("参数 JSON 无效：{err}"))?;
@@ -660,8 +753,14 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeRend
     plugin_id: JString<'local>,
     params_json: JString<'local>,
 ) -> jstring {
-    let plugin_id = match jstr_or_error(&mut env, &plugin_id) { Ok(v) => v, Err(e) => return e };
-    let params_raw = match jstr_or_error(&mut env, &params_json) { Ok(v) => v, Err(e) => return e };
+    let plugin_id = match jstr_or_error(&mut env, &plugin_id) {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
+    let params_raw = match jstr_or_error(&mut env, &params_json) {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
     guard(&mut env, move || {
         let params: Value =
             serde_json::from_str(&params_raw).map_err(|err| format!("参数 JSON 无效：{err}"))?;
@@ -680,19 +779,29 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeRend
     slot: JString<'local>,
     params_json: JString<'local>,
 ) -> jstring {
-    let slot = match jstr_or_error(&mut env, &slot) { Ok(v) => v, Err(e) => return e };
-    let params_raw = match jstr_or_error(&mut env, &params_json) { Ok(v) => v, Err(e) => return e };
+    let slot = match jstr_or_error(&mut env, &slot) {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
+    let params_raw = match jstr_or_error(&mut env, &params_json) {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
     guard(&mut env, move || {
         let params: Value =
             serde_json::from_str(&params_raw).map_err(|err| format!("参数 JSON 无效：{err}"))?;
         let manager = current_manager()?;
-        let mounts = manager.render_slot(&slot, params).map_err(|err| err.to_string())?;
+        let mounts = manager
+            .render_slot(&slot, params)
+            .map_err(|err| err.to_string())?;
         serde_json::to_value(mounts).map_err(|err| err.to_string())
     })
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeRenderOverlays<'local>(
+pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeRenderOverlays<
+    'local,
+>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
 ) -> jstring {
@@ -709,7 +818,10 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeLogs
     _this: JObject<'local>,
     plugin_id: JString<'local>,
 ) -> jstring {
-    let plugin_id = match jstr_or_error(&mut env, &plugin_id) { Ok(v) => v, Err(e) => return e };
+    let plugin_id = match jstr_or_error(&mut env, &plugin_id) {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
     guard(&mut env, move || {
         let manager = current_manager()?;
         let logs: Vec<Value> = manager.logs(&plugin_id).iter().map(log_json).collect();
@@ -723,7 +835,10 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeClea
     _this: JObject<'local>,
     plugin_id: JString<'local>,
 ) -> jstring {
-    let plugin_id = match jstr_or_error(&mut env, &plugin_id) { Ok(v) => v, Err(e) => return e };
+    let plugin_id = match jstr_or_error(&mut env, &plugin_id) {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
     guard(&mut env, move || {
         let manager = current_manager()?;
         manager.clear_logs(&plugin_id);
@@ -734,15 +849,20 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeClea
 /// 主程序把真实书库 / 设置 / 播放器 / 笔记快照 JSON 写入共享能力提供者。
 /// JSON 形状：`{ "library": {shows, episodes}, "settings": {...}, "player": {...}, "notes": [...] }`。
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeUpdateCapabilities<'local>(
+pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeUpdateCapabilities<
+    'local,
+>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     snapshot_json: JString<'local>,
 ) -> jstring {
-    let raw = match jstr_or_error(&mut env, &snapshot_json) { Ok(v) => v, Err(e) => return e };
+    let raw = match jstr_or_error(&mut env, &snapshot_json) {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
     guard(&mut env, move || {
-        let value: Value = serde_json::from_str(&raw)
-            .map_err(|err| format!("能力快照 JSON 无效：{err}"))?;
+        let value: Value =
+            serde_json::from_str(&raw).map_err(|err| format!("能力快照 JSON 无效：{err}"))?;
         let provider = capability_provider();
         if let Some(library) = value.get("library").filter(|v| v.is_object()) {
             provider.set_library(library.clone());
@@ -768,7 +888,9 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeUpda
 
 /// 取走插件发起的写命令（JSON 数组），由主程序 UI 线程序列化应用。
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeDrainCommands<'local>(
+pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeDrainCommands<
+    'local,
+>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
 ) -> jstring {
@@ -776,11 +898,13 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeDrai
         let commands: Vec<Value> = capability_provider()
             .drain_commands()
             .into_iter()
-            .map(|cmd| json!({
-                "pluginId": cmd.plugin_id,
-                "method": cmd.method,
-                "params": cmd.params,
-            }))
+            .map(|cmd| {
+                json!({
+                    "pluginId": cmd.plugin_id,
+                    "method": cmd.method,
+                    "params": cmd.params,
+                })
+            })
             .collect();
         Ok(json!(commands))
     })
@@ -816,8 +940,14 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeEmit
     topic: JString<'local>,
     payload_json: JString<'local>,
 ) -> jstring {
-    let topic = match jstr_or_error(&mut env, &topic) { Ok(v) => v, Err(e) => return e };
-    let payload_raw = match jstr_or_error(&mut env, &payload_json) { Ok(v) => v, Err(e) => return e };
+    let topic = match jstr_or_error(&mut env, &topic) {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
+    let payload_raw = match jstr_or_error(&mut env, &payload_json) {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
     guard(&mut env, move || {
         let payload: Value = serde_json::from_str(&payload_raw)
             .map_err(|err| format!("事件载荷 JSON 无效：{err}"))?;

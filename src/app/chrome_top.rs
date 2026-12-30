@@ -493,16 +493,19 @@ impl AppState {
                                     .child(title),
                             )
                             .when(!surv && !p.pack.island() && !maxi && !mt, |d| {
-                                d.child(div().text_size(crate::ui::fs(10.5)).text_color(p.muted).child(
-                                    format!(
-                                        "· {}",
-                                        if self.prefs.pack() == crate::theme::Pack::None {
-                                            self.prefs.kind().label()
-                                        } else {
-                                            self.prefs.pack().label()
-                                        }
-                                    ),
-                                ))
+                                d.child(
+                                    div()
+                                        .text_size(crate::ui::fs(10.5))
+                                        .text_color(p.muted)
+                                        .child(format!(
+                                            "· {}",
+                                            if self.prefs.pack() == crate::theme::Pack::None {
+                                                self.prefs.kind().label()
+                                            } else {
+                                                self.prefs.pack().label()
+                                            }
+                                        )),
+                                )
                             }),
                     ),
             )

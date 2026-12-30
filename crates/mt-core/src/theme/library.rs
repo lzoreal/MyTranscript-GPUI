@@ -134,8 +134,16 @@ impl ThemeLibrary {
         let mut out = Vec::new();
         for spec in &self.themes {
             for asset in &spec.assets {
-                let referenced = spec.background.light.as_ref().is_some_and(|l| l.asset == asset.id)
-                    || spec.background.dark.as_ref().is_some_and(|l| l.asset == asset.id)
+                let referenced = spec
+                    .background
+                    .light
+                    .as_ref()
+                    .is_some_and(|l| l.asset == asset.id)
+                    || spec
+                        .background
+                        .dark
+                        .as_ref()
+                        .is_some_and(|l| l.asset == asset.id)
                     || spec
                         .style
                         .card_background
@@ -402,7 +410,11 @@ impl ThemeLibrary {
     }
 
     /// 解析指定主题/模式（应用混搭）。
-    pub fn resolved_for(&self, id: &str, mode: ThemeMode) -> Option<Result<ResolvedTheme, ThemeError>> {
+    pub fn resolved_for(
+        &self,
+        id: &str,
+        mode: ThemeMode,
+    ) -> Option<Result<ResolvedTheme, ThemeError>> {
         let spec = self.effective_spec(id)?;
         Some(spec.resolve(mode))
     }

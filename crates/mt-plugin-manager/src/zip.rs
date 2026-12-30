@@ -122,7 +122,10 @@ fn read_entries(data: &[u8]) -> Result<Vec<ZipEntry>, ManagerError> {
             "zip 插件包文件数超过上限 {MAX_ZIP_FILES}"
         )));
     }
-    if cd_offset.checked_add(cd_size).is_none_or(|end| end > data.len()) {
+    if cd_offset
+        .checked_add(cd_size)
+        .is_none_or(|end| end > data.len())
+    {
         return Err(ManagerError::Manifest("zip 中央目录越界".into()));
     }
     let mut entries = Vec::with_capacity(total_entries);
@@ -155,7 +158,10 @@ fn read_entries(data: &[u8]) -> Result<Vec<ZipEntry>, ManagerError> {
                 MAX_ZIP_ENTRY_BYTES / (1024 * 1024)
             )));
         }
-        if compressed_size == 0xFFFF_FFFF || uncompressed_size == 0xFFFF_FFFF || local_offset == 0xFFFF_FFFF {
+        if compressed_size == 0xFFFF_FFFF
+            || uncompressed_size == 0xFFFF_FFFF
+            || local_offset == 0xFFFF_FFFF
+        {
             return Err(ManagerError::Manifest("暂不支持 zip64 插件包".into()));
         }
         entries.push(ZipEntry {
@@ -381,7 +387,11 @@ mod tests {
         let dir = temp_dir("ok");
         let zip = make_zip(&[
             ("pkg/manifest.json", br#"{"id":"demo"}"#, false),
-            ("pkg/main.mjs", b"export default {}; // hello hello hello", true),
+            (
+                "pkg/main.mjs",
+                b"export default {}; // hello hello hello",
+                true,
+            ),
         ]);
         extract_zip(&zip, &dir).unwrap();
         let root = locate_package_root(&dir).unwrap();
@@ -399,7 +409,10 @@ mod tests {
         assert!(sanitize_entry_path("a/../../evil.mjs").is_err());
         assert!(sanitize_entry_path("/abs.mjs").is_err());
         assert!(sanitize_entry_path("C:/evil.mjs").is_err());
-        assert_eq!(sanitize_entry_path("a/b.mjs").unwrap(), Some(PathBuf::from("a/b.mjs")));
+        assert_eq!(
+            sanitize_entry_path("a/b.mjs").unwrap(),
+            Some(PathBuf::from("a/b.mjs"))
+        );
 
         let dir = temp_dir("bad");
         let zip = make_zip(&[("../evil.mjs", b"x", false)]);

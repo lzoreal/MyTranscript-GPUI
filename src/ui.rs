@@ -1,7 +1,9 @@
 //! 复用件：字距、眉标、分区标题、芯片、生成封面、开关、进度线。
 
 use gpui::prelude::*;
-use gpui::{AnimationExt, Div, FontWeight, Pixels, div, linear_color_stop, linear_gradient, px, rgb};
+use gpui::{
+    AnimationExt, Div, FontWeight, Pixels, div, linear_color_stop, linear_gradient, px, rgb,
+};
 
 /// 无障碍全局字体缩放：进程级 f32 位模式，默认 1.0（乘 1.0 像素结果不变）。
 static FONT_SCALE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x3f80_0000);
@@ -156,8 +158,12 @@ pub fn section_head(p: &Palette, title: &str, tail: &str, accent_tail: bool) -> 
             .border_color(if p.pack.island() { p.line2 } else { p.line })
             .child(
                 div()
-                    .when(small, |d| d.font_family("Consolas").text_size(crate::ui::fs(11.)))
-                    .when(!small, |d| d.font_family(p.font()).text_size(crate::ui::fs(13.)))
+                    .when(small, |d| {
+                        d.font_family("Consolas").text_size(crate::ui::fs(11.))
+                    })
+                    .when(!small, |d| {
+                        d.font_family(p.font()).text_size(crate::ui::fs(13.))
+                    })
                     .text_color(p.ink)
                     .child(if small {
                         tracked(&title.to_uppercase())

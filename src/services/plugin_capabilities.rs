@@ -87,8 +87,14 @@ fn snapshot_library(app: &AppState) -> Value {
         .map(|ep| {
             let mut value = serde_json::to_value(ep).unwrap_or_else(|_| json!({}));
             if let Some(obj) = value.as_object_mut() {
-                obj.insert("favorite".into(), json!(library.favorites().contains(&ep.id)));
-                obj.insert("bookmarked".into(), json!(library.bookmarks().iter().any(|b| b.ep == ep.id)));
+                obj.insert(
+                    "favorite".into(),
+                    json!(library.favorites().contains(&ep.id)),
+                );
+                obj.insert(
+                    "bookmarked".into(),
+                    json!(library.bookmarks().iter().any(|b| b.ep == ep.id)),
+                );
                 obj.insert("displayTitle".into(), json!(ep.title));
             }
             value
@@ -259,21 +265,96 @@ fn apply_command(app: &mut AppState, command: CapabilityCommand) -> bool {
             let value = command.params.get("value").cloned().unwrap_or(Value::Null);
             let p = &mut app.prefs;
             match key {
-                "reducedMotion" => value.as_bool().map(|v| { *p.reduced_motion_mut() = v; }).is_some(),
-                "preservePitch" => value.as_bool().map(|v| { *p.preserve_pitch_mut() = v; }).is_some(),
-                "autoNext" => value.as_bool().map(|v| { *p.auto_next_mut() = v; }).is_some(),
-                "advanceSecs" => value.as_u64().map(|v| { *p.advance_secs_mut() = v.min(120) as u32; }).is_some(),
-                "singleStream" => value.as_bool().map(|v| { *p.single_stream_mut() = v; }).is_some(),
-                "remember" => value.as_bool().map(|v| { *p.remember_mut() = v; }).is_some(),
-                "skipAds" => value.as_bool().map(|v| { *p.skip_ads_mut() = v; }).is_some(),
-                "skipSilence" => value.as_bool().map(|v| { *p.skip_silence_mut() = v; }).is_some(),
-                "loudness" => value.as_bool().map(|v| { *p.loudness_mut() = v; }).is_some(),
-                "speed" => value.as_f64().map(|v| { *p.speed_mut() = (v as f32).clamp(0.5, 4.0); }).is_some(),
-                "bilingual" => value.as_bool().map(|v| { *p.bilingual_mut() = v; }).is_some(),
-                "wordMode" => value.as_bool().map(|v| { *p.word_mode_mut() = v; }).is_some(),
-                "subtitlesOn" => value.as_bool().map(|v| { *p.subtitles_on_mut() = v; }).is_some(),
-                "translateAuto" => value.as_bool().map(|v| { *p.translate_auto_mut() = v; }).is_some(),
-                "autoDownload" => value.as_bool().map(|v| { *p.auto_download_mut() = v; }).is_some(),
+                "reducedMotion" => value
+                    .as_bool()
+                    .map(|v| {
+                        *p.reduced_motion_mut() = v;
+                    })
+                    .is_some(),
+                "preservePitch" => value
+                    .as_bool()
+                    .map(|v| {
+                        *p.preserve_pitch_mut() = v;
+                    })
+                    .is_some(),
+                "autoNext" => value
+                    .as_bool()
+                    .map(|v| {
+                        *p.auto_next_mut() = v;
+                    })
+                    .is_some(),
+                "advanceSecs" => value
+                    .as_u64()
+                    .map(|v| {
+                        *p.advance_secs_mut() = v.min(120) as u32;
+                    })
+                    .is_some(),
+                "singleStream" => value
+                    .as_bool()
+                    .map(|v| {
+                        *p.single_stream_mut() = v;
+                    })
+                    .is_some(),
+                "remember" => value
+                    .as_bool()
+                    .map(|v| {
+                        *p.remember_mut() = v;
+                    })
+                    .is_some(),
+                "skipAds" => value
+                    .as_bool()
+                    .map(|v| {
+                        *p.skip_ads_mut() = v;
+                    })
+                    .is_some(),
+                "skipSilence" => value
+                    .as_bool()
+                    .map(|v| {
+                        *p.skip_silence_mut() = v;
+                    })
+                    .is_some(),
+                "loudness" => value
+                    .as_bool()
+                    .map(|v| {
+                        *p.loudness_mut() = v;
+                    })
+                    .is_some(),
+                "speed" => value
+                    .as_f64()
+                    .map(|v| {
+                        *p.speed_mut() = (v as f32).clamp(0.5, 4.0);
+                    })
+                    .is_some(),
+                "bilingual" => value
+                    .as_bool()
+                    .map(|v| {
+                        *p.bilingual_mut() = v;
+                    })
+                    .is_some(),
+                "wordMode" => value
+                    .as_bool()
+                    .map(|v| {
+                        *p.word_mode_mut() = v;
+                    })
+                    .is_some(),
+                "subtitlesOn" => value
+                    .as_bool()
+                    .map(|v| {
+                        *p.subtitles_on_mut() = v;
+                    })
+                    .is_some(),
+                "translateAuto" => value
+                    .as_bool()
+                    .map(|v| {
+                        *p.translate_auto_mut() = v;
+                    })
+                    .is_some(),
+                "autoDownload" => value
+                    .as_bool()
+                    .map(|v| {
+                        *p.auto_download_mut() = v;
+                    })
+                    .is_some(),
                 _ => false,
             }
         }

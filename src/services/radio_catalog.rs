@@ -101,8 +101,7 @@ fn fetch_text(agent: &ureq::Agent, url: &str, limit: u64) -> Result<String, Stri
 
 /// 进入电台页时后台检查一次更新时间；首次无缓存拉完整目录，之后优先沿增量链更新。
 pub(crate) fn spawn_sync() {
-    if crate::probe::on("MYT_NO_RADIO_UPDATE_SYNC")
-        || crate::probe::var("MYT_RADIO_SEED").is_some()
+    if crate::probe::on("MYT_NO_RADIO_UPDATE_SYNC") || crate::probe::var("MYT_RADIO_SEED").is_some()
     {
         return;
     }
@@ -267,7 +266,11 @@ mod tests {
                             .find(|(suffix, _)| path.ends_with(suffix))
                             .map(|(_, b)| *b)
                             .unwrap_or("");
-                        let status = if body.is_empty() { "404 Not Found" } else { "200 OK" };
+                        let status = if body.is_empty() {
+                            "404 Not Found"
+                        } else {
+                            "200 OK"
+                        };
                         let reply = format!(
                             "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                             body.len()
@@ -313,7 +316,10 @@ mod tests {
         assert!(is_different("2026-12-29T00:00:00Z", ""));
         assert!(is_different("2026-12-29T00:00:00Z", "2026-12-28T00:00:00Z"));
         assert!(is_different("2026-12-28T00:00:00Z", "2026-12-29T00:00:00Z"));
-        assert!(!is_different("2026-12-29T00:00:00Z", "2026-12-29T00:00:00Z"));
+        assert!(!is_different(
+            "2026-12-29T00:00:00Z",
+            "2026-12-29T00:00:00Z"
+        ));
         assert!(!is_different("", "2026-12-29T00:00:00Z"));
     }
 
@@ -328,7 +334,8 @@ mod tests {
 
     #[test]
     fn full_catalog_is_fetched_and_cached_from_http_source() {
-        let version = r#"{"schema":1,"generatedAt":"2026-12-29T00:00:00Z","file":"radio-catalog-full.json"}"#;
+        let version =
+            r#"{"schema":1,"generatedAt":"2026-12-29T00:00:00Z","file":"radio-catalog-full.json"}"#;
         let body = r#"[{"stationuuid":"b","name":"B","url_resolved":"https://b.example/stream","favicon":"https://b.example/icon.png"}]"#;
         let (base, server) = spawn_server(
             vec![
@@ -340,9 +347,20 @@ mod tests {
         let dir = temp_dir("fetch");
         sync_once(&format!("{base}/radio-catalog-full.json"), &dir, false);
         let paths = server.join().unwrap();
-        assert!(paths.iter().any(|p| p.ends_with("/radio-catalog-full-version.json")));
-        assert!(paths.iter().any(|p| p.ends_with("/radio-catalog-full.json")));
-        assert_eq!(std::fs::read_to_string(dir.join("radio-catalog-full.json")).unwrap(), body);
+        assert!(
+            paths
+                .iter()
+                .any(|p| p.ends_with("/radio-catalog-full-version.json"))
+        );
+        assert!(
+            paths
+                .iter()
+                .any(|p| p.ends_with("/radio-catalog-full.json"))
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.join("radio-catalog-full.json")).unwrap(),
+            body
+        );
         let v = crate::feed::parse_radio_version(
             &std::fs::read_to_string(dir.join("radio-catalog-full-version.json")).unwrap(),
         )
@@ -353,17 +371,30 @@ mod tests {
 
     #[test]
     fn same_version_skips_full_catalog_download() {
-        let version = r#"{"schema":1,"generatedAt":"2026-12-29T00:00:00Z","file":"radio-catalog-full.json"}"#;
+        let version =
+            r#"{"schema":1,"generatedAt":"2026-12-29T00:00:00Z","file":"radio-catalog-full.json"}"#;
         let (base, server) = spawn_server(vec![("/radio-catalog-full-version.json", version)], 2);
         let dir = temp_dir("skip");
-        let original = r#"[{"stationuuid":"a","name":"A","url_resolved":"https://a.example/stream"}]"#;
+        let original =
+            r#"[{"stationuuid":"a","name":"A","url_resolved":"https://a.example/stream"}]"#;
         std::fs::write(dir.join("radio-catalog-full.json"), original).unwrap();
         std::fs::write(dir.join("radio-catalog-full-version.json"), version).unwrap();
         sync_once(&format!("{base}/radio-catalog-full.json"), &dir, false);
         let paths = server.join().unwrap();
-        assert!(paths.iter().any(|p| p.ends_with("/radio-catalog-full-version.json")));
-        assert!(!paths.iter().any(|p| p.ends_with("/radio-catalog-full.json")));
-        assert_eq!(std::fs::read_to_string(dir.join("radio-catalog-full.json")).unwrap(), original);
+        assert!(
+            paths
+                .iter()
+                .any(|p| p.ends_with("/radio-catalog-full-version.json"))
+        );
+        assert!(
+            !paths
+                .iter()
+                .any(|p| p.ends_with("/radio-catalog-full.json"))
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.join("radio-catalog-full.json")).unwrap(),
+            original
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -380,18 +411,34 @@ mod tests {
         );
         let dir = temp_dir("delta");
         let original = r#"[{"stationuuid":"a","name":"A","url_resolved":"https://a.example/stream"},{"stationuuid":"b","name":"B","url_resolved":"https://b.example/stream"}]"#;
-        let old_version = r#"{"schema":1,"generatedAt":"2026-12-29T00:00:00Z","file":"radio-catalog-full.json"}"#;
+        let old_version =
+            r#"{"schema":1,"generatedAt":"2026-12-29T00:00:00Z","file":"radio-catalog-full.json"}"#;
         std::fs::write(dir.join("radio-catalog-full.json"), original).unwrap();
         std::fs::write(dir.join("radio-catalog-full-version.json"), old_version).unwrap();
         sync_once(&format!("{base}/radio-catalog-full.json"), &dir, false);
         let paths = server.join().unwrap();
-        assert!(paths.iter().any(|p| p.ends_with("/radio-catalog-full-version.json")));
-        assert!(paths.iter().any(|p| p.ends_with("/radio-catalog-delta-old__new.json")));
-        assert!(!paths.iter().any(|p| p.ends_with("/radio-catalog-full.json")));
+        assert!(
+            paths
+                .iter()
+                .any(|p| p.ends_with("/radio-catalog-full-version.json"))
+        );
+        assert!(
+            paths
+                .iter()
+                .any(|p| p.ends_with("/radio-catalog-delta-old__new.json"))
+        );
+        assert!(
+            !paths
+                .iter()
+                .any(|p| p.ends_with("/radio-catalog-full.json"))
+        );
         let updated = std::fs::read_to_string(dir.join("radio-catalog-full.json")).unwrap();
         let rows: Vec<serde_json::Value> = serde_json::from_str(&updated).unwrap();
         assert_eq!(rows.len(), 2);
-        assert!(rows.iter().any(|r| r["stationuuid"] == "a" && r["name"] == "A New"));
+        assert!(
+            rows.iter()
+                .any(|r| r["stationuuid"] == "a" && r["name"] == "A New")
+        );
         assert!(rows.iter().any(|r| r["stationuuid"] == "c"));
         assert!(!rows.iter().any(|r| r["stationuuid"] == "b"));
         let v = crate::feed::parse_radio_version(

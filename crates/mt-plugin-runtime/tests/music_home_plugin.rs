@@ -34,7 +34,11 @@ impl HostBridge for MusicHost {
                     .unwrap_or(Value::Null))
             }
             "storage.set" => {
-                let key = params.get("key").and_then(Value::as_str).unwrap_or("").to_string();
+                let key = params
+                    .get("key")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string();
                 let value = params.get("value").cloned().unwrap_or(Value::Null);
                 if value.is_null() {
                     self.storage.lock().unwrap().remove(&key);
@@ -59,7 +63,11 @@ impl HostBridge for MusicHost {
                     .unwrap_or(Value::Null))
             }
             "credentials.set" => {
-                let key = params.get("key").and_then(Value::as_str).unwrap_or("").to_string();
+                let key = params
+                    .get("key")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string();
                 let value = params.get("value").cloned().unwrap_or(Value::Null);
                 self.credentials.lock().unwrap().insert(key, value);
                 Ok(json!(true))
@@ -90,7 +98,10 @@ impl HostBridge for MusicHost {
                 if url == "https://interface.music.163.com/eapi/login/qrcode/client/login" {
                     let body = params.get("body").and_then(Value::as_str).unwrap_or("");
                     assert!(body.starts_with("params="), "body: {body}");
-                    assert!(!body.contains("encSecKey="), "eapi must not send encSecKey: {body}");
+                    assert!(
+                        !body.contains("encSecKey="),
+                        "eapi must not send encSecKey: {body}"
+                    );
                     let mut polls = self.polls.lock().unwrap();
                     *polls += 1;
                     if *polls == 1 {
@@ -108,7 +119,10 @@ impl HostBridge for MusicHost {
                 }
                 if url.contains("/weapi/w/nuser/account/get") {
                     let body = params.get("body").and_then(Value::as_str).unwrap_or("");
-                    assert!(body.contains("params=") && body.contains("encSecKey="), "body: {body}");
+                    assert!(
+                        body.contains("params=") && body.contains("encSecKey="),
+                        "body: {body}"
+                    );
                     let cookie = params
                         .get("headers")
                         .and_then(|h| h.get("Cookie"))
@@ -133,7 +147,10 @@ impl HostBridge for MusicHost {
                     format!("unexpected HTTP request in test: {url}"),
                 ))
             }
-            _ => Err(RpcError::new("permission_denied", format!("unexpected host call: {method}"))),
+            _ => Err(RpcError::new(
+                "permission_denied",
+                format!("unexpected host call: {method}"),
+            )),
         }
     }
 }
@@ -151,15 +168,26 @@ fn music_home_login_qr_poll_runs_in_quickjs() {
         .invoke("music.loginQr", json!({ "provider": "netease" }))
         .expect("loginQr succeeds");
     assert_eq!(qr["key"], "QUICKJS-KEY");
-    assert!(qr["imageUrl"].as_str().unwrap_or("").contains("api.qrserver.com"));
+    assert!(
+        qr["imageUrl"]
+            .as_str()
+            .unwrap_or("")
+            .contains("api.qrserver.com")
+    );
 
     let waiting = runtime
-        .invoke("music.loginPoll", json!({ "provider": "netease", "key": "QUICKJS-KEY" }))
+        .invoke(
+            "music.loginPoll",
+            json!({ "provider": "netease", "key": "QUICKJS-KEY" }),
+        )
         .expect("first poll succeeds");
     assert_eq!(waiting["state"], "waiting");
 
     let success = runtime
-        .invoke("music.loginPoll", json!({ "provider": "netease", "key": "QUICKJS-KEY" }))
+        .invoke(
+            "music.loginPoll",
+            json!({ "provider": "netease", "key": "QUICKJS-KEY" }),
+        )
         .expect("second poll succeeds");
     assert_eq!(success["state"], "success");
     // 803 先立即返回成功，资料由 accounts 单独补全，避免单次 poll 里串联两次网络请求。
@@ -182,7 +210,10 @@ fn music_home_login_qr_poll_runs_in_quickjs() {
         .expect("netease auth stored");
     assert!(auth.contains("MUSIC_U=quickjs-token"), "auth: {auth}");
     assert!(auth.contains("NMTID=quickjs-verified"), "auth: {auth}");
-    assert!(!auth.contains("deviceId="), "device login cookie must not be saved: {auth}");
+    assert!(
+        !auth.contains("deviceId="),
+        "device login cookie must not be saved: {auth}"
+    );
     let calls = host.http_calls.lock().unwrap();
     assert!(calls.iter().any(|call| {
         call.get("url")
@@ -192,13 +223,16 @@ fn music_home_login_qr_poll_runs_in_quickjs() {
     let first_poll = calls
         .iter()
         .find(|call| {
-            call.get("url")
-                .and_then(Value::as_str)
-                .is_some_and(|u| u == "https://interface.music.163.com/eapi/login/qrcode/client/login")
+            call.get("url").and_then(Value::as_str).is_some_and(|u| {
+                u == "https://interface.music.163.com/eapi/login/qrcode/client/login"
+            })
         })
         .expect("eapi poll request");
     let body = first_poll.get("body").and_then(Value::as_str).unwrap_or("");
     assert!(body.starts_with("params="), "body: {body}");
     assert!(!body.contains("encSecKey="), "body: {body}");
-    assert!(body[7..].chars().all(|c| c.is_ascii_hexdigit() || c == '%'), "body: {body}");
+    assert!(
+        body[7..].chars().all(|c| c.is_ascii_hexdigit() || c == '%'),
+        "body: {body}"
+    );
 }

@@ -209,7 +209,12 @@ impl AppState {
                 .items_center()
                 .gap(px(6.))
                 .mt(px(2.))
-                .child(div().text_size(crate::ui::fs(10.5)).text_color(p.dim).child("提及"));
+                .child(
+                    div()
+                        .text_size(crate::ui::fs(10.5))
+                        .text_color(p.dim)
+                        .child("提及"),
+                );
             for (i, m) in mentions.iter().enumerate() {
                 let label = format!("{} · {}", m.kind, m.name);
                 row = row.child(

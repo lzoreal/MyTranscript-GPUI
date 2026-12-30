@@ -1014,7 +1014,11 @@ mod tests {
             assert_eq!(resolved.style.serif, palette.serif, "{} serif 不一致", p.id);
             assert_eq!(resolved.style.sharp, palette.sharp, "{} sharp 不一致", p.id);
             let round = hex_color(&palette);
-            assert_eq!(round, resolved.tokens, "{} 经由 Palette 往返后颜色漂移", p.id);
+            assert_eq!(
+                round, resolved.tokens,
+                "{} 经由 Palette 往返后颜色漂移",
+                p.id
+            );
         }
     }
 

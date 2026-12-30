@@ -189,7 +189,12 @@ mod tests {
             RpcMessage::request(1, plugin_methods::HOST_PING, json!({"hello":"world"})),
             RpcMessage::result(1, json!(true)),
             RpcMessage::error(2, RpcError::permission_denied("denied")),
-            RpcMessage::host_call("call-1", "com.example.radio", HOST_CALL_HTTP_REQUEST, json!({})),
+            RpcMessage::host_call(
+                "call-1",
+                "com.example.radio",
+                HOST_CALL_HTTP_REQUEST,
+                json!({}),
+            ),
             RpcMessage::host_result("call-1", json!({"status":200})),
             RpcMessage::host_error("call-2", RpcError::new(error_codes::HOST_ERROR, "boom")),
             RpcMessage::Event {
@@ -209,7 +214,8 @@ mod tests {
         let json = serde_json::to_value(RpcMessage::request(7, "host.ping", json!({}))).unwrap();
         assert_eq!(json["kind"], "rpc_request");
         assert_eq!(json["id"], 7);
-        let json = serde_json::to_value(RpcMessage::host_call("c", "p", "http.request", json!({}))).unwrap();
+        let json = serde_json::to_value(RpcMessage::host_call("c", "p", "http.request", json!({})))
+            .unwrap();
         assert_eq!(json["kind"], "host_call");
         assert_eq!(json["method"], "http.request");
     }

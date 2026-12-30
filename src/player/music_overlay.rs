@@ -27,7 +27,12 @@ impl AppState {
             .loading
             .load(std::sync::atomic::Ordering::Relaxed);
 
-        let initial = ep.title.chars().next().map(|c| c.to_string()).unwrap_or_default();
+        let initial = ep
+            .title
+            .chars()
+            .next()
+            .map(|c| c.to_string())
+            .unwrap_or_default();
         let muted_meta = ep.show.clone();
         let sub = ep.desc.clone();
 
@@ -47,19 +52,15 @@ impl AppState {
 
         // 顶栏：收起
         root = root.child(
-            div()
-                .absolute()
-                .top(px(18.))
-                .right(px(22.))
-                .child(
-                    ui::pill_button(&motion, p, "收起", false)
-                        .id("pv-music-close")
-                        .cursor_pointer()
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            *this.ui.player_open_mut() = false;
-                            cx.notify();
-                        })),
-                ),
+            div().absolute().top(px(18.)).right(px(22.)).child(
+                ui::pill_button(&motion, p, "收起", false)
+                    .id("pv-music-close")
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        *this.ui.player_open_mut() = false;
+                        cx.notify();
+                    })),
+            ),
         );
 
         // 封面
@@ -227,54 +228,53 @@ impl AppState {
         } else {
             (p.ink, p.bg)
         };
-        root = root.child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(16.))
-                .child(
-                    ui::skip_btn(&motion, p, "pv-music-back15", "−15″").on_click(
-                        cx.listener(|this, _, _, cx| {
-                            this.skip_by(-15.);
-                            cx.notify();
-                        }),
-                    ),
-                )
-                .child(
-                    div()
-                        .id("pv-music-play")
-                        .relative()
-                        .size(px(44.))
-                        .rounded(px(999.))
-                        .bg(btn_bg)
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .cursor_pointer()
-                        .child(motion.hover_wash(
-                            "pv-music-play",
-                            gpui::Hsla::from(p.accent2),
-                            px(999.),
-                        ))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.toggle_play();
-                            cx.notify();
-                        }))
-                        .child(icons::icon(
-                            if playing { "pause" } else { "play" },
-                            18.,
-                            btn_fg,
+        root =
+            root.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(16.))
+                    .child(
+                        ui::skip_btn(&motion, p, "pv-music-back15", "−15″").on_click(cx.listener(
+                            |this, _, _, cx| {
+                                this.skip_by(-15.);
+                                cx.notify();
+                            },
                         )),
-                )
-                .child(
-                    ui::skip_btn(&motion, p, "pv-music-fwd30", "+30″").on_click(
+                    )
+                    .child(
+                        div()
+                            .id("pv-music-play")
+                            .relative()
+                            .size(px(44.))
+                            .rounded(px(999.))
+                            .bg(btn_bg)
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .child(motion.hover_wash(
+                                "pv-music-play",
+                                gpui::Hsla::from(p.accent2),
+                                px(999.),
+                            ))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.toggle_play();
+                                cx.notify();
+                            }))
+                            .child(icons::icon(
+                                if playing { "pause" } else { "play" },
+                                18.,
+                                btn_fg,
+                            )),
+                    )
+                    .child(ui::skip_btn(&motion, p, "pv-music-fwd30", "+30″").on_click(
                         cx.listener(|this, _, _, cx| {
                             this.skip_by(30.);
                             cx.notify();
                         }),
-                    ),
-                ),
-        );
+                    )),
+            );
 
         if buffering {
             root = root.child(

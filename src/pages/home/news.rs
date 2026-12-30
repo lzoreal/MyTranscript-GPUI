@@ -334,7 +334,12 @@ impl AppState {
                 .pr(px(12.))
                 .border_t_2()
                 .border_color(p.ink)
-                .child(div().font_family(p.font()).text_size(crate::ui::fs(26.)).child(num))
+                .child(
+                    div()
+                        .font_family(p.font())
+                        .text_size(crate::ui::fs(26.))
+                        .child(num),
+                )
                 .child(
                     div()
                         .mt(px(2.))

@@ -133,7 +133,10 @@ impl AppState {
 
     /// `.study-empty`
     pub(super) fn study_empty(text: impl Into<String>) -> Div {
-        div().py(px(8.)).line_height(crate::ui::fs(21.3)).child(text.into())
+        div()
+            .py(px(8.))
+            .line_height(crate::ui::fs(21.3))
+            .child(text.into())
     }
 
     /// 术语高亮（真壳 `studyAnnotateText`）：标题 / 摘要 / 理由里命中术语表的词

@@ -265,11 +265,16 @@ impl AppState {
                             .child(picked_title),
                     )
                     .when(live.lyrics_versions.len() > 1, |d| {
-                        d.child(div().text_size(crate::ui::fs(10.)).text_color(p.muted).child(format!(
-                            "版本 {} / {}",
-                            live.lyrics_version.min(live.lyrics_versions.len() - 1) + 1,
-                            live.lyrics_versions.len()
-                        )))
+                        d.child(
+                            div()
+                                .text_size(crate::ui::fs(10.))
+                                .text_color(p.muted)
+                                .child(format!(
+                                    "版本 {} / {}",
+                                    live.lyrics_version.min(live.lyrics_versions.len() - 1) + 1,
+                                    live.lyrics_versions.len()
+                                )),
+                        )
                     }),
             );
             if live.lyrics_versions.len() > 1 {
@@ -327,13 +332,16 @@ impl AppState {
                 );
             }
             if live.lyrics.is_empty() && !live.lyrics_loading && !live.lyrics_searching {
-                col = col.child(div().text_size(crate::ui::fs(12.)).text_color(p.muted).child(
-                    if live.lyrics_search_miss {
-                        "可换个关键词再搜"
-                    } else {
-                        "暂无歌词"
-                    },
-                ));
+                col = col.child(
+                    div()
+                        .text_size(crate::ui::fs(12.))
+                        .text_color(p.muted)
+                        .child(if live.lyrics_search_miss {
+                            "可换个关键词再搜"
+                        } else {
+                            "暂无歌词"
+                        }),
+                );
             }
             if !live.lyrics.is_empty() {
                 let pos_ms = (self.library.elapsed() * 1000.0) as i64 + live.lyrics_offset_ms;
@@ -392,7 +400,12 @@ impl AppState {
                             .text_color(p.muted)
                             .child(ui::tracked("今天节目单")),
                     )
-                    .child(div().text_size(crate::ui::fs(10.5)).text_color(p.dim).child(zone)),
+                    .child(
+                        div()
+                            .text_size(crate::ui::fs(10.5))
+                            .text_color(p.dim)
+                            .child(zone),
+                    ),
             );
             if let Some(pg) = current {
                 let time = format!(
@@ -430,7 +443,12 @@ impl AppState {
                             .flex()
                             .items_center()
                             .gap(px(8.))
-                            .child(div().text_size(crate::ui::fs(10.5)).text_color(p.muted).child(time))
+                            .child(
+                                div()
+                                    .text_size(crate::ui::fs(10.5))
+                                    .text_color(p.muted)
+                                    .child(time),
+                            )
                             .child(
                                 div()
                                     .text_size(crate::ui::fs(10.5))
@@ -601,7 +619,12 @@ impl AppState {
                             }))
                             .child(heading),
                     )
-                    .child(div().text_size(crate::ui::fs(12.)).text_color(p.muted).child(subtitle))
+                    .child(
+                        div()
+                            .text_size(crate::ui::fs(12.))
+                            .text_color(p.muted)
+                            .child(subtitle),
+                    )
                     .when(live.lyrics_loading, |d| {
                         d.child(
                             div()

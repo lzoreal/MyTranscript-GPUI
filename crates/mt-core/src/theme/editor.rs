@@ -21,7 +21,11 @@ pub struct ThemeEditField {
     pub default: &'static str,
 }
 
-const fn text(path: &'static str, label: &'static str, placeholder: &'static str) -> ThemeEditField {
+const fn text(
+    path: &'static str,
+    label: &'static str,
+    placeholder: &'static str,
+) -> ThemeEditField {
     ThemeEditField {
         path,
         label,
@@ -95,27 +99,72 @@ pub const THEME_EDIT_FIELDS: &[ThemeEditField] = &[
     text("style.font_title", "标题字体", "例如 Noto Serif SC"),
     text("style.font_mono", "等宽字体", "例如 JetBrains Mono"),
     text_default("layout.shell", "外壳", "side / top", "side"),
-    text_default("layout.home", "首页", "ledger / editorial / shelf / console / spotlight / terminal / glass", "ledger"),
-    text_default("layout.library", "资料库", "grid / list / console / spotlight / terminal / glass", "grid"),
-    text_default("layout.player", "播放器", "dock / stage / split / minimal", "dock"),
-    text_default("layout.transcript", "文字稿", "flow / split / focus / paper", "flow"),
-    text_default("layout.settings", "设置", "sidebar / tabs / cards", "sidebar"),
-    text_default("effects.background", "背景特效", "none / glow / scanlines / grain / ripple", "none"),
+    text_default(
+        "layout.home",
+        "首页",
+        "ledger / editorial / shelf / console / spotlight / terminal / glass",
+        "ledger",
+    ),
+    text_default(
+        "layout.library",
+        "资料库",
+        "grid / list / console / spotlight / terminal / glass",
+        "grid",
+    ),
+    text_default(
+        "layout.player",
+        "播放器",
+        "dock / stage / split / minimal",
+        "dock",
+    ),
+    text_default(
+        "layout.transcript",
+        "文字稿",
+        "flow / split / focus / paper",
+        "flow",
+    ),
+    text_default(
+        "layout.settings",
+        "设置",
+        "sidebar / tabs / cards",
+        "sidebar",
+    ),
+    text_default(
+        "effects.background",
+        "背景特效",
+        "none / glow / scanlines / grain / ripple",
+        "none",
+    ),
     number("effects.intensity", "特效强度", "0..1", "0.5"),
     boolean("effects.cover_glow", "封面辉光"),
     text("background.light.asset", "亮色背景资源", "资源 id"),
-    text_default("background.light.fit", "亮色背景贴合", "cover / contain / stretch / tile", "cover"),
+    text_default(
+        "background.light.fit",
+        "亮色背景贴合",
+        "cover / contain / stretch / tile",
+        "cover",
+    ),
     number("background.light.opacity", "亮色背景透明度", "0..1", ""),
     number("background.light.blur", "亮色背景模糊", "像素", ""),
     number("background.light.dim", "亮色背景暗化", "0..1", ""),
     text("background.dark.asset", "暗色背景资源", "资源 id"),
-    text_default("background.dark.fit", "暗色背景贴合", "cover / contain / stretch / tile", "cover"),
+    text_default(
+        "background.dark.fit",
+        "暗色背景贴合",
+        "cover / contain / stretch / tile",
+        "cover",
+    ),
     number("background.dark.opacity", "暗色背景透明度", "0..1", ""),
     number("background.dark.blur", "暗色背景模糊", "像素", ""),
     number("background.dark.dim", "暗色背景暗化", "0..1", ""),
     text("style.card_background.asset", "卡片材质资源", "资源 id"),
     number("style.card_background.slice", "卡片九宫格", "像素", ""),
-    number("style.card_background.opacity", "卡片材质透明度", "0..1", ""),
+    number(
+        "style.card_background.opacity",
+        "卡片材质透明度",
+        "0..1",
+        "",
+    ),
     boolean("style.card_background.tile", "卡片中段平铺"),
 ];
 
@@ -158,7 +207,8 @@ fn read_path(root: &Value, path: &str) -> Option<String> {
 
 /// 用表单值覆盖底稿 JSON；数值非法时返回错误，不产生半成品。
 pub fn apply_edit(base_json: &str, edits: &[String]) -> Result<String, String> {
-    let mut root: Value = serde_json::from_str(base_json).unwrap_or_else(|_| Value::Object(Map::new()));
+    let mut root: Value =
+        serde_json::from_str(base_json).unwrap_or_else(|_| Value::Object(Map::new()));
     let Some(obj) = root.as_object_mut() else {
         return Err("主题内容不是 JSON 对象".into());
     };
@@ -226,7 +276,11 @@ fn set_card_asset(obj: &mut Map<String, Value>, asset: &str) {
         }
         return;
     }
-    set_path(obj, "style.card_background.asset", Value::String(asset.to_string()));
+    set_path(
+        obj,
+        "style.card_background.asset",
+        Value::String(asset.to_string()),
+    );
 }
 
 fn set_background_text(obj: &mut Map<String, Value>, rest: &str, value: &str) {
@@ -239,7 +293,11 @@ fn set_background_text(obj: &mut Map<String, Value>, rest: &str, value: &str) {
                 bg.remove(mode);
             }
         } else {
-            set_path(obj, &format!("background.{mode}.asset"), Value::String(value.to_string()));
+            set_path(
+                obj,
+                &format!("background.{mode}.asset"),
+                Value::String(value.to_string()),
+            );
         }
         return;
     }

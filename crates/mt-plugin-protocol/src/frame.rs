@@ -39,7 +39,7 @@ pub fn read_frame<R: Read>(reader: &mut R) -> io::Result<Option<RpcMessage>> {
                 return Err(io::Error::new(
                     io::ErrorKind::UnexpectedEof,
                     "truncated frame header",
-                ))
+                ));
             }
             n => filled += n,
         }
@@ -79,7 +79,12 @@ mod tests {
             RpcMessage::request(1, "plugin.load", json!({ "pluginId": "a.b" })),
             RpcMessage::result(1, json!({ "items": [] })),
             RpcMessage::error(2, RpcError::permission_denied("no")),
-            RpcMessage::host_call("c1", "a.b", "http.request", json!({ "url": "https://x.test" })),
+            RpcMessage::host_call(
+                "c1",
+                "a.b",
+                "http.request",
+                json!({ "url": "https://x.test" }),
+            ),
             RpcMessage::host_result("c1", json!({ "status": 200 })),
         ];
         let mut buf = Vec::new();

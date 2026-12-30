@@ -68,8 +68,16 @@ impl AppState {
     pub(crate) fn toggle_light_dark(&mut self, cx: &mut Context<Self>) {
         use mt_core::theme::ThemeMode;
         let cur_dark = self.palette().dark;
-        let cur_mode = if cur_dark { ThemeMode::Dark } else { ThemeMode::Light };
-        let next_mode = if cur_dark { ThemeMode::Light } else { ThemeMode::Dark };
+        let cur_mode = if cur_dark {
+            ThemeMode::Dark
+        } else {
+            ThemeMode::Light
+        };
+        let next_mode = if cur_dark {
+            ThemeMode::Light
+        } else {
+            ThemeMode::Dark
+        };
         let cur_ref = if let Some(active) = self.prefs.theme_library().active_spec() {
             format!("theme:{}", active.id)
         } else {
@@ -541,8 +549,7 @@ impl AppState {
                     .size_full()
                     .overflow_hidden();
                 // 每 3 帧换一次种子，既像胶片颗粒又不会每帧闪得刺眼。
-                let mut seed: u32 =
-                    0x9e37_79b9 ^ ((phase as u32 / 3).wrapping_mul(0x9e37_79b9));
+                let mut seed: u32 = 0x9e37_79b9 ^ ((phase as u32 / 3).wrapping_mul(0x9e37_79b9));
                 let mut next = || {
                     seed ^= seed << 13;
                     seed ^= seed >> 17;
@@ -730,7 +737,12 @@ impl AppState {
         let declared: std::collections::HashSet<&str> =
             declared.iter().map(String::as_str).collect();
         let mut removed = 0usize;
-        fn walk(dir: &std::path::Path, root: &std::path::Path, declared: &std::collections::HashSet<&str>, removed: &mut usize) {
+        fn walk(
+            dir: &std::path::Path,
+            root: &std::path::Path,
+            declared: &std::collections::HashSet<&str>,
+            removed: &mut usize,
+        ) {
             let Ok(rd) = std::fs::read_dir(dir) else {
                 return;
             };
@@ -809,8 +821,8 @@ impl AppState {
             let mut files = std::collections::BTreeMap::new();
             for asset in &spec.assets {
                 let path = Self::theme_asset_dir(&spec.id).join(&asset.path);
-                let bytes = std::fs::read(&path)
-                    .map_err(|e| format!("读取资源 {} 失败：{e}", asset.id))?;
+                let bytes =
+                    std::fs::read(&path).map_err(|e| format!("读取资源 {} 失败：{e}", asset.id))?;
                 files.insert(asset.path.clone(), bytes);
             }
             let preview = crate::theme::raster::package_preview_png(&spec, &|rel| {
@@ -823,8 +835,8 @@ impl AppState {
         }
         let active = (!lib.active.is_empty()).then(|| lib.active.clone());
         let archive = mt_core::theme::ThemeArchive::new(entries, active);
-        let text = mt_core::theme::write_archive_text(&archive, password)
-            .map_err(|e| e.to_string())?;
+        let text =
+            mt_core::theme::write_archive_text(&archive, password).map_err(|e| e.to_string())?;
         Ok((text, archive.themes.len()))
     }
 
@@ -834,17 +846,14 @@ impl AppState {
         text: &str,
         password: Option<&str>,
     ) -> Result<(usize, Option<String>), String> {
-        let archive = mt_core::theme::read_archive_text(text, password)
-            .map_err(|e| e.to_string())?;
+        let archive =
+            mt_core::theme::read_archive_text(text, password).map_err(|e| e.to_string())?;
         if let Some(first) = archive.validate_all().into_iter().find(|i| i.is_error()) {
             return Err(format!("主题归档校验失败：{}", first.message));
         }
         for entry in &archive.themes {
             if self.prefs.theme_library().is_readonly(&entry.spec.id) {
-                return Err(format!(
-                    "主题「{}」为作者只读，不能覆盖",
-                    entry.spec.id
-                ));
+                return Err(format!("主题「{}」为作者只读，不能覆盖", entry.spec.id));
             }
         }
         let mut prepared = Vec::new();
@@ -870,12 +879,9 @@ impl AppState {
                     std::fs::create_dir_all(parent)
                         .map_err(|e| format!("创建资源目录失败：{e}"))?;
                 }
-                std::fs::write(&dst, bytes)
-                    .map_err(|e| format!("写入资源 {rel} 失败：{e}"))?;
+                std::fs::write(&dst, bytes).map_err(|e| format!("写入资源 {rel} 失败：{e}"))?;
             }
-            self.prefs
-                .theme_library_mut()
-                .try_upsert(spec.clone())?;
+            self.prefs.theme_library_mut().try_upsert(spec.clone())?;
         }
         let active = archive
             .active
@@ -972,11 +978,7 @@ impl AppState {
             let now = jiff::Timestamp::now();
             let z = now.to_zoned(jiff::tz::TimeZone::system());
             if schedule.random {
-                let seed = z
-                    .strftime("%Y%m%d")
-                    .to_string()
-                    .parse::<u64>()
-                    .unwrap_or(0);
+                let seed = z.strftime("%Y%m%d").to_string().parse::<u64>().unwrap_or(0);
                 return schedule.mode_for_day(seed);
             }
             let minutes = (z.hour() as u16) * 60 + z.minute() as u16;
@@ -1143,6 +1145,9 @@ mod tests {
         lib.upsert(spec);
         lib.remove("night");
         assert_eq!(lib.pair_ref(mt_core::theme::ThemeMode::Dark), "");
-        assert_eq!(lib.pair_ref(mt_core::theme::ThemeMode::Light), "news|glass2");
+        assert_eq!(
+            lib.pair_ref(mt_core::theme::ThemeMode::Light),
+            "news|glass2"
+        );
     }
 }

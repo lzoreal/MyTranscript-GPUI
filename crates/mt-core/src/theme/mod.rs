@@ -19,9 +19,7 @@ mod style;
 mod tests;
 mod tokens;
 
-pub use a11y::{
-    AccessibilityOptions, FONT_SCALE_MAX, FONT_SCALE_MIN, clamp_font_scale, scale_px,
-};
+pub use a11y::{AccessibilityOptions, FONT_SCALE_MAX, FONT_SCALE_MIN, clamp_font_scale, scale_px};
 pub use archive::{
     ARCHIVE_FORMAT, ArchiveError, BundleManifest, BundleThemeRef, ENVELOPE_FORMAT, Envelope,
     ThemeArchive, ThemeArchiveEntry, b64_decode, b64_encode, decrypt_envelope, encrypt_envelope,
@@ -39,8 +37,8 @@ pub use schema::json_schema;
 pub use spec::{ContrastFix, LEGACY_CSS_VARS, ThemeSpec, parse_color, parse_legacy_css};
 pub use style::{
     LyricAlign, LyricEffect, LyricHighlight, LyricLayout, LyricSizes, LyricStyleSpec,
-    PlayerBackgroundMode, PlayerControl, PlayerCoverStyle, PlayerPaletteMode,
-    PlayerProgressStyle, PlayerStyleArchetype, PlayerStyleSpec,
+    PlayerBackgroundMode, PlayerControl, PlayerCoverStyle, PlayerPaletteMode, PlayerProgressStyle,
+    PlayerStyleArchetype, PlayerStyleSpec,
 };
 pub use tokens::{COLOR_FIELDS, REQUIRED_FIELDS, ResolvedTokens, ThemeTokens, tokens_for_mode};
 

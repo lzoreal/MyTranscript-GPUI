@@ -29,7 +29,9 @@ impl AppState {
             m.provider = "netease".into();
         }
         cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(Duration::from_millis(1)).await;
+            cx.background_executor()
+                .timer(Duration::from_millis(1))
+                .await;
             let _ = this.update(cx, |this, cx| this.music_refresh_home(cx));
         })
         .detach();
@@ -58,29 +60,35 @@ impl AppState {
             m.account_error = None;
         }
         cx.notify();
-        let (tx, rx) = mpsc::channel::<Result<(Vec<mh::MusicAccount>, Option<Vec<mh::MusicPlaylist>>), String>>();
+        let (tx, rx) = mpsc::channel::<
+            Result<(Vec<mh::MusicAccount>, Option<Vec<mh::MusicPlaylist>>), String>,
+        >();
         let pid = plugin_id.clone();
         let prov = provider.clone();
         std::thread::spawn(move || {
-            let res = (|| -> Result<(Vec<mh::MusicAccount>, Option<Vec<mh::MusicPlaylist>>), String> {
-                let acc_val = mh::invoke_music(&pid, "music.accounts", json!({}))?;
-                let accounts = mh::parse_accounts(&acc_val);
-                let logged = accounts.iter().any(|a| a.provider == prov && a.logged_in);
-                let playlists = if logged {
-                    match mh::invoke_music(&pid, "music.playlists", json!({ "provider": prov })) {
-                        Ok(v) => Some(mh::parse_playlists(&v)),
-                        Err(e) => return Err(e),
-                    }
-                } else {
-                    None
-                };
-                Ok((accounts, playlists))
-            })();
+            let res =
+                (|| -> Result<(Vec<mh::MusicAccount>, Option<Vec<mh::MusicPlaylist>>), String> {
+                    let acc_val = mh::invoke_music(&pid, "music.accounts", json!({}))?;
+                    let accounts = mh::parse_accounts(&acc_val);
+                    let logged = accounts.iter().any(|a| a.provider == prov && a.logged_in);
+                    let playlists = if logged {
+                        match mh::invoke_music(&pid, "music.playlists", json!({ "provider": prov }))
+                        {
+                            Ok(v) => Some(mh::parse_playlists(&v)),
+                            Err(e) => return Err(e),
+                        }
+                    } else {
+                        None
+                    };
+                    Ok((accounts, playlists))
+                })();
             let _ = tx.send(res);
         });
         cx.spawn(async move |this, cx| {
             for _ in 0..300 {
-                cx.background_executor().timer(Duration::from_millis(80)).await;
+                cx.background_executor()
+                    .timer(Duration::from_millis(80))
+                    .await;
                 match rx.try_recv() {
                     Ok(res) => {
                         let _ = this.update(cx, |this, cx| {
@@ -207,7 +215,9 @@ impl AppState {
         });
         cx.spawn(async move |this, cx| {
             for _ in 0..300 {
-                cx.background_executor().timer(Duration::from_millis(80)).await;
+                cx.background_executor()
+                    .timer(Duration::from_millis(80))
+                    .await;
                 match rx.try_recv() {
                     Ok(res) => {
                         let start_poll = this
@@ -307,7 +317,9 @@ impl AppState {
         });
         cx.spawn(async move |this, cx| {
             loop {
-                cx.background_executor().timer(Duration::from_millis(100)).await;
+                cx.background_executor()
+                    .timer(Duration::from_millis(100))
+                    .await;
                 match rx.try_recv() {
                     Ok(res) => {
                         let mut reload = false;
@@ -420,7 +432,9 @@ impl AppState {
         });
         cx.spawn(async move |this, cx| {
             for _ in 0..200 {
-                cx.background_executor().timer(Duration::from_millis(80)).await;
+                cx.background_executor()
+                    .timer(Duration::from_millis(80))
+                    .await;
                 match rx.try_recv() {
                     Ok(res) => {
                         let _ = this.update(cx, |this, cx| {
@@ -475,7 +489,9 @@ impl AppState {
         });
         cx.spawn(async move |this, cx| {
             for _ in 0..350 {
-                cx.background_executor().timer(Duration::from_millis(80)).await;
+                cx.background_executor()
+                    .timer(Duration::from_millis(80))
+                    .await;
                 match rx.try_recv() {
                     Ok(res) => {
                         let _ = this.update(cx, |this, cx| {
@@ -557,7 +573,9 @@ impl AppState {
         });
         cx.spawn(async move |this, cx| {
             for _ in 0..350 {
-                cx.background_executor().timer(Duration::from_millis(80)).await;
+                cx.background_executor()
+                    .timer(Duration::from_millis(80))
+                    .await;
                 match rx.try_recv() {
                     Ok(res) => {
                         let _ = this.update(cx, |this, cx| {
@@ -614,7 +632,9 @@ impl AppState {
         });
         cx.spawn(async move |this, cx| {
             for _ in 0..400 {
-                cx.background_executor().timer(Duration::from_millis(80)).await;
+                cx.background_executor()
+                    .timer(Duration::from_millis(80))
+                    .await;
                 match rx.try_recv() {
                     Ok(res) => {
                         let _ = this.update(cx, |this, cx| {
@@ -676,12 +696,15 @@ impl AppState {
     ) {
         let (tx, rx) = mpsc::channel::<Result<Vec<mt_core::lyrics::LyricLine>, String>>();
         std::thread::spawn(move || {
-            let res = mh::fetch_lyrics(&plugin_id, &track).map(|raw| mt_core::lyrics::parse_lrc(&raw));
+            let res =
+                mh::fetch_lyrics(&plugin_id, &track).map(|raw| mt_core::lyrics::parse_lrc(&raw));
             let _ = tx.send(res);
         });
         cx.spawn(async move |this, cx| {
             for _ in 0..300 {
-                cx.background_executor().timer(Duration::from_millis(80)).await;
+                cx.background_executor()
+                    .timer(Duration::from_millis(80))
+                    .await;
                 match rx.try_recv() {
                     Ok(res) => {
                         let _ = this.update(cx, |this, cx| {
@@ -718,4 +741,3 @@ impl AppState {
         .detach();
     }
 }
-

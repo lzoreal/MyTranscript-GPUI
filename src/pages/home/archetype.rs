@@ -242,13 +242,16 @@ impl AppState {
                                                 .overflow_hidden()
                                                 .child(short(&ep.title, 30)),
                                         )
-                                        .child(div().text_size(crate::ui::fs(10.5)).text_color(p.muted).child(
-                                            format!(
-                                                "{} · {}",
-                                                short(&ep.show, 16),
-                                                duration_label(ep.seconds)
-                                            ),
-                                        ))
+                                        .child(
+                                            div()
+                                                .text_size(crate::ui::fs(10.5))
+                                                .text_color(p.muted)
+                                                .child(format!(
+                                                    "{} · {}",
+                                                    short(&ep.show, 16),
+                                                    duration_label(ep.seconds)
+                                                )),
+                                        )
                                         .child(ui::meter(p, ratio, 3.)),
                                 ),
                         );

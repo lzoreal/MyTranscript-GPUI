@@ -111,7 +111,12 @@ impl AppState {
                             ),
                     );
                 if on {
-                    row = row.child(div().text_size(crate::ui::fs(11.)).text_color(p.muted).child("已订阅"));
+                    row = row.child(
+                        div()
+                            .text_size(crate::ui::fs(11.))
+                            .text_color(p.muted)
+                            .child("已订阅"),
+                    );
                 } else {
                     row = row.child(
                         ui::pill_button(self.rt.motion(), p, "订阅", false)

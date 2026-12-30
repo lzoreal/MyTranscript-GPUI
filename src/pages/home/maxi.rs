@@ -132,7 +132,12 @@ impl AppState {
                     .flex()
                     .items_end()
                     .gap(px(4.))
-                    .child(div().text_size(crate::ui::fs(11.)).text_color(dim).child("你的订阅"))
+                    .child(
+                        div()
+                            .text_size(crate::ui::fs(11.))
+                            .text_color(dim)
+                            .child("你的订阅"),
+                    )
                     .child(
                         div()
                             .font_family("Segoe UI")
@@ -142,7 +147,12 @@ impl AppState {
                             .text_color(p.accent)
                             .child(format!("{subscribed_n}")),
                     )
-                    .child(div().text_size(crate::ui::fs(11.)).text_color(dim).child("个节目")),
+                    .child(
+                        div()
+                            .text_size(crate::ui::fs(11.))
+                            .text_color(dim)
+                            .child("个节目"),
+                    ),
             );
 
         let mast = div()

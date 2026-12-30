@@ -156,8 +156,8 @@ impl AppState {
                     got += 1;
                     batch.push(msg);
                 }
-                let disconnected = got < total
-                    && matches!(rx.try_recv(), Err(mpsc::TryRecvError::Disconnected));
+                let disconnected =
+                    got < total && matches!(rx.try_recv(), Err(mpsc::TryRecvError::Disconnected));
                 let done = disconnected || got >= total;
                 if done || !batch.is_empty() {
                     let _ = this.update(cx, |this, cx| {
@@ -353,25 +353,20 @@ impl AppState {
         if let Some(work) = detail_work {
             // 作品详情：返回结果 + 作品信息 + 音轨列表
             root = root.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(10.))
-                    .pb(px(12.))
-                    .child(
-                        ui::pill_button(self.rt.motion(), p, "← 返回结果", false)
-                            .id("audio-back-results")
-                            .cursor_pointer()
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                let a = this.ui.audio_mut();
-                                a.detail_work = None;
-                                a.detail_tracks.clear();
-                                a.detail_error = None;
-                                a.detail_loading = false;
-                                a.detail_seq = a.detail_seq.wrapping_add(1);
-                                cx.notify();
-                            })),
-                    ),
+                div().flex().items_center().gap(px(10.)).pb(px(12.)).child(
+                    ui::pill_button(self.rt.motion(), p, "← 返回结果", false)
+                        .id("audio-back-results")
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            let a = this.ui.audio_mut();
+                            a.detail_work = None;
+                            a.detail_tracks.clear();
+                            a.detail_error = None;
+                            a.detail_loading = false;
+                            a.detail_seq = a.detail_seq.wrapping_add(1);
+                            cx.notify();
+                        })),
+                ),
             );
             let meta = {
                 let mut parts: Vec<String> = Vec::new();
@@ -512,8 +507,11 @@ impl AppState {
 
         // 媒体类型筛选 + 音源筛选
         let mut filters = div().flex().items_center().gap(px(6.)).flex_wrap();
-        let media_opts: [(&str, &str); 3] =
-            [("", "全部"), (MEDIA_MUSIC, "音乐"), (MEDIA_AUDIOBOOK, "有声书")];
+        let media_opts: [(&str, &str); 3] = [
+            ("", "全部"),
+            (MEDIA_MUSIC, "音乐"),
+            (MEDIA_AUDIOBOOK, "有声书"),
+        ];
         for (key, label) in media_opts {
             let key_s = key.to_string();
             let selected = media_filter == key;
@@ -537,14 +535,7 @@ impl AppState {
             );
         }
         if !plugins_snapshot.is_empty() {
-            filters = filters.child(
-                div()
-                    .w(px(1.))
-                    .h(px(18.))
-                    .mx(px(2.))
-                    .bg(p.line)
-                    .flex_none(),
-            );
+            filters = filters.child(div().w(px(1.)).h(px(18.)).mx(px(2.)).bg(p.line).flex_none());
             let all_selected = active_plugin.is_empty();
             filters = filters.child(
                 ui::pill_button(self.rt.motion(), p, "全部音源", all_selected)

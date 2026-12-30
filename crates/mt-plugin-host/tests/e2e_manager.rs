@@ -145,7 +145,10 @@ fn end_to_end_plugin_lifecycle_with_real_host_process() {
             json!({ "id": "remember", "args": { "value": "alpha" } }),
         )
         .unwrap();
-    assert_eq!(remembered, json!({ "saved": "alpha", "token": "secret-alpha" }));
+    assert_eq!(
+        remembered,
+        json!({ "saved": "alpha", "token": "secret-alpha" })
+    );
 
     let search = manager
         .invoke(id, "sources.search", json!({ "query": "jazz" }))
@@ -160,15 +163,29 @@ fn end_to_end_plugin_lifecycle_with_real_host_process() {
     assert_eq!(ui.component, UiComponent::Page);
 
     // 数据按插件命名空间落盘。
-    assert!(root.join("data/plugin-data").join(id).join("storage.json").is_file());
-    assert!(root.join("data/plugin-data").join(id).join("credentials.json").is_file());
+    assert!(
+        root.join("data/plugin-data")
+            .join(id)
+            .join("storage.json")
+            .is_file()
+    );
+    assert!(
+        root.join("data/plugin-data")
+            .join(id)
+            .join("credentials.json")
+            .is_file()
+    );
 
     // 撤销 storage / commands / ui.slots，只留音频权限：
     manager
         .update_granted_permissions(id, &[Permission::AudioMusic])
         .unwrap();
     let err = manager
-        .invoke(id, "commands.invoke", json!({ "id": "remember", "args": { "value": "x" } }))
+        .invoke(
+            id,
+            "commands.invoke",
+            json!({ "id": "remember", "args": { "value": "x" } }),
+        )
         .unwrap_err();
     assert!(matches!(err, ManagerError::PermissionDenied(_)));
     let err = manager.render_ui(id, json!({})).unwrap_err();
@@ -179,7 +196,10 @@ fn end_to_end_plugin_lifecycle_with_real_host_process() {
         .invoke(id, "sources.search", json!({ "query": "x" }))
         .unwrap_err();
     let text = err.to_string();
-    assert!(text.contains("permission_denied"), "unexpected error: {text}");
+    assert!(
+        text.contains("permission_denied"),
+        "unexpected error: {text}"
+    );
 
     // 撤销全部权限：连 sources.* 也在主程序侧被拦截。
     manager.update_granted_permissions(id, &[]).unwrap();
@@ -189,7 +209,9 @@ fn end_to_end_plugin_lifecycle_with_real_host_process() {
     assert!(matches!(err, ManagerError::PermissionDenied(_)));
 
     // 恢复权限并重启宿主：看门狗路径重载已启用插件。
-    manager.update_granted_permissions(id, &full_permissions()).unwrap();
+    manager
+        .update_granted_permissions(id, &full_permissions())
+        .unwrap();
     manager.restart_host().unwrap();
     assert!(manager.host_running());
     assert!(manager.summary(id).unwrap().loaded);
@@ -375,7 +397,11 @@ fn bundled_archive_audio_sample_loads_and_answers_offline_calls() {
     assert_eq!(cover["url"], "https://archive.org/services/img/demo_item");
 
     let playlists = manager
-        .invoke("archive-audio", "sources.getPlaylists", json!({ "query": "有声书" }))
+        .invoke(
+            "archive-audio",
+            "sources.getPlaylists",
+            json!({ "query": "有声书" }),
+        )
         .unwrap();
     assert_eq!(playlists["items"][0]["id"], "collection:librivoxaudio");
 

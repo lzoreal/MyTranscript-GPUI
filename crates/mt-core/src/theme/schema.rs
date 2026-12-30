@@ -4,11 +4,10 @@ use serde_json::{Value, json};
 
 use super::tokens::{COLOR_FIELDS, REQUIRED_FIELDS};
 use super::{
-    AssetKind, BackgroundFit, EffectKind, FontRole, HomeArchetype, LibraryArchetype,
-    LyricAlign, LyricEffect, LyricHighlight, LyricLayout, MIN_SCHEMA,
-    PlayerArchetype, PlayerBackgroundMode, PlayerControl, PlayerCoverStyle, PlayerPaletteMode,
-    PlayerProgressStyle, PlayerStyleArchetype, RECIPE_SLOTS, SCHEMA, SettingsArchetype,
-    SurfaceRole, TranscriptArchetype,
+    AssetKind, BackgroundFit, EffectKind, FontRole, HomeArchetype, LibraryArchetype, LyricAlign,
+    LyricEffect, LyricHighlight, LyricLayout, MIN_SCHEMA, PlayerArchetype, PlayerBackgroundMode,
+    PlayerControl, PlayerCoverStyle, PlayerPaletteMode, PlayerProgressStyle, PlayerStyleArchetype,
+    RECIPE_SLOTS, SCHEMA, SettingsArchetype, SurfaceRole, TranscriptArchetype,
 };
 
 fn color_field() -> Value {

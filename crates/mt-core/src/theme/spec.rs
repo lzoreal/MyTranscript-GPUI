@@ -9,8 +9,8 @@ use super::extras::{
 };
 use super::tokens::ThemeTokens;
 use super::{
-    Issue, LyricStyleSpec, PlayerStyleSpec, ResolvedStyle, ResolvedTheme, SCHEMA,
-    ThemeError, ThemeLayout, ThemeMode, ThemeStyle, schema_supported,
+    Issue, LyricStyleSpec, PlayerStyleSpec, ResolvedStyle, ResolvedTheme, SCHEMA, ThemeError,
+    ThemeLayout, ThemeMode, ThemeStyle, schema_supported,
 };
 
 /// 旧版 `css_override` 支持的 13 个变量（与 `Palette::apply_css` 一致）。
@@ -146,17 +146,18 @@ impl ThemeSpec {
                 self.dark.as_mut()
             };
             let Some(slot) = slot else { continue };
-            let mut record = |field: &'static str, before: Color, after: Color, out: &mut Option<String>| {
-                if before != after {
-                    fixes.push(ContrastFix {
-                        mode: mode.key(),
-                        field,
-                        from: before.to_hex(),
-                        to: after.to_hex(),
-                    });
-                    *out = Some(after.to_hex());
-                }
-            };
+            let mut record =
+                |field: &'static str, before: Color, after: Color, out: &mut Option<String>| {
+                    if before != after {
+                        fixes.push(ContrastFix {
+                            mode: mode.key(),
+                            field,
+                            from: before.to_hex(),
+                            to: after.to_hex(),
+                        });
+                        *out = Some(after.to_hex());
+                    }
+                };
             let mut ink = slot.ink.clone();
             let mut muted = slot.muted.clone();
             let mut accent = slot.accent.clone();
@@ -193,16 +194,10 @@ impl ThemeSpec {
             ));
         } else if self.schema < 2 {
             if self.player_style.is_some() {
-                issues.push(Issue::error(
-                    "player_style",
-                    "schema 2 才支持 player_style",
-                ));
+                issues.push(Issue::error("player_style", "schema 2 才支持 player_style"));
             }
             if self.lyric_style.is_some() {
-                issues.push(Issue::error(
-                    "lyric_style",
-                    "schema 2 才支持 lyric_style",
-                ));
+                issues.push(Issue::error("lyric_style", "schema 2 才支持 lyric_style"));
             }
         }
 

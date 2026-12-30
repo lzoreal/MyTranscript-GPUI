@@ -160,7 +160,11 @@ impl PlayerBackgroundMode {
 }
 
 fn default_player_controls() -> Vec<PlayerControl> {
-    vec![PlayerControl::Prev, PlayerControl::Play, PlayerControl::Next]
+    vec![
+        PlayerControl::Prev,
+        PlayerControl::Play,
+        PlayerControl::Next,
+    ]
 }
 
 /// 播放器局部样式。
@@ -427,10 +431,7 @@ pub(crate) fn validate_lyric_style(
 ) {
     if let Some(font) = &style.font_asset {
         if font.trim().is_empty() {
-            issues.push(Issue::error(
-                "lyric_style.font_asset",
-                "资源 id 不能为空",
-            ));
+            issues.push(Issue::error("lyric_style.font_asset", "资源 id 不能为空"));
         } else if !font_ids.contains(&font.as_str()) {
             issues.push(Issue::error(
                 "lyric_style.font_asset",

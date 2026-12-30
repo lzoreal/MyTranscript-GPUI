@@ -66,9 +66,7 @@ pub fn music_plugins() -> Vec<PluginSummary> {
         .unwrap_or_default()
         .into_iter()
         .filter(|s| {
-            s.enabled
-                && s.music_home
-                && s.granted_permissions.contains(&Permission::AudioMusic)
+            s.enabled && s.music_home && s.granted_permissions.contains(&Permission::AudioMusic)
         })
         .collect()
 }
@@ -79,16 +77,13 @@ pub fn lx_plugins() -> Vec<PluginSummary> {
         .unwrap_or_default()
         .into_iter()
         .filter(|s| {
-            s.enabled
-                && s.lx_compat
-                && s.granted_permissions.contains(&Permission::AudioMusic)
+            s.enabled && s.lx_compat && s.granted_permissions.contains(&Permission::AudioMusic)
         })
         .collect()
 }
 
 pub fn invoke_music(plugin_id: &str, method: &str, params: Value) -> Result<Value, String> {
-    crate::services::plugins::invoke(plugin_id, method, params)
-        .map_err(|e| clean_plugin_error(&e))
+    crate::services::plugins::invoke(plugin_id, method, params).map_err(|e| clean_plugin_error(&e))
 }
 
 fn clean_plugin_error(raw: &str) -> String {
@@ -116,7 +111,10 @@ fn field_str(v: &Value, keys: &[&str]) -> String {
 fn field_u32(v: &Value, keys: &[&str]) -> u32 {
     for key in keys {
         let Some(value) = v.get(*key) else { continue };
-        let n = value.as_u64().or_else(|| value.as_str()?.parse().ok()).unwrap_or(0);
+        let n = value
+            .as_u64()
+            .or_else(|| value.as_str()?.parse().ok())
+            .unwrap_or(0);
         if n > 0 {
             return n.min(u32::MAX as u64) as u32;
         }
@@ -146,7 +144,10 @@ pub fn parse_accounts(v: &Value) -> Vec<MusicAccount> {
                 label
             },
             provider,
-            logged_in: item.get("loggedIn").and_then(Value::as_bool).unwrap_or(false),
+            logged_in: item
+                .get("loggedIn")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
             uid: field_str(item, &["uid"]),
             nickname: field_str(item, &["nickname"]),
             avatar_url: field_str(item, &["avatarUrl"]),
@@ -172,7 +173,11 @@ pub fn parse_poll(v: &Value) -> LoginPoll {
     LoginPoll {
         state: field_str(v, &["state"]),
         message: field_str(v, &["message"]),
-        account: v.get("account").and_then(|a| parse_accounts(&json!({ "accounts": [a] })).into_iter().next()),
+        account: v.get("account").and_then(|a| {
+            parse_accounts(&json!({ "accounts": [a] }))
+                .into_iter()
+                .next()
+        }),
     }
 }
 
@@ -363,7 +368,6 @@ fn base64_decode(text: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
-
 fn track_registry() -> &'static Mutex<HashMap<String, MusicTrack>> {
     static TRACKS: OnceLock<Mutex<HashMap<String, MusicTrack>>> = OnceLock::new();
     TRACKS.get_or_init(|| Mutex::new(HashMap::new()))
@@ -426,4 +430,3 @@ pub fn episode_for_track(track: &MusicTrack, stream_url: &str) -> mt_core::Episo
         chapters_url: String::new(),
     }
 }
-

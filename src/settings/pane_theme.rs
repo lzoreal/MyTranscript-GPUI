@@ -237,7 +237,12 @@ impl AppState {
                     .motion()
                     .hover_probe("set-存为自定义主题", "set-存为自定义主题"),
             )
-            .child(div().text_size(crate::ui::fs(20.)).text_color(p.muted).child("＋"))
+            .child(
+                div()
+                    .text_size(crate::ui::fs(20.))
+                    .text_color(p.muted)
+                    .child("＋"),
+            )
             .child(
                 div()
                     .text_size(crate::ui::fs(10.5))
@@ -590,13 +595,10 @@ impl AppState {
                         .text_color(p.muted)
                         .child(status),
                 )
-                .child(btn("定时", "thb-sched", false).on_click(cx.listener(
-                    |this, _, _, cx| {
+                .child(
+                    btn("定时", "thb-sched", false).on_click(cx.listener(|this, _, _, cx| {
                         let lib = this.prefs.theme_library_mut();
-                        let is_timed = lib
-                            .schedule
-                            .as_ref()
-                            .is_some_and(|s| !s.random);
+                        let is_timed = lib.schedule.as_ref().is_some_and(|s| !s.random);
                         if is_timed {
                             lib.clear_schedule();
                         } else {
@@ -608,15 +610,12 @@ impl AppState {
                         }
                         this.save();
                         cx.notify();
-                    },
-                )))
-                .child(btn("随机", "thb-rand", false).on_click(cx.listener(
-                    |this, _, _, cx| {
+                    })),
+                )
+                .child(
+                    btn("随机", "thb-rand", false).on_click(cx.listener(|this, _, _, cx| {
                         let lib = this.prefs.theme_library_mut();
-                        let is_random = lib
-                            .schedule
-                            .as_ref()
-                            .is_some_and(|s| s.random);
+                        let is_random = lib.schedule.as_ref().is_some_and(|s| s.random);
                         if is_random {
                             lib.clear_schedule();
                         } else {
@@ -628,8 +627,8 @@ impl AppState {
                         }
                         this.save();
                         cx.notify();
-                    },
-                )));
+                    })),
+                );
             if let (Some(active_id), Some(other_id)) = (active_id, other_id) {
                 let mixing = mix.is_some();
                 row = row.child(btn("混搭", "thb-mix", false).on_click(cx.listener(
@@ -668,9 +667,7 @@ impl AppState {
                             )
                             .child(btn("解除", "thb-unbind", false).on_click(cx.listener(
                                 move |this, _, _, cx| {
-                                    this.prefs
-                                        .theme_library_mut()
-                                        .bind_show(&show_id, "");
+                                    this.prefs.theme_library_mut().bind_show(&show_id, "");
                                     this.save();
                                     cx.notify();
                                 },
@@ -791,10 +788,8 @@ impl AppState {
                             .child(btn("保存", "thb-edit-save", true).on_click(cx.listener(
                                 move |this, _, _, cx| {
                                     let edit = this.ui.theme_edit().clone();
-                                    let result = mt_core::theme::apply_edit(
-                                        &edit.base_json,
-                                        &edit.values,
-                                    );
+                                    let result =
+                                        mt_core::theme::apply_edit(&edit.base_json, &edit.values);
                                     let next = match result {
                                         Ok(json) => json,
                                         Err(e) => {
@@ -837,8 +832,7 @@ impl AppState {
                                         return;
                                     }
                                     let id = spec.id.clone();
-                                    if let Err(e) =
-                                        this.prefs.theme_library_mut().try_upsert(spec)
+                                    if let Err(e) = this.prefs.theme_library_mut().try_upsert(spec)
                                     {
                                         this.ui.theme_edit_mut().error = e;
                                         cx.notify();
@@ -853,36 +847,38 @@ impl AppState {
                                     cx.notify();
                                 },
                             )))
-                            .child(btn("修正对比度", "thb-edit-fix", false).on_click(
-                                cx.listener(|this, _, _, cx| {
-                                    let edit = this.ui.theme_edit().clone();
-                                    let Ok(json) =
-                                        mt_core::theme::apply_edit(&edit.base_json, &edit.values)
-                                    else {
-                                        this.ui.theme_edit_mut().error = "数值格式无效".into();
+                            .child(
+                                btn("修正对比度", "thb-edit-fix", false).on_click(cx.listener(
+                                    |this, _, _, cx| {
+                                        let edit = this.ui.theme_edit().clone();
+                                        let Ok(json) = mt_core::theme::apply_edit(
+                                            &edit.base_json,
+                                            &edit.values,
+                                        ) else {
+                                            this.ui.theme_edit_mut().error = "数值格式无效".into();
+                                            cx.notify();
+                                            return;
+                                        };
+                                        let Ok(mut spec) = mt_core::theme::ThemeSpec::parse(&json)
+                                        else {
+                                            this.ui.theme_edit_mut().error = "主题解析失败".into();
+                                            cx.notify();
+                                            return;
+                                        };
+                                        let fixes = spec.fix_contrast();
+                                        if fixes.is_empty() {
+                                            this.toast("对比度已达标", cx);
+                                        } else {
+                                            this.ui.begin_theme_edit(&edit.id, &spec.to_json());
+                                            this.toast(
+                                                format!("已修正 {} 项对比度", fixes.len()),
+                                                cx,
+                                            );
+                                        }
                                         cx.notify();
-                                        return;
-                                    };
-                                    let Ok(mut spec) = mt_core::theme::ThemeSpec::parse(&json)
-                                    else {
-                                        this.ui.theme_edit_mut().error = "主题解析失败".into();
-                                        cx.notify();
-                                        return;
-                                    };
-                                    let fixes = spec.fix_contrast();
-                                    if fixes.is_empty() {
-                                        this.toast("对比度已达标", cx);
-                                    } else {
-                                        this.ui
-                                            .begin_theme_edit(&edit.id, &spec.to_json());
-                                        this.toast(
-                                            format!("已修正 {} 项对比度", fixes.len()),
-                                            cx,
-                                        );
-                                    }
-                                    cx.notify();
-                                }),
-                            ))
+                                    },
+                                )),
+                            )
                             .child(btn("取消编辑", "thb-edit-cancel", false).on_click(
                                 cx.listener(|this, _, _, cx| {
                                     this.ui.theme_edit_mut().close();
@@ -901,15 +897,15 @@ impl AppState {
                     .items_center()
                     .gap(px(8.))
                     .py(px(14.))
-                    .child(btn("停用", "thb-off", false).on_click(cx.listener(
-                        |this, _, _, cx| {
+                    .child(
+                        btn("停用", "thb-off", false).on_click(cx.listener(|this, _, _, cx| {
                             this.prefs.theme_library_mut().deactivate();
                             this.ui.theme_edit_mut().close();
                             this.save();
                             this.toast("已停用自定义主题，回到内置主题", cx);
                             cx.notify();
-                        },
-                    )))
+                        })),
+                    )
                     .child(btn("导入主题", "thb-in", false).on_click(cx.listener(
                         |this, _, _, cx| {
                             let Some(path) = pick_file(&["json"], "导入主题（theme.json）")
@@ -985,7 +981,8 @@ impl AppState {
                                                         n
                                                     }
                                                 };
-                                                let id = this.prefs.theme_library().unique_id(&name);
+                                                let id =
+                                                    this.prefs.theme_library().unique_id(&name);
                                                 let base = this.palette().to_theme_spec(&id, &name);
                                                 let mut light = base
                                                     .light
@@ -1008,9 +1005,10 @@ impl AppState {
                                                     light.overlay_legacy_css(style_css);
                                                     dark.overlay_legacy_css(style_css);
                                                 }
-                                                let mut spec = mt_core::theme::ThemeSpec::from_legacy(
-                                                    &id, &name, light, dark, "",
-                                                );
+                                                let mut spec =
+                                                    mt_core::theme::ThemeSpec::from_legacy(
+                                                        &id, &name, light, dark, "",
+                                                    );
                                                 spec.style = base.style;
                                                 spec.layout = base.layout;
                                                 let mode = if this.palette().dark {
@@ -1141,8 +1139,7 @@ impl AppState {
                                     &dir.join("manifest.json"),
                                     &serde_json::to_string_pretty(&manifest).unwrap_or_default(),
                                 )
-                            })
-                            ;
+                            });
                             match write {
                                 Ok(()) => match preview_ok {
                                     Ok(()) => this.toast("主题包已导出", cx),
@@ -1167,11 +1164,7 @@ impl AppState {
                             } else {
                                 let name = {
                                     let n = this.prefs.theme_name().trim();
-                                    if n.is_empty() {
-                                        "my-theme"
-                                    } else {
-                                        n
-                                    }
+                                    if n.is_empty() { "my-theme" } else { n }
                                 };
                                 let spec = this.palette().to_theme_spec("custom", name);
                                 if let Some(path) =
@@ -1194,11 +1187,7 @@ impl AppState {
                             } else {
                                 let name = {
                                     let n = this.prefs.theme_name().trim();
-                                    if n.is_empty() {
-                                        "自定义主题"
-                                    } else {
-                                        n
-                                    }
+                                    if n.is_empty() { "自定义主题" } else { n }
                                 };
                                 this.palette().to_theme_spec("custom", name).to_json()
                             };
@@ -1259,14 +1248,12 @@ impl AppState {
                                         "导出主题归档",
                                     ) {
                                         match crate::store::write_text_file(&path, &text) {
-                                            Ok(()) => this.toast(
-                                                format!("已导出 {n} 个主题到归档"),
-                                                cx,
-                                            ),
-                                            Err(e) => this.toast(
-                                                format!("主题归档写入失败：{e}"),
-                                                cx,
-                                            ),
+                                            Ok(()) => {
+                                                this.toast(format!("已导出 {n} 个主题到归档"), cx)
+                                            }
+                                            Err(e) => {
+                                                this.toast(format!("主题归档写入失败：{e}"), cx)
+                                            }
                                         }
                                     }
                                 }
@@ -1275,37 +1262,39 @@ impl AppState {
                             cx.notify();
                         },
                     )))
-                    .child(btn("导出只读归档", "thb-arc-out-ro", false).on_click(
-                        cx.listener(|this, _, _, cx| {
-                            let pwd = this.ui.theme_archive_password().trim().to_string();
-                            let password = if pwd.is_empty() {
-                                None
-                            } else {
-                                Some(pwd.as_str())
-                            };
-                            match this.export_library_archive(password, true) {
-                                Ok((text, n)) => {
-                                    let default_name = format!("themes-{n}.readonly.archive.json");
-                                    if let Some(path) =
-                                        save_file("json", &default_name, "导出只读主题归档")
-                                    {
-                                        match crate::store::write_text_file(&path, &text) {
-                                            Ok(()) => this.toast(
-                                                format!("已导出 {n} 个只读主题到归档"),
-                                                cx,
-                                            ),
-                                            Err(e) => this.toast(
-                                                format!("主题归档写入失败：{e}"),
-                                                cx,
-                                            ),
+                    .child(
+                        btn("导出只读归档", "thb-arc-out-ro", false).on_click(cx.listener(
+                            |this, _, _, cx| {
+                                let pwd = this.ui.theme_archive_password().trim().to_string();
+                                let password = if pwd.is_empty() {
+                                    None
+                                } else {
+                                    Some(pwd.as_str())
+                                };
+                                match this.export_library_archive(password, true) {
+                                    Ok((text, n)) => {
+                                        let default_name =
+                                            format!("themes-{n}.readonly.archive.json");
+                                        if let Some(path) =
+                                            save_file("json", &default_name, "导出只读主题归档")
+                                        {
+                                            match crate::store::write_text_file(&path, &text) {
+                                                Ok(()) => this.toast(
+                                                    format!("已导出 {n} 个只读主题到归档"),
+                                                    cx,
+                                                ),
+                                                Err(e) => {
+                                                    this.toast(format!("主题归档写入失败：{e}"), cx)
+                                                }
+                                            }
                                         }
                                     }
+                                    Err(e) => this.toast(format!("主题归档导出失败：{e}"), cx),
                                 }
-                                Err(e) => this.toast(format!("主题归档导出失败：{e}"), cx),
-                            }
-                            cx.notify();
-                        }),
-                    ))
+                                cx.notify();
+                            },
+                        )),
+                    )
                     .child(btn("导入归档", "thb-arc-in", false).on_click(cx.listener(
                         |this, _, _, cx| {
                             let Some(path) = pick_file(&["json"], "导入主题归档") else {

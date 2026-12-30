@@ -355,11 +355,16 @@ impl AppState {
                                     .overflow_hidden()
                                     .child(short(&name, 26)),
                             )
-                            .child(div().text_size(crate::ui::fs(9.5)).text_color(p.muted).child(format!(
-                                "{} 集 · {}",
-                                show.episodes,
-                                show.categories.first().cloned().unwrap_or_default()
-                            ))),
+                            .child(
+                                div()
+                                    .text_size(crate::ui::fs(9.5))
+                                    .text_color(p.muted)
+                                    .child(format!(
+                                        "{} 集 · {}",
+                                        show.episodes,
+                                        show.categories.first().cloned().unwrap_or_default()
+                                    )),
+                            ),
                     )
                     .child(
                         div()

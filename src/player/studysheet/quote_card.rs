@@ -91,7 +91,12 @@ impl AppState {
                             .rounded(p.r(6.))
                             .cursor_pointer()
                             .child(self.rt.motion().hover_probe("quote-close", "quote-close"))
-                            .child(div().text_size(crate::ui::fs(12.)).text_color(p.soft).child("✕"))
+                            .child(
+                                div()
+                                    .text_size(crate::ui::fs(12.))
+                                    .text_color(p.soft)
+                                    .child("✕"),
+                            )
                             .on_click(cx.listener(|this, _, _, cx| this.quote_card_close(cx))),
                     ),
             )

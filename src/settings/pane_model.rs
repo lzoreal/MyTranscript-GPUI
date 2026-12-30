@@ -494,7 +494,7 @@ impl AppState {
         )
     }
 
-pub(crate) fn pane_plugins(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
+    pub(crate) fn pane_plugins(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
         use crate::services::plugins as ps;
         use mt_plugin_manager::{Permission, PluginSummary};
 
@@ -539,7 +539,9 @@ pub(crate) fn pane_plugins(&mut self, p: &Palette, cx: &mut Context<Self>) -> Di
                 action_btn("plug-music-home".into(), "安装音乐首页", true, false).on_click(
                     cx.listener(|this, _, _, cx| {
                         match crate::services::plugins::install_music_home_sample() {
-                            Ok(s) => this.toast(format!("已安装「{}」，启用前请确认权限", s.name), cx),
+                            Ok(s) => {
+                                this.toast(format!("已安装「{}」，启用前请确认权限", s.name), cx)
+                            }
                             Err(e) => this.toast(e, cx),
                         }
                         cx.notify();
@@ -552,7 +554,9 @@ pub(crate) fn pane_plugins(&mut self, p: &Palette, cx: &mut Context<Self>) -> Di
                 action_btn("plug-sample".into(), "安装示例音源", true, false).on_click(
                     cx.listener(|this, _, _, cx| {
                         match crate::services::plugins::install_sample() {
-                            Ok(s) => this.toast(format!("已安装「{}」，启用前请确认权限", s.name), cx),
+                            Ok(s) => {
+                                this.toast(format!("已安装「{}」，启用前请确认权限", s.name), cx)
+                            }
                             Err(e) => this.toast(e, cx),
                         }
                         cx.notify();
@@ -561,8 +565,8 @@ pub(crate) fn pane_plugins(&mut self, p: &Palette, cx: &mut Context<Self>) -> Di
             );
         }
         controls = controls.child(
-            action_btn("plug-install".into(), "安装本地插件", false, false).on_click(
-                cx.listener(|this, _, _, cx| {
+            action_btn("plug-install".into(), "安装本地插件", false, false).on_click(cx.listener(
+                |this, _, _, cx| {
                     let Some(dir) = rfd::FileDialog::new()
                         .set_title("选择插件包目录（包含 manifest.json）")
                         .pick_folder()
@@ -575,8 +579,8 @@ pub(crate) fn pane_plugins(&mut self, p: &Palette, cx: &mut Context<Self>) -> Di
                         this.toast("插件已安装，启用前请确认权限", cx);
                     }
                     cx.notify();
-                }),
-            ),
+                },
+            )),
         );
         controls = controls.child(
             action_btn("plug-zip".into(), "导入 ZIP", false, false).on_click(cx.listener(
@@ -615,9 +619,8 @@ pub(crate) fn pane_plugins(&mut self, p: &Palette, cx: &mut Context<Self>) -> Di
             )),
         );
         controls = controls.child(
-            action_btn("plug-audio".into(), "打开音源页", false, false).on_click(cx.listener(
-                |this, _, _, cx| this.go(crate::app::Page::Audio, cx),
-            )),
+            action_btn("plug-audio".into(), "打开音源页", false, false)
+                .on_click(cx.listener(|this, _, _, cx| this.go(crate::app::Page::Audio, cx))),
         );
         controls = controls.child(
             action_btn("plug-restart".into(), "重启宿主", false, !host_on).on_click(cx.listener(
@@ -697,10 +700,22 @@ pub(crate) fn pane_plugins(&mut self, p: &Palette, cx: &mut Context<Self>) -> Di
                         .child(format!("{} {}", summary.name, summary.version)),
                 )
                 .child(pill(id.clone()));
-            let mut status = div().flex().items_center().gap(px(6.)).mt(px(6.)).flex_wrap();
+            let mut status = div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .mt(px(6.))
+                .flex_wrap();
             if summary.enabled {
                 status = status.child(pill("已启用".into()));
-                status = status.child(pill(if summary.loaded { "运行中" } else { "未加载" }.into()));
+                status = status.child(pill(
+                    if summary.loaded {
+                        "运行中"
+                    } else {
+                        "未加载"
+                    }
+                    .into(),
+                ));
                 if !summary.healthy {
                     status = status.child(pill("异常".into()));
                 }
@@ -757,35 +772,32 @@ pub(crate) fn pane_plugins(&mut self, p: &Palette, cx: &mut Context<Self>) -> Di
                 let enable_id = id.clone();
                 let enable_perms = perms.clone();
                 actions = actions.child(
-                    action_btn(format!("plug-on-{id}"), "启用", true, false).on_click(
-                        cx.listener(move |this, _, _, cx| {
+                    action_btn(format!("plug-on-{id}"), "启用", true, false).on_click(cx.listener(
+                        move |this, _, _, cx| {
                             if enable_perms.is_empty() {
                                 match crate::services::plugins::enable(&enable_id, &[]) {
                                     Ok(()) => this.toast("插件已启用", cx),
                                     Err(e) => this.toast(e, cx),
                                 }
                             } else {
-                                crate::services::plugins::begin_confirm(
-                                    &enable_id,
-                                    &enable_perms,
-                                );
+                                crate::services::plugins::begin_confirm(&enable_id, &enable_perms);
                             }
                             cx.notify();
-                        }),
-                    ),
+                        },
+                    )),
                 );
             }
             let uninstall_id = id.clone();
             actions = actions.child(
-                action_btn(format!("plug-del-{id}"), "卸载", false, false).on_click(
-                    cx.listener(move |this, _, _, cx| {
+                action_btn(format!("plug-del-{id}"), "卸载", false, false).on_click(cx.listener(
+                    move |this, _, _, cx| {
                         match crate::services::plugins::uninstall(&uninstall_id) {
                             Ok(()) => this.toast("插件与数据已卸载", cx),
                             Err(e) => this.toast(e, cx),
                         }
                         cx.notify();
-                    }),
-                ),
+                    },
+                )),
             );
 
             let row_el = div()
@@ -870,48 +882,46 @@ pub(crate) fn pane_plugins(&mut self, p: &Palette, cx: &mut Context<Self>) -> Di
                                 true,
                                 !all_checked,
                             )
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                if !crate::services::plugins::all_checked(&confirm_perms) {
-                                    return;
-                                }
-                                match crate::services::plugins::enable(
-                                    &confirm_id,
-                                    &confirm_perms,
-                                ) {
-                                    Ok(()) => this.toast("权限已授予，插件已启用", cx),
-                                    Err(e) => this.toast(e, cx),
-                                }
-                                cx.notify();
-                            })),
+                            .on_click(cx.listener(
+                                move |this, _, _, cx| {
+                                    if !crate::services::plugins::all_checked(&confirm_perms) {
+                                        return;
+                                    }
+                                    match crate::services::plugins::enable(
+                                        &confirm_id,
+                                        &confirm_perms,
+                                    ) {
+                                        Ok(()) => this.toast("权限已授予，插件已启用", cx),
+                                        Err(e) => this.toast(e, cx),
+                                    }
+                                    cx.notify();
+                                },
+                            )),
                         )
-                        .child(action_btn(format!("plug-cancel-{id}"), "取消", false, false).on_click(
-                            cx.listener(move |this, _, _, cx| {
-                                crate::services::plugins::cancel_confirm();
-                                cx.notify();
-                                let _ = (&this, &cancel_id);
-                            }),
-                        )),
+                        .child(
+                            action_btn(format!("plug-cancel-{id}"), "取消", false, false).on_click(
+                                cx.listener(move |this, _, _, cx| {
+                                    crate::services::plugins::cancel_confirm();
+                                    cx.notify();
+                                    let _ = (&this, &cancel_id);
+                                }),
+                            ),
+                        ),
                 );
                 out = out.child(grant);
             }
-
         }
 
         let slot_mounts = ps::slot_mounts("settings.plugins");
         if !slot_mounts.is_empty() {
-            let mut slot_box = div()
-                .mt(px(18.))
-                .flex()
-                .flex_col()
-                .gap(px(8.))
-                .child(
-                    div()
-                        .text_size(crate::ui::fs(12.5))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .line_height(crate::ui::fs(17.5))
-                        .text_color(p.ink)
-                        .child("插件插槽"),
-                );
+            let mut slot_box = div().mt(px(18.)).flex().flex_col().gap(px(8.)).child(
+                div()
+                    .text_size(crate::ui::fs(12.5))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .line_height(crate::ui::fs(17.5))
+                    .text_color(p.ink)
+                    .child("插件插槽"),
+            );
             for mount in &slot_mounts {
                 slot_box = slot_box.child(
                     div()
@@ -942,7 +952,14 @@ pub(crate) fn pane_plugins(&mut self, p: &Palette, cx: &mut Context<Self>) -> Di
             .on_click(cx.listener(|this, _, _, cx| {
                 let (_, cur) = crate::services::plugins::trust_policy();
                 match crate::services::plugins::set_require_signature(!cur) {
-                    Ok(()) => this.toast(if !cur { "已要求插件包签名" } else { "已允许未签名插件包" }, cx),
+                    Ok(()) => this.toast(
+                        if !cur {
+                            "已要求插件包签名"
+                        } else {
+                            "已允许未签名插件包"
+                        },
+                        cx,
+                    ),
                     Err(e) => this.toast(e, cx),
                 }
                 cx.notify();
@@ -987,7 +1004,9 @@ pub(crate) fn pane_plugins(&mut self, p: &Palette, cx: &mut Context<Self>) -> Di
                                     return;
                                 };
                                 match crate::services::plugins::add_trusted_key_file(&path) {
-                                    Ok(key) => this.toast(format!("已加入受信公钥 {}", &key[..8]), cx),
+                                    Ok(key) => {
+                                        this.toast(format!("已加入受信公钥 {}", &key[..8]), cx)
+                                    }
                                     Err(e) => this.toast(e, cx),
                                 }
                                 cx.notify();
@@ -1008,7 +1027,11 @@ pub(crate) fn pane_plugins(&mut self, p: &Palette, cx: &mut Context<Self>) -> Di
             );
         }
         for (i, key) in trusted_keys.iter().enumerate() {
-            let short = format!("{}…{}", &key[..8.min(key.len())], &key[key.len().saturating_sub(8)..]);
+            let short = format!(
+                "{}…{}",
+                &key[..8.min(key.len())],
+                &key[key.len().saturating_sub(8)..]
+            );
             let key_owned = key.clone();
             out = out.child(
                 div()
@@ -1188,7 +1211,10 @@ pub(crate) fn plugin_ui_node(
             }
             d
         }
-        UiComponent::List | UiComponent::ListItem | UiComponent::Page | UiComponent::Section
+        UiComponent::List
+        | UiComponent::ListItem
+        | UiComponent::Page
+        | UiComponent::Section
         | UiComponent::Stack => {
             let mut d = div().flex().flex_col().gap(px(4.));
             if node.component == UiComponent::Page {
@@ -1213,7 +1239,11 @@ pub(crate) fn plugin_ui_node(
             div()
                 .text_size(crate::ui::fs(11.))
                 .text_color(p.muted)
-                .child(if alt.is_empty() { "[图片]".into() } else { alt })
+                .child(if alt.is_empty() {
+                    "[图片]".into()
+                } else {
+                    alt
+                })
         }
         UiComponent::Progress => {
             let ratio = node
@@ -1225,7 +1255,12 @@ pub(crate) fn plugin_ui_node(
             let label = prop("label");
             let mut d = div().flex().flex_col().gap(px(4.));
             if !label.is_empty() {
-                d = d.child(div().text_size(crate::ui::fs(11.)).text_color(p.muted).child(label));
+                d = d.child(
+                    div()
+                        .text_size(crate::ui::fs(11.))
+                        .text_color(p.muted)
+                        .child(label),
+                );
             }
             d.child(
                 div()
@@ -1257,7 +1292,12 @@ pub(crate) fn plugin_ui_node(
                 .flex()
                 .flex_col()
                 .gap(px(4.))
-                .child(div().text_size(crate::ui::fs(11.)).text_color(p.muted).child(label))
+                .child(
+                    div()
+                        .text_size(crate::ui::fs(11.))
+                        .text_color(p.muted)
+                        .child(label),
+                )
                 .child(
                     div()
                         .w(px(160.))
@@ -1327,12 +1367,12 @@ pub(crate) fn plugin_ui_node(
                     )
                     .into_any_element(),
             );
-            div()
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .child(track)
-                .child(div().text_size(crate::ui::fs(11.)).text_color(p.ink).child(label))
+            div().flex().items_center().gap(px(8.)).child(track).child(
+                div()
+                    .text_size(crate::ui::fs(11.))
+                    .text_color(p.ink)
+                    .child(label),
+            )
         }
         UiComponent::TextField => {
             let value = prop("value");
@@ -1341,7 +1381,12 @@ pub(crate) fn plugin_ui_node(
             let shown = if value.is_empty() { placeholder } else { value };
             let mut d = div().flex().flex_col().gap(px(4.));
             if !label.is_empty() {
-                d = d.child(div().text_size(crate::ui::fs(11.)).text_color(p.muted).child(label));
+                d = d.child(
+                    div()
+                        .text_size(crate::ui::fs(11.))
+                        .text_color(p.muted)
+                        .child(label),
+                );
             }
             d.child(
                 div()
@@ -1361,12 +1406,21 @@ pub(crate) fn plugin_ui_node(
         UiComponent::Select => {
             let value = prop("value");
             let label = prop("label");
-            let shown = if value.is_empty() { label.clone() } else { value };
+            let shown = if value.is_empty() {
+                label.clone()
+            } else {
+                value
+            };
             div()
                 .flex()
                 .flex_col()
                 .gap(px(4.))
-                .child(div().text_size(crate::ui::fs(11.)).text_color(p.muted).child(label))
+                .child(
+                    div()
+                        .text_size(crate::ui::fs(11.))
+                        .text_color(p.muted)
+                        .child(label),
+                )
                 .child(
                     div()
                         .w(px(180.))
@@ -1381,7 +1435,12 @@ pub(crate) fn plugin_ui_node(
                         .text_size(crate::ui::fs(11.))
                         .text_color(p.ink)
                         .child(shown)
-                        .child(div().text_size(crate::ui::fs(9.)).text_color(p.muted).child("▾")),
+                        .child(
+                            div()
+                                .text_size(crate::ui::fs(9.))
+                                .text_color(p.muted)
+                                .child("▾"),
+                        ),
                 )
         }
         UiComponent::Spacer => div().h(px(4.)),

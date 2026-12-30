@@ -303,7 +303,12 @@ impl AppState {
                         .flex()
                         .flex_col()
                         .gap(px(6.))
-                        .child(div().text_size(crate::ui::fs(cue_size)).text_color(p.muted).child(msg)),
+                        .child(
+                            div()
+                                .text_size(crate::ui::fs(cue_size))
+                                .text_color(p.muted)
+                                .child(msg),
+                        ),
                 );
             } else {
                 let n = lines.len();

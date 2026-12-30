@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::Duration;
 
@@ -14,7 +14,7 @@ use mt_plugin_protocol::rpc::{error_codes, plugin_methods};
 use mt_plugin_protocol::{RpcError, RpcMessage};
 use mt_plugin_runtime::{HostBridge, HostCallContext, PluginRuntime, RuntimeError, RuntimeLimits};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// 单个插件调用的宿主会话等待上限。
 ///
@@ -49,12 +49,8 @@ impl HostBridge for RuntimeHostBridge {
     ) -> Result<Value, RpcError> {
         let seq = self.next_call_id.fetch_add(1, Ordering::Relaxed);
         let call_id = format!("{}:{seq}", self.plugin_id);
-        self.caller.call(
-            call_id,
-            self.plugin_id.clone(),
-            method.to_string(),
-            params,
-        )
+        self.caller
+            .call(call_id, self.plugin_id.clone(), method.to_string(), params)
     }
 }
 
@@ -271,7 +267,7 @@ impl HostSession {
                         return RpcMessage::error(
                             id,
                             RpcError::invalid_request(format!("invalid plugin.load params: {err}")),
-                        )
+                        );
                     }
                 };
                 let limits = parsed
@@ -290,7 +286,7 @@ impl HostSession {
                             RpcError::invalid_request(format!(
                                 "invalid plugin.unload params: {err}"
                             )),
-                        )
+                        );
                     }
                 };
                 self.unload(&parsed.plugin_id).map(|()| Value::Null)
@@ -304,7 +300,7 @@ impl HostSession {
                             RpcError::invalid_request(format!(
                                 "invalid plugin.invoke params: {err}"
                             )),
-                        )
+                        );
                     }
                 };
                 self.invoke(&parsed.plugin_id, &parsed.method, parsed.params)
@@ -376,9 +372,7 @@ fn runtime_error_to_rpc(error: RuntimeError) -> RpcError {
             RpcError::new(error_codes::PLUGIN_TIMEOUT, error.to_string())
         }
         RuntimeError::Host(error) => error,
-        RuntimeError::NotLoaded
-        | RuntimeError::AlreadyLoaded
-        | RuntimeError::InvalidLimits(_) => {
+        RuntimeError::NotLoaded | RuntimeError::AlreadyLoaded | RuntimeError::InvalidLimits(_) => {
             RpcError::new(error_codes::INVALID_REQUEST, error.to_string())
         }
         RuntimeError::InvalidResult(_) => {
@@ -490,8 +484,8 @@ mod tests {
     #[test]
     fn ping_reports_loaded_plugins_and_unknown_method_is_rejected() {
         let session = HostSession::new(Arc::new(RecordingCaller::default()));
-        let pong = result_of(session.handle_request(1, plugin_methods::HOST_PING, json!({})))
-            .unwrap();
+        let pong =
+            result_of(session.handle_request(1, plugin_methods::HOST_PING, json!({}))).unwrap();
         assert_eq!(pong["pong"], true);
 
         let err = result_of(session.handle_request(2, "plugin.nope", json!({}))).unwrap_err();
@@ -501,12 +495,14 @@ mod tests {
     #[test]
     fn duplicate_load_and_missing_params_are_rejected() {
         let session = HostSession::new(Arc::new(RecordingCaller::default()));
-        assert!(result_of(session.handle_request(
-            1,
-            plugin_methods::PLUGIN_LOAD,
-            json!({ "entrySource": PLUGIN }),
-        ))
-        .is_err());
+        assert!(
+            result_of(session.handle_request(
+                1,
+                plugin_methods::PLUGIN_LOAD,
+                json!({ "entrySource": PLUGIN }),
+            ))
+            .is_err()
+        );
 
         let load = session.handle_request(
             2,

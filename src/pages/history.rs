@@ -175,7 +175,11 @@ impl AppState {
                             .child(icons::icon("play", 11., p.muted))
                             .child(
                                 div()
-                                    .text_size(crate::ui::fs(if p.pack.island() { 12. } else { 11. }))
+                                    .text_size(crate::ui::fs(if p.pack.island() {
+                                        12.
+                                    } else {
+                                        11.
+                                    }))
                                     .font_weight(if p.pack.island() {
                                         FontWeight::MEDIUM
                                     } else {

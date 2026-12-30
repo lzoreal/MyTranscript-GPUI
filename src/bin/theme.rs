@@ -284,10 +284,12 @@ fn verify_declared_asset(asset: &mt_core::theme::ThemeAsset, src: &Path) -> Resu
         }
     }
     if let Some(expected) = &asset.sha256 {
-        let actual = sha256_file(src)
-            .ok_or_else(|| format!("读取资源 {} 摘要失败", asset.id))?;
+        let actual = sha256_file(src).ok_or_else(|| format!("读取资源 {} 摘要失败", asset.id))?;
         if !actual.eq_ignore_ascii_case(expected.trim()) {
-            return Err(format!("资源 {} sha256 不匹配：期望 {expected}，实际 {actual}", asset.id));
+            return Err(format!(
+                "资源 {} sha256 不匹配：期望 {expected}，实际 {actual}",
+                asset.id
+            ));
         }
     }
     Ok(())
@@ -1097,20 +1099,17 @@ fn cmd_bundle(args: &[String]) -> i32 {
                 let _ = emit(&json!({ "ok": false, "error": format!("创建主题目录失败：{e}") }));
                 return 1;
             }
-            let copied = match copy_declared_assets(
-                &spec,
-                path,
-                explicit.as_deref(),
-                &dir.join("assets"),
-            ) {
-                Ok(list) => list,
-                Err(e) => {
-                    let _ = emit(&json!({ "ok": false, "id": spec.id, "error": e }));
-                    return 1;
-                }
-            };
+            let copied =
+                match copy_declared_assets(&spec, path, explicit.as_deref(), &dir.join("assets")) {
+                    Ok(list) => list,
+                    Err(e) => {
+                        let _ = emit(&json!({ "ok": false, "id": spec.id, "error": e }));
+                        return 1;
+                    }
+                };
             if let Err(e) = std::fs::write(dir.join("theme.json"), spec.to_json()) {
-                let _ = emit(&json!({ "ok": false, "error": format!("写入 theme.json 失败：{e}") }));
+                let _ =
+                    emit(&json!({ "ok": false, "error": format!("写入 theme.json 失败：{e}") }));
                 return 1;
             }
             let png = dir.join("preview.png");
@@ -1403,12 +1402,13 @@ fn cmd_unbundle(args: &[String]) -> i32 {
                 }
             };
             if let Err(e) = std::fs::write(dest.join("theme.json"), spec.to_json()) {
-                let _ = emit(&json!({ "ok": false, "error": format!("写入 theme.json 失败：{e}") }));
+                let _ =
+                    emit(&json!({ "ok": false, "error": format!("写入 theme.json 失败：{e}") }));
                 return 1;
             }
             let preview = src_dir.join("preview.png");
-            let has_preview = preview.is_file()
-                && std::fs::copy(&preview, dest.join("preview.png")).is_ok();
+            let has_preview =
+                preview.is_file() && std::fs::copy(&preview, dest.join("preview.png")).is_ok();
             rows.push(json!({
                 "id": spec.id,
                 "name": spec.name,
@@ -1508,7 +1508,10 @@ fn cmd_resources(args: &[String]) -> i32 {
         }));
         return 0;
     };
-    let mut theme_dirs: Vec<PathBuf> = rd.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.is_dir()).collect();
+    let mut theme_dirs: Vec<PathBuf> = rd
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.is_dir())
+        .collect();
     theme_dirs.sort();
     for tdir in theme_dirs {
         let id = tdir
@@ -2005,9 +2008,7 @@ fn cmd_preview(args: &[String]) -> i32 {
     }
     files.push("index.html".into());
     let asset_path = path.clone();
-    match raster::write_preview_set(&spec, &out_dir, &|rel| {
-        locate_asset(&asset_path, None, rel)
-    }) {
+    match raster::write_preview_set(&spec, &out_dir, &|rel| locate_asset(&asset_path, None, rel)) {
         Ok(pngs) => files.extend(pngs),
         Err(e) => {
             let _ = emit(&json!({ "ok": false, "error": e }));
@@ -2239,12 +2240,30 @@ mod tests {
         std::fs::write(&src, s.to_json()).unwrap();
         let out = dir.join("fixed.json");
         let src_s = src.display().to_string();
-        assert_eq!(run(&["fix".into(), src_s.clone(), "--out".into(), out.display().to_string()]), 0);
+        assert_eq!(
+            run(&[
+                "fix".into(),
+                src_s.clone(),
+                "--out".into(),
+                out.display().to_string()
+            ]),
+            0
+        );
         let fixed = ThemeSpec::parse(&std::fs::read_to_string(&out).unwrap()).unwrap();
-        assert!(!fixed.validate().iter().any(|i| i.message.contains("对比度")));
+        assert!(
+            !fixed
+                .validate()
+                .iter()
+                .any(|i| i.message.contains("对比度"))
+        );
         // 输入文件不被原地覆盖
         let original = ThemeSpec::parse(&std::fs::read_to_string(&src).unwrap()).unwrap();
-        assert!(original.validate().iter().any(|i| i.message.contains("对比度")));
+        assert!(
+            original
+                .validate()
+                .iter()
+                .any(|i| i.message.contains("对比度"))
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2373,20 +2392,57 @@ mod tests {
     #[test]
     fn twelve_builtin_previews_match_screenshot_baselines() {
         let expected = [
-            ("builtin-prototype", "f6eb95d2593f186becf8daaaaf7ecfcc916186c65c511c5ee6487c0542f7bfc2"),
-            ("builtin-apple", "09f6cfb0b67603bce5de116316ce6d8e672b13af05f6b10607309d520a8353d7"),
-            ("builtin-spotify", "4cdda26cd38d83e6a2e228ef42335ff3751b51807e7b6e570a689122e3aff0f1"),
-            ("builtin-news", "5ca36a9469a1ea5298f47429f115094ba0c96a5116cf53c0d23a9044045c17c2"),
-            ("builtin-plate", "e9a779fd8321b1ca979d37d62cc6efc36611c303d7358317cf93f0c709f14f45"),
-            ("builtin-console", "3c841872e7b3ef4f36efdbf75729dd536f7408de63817f85c08a667306198ef9"),
-            ("builtin-pack-liquid-glass", "3f64d508462b9c1602c38aa0c0e0cdcd7a63549ebdb40876f24d8d63ef08d2c7"),
-            ("builtin-pack-glass2", "a161b592f2cb931e5b9a2c6098ea16cc578fe984394aef1d171144b715869d5f"),
-            ("builtin-pack-minimal-maxi", "ae6766d9a99e0359df794f94e33fddabe86176a65f4a66cba45679b33b6888f2"),
-            ("builtin-pack-mono-tech", "73bb0862479326dee82cc3374d9d25efc762f6a50a1dabb1e7f03fb01d48caaa"),
-            ("builtin-pack-surveillance", "8050673e0b67b7169ccf70959762e4c40f613235a258c6221ad308a64662b1bb"),
-            ("builtin-pack-folia-poster", "ff36b0017b4e621723e5a8b3086dd4919857fc23ce0a556ac9146afa805ea9b3"),
+            (
+                "builtin-prototype",
+                "f6eb95d2593f186becf8daaaaf7ecfcc916186c65c511c5ee6487c0542f7bfc2",
+            ),
+            (
+                "builtin-apple",
+                "09f6cfb0b67603bce5de116316ce6d8e672b13af05f6b10607309d520a8353d7",
+            ),
+            (
+                "builtin-spotify",
+                "4cdda26cd38d83e6a2e228ef42335ff3751b51807e7b6e570a689122e3aff0f1",
+            ),
+            (
+                "builtin-news",
+                "5ca36a9469a1ea5298f47429f115094ba0c96a5116cf53c0d23a9044045c17c2",
+            ),
+            (
+                "builtin-plate",
+                "e9a779fd8321b1ca979d37d62cc6efc36611c303d7358317cf93f0c709f14f45",
+            ),
+            (
+                "builtin-console",
+                "3c841872e7b3ef4f36efdbf75729dd536f7408de63817f85c08a667306198ef9",
+            ),
+            (
+                "builtin-pack-liquid-glass",
+                "3f64d508462b9c1602c38aa0c0e0cdcd7a63549ebdb40876f24d8d63ef08d2c7",
+            ),
+            (
+                "builtin-pack-glass2",
+                "a161b592f2cb931e5b9a2c6098ea16cc578fe984394aef1d171144b715869d5f",
+            ),
+            (
+                "builtin-pack-minimal-maxi",
+                "ae6766d9a99e0359df794f94e33fddabe86176a65f4a66cba45679b33b6888f2",
+            ),
+            (
+                "builtin-pack-mono-tech",
+                "73bb0862479326dee82cc3374d9d25efc762f6a50a1dabb1e7f03fb01d48caaa",
+            ),
+            (
+                "builtin-pack-surveillance",
+                "8050673e0b67b7169ccf70959762e4c40f613235a258c6221ad308a64662b1bb",
+            ),
+            (
+                "builtin-pack-folia-poster",
+                "ff36b0017b4e621723e5a8b3086dd4919857fc23ce0a556ac9146afa805ea9b3",
+            ),
         ];
-        let dir = std::env::temp_dir().join(format!("myt-theme-baseline-test-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("myt-theme-baseline-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         for preset in mytranscript::theme::builtin_presets() {
@@ -2411,8 +2467,16 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let a = dir.join("a.json");
         let b = dir.join("b.json");
-        std::fs::write(&a, spec("theme-a", "#112233", ThemeLayout::default()).to_json()).unwrap();
-        std::fs::write(&b, spec("theme-b", "#445566", ThemeLayout::default()).to_json()).unwrap();
+        std::fs::write(
+            &a,
+            spec("theme-a", "#112233", ThemeLayout::default()).to_json(),
+        )
+        .unwrap();
+        std::fs::write(
+            &b,
+            spec("theme-b", "#445566", ThemeLayout::default()).to_json(),
+        )
+        .unwrap();
         let out = dir.join("bundle");
         assert_eq!(
             run(&[
@@ -2430,7 +2494,8 @@ mod tests {
         assert!(out.join("theme-b/theme.json").is_file());
         assert!(out.join("theme-b/preview.png").is_file());
         let manifest: Value =
-            serde_json::from_str(&std::fs::read_to_string(out.join("manifest.json")).unwrap()).unwrap();
+            serde_json::from_str(&std::fs::read_to_string(out.join("manifest.json")).unwrap())
+                .unwrap();
         assert_eq!(manifest["kind"], "multi-theme");
         assert_eq!(manifest["themes"].as_array().unwrap().len(), 2);
         let _ = std::fs::remove_dir_all(&dir);
