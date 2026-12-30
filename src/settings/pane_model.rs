@@ -601,6 +601,11 @@ pub(crate) fn pane_plugins(&mut self, p: &Palette, cx: &mut Context<Self>) -> Di
             )),
         );
         controls = controls.child(
+            action_btn("plug-audio".into(), "打开音源页", false, false).on_click(cx.listener(
+                |this, _, _, cx| this.go(crate::app::Page::Audio, cx),
+            )),
+        );
+        controls = controls.child(
             action_btn("plug-restart".into(), "重启宿主", false, !host_on).on_click(cx.listener(
                 |this, _, _, cx| match crate::services::plugins::restart_host() {
                     Ok(()) => this.toast("插件宿主已重启", cx),
