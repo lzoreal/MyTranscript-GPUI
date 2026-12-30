@@ -750,6 +750,147 @@ impl AppState {
         removed
     }
 
+    /// 资源中心：删掉主题库里未被引用的已声明图片资源，并清理各主题目录里未声明的残留文件。
+    /// 只读主题的声明不改；返回（移除的声明数，删除的文件数）。
+    pub(crate) fn cleanup_theme_resources(&mut self) -> (usize, usize) {
+        let lib = self.prefs.theme_library().clone();
+        let mut by_theme: std::collections::HashMap<String, Vec<String>> =
+            std::collections::HashMap::new();
+        for usage in lib.unused_declared_assets() {
+            by_theme
+                .entry(usage.theme_id)
+                .or_default()
+                .push(usage.asset.path);
+        }
+        let mut removed_declared = 0usize;
+        let mut removed_files = 0usize;
+        for (theme_id, paths) in by_theme {
+            if lib.is_readonly(&theme_id) {
+                continue;
+            }
+            let Some(spec) = lib.get(&theme_id).cloned() else {
+                continue;
+            };
+            let mut next = spec;
+            next.assets.retain(|a| !paths.contains(&a.path));
+            if self.prefs.theme_library_mut().try_upsert(next).is_ok() {
+                for rel in &paths {
+                    let file = Self::theme_asset_dir(&theme_id).join(rel);
+                    if file.is_file() && std::fs::remove_file(&file).is_ok() {
+                        removed_files += 1;
+                    }
+                    removed_declared += 1;
+                }
+            }
+        }
+        for spec in &self.prefs.theme_library().themes {
+            let declared: Vec<String> = spec.assets.iter().map(|a| a.path.clone()).collect();
+            removed_files += Self::cleanup_theme_assets(&spec.id, &declared);
+        }
+        (removed_declared, removed_files)
+    }
+
+    /// 把主题库全部主题（含资源与预览）打包成单文件归档文本；提供密码时加密。
+    pub(crate) fn export_library_archive(
+        &self,
+        password: Option<&str>,
+        mark_readonly: bool,
+    ) -> Result<(String, usize), String> {
+        let lib = self.prefs.theme_library();
+        if lib.themes.is_empty() {
+            return Err("主题库为空".into());
+        }
+        let mut entries = Vec::new();
+        for original in &lib.themes {
+            let mut spec = original.clone();
+            if mark_readonly {
+                spec.readonly = true;
+            }
+            let mut files = std::collections::BTreeMap::new();
+            for asset in &spec.assets {
+                let path = Self::theme_asset_dir(&spec.id).join(&asset.path);
+                let bytes = std::fs::read(&path)
+                    .map_err(|e| format!("读取资源 {} 失败：{e}", asset.id))?;
+                files.insert(asset.path.clone(), bytes);
+            }
+            let preview = crate::theme::raster::package_preview_png(&spec, &|rel| {
+                let p = Self::theme_asset_dir(&spec.id).join(rel);
+                p.is_file().then_some(p)
+            })
+            .ok()
+            .flatten();
+            entries.push(mt_core::theme::ThemeArchiveEntry::new(spec, files, preview));
+        }
+        let active = (!lib.active.is_empty()).then(|| lib.active.clone());
+        let archive = mt_core::theme::ThemeArchive::new(entries, active);
+        let text = mt_core::theme::write_archive_text(&archive, password)
+            .map_err(|e| e.to_string())?;
+        Ok((text, archive.themes.len()))
+    }
+
+    /// 从单文件归档（可选加密）导入一个或多个主题，返回（主题数，归档指定的启用主题）。
+    pub(crate) fn import_library_archive(
+        &mut self,
+        text: &str,
+        password: Option<&str>,
+    ) -> Result<(usize, Option<String>), String> {
+        let archive = mt_core::theme::read_archive_text(text, password)
+            .map_err(|e| e.to_string())?;
+        if let Some(first) = archive.validate_all().into_iter().find(|i| i.is_error()) {
+            return Err(format!("主题归档校验失败：{}", first.message));
+        }
+        for entry in &archive.themes {
+            if self.prefs.theme_library().is_readonly(&entry.spec.id) {
+                return Err(format!(
+                    "主题「{}」为作者只读，不能覆盖",
+                    entry.spec.id
+                ));
+            }
+        }
+        let mut prepared = Vec::new();
+        for entry in &archive.themes {
+            let mut files = Vec::new();
+            for asset in &entry.spec.assets {
+                let bytes = entry
+                    .asset_bytes(&asset.path)
+                    .map_err(|e| e.to_string())?
+                    .ok_or_else(|| format!("归档缺少资源 {}", asset.path))?;
+                files.push((asset.path.clone(), bytes));
+            }
+            prepared.push((entry.spec.clone(), files));
+        }
+        for (spec, files) in &prepared {
+            let dir = Self::theme_asset_dir(&spec.id);
+            if dir.exists() {
+                let _ = std::fs::remove_dir_all(&dir);
+            }
+            for (rel, bytes) in files {
+                let dst = dir.join(rel);
+                if let Some(parent) = dst.parent() {
+                    std::fs::create_dir_all(parent)
+                        .map_err(|e| format!("创建资源目录失败：{e}"))?;
+                }
+                std::fs::write(&dst, bytes)
+                    .map_err(|e| format!("写入资源 {rel} 失败：{e}"))?;
+            }
+            self.prefs
+                .theme_library_mut()
+                .try_upsert(spec.clone())?;
+        }
+        let active = archive
+            .active
+            .filter(|id| self.prefs.theme_library().get(id).is_some());
+        if let Some(id) = &active {
+            let mode = if self.palette().dark {
+                mt_core::theme::ThemeMode::Dark
+            } else {
+                mt_core::theme::ThemeMode::Light
+            };
+            let _ = self.prefs.theme_library_mut().activate(id, mode);
+        }
+        Ok((prepared.len(), active))
+    }
+
     /// 把当前自定义主题声明的字体资源注册进 GPUI 文本系统（每个文件只加载一次）。
     pub(crate) fn ensure_theme_fonts(&self, cx: &mut Context<Self>) {
         use std::borrow::Cow;

@@ -80,9 +80,11 @@ impl AppState {
         }
         let id = spec.id.clone();
         let name = spec.name.clone();
-        let lib = self.prefs.theme_library_mut();
-        lib.upsert(spec);
-        if !lib.activate(&id, mode) {
+        if let Err(e) = self.prefs.theme_library_mut().try_upsert(spec) {
+            self.arm_toast(e, 2600);
+            return false;
+        }
+        if !self.prefs.theme_library_mut().activate(&id, mode) {
             return false;
         }
         self.save();

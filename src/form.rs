@@ -44,6 +44,8 @@ pub enum Field {
     ThemeName,
     /// 外观与主题：手机 CSS（官方只给手机版式用）
     ThemeMobile,
+    /// 外观与主题：主题归档加密密码（仅本次会话）
+    ThemeArchivePassword,
     /// 「添加 RSS」浮层里的 feed 地址（真输入框，订阅时真去拉）
     FeedUrl,
     /// 发现页「在线搜索」的关键词（走 Apple 目录）
@@ -110,6 +112,7 @@ impl Field {
             Field::Region => "region",
             Field::ThemeName => "theme_name",
             Field::ThemeMobile => "theme_mobile",
+            Field::ThemeArchivePassword => "theme_archive_password",
             Field::FeedUrl => "feed_url",
             Field::DiscQ => "disc_q",
             Field::RadioQ => "radio_q",
@@ -155,6 +158,7 @@ impl Field {
             Field::Region => "{ \"catalog.order\": [] }",
             Field::ThemeName => "我的主题（留空自动编号）",
             Field::ThemeMobile => ":root{\n  --accent:#8fb3ff;\n  --surface-1:#141821;\n}",
+            Field::ThemeArchivePassword => "留空不加密",
             Field::FeedUrl => "https://example.com/feed.xml",
             Field::DiscQ => "搜索全网播客并订阅，例如 SmartLess、design…",
             Field::RadioQ => "搜电台名，比如 BBC、爵士…",
@@ -213,7 +217,10 @@ impl Field {
 
     /// 密码类字段：界面只画掩码，永不回显明文，也禁止选中/查看原值。
     pub fn secret(self) -> bool {
-        matches!(self, Field::AiKey | Field::TrKey)
+        matches!(
+            self,
+            Field::AiKey | Field::TrKey | Field::ThemeArchivePassword
+        )
     }
     fn tall(self) -> bool {
         matches!(
@@ -242,6 +249,7 @@ impl Field {
             Field::Region,
             Field::ThemeName,
             Field::ThemeMobile,
+            Field::ThemeArchivePassword,
             Field::FeedUrl,
             Field::DiscQ,
             Field::RadioQ,
@@ -320,6 +328,7 @@ impl AppState {
             Field::Region => self.prefs.region_json(),
             Field::ThemeName => self.prefs.theme_name(),
             Field::ThemeMobile => self.prefs.theme_mobile(),
+            Field::ThemeArchivePassword => self.ui.theme_archive_password(),
             Field::FeedUrl => self.ui.feed_url(),
             Field::DiscQ => self.ui.disc_q(),
             Field::RadioQ => self.library.radio_q(),
@@ -363,6 +372,7 @@ impl AppState {
             Field::Region => self.prefs.region_json_mut(),
             Field::ThemeName => self.prefs.theme_name_mut(),
             Field::ThemeMobile => self.prefs.theme_mobile_mut(),
+            Field::ThemeArchivePassword => self.ui.theme_archive_password_mut(),
             Field::FeedUrl => self.ui.feed_url_mut(),
             Field::DiscQ => self.ui.disc_q_mut(),
             Field::RadioQ => self.library.radio_q_mut(),

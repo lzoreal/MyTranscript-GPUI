@@ -319,6 +319,7 @@ impl AppState {
                     self.rt.motion().hover_color(&hkey, p.line, p.line2)
                 };
                 let tid = t.id.clone();
+                let readonly = t.readonly;
                 let cell = div()
                     .relative()
                     .id(("thc-custom", i))
@@ -392,6 +393,21 @@ impl AppState {
                                 .child("使用中"),
                         )
                     })
+                    .when(readonly && !on, |d| {
+                        d.child(
+                            div()
+                                .absolute()
+                                .top(px(5.))
+                                .left(px(6.))
+                                .px(px(6.))
+                                .py(px(2.))
+                                .rounded_full()
+                                .bg(p.panel2)
+                                .text_size(crate::ui::fs(8.5))
+                                .text_color(p.muted)
+                                .child("只读"),
+                        )
+                    })
                     .on_hover({
                         let motion = self.rt.motion().clone();
                         let key = hkey;
@@ -439,10 +455,22 @@ impl AppState {
             if let Some(active) = lib.active_spec() {
                 let aid = active.id.clone();
                 let aname = active.name.clone();
+                let readonly = active.readonly;
                 let copy_id = lib.unique_id(&format!("{aid}-copy"));
                 let copy_name = format!("{aname} 副本");
                 let (asset_count, asset_bytes) = AppState::theme_asset_stats(&aid);
                 let aid_clean = aid.clone();
+                let info = if readonly {
+                    format!(
+                        "当前：{aname} · 作者只读 · 资源 {asset_count} · {} KB",
+                        asset_bytes / 1024
+                    )
+                } else {
+                    format!(
+                        "当前：{aname} · 资源 {asset_count} · {} KB",
+                        asset_bytes / 1024
+                    )
+                };
                 block = block.child(
                     div()
                         .flex()
@@ -453,10 +481,7 @@ impl AppState {
                                 .flex_1()
                                 .text_size(crate::ui::fs(11.))
                                 .text_color(p.muted)
-                                .child(format!(
-                                    "当前：{aname} · 资源 {asset_count} · {} KB",
-                                    asset_bytes / 1024
-                                )),
+                                .child(info),
                         )
                         .child(btn("清理", "thb-clean", false).on_click(cx.listener(
                             move |this, _, _, cx| {
@@ -467,7 +492,7 @@ impl AppState {
                                     .map(|s| s.assets.iter().map(|a| a.path.clone()).collect())
                                     .unwrap_or_default();
                                 let removed = AppState::cleanup_theme_assets(&aid_clean, &declared);
-                                this.toast(format!("已清理 {removed} 个未引用资源"), cx);
+                                this.toast(format!("已清理 {removed} 个未声明资源文件"), cx);
                                 cx.notify();
                             },
                         )))
@@ -476,6 +501,11 @@ impl AppState {
                                 if let Some(active) =
                                     this.prefs.theme_library().active_spec().cloned()
                                 {
+                                    if active.readonly {
+                                        this.toast("主题为作者只读，不能编辑", cx);
+                                        cx.notify();
+                                        return;
+                                    }
                                     this.ui.begin_theme_edit(&active.id, &active.to_json());
                                     cx.notify();
                                 }
@@ -491,9 +521,10 @@ impl AppState {
                                 let mut copy = active;
                                 copy.id = copy_id.clone();
                                 copy.name = copy_name.clone();
+                                copy.readonly = false;
                                 let mode = this.prefs.theme_library().active_mode;
                                 let lib = this.prefs.theme_library_mut();
-                                lib.upsert(copy);
+                                let _ = lib.try_upsert(copy);
                                 lib.activate(&copy_id, mode);
                                 this.save();
                                 this.toast("已复制自定义主题", cx);
@@ -502,6 +533,11 @@ impl AppState {
                         )))
                         .child(btn("删除", "thb-del", false).on_click(cx.listener(
                             move |this, _, _, cx| {
+                                if this.prefs.theme_library().is_readonly(&aid) {
+                                    this.toast("主题为作者只读，不能删除", cx);
+                                    cx.notify();
+                                    return;
+                                }
                                 if this.prefs.theme_library_mut().remove(&aid) {
                                     AppState::remove_theme_assets(&aid);
                                     this.save();
@@ -643,6 +679,54 @@ impl AppState {
                 }
                 block = block.child(binds);
             }
+            let inventory = lib.asset_inventory();
+            let declared_total = inventory.len();
+            let unused_total = lib.unused_declared_assets().len();
+            let mut disk_files = 0usize;
+            let mut disk_bytes = 0u64;
+            for t in &lib.themes {
+                let (c, b) = AppState::theme_asset_stats(&t.id);
+                disk_files += c;
+                disk_bytes += b;
+            }
+            block = block.child(
+                div()
+                    .mt(px(6.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .child(section(p, "资源中心", ""))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .text_size(crate::ui::fs(11.))
+                                    .text_color(p.muted)
+                                    .child(format!(
+                                        "{} 个主题 · 声明 {declared_total} 项 · 未引用 {unused_total} 项 · {disk_files} 个文件 / {} KB",
+                                        lib.themes.len(),
+                                        disk_bytes / 1024
+                                    )),
+                            )
+                            .child(btn("清理未引用", "thb-res-clean", false).on_click(
+                                cx.listener(|this, _, _, cx| {
+                                    let (declared, files) = this.cleanup_theme_resources();
+                                    this.save();
+                                    this.toast(
+                                        format!(
+                                            "已移除 {declared} 项未引用声明，删除 {files} 个文件"
+                                        ),
+                                        cx,
+                                    );
+                                    cx.notify();
+                                }),
+                            )),
+                    ),
+            );
             custom_section = Some(block);
         }
 
@@ -746,8 +830,20 @@ impl AppState {
                                         cx.notify();
                                         return;
                                     }
+                                    if this.prefs.theme_library().is_readonly(&edit.id) {
+                                        this.ui.theme_edit_mut().error =
+                                            "主题为作者只读，不能修改".into();
+                                        cx.notify();
+                                        return;
+                                    }
                                     let id = spec.id.clone();
-                                    this.prefs.theme_library_mut().upsert(spec);
+                                    if let Err(e) =
+                                        this.prefs.theme_library_mut().try_upsert(spec)
+                                    {
+                                        this.ui.theme_edit_mut().error = e;
+                                        cx.notify();
+                                        return;
+                                    }
                                     if this.prefs.theme_library().active == id {
                                         let _ = this.prefs.theme_library_mut().activate(&id, mode);
                                     }
@@ -838,6 +934,11 @@ impl AppState {
                                         } else {
                                             let id = spec.id.clone();
                                             let name = spec.name.clone();
+                                            if this.prefs.theme_library().is_readonly(&id) {
+                                                this.toast("该主题为作者只读，不能覆盖", cx);
+                                                cx.notify();
+                                                return;
+                                            }
                                             let assets_dir = path
                                                 .parent()
                                                 .unwrap_or_else(|| std::path::Path::new("."))
@@ -854,8 +955,14 @@ impl AppState {
                                             } else {
                                                 mt_core::theme::ThemeMode::Light
                                             };
+                                            if let Err(e) =
+                                                this.prefs.theme_library_mut().try_upsert(spec)
+                                            {
+                                                this.toast(format!("主题导入失败：{e}"), cx);
+                                                cx.notify();
+                                                return;
+                                            }
                                             let lib = this.prefs.theme_library_mut();
-                                            lib.upsert(spec);
                                             lib.activate(&id, mode);
                                             this.save();
                                             this.toast(format!("已导入主题「{name}」"), cx);
@@ -962,20 +1069,29 @@ impl AppState {
                                 cx.notify();
                                 return;
                             }
+                            let id = spec.id.clone();
+                            let name = spec.name.clone();
+                            if this.prefs.theme_library().is_readonly(&id) {
+                                this.toast("该主题为作者只读，不能覆盖", cx);
+                                cx.notify();
+                                return;
+                            }
                             if let Err(e) = this.import_theme_assets(&spec, &dir) {
                                 this.toast(format!("主题包导入失败：{e}"), cx);
                                 cx.notify();
                                 return;
                             }
-                            let id = spec.id.clone();
-                            let name = spec.name.clone();
                             let mode = if this.palette().dark {
                                 mt_core::theme::ThemeMode::Dark
                             } else {
                                 mt_core::theme::ThemeMode::Light
                             };
+                            if let Err(e) = this.prefs.theme_library_mut().try_upsert(spec) {
+                                this.toast(format!("主题包导入失败：{e}"), cx);
+                                cx.notify();
+                                return;
+                            }
                             let lib = this.prefs.theme_library_mut();
-                            lib.upsert(spec);
                             lib.activate(&id, mode);
                             this.save();
                             this.toast(format!("已导入主题包「{name}」"), cx);
@@ -1108,6 +1224,119 @@ impl AppState {
             .child(note(p, ""));
         let _ = (editing_spec, active_now);
 
+        let archive_section = div()
+            .mt(px(12.))
+            .flex()
+            .flex_col()
+            .child(section(p, "主题归档", ""))
+            .child(self.input_row(
+                p,
+                crate::form::Field::ThemeArchivePassword,
+                "密码",
+                "",
+                300.,
+                cx,
+            ))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .py(px(14.))
+                    .child(btn("导出归档", "thb-arc-out", false).on_click(cx.listener(
+                        |this, _, _, cx| {
+                            let pwd = this.ui.theme_archive_password().trim().to_string();
+                            let password = if pwd.is_empty() {
+                                None
+                            } else {
+                                Some(pwd.as_str())
+                            };
+                            match this.export_library_archive(password, false) {
+                                Ok((text, n)) => {
+                                    if let Some(path) = save_file(
+                                        "json",
+                                        &format!("themes-{n}.archive.json"),
+                                        "导出主题归档",
+                                    ) {
+                                        match crate::store::write_text_file(&path, &text) {
+                                            Ok(()) => this.toast(
+                                                format!("已导出 {n} 个主题到归档"),
+                                                cx,
+                                            ),
+                                            Err(e) => this.toast(
+                                                format!("主题归档写入失败：{e}"),
+                                                cx,
+                                            ),
+                                        }
+                                    }
+                                }
+                                Err(e) => this.toast(format!("主题归档导出失败：{e}"), cx),
+                            }
+                            cx.notify();
+                        },
+                    )))
+                    .child(btn("导出只读归档", "thb-arc-out-ro", false).on_click(
+                        cx.listener(|this, _, _, cx| {
+                            let pwd = this.ui.theme_archive_password().trim().to_string();
+                            let password = if pwd.is_empty() {
+                                None
+                            } else {
+                                Some(pwd.as_str())
+                            };
+                            match this.export_library_archive(password, true) {
+                                Ok((text, n)) => {
+                                    let default_name = format!("themes-{n}.readonly.archive.json");
+                                    if let Some(path) =
+                                        save_file("json", &default_name, "导出只读主题归档")
+                                    {
+                                        match crate::store::write_text_file(&path, &text) {
+                                            Ok(()) => this.toast(
+                                                format!("已导出 {n} 个只读主题到归档"),
+                                                cx,
+                                            ),
+                                            Err(e) => this.toast(
+                                                format!("主题归档写入失败：{e}"),
+                                                cx,
+                                            ),
+                                        }
+                                    }
+                                }
+                                Err(e) => this.toast(format!("主题归档导出失败：{e}"), cx),
+                            }
+                            cx.notify();
+                        }),
+                    ))
+                    .child(btn("导入归档", "thb-arc-in", false).on_click(cx.listener(
+                        |this, _, _, cx| {
+                            let Some(path) = pick_file(&["json"], "导入主题归档") else {
+                                return;
+                            };
+                            let text = match crate::store::read_text_file(&path) {
+                                Ok(t) => t,
+                                Err(e) => {
+                                    this.toast(format!("归档读取失败：{e}"), cx);
+                                    cx.notify();
+                                    return;
+                                }
+                            };
+                            let pwd = this.ui.theme_archive_password().trim().to_string();
+                            let password = if pwd.is_empty() {
+                                None
+                            } else {
+                                Some(pwd.as_str())
+                            };
+                            match this.import_library_archive(&text, password) {
+                                Ok((n, _)) => {
+                                    this.save();
+                                    this.toast(format!("已导入 {n} 个主题"), cx);
+                                }
+                                Err(e) => this.toast(format!("主题归档导入失败：{e}"), cx),
+                            }
+                            cx.notify();
+                        },
+                    ))),
+            );
+
         let motion_row = div()
             .mt(px(12.))
             .flex()
@@ -1129,6 +1358,9 @@ impl AppState {
         if let Some(section) = custom_section {
             root = root.child(section);
         }
-        root.child(a11y_row).child(motion_row).child(form)
+        root.child(archive_section)
+            .child(a11y_row)
+            .child(motion_row)
+            .child(form)
     }
 }

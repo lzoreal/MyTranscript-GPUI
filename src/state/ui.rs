@@ -105,6 +105,8 @@ pub struct Ui {
     theme_pair: crate::theme::ThemePair,
     /// 结构化主题编辑器会话（仅本次会话）
     theme_edit: ThemeEditUi,
+    /// 主题归档导入导出密码（仅本次会话，不落盘）
+    theme_archive_password: String,
     /// 主题特效动画相位（tick 递增，用于辉光呼吸 / 波纹 / 波形）。
     fx_phase: u32,
     /// 工具抽屉底部「快捷键」折叠提示是否展开
@@ -458,6 +460,7 @@ impl Ui {
             set_sec_gen: 0,
             theme_pop_rect: None,
             theme_edit: ThemeEditUi::default(),
+            theme_archive_password: String::new(),
             fx_phase: 0,
             theme_pair: crate::theme::ThemePair::load(),
             tools_hint_open: false,
@@ -936,6 +939,12 @@ impl Ui {
     }
     pub fn theme_field_mut(&mut self, i: usize) -> &mut String {
         self.theme_edit.field_mut(i)
+    }
+    pub fn theme_archive_password(&self) -> &String {
+        &self.theme_archive_password
+    }
+    pub fn theme_archive_password_mut(&mut self) -> &mut String {
+        &mut self.theme_archive_password
     }
     pub fn fav_q(&self) -> &String {
         &self.fav_q
