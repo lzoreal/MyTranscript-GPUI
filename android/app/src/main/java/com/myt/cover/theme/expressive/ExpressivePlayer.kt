@@ -42,6 +42,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -67,6 +68,9 @@ import com.myt.cover.ui.Motion
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
 
+/** 当前播放页的主题局部视觉规格（无 v2 player_style 时为 null）。 */
+internal val LocalExPlayerVisual = staticCompositionLocalOf<ExPlayerVisual?> { null }
+
 /**
  * 正在播放：四套样式（表现力 / 经典 / 圆封面 / 沉浸）。
  * 四套共用同一份状态与意图（[ExUiState] / [ExIntent]），只是版式与材质不同，
@@ -81,24 +85,45 @@ fun ExPlayerView(
 ) {
     val ep = state.nowPlaying ?: return
     val motionOn = LocalExpressiveMotion.current
-    val effectiveStyle = themePlayerStyle(LocalExTheme.current, state.playerStyle)
-    if (!motionOn) {
-        PlayerStyleBody(effectiveStyle, state, ep, send, contentPadding, modifier)
-        return
+    val theme = LocalExTheme.current
+    val look = ExpressivePrefs.look
+    val visual = remember(theme, state.playerStyle, look.highContrast, look.eink) {
+        resolveExPlayerVisual(theme, state.playerStyle, look.highContrast, look.eink)
     }
-    // 五套播放样式共用封面共享 key：交叉切换期间临时压制封面接力，切换完成后再交还新样式。
-    AnimatedContent(
-        targetState = effectiveStyle,
-        contentKey = { it },
-        transitionSpec = {
-            fadeIn(tween(Motion.BASE, easing = Motion.Decel)) togetherWith
-                fadeOut(tween(Motion.EXIT, easing = Motion.Accel))
-        },
-        label = "exPlayerStyle",
-    ) { style ->
-        val switching = transition.currentState != transition.targetState
-        CompositionLocalProvider(LocalExSuppressCoverMorph provides switching) {
-            PlayerStyleBody(style, state, ep, send, contentPadding, modifier)
+    val effectiveStyle = visual.style
+    val content: @Composable (Modifier) -> Unit = { bodyModifier ->
+        if (!motionOn) {
+            PlayerStyleBody(effectiveStyle, state, ep, send, contentPadding, bodyModifier)
+        } else {
+            // 五套播放样式共用封面共享 key：交叉切换期间临时压制封面接力，切换完成后再交还新样式。
+            AnimatedContent(
+                targetState = effectiveStyle,
+                contentKey = { it },
+                transitionSpec = {
+                    fadeIn(tween(Motion.BASE, easing = Motion.Decel)) togetherWith
+                        fadeOut(tween(Motion.EXIT, easing = Motion.Accel))
+                },
+                label = "exPlayerStyle",
+            ) { style ->
+                val switching = transition.currentState != transition.targetState
+                CompositionLocalProvider(LocalExSuppressCoverMorph provides switching) {
+                    PlayerStyleBody(style, state, ep, send, contentPadding, bodyModifier)
+                }
+            }
+        }
+    }
+    val assetBackground = visual.background == ExPlayerBackgroundMode.Asset &&
+        !visual.backgroundAsset.isNullOrBlank() && !look.eink
+    if (assetBackground) {
+        Box(modifier) {
+            ExThemeImageLayer(visual.backgroundAsset, Modifier.matchParentSize())
+            CompositionLocalProvider(LocalExPlayerVisual provides visual) {
+                Box(Modifier.matchParentSize()) { content(Modifier.fillMaxSize()) }
+            }
+        }
+    } else {
+        CompositionLocalProvider(LocalExPlayerVisual provides visual) {
+            content(modifier)
         }
     }
 }
@@ -348,15 +373,28 @@ private fun PlayerProgress(
     showTotal: Boolean = false,
 ) {
     val p = exPalette()
+    val visual = LocalExPlayerVisual.current
     Column(modifier.fillMaxWidth()) {
-        ExSeekBar(
-            progress = state.progress,
-            onSeek = { f -> send(ExIntent.Seek((state.durationMs * f).toLong())) },
-            trackHeight = trackHeight,
-            fill = fill,
-            track = track,
-            thumb = thumb,
-        )
+        if (visual?.hasThemeStyle == true) {
+            ExThemeProgressBar(
+                progress = state.progress,
+                style = visual.progress,
+                onSeek = { f -> send(ExIntent.Seek((state.durationMs * f).toLong())) },
+                modifier = Modifier.fillMaxWidth(),
+                activeColor = fill,
+                trackColor = track,
+                playing = state.isPlaying,
+            )
+        } else {
+            ExSeekBar(
+                progress = state.progress,
+                onSeek = { f -> send(ExIntent.Seek((state.durationMs * f).toLong())) },
+                trackHeight = trackHeight,
+                fill = fill,
+                track = track,
+                thumb = thumb,
+            )
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             ExText(ExFormat.clock(state.positionMs), size = 12.sp, weight = FontWeight.SemiBold, color = p.onSurfaceVariant)
             ExText(
@@ -656,16 +694,19 @@ private fun ExPlayerExpressive(
         ) {
             PlayerTopBar(state, send)
             Spacer(Modifier.height(8.dp))
-            val artShape = RoundedCornerShape(28.dp)
-            // 自研母题：封面接力 + 后排下一集（封面背后露下一集顶边 8dp，换集纵向交接）。
-            ExCoverStage(
-                state = state,
-                ep = ep,
-                shape = artShape,
-                monoSize = 44.sp,
-                modifier = Modifier.size(artSize),
-                coverModifier = { shown -> Modifier.fillMaxSize().exCoverMorph(shown.show) },
-            )
+            val visual = LocalExPlayerVisual.current
+            val artShape = exPlayerCoverShape(visual, RoundedCornerShape(28.dp))
+            // 自研母题：封面接力 + 后排下一集（封面背后露下一集顶端 8dp，换集纵向交接）。
+            if (artShape != null) {
+                ExCoverStage(
+                    state = state,
+                    ep = ep,
+                    shape = artShape,
+                    monoSize = 44.sp,
+                    modifier = Modifier.size(artSize),
+                    coverModifier = { shown -> Modifier.fillMaxSize().exCoverMorph(shown.show) },
+                )
+            }
             Spacer(Modifier.height(16.dp))
             Column(Modifier.fillMaxWidth().padding(horizontal = ExPageGutter)) {
                 // 信息行（对齐 ExpressiveTrackInfoRow）：左侧标题 18sp SemiBold + 节目名 13sp；
@@ -729,12 +770,22 @@ private fun ExPlayerExpressive(
                 Spacer(Modifier.height(10.dp))
                 PlayerChapters(state, send)
                 Spacer(Modifier.height(6.dp))
-                // 波浪进度条：播放中流动、暂停拉平，拖拽时圆点拉长为圆角柱。
-                ExWavySeekBar(
-                    progress = state.progress,
-                    onSeek = { f -> send(ExIntent.Seek((state.durationMs * f).toLong())) },
-                    playing = state.isPlaying,
-                )
+                // 波浪进度条：播放中流动、暂停拉平，拖拽时圆点拉长为圆角柱；主题可覆盖进度样式。
+                if (LocalExPlayerVisual.current?.hasThemeStyle == true) {
+                    ExThemeProgressBar(
+                        progress = state.progress,
+                        style = LocalExPlayerVisual.current!!.progress,
+                        onSeek = { f -> send(ExIntent.Seek((state.durationMs * f).toLong())) },
+                        modifier = Modifier.fillMaxWidth(),
+                        playing = state.isPlaying,
+                    )
+                } else {
+                    ExWavySeekBar(
+                        progress = state.progress,
+                        onSeek = { f -> send(ExIntent.Seek((state.durationMs * f).toLong())) },
+                        playing = state.isPlaying,
+                    )
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     ExText(ExFormat.clock(state.positionMs), size = 13.sp, weight = FontWeight.Normal, color = p.onSurfaceVariant)
                     ExText("-" + ExFormat.clock(state.remainingMs), size = 13.sp, weight = FontWeight.Normal, color = p.onSurfaceVariant)
@@ -769,17 +820,19 @@ private fun ExPlayerClassic(
         ) {
             PlayerTopBar(state, send)
             Spacer(Modifier.height(18.dp))
-            val artShape = RoundedCornerShape(4.dp)
-            ExCoverStage(
-                state = state,
-                ep = ep,
-                shape = artShape,
-                monoSize = 36.sp,
-                modifier = Modifier
-                    .size(248.dp)
-                    .shadow(20.dp, artShape, clip = false, spotColor = p.primary.copy(alpha = 0.26f)),
-                coverModifier = { shown -> Modifier.fillMaxSize().exCoverMorph(shown.show) },
-            )
+            val artShape = exPlayerCoverShape(LocalExPlayerVisual.current, RoundedCornerShape(4.dp))
+            if (artShape != null) {
+                ExCoverStage(
+                    state = state,
+                    ep = ep,
+                    shape = artShape,
+                    monoSize = 36.sp,
+                    modifier = Modifier
+                        .size(248.dp)
+                        .shadow(20.dp, artShape, clip = false, spotColor = p.primary.copy(alpha = 0.26f)),
+                    coverModifier = { shown -> Modifier.fillMaxSize().exCoverMorph(shown.show) },
+                )
+            }
             Spacer(Modifier.height(26.dp))
             Box(Modifier.fillMaxWidth().padding(horizontal = ExPageGutter)) {
                 Column(
@@ -857,33 +910,39 @@ private fun ExPlayerCircle(
         ) {
             PlayerTopBar(state, send)
             Spacer(Modifier.height(14.dp))
-            Box(Modifier.size(300.dp).shadow(24.dp, CircleShape, clip = false, spotColor = p.primary.copy(alpha = 0.30f))) {
-                ExCoverStage(
-                    state = state,
-                    ep = ep,
-                    shape = CircleShape,
-                    monoSize = 42.sp,
-                    modifier = Modifier.fillMaxSize(),
-                    coverModifier = { shown ->
-                        Modifier.fillMaxSize().exCoverMorph(shown.show).graphicsLayer { rotationZ = rotation.value }
-                    },
-                )
-                // 中心轴孔：小号深色渐变点 + 内高光
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(20.dp)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.radialGradient(
-                                listOf(p.surfaceTop.copy(alpha = 0.92f), p.surface.copy(alpha = 0.96f))
-                            )
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        Modifier.size(6.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f))
+            val visual = LocalExPlayerVisual.current
+            val coverShape = exPlayerCoverShape(visual, CircleShape)
+            if (coverShape != null) {
+                Box(Modifier.size(300.dp).shadow(24.dp, coverShape, clip = false, spotColor = p.primary.copy(alpha = 0.30f))) {
+                    ExCoverStage(
+                        state = state,
+                        ep = ep,
+                        shape = coverShape,
+                        monoSize = 42.sp,
+                        modifier = Modifier.fillMaxSize(),
+                        coverModifier = { shown ->
+                            Modifier.fillMaxSize().exCoverMorph(shown.show).graphicsLayer { rotationZ = rotation.value }
+                        },
                     )
+                    // 中心轴孔：小号深色渐变点 + 内高光；方形封面覆盖时不画轴孔。
+                    if (visual == null || !visual.hasThemeStyle || visual.cover == ExCoverShape.Circle || visual.cover == ExCoverShape.Disc) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .size(20.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.radialGradient(
+                                        listOf(p.surfaceTop.copy(alpha = 0.92f), p.surface.copy(alpha = 0.96f))
+                                    )
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                Modifier.size(6.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f))
+                            )
+                        }
+                    }
                 }
             }
             Spacer(Modifier.height(24.dp))
@@ -979,17 +1038,19 @@ private fun ExPlayerImmersive(
         ) {
             PlayerTopBar(state, send, plain = true)
             Spacer(Modifier.height(14.dp))
-            val artShape = RoundedCornerShape(4.dp)
-            ExCoverStage(
-                state = state,
-                ep = ep,
-                shape = artShape,
-                monoSize = 40.sp,
-                modifier = Modifier
-                    .size(304.dp)
-                    .shadow(30.dp, artShape, clip = false, spotColor = Color.Black.copy(alpha = 0.5f)),
-                coverModifier = { shown -> Modifier.fillMaxSize().exCoverMorph(shown.show) },
-            )
+            val artShape = exPlayerCoverShape(LocalExPlayerVisual.current, RoundedCornerShape(4.dp))
+            if (artShape != null) {
+                ExCoverStage(
+                    state = state,
+                    ep = ep,
+                    shape = artShape,
+                    monoSize = 40.sp,
+                    modifier = Modifier
+                        .size(304.dp)
+                        .shadow(30.dp, artShape, clip = false, spotColor = Color.Black.copy(alpha = 0.5f)),
+                    coverModifier = { shown -> Modifier.fillMaxSize().exCoverMorph(shown.show) },
+                )
+            }
             Spacer(Modifier.height(26.dp))
             ExText(
                 text = ep.episode.title,

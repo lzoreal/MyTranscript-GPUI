@@ -113,6 +113,7 @@ internal fun ExPlayerAppleMusic(
     modifier: Modifier = Modifier,
 ) {
     val p = exPalette()
+    val visual = LocalExPlayerVisual.current
     val white = Color.White
     val musicMode = state.nowPlayingId?.startsWith("music:") == true
     val secondary = Color.White.copy(alpha = 0.68f)
@@ -150,6 +151,7 @@ internal fun ExPlayerAppleMusic(
         // 与 SimpMusic 同构：封面贴合状态栏下、上限 62% 高；控件组锚定屏幕底部叠在封面渐隐区上，
         // 因此小屏（如 360×640dp）也能一眼看到完整播控与底部停靠行，而不是把底栏挤出屏幕。
         val artSide = minOf(maxWidth, (maxHeight - topInset) * 0.62f)
+        val coverShape = exPlayerCoverShape(visual, RectangleShape)
 
         // 整屏底层：放大后的同款封面做高斯模糊（Android 12+），低版本退成暗纹；顶部不预先压暗，
         // 由 ExAppleTopWash 按封面顶部亮度接管，保持状态栏通透。
@@ -164,32 +166,34 @@ internal fun ExPlayerAppleMusic(
             modifier = Modifier.align(Alignment.TopCenter),
         )
 
-        // 全宽方形封面：上缘压在状态栏下，下缘溶进模糊底色。
-        Box(
-            Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = topInset)
-                .fillMaxWidth()
-                .height(artSide),
-        ) {
-            ExCoverStage(
-                state = state,
-                ep = ep,
-                shape = RectangleShape,
-                monoSize = 48.sp,
-                modifier = Modifier.fillMaxSize(),
-                // Apple 样式主封面下缘用 DstIn 渐隐，后排下一集封面会从渐隐区透出来变成「双封面叠影」。
-                showNextPeek = false,
-                coverModifier = { shown ->
-                    Modifier
-                        .fillMaxSize()
-                        .exCoverMorph(shown.show)
-                        // 与 SimpMusic 一致：上缘在状态栏高度内溶进模糊封面色，下缘再渐隐进控件区。
-                        .exAppleCoverMask(
-                            topFadeFraction = if (artSide > 0.dp) (topInset / artSide) else 0f,
-                        )
-                },
-            )
+        // 全宽方形封面：上缘压在状态栏下，下缘溶进模糊底色；主题 cover 覆盖形状或隐藏。
+        if (coverShape != null) {
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = topInset)
+                    .fillMaxWidth()
+                    .height(artSide),
+            ) {
+                ExCoverStage(
+                    state = state,
+                    ep = ep,
+                    shape = coverShape,
+                    monoSize = 48.sp,
+                    modifier = Modifier.fillMaxSize(),
+                    // Apple 样式主封面下缘用 DstIn 渐隐，后排下一集封面会从渐隐区透出来变成「双封面叠影」。
+                    showNextPeek = false,
+                    coverModifier = { shown ->
+                        Modifier
+                            .fillMaxSize()
+                            .exCoverMorph(shown.show)
+                            // 与 SimpMusic 一致：上缘在状态栏高度内溶进模糊封面色，下缘再渐隐进控件区。
+                            .exAppleCoverMask(
+                                topFadeFraction = if (artSide > 0.dp) (topInset / artSide) else 0f,
+                            )
+                    },
+                )
+            }
         }
         // 顶部居中抓手（36×5）：替代左上角收起圆键；点按 / 系统返回收起播放页。
         ExAppleGrabber(
@@ -513,15 +517,27 @@ internal fun ExPlayerAppleMusic(
 
                 // 与 SimpMusic 完全同构：常态 8.4dp、按压/拖动 16.8dp 的粗圆角细条，无拇指圆点；
                 // 已播段右缘竖切、左缘跟随外框圆角。
-                AppleMusicThinSlider(
-                    value = state.progress,
-                    onValueChange = { f -> send(ExIntent.Seek((state.durationMs * f).toLong())) },
-                    activeColor = white.copy(alpha = 0.92f),
-                    trackColor = white.copy(alpha = 0.26f),
-                    motionOn = motionOn,
-                    ticks = chapterTicks,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                if (visual?.hasThemeStyle == true) {
+                    ExThemeProgressBar(
+                        progress = state.progress,
+                        style = visual.progress,
+                        onSeek = { f -> send(ExIntent.Seek((state.durationMs * f).toLong())) },
+                        modifier = Modifier.fillMaxWidth(),
+                        activeColor = white.copy(alpha = 0.92f),
+                        trackColor = white.copy(alpha = 0.26f),
+                        playing = state.isPlaying,
+                    )
+                } else {
+                    AppleMusicThinSlider(
+                        value = state.progress,
+                        onValueChange = { f -> send(ExIntent.Seek((state.durationMs * f).toLong())) },
+                        activeColor = white.copy(alpha = 0.92f),
+                        trackColor = white.copy(alpha = 0.26f),
+                        motionOn = motionOn,
+                        ticks = chapterTicks,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 Spacer(Modifier.height(2.dp))
 
                 // 已播 / 居中音质行 / 剩余。

@@ -173,7 +173,10 @@ fun ExpressiveApp(
         look.highContrast,
         look.eink,
     ) {
+        val coverPalette = customTheme?.playerStyle?.palette == "cover" &&
+            hasCoverSeed && state.dynamicColor && !look.highContrast && !look.eink
         val base = when {
+            customTheme != null && coverPalette -> ExpressivePalettes.from(seedShow.c1, seedShow.c2, dark, true)
             customTheme != null -> ExpressiveThemePalettes.fromTheme(customTheme)
             hasCoverSeed -> ExpressivePalettes.from(seedShow.c1, seedShow.c2, dark, state.dynamicColor)
             else -> ExpressivePalettes.from(0L, 0L, dark, dynamic = false)
@@ -200,7 +203,10 @@ fun ExpressiveApp(
         look.eink,
     ) {
         val seedOk = pullSeedShow != null && pullSeedShow.c1 != 0L && pullSeedShow.c2 != 0L
+        val coverPalette = customTheme?.playerStyle?.palette == "cover" &&
+            seedOk && state.dynamicColor && !look.highContrast && !look.eink
         val base = when {
+            customTheme != null && coverPalette -> ExpressivePalettes.from(pullSeedShow!!.c1, pullSeedShow.c2, dark, true)
             customTheme != null -> ExpressiveThemePalettes.fromTheme(customTheme)
             seedOk -> ExpressivePalettes.from(pullSeedShow!!.c1, pullSeedShow.c2, dark, state.dynamicColor)
             else -> ExpressivePalettes.from(0L, 0L, dark, dynamic = false)

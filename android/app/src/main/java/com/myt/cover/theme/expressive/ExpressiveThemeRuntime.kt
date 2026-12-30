@@ -12,6 +12,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -22,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -36,6 +41,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.Font
@@ -246,6 +252,135 @@ fun ExThemeBackdrop(modifier: Modifier = Modifier) {
         if (dim > 0f) {
             Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = dim)))
         }
+    }
+}
+
+/** 主题资源图片层：播放器背景等复用同一资源解析与安全路径校验。 */
+@Composable
+fun ExThemeImageLayer(
+    assetId: String?,
+    modifier: Modifier = Modifier,
+    alpha: Float = 1f,
+    blur: Float = 0f,
+) {
+    if (assetId.isNullOrBlank()) return
+    val theme = LocalExTheme.current ?: return
+    val assetsDir = LocalExThemeAssetsDir.current ?: return
+    val asset = theme.asset(assetId) ?: return
+    if (asset.kind != AssetKind.Image) return
+    val file = safeThemeAssetFile(assetsDir, asset.path) ?: return
+    val bitmap = rememberThemeBitmap(file) ?: return
+    val a = alpha.coerceIn(0f, 1f)
+    if (a <= 0f) return
+    Image(
+        bitmap = bitmap,
+        contentDescription = null,
+        modifier = modifier.graphicsLayer(alpha = a).then(Modifier.themeBlur(blur.coerceAtLeast(0f))),
+        contentScale = ContentScale.Crop,
+    )
+}
+
+/** 主题 `player_style.cover` 覆盖：未声明 v2 时保持各播放器原有形状；Hidden 返回 null。 */
+internal fun exPlayerCoverShape(visual: ExPlayerVisual?, defaultShape: Shape): Shape? {
+    if (visual == null || !visual.hasThemeStyle) return defaultShape
+    return when (visual.cover) {
+        ExCoverShape.Hidden -> null
+        ExCoverShape.Square -> RoundedCornerShape(8.dp)
+        ExCoverShape.Circle, ExCoverShape.Disc -> CircleShape
+    }
+}
+
+/** 主题 `player_style.progress`：分段进度条（点按跳转）。 */
+@Composable
+private fun ExSegmentedProgressBar(
+    progress: Float,
+    onSeek: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    activeColor: Color = exPalette().primary,
+    trackColor: Color = exPalette().onSurface.copy(alpha = 0.14f),
+) {
+    val fraction = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
+    val segments = 24
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(28.dp)
+            .pointerInput(Unit) {
+                detectTapGestures { pos ->
+                    if (size.width > 0) onSeek((pos.x / size.width).coerceIn(0f, 1f))
+                }
+            },
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val gap = 4.dp.toPx()
+            val barH = 4.dp.toPx()
+            val segW = ((size.width - gap * (segments - 1)) / segments).coerceAtLeast(1f)
+            val y = size.height / 2f - barH / 2f
+            val radius = CornerRadius(barH / 2f)
+            for (i in 0 until segments) {
+                val x = i * (segW + gap)
+                drawRoundRect(
+                    color = trackColor,
+                    topLeft = Offset(x, y),
+                    size = Size(segW, barH),
+                    cornerRadius = radius,
+                )
+                val segStart = i / segments.toFloat()
+                val segEnd = (i + 1) / segments.toFloat()
+                val fill = ((fraction - segStart) / (segEnd - segStart)).coerceIn(0f, 1f)
+                if (fill > 0f) {
+                    drawRoundRect(
+                        color = activeColor,
+                        topLeft = Offset(x, y),
+                        size = Size(segW * fill, barH),
+                        cornerRadius = radius,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 按主题进度样式渲染进度条；Line/Waveform 在无主题声明时保持各播放器原有控件。 */
+@Composable
+fun ExThemeProgressBar(
+    progress: Float,
+    style: ExProgressStyle,
+    onSeek: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    activeColor: Color = exPalette().primary,
+    trackColor: Color = exPalette().onSurface.copy(alpha = 0.14f),
+    playing: Boolean = false,
+    contentDescription: String = "播放进度",
+) {
+    val fraction = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
+    when (style) {
+        ExProgressStyle.Hidden -> Unit
+        ExProgressStyle.Segmented -> ExSegmentedProgressBar(
+            progress = fraction,
+            onSeek = onSeek,
+            modifier = modifier,
+            activeColor = activeColor,
+            trackColor = trackColor,
+        )
+        ExProgressStyle.Waveform -> ExWavySeekBar(
+            progress = fraction,
+            onSeek = onSeek,
+            playing = playing,
+            modifier = modifier,
+            activeColor = activeColor,
+            trackColor = trackColor,
+            thumbColor = activeColor,
+            contentDescription = contentDescription,
+        )
+        ExProgressStyle.Line -> ExSeekBar(
+            progress = fraction,
+            onSeek = onSeek,
+            modifier = modifier,
+            fill = activeColor,
+            track = trackColor,
+            contentDescription = contentDescription,
+        )
     }
 }
 
