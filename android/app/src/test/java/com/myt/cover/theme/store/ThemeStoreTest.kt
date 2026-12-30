@@ -527,6 +527,38 @@ class ThemeStoreTest {
     }
 
     @Test
+    fun decryptsRustEnvelopeVectorAndKeepsReadonly() {
+        // mt-core encrypt_envelope(archive, "秘密-pass") 生成的确定性跨端测试向量。
+        val envelope = """
+            {
+              "format": "myt-theme-envelope",
+              "version": 1,
+              "kdf": "pbkdf2-hmac-sha256",
+              "iterations": 60000,
+              "cipher": "aes-256-ctr",
+              "mac": "hmac-sha256",
+              "salt": "HcLi7FV1O9Mk3YAndHsPlA==",
+              "iv": "vvlg7GuXzR8dFOJJWBrb7Q==",
+              "data": "NjPflkifIDmESDTPhJzZPLfy4eQpsHeGazTrpxWyQI5g0CTsmV1Hn5IPoG7gSqzzXOtNUjp/9G/u0sY159COQXBc3IKOGDPsN+IJB9DD8/fpu0IBEjTjabhRRqYmT8CYVzYQbL4nrgr62qI3KepcY3rRuhgAk0+xZSdsbHSH17SNvp66AopeGDQxO7dMonnh4E2iTsuXKDo/ePAEzOa/P8eSIZQn0cyZFQ7vFan8Hbeu3xIqVohJYxZ8LB0t0FIYY1/YuuZg2qHsr7WFxmST76xh3MCPbgtoKPWfEu9IGcePWVTfaCk/H8uwpZHX1XEdUU6bdrKvOX+DM7nsFhOKEWT1JDSja5NrchPkUd2nTlWRHf86/9PbhTHdsHamT53CGq1HXCvYREQnBRH5mgobQCNXHDvhjKlQSB2+w5YoD3jtu28MjQgtMM1MRVDeFa5jiVObHQRDLICfcbWPZoN6Z3vREGy7U05dxUXuBWtyJQGkquHmyJ9Wf6Y=",
+              "tag": "fZE+OfCRxJQzYFvshnuGamvk7jU880SbdR7jylrVxm0="
+            }
+        """.trimIndent()
+        val wrong = ThemeStore.importArchive(app, envelope, "wrong")
+        assertFalse(wrong.ok)
+        assertTrue(wrong.error!!.contains("密码"))
+        assertTrue(ThemeStore.state.themes.isEmpty())
+
+        val ok = ThemeStore.importArchive(app, envelope, "秘密-pass")
+        assertTrue(ok.error, ok.ok)
+        assertEquals(2, ok.count)
+        assertEquals("tiny-a", ok.activeId)
+        assertEquals(setOf("tiny-a", "tiny-b"), ThemeStore.state.themes.map { it.id }.toSet())
+        assertTrue(ThemeStore.state.themes.all { it.readonly })
+        assertEquals("tiny-a", ThemeStore.state.activeId)
+        assertEquals("#2255cc", JSONObject(ThemeStore.theme("tiny-a")!!.themeJson).getJSONObject("light").getString("accent"))
+    }
+
+    @Test
     fun archiveRejectsTamperedAssetAndDuplicateIds() {
         assertTrue(ThemeStore.importTheme(app, paper.toByteArray()).ok)
         val plain = ThemeStore.exportArchive(app)!!

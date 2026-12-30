@@ -192,6 +192,45 @@ class ExpressivePrefsTest {
     }
 
     @Test
+    fun a11y_defaults_off_persist_and_clamp_font_scale() {
+        assertFalse(ExpressivePrefs.look.highContrast)
+        assertFalse(ExpressivePrefs.look.eink)
+        assertEquals(1.0f, ExpressivePrefs.look.fontScale)
+
+        ExpressivePrefs.setHighContrast(app, true)
+        ExpressivePrefs.setEink(app, true)
+        ExpressivePrefs.setFontScale(app, 1.3f)
+        assertTrue(ExpressivePrefs.look.highContrast)
+        assertTrue(ExpressivePrefs.look.eink)
+        assertEquals(1.3f, ExpressivePrefs.look.fontScale)
+        awaitDisk("a11y prefs flushed") {
+            val disk = sp()
+            disk.getBoolean("high_contrast", false) &&
+                disk.getBoolean("eink", false) &&
+                disk.getFloat("font_scale", 1.0f) == 1.3f
+        }
+
+        // 上限 / 下限 / 非法值夹取；同步快照不改写本机无障碍偏好。
+        ExpressivePrefs.setFontScale(app, 9f)
+        assertEquals(ExpressivePrefs.FONT_SCALE_MAX, ExpressivePrefs.look.fontScale)
+        ExpressivePrefs.setFontScale(app, 0.1f)
+        assertEquals(ExpressivePrefs.FONT_SCALE_MIN, ExpressivePrefs.look.fontScale)
+        assertEquals(1.0f, ExpressivePrefs.clampFontScale(Float.NaN))
+        ExpressivePrefs.applyImportedSync(app, "expressive", "Light", "Circle", "Zh", true, true)
+        assertTrue(ExpressivePrefs.look.highContrast)
+        assertTrue(ExpressivePrefs.look.eink)
+        assertEquals(ExpressivePrefs.FONT_SCALE_MIN, ExpressivePrefs.look.fontScale)
+
+        // 冷启动重新读盘。
+        ExpressivePrefs.setFontScale(app, 1.2f)
+        ExpressivePrefs.resetForTests()
+        ExpressivePrefs.ensure(app)
+        assertTrue(ExpressivePrefs.look.highContrast)
+        assertTrue(ExpressivePrefs.look.eink)
+        assertEquals(1.2f, ExpressivePrefs.look.fontScale)
+    }
+
+    @Test
     fun imported_sync_applies_look_but_theme_always_stays_expressive() {
         // 旧版快照里携带 classic：导入后仍停留在表现力，外观与未知档位回落按既有口径落盘。
         ExpressiveUiHolder.ui = ExUiState(view = ExView.Search, searchQuery = "stale")
