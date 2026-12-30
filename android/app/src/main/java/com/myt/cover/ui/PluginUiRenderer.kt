@@ -2,6 +2,7 @@ package com.myt.cover.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,9 +28,13 @@ import org.json.JSONObject
 
 /** Compose 侧插件组件目录渲染：与 GPUI 预览保持同一套 17 种语义组件。 */
 @Composable
-internal fun PluginUiTree(root: JSONObject, modifier: Modifier = Modifier) {
+internal fun PluginUiTree(
+    root: JSONObject,
+    modifier: Modifier = Modifier,
+    onEvent: (JSONObject) -> Unit = {},
+) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        PluginUiNode(root)
+        PluginUiNode(root, onEvent)
     }
 }
 
@@ -48,7 +53,7 @@ private fun JSONObject.propDouble(key: String): Double? = when (val value = opt(
 }
 
 @Composable
-private fun PluginUiNode(node: JSONObject) {
+private fun PluginUiNode(node: JSONObject, onEvent: (JSONObject) -> Unit) {
     val component = node.optString("component")
     val props = node.optJSONObject("props") ?: JSONObject()
     val children = node.optJSONArray("children")
@@ -69,6 +74,15 @@ private fun PluginUiNode(node: JSONObject) {
                         if (primary) Tokens.Accent else Tokens.A28,
                         RoundedCornerShape(7.dp),
                     )
+                    .clickable {
+                        onEvent(
+                            JSONObject()
+                                .put("component", component)
+                                .put("nodeId", props.prop("id").ifBlank { label })
+                                .put("event", "click")
+                                .put("action", props.prop("action")),
+                        )
+                    }
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -85,13 +99,13 @@ private fun PluginUiNode(node: JSONObject) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            children?.let { arr -> for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { PluginUiNode(it) } }
+            children?.let { arr -> for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { PluginUiNode(it, onEvent) } }
         }
         "list", "listItem", "page", "section", "stack" -> Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(if (component == "page") 8.dp else 4.dp),
         ) {
-            children?.let { arr -> for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { PluginUiNode(it) } }
+            children?.let { arr -> for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { PluginUiNode(it, onEvent) } }
         }
         "badge" -> Box(
             modifier = Modifier
@@ -131,6 +145,15 @@ private fun PluginUiNode(node: JSONObject) {
                         .height(16.dp)
                         .clip(RoundedCornerShape(999.dp))
                         .background(if (on) Tokens.Accent else Tokens.A22)
+                        .clickable {
+                            onEvent(
+                                JSONObject()
+                                    .put("component", "switch")
+                                    .put("nodeId", props.prop("id").ifBlank { props.prop("label") })
+                                    .put("event", "change")
+                                    .put("value", !on),
+                            )
+                        }
                         .padding(2.dp),
                     contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
                 ) {
@@ -189,7 +212,7 @@ private fun PluginUiNode(node: JSONObject) {
         else -> if (children != null) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 for (i in 0 until children.length()) {
-                    children.optJSONObject(i)?.let { PluginUiNode(it) }
+                    children.optJSONObject(i)?.let { PluginUiNode(it, onEvent) }
                 }
             }
         }

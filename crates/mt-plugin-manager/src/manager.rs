@@ -1072,7 +1072,9 @@ impl PluginManager {
         {
             return Err(ManagerError::PermissionDenied("缺少 commands 权限".to_string()));
         }
-        if method == "ui.render" && !record.granted_permissions.contains(&Permission::UiSlots) {
+        if matches!(method, "ui.render" | "ui.event")
+            && !record.granted_permissions.contains(&Permission::UiSlots)
+        {
             return Err(ManagerError::PermissionDenied("缺少 ui.slots 权限".to_string()));
         }
         if method.starts_with("triggers.")
@@ -1127,6 +1129,11 @@ impl PluginManager {
             .map_err(|err| ManagerError::InvalidUi(format!("插件 UI 组件树无效：{err}")))?;
         validate_ui_tree(&node).map_err(ManagerError::InvalidUi)?;
         Ok(node)
+    }
+
+    /// 把宿主组件事件（点击 / 切换等）回传给插件，由插件更新状态后重新渲染。
+    pub fn dispatch_ui_event(&self, plugin_id: &str, event: Value) -> Result<Value, ManagerError> {
+        self.invoke(plugin_id, "ui.event", event)
     }
 
     fn ensure_host(&self) -> Result<Arc<dyn HostTransport>, ManagerError> {

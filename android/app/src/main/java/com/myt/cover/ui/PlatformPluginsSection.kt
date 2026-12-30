@@ -100,6 +100,21 @@ internal fun PlatformPluginsSection(onChanged: () -> Unit = {}) {
     var previewTree by remember { mutableStateOf<JSONObject?>(null) }
     var previewError by remember { mutableStateOf<String?>(null) }
 
+    fun loadPluginPreview(pluginId: String) {
+        scope.launch {
+            val res = withContext(Dispatchers.IO) {
+                client.call("renderUi", JSONObject().put("id", pluginId))
+            }
+            if (res.optBoolean("ok")) {
+                previewPluginId = pluginId
+                previewTree = res.optJSONObject("value")
+                previewError = null
+            } else if (previewPluginId == pluginId) {
+                previewError = res.optString("error", "渲染插件 UI 失败")
+            }
+        }
+    }
+
     fun refresh() {
         scope.launch {
             val (status, list) = withContext(Dispatchers.IO) {
@@ -361,20 +376,7 @@ internal fun PlatformPluginsSection(onChanged: () -> Unit = {}) {
                             previewTree = null
                             previewError = null
                         } else {
-                            scope.launch {
-                                val res = withContext(Dispatchers.IO) {
-                                    client.call("renderUi", JSONObject().put("id", plugin.id))
-                                }
-                                if (res.optBoolean("ok")) {
-                                    previewPluginId = plugin.id
-                                    previewTree = res.optJSONObject("value")
-                                    previewError = null
-                                } else {
-                                    previewPluginId = plugin.id
-                                    previewTree = null
-                                    previewError = res.optString("error", "渲染插件 UI 失败")
-                                }
-                            }
+                            loadPluginPreview(plugin.id)
                         }
                     },
                 )
@@ -447,7 +449,24 @@ internal fun PlatformPluginsSection(onChanged: () -> Unit = {}) {
                 if (err != null) {
                     Text(text = err, color = Tokens.Danger, fontSize = TypeScale.Meta)
                 } else if (tree != null) {
-                    PluginUiTree(tree)
+                    PluginUiTree(tree, onEvent = { event ->
+                        scope.launch {
+                            val handled = withContext(Dispatchers.IO) {
+                                client.call(
+                                    "invoke",
+                                    JSONObject()
+                                        .put("id", plugin.id)
+                                        .put("method", "ui.event")
+                                        .put("params", event),
+                                )
+                            }
+                            if (handled.optBoolean("ok")) {
+                                loadPluginPreview(plugin.id)
+                            } else if (previewPluginId == plugin.id) {
+                                previewError = handled.optString("error", "插件处理 UI 事件失败")
+                            }
+                        }
+                    })
                 } else {
                     Text(text = "该插件未提供 UI", color = Tokens.T3, fontSize = TypeScale.Meta)
                 }

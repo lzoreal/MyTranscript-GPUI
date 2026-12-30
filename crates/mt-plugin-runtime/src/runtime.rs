@@ -617,6 +617,13 @@ const BOOTSTRAP_JS: &str = r#"
       const tree = await state.ui.render(payload);
       return JSON.stringify(tree === undefined ? null : tree);
     }
+    if (method === "ui.event") {
+      if (!state.ui || typeof state.ui.onEvent !== "function") {
+        throw new Error("plugin did not register a UI event handler");
+      }
+      const result = await state.ui.onEvent(payload);
+      return JSON.stringify(result === undefined ? null : result);
+    }
     throw new Error("unknown plugin method: " + String(method));
   };
 })();
@@ -1376,5 +1383,42 @@ mod tests {
             .invoke("sources.getCover", json!({ "track": { "source": "kw", "info": {} } }))
             .expect_err("insecure cover url rejected");
         assert!(matches!(bad_cover, RuntimeError::Plugin { .. }));
+    }
+
+    #[test]
+    fn ui_render_and_event_roundtrip_updates_view() {
+        let plugin = r#"
+export default {
+  activate() {},
+  ui: {
+    _count: 0,
+    render() {
+      return {
+        component: "page",
+        props: {},
+        children: [
+          { component: "button", props: { id: "inc", label: "点击 " + this._count }, children: [] }
+        ]
+      };
+    },
+    onEvent(event) {
+      if (event.nodeId === "inc" && event.event === "click") this._count += 1;
+      return { count: this._count };
+    }
+  }
+};
+"#;
+        let mut runtime = runtime_with(RuntimeLimits::default());
+        runtime
+            .load_plugin("demo.ui", plugin, Arc::new(MockHost::default()))
+            .expect("ui plugin loads");
+        let tree = runtime.invoke("ui.render", json!({})).expect("render");
+        assert_eq!(tree["children"][0]["props"]["label"], "点击 0");
+        let result = runtime
+            .invoke("ui.event", json!({ "component": "button", "nodeId": "inc", "event": "click" }))
+            .expect("event");
+        assert_eq!(result["count"], 1);
+        let tree = runtime.invoke("ui.render", json!({})).expect("re-render");
+        assert_eq!(tree["children"][0]["props"]["label"], "点击 1");
     }
 }
