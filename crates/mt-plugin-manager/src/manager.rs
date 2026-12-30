@@ -1232,6 +1232,8 @@ impl PluginManager {
             .map_err(|err| RpcError::invalid_request(err.to_string()))?;
         let source = if manifest.compatibility.lx {
             mt_plugin_runtime::wrap_lx_entry_source(&source)
+        } else if manifest.compatibility.musicfree {
+            mt_plugin_runtime::wrap_musicfree_entry_source(&source)
         } else {
             source
         };

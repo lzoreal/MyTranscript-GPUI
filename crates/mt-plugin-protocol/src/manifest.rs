@@ -59,6 +59,10 @@ pub struct Compatibility {
     /// 以洛雪（LX Music）自定义源脚本方式加载 `entry`：运行时注入 `globalThis.lx` 兼容层。
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub lx: bool,
+    /// 以 MusicFree 插件（CommonJS `module.exports`）方式加载 `entry`：运行时提供
+    /// `require` 替身并把 `search/getMediaSource/getLyric` 映射为 `sources.*`。
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub musicfree: bool,
 }
 
 /// 旧版声明式清单解析后可能没有这些字段；新清单必须显式给出。
@@ -203,19 +207,25 @@ impl PluginManifest {
                 validate_entry_path(entry)?;
             }
         }
-        if self.compatibility.lx {
+        if self.compatibility.lx && self.compatibility.musicfree {
+            return Err("compatibility.lx 与 compatibility.musicfree 不能同时启用".into());
+        }
+        if self.compatibility.lx || self.compatibility.musicfree {
+            let label = if self.compatibility.lx { "lx" } else { "musicfree" };
             if self.runtime != RuntimeKind::QuickJs {
-                return Err("compatibility.lx 仅支持 runtime=quickjs".into());
+                return Err(format!("compatibility.{label} 仅支持 runtime=quickjs"));
             }
             if !self.permissions.contains(&Permission::NetworkHttp) {
-                return Err("compatibility.lx 需要申请 network.http 权限".into());
+                return Err(format!("compatibility.{label} 需要申请 network.http 权限"));
             }
             if !self
                 .permissions
                 .iter()
                 .any(|p| matches!(p, Permission::AudioMusic | Permission::AudioAudiobook))
             {
-                return Err("compatibility.lx 需要申请 audio.music 或 audio.audiobook 权限".into());
+                return Err(format!(
+                    "compatibility.{label} 需要申请 audio.music 或 audio.audiobook 权限"
+                ));
             }
         }
         if !self.triggers.is_empty() && !self.permissions.contains(&Permission::Background) {
@@ -457,6 +467,18 @@ mod tests {
         manifest.permissions.push(Permission::NetworkHttp);
         manifest.permissions.retain(|p| !matches!(p, Permission::AudioMusic | Permission::AudioAudiobook));
         assert!(manifest.validate(1).unwrap_err().contains("audio.music"));
+    }
+
+    #[test]
+    fn musicfree_compat_requires_quickjs_network_audio_and_excludes_lx() {
+        let mut manifest = quickjs_manifest("main.js");
+        manifest.compatibility.musicfree = true;
+        assert!(manifest.validate(1).is_ok());
+        manifest.compatibility.lx = true;
+        assert!(manifest.validate(1).unwrap_err().contains("不能同时启用"));
+        manifest.compatibility.lx = false;
+        manifest.permissions.retain(|p| *p != Permission::NetworkHttp);
+        assert!(manifest.validate(1).unwrap_err().contains("network.http"));
     }
 
     #[test]

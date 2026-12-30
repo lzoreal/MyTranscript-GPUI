@@ -514,6 +514,221 @@ const BOOTSTRAP_JS: &str = r#"
     return { activate() {}, sources: lxSourceAdapter };
   };
 
+  // ---- MusicFree 兼容层：CommonJS 入口 + 常用 npm 依赖的宿主替身 ----
+  function mfQuery(params) {
+    if (!params || typeof params !== "object") return "";
+    return Object.keys(params)
+      .filter((k) => params[k] !== undefined && params[k] !== null)
+      .map((k) => encodeURIComponent(k) + "=" + encodeURIComponent(String(params[k])))
+      .join("&");
+  }
+  function mfAxiosRequest(config) {
+    const c = config && typeof config === "object" ? config : {};
+    let url = String(c.url || (c.baseURL ? c.baseURL + (c.url || "") : ""));
+    const qs = mfQuery(c.params);
+    if (qs) url += (url.indexOf("?") >= 0 ? "&" : "?") + qs;
+    const method = String(c.method || "GET").toUpperCase();
+    const params = { method, url };
+    if (c.headers && typeof c.headers === "object") params.headers = c.headers;
+    let data = c.data;
+    if (data !== undefined && data !== null && method !== "GET" && method !== "HEAD") {
+      if (typeof data === "string" || data instanceof Uint8Array) params.body = typeof data === "string" ? data : lxFromBytes(data, "utf8");
+      else if (typeof data === "object" && typeof c.transformRequest !== "function") params.body = JSON.stringify(data);
+      else if (typeof data === "object") params.body = JSON.stringify(data);
+    }
+    if (c.timeout) params.timeoutMs = c.timeout;
+    const resp = hostCall("http.request", params);
+    const status = (resp && (resp.status || resp.statusCode)) || 200;
+    let body = resp && resp.body;
+    if (typeof body === "string" && body.length && c.responseType !== "text") {
+      try { body = JSON.parse(body); } catch (err) { /* 保留原始文本 */ }
+    }
+    const result = {
+      data: body,
+      status,
+      statusText: status >= 200 && status < 300 ? "OK" : "",
+      headers: (resp && resp.headers) || {},
+      config: c,
+    };
+    if (status < 200 || status >= 300) {
+      const error = new Error("Request failed with status code " + status);
+      error.response = result;
+      error.isAxiosError = true;
+      throw error;
+    }
+    return result;
+  }
+  function mfMakeAxios(defaults) {
+    const base = defaults && typeof defaults === "object" ? defaults : {};
+    function axios(config) {
+      const merged = Object.assign({}, base, config && typeof config === "object" ? config : {});
+      if (merged.headers && base.headers) merged.headers = Object.assign({}, base.headers, merged.headers);
+      return Promise.resolve().then(() => mfAxiosRequest(merged));
+    }
+    axios.request = axios;
+    axios.get = function (url, config) { return axios(Object.assign({}, config || {}, { url, method: "GET" })); };
+    axios.post = function (url, data, config) { return axios(Object.assign({}, config || {}, { url, data, method: "POST" })); };
+    axios.put = function (url, data, config) { return axios(Object.assign({}, config || {}, { url, data, method: "PUT" })); };
+    axios.delete = function (url, config) { return axios(Object.assign({}, config || {}, { url, method: "DELETE" })); };
+    axios.create = function (more) {
+      const merged = Object.assign({}, base, more || {});
+      if (base.headers && more && more.headers) merged.headers = Object.assign({}, base.headers, more.headers);
+      return mfMakeAxios(merged);
+    };
+    axios.defaults = base;
+    axios.interceptors = { request: { use() {} }, response: { use() {} } };
+    return axios;
+  }
+  function mfMd5Result(input) {
+    const hex = lxMd5(input);
+    return { toString() { return hex; }, toUpperCase() { return String(hex).toUpperCase(); } };
+  }
+  function mfDecodeEntities(text) {
+    return String(text)
+      .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+      .replace(/&#(\d+);/g, function (_m, d) { return String.fromCodePoint(Number(d)); });
+  }
+  const mfShims = {
+    axios: function () { return mfMakeAxios({}); },
+    "crypto-js": function () {
+      return {
+        MD5: mfMd5Result,
+        md5: mfMd5Result,
+        enc: {
+          Hex: { stringify(v) { return typeof v === "string" ? v : lxFromBytes(lxToBytes(v), "hex"); } },
+          Base64: { stringify(v) { return typeof v === "string" ? v : lxFromBytes(lxToBytes(v), "base64"); } },
+          Utf8: { stringify(v) { return typeof v === "string" ? v : lxFromBytes(lxToBytes(v), "utf8"); } },
+        },
+      };
+    },
+    he: function () { return { decode: mfDecodeEntities, encode: function (s) { return String(s); } }; },
+    "js-base64": function () {
+      return {
+        Base64: {
+          encode(v) { return lxFromBytes(lxToBytes(v), "base64"); },
+          decode(v) { return lxFromBytes(lxBase64Decode(v), "utf8"); },
+        },
+      };
+    },
+    qs: function () {
+      return {
+        stringify(obj) { return mfQuery(obj); },
+        parse(text) {
+          const out = {};
+          String(text || "").replace(/^\?/, "").split("&").forEach(function (pair) {
+            if (!pair) return;
+            const i = pair.indexOf("=");
+            const k = decodeURIComponent(i < 0 ? pair : pair.slice(0, i));
+            const v = i < 0 ? "" : decodeURIComponent(pair.slice(i + 1).replace(/\+/g, " "));
+            out[k] = v;
+          });
+          return out;
+        },
+      };
+    },
+    buffer: function () {
+      return {
+        Buffer: {
+          from(v, enc) { return lxToBytes(v, enc); },
+          isBuffer(v) { return v instanceof Uint8Array; },
+          concat(list) {
+            let n = 0;
+            for (const part of list) n += part.length;
+            const out = new Uint8Array(n);
+            let at = 0;
+            for (const part of list) { out.set(part, at); at += part.length; }
+            return out;
+          },
+        },
+      };
+    },
+  };
+  const mfModuleCache = {};
+  globalThis.__myt_mf_require = function (name) {
+    const key = String(name || "");
+    if (mfModuleCache[key]) return mfModuleCache[key];
+    if (mfShims[key]) {
+      const factory = mfShims[key];
+      const value = typeof factory === "function" && /^[a-z]/.test(key) && key !== "axios" ? factory() : (key === "axios" ? factory() : factory());
+      mfModuleCache[key] = value;
+      return value;
+    }
+    throw new Error("MusicFree 插件依赖 `" + key + "` 尚未由宿主提供，请将该依赖打包进单文件插件");
+  };
+  function mfPickTrack(track, payload) {
+    const t = track && typeof track === "object" ? track : {};
+    const p = payload && typeof payload === "object" ? payload : {};
+    return t.musicfree || t.info || p.item || t;
+  }
+  function mfNormalizeItem(item) {
+    const it = item && typeof item === "object" ? item : {};
+    const artist = typeof it.artist === "string" ? it.artist : (it.singer || it.author || "");
+    return Object.assign({}, it, {
+      id: it.id === undefined ? it.songmid || it.hash || it.url : it.id,
+      title: it.title || it.name || "",
+      artist,
+      album: it.album || "",
+      cover: it.artwork || it.cover || it.pic || "",
+      musicfree: it,
+      info: it,
+      source: "musicfree",
+    });
+  }
+  globalThis.__myt_mf_export = function (exported) {
+    const plugin = exported && exported.default && typeof exported.default === "object" ? exported.default : (exported && typeof exported === "object" ? exported : null);
+    if (!plugin) throw new TypeError("MusicFree 入口必须导出插件对象");
+    const adapter = {
+      async search(query, options) {
+        const opts = options && typeof options === "object" ? options : {};
+        if (typeof plugin.search !== "function") throw new Error("MusicFree 插件未实现 search");
+        const type = opts.type || "music";
+        const page = Number(opts.page) || 1;
+        const raw = await plugin.search(String(query || ""), page, type);
+        const list = Array.isArray(raw) ? raw : (raw && Array.isArray(raw.list) ? raw.list : (raw && Array.isArray(raw.data) ? raw.data : []));
+        return {
+          items: list.map(mfNormalizeItem),
+          total: raw && typeof raw === "object" && !Array.isArray(raw) ? (raw.total || list.length) : list.length,
+          page,
+          source: "musicfree",
+          platform: plugin.platform || "musicfree",
+        };
+      },
+      async getStream(track, quality, payload) {
+        if (typeof plugin.getMediaSource !== "function") throw new Error("MusicFree 插件未实现 getMediaSource");
+        const item = mfPickTrack(track, payload);
+        const q = quality || (item && item.qualitys && item.qualitys[0]) || "standard";
+        let raw = await plugin.getMediaSource(item, q);
+        let url = typeof raw === "string" ? raw : raw && (raw.url || raw.src);
+        if (typeof url !== "string" || !/^https:\/\//i.test(url)) {
+          throw new Error("MusicFree 音源必须返回 HTTPS 直链");
+        }
+        const result = { stream: url, url, streamUrl: url };
+        if (raw && typeof raw === "object" && raw.headers && typeof raw.headers === "object") result.headers = raw.headers;
+        return result;
+      },
+      async getLyrics(track, payload) {
+        if (typeof plugin.getLyric !== "function") return { lyrics: "" };
+        const item = mfPickTrack(track, payload);
+        const raw = await plugin.getLyric(item);
+        if (typeof raw === "string") return { lyrics: raw };
+        return { lyrics: (raw && (raw.lyric || raw.rawLrc || raw.lrc || raw.data)) || "" };
+      },
+      async getCover(track, payload) {
+        const item = mfPickTrack(track, payload);
+        const url = item && (item.artwork || item.cover || item.pic);
+        if (typeof url === "string" && url && !/^https:\/\//i.test(url)) {
+          throw new Error("MusicFree 封面必须为 HTTPS 地址");
+        }
+        return { url: typeof url === "string" ? url : "" };
+      },
+    };
+    return {
+      activate() {},
+      sources: adapter,
+    };
+  };
+
   globalThis.__myt_activate = async function () {
     const plugin = globalThis.__myt_plugin;
     if (!plugin || typeof plugin !== "object") {
@@ -738,6 +953,18 @@ pub fn wrap_lx_entry_source(source: &str) -> String {
     let mut out = String::with_capacity(source.len() + 96);
     out.push_str(source);
     out.push_str("\n;export default globalThis.__myt_lx_export();\n");
+    out
+}
+
+/// 为 MusicFree 插件（CommonJS `module.exports` / `require`）补上 ESM 包装，
+/// 让入口在 QuickJS 模块加载器中执行，并把导出的对象适配为 `sources.*`。
+pub fn wrap_musicfree_entry_source(source: &str) -> String {
+    let mut out = String::with_capacity(source.len() + 320);
+    out.push_str("const __myt_mf_module = { exports: {} };\n");
+    out.push_str("(function (module, exports, require, __filename, __dirname) {\n");
+    out.push_str(source);
+    out.push_str("\n})(__myt_mf_module, __myt_mf_module.exports, globalThis.__myt_mf_require, \"entry.js\", \".\");\n");
+    out.push_str("export default globalThis.__myt_mf_export(__myt_mf_module.exports);\n");
     out
 }
 
@@ -1420,5 +1647,60 @@ export default {
         assert_eq!(result["count"], 1);
         let tree = runtime.invoke("ui.render", json!({})).expect("re-render");
         assert_eq!(tree["children"][0]["props"]["label"], "点击 1");
+    }
+
+    #[test]
+    fn musicfree_compat_wraps_commonjs_and_axios() {
+        let source = r#"
+            const axios = require("axios");
+            const CryptoJS = require("crypto-js");
+            module.exports = {
+                platform: "demo",
+                async search(query, page) {
+                    const res = await axios.get("https://api.example.test/search", { params: { q: query, page: page || 1 } });
+                    return res.data.items.map((it) => ({
+                        id: it.id,
+                        title: it.title,
+                        artist: "歌手",
+                        album: "专辑",
+                        artwork: "https://img.example.test/" + it.id + ".jpg",
+                        qualitys: ["standard"],
+                    }));
+                },
+                getMediaSource(item, quality) {
+                    return "https://cdn.example.test/" + item.id + "?q=" + quality + "&md5=" + CryptoJS.MD5(String(item.id)).toString();
+                },
+            };
+        "#;
+        let wrapped = wrap_musicfree_entry_source(source);
+        let mut runtime = runtime_with(RuntimeLimits::default());
+        let host = Arc::new(MockHost::default());
+        runtime
+            .load_plugin("demo.musicfree", &wrapped, host.clone())
+            .expect("musicfree plugin loads");
+
+        let search = runtime
+            .invoke("sources.search", json!({ "query": "Hello", "options": {} }))
+            .expect("musicfree search");
+        assert_eq!(search["items"][0]["title"], "Hello");
+        assert_eq!(search["items"][0]["artist"], "歌手");
+        assert_eq!(search["items"][0]["source"], "musicfree");
+        let url = search["items"][0]["cover"].as_str().unwrap();
+        assert!(url.starts_with("https://img.example.test/"));
+
+        let stream = runtime
+            .invoke(
+                "sources.getStream",
+                json!({ "track": search["items"][0], "quality": "standard" }),
+            )
+            .expect("musicfree stream");
+        assert_eq!(
+            stream["url"],
+            "https://cdn.example.test/1?q=standard&md5=c4ca4238a0b923820dcc509a6f75849b"
+        );
+        let calls = host.calls();
+        assert_eq!(calls[0].0, "http.request");
+        assert_eq!(calls[0].1["url"], "https://api.example.test/search?q=Hello&page=1");
+        assert_eq!(calls[0].1["method"], "GET");
     }
 }
