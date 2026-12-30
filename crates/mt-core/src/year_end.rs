@@ -574,10 +574,8 @@ mod tests {
         .unwrap();
         assert!(!is_subscribable(&broken));
         assert_eq!(broken.feed_status_label(), "源失效");
-        let unavailable: ArchiveShow = serde_json::from_str(
-            r#"{"id":"p1","name":"Private","feedStatus":"private"}"#,
-        )
-        .unwrap();
+        let unavailable: ArchiveShow =
+            serde_json::from_str(r#"{"id":"p1","name":"Private","feedStatus":"private"}"#).unwrap();
         assert_eq!(unavailable.feed_status_label(), "私有源");
         assert_eq!(feed_status_label("platform_only"), "平台限定");
         assert_eq!(feed_status_label("feed_missing"), "待查找");
@@ -723,12 +721,9 @@ mod tests {
                 .count(),
             15
         );
-        assert!(
-            a.shows
-                .iter()
-                .all(|s| !s.feed_status.is_empty() && s.feed_status_label() != "待匹配"
-                    || s.feed_status == "unresolved")
-        );
+        assert!(a.shows.iter().all(|s| !s.feed_status.is_empty()
+            && s.feed_status_label() != "待匹配"
+            || s.feed_status == "unresolved"));
         let webby = a.lists.iter().find(|l| l.id == "webby-2026").unwrap();
         let pieces: Vec<&Entry> = webby
             .sections
@@ -749,12 +744,12 @@ mod tests {
                 .count(),
             1
         );
+        assert_eq!(pieces.iter().filter(|e| e.entry_type == "guest").count(), 1);
         assert_eq!(
-            pieces.iter().filter(|e| e.entry_type == "guest").count(),
-            1
-        );
-        assert_eq!(
-            pieces.iter().filter(|e| e.entry_type == "soundtrack").count(),
+            pieces
+                .iter()
+                .filter(|e| e.entry_type == "soundtrack")
+                .count(),
             1
         );
     }
