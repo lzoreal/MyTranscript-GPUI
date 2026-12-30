@@ -1298,8 +1298,8 @@ data class ExUiState(
     val trSearchActive: Int = 0,
     val trSearchHits: List<SearchHit> = emptyList(),
     val glass: Boolean = true,
-    /** 液态玻璃强度（0–100，5% 步进），开关关闭时仍保留以便恢复。 */
-    val glassStrength: Int = 100,
+    /** 液态玻璃外观滑杆（0–100，5% 步进）：0 清透、50 标准、100 着色；开关关闭时仍保留以便恢复。 */
+    val glassStrength: Int = 50,
     val motion: Boolean = true,
     /** 拟物（实体）动效：默认关，由用户显式开启（不强制启用）。 */
     val matter: Boolean = false,

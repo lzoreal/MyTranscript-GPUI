@@ -1867,9 +1867,17 @@ private fun ExFontScaleControl(
     }
 }
 
+/** 液态玻璃外观滑杆的文字档位：清透 ↔ 标准 ↔ 着色（与 SimpMusic Clear / Tinted 同语义）。 */
+private fun glassLookLabel(value: Int): String = when {
+    value <= 20 -> "清透"
+    value >= 80 -> "着色"
+    else -> "标准"
+}
+
 /**
- * 液态玻璃强度：只在液态玻璃开启时出现；滑块走应用同一套 [ExSlider] 视觉与无障碍语义，
- * 0–100 按 5% 步进归一（不画刻度线）；下方材质样张随强度即时联动，关闭开关时整体收起并保留原值。
+ * 液态玻璃外观：只在液态玻璃开启时出现。滑杆 0 清透 / 50 标准 / 100 着色，按 5% 步进、
+ * 中线 ±5% 吸附（对齐 SimpMusic 的 Liquid glass look）；拖动时只更新本地草稿让样张跟手，
+ * 抬手（或读屏 SetProgress）才派发落盘，避免整页重组；下方材质样张即时联动。
  */
 @Composable
 private fun ExGlassStrengthControl(
@@ -1878,6 +1886,9 @@ private fun ExGlassStrengthControl(
 ) {
     val p = exPalette()
     val clamped = strength.coerceIn(0, 100)
+    var draft by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(clamped) { draft = null }
+    val shown = (draft ?: clamped).coerceIn(0, 100)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1888,24 +1899,34 @@ private fun ExGlassStrengthControl(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            ExText("液态玻璃强度", size = 14.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant)
-            ExText("$clamped%", size = 14.sp, weight = FontWeight.SemiBold, color = p.primary)
+            ExText("液态玻璃外观", size = 14.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant)
+            ExText(glassLookLabel(shown), size = 14.sp, weight = FontWeight.SemiBold, color = p.primary)
         }
         ExSlider(
-            value = clamped.toFloat(),
-            onValueChange = { send(ExIntent.SetGlassStrength(ExpressiveMapping.snapGlassStrength(it))) },
-            contentDescription = "液态玻璃强度",
-            stateDescription = "$clamped%",
+            value = shown.toFloat(),
+            onValueChange = { draft = ExpressiveMapping.snapGlassStrength(it) },
+            onValueChangeFinished = {
+                draft?.let { send(ExIntent.SetGlassStrength(it)) }
+            },
+            contentDescription = "液态玻璃外观",
+            stateDescription = "$shown%",
             modifier = Modifier.fillMaxWidth(),
             valueRange = 0f..100f,
             steps = 19,
         )
-        Spacer(Modifier.height(4.dp))
-        ExGlassSample(strength = clamped)
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            ExText("清透", size = 12.sp, weight = FontWeight.Medium, color = p.onSurfaceFaint)
+            ExText("着色", size = 12.sp, weight = FontWeight.Medium, color = p.onSurfaceFaint)
+        }
+        Spacer(Modifier.height(6.dp))
+        ExGlassSample(strength = shown)
     }
 }
 
-/** 材质样张：彩色底板中央放一枚 Aa 玻璃圆片，直接反馈当前强度；与底栏/迷你条共用真实 backdrop 路径。 */
+/** 材质样张：彩色底板中央放一枚 Aa 玻璃圆片，直接反馈当前外观；与底栏/迷你条共用真实 backdrop 路径。 */
 @Composable
 private fun ExGlassSample(strength: Int) {
     val p = exPalette()
@@ -1924,7 +1945,7 @@ private fun ExGlassSample(strength: Int) {
                 .fillMaxWidth()
                 .height(56.dp)
                 .clip(shape)
-                .semantics(mergeDescendants = true) { contentDescription = "液态玻璃强度预览" },
+                .semantics(mergeDescendants = true) { contentDescription = "液态玻璃外观预览" },
             contentAlignment = Alignment.Center,
         ) {
             Box(

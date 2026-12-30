@@ -212,7 +212,7 @@ data class ExpressiveChrome(
     val palette: ExpressivePalette,
     val glass: Boolean = true,
     /** 0–100；0 等同关闭材质，100 为满强度。 */
-    val glassStrength: Int = 100,
+    val glassStrength: Int = 50,
 )
 
 val LocalExpressiveChrome = staticCompositionLocalOf {

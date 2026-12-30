@@ -17,8 +17,8 @@ data class ExpressiveLook(
     /** 拟物（实体）动效：封面共享形变、浮层自 Dock 长出、电台转盘、波浪进度、唱片旋转、跳动条、低音呼吸。默认关，不强制启用。 */
     val matter: Boolean = false,
     val dynamicColor: Boolean = true,
-    /** 液态玻璃强度（0–100，5% 步进）：0 等同关闭材质，100 保持满强度；开关复用主设置 glassQuality。 */
-    val glassStrength: Int = 100,
+    /** 液态玻璃外观滑杆位置（0 清透 / 50 标准 / 100 着色，5% 步进）；开关关闭后仍保留，重开时恢复。 */
+    val glassStrength: Int = EX_GLASS_TINT_DEFAULT,
     /** 无障碍：提高文字/强调色/边框对比度。 */
     val highContrast: Boolean = false,
     /** 无障碍：E-Ink 模式（灰度化、高对比、关闭背景图/材质/特效）。 */
@@ -32,7 +32,9 @@ data class ExpressiveLook(
  *
  * 封面染主题已删除：App 只保留表现力主题，冷启动时把旧版本残留的 `theme=classic` 一次性改写成 `expressive`。
  * 液态玻璃开关不另存一份，直接复用主设置里的 `glassQuality`（关 = OFF，开 = 恢复上次档位，未记录则 AUTO）；
- * 这里额外记 `glass_last` 作「关 → 开」的档位恢复提示，以及本机外观偏好 `glass_strength`（0–100，关时保留当前值）。
+ * 这里额外记 `glass_last` 作「关 → 开」的档位恢复提示，以及本机外观偏好 `glass_tint`（0–100，关时保留当前值）。
+ * 旧版本残留的 `glass_strength`（0–100 强度）在首次读取时按 ×0.5 迁移到 `glass_tint` 的清透半区
+ * （旧默认 100 正好落到新默认 50），随后删除旧键。
  */
 object ExpressivePrefs {
     /** 同步载荷兼容旧版本仍会出现 `classic`，本地不再存在该主题。 */
@@ -47,8 +49,10 @@ object ExpressivePrefs {
     private const val K_MOTION = "motion"
     private const val K_MATTER = "matter"
     private const val K_DYNAMIC = "dynamic_color"
-    /** 液态玻璃开启时的强度百分比（0–100）；关闭开关后仍保留，重开时恢复。 */
-    private const val K_GLASS_STRENGTH = "glass_strength"
+    /** 液态玻璃外观滑杆位置（0–100：清透 / 标准 / 着色）；关闭开关后仍保留，重开时恢复。 */
+    private const val K_GLASS_TINT = "glass_tint"
+    /** 旧版 0–100 玻璃强度键：只用于一次性迁移到 [K_GLASS_TINT]。 */
+    private const val K_GLASS_STRENGTH_LEGACY = "glass_strength"
     /** 液态玻璃被主题关掉之前用户选的非 OFF 档位（只在主题里「关 → 开」时用于恢复原档）。 */
     private const val K_LAST_GLASS = "glass_last"
     private const val K_HIGH_CONTRAST = "high_contrast"
@@ -99,7 +103,7 @@ object ExpressivePrefs {
             motion = prefs.getBoolean(K_MOTION, true),
             matter = prefs.getBoolean(K_MATTER, false),
             dynamicColor = prefs.getBoolean(K_DYNAMIC, true),
-            glassStrength = ExpressiveMapping.snapGlassStrength(prefs.getInt(K_GLASS_STRENGTH, 100)),
+            glassStrength = readGlassTint(prefs),
             highContrast = prefs.getBoolean(K_HIGH_CONTRAST, false),
             eink = prefs.getBoolean(K_EINK, false),
             fontScale = clampFontScale(prefs.getFloat(K_FONT_SCALE, 1.0f)),
@@ -174,7 +178,24 @@ object ExpressivePrefs {
         val next = ExpressiveMapping.snapGlassStrength(value)
         if (look.glassStrength == next) return
         look = look.copy(glassStrength = next)
-        sp?.edit()?.putInt(K_GLASS_STRENGTH, next)?.apply()
+        sp?.edit()?.putInt(K_GLASS_TINT, next)?.apply()
+    }
+
+    /**
+     * 读取液态玻璃外观位置；首次遇到旧版 `glass_strength` 时按 ×0.5 迁移到新键并删除旧键。
+     * 旧默认 100 → 新默认 50（标准），旧 0 → 0（清透），不会让老用户升级后直接落到着色端。
+     */
+    private fun readGlassTint(prefs: SharedPreferences): Int {
+        if (prefs.contains(K_GLASS_TINT)) {
+            return ExpressiveMapping.snapGlassStrength(prefs.getInt(K_GLASS_TINT, EX_GLASS_TINT_DEFAULT))
+        }
+        if (prefs.contains(K_GLASS_STRENGTH_LEGACY)) {
+            val legacy = prefs.getInt(K_GLASS_STRENGTH_LEGACY, 100).coerceIn(0, 100)
+            val migrated = ExpressiveMapping.snapGlassStrength(legacy * 0.5f)
+            prefs.edit().putInt(K_GLASS_TINT, migrated).remove(K_GLASS_STRENGTH_LEGACY).apply()
+            return migrated
+        }
+        return EX_GLASS_TINT_DEFAULT
     }
 
     fun setHighContrast(context: Context, on: Boolean) {
@@ -240,7 +261,7 @@ object ExpressivePrefs {
             ?.putBoolean(K_MOTION, next.motion)
             ?.putBoolean(K_MATTER, next.matter)
             ?.putBoolean(K_DYNAMIC, next.dynamicColor)
-            ?.putInt(K_GLASS_STRENGTH, next.glassStrength)
+            ?.putInt(K_GLASS_TINT, next.glassStrength)
             ?.putBoolean(K_HIGH_CONTRAST, next.highContrast)
             ?.putBoolean(K_EINK, next.eink)
             ?.putFloat(K_FONT_SCALE, next.fontScale)

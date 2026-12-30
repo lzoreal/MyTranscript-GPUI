@@ -6,10 +6,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** exGlass 强度插值纯函数：核对 0 / 50 / 100、暗亮两套与档位/开关边界。 */
+/** exGlass 玻璃层纯函数：核对清透 / 标准 / 着色、暗亮两套与档位/开关边界。 */
 class ExpressiveGlassTest {
     @Test
-    fun dark_high_at_100_matches_existing_full_strength() {
+    fun dark_tinted_at_100_keeps_full_glass_layers() {
         val l = resolveExGlassLayers(dark = true, effective = GlassQuality.HIGH, enabled = true, strength = 100)
         assertTrue(l.active)
         assertEquals(0.22f, l.topAlpha, 1e-4f)
@@ -21,20 +21,23 @@ class ExpressiveGlassTest {
     }
 
     @Test
-    fun strength_scales_every_glass_layer_linearly() {
+    fun clear_thins_glass_layers_to_three_quarters_but_stays_active() {
         val full = resolveExGlassLayers(dark = true, effective = GlassQuality.HIGH, enabled = true, strength = 100)
-        val half = resolveExGlassLayers(dark = true, effective = GlassQuality.HIGH, enabled = true, strength = 50)
-        assertTrue(half.active)
-        assertEquals(full.topAlpha * 0.5f, half.topAlpha, 1e-4f)
-        assertEquals(full.edgeStartAlpha * 0.5f, half.edgeStartAlpha, 1e-4f)
-        assertEquals(full.edgeAlpha * 0.5f, half.edgeAlpha, 1e-4f)
-        assertEquals(full.fillAlpha * 0.5f, half.fillAlpha, 1e-4f)
-        assertEquals(full.bottomWashAlpha * 0.5f, half.bottomWashAlpha, 1e-4f)
-        assertEquals(full.bevelAlpha * 0.5f, half.bevelAlpha, 1e-4f)
+        val standard = resolveExGlassLayers(dark = true, effective = GlassQuality.HIGH, enabled = true, strength = 50)
+        // 中点（标准外观）与着色端之间不改变 AGSL 层厚度，只由模糊/铺纱曲线区分。
+        assertEquals(full.topAlpha, standard.topAlpha, 1e-4f)
+        val clear = resolveExGlassLayers(dark = true, effective = GlassQuality.HIGH, enabled = true, strength = 0)
+        assertTrue(clear.active)
+        assertEquals(full.topAlpha * 0.75f, clear.topAlpha, 1e-4f)
+        assertEquals(full.edgeStartAlpha * 0.75f, clear.edgeStartAlpha, 1e-4f)
+        assertEquals(full.edgeAlpha * 0.75f, clear.edgeAlpha, 1e-4f)
+        assertEquals(full.fillAlpha * 0.75f, clear.fillAlpha, 1e-4f)
+        assertEquals(full.bottomWashAlpha * 0.75f, clear.bottomWashAlpha, 1e-4f)
+        assertEquals(full.bevelAlpha * 0.75f, clear.bevelAlpha, 1e-4f)
     }
 
     @Test
-    fun light_high_full_strength_keeps_bright_palette_alphas() {
+    fun light_tinted_keeps_bright_palette_alphas() {
         val l = resolveExGlassLayers(dark = false, effective = GlassQuality.HIGH, enabled = true, strength = 100)
         assertTrue(l.active)
         assertEquals(0.62f, l.topAlpha, 1e-4f)
@@ -44,8 +47,8 @@ class ExpressiveGlassTest {
     }
 
     @Test
-    fun standard_tier_uses_softer_glass_layers_and_scales_with_strength() {
-        val dark = resolveExGlassLayers(dark = true, effective = GlassQuality.STANDARD, enabled = true, strength = 100)
+    fun standard_tier_uses_softer_glass_layers_and_clear_still_thins_them() {
+        val dark = resolveExGlassLayers(dark = true, effective = GlassQuality.STANDARD, enabled = true, strength = 50)
         assertEquals(0.15f, dark.topAlpha, 1e-4f)
         assertEquals(0.26f, dark.edgeAlpha, 1e-4f)
         assertEquals(0.13f, dark.fillAlpha, 1e-4f)
@@ -53,76 +56,107 @@ class ExpressiveGlassTest {
         val light = resolveExGlassLayers(dark = false, effective = GlassQuality.STANDARD, enabled = true, strength = 100)
         assertEquals(0.46f, light.topAlpha, 1e-4f)
         assertEquals(0.30f, light.fillAlpha, 1e-4f)
+        val clear = resolveExGlassLayers(dark = true, effective = GlassQuality.STANDARD, enabled = true, strength = 0)
+        assertTrue(clear.active)
+        assertEquals(0.15f * 0.75f, clear.topAlpha, 1e-4f)
     }
 
     @Test
-    fun zero_strength_or_disabled_or_quality_off_is_inactive_solid_fallback() {
-        assertFalse(resolveExGlassLayers(true, GlassQuality.HIGH, true, 0).active)
+    fun disabled_or_quality_off_is_inactive_but_clear_strength_stays_active() {
+        assertTrue(resolveExGlassLayers(true, GlassQuality.HIGH, true, 0).active)
+        assertTrue(resolveExGlassLayers(true, GlassQuality.STANDARD, true, -10).active)
         assertFalse(resolveExGlassLayers(true, GlassQuality.HIGH, false, 100).active)
         assertFalse(resolveExGlassLayers(true, GlassQuality.OFF, true, 100).active)
-        assertFalse(resolveExGlassLayers(true, GlassQuality.STANDARD, true, -10).active)
     }
 
     @Test
-    fun settings_search_indexes_glass_strength_and_transparency_keywords() {
-        assertTrue(ExpressiveMapping.settingsCardMatches(ExSettingsCard.Appearance, "玻璃强度"))
-        assertTrue(ExpressiveMapping.settingsCardMatches(ExSettingsCard.Appearance, "强度"))
+    fun settings_search_indexes_glass_look_and_transparency_keywords() {
+        assertTrue(ExpressiveMapping.settingsCardMatches(ExSettingsCard.Appearance, "液态玻璃"))
+        assertTrue(ExpressiveMapping.settingsCardMatches(ExSettingsCard.Appearance, "液态玻璃外观"))
+        assertTrue(ExpressiveMapping.settingsCardMatches(ExSettingsCard.Appearance, "外观"))
+        assertTrue(ExpressiveMapping.settingsCardMatches(ExSettingsCard.Appearance, "清透"))
+        assertTrue(ExpressiveMapping.settingsCardMatches(ExSettingsCard.Appearance, "着色"))
         assertTrue(ExpressiveMapping.settingsCardMatches(ExSettingsCard.Appearance, "通透"))
         assertTrue(ExpressiveMapping.settingsCardMatches(ExSettingsCard.Appearance, "透明"))
     }
 
     @Test
-    fun snap_glass_strength_rounds_to_5_and_clamps() {
+    fun snap_glass_tint_snaps_to_default_center_else_rounds_to_5_and_clamps() {
         assertEquals(100, ExpressiveMapping.snapGlassStrength(999))
         assertEquals(0, ExpressiveMapping.snapGlassStrength(-5))
+        // 中点 ±5% 吸附带：52 归默认 50，而不是进位到 55。
         assertEquals(50, ExpressiveMapping.snapGlassStrength(52))
-        assertEquals(55, ExpressiveMapping.snapGlassStrength(53))
+        assertEquals(50, ExpressiveMapping.snapGlassStrength(47))
+        assertEquals(50, ExpressiveMapping.snapGlassStrength(53))
+        assertEquals(55, ExpressiveMapping.snapGlassStrength(56))
+        assertEquals(45, ExpressiveMapping.snapGlassStrength(45))
         assertEquals(35, ExpressiveMapping.snapGlassStrength(35f))
     }
 
     @Test
-    fun backdrop_glass_look_scales_every_layer_linearly_with_strength() {
-        val full = resolveExGlassLook(dark = true, enabled = true, effective = GlassQuality.HIGH, strength = 100)
-        assertTrue(full.active)
-        assertEquals(1f, full.strength, 1e-4f)
-        assertEquals(1.5f, full.blurFactor, 1e-4f)
-        assertEquals(18f, full.blurDp, 1e-4f)
-        assertEquals(0.72f, full.veilAlpha, 1e-4f)
-        assertEquals(0.16f, full.frostAlpha, 1e-4f)
-        assertEquals(0.58f, full.highlightAlpha, 1e-4f)
-        assertEquals(0.20f, full.innerShadowAlpha, 1e-4f)
-        assertEquals(1f, full.lensScale, 1e-4f)
+    fun backdrop_glass_look_follows_clear_standard_tinted_curve() {
+        val tintedDark = resolveExGlassLook(dark = true, enabled = true, effective = GlassQuality.HIGH, strength = 100)
+        assertTrue(tintedDark.active)
+        assertEquals(1f, tintedDark.tint, 1e-4f)
+        assertEquals(0f, tintedDark.clearing, 1e-4f)
+        assertEquals(1f, tintedDark.frosting, 1e-4f)
+        assertEquals(4f, tintedDark.blurFactor, 1e-4f)
+        assertEquals(32f, tintedDark.blurDp, 1e-4f)
+        // 暗色着色：黑色铺纱退场、改叠 0.3 的 #666 乳灰磨砂。
+        assertEquals(0f, tintedDark.veilAlpha, 1e-4f)
+        assertEquals(0.30f, tintedDark.frostAlpha, 1e-4f)
+        assertEquals(0.58f, tintedDark.highlightAlpha, 1e-4f)
+        assertEquals(0.20f, tintedDark.innerShadowAlpha, 1e-4f)
+        assertEquals(1f, tintedDark.lensScale, 1e-4f)
 
-        val mid = resolveExGlassLook(dark = true, enabled = true, effective = GlassQuality.HIGH, strength = 50)
-        assertTrue(mid.active)
-        assertEquals(0.5f, mid.strength, 1e-4f)
-        assertEquals(11f, mid.blurDp, 1e-4f)
-        assertEquals(0.41f, mid.veilAlpha, 1e-4f)
-        assertEquals(0.08f, mid.frostAlpha, 1e-4f)
-        assertEquals(0.377f, mid.highlightAlpha, 1e-4f)
-        assertEquals(0.13f, mid.innerShadowAlpha, 1e-4f)
-        assertEquals(0.70f, mid.lensScale, 1e-4f)
+        val standardDark = resolveExGlassLook(dark = true, enabled = true, effective = GlassQuality.HIGH, strength = 50)
+        assertTrue(standardDark.active)
+        assertEquals(0f, standardDark.clearing, 1e-4f)
+        assertEquals(0f, standardDark.frosting, 1e-4f)
+        assertEquals(1f, standardDark.blurFactor, 1e-4f)
+        assertEquals(8f, standardDark.blurDp, 1e-4f)
+        assertEquals(0.41f, standardDark.veilAlpha, 1e-4f)
+        assertEquals(0f, standardDark.frostAlpha, 1e-4f)
+        assertEquals(0.58f, standardDark.highlightAlpha, 1e-4f)
+        assertEquals(0.20f, standardDark.innerShadowAlpha, 1e-4f)
 
-        val lightFull = resolveExGlassLook(dark = false, enabled = true, effective = GlassQuality.HIGH, strength = 100)
-        assertEquals(0.94f, lightFull.veilAlpha, 1e-4f)
-        assertEquals(0f, lightFull.frostAlpha, 1e-4f)
-        assertEquals(0.82f, lightFull.highlightAlpha, 1e-4f)
-        assertEquals(0.10f, lightFull.innerShadowAlpha, 1e-4f)
+        val clearDark = resolveExGlassLook(dark = true, enabled = true, effective = GlassQuality.HIGH, strength = 0)
+        assertTrue(clearDark.active)
+        assertEquals(1f, clearDark.clearing, 1e-4f)
+        assertEquals(0.25f, clearDark.blurFactor, 1e-4f)
+        assertEquals(2f, clearDark.blurDp, 1e-4f)
+        assertEquals(0.41f * 0.3f, clearDark.veilAlpha, 1e-4f)
+        assertEquals(0f, clearDark.frostAlpha, 1e-4f)
+        assertEquals(0.58f * 0.65f, clearDark.highlightAlpha, 1e-4f)
+        assertEquals(0.20f * 0.65f, clearDark.innerShadowAlpha, 1e-4f)
 
-        assertFalse(resolveExGlassLook(true, true, GlassQuality.HIGH, 0).active)
+        val tintedLight = resolveExGlassLook(dark = false, enabled = true, effective = GlassQuality.HIGH, strength = 100)
+        assertEquals(0.85f, tintedLight.veilAlpha, 1e-4f)
+        assertEquals(0f, tintedLight.frostAlpha, 1e-4f)
+        assertEquals(0.82f, tintedLight.highlightAlpha, 1e-4f)
+        assertEquals(0.10f, tintedLight.innerShadowAlpha, 1e-4f)
+
+        val standardLight = resolveExGlassLook(dark = false, enabled = true, effective = GlassQuality.HIGH, strength = 50)
+        assertEquals(0.51f, standardLight.veilAlpha, 1e-4f)
+        val clearLight = resolveExGlassLook(dark = false, enabled = true, effective = GlassQuality.HIGH, strength = 0)
+        assertEquals(0.51f * 0.3f, clearLight.veilAlpha, 1e-4f)
+        assertEquals(0.82f * 0.65f, clearLight.highlightAlpha, 1e-4f)
+        assertEquals(0.10f * 0.65f, clearLight.innerShadowAlpha, 1e-4f)
+
         assertFalse(resolveExGlassLook(true, false, GlassQuality.HIGH, 100).active)
         assertFalse(resolveExGlassLook(true, true, GlassQuality.OFF, 100).active)
 
-        // 同一暗/亮主题下，滑块进度越小材质越薄：模糊、铺纱、高光、内阴影、折射全部单调递增。
-        val quarter = resolveExGlassLook(dark = false, enabled = true, effective = GlassQuality.HIGH, strength = 25)
-        assertTrue(exGlassBlurDp(full) > exGlassBlurDp(mid))
-        assertTrue(exGlassBlurDp(mid) > exGlassBlurDp(quarter))
-        assertEquals(18f, exGlassBlurDp(full), 1e-4f)
-        assertEquals(7.5f, exGlassBlurDp(quarter), 1e-4f)
-        assertTrue(lightFull.veilAlpha > quarter.veilAlpha)
-        assertTrue(full.highlightAlpha > mid.highlightAlpha)
-        assertTrue(full.innerShadowAlpha > mid.innerShadowAlpha)
-        assertTrue(full.lensScale > mid.lensScale)
+        // 模糊半径随位置单调递增（清透 2dp → 标准 8dp → 着色 32dp，卡片路径封顶 18dp）。
+        assertTrue(exGlassBlurDp(tintedDark) > exGlassBlurDp(standardDark))
+        assertTrue(exGlassBlurDp(standardDark) > exGlassBlurDp(clearDark))
+        assertEquals(18f, exGlassBlurDp(tintedDark), 1e-4f)
+        assertEquals(8f, exGlassBlurDp(standardDark), 1e-4f)
+        assertEquals(2f, exGlassBlurDp(clearDark), 1e-4f)
+        // 浅色：从清透到着色铺纱单调变厚。
+        assertTrue(tintedLight.veilAlpha > standardLight.veilAlpha)
+        assertTrue(standardLight.veilAlpha > clearLight.veilAlpha)
+        assertTrue(standardDark.highlightAlpha > clearDark.highlightAlpha)
+        assertTrue(standardDark.innerShadowAlpha > clearDark.innerShadowAlpha)
     }
 
     @Test

@@ -228,7 +228,7 @@ fun ExpressiveApp(
     // 关闭液态玻璃或系统不支持时完全不录制，退回半透明表面。
     val tabBackdrop = rememberExBackdropSource()
     val recordTabBackdrop = state.view != ExView.Settings && !state.view.isPlayerSheetView() &&
-        effectiveGlass && state.glassStrength > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        effectiveGlass && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     // 低音包络只在文字稿视图需要：播放中跟真实音频（或合成包络）；关闭界面动效或未开拟物动效时固定 0.5。
     val matterOn = state.motion && state.matter && !look.eink
     val bassActive = state.view == ExView.Transcript && state.isPlaying && matterOn

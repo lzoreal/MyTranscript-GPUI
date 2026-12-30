@@ -723,34 +723,40 @@ class ExpressiveUiTest {
     }
 
     @Test
-    fun settings_glass_strength_slider_drives_preview_and_remembers_across_switch() {
+    fun settings_glass_look_slider_drives_preview_and_remembers_across_switch() {
         launch(baseState().copy(view = ExView.Settings, glass = true, glassStrength = 100))
         openSettingsPage("外观与主题")
-        compose.onNodeWithText("液态玻璃强度").assertExists()
-        compose.onNodeWithContentDescription("液态玻璃强度")
+        compose.onNodeWithText("液态玻璃外观").assertExists()
+        // 着色端：右侧档位名与滑杆右端标签都是「着色」；左端是「清透」。
+        compose.onAllNodesWithText("着色").assertCountEquals(2)
+        compose.onNodeWithText("清透").assertExists()
+        compose.onNodeWithContentDescription("液态玻璃外观")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "100%"))
-        compose.onNodeWithContentDescription("液态玻璃强度预览").assertExists()
+        compose.onNodeWithContentDescription("液态玻璃外观预览").assertExists()
 
-        // 滑块走读屏进度语义（SetProgress）也按 5% 归一：52 → 50，并立即回写界面态与样张读数。
-        compose.onNodeWithContentDescription("液态玻璃强度")
+        // 滑块走读屏进度语义（SetProgress）也按中点 ±5% 吸附：52 → 50（标准外观），并回写界面态与样张读数。
+        compose.onNodeWithContentDescription("液态玻璃外观")
             .performSemanticsAction(SemanticsActions.SetProgress) { it(52f) }
         assertEquals(ExIntent.SetGlassStrength(50), intents.last())
         assertEquals(50, state.glassStrength)
-        compose.onNodeWithText("50%").assertExists()
+        compose.onNodeWithContentDescription("液态玻璃外观")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "50%"))
+        compose.onNodeWithText("标准").assertExists()
+        compose.onAllNodesWithText("着色").assertCountEquals(1)
 
-        // 关掉液态玻璃：强度控件收起，但原值保留；重新打开后恢复 50% 与预览。
+        // 关掉液态玻璃：外观控件收起，但原值保留；重新打开后恢复 50% 与预览。
         compose.onNodeWithText("液态玻璃").performClick()
         compose.waitForIdle()
         assertEquals(ExIntent.SetGlass(false), intents.last())
         assertFalse(state.glass)
-        compose.onAllNodesWithContentDescription("液态玻璃强度").assertCountEquals(0)
+        compose.onAllNodesWithContentDescription("液态玻璃外观").assertCountEquals(0)
         assertEquals(50, state.glassStrength)
 
         compose.onNodeWithText("液态玻璃").performClick()
         compose.waitForIdle()
         assertTrue(state.glass)
-        compose.onNodeWithContentDescription("液态玻璃强度").assertExists()
-        compose.onNodeWithText("50%").assertExists()
+        compose.onNodeWithContentDescription("液态玻璃外观").assertExists()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "50%"))
     }
 
         @Test

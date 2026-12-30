@@ -386,7 +386,11 @@ fun Modifier.exGlass(
         )
 }
 
-/** exGlass 的强度层参数（纯函数，便于单测核对 0 / 50 / 100 与暗亮两套）。 */
+/**
+ * exGlass 的玻璃层参数（AGSL 兜底层；纯函数便于单测核对清透 / 标准 / 着色、暗亮两套与档位/开关边界）。
+ * 外观滑杆位置 0–100 与 [resolveExGlassLook] 同一口径：是否启用只由开关与档位决定，
+ * 清透端把边缘/填充收薄到 0.75×，标准与着色端保持完整层级。
+ */
 internal data class ExGlassLayers(
     val active: Boolean,
     val topAlpha: Float,
@@ -401,15 +405,16 @@ internal data class ExGlassLayers(
     }
 }
 
-/** 按强度百分比对满强度玻璃层做线性插值；0 或玻璃关/设备不支持时返回 [ExGlassLayers.Inactive]。 */
 internal fun resolveExGlassLayers(
     dark: Boolean,
     effective: GlassQuality,
     enabled: Boolean,
     strength: Int,
 ): ExGlassLayers {
-    val s = strength.coerceIn(0, 100) / 100f
-    if (!enabled || effective == GlassQuality.OFF || s <= 0f) return ExGlassLayers.Inactive
+    if (!enabled || effective == GlassQuality.OFF) return ExGlassLayers.Inactive
+    val tint = strength.coerceIn(0, 100) / 100f
+    // 清透端略收薄玻璃边缘与填充，但不清零（滑杆 0 是清透玻璃，不是关闭）；标准/着色保持满层。
+    val s = 1f - exGlassClearing(tint) * 0.25f
     val high = effective == GlassQuality.HIGH
     val top = when {
         dark && high -> 0.22f
@@ -814,10 +819,12 @@ fun ExSlider(
     steps: Int = 0,
     enabled: Boolean = true,
     stateDescription: String? = null,
+    onValueChangeFinished: (() -> Unit)? = null,
 ) {
     val p = exPalette()
     var widthPx by remember { mutableIntStateOf(0) }
     val onChange by rememberUpdatedState(onValueChange)
+    val onFinish by rememberUpdatedState(onValueChangeFinished)
     val span = (valueRange.endInclusive - valueRange.start).takeIf { it > 0f } ?: 1f
     val fraction = ((value - valueRange.start) / span).coerceIn(0f, 1f)
     val shownFraction by animateFloatAsState(
@@ -841,6 +848,7 @@ fun ExSlider(
                     else -> return@onKeyEvent false
                 }
                 onChange((value + delta).coerceIn(valueRange.start, valueRange.endInclusive))
+                onFinish?.invoke()
                 true
             }
             .semantics {
@@ -850,6 +858,8 @@ fun ExSlider(
                 if (enabled) {
                     setProgress { target ->
                         onChange(target.coerceIn(valueRange.start, valueRange.endInclusive))
+                        // 读屏直接改进度没有「松手」事件，立即提交一次落盘。
+                        onFinish?.invoke()
                         true
                     }
                 }
@@ -866,9 +876,14 @@ fun ExSlider(
                                 onChange(valueRange.start + span * frac)
                             }
                             emit(down.position.x)
-                            drag(down.id) { change ->
-                                emit(change.position.x)
-                                change.consume()
+                            try {
+                                drag(down.id) { change ->
+                                    emit(change.position.x)
+                                    change.consume()
+                                }
+                            } finally {
+                                // 跟手拖动期间只走 onValueChange 做实时预览，抬手（或取消）时统一提交。
+                                onFinish?.invoke()
                             }
                         }
                     }

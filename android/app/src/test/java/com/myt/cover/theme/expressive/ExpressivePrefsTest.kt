@@ -98,16 +98,22 @@ class ExpressivePrefsTest {
     }
 
     @Test
-    fun glass_strength_defaults_100_snaps_to_5_and_survives_restart() {
-        assertEquals(100, ExpressivePrefs.look.glassStrength)
+    fun glass_tint_defaults_50_snaps_to_5_and_survives_restart() {
+        assertEquals(50, ExpressivePrefs.look.glassStrength)
+        ExpressivePrefs.setGlassStrength(app, 75)
+        assertEquals(75, ExpressivePrefs.look.glassStrength)
+        awaitDisk("glass_tint=75") { sp().getInt("glass_tint", -1) == 75 }
+
+        // 中线 ±5% 吸附回默认 50（与 SimpMusic 的 Liquid glass look 相同）
         ExpressivePrefs.setGlassStrength(app, 52)
         assertEquals(50, ExpressivePrefs.look.glassStrength)
-        awaitDisk("glass_strength=50") { sp().getInt("glass_strength", -1) == 50 }
+        awaitDisk("glass_tint snapped to 50") { sp().getInt("glass_tint", -1) == 50 }
 
-        // 越界夹紧、负值归 0；0 也允许（等同关闭材质），由开关决定是否显示控件
+        // 越界夹紧：999 落到着色端 100，负值落到清透端 0（清透玻璃，不是关闭）
         ExpressivePrefs.setGlassStrength(app, 999)
         assertEquals(100, ExpressivePrefs.look.glassStrength)
         ExpressivePrefs.setGlassStrength(app, -20)
+        assertEquals(0, ExpressivePrefs.look.glassStrength)
         assertEquals(0, ExpressivePrefs.look.glassStrength)
         ExpressivePrefs.setGlassStrength(app, 35)
         assertEquals(35, ExpressivePrefs.look.glassStrength)
@@ -119,7 +125,31 @@ class ExpressivePrefsTest {
     }
 
     @Test
-    fun glass_strength_is_local_look_preference_and_survives_imported_sync() {
+    fun legacy_glass_strength_migrates_to_tint_and_drops_old_key() {
+        val disk = sp()
+        disk.edit().clear().putInt("glass_strength", 100).commit()
+        ExpressivePrefs.resetForTests()
+        ExpressivePrefs.ensure(app)
+        // 旧默认 100 强度 → 新默认 50（标准外观），且移除旧键。
+        assertEquals(50, ExpressivePrefs.look.glassStrength)
+        awaitDisk("migrated to glass_tint=50") {
+            val d = sp()
+            d.getInt("glass_tint", -1) == 50 && !d.contains("glass_strength")
+        }
+
+        disk.edit().clear().putInt("glass_strength", 0).commit()
+        ExpressivePrefs.resetForTests()
+        ExpressivePrefs.ensure(app)
+        assertEquals(0, ExpressivePrefs.look.glassStrength)
+
+        disk.edit().clear().putInt("glass_strength", 70).commit()
+        ExpressivePrefs.resetForTests()
+        ExpressivePrefs.ensure(app)
+        assertEquals(35, ExpressivePrefs.look.glassStrength)
+    }
+
+    @Test
+    fun glass_tint_is_local_look_preference_and_survives_imported_sync() {
         ExpressivePrefs.setGlassStrength(app, 45)
         ExpressivePrefs.applyImportedSync(
             app,
@@ -132,9 +162,9 @@ class ExpressivePrefsTest {
         )
         assertEquals(45, ExpressivePrefs.look.glassStrength)
         assertEquals(ExAppearance.Light, ExpressivePrefs.look.appearance)
-        awaitDisk("glass_strength kept after sync") {
+        awaitDisk("glass_tint kept after sync") {
             val disk = sp()
-            disk.getInt("glass_strength", -1) == 45 && disk.getString("appearance", null) == "Light"
+            disk.getInt("glass_tint", -1) == 45 && disk.getString("appearance", null) == "Light"
         }
     }
 

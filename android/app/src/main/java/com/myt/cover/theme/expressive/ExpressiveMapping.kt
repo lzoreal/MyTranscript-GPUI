@@ -1055,7 +1055,7 @@ object ExpressiveMapping {
     private val SETTINGS_CARD_KEYWORDS: Map<ExSettingsCard, List<String>> = mapOf(
         ExSettingsCard.Appearance to listOf(
             "外观", "外观与主题", "外观模式", "主题", "我的主题", "主题库", "自动切换", "导入主题", "主题包", "暗色", "亮色", "跟随系统", "深色", "浅色",
-            "封面动态取色", "动态取色", "液态玻璃", "玻璃", "玻璃强度", "强度", "通透", "透明", "界面动效", "动效", "拟物动效",
+            "封面动态取色", "动态取色", "液态玻璃", "玻璃", "玻璃强度", "强度", "液态玻璃外观", "外观", "清透", "着色", "色调", "通透", "透明", "界面动效", "动效", "拟物动效",
             "播放页样式", "播放器样式", "表现力", "经典", "圆封面", "沉浸",
         ),
         ExSettingsCard.LiveAsr to listOf("实时识别", "实时字幕", "提前量", "悬浮字幕", "字幕"),
@@ -1108,9 +1108,14 @@ object ExpressiveMapping {
     fun advanceLabel(secs: Int): String =
         ADVANCE_OPTIONS.firstOrNull { it.first == secs }?.second ?: "${secs} 秒"
 
-    /** 液态玻璃强度：0–100，按 5% 步进取整（滑块不画刻度线，落盘与 demo 共用同一口径）。 */
+    /**
+     * 液态玻璃外观滑杆位置（历史字段名；语义为 0 清透 / 50 标准 / 100 着色）：按 5% 步进取整，
+     * 中心 50 附近留 ±5% 吸附区（对齐 SimpMusic 的 `LIQUID_GLASS_SNAP`），滑块不画刻度线，
+     * 落盘与 demo 共用同一口径。
+     */
     fun snapGlassStrength(value: Number): Int {
         val raw = value.toFloat().coerceIn(0f, 100f)
+        if (kotlin.math.abs(raw - EX_GLASS_TINT_DEFAULT) < 5f) return EX_GLASS_TINT_DEFAULT
         return ((raw / 5f).roundToInt() * 5).coerceIn(0, 100)
     }
 
