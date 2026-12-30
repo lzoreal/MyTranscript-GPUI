@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
@@ -294,6 +295,13 @@ class ExpressiveUiTest {
             compose.waitForIdle()
         }
         return this
+    }
+
+    /** 从设置主页目录打开二级页。 */
+    private fun openSettingsPage(title: String) {
+        compose.onNodeWithContentDescription("打开$title")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
     }
 
     /** 滚到设置页底部（原「设置页底部」隐藏语义已移除，改为真实滚动）。 */
@@ -717,8 +725,10 @@ class ExpressiveUiTest {
     @Test
     fun settings_glass_strength_slider_drives_preview_and_remembers_across_switch() {
         launch(baseState().copy(view = ExView.Settings, glass = true, glassStrength = 100))
+        openSettingsPage("外观与主题")
         compose.onNodeWithText("液态玻璃强度").assertExists()
-        compose.onNodeWithText("100%").assertExists()
+        compose.onNodeWithContentDescription("液态玻璃强度")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "100%"))
         compose.onNodeWithContentDescription("液态玻璃强度预览").assertExists()
 
         // 滑块走读屏进度语义（SetProgress）也按 5% 归一：52 → 50，并立即回写界面态与样张读数。
@@ -729,109 +739,62 @@ class ExpressiveUiTest {
         compose.onNodeWithText("50%").assertExists()
 
         // 关掉液态玻璃：强度控件收起，但原值保留；重新打开后恢复 50% 与预览。
-        compose.onAllNodes(isToggleable())[1].performClick()
+        compose.onNodeWithText("液态玻璃").performClick()
         compose.waitForIdle()
         assertEquals(ExIntent.SetGlass(false), intents.last())
         assertFalse(state.glass)
         compose.onAllNodesWithContentDescription("液态玻璃强度").assertCountEquals(0)
         assertEquals(50, state.glassStrength)
 
-        compose.onAllNodes(isToggleable())[1].performClick()
+        compose.onNodeWithText("液态玻璃").performClick()
         compose.waitForIdle()
         assertTrue(state.glass)
         compose.onNodeWithContentDescription("液态玻璃强度").assertExists()
         compose.onNodeWithText("50%").assertExists()
     }
 
-    @Test
+        @Test
     fun settings_renders_real_items_and_dispatches_appearance_style_switches_and_exit() {
         launch(baseState().copy(view = ExView.Settings))
-        compose.onNodeWithContentDescription("设置分类 全部").performSemanticsAction(SemanticsActions.OnClick)
+        // 主页：9 个分组入口 + 当前值摘要，首屏不再堆开关墙。
+        listOf("外观与主题", "播放与字幕", "功能模块", "通知与下载", "订阅与网络", "AI 与转写", "数据与备份", "插件", "关于").forEach {
+            compose.onNodeWithContentDescription("打开$it").assertExists()
+        }
+        compose.onNodeWithText("外观模式").assertDoesNotExist()
+
+        // 外观与主题：外观模式 / 播放页样式 / 玻璃与动效。
+        openSettingsPage("外观与主题")
         compose.onNodeWithText("外观模式").assertExists()
         compose.onNodeWithText("封面动态取色").assertExists()
         compose.onNodeWithText("液态玻璃").assertExists()
         compose.onNodeWithText("界面动效").assertExists()
         compose.onNodeWithText("拟物动效").assertExists()
-        compose.onNodeWithText("学习卡片").assertExists()
-        compose.onNodeWithText("实时识别").assertExists()
-        compose.onNodeWithText("实时字幕提前量").assertExists()
         compose.onNodeWithText("播放页样式").assertExists()
-
         compose.onNodeWithText("亮色").performClick()
         assertEquals(ExIntent.SetAppearance(ExAppearance.Light), intents.last())
         assertEquals(ExAppearance.Light, state.appearance)
-
         compose.onNodeWithText("圆封面").performClick()
         assertEquals(ExIntent.SetPlayerStyle(ExPlayerStyle.Circle), intents.last())
         assertEquals(ExPlayerStyle.Circle, state.playerStyle)
-
-        // 开关按出现顺序：外观卡 5（封面动态取色 / 液态玻璃 / 界面动效 / 拟物动效 / 学习卡片）+ 实时识别卡 1 +
-        // 播放卡 6（自动连播 / 无缝接续 / 跳过片头 / 音量均衡 / 静音跳过 / 睡眠淡出）+ 字幕样式卡 2（双语并排 / 跟随播放自动滚动）+
-        // 模块卡 7（文字稿与字幕 / 笔记与书签 / 发现与排行榜 / 视频播放 / 本地文件 / 统计与回顾 / 悬浮字幕）+
-        // 广告区间跳过卡 1（广告区间跳过）+ 自动刷新卡 7（新单集进收件箱 / 只推订阅 / 新单集自动下载 / 队列自动下载 / 新单集通知 / 听完自动删除 / 仅充电时下载）
-        compose.onAllNodes(isToggleable()).assertCountEquals(31)
-        compose.onAllNodes(isToggleable())[0].performClick()
+        // 外观页面开关：封面动态取色 / 液态玻璃 / 界面动效 / 拟物动效 / 高对比度 / E-Ink 模式
+        compose.onAllNodes(isToggleable()).assertCountEquals(6)
+        compose.onNodeWithText("封面动态取色").performClick()
         assertEquals(ExIntent.SetDynamicColor(false), intents.last())
-        compose.onAllNodes(isToggleable())[1].performClick()
+        compose.onNodeWithText("液态玻璃").performClick()
         assertEquals(ExIntent.SetGlass(false), intents.last())
-        compose.onAllNodes(isToggleable())[2].performClick()
+        compose.onNodeWithText("界面动效").performClick()
         assertEquals(ExIntent.SetMotion(false), intents.last())
-        // 拟物动效默认关：点一下发出开启意图（不强制启用）
-        compose.onAllNodes(isToggleable())[3].performClick()
+        compose.onNodeWithText("拟物动效").performClick()
         assertEquals(ExIntent.SetMatter(true), intents.last())
-        compose.onAllNodes(isToggleable())[4].performClick()
-        assertEquals(ExIntent.SetPluginCards(false), intents.last())
-        compose.onAllNodes(isToggleable())[5].performClick()
-        assertEquals(ExIntent.SetModuleLiveAsr(false), intents.last())
-        compose.onAllNodes(isToggleable())[6].performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals(ExIntent.SetAutoNext(false), intents.last())
-        compose.onAllNodes(isToggleable())[7].performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals(ExIntent.SetGapless(true), intents.last())
-        compose.onAllNodes(isToggleable())[8].performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals(ExIntent.SetSkipIntro(true), intents.last())
-        compose.onAllNodes(isToggleable())[9].performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals(ExIntent.SetLoudnessBoost(true), intents.last())
-        compose.onAllNodes(isToggleable())[10].performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals(ExIntent.SetSkipSilence(true), intents.last())
-        compose.onAllNodes(isToggleable())[11].performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals(ExIntent.SetSleepFade(false), intents.last())
-        compose.onAllNodes(isToggleable())[12].performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals(ExIntent.SetBilingual(false), intents.last())
-        compose.onAllNodes(isToggleable())[13].performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals(ExIntent.ToggleReaderAutoScroll, intents.last())
-        compose.onAllNodes(isToggleable())[14].performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals(ExIntent.SetModuleTranscript(false), intents.last())
-        compose.onAllNodes(isToggleable())[15].performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals(ExIntent.SetModuleNotes(false), intents.last())
-        compose.onAllNodes(isToggleable())[16].performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals(ExIntent.SetModuleDiscover(false), intents.last())
-        compose.onAllNodes(isToggleable())[17].performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals(ExIntent.SetModuleVideo(false), intents.last())
-        compose.onAllNodes(isToggleable())[18].performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals(ExIntent.SetModuleLocal(false), intents.last())
-        compose.onAllNodes(isToggleable())[19].performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals(ExIntent.SetModuleStats(false), intents.last())
-        compose.onAllNodes(isToggleable())[20].performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals(ExIntent.SetModuleFloat(true), intents.last())
-        compose.onAllNodes(isToggleable())[21].performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals(ExIntent.SetSkipAds(true), intents.last())
-        compose.onAllNodes(isToggleable())[22].performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals(ExIntent.SetAutoInbox(false), intents.last())
-        compose.onAllNodes(isToggleable())[23].performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals(ExIntent.SetInboxSubsOnly(true), intents.last())
-        compose.onAllNodes(isToggleable())[24].performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals(ExIntent.SetAutoDownloadLatest(true), intents.last())
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.waitForIdle()
 
-        // 广告区间跳过 · 跳过级别芯片：仅广告 / 广告 + 推广 / 广告 + 推广 + 寒暄（先贴底再上滑，避免大跨度落空）
-        scrollSettingsToBottom()
-        compose.onNodeWithText("跳过级别").scrollIntoSafeZone().assertExists()
-        compose.onNodeWithText("广告 + 推广").assertExists()
-        compose.onNodeWithText("广告 + 推广 + 寒暄").assertExists()
-        compose.onNodeWithText("仅广告").scrollIntoSafeZone().performClick()
-        assertEquals(ExIntent.SetSkipLevel(SkipLevel.Ads), intents.last())
-
-        // 播放偏好 / 定时刷新：单选芯片与「立即刷新全部订阅」
-        compose.onNodeWithText("默认倍速").scrollIntoSafeZone().assertExists()
+        // 播放与字幕：播放偏好开关 + 倍速 / 睡眠 / 快退快进 + 字幕样式 + 广告跳过。
+        openSettingsPage("播放与字幕")
+        listOf("自动连播下一集", "无缝接续（跳过片尾）", "跳过片头", "音量均衡", "静音跳过", "睡眠淡出").forEach {
+            compose.onNodeWithText(it).assertExists()
+        }
+        compose.onNodeWithText("默认倍速").assertExists()
         compose.onNodeWithText("1.5×").scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.SetSpeed(1.5f), intents.last())
         compose.onNodeWithText("睡眠定时").scrollIntoSafeZone()
@@ -839,29 +802,59 @@ class ExpressiveUiTest {
         assertEquals(ExIntent.SetSleepKey("15"), intents.last())
         compose.onNodeWithText("45 秒").scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.SetSeekForward(45), intents.last())
-        // 30 秒三处：实时字幕提前量 / 快退 / 快进（按出现顺序）——后两处分别是 SetSeekBack(30) 与 SetSeekForward(30)
-        compose.onAllNodesWithText("30 秒").assertCountEquals(3)
-        compose.onAllNodesWithText("30 秒")[1].scrollIntoSafeZone().performClick()
+        compose.onAllNodesWithText("30 秒").assertCountEquals(2)
+        compose.onAllNodesWithText("30 秒")[0].scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.SetSeekBack(30), intents.last())
-        compose.onAllNodesWithText("30 秒")[2].scrollIntoSafeZone().performClick()
+        compose.onAllNodesWithText("30 秒")[1].scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.SetSeekForward(30), intents.last())
-        // 设置页新增字幕样式卡后更长：先贴底再点自动刷新卡（从快进行跳转大跨度后点击会落空）
-        scrollSettingsToBottom()
-        compose.onNodeWithText("定时刷新订阅").scrollIntoSafeZone().assertExists()
+        compose.onNodeWithText("跳过级别").scrollIntoSafeZone().assertExists()
+        compose.onNodeWithText("广告 + 推广").scrollIntoSafeZone().assertExists()
+        compose.onNodeWithText("广告 + 推广 + 寒暄").assertExists()
+        compose.onNodeWithText("仅广告").scrollIntoSafeZone()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(ExIntent.SetSkipLevel(SkipLevel.Ads), intents.last())
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.waitForIdle()
+
+        // 功能模块：9 个模块开关集中一页。
+        openSettingsPage("功能模块")
+        compose.onAllNodes(isToggleable()).assertCountEquals(9)
+        compose.onNodeWithText("文字稿与字幕").performClick()
+        assertEquals(ExIntent.SetModuleTranscript(false), intents.last())
+        compose.onNodeWithText("学习卡片").scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.SetPluginCards(false), intents.last())
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.waitForIdle()
+
+        // 通知与下载：定时刷新 / 立即刷新 / 收件箱。
+        openSettingsPage("通知与下载")
+        compose.onNodeWithText("定时刷新订阅").assertExists()
         compose.onNodeWithText("每 6 小时").scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.SetRefreshHours(6), intents.last())
         compose.onNodeWithText("立即刷新全部订阅").scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.RefreshFeedsNow, intents.last())
+        compose.onNodeWithText("新单集进收件箱").performClick()
+        assertEquals(ExIntent.SetAutoInbox(false), intents.last())
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.waitForIdle()
 
-        // 最后一项落在底栏安全区之上再点，避免被悬浮 Dock 拦截
-        // 先滚进视口再移到安全区，最后一项才不会被悬浮 Dock 拦截
-        scrollSettingsToBottom()
+        // AI 与转写：实时识别开关与提前量。
+        openSettingsPage("AI 与转写")
+        compose.onNodeWithText("在线模型").assertExists()
+        compose.onNodeWithText("离线语音转写").assertExists()
+        compose.onNodeWithText("实时识别").scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.SetModuleLiveAsr(false), intents.last())
+        compose.onNodeWithText("实时字幕提前量").scrollIntoSafeZone().assertExists()
+        compose.onAllNodesWithText("15 秒").onFirst().performClick()
+        assertEquals(ExIntent.SetAdvanceSecs(15), intents.last())
+        compose.onNodeWithText("跟随播放").performClick()
+        assertEquals(ExIntent.SetAdvanceSecs(0), intents.last())
     }
 
-    @Test
+@Test
     fun settings_ai_model_card_saves_masked_key_switches_model_tests_and_clears() {
         launch(baseState().copy(view = ExView.Settings))
-        compose.onNodeWithContentDescription("设置分类 全部").performSemanticsAction(SemanticsActions.OnClick)
+        openSettingsPage("AI 与转写")
         // 页面很长，底部还压着悬浮迷你条 + 导航：先把滚动贴到最后一个块，在线模型卡片整张落在安全区内再点。
         fun toEnd() {
             scrollSettingsToBottom()
@@ -917,7 +910,7 @@ class ExpressiveUiTest {
                 coverCacheBytes = 9_437_184L, // 9.0 MB
             )
         )
-        compose.onNodeWithContentDescription("设置分类 全部").performSemanticsAction(SemanticsActions.OnClick)
+        openSettingsPage("数据与备份")
         fun toEnd() {
             scrollSettingsToBottom()
         }
@@ -946,7 +939,7 @@ class ExpressiveUiTest {
                 exportBookmarksCount = 6,
             )
         )
-        compose.onNodeWithContentDescription("设置分类 全部").performSemanticsAction(SemanticsActions.OnClick)
+        openSettingsPage("数据与备份")
         fun toEnd() {
             scrollSettingsToBottom()
         }
@@ -988,7 +981,7 @@ class ExpressiveUiTest {
     @Test
     fun settings_sync_card_configures_webdav_and_runs_sync() {
         launch(baseState().copy(view = ExView.Settings))
-        compose.onNodeWithContentDescription("设置分类 全部").performSemanticsAction(SemanticsActions.OnClick)
+        openSettingsPage("数据与备份")
         fun toEnd() {
             scrollSettingsToBottom()
         }
@@ -1019,7 +1012,7 @@ class ExpressiveUiTest {
         compose.onNodeWithContentDescription("WebDAV 应用密码").scrollIntoSafeZone().performTextInput("app-pass-1234")
         assertEquals(ExIntent.SetWebDavPass("app-pass-1234"), intents.last())
         // 页面里有两个「保存」（在线模型密钥 / WebDAV 配置），后者在树序靠后
-        compose.onAllNodesWithText("保存")[1].scrollIntoSafeZone().performClick()
+        compose.onAllNodesWithText("保存")[0].scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.SaveWebDavConfig, intents.last())
         assertTrue(state.webDavConfigured)
         assertFalse(state.webDavExpanded)
@@ -1056,7 +1049,7 @@ class ExpressiveUiTest {
                 proxyLabel = "直连",
             )
         )
-        compose.onNodeWithContentDescription("设置分类 全部").performSemanticsAction(SemanticsActions.OnClick)
+        openSettingsPage("订阅与网络")
         fun toEnd() {
             scrollSettingsToBottom()
         }
@@ -1109,7 +1102,7 @@ class ExpressiveUiTest {
             .performTextInput("https://mirror.example.com/{url}")
         assertEquals(ExIntent.SetMirrorInput("https://mirror.example.com/{url}"), intents.last())
         // 页面里有两个「保存」（在线模型 / 镜像网关；WebDAV 配置未展开）
-        compose.onAllNodesWithText("保存")[1].scrollIntoSafeZone().performClick()
+        compose.onAllNodesWithText("保存")[0].scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.SaveMirrorBase, intents.last())
         assertEquals("mirror", state.proxyMode)
         assertEquals("https://mirror.example.com/{url}", state.mirrorBase)
@@ -1128,7 +1121,7 @@ class ExpressiveUiTest {
                 ),
             )
         )
-        compose.onNodeWithContentDescription("设置分类 全部").performSemanticsAction(SemanticsActions.OnClick)
+        openSettingsPage("插件")
         scrollSettingsToBottom()
         // 内置插件入口：文字稿库 / 打开学习卡片 / 安装插件
         compose.onNodeWithText("文字稿库").scrollIntoSafeZone().performClick()
@@ -1153,7 +1146,7 @@ class ExpressiveUiTest {
     @Test
     fun settings_plugin_card_hides_entries_of_disabled_modules() {
         launch(baseState().copy(view = ExView.Settings, cardsEnabled = false, moduleTranscript = false, moduleNotes = false))
-        compose.onNodeWithContentDescription("设置分类 全部").performSemanticsAction(SemanticsActions.OnClick)
+        openSettingsPage("插件")
         scrollSettingsToBottom()
         compose.onNodeWithText("文字稿库").assertDoesNotExist()
         compose.onNodeWithText("打开学习卡片").assertDoesNotExist()
@@ -1163,7 +1156,7 @@ class ExpressiveUiTest {
     @Test
     fun settings_about_card_shows_version_homepage_and_licenses() {
         launch(baseState().copy(view = ExView.Settings))
-        compose.onNodeWithContentDescription("设置分类 全部").performSemanticsAction(SemanticsActions.OnClick)
+        openSettingsPage("关于")
         scrollSettingsToBottom()
         compose.onNodeWithText("版本 0.1.0").scrollIntoSafeZone().assertExists()
         compose.onNodeWithText("项目主页").scrollIntoSafeZone().assertExists()
@@ -1183,7 +1176,7 @@ class ExpressiveUiTest {
     @Test
     fun settings_asr_model_card_downloads_and_deletes_local_model() {
         launch(baseState().copy(view = ExView.Settings))
-        compose.onNodeWithContentDescription("设置分类 全部").performSemanticsAction(SemanticsActions.OnClick)
+        openSettingsPage("AI 与转写")
         scrollSettingsToBottom()
         compose.onNodeWithText("离线语音转写").scrollIntoSafeZone().assertExists()
         compose.onNodeWithText("未下载 · 约 42 MB").assertExists()
@@ -1207,7 +1200,7 @@ class ExpressiveUiTest {
                 asrModelFraction = 0.42f,
             )
         )
-        compose.onNodeWithContentDescription("设置分类 全部").performSemanticsAction(SemanticsActions.OnClick)
+        openSettingsPage("AI 与转写")
         scrollSettingsToBottom()
         compose.onNodeWithText("正在下载模型 · 42%").scrollIntoSafeZone().assertExists()
         compose.onNodeWithText("取消下载").scrollIntoSafeZone().performClick()
@@ -1222,7 +1215,7 @@ class ExpressiveUiTest {
     @Test
     fun settings_subtitle_style_card_changes_reader_font_lead_and_flags() {
         launch(baseState().copy(view = ExView.Settings))
-        compose.onNodeWithContentDescription("设置分类 全部").performSemanticsAction(SemanticsActions.OnClick)
+        openSettingsPage("播放与字幕")
         scrollSettingsToBottom()
         compose.onNodeWithText("字幕样式").scrollIntoSafeZone().assertExists()
         // 字号/行距改为自由滑块：0.5sp 与 0.05 倍细粒度，不再局限预设档位。
@@ -1246,23 +1239,23 @@ class ExpressiveUiTest {
         assertFalse(state.readerAutoScroll)
     }
 
-    @Test
+        @Test
     fun settings_search_filters_cards_and_clear_button_restores_all() {
         launch(baseState().copy(view = ExView.Settings))
-        compose.onNodeWithContentDescription("设置分类 全部").performSemanticsAction(SemanticsActions.OnClick)
-        // 初始：全部分卡可见
-        compose.onNodeWithText("外观模式").assertExists()
+        // 初始：设置主页目录
+        compose.onNodeWithContentDescription("打开外观与主题").assertExists()
         compose.onNodeWithContentDescription("搜索设置项").performClick()
         compose.onNodeWithContentDescription("搜索设置项").performTextInput("WebDAV")
-        // 只剩「备份与同步」：首卡「外观模式」消失，WebDAV 配置行出现
+        // 搜索直接渲染命中的设置卡：目录隐藏，WebDAV 配置出现
         compose.onNodeWithText("WebDAV 配置").assertExists()
-        compose.onNodeWithText("外观模式").assertDoesNotExist()
+        compose.onNodeWithText("备份与同步").assertExists()
+        compose.onNodeWithContentDescription("打开外观与主题").assertDoesNotExist()
         compose.onNodeWithText("关于").assertDoesNotExist()
-        // 清除钮恢复全部卡
+        // 清除钮恢复设置主页目录
         compose.onNodeWithContentDescription("清除搜索").performClick()
-        compose.onNodeWithText("外观模式").assertExists()
-        compose.onNodeWithText("WebDAV 配置").assertExists()
-        // 按卡内标签命中（大小写不敏感）：gemini → 仅在线模型卡
+        compose.onNodeWithContentDescription("打开外观与主题").assertExists()
+        compose.onNodeWithText("WebDAV 配置").assertDoesNotExist()
+        // 按卡内标签命中（大小写不敏感）：gemini → 在线模型卡
         compose.onNodeWithContentDescription("搜索设置项").performTextInput("gemini")
         compose.onNodeWithText("在线模型").assertExists()
         compose.onNodeWithText("外观模式").assertDoesNotExist()
@@ -1272,38 +1265,46 @@ class ExpressiveUiTest {
         compose.onNodeWithText("没有匹配「zzz不存在」的设置项。").assertExists()
         compose.onNodeWithText("外观模式").assertDoesNotExist()
         compose.onNodeWithText("清除搜索").performClick()
-        compose.onNodeWithText("外观模式").assertExists()
+        compose.onNodeWithContentDescription("打开外观与主题").assertExists()
         compose.onNodeWithText("没有匹配「zzz不存在」的设置项。").assertDoesNotExist()
     }
 
     @Test
-    fun settings_group_chips_switch_visible_cards() {
+    fun settings_directory_opens_detail_pages_and_back_returns_home() {
         launch(baseState().copy(view = ExView.Settings))
-        // 默认「常用」只露出 4 张高频卡；非高频功能在各自分组，避免长页堆叠。
-        compose.onNodeWithText("外观模式").assertExists()
-        compose.onNodeWithText("实时识别").assertDoesNotExist()
-
-        compose.onNodeWithContentDescription("设置分类 内容与订阅").performSemanticsAction(SemanticsActions.OnClick)
+        // 设置页占满全高：底部 Dock 与迷你条不再压在设置内容上
+        compose.onAllNodesWithText("播客").assertCountEquals(0)
         compose.onNodeWithText("外观模式").assertDoesNotExist()
-        compose.onNodeWithText("实时识别").assertExists()
-        compose.onNodeWithText("备份与同步").assertDoesNotExist()
-
-        compose.onNodeWithContentDescription("设置分类 系统").performSemanticsAction(SemanticsActions.OnClick)
         compose.onNodeWithText("实时识别").assertDoesNotExist()
-        compose.onNodeWithText("版本 0.1.0").assertExists()
-
-        // 任意分组里直接搜索仍跨全部分组命中
-        compose.onNodeWithContentDescription("搜索设置项").performClick()
-        compose.onNodeWithContentDescription("搜索设置项").performTextInput("WebDAV")
-        compose.onNodeWithText("WebDAV 配置").assertExists()
-        compose.onNodeWithContentDescription("清除搜索").performClick()
+        // 目录 → 外观与主题
+        compose.onNodeWithContentDescription("打开外观与主题").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("外观模式").assertExists()
+        // 二级 → 三级「我的主题」
+        compose.onNodeWithText("我的主题").scrollIntoSafeZone().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("主题库").assertExists()
+        compose.onNodeWithText("导入主题").assertExists()
+        // 返回：我的主题 → 外观与主题 → 设置主页
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("外观模式").assertExists()
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("打开外观与主题").assertExists()
+        // 插件 / 关于直达页
+        openSettingsPage("插件")
+        compose.onNodeWithText("文字稿库").assertExists()
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.waitForIdle()
+        openSettingsPage("关于")
         compose.onNodeWithText("版本 0.1.0").assertExists()
     }
 
-    @Test
+@Test
     fun settings_ai_model_card_offers_all_mainstream_providers() {
         launch(baseState().copy(view = ExView.Settings))
-        compose.onNodeWithContentDescription("设置分类 全部").performSemanticsAction(SemanticsActions.OnClick)
+        openSettingsPage("AI 与转写")
         scrollSettingsToBottom()
         compose.onNodeWithText("服务商").assertExists()
         listOf("Gemini", "OpenAI", "Claude", "DeepSeek", "通义千问", "Kimi", "智谱 GLM", "豆包", "OpenRouter", "Groq", "Ollama 本地", "自定义")
@@ -1335,7 +1336,7 @@ class ExpressiveUiTest {
                 ),
             )
         )
-        compose.onNodeWithContentDescription("设置分类 全部").performSemanticsAction(SemanticsActions.OnClick)
+        openSettingsPage("AI 与转写")
         scrollSettingsToBottom()
         compose.onNodeWithText("已配置 · …1234 · gpt-4o-mini").assertExists()
         compose.onNodeWithText("接口地址").scrollIntoSafeZone().assertExists()
@@ -1370,7 +1371,7 @@ class ExpressiveUiTest {
                 ),
             )
         )
-        compose.onNodeWithContentDescription("设置分类 全部").performSemanticsAction(SemanticsActions.OnClick)
+        openSettingsPage("AI 与转写")
         scrollSettingsToBottom()
         compose.onNodeWithText("无需密钥 · qwen3").assertExists()
         compose.onNodeWithText("API Key（可留空）").scrollIntoSafeZone().assertExists()

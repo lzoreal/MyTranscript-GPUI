@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -53,9 +54,17 @@ class ExpressiveThemeLibraryUiTest {
         ),
     )
 
+    private fun openThemeLibrary() {
+        compose.onNodeWithContentDescription("打开外观与主题").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("我的主题").performScrollTo().performClick()
+        compose.waitForIdle()
+    }
+
     @Test
     fun themeLibraryListRendersNamesAndSendsThemeIntents() {
         launch(settingsState())
+        openThemeLibrary()
         compose.onNodeWithText("我的主题").assertExists()
         compose.onNodeWithText("晨间纸张").assertExists()
         compose.onNodeWithText("夜读").assertExists()
@@ -82,6 +91,7 @@ class ExpressiveThemeLibraryUiTest {
     @Test
     fun themeLibraryShowsAndDismissesValidationError() {
         launch(settingsState(error = "主题校验失败：light.ink 颜色格式非法"))
+        openThemeLibrary()
         compose.onNodeWithText("主题校验失败：light.ink 颜色格式非法").assertExists()
         compose.onNodeWithText("关闭").performScrollTo().performClick()
         assertEquals(ExIntent.DismissThemeError, intents.last())
@@ -104,6 +114,7 @@ class ExpressiveThemeLibraryUiTest {
             )
         )
         // 能解析并渲染自定义主题（不崩溃且主题行保留）。
+        openThemeLibrary()
         compose.onNodeWithText("Paper").assertExists()
     }
 }

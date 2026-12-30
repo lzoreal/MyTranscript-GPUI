@@ -419,7 +419,7 @@ object ExpressiveMapping {
      * - 池子排除「外部源」节目；若全被排除则回退整表；
      * - 排行榜：全部节目按单集数降序取前 8（同数保持目录顺序）；
      * - 精选合集：按分类节目数取前 2 个分类，各带前 3 个节目；
-     * - 本站目录：分类芯片过滤（无结果回退全部）后取前 4 个节目。
+     * - 本站目录：分类芯片过滤（无结果回退全部）后列出整份节目目录。
      */
     fun discover(
         shows: List<Show>,
@@ -428,7 +428,6 @@ object ExpressiveMapping {
         chip: String?,
         featured: Int = 8,
         collectionLimit: Int = 2,
-        catalogLimit: Int = 4,
     ): ExDiscover {
         val all = shows.filter { it.cat != "外部源" }.ifEmpty { shows }
         val filtered = if (chip == null) all else all.filter { it.cat == chip }
@@ -447,7 +446,7 @@ object ExpressiveMapping {
         val collections = all.groupBy { it.cat }.entries.sortedByDescending { it.value.size }.take(collectionLimit).map { entry ->
             ExCollection(category = entry.key, count = entry.value.size, shows = entry.value.take(3))
         }
-        val catalog = pool.take(catalogLimit).map { show ->
+        val catalog = pool.map { show ->
             ExShowCard(
                 id = show.id, show = show, name = show.name,
                 meta = listOf(show.host, show.cat).filter { it.isNotBlank() }.joinToString(" · "),
@@ -1055,41 +1054,43 @@ object ExpressiveMapping {
     /** 设置 · 设置项搜索：每张设置卡的可搜索词（卡片标题 + 卡内每一项的标签 / 别名，与经典 SettingRow 的 name/summary/keywords 同口径）。 */
     private val SETTINGS_CARD_KEYWORDS: Map<ExSettingsCard, List<String>> = mapOf(
         ExSettingsCard.Appearance to listOf(
-            "外观", "外观模式", "主题", "我的主题", "导入主题", "主题包", "暗色", "亮色", "跟随系统", "深色", "浅色",
-            "封面动态取色", "动态取色", "液态玻璃", "玻璃", "玻璃强度", "强度", "通透", "透明", "界面动效", "动效", "学习卡片",
-            "播放器样式", "表现力", "经典", "圆封面", "沉浸",
+            "外观", "外观与主题", "外观模式", "主题", "我的主题", "主题库", "自动切换", "导入主题", "主题包", "暗色", "亮色", "跟随系统", "深色", "浅色",
+            "封面动态取色", "动态取色", "液态玻璃", "玻璃", "玻璃强度", "强度", "通透", "透明", "界面动效", "动效", "拟物动效",
+            "播放页样式", "播放器样式", "表现力", "经典", "圆封面", "沉浸",
         ),
         ExSettingsCard.LiveAsr to listOf("实时识别", "实时字幕", "提前量", "悬浮字幕", "字幕"),
         ExSettingsCard.Playback to listOf(
-            "播放", "播放偏好", "自动连播", "连播", "无缝接续", "跳过片尾", "跳过片头",
-            "默认倍速", "倍速", "睡眠定时", "睡眠", "快退", "快进",
+            "播放", "播放与字幕", "播放偏好", "自动连播", "连播", "无缝接续", "跳过片尾", "跳过片头",
+            "默认倍速", "倍速", "睡眠定时", "睡眠", "快退", "快进", "音量均衡", "静音跳过", "睡眠淡出",
         ),
         ExSettingsCard.Subtitle to listOf(
             "字幕样式", "文字稿与字幕", "字号", "行距", "双语", "双语并排", "仅英文", "英文",
             "自动滚动", "跟随播放自动滚动", "字幕样式",
         ),
         ExSettingsCard.Modules to listOf(
-            "模块", "模块开关", "首页", "首页模块", "排序", "顺序", "自定义", "文字稿", "笔记", "书签", "统计", "回顾", "悬浮字幕",
-            "发现", "排行榜", "视频", "视频播放", "本地文件",
+            "模块", "功能模块", "模块开关", "首页", "首页模块", "排序", "顺序", "自定义", "文字稿", "笔记", "书签", "统计", "回顾", "悬浮字幕",
+            "锁屏歌词", "息屏歌词", "歌词", "锁屏", "AOD", "超级岛", "学习卡片",
+            "发现", "排行榜", "视频", "视频播放", "本地文件", "收听统计",
         ),
         ExSettingsCard.SkipAds to listOf("广告", "广告区间", "广告区间跳过", "跳过", "跳过级别", "寒暄", "推广"),
         ExSettingsCard.Refresh to listOf(
-            "自动刷新", "刷新", "定时刷新", "定时刷新订阅", "立即刷新", "收件箱", "自动下载", "收件箱订阅",
+            "自动刷新", "刷新", "通知与下载", "定时刷新", "定时刷新订阅", "立即刷新", "收件箱", "自动下载", "收件箱订阅",
+            "新单集", "新单集保留", "新单集通知", "自动删除", "充电时下载",
         ),
         ExSettingsCard.AiModel to listOf(
-            "在线模型", "Gemini", "AI", "模型", "密钥", "API Key", "API", "测试连接", "清除密钥",
+            "AI 与转写", "在线模型", "Gemini", "AI", "模型", "密钥", "API Key", "API", "测试连接", "清除密钥", "服务商",
         ),
         ExSettingsCard.AsrModel to listOf(
-            "离线语音转写", "语音转写", "离线", "本地模型", "Vosk", "下载", "下载离线模型", "重试下载模型", "删除模型", "取消下载",
+            "AI 与转写", "离线语音转写", "语音转写", "离线", "本地模型", "Vosk", "下载", "下载离线模型", "重试下载模型", "删除模型", "取消下载",
         ),
-        ExSettingsCard.Cache to listOf("缓存", "文字稿缓存", "译文缓存", "封面", "清空", "清空缓存"),
-        ExSettingsCard.Data to listOf("数据", "数据管理", "导出", "导入", "清除", "清除全部数据", "重置"),
-        ExSettingsCard.Sync to listOf("备份", "同步", "自动备份", "跨设备同步", "WebDAV", "WebDAV 配置", "立即同步"),
+        ExSettingsCard.Cache to listOf("数据与备份", "缓存", "文字稿缓存", "译文缓存", "封面", "清空", "清空缓存"),
+        ExSettingsCard.Data to listOf("数据与备份", "数据", "数据管理", "导出", "导入", "清除", "清除全部数据", "重置"),
+        ExSettingsCard.Sync to listOf("数据与备份", "备份", "同步", "自动备份", "跨设备同步", "WebDAV", "WebDAV 配置", "立即同步"),
         ExSettingsCard.Subs to listOf(
-            "订阅", "RSS", "订阅与 RSS", "OPML", "导出 OPML", "导入 OPML", "外部源", "外部 RSS 源", "内置节目",
+            "订阅", "订阅与网络", "RSS", "订阅与 RSS", "OPML", "导出 OPML", "导入 OPML", "外部源", "外部 RSS 源", "内置节目",
             "刷新", "移除", "代理", "镜像", "代理与镜像", "网络", "网关",
         ),
-        ExSettingsCard.Plugins to listOf("插件", "文字稿库", "内置插件", "学习卡片", "安装插件", "已安装插件", "移除"),
+        ExSettingsCard.Plugins to listOf("插件", "文字稿库", "内置插件", "内置功能", "学习卡片", "音源插件", "安装插件", "已安装插件", "移除"),
         ExSettingsCard.About to listOf("关于", "版本", "项目主页", "主页", "开源许可", "许可", "MIT", "第三方依赖", "依赖"),
     )
 
@@ -1655,3 +1656,4 @@ object ExpressiveMapping {
         )
     }
 }
+
