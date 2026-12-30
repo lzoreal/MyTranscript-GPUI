@@ -139,6 +139,10 @@ class PluginHostService : Service() {
         "drainCommands" -> PluginPlatformBridge.nativeDrainCommands()
         "pumpTriggers" -> PluginPlatformBridge.nativePumpTriggers(args.optLong("nowMs", 0L))
         "nextTriggerDue" -> PluginPlatformBridge.nativeNextTriggerDueMs()
+        "trustPolicy" -> PluginPlatformBridge.nativeTrustPolicy()
+        "setRequireSignature" -> PluginPlatformBridge.nativeSetRequireSignature(args.optBoolean("require", false))
+        "addTrustedKey" -> PluginPlatformBridge.nativeAddTrustedKey(args.getString("key"))
+        "removeTrustedKey" -> PluginPlatformBridge.nativeRemoveTrustedKey(args.getString("key"))
         "emitEvent" -> PluginPlatformBridge.nativeEmitEvent(
             args.getString("topic"),
             args.optJSONObject("payload")?.toString() ?: "{}",

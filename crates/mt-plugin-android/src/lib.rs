@@ -380,6 +380,68 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeInst
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeTrustPolicy<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+) -> jstring {
+    guard(&mut env, || {
+        let manager = current_manager()?;
+        let (keys, require_signature) = manager.trust_policy();
+        Ok(json!({
+            "requireSignature": require_signature,
+            "trustedPublicKeys": keys,
+        }))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeSetRequireSignature<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    require: jboolean,
+) -> jstring {
+    guard(&mut env, || {
+        let manager = current_manager()?;
+        manager
+            .set_require_signature(require != 0)
+            .map_err(|err| err.to_string())?;
+        Ok(Value::Bool(true))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeAddTrustedKey<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    key: JString<'local>,
+) -> jstring {
+    let key = match jstr_or_error(&mut env, &key) { Ok(v) => v, Err(e) => return e };
+    guard(&mut env, move || {
+        let manager = current_manager()?;
+        let normalized = manager
+            .add_trusted_public_key(&key)
+            .map_err(|err| err.to_string())?;
+        Ok(Value::String(normalized))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeRemoveTrustedKey<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    key: JString<'local>,
+) -> jstring {
+    let key = match jstr_or_error(&mut env, &key) { Ok(v) => v, Err(e) => return e };
+    guard(&mut env, move || {
+        let manager = current_manager()?;
+        manager
+            .remove_trusted_public_key(&key)
+            .map_err(|err| err.to_string())?;
+        Ok(Value::Bool(true))
+    })
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeNextTriggerDueMs<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,

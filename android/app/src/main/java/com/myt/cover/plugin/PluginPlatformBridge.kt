@@ -37,5 +37,9 @@ object PluginPlatformBridge {
     external fun nativeDrainCommands(): String
     external fun nativePumpTriggers(nowUnixMs: Long): String
     external fun nativeNextTriggerDueMs(): String
+    external fun nativeTrustPolicy(): String
+    external fun nativeSetRequireSignature(require: Boolean): String
+    external fun nativeAddTrustedKey(key: String): String
+    external fun nativeRemoveTrustedKey(key: String): String
     external fun nativeEmitEvent(topic: String, payloadJson: String): String
 }

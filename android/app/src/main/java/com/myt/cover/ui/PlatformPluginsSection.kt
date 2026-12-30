@@ -1,5 +1,12 @@
 package com.myt.cover.ui
 
+import android.app.AlarmManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -106,6 +113,8 @@ internal fun PlatformPluginsSection(onChanged: () -> Unit = {}) {
     var overlayMounts by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var hiddenOverlays by remember { mutableStateOf<Set<String>>(emptySet()) }
     var previewError by remember { mutableStateOf<String?>(null) }
+    var trustedKeys by remember { mutableStateOf<List<String>>(emptyList()) }
+    var requireSignature by remember { mutableStateOf(false) }
 
     fun loadPluginPreview(pluginId: String) {
         scope.launch {
@@ -151,6 +160,17 @@ internal fun PlatformPluginsSection(onChanged: () -> Unit = {}) {
         }
     }
 
+    fun loadTrust() {
+        scope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching { client.call("trustPolicy", JSONObject(), 8_000) }.getOrNull()
+            }
+            val value = res?.takeIf { it.optBoolean("ok") }?.optJSONObject("value") ?: return@launch
+            requireSignature = value.optBoolean("requireSignature", false)
+            trustedKeys = value.optJSONArray("trustedPublicKeys").strings()
+        }
+    }
+
     fun runAction(label: String, action: () -> JSONObject, onOk: () -> Unit = {}) {
         if (busy) return
         busy = true
@@ -163,11 +183,15 @@ internal fun PlatformPluginsSection(onChanged: () -> Unit = {}) {
                 onOk()
                 onChanged()
                 refresh()
+                loadTrust()
             }
         }
     }
 
-    LaunchedEffect(Unit) { refresh() }
+    LaunchedEffect(Unit) {
+        refresh()
+        loadTrust()
+    }
 
     val zipLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -217,6 +241,31 @@ internal fun PlatformPluginsSection(onChanged: () -> Unit = {}) {
         }
     }
 
+    val keyLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        if (busy) return@rememberLauncherForActivityResult
+        busy = true
+        message = "正在导入公钥…"
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val raw = appContext.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                        ?: error("无法读取所选文件")
+                    val trimmed = raw.trim()
+                    val key = if (trimmed.startsWith("{")) {
+                        JSONObject(trimmed).optString("publicKey").ifBlank { error("JSON 中缺少 publicKey 字段") }
+                    } else {
+                        trimmed
+                    }
+                    client.call("addTrustedKey", JSONObject().put("key", key), 8_000)
+                }.getOrElse { JSONObject().put("ok", false).put("error", it.message ?: "导入失败") }
+            }
+            busy = false
+            message = if (result.optBoolean("ok")) null else result.optString("error", "导入失败")
+            loadTrust()
+        }
+    }
+
     SheetSectionLabel("插件平台")
     Text(
         text = hostStatus,
@@ -231,6 +280,40 @@ internal fun PlatformPluginsSection(onChanged: () -> Unit = {}) {
             fontSize = TypeScale.Meta,
             modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp),
         )
+    }
+    val uiContext = LocalContext.current
+    val canExactAlarm = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+        (uiContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager)?.canScheduleExactAlarms() == true
+    if (!canExactAlarm) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "精确闹钟未授权",
+                color = Tokens.T3,
+                fontSize = TypeScale.Meta,
+                modifier = Modifier.weight(1f),
+            )
+            PrimaryPill(
+                text = "去开启",
+                primary = false,
+                enabled = true,
+                height = 30.dp,
+                fontSize = TypeScale.Meta,
+                onClick = {
+                    runCatching {
+                        uiContext.startActivity(
+                            Intent(
+                                Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                Uri.parse("package:${uiContext.packageName}"),
+                            ),
+                        )
+                    }
+                },
+            )
+        }
     }
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 6.dp),
@@ -616,6 +699,77 @@ internal fun PlatformPluginsSection(onChanged: () -> Unit = {}) {
                         if (handled.optBoolean("ok")) loadHostUi()
                     }
                 }
+            }
+        }
+    }
+    Text(
+        text = "签名信任",
+        color = Tokens.T2,
+        fontSize = TypeScale.Meta,
+        fontWeight = FontWeight.Medium,
+        modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 10.dp, bottom = 2.dp),
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PrimaryPill(
+            text = "导入公钥",
+            primary = false,
+            enabled = !busy,
+            height = 32.dp,
+            fontSize = TypeScale.Meta,
+            onClick = {
+                keyLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*"))
+            },
+        )
+        PrimaryPill(
+            text = if (requireSignature) "要求签名：已开启" else "要求签名：已关闭",
+            primary = false,
+            enabled = !busy,
+            height = 32.dp,
+            fontSize = TypeScale.Meta,
+            onClick = {
+                runAction("正在更新签名策略…", {
+                    client.call("setRequireSignature", JSONObject().put("require", !requireSignature), 8_000)
+                })
+            },
+        )
+    }
+    if (trustedKeys.isEmpty()) {
+        Text(
+            text = "尚未添加受信公钥。",
+            color = Tokens.T3,
+            fontSize = TypeScale.Meta,
+            modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp),
+        )
+    } else {
+        trustedKeys.forEach { key ->
+            val short = if (key.length > 16) "${key.take(8)}…${key.takeLast(8)}" else key
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = short,
+                    color = Tokens.T3,
+                    fontSize = TypeScale.Meta,
+                    modifier = Modifier.weight(1f),
+                )
+                PrimaryPill(
+                    text = "移除",
+                    primary = false,
+                    enabled = !busy,
+                    height = 30.dp,
+                    fontSize = TypeScale.Meta,
+                    onClick = {
+                        runAction("正在移除公钥…", {
+                            client.call("removeTrustedKey", JSONObject().put("key", key), 8_000)
+                        })
+                    },
+                )
             }
         }
     }
