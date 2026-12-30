@@ -471,6 +471,101 @@ const BOOTSTRAP_JS: &str = r#"
     });
     return promise;
   };
+  function lxAesGfMul(a, b) {
+    let p = 0;
+    for (let i = 0; i < 8; i++) {
+      if (b & 1) p ^= a;
+      const hi = a & 0x80;
+      a = (a << 1) & 0xff;
+      if (hi) a ^= 0x1b;
+      b >>= 1;
+    }
+    return p;
+  }
+  let lxAesSboxCache = null;
+  function lxAesSbox() {
+    if (lxAesSboxCache) return lxAesSboxCache;
+    const box = new Uint8Array(256);
+    for (let x = 0; x < 256; x++) {
+      let inv = 0;
+      if (x) {
+        for (let y = 1; y < 256; y++) {
+          if (lxAesGfMul(x, y) === 1) { inv = y; break; }
+        }
+      }
+      const rot = (n) => (((inv << n) | (inv >>> (8 - n))) & 0xff);
+      box[x] = (inv ^ rot(1) ^ rot(2) ^ rot(3) ^ rot(4) ^ 0x63) & 0xff;
+    }
+    lxAesSboxCache = box;
+    return box;
+  }
+  function lxAes128ExpandKey(key) {
+    const sbox = lxAesSbox();
+    const w = new Uint8Array(176);
+    w.set(key);
+    let rcon = 1;
+    for (let i = 16; i < 176; i += 4) {
+      let t0 = w[i - 4], t1 = w[i - 3], t2 = w[i - 2], t3 = w[i - 1];
+      if (i % 16 === 0) {
+        const tmp = t0;
+        t0 = sbox[t1] ^ rcon;
+        t1 = sbox[t2];
+        t2 = sbox[t3];
+        t3 = sbox[tmp];
+        rcon = lxAesGfMul(rcon, 2);
+      }
+      w[i] = w[i - 16] ^ t0;
+      w[i + 1] = w[i - 15] ^ t1;
+      w[i + 2] = w[i - 14] ^ t2;
+      w[i + 3] = w[i - 13] ^ t3;
+    }
+    return w;
+  }
+  function lxAes128EncryptBlock(input, w, sbox) {
+    const s = new Uint8Array(16);
+    const tmp = new Uint8Array(16);
+    for (let i = 0; i < 16; i++) s[i] = input[i] ^ w[i];
+    const xtime = (v) => ((v << 1) ^ ((v & 0x80) ? 0x1b : 0)) & 0xff;
+    for (let round = 1; round <= 10; round++) {
+      for (let i = 0; i < 16; i++) s[i] = sbox[s[i]];
+      // ShiftRows：状态按列主序 s[row + 4*col] 存放。
+      for (let r = 1; r < 4; r++) {
+        for (let c = 0; c < 4; c++) tmp[r + 4 * c] = s[r + 4 * ((c + r) % 4)];
+      }
+      for (let r = 0; r < 1; r++) for (let c = 0; c < 4; c++) tmp[r + 4 * c] = s[r + 4 * c];
+      s.set(tmp);
+      if (round < 10) {
+        for (let c = 0; c < 4; c++) {
+          const i = 4 * c;
+          const a0 = s[i], a1 = s[i + 1], a2 = s[i + 2], a3 = s[i + 3];
+          const t = a0 ^ a1 ^ a2 ^ a3;
+          tmp[i] = a0 ^ t ^ xtime(a0 ^ a1);
+          tmp[i + 1] = a1 ^ t ^ xtime(a1 ^ a2);
+          tmp[i + 2] = a2 ^ t ^ xtime(a2 ^ a3);
+          tmp[i + 3] = a3 ^ t ^ xtime(a3 ^ a0);
+        }
+        s.set(tmp);
+      }
+      for (let i = 0; i < 16; i++) s[i] ^= w[round * 16 + i];
+    }
+    return s;
+  }
+  function lxAes128EcbEncrypt(data, key) {
+    const sbox = lxAesSbox();
+    const keyBytes = lxToBytes(key, "utf8");
+    if (keyBytes.length !== 16) throw new Error("AES-128 key must be 16 bytes, got " + keyBytes.length);
+    const plain = lxToBytes(data);
+    const pad = 16 - (plain.length % 16);
+    const padded = new Uint8Array(plain.length + pad);
+    padded.set(plain);
+    for (let i = plain.length; i < padded.length; i++) padded[i] = pad;
+    const roundKeys = lxAes128ExpandKey(keyBytes);
+    const out = new Uint8Array(padded.length);
+    for (let off = 0; off < padded.length; off += 16) {
+      out.set(lxAes128EncryptBlock(padded.subarray(off, off + 16), roundKeys, sbox), off);
+    }
+    return out;
+  }
   lx.utils = {
     crypto: {
       md5(input) { return lxMd5(input); },
@@ -480,7 +575,11 @@ const BOOTSTRAP_JS: &str = r#"
         for (let i = 0; i < n; i++) out[i] = Math.floor(Math.random() * 256);
         return out;
       },
-      aesEncrypt() { throw new Error("LX utils.crypto.aesEncrypt is not supported; bundle crypto-js inside the script"); },
+      aesEncrypt(data, mode, key) {
+        const m = String(mode || "").toLowerCase();
+        if (m === "aes-128-ecb") return lxAes128EcbEncrypt(data, key);
+        throw new Error("LX utils.crypto.aesEncrypt only supports aes-128-ecb, got " + String(mode));
+      },
       rsaEncrypt() { throw new Error("LX utils.crypto.rsaEncrypt is not supported; bundle crypto-js inside the script"); },
     },
     buffer: {
@@ -1867,6 +1966,36 @@ mod tests {
             .invoke("sources.getCover", json!({ "track": { "source": "kw", "info": {} } }))
             .expect("insecure cover upgraded");
         assert_eq!(cover["url"], "https://insecure.example.test/cover.jpg");
+    }
+
+    #[test]
+    fn lx_compat_aes_128_ecb_matches_reference_vector() {
+        let lx_source = r#"
+            const { EVENT_NAMES, on, send } = globalThis.lx;
+            on(EVENT_NAMES.request, async ({ action }) => {
+                if (action === "musicUrl") {
+                    const buf = globalThis.lx.utils.crypto.aesEncrypt("hello", "aes-128-ecb", "0123456789abcdef", "");
+                    return { url: "https://cdn.example.test/" + globalThis.lx.utils.buffer.bufToString(buf, "hex") };
+                }
+                return null;
+            });
+            send(EVENT_NAMES.inited, { status: true, sources: { kw: { name: "kw" } } });
+        "#;
+        let wrapped = wrap_lx_entry_source(lx_source);
+        let mut runtime = runtime_with(RuntimeLimits::default());
+        runtime
+            .load_plugin("demo.lx.aes", &wrapped, Arc::new(MockHost::default()))
+            .expect("lx aes plugin loads");
+        let stream = runtime
+            .invoke(
+                "sources.getStream",
+                json!({ "track": { "source": "kw", "info": {} }, "quality": "128k" }),
+            )
+            .expect("lx aes stream");
+        assert_eq!(
+            stream["url"],
+            "https://cdn.example.test/674c7ef38e78cabd9cec9c125823a639"
+        );
     }
 
     #[test]

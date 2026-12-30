@@ -240,7 +240,8 @@ object PluginMusicHome {
                 .put("id", id)
                 .put("method", "sources.getStream")
                 .put("params", params)
-            val res = client.call("invoke", args)
+            // 洛雪脚本会按优先级依次尝试多个 upstream（单个超时 4~5 秒），给足总等待时间。
+            val res = client.call("invoke", args, 45_000)
             if (!res.optBoolean("ok")) {
                 last = res.optString("error", last)
                 continue
