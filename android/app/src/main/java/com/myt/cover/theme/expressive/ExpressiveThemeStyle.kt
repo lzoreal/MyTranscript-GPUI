@@ -228,3 +228,29 @@ fun resolveExLyricVisual(
         otherScale = clampScale(spec.sizes.other, 1.0f),
     )
 }
+
+
+/** 歌词主题字号倍率应用到文字稿度量（focus 用 current，普通行用 other）。 */
+internal fun exLyricMetrics(base: ExReaderMetrics, visual: ExLyricVisual): ExReaderMetrics {
+    if (!visual.hasThemeStyle) return base
+    val c = visual.currentScale
+    val o = visual.otherScale
+    return base.copy(
+        currentEnSp = base.currentEnSp * c,
+        normalEnSp = base.normalEnSp * o,
+        focusEnSp = base.focusEnSp * c,
+        currentEnLineSp = base.currentEnLineSp * c,
+        normalEnLineSp = base.normalEnLineSp * o,
+        focusEnLineSp = base.focusEnLineSp * c,
+        zhCurrentEnSp = base.zhCurrentEnSp * c,
+        zhNormalEnSp = base.zhNormalEnSp * o,
+        zhCurrentEnLineSp = base.zhCurrentEnLineSp * c,
+        zhNormalEnLineSp = base.zhNormalEnLineSp * o,
+        currentZhSp = base.currentZhSp * c,
+        normalZhSp = base.normalZhSp * o,
+        focusZhSp = base.focusZhSp * c,
+        currentZhLineSp = base.currentZhLineSp * c,
+        normalZhLineSp = base.normalZhLineSp * o,
+        focusZhLineSp = base.focusZhLineSp * c,
+    )
+}

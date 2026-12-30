@@ -255,6 +255,126 @@ fun ExThemeBackdrop(modifier: Modifier = Modifier) {
     }
 }
 
+/** 按主题资源 id 加载单个字体资源；缺失/无效回落到当前界面字体。 */
+@Composable
+fun rememberExFontForAsset(
+    theme: ResolvedTheme?,
+    assetsDir: String?,
+    assetId: String?,
+    fallback: FontFamily,
+): FontFamily {
+    if (theme == null || assetsDir == null || assetId.isNullOrBlank()) return fallback
+    val file = remember(theme.id, theme.assets, assetsDir, assetId) {
+        val asset = theme.asset(assetId) ?: return@remember null
+        if (asset.kind != AssetKind.Font) return@remember null
+        safeThemeAssetFile(assetsDir, asset.path)?.takeIf(::looksLikeFont)
+    }
+    val signature = remember(file) { file?.let { "${it.path}:${it.lastModified()}:${it.length()}" } }
+    return remember(file, signature, fallback) {
+        if (file == null) {
+            fallback
+        } else {
+            val font = runCatching { Font(file) }.getOrNull()
+            if (font == null) fallback else FontFamily(font)
+        }
+    }
+}
+
+/** 歌词局部特效层（glow / snow / sand / ripple / wave），强度 0 或关闭动效时降为静态/隐藏。 */
+@Composable
+fun ExLyricEffectLayer(
+    effect: ExLyricEffect,
+    intensity: Float,
+    modifier: Modifier = Modifier,
+) {
+    if (effect == ExLyricEffect.None || intensity <= 0f) return
+    val motionOn = LocalExpressiveMotion.current
+    val p = exPalette()
+    val k = intensity.coerceIn(0f, 1f)
+    val motionPhase by rememberInfiniteTransition(label = "lyric-fx").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "lyric-phase",
+    )
+    val phase = if (motionOn) motionPhase else 0.35f
+    Canvas(modifier.testTag("ex-lyric-effect")) {
+        val w = size.width
+        val h = size.height
+        val tint = p.primary
+        when (effect) {
+            ExLyricEffect.None -> Unit
+            ExLyricEffect.Glow -> {
+                val breath = 0.7f + 0.3f * kotlin.math.sin(phase * 2f * Math.PI.toFloat())
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        listOf(tint.copy(alpha = 0.10f * k * breath), Color.Transparent, tint.copy(alpha = 0.08f * k * breath)),
+                    ),
+                )
+            }
+            ExLyricEffect.Snow -> {
+                val count = (20 + 30 * k).toInt()
+                var seed = 0x1234567
+                fun next(): Float {
+                    seed = seed * 1103515245 + 12345
+                    return ((seed ushr 8) and 0xffff) / 65535f
+                }
+                repeat(count) {
+                    val baseX = next() * w
+                    val speed = 0.25f + next() * 0.5f
+                    val y = ((next() + phase * speed) % 1f) * h
+                    val r = (1.2f + next() * 2.2f).dp.toPx()
+                    drawCircle(color = tint.copy(alpha = (0.25f + 0.45f * k) * (0.6f + next() * 0.4f)), radius = r, center = Offset(baseX, y))
+                }
+            }
+            ExLyricEffect.Sand -> {
+                val lines = (8 + 10 * k).toInt()
+                for (i in 0 until lines) {
+                    val y = h * (i + 0.5f) / lines
+                    val offset = ((phase + i * 0.13f) % 1f) * w
+                    drawLine(
+                        color = tint.copy(alpha = 0.12f * k),
+                        start = Offset(offset - w * 0.25f, y),
+                        end = Offset(offset, y),
+                        strokeWidth = 1.dp.toPx(),
+                    )
+                }
+            }
+            ExLyricEffect.Ripple -> {
+                val center = Offset(w * 0.5f, h * 0.5f)
+                val unit = min(w, h)
+                for (i in 0..3) {
+                    val t = ((phase + i / 4f) % 1f)
+                    drawCircle(
+                        color = tint.copy(alpha = (1f - t) * 0.18f * k),
+                        radius = unit * (0.08f + 0.42f * t),
+                        center = center,
+                        style = Stroke(width = 1.2f.dp.toPx()),
+                    )
+                }
+            }
+            ExLyricEffect.Wave -> {
+                val levels = 4
+                for (j in 0 until levels) {
+                    val baseY = h * (0.62f + j * 0.08f)
+                    val path = androidx.compose.ui.graphics.Path()
+                    val steps = 48
+                    for (i in 0..steps) {
+                        val x = w * i / steps
+                        val amp = h * (0.012f + 0.01f * k)
+                        val y = baseY + kotlin.math.sin((i / steps.toFloat() * 4f + j * 0.5f) * Math.PI.toFloat() + phase * 2f * Math.PI.toFloat()) * amp
+                        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    }
+                    drawPath(path, tint.copy(alpha = 0.13f * k), style = Stroke(width = 1.1f.dp.toPx()))
+                }
+            }
+        }
+    }
+}
+
 /** 主题资源图片层：播放器背景等复用同一资源解析与安全路径校验。 */
 @Composable
 fun ExThemeImageLayer(

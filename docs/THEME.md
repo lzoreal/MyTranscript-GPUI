@@ -95,6 +95,19 @@ v2 字段只描述播放器/歌词局部样式；颜色仍走主题令牌/Recipe
 初始值/回写路径已包含这些字段，编辑旧字段时原样保留；`lyric_style.layout` 与页面骨架
 `layout.transcript` 相互独立。
 
+Android 渲染消费（未声明 v2 时保持原版式不变）：
+- 播放页：`player_style.archetype` 覆盖主题骨架与用户播放样式（`cover→Apple`、
+  `vinyl→圆封面`、`poster→沉浸`、`minimal→经典`）；`cover` 覆盖封面形状或隐藏；
+  `progress` 切换线性/波浪/分段/隐藏进度条；`controls` 作为声明式控制项顺序；
+  `palette=cover` 在播放/文字稿等沉浸视图从当前封面取色，`background=asset` 用
+  `background_asset` 图片作播放页背景。
+- 歌词：`layout=focus` 进入专注歌词，`scroll/split/paper` 保持跟随并调整行距；
+  `align` 控制对齐（居中时隐藏时间列）；`font_asset` 按资源 id 加载单独字体；
+  `highlight=word/word_sweep` 启用逐词高亮、`gradient` 以强调色高亮当前行；
+  `effect` 叠加歌词局部特效，`sizes` 缩放当前句/其余行字号。
+- 无障碍优先：高对比/E-Ink 强制 `palette=theme` 并关闭歌词特效与渐变高亮；
+  E-Ink 再关闭 `background=asset` 背景图。
+
 ## 页面骨架
 
 - `layout.shell`：`side`（左侧栏）或 `top`（顶部导航）。

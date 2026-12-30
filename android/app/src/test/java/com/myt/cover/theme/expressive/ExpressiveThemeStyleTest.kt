@@ -167,4 +167,20 @@ class ExpressiveThemeStyleTest {
         assertEquals(0.5f, l.currentScale, 0.0001f)
         assertEquals(2.5f, l.otherScale, 0.0001f)
     }
+
+    @Test
+    fun lyricSizesScaleReaderMetricsOnlyWhenThemeDeclaresStyle() {
+        val base = exReaderMetrics(17f, 1.5f)
+        val v1Visual = resolveExLyricVisual(theme(v1))
+        assertEquals(base, exLyricMetrics(base, v1Visual))
+
+        val visual = resolveExLyricVisual(theme(v2))
+        val scaled = exLyricMetrics(base, visual)
+        assertEquals(base.currentEnSp * 1.2f, scaled.currentEnSp, 0.001f)
+        assertEquals(base.normalEnSp * 0.95f, scaled.normalEnSp, 0.001f)
+        assertEquals(base.focusEnSp * 1.2f, scaled.focusEnSp, 0.001f)
+        assertEquals(base.zhCurrentEnSp * 1.2f, scaled.zhCurrentEnSp, 0.001f)
+        assertEquals(base.zhNormalEnSp * 0.95f, scaled.zhNormalEnSp, 0.001f)
+        assertEquals(base.currentZhLineSp * 1.2f, scaled.currentZhLineSp, 0.001f)
+    }
 }

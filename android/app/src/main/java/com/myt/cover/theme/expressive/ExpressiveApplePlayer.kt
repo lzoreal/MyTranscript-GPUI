@@ -977,7 +977,20 @@ private fun AppleSyncedLyric(
     playing: Boolean,
     speed: Float,
 ) {
-    val white = Color.White
+    val theme = LocalExTheme.current
+    val look = ExpressivePrefs.look
+    val lyric = remember(theme, look.highContrast, look.eink) {
+        resolveExLyricVisual(theme, look.highContrast, look.eink)
+    }
+    val lyricFont = rememberExFontForAsset(theme, LocalExThemeAssetsDir.current, lyric.fontAsset, ExFontFamily)
+    val p = exPalette()
+    // Apple 播放页底色固定为深色：v2 主题令牌需在深底上达到可读对比度才采用，否则回退白色。
+    val appleBackdrop = Color(0xFF090A0C)
+    val baseColor = if (lyric.hasThemeStyle && ExpressiveColor.contrast(p.onSurface, appleBackdrop) >= 4.5f) {
+        p.onSurface
+    } else {
+        Color.White
+    }
     val useZh = line.zh.isNotBlank() && (showZh || line.en.isBlank())
     val displayText = if (useZh) line.zh else line.en
     val rawWords = remember(line) { line.words }
@@ -1029,17 +1042,28 @@ private fun AppleSyncedLyric(
                 .coerceIn(0, wordsForTiming.lastIndex)
         }
     }
-    val lyricText = remember(displayText, useWordSpans, activeWord) {
-        if (!useWordSpans) {
+    val lyricText = remember(displayText, useWordSpans, activeWord, lyric.highlight, lyric.hasThemeStyle, baseColor) {
+        if (!useWordSpans || (lyric.hasThemeStyle && lyric.highlight == ExLyricHighlight.Line)) {
             AnnotatedString(displayText)
         } else {
             buildAnnotatedString {
                 rawWords.forEachIndexed { i, w ->
                     if (i > 0) append(" ")
-                    val tint = when {
-                        activeWord < 0 || i > activeWord -> white.copy(alpha = 0.46f)
-                        i == activeWord -> white
-                        else -> white.copy(alpha = 0.86f)
+                    val tint = when (lyric.highlight) {
+                        ExLyricHighlight.WordSweep -> when {
+                            activeWord < 0 || i > activeWord -> baseColor.copy(alpha = 0.42f)
+                            i == activeWord -> baseColor
+                            else -> baseColor.copy(alpha = 0.72f)
+                        }
+                        ExLyricHighlight.Gradient -> {
+                            val a = 0.42f + 0.48f * (i + 1f) / rawWords.size.coerceAtLeast(1)
+                            baseColor.copy(alpha = a)
+                        }
+                        else -> when {
+                            activeWord < 0 || i > activeWord -> baseColor.copy(alpha = 0.46f)
+                            i == activeWord -> baseColor
+                            else -> baseColor.copy(alpha = 0.86f)
+                        }
                     }
                     withStyle(SpanStyle(color = tint)) { append(w.text) }
                 }
@@ -1080,10 +1104,10 @@ private fun AppleSyncedLyric(
                     }
                     translationX = -((focusX - vp * 0.42f).coerceIn(0f, maxScroll))
                 },
-            color = white.copy(alpha = 0.90f),
-            fontSize = 14.sp,
+            color = baseColor.copy(alpha = 0.90f),
+            fontSize = if (lyric.hasThemeStyle) (14f * lyric.currentScale).sp else 14.sp,
             fontWeight = FontWeight.SemiBold,
-            fontFamily = ExFontFamily,
+            fontFamily = lyricFont,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Visible,

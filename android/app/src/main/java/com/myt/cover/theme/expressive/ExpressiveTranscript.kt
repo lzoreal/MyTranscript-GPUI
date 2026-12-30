@@ -1100,15 +1100,19 @@ internal fun TranscriptLineItem(
     modifier: Modifier = Modifier,
     /** 普通模式下承载整行与时间投影交线的外层 Box 修饰符（行本身保留 [modifier] 以便沿用行高测量）。 */
     wrapperModifier: Modifier = Modifier,
+    /** 歌词主题对齐/高亮覆盖（null = 文字稿默认）。 */
+    lyricAlign: ExLyricAlign? = null,
+    lyricHighlight: ExLyricHighlight? = null,
 ) {
     val p = exPalette()
     val dim = !isCurrent
+    val lyricGradient = isCurrent && lyricHighlight == ExLyricHighlight.Gradient
     // 换句时前景色平滑交接（160ms Std），字号仍按层级明确切换，避免整屏瞬间跳亮/跳暗。
     val tintSpec = if (motionOn) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap()
     val enTint by animateColorAsState(
         targetValue = when {
             projected -> p.onSurface
-            isCurrent -> p.onSurface
+            isCurrent -> if (lyricGradient) p.primary else p.onSurface
             else -> p.onSurface.copy(alpha = 0.80f)
         },
         animationSpec = tintSpec,
@@ -1158,6 +1162,7 @@ internal fun TranscriptLineItem(
                 .then(clickModifier)
                 .then(stateModifier)
                 .then(modifier),
+            horizontalAlignment = if (lyricAlign == ExLyricAlign.Center) Alignment.CenterHorizontally else Alignment.Start,
         ) {
             if (bookmarked) {
                 ExBookmarkPin(
@@ -1217,6 +1222,7 @@ internal fun TranscriptLineItem(
                     lineHeight = metrics.focusZhLineSp.sp,
                     letterSpacing = 0.sp,
                     color = p.onSurface.copy(alpha = 0.94f),
+                    textAlign = if (lyricAlign == ExLyricAlign.Center) TextAlign.Center else TextAlign.Start,
                 )
                 if (line.ro.isNotEmpty()) {
                     Spacer(Modifier.height(4.dp))
@@ -1248,7 +1254,7 @@ internal fun TranscriptLineItem(
                 .padding(vertical = 2.dp)
                 .then(modifier),
         ) {
-            if (showTime) {
+            if (showTime && lyricAlign != ExLyricAlign.Center) {
                 Column(Modifier.width(42.dp)) {
                     ExText(
                         text = ExFormat.clock(line.startMs),
@@ -1269,7 +1275,10 @@ internal fun TranscriptLineItem(
                     }
                 }
             }
-            Column(Modifier.weight(1f)) {
+            Column(
+                Modifier.weight(1f),
+                horizontalAlignment = if (lyricAlign == ExLyricAlign.Center) Alignment.CenterHorizontally else Alignment.Start,
+            ) {
             if (!zhMode) {
                 if (wordActive) {
                     WordTimedLineText(

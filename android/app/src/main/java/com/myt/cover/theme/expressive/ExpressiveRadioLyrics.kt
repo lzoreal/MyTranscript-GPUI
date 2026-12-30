@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -82,6 +83,17 @@ internal fun ExRadioLyricsTranscript(
 ) {
     val p = exPalette()
     val motionOn = LocalExpressiveMotion.current
+    val theme = LocalExTheme.current
+    val look = ExpressivePrefs.look
+    val lyricVisual = remember(theme, look.highContrast, look.eink) {
+        resolveExLyricVisual(theme, look.highContrast, look.eink)
+    }
+    val lyricFont = rememberExFontForAsset(
+        theme,
+        LocalExThemeAssetsDir.current,
+        lyricVisual.fontAsset,
+        ExFontFamily,
+    )
     val rp = state.radioPlayer
     val lyrics = state.radioLyrics
     val picked = lyrics.current
@@ -205,27 +217,35 @@ internal fun ExRadioLyricsTranscript(
         .joinToString(" · ")
         .ifBlank { rp?.station?.name.orEmpty() }
 
-    if (state.trFocus && !sheetMode) {
-        RadioLyricsFocus(
-            state = state,
-            send = send,
-            bass = bass,
-            lines = lines,
-            active = active,
-            synced = synced,
-            liveMode = showLiveLines,
-            lookup = showLiveLines,
-            marks = shownMarks,
-            onWordTap = wordTap,
-            onLineClick = alignToLine,
-            modifier = modifier,
-        )
+    if ((state.trFocus || lyricVisual.layout == ExLyricLayout.Focus) && !sheetMode) {
+        CompositionLocalProvider(LocalExFontFamily provides lyricFont) {
+            RadioLyricsFocus(
+                state = state,
+                send = send,
+                bass = bass,
+                lines = lines,
+                active = active,
+                synced = synced,
+                liveMode = showLiveLines,
+                lookup = showLiveLines,
+                marks = shownMarks,
+                onWordTap = wordTap,
+                onLineClick = alignToLine,
+                wordBaseMs = posMs,
+                wordPlaying = rp?.playing == true,
+                visual = lyricVisual,
+                modifier = modifier,
+            )
+        }
         return
     }
 
     val listState = rememberLazyListState()
     Box(modifier.fillMaxSize()) {
         ExAmbient(ExAmbientMode.Transcript, Modifier.matchParentSize(), bass = bass)
+        if (!look.eink) {
+            ExLyricEffectLayer(lyricVisual.effect, lyricVisual.effectIntensity, Modifier.matchParentSize())
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -384,20 +404,25 @@ internal fun ExRadioLyricsTranscript(
                                     textAlign = TextAlign.Center,
                                 )
                             }
-                            else -> LyricsTranscriptLines(
-                                listState = listState,
-                                lines = lines,
-                                current = active,
-                                synced = synced,
-                                liveMode = showLiveLines,
-                                lookup = showLiveLines,
-                                marks = shownMarks,
-                                onWordTap = wordTap,
-                                onLineClick = alignToLine,
-                                focus = false,
-                                contentPadding = PaddingValues(start = ExPageGutter, end = ExPageGutter, top = 6.dp, bottom = 14.dp),
-                                modifier = Modifier.fillMaxSize(),
-                            )
+                            else -> CompositionLocalProvider(LocalExFontFamily provides lyricFont) {
+                                LyricsTranscriptLines(
+                                    listState = listState,
+                                    lines = lines,
+                                    current = active,
+                                    synced = synced,
+                                    liveMode = showLiveLines,
+                                    lookup = showLiveLines,
+                                    marks = shownMarks,
+                                    onWordTap = wordTap,
+                                    onLineClick = alignToLine,
+                                    focus = false,
+                                    wordBaseMs = posMs,
+                                    wordPlaying = rp?.playing == true,
+                                    visual = lyricVisual,
+                                    contentPadding = PaddingValues(start = ExPageGutter, end = ExPageGutter, top = 6.dp, bottom = 14.dp),
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
                         }
                     }
                     if (motionOn) {
@@ -555,19 +580,30 @@ private fun LyricsTranscriptLines(
     marks: Map<String, com.myt.cover.reader.VocabStatus> = emptyMap(),
     onWordTap: (ExTranscriptLine, String) -> Unit = { _, _ -> },
     onLineClick: (Int) -> Unit = {},
+    wordBaseMs: Long = 0L,
+    wordPlaying: Boolean = false,
+    visual: ExLyricVisual = resolveExLyricVisual(null),
 ) {
     val motionOn = LocalExpressiveMotion.current
+    val metrics = remember(visual) { exLyricMetrics(DefaultExReaderMetrics, visual) }
     LaunchedEffect(lines.size, current, focus, motionOn) {
         if (current >= 0) runCatching { centerItem(listState, current, motionOn) }
+    }
+    val gap = when {
+        visual.layout == ExLyricLayout.Paper -> 24.dp
+        visual.layout == ExLyricLayout.Split -> 22.dp
+        focus -> 20.dp
+        else -> 18.dp
     }
     LazyColumn(
         state = listState,
         modifier = modifier,
         contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy(if (focus) 20.dp else 18.dp),
+        verticalArrangement = Arrangement.spacedBy(gap),
     ) {
         itemsIndexed(lines, key = { i, _ -> "lyric-$i" }) { i, line ->
             val incomingLive = liveMode && i == lines.lastIndex
+            val isCurrent = i == current
             ExLiveLineReveal(
                 animate = incomingLive,
                 revealKey = "lyric-live-${line.startSec}",
@@ -575,7 +611,7 @@ private fun LyricsTranscriptLines(
             ) {
                 TranscriptLineItem(
                     line = line,
-                    isCurrent = i == current,
+                    isCurrent = isCurrent,
                     focus = focus,
                     zhMode = false,
                     lookup = lookup,
@@ -584,8 +620,14 @@ private fun LyricsTranscriptLines(
                     onLongClick = {},
                     onWordTap = { word -> onWordTap(line, word) },
                     showTime = synced && !focus,
-                    // 电台歌词保持整行点亮（对齐播客「逐句」样式），逐词仅用于播客文字稿。
-                    wordMode = false,
+                    // 未声明 lyric_style 时保持整行点亮；v2 word/word_sweep 才启用逐词高亮。
+                    wordMode = isCurrent && synced && visual.wordHighlight,
+                    wordBaseMs = wordBaseMs,
+                    wordPlaying = wordPlaying,
+                    wordNextSec = lines.getOrNull(i + 1)?.startSec ?: line.endSec,
+                    metrics = metrics,
+                    lyricAlign = visual.align,
+                    lyricHighlight = visual.highlight,
                     wrapperModifier = exAnimateItem(),
                 )
             }
@@ -607,13 +649,20 @@ private fun RadioLyricsFocus(
     marks: Map<String, com.myt.cover.reader.VocabStatus> = emptyMap(),
     onWordTap: (ExTranscriptLine, String) -> Unit = { _, _ -> },
     onLineClick: (Int) -> Unit = {},
+    wordBaseMs: Long = 0L,
+    wordPlaying: Boolean = false,
+    visual: ExLyricVisual = resolveExLyricVisual(null),
 ) {
     val p = exPalette()
+    val look = ExpressivePrefs.look
     val listState = rememberLazyListState()
     BoxWithConstraints(modifier.fillMaxSize()) {
         val viewport = maxHeight
         val pad = viewport * 0.44f
         ExAmbient(ExAmbientMode.TranscriptFocus, Modifier.matchParentSize(), bass = bass)
+        if (!look.eink) {
+            ExLyricEffectLayer(visual.effect, visual.effectIntensity, Modifier.matchParentSize())
+        }
         LyricsTranscriptLines(
             listState = listState,
             lines = lines,
@@ -625,6 +674,9 @@ private fun RadioLyricsFocus(
             onWordTap = onWordTap,
             onLineClick = onLineClick,
             focus = true,
+            wordBaseMs = wordBaseMs,
+            wordPlaying = wordPlaying,
+            visual = visual,
             contentPadding = PaddingValues(start = ExPageGutter, end = ExPageGutter, top = pad, bottom = pad),
             modifier = Modifier.fillMaxSize(),
         )
