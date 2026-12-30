@@ -11,4 +11,4 @@ pub mod error;
 pub use error::RuntimeError;
 pub use host::{HostBridge, HostCallContext};
 pub use limits::RuntimeLimits;
-pub use runtime::PluginRuntime;
+pub use runtime::{PluginRuntime, wrap_lx_entry_source};

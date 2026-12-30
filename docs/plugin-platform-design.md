@@ -284,6 +284,7 @@ export default {
 - **共享平台增强**：ZIP 插件包导入（手写解析、防穿越/zip64/加密、体积与深度限额）、旧版 `audio-plugins/*.json` 声明式音源自动迁移与迁移日志、凭据平台加密（Windows DPAPI / Android Keystore / 非 Windows 本地 AES-GCM）、插件日志环形缓冲（每插件 200 条、单条 8 KB）、存储 `schemaVersion` 与 JS `storage.migrate` 自动迁移、宿主传输抽象与嵌入式宿主 `mt-plugin-embedded`（Android 同进程宿主基础）。
 - **Android 对齐**：`mt-plugin-android` JNI 桥（交叉编译 `libmt_plugin_android.so`，内置示例插件源码）；`:plugin_host` 独立进程 `PluginHostService` + Messenger 客户端 `PluginHostClient`；`PluginCredentialStore`（AndroidKeyStore AES-GCM）；Compose 设置页「插件平台」区（安装示例 / 导入 ZIP / 启用停用 / 权限勾选 / 卸载 / 日志 / 重启宿主）；`PluginPlatformAudio` 把已启用 JS 音源映射到音源页，支持搜索、详情、解析 HTTPS 直链并播放。
 - **桌面接入**：设置页新增「导入 ZIP」；旧 JSON 音源迁移已开启；应用退出显式关闭插件宿主；`plugin_audio` 把插件平台 JS 音源接入音源页搜索 → 详情 → 取直链 → 播放队列，与声明式音源并存。
+- **洛雪（LX Music）兼容适配器**：清单 `compatibility.lx=true`（需 `runtime=quickjs`、`network.http` 与 `audio.music/audio.audiobook` 权限）；运行时注入 `globalThis.lx`（`EVENT_NAMES`/`on`/`send`/`request`/`utils.crypto.md5`/`randomBytes`/`buffer`）；管理器加载时自动为 LX 脚本补齐 ESM 默认导出；`sources.search/getStream/getLyrics/getCover` 映射到 LX `request` 事件：来源 `kw/kg/tx/wy/mg`、动作 `musicUrl/search/lyric/pic`、音质 `128k/320k/flac/flac24bit/hires/atmos/wav` 白名单，播放与封面地址强制 HTTPS。限制：`utils.crypto.aesEncrypt/rsaEncrypt` 与 `utils.zlib.inflate` 返回明确不支持错误（脚本需自带 crypto-js 等库）；LX 主要覆盖取直链，试听目录需由脚本返回 `search` 结果或后续补目录映射。
 - **业务能力域脚手架**：协议新增 `library.*`、`transcript.*`、`player.*`、`settings.*`、`notes.*` 宿主方法；JS `mytranscript` 模块导出对应 API；管理器按域校验 `LibraryRead/Write`、`TranscriptRead/Write`、`PlayerRead/PlayerControl`、`SettingsRead/Write`、`NotesRead` 并转发给可注入的 `HostCapabilityProvider`（已有嵌入式宿主端到端测试覆盖运行期撤销权限被拒）。
 
 ### 待做
@@ -291,6 +292,5 @@ export default {
 - 双端业务能力域真实提供者已接入：共享 `SnapshotCapabilityProvider` 保存书库 / 设置 / 播放器 / 笔记快照与写命令队列；桌面在 UI tick 中每秒同步 `AppState` 并落实播放器控制、设置写入，Android `AppViewModel` 每 2.5 秒经 Messenger 写入主进程快照并拉取写命令；转写快照 API 已提供但尚未把阅读页逐句转写缓存实时同步进去。
 - 后台触发调度（启动/定时/事件）已实现：清单 `triggers` 校验与 `background` 权限绑定，运行时导出 `triggers.register` 与默认导出 `triggers`，管理器 `pump_triggers` / `emit_event` 负责 startup 仅一次、interval 按秒调度与事件匹配；桌面看门狗每轮推动，Android `:plugin_host` Service 每 15 秒推动并通过 JNI 支持 `nativePumpTriggers` / `nativeEmitEvent`。Android 仍由绑定式 Service 承载，尚未升级为常驻前台服务 / WorkManager，应用进程被回收后不会自主唤醒插件。
 - GPUI / Compose 组件目录全量对齐、宿主插槽与受保护全局浮层。
-- 洛雪兼容适配器（`globalThis.lx`、`lx.request`、工具库、来源/动作/音质白名单、直链校验与搜索目录补充）。
 - 插件签名、社区市场、进程级加固；MusicFree 适配器评估。
 - 示例 Internet Archive 在线接口在当前网络环境不可直连，真实在线链路由需在可访问网络补验；离线嵌入式/单元测试已覆盖。

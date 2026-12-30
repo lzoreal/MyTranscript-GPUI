@@ -1197,6 +1197,11 @@ impl PluginManager {
             .ok_or_else(|| RpcError::invalid_request("QuickJS 插件缺少 entry"))?;
         let source = read_entry_source(&self.inner.config.plugins_dir, plugin_id, entry)
             .map_err(|err| RpcError::invalid_request(err.to_string()))?;
+        let source = if manifest.compatibility.lx {
+            mt_plugin_runtime::wrap_lx_entry_source(&source)
+        } else {
+            source
+        };
         let limits = &self.inner.config.limits;
         let params = json!({
             "pluginId": plugin_id,

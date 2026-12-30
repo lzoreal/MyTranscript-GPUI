@@ -10,6 +10,7 @@ path = "src/lib.rs"
 
 [dependencies]
 mt-plugin-protocol = { path = "../mt-plugin-protocol" }
+mt-plugin-runtime = { path = "../mt-plugin-runtime" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ureq = "2.12"

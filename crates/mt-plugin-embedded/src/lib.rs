@@ -457,4 +457,54 @@ export default {
         manager.shutdown();
         let _ = fs::remove_dir_all(root);
     }
+    #[test]
+    fn lx_compat_manifest_loads_and_answers_search() {
+        let root = temp_root("lx");
+        let pkg = root.join("src");
+        fs::create_dir_all(&pkg).unwrap();
+        fs::write(
+            pkg.join("manifest.json"),
+            r#"{
+              "manifestVersion":1,
+              "id":"com.example.lx",
+              "name":"LX Source",
+              "version":"1.0.0",
+              "apiVersion":"1",
+              "runtime":"quickjs",
+              "entry":"source.js",
+              "permissions":["network.http","audio.music"],
+              "compatibility":{"lx":true}
+            }"#,
+        )
+        .unwrap();
+        fs::write(
+            pkg.join("source.js"),
+            r#"const { EVENT_NAMES, on, send } = globalThis.lx;
+            on(EVENT_NAMES.request, ({ action, source, info }) => {
+              if (action === "search") {
+                return { items: [{ id: "w1", title: info.keyword + "@" + source }] };
+              }
+              return null;
+            });
+            send(EVENT_NAMES.inited, { status: true, sources: { kw: { name: "酷我" } } });"#,
+        )
+        .unwrap();
+        let mut config = ManagerConfig::new(
+            root.join("plugins"),
+            root.join("data"),
+            root.join("unused-host.exe"),
+        );
+        config.embedded_host = Some(in_process_host_factory());
+        let manager = PluginManager::new(config).unwrap();
+        manager.install_from_dir(&pkg).unwrap();
+        manager
+            .enable_plugin("com.example.lx", &[Permission::NetworkHttp, Permission::AudioMusic])
+            .unwrap();
+        let result = manager
+            .invoke("com.example.lx", "sources.search", json!({"query": "稻香", "options": {"source": "kw"}}))
+            .unwrap();
+        assert_eq!(result["items"][0]["title"], "稻香@kw");
+        manager.shutdown();
+        let _ = fs::remove_dir_all(root);
+    }
 }

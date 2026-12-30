@@ -216,6 +216,304 @@ const BOOTSTRAP_JS: &str = r#"
   };
   globalThis.__myt_api = api;
 
+
+  // ---- LX Music 自定义源兼容层（globalThis.lx）----
+  const lxState = {
+    handlers: [],
+    requestPending: null,
+    ready: false,
+    declaredSources: [],
+  };
+  const LX_SOURCES = ["kw", "kg", "tx", "wy", "mg"];
+  const LX_ACTIONS = ["musicUrl", "search", "lyric", "pic"];
+  const LX_QUALITIES = ["128k", "320k", "flac", "flac24bit", "hires", "atmos", "wav"];
+
+  function lxUtf8Encode(text) {
+    const out = [];
+    for (let i = 0; i < text.length; i++) {
+      let code = text.charCodeAt(i);
+      if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
+        const next = text.charCodeAt(++i);
+        code = 0x10000 + ((code - 0xd800) << 10) + (next - 0xdc00);
+      }
+      if (code < 0x80) out.push(code);
+      else if (code < 0x800) out.push(0xc0 | (code >> 6), 0x80 | (code & 63));
+      else if (code < 0x10000) out.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 63), 0x80 | (code & 63));
+      else out.push(0xf0 | (code >> 18), 0x80 | ((code >> 12) & 63), 0x80 | ((code >> 6) & 63), 0x80 | (code & 63));
+    }
+    return new Uint8Array(out);
+  }
+  function lxUtf8Decode(bytes) {
+    let text = "";
+    for (let i = 0; i < bytes.length;) {
+      const b = bytes[i++];
+      if (b < 0x80) text += String.fromCharCode(b);
+      else if (b < 0xe0) text += String.fromCharCode(((b & 31) << 6) | (bytes[i++] & 63));
+      else if (b < 0xf0) text += String.fromCharCode(((b & 15) << 12) | ((bytes[i++] & 63) << 6) | (bytes[i++] & 63));
+      else {
+        const cp = ((b & 7) << 18) | ((bytes[i++] & 63) << 12) | ((bytes[i++] & 63) << 6) | (bytes[i++] & 63);
+        const u = cp - 0x10000;
+        text += String.fromCharCode(0xd800 + (u >> 10), 0xdc00 + (u & 1023));
+      }
+    }
+    return text;
+  }
+  const LX_B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  function lxBase64Encode(bytes) {
+    let out = "";
+    for (let i = 0; i < bytes.length; i += 3) {
+      const b0 = bytes[i], b1 = i + 1 < bytes.length ? bytes[i + 1] : 0, b2 = i + 2 < bytes.length ? bytes[i + 2] : 0;
+      out += LX_B64[b0 >> 2];
+      out += LX_B64[((b0 & 3) << 4) | (b1 >> 4)];
+      out += i + 1 < bytes.length ? LX_B64[((b1 & 15) << 2) | (b2 >> 6)] : "=";
+      out += i + 2 < bytes.length ? LX_B64[b2 & 63] : "=";
+    }
+    return out;
+  }
+  function lxBase64Decode(text) {
+    const clean = String(text).replace(/[^A-Za-z0-9+/=]/g, "");
+    const out = [];
+    for (let i = 0; i < clean.length; i += 4) {
+      const c0 = LX_B64.indexOf(clean[i]), c1 = LX_B64.indexOf(clean[i + 1]);
+      const c2 = clean[i + 2] === "=" ? -1 : LX_B64.indexOf(clean[i + 2]);
+      const c3 = clean[i + 3] === "=" ? -1 : LX_B64.indexOf(clean[i + 3]);
+      if (c0 < 0 || c1 < 0) break;
+      out.push((c0 << 2) | (c1 >> 4));
+      if (c2 >= 0) out.push(((c1 & 15) << 4) | (c2 >> 2));
+      if (c2 >= 0 && c3 >= 0) out.push(((c2 & 3) << 6) | c3);
+    }
+    return new Uint8Array(out);
+  }
+  function lxToBytes(data, encoding) {
+    if (data instanceof Uint8Array) return data;
+    if (data instanceof ArrayBuffer) return new Uint8Array(data);
+    if (Array.isArray(data)) return new Uint8Array(data);
+    const text = data === undefined || data === null ? "" : String(data);
+    const enc = String(encoding || "utf8").toLowerCase();
+    if (enc === "hex") {
+      const out = [];
+      for (let i = 0; i + 1 < text.length; i += 2) out.push(parseInt(text.slice(i, i + 2), 16));
+      return new Uint8Array(out);
+    }
+    if (enc === "base64") return lxBase64Decode(text);
+    return lxUtf8Encode(text);
+  }
+  function lxFromBytes(bytes, encoding) {
+    const enc = String(encoding || "utf8").toLowerCase();
+    if (enc === "hex") {
+      let out = "";
+      for (let i = 0; i < bytes.length; i++) out += (bytes[i] < 16 ? "0" : "") + bytes[i].toString(16);
+      return out;
+    }
+    if (enc === "base64") return lxBase64Encode(bytes);
+    return lxUtf8Decode(bytes);
+  }
+  function lxMd5(input) {
+    const bytes = lxToBytes(input);
+    const len = bytes.length;
+    const padded = ((len + 9 + 63) & ~63);
+    const data = new Uint8Array(padded);
+    data.set(bytes);
+    data[len] = 0x80;
+    const bitLen = len * 8;
+    data[padded - 8] = bitLen & 255;
+    data[padded - 7] = (bitLen >>> 8) & 255;
+    data[padded - 6] = (bitLen >>> 16) & 255;
+    data[padded - 5] = (bitLen >>> 24) & 255;
+    const high = Math.floor(bitLen / 0x100000000);
+    data[padded - 4] = high & 255;
+    const S = [7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21];
+    const K = new Array(64);
+    for (let i = 0; i < 64; i++) K[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 4294967296) | 0;
+    let a0 = 0x67452301, b0 = 0xefcdab89 | 0, c0 = 0x98badcfe | 0, d0 = 0x10325476;
+    for (let off = 0; off < padded; off += 64) {
+      const M = new Array(16);
+      for (let j = 0; j < 16; j++) M[j] = data[off + j * 4] | (data[off + j * 4 + 1] << 8) | (data[off + j * 4 + 2] << 16) | (data[off + j * 4 + 3] << 24);
+      let A = a0, B = b0, C = c0, D = d0;
+      for (let i = 0; i < 64; i++) {
+        let F, g;
+        if (i < 16) { F = (B & C) | (~B & D); g = i; }
+        else if (i < 32) { F = (D & B) | (~D & C); g = (5 * i + 1) % 16; }
+        else if (i < 48) { F = B ^ C ^ D; g = (3 * i + 5) % 16; }
+        else { F = C ^ (B | ~D); g = (7 * i) % 16; }
+        F = (F + A + K[i] + M[g]) | 0;
+        A = D; D = C; C = B;
+        B = (B + ((F << S[i]) | (F >>> (32 - S[i])))) | 0;
+      }
+      a0 = (a0 + A) | 0; b0 = (b0 + B) | 0; c0 = (c0 + C) | 0; d0 = (d0 + D) | 0;
+    }
+    let out = "";
+    for (const word of [a0, b0, c0, d0]) {
+      for (let i = 0; i < 4; i++) {
+        const b = (word >>> (i * 8)) & 255;
+        out += (b < 16 ? "0" : "") + b.toString(16);
+      }
+    }
+    return out;
+  }
+
+  const lx = globalThis.lx && typeof globalThis.lx === "object" ? globalThis.lx : {};
+  lx.EVENT_NAMES = { request: "request", inited: "inited", updateAlert: "updateAlert" };
+  lx.version = lx.version || "2.0.0";
+  lx.env = lx.env || "desktop";
+  lx.currentScriptInfo = lx.currentScriptInfo || { name: "MyTranscript LX Plugin", version: "1.0.0" };
+  lx.on = function (event, handler) {
+    if (event === "request" && typeof handler === "function") lxState.handlers.push(handler);
+  };
+  lx.send = function (event, data) {
+    if (event === "inited") {
+      lxState.ready = !data || data.status !== false;
+      if (data && data.sources && typeof data.sources === "object") {
+        lxState.declaredSources = Object.keys(data.sources);
+      }
+      return;
+    }
+    if (event === "request") {
+      const pending = lxState.requestPending;
+      if (!pending || pending.resolved) return;
+      if (data && typeof data === "object" && data.action && data.action !== pending.action) return;
+      pending.resolve(data && typeof data === "object" && data.data !== undefined ? data.data : data);
+    }
+  };
+  lx.request = function (url, options, callback) {
+    const opts = options || {};
+    const params = { method: String(opts.method || "GET").toUpperCase(), url };
+    if (opts.headers && typeof opts.headers === "object") params.headers = opts.headers;
+    if (opts.body !== undefined) params.body = typeof opts.body === "string" ? opts.body : JSON.stringify(opts.body);
+    if (opts.timeout) params.timeoutMs = opts.timeout;
+    const promise = Promise.resolve().then(() => {
+      const resp = hostCall("http.request", params);
+      const result = {
+        statusCode: resp.status,
+        status: resp.status,
+        headers: resp.headers || {},
+        body: resp.body || "",
+        url: resp.url || url,
+      };
+      if (typeof callback === "function") callback(null, result, result.body);
+      return result;
+    }).catch((err) => {
+      if (typeof callback === "function") { callback(err); return undefined; }
+      throw err;
+    });
+    return promise;
+  };
+  lx.utils = {
+    crypto: {
+      md5(input) { return lxMd5(input); },
+      randomBytes(len) {
+        const n = Math.max(0, Math.min(65536, Number(len) || 0));
+        const out = new Uint8Array(n);
+        for (let i = 0; i < n; i++) out[i] = Math.floor(Math.random() * 256);
+        return out;
+      },
+      aesEncrypt() { throw new Error("LX utils.crypto.aesEncrypt is not supported; bundle crypto-js inside the script"); },
+      rsaEncrypt() { throw new Error("LX utils.crypto.rsaEncrypt is not supported; bundle crypto-js inside the script"); },
+    },
+    buffer: {
+      from(data, encoding) { return lxToBytes(data, encoding); },
+      toBuffer(data) { return lxToBytes(data); },
+      fromBuffer(data, encoding) { return lxFromBytes(lxToBytes(data), encoding); },
+      bufToString(data, encoding) { return lxFromBytes(lxToBytes(data), encoding); },
+    },
+    zlib: {
+      inflate() { throw new Error("LX utils.zlib.inflate is not available in MyTranscript host"); },
+    },
+  };
+  globalThis.lx = lx;
+
+  async function lxCall(action, source, info, quality) {
+    if (!LX_ACTIONS.includes(action)) throw new Error("LX action is not allowed: " + String(action));
+    if (!LX_SOURCES.includes(source)) throw new Error("LX source is not allowed: " + String(source));
+    if (quality !== undefined && !LX_QUALITIES.includes(quality)) {
+      throw new Error("LX quality is not allowed: " + String(quality));
+    }
+    if (lxState.handlers.length === 0) throw new Error("LX script did not register a request handler");
+    const result = await new Promise((resolve, reject) => {
+      const pending = { action, source, resolved: false };
+      pending.resolve = (value) => {
+        if (pending.resolved) return;
+        pending.resolved = true;
+        if (lxState.requestPending === pending) lxState.requestPending = null;
+        resolve(value);
+      };
+      lxState.requestPending = pending;
+      const payload = { action, source, info: Object.assign({}, info && typeof info === "object" ? info : {}) };
+      if (quality !== undefined) payload.info.type = quality;
+      Promise.resolve().then(async () => {
+        try {
+          for (const handler of lxState.handlers) {
+            let ret = handler(payload);
+            if (ret && typeof ret.then === "function") ret = await ret;
+            if (pending.resolved) return;
+            if (ret !== undefined) { pending.resolve(ret); return; }
+          }
+          await Promise.resolve();
+          await Promise.resolve();
+          if (!pending.resolved) {
+            pending.resolved = true;
+            if (lxState.requestPending === pending) lxState.requestPending = null;
+            reject(new Error("LX source did not send a response for action `" + action + "`"));
+          }
+        } catch (err) {
+          if (!pending.resolved) {
+            pending.resolved = true;
+            if (lxState.requestPending === pending) lxState.requestPending = null;
+            reject(err);
+          }
+        }
+      });
+    });
+    return result;
+  }
+
+  const lxSourceAdapter = {
+    async search(query, options) {
+      const opts = options || {};
+      const source = opts.source || lxState.declaredSources[0] || "kw";
+      const data = await lxCall("search", source, { keyword: query, query });
+      if (Array.isArray(data)) return { items: data };
+      if (data && typeof data === "object" && Array.isArray(data.items)) return data;
+      return { items: [] };
+    },
+    async getStream(track, quality, payload) {
+      const t = track && typeof track === "object" ? track : {};
+      const p = payload && typeof payload === "object" ? payload : {};
+      const source = t.source || t.provider || p.source || lxState.declaredSources[0] || "kw";
+      const info = t.info && typeof t.info === "object" ? t.info : (p.info && typeof p.info === "object" ? p.info : t);
+      const q = quality || t.quality || "128k";
+      const data = await lxCall("musicUrl", source, info, q);
+      const url = typeof data === "string" ? data : data && (data.url || data.musicUrl);
+      if (typeof url !== "string" || !/^https:\/\//i.test(url)) {
+        throw new Error("LX musicUrl 必须返回 HTTPS 直链");
+      }
+      return { stream: url, url, streamUrl: url };
+    },
+    async getLyrics(track, payload) {
+      const t = track && typeof track === "object" ? track : {};
+      const p = payload && typeof payload === "object" ? payload : {};
+      const source = t.source || p.source || lxState.declaredSources[0] || "kw";
+      const info = t.info && typeof t.info === "object" ? t.info : t;
+      const data = await lxCall("lyric", source, info);
+      return { lyrics: typeof data === "string" ? data : (data && (data.lyrics || data.lyric || data.data)) || "" };
+    },
+    async getCover(track, payload) {
+      const t = track && typeof track === "object" ? track : {};
+      const p = payload && typeof payload === "object" ? payload : {};
+      const source = t.source || p.source || lxState.declaredSources[0] || "kw";
+      const info = t.info && typeof t.info === "object" ? t.info : t;
+      const data = await lxCall("pic", source, info);
+      const url = typeof data === "string" ? data : data && (data.url || data.pic || data.data);
+      if (typeof url === "string" && url && !/^https:\/\//i.test(url)) {
+        throw new Error("LX pic 必须返回 HTTPS 地址");
+      }
+      return { url: typeof url === "string" ? url : "" };
+    },
+  };
+  globalThis.__myt_lx_export = function () {
+    return { activate() {}, sources: lxSourceAdapter };
+  };
+
   globalThis.__myt_activate = async function () {
     const plugin = globalThis.__myt_plugin;
     if (!plugin || typeof plugin !== "object") {
@@ -423,6 +721,17 @@ fn map_engine_error(ctx: &Ctx<'_>, error: rquickjs::Error, stage: &str) -> Strin
 fn reject_js(ctx: &Ctx<'_>, message: &str) -> String {
     let _ = Exception::throw_type(ctx, message);
     take_js_error(ctx)
+}
+
+/// 为洛雪（LX Music）自定义源脚本补上 ESM 默认导出，使其能由 QuickJS 模块加载器执行。
+///
+/// 脚本本身在模块顶层从 `globalThis.lx` 解构宿主兼容层；末尾导出的对象把 LX `request`
+/// 事件映射为 `sources.getStream/search/getLyrics/getCover`。
+pub fn wrap_lx_entry_source(source: &str) -> String {
+    let mut out = String::with_capacity(source.len() + 96);
+    out.push_str(source);
+    out.push_str("\n;export default globalThis.__myt_lx_export();\n");
+    out
 }
 
 /// 一个插件运行时的 QuickJS 实例。
@@ -999,5 +1308,73 @@ mod tests {
             assert!(is_known_host_method(method), "missing {method}");
         }
         assert!(!is_known_host_method("fs.read"));
+    }
+    #[test]
+    fn lx_compat_exposes_search_stream_and_crypto_md5() {
+        let lx_source = r#"
+            const { EVENT_NAMES, request, on, send } = globalThis.lx;
+            const md5 = globalThis.lx.utils.crypto.md5;
+            on(EVENT_NAMES.request, async ({ action, source, info }) => {
+                if (action === "search") {
+                    return { items: [{ id: "s1", title: info.keyword, source }] };
+                }
+                if (action === "musicUrl") {
+                    const resp = await request("https://api.example.test/url", {
+                        method: "POST",
+                        headers: { "content-type": "application/json" },
+                        body: JSON.stringify({ id: info.id, source }),
+                    });
+                    const data = JSON.parse(resp.body);
+                    return { url: "https://cdn.example.test/" + data.items[0].id + "?md5=" + md5("hello") + "&q=" + info.type };
+                }
+                if (action === "pic") return { url: "http://insecure.example.test/cover.jpg" };
+                return null;
+            });
+            send(EVENT_NAMES.inited, { status: true, sources: { kw: { name: "kw" } } });
+        "#;
+        let wrapped = wrap_lx_entry_source(lx_source);
+        let mut runtime = runtime_with(RuntimeLimits::default());
+        let host = Arc::new(MockHost::default());
+        runtime.load_plugin("demo.lx", &wrapped, host.clone()).expect("lx plugin loads");
+
+        let search = runtime
+            .invoke("sources.search", json!({ "query": "晴天", "options": { "source": "kw" } }))
+            .expect("lx search");
+        assert_eq!(search["items"][0]["title"], "晴天");
+        assert_eq!(search["items"][0]["source"], "kw");
+
+        let stream = runtime
+            .invoke(
+                "sources.getStream",
+                json!({ "track": { "source": "kw", "info": { "id": "abc" } }, "quality": "320k" }),
+            )
+            .expect("lx stream");
+        assert_eq!(
+            stream["url"],
+            "https://cdn.example.test/1?md5=5d41402abc4b2a76b9719d911017c592&q=320k"
+        );
+        let calls = host.calls();
+        assert_eq!(calls[0].0, "http.request");
+        assert_eq!(calls[0].1["url"], "https://api.example.test/url");
+        assert_eq!(calls[0].1["method"], "POST");
+
+        let bad_source = runtime
+            .invoke(
+                "sources.getStream",
+                json!({ "track": { "source": "unknown", "info": {} }, "quality": "320k" }),
+            )
+            .expect_err("unknown source rejected");
+        assert!(matches!(bad_source, RuntimeError::Plugin { .. }));
+        let bad_quality = runtime
+            .invoke(
+                "sources.getStream",
+                json!({ "track": { "source": "kw", "info": {} }, "quality": "8k" }),
+            )
+            .expect_err("unknown quality rejected");
+        assert!(matches!(bad_quality, RuntimeError::Plugin { .. }));
+        let bad_cover = runtime
+            .invoke("sources.getCover", json!({ "track": { "source": "kw", "info": {} } }))
+            .expect_err("insecure cover url rejected");
+        assert!(matches!(bad_cover, RuntimeError::Plugin { .. }));
     }
 }

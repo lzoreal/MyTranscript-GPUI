@@ -56,6 +56,9 @@ fn default_manifest_version() -> u32 {
 pub struct Compatibility {
     #[serde(default)]
     pub min_host_version: Option<String>,
+    /// 以洛雪（LX Music）自定义源脚本方式加载 `entry`：运行时注入 `globalThis.lx` 兼容层。
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lx: bool,
 }
 
 /// 旧版声明式清单解析后可能没有这些字段；新清单必须显式给出。
@@ -198,6 +201,21 @@ impl PluginManifest {
                     return Err("runtime=quickjs 的插件必须声明 entry".into());
                 };
                 validate_entry_path(entry)?;
+            }
+        }
+        if self.compatibility.lx {
+            if self.runtime != RuntimeKind::QuickJs {
+                return Err("compatibility.lx 仅支持 runtime=quickjs".into());
+            }
+            if !self.permissions.contains(&Permission::NetworkHttp) {
+                return Err("compatibility.lx 需要申请 network.http 权限".into());
+            }
+            if !self
+                .permissions
+                .iter()
+                .any(|p| matches!(p, Permission::AudioMusic | Permission::AudioAudiobook))
+            {
+                return Err("compatibility.lx 需要申请 audio.music 或 audio.audiobook 权限".into());
             }
         }
         if !self.triggers.is_empty() && !self.permissions.contains(&Permission::Background) {
@@ -427,6 +445,18 @@ mod tests {
             api_compatibility("abc", 1),
             ApiCompatibility::Unsupported { .. }
         ));
+    }
+
+    #[test]
+    fn lx_compat_requires_quickjs_network_and_audio_permissions() {
+        let mut manifest = quickjs_manifest("main.js");
+        manifest.compatibility.lx = true;
+        assert!(manifest.validate(1).is_ok());
+        manifest.permissions.retain(|p| *p != Permission::NetworkHttp);
+        assert!(manifest.validate(1).unwrap_err().contains("network.http"));
+        manifest.permissions.push(Permission::NetworkHttp);
+        manifest.permissions.retain(|p| !matches!(p, Permission::AudioMusic | Permission::AudioAudiobook));
+        assert!(manifest.validate(1).unwrap_err().contains("audio.music"));
     }
 
     #[test]

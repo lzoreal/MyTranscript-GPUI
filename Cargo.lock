@@ -2926,6 +2926,7 @@ version = "0.1.0"
 dependencies = [
  "flate2",
  "mt-plugin-protocol",
+ "mt-plugin-runtime",
  "ring",
  "serde",
  "serde_json",
