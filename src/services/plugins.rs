@@ -101,6 +101,7 @@ fn manager_inner() -> Result<&'static Arc<PluginManager>, String> {
         let mut config = ManagerConfig::new(dir(), data_dir(), binary);
         // 旧版声明式 JSON 音源（store/audio-plugins/*.json）由插件平台自动迁移登记。
         config.legacy_audio_dir = Some(crate::store::dir().join("audio-plugins"));
+        config.capability_provider = Some(crate::services::plugin_capabilities::provider());
         let manager = Arc::new(PluginManager::new(config).map_err(|e| e.to_string())?);
         if let Err(error) = manager.start() {
             set_error(format!("插件宿主未能启动：{error}"));
@@ -134,6 +135,12 @@ pub fn start() -> Result<Arc<PluginManager>, String> {
                     if !manager.host_running() {
                         // 宿主崩溃 / 被系统结束后自动重启并重载启用插件；失败插件由管理器计数并自动停用。
                         let _ = manager.watchdog_check();
+                    } else {
+                        let now_ms = std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map(|d| d.as_millis() as u64)
+                            .unwrap_or(0);
+                        let _ = manager.pump_triggers(now_ms);
                     }
                 }
             });

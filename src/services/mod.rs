@@ -4,6 +4,7 @@ pub mod audio_plugins;
 pub mod feed;
 pub mod fs;
 pub mod plugin_audio;
+pub mod plugin_capabilities;
 pub mod plugins;
 pub mod radio_catalog;
 pub mod wallpaper;

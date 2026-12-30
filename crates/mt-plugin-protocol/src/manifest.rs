@@ -8,6 +8,30 @@ use serde_json::Value;
 pub const CURRENT_HOST_API_MAJOR: u32 = 1;
 pub const MAX_MANIFEST_BYTES: usize = 64 * 1024;
 pub const MAX_MANIFEST_VERSION: u32 = 1;
+pub const MAX_TRIGGERS: usize = 16;
+pub const MIN_INTERVAL_TRIGGER_SECONDS: u64 = 30;
+
+/// 插件后台/生命周期触发声明。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TriggerKind {
+    Startup,
+    Interval,
+    Event,
+}
+
+/// 插件清单中的一条触发规则。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginTrigger {
+    pub id: String,
+    #[serde(rename = "type")]
+    pub kind: TriggerKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interval_seconds: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub event: Option<String>,
+}
 
 /// 插件运行方式：声明式 JSON 或 QuickJS 脚本。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -54,6 +78,9 @@ pub struct PluginManifest {
     pub compatibility: Compatibility,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audio_source: Option<AudioSourceSpec>,
+    /// 后台 / 生命周期触发规则；非空时必须声明 background 权限。
+    #[serde(default)]
+    pub triggers: Vec<PluginTrigger>,
     #[serde(default)]
     pub author: String,
     #[serde(default)]
@@ -173,6 +200,61 @@ impl PluginManifest {
                 validate_entry_path(entry)?;
             }
         }
+        if !self.triggers.is_empty() && !self.permissions.contains(&Permission::Background) {
+            return Err("声明 triggers 的插件必须申请 background 权限".into());
+        }
+        if self.triggers.len() > MAX_TRIGGERS {
+            return Err(format!("插件 triggers 不能超过 {MAX_TRIGGERS} 条"));
+        }
+        let mut trigger_ids = std::collections::HashSet::new();
+        for trigger in &self.triggers {
+            let id_len = trigger.id.chars().count();
+            if id_len == 0 || id_len > 40 {
+                return Err("trigger id 需为 1–40 个字符".into());
+            }
+            if !trigger.id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.')) {
+                return Err(format!("trigger id 包含非法字符：{}", trigger.id));
+            }
+            if !trigger_ids.insert(trigger.id.as_str()) {
+                return Err(format!("trigger id 重复：{}", trigger.id));
+            }
+            match trigger.kind {
+                TriggerKind::Startup => {
+                    if trigger.interval_seconds.is_some() || trigger.event.is_some() {
+                        return Err(format!("startup trigger `{}` 不能声明 intervalSeconds/event", trigger.id));
+                    }
+                }
+                TriggerKind::Interval => {
+                    let Some(secs) = trigger.interval_seconds else {
+                        return Err(format!("interval trigger `{}` 缺少 intervalSeconds", trigger.id));
+                    };
+                    if secs < MIN_INTERVAL_TRIGGER_SECONDS {
+                        return Err(format!(
+                            "interval trigger `{}` 的 intervalSeconds 不能小于 {MIN_INTERVAL_TRIGGER_SECONDS} 秒",
+                            trigger.id
+                        ));
+                    }
+                    if secs > 7 * 24 * 3600 {
+                        return Err(format!("interval trigger `{}` 的 intervalSeconds 过大", trigger.id));
+                    }
+                    if trigger.event.is_some() {
+                        return Err(format!("interval trigger `{}` 不能声明 event", trigger.id));
+                    }
+                }
+                TriggerKind::Event => {
+                    let Some(event) = trigger.event.as_deref() else {
+                        return Err(format!("event trigger `{}` 缺少 event", trigger.id));
+                    };
+                    let event = event.trim();
+                    if event.is_empty() || event.len() > 120 {
+                        return Err(format!("event trigger `{}` 的 event 需为 1–120 字节", trigger.id));
+                    }
+                    if trigger.interval_seconds.is_some() {
+                        return Err(format!("event trigger `{}` 不能声明 intervalSeconds", trigger.id));
+                    }
+                }
+            }
+        }
         Ok(compat)
     }
 }
@@ -245,6 +327,7 @@ pub fn migrate_legacy_manifest(raw: &str) -> Result<PluginManifest, String> {
         permissions,
         compatibility: Compatibility::default(),
         audio_source: Some(audio_source),
+        triggers: Vec::new(),
         author: old.author,
         description: old.description,
     };
@@ -307,6 +390,7 @@ mod tests {
             permissions: vec![Permission::NetworkHttp, Permission::AudioMusic],
             compatibility: Compatibility::default(),
             audio_source: None,
+            triggers: Vec::new(),
             author: "test".into(),
             description: String::new(),
         }
@@ -343,6 +427,42 @@ mod tests {
             api_compatibility("abc", 1),
             ApiCompatibility::Unsupported { .. }
         ));
+    }
+
+    #[test]
+    fn triggers_require_background_permission_and_valid_shapes() {
+        let mut manifest = quickjs_manifest("main.mjs");
+        manifest.triggers = vec![PluginTrigger {
+            id: "boot".into(),
+            kind: TriggerKind::Startup,
+            interval_seconds: None,
+            event: None,
+        }];
+        assert!(manifest.validate(1).unwrap_err().contains("background"));
+
+        manifest.permissions.push(Permission::Background);
+        assert!(manifest.validate(1).is_ok());
+
+        manifest.triggers = vec![PluginTrigger {
+            id: "too-fast".into(),
+            kind: TriggerKind::Interval,
+            interval_seconds: Some(5),
+            event: None,
+        }];
+        assert!(manifest.validate(1).unwrap_err().contains("intervalSeconds"));
+
+        manifest.triggers = vec![PluginTrigger {
+            id: "dup".into(),
+            kind: TriggerKind::Startup,
+            interval_seconds: None,
+            event: None,
+        }, PluginTrigger {
+            id: "dup".into(),
+            kind: TriggerKind::Event,
+            interval_seconds: None,
+            event: Some("episode.started".into()),
+        }];
+        assert!(manifest.validate(1).unwrap_err().contains("重复"));
     }
 
     #[test]

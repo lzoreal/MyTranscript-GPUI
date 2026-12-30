@@ -8,7 +8,8 @@ use std::sync::Mutex;
 
 use mt_plugin_protocol::rpc::{error_codes, host_methods, plugin_methods};
 use mt_plugin_protocol::{
-    Permission, PluginManifest, RpcError, RuntimeKind, UiNode, validate_ui_tree,
+    Permission, PluginManifest, PluginTrigger, RpcError, RuntimeKind, TriggerKind, UiNode,
+    validate_ui_tree,
 };
 use serde_json::{Value, json};
 
@@ -119,6 +120,17 @@ impl ManagerConfig {
     }
 }
 
+/// 一次后台 / 事件触发执行的结果（用于日志与测试）。
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TriggerRun {
+    pub plugin_id: String,
+    pub trigger_id: String,
+    pub kind: TriggerKind,
+    pub ok: bool,
+    pub error: Option<String>,
+}
+
 /// 设置页 / 命令面板展示的插件状态快照。
 #[derive(Debug, Clone)]
 pub struct PluginSummary {
@@ -163,6 +175,7 @@ struct ManagerInner {
     registry: Mutex<RegistryFile>,
     statuses: Mutex<HashMap<String, RuntimeStatus>>,
     logs: Mutex<HashMap<String, VecDeque<PluginLogEntry>>>,
+    trigger_schedule: Mutex<HashMap<String, u64>>,
     data_lock: Mutex<()>,
 }
 
@@ -429,6 +442,14 @@ fn capability_permission(method: &str) -> Option<Permission> {
     }
 }
 
+fn trigger_kind_name(kind: TriggerKind) -> &'static str {
+    match kind {
+        TriggerKind::Startup => "startup",
+        TriggerKind::Interval => "interval",
+        TriggerKind::Event => "event",
+    }
+}
+
 fn storage_key(params: &Value) -> Result<&str, RpcError> {
     let key = params
         .get("key")
@@ -469,6 +490,7 @@ impl PluginManager {
                 registry: Mutex::new(registry),
                 statuses: Mutex::new(HashMap::new()),
                 logs: Mutex::new(HashMap::new()),
+                trigger_schedule: Mutex::new(HashMap::new()),
                 data_lock: Mutex::new(()),
             }),
             connect_lock: Mutex::new(()),
@@ -752,6 +774,9 @@ impl PluginManager {
         if let Ok(mut statuses) = self.inner.statuses.lock() {
             statuses.remove(plugin_id);
         }
+        if let Ok(mut schedule) = self.inner.trigger_schedule.lock() {
+            schedule.retain(|key, _| !key.starts_with(&format!("{plugin_id}\0")));
+        }
         Ok(())
     }
 
@@ -866,6 +891,153 @@ impl PluginManager {
         }
     }
 
+    /// 推动已启用的后台触发器：首次调用执行 startup 触发，interval 到点执行并顺延下一次。
+    ///
+    /// 由桌面看门狗线程 / Android 宿主 Service 定时调用；返回本轮实际执行的触发结果。
+    pub fn pump_triggers(&self, now_unix_ms: u64) -> Vec<TriggerRun> {
+        if !self.host_running() {
+            return Vec::new();
+        }
+        let records: Vec<(String, PluginRecord)> = match self.inner.registry.lock() {
+            Ok(registry) => registry
+                .plugins
+                .iter()
+                .filter(|(_, record)| {
+                    record.enabled
+                        && record.manifest.runtime == RuntimeKind::QuickJs
+                        && record.granted_permissions.contains(&Permission::Background)
+                        && !record.manifest.triggers.is_empty()
+                })
+                .map(|(id, record)| (id.clone(), record.clone()))
+                .collect(),
+            Err(_) => return Vec::new(),
+        };
+        let mut runs = Vec::new();
+        for (plugin_id, record) in records {
+            if !self.is_loaded(&plugin_id) {
+                continue;
+            }
+            for trigger in &record.manifest.triggers {
+                let due = match trigger.kind {
+                    TriggerKind::Startup => {
+                        let key = format!("{plugin_id}\0startup\0{}", trigger.id);
+                        let mut schedule = match self.inner.trigger_schedule.lock() {
+                            Ok(schedule) => schedule,
+                            Err(_) => continue,
+                        };
+                        if schedule.contains_key(&key) {
+                            false
+                        } else {
+                            schedule.insert(key, 1);
+                            true
+                        }
+                    }
+                    TriggerKind::Interval => {
+                        let Some(seconds) = trigger.interval_seconds else {
+                            continue;
+                        };
+                        let key = format!("{plugin_id}\0interval\0{}", trigger.id);
+                        let mut schedule = match self.inner.trigger_schedule.lock() {
+                            Ok(schedule) => schedule,
+                            Err(_) => continue,
+                        };
+                        let next = schedule
+                            .entry(key)
+                            .or_insert_with(|| now_unix_ms.saturating_add(seconds.saturating_mul(1000)));
+                        if now_unix_ms >= *next {
+                            *next = now_unix_ms.saturating_add(seconds.saturating_mul(1000));
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    TriggerKind::Event => false,
+                };
+                if !due {
+                    continue;
+                }
+                runs.push(self.run_trigger(
+                    &plugin_id,
+                    trigger,
+                    json!({
+                        "triggerId": trigger.id,
+                        "type": trigger_kind_name(trigger.kind),
+                        "now": now_unix_ms,
+                    }),
+                ));
+            }
+        }
+        runs
+    }
+
+    /// 向订阅了指定事件的已启用插件派发事件触发。
+    pub fn emit_event(&self, topic: &str, payload: Value) -> Vec<TriggerRun> {
+        if !self.host_running() {
+            return Vec::new();
+        }
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
+        let records: Vec<(String, PluginRecord)> = match self.inner.registry.lock() {
+            Ok(registry) => registry
+                .plugins
+                .iter()
+                .filter(|(_, record)| {
+                    record.enabled
+                        && record.manifest.runtime == RuntimeKind::QuickJs
+                        && record.granted_permissions.contains(&Permission::Background)
+                })
+                .map(|(id, record)| (id.clone(), record.clone()))
+                .collect(),
+            Err(_) => return Vec::new(),
+        };
+        let mut runs = Vec::new();
+        for (plugin_id, record) in records {
+            if !self.is_loaded(&plugin_id) {
+                continue;
+            }
+            for trigger in &record.manifest.triggers {
+                if trigger.kind != TriggerKind::Event
+                    || trigger.event.as_deref().map(str::trim) != Some(topic.trim())
+                {
+                    continue;
+                }
+                runs.push(self.run_trigger(
+                    &plugin_id,
+                    trigger,
+                    json!({
+                        "triggerId": trigger.id,
+                        "type": "event",
+                        "event": topic,
+                        "data": payload,
+                        "now": now,
+                    }),
+                ));
+            }
+        }
+        runs
+    }
+
+    fn run_trigger(&self, plugin_id: &str, trigger: &PluginTrigger, payload: Value) -> TriggerRun {
+        let outcome = self.invoke(plugin_id, "triggers.run", payload);
+        let (ok, error) = match outcome {
+            Ok(_) => (true, None),
+            Err(err) => {
+                let text = err.to_string();
+                self.inner.push_log(plugin_id, "error", &format!("触发 {} 失败：{}", trigger.id, text));
+                (false, Some(text))
+            }
+        };
+        TriggerRun {
+            plugin_id: plugin_id.to_string(),
+            trigger_id: trigger.id.clone(),
+            kind: trigger.kind,
+            ok,
+            error,
+        }
+    }
+
     /// 调用插件方法并返回 JSON 结果。
     ///
     /// 在进入宿主前还会按方法域检查权限：`sources.*` 需要音频权限之一，
@@ -902,6 +1074,11 @@ impl PluginManager {
         }
         if method == "ui.render" && !record.granted_permissions.contains(&Permission::UiSlots) {
             return Err(ManagerError::PermissionDenied("缺少 ui.slots 权限".to_string()));
+        }
+        if method.starts_with("triggers.")
+            && !record.granted_permissions.contains(&Permission::Background)
+        {
+            return Err(ManagerError::PermissionDenied("缺少 background 权限".to_string()));
         }
         if record.manifest.runtime != RuntimeKind::QuickJs {
             return Err(ManagerError::InvalidRequest(

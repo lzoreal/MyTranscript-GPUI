@@ -128,6 +128,10 @@ impl AppState {
         } else {
             self.desktop_sync_publish();
         }
+        // 插件业务能力域：同步真实书库/设置/播放器/笔记快照，并落实插件写命令。
+        if crate::services::plugin_capabilities::tick(self) {
+            dirty = true;
+        }
         // 系统媒体卡片（SMTC）：只在状态变化时发命令
         self.smtc_sync();
         // 播放时 5s 一存（进度最多丢 5s），静置 20s 一存。写盘本身已在后台线程，

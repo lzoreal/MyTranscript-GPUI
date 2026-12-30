@@ -37,6 +37,7 @@ const BOOTSTRAP_JS: &str = r#"
     plugin: null,
     sources: null,
     commands: new Map(),
+    triggers: new Map(),
     ui: null,
   };
   globalThis.__myt_state = state;
@@ -196,6 +197,17 @@ const BOOTSTRAP_JS: &str = r#"
         state.commands.set(command.id, command);
       },
     },
+    triggers: {
+      register(trigger) {
+        if (!trigger || typeof trigger.id !== "string" || !trigger.id) {
+          throw new TypeError("triggers.register expects a trigger with a non-empty id");
+        }
+        if (typeof trigger.handler !== "function") {
+          throw new TypeError("triggers.register expects trigger.handler to be a function");
+        }
+        state.triggers.set(trigger.id, trigger);
+      },
+    },
     ui: {
       register(view) {
         state.ui = view;
@@ -222,6 +234,11 @@ const BOOTSTRAP_JS: &str = r#"
     if (Array.isArray(plugin.commands)) {
       for (const command of plugin.commands) {
         api.commands.register(command);
+      }
+    }
+    if (Array.isArray(plugin.triggers)) {
+      for (const trigger of plugin.triggers) {
+        api.triggers.register(trigger);
       }
     }
     if (!state.ui && plugin.ui && typeof plugin.ui === "object") {
@@ -287,6 +304,14 @@ const BOOTSTRAP_JS: &str = r#"
       }
       return JSON.stringify(result === undefined ? null : result);
     }
+    if (method === "triggers.run") {
+      const trigger = state.triggers.get(payload.triggerId);
+      if (!trigger) {
+        throw new Error("unknown trigger: " + String(payload.triggerId));
+      }
+      const result = await trigger.handler(payload);
+      return JSON.stringify(result === undefined ? null : result);
+    }
     if (method === "ui.render") {
       if (!state.ui || typeof state.ui.render !== "function") {
         throw new Error("plugin did not register a UI view");
@@ -312,6 +337,7 @@ export const settings = api.settings;
 export const notes = api.notes;
 export const sources = api.sources;
 export const commands = api.commands;
+export const triggers = api.triggers;
 export const ui = api.ui;
 export default api;
 "#;

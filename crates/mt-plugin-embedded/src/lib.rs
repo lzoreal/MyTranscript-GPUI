@@ -359,4 +359,102 @@ mod tests {
         manager.shutdown();
         let _ = fs::remove_dir_all(root);
     }
+
+    #[test]
+    fn triggers_fire_once_and_interval_respects_schedule() {
+        let root = temp_root("triggers");
+        let pkg = root.join("src");
+        fs::create_dir_all(&pkg).unwrap();
+        fs::write(
+            pkg.join("manifest.json"),
+            r#"{
+              "manifestVersion":1,
+              "id":"com.example.triggers",
+              "name":"Triggered",
+              "version":"1.0.0",
+              "apiVersion":"1",
+              "runtime":"quickjs",
+              "entry":"main.mjs",
+              "permissions":["background","storage","commands"],
+              "triggers":[
+                {"id":"boot","type":"startup"},
+                {"id":"tick","type":"interval","intervalSeconds":60},
+                {"id":"sync","type":"event","event":"episode.started"}
+              ]
+            }"#,
+        )
+        .unwrap();
+        fs::write(
+            pkg.join("main.mjs"),
+            r#"import { storage } from "mytranscript";
+export default {
+              commands: [
+                {
+                  id: "state",
+                  handler: async () => ({
+                    boot: await storage.get("boot"),
+                    ticks: await storage.get("ticks"),
+                    event: await storage.get("event"),
+                  }),
+                },
+              ],
+              triggers: [
+                {
+                  id: "boot",
+                  handler: async (payload) => {
+                    await storage.set("boot", payload.type);
+                  },
+                },
+                {
+                  id: "tick",
+                  handler: async (payload) => {
+                    const count = (await storage.get("ticks")) || 0;
+                    await storage.set("ticks", count + 1);
+                  },
+                },
+                {
+                  id: "sync",
+                  handler: async (payload) => {
+                    await storage.set("event", payload.event + ":" + payload.data.id);
+                  },
+                },
+              ],
+            };"#,
+        )
+        .unwrap();
+        let mut config = ManagerConfig::new(
+            root.join("plugins"),
+            root.join("data"),
+            root.join("unused-host.exe"),
+        );
+        config.embedded_host = Some(in_process_host_factory());
+        let manager = PluginManager::new(config).unwrap();
+        manager.install_from_dir(&pkg).unwrap();
+        manager
+            .enable_plugin(
+                "com.example.triggers",
+                &[Permission::Background, Permission::Storage, Permission::Commands],
+            )
+            .unwrap();
+        let first = manager.pump_triggers(1_000_000);
+        assert_eq!(first.len(), 1, "startup due at t0: {first:?}");
+        assert!(first.iter().all(|run| run.ok));
+        assert_eq!(first[0].trigger_id, "boot");
+        let second = manager.pump_triggers(1_001_000);
+        assert!(second.is_empty(), "startup fires once and interval not due yet: {second:?}");
+        let third = manager.pump_triggers(1_060_000);
+        assert_eq!(third.len(), 1);
+        assert_eq!(third[0].trigger_id, "tick");
+        let events = manager.emit_event("episode.started", json!({"id": "ep-9"}));
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].trigger_id, "sync");
+        let state = manager
+            .invoke("com.example.triggers", "commands.invoke", json!({"id": "state"}))
+            .unwrap();
+        assert_eq!(state["boot"], json!("startup"));
+        assert_eq!(state["ticks"], json!(1));
+        assert_eq!(state["event"], json!("episode.started:ep-9"));
+        manager.shutdown();
+        let _ = fs::remove_dir_all(root);
+    }
 }

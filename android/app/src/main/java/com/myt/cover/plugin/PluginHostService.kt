@@ -40,6 +40,14 @@ class PluginHostService : Service() {
 
     private val messenger = Messenger(handler)
 
+    private val triggerPump = object : Runnable {
+        override fun run() {
+            if (!started) return
+            runCatching { PluginPlatformBridge.nativePumpTriggers(0L) }
+            handler.postDelayed(this, TRIGGER_PUMP_MS)
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         val root = File(filesDir, "plugin-platform").apply { mkdirs() }
@@ -52,11 +60,13 @@ class PluginHostService : Service() {
         started = true
         // 保留启动结果供 hostStatus 查询；失败不阻止 Service 存活，后续调用会返回明确错误。
         lastStart = start
+        handler.postDelayed(triggerPump, TRIGGER_PUMP_MS)
     }
 
     override fun onBind(intent: Intent?): IBinder = messenger.binder
 
     override fun onDestroy() {
+        handler.removeCallbacks(triggerPump)
         runCatching { PluginPlatformBridge.nativeShutdown() }
         super.onDestroy()
     }
@@ -92,6 +102,15 @@ class PluginHostService : Service() {
         "logs" -> PluginPlatformBridge.nativeLogs(args.getString("id"))
         "clearLogs" -> PluginPlatformBridge.nativeClearLogs(args.getString("id"))
         "restartHost" -> PluginPlatformBridge.nativeRestartHost()
+        "updateCapabilities" -> PluginPlatformBridge.nativeUpdateCapabilities(
+            args.optJSONObject("snapshot")?.toString() ?: "{}",
+        )
+        "drainCommands" -> PluginPlatformBridge.nativeDrainCommands()
+        "pumpTriggers" -> PluginPlatformBridge.nativePumpTriggers(args.optLong("nowMs", 0L))
+        "emitEvent" -> PluginPlatformBridge.nativeEmitEvent(
+            args.getString("topic"),
+            args.optJSONObject("payload")?.toString() ?: "{}",
+        )
         else -> errorJson("未知插件宿主方法：$method")
     }
 
@@ -117,6 +136,7 @@ class PluginHostService : Service() {
     companion object {
         const val MSG_CALL = 1
         const val MSG_REPLY = 2
+        private const val TRIGGER_PUMP_MS = 15_000L
         @Volatile
         private var lastStart: String = ""
         @Suppress("unused")

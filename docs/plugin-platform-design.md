@@ -288,8 +288,8 @@ export default {
 
 ### 待做
 
-- 桌面 / Android 主程序实现真实 `HostCapabilityProvider`（接入书库、转写、播放器、设置、笔记数据），当前双端未注入时相关调用返回 `host_error`。
-- 后台触发调度（启动/定时/事件）与 Android 前台服务或 WorkManager 承载。
+- 双端业务能力域真实提供者已接入：共享 `SnapshotCapabilityProvider` 保存书库 / 设置 / 播放器 / 笔记快照与写命令队列；桌面在 UI tick 中每秒同步 `AppState` 并落实播放器控制、设置写入，Android `AppViewModel` 每 2.5 秒经 Messenger 写入主进程快照并拉取写命令；转写快照 API 已提供但尚未把阅读页逐句转写缓存实时同步进去。
+- 后台触发调度（启动/定时/事件）已实现：清单 `triggers` 校验与 `background` 权限绑定，运行时导出 `triggers.register` 与默认导出 `triggers`，管理器 `pump_triggers` / `emit_event` 负责 startup 仅一次、interval 按秒调度与事件匹配；桌面看门狗每轮推动，Android `:plugin_host` Service 每 15 秒推动并通过 JNI 支持 `nativePumpTriggers` / `nativeEmitEvent`。Android 仍由绑定式 Service 承载，尚未升级为常驻前台服务 / WorkManager，应用进程被回收后不会自主唤醒插件。
 - GPUI / Compose 组件目录全量对齐、宿主插槽与受保护全局浮层。
 - 洛雪兼容适配器（`globalThis.lx`、`lx.request`、工具库、来源/动作/音质白名单、直链校验与搜索目录补充）。
 - 插件签名、社区市场、进程级加固；MusicFree 适配器评估。

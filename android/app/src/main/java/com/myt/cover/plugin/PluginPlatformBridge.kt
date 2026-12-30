@@ -30,4 +30,8 @@ object PluginPlatformBridge {
     external fun nativeLogs(pluginId: String): String
     external fun nativeClearLogs(pluginId: String): String
     external fun nativeRestartHost(): String
+    external fun nativeUpdateCapabilities(snapshotJson: String): String
+    external fun nativeDrainCommands(): String
+    external fun nativePumpTriggers(nowUnixMs: Long): String
+    external fun nativeEmitEvent(topic: String, payloadJson: String): String
 }

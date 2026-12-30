@@ -10,7 +10,8 @@ pub mod ui;
 pub mod frame;
 
 pub use manifest::{
-    ApiCompatibility, Compatibility, MAX_MANIFEST_BYTES, PluginManifest, RuntimeKind,
+    ApiCompatibility, Compatibility, MAX_MANIFEST_BYTES, PluginManifest, PluginTrigger, RuntimeKind,
+    TriggerKind,
     api_compatibility, migrate_legacy_manifest, parse_manifest,
 };
 pub use permission::{Permission, all_permissions, high_risk_permissions};

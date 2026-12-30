@@ -11,12 +11,12 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use jni::JNIEnv;
 use jni::objects::{GlobalRef, JObject, JString, JValue};
-use jni::sys::{jboolean, jint, jstring};
+use jni::sys::{jboolean, jint, jlong, jstring};
 use jni::JavaVM;
 use mt_plugin_embedded::in_process_host_factory;
 use mt_plugin_manager::{
     CredentialProtector, ManagerConfig, Permission, PluginLogEntry, PluginManager, PluginSummary,
-    RuntimeKind, UiNode,
+    RuntimeKind, SnapshotCapabilityProvider, UiNode,
 };
 use serde_json::{Value, json};
 
@@ -105,9 +105,16 @@ impl CredentialProtector for AndroidKeystoreProtector {
 }
 
 static MANAGER: OnceLock<Mutex<Option<Arc<PluginManager>>>> = OnceLock::new();
+static CAPABILITIES: OnceLock<Arc<SnapshotCapabilityProvider>> = OnceLock::new();
 
 fn manager_slot() -> &'static Mutex<Option<Arc<PluginManager>>> {
     MANAGER.get_or_init(|| Mutex::new(None))
+}
+
+fn capability_provider() -> Arc<SnapshotCapabilityProvider> {
+    CAPABILITIES
+        .get_or_init(|| Arc::new(SnapshotCapabilityProvider::new()))
+        .clone()
 }
 
 fn current_manager() -> Result<Arc<PluginManager>, String> {
@@ -247,6 +254,7 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeStar
         config.credential_protector = protector;
         config.embedded_host = Some(in_process_host_factory());
         config.legacy_audio_dir = Some(PathBuf::from(legacy_dir));
+        config.capability_provider = Some(capability_provider());
         let manager = Arc::new(
             PluginManager::new(config).map_err(|err| format!("初始化插件管理器失败：{err}"))?,
         );
@@ -490,6 +498,96 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeClea
         let manager = current_manager()?;
         manager.clear_logs(&plugin_id);
         Ok(json!(true))
+    })
+}
+
+/// 主程序把真实书库 / 设置 / 播放器 / 笔记快照 JSON 写入共享能力提供者。
+/// JSON 形状：`{ "library": {shows, episodes}, "settings": {...}, "player": {...}, "notes": [...] }`。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeUpdateCapabilities<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    snapshot_json: JString<'local>,
+) -> jstring {
+    let raw = match jstr_or_error(&mut env, &snapshot_json) { Ok(v) => v, Err(e) => return e };
+    guard(&mut env, move || {
+        let value: Value = serde_json::from_str(&raw)
+            .map_err(|err| format!("能力快照 JSON 无效：{err}"))?;
+        let provider = capability_provider();
+        if let Some(library) = value.get("library").filter(|v| v.is_object()) {
+            provider.set_library(library.clone());
+        }
+        if let Some(settings) = value.get("settings").and_then(Value::as_object) {
+            provider.set_settings(settings.clone());
+        }
+        if let Some(player) = value.get("player").filter(|v| v.is_object()) {
+            provider.set_player_state(player.clone());
+        }
+        if let Some(notes) = value.get("notes").and_then(Value::as_array) {
+            provider.set_notes(notes.clone());
+        }
+        Ok(json!(true))
+    })
+}
+
+/// 取走插件发起的写命令（JSON 数组），由主程序 UI 线程序列化应用。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeDrainCommands<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+) -> jstring {
+    guard(&mut env, || {
+        let commands: Vec<Value> = capability_provider()
+            .drain_commands()
+            .into_iter()
+            .map(|cmd| json!({
+                "pluginId": cmd.plugin_id,
+                "method": cmd.method,
+                "params": cmd.params,
+            }))
+            .collect();
+        Ok(json!(commands))
+    })
+}
+
+/// 推动后台触发器（启动 / 定时）；由宿主 Service 周期调用。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativePumpTriggers<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    now_unix_ms: jlong,
+) -> jstring {
+    guard(&mut env, move || {
+        let now = if now_unix_ms > 0 {
+            now_unix_ms as u64
+        } else {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as u64)
+                .unwrap_or(0)
+        };
+        let manager = current_manager()?;
+        let runs = manager.pump_triggers(now);
+        serde_json::to_value(runs).map_err(|err| err.to_string())
+    })
+}
+
+/// 派发事件触发，payload 为 JSON 字符串。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeEmitEvent<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    topic: JString<'local>,
+    payload_json: JString<'local>,
+) -> jstring {
+    let topic = match jstr_or_error(&mut env, &topic) { Ok(v) => v, Err(e) => return e };
+    let payload_raw = match jstr_or_error(&mut env, &payload_json) { Ok(v) => v, Err(e) => return e };
+    guard(&mut env, move || {
+        let payload: Value = serde_json::from_str(&payload_raw)
+            .map_err(|err| format!("事件载荷 JSON 无效：{err}"))?;
+        let manager = current_manager()?;
+        let runs = manager.emit_event(&topic, payload);
+        serde_json::to_value(runs).map_err(|err| err.to_string())
     })
 }
 

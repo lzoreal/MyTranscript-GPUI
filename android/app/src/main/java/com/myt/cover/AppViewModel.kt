@@ -808,7 +808,112 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     init {
         com.myt.cover.plugin.PluginPlatformAudio.attach(getApplication())
         refreshPlatformAudioSources()
+        startPlatformCapabilityBridge()
     }
+
+    /** 每 2.5 秒把真实书库 / 设置 / 播放器快照写入插件宿主，并落实插件写命令。 */
+    private fun startPlatformCapabilityBridge() {
+        viewModelScope.launch {
+            while (isActive) {
+                val snapshot = platformCapabilitySnapshot()
+                val commands = withContext(Dispatchers.IO) {
+                    runCatching {
+                        com.myt.cover.plugin.PluginPlatformCapabilities.update(getApplication(), snapshot)
+                        com.myt.cover.plugin.PluginPlatformCapabilities.drainCommands(getApplication())
+                    }.getOrNull()
+                }
+                if (commands != null) {
+                    for (i in 0 until commands.length()) {
+                        val command = commands.optJSONObject(i) ?: continue
+                        applyPlatformCommand(command)
+                    }
+                }
+                delay(2_500)
+            }
+        }
+    }
+
+    private fun platformCapabilitySnapshot(): org.json.JSONObject {
+        val showsJson = org.json.JSONArray()
+        val episodesJson = org.json.JSONArray()
+        for (show in shows.take(120)) {
+            showsJson.put(
+                org.json.JSONObject()
+                    .put("id", show.id)
+                    .put("slug", show.slug ?: show.id)
+                    .put("name", show.name)
+                    .put("description", show.description)
+                    .put("image", show.imageUrl)
+                    .put("subscribed", show.id in prefs.subscriptions)
+            )
+            for (ep in episodesOf(show.id).take(50)) {
+                if (episodesJson.length() >= 400) break
+                episodesJson.put(
+                    org.json.JSONObject()
+                        .put("id", ep.id)
+                        .put("show", show.id)
+                        .put("showId", show.id)
+                        .put("title", ep.title)
+                        .put("durationSec", ep.durationSec)
+                        .put("date", ep.dateLabel)
+                        .put("favorite", ep.id in prefs.favorites)
+                )
+            }
+        }
+        val settings = org.json.JSONObject()
+            .put("speed", prefs.speed.toDouble())
+            .put("bilingual", prefs.bilingual)
+            .put("autoNext", prefs.autoNext)
+            .put("advanceSecs", prefs.advanceSecs)
+            .put("skipIntro", prefs.skipIntro)
+            .put("seekBackSec", prefs.seekBackSec)
+            .put("seekForwardSec", prefs.seekForwardSec)
+            .put("moduleTranscript", prefs.moduleTranscript)
+            .put("moduleNotes", prefs.moduleNotes)
+            .put("pluginCardsEnabled", prefs.pluginCardsEnabled)
+        val player = org.json.JSONObject()
+            .put("playing", playbackState.isPlaying)
+            .put("positionMs", playbackState.positionMs)
+            .put("durationMs", playbackState.durationMs)
+            .put("speed", playbackState.speed.toDouble())
+            .put("episodeId", playbackState.currentMediaId ?: org.json.JSONObject.NULL)
+            .put("ended", playbackState.ended)
+        return org.json.JSONObject()
+            .put("library", org.json.JSONObject().put("shows", showsJson).put("episodes", episodesJson))
+            .put("settings", settings)
+            .put("player", player)
+            .put("notes", org.json.JSONArray())
+    }
+
+    private fun applyPlatformCommand(command: org.json.JSONObject) {
+        val method = command.optString("method")
+        val params = command.optJSONObject("params") ?: return
+        when (method) {
+            "player.control" -> when (params.optString("action")) {
+                "play" -> if (!playbackState.isPlaying) togglePlay()
+                "pause" -> pausePlayback()
+                "toggle" -> togglePlay()
+                "seek" -> {
+                    val seconds = params.optDouble("value", -1.0)
+                    if (seconds >= 0.0) seekTo((seconds * 1000).toLong())
+                }
+            }
+            "settings.set" -> {
+                val value = params.opt("value")
+                when (params.optString("key")) {
+                    "speed" -> if (value is Number) prefs.speed = value.toFloat().coerceIn(0.5f, 4f)
+                    "bilingual" -> if (value is Boolean) prefs.bilingual = value
+                    "autoNext" -> if (value is Boolean) prefs.autoNext = value
+                    "advanceSecs" -> if (value is Number) prefs.advanceSecs = value.toInt().coerceIn(0, 120)
+                    "skipIntro" -> if (value is Boolean) prefs.skipIntro = value
+                    "moduleTranscript" -> if (value is Boolean) prefs.moduleTranscript = value
+                    "moduleNotes" -> if (value is Boolean) prefs.moduleNotes = value
+                    "pluginCardsEnabled" -> if (value is Boolean) prefs.pluginCardsEnabled = value
+                }
+            }
+        }
+    }
+
 
     /** 刷新共享插件平台中已启用的 JS 音源（IO 线程访问 :plugin_host）。 */
     fun refreshPlatformAudioSources() {
