@@ -869,7 +869,7 @@ pub(crate) fn pane_plugins(&mut self, p: &Palette, cx: &mut Context<Self>) -> Di
             if panel.preview_id.as_deref() == Some(id.as_str()) {
                 let mut box_el = div().flex().flex_col().gap(px(4.)).py(px(10.)).border_b_1().border_color(p.line);
                 match &panel.preview_tree {
-                    Some(Ok(tree)) => box_el = box_el.child(plugin_ui_node(p, tree)),
+                    Some(Ok(tree)) => box_el = box_el.child(plugin_ui_node(p, tree, &id, cx)),
                     Some(Err(error)) => {
                         box_el = box_el.child(
                             div()
@@ -969,7 +969,12 @@ pub(crate) fn pane_plugins(&mut self, p: &Palette, cx: &mut Context<Self>) -> Di
     }
 }
 
-fn plugin_ui_node(p: &Palette, node: &mt_plugin_manager::UiNode) -> Div {
+fn plugin_ui_node(
+    p: &Palette,
+    node: &mt_plugin_manager::UiNode,
+    plugin_id: &str,
+    cx: &mut Context<AppState>,
+) -> Div {
     use mt_plugin_manager::UiComponent;
     let prop = |key: &str| -> String {
         node.props
@@ -990,22 +995,47 @@ fn plugin_ui_node(p: &Palette, node: &mt_plugin_manager::UiNode) -> Div {
                 if l.is_empty() { prop("text") } else { l }
             };
             let primary = prop("variant") == "primary";
-            div()
-                .px(px(10.))
-                .h(px(28.))
-                .flex()
-                .items_center()
-                .rounded(p.r(if p.sharp { 0. } else { 7. }))
-                .border_1()
-                .border_color(if primary { p.accent } else { p.line2 })
-                .text_size(crate::ui::fs(11.))
-                .text_color(if primary { p.on_accent } else { p.ink })
-                .child(label)
+            let node_id = {
+                let id = prop("id");
+                if id.is_empty() { label.clone() } else { id }
+            };
+            let event_id = format!("plug-node-{plugin_id}-{node_id}");
+            let event = serde_json::json!({
+                "component": node.component.as_str(),
+                "nodeId": node_id,
+                "event": "click",
+                "action": prop("action"),
+            });
+            let plugin = plugin_id.to_string();
+            div().child(
+                div()
+                    .id(event_id)
+                    .px(px(10.))
+                    .h(px(28.))
+                    .flex()
+                    .items_center()
+                    .rounded(p.r(if p.sharp { 0. } else { 7. }))
+                    .border_1()
+                    .border_color(if primary { p.accent } else { p.line2 })
+                    .text_size(crate::ui::fs(11.))
+                    .text_color(if primary { p.on_accent } else { p.ink })
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if let Err(error) =
+                            crate::services::plugins::dispatch_ui_event(&plugin, event.clone())
+                        {
+                            this.toast(error, cx);
+                        }
+                        cx.notify();
+                    }))
+                    .child(label)
+                    .into_any_element(),
+            )
         }
         UiComponent::Row => {
             let mut d = div().flex().items_center().gap(px(8.));
             for child in &node.children {
-                d = d.child(plugin_ui_node(p, child));
+                d = d.child(plugin_ui_node(p, child, plugin_id, cx));
             }
             d
         }
@@ -1016,7 +1046,7 @@ fn plugin_ui_node(p: &Palette, node: &mt_plugin_manager::UiNode) -> Div {
                 d = d.gap(px(8.));
             }
             for child in &node.children {
-                d = d.child(plugin_ui_node(p, child));
+                d = d.child(plugin_ui_node(p, child, plugin_id, cx));
             }
             d
         }
@@ -1102,21 +1132,52 @@ fn plugin_ui_node(p: &Palette, node: &mt_plugin_manager::UiNode) -> Div {
                 .and_then(|v| v.as_bool())
                 .unwrap_or(false);
             let label = prop("label");
-            let track = div()
-                .w(px(28.))
-                .h(px(16.))
-                .rounded(px(999.))
-                .bg(if on { p.accent } else { p.line2 })
-                .flex()
-                .items_center()
-                .px(px(2.))
-                .child(
-                    div()
-                        .w(px(12.))
-                        .h(px(12.))
-                        .rounded(px(999.))
-                        .bg(p.on_accent),
-                );
+            let switch_id = {
+                let id = prop("id");
+                let suffix = if id.is_empty() { label.clone() } else { id };
+                format!("plug-switch-{plugin_id}-{suffix}")
+            };
+            let track = div().child(
+                div()
+                    .id(switch_id)
+                    .w(px(28.))
+                    .h(px(16.))
+                    .rounded(px(999.))
+                    .bg(if on { p.accent } else { p.line2 })
+                    .flex()
+                    .items_center()
+                    .px(px(2.))
+                    .cursor_pointer()
+                    .on_click({
+                        let plugin = plugin_id.to_string();
+                        let node_id = {
+                            let id = prop("id");
+                            if id.is_empty() { label.clone() } else { id }
+                        };
+                        let event = serde_json::json!({
+                            "component": "switch",
+                            "nodeId": node_id,
+                            "event": "change",
+                            "value": !on,
+                        });
+                        cx.listener(move |this, _, _, cx| {
+                            if let Err(error) =
+                                crate::services::plugins::dispatch_ui_event(&plugin, event.clone())
+                            {
+                                this.toast(error, cx);
+                            }
+                            cx.notify();
+                        })
+                    })
+                    .child(
+                        div()
+                            .w(px(12.))
+                            .h(px(12.))
+                            .rounded(px(999.))
+                            .bg(p.on_accent),
+                    )
+                    .into_any_element(),
+            );
             div()
                 .flex()
                 .items_center()

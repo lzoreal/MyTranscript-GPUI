@@ -288,6 +288,23 @@ pub fn toggle_preview(id: &str) {
     state.preview_tree = Some(render_ui(id));
 }
 
+/// 把插件 UI 事件回传给插件，并刷新当前打开的预览组件树。
+pub fn dispatch_ui_event(id: &str, event: serde_json::Value) -> Result<(), String> {
+    let manager = manager()?;
+    manager
+        .dispatch_ui_event(id, event)
+        .map_err(describe_error)?;
+    let tree = manager
+        .render_ui(id, serde_json::json!({}))
+        .map_err(describe_error);
+    if let Ok(mut state) = panel().lock()
+        && state.preview_id.as_deref() == Some(id)
+    {
+        state.preview_tree = Some(tree);
+    }
+    Ok(())
+}
+
 pub fn begin_confirm(id: &str, permissions: &[Permission]) {
     let mut state = panel().lock().unwrap_or_else(|e| e.into_inner());
     state.error = None;
