@@ -186,7 +186,7 @@ fun ExMusicHomeView(
         ),
     ) {
         item(key = "music-header") {
-            ExTopBar(title = "音乐", backContentDescription = "返回设置", onBack = { send(ExIntent.Back) })
+            ExTopBar(title = "音乐", backContentDescription = "返回", onBack = { send(ExIntent.Back) })
         }
         item(key = "music-providers") {
             Row(

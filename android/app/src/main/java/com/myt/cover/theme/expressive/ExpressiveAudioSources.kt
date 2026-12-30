@@ -66,7 +66,7 @@ fun ExAudioSourcesView(
         item(key = "header", contentType = "header") {
             ExTopBar(
                 title = "音源",
-                backContentDescription = "返回设置",
+                backContentDescription = "返回",
                 onBack = { send(ExIntent.Back) },
             )
         }

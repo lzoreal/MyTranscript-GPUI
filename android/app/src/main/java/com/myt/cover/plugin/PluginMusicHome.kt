@@ -76,6 +76,24 @@ object PluginMusicHome {
 
     fun available(): Boolean = pluginId != null
 
+    /**
+     * 首次启动自动装上内置音乐首页插件并完成授权：二维码登录入口不依赖用户先找到设置页里的安装按钮。
+     * 已安装（无论是否被用户停用）时保持原状，不覆盖用户的启停选择。
+     */
+    fun ensureInstalled(context: Context) {
+        val client = PluginHostClient.shared(context)
+        val list = callValue(client, "list") as? JSONArray ?: return
+        for (i in 0 until list.length()) {
+            if (list.optJSONObject(i)?.optBoolean("musicHome") == true) return
+        }
+        val res = client.call("installMusicHome", JSONObject(), 30_000)
+        if (!res.optBoolean("ok")) return
+        val summary = res.optJSONObject("value") ?: return
+        val id = summary.optString("id").trim().ifEmpty { "music-home" }
+        val permissions = summary.optJSONArray("permissions") ?: JSONArray()
+        client.call("enable", JSONObject().put("id", id).put("permissions", permissions))
+    }
+
     fun refresh(context: Context) {
         val client = PluginHostClient.shared(context)
         val list = callValue(client, "list") as? JSONArray ?: return

@@ -83,6 +83,25 @@ object PluginPlatformAudio {
         )
     }
 
+    /**
+     * 直接选择 `.js` 导入洛雪自定义源：安装后立即按清单权限启用，供音乐首页取播放直链。
+     * 返回启用后的插件摘要（含 name / id）。
+     */
+    fun installLxScriptAndEnable(context: Context, path: String): JSONObject {
+        val client = PluginHostClient.shared(context)
+        val res = client.call("installLxScript", JSONObject().put("path", path), 30_000)
+        if (!res.optBoolean("ok")) error(res.optString("error", "导入失败"))
+        val summary = res.optJSONObject("value") ?: error("插件返回为空")
+        val id = summary.optString("id").trim().ifEmpty { error("插件缺少 id") }
+        val permissions = summary.optJSONArray("permissions") ?: JSONArray()
+        val enable = client.call(
+            "enable",
+            JSONObject().put("id", id).put("permissions", permissions),
+        )
+        if (!enable.optBoolean("ok")) error(enable.optString("error", "启用失败"))
+        return summary
+    }
+
     fun search(pluginId: String, query: String): List<AudioWork> {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()

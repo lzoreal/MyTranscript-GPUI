@@ -1794,9 +1794,9 @@ class ExpressiveBridge internal constructor(
         if (handleThemeIntent(intent)) return
         if (handleAudioIntent(intent)) return
         when (intent) {
-            ExIntent.OpenAudioSources, is ExIntent.SetAudioQuery, is ExIntent.SetAudioPluginFilter,
-            is ExIntent.SetAudioMediaFilter, ExIntent.SearchAudioSources, is ExIntent.OpenAudioWork,
-            ExIntent.CloseAudioDetail, is ExIntent.PlayAudioTrack -> Unit
+            ExIntent.OpenAudioSources, is ExIntent.InstallLxScript, is ExIntent.SetAudioQuery,
+            is ExIntent.SetAudioPluginFilter, is ExIntent.SetAudioMediaFilter, ExIntent.SearchAudioSources,
+            is ExIntent.OpenAudioWork, ExIntent.CloseAudioDetail, is ExIntent.PlayAudioTrack -> Unit
             ExIntent.TogglePlay -> {
                 val s = state
                 // 起播等待 / 缓冲期间再点一次：立即取消 / 暂停，不等播放器真正进入播放态。
@@ -3322,8 +3322,13 @@ class ExpressiveBridge internal constructor(
     /** 插件化音源意图单独分发，避免主 send 方法超过 JVM 64KB 字节码上限。 */
     private fun handleAudioIntent(intent: ExIntent): Boolean = when (intent) {
         ExIntent.OpenAudioSources -> {
+            subReturn = ui.view
             ui = ui.copy(view = ExView.AudioSources, sheet = ExSheet.None)
             vm.musicHomeController.ensureHome()
+            true
+        }
+        is ExIntent.InstallLxScript -> {
+            vm.installLxScriptFromUri(intent.uri)
             true
         }
         is ExIntent.SetAudioQuery -> {
@@ -3476,7 +3481,7 @@ class ExpressiveBridge internal constructor(
                 vm.audioSourcesController.closeDetail()
                 ui
             }
-            s.view == ExView.AudioSources -> ui.copy(view = ExView.Settings, sheet = ExSheet.None)
+            s.view == ExView.AudioSources -> ui.copy(view = subReturn, sheet = ExSheet.None)
             // 离开统计视图时顺手收起明细选中态，下次进来回到默认「今天」
             s.view == ExView.Stats -> ui.copy(view = subReturn, sheet = ExSheet.None, statsDay = -1, statsDate = "")
             // 本地文件页内有浮层时先收浮层（录音浮层由录制状态驱动，不靠这一支）

@@ -1,6 +1,8 @@
 package com.myt.cover.theme.expressive
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -1587,6 +1589,9 @@ private fun ExSubsSections(state: ExUiState, send: (ExIntent) -> Unit) {
 @Composable
 private fun ExPluginsSections(state: ExUiState, send: (ExIntent) -> Unit) {
     val p = exPalette()
+    val lxPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) send(ExIntent.InstallLxScript(uri.toString()))
+    }
     ExSetSection("内置功能") {
         if (state.moduleTranscript) {
             ExActionRow(
@@ -1603,13 +1608,18 @@ private fun ExPluginsSections(state: ExUiState, send: (ExIntent) -> Unit) {
             )
         }
         ExActionRow(
-            label = "音源插件",
+            label = "音乐",
             value = "打开",
             onClick = { send(ExIntent.OpenAudioSources) },
         )
     }
     Spacer(Modifier.height(20.dp))
     ExSetSection("外部插件") {
+        ExActionRow(
+            label = "导入洛雪脚本",
+            value = "从文件",
+            onClick = { lxPicker.launch(arrayOf("*/*")) },
+        )
         ExActionRow(
             label = "安装插件",
             value = "从文件",

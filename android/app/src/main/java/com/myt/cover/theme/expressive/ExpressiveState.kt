@@ -2179,6 +2179,7 @@ sealed interface ExIntent {
     data class RemoveInstalledPlugin(val id: String) : ExIntent
     // ---- 插件化音源（搜索 / 详情 / 播放）----
     data object OpenAudioSources : ExIntent
+    data class InstallLxScript(val uri: String) : ExIntent
     data class SetAudioQuery(val query: String) : ExIntent
     data class SetAudioPluginFilter(val pluginId: String) : ExIntent
     data class SetAudioMediaFilter(val media: String) : ExIntent

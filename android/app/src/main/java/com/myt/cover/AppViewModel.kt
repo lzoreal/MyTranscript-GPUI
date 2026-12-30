@@ -994,12 +994,38 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** 刷新共享插件平台中已启用的 JS 音源（IO 线程访问 :plugin_host）。 */
     fun refreshPlatformAudioSources() {
         viewModelScope.launch(Dispatchers.IO) {
+            runCatching { com.myt.cover.plugin.PluginMusicHome.ensureInstalled(getApplication()) }
             runCatching { com.myt.cover.plugin.PluginPlatformAudio.refresh(getApplication()) }
             runCatching { com.myt.cover.plugin.PluginMusicHome.refresh(getApplication()) }
             withContext(Dispatchers.Main) {
                 platformAudioRev += 1
                 musicHomeController.onPluginRevisionChanged()
             }
+        }
+    }
+
+    /** 从系统文件选择器选中的 `.js` 直装洛雪音源并启用。 */
+    fun installLxScriptFromUri(uri: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = runCatching {
+                val ctx = getApplication<Application>()
+                val tmp = java.io.File(ctx.cacheDir, "lx-import-${System.currentTimeMillis()}.js")
+                ctx.contentResolver.openInputStream(Uri.parse(uri))?.use { input ->
+                    tmp.outputStream().use { output -> input.copyTo(output) }
+                } ?: error("无法读取所选文件")
+                try {
+                    com.myt.cover.plugin.PluginPlatformAudio.installLxScriptAndEnable(ctx, tmp.path)
+                } finally {
+                    tmp.delete()
+                }
+            }
+            withContext(Dispatchers.Main) {
+                result.onSuccess { summary ->
+                    val name = summary.optString("name").ifBlank { "洛雪音源" }
+                    toast("已导入并启用：$name")
+                }.onFailure { toast("导入洛雪脚本失败：${it.message ?: "未知错误"}") }
+            }
+            refreshPlatformAudioSources()
         }
     }
 
