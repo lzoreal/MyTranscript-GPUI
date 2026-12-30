@@ -1100,8 +1100,11 @@ impl PluginManager {
         }
         if matches!(method, "ui.render" | "ui.event")
             && !record.granted_permissions.contains(&Permission::UiSlots)
+            && !record.granted_permissions.contains(&Permission::UiOverlay)
         {
-            return Err(ManagerError::PermissionDenied("缺少 ui.slots 权限".to_string()));
+            return Err(ManagerError::PermissionDenied(
+                "缺少 ui.slots 或 ui.overlay 权限".to_string(),
+            ));
         }
         if method.starts_with("triggers.")
             && !record.granted_permissions.contains(&Permission::Background)
@@ -1160,6 +1163,102 @@ impl PluginManager {
     /// 把宿主组件事件（点击 / 切换等）回传给插件，由插件更新状态后重新渲染。
     pub fn dispatch_ui_event(&self, plugin_id: &str, event: Value) -> Result<Value, ManagerError> {
         self.invoke(plugin_id, "ui.event", event)
+    }
+
+    /// 渲染某个宿主插槽：返回所有声明该插槽且已授予 `ui.slots` 的启用插件的组件树。
+    pub fn render_slot(&self, slot: &str, params: Value) -> Result<Vec<SlotMount>, ManagerError> {
+        if !mt_plugin_protocol::is_known_slot(slot) {
+            return Err(ManagerError::InvalidRequest(format!("未知宿主插槽：{slot}")));
+        }
+        let records: Vec<PluginRecord> = self
+            .inner
+            .registry
+            .lock()
+            .map_err(|_| ManagerError::Io("插件注册表锁异常".to_string()))?
+            .plugins
+            .values()
+            .filter(|record| {
+                record.enabled
+                    && record.manifest.runtime == RuntimeKind::QuickJs
+                    && record.granted_permissions.contains(&Permission::UiSlots)
+                    && record.manifest.ui.slots.iter().any(|s| s == slot)
+            })
+            .cloned()
+            .collect();
+        let mut out = Vec::new();
+        for record in records {
+            let mut request = params.as_object().cloned().unwrap_or_default();
+            request.insert("slot".to_string(), Value::String(slot.to_string()));
+            request.insert("pluginId".to_string(), Value::String(record.manifest.id.clone()));
+            let result = self
+                .invoke(&record.manifest.id, "ui.render", Value::Object(request))
+                .and_then(|value| {
+                    let node: UiNode = serde_json::from_value(value).map_err(|err| {
+                        ManagerError::InvalidUi(format!("插件 UI 组件树无效：{err}"))
+                    })?;
+                    validate_ui_tree(&node).map_err(ManagerError::InvalidUi)?;
+                    Ok(node)
+                });
+            if let Ok(tree) = result {
+                out.push(SlotMount {
+                    plugin_id: record.manifest.id.clone(),
+                    plugin_name: record.manifest.name.clone(),
+                    slot: slot.to_string(),
+                    tree,
+                });
+            }
+        }
+        out.sort_by(|a, b| a.plugin_id.cmp(&b.plugin_id));
+        Ok(out)
+    }
+
+    /// 渲染全局浮层：只返回声明并获授 `ui.overlay` 的插件，宿主负责归属标题条、
+    /// 关闭入口与置顶保护。任一浮层渲染失败会被跳过，不影响其他插件。
+    pub fn render_overlays(&self) -> Result<Vec<OverlayMount>, ManagerError> {
+        let records: Vec<PluginRecord> = self
+            .inner
+            .registry
+            .lock()
+            .map_err(|_| ManagerError::Io("插件注册表锁异常".to_string()))?
+            .plugins
+            .values()
+            .filter(|record| {
+                record.enabled
+                    && record.manifest.runtime == RuntimeKind::QuickJs
+                    && record.granted_permissions.contains(&Permission::UiOverlay)
+                    && !record.manifest.ui.overlays.is_empty()
+            })
+            .cloned()
+            .collect();
+        let mut out = Vec::new();
+        for record in records {
+            for overlay in &record.manifest.ui.overlays {
+                let result = self
+                    .invoke(
+                        &record.manifest.id,
+                        "ui.render",
+                        json!({ "overlay": overlay, "pluginId": record.manifest.id }),
+                    )
+                    .and_then(|value| {
+                        let node: UiNode = serde_json::from_value(value).map_err(|err| {
+                            ManagerError::InvalidUi(format!("插件 UI 组件树无效：{err}"))
+                        })?;
+                        validate_ui_tree(&node).map_err(ManagerError::InvalidUi)?;
+                        Ok(node)
+                    });
+                if let Ok(tree) = result {
+                    out.push(OverlayMount {
+                        plugin_id: record.manifest.id.clone(),
+                        plugin_name: record.manifest.name.clone(),
+                        overlay: overlay.clone(),
+                        tree,
+                        dismissible: true,
+                    });
+                }
+            }
+        }
+        out.sort_by(|a, b| a.plugin_id.cmp(&b.plugin_id).then(a.overlay.cmp(&b.overlay)));
+        Ok(out)
     }
 
     fn ensure_host(&self) -> Result<Arc<dyn HostTransport>, ManagerError> {
@@ -1328,6 +1427,25 @@ impl Drop for PluginManager {
             }
         }
     }
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SlotMount {
+    pub plugin_id: String,
+    pub plugin_name: String,
+    pub slot: String,
+    pub tree: UiNode,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OverlayMount {
+    pub plugin_id: String,
+    pub plugin_name: String,
+    pub overlay: String,
+    pub tree: UiNode,
+    pub dismissible: bool,
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]

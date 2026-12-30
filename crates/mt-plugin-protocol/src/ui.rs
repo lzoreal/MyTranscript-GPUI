@@ -7,6 +7,37 @@ pub const MAX_UI_DEPTH: usize = 16;
 pub const MAX_UI_NODES: usize = 300;
 pub const MAX_UI_STRING_CHARS: usize = 4000;
 
+/// 宿主公布的插槽名。插件只能在清单 `ui.slots` 中声明这些挂载点。
+pub const HOST_SLOTS: &[&str] = &[
+    "settings.plugins",
+    "player.footer",
+    "library.header",
+    "discover.banner",
+];
+
+pub fn is_known_slot(name: &str) -> bool {
+    HOST_SLOTS.contains(&name)
+}
+
+/// 校验插件声明的全局浮层标识：小写字母、数字、点、横线或下划线，1–40 个字符。
+pub fn valid_overlay_name(name: &str) -> bool {
+    let len = name.len();
+    (1..=40).contains(&len)
+        && name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '-' | '_'))
+}
+
+/// 清单 `ui` 段：声明要挂载的宿主插槽与全局浮层。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginUiSpec {
+    #[serde(default)]
+    pub slots: Vec<String>,
+    #[serde(default)]
+    pub overlays: Vec<String>,
+}
+
 /// 宿主组件目录。插件只能使用这些语义组件，不能自带 HTML / 原生视图。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

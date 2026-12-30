@@ -1,6 +1,7 @@
 //! 插件清单、版本兼容窗口与旧版声明式音源清单迁移。
 
 use crate::permission::Permission;
+use crate::ui::{HOST_SLOTS, PluginUiSpec, is_known_slot, valid_overlay_name};
 use mt_core::audio_plugins::{AudioPluginDoc, AudioSourceSpec, parse_plugin_doc, validate_spec};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -83,6 +84,8 @@ pub struct PluginManifest {
     pub permissions: Vec<Permission>,
     #[serde(default)]
     pub compatibility: Compatibility,
+    #[serde(default)]
+    pub ui: PluginUiSpec,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audio_source: Option<AudioSourceSpec>,
     /// 后台 / 生命周期触发规则；非空时必须声明 background 权限。
@@ -234,6 +237,41 @@ impl PluginManifest {
         if self.triggers.len() > MAX_TRIGGERS {
             return Err(format!("插件 triggers 不能超过 {MAX_TRIGGERS} 条"));
         }
+        if self.ui.slots.len() > HOST_SLOTS.len() {
+            return Err(format!("插件 ui.slots 不能超过 {} 条", HOST_SLOTS.len()));
+        }
+        let mut seen_slots = std::collections::HashSet::new();
+        for slot in &self.ui.slots {
+            if !is_known_slot(slot) {
+                return Err(format!(
+                    "未知宿主插槽：{slot}（可选：{}）",
+                    HOST_SLOTS.join("、")
+                ));
+            }
+            if !seen_slots.insert(slot.as_str()) {
+                return Err(format!("插件 ui.slots 重复声明：{slot}"));
+            }
+        }
+        if !self.ui.slots.is_empty() && !self.permissions.contains(&Permission::UiSlots) {
+            return Err("声明 ui.slots 的插件必须申请 ui.slots 权限".into());
+        }
+        if self.ui.overlays.len() > 4 {
+            return Err("插件 ui.overlays 不能超过 4 条".into());
+        }
+        let mut seen_overlays = std::collections::HashSet::new();
+        for overlay in &self.ui.overlays {
+            if !valid_overlay_name(overlay) {
+                return Err(format!(
+                    "浮层标识无效：{overlay}（需为 1–40 位小写字母、数字、点、横线或下划线）"
+                ));
+            }
+            if !seen_overlays.insert(overlay.as_str()) {
+                return Err(format!("插件 ui.overlays 重复声明：{overlay}"));
+            }
+        }
+        if !self.ui.overlays.is_empty() && !self.permissions.contains(&Permission::UiOverlay) {
+            return Err("声明 ui.overlays 的插件必须申请 ui.overlay 权限".into());
+        }
         let mut trigger_ids = std::collections::HashSet::new();
         for trigger in &self.triggers {
             let id_len = trigger.id.chars().count();
@@ -354,6 +392,7 @@ pub fn migrate_legacy_manifest(raw: &str) -> Result<PluginManifest, String> {
         entry: None,
         permissions,
         compatibility: Compatibility::default(),
+        ui: PluginUiSpec::default(),
         audio_source: Some(audio_source),
         triggers: Vec::new(),
         author: old.author,
@@ -417,6 +456,7 @@ mod tests {
             entry: Some(entry.into()),
             permissions: vec![Permission::NetworkHttp, Permission::AudioMusic],
             compatibility: Compatibility::default(),
+            ui: PluginUiSpec::default(),
             audio_source: None,
             triggers: Vec::new(),
             author: "test".into(),
@@ -479,6 +519,26 @@ mod tests {
         manifest.compatibility.lx = false;
         manifest.permissions.retain(|p| *p != Permission::NetworkHttp);
         assert!(manifest.validate(1).unwrap_err().contains("network.http"));
+    }
+
+    #[test]
+    fn ui_slots_and_overlays_require_known_names_and_permissions() {
+        let mut manifest = quickjs_manifest("main.js");
+        manifest.ui.slots = vec!["player.footer".into()];
+        assert!(manifest.validate(1).unwrap_err().contains("ui.slots 权限"));
+        manifest.permissions.push(Permission::UiSlots);
+        assert!(manifest.validate(1).is_ok());
+        manifest.ui.slots = vec!["unknown.slot".into()];
+        assert!(manifest.validate(1).unwrap_err().contains("未知宿主插槽"));
+        manifest.ui.slots = vec!["player.footer".into(), "player.footer".into()];
+        assert!(manifest.validate(1).unwrap_err().contains("重复"));
+        manifest.ui.slots.clear();
+        manifest.ui.overlays = vec!["now-playing-banner".into()];
+        assert!(manifest.validate(1).unwrap_err().contains("ui.overlay 权限"));
+        manifest.permissions.push(Permission::UiOverlay);
+        assert!(manifest.validate(1).is_ok());
+        manifest.ui.overlays = vec!["Bad Name".into()];
+        assert!(manifest.validate(1).unwrap_err().contains("浮层标识无效"));
     }
 
     #[test]

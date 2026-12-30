@@ -22,7 +22,7 @@ pub use rpc::{
     host_methods, plugin_methods,
 };
 pub use ui::{
-    MAX_UI_DEPTH, MAX_UI_NODES, MAX_UI_STRING_CHARS, UiComponent, UiNode, UiTreeStats,
-    validate_ui_tree,
+    HOST_SLOTS, MAX_UI_DEPTH, MAX_UI_NODES, MAX_UI_STRING_CHARS, PluginUiSpec, UiComponent,
+    UiNode, UiTreeStats, is_known_slot, valid_overlay_name, validate_ui_tree,
 };
 pub use frame::{MAX_FRAME_BYTES, read_frame, write_frame};

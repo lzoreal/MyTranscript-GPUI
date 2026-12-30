@@ -379,7 +379,7 @@ mod layout;
 mod ops;
 mod page;
 mod pane_misc;
-mod pane_model;
+pub(crate) mod pane_model;
 mod pane_play;
 mod pane_reader;
 mod pane_theme;

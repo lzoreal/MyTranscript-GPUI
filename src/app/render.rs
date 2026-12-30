@@ -874,6 +874,9 @@ impl Render for AppState {
             if let Some(ask) = self.excerpt_clear_layer(&p, cx) {
                 root = root.child(ask);
             }
+            if let Some(overlay) = self.plugin_overlay_layer(&p, cx) {
+                root = root.child(overlay);
+            }
             if let Some(confirm) = self.confirm_layer(&p, cx) {
                 root = root.child(confirm);
             }
@@ -1063,6 +1066,9 @@ impl Render for AppState {
         // 摘录本「清空全部？」确认层（真壳走 confirm()，这里画同语义卡片）
         if let Some(ask) = self.excerpt_clear_layer(&p, cx) {
             root = root.child(ask);
+        }
+        if let Some(overlay) = self.plugin_overlay_layer(&p, cx) {
+            root = root.child(overlay);
         }
         if let Some(confirm) = self.confirm_layer(&p, cx) {
             root = root.child(confirm);

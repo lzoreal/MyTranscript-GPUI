@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use mt_plugin_manager::{
-    ManagerConfig, ManagerError, Permission, PluginManager, PluginSummary, UiNode,
+    ManagerConfig, ManagerError, OverlayMount, Permission, PluginManager, PluginSummary, UiNode,
 };
 
 const SAMPLE_ID: &str = "archive-audio";
@@ -27,6 +27,8 @@ pub struct PanelState {
     pub checked: Vec<Permission>,
     pub preview_id: Option<String>,
     pub preview_tree: Option<Result<UiNode, String>>,
+    pub overlay_cache: Vec<OverlayMount>,
+    pub hidden_overlays: HashSet<String>,
     pub error: Option<String>,
 }
 
@@ -141,10 +143,12 @@ pub fn start() -> Result<Arc<PluginManager>, String> {
                             .map(|d| d.as_millis() as u64)
                             .unwrap_or(0);
                         let _ = manager.pump_triggers(now_ms);
+                        refresh_overlays(manager);
                     }
                 }
             });
     });
+    refresh_overlays(&manager);
     Ok(manager)
 }
 
@@ -171,8 +175,49 @@ pub fn panel_snapshot() -> PanelState {
         checked: state.checked.clone(),
         preview_id: state.preview_id.clone(),
         preview_tree: state.preview_tree.clone(),
+        overlay_cache: state.overlay_cache.clone(),
+        hidden_overlays: state.hidden_overlays.clone(),
         error: state.error.clone(),
     }
+}
+
+/// 后台刷新全局浮层缓存；由看门狗线程调用，渲染线程只读缓存。
+pub fn refresh_overlays(manager: &PluginManager) {
+    if let Ok(mounts) = manager.render_overlays()
+        && let Ok(mut state) = panel().lock()
+    {
+        state.overlay_cache = mounts;
+    }
+}
+
+/// 当前可见的插件全局浮层（用户关闭过的本次运行内隐藏）。
+pub fn visible_overlays() -> Vec<OverlayMount> {
+    let state = panel().lock().unwrap_or_else(|e| e.into_inner());
+    state
+        .overlay_cache
+        .iter()
+        .filter(|m| !state.hidden_overlays.contains(&overlay_key(&m.plugin_id, &m.overlay)))
+        .cloned()
+        .collect()
+}
+
+pub fn hide_overlay(plugin_id: &str, overlay: &str) {
+    let mut state = panel().lock().unwrap_or_else(|e| e.into_inner());
+    state.hidden_overlays.insert(overlay_key(plugin_id, overlay));
+}
+
+fn overlay_key(plugin_id: &str, overlay: &str) -> String {
+    format!("{plugin_id}:{overlay}")
+}
+
+/// 渲染宿主插槽内容；单个插件渲染失败会被管理器跳过。
+pub fn slot_mounts(slot: &str) -> Vec<mt_plugin_manager::SlotMount> {
+    let Ok(manager) = manager() else {
+        return Vec::new();
+    };
+    manager
+        .render_slot(slot, serde_json::json!({}))
+        .unwrap_or_default()
 }
 
 pub fn host_running() -> bool {

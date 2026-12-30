@@ -965,11 +965,38 @@ pub(crate) fn pane_plugins(&mut self, p: &Palette, cx: &mut Context<Self>) -> Di
                 .child(sw);
             out = out.child(row);
         }
+        let slot_mounts = ps::slot_mounts("settings.plugins");
+        if !slot_mounts.is_empty() {
+            let mut slot_box = div()
+                .mt(px(18.))
+                .flex()
+                .flex_col()
+                .gap(px(8.))
+                .child(
+                    div()
+                        .text_size(crate::ui::fs(12.5))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .line_height(crate::ui::fs(17.5))
+                        .text_color(p.ink)
+                        .child("插件插槽"),
+                );
+            for mount in &slot_mounts {
+                slot_box = slot_box.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(6.))
+                        .child(pill(format!("{} · settings.plugins", mount.plugin_name)))
+                        .child(plugin_ui_node(p, &mount.tree, &mount.plugin_id, cx)),
+                );
+            }
+            out = out.child(slot_box);
+        }
         out
     }
 }
 
-fn plugin_ui_node(
+pub(crate) fn plugin_ui_node(
     p: &Palette,
     node: &mt_plugin_manager::UiNode,
     plugin_id: &str,
