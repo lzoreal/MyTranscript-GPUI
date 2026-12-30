@@ -236,8 +236,155 @@ function aesCbcPkcs7(plainBytes, keyBytes, ivBytes) {
   return out;
 }
 
+function aesEcbPkcs7(plainBytes, keyBytes) {
+  const pad = 16 - (plainBytes.length % 16);
+  const padded = new Uint8Array(plainBytes.length + pad);
+  padded.set(plainBytes);
+  for (let i = plainBytes.length; i < padded.length; i++) padded[i] = pad;
+  const sbox = aesSbox();
+  const roundKeys = aes128ExpandKey(keyBytes);
+  const out = new Uint8Array(padded.length);
+  for (let off = 0; off < padded.length; off += 16) {
+    const block = new Uint8Array(16);
+    for (let i = 0; i < 16; i++) block[i] = padded[off + i];
+    out.set(aes128EncryptBlock(block, roundKeys, sbox), off);
+  }
+  return out;
+}
+
+function bytesToHexUpper(bytes) {
+  let out = "";
+  for (let i = 0; i < bytes.length; i++) {
+    out += (bytes[i] < 16 ? "0" : "") + bytes[i].toString(16).toUpperCase();
+  }
+  return out;
+}
+
+const MD5_SHIFTS = [
+  7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22,
+  5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20,
+  4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23,
+  6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21,
+];
+let md5KCache = null;
+function md5K() {
+  if (md5KCache) return md5KCache;
+  const k = new Uint32Array(64);
+  for (let i = 0; i < 64; i++) k[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 4294967296) >>> 0;
+  md5KCache = k;
+  return k;
+}
+
+function md5Hex(text) {
+  const bytes = utf8Bytes(text);
+  const len = bytes.length;
+  const paddedLen = (((len + 8) >>> 6) + 1) << 6;
+  const data = new Uint8Array(paddedLen);
+  data.set(bytes);
+  data[len] = 0x80;
+  const bitLo = (len << 3) >>> 0;
+  const bitHi = Math.floor(len / 0x20000000) >>> 0;
+  for (let i = 0; i < 4; i++) {
+    data[paddedLen - 8 + i] = (bitLo >>> (8 * i)) & 0xff;
+    data[paddedLen - 4 + i] = (bitHi >>> (8 * i)) & 0xff;
+  }
+  let a0 = 0x67452301, b0 = 0xefcdab89, c0 = 0x98badcfe, d0 = 0x10325476;
+  const k = md5K();
+  const m = new Uint32Array(16);
+  for (let off = 0; off < paddedLen; off += 64) {
+    for (let i = 0; i < 16; i++) {
+      const p = off + i * 4;
+      m[i] = (data[p] | (data[p + 1] << 8) | (data[p + 2] << 16) | (data[p + 3] << 24)) >>> 0;
+    }
+    let A = a0, B = b0, C = c0, D = d0;
+    for (let i = 0; i < 64; i++) {
+      let F, g;
+      if (i < 16) { F = (B & C) | (~B & D); g = i; }
+      else if (i < 32) { F = (D & B) | (~D & C); g = (5 * i + 1) % 16; }
+      else if (i < 48) { F = B ^ C ^ D; g = (3 * i + 5) % 16; }
+      else { F = C ^ (B | ~D); g = (7 * i) % 16; }
+      F = F >>> 0;
+      const sum = (A + F + k[i] + m[g]) >>> 0;
+      const s = MD5_SHIFTS[(i >> 4) * 16 + (i % 4)];
+      const rot = ((sum << s) | (sum >>> (32 - s))) >>> 0;
+      const oldD = D;
+      D = C;
+      C = B;
+      B = (B + rot) >>> 0;
+      A = oldD;
+    }
+    a0 = (a0 + A) >>> 0;
+    b0 = (b0 + B) >>> 0;
+    c0 = (c0 + C) >>> 0;
+    d0 = (d0 + D) >>> 0;
+  }
+  const out = new Uint8Array(16);
+  const words = [a0, b0, c0, d0];
+  for (let w = 0; w < 4; w++) {
+    for (let i = 0; i < 4; i++) out[w * 4 + i] = (words[w] >>> (8 * i)) & 0xff;
+  }
+  let hex = "";
+  for (let i = 0; i < out.length; i++) hex += (out[i] < 16 ? "0" : "") + out[i].toString(16);
+  return hex;
+}
+
 const WEAPI_PRESET_KEY = utf8Bytes("0CoJUm6Qyw8W8jud");
 const WEAPI_IV = utf8Bytes("0102030405060708");
+const EAPI_KEY = utf8Bytes("e82ckenh8dichen8");
+const NETEASE_APP_VER = "3.1.17.204416";
+const NETEASE_APP_OSVER = "Microsoft-Windows-10-Professional-build-19045-64bit";
+const NETEASE_APP_UA = "Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Safari/537.36 Chrome/91.0.4472.164 NeteaseMusicDesktop/" + NETEASE_APP_VER;
+const NETEASE_DEVICE_COOKIE_KEYS = {
+  os: true,
+  appver: true,
+  osver: true,
+  channel: true,
+  deviceId: true,
+  versioncode: true,
+  resolution: true,
+};
+
+function eapiEncrypt(path, payload) {
+  const data = JSON.stringify(payload || {});
+  const apiPath = String(path).replace("/eapi", "/api");
+  const digest = md5Hex("nobody" + apiPath + "use" + data + "md5forencrypt");
+  const message = apiPath + "-36cd479b6b5-" + data + "-36cd479b6b5-" + digest;
+  return bytesToHexUpper(aesEcbPkcs7(utf8Bytes(message), EAPI_KEY));
+}
+
+function randomDeviceId() {
+  const alphabet = "0123456789ABCDEF";
+  let out = "";
+  for (let i = 0; i < 52; i++) out += alphabet.charAt(Math.floor(Math.random() * 16));
+  return out;
+}
+
+function neteaseEapiHeader(jar, deviceId) {
+  const snapshot = cleanJar(jar);
+  const id = String(deviceId || snapshot.deviceId || randomDeviceId());
+  const now = Date.now();
+  return {
+    os: snapshot.os || "pc",
+    appver: snapshot.appver || NETEASE_APP_VER,
+    osver: snapshot.osver || NETEASE_APP_OSVER,
+    channel: snapshot.channel || "netease",
+    deviceId: id,
+    versioncode: snapshot.versioncode || "140",
+    resolution: snapshot.resolution || "1920x1080",
+    mobilename: "",
+    buildver: String(Math.floor(now / 1000)),
+    __csrf: "",
+    requestId: now + "_" + String(now % 1000).padStart(4, "0"),
+  };
+}
+
+function stripNeteaseDeviceCookies(jar) {
+  const out = {};
+  Object.keys(jar || {}).forEach((key) => {
+    if (!NETEASE_DEVICE_COOKIE_KEYS[key]) out[key] = jar[key];
+  });
+  return cleanJar(out);
+}
 const WEAPI_RSA_MODULUS = BigInt("0x00e0b509f6259df8642dbc35662901477df22677ec152b5ff68ace615bb7b725152b3ab17a876aea8a5aa76d2e417629ec4ee341f56135fccf695280104e0312ecbda92557c93870114af6c9d05c4f7f0c3685b7a46bee255932575cce10b424d813cfe4875d3e82047b97ddef52741d546b8e289dc6935b3ece0462db0a22b8e7");
 const WEAPI_RSA_EXPONENT = 65537n;
 
@@ -317,6 +464,21 @@ function neteaseWeapiPost(path, params, jar, extraHeaders, timeoutMs) {
     Cookie: neteaseCookieHeader(jar, { os: "pc", appver: "8.10.35" }),
   }, extraHeaders || {});
   return req("POST", url, { headers, body, timeoutMs: timeoutMs || 12000 });
+}
+
+function neteaseEapiPost(path, payload, jar, timeoutMs) {
+  const encrypted = eapiEncrypt(path, payload);
+  const body = "params=" + encodeURIComponent(encrypted);
+  const headers = {
+    Accept: "*/*",
+    "Accept-Language": "zh-CN,zh-Hans;q=0.9",
+    Referer: "https://music.163.com/",
+    Origin: "https://music.163.com",
+    "Content-Type": "application/x-www-form-urlencoded",
+    "User-Agent": NETEASE_APP_UA,
+    Cookie: cookieString(cleanJar(jar)),
+  };
+  return req("POST", "https://interface.music.163.com" + path, { headers, body, timeoutMs: timeoutMs || 12000 });
 }
 
 function neteaseApiGet(path, jar, extraHeaders) {
@@ -420,6 +582,30 @@ function qqUinFromCookie(jar) {
   return String(uin).replace(/^o/, "");
 }
 
+async function neteaseQrApp() {
+  const deviceId = randomDeviceId();
+  const jar = {
+    os: "pc",
+    appver: NETEASE_APP_VER,
+    osver: NETEASE_APP_OSVER,
+    channel: "netease",
+    deviceId,
+    versioncode: "140",
+    resolution: "1920x1080",
+  };
+  const res = await neteaseEapiPost(
+    "/eapi/login/qrcode/unikey",
+    { type: 3, header: neteaseEapiHeader(jar, deviceId) },
+    jar,
+  );
+  if (res.status < 200 || res.status >= 300) throw new Error("网易云二维码接口返回 " + res.status);
+  const data = jsonBody(res);
+  const key = String(data.unikey || "");
+  if (!key) throw new Error(String(data.message || data.msg || "网易云没有返回二维码 key"));
+  mergeResponseCookies(res, jar);
+  return { key, jar: cleanJar(jar), channel: "app", deviceId };
+}
+
 async function neteaseQrWeapi() {
   const jar = {};
   const res = await neteaseWeapiPost("/weapi/login/qrcode/unikey", { type: 1, noCheckToken: true }, jar, { "x-loginmethod": "QrCode" });
@@ -444,15 +630,20 @@ async function neteaseQrApi() {
 
 async function neteaseLoginQr() {
   let created;
-  let weapiError = null;
+  let firstError = null;
   try {
-    created = await neteaseQrWeapi();
+    // 客户端（EAPI）通道不需要易盾设备令牌，扫码后状态回报最稳定，优先使用。
+    created = await neteaseQrApp();
   } catch (err) {
-    weapiError = err;
+    firstError = err;
     try {
-      created = await neteaseQrApi();
-    } catch (apiError) {
-      throw apiError || weapiError;
+      created = await neteaseQrWeapi();
+    } catch (weapiError) {
+      try {
+        created = await neteaseQrApi();
+      } catch (apiError) {
+        throw apiError || weapiError || firstError;
+      }
     }
   }
   const jar = cleanJar(created.jar);
@@ -461,7 +652,8 @@ async function neteaseLoginQr() {
     jar,
     cookie: cookieString(jar),
     channel: created.channel,
-    chainId: "v1_" + randomBase62(16) + "_web_login_" + Date.now(),
+    deviceId: created.deviceId || jar.deviceId || "",
+    chainId: created.channel === "weapi" ? "v1_" + randomBase62(16) + "_web_login_" + Date.now() : "",
     createdAt: Date.now(),
     glitches: 0,
     confirmed: 0,
@@ -488,6 +680,7 @@ function loadNeteasePending(payload) {
   if (!pending.jar) pending.jar = jarFromCookieHeader(pending.cookie || "");
   pending.jar = cleanJar(pending.jar);
   if (!pending.channel) pending.channel = "api";
+  if (!pending.deviceId) pending.deviceId = pending.jar.deviceId || "";
   pending.glitches = Number(pending.glitches) || 0;
   pending.confirmed = Number(pending.confirmed) || 0;
   const requestKey = String((payload && payload.key) || "");
@@ -496,7 +689,7 @@ function loadNeteasePending(payload) {
 }
 
 async function buildNeteaseAuth(jar) {
-  const clean = cleanJar(jar);
+  const clean = stripNeteaseDeviceCookies(jar);
   const cookie = cookieString(clean) + (Object.keys(clean).length ? "; os=pc; appver=8.10.35" : "os=pc; appver=8.10.35");
   let account = null;
   let warning = "";
@@ -526,7 +719,16 @@ async function pollNetease(payload) {
   let res;
   let data;
   try {
-    if (pending.channel === "weapi") {
+    if (pending.channel === "app") {
+      const header = neteaseEapiHeader(pending.jar, pending.deviceId);
+      res = await neteaseEapiPost(
+        "/eapi/login/qrcode/client/login",
+        { key: pending.key, type: 3, header },
+        pending.jar,
+      );
+      if (res.status < 200 || res.status >= 300) throw new Error("网易云登录状态接口返回 " + res.status);
+      data = jsonBody(res);
+    } else if (pending.channel === "weapi") {
       const weapiHeaders = { "x-loginmethod": "QrCode" };
       if (pending.chainId) weapiHeaders["x-login-chain-id"] = pending.chainId;
       res = await neteaseWeapiPost(
@@ -1562,12 +1764,19 @@ export const __test = {
   weapiEncrypt,
   weapiRsaEncrypt,
   aesCbcPkcs7,
+  aesEcbPkcs7,
   base64FromBytes,
+  bytesToHexUpper,
+  md5Hex,
+  eapiEncrypt,
   utf8Bytes,
+  neteaseEapiPost,
+  neteaseQrApp,
   neteaseQrWeapi,
   neteaseQrApi,
   neteaseLoginQr,
   pollNetease,
+  stripNeteaseDeviceCookies,
   qqLoginQr,
   pollQq,
   parsePtuiCb,

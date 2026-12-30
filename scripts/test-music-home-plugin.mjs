@@ -91,17 +91,34 @@ function assertCrypto(t) {
   const payload = t.weapiEncrypt({ type: 1, noCheckToken: true });
   assert.match(payload.params, /^[A-Za-z0-9+/]+=*$/);
   assert.match(payload.encSecKey, /^[0-9a-f]{256}$/);
+
+  for (const text of ["", "abc", "nobody/api/use{}md5forencrypt", "网易云音乐 EAPI 测试"]) {
+    const expectedMd5 = crypto.createHash("md5").update(text, "utf8").digest("hex");
+    assert.equal(t.md5Hex(text), expectedMd5, `md5 mismatch for ${text}`);
+  }
+  const eapiPath = "/eapi/login/qrcode/unikey";
+  const eapiPayload = { type: 3, header: { os: "pc", deviceId: "A".repeat(52), requestId: "1_0001" } };
+  const apiPath = eapiPath.replace("/eapi", "/api");
+  const eapiData = JSON.stringify(eapiPayload);
+  const eapiDigest = crypto.createHash("md5").update(`nobody${apiPath}use${eapiData}md5forencrypt`, "utf8").digest("hex");
+  const eapiMessage = `${apiPath}-36cd479b6b5-${eapiData}-36cd479b6b5-${eapiDigest}`;
+  const eapiCipher = crypto.createCipheriv("aes-128-ecb", Buffer.from("e82ckenh8dichen8", "utf8"), null);
+  const expectedEapi = Buffer.concat([eapiCipher.update(eapiMessage, "utf8"), eapiCipher.final()]).toString("hex").toUpperCase();
+  assert.equal(t.eapiEncrypt(eapiPath, eapiPayload), expectedEapi);
 }
 
 async function testNeteaseQr() {
   let state = "801";
   const router = makeRouter(async (req, n) => {
-    if (req.url.includes("/weapi/login/qrcode/unikey")) {
+    if (req.url === "https://interface.music.163.com/eapi/login/qrcode/unikey") {
+      assert.match(req.body, /^params=[0-9A-F]+$/);
+      assert.match(req.headers.Cookie || "", /deviceId=[0-9A-F]{52}/);
+      assert.match(req.headers.Cookie || "", /appver=3\.1\.17\.204416/);
       return jsonResponse({ code: 200, unikey: "NE-KEY-1" }, { "set-cookie": "NMTID=abc; Path=/" });
     }
-    if (req.url.includes("/weapi/login/qrcode/client/login")) {
-      assert.match(req.body, /params=/);
-      assert.match(req.body, /encSecKey=/);
+    if (req.url === "https://interface.music.163.com/eapi/login/qrcode/client/login") {
+      assert.match(req.body, /^params=[0-9A-F]+$/);
+      assert.match(req.headers.Cookie || "", /deviceId=[0-9A-F]{52}/);
       assert.match(req.headers.Cookie || "", /NMTID=abc/);
       if (state === "801") return jsonResponse({ code: 801, message: "等待扫码" });
       if (state === "802") return jsonResponse({ code: 802, message: "已扫描" });
@@ -116,6 +133,7 @@ async function testNeteaseQr() {
     }
     if (req.url.includes("/api/nuser/account/get")) {
       assert.match(req.headers.Cookie || "", /MUSIC_U=/);
+      assert.doesNotMatch(req.headers.Cookie || "", /deviceId=/);
       return jsonResponse({ account: { id: 424242 }, profile: { nickname: "测试云村", avatarUrl: "https://example.com/a.jpg" } });
     }
     throw new Error("unexpected request " + req.method + " " + req.url);
@@ -129,7 +147,8 @@ async function testNeteaseQr() {
   assert.equal(qr.key, "NE-KEY-1");
   assert.match(qr.imageUrl, /api\.qrserver\.com/);
   const pending = JSON.parse(plugin.storageMap.get("login.netease"));
-  assert.equal(pending.channel, "weapi");
+  assert.equal(pending.channel, "app");
+  assert.match(pending.deviceId, /^[0-9A-F]{52}$/);
   assert.equal(pending.jar.NMTID, "abc");
 
   assert.equal((await plugin.register.loginPoll({ provider: "netease", key: "other" })).state, "stale");
@@ -162,6 +181,8 @@ async function testNeteaseQr() {
   assert.equal(res.account.nickname, "测试云村");
   assert.match(t.getAuth("netease").cookie, /MUSIC_U=music-token/);
   assert.match(t.getAuth("netease").cookie, /os=pc/);
+  assert.doesNotMatch(t.getAuth("netease").cookie, /deviceId=/);
+  assert.equal(t.getAuth("netease").jar.deviceId, undefined);
 
   // rejected code clears pending
   await plugin.register.loginQr({ provider: "netease" });
@@ -209,6 +230,25 @@ async function testNeteaseQr() {
   const qr4 = await plugin4.register.loginQr({ provider: "netease" });
   assert.equal(qr4.key, "NE-KEY-API");
   assert.equal(JSON.parse(plugin4.storageMap.get("login.netease")).channel, "api");
+
+  // EAPI fails -> weapi web channel succeeds and polls through weapi
+  const webRouter = makeRouter(async (req) => {
+    if (req.url.includes("/eapi/login/qrcode/unikey")) throw new Error("eapi blocked");
+    if (req.url.includes("/weapi/login/qrcode/unikey")) return jsonResponse({ code: 200, unikey: "NE-KEY-WEB" }, { "set-cookie": "NMTID=web; Path=/" });
+    if (req.url.includes("/weapi/login/qrcode/client/login")) {
+      assert.match(req.body, /encSecKey=/);
+      assert.equal(req.headers["x-loginmethod"], "QrCode");
+      assert.match(req.headers["x-login-chain-id"] || "", /^v1_.+_web_login_\d+$/);
+      return jsonResponse({ code: 801 });
+    }
+    throw new Error("unexpected " + req.url);
+  });
+  const plugin5 = loadPlugin(webRouter.http);
+  const qr5 = await plugin5.register.loginQr({ provider: "netease" });
+  assert.equal(qr5.key, "NE-KEY-WEB");
+  assert.equal(JSON.parse(plugin5.storageMap.get("login.netease")).channel, "weapi");
+  res = await plugin5.register.loginPoll({ provider: "netease", key: "NE-KEY-WEB" });
+  assert.equal(res.state, "waiting");
 }
 
 async function testQqQr() {

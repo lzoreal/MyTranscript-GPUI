@@ -72,14 +72,25 @@ impl HostBridge for MusicHost {
             "http.request" => {
                 self.http_calls.lock().unwrap().push(params.clone());
                 let url = params.get("url").and_then(Value::as_str).unwrap_or("");
-                if url.contains("/weapi/login/qrcode/unikey") {
+                if url == "https://interface.music.163.com/eapi/login/qrcode/unikey" {
+                    let body = params.get("body").and_then(Value::as_str).unwrap_or("");
+                    assert!(body.starts_with("params="), "body: {body}");
+                    let cookie = params
+                        .get("headers")
+                        .and_then(|h| h.get("Cookie"))
+                        .and_then(Value::as_str)
+                        .unwrap_or("");
+                    assert!(cookie.contains("deviceId="), "cookie: {cookie}");
                     return Ok(json!({
                         "status": 200,
                         "headers": { "set-cookie": "NMTID=quickjs-test; Path=/" },
                         "body": "{\"code\":200,\"unikey\":\"QUICKJS-KEY\"}"
                     }));
                 }
-                if url.contains("/weapi/login/qrcode/client/login") {
+                if url == "https://interface.music.163.com/eapi/login/qrcode/client/login" {
+                    let body = params.get("body").and_then(Value::as_str).unwrap_or("");
+                    assert!(body.starts_with("params="), "body: {body}");
+                    assert!(!body.contains("encSecKey="), "eapi must not send encSecKey: {body}");
                     let mut polls = self.polls.lock().unwrap();
                     *polls += 1;
                     if *polls == 1 {
@@ -145,21 +156,23 @@ fn music_home_login_qr_poll_runs_in_quickjs() {
         .and_then(Value::as_str)
         .expect("netease auth stored");
     assert!(auth.contains("MUSIC_U=quickjs-token"), "auth: {auth}");
+    assert!(!auth.contains("deviceId="), "device login cookie must not be saved: {auth}");
     let calls = host.http_calls.lock().unwrap();
     assert!(calls.iter().any(|call| {
         call.get("url")
             .and_then(Value::as_str)
-            .is_some_and(|u| u.contains("/weapi/login/qrcode/client/login"))
+            .is_some_and(|u| u == "https://interface.music.163.com/eapi/login/qrcode/client/login")
     }));
     let first_poll = calls
         .iter()
         .find(|call| {
             call.get("url")
                 .and_then(Value::as_str)
-                .is_some_and(|u| u.contains("/weapi/login/qrcode/client/login"))
+                .is_some_and(|u| u == "https://interface.music.163.com/eapi/login/qrcode/client/login")
         })
-        .expect("weapi poll request");
+        .expect("eapi poll request");
     let body = first_poll.get("body").and_then(Value::as_str).unwrap_or("");
-    assert!(body.contains("params="), "body: {body}");
-    assert!(body.contains("encSecKey="), "body: {body}");
+    assert!(body.starts_with("params="), "body: {body}");
+    assert!(!body.contains("encSecKey="), "body: {body}");
+    assert!(body[7..].chars().all(|c| c.is_ascii_hexdigit() || c == '%'), "body: {body}");
 }
