@@ -8,6 +8,10 @@
 # Rust JNI 静态注册按类名+方法名查找，必须保持 RustCore 全体成员原样。
 -keep class com.myt.cover.rust.RustCore { *; }
 
+# 凭据加解密仅由 Rust JNI 通过全限定名调用，Kotlin 侧没有直接引用；R8 会把它整类裁掉，
+# 导致 :plugin_host 首次写账号凭据时抛 ClassNotFoundException 崩溃。
+-keep class com.myt.cover.plugin.PluginCredentialStore { *; }
+
 # Vosk 通过 JNA 回调原生库并反射加载模型类，保留包内全部类与方法。
 -keep class org.vosk.** { *; }
 -keep class com.sun.jna.** { *; }

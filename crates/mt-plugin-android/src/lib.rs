@@ -30,6 +30,10 @@ const AGP_PLUGIN_VERSION: jint = 1;
 struct AndroidKeystoreProtector {
     vm: JavaVM,
     context: GlobalRef,
+    // 必须在 nativeStart 的 Java 调用线程上解析并缓存成 GlobalRef：
+    // 凭据读写发生在 Rust 自己 spawn 的线程上，那里 FindClass 只能看到 bootclasspath，
+    // 找不到 app 类会导致 :plugin_host 抛 ClassNotFoundException 直接崩溃。
+    keystore_class: GlobalRef,
 }
 
 fn hex_encode(bytes: &[u8]) -> String {
@@ -59,9 +63,6 @@ impl AndroidKeystoreProtector {
             .vm
             .attach_current_thread()
             .map_err(|err| format!("attach jni thread: {err}"))?;
-        let class = env
-            .find_class("com/myt/cover/plugin/PluginCredentialStore")
-            .map_err(|err| format!("find PluginCredentialStore: {err}"))?;
         let alias_js = env
             .new_string(alias)
             .map_err(|err| format!("alias string: {err}"))?;
@@ -70,18 +71,24 @@ impl AndroidKeystoreProtector {
             .map_err(|err| format!("input string: {err}"))?;
         let method_name = if method == "encrypt" { "encrypt" } else { "decrypt" };
         let sig = "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;";
-        let ret = env
-            .call_static_method(
-                class,
-                method_name,
-                sig,
-                &[
-                    JValue::Object(&self.context),
-                    JValue::Object(&alias_js),
-                    JValue::Object(&input_js),
-                ],
-            )
-            .map_err(|err| format!("keystore {method_name}: {err}"))?;
+        let ret = match env.call_static_method(
+            &self.keystore_class,
+            method_name,
+            sig,
+            &[
+                JValue::Object(&self.context),
+                JValue::Object(&alias_js),
+                JValue::Object(&input_js),
+            ],
+        ) {
+            Ok(ret) => ret,
+            Err(err) => {
+                // JNI 调用失败会留下 pending exception；不清掉的话线程返回 Java 边界时
+                // 会再次抛出并杀掉整个 :plugin_host 进程。
+                let _ = env.exception_clear();
+                return Err(format!("keystore {method_name}: {err}"));
+            }
+        };
         let obj = ret
             .l()
             .map_err(|_| format!("keystore {method_name} returned non-object"))?;
@@ -241,6 +248,21 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeStar
         Ok(v) => v,
         Err(err) => return to_jstring(&mut env, &error_json(&format!("global ref context: {err}"))),
     };
+    // 趁还在 Java 调用线程（FindClass 能沿调用方 ClassLoader 找到 app 类）把凭据类缓存下来，
+    // 后续网络/存储线程只用这个 GlobalRef 调静态方法。
+    let keystore_class = match env.find_class("com/myt/cover/plugin/PluginCredentialStore") {
+        Ok(class) => match env.new_global_ref(&class) {
+            Ok(v) => v,
+            Err(err) => {
+                let _ = env.exception_clear();
+                return to_jstring(&mut env, &error_json(&format!("global ref keystore: {err}")));
+            }
+        },
+        Err(err) => {
+            let _ = env.exception_clear();
+            return to_jstring(&mut env, &error_json(&format!("find PluginCredentialStore: {err}")));
+        }
+    };
     guard(&mut env, move || {
         {
             let slot = manager_slot()
@@ -253,6 +275,7 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeStar
         let protector: Arc<dyn CredentialProtector> = Arc::new(AndroidKeystoreProtector {
             vm,
             context: context_global,
+            keystore_class,
         });
         let mut config = ManagerConfig::new(
             PathBuf::from(&plugins_dir),
@@ -263,6 +286,11 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeStar
         config.embedded_host = Some(in_process_host_factory());
         config.legacy_audio_dir = Some(PathBuf::from(legacy_dir));
         config.capability_provider = Some(capability_provider());
+        // 洛雪脚本单次 musicUrl 解析内部最多尝试多个 upstream（每个 4~5s，总预算 8s）；
+        // 默认 10s 的 QuickJS 执行上限会在脚本自己的超时/重试逻辑跑完前把它打断。
+        // QQ 公开/算法歌单走 musicu 分页单页可能 8~13s，Kotlin 歌单桥接等待 30s，
+        // 宿主 QuickJS 执行上限放宽到 35s 才能让分页请求完整返回。
+        config.limits.invocation_timeout_ms = 35_000;
         let manager = Arc::new(
             PluginManager::new(config).map_err(|err| format!("初始化插件管理器失败：{err}"))?,
         );

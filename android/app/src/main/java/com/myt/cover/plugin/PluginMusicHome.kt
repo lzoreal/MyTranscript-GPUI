@@ -1,6 +1,7 @@
 package com.myt.cover.plugin
 
 import android.content.Context
+import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -156,7 +157,9 @@ object PluginMusicHome {
     fun loginPoll(context: Context, provider: String, key: String = ""): MusicPoll {
         val params = JSONObject().put("provider", provider)
         if (key.isNotBlank()) params.put("key", key)
-        val v = invoke(context, "music.loginPoll", params) as? JSONObject
+        // 扫码确认后的换凭据是一条 check_sig → login_jump → authorize → QQLogin 链路，
+        // 比普通轮询慢，给足插件执行上限（宿主内部为 20 秒）再多留一点桥接余量。
+        val v = invoke(context, "music.loginPoll", params, 25_000) as? JSONObject
             ?: return MusicPoll("error", "登录状态查询失败")
         return MusicPoll(str(v, "state"), str(v, "message"))
     }
@@ -199,10 +202,12 @@ object PluginMusicHome {
     }
 
     fun playlistTracks(context: Context, provider: String, id: String): List<MusicTrack> {
+        // QQ 部分公开/算法歌单要走 musicu 分页，单页可能 8~13 秒，给足 30 秒桥接上限。
         val v = invoke(
             context,
             "music.playlistTracks",
             JSONObject().put("provider", provider).put("id", id),
+            30_000,
         ) as? JSONObject ?: return emptyList()
         return parseTracks(v, provider)
     }
@@ -241,28 +246,42 @@ object PluginMusicHome {
                 .put("method", "sources.getStream")
                 .put("params", params)
             // 洛雪脚本会按优先级依次尝试多个 upstream（单个超时 4~5 秒），给足总等待时间。
-            val res = client.call("invoke", args, 45_000)
-            if (!res.optBoolean("ok")) {
+            // 宿主 HTTP 是同步桥接，脚本里的并发竞速在慢网下会退化成串行；首个音源偶发超时后
+            // 脚本已把慢线路记入失败/冷却，再解析一次往往能命中仍可用的线路，因此超时自动重试一次。
+            for (attempt in 1..2) {
+                val startedAt = System.currentTimeMillis()
+                val res = client.call("invoke", args, 45_000)
+                if (res.optBoolean("ok")) {
+                    val value = res.opt("value") as? JSONObject ?: break
+                    val url = first(value, "url", "streamUrl")
+                    if (url.startsWith("https://")) return url
+                    if (url.isNotEmpty()) last = "音源返回的播放地址必须使用 HTTPS"
+                    break
+                }
                 last = res.optString("error", last)
-                continue
+                val elapsed = System.currentTimeMillis() - startedAt
+                Log.w("MTMusicDebug", "resolve $id attempt=$attempt elapsed=${elapsed}ms err=$last")
+                if (attempt < 2 && last.contains("超时")) continue
+                break
             }
-            val value = res.opt("value") as? JSONObject ?: continue
-            val url = first(value, "url", "streamUrl")
-            if (url.startsWith("https://")) return url
-            if (url.isNotEmpty()) last = "音源返回的播放地址必须使用 HTTPS"
         }
         error(last)
     }
 
-    private fun invoke(context: Context, method: String, params: JSONObject): Any? {
+    private fun invoke(context: Context, method: String, params: JSONObject, timeoutMs: Long = 15_000): Any? {
         val id = pluginId ?: error("音乐首页插件未启用")
         val args = JSONObject().put("id", id).put("method", method).put("params", params)
-        return callValue(PluginHostClient.shared(context), "invoke", args)
+        return callValue(PluginHostClient.shared(context), "invoke", args, timeoutMs)
             ?: error("插件返回为空")
     }
 
-    private fun callValue(client: PluginHostClient, method: String, args: JSONObject = JSONObject()): Any? {
-        val res = client.call(method, args)
+    private fun callValue(
+        client: PluginHostClient,
+        method: String,
+        args: JSONObject = JSONObject(),
+        timeoutMs: Long = 15_000,
+    ): Any? {
+        val res = client.call(method, args, timeoutMs)
         if (!res.optBoolean("ok")) error(res.optString("error", "插件调用失败"))
         return res.opt("value")
     }

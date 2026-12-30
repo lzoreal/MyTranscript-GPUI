@@ -65,12 +65,17 @@ class PlaybackCoordinator(
         clearError()
         saveLastEpisode(episode.id)
         val duration = episode.durationSec * 1000L
-        val start = PlaybackRules.startPositionMs(
-            savedMs = progressOf(episode),
-            durationMs = duration,
-            fromBeginning = fromBeginning,
-            skipIntro = skipIntro(),
-        )
+        // 音乐单集（含单曲循环/重新点播）一律从头播：不续接历史进度，也不套用播客「跳过片头」。
+        val start = if (episode.id.startsWith(MUSIC_EPISODE_PREFIX)) {
+            0L
+        } else {
+            PlaybackRules.startPositionMs(
+                savedMs = progressOf(episode),
+                durationMs = duration,
+                fromBeginning = fromBeginning,
+                skipIntro = skipIntro(),
+            )
+        }
         playback.playEpisode(episode, show, start, speedForEpisode(episode), mediaUrlFor(episode))
     }
 

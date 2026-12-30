@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 use std::io::Read;
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, ToSocketAddrs};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs};
 use std::time::Duration;
 
 use mt_plugin_protocol::{RpcError, error_codes};
@@ -87,7 +87,14 @@ pub fn execute_http(policy: &HttpPolicy, params: &Value) -> Result<Value, RpcErr
         validate_public_https_url(&url)?;
         let agent = ureq::AgentBuilder::new()
             .redirects(0)
+            // ureq 2.x 的 .timeout() 不覆盖 connect 阶段，默认连接超时是 30s，
+            // 会超过 Android 插件宿主桥接的 15s 上限；connect 也必须收紧到同一预算。
+            .timeout_connect(timeout)
             .timeout(timeout)
+            // DNS 同时返回 AAAA/A 时优先 IPv4：部分网络到 IPv6 地址会黑洞，
+            // ureq 按返回顺序逐个 connect 且共用总预算，先试 IPv6 会把整个超时耗尽，
+            // 导致本可直连的网易云/音源接口全部“请求超时”。
+            .resolver(resolve_ipv4_first)
             .build();
 
         let response = send_request(&agent, &method, &url, &headers, body.as_deref())?;
@@ -139,6 +146,13 @@ pub fn execute_http(policy: &HttpPolicy, params: &Value) -> Result<Value, RpcErr
         }
         return Ok(reply);
     }
+}
+
+/// DNS 解析结果优先排列 IPv4，避免 IPv6 不可达时占满整次请求的超时预算。
+fn resolve_ipv4_first(netloc: &str) -> std::io::Result<Vec<SocketAddr>> {
+    let mut addrs: Vec<SocketAddr> = netloc.to_socket_addrs()?.collect();
+    addrs.sort_by_key(|addr| u8::from(addr.is_ipv6()));
+    Ok(addrs)
 }
 
 fn send_request(

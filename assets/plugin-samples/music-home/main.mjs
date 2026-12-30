@@ -334,6 +334,10 @@ const EAPI_KEY = utf8Bytes("e82ckenh8dichen8");
 const NETEASE_APP_VER = "3.1.17.204416";
 const NETEASE_APP_OSVER = "Microsoft-Windows-10-Professional-build-19045-64bit";
 const NETEASE_APP_UA = "Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Safari/537.36 Chrome/91.0.4472.164 NeteaseMusicDesktop/" + NETEASE_APP_VER;
+// 插件宿主单次调用有 10 秒 JS 预算、15 秒桥接上限；网易云登录的每一步都必须远低于这个预算。
+const NETEASE_QR_TIMEOUT_MS = 3500;
+const NETEASE_ACCOUNT_TIMEOUT_MS = 2500;
+const NETEASE_QR_MAX_GLITCHES = 8;
 const NETEASE_DEVICE_COOKIE_KEYS = {
   os: true,
   appver: true,
@@ -363,14 +367,15 @@ function neteaseEapiHeader(jar, deviceId) {
   const snapshot = cleanJar(jar);
   const id = String(deviceId || snapshot.deviceId || randomDeviceId());
   const now = Date.now();
+  // 与 NeriPlayer 的 NeteaseQrAppDevice 一致：设备字段是固定常量，不能被服务端下发的同名 Cookie 改写。
   return {
-    os: snapshot.os || "pc",
-    appver: snapshot.appver || NETEASE_APP_VER,
-    osver: snapshot.osver || NETEASE_APP_OSVER,
-    channel: snapshot.channel || "netease",
+    os: "pc",
+    appver: NETEASE_APP_VER,
+    osver: NETEASE_APP_OSVER,
+    channel: "netease",
     deviceId: id,
-    versioncode: snapshot.versioncode || "140",
-    resolution: snapshot.resolution || "1920x1080",
+    versioncode: "140",
+    resolution: "1920x1080",
     mobilename: "",
     buildver: String(Math.floor(now / 1000)),
     __csrf: "",
@@ -457,7 +462,8 @@ function neteaseWeapiPost(path, params, jar, extraHeaders, timeoutMs) {
   const body = "params=" + encodeURIComponent(encrypted.params) + "&encSecKey=" + encodeURIComponent(encrypted.encSecKey);
   const csrf = (jar && jar.__csrf) || "";
   const sep = path.indexOf("?") >= 0 ? "&" : "?";
-  const url = "https://music.163.com" + path + sep + "csrf_token=" + encodeURIComponent(csrf) + "&_=" + Date.now();
+  const query = (csrf ? "csrf_token=" + encodeURIComponent(csrf) + "&" : "") + "_=" + Date.now();
+  const url = "https://music.163.com" + path + sep + query;
   const headers = Object.assign({
     Referer: "https://music.163.com/",
     "Content-Type": "application/x-www-form-urlencoded",
@@ -469,16 +475,16 @@ function neteaseWeapiPost(path, params, jar, extraHeaders, timeoutMs) {
 function neteaseEapiPost(path, payload, jar, timeoutMs) {
   const encrypted = eapiEncrypt(path, payload);
   const body = "params=" + encodeURIComponent(encrypted);
+  // 对齐 NeriPlayer 的 executeEApiPost：桌面客户端 UA + Referer，不额外伪造 Origin。
   const headers = {
     Accept: "*/*",
     "Accept-Language": "zh-CN,zh-Hans;q=0.9",
     Referer: "https://music.163.com/",
-    Origin: "https://music.163.com",
     "Content-Type": "application/x-www-form-urlencoded",
     "User-Agent": NETEASE_APP_UA,
     Cookie: cookieString(cleanJar(jar)),
   };
-  return req("POST", "https://interface.music.163.com" + path, { headers, body, timeoutMs: timeoutMs || 12000 });
+  return req("POST", "https://interface.music.163.com" + path, { headers, body, timeoutMs: timeoutMs || NETEASE_QR_TIMEOUT_MS });
 }
 
 function neteaseApiGet(path, jar, extraHeaders) {
@@ -502,7 +508,7 @@ function neteaseTrack(s) {
   const singer = artists.map((a) => (a && (a.name || "")) || "").filter(Boolean).join(" / ");
   const album = (s.al && s.al.name) || (s.album && s.album.name) || "";
   const coverRaw = (s.al && s.al.picUrl) || (s.album && s.album.picUrl) || "";
-  const cover = coverRaw.startsWith("http://") ? "https://" + coverRaw.slice(7) : coverRaw;
+  const cover = neteaseCover(coverRaw, 800);
   const duration = safeDurationSeconds(s.dt || s.duration);
   const name = s.name || "";
   const albumId = String((s.al && s.al.id) || (s.album && s.album.id) || "");
@@ -522,19 +528,24 @@ function neteaseTrack(s) {
 function qqTrack(s) {
   const mid = String(s.mid || s.songmid || s.smid || "");
   if (!mid) return null;
-  const singers = Array.isArray(s.singer) ? s.singer : [];
-  let singer = singers.map((a) => (a && (a.name || "")) || "").filter(Boolean).join(" / ");
+  const singers = Array.isArray(s.singer) ? s.singer : (Array.isArray(s.singers) ? s.singers : []);
+  let singer = singers.map((a) => (a && (a.name || a.title || "")) || "").filter(Boolean).join(" / ");
   if (!singer) singer = String(s.singer || s.singername || s.singerName || s.singer_name || "");
-  const album = (s.album && s.album.name) || s.albumname || s.albumName || "";
-  const albumMid = (s.album && s.album.mid) || s.albummid || s.albumMid || "";
+  const albumObj = s.album && typeof s.album === "object" ? s.album : {};
+  const album = albumObj.name || albumObj.title || s.albumname || s.albumName || "";
+  const albumMid = String(albumObj.mid || albumObj.albummid || albumObj.albumMid || s.albummid || s.albumMid || s.albumMID || "");
   const name = s.name || s.title || s.songname || s.songName || "";
   const duration = safeDurationSeconds(s.interval);
-  const cover = albumMid ? "https://y.gtimg.cn/music/photo_new/T002R300x300M000" + albumMid + ".jpg" : "";
+  // 对齐 Folia：优先用上游给的专辑封面地址，没有才按 albummid 拼；统一升级到 800 档（Folia covers@1 规则）。
+  const rawCover = albumObj.coverUrl || albumObj.picUrl || s.albumPic || s.albumPicUrl || s.picUrl || s.pic || "";
+  const cover = rawCover
+    ? qqSizedCover(rawCover, 800)
+    : (albumMid ? qqSizedCover("https://y.gtimg.cn/music/photo_new/T002R300x300M000" + albumMid + ".jpg?max_age=2592000", 800) : "");
   return {
     id: "tx:" + mid,
     source: "tx",
     provider: "qq",
-    info: { songmid: mid, mid, strMediaMid: mid, name, singer, albumName: album, interval: String(duration) },
+    info: { songmid: mid, mid, strMediaMid: mid, name, singer, albumName: album, albumMid, interval: String(duration) },
     title: name,
     artist: singer,
     album,
@@ -555,26 +566,15 @@ function accountFromNeteasePayload(data) {
   };
 }
 
-async function fetchNeteaseAccount(cookie) {
-  const jar = jarFromCookieHeader(cookie);
-  let firstError = null;
-  try {
-    const res = await req("GET", "https://music.163.com/api/nuser/account/get?_=" + Date.now(), {
-      headers: { Referer: "https://music.163.com/", Cookie: neteaseCookieHeader(jar, { os: "pc" }) },
-      timeoutMs: 6000,
-    });
-    if (res.status < 200 || res.status >= 300) throw new Error("网易云账号接口返回 " + res.status);
-    return accountFromNeteasePayload(jsonBody(res));
-  } catch (err) {
-    firstError = err;
-  }
-  try {
-    const res = await neteaseWeapiPost("/weapi/w/nuser/account/get", {}, jar, {}, 6000);
-    if (res.status < 200 || res.status >= 300) throw new Error("网易云账号接口返回 " + res.status);
-    return accountFromNeteasePayload(jsonBody(res));
-  } catch (_) {
-    throw firstError || new Error("网易云账号校验失败");
-  }
+async function fetchNeteaseAccount(jar) {
+  const workJar = cleanJar(jar);
+  // 对齐 NeriPlayer：/weapi/w/nuser/account/get + noCheckToken + csrf_token（有则带 query）。
+  const params = { noCheckToken: true };
+  if (workJar.__csrf) params.csrf_token = workJar.__csrf;
+  const res = await neteaseWeapiPost("/weapi/w/nuser/account/get", params, workJar, {}, NETEASE_ACCOUNT_TIMEOUT_MS);
+  if (res.status < 200 || res.status >= 300) throw new Error("网易云账号接口返回 " + res.status);
+  mergeResponseCookies(res, workJar);
+  return { account: accountFromNeteasePayload(jsonBody(res)), jar: cleanJar(workJar) };
 }
 
 function qqUinFromCookie(jar) {
@@ -597,6 +597,7 @@ async function neteaseQrApp() {
     "/eapi/login/qrcode/unikey",
     { type: 3, header: neteaseEapiHeader(jar, deviceId) },
     jar,
+    NETEASE_QR_TIMEOUT_MS,
   );
   if (res.status < 200 || res.status >= 300) throw new Error("网易云二维码接口返回 " + res.status);
   const data = jsonBody(res);
@@ -688,43 +689,80 @@ function loadNeteasePending(payload) {
   return pending;
 }
 
-async function buildNeteaseAuth(jar) {
-  const clean = stripNeteaseDeviceCookies(jar);
+function neteaseAccountFromAuth(auth) {
+  const item = auth || {};
+  return {
+    provider: "netease",
+    label: "网易云音乐",
+    loggedIn: true,
+    uid: item.uid || "",
+    nickname: item.nickname || "网易云音乐用户",
+    avatarUrl: item.avatarUrl || "",
+  };
+}
+
+// 只做本地落盘，不在 loginPoll 里再发第二个网络请求：803 后立刻把 803 的凭据返回给宿主，
+// 账号资料由 music.accounts 单独补全。否则“轮询 + 账号校验”两次 HTTP 很容易超过插件桥接超时，
+// 导致已经确认成功的登录结果被宿主丢弃、二维码随后被刷新。
+function buildNeteaseAuth(jar) {
+  const clean = stripNeteaseDeviceCookies(cleanJar(jar));
   const cookie = cookieString(clean) + (Object.keys(clean).length ? "; os=pc; appver=8.10.35" : "os=pc; appver=8.10.35");
-  let account = null;
-  let warning = "";
-  try {
-    account = await fetchNeteaseAccount(cookie);
-  } catch (err) {
-    warning = String((err && err.message) || err);
-  }
-  if (!account) {
-    account = { provider: "netease", loggedIn: true, uid: "", nickname: "网易云音乐用户", avatarUrl: "" };
-  }
   const auth = {
     cookie,
     jar: clean,
-    uid: account.uid || "",
-    nickname: account.nickname || "网易云音乐用户",
-    avatarUrl: account.avatarUrl || "",
+    uid: "",
+    nickname: "网易云音乐用户",
+    avatarUrl: "",
+    profileChecked: false,
   };
   setAuth("netease", auth);
-  return { auth, account, warning };
+  return { auth, account: neteaseAccountFromAuth(auth), warning: "" };
+}
+
+async function hydrateNeteaseProfile(auth) {
+  if (!auth || auth.profileChecked) return auth;
+  let next = auth;
+  try {
+    // 对齐 NeriPlayer.verifyConfirmedLogin：用已保存凭据校验账号，成功时采用接口回写的 Cookie。
+    const verified = await fetchNeteaseAccount(auth.jar);
+    const merged = Object.assign({}, auth.jar, verified.jar);
+    const jar = stripNeteaseDeviceCookies(cleanJar(merged));
+    const cookie = cookieString(jar) + (Object.keys(jar).length ? "; os=pc; appver=8.10.35" : "os=pc; appver=8.10.35");
+    next = Object.assign({}, auth, {
+      jar,
+      cookie,
+      uid: verified.account.uid || "",
+      nickname: verified.account.nickname || "网易云音乐用户",
+      avatarUrl: verified.account.avatarUrl || "",
+      profileChecked: true,
+    });
+  } catch (_) {
+    next = Object.assign({}, auth, { profileChecked: true });
+  }
+  setAuth("netease", next);
+  return next;
 }
 
 async function pollNetease(payload) {
   const pending = loadNeteasePending(payload);
-  if (!pending) return { state: "expired" };
+  if (!pending) {
+    // 上一次 803 可能已经成功落盘，只是桥接响应超时丢了；优先用已保存凭据自愈，不能把二维码刷新掉。
+    const existing = getAuth("netease");
+    if (existing) return { state: "success", account: neteaseAccountFromAuth(existing), message: "" };
+    return { state: "expired" };
+  }
   if (pending.stale) return { state: "stale" };
   let res;
   let data;
   try {
     if (pending.channel === "app") {
       const header = neteaseEapiHeader(pending.jar, pending.deviceId);
+      if (pending.deviceId) pending.jar.deviceId = pending.deviceId;
       res = await neteaseEapiPost(
         "/eapi/login/qrcode/client/login",
         { key: pending.key, type: 3, header },
         pending.jar,
+        NETEASE_QR_TIMEOUT_MS,
       );
       if (res.status < 200 || res.status >= 300) throw new Error("网易云登录状态接口返回 " + res.status);
       data = jsonBody(res);
@@ -752,9 +790,13 @@ async function pollNetease(payload) {
       if (res.status < 200 || res.status >= 300) throw new Error("网易云登录状态接口返回 " + res.status);
       data = jsonBody(res);
     }
+    // 对齐 NeriPlayer 的持久 Cookie 罐：每次响应下发的 Cookie 都要写回，不只是 803。
+    mergeResponseCookies(res, pending.jar);
+    pending.jar = cleanJar(pending.jar);
+    pending.cookie = cookieString(pending.jar);
   } catch (err) {
     pending.glitches += 1;
-    if (pending.glitches <= 8) {
+    if (pending.glitches <= NETEASE_QR_MAX_GLITCHES) {
       storage.set("login.netease", pending);
       return { state: "retry", message: "网络波动，正在重试…" };
     }
@@ -764,18 +806,18 @@ async function pollNetease(payload) {
   const code = Number(data.code || 0);
   if (code === 800) {
     storage.set("login.netease", null);
-    return { state: "expired" };
+    return { state: "expired", message: "code=800 " + String(data.message || data.msg || "") };
   }
   if (code === 801) {
     pending.glitches = 0;
     pending.confirmed = 0;
     storage.set("login.netease", pending);
-    return { state: "waiting" };
+    return { state: "waiting", message: "code=801 " + String(data.message || data.msg || "") };
   }
   if (code === 802) {
     pending.glitches = 0;
     storage.set("login.netease", pending);
-    return { state: "scanned" };
+    return { state: "scanned", message: "已扫码，请在手机上确认（code=802 " + String(data.message || data.msg || "") + "）" };
   }
   if (code === -462 || code === -460 || code === 8810 || code === 8821) {
     storage.set("login.netease", null);
@@ -783,7 +825,7 @@ async function pollNetease(payload) {
   }
   if (code !== 803) {
     pending.glitches += 1;
-    if (pending.glitches <= 8) {
+    if (pending.glitches <= NETEASE_QR_MAX_GLITCHES) {
       storage.set("login.netease", pending);
       return { state: "retry", message: "登录状态同步中，正在重试…" };
     }
@@ -798,7 +840,7 @@ async function pollNetease(payload) {
     pending.confirmed += 1;
     pending.jar = cleanJar(jar);
     pending.cookie = cookieString(pending.jar);
-    if (pending.confirmed < 3) {
+    if (pending.confirmed < NETEASE_QR_MAX_GLITCHES) {
       storage.set("login.netease", pending);
       return { state: "scanned", message: "已确认登录，正在获取登录凭据…" };
     }
@@ -810,11 +852,39 @@ async function pollNetease(payload) {
   return { state: "success", account: built.account, warning: built.warning || undefined };
 }
 
+const QQ_PTLOGIN_HOST = "https://xui.ptlogin2.qq.com";
+const QQ_LOGIN_JUMP = "https://graph.qq.com/oauth2.0/login_jump";
+const QQ_APP_ID = "716027609";
+const QQ_DAID = "383";
+const QQ_CLIENT_ID = "100497308";
+const QQ_AUTHORIZE_SCOPE = "get_user_info,get_app_friends";
+const QQ_AUTHORIZE_REDIRECT = "https://y.qq.com/portal/wx_redirect.html";
+
+function randomHex(byteCount) {
+  let out = "";
+  for (let i = 0; i < byteCount; i++) {
+    const v = Math.floor(Math.random() * 256);
+    out += (v < 16 ? "0" : "") + v.toString(16);
+  }
+  return out;
+}
+
+function randomUuid() {
+  return guid().toLowerCase();
+}
+
+function encodeForm(fields) {
+  return Object.keys(fields).map((k) => encodeURIComponent(k) + "=" + encodeURIComponent(fields[k])).join("&");
+}
+
 async function qqLoginQr() {
-  const url = "https://ssl.ptlogin2.qq.com/ptqrshow?appid=716027609&e=2&l=M&s=3&d=72&v=4&t=" +
-    Date.now() + "&daid=383&pt_3rd_aid=100497308&u1=" + encodeURIComponent("https://graph.qq.com/oauth2.0/login_jump");
+  // 对齐 Folia / @yakult-green-tea/qq-music-api 的纯 HTTP QQ 互联网页扫码：
+  // ptqrshow 出码 → ptqrlogin 查状态 → check_sig → login_jump → authorize → QQLogin。
+  const url = QQ_PTLOGIN_HOST + "/ssl/ptqrshow?appid=" + QQ_APP_ID + "&e=2&l=M&s=3&d=72&v=4&t=" +
+    encodeURIComponent(String(Math.random())) + "&daid=" + QQ_DAID + "&pt_3rd_aid=" + QQ_CLIENT_ID +
+    "&u1=" + encodeURIComponent(QQ_LOGIN_JUMP);
   const res = await req("GET", url, {
-    headers: { Referer: "https://y.qq.com/" },
+    headers: { Referer: QQ_PTLOGIN_HOST + "/" },
     responseEncoding: "base64",
   });
   if (res.status < 200 || res.status >= 300) throw new Error("QQ 音乐二维码接口返回 " + res.status);
@@ -825,20 +895,68 @@ async function qqLoginQr() {
   const b64 = res.bodyBase64 || "";
   if (!b64) throw new Error("QQ 音乐二维码图片为空");
   const ptqrtoken = hash33(qrsig);
-  storage.set("login.qq", { qrsig, ptqrtoken, jar: cleanJar(jar), createdAt: Date.now(), glitches: 0 });
+  storage.set("login.qq", { qrsig, ptqrtoken, createdAt: Date.now(), glitches: 0 });
   return {
     provider: "qq",
     kind: "image",
     imageData: "data:image/png;base64," + b64,
     key: String(ptqrtoken),
-    tip: "使用 QQ 扫码登录",
+    tip: "使用手机 QQ 扫码登录",
   };
 }
 
+/** 解析 ptuiCB('a','b',...)；与上游 STRING_ARGUMENT 一样只接受单引号字符串参数。 */
 function parsePtuiCb(text) {
-  const match = String(text || "").match(/ptuiCB\(\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'(?:\s*,\s*'([^']*)')?/);
-  if (!match) return null;
-  return { code: match[1], code2: match[2], url: match[3], code4: match[4], message: match[5], nickname: match[6] || "" };
+  const outer = /^\s*ptuiCB\(([\s\S]*)\);?\s*$/.exec(String(text || ""));
+  if (!outer) return null;
+  let rest = outer[1].trim();
+  const values = [];
+  const argRe = /^'((?:[^'\\\r\n]|\\(?:['\\nrt]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}))*)'\s*/;
+  while (rest) {
+    const match = argRe.exec(rest);
+    if (!match) return null;
+    values.push(match[1].replace(/\\(x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|['\\nrt])/g, function (_, esc) {
+      if (esc.charAt(0) === "x" || esc.charAt(0) === "u") return String.fromCharCode(parseInt(esc.slice(1), 16));
+      if (esc === "n") return "\n";
+      if (esc === "r") return "\r";
+      if (esc === "t") return "\t";
+      return esc;
+    }));
+    rest = rest.slice(match[0].length);
+    if (!rest) break;
+    if (rest.charAt(0) !== "," || values.length >= 7) return null;
+    rest = rest.slice(1).trim();
+    if (!rest) return null;
+  }
+  if (values.length < 6 || values.length > 7 || !/^\d{1,9}$/.test(values[0])) return null;
+  return { code: values[0], code2: values[1], url: values[2], code4: values[3], message: values[4], nickname: values[5] || "" };
+}
+
+/** 只接受 https、指定主机与路径的网址，拒绝端口、账号密码和片段。 */
+function qqTrustedUrl(raw, host, pathname) {
+  const match = /^https:\/\/([^\/?#]+)(\/[^?#]*)(\?[^#]*)?$/.exec(String(raw || ""));
+  if (!match || match[1] !== host || match[2] !== pathname) return null;
+  return { url: String(raw), query: match[3] ? match[3].slice(1) : "" };
+}
+
+function parseQueryValues(query, name) {
+  const out = [];
+  const parts = String(query || "").split("&");
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i];
+    if (!part) continue;
+    const eq = part.indexOf("=");
+    const rawKey = eq < 0 ? part : part.slice(0, eq);
+    const rawValue = eq < 0 ? "" : part.slice(eq + 1);
+    let key;
+    let value;
+    try {
+      key = decodeURIComponent(rawKey.replace(/\+/g, " "));
+      value = decodeURIComponent(rawValue.replace(/\+/g, " "));
+    } catch (_) { continue; }
+    if (key === name) out.push(value);
+  }
+  return out;
 }
 
 function findValueDeep(value, names) {
@@ -873,36 +991,167 @@ function loadQqPending(payload) {
   if (!raw) return null;
   let pending;
   try { pending = typeof raw === "string" ? JSON.parse(raw) : raw; } catch (_) { return null; }
-  if (!pending || !pending.qrsig || !pending.ptqrtoken) return null;
-  if (!pending.jar) pending.jar = jarFromCookieHeader(pending.cookie || "");
-  pending.jar = cleanJar(pending.jar);
+  if (!pending || !pending.qrsig) return null;
+  if (pending.ptqrtoken === undefined || pending.ptqrtoken === null || pending.ptqrtoken === "") {
+    pending.ptqrtoken = hash33(pending.qrsig);
+  }
   pending.glitches = Number(pending.glitches) || 0;
   const requestKey = String((payload && payload.key) || "");
   if (requestKey && requestKey !== String(pending.ptqrtoken)) return { stale: true };
   return pending;
 }
 
+/**
+ * 手机上确认后按上游 ptlogin.ts 换凭证：
+ * check_sig(302 + graph 三枚 Cookie) → login_jump → authorize(随机 state) → QQLogin。
+ * QQ 全局 Cookie 只用于 authorize，不写入插件凭据。
+ */
+async function exchangeQqPtlogin(checkSigUrl) {
+  const sig = qqTrustedUrl(checkSigUrl, "ssl.ptlogin2.graph.qq.com", "/check_sig");
+  if (!sig) throw new Error("QQ 登录检查地址异常");
+  const checked = await req("GET", sig.url, {
+    headers: { Referer: QQ_PTLOGIN_HOST + "/" },
+    followRedirects: false,
+  });
+  if (checked.status !== 302) throw new Error("QQ check_sig 未跳转（HTTP " + checked.status + "）");
+  const jump = qqTrustedUrl(headerValue(checked, "location"), "graph.qq.com", "/oauth2.0/login_jump");
+  if (!jump) throw new Error("QQ check_sig 跳转地址异常");
+  const graph = {};
+  mergeResponseCookies(checked, graph);
+  const pUin = graph.p_uin || "";
+  const pSkey = graph.p_skey || "";
+  const ptOauthToken = graph.pt_oauth_token || "";
+  if (!pUin || !pSkey || !ptOauthToken) {
+    const missing = [];
+    if (!pUin) missing.push("p_uin");
+    if (!pSkey) missing.push("p_skey");
+    if (!ptOauthToken) missing.push("pt_oauth_token");
+    throw new Error("QQ 授权凭据不完整（缺少 " + missing.join("、") + "）");
+  }
+  const jumped = await req("GET", jump.url, { headers: { Referer: QQ_PTLOGIN_HOST + "/" } });
+  if (jumped.status < 200 || jumped.status >= 300) throw new Error("QQ 登录跳转返回 " + jumped.status);
+
+  const state = randomHex(16);
+  const ui = randomUuid();
+  const redirectUri = QQ_AUTHORIZE_REDIRECT + "?login_type=1&surl=" + encodeURIComponent("https://y.qq.com/");
+  const fields = {
+    response_type: "code",
+    client_id: QQ_CLIENT_ID,
+    redirect_uri: redirectUri,
+    scope: QQ_AUTHORIZE_SCOPE,
+    state,
+    switch: "",
+    from_ptlogin: "1",
+    src: "1",
+    update_auth: "1",
+    openapi: "1010_1030",
+    g_tk: String(gtkFromKey(pSkey)),
+    auth_time: String(Date.now()),
+    ui,
+  };
+  const authRes = await req("POST", "https://graph.qq.com/oauth2.0/authorize", {
+    headers: {
+      Cookie: "p_uin=" + pUin + "; p_skey=" + pSkey + "; pt_oauth_token=" + ptOauthToken,
+      "Content-Type": "application/x-www-form-urlencoded",
+      Referer: "https://graph.qq.com/",
+    },
+    body: encodeForm(fields),
+    followRedirects: false,
+  });
+  if (authRes.status !== 302) throw new Error("QQ 授权未跳转（HTTP " + authRes.status + "）");
+  mergeResponseCookies(authRes, graph);
+  const back = qqTrustedUrl(headerValue(authRes, "location"), "y.qq.com", "/portal/wx_redirect.html");
+  if (!back) throw new Error("QQ 授权回跳地址异常");
+  const codes = parseQueryValues(back.query, "code");
+  const states = parseQueryValues(back.query, "state");
+  if (codes.length !== 1 || !/^[0-9A-Fa-f]{32}$/.test(codes[0])) throw new Error("QQ 授权码缺失");
+  if (states.length !== 1 || states[0] !== state) throw new Error("QQ 授权 state 不匹配");
+
+  const loginRes = await req("POST", "https://u.y.qq.com/cgi-bin/musicu.fcg", {
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      Referer: "https://y.qq.com/",
+    },
+    body: JSON.stringify({
+      comm: { g_tk: 5381, platform: "yqq", ct: 24, cv: 0 },
+      req: { module: "QQConnectLogin.LoginServer", method: "QQLogin", param: { code: codes[0] } },
+    }),
+  });
+  if (loginRes.status < 200 || loginRes.status >= 300) throw new Error("QQ 音乐登录接口返回 " + loginRes.status);
+  let parsed = null;
+  try { parsed = JSON.parse(String(loginRes.body || "")); } catch (_) { throw new Error("QQ 音乐登录返回格式异常"); }
+  const globalCode = parsed && typeof parsed.code === "number" ? parsed.code : undefined;
+  const requestCode = parsed && parsed.req && typeof parsed.req.code === "number" ? parsed.req.code : undefined;
+  if (globalCode !== 0 || requestCode !== 0) {
+    throw new Error("QQ 音乐登录被拒绝（" + (requestCode === undefined ? "?" : requestCode) + "/" +
+      (globalCode === undefined ? "?" : globalCode) + "）");
+  }
+  const loginData = parsed.req && parsed.req.data && typeof parsed.req.data === "object" ? parsed.req.data : {};
+  const musicid = String(loginData.musicid !== undefined && loginData.musicid !== null
+    ? loginData.musicid
+    : (loginData.str_musicid || ""));
+  const musickey = typeof loginData.musickey === "string" ? loginData.musickey : "";
+  const loginType = Number(loginData.loginType);
+  if (!/^\d+$/.test(musicid) || Number(musicid) <= 0 || !musickey || loginType !== 2) {
+    throw new Error("QQ 音乐登录凭据无效（loginType=" + String(loginData.loginType) + "）");
+  }
+  const credential = {
+    musicid,
+    str_musicid: String(loginData.str_musicid || musicid),
+    musickey,
+    refresh_key: String(findValueDeep(loginData, ["refresh_key", "refreshKey"]) || ""),
+    refresh_token: String(findValueDeep(loginData, ["refresh_token", "refreshToken"]) || ""),
+    encryptUin: String(findValueDeep(loginData, ["encryptUin", "encrypt_uin", "euin"]) || ""),
+    loginType,
+    musickeyCreateTime: Number(findValueDeep(loginData, ["musickeyCreateTime"]) || 0),
+    keyExpiresIn: Number(findValueDeep(loginData, ["keyExpiresIn"]) || 0),
+    openid: String(findValueDeep(loginData, ["openid"]) || ""),
+    unionid: String(findValueDeep(loginData, ["unionid"]) || ""),
+  };
+  const clean = cleanJar({
+    uin: musicid,
+    qqmusic_uin: musicid,
+    qm_keyst: musickey,
+    qqmusic_key: musickey,
+    euin: credential.encryptUin || "",
+  });
+  const account = {
+    provider: "qq",
+    loggedIn: true,
+    uid: musicid,
+    nickname: "QQ " + musicid,
+    avatarUrl: "https://q1.qlogo.cn/g?b=qq&nk=" + encodeURIComponent(musicid) + "&s=100",
+  };
+  setAuth("qq", {
+    cookie: cookieString(clean),
+    jar: clean,
+    uid: musicid,
+    gtk: gtkFromKey(musickey),
+    nickname: account.nickname,
+    avatarUrl: account.avatarUrl,
+    credential,
+    expiresAt: qqExpiryFromCredential(credential),
+  });
+  return { account };
+}
+
 async function pollQq(payload) {
   const pending = loadQqPending(payload);
   if (!pending) return { state: "expired" };
   if (pending.stale) return { state: "stale" };
-  const jar = cleanJar(pending.jar);
-  jar.qrsig = pending.qrsig;
-  const now = Date.now();
-  const url = "https://ssl.ptlogin2.qq.com/ptqrlogin?u1=" + encodeURIComponent("https://graph.qq.com/oauth2.0/login_jump") +
-    "&ptqrtoken=" + pending.ptqrtoken +
-    "&ptredirect=0&h=1&t=1&g=1&from_ui=1&ptlang=2052&action=0-0-" + now +
-    "&js_ver=23111510&js_type=1&pt_uistyle=40&aid=716027609&daid=383&pt_3rd_aid=100497308&pt_js_version=v1.48.1&_=" + now;
+  const url = QQ_PTLOGIN_HOST + "/ssl/ptqrlogin?u1=" + encodeURIComponent(QQ_LOGIN_JUMP) +
+    "&from_ui=1&aid=" + QQ_APP_ID + "&daid=" + QQ_DAID + "&pt_3rd_aid=" + QQ_CLIENT_ID +
+    "&ptqrtoken=" + pending.ptqrtoken;
   let res;
   let text;
   try {
-    res = await req("GET", url, { headers: { Referer: "https://xui.ptlogin2.qq.com/", Cookie: cookieString(jar) } });
+    res = await req("GET", url, {
+      headers: { Referer: QQ_PTLOGIN_HOST + "/", Cookie: "qrsig=" + pending.qrsig },
+    });
     if (res.status < 200 || res.status >= 300) throw new Error("QQ 登录状态接口返回 " + res.status);
     text = String(res.body || "");
-    mergeResponseCookies(res, jar);
   } catch (err) {
     pending.glitches += 1;
-    pending.jar = cleanJar(jar);
     if (pending.glitches <= 8) {
       storage.set("login.qq", pending);
       return { state: "retry", message: "网络波动，正在重试…" };
@@ -910,162 +1159,49 @@ async function pollQq(payload) {
     storage.set("login.qq", null);
     return { state: "error", message: String((err && err.message) || err || "QQ 登录状态查询失败") };
   }
-  pending.jar = cleanJar(jar);
   const cb = parsePtuiCb(text);
-  let status = "";
-  if (cb) {
-    if (cb.code === "66") status = "waiting";
-    else if (cb.code === "67") status = "scanned";
-    else if (cb.code === "65") {
-      storage.set("login.qq", null);
-      return { state: "expired" };
-    } else if (cb.code === "0") status = "success";
-    else {
-      storage.set("login.qq", null);
-      return { state: "error", message: "QQ 登录失败：" + (cb.message || ("错误码 " + cb.code)) };
-    }
-  } else {
+  if (!cb) {
     if (text.indexOf("已失效") >= 0) {
       storage.set("login.qq", null);
       return { state: "expired" };
     }
-    if (text.indexOf("登录成功") >= 0) status = "success";
-    else if (text.indexOf("已扫描") >= 0 || text.indexOf("正在确认") >= 0) status = "scanned";
-    else status = "waiting";
-  }
-  if (status !== "success") {
-    pending.glitches = 0;
-    storage.set("login.qq", pending);
-    return { state: status, message: status === "scanned" ? "已扫码，请在手机上确认" : "" };
-  }
-  const checkUrl = cb && cb.url ? cb.url : ((text.match(/'((?:https?|ftp):\/\/[^']+)'/) || [])[1] || "");
-  if (!checkUrl || checkUrl.indexOf("https://") !== 0) {
-    storage.set("login.qq", null);
-    return { state: "error", message: "QQ 登录检查缺少跳转地址" };
-  }
-  const checkRes = await req("GET", checkUrl, {
-    headers: { Cookie: cookieString(jar), Referer: "https://xui.ptlogin2.qq.com/" },
-    followRedirects: false,
-  });
-  mergeResponseCookies(checkRes, jar);
-  const pSkey = jar.p_skey || "";
-  if (!pSkey) {
-    storage.set("login.qq", null);
-    return { state: "error", message: "QQ 登录缺少 p_skey" };
-  }
-  const gtk = gtkFromKey(pSkey);
-  const fields = {
-    response_type: "code",
-    client_id: "100497308",
-    redirect_uri: "https://y.qq.com/portal/wx_redirect.html?login_type=1&surl=https://y.qq.com/",
-    scope: "get_user_info,get_app_friends",
-    state: "state",
-    switch: "",
-    from_ptlogin: "1",
-    src: "1",
-    update_auth: "1",
-    openapi: "1010_1030",
-    g_tk: String(gtk),
-    auth_time: new Date().toString(),
-    ui: guid(),
-  };
-  const body = Object.keys(fields).map((k) => encodeURIComponent(k) + "=" + encodeURIComponent(fields[k])).join("&");
-  const authRes = await req("POST", "https://graph.qq.com/oauth2.0/authorize", {
-    headers: {
-      Cookie: cookieString(jar),
-      Referer: "https://graph.qq.com/",
-      "Content-Type": "application/x-www-form-urlencoded",
-    },
-    body,
-    followRedirects: false,
-  });
-  mergeResponseCookies(authRes, jar);
-  const location = headerValue(authRes, "location");
-  if (!location) {
-    storage.set("login.qq", null);
-    return { state: "error", message: "QQ 授权没有返回跳转" };
-  }
-  const codeMatch = location.match(/[?&]code=([^&]+)/);
-  if (!codeMatch) {
-    storage.set("login.qq", null);
-    return { state: "error", message: "QQ 授权码解析失败" };
-  }
-  const code = decodeURIComponent(codeMatch[1]);
-  const fcgBody = JSON.stringify({
-    comm: { g_tk: gtk, platform: "yqq", ct: 24, cv: 0 },
-    req: { module: "QQConnectLogin.LoginServer", method: "QQLogin", param: { code } },
-  });
-  const loginRes = await req("POST", "https://u.y.qq.com/cgi-bin/musicu.fcg", {
-    headers: {
-      Cookie: cookieString(jar),
-      Referer: "https://y.qq.com/",
-      "Content-Type": "application/x-www-form-urlencoded",
-    },
-    body: fcgBody,
-  });
-  mergeResponseCookies(loginRes, jar);
-  let parsed = null;
-  try { parsed = JSON.parse(String(loginRes.body || "")); } catch (_) {}
-  if (parsed) {
-    const globalCode = parsed.code === undefined ? 0 : Number(parsed.code);
-    const reqCode = parsed.req && parsed.req.code !== undefined ? Number(parsed.req.code) : 0;
-    if (globalCode !== 0 || reqCode !== 0) {
-      storage.set("login.qq", null);
-      return { state: "error", message: "QQ 音乐登录被拒绝（" + (reqCode || globalCode || "未知") + "）" };
+    pending.glitches += 1;
+    if (pending.glitches <= 8) {
+      storage.set("login.qq", pending);
+      return { state: "retry", message: "登录状态同步中，正在重试…" };
     }
-  }
-  const loginData = parsed && parsed.req && parsed.req.data ? parsed.req.data : (parsed || {});
-  const euin = String(findValueDeep(parsed || {}, ["euin", "encryptUin", "encrypt_uin"]) || "");
-  const uin = qqUinFromCookie(jar) || String(findValueDeep(loginData, ["musicid", "str_musicid"]) || "");
-  if (!uin) {
     storage.set("login.qq", null);
-    return { state: "error", message: "QQ 登录没有返回 uin" };
+    return { state: "error", message: "QQ 登录状态接口返回异常" };
   }
-  const credential = {
-    musicid: String(findValueDeep(loginData, ["musicid", "str_musicid"]) || uin),
-    str_musicid: String(findValueDeep(loginData, ["str_musicid", "musicid"]) || uin),
-    musickey: String(findValueDeep(loginData, ["musickey", "musicKey"]) || ""),
-    refresh_key: String(findValueDeep(loginData, ["refresh_key", "refreshKey"]) || ""),
-    refresh_token: String(findValueDeep(loginData, ["refresh_token", "refreshToken"]) || ""),
-    encryptUin: String(findValueDeep(loginData, ["encryptUin", "encrypt_uin", "euin"]) || euin),
-    loginType: Number(findValueDeep(loginData, ["loginType"]) || 2),
-    musickeyCreateTime: Number(findValueDeep(loginData, ["musickeyCreateTime"]) || 0),
-    keyExpiresIn: Number(findValueDeep(loginData, ["keyExpiresIn"]) || 0),
-    openid: String(findValueDeep(loginData, ["openid"]) || ""),
-    unionid: String(findValueDeep(loginData, ["unionid"]) || ""),
-  };
-  const key = jar.qqmusic_key || jar.qm_keyst || credential.musickey || jar.p_skey || "";
-  if (!key) {
+  pending.glitches = 0;
+  if (cb.code === "66") {
+    storage.set("login.qq", pending);
+    return { state: "waiting", message: "" };
+  }
+  if (cb.code === "67") {
+    storage.set("login.qq", pending);
+    return { state: "scanned", message: "已扫码，请在手机上确认" };
+  }
+  if (cb.code === "65") {
     storage.set("login.qq", null);
-    return { state: "error", message: "QQ 登录没有返回音乐登录凭证" };
+    return { state: "expired" };
   }
-  jar.uin = jar.uin || uin;
-  jar.qqmusic_uin = jar.qqmusic_uin || uin;
-  jar.qm_keyst = jar.qm_keyst || key;
-  jar.qqmusic_key = jar.qqmusic_key || key;
-  if (credential.encryptUin) jar.euin = credential.encryptUin;
-  if (!credential.musickey) credential.musickey = key;
-  const clean = cleanJar(jar);
-  const cookie = cookieString(clean);
-  const account = {
-    provider: "qq",
-    loggedIn: true,
-    uid: uin,
-    nickname: cb && cb.nickname ? cb.nickname : ("QQ " + uin),
-    avatarUrl: "https://q1.qlogo.cn/g?b=qq&nk=" + encodeURIComponent(uin) + "&s=100",
-  };
-  setAuth("qq", {
-    cookie,
-    jar: clean,
-    uid: uin,
-    gtk: gtkFromKey(key),
-    nickname: account.nickname,
-    avatarUrl: account.avatarUrl,
-    credential,
-    expiresAt: qqExpiryFromCredential(credential),
-  });
-  storage.set("login.qq", null);
-  return { state: "success", account };
+  if (cb.code !== "0") {
+    storage.set("login.qq", null);
+    return { state: "error", message: "QQ 登录失败：" + (cb.message || ("错误码 " + cb.code)) };
+  }
+  if (!cb.url) {
+    storage.set("login.qq", null);
+    return { state: "error", message: "QQ 登录缺少检查地址" };
+  }
+  try {
+    const result = await exchangeQqPtlogin(cb.url);
+    storage.set("login.qq", null);
+    return { state: "success", account: result.account };
+  } catch (err) {
+    storage.set("login.qq", null);
+    return { state: "error", message: String((err && err.message) || err || "QQ 登录失败") };
+  }
 }
 
 function neteasePlaylistKind(p, auth) {
@@ -1082,7 +1218,7 @@ function neteasePlaylistItem(p, auth) {
     id: String(p.id),
     provider: "netease",
     name: p.name || "未命名歌单",
-    coverUrl: coverHttps(p.coverImgUrl),
+    coverUrl: neteaseCover(p.coverImgUrl, 800),
     trackCount: Number(p.trackCount) || 0,
     creator: (p.creator && p.creator.nickname) || "",
     kind: neteasePlaylistKind(p, auth),
@@ -1130,22 +1266,34 @@ function qqAuthJar(auth) {
 }
 
 function qqPlaylistItem(p, auth, fallbackKind) {
-  const dissid = Number(p.dissid || p.dissId || p.disstid || 0);
+  const dissid = Number(p.dissid || p.disstid || p.dissId || 0);
   const tid = Number(p.tid || 0);
   const dirid = Number(p.dirid || p.dirId || 0);
   let id = "";
   if (dissid > 0) id = String(dissid);
   else if (tid > 0) id = String(tid);
   else if (dirid > 0) id = "profile:dir:" + dirid;
-  let cover = p.logo || p.diss_cover || p.dissCover || p.picUrl || "";
-  cover = coverHttps(cover);
+  const dirType = Number(p.dirType || p.dir_type || 0);
+  const official = dirType === 2 || dirType === 3;
+  let cover = "";
+  if (official && p.albumPicUrl) {
+    const match = /T002R\d+x\d+M000([0-9A-Za-z]+)\.(?:jpg|jpeg|png|webp)/.exec(String(p.albumPicUrl));
+    if (match) cover = qqAlbumCoverByMid(match[1], 800);
+  }
+  if (!cover) {
+    const raw = p.bigpicUrl || p.picUrl || p.picurl || p.logo || p.diss_cover || p.dissCover ||
+      p.cover || p.coverUrl || p.dir_pic_url || (p.dirinfo && p.dirinfo.picurl) || "";
+    cover = qqSizedCover(raw, 600);
+  }
+  const creator = p.nick || p.nickname || p.host_nick || p.user_nick || p.hostname ||
+    (p.creator && (p.creator.nick || p.creator.name)) || (auth && auth.nickname) || "";
   return {
     id,
     provider: "qq",
-    name: p.dissname || p.diss_name || p.dissName || p.dirName || p.name || "未命名歌单",
+    name: p.dissname || p.diss_name || p.dissName || p.dirName || p.dirname || p.name || "未命名歌单",
     coverUrl: cover,
-    trackCount: Number(p.songnum || p.song_cnt || p.song_count || p.songNum || p.total_song_num || p.songNum) || 0,
-    creator: (p.nick || p.nickname) || (auth && auth.nickname) || "",
+    trackCount: Number(p.songnum || p.song_cnt || p.song_count || p.songNum || p.total_song_num || p.song_num || p.total) || 0,
+    creator,
     kind: fallbackKind || (p.dissid ? "subscribed" : "created"),
   };
 }
@@ -1245,13 +1393,46 @@ function coverHttps(value) {
   return text.startsWith("http://") ? "https://" + text.slice(7) : text;
 }
 
+/** QQ 封面按 Folia covers@1 规则选档：专辑/歌手图 T001/T002 取 300/800/1200；歌单 qpic 图只有 150/300/600 档。 */
+function qqSizedCover(value, size) {
+  const text = coverHttps(String(value || "").trim());
+  if (!text) return "";
+  if (text.indexOf("qpic.y.qq.com/music_cover/") >= 0) {
+    const bucket = size <= 150 ? 150 : size <= 300 ? 300 : 600;
+    return text.replace(/(\/music_cover\/[^\/]+\/)\d+(?=$|[?#])/, "$1" + bucket);
+  }
+  if ((text.indexOf("y.gtimg.cn/") >= 0 || text.indexOf("y.qq.com/") >= 0) && /T00[12](?:R\d+x\d+)?M000/.test(text)) {
+    const side = size <= 300 ? 300 : size <= 800 ? 800 : 1200;
+    return text.replace(/(T00[12])(?:R\d+x\d+)?(M000)/, "$1R" + side + "x" + side + "$2");
+  }
+  return text;
+}
+
+function neteaseCover(value, size) {
+  const text = coverHttps(String(value || "").trim());
+  if (!text) return "";
+  const base = text.split("?")[0];
+  if (base.indexOf("music.126.net/") >= 0 || base.indexOf("126.net/") >= 0) {
+    const side = size > 0 ? size : 800;
+    return base + "?param=" + side + "y" + side;
+  }
+  return text;
+}
+
+function qqAlbumCoverByMid(albumMid, size) {
+  const mid = String(albumMid || "").trim();
+  if (!mid || !/^[0-9A-Za-z]+$/.test(mid)) return "";
+  return qqSizedCover("https://y.gtimg.cn/music/photo_new/T002R300x300M000" + mid + ".jpg?max_age=2592000", size || 800);
+}
+
 async function qqMusicuPost(auth, module, method, param) {
-  const uin = String((auth && auth.uid) || "");
+  const hasAuth = Boolean(auth && auth.cookie);
+  const uin = String((auth && auth.uid) || "0");
   const gtk = Number((auth && auth.gtk) || 5381);
-  const payload = {
-    comm: {
+  const comm = hasAuth
+    ? {
       g_tk: gtk,
-      uin: uin,
+      uin,
       format: "json",
       inCharset: "utf-8",
       outCharset: "utf-8",
@@ -1260,18 +1441,28 @@ async function qqMusicuPost(auth, module, method, param) {
       ct: 24,
       cv: 0,
       needNewCode: 1,
-    },
-    req: { module, method, param },
+    }
+    : {
+      // 对齐上游 WEB_ANONYMOUS_COMM：公开歌单的匿名兜底只带 ct/cv，不带 Cookie。
+      ct: 24,
+      cv: 0,
+      format: "json",
+      inCharset: "utf-8",
+      outCharset: "utf-8",
+      notice: 0,
+      needNewCode: 1,
+    };
+  const payload = { comm, req: { module, method, param } };
+  const headers = {
+    Referer: "https://y.qq.com/",
+    "Content-Type": "application/json",
   };
+  if (hasAuth) headers.Cookie = qqCookieHeader(auth);
   const res = await req("POST", "https://u.y.qq.com/cgi-bin/musicu.fcg", {
-    headers: {
-      Cookie: qqCookieHeader(auth),
-      Referer: "https://y.qq.com/",
-      "Content-Type": "application/json",
-    },
+    headers,
     body: JSON.stringify(payload),
   });
-  if (res.status < 200 || res.status >= 300) throw new Error("QQ 音乐登录刷新返回 " + res.status);
+  if (res.status < 200 || res.status >= 300) throw new Error("QQ 音乐接口返回 " + res.status);
   return { res, data: jsonBody(res) };
 }
 
@@ -1379,7 +1570,7 @@ async function neteaseRecommended(auth) {
             id: String(p.id || ""),
             provider: "netease",
             name: p.name || "推荐歌单",
-            coverUrl: coverHttps(p.picUrl),
+            coverUrl: neteaseCover(p.picUrl, 800),
             trackCount: Number(p.trackCount) || 0,
             creator: (p.creator && p.creator.nickname) || "每日推荐",
           })).filter((p) => p.id);
@@ -1397,7 +1588,7 @@ async function neteaseRecommended(auth) {
     id: String(p.id || ""),
     provider: "netease",
     name: p.name || "推荐歌单",
-    coverUrl: coverHttps(p.picUrl),
+    coverUrl: neteaseCover(p.picUrl, 800),
     trackCount: Number(p.trackCount) || 0,
     creator: (p.creator && p.creator.nickname) || "网易云推荐",
   })).filter((p) => p.id);
@@ -1429,7 +1620,7 @@ async function qqRecommended(auth) {
     id: String(p.content_id || p.dissid || p.id || p.rid || ""),
     provider: "qq",
     name: p.title || p.dissname || p.name || "推荐歌单",
-    coverUrl: coverHttps(p.cover || p.picurl || p.picUrl || p.imgurl || ""),
+    coverUrl: qqSizedCover(p.cover || p.picurl || p.picUrl || p.imgurl || p.coverUrl || p.cover_pic || "", 600),
     trackCount: Number(p.song_num || p.songnum || p.song_count || p.total) || 0,
     creator: p.username || p.nickname || p.user_nick || (p.creator && (p.creator.nick || p.creator.name)) || "QQ 音乐推荐",
   })).filter((p) => p.id);
@@ -1523,6 +1714,119 @@ async function qqDirPlaylistTracks(auth, dirid) {
   return raw.map(qqPipeTrack).filter(Boolean);
 }
 
+async function qqUniformDissinfo(auth, disstid, songBegin, songNum) {
+  const result = await qqMusicuPost(auth || null, "music.srfDissInfo.aiDissInfo", "uniform_get_Dissinfo", {
+    disstid: Number(disstid),
+    userinfo: 1,
+    tag: 1,
+    orderlist: 1,
+    song_begin: songBegin,
+    song_num: songNum,
+    onlysonglist: 0,
+    enc_host_uin: "",
+  });
+  const parsed = result.data || {};
+  const node = parsed.req || parsed.req_0 || parsed;
+  const globalCode = parsed && parsed.code !== undefined ? Number(parsed.code) : 0;
+  const nodeCode = node && node.code !== undefined ? Number(node.code) : 0;
+  if (globalCode !== 0 || nodeCode !== 0) {
+    const err = new Error("QQ 音乐歌单内容返回 " + (nodeCode || globalCode || "未知"));
+    err.qqCode = nodeCode || globalCode;
+    throw err;
+  }
+  const data = node && node.data && typeof node.data === "object" ? node.data : null;
+  if (!data) throw new Error("QQ 音乐歌单内容为空");
+  return data;
+}
+
+/** 对齐 Folia/上游 publicPlaylist：旧歌单 CGI 在国内出口对部分歌单回 4000 / 算法歌单回 10 时，改读 musicu 的 uniform_get_Dissinfo。 */
+async function qqUniformPlaylistTracks(auth, disstid) {
+  if (!/^[1-9]\d{0,15}$/.test(disstid)) return [];
+  const out = [];
+  const seen = {};
+  const pageSize = 150;
+  let offset = 0;
+  let total = 0;
+  const startedAt = Date.now();
+  for (let page = 0; page < 10; page++) {
+    // 国内出口单页 150 首约 8~13 秒，宿主 QuickJS 调用上限 35 秒：剩余时间不足再拉下一页就超时，
+    // 已拿到的曲目先返回（对齐 Folia 的分页读取，但按移动端超时预算收敛）。
+    if (page > 0 && Date.now() - startedAt > 15_000) break;
+    const data = await qqUniformDissinfo(auth, disstid, offset, pageSize);
+    const dirinfo = data.dirinfo || {};
+    if (page === 0) {
+      total = Number(data.total_song_num || dirinfo.songnum || data.songnum || 0) || 0;
+      const dirId = dirinfo.id !== undefined && dirinfo.id !== null ? String(dirinfo.id) : "";
+      if (dirId && dirId !== disstid) throw new Error("QQ 音乐歌单内容不匹配");
+    }
+    const raw = Array.isArray(data.songlist) ? data.songlist : [];
+    if (!raw.length) break;
+    let added = 0;
+    for (let i = 0; i < raw.length; i++) {
+      const track = qqTrack(raw[i]);
+      if (!track || seen[track.id]) continue;
+      seen[track.id] = true;
+      out.push(track);
+      added++;
+    }
+    offset += raw.length;
+    const hasMore = data.hasmore === true || Number(data.hasmore) === 1;
+    if (raw.length < pageSize || added === 0) break;
+    if (total > 0 && offset >= total) break;
+    if (total === 0 && !hasMore) break;
+  }
+  return out;
+}
+
+async function qqPlaylistTracksViaLegacy(current, playlistId) {
+  const gtk = (current && current.gtk) || 5381;
+  const headers = { Referer: "https://y.qq.com/" };
+  if (current && current.cookie) headers.Cookie = qqCookieHeader(current);
+  const out = [];
+  const seen = {};
+  const pageSize = 100;
+  let offset = 0;
+  for (let page = 0; page < 50; page++) {
+    const url = "https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg?type=1&json=1&utf8=1&onlysong=0&new_format=1&disstid=" +
+      encodeURIComponent(playlistId) + "&format=json&g_tk=" + encodeURIComponent(String(gtk)) +
+      "&inCharset=utf8&outCharset=utf-8&notice=0&platform=yqq.json&needNewCode=0&song_begin=" + offset +
+      "&song_num=" + pageSize + "&_=" + Date.now();
+    const res = await req("GET", url, { headers });
+    if (res.status < 200 || res.status >= 300) {
+      if (page === 0) throw new Error("QQ 音乐歌单详情返回 " + res.status);
+      break;
+    }
+    let data;
+    try { data = jsonBody(res); } catch (_) {
+      if (page === 0) throw new Error("QQ 音乐歌单返回格式异常");
+      break;
+    }
+    const cdlist = Array.isArray(data.cdlist) ? data.cdlist : [];
+    const info = cdlist[0] || {};
+    if (page === 0 && Number(data.code) === 10) return { kind: "official", items: [] };
+    if (page === 0 && Number(data.subcode || 0) === 4000 && !info.dissname) return { kind: "privacy", items: [] };
+    const songs = Array.isArray(info.songlist) ? info.songlist : [];
+    if (!songs.length) {
+      const total = Number(info.songnum || info.song_num || info.total_song_num || info.song_count || 0) || 0;
+      if (page === 0 && total > 0) return { kind: "privacy", items: [] };
+      break;
+    }
+    let added = 0;
+    for (let i = 0; i < songs.length; i++) {
+      const track = qqTrack(songs[i]);
+      if (!track || seen[track.id]) continue;
+      seen[track.id] = true;
+      out.push(track);
+      added++;
+    }
+    offset += songs.length;
+    const total = Number(info.songnum || info.song_num || info.total_song_num || info.song_count || 0) || 0;
+    if (songs.length < pageSize || added === 0) break;
+    if (total > 0 && offset >= total) break;
+  }
+  return { kind: "ok", items: out };
+}
+
 async function qqPlaylistTracks(auth, id) {
   const playlistId = String(id || "");
   if (playlistId === "profile:favorites" || playlistId === "profile:favorite") {
@@ -1562,39 +1866,20 @@ async function qqPlaylistTracks(auth, id) {
   if (current) {
     try { current = await qqAuthWithRefresh(current); } catch (_) { current = auth; }
   }
-  const gtk = (current && current.gtk) || 5381;
-  const headers = { Referer: "https://y.qq.com/" };
-  if (current && current.cookie) headers.Cookie = qqCookieHeader(current);
-  const out = [];
-  const seen = {};
-  const pageSize = 100;
-  let offset = 0;
-  for (let page = 0; page < 50; page++) {
-    const url = "https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg?type=1&json=1&utf8=1&onlysong=0&disstid=" +
-      encodeURIComponent(playlistId) + "&format=json&g_tk=" + encodeURIComponent(String(gtk)) +
-      "&inCharset=utf8&outCharset=utf-8&notice=0&platform=yqq.json&needNewCode=0&song_begin=" + offset +
-      "&song_num=" + pageSize + "&_=" + Date.now();
-    const res = await req("GET", url, { headers });
-    if (res.status < 200 || res.status >= 300) throw new Error("QQ 音乐歌单详情返回 " + res.status);
-    const data = jsonBody(res);
-    const cdlist = Array.isArray(data.cdlist) ? data.cdlist : [];
-    const info = cdlist[0] || {};
-    const songs = Array.isArray(info.songlist) ? info.songlist : [];
-    if (!songs.length) break;
-    let added = 0;
-    for (let i = 0; i < songs.length; i++) {
-      const track = qqTrack(songs[i]);
-      if (!track || seen[track.id]) continue;
-      seen[track.id] = true;
-      out.push(track);
-      added++;
-    }
-    offset += songs.length;
-    const total = Number(info.songnum || info.song_num || info.total_song_num || info.song_count || 0) || 0;
-    if (songs.length < pageSize || added === 0) break;
-    if (total > 0 && offset >= total) break;
+  const legacy = await qqPlaylistTracksViaLegacy(current, playlistId);
+  if (legacy.kind === "ok") return legacy.items;
+  if (legacy.kind === "official") {
+    if (!current) throw new Error("该歌单需要登录 QQ 音乐后查看");
+    return qqUniformPlaylistTracks(current, playlistId);
   }
-  return out;
+  // 旧 CGI 隐私/空列表兜底：先匿名 musicu（公开歌单），不行再用登录凭据。
+  let items = [];
+  try { items = await qqUniformPlaylistTracks(null, playlistId); } catch (_) { items = []; }
+  if (!items.length && current) {
+    try { items = await qqUniformPlaylistTracks(current, playlistId); } catch (_) { items = []; }
+  }
+  if (!items.length) throw new Error("QQ 音乐歌单暂时无法读取");
+  return items;
 }
 
 async function searchNetease(query, auth) {
@@ -1675,6 +1960,11 @@ music.register({
     const out = [];
     for (const provider of PROVIDERS) {
       const auth = getAuth(provider);
+      if (provider === "netease" && auth && !auth.profileChecked) {
+        const hydrated = await hydrateNeteaseProfile(auth);
+        out.push(neteaseAccountFromAuth(hydrated));
+        continue;
+      }
       out.push({
         provider,
         label: provider === "netease" ? "网易云音乐" : "QQ 音乐",
@@ -1798,6 +2088,11 @@ export const __test = {
   cookieString,
   hash33,
   gtkFromKey,
+  qqTrack,
+  neteaseTrack,
+  qqPlaylistItem,
+  qqSizedCover,
+  neteaseCover,
 };
 
 export default {};

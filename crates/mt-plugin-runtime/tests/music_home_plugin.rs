@@ -106,6 +106,21 @@ impl HostBridge for MusicHost {
                         "body": "{\"code\":803}"
                     }));
                 }
+                if url.contains("/weapi/w/nuser/account/get") {
+                    let body = params.get("body").and_then(Value::as_str).unwrap_or("");
+                    assert!(body.contains("params=") && body.contains("encSecKey="), "body: {body}");
+                    let cookie = params
+                        .get("headers")
+                        .and_then(|h| h.get("Cookie"))
+                        .and_then(Value::as_str)
+                        .unwrap_or("");
+                    assert!(cookie.contains("MUSIC_U=quickjs-token"), "cookie: {cookie}");
+                    return Ok(json!({
+                        "status": 200,
+                        "headers": { "set-cookie": "NMTID=quickjs-verified; Path=/" },
+                        "body": "{\"account\":{\"id\":777},\"profile\":{\"nickname\":\"QuickJS 用户\",\"avatarUrl\":\"https://example.test/a.jpg\"}}"
+                    }));
+                }
                 if url.contains("/api/nuser/account/get") {
                     return Ok(json!({
                         "status": 200,
@@ -147,8 +162,18 @@ fn music_home_login_qr_poll_runs_in_quickjs() {
         .invoke("music.loginPoll", json!({ "provider": "netease", "key": "QUICKJS-KEY" }))
         .expect("second poll succeeds");
     assert_eq!(success["state"], "success");
-    assert_eq!(success["account"]["uid"], "777");
-    assert_eq!(success["account"]["nickname"], "QuickJS 用户");
+    // 803 先立即返回成功，资料由 accounts 单独补全，避免单次 poll 里串联两次网络请求。
+    assert_eq!(success["account"]["nickname"], "网易云音乐用户");
+
+    let accounts = runtime
+        .invoke("music.accounts", json!({}))
+        .expect("accounts hydrates profile");
+    let netease = accounts["accounts"]
+        .as_array()
+        .and_then(|items| items.iter().find(|item| item["provider"] == "netease"))
+        .expect("netease account entry");
+    assert_eq!(netease["uid"], "777");
+    assert_eq!(netease["nickname"], "QuickJS 用户");
 
     let stored = host.credentials.lock().unwrap();
     let auth = stored
@@ -156,6 +181,7 @@ fn music_home_login_qr_poll_runs_in_quickjs() {
         .and_then(Value::as_str)
         .expect("netease auth stored");
     assert!(auth.contains("MUSIC_U=quickjs-token"), "auth: {auth}");
+    assert!(auth.contains("NMTID=quickjs-verified"), "auth: {auth}");
     assert!(!auth.contains("deviceId="), "device login cookie must not be saved: {auth}");
     let calls = host.http_calls.lock().unwrap();
     assert!(calls.iter().any(|call| {

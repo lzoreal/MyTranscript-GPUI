@@ -1515,6 +1515,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             queueIds = { queueIds },
             onDequeue = { id -> notesController.removeFromQueue(id, silent = true) },
             onFinished = { ep -> onEpisodeFinished(ep) },
+            onMusicEnded = { ep -> musicHomeController.onTrackEnded(ep.id) },
         )
     }
 
@@ -1591,6 +1592,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             runCatching { coverRepository.trimMemory() }
             runCatching { chartsGatewayRef?.trimMemory() }
             runCatching { RadioArtworkLoader.trimMemory() }
+            runCatching { com.myt.cover.feature.musichome.MusicArtworkLoader.trimMemory() }
             // 电台完整目录 3.8 万台在堆上约 20MB：退后台 / 内存吃紧时释放（磁盘缓存保留，回前台按标记自动重载）；
             // 正常退后台且正在播电台时不释放，避免切回来还要重读一遍目录。未进过电台页则不创建控制器。
             runCatching {
@@ -1628,6 +1630,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 runCatching { androidx.core.content.res.ResourcesCompat.getFont(app, R.font.poppins_medium) }
                 runCatching { settingsController.initNetRoute() }
                 RadioArtworkLoader.initDisk(app.cacheDir)
+                com.myt.cover.feature.musichome.MusicArtworkLoader.initDisk(app.cacheDir)
                 // 冷启动期在 IO 线程预热共享 Rust 内核（.so 映射 + ABI 查询），主线程不等待加载。
                 @Suppress("UNUSED_EXPRESSION") runCatching { com.myt.cover.rust.RustCore.available }
                 prefs.migrateSchemaIfNeeded()

@@ -117,4 +117,14 @@ class PlaybackCoordinatorTest {
         h.coordinator.playShowLatest("missing")
         assertTrue(h.toasts.any { it.contains("还没有单集") })
     }
+
+    @Test fun musicEpisodeAlwaysStartsFromZeroIgnoringSavedProgress() {
+        val h = Harness(show, ep, noAudio)
+        val music = Episode("music:netease:wy:1", "music:netease:歌手", "歌曲", "", 180, "https://example.com/m.mp3")
+        h.progress = 30_000L
+        h.coordinator.playEpisode(music)
+        val call = h.commands.episodes.single()
+        assertEquals("music:netease:wy:1", call.episode.id)
+        assertEquals(0L, call.startMs)
+    }
 }

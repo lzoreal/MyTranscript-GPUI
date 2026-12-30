@@ -28,6 +28,7 @@ class PlaybackFlowControllerTest {
         val toasts = mutableListOf<String>()
         var sleep = SleepTimerState()
         var episodes: List<Episode> = listOf(ep1, ep2)
+        val musicEnded = mutableListOf<String>()
         val controller = PlaybackFlowController(
             playbackState = { playback },
             episodeById = { id -> episodes.firstOrNull { it.id == id } },
@@ -43,6 +44,7 @@ class PlaybackFlowControllerTest {
             onChange = { sleep = it },
             toast = { toasts += it },
             nowMs = { now },
+            onMusicEnded = { musicEnded += it.id },
         )
     }
 
@@ -83,6 +85,38 @@ class PlaybackFlowControllerTest {
         h.live = true
         h.playback = PlaybackUiState(connected = true, isPlaying = true, currentMediaId = "ep1", positionMs = 119_000, durationMs = 120_000)
         h.controller.tickGapless()
+        assertTrue(h.played.isEmpty())
+    }
+
+    @Test fun musicEpisodeEndHandsOffToMusicQueueIgnoringPodcastAutoNext() {
+        val h = Harness()
+        val music = flowEp("music:netease:wy:1", "歌曲一")
+        h.episodes = listOf(music, flowEp("music:netease:wy:2", "歌曲二"))
+        h.playback = PlaybackUiState(connected = true, ended = true, currentMediaId = music.id, durationMs = 180_000)
+        h.controller.onPlaybackEnded()
+        assertEquals(listOf(music.id), h.musicEnded)
+        assertTrue(h.played.isEmpty())
+    }
+
+    @Test fun musicEpisodeSkipsGaplessPrefetch() {
+        val h = Harness()
+        val music = flowEp("music:qq:tx:mid1", "歌曲一")
+        h.episodes = listOf(music, flowEp("music:qq:tx:mid2", "歌曲二"))
+        h.playback = PlaybackUiState(connected = true, isPlaying = true, currentMediaId = music.id, positionMs = 179_000, durationMs = 180_000)
+        h.controller.tickGapless()
+        assertTrue(h.musicEnded.isEmpty())
+        assertTrue(h.played.isEmpty())
+    }
+
+    @Test fun sleepAtEndStopsMusicQueueAndResetsSleep() {
+        val h = Harness()
+        val music = flowEp("music:qq:tx:mid1", "歌曲一")
+        h.episodes = listOf(music)
+        h.controller.setSleep("end")
+        h.playback = PlaybackUiState(connected = true, ended = true, currentMediaId = music.id, durationMs = 180_000)
+        h.controller.onPlaybackEnded()
+        assertTrue(h.musicEnded.isEmpty())
+        assertFalse(h.sleep.atEnd)
         assertTrue(h.played.isEmpty())
     }
 }
