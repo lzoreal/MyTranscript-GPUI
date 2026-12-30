@@ -21,14 +21,14 @@ P3 流探测（`scripts/radio_probe.py`）是旁路只读观测，结果写 `out
 ## P1 清洗与 schema
 
 - `url_resolved` / `alt_urls` / `favicon` / `homepage`：只解码带分号的 HTML 实体（避免把 `&par=1` 误当实体）、去掉 `#fragment`，**不自动改 http/https**。
-- `homepage`：命中图片/台标 CDN host、图片后缀，或与 `favicon` 完全相同时置空，原文存 `homepage_raw`（清理后 `homepage_raw` 约 7,218 条）；存在 `homepage_raw` 时在线补全与客户端 enrichment 不再回填 `homepage`。
+- `homepage`：命中图片/台标 CDN host、图片后缀，或与 `favicon` 完全相同时置空，原文存 `homepage_raw`（清理后 `homepage_raw` 约 5,207 条）；存在 `homepage_raw` 时在线补全与客户端 enrichment 不再回填 `homepage`。
 - 新增可选字段：
   - `country_code`：保守别名表 `scripts/radio_country_iso2.json` 映射 ISO 3166-1 alpha-2；无法映射（如把城市误填成国家）保持缺失，不写空键。
-  - `language`：Radio Browser 的 `language`（缺失时退 `languagecodes`）规范为小写逗号分隔、最多 4 项；当前种子约 12,140 条，缺失留空，后续每周 `radio_enrich.py` 继续补。
+  - `language`：Radio Browser 的 `language`（缺失时退 `languagecodes`）规范为小写逗号分隔、最多 4 项；当前种子约 48,921 条，缺失留空，后续每周 `radio_enrich.py` 继续补。
   - `legacy_ids`：P2 合并后 survivor 上保留的旧 `stationuuid` 列表。
 - `codec`：空或 `UNKNOWN` 按 URL 后缀推断（`.m3u8`→HLS、`.m4a`→AAC 等）；`bitrate` 只接受 0..1024，越界归零。
 - `taxonomy.json` 的 `seed_sha256` / `seed_count` / `seed_bytes` 随种子清理/合并更新，由 `radio_validate.py` 校验。
-- 采集脚本加固：`-Refresh` 清缓存、默认 24h 缓存 TTL、Radio Browser 查询失败账本（任一查询失败即中止写盘）、分来源数量阈值（cooltv≥1000 / rb≥10000 / deroverda≥150 / iprd≥10000）、HTML 实体/fragment 归一化去重键、Python 清洗+分类串联。
+- 采集脚本加固：`-Refresh` 清缓存、默认 24h 缓存 TTL、Radio Browser 全量分页抓取（先取 `/json/stats` 的 `stations` 总数，再按 `stationuuid` 稳定排序以 `limit≤1000`、`hidebroken=true` 逐页抓取，任一页失败即中止写盘）、分来源数量阈值（cooltv≥1000 / rb≥10000 / deroverda≥60 / iprd≥10000，deroverda 阈值下调是因为全量 Radio Browser 已覆盖其多数流，保留去重后的增量来源校验）、HTML 实体/fragment 归一化去重键、Python 清洗+分类串联。
 - `scripts/radio_enrich.py` 修复旧分页 offset 复抓前 80 条的问题（`page_index * 1000`），增加 de1/de2 镜像回退，并补全 `language` / `country_code` / `homepage` 安全回填。
 
 ## P2 去重与 ID 迁移
@@ -38,7 +38,7 @@ P3 流探测（`scripts/radio_probe.py`）是旁路只读观测，结果写 `out
   2. `alt_urls` 命中他台主线路，且台名根词集合互相包含（差异 ≤2 词）、国家代码不冲突的记录。
 - Survivor 优先级：`cooltv` > `radio-browser` > `iprd` > `deroverda`，同来源按 HTTPS/元数据完整度/名称长度/ID 稳定排序；仅补 loser 的空缺字段，不覆盖已有值。
 - **不自动合并**：仅同名同国、仅同名+码率后缀的多流（可能是不同镜像台），只写入 `out/radio-duplicate-review.csv` 供人工复核。
-- 当前结果：38,135 → 37,503（软 URL 618 条 + 安全 alt_url 14 条），`assets/radio/id_migrations.json` 632 条映射；`radio_dedupe.py --dry-run` 幂等 `changed=false`。
+- 当前结果：80,907 → 79,070（软 URL 合并移除 1,837 条），`assets/radio/id_migrations.json` 2,003 条映射；`radio_dedupe.py --dry-run` 幂等 `changed=false`。
 - 客户端兼容：
   - 桌面 `Station.legacy_ids`，`station_by_id()` 按旧 ID 查 survivor，`radio_validate` 禁止 `legacy_ids` 与在用 ID 冲突。
   - Android `RadioStation.legacyIds`，`RadioController` 目录加载后迁移本地收藏 ID 并重写 `radioFavoritesJson`，收藏判断/取消收藏兼容旧 ID；二进制缓存 `BIN_VERSION=2`、`CACHE_SCHEMA=6` 使旧缓存自然失效重建。
@@ -53,7 +53,7 @@ P3 流探测（`scripts/radio_probe.py`）是旁路只读观测，结果写 `out
 
 ## P4 客户端规模体验
 
-- 桌面取消 480 条硬上限：`fetch_radio_url` 返回完整过滤结果；UI 仍按 `radio_show` 每次 +48 只 clone/渲染可见卡片；`FeedService.radio_has_cache()` 避免每帧 clone 37k 目录。
+- 桌面取消 480 条硬上限：`fetch_radio_url` 返回完整过滤结果；UI 仍按 `radio_show` 每次 +48 只 clone/渲染可见卡片；`FeedService.radio_has_cache()` 避免每帧 clone 79k 目录。
 - 「全部」默认排序改为确定性质量分（hq、官网/EPG/台标/语言/HTTPS/码率等），分类/搜索保留种子顺序。
 - 桌面 `country_code`/`language` 进入搜索与 ISO2 国家过滤；`RADIO_TABS` 与 `assets/radio/taxonomy.json` 由单测 `desktop_tabs_match_shared_taxonomy` 锁定，CI 发布 `data/radio-taxonomy.json`。
 - Android 解析/缓存/补全 `country_code`、`language`、`legacy_ids`、`homepage_raw`；分类继续使用种子一级/二级分类。

@@ -7,7 +7,7 @@
   从公开网络目录尽量多地收集 HTTP/HTTPS 直播流，去重后写成 RadioParsing.encodeStations 同构的 JSON 数组，
   同时作为 Android 资产与桌面端共享目录源使用：
     - COOL Radio 公开目录 https://cooltv.top/radio_public.json（多源聚合，优先 HTTPS，缺失时回退 HTTP 流）
-    - radio-browser API（全球热门 + 国家 + 标签 + 语言切片，hidebroken=true，不限制 is_https）
+    - radio-browser API（全量分页抓取可用电台，hidebroken=true，不限制 is_https）
     - GitHub deroverda/recommended-radio-streams（CC0-1.0，经 jsDelivr / Stately 镜像）
     - IPRD 国际公共电台目录（MIT，https://github.com/iprd-org/iprd，24,000+ 台结构化元数据）
   去重键与 Kotlin RadioParsing.stationKeys 一致：直播 URL、主页+台名根、台名根+国家；
@@ -21,9 +21,8 @@ param(
     [string]$OutFile = (Join-Path $PSScriptRoot '..\..\assets\radio\catalog_seed.json'),
     [string]$CacheDir = (Join-Path $env:TEMP 'myt-radio-seed-cache'),
     [switch]$Refresh,
-    [int]$TopPages = 10,
-    [int]$MaxLanguages = 90,
-    [int]$MaxTags = 90,
+    [int]$RbPageSize = 1000,
+    [int]$RbMaxPages = 120,
     [int]$CacheMaxAgeHours = 24
 )
 
@@ -34,7 +33,7 @@ $browserUa = 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobi
 
 New-Item -ItemType Directory -Force -Path $CacheDir | Out-Null
 # 缓存目录带协议版本后缀：旧目录 `rb` 是 is_https=true 的仅 HTTPS 切片，不能与新策略混用。
-$rbDir = Join-Path $CacheDir 'rb-all-v1'
+$rbDir = Join-Path $CacheDir 'rb-full-v2'
 $deroDir = Join-Path $CacheDir 'dero'
 New-Item -ItemType Directory -Force -Path $rbDir, $deroDir | Out-Null
 
@@ -304,71 +303,16 @@ foreach ($x in @($cool.data)) {
 }
 Write-Host "INFO  cooltv raw=$coolRaw stream_ready=$coolReady kept=$($sourceStats['cooltv'])"
 
-# ---------- 2) radio-browser 多切片（热门 + 全部国家/地区 + 热门语言/标签） ----------
-$queries = [System.Collections.Generic.List[object]]::new()
-$seenQueries = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-$usedSlugs = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-function Get-Slug([string]$Text) {
-    $s = ($Text.ToLowerInvariant() -replace '[^a-z0-9_-]+', '_').Trim('_')
-    if (-not $s) { $s = 'x' }
-    if ($s.Length -gt 40) { $s = $s.Substring(0, 40) }
-    return $s
-}
-function Add-Query([string]$Slug, [string]$Query) {
-    $q = $Query.Trim()
-    if (-not $q -or -not $seenQueries.Add($q)) { return }
-    $base = if ($Slug -and $Slug.Length -le 60) { $Slug } else { 'q-' + (Get-JavaHex $q) }
-    $slug = $base; $n = 2
-    while (-not $usedSlugs.Add($slug)) { $slug = "${base}_$n"; $n++ }
-    $queries.Add([pscustomobject]@{ slug = $slug; q = $q })
-}
-function Get-RankedList([string]$Endpoint, [string]$CacheName) {
-    $raw = Get-CachedText -Url "https://de1.api.radio-browser.info/json/$Endpoint" -Path (Join-Path $CacheDir $CacheName)
-    try { return @($raw | ConvertFrom-Json | Sort-Object { [int]$_.stationcount } -Descending) } catch { return @() }
-}
-
-$topCount = [Math]::Max(1, $TopPages) * 100
-for ($off = 0; $off -lt $topCount; $off += 100) { Add-Query "top-$off" "offset=$off&order=clickcount&reverse=true" }
-
-$countryRows = Get-RankedList 'countrycodes' 'list-countries.json'
-$countrySeen = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-foreach ($row in $countryRows) {
-    $c = "$($row.name)".Trim()
-    if ($c -notmatch '^[A-Za-z]{2}$' -or [int]$row.stationcount -le 0) { continue }
-    if (-not $countrySeen.Add($c)) { continue }
-    Add-Query "country-$($c.ToUpperInvariant())" "countrycode=$($c.ToUpperInvariant())&order=clickcount&reverse=true"
-}
-
-$tagStatic = 'news','talk','jazz','classical','rock','pop','electronic','hiphop','country','oldies','reggae','metal','folk','blues','sports','comedy','80s','90s','00s','chillout','lounge','world','christian','dance','house','techno','indie','alternative','r-and-b','soundtrack'
-$tagNames = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-foreach ($t in $tagStatic) { [void]$tagNames.Add($t) }
-$tagRows = Get-RankedList 'tags' 'list-tags.json'
-foreach ($row in ($tagRows | Select-Object -First ([Math]::Max(1, $MaxTags)))) {
-    $t = "$($row.name)".Trim()
-    if ($t.Length -lt 2 -or $t.Length -gt 40 -or [int]$row.stationcount -lt 5) { continue }
-    if ($t -match '["\\<>]') { continue }
-    [void]$tagNames.Add($t)
-}
-foreach ($t in $tagNames) {
-    $enc = [uri]::EscapeDataString($t)
-    Add-Query ("tag-" + (Get-Slug $t)) "tag=$enc&order=clickcount&reverse=true"
-}
-
-$langStatic = 'chinese','english','spanish','french','german','russian','japanese','korean','portuguese','italian','arabic','hindi','turkish','dutch','polish','swedish','indonesian','thai','vietnamese'
-$langNames = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-foreach ($l in $langStatic) { [void]$langNames.Add($l) }
-$langRows = Get-RankedList 'languages' 'list-languages.json'
-foreach ($row in ($langRows | Select-Object -First ([Math]::Max(1, $MaxLanguages)))) {
-    $l = "$($row.name)".Trim()
-    if ($l.Length -lt 2 -or $l.Length -gt 40 -or [int]$row.stationcount -lt 5) { continue }
-    if ($l -match '["\\<>]') { continue }
-    [void]$langNames.Add($l)
-}
-foreach ($l in $langNames) {
-    $enc = [uri]::EscapeDataString($l)
-    Add-Query ("lang-" + (Get-Slug $l)) "language=$enc&order=clickcount&reverse=true"
-}
-Write-Host "INFO  radio-browser queries=$($queries.Count) (top=$TopPages pages, countries=$($countrySeen.Count), tags=$($tagNames.Count), languages=$($langNames.Count))"
+# ---------- 2) radio-browser 全量分页（hidebroken=true，按 stationuuid 稳定排序） ----------
+$rbPageSize = [Math]::Clamp($RbPageSize, 100, 1000)
+$rbStatsPath = Join-Path $CacheDir 'rb-stats.json'
+$rbStatsText = Get-CachedText -Url 'https://de1.api.radio-browser.info/json/stats' -Path $rbStatsPath
+$rbTotal = 0
+try { $rbTotal = [int](($rbStatsText | ConvertFrom-Json).stations) } catch { $rbTotal = 0 }
+if ($rbTotal -le 0) { throw 'radio-browser stats missing stations count' }
+$rbPages = [Math]::Min([int][Math]::Ceiling($rbTotal / $rbPageSize), [Math]::Max(1, $RbMaxPages))
+$rbOffsets = @(for ($p = 0; $p -lt $rbPages; $p++) { $p * $rbPageSize })
+Write-Host "INFO  radio-browser total=$rbTotal page_size=$rbPageSize pages=$rbPages"
 
 if ($Refresh) {
     Get-ChildItem -LiteralPath $rbDir -Filter '*.json' -ErrorAction SilentlyContinue | Remove-Item -Force
@@ -377,43 +321,47 @@ if ($Refresh) {
         Where-Object { -not (Test-CacheFresh $_.FullName) } |
         Remove-Item -Force -ErrorAction SilentlyContinue
 }
-$queryResults = $queries | ForEach-Object -Parallel {
-    $q = $_
+$queryResults = $rbOffsets | ForEach-Object -Parallel {
+    $off = $_
     $dir = $using:rbDir
-    $out = Join-Path $dir ($q.slug + '.json')
-    $fresh = $false
+    $out = Join-Path $dir ("page-$off.json")
+    $maxAge = [int]$using:CacheMaxAgeHours
     if (-not $using:Refresh -and (Test-Path -LiteralPath $out)) {
         $item = Get-Item -LiteralPath $out
-        $maxAge = [int]$using:CacheMaxAgeHours
         if ($item.Length -gt 20 -and ($maxAge -le 0 -or (((Get-Date).ToUniversalTime() - $item.LastWriteTimeUtc).TotalHours -lt $maxAge))) {
-            $fresh = $true
+            return [pscustomobject]@{ offset = $off; ok = $true; cached = $true }
         }
     }
-    if ($fresh) { return [pscustomobject]@{ slug = $q.slug; ok = $true; cached = $true } }
     $ok = $false
-    $url = "https://de1.api.radio-browser.info/json/stations/search?limit=100&hidebroken=true&$($q.q)"
-    for ($try = 0; $try -lt 2; $try++) {
+    $hosts = @('https://de1.api.radio-browser.info', 'https://de2.api.radio-browser.info')
+    for ($try = 0; $try -lt 3; $try++) {
+        $base = $hosts[$try % $hosts.Count]
+        $url = "$base/json/stations/search?limit=$($using:rbPageSize)&hidebroken=true&order=stationuuid&offset=$off"
         try {
-            $r = Invoke-WebRequest -Uri $url -Headers @{ 'User-Agent' = $using:ua } -TimeoutSec 40
-            if (([string]$r.Content).TrimStart().StartsWith('[')) {
-                [IO.File]::WriteAllText($out, [string]$r.Content, [Text.UTF8Encoding]::new($false))
+            $r = Invoke-WebRequest -Uri $url -Headers @{ 'User-Agent' = $using:ua } -TimeoutSec 60
+            $content = [string]$r.Content
+            if ($content.TrimStart().StartsWith('[')) {
+                [IO.File]::WriteAllText($out, $content, [Text.UTF8Encoding]::new($false))
                 $ok = $true
                 break
             }
-        } catch { Start-Sleep -Milliseconds 400 }
+        } catch { Start-Sleep -Milliseconds (500 * ($try + 1)) }
     }
-    [pscustomobject]@{ slug = $q.slug; ok = $ok; cached = $false }
+    [pscustomobject]@{ offset = $off; ok = $ok; cached = $false }
 } -ThrottleLimit 8
-$failedQueries = @($queryResults | Where-Object { -not $_.ok } | ForEach-Object { $_.slug })
+$failedQueries = @($queryResults | Where-Object { -not $_.ok } | ForEach-Object { $_.offset })
 if ($failedQueries.Count -gt 0) {
     $preview = ($failedQueries | Select-Object -First 12) -join ', '
-    throw "radio-browser query failed: $($failedQueries.Count)/$($queries.Count) ($preview)"
+    throw "radio-browser query failed: $($failedQueries.Count)/$($rbOffsets.Count) (offsets $preview)"
 }
-Write-Host "INFO  radio-browser queries_ok=$(@($queryResults | Where-Object { $_.ok }).Count)/$($queries.Count) cached=$(@($queryResults | Where-Object { $_.cached }).Count)"
+Write-Host "INFO  radio-browser pages_ok=$(@($queryResults | Where-Object { $_.ok }).Count)/$($rbOffsets.Count) cached=$(@($queryResults | Where-Object { $_.cached }).Count)"
 
-$rbRaw = 0; $rbReady = 0
-foreach ($f in (Get-ChildItem -LiteralPath $rbDir -Filter '*.json' | Sort-Object Name)) {
-    try { $arr = @([IO.File]::ReadAllText($f.FullName, [Text.Encoding]::UTF8) | ConvertFrom-Json) } catch { continue }
+$rbRaw = 0; $rbReady = 0; $rbFiles = 0
+foreach ($off in $rbOffsets) {
+    $f = Join-Path $rbDir "page-$off.json"
+    if (-not (Test-Path -LiteralPath $f)) { continue }
+    $rbFiles++
+    try { $arr = @([IO.File]::ReadAllText($f, [Text.Encoding]::UTF8) | ConvertFrom-Json) } catch { continue }
     foreach ($x in $arr) {
         $rbRaw++
         $name = "$($x.name)".Trim()
@@ -439,7 +387,7 @@ foreach ($f in (Get-ChildItem -LiteralPath $rbDir -Filter '*.json' | Sort-Object
             -Codec $codec -Bitrate $bitrate -SiteHome "$($x.homepage)" -Language "$($x.language)")
     }
 }
-Write-Host "INFO  radio-browser files=$(@(Get-ChildItem -LiteralPath $rbDir -Filter '*.json').Count) raw=$rbRaw stream_ready=$rbReady kept=$($sourceStats['radio-browser'])"
+Write-Host "INFO  radio-browser files=$rbFiles raw=$rbRaw stream_ready=$rbReady kept=$($sourceStats['radio-browser'])"
 
 # ---------- 3) deroverda/recommended-radio-streams M3U ----------
 $genreTags = @{
@@ -585,14 +533,14 @@ foreach ($s in $stations) {
 }
 if ($bad -gt 0) { throw "validation failed: bad/duplicate url=$bad" }
 if ($dupIds -gt 0) { throw "validation failed: duplicate id=$dupIds" }
-$minBySource = @{ 'cooltv' = 1000; 'radio-browser' = 10000; 'deroverda' = 150; 'iprd' = 10000 }
+$minBySource = @{ 'cooltv' = 1000; 'radio-browser' = 10000; 'deroverda' = 60; 'iprd' = 10000 }
 foreach ($sourceName in $minBySource.Keys) {
     $got = if ($sourceStats.Contains($sourceName)) { [int]$sourceStats[$sourceName] } else { 0 }
     if ($got -lt $minBySource[$sourceName]) {
         throw "source regression: $sourceName kept=$got < $($minBySource[$sourceName])"
     }
 }
-if ($stations.Count -lt 30000) { throw "unexpectedly small catalog: $($stations.Count)" }
+if ($stations.Count -lt 70000) { throw "unexpectedly small catalog: $($stations.Count)" }
 
 $outDir = Split-Path -Parent $OutFile
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null

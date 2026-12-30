@@ -36,7 +36,7 @@ def main() -> int:
     ap.add_argument("--seed", default=str(DEFAULT_SEED))
     ap.add_argument("--taxonomy", default=str(DEFAULT_TAXONOMY))
     ap.add_argument("--skip-taxonomy-meta", action="store_true")
-    ap.add_argument("--min-count", type=int, default=36000)
+    ap.add_argument("--min-count", type=int, default=70000)
     args = ap.parse_args()
 
     seed_path = pathlib.Path(args.seed).resolve()
