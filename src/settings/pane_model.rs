@@ -36,7 +36,7 @@ fn asr_btn(
         .border_color(border)
         .bg(bg)
         .text_color(fg)
-        .text_size(px(11.))
+        .text_size(crate::ui::fs(11.))
         .font_family(if p.kind == crate::theme::Kind::Console {
             "Consolas"
         } else {
@@ -159,7 +159,7 @@ impl AppState {
             out = out.child(
                 div()
                     .mt(px(8.))
-                    .text_size(px(10.5))
+                    .text_size(crate::ui::fs(10.5))
                     .text_color(if bad { p.accent } else { p.muted })
                     .child(txt),
             );
@@ -180,7 +180,7 @@ impl AppState {
                         .border_color(if on { p.accent } else { p.line })
                         .when(on, |el| el.bg(p.accent.opacity(0.14)))
                         .font_family(crate::pages::MONO)
-                        .text_size(px(10.5))
+                        .text_size(crate::ui::fs(10.5))
                         .text_color(if on { p.bright } else { p.muted })
                         .cursor_pointer()
                         .child(if name.is_empty() || name == id {
@@ -214,7 +214,7 @@ impl AppState {
                 .border_1()
                 .border_color(p.line)
                 .rounded(p.r(if p.sharp { 0. } else { 4. }))
-                .text_size(px(12.5))
+                .text_size(crate::ui::fs(12.5))
                 .text_color(p.ink)
                 .cursor_pointer()
                 .child(label)
@@ -252,8 +252,8 @@ impl AppState {
         if let Some(txt) = free_line {
             list = list.child(
                 div()
-                    .text_size(px(11.))
-                    .line_height(px(17.6))
+                    .text_size(crate::ui::fs(11.))
+                    .line_height(crate::ui::fs(17.6))
                     .text_color(p.muted)
                     .child(txt),
             );
@@ -292,17 +292,17 @@ impl AppState {
                 .min_w(px(0.))
                 .child(
                     div()
-                        .text_size(px(13.5))
+                        .text_size(crate::ui::fs(13.5))
                         .font_weight(FontWeight::BOLD)
-                        .line_height(px(20.9))
+                        .line_height(crate::ui::fs(20.9))
                         .text_color(p.ink)
                         .child(title),
                 )
                 .child(
                     div()
                         .mt(px(2.))
-                        .text_size(px(12.))
-                        .line_height(px(18.))
+                        .text_size(crate::ui::fs(12.))
+                        .line_height(crate::ui::fs(18.))
                         .text_color(p.muted)
                         .child(status),
                 );
@@ -454,8 +454,8 @@ impl AppState {
         out = out.child(
             div()
                 .mt(px(8.))
-                .text_size(px(11.))
-                .line_height(px(17.6))
+                .text_size(crate::ui::fs(11.))
+                .line_height(crate::ui::fs(17.6))
                 .text_color(if asr_bad { p.accent } else { p.muted })
                 .child(asr_txt),
         );
@@ -477,8 +477,8 @@ impl AppState {
                 "整集预转写（离线）",
                 "",
                 div()
-                    .text_size(px(11.))
-                    .line_height(px(17.6))
+                    .text_size(crate::ui::fs(11.))
+                    .line_height(crate::ui::fs(17.6))
                     .text_color(p.muted)
                     .child(offline_name),
             )
@@ -487,8 +487,8 @@ impl AppState {
         out.child(
             div()
                 .mt(px(10.))
-                .text_size(px(11.))
-                .line_height(px(17.6))
+                .text_size(crate::ui::fs(11.))
+                .line_height(crate::ui::fs(17.6))
                 .text_color(p.muted)
                 .child(""),
         )
@@ -511,8 +511,8 @@ pub(crate) fn pane_plugins(&mut self, p: &Palette, cx: &mut Context<Self>) -> Di
                 .border_1()
                 .border_color(p.line2)
                 .rounded(p.r(if p.sharp { 0. } else { 8. }))
-                .text_size(px(9.))
-                .line_height(px(12.))
+                .text_size(crate::ui::fs(9.))
+                .line_height(crate::ui::fs(12.))
                 .font_family(if p.kind == crate::theme::Kind::Console {
                     "Consolas"
                 } else {
@@ -614,8 +614,8 @@ pub(crate) fn pane_plugins(&mut self, p: &Palette, cx: &mut Context<Self>) -> Di
             out = out.child(
                 div()
                     .mt(px(12.))
-                    .text_size(px(11.))
-                    .line_height(px(17.6))
+                    .text_size(crate::ui::fs(11.))
+                    .line_height(crate::ui::fs(17.6))
                     .text_color(p.accent_ink)
                     .child(error.to_string()),
             );
@@ -624,8 +624,8 @@ pub(crate) fn pane_plugins(&mut self, p: &Palette, cx: &mut Context<Self>) -> Di
             out = out.child(
                 div()
                     .mt(px(12.))
-                    .text_size(px(11.))
-                    .line_height(px(17.6))
+                    .text_size(crate::ui::fs(11.))
+                    .line_height(crate::ui::fs(17.6))
                     .text_color(p.accent_ink)
                     .child(error),
             );
@@ -634,8 +634,8 @@ pub(crate) fn pane_plugins(&mut self, p: &Palette, cx: &mut Context<Self>) -> Di
             out = out.child(
                 div()
                     .mt(px(12.))
-                    .text_size(px(11.))
-                    .line_height(px(17.6))
+                    .text_size(crate::ui::fs(11.))
+                    .line_height(crate::ui::fs(17.6))
                     .text_color(p.muted)
                     .child("尚未安装插件。可安装示例音源，或选择包含 manifest.json 的插件包目录。"),
             );
@@ -653,9 +653,9 @@ pub(crate) fn pane_plugins(&mut self, p: &Palette, cx: &mut Context<Self>) -> Di
                 .flex_wrap()
                 .child(
                     div()
-                        .text_size(px(14.))
+                        .text_size(crate::ui::fs(14.))
                         .font_weight(FontWeight::MEDIUM)
-                        .line_height(px(19.))
+                        .line_height(crate::ui::fs(19.))
                         .text_color(p.ink)
                         .child(format!("{} {}", summary.name, summary.version)),
                 )
@@ -790,8 +790,8 @@ pub(crate) fn pane_plugins(&mut self, p: &Palette, cx: &mut Context<Self>) -> Di
                     .border_color(p.line)
                     .child(
                         div()
-                            .text_size(px(11.))
-                            .line_height(px(17.6))
+                            .text_size(crate::ui::fs(11.))
+                            .line_height(crate::ui::fs(17.6))
                             .text_color(p.ink)
                             .child(format!("启用「{}」需要授予以下权限：", summary.name)),
                     );
@@ -811,8 +811,8 @@ pub(crate) fn pane_plugins(&mut self, p: &Palette, cx: &mut Context<Self>) -> Di
                             .items_center()
                             .gap(px(8.))
                             .cursor_pointer()
-                            .text_size(px(11.))
-                            .line_height(px(17.6))
+                            .text_size(crate::ui::fs(11.))
+                            .line_height(crate::ui::fs(17.6))
                             .text_color(if checked { p.ink } else { p.muted })
                             .child(if checked { "☑" } else { "☐" })
                             .child(format!("{perm_label}{high} · {}", perm_key.as_str()))
@@ -873,8 +873,8 @@ pub(crate) fn pane_plugins(&mut self, p: &Palette, cx: &mut Context<Self>) -> Di
                     Some(Err(error)) => {
                         box_el = box_el.child(
                             div()
-                                .text_size(px(11.))
-                                .line_height(px(17.6))
+                                .text_size(crate::ui::fs(11.))
+                                .line_height(crate::ui::fs(17.6))
                                 .text_color(p.accent_ink)
                                 .child(error.clone()),
                         );
@@ -899,9 +899,9 @@ pub(crate) fn pane_plugins(&mut self, p: &Palette, cx: &mut Context<Self>) -> Di
         out = out.child(
             div()
                 .mt(px(18.))
-                .text_size(px(12.5))
+                .text_size(crate::ui::fs(12.5))
                 .font_weight(FontWeight::SEMIBOLD)
-                .line_height(px(17.5))
+                .line_height(crate::ui::fs(17.5))
                 .text_color(p.ink)
                 .child("内置功能模块"),
         );
@@ -954,9 +954,9 @@ pub(crate) fn pane_plugins(&mut self, p: &Palette, cx: &mut Context<Self>) -> Di
                         .items_start()
                         .child(
                             div()
-                                .text_size(px(13.))
+                                .text_size(crate::ui::fs(13.))
                                 .font_weight(FontWeight::MEDIUM)
-                                .line_height(px(18.))
+                                .line_height(crate::ui::fs(18.))
                                 .text_color(p.ink)
                                 .child(name.to_string()),
                         )
@@ -980,8 +980,8 @@ fn plugin_ui_node(p: &Palette, node: &mt_plugin_manager::UiNode) -> Div {
     };
     match node.component {
         UiComponent::Text => div()
-            .text_size(px(12.))
-            .line_height(px(18.))
+            .text_size(crate::ui::fs(12.))
+            .line_height(crate::ui::fs(18.))
             .text_color(p.ink)
             .child(prop("text")),
         UiComponent::Button | UiComponent::IconButton => {
@@ -998,7 +998,7 @@ fn plugin_ui_node(p: &Palette, node: &mt_plugin_manager::UiNode) -> Div {
                 .rounded(p.r(if p.sharp { 0. } else { 7. }))
                 .border_1()
                 .border_color(if primary { p.accent } else { p.line2 })
-                .text_size(px(11.))
+                .text_size(crate::ui::fs(11.))
                 .text_color(if primary { p.on_accent } else { p.ink })
                 .child(label)
         }
@@ -1026,13 +1026,13 @@ fn plugin_ui_node(p: &Palette, node: &mt_plugin_manager::UiNode) -> Div {
             .rounded(p.r(if p.sharp { 0. } else { 8. }))
             .border_1()
             .border_color(p.line2)
-            .text_size(px(9.))
+            .text_size(crate::ui::fs(9.))
             .text_color(p.dim)
             .child(prop("label")),
         UiComponent::Image => {
             let alt = prop("alt");
             div()
-                .text_size(px(11.))
+                .text_size(crate::ui::fs(11.))
                 .text_color(p.muted)
                 .child(if alt.is_empty() { "[图片]".into() } else { alt })
         }
@@ -1046,7 +1046,7 @@ fn plugin_ui_node(p: &Palette, node: &mt_plugin_manager::UiNode) -> Div {
             let label = prop("label");
             let mut d = div().flex().flex_col().gap(px(4.));
             if !label.is_empty() {
-                d = d.child(div().text_size(px(11.)).text_color(p.muted).child(label));
+                d = d.child(div().text_size(crate::ui::fs(11.)).text_color(p.muted).child(label));
             }
             d.child(
                 div()
@@ -1078,7 +1078,7 @@ fn plugin_ui_node(p: &Palette, node: &mt_plugin_manager::UiNode) -> Div {
                 .flex()
                 .flex_col()
                 .gap(px(4.))
-                .child(div().text_size(px(11.)).text_color(p.muted).child(label))
+                .child(div().text_size(crate::ui::fs(11.)).text_color(p.muted).child(label))
                 .child(
                     div()
                         .w(px(160.))
@@ -1122,7 +1122,7 @@ fn plugin_ui_node(p: &Palette, node: &mt_plugin_manager::UiNode) -> Div {
                 .items_center()
                 .gap(px(8.))
                 .child(track)
-                .child(div().text_size(px(11.)).text_color(p.ink).child(label))
+                .child(div().text_size(crate::ui::fs(11.)).text_color(p.ink).child(label))
         }
         UiComponent::TextField => {
             let value = prop("value");
@@ -1131,7 +1131,7 @@ fn plugin_ui_node(p: &Palette, node: &mt_plugin_manager::UiNode) -> Div {
             let shown = if value.is_empty() { placeholder } else { value };
             let mut d = div().flex().flex_col().gap(px(4.));
             if !label.is_empty() {
-                d = d.child(div().text_size(px(11.)).text_color(p.muted).child(label));
+                d = d.child(div().text_size(crate::ui::fs(11.)).text_color(p.muted).child(label));
             }
             d.child(
                 div()
@@ -1143,7 +1143,7 @@ fn plugin_ui_node(p: &Palette, node: &mt_plugin_manager::UiNode) -> Div {
                     .rounded(p.r(if p.sharp { 0. } else { 7. }))
                     .border_1()
                     .border_color(p.line2)
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(p.ink)
                     .child(shown),
             )
@@ -1156,7 +1156,7 @@ fn plugin_ui_node(p: &Palette, node: &mt_plugin_manager::UiNode) -> Div {
                 .flex()
                 .flex_col()
                 .gap(px(4.))
-                .child(div().text_size(px(11.)).text_color(p.muted).child(label))
+                .child(div().text_size(crate::ui::fs(11.)).text_color(p.muted).child(label))
                 .child(
                     div()
                         .w(px(180.))
@@ -1168,10 +1168,10 @@ fn plugin_ui_node(p: &Palette, node: &mt_plugin_manager::UiNode) -> Div {
                         .rounded(p.r(if p.sharp { 0. } else { 7. }))
                         .border_1()
                         .border_color(p.line2)
-                        .text_size(px(11.))
+                        .text_size(crate::ui::fs(11.))
                         .text_color(p.ink)
                         .child(shown)
-                        .child(div().text_size(px(9.)).text_color(p.muted).child("▾")),
+                        .child(div().text_size(crate::ui::fs(9.)).text_color(p.muted).child("▾")),
                 )
         }
         UiComponent::Spacer => div().h(px(4.)),

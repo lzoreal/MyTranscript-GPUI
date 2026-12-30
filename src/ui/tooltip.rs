@@ -20,8 +20,8 @@ impl Render for TipText {
             .bg(crate::theme::tokens::fixed_rgba_171411f5())
             .border_1()
             .border_color(crate::theme::tokens::fixed_rgba_ffffff1f())
-            .text_size(px(11.))
-            .line_height(px(16.))
+            .text_size(crate::ui::fs(11.))
+            .line_height(crate::ui::fs(16.))
             .text_color(crate::theme::tokens::fixed_rgb_f7f4ee())
             .child(self.label.clone())
     }

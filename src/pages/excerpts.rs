@@ -76,7 +76,7 @@ impl AppState {
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .text_size(px(12.))
+                    .text_size(crate::ui::fs(12.))
                     .child(
                         div()
                             .font_family("Consolas")
@@ -99,7 +99,7 @@ impl AppState {
                             .rounded(px(999.))
                             .border_1()
                             .border_color(p.line)
-                            .text_size(px(11.))
+                            .text_size(crate::ui::fs(11.))
                             .text_color(p.muted)
                             .child("有声片段"),
                     );
@@ -121,8 +121,8 @@ impl AppState {
                                 .mt(px(4.))
                                 .mb(px(2.))
                                 .font_family(p.font())
-                                .text_size(px(14.))
-                                .line_height(px(21.5))
+                                .text_size(crate::ui::fs(14.))
+                                .line_height(crate::ui::fs(21.5))
                                 .text_color(p.ink)
                                 .child(c.text.clone()),
                         )
@@ -132,7 +132,7 @@ impl AppState {
                                 .items_center()
                                 .justify_between()
                                 .gap(px(10.))
-                                .text_size(px(12.))
+                                .text_size(crate::ui::fs(12.))
                                 .text_color(p.muted)
                                 .child(
                                     div()
@@ -147,7 +147,7 @@ impl AppState {
                                         .relative()
                                         .px(px(4.))
                                         .py(px(2.))
-                                        .text_size(px(12.))
+                                        .text_size(crate::ui::fs(12.))
                                         .cursor_pointer()
                                         .text_color(self.rt.motion().hover_color(
                                             format!("dx-x-{}", i),
@@ -216,7 +216,7 @@ impl AppState {
                         .border_color(if primary { p.accent } else { p.line })
                         .bg(if primary { p.accent } else { p.panel })
                         .text_color(if primary { p.on_accent } else { p.muted })
-                        .text_size(px(12.))
+                        .text_size(crate::ui::fs(12.))
                         .cursor_pointer()
                         .child(label.to_string()),
                 ))
@@ -255,7 +255,7 @@ impl AppState {
                         )
                         .child(
                             div()
-                                .text_size(px(13.))
+                                .text_size(crate::ui::fs(13.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(p.bright)
                                 .child("清空全部摘录？这个操作不能撤销。"),

@@ -157,7 +157,7 @@ impl AppState {
                             .child(
                                 div()
                                     .font_family("Consolas")
-                                    .text_size(px(11.))
+                                    .text_size(crate::ui::fs(11.))
                                     .text_color(p.muted)
                                     // 真壳写的是集号（#269 = 最新一集），不是内部 id
                                     .child(format!("#{}", total.saturating_sub(orig))),
@@ -165,8 +165,8 @@ impl AppState {
                             .child(
                                 div()
                                     .font_family(ui::head_font(p, &ep.title))
-                                    .text_size(px(13.5))
-                                    .line_height(px(19.))
+                                    .text_size(crate::ui::fs(13.5))
+                                    .line_height(crate::ui::fs(19.))
                                     .text_color(if on { p.ink } else { p.soft.opacity(0.78) })
                                     .line_clamp(2)
                                     .child(ep.title.clone()),
@@ -174,7 +174,7 @@ impl AppState {
                             .child(
                                 div()
                                     .font_family("Consolas")
-                                    .text_size(px(11.))
+                                    .text_size(crate::ui::fs(11.))
                                     .text_color(p.muted)
                                     .child({
                                         let d = ep
@@ -306,7 +306,7 @@ impl AppState {
                                             .child(
                                                 div()
                                                     .font_family("Consolas")
-                                                    .text_size(px(9.5))
+                                                    .text_size(crate::ui::fs(9.5))
                                                     .text_color(p.muted)
                                                     .child(ui::tracked("EPISODES")),
                                             )
@@ -314,8 +314,8 @@ impl AppState {
                                                 div()
                                                     .font_family(p.font())
                                                     .font_weight(gpui::FontWeight::SEMIBOLD)
-                                                    .text_size(px(23.))
-                                                    .line_height(px(27.))
+                                                    .text_size(crate::ui::fs(23.))
+                                                    .line_height(crate::ui::fs(27.))
                                                     .text_color(p.ink)
                                                     .child("全部单集"),
                                             ),
@@ -323,7 +323,7 @@ impl AppState {
                                     .child(div().flex_1())
                                     .child(
                                         div()
-                                            .text_size(px(10.5))
+                                            .text_size(crate::ui::fs(10.5))
                                             .text_color(p.dim)
                                             .child(format!("{rows_n} / {show_total}")),
                                     )
@@ -370,7 +370,7 @@ impl AppState {
                                             .child(
                                                 div()
                                                     .w(px(28.))
-                                                    .text_size(px(11.))
+                                                    .text_size(crate::ui::fs(11.))
                                                     .text_color(p.muted)
                                                     .child("节目"),
                                             )
@@ -393,7 +393,7 @@ impl AppState {
                                                     .cursor_pointer()
                                                     .child(
                                                         div()
-                                                            .text_size(px(11.5))
+                                                            .text_size(crate::ui::fs(11.5))
                                                             .text_color(p.ink)
                                                             .overflow_hidden()
                                                             .child(short(&show_name, 30)),
@@ -436,7 +436,7 @@ impl AppState {
                                                 .px(px(10.))
                                                 .flex()
                                                 .items_center()
-                                                .text_size(px(11.5))
+                                                .text_size(crate::ui::fs(11.5))
                                                 .text_color(if all_on {
                                                     p.accent_ink
                                                 } else {
@@ -461,7 +461,7 @@ impl AppState {
                                                     .px(px(10.))
                                                     .flex()
                                                     .items_center()
-                                                    .text_size(px(11.5))
+                                                    .text_size(crate::ui::fs(11.5))
                                                     .text_color(if on {
                                                         p.accent_ink
                                                     } else {

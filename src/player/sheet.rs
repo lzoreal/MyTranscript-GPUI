@@ -240,12 +240,12 @@ impl AppState {
                             .child(
                                 div()
                                     .font_family(p.font())
-                                    .text_size(px(17.))
+                                    .text_size(crate::ui::fs(17.))
                                     .child(title.to_string()),
                             )
                             .child(
                                 div()
-                                    .text_size(px(10.))
+                                    .text_size(crate::ui::fs(10.))
                                     .text_color(p.muted)
                                     .child(tail.to_string()),
                             ),

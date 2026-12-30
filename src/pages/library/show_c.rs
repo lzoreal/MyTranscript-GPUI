@@ -23,11 +23,11 @@ impl AppState {
         let outro_ctl = self.show_skip_ctl(p, slug, 1, pref.skip_outro, cx);
 
         let right_note = div()
-            .text_size(px(11.))
+            .text_size(crate::ui::fs(11.))
             .text_color(p.muted)
             .when(p.pack.poster(), |d| {
                 d.font_family(crate::pages::MONO)
-                    .text_size(px(11.5))
+                    .text_size(crate::ui::fs(11.5))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(crate::theme::tokens::fixed_rgba_f7f4ee73())
             })
@@ -162,7 +162,7 @@ impl AppState {
                     .items_center()
                     .justify_center()
                     .font_family(MONO)
-                    .text_size(px(14.))
+                    .text_size(crate::ui::fs(14.))
                     .text_color(if value == 0 { p.dim } else { p.muted })
                     .cursor_pointer()
                     .child("−")
@@ -193,7 +193,7 @@ impl AppState {
                     .border_r_1()
                     .border_color(p.line)
                     .font_family(MONO)
-                    .text_size(px(12.))
+                    .text_size(crate::ui::fs(12.))
                     .text_color(if value == 0 { p.dim } else { p.ink })
                     .child(format!("{value}")),
             )
@@ -205,7 +205,7 @@ impl AppState {
                     .items_center()
                     .justify_center()
                     .font_family(MONO)
-                    .text_size(px(14.))
+                    .text_size(crate::ui::fs(14.))
                     .text_color(p.muted)
                     .cursor_pointer()
                     .child("＋")
@@ -256,7 +256,7 @@ impl AppState {
                     .hover_color("show-eq-border", p.line, p.accent),
             )
             .rounded(p.r(8.))
-            .text_size(px(11.5))
+            .text_size(crate::ui::fs(11.5))
             .text_color(hover_col)
             .cursor_pointer()
             .child(label)
@@ -300,7 +300,7 @@ impl AppState {
             })
             .rounded(p.r(8.))
             .font_family(MONO)
-            .text_size(px(11.))
+            .text_size(crate::ui::fs(11.))
             .text_color(hover_col)
             .cursor_pointer()
             .child(label)
@@ -357,7 +357,7 @@ impl AppState {
                         .px(px(10.))
                         .flex()
                         .items_center()
-                        .text_size(px(12.))
+                        .text_size(crate::ui::fs(12.))
                         .font_family(MONO)
                         .text_color(if on { p.accent_ink } else { p.ink })
                         .when(on, |d| d.bg(p.accent.opacity(0.12)))
@@ -415,7 +415,7 @@ fn setting_row(p: &Palette, title: &str, desc: &str, ctl: impl IntoElement, post
                 .child(
                     div()
                         .font_family("Segoe UI")
-                        .text_size(px(12.5))
+                        .text_size(crate::ui::fs(12.5))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(p.ink)
                         .child(title.to_string()),
@@ -424,8 +424,8 @@ fn setting_row(p: &Palette, title: &str, desc: &str, ctl: impl IntoElement, post
                     d.child(
                         div()
                             .font_family("Segoe UI")
-                            .text_size(px(11.5))
-                            .line_height(px(18.4))
+                            .text_size(crate::ui::fs(11.5))
+                            .line_height(crate::ui::fs(18.4))
                             .text_color(p.muted)
                             .child(desc.to_string()),
                     )

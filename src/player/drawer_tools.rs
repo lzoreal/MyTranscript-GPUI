@@ -68,7 +68,7 @@ impl AppState {
                         .flex()
                         .flex_col()
                         .gap(px(2.))
-                        .child(div().text_size(px(13.)).text_color(p.ink).child("播放工具")),
+                        .child(div().text_size(crate::ui::fs(13.)).text_color(p.ink).child("播放工具")),
                 )
                 .child(
                     div()
@@ -101,7 +101,7 @@ impl AppState {
                 div()
                     .mt(px(10.))
                     .mb(px(4.))
-                    .text_size(px(9.5))
+                    .text_size(crate::ui::fs(9.5))
                     .text_color(p.muted)
                     .child(ui::tracked(sec)),
             );
@@ -162,7 +162,7 @@ impl AppState {
                         .flex()
                         .items_center()
                         .gap(px(8.))
-                        .text_size(px(11.5))
+                        .text_size(crate::ui::fs(11.5))
                         .text_color(fg)
                         .cursor_pointer()
                         .child(self.rt.motion().hover_wash(
@@ -196,7 +196,7 @@ impl AppState {
             div()
                 .mt(px(10.))
                 .mb(px(4.))
-                .text_size(px(9.5))
+                .text_size(crate::ui::fs(9.5))
                 .text_color(p.muted)
                 .child(ui::tracked("声音与识别")),
         );
@@ -292,7 +292,7 @@ impl AppState {
             .py(px(11.))
             .border_b_1()
             .border_color(p.line2)
-            .child(div().text_size(px(11.5)).text_color(p.muted).child("音量"))
+            .child(div().text_size(crate::ui::fs(11.5)).text_color(p.muted).child("音量"))
             .child(
                 div()
                     .flex()
@@ -303,7 +303,7 @@ impl AppState {
                     .child(
                         div()
                             .min_w(px(36.))
-                            .text_size(px(9.5))
+                            .text_size(crate::ui::fs(9.5))
                             .font_family("Consolas")
                             .text_color(p.muted)
                             .child(format!("{:.0}%", pct * 100.)),
@@ -320,7 +320,7 @@ impl AppState {
             .border_color(p.line2)
             .child(
                 div()
-                    .text_size(px(11.5))
+                    .text_size(crate::ui::fs(11.5))
                     .text_color(p.muted)
                     .child("实时识别"),
             )
@@ -343,7 +343,7 @@ impl AppState {
                         p.line2
                     })
                     .when(live_on, |d| d.bg(p.accent.opacity(0.08)))
-                    .text_size(px(11.5))
+                    .text_size(crate::ui::fs(11.5))
                     .text_color(if live_on { p.accent_ink } else { p.muted })
                     .cursor_pointer()
                     .on_mouse_down(
@@ -400,20 +400,20 @@ impl AppState {
                     }))
                     .child(
                         div()
-                            .text_size(px(11.5))
+                            .text_size(crate::ui::fs(11.5))
                             .text_color(p.accent_ink)
                             .child("⌘"),
                     )
                     .child(
                         div()
-                            .text_size(px(9.5))
+                            .text_size(crate::ui::fs(9.5))
                             .font_family("Consolas")
                             .text_color(p.muted)
                             .child("快捷键"),
                     )
                     .child(
                         div()
-                            .text_size(px(9.5))
+                            .text_size(crate::ui::fs(9.5))
                             .font_family("Consolas")
                             .text_color(p.dim)
                             .child(if hint_open { "收起" } else { "展开" }),
@@ -423,9 +423,9 @@ impl AppState {
             hint_wrap = hint_wrap.child(
                 div()
                     .mt(px(7.))
-                    .text_size(px(9.5))
+                    .text_size(crate::ui::fs(9.5))
                     .font_family("Consolas")
-                    .line_height(px(16.))
+                    .line_height(crate::ui::fs(16.))
                     .text_color(p.dim)
                     .child(hint),
             );
@@ -567,7 +567,7 @@ impl AppState {
                         .absolute()
                         .right(px(2.))
                         .top(px(-14.))
-                        .text_size(px(11.5))
+                        .text_size(crate::ui::fs(11.5))
                         .font_family("Consolas")
                         .text_color(p.accent2)
                         .child("⤢"),

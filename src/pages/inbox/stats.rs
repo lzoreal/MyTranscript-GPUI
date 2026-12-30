@@ -95,7 +95,7 @@ impl AppState {
                 .mb(px(10.))
                 .child(
                     div()
-                        .text_size(px(11.))
+                        .text_size(crate::ui::fs(11.))
                         .font_weight(FontWeight::BOLD)
                         .text_color(p.accent)
                         .child(ui::tracked("LISTENING STATS")),
@@ -104,8 +104,8 @@ impl AppState {
                     div()
                         .mt(px(6.))
                         .font_family(p.font())
-                        .text_size(px(58.))
-                        .line_height(px(64.))
+                        .text_size(crate::ui::fs(58.))
+                        .line_height(crate::ui::fs(64.))
                         .font_weight(FontWeight::EXTRA_BOLD)
                         .text_color(p.ink)
                         .child("统计与年度回顾"),
@@ -114,8 +114,8 @@ impl AppState {
                     div()
                         .mt(px(10.))
                         .max_w(px(250.))
-                        .text_size(px(13.))
-                        .line_height(px(20.))
+                        .text_size(crate::ui::fs(13.))
+                        .line_height(crate::ui::fs(20.))
                         .text_color(p.muted)
                         .child(""),
                 )
@@ -139,7 +139,7 @@ impl AppState {
                 .flex_col()
                 .child(
                     div()
-                        .text_size(px(11.))
+                        .text_size(crate::ui::fs(11.))
                         .font_weight(FontWeight::EXTRA_BOLD)
                         .text_color(p.accent)
                         .child(ui::tracked("LISTENING STATS")),
@@ -148,8 +148,8 @@ impl AppState {
                     div()
                         .mt(px(8.))
                         .font_family(p.font())
-                        .text_size(px(56.))
-                        .line_height(px(64.))
+                        .text_size(crate::ui::fs(56.))
+                        .line_height(crate::ui::fs(64.))
                         .font_weight(FontWeight::EXTRA_BOLD)
                         .text_color(crate::theme::tokens::fixed_rgb_16223a())
                         .child("统计与年度回顾"),
@@ -157,8 +157,8 @@ impl AppState {
                 .child(
                     div()
                         .mt(px(8.))
-                        .text_size(px(13.))
-                        .line_height(px(20.))
+                        .text_size(crate::ui::fs(13.))
+                        .line_height(crate::ui::fs(20.))
                         .text_color(p.muted)
                         .child(""),
                 )
@@ -198,7 +198,7 @@ impl AppState {
                 .flex_col()
                 .child(
                     div()
-                        .text_size(px(11.))
+                        .text_size(crate::ui::fs(11.))
                         .font_weight(FontWeight::EXTRA_BOLD)
                         .text_color(p.accent)
                         .child(ui::tracked("LISTENING STATS")),
@@ -215,8 +215,8 @@ impl AppState {
                     div()
                         .mt(px(8.))
                         .max_w(px(560.))
-                        .text_size(px(12.5))
-                        .line_height(px(20.))
+                        .text_size(crate::ui::fs(12.5))
+                        .line_height(crate::ui::fs(20.))
                         .text_color(crate::theme::tokens::fixed_rgb_a3b8d5())
                         .child(""),
                 )
@@ -268,7 +268,7 @@ impl AppState {
                     .min_w_0()
                     .child(
                         div()
-                            .text_size(px(11.))
+                            .text_size(crate::ui::fs(11.))
                             .text_color(p.muted)
                             .child(label.to_string()),
                     )
@@ -276,8 +276,8 @@ impl AppState {
                         div()
                             .mt(px(10.))
                             .font_family(p.font())
-                            .text_size(px(62.))
-                            .line_height(px(68.))
+                            .text_size(crate::ui::fs(62.))
+                            .line_height(crate::ui::fs(68.))
                             .font_weight(FontWeight::LIGHT)
                             .text_color(p.ink)
                             .child(value.to_string()),
@@ -285,7 +285,7 @@ impl AppState {
                     .child(
                         div()
                             .mt(px(4.))
-                            .text_size(px(11.))
+                            .text_size(crate::ui::fs(11.))
                             .text_color(p.muted)
                             .child(sub.to_string()),
                     )
@@ -390,7 +390,7 @@ impl AppState {
                                 .child(
                                     div()
                                         .when(surv, |d| d.font_family("Consolas"))
-                                        .text_size(px(if lg {
+                                        .text_size(crate::ui::fs(if lg {
                                             12.5
                                         } else if surv {
                                             11.
@@ -407,8 +407,8 @@ impl AppState {
                                 .child(
                                     div()
                                         .font_family("Consolas")
-                                        .text_size(px(11.))
-                                        .line_height(px(11.))
+                                        .text_size(crate::ui::fs(11.))
+                                        .line_height(crate::ui::fs(11.))
                                         .text_color(p.muted)
                                         .child(format!("{} · {} 集", fmt_hours(*sec), n)),
                                 ),
@@ -446,12 +446,12 @@ impl AppState {
                             .mb(px(12.))
                             .child(
                                 div()
-                                    .text_size(px(15.))
+                                    .text_size(crate::ui::fs(15.))
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(p.ink)
                                     .child("听最多的节目"),
                             )
-                            .child(div().text_size(px(11.)).text_color(p.muted).child(small)),
+                            .child(div().text_size(crate::ui::fs(11.)).text_color(p.muted).child(small)),
                     )
                     .child(body)
             } else if lg {
@@ -479,14 +479,14 @@ impl AppState {
                             .border_color(crate::theme::tokens::fixed_rgba_ffffff1a())
                             .child(
                                 div()
-                                    .text_size(px(15.))
+                                    .text_size(crate::ui::fs(15.))
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(crate::theme::tokens::fixed_rgb_eef7ff())
                                     .child("听最多的节目"),
                             )
                             .child(
                                 div()
-                                    .text_size(px(11.))
+                                    .text_size(crate::ui::fs(11.))
                                     .text_color(crate::theme::tokens::fixed_rgb_8ea6c6())
                                     .child(small),
                             ),
@@ -557,14 +557,14 @@ impl AppState {
                         .child(
                             div()
                                 .when(surv, |d| d.font_family("Consolas"))
-                                .text_size(px(if surv { 11. } else { 12.5 }))
+                                .text_size(crate::ui::fs(if surv { 11. } else { 12.5 }))
                                 .text_color(p.ink)
                                 .child(format!("周{}", label)),
                         )
                         .child(
                             div()
                                 .when(surv, |d| d.font_family("Consolas"))
-                                .text_size(px(11.))
+                                .text_size(crate::ui::fs(11.))
                                 .text_color(p.muted)
                                 .child(if secs == 0 {
                                     "—".to_string()
@@ -604,7 +604,7 @@ impl AppState {
                 .border_color(p.line)
                 .child(
                     div()
-                        .text_size(px(15.))
+                        .text_size(crate::ui::fs(15.))
                         .font_weight(FontWeight::BOLD)
                         .text_color(p.ink)
                         .mb(px(10.))
@@ -637,14 +637,14 @@ impl AppState {
                         .border_color(crate::theme::tokens::fixed_rgba_ffffff1a())
                         .child(
                             div()
-                                .text_size(px(15.))
+                                .text_size(crate::ui::fs(15.))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(crate::theme::tokens::fixed_rgb_eef7ff())
                                 .child("最近 7 天"),
                         )
                         .child(
                             div()
-                                .text_size(px(11.))
+                                .text_size(crate::ui::fs(11.))
                                 .text_color(crate::theme::tokens::fixed_rgb_8ea6c6())
                                 .child("点一天看明细"),
                         ),
@@ -798,14 +798,14 @@ impl AppState {
                                     div()
                                         .flex()
                                         .items_baseline()
-                                        .text_size(px(12.))
+                                        .text_size(crate::ui::fs(12.))
                                         .child(format!("{}.", i + 1))
                                         .child(div().ml(px(4.)).child(short(&name, 40))),
                                 )
                                 .child(
                                     div()
                                         .font_family("Consolas")
-                                        .text_size(px(10.5))
+                                        .text_size(crate::ui::fs(10.5))
                                         .text_color(p.muted)
                                         .child(format!("{} · {} 集", fmt_hours(*sec), n)),
                                 ),
@@ -833,11 +833,11 @@ impl AppState {
                                 .justify_between()
                                 .gap(px(12.))
                                 .mb(px(6.))
-                                .child(div().text_size(px(12.)).child(format!("{} 月", i + 1)))
+                                .child(div().text_size(crate::ui::fs(12.)).child(format!("{} 月", i + 1)))
                                 .child(
                                     div()
                                         .font_family("Consolas")
-                                        .text_size(px(10.5))
+                                        .text_size(crate::ui::fs(10.5))
                                         .text_color(p.muted)
                                         .child(fmt_hours(*sec)),
                                 ),
@@ -877,24 +877,24 @@ impl AppState {
                         div()
                             .mb(px(7.))
                             .font_family("Consolas")
-                            .text_size(px(11.))
-                            .line_height(px(15.4))
+                            .text_size(crate::ui::fs(11.))
+                            .line_height(crate::ui::fs(15.4))
                             .font_weight(FontWeight::BOLD)
                             .text_color(p.accent_ink)
                             .child(ui::tracked("YOUR YEAR IN LISTENING")),
                     )
                     .child(
                         div()
-                            .text_size(px(20.))
-                            .line_height(px(23.))
+                            .text_size(crate::ui::fs(20.))
+                            .line_height(crate::ui::fs(23.))
                             .font_weight(FontWeight::BOLD)
                             .child("年度回顾"),
                     )
                     .child(
                         div()
                             .mt(px(6.))
-                            .text_size(px(12.5))
-                            .line_height(px(20.))
+                            .text_size(crate::ui::fs(12.5))
+                            .line_height(crate::ui::fs(20.))
                             .text_color(p.muted)
                             .child(""),
                     ),
@@ -916,7 +916,7 @@ impl AppState {
                             .rounded(if p.sharp { px(0.) } else { px(6.) })
                             .border_1()
                             .border_color(if on { p.ink } else { p.line })
-                            .text_size(px(11.5))
+                            .text_size(crate::ui::fs(11.5))
                             .text_color(if on { p.ink } else { p.muted })
                             .cursor_pointer()
                             .child(format!("{} 年", y))

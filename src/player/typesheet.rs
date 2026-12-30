@@ -44,7 +44,7 @@ impl AppState {
                 .child(
                     div()
                         .flex_1()
-                        .text_size(px(11.))
+                        .text_size(crate::ui::fs(11.))
                         .font_weight(gpui::FontWeight::MEDIUM)
                         .text_color(p.muted)
                         .child(ui::tracked("阅读排版")),
@@ -55,7 +55,7 @@ impl AppState {
                         .relative()
                         .px(px(7.))
                         .py(px(4.))
-                        .text_size(px(11.))
+                        .text_size(crate::ui::fs(11.))
                         .text_color(self.rt.motion().hover_color("ts-reset", p.muted, p.ink))
                         .cursor_pointer()
                         .child(self.rt.motion().hover_probe("ts-reset", "ts-reset"))
@@ -112,7 +112,7 @@ impl AppState {
                     .px(px(10.))
                     .flex()
                     .items_center()
-                    .text_size(px(11.5))
+                    .text_size(crate::ui::fs(11.5))
                     .text_color(if on { p.ink } else { p.muted })
                     .when(on, |d| d.bg(p.accent.opacity(0.16)))
                     .when(i > 0, |d| d.border_l_1().border_color(p.line))
@@ -135,7 +135,7 @@ impl AppState {
                 .gap(px(8.))
                 .child(
                     div()
-                        .text_size(px(12.5))
+                        .text_size(crate::ui::fs(12.5))
                         .text_color(p.ink)
                         .child("字幕语言"),
                 )
@@ -154,7 +154,7 @@ impl AppState {
                 .child(
                     div()
                         .flex_1()
-                        .text_size(px(12.5))
+                        .text_size(crate::ui::fs(12.5))
                         .text_color(p.ink)
                         .child("按句拆分 · AntennaPod"),
                 )
@@ -258,13 +258,13 @@ impl AppState {
                             .child(
                                 div()
                                     .flex_1()
-                                    .text_size(px(12.5))
+                                    .text_size(crate::ui::fs(12.5))
                                     .text_color(p.ink)
                                     .child(label),
                             )
                             .child(
                                 div()
-                                    .text_size(px(11.))
+                                    .text_size(crate::ui::fs(11.))
                                     .font_family("Consolas")
                                     .text_color(p.muted)
                                     .child(text),
@@ -321,7 +321,7 @@ impl AppState {
                     .child(
                         div()
                             .flex_1()
-                            .text_size(px(12.5))
+                            .text_size(crate::ui::fs(12.5))
                             .text_color(p.ink)
                             .child("实验数据"),
                     )
@@ -330,7 +330,7 @@ impl AppState {
                             .id("ts-import")
                             .relative()
                             .px(px(6.))
-                            .text_size(px(11.5))
+                            .text_size(crate::ui::fs(11.5))
                             .text_color(self.rt.motion().hover_color("ts-import", p.muted, p.ink))
                             .cursor_pointer()
                             .child(self.rt.motion().hover_probe("ts-import", "ts-import"))
@@ -347,7 +347,7 @@ impl AppState {
                         div()
                             .id("ts-restore")
                             .px(px(6.))
-                            .text_size(px(11.5))
+                            .text_size(crate::ui::fs(11.5))
                             .text_color(if can_restore { p.muted } else { p.dim })
                             .when(can_restore, |d| {
                                 d.cursor_pointer().on_click(cx.listener(|this, _, _, cx| {
@@ -361,8 +361,8 @@ impl AppState {
                 d.child(
                     div()
                         .mt(px(2.))
-                        .text_size(px(11.5))
-                        .line_height(px(17.8))
+                        .text_size(crate::ui::fs(11.5))
+                        .line_height(crate::ui::fs(17.8))
                         .text_color(match import_kind {
                             1 => p.ink,
                             2 => p.accent,

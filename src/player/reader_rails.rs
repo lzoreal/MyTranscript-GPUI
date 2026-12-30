@@ -82,7 +82,7 @@ impl AppState {
                     .child(
                         div()
                             .font_family("Consolas")
-                            .text_size(px(10.5))
+                            .text_size(crate::ui::fs(10.5))
                             .font_weight(FontWeight::BOLD)
                             .text_color(kicker_color)
                             .child(ui::tracked(kicker)),
@@ -91,7 +91,7 @@ impl AppState {
                         div()
                             .mt(px(7.))
                             .font_family(if poster { "Segoe UI" } else { p.font() })
-                            .text_size(px(if poster {
+                            .text_size(crate::ui::fs(if poster {
                                 15.
                             } else if surv {
                                 16.
@@ -103,7 +103,7 @@ impl AppState {
                             } else {
                                 FontWeight::NORMAL
                             })
-                            .line_height(px(if poster { 20. } else { 22. }))
+                            .line_height(crate::ui::fs(if poster { 20. } else { 22. }))
                             .text_color(p.ink)
                             .line_clamp(2)
                             .child(title),
@@ -131,7 +131,7 @@ impl AppState {
                         })
                         .border_1()
                         .border_color(crate::theme::tokens::clear())
-                        .text_size(px(12.))
+                        .text_size(crate::ui::fs(12.))
                         .text_color(p.muted)
                         .cursor_pointer()
                         .child(self.rt.motion().hover_wash(close_id, close_wash, close_r))
@@ -216,7 +216,7 @@ impl AppState {
                 body = body.child(
                     div()
                         .pt(px(14.))
-                        .text_size(px(13.))
+                        .text_size(crate::ui::fs(13.))
                         .text_color(muted)
                         .child("这档节目还没有可显示的剧集。"),
                 );
@@ -269,8 +269,8 @@ impl AppState {
                                 .w(px(26.))
                                 .flex_none()
                                 .font_family("Consolas")
-                                .text_size(px(11.))
-                                .line_height(px(16.5))
+                                .text_size(crate::ui::fs(11.))
+                                .line_height(crate::ui::fs(16.5))
                                 .text_color(if on { accent } else { muted })
                                 .child(num),
                         )
@@ -278,8 +278,8 @@ impl AppState {
                             div()
                                 .flex_1()
                                 .min_w(px(0.))
-                                .text_size(px(13.))
-                                .line_height(px(19.))
+                                .text_size(crate::ui::fs(13.))
+                                .line_height(crate::ui::fs(19.))
                                 .line_clamp(3)
                                 .text_color(if poster {
                                     if on { accent } else { muted }
@@ -300,7 +300,7 @@ impl AppState {
             body = body.child(
                 div()
                     .pt(px(14.))
-                    .text_size(px(13.))
+                    .text_size(crate::ui::fs(13.))
                     .text_color(muted)
                     .child("还没有打开单集。"),
             );
@@ -459,8 +459,8 @@ impl AppState {
                             .min_w(px(0.))
                             .child(
                                 div()
-                                    .text_size(px(13.5))
-                                    .line_height(px(19.))
+                                    .text_size(crate::ui::fs(13.5))
+                                    .line_height(crate::ui::fs(19.))
                                     .text_color(ink)
                                     .line_clamp(3)
                                     .child(if ep.title.is_empty() {
@@ -473,8 +473,8 @@ impl AppState {
                                 div()
                                     .mt(px(5.))
                                     .font_family("Consolas")
-                                    .text_size(px(11.))
-                                    .line_height(px(16.))
+                                    .text_size(crate::ui::fs(11.))
+                                    .line_height(crate::ui::fs(16.))
                                     .text_color(muted)
                                     .line_clamp(2)
                                     .child(format!("{} · {}", show, ep.date)),
@@ -496,7 +496,7 @@ impl AppState {
                         .border_1()
                         .border_color(edge)
                         .rounded(r_small)
-                        .text_size(px(11.))
+                        .text_size(crate::ui::fs(11.))
                         .text_color(muted)
                         .cursor_pointer()
                         .child(
@@ -546,7 +546,7 @@ impl AppState {
                     .justify_between()
                     .mb(px(5.))
                     .font_family("Consolas")
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .font_weight(FontWeight::BOLD)
                     .text_color(muted)
                     .child(ui::tracked("本集笔记"))
@@ -556,8 +556,8 @@ impl AppState {
                 body = body.child(
                     div()
                         .pt(px(14.))
-                        .text_size(px(13.))
-                        .line_height(px(22.))
+                        .text_size(crate::ui::fs(13.))
+                        .line_height(crate::ui::fs(22.))
                         .text_color(muted)
                         .child("还没有笔记。"),
                 );
@@ -571,8 +571,8 @@ impl AppState {
                         .border_color(line)
                         .child(
                             div()
-                                .text_size(px(13.))
-                                .line_height(px(18.))
+                                .text_size(crate::ui::fs(13.))
+                                .line_height(crate::ui::fs(18.))
                                 .text_color(ink)
                                 .child(if n.title.is_empty() {
                                     "笔记".into()
@@ -584,8 +584,8 @@ impl AppState {
                             div()
                                 .mt(px(3.))
                                 .font_family("Consolas")
-                                .text_size(px(11.))
-                                .line_height(px(16.5))
+                                .text_size(crate::ui::fs(11.))
+                                .line_height(crate::ui::fs(16.5))
                                 .text_color(muted)
                                 .line_clamp(3)
                                 .child({
@@ -605,8 +605,8 @@ impl AppState {
             body = body.child(
                 div()
                     .pt(px(14.))
-                    .text_size(px(13.))
-                    .line_height(px(22.))
+                    .text_size(crate::ui::fs(13.))
+                    .line_height(crate::ui::fs(22.))
                     .text_color(muted)
                     .child(""),
             );

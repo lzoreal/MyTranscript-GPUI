@@ -20,7 +20,7 @@ impl AppState {
             .child(
                 div().flex().items_baseline().gap(px(10.)).child(
                     div()
-                        .text_size(px(13.))
+                        .text_size(crate::ui::fs(13.))
                         .font_weight(gpui::FontWeight::SEMIBOLD)
                         .text_color(p.ink)
                         .child("单集思维导图"),
@@ -61,7 +61,7 @@ impl AppState {
                     .border_color(p.accent)
                     .child(
                         div()
-                            .text_size(px(12.5))
+                            .text_size(crate::ui::fs(12.5))
                             .font_weight(gpui::FontWeight::SEMIBOLD)
                             .text_color(p.ink)
                             .child(short(&map.title, 60)),
@@ -72,7 +72,7 @@ impl AppState {
             body = body.child(
                 div()
                     .mt(px(6.))
-                    .text_size(px(11.5))
+                    .text_size(crate::ui::fs(11.5))
                     .text_color(p.muted)
                     .child("这一集还没有章节或文字稿，暂时画不出导图。"),
             );
@@ -119,7 +119,7 @@ impl AppState {
                         .children(on_b.then(|| {
                             div()
                                 .flex_none()
-                                .text_size(px(9.))
+                                .text_size(crate::ui::fs(9.))
                                 .text_color(p.accent)
                                 .child("▶")
                         }))
@@ -127,11 +127,11 @@ impl AppState {
                             div()
                                 .flex_none()
                                 .font_family("Consolas")
-                                .text_size(px(10.5))
+                                .text_size(crate::ui::fs(10.5))
                                 .text_color(p.accent)
                                 .child(clock_label(b.t)),
                         )
-                        .child(div().text_size(px(12.5)).child(short(&b.label, 48)))
+                        .child(div().text_size(crate::ui::fs(12.5)).child(short(&b.label, 48)))
                         .on_click(cx.listener(move |this, _, _, cx| this.ask_jump(bt as f64, cx))),
                 );
             for (k, c) in b.children.iter().enumerate() {
@@ -161,11 +161,11 @@ impl AppState {
                             div()
                                 .flex_none()
                                 .font_family("Consolas")
-                                .text_size(px(10.))
+                                .text_size(crate::ui::fs(10.))
                                 .text_color(p.dim)
                                 .child(clock_label(c.t)),
                         )
-                        .child(div().text_size(px(11.5)).child(short(&c.label, 52)))
+                        .child(div().text_size(crate::ui::fs(11.5)).child(short(&c.label, 52)))
                         .on_click(cx.listener(move |this, _, _, cx| this.ask_jump(ct, cx))),
                 );
             }

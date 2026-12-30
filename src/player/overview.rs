@@ -27,7 +27,7 @@ impl AppState {
                     div().flex().items_baseline().gap(px(10.)).child(
                         div()
                             .id("ov-panel")
-                            .text_size(px(13.))
+                            .text_size(crate::ui::fs(13.))
                             .font_weight(gpui::FontWeight::SEMIBOLD)
                             .text_color(p.ink)
                             .child("AI 概览卡"),
@@ -106,7 +106,7 @@ impl AppState {
         if card.busy {
             body = body.child(
                 div()
-                    .text_size(px(11.5))
+                    .text_size(crate::ui::fs(11.5))
                     .text_color(p.muted)
                     .child("正在读文字稿生成概览…"),
             );
@@ -116,7 +116,7 @@ impl AppState {
                 body = body
                     .child(
                         div()
-                            .text_size(px(11.5))
+                            .text_size(crate::ui::fs(11.5))
                             .text_color(p.muted)
                             .child("还没配置模型。"),
                     )
@@ -139,7 +139,7 @@ impl AppState {
             } else {
                 body = body.child(
                     div()
-                        .text_size(px(11.5))
+                        .text_size(crate::ui::fs(11.5))
                         .text_color(p.accent)
                         .child(format!("概览生成失败：{}", short(err, 120))),
                 );
@@ -155,7 +155,7 @@ impl AppState {
                         .rounded(p.r(8.))
                         .border_1()
                         .border_color(p.accent)
-                        .text_size(px(13.))
+                        .text_size(crate::ui::fs(13.))
                         .font_weight(gpui::FontWeight::SEMIBOLD)
                         .text_color(p.ink)
                         .child(data.one_line.clone()),
@@ -184,11 +184,11 @@ impl AppState {
                             div()
                                 .flex_none()
                                 .font_family("Consolas")
-                                .text_size(px(10.5))
+                                .text_size(crate::ui::fs(10.5))
                                 .text_color(p.accent)
                                 .child(clock_label(at)),
                         )
-                        .child(div().text_size(px(12.)).child(pt.text.clone()))
+                        .child(div().text_size(crate::ui::fs(12.)).child(pt.text.clone()))
                         .on_click(cx.listener(move |this, _, _, cx| this.ask_jump(at, cx))),
                 );
             }
@@ -196,7 +196,7 @@ impl AppState {
         if card.data.is_none() && !card.busy && card.error.as_deref() != Some("setup") && !has_doc {
             body = body.child(
                 div()
-                    .text_size(px(11.5))
+                    .text_size(crate::ui::fs(11.5))
                     .text_color(p.muted)
                     .child("还没有文字稿"),
             );
@@ -209,7 +209,7 @@ impl AppState {
                 .items_center()
                 .gap(px(6.))
                 .mt(px(2.))
-                .child(div().text_size(px(10.5)).text_color(p.dim).child("提及"));
+                .child(div().text_size(crate::ui::fs(10.5)).text_color(p.dim).child("提及"));
             for (i, m) in mentions.iter().enumerate() {
                 let label = format!("{} · {}", m.kind, m.name);
                 row = row.child(
@@ -221,7 +221,7 @@ impl AppState {
                         .border_1()
                         .border_color(p.line)
                         .cursor_pointer()
-                        .text_size(px(11.))
+                        .text_size(crate::ui::fs(11.))
                         .text_color(self.rt.motion().hover_color(
                             format!("ov-m-{i}"),
                             p.muted,

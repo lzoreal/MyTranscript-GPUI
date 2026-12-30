@@ -18,8 +18,8 @@ pub fn text_gradient(
         .flex()
         .items_center()
         .font_family(family)
-        .text_size(px(size))
-        .line_height(px(line_h))
+        .text_size(crate::ui::fs(size))
+        .line_height(crate::ui::fs(line_h))
         .font_weight(weight);
     for (i, ch) in chars.iter().enumerate() {
         let u = (i as f32 + 0.5) / n;
@@ -97,8 +97,8 @@ pub fn kv_card_hist(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
             })
             .child(
                 div()
-                    .text_size(px(11.))
-                    .line_height(px(15.4))
+                    .text_size(crate::ui::fs(11.))
+                    .line_height(crate::ui::fs(15.4))
                     .text_color(p.muted)
                     .child(label.to_string()),
             )
@@ -107,16 +107,16 @@ pub fn kv_card_hist(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
                     .mt(px(7.))
                     .mb(px(2.))
                     .font_family(p.font())
-                    .text_size(px(20.))
-                    .line_height(px(23.))
+                    .text_size(crate::ui::fs(20.))
+                    .line_height(crate::ui::fs(23.))
                     .font_weight(FontWeight::EXTRA_BOLD)
                     .text_color(p.ink)
                     .child(value.to_string()),
             )
             .child(
                 div()
-                    .text_size(px(11.))
-                    .line_height(px(15.4))
+                    .text_size(crate::ui::fs(11.))
+                    .line_height(crate::ui::fs(15.4))
                     .text_color(p.muted)
                     .when(!sub.is_empty(), |d| d.child(sub.to_string())),
             );
@@ -152,7 +152,7 @@ pub fn kv_card(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
             .child(
                 div()
                     .font_family("Consolas")
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(p.muted)
                     .child(label.to_string()),
             )
@@ -161,8 +161,8 @@ pub fn kv_card(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
                     .mt(px(5.))
                     .mb(px(2.))
                     .font_family(p.font())
-                    .text_size(px(30.))
-                    .line_height(px(34.))
+                    .text_size(crate::ui::fs(30.))
+                    .line_height(crate::ui::fs(34.))
                     .font_weight(FontWeight::BOLD)
                     .text_color(p.bright)
                     .child(value.to_string()),
@@ -170,7 +170,7 @@ pub fn kv_card(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
             .child(
                 div()
                     .mt(px(2.))
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(p.dim)
                     .when(!sub.is_empty(), |d| d.child(sub.to_string())),
             );
@@ -210,8 +210,8 @@ pub fn kv_card(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
             )
             .child(
                 div()
-                    .text_size(px(11.))
-                    .line_height(px(15.4))
+                    .text_size(crate::ui::fs(11.))
+                    .line_height(crate::ui::fs(15.4))
                     .text_color(p.muted)
                     .child(tracked(label)),
             )
@@ -219,16 +219,16 @@ pub fn kv_card(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
                 div()
                     .mt(px(8.))
                     .mb(px(4.))
-                    .text_size(px(32.))
-                    .line_height(px(36.))
+                    .text_size(crate::ui::fs(32.))
+                    .line_height(crate::ui::fs(36.))
                     .font_weight(FontWeight::BOLD)
                     .text_color(p.ink)
                     .child(value.to_string()),
             )
             .child(
                 div()
-                    .text_size(px(11.))
-                    .line_height(px(15.4))
+                    .text_size(crate::ui::fs(11.))
+                    .line_height(crate::ui::fs(15.4))
                     .text_color(p.muted)
                     .when(!sub.is_empty(), |d| d.child(sub.to_string())),
             );
@@ -268,8 +268,8 @@ pub fn kv_card(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
             )
             .child(
                 div()
-                    .text_size(px(11.))
-                    .line_height(px(15.4))
+                    .text_size(crate::ui::fs(11.))
+                    .line_height(crate::ui::fs(15.4))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(crate::theme::tokens::fixed_rgb_9db3d4())
                     .child(tracked(label)),
@@ -284,8 +284,8 @@ pub fn kv_card(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
             )))
             .child(
                 div()
-                    .text_size(px(11.))
-                    .line_height(px(15.4))
+                    .text_size(crate::ui::fs(11.))
+                    .line_height(crate::ui::fs(15.4))
                     .text_color(crate::theme::tokens::fixed_rgb_8ea6c6())
                     .when(!sub.is_empty(), |d| d.child(sub.to_string())),
             );
@@ -312,8 +312,8 @@ pub fn kv_card(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
     }
     card.child(
         div()
-            .text_size(px(11.))
-            .line_height(px(if poster { 17. } else { 17.6 }))
+            .text_size(crate::ui::fs(11.))
+            .line_height(crate::ui::fs(if poster { 17. } else { 17.6 }))
             .text_color(p.muted)
             .child(label.to_string()),
     )
@@ -321,8 +321,8 @@ pub fn kv_card(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
         div()
             .mt(px(7.))
             .mb(px(2.))
-            .text_size(px(20.))
-            .line_height(px(23.))
+            .text_size(crate::ui::fs(20.))
+            .line_height(crate::ui::fs(23.))
             .font_weight(if poster {
                 FontWeight::EXTRA_BOLD
             } else {
@@ -334,8 +334,8 @@ pub fn kv_card(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
     .child(
         div()
             .mt(px(6.))
-            .text_size(px(11.))
-            .line_height(px(15.4))
+            .text_size(crate::ui::fs(11.))
+            .line_height(crate::ui::fs(15.4))
             .text_color(p.muted)
             .when(!sub.is_empty(), |d| d.child(sub.to_string())),
     )
@@ -452,7 +452,7 @@ pub fn pill_button(motion: &crate::motion::Motion, p: &Palette, label: &str, fil
         } else {
             px(1.)
         })
-        .text_size(px(12.5))
+        .text_size(crate::ui::fs(12.5))
         .font_weight(FontWeight::BOLD)
         .cursor_pointer();
     if filled {

@@ -267,6 +267,7 @@ pub fn slide_spec(s: Slide) -> (&'static str, &'static str) {
         Slide::Width => ("阅读宽度", ""),
         Slide::Gap => ("段间距", ""),
         Slide::Pending => ("未读文字强度", ""),
+        Slide::FontScale => ("界面字号", ""),
     }
 }
 
@@ -290,6 +291,8 @@ pub fn togg_spec(t: &Togg) -> Option<(&'static str, &'static str)> {
         Togg::AutoKeepFavorites => ("收藏保护", ""),
         Togg::AutoNotify => ("新单集通知", ""),
         Togg::ReducedMotion => ("减弱动效", ""),
+        Togg::HighContrast => ("高对比度", ""),
+        Togg::Eink => ("E-Ink 模式", ""),
         Togg::GlobalHotkeys => ("全局热键与系统媒体控制", ""),
         Togg::PreservePitch => ("保音高变速", ""),
         Togg::Module(_) => return None,

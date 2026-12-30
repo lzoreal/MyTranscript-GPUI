@@ -25,8 +25,8 @@ impl AppState {
             .px(px(14.))
             .pt(px(12.))
             .pb(px(18.))
-            .text_size(px(FS))
-            .line_height(px(LH))
+            .text_size(crate::ui::fs(FS))
+            .line_height(crate::ui::fs(LH))
             .text_color(p.muted);
 
         let Some(ep) = self.current_episode().cloned() else {
@@ -159,8 +159,8 @@ impl AppState {
         if busy {
             body = body.child(
                 div()
-                    .text_size(px(11.))
-                    .line_height(px(16.))
+                    .text_size(crate::ui::fs(11.))
+                    .line_height(crate::ui::fs(16.))
                     .text_color(p.muted)
                     .child(format!(
                         "正在总结第 {} / {} 块…（已完成 {done} 块）",
@@ -217,16 +217,16 @@ impl AppState {
                 .child(Self::study_h4(p, "分析失败"))
                 .child(
                     div()
-                        .text_size(px(FS))
-                        .line_height(px(LH))
+                        .text_size(crate::ui::fs(FS))
+                        .line_height(crate::ui::fs(LH))
                         .text_color(p.muted)
                         .child(msg),
                 )
                 .child(
                     div()
                         .mt(px(4.))
-                        .text_size(px(11.))
-                        .line_height(px(16.))
+                        .text_size(crate::ui::fs(11.))
+                        .line_height(crate::ui::fs(16.))
                         .text_color(p.dim)
                         .child(e),
                 )
@@ -254,8 +254,8 @@ impl AppState {
         if !d.summary.is_empty() {
             out = out.child(Self::study_h4(p, "内容摘要")).child(
                 div()
-                    .text_size(px(FS))
-                    .line_height(px(LH))
+                    .text_size(crate::ui::fs(FS))
+                    .line_height(crate::ui::fs(LH))
                     .text_color(p.ink)
                     .child(d.summary.clone()),
             );
@@ -287,7 +287,7 @@ impl AppState {
                                     .flex_col()
                                     .child(
                                         div()
-                                            .text_size(px(12.))
+                                            .text_size(crate::ui::fs(12.))
                                             .font_weight(FontWeight::SEMIBOLD)
                                             .text_color(p.bright)
                                             .child(if ad.label.is_empty() {
@@ -299,7 +299,7 @@ impl AppState {
                                     .child(
                                         div()
                                             .font_family(MONO)
-                                            .text_size(px(10.5))
+                                            .text_size(crate::ui::fs(10.5))
                                             .text_color(p.dim)
                                             .child(format!(
                                                 "{} – {}",
@@ -337,7 +337,7 @@ impl AppState {
                 if !t.title.is_empty() {
                     col = col.child(
                         div()
-                            .text_size(px(12.))
+                            .text_size(crate::ui::fs(12.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(p.bright)
                             .child(t.title.clone()),
@@ -347,8 +347,8 @@ impl AppState {
                     col = col.child(
                         div()
                             .mt(px(2.))
-                            .text_size(px(FS))
-                            .line_height(px(LH))
+                            .text_size(crate::ui::fs(FS))
+                            .line_height(crate::ui::fs(LH))
                             .text_color(p.muted)
                             .child(t.summary.clone()),
                     );
@@ -363,8 +363,8 @@ impl AppState {
                 block = block.child(
                     div()
                         .py(px(2.))
-                        .text_size(px(FS))
-                        .line_height(px(LH))
+                        .text_size(crate::ui::fs(FS))
+                        .line_height(crate::ui::fs(LH))
                         .text_color(p.ink)
                         .child(format!("· {k}")),
                 );
@@ -386,8 +386,8 @@ impl AppState {
                     .bg(p.panel2.opacity(0.6))
                     .child(
                         div()
-                            .text_size(px(12.5))
-                            .line_height(px(18.))
+                            .text_size(crate::ui::fs(12.5))
+                            .line_height(crate::ui::fs(18.))
                             .font_family(p.font())
                             .text_color(p.bright)
                             .child(h.en.clone()),
@@ -411,8 +411,8 @@ impl AppState {
                 block = block.child(
                     div()
                         .py(px(2.))
-                        .text_size(px(FS))
-                        .line_height(px(LH))
+                        .text_size(crate::ui::fs(FS))
+                        .line_height(crate::ui::fs(LH))
                         .text_color(p.muted)
                         .child(format!("· {q}")),
                 );
@@ -479,7 +479,7 @@ impl AppState {
                 };
                 col = col.child(
                     div()
-                        .text_size(px(12.))
+                        .text_size(crate::ui::fs(12.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(p.bright)
                         .child(self.study_annotated(p, &title, &terms)),
@@ -488,8 +488,8 @@ impl AppState {
                     col = col.child(
                         div()
                             .mt(px(2.))
-                            .text_size(px(FS))
-                            .line_height(px(LH))
+                            .text_size(crate::ui::fs(FS))
+                            .line_height(crate::ui::fs(LH))
                             .text_color(p.muted)
                             .child(self.study_annotated(p, &c.summary, &terms)),
                     );
@@ -530,8 +530,8 @@ impl AppState {
                     .bg(p.panel2.opacity(0.6))
                     .child(
                         div()
-                            .text_size(px(12.5))
-                            .line_height(px(18.))
+                            .text_size(crate::ui::fs(12.5))
+                            .line_height(crate::ui::fs(18.))
                             .font_family(p.font())
                             .text_color(p.bright)
                             .child(cue.en.clone()),
@@ -545,8 +545,8 @@ impl AppState {
                     card = card.child(
                         div()
                             .mt(px(4.))
-                            .text_size(px(FS))
-                            .line_height(px(LH))
+                            .text_size(crate::ui::fs(FS))
+                            .line_height(crate::ui::fs(LH))
                             .text_color(p.muted)
                             .child(self.study_annotated(p, &q.reason, &terms)),
                     );

@@ -70,8 +70,8 @@ impl AppState {
         let label_col: Hsla = self.rt.motion().hover_color("ads-auto", p.muted, p.ink);
         let check = if auto {
             div()
-                .text_size(px(10.))
-                .line_height(px(12.))
+                .text_size(crate::ui::fs(10.))
+                .line_height(crate::ui::fs(12.))
                 .font_weight(FontWeight::BOLD)
                 .text_color(p.on_accent)
                 .child("✓")
@@ -107,7 +107,7 @@ impl AppState {
             )
             .child(
                 div()
-                    .text_size(px(12.))
+                    .text_size(crate::ui::fs(12.))
                     .text_color(label_col)
                     .child("自动跳过"),
             )
@@ -120,7 +120,7 @@ impl AppState {
             .mb(px(8.))
             .child(
                 div()
-                    .text_size(px(if poster { 15. } else { 13. }))
+                    .text_size(crate::ui::fs(if poster { 15. } else { 13. }))
                     .font_weight(if poster {
                         FontWeight::BOLD
                     } else {
@@ -136,7 +136,7 @@ impl AppState {
                     .overflow_hidden()
                     .whitespace_nowrap()
                     .text_ellipsis()
-                    .text_size(px(12.))
+                    .text_size(crate::ui::fs(12.))
                     .text_color(p.muted)
                     .child(sub),
             )
@@ -182,7 +182,7 @@ impl AppState {
                             div()
                                 .flex_none()
                                 .font_family("Consolas")
-                                .text_size(px(12.))
+                                .text_size(crate::ui::fs(12.))
                                 .text_color(p.ink)
                                 .child(span),
                         )
@@ -193,7 +193,7 @@ impl AppState {
                                 .overflow_hidden()
                                 .whitespace_nowrap()
                                 .text_ellipsis()
-                                .text_size(px(12.))
+                                .text_size(crate::ui::fs(12.))
                                 .text_color(p.muted)
                                 .child(if r.ai {
                                     format!("AI · {}", r.why)
@@ -230,7 +230,7 @@ impl AppState {
                     div()
                         .flex_1()
                         .min_w(px(0.))
-                        .text_size(px(12.))
+                        .text_size(crate::ui::fs(12.))
                         .text_color(p.accent)
                         .child(format!(
                             "正在标记广告：起点 {} · 当前 {}",
@@ -289,8 +289,8 @@ impl AppState {
             panel = panel.child(
                 div()
                     .mt(px(7.))
-                    .text_size(px(11.5))
-                    .line_height(px(18.))
+                    .text_size(crate::ui::fs(11.5))
+                    .line_height(crate::ui::fs(18.))
                     .text_color(p.accent)
                     .child(format!("AI 识别失败：{err}")),
             );

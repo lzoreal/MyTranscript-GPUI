@@ -119,15 +119,17 @@ pub enum Slide {
     Width,
     Gap,
     Pending,
+    FontScale,
 }
 
 impl Slide {
-    pub const ALL: [Slide; 5] = [
+    pub const ALL: [Slide; 6] = [
         Slide::Scale,
         Slide::Lh,
         Slide::Width,
         Slide::Gap,
         Slide::Pending,
+        Slide::FontScale,
     ];
 }
 
@@ -140,6 +142,7 @@ pub(crate) fn slide_steps(s: Slide) -> &'static [f32] {
         Slide::Width => &[560., 620., 680., 720., 780., 840., 900., 960., 1020., 1100.],
         Slide::Gap => &[0., 4., 8., 12., 16., 20., 24., 32.],
         Slide::Pending => &[15., 25., 35., 42., 48., 55., 65., 80.],
+        Slide::FontScale => &[0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6],
     }
 }
 
@@ -163,6 +166,10 @@ pub enum Togg {
     AutoNotify,
     /// 外观与主题 pane：减弱动效（AES-14，落盘 `prefs.reduced_motion`）。
     ReducedMotion,
+    /// 外观与主题 pane · 无障碍：高对比度（落盘 `prefs.high_contrast`）。
+    HighContrast,
+    /// 外观与主题 pane · 无障碍：E-Ink 模式（落盘 `prefs.eink`）。
+    Eink,
     /// 播放设置 pane：全局热键与系统媒体控制（落盘 `prefs.global_hotkeys`）。
     GlobalHotkeys,
     /// 播放设置 pane：保音高变速（落盘 `prefs.preserve_pitch`）。
@@ -172,7 +179,7 @@ pub enum Togg {
 
 impl Togg {
     /// 静态表里的固定开关（`Togg::Module(id)` 的文案来自模块表，不在此列）。
-    pub const ALL_FIXED: [Togg; 18] = [
+    pub const ALL_FIXED: [Togg; 20] = [
         Togg::AutoNext,
         Togg::Remember,
         Togg::SkipAds,
@@ -189,6 +196,8 @@ impl Togg {
         Togg::AutoKeepFavorites,
         Togg::AutoNotify,
         Togg::ReducedMotion,
+        Togg::HighContrast,
+        Togg::Eink,
         Togg::GlobalHotkeys,
         Togg::PreservePitch,
     ];
@@ -228,9 +237,9 @@ pub fn row(p: &Palette, title: &str, sub: &str, control: impl IntoElement) -> Di
                 .flex_col()
                 .child(
                     div()
-                        .text_size(px(12.5))
+                        .text_size(crate::ui::fs(12.5))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .line_height(px(17.5))
+                        .line_height(crate::ui::fs(17.5))
                         .text_color(p.ink)
                         .child(title.to_string()),
                 )
@@ -238,9 +247,9 @@ pub fn row(p: &Palette, title: &str, sub: &str, control: impl IntoElement) -> Di
                     d.child(
                         div()
                             .mt(px(4.))
-                            .text_size(px(11.5))
+                            .text_size(crate::ui::fs(11.5))
                             .text_color(p.muted)
-                            .line_height(px(if p.kind == Kind::Console { 17.5 } else { 18.4 }))
+                            .line_height(crate::ui::fs(if p.kind == Kind::Console { 17.5 } else { 18.4 }))
                             .child(sub.to_string()),
                     )
                 }),
@@ -257,7 +266,7 @@ pub fn section(p: &Palette, title: &str, small: &str) -> Div {
         .gap(px(12.))
         .child(
             div()
-                .text_size(px(if p.sharp { 11. } else { 13. }))
+                .text_size(crate::ui::fs(if p.sharp { 11. } else { 13. }))
                 .font_weight(if p.sharp {
                     FontWeight::NORMAL
                 } else {
@@ -272,7 +281,7 @@ pub fn section(p: &Palette, title: &str, small: &str) -> Div {
         )
         .child(
             div()
-                .text_size(px(11.))
+                .text_size(crate::ui::fs(11.))
                 .text_color(p.muted)
                 .child(small.to_string()),
         );
@@ -287,9 +296,9 @@ pub fn section(p: &Palette, title: &str, small: &str) -> Div {
 pub(crate) fn note(p: &Palette, text: &str) -> Div {
     div()
         .mt(px(10.))
-        .text_size(px(11.))
+        .text_size(crate::ui::fs(11.))
         .text_color(p.muted)
-        .line_height(px(17.6))
+        .line_height(crate::ui::fs(17.6))
         .child(text.to_string())
 }
 
@@ -306,13 +315,13 @@ pub(crate) fn unsupported(p: &Palette, why: &str) -> Div {
                 .rounded(p.r(999.))
                 .border_1()
                 .border_color(p.line)
-                .text_size(px(10.5))
+                .text_size(crate::ui::fs(10.5))
                 .text_color(p.dim)
                 .child("未接入"),
         )
         .child(
             div()
-                .text_size(px(10.5))
+                .text_size(crate::ui::fs(10.5))
                 .text_color(p.dim)
                 .child(why.to_string()),
         )

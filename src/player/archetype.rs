@@ -56,7 +56,7 @@ impl AppState {
             .border_1()
             .border_color(p.line)
             .font_family(p.font_mono())
-            .text_size(px(11.))
+            .text_size(crate::ui::fs(11.))
             .text_color(p.soft)
             .cursor_pointer()
             .child(label.to_string())
@@ -77,7 +77,7 @@ impl AppState {
             .rounded(p.r(16.))
             .border_1()
             .border_color(p.line)
-            .text_size(px(11.5))
+            .text_size(crate::ui::fs(11.5))
             .text_color(p.muted)
             .cursor_pointer()
             .child(icons::icon("x", 12., p.muted))
@@ -104,7 +104,7 @@ impl AppState {
                     .items_center()
                     .justify_between()
                     .font_family(p.font_mono())
-                    .text_size(px(10.5))
+                    .text_size(crate::ui::fs(10.5))
                     .text_color(p.muted)
                     .child(clock_short(elapsed))
                     .child(clock_short((duration - elapsed).max(0.))),
@@ -148,7 +148,7 @@ impl AppState {
             .child(
                 div()
                     .font_family(p.font_mono())
-                    .text_size(px(10.))
+                    .text_size(crate::ui::fs(10.))
                     .text_color(p.accent_ink)
                     .child(ui::tracked("NOW PLAYING")),
             );
@@ -183,7 +183,7 @@ impl AppState {
                     .child(
                         div()
                             .font_family(p.font_mono())
-                            .text_size(px(10.5))
+                            .text_size(crate::ui::fs(10.5))
                             .text_color(p.accent_ink)
                             .child(ep.show.to_uppercase()),
                     )
@@ -192,13 +192,13 @@ impl AppState {
                             .max_w(px(660.))
                             .text_align(gpui::TextAlign::Center)
                             .font_family(p.font_title())
-                            .text_size(px(32.))
-                            .line_height(px(40.))
+                            .text_size(crate::ui::fs(32.))
+                            .line_height(crate::ui::fs(40.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(p.ink)
                             .child(ep.title.clone()),
                     )
-                    .child(div().text_size(px(11.5)).text_color(p.muted).child(format!(
+                    .child(div().text_size(crate::ui::fs(11.5)).text_color(p.muted).child(format!(
                         "{} · {}",
                         ep.date,
                         crate::data::duration_label(ep.seconds)
@@ -241,7 +241,7 @@ impl AppState {
             cue_list = cue_list.child(
                 div()
                     .py(px(32.))
-                    .text_size(px(12.))
+                    .text_size(crate::ui::fs(12.))
                     .text_color(p.dim)
                     .child("暂无文字稿"),
             );
@@ -281,7 +281,7 @@ impl AppState {
                                 .w(px(52.))
                                 .flex_none()
                                 .font_family(p.font_mono())
-                                .text_size(px(10.))
+                                .text_size(crate::ui::fs(10.))
                                 .text_color(if active { p.accent_ink } else { p.dim })
                                 .child(clock_short(*t)),
                         )
@@ -295,16 +295,16 @@ impl AppState {
                                 .child(
                                     div()
                                         .font_family(p.font_body())
-                                        .text_size(px(13.))
-                                        .line_height(px(20.))
+                                        .text_size(crate::ui::fs(13.))
+                                        .line_height(crate::ui::fs(20.))
                                         .text_color(if active { p.ink } else { p.soft })
                                         .child(en.clone()),
                                 )
                                 .when(zh.as_deref().is_some_and(|z| !z.is_empty()), |d| {
                                     d.child(
                                         div()
-                                            .text_size(px(11.5))
-                                            .line_height(px(18.))
+                                            .text_size(crate::ui::fs(11.5))
+                                            .line_height(crate::ui::fs(18.))
                                             .text_color(p.muted)
                                             .child(zh.clone().unwrap_or_default()),
                                     )
@@ -334,20 +334,20 @@ impl AppState {
             .child(
                 div()
                     .font_family(p.font_mono())
-                    .text_size(px(10.))
+                    .text_size(crate::ui::fs(10.))
                     .text_color(p.accent_ink)
                     .child(ep.show.to_uppercase()),
             )
             .child(
                 div()
                     .font_family(p.font_title())
-                    .text_size(px(24.))
-                    .line_height(px(31.))
+                    .text_size(crate::ui::fs(24.))
+                    .line_height(crate::ui::fs(31.))
                     .font_weight(FontWeight::BOLD)
                     .text_color(p.ink)
                     .child(ep.title.clone()),
             )
-            .child(div().text_size(px(11.)).text_color(p.muted).child(format!(
+            .child(div().text_size(crate::ui::fs(11.)).text_color(p.muted).child(format!(
                 "{} · {}",
                 ep.date,
                 crate::data::duration_label(ep.seconds)
@@ -381,7 +381,7 @@ impl AppState {
                     .child(
                         div()
                             .font_family(p.font_mono())
-                            .text_size(px(10.5))
+                            .text_size(crate::ui::fs(10.5))
                             .text_color(p.muted)
                             .child(ui::tracked("TRANSCRIPT")),
                     )
@@ -456,13 +456,13 @@ impl AppState {
                             .child(
                                 div()
                                     .font_family(p.font())
-                                    .text_size(px(13.5))
+                                    .text_size(crate::ui::fs(13.5))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(p.ink)
                                     .overflow_hidden()
                                     .child(ep.title.clone()),
                             )
-                            .child(div().text_size(px(10.5)).text_color(p.muted).child(format!(
+                            .child(div().text_size(crate::ui::fs(10.5)).text_color(p.muted).child(format!(
                                 "{} · {}",
                                 ep.show,
                                 crate::data::duration_label(ep.seconds)

@@ -67,7 +67,7 @@ impl AppState {
 
         let head = div().flex().items_baseline().gap(px(10.)).mb(px(8.)).child(
             div()
-                .text_size(px(if poster { 15. } else { 13. }))
+                .text_size(crate::ui::fs(if poster { 15. } else { 13. }))
                 .font_weight(if poster {
                     FontWeight::BOLD
                 } else {
@@ -149,7 +149,7 @@ impl AppState {
             panel = panel.child(
                 div()
                     .mt(px(10.))
-                    .text_size(px(12.))
+                    .text_size(crate::ui::fs(12.))
                     .text_color(p.muted)
                     .child("正在检索原话并让模型作答…"),
             );
@@ -160,11 +160,11 @@ impl AppState {
                 .flex_col()
                 .gap(px(6.))
                 .mt(px(10.))
-                .text_size(px(13.))
-                .line_height(px(20.))
+                .text_size(crate::ui::fs(13.))
+                .line_height(crate::ui::fs(20.))
                 .text_color(p.ink);
             if error.as_deref() == Some("setup") {
-                body = body.child(div().text_size(px(12.)).text_color(p.muted).child(answer));
+                body = body.child(div().text_size(crate::ui::fs(12.)).text_color(p.muted).child(answer));
                 body = body.child(
                     // 真壳是行内 `.btn.ghost`：包一层 flex 免得被纵向拉伸成整行
                     div().mt(px(8.)).flex().child(
@@ -368,7 +368,7 @@ impl AppState {
                         div()
                             .flex_none()
                             .w(px(42.))
-                            .text_size(px(11.))
+                            .text_size(crate::ui::fs(11.))
                             .text_color(p.muted)
                             .child(ask::clock_label(at)),
                     )
@@ -379,13 +379,13 @@ impl AppState {
                             .flex()
                             .flex_col()
                             .gap(px(2.))
-                            .text_size(px(13.))
-                            .line_height(px(20.))
+                            .text_size(crate::ui::fs(13.))
+                            .line_height(crate::ui::fs(20.))
                             .child(text_el)
                             .when(!h.zh.is_empty(), |d| {
                                 d.child(
                                     div()
-                                        .text_size(px(11.5))
+                                        .text_size(crate::ui::fs(11.5))
                                         .text_color(p.muted)
                                         .child(h.zh.clone()),
                                 )
@@ -436,7 +436,7 @@ impl AppState {
                         div()
                             .flex_none()
                             .w(px(42.))
-                            .text_size(px(11.))
+                            .text_size(crate::ui::fs(11.))
                             .text_color(p.muted)
                             .child(ask::clock_label(at)),
                     )
@@ -449,16 +449,16 @@ impl AppState {
                             .gap(px(2.))
                             .child(
                                 div()
-                                    .text_size(px(11.))
+                                    .text_size(crate::ui::fs(11.))
                                     .text_color(p.muted)
                                     .overflow_hidden()
                                     .child(format!("{} · {}", h.show, short(&h.title, 36))),
                             )
-                            .child(div().text_size(px(13.)).line_height(px(20.)).child(text_el))
+                            .child(div().text_size(crate::ui::fs(13.)).line_height(crate::ui::fs(20.)).child(text_el))
                             .when(!h.zh.is_empty(), |d| {
                                 d.child(
                                     div()
-                                        .text_size(px(11.5))
+                                        .text_size(crate::ui::fs(11.5))
                                         .text_color(p.muted)
                                         .child(h.zh.clone()),
                                 )
@@ -477,7 +477,7 @@ impl AppState {
             panel = panel.child(
                 div()
                     .mt(px(10.))
-                    .text_size(px(12.))
+                    .text_size(crate::ui::fs(12.))
                     .text_color(p.muted)
                     .child(msg),
             );
@@ -487,7 +487,7 @@ impl AppState {
             panel = panel.child(
                 div()
                     .mt(px(10.))
-                    .text_size(px(12.))
+                    .text_size(crate::ui::fs(12.))
                     .text_color(p.muted)
                     .child(msg),
             );
@@ -496,7 +496,7 @@ impl AppState {
             panel = panel.child(
                 div()
                     .mt(px(10.))
-                    .text_size(px(12.))
+                    .text_size(crate::ui::fs(12.))
                     .text_color(p.muted)
                     .child("这一集还没有加载文字稿。"),
             );

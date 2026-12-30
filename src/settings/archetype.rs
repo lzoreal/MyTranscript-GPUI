@@ -36,9 +36,9 @@ impl AppState {
             body = body.child(
                 div()
                     .font_family(p.font_title())
-                    .text_size(px(16.))
+                    .text_size(crate::ui::fs(16.))
                     .font_weight(FontWeight::BOLD)
-                    .line_height(px(22.))
+                    .line_height(crate::ui::fs(22.))
                     .mb(px(10.))
                     .text_color(p.ink)
                     .child(name.to_string()),
@@ -96,7 +96,7 @@ impl AppState {
                             ))
                     })
                     .font_family(p.font())
-                    .text_size(px(12.5))
+                    .text_size(crate::ui::fs(12.5))
                     .cursor_pointer()
                     .child(name.to_string())
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -149,14 +149,14 @@ impl AppState {
                     .child(
                         div()
                             .font_family(p.font_mono())
-                            .text_size(px(10.))
+                            .text_size(crate::ui::fs(10.))
                             .text_color(if on { p.accent_ink } else { p.dim })
                             .child(format!("{:02}", i + 1)),
                     )
                     .child(
                         div()
                             .font_family(p.font())
-                            .text_size(px(14.))
+                            .text_size(crate::ui::fs(14.))
                             .font_weight(if on {
                                 FontWeight::BOLD
                             } else {

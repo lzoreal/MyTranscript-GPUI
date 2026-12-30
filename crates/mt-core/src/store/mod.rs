@@ -129,6 +129,15 @@ pub struct Saved {
     /// （等价 CSS `prefers-reduced-motion`）。纯加字段 `#[serde(default)]`：老档缺省为关，不升 SCHEMA。
     #[serde(default)]
     pub reduced_motion: bool,
+    /// 无障碍：高对比度。默认关，老档缺省为关。
+    #[serde(default)]
+    pub high_contrast: bool,
+    /// 无障碍：E-Ink 模式（灰度化并关闭背景/材质/特效）。默认关。
+    #[serde(default)]
+    pub eink: bool,
+    /// 无障碍：全局字体缩放（0.8..=1.6）。默认 1.0。
+    #[serde(default = "default_font_scale")]
+    pub font_scale: f32,
     /// 全局热键与系统媒体控制（SMTC）：默认开。纯加字段 `#[serde(default = "default_true")]`，
     /// 老档缺省为开（旧版本没有这项能力，新版本默认启用），不升 SCHEMA。
     #[serde(default = "default_true")]
@@ -305,6 +314,9 @@ fn default_speed() -> f32 {
 fn default_font() -> f32 {
     17.
 }
+fn default_font_scale() -> f32 {
+    1.0
+}
 fn default_cont() -> ContMode {
     ContMode::Continuous
 }
@@ -406,6 +418,9 @@ impl Default for Saved {
             subtitles_on: true,
             sidebar: true,
             reduced_motion: false,
+            high_contrast: false,
+            eink: false,
+            font_scale: 1.0,
             global_hotkeys: true,
             preserve_pitch: true,
             ad_edits: HashMap::new(),

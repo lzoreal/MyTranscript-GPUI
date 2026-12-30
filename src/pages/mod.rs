@@ -175,15 +175,15 @@ impl AppState {
                 .max_w(px(520.))
                 .child(
                     div()
-                        .text_size(px(18.))
+                        .text_size(crate::ui::fs(18.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(p.ink)
                         .child(format!("「{name}」已在设置里关闭")),
                 )
                 .child(
                     div()
-                        .text_size(px(12.5))
-                        .line_height(px(19.))
+                        .text_size(crate::ui::fs(12.5))
+                        .line_height(crate::ui::fs(19.))
                         .text_color(p.muted)
                         .child("可在「设置 → 模块开关」中重新启用。"),
                 )
@@ -198,7 +198,7 @@ impl AppState {
                         .rounded(p.r(8.))
                         .border_1()
                         .border_color(p.line)
-                        .text_size(px(12.))
+                        .text_size(crate::ui::fs(12.))
                         .text_color(p.ink)
                         .cursor_pointer()
                         .child("去设置 · 模块开关")
@@ -442,8 +442,8 @@ impl AppState {
             )
             .child(
                 div()
-                    .text_size(px(12.5))
-                    .line_height(px(22.5))
+                    .text_size(crate::ui::fs(12.5))
+                    .line_height(crate::ui::fs(22.5))
                     .text_color(p.muted)
                     .text_align(gpui::TextAlign::Center)
                     .child(text.to_string()),

@@ -246,7 +246,7 @@ impl AppState {
                 .flex()
                 .items_center()
                 .justify_center()
-                .text_size(px(10.5))
+                .text_size(crate::ui::fs(10.5))
                 .text_color(p.muted)
                 .cursor_pointer()
                 .child(label)
@@ -316,14 +316,14 @@ impl AppState {
             .mb(px(8.))
             .child(
                 div()
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(p.muted)
                     .when(console, |d| d.font_family("Consolas"))
                     .child("精听四步"),
             )
             .child(
                 div()
-                    .text_size(px(10.))
+                    .text_size(crate::ui::fs(10.))
                     .text_color(p.dim)
                     .when(console, |d| d.font_family("Consolas"))
                     .child(format!("{done_n}/4")),
@@ -334,7 +334,7 @@ impl AppState {
                     .id("intensive-reset")
                     .px(px(4.))
                     .py(px(2.))
-                    .text_size(px(10.))
+                    .text_size(crate::ui::fs(10.))
                     .text_color(p.dim)
                     .cursor_pointer()
                     .child("重来")
@@ -381,7 +381,7 @@ impl AppState {
                     .border_1()
                     .border_color(edge)
                     .when(console, |d| d.bg(p.panel2))
-                    .text_size(px(11.5))
+                    .text_size(crate::ui::fs(11.5))
                     .text_color(if active || done { p.ink } else { p.muted })
                     .cursor_pointer()
                     .child(
@@ -393,7 +393,7 @@ impl AppState {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .text_size(px(9.5))
+                            .text_size(crate::ui::fs(9.5))
                             .text_color(num_fg)
                             .child((i + 1).to_string()),
                     )
@@ -409,8 +409,8 @@ impl AppState {
         bar = bar.child(
             div()
                 .mt(px(8.))
-                .text_size(px(11.))
-                .line_height(px(16.5))
+                .text_size(crate::ui::fs(11.))
+                .line_height(crate::ui::fs(16.5))
                 .text_color(p.dim)
                 .when(console, |d| d.font_family("Consolas"))
                 .child(hint),
@@ -445,7 +445,7 @@ impl AppState {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .text_size(px(11.5))
+                            .text_size(crate::ui::fs(11.5))
                             .text_color(p.ink)
                             .cursor_pointer()
                             .child("存为笔记")

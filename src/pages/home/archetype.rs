@@ -62,15 +62,15 @@ impl AppState {
                                     .child(
                                         div()
                                             .font_family(p.font_mono())
-                                            .text_size(px(10.5))
+                                            .text_size(crate::ui::fs(10.5))
                                             .text_color(p.muted)
                                             .child(ui::tracked("PERSONAL PODCAST LEDGER")),
                                     )
                                     .child(
                                         div()
                                             .font_family(p.font_title())
-                                            .text_size(px(44.))
-                                            .line_height(px(48.))
+                                            .text_size(crate::ui::fs(44.))
+                                            .line_height(crate::ui::fs(48.))
                                             .font_weight(FontWeight::BOLD)
                                             .text_color(p.ink)
                                             .child(title),
@@ -89,13 +89,13 @@ impl AppState {
                                             .child(
                                                 div()
                                                     .font_family(p.font_title())
-                                                    .text_size(px(24.))
+                                                    .text_size(crate::ui::fs(24.))
                                                     .text_color(p.accent_ink)
                                                     .child(format!("{sub_count}")),
                                             )
                                             .child(
                                                 div()
-                                                    .text_size(px(10.5))
+                                                    .text_size(crate::ui::fs(10.5))
                                                     .text_color(p.muted)
                                                     .child("订阅"),
                                             ),
@@ -108,13 +108,13 @@ impl AppState {
                                             .child(
                                                 div()
                                                     .font_family(p.font_title())
-                                                    .text_size(px(24.))
+                                                    .text_size(crate::ui::fs(24.))
                                                     .text_color(p.ink)
                                                     .child(format!("{ep_count}")),
                                             )
                                             .child(
                                                 div()
-                                                    .text_size(px(10.5))
+                                                    .text_size(crate::ui::fs(10.5))
                                                     .text_color(p.muted)
                                                     .child("单集"),
                                             ),
@@ -153,7 +153,7 @@ impl AppState {
                                 div()
                                     .flex_1()
                                     .font_family(p.font())
-                                    .text_size(px(13.))
+                                    .text_size(crate::ui::fs(13.))
                                     .text_color(p.muted)
                                     .child("搜索播客、单集与文字稿"),
                             )
@@ -165,7 +165,7 @@ impl AppState {
                                     .border_1()
                                     .border_color(p.line2)
                                     .font_family(p.font_mono())
-                                    .text_size(px(10.))
+                                    .text_size(crate::ui::fs(10.))
                                     .text_color(p.dim)
                                     .child("Ctrl K"),
                             ),
@@ -236,13 +236,13 @@ impl AppState {
                                         .child(
                                             div()
                                                 .font_family(p.font())
-                                                .text_size(px(13.))
+                                                .text_size(crate::ui::fs(13.))
                                                 .font_weight(FontWeight::SEMIBOLD)
                                                 .text_color(p.ink)
                                                 .overflow_hidden()
                                                 .child(short(&ep.title, 30)),
                                         )
-                                        .child(div().text_size(px(10.5)).text_color(p.muted).child(
+                                        .child(div().text_size(crate::ui::fs(10.5)).text_color(p.muted).child(
                                             format!(
                                                 "{} · {}",
                                                 short(&ep.show, 16),
@@ -305,7 +305,7 @@ impl AppState {
                                 .child(
                                     div()
                                         .font_family(p.font_mono())
-                                        .text_size(px(10.))
+                                        .text_size(crate::ui::fs(10.))
                                         .text_color(p.dim)
                                         .w(px(64.))
                                         .flex_none()
@@ -328,14 +328,14 @@ impl AppState {
                                         .child(
                                             div()
                                                 .font_family(p.font())
-                                                .text_size(px(12.5))
+                                                .text_size(crate::ui::fs(12.5))
                                                 .text_color(p.ink)
                                                 .overflow_hidden()
                                                 .child(short(&ep.title, 48)),
                                         )
                                         .child(
                                             div()
-                                                .text_size(px(10.5))
+                                                .text_size(crate::ui::fs(10.5))
                                                 .text_color(p.muted)
                                                 .child(format!("{} · {}", ep.show, ep.date)),
                                         ),
@@ -343,7 +343,7 @@ impl AppState {
                                 .child(
                                     div()
                                         .font_family(p.font_mono())
-                                        .text_size(px(10.5))
+                                        .text_size(crate::ui::fs(10.5))
                                         .text_color(p.dim)
                                         .child(duration_label(ep.seconds)),
                                 ),
@@ -390,7 +390,7 @@ impl AppState {
                                 .child(
                                     div()
                                         .font_family(p.font())
-                                        .text_size(px(12.))
+                                        .text_size(crate::ui::fs(12.))
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(p.ink)
                                         .overflow_hidden()
@@ -399,7 +399,7 @@ impl AppState {
                                 .child(
                                     div()
                                         .font_family(p.font_mono())
-                                        .text_size(px(10.))
+                                        .text_size(crate::ui::fs(10.))
                                         .text_color(p.muted)
                                         .child(format!("{count} 集")),
                                 ),
@@ -457,7 +457,7 @@ impl AppState {
                                 .child(
                                     div()
                                         .font_family(p.font())
-                                        .text_size(px(11.5))
+                                        .text_size(crate::ui::fs(11.5))
                                         .text_color(p.soft)
                                         .child(short(&show.name, 14)),
                                 ),

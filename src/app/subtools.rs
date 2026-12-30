@@ -167,7 +167,7 @@ impl AppState {
                         .border_color(p.hair())
                         .child(
                             div()
-                                .text_size(px(11.5))
+                                .text_size(crate::ui::fs(11.5))
                                 .font_weight(gpui::FontWeight::MEDIUM)
                                 .text_color(p.muted)
                                 .child(format!(
@@ -207,8 +207,8 @@ impl AppState {
                     div()
                         .px(px(14.))
                         .py(px(12.))
-                        .text_size(px(13.))
-                        .line_height(px(21.))
+                        .text_size(crate::ui::fs(13.))
+                        .line_height(crate::ui::fs(21.))
                         .text_color(body_color)
                         .child(body_text),
                 ),

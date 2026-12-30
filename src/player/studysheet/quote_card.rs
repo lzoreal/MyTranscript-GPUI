@@ -68,7 +68,7 @@ impl AppState {
                     .child(
                         div()
                             .flex_none()
-                            .text_size(px(11.))
+                            .text_size(crate::ui::fs(11.))
                             .text_color(p.muted)
                             .child("分享"),
                     )
@@ -76,7 +76,7 @@ impl AppState {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_size(px(12.))
+                            .text_size(crate::ui::fs(12.))
                             .text_color(p.ink)
                             .child(card.stamp.clone()),
                     )
@@ -91,7 +91,7 @@ impl AppState {
                             .rounded(p.r(6.))
                             .cursor_pointer()
                             .child(self.rt.motion().hover_probe("quote-close", "quote-close"))
-                            .child(div().text_size(px(12.)).text_color(p.soft).child("✕"))
+                            .child(div().text_size(crate::ui::fs(12.)).text_color(p.soft).child("✕"))
                             .on_click(cx.listener(|this, _, _, cx| this.quote_card_close(cx))),
                     ),
             )

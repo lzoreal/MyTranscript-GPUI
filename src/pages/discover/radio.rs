@@ -127,7 +127,7 @@ impl AppState {
                     .flex()
                     .items_center()
                     .overflow_hidden()
-                    .text_size(px(12.5))
+                    .text_size(crate::ui::fs(12.5))
                     .text_color(if self.library.radio_q().is_empty() {
                         p.dim
                     } else {
@@ -194,7 +194,7 @@ impl AppState {
                             })
                     })
                     .when(!poster && on, |d| d.bg(p.accent.opacity(0.1)))
-                    .text_size(px(if poster { 12. } else { 11.5 }))
+                    .text_size(crate::ui::fs(if poster { 12. } else { 11.5 }))
                     .text_color(self.rt.motion().hover_color(
                         format!("rdchip-{i}"),
                         if on { p.accent_ink } else { p.muted },
@@ -293,7 +293,7 @@ impl AppState {
                     .border_1()
                     .border_color(crate::theme::tokens::fixed_rgba_fd5c472e())
                     .bg(crate::theme::tokens::fixed_rgba_fd5c470f())
-                    .text_size(px(12.5))
+                    .text_size(crate::ui::fs(12.5))
                     .text_color(p.ink)
                     .child(radio_err.clone());
                 if let Some((key, url)) = retry_target.clone() {
@@ -324,7 +324,7 @@ impl AppState {
                     .when(!hint.is_empty(), |d| {
                         d.border_1()
                             .border_color(p.line2)
-                            .text_size(px(12.))
+                            .text_size(crate::ui::fs(12.))
                             .text_color(p.muted)
                             .child(hint)
                     });
@@ -359,7 +359,7 @@ impl AppState {
                         .flex()
                         .items_center()
                         .gap(px(8.))
-                        .text_size(px(11.5))
+                        .text_size(crate::ui::fs(11.5))
                         .text_color(p.muted)
                         .child(icons::icon("radio", 14., p.dim))
                         .child("正在加载电台目录…"),
@@ -465,7 +465,7 @@ impl AppState {
                         )
                     } else {
                         base.font_weight(FontWeight::BOLD)
-                            .text_size(px(17.))
+                            .text_size(crate::ui::fs(17.))
                             .text_color(p.accent)
                             .child(ui::initial_of(&s.name).to_string())
                     }
@@ -513,7 +513,7 @@ impl AppState {
                                 .gap(px(3.))
                                 .child(
                                     div()
-                                        .text_size(px(14.))
+                                        .text_size(crate::ui::fs(14.))
                                         .text_color(p.ink)
                                         .whitespace_nowrap()
                                         .overflow_hidden()
@@ -522,7 +522,7 @@ impl AppState {
                                 )
                                 .child(
                                     div()
-                                        .text_size(px(11.5))
+                                        .text_size(crate::ui::fs(11.5))
                                         .text_color(p.muted)
                                         .whitespace_nowrap()
                                         .overflow_hidden()
@@ -547,7 +547,7 @@ impl AppState {
                                 ))
                                 .child(
                                     div()
-                                        .text_size(px(13.))
+                                        .text_size(crate::ui::fs(13.))
                                         .text_color(if fav_on { p.accent } else { p.dim })
                                         .child(if fav_on { "★" } else { "☆" }),
                                 )
@@ -588,7 +588,7 @@ impl AppState {
                                         gpui::Hsla::from(p.wash()),
                                         px(999.),
                                     ))
-                                    .child(div().text_size(px(12.)).text_color(p.dim).child("✕"))
+                                    .child(div().text_size(crate::ui::fs(12.)).text_color(p.dim).child("✕"))
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         let st = remove_station.clone();
                                         let before = this.library.my_stations().len();

@@ -78,15 +78,15 @@ impl AppState {
                 .mb(px(13.))
                 .child(
                     div()
-                        .text_size(px(15.))
-                        .line_height(px(19.5))
+                        .text_size(crate::ui::fs(15.))
+                        .line_height(crate::ui::fs(19.5))
                         .font_weight(FontWeight::EXTRA_BOLD)
                         .text_color(p.ink)
                         .child(title.to_string()),
                 )
                 .child(
                     div()
-                        .text_size(px(11.))
+                        .text_size(crate::ui::fs(11.))
                         .text_color(p.muted)
                         .child(tail.to_string()),
                 );
@@ -99,13 +99,13 @@ impl AppState {
             .px(px(16.))
             .child(
                 div()
-                    .text_size(px(11.5))
+                    .text_size(crate::ui::fs(11.5))
                     .text_color(p.ink)
                     .child(title.to_string()),
             )
             .child(
                 div()
-                    .text_size(px(10.))
+                    .text_size(crate::ui::fs(10.))
                     .text_color(p.dim)
                     .child(ui::tracked(tail)),
             )

@@ -470,6 +470,56 @@ impl Palette {
         self
     }
 
+    /// 把解析后的颜色令牌写回当前调色板（保留内置主题的版式/字体/装饰标记）。
+    pub fn apply_resolved_tokens(&mut self, t: &mt_core::theme::ResolvedTokens) {
+        let c = |v: mt_core::theme::Color| rgba(v.rgba_u32());
+        self.bg = c(t.bg);
+        self.panel = c(t.panel);
+        self.panel2 = c(t.panel2);
+        self.ink = c(t.ink);
+        self.soft = c(t.soft);
+        self.muted = c(t.muted);
+        self.dim = c(t.dim);
+        self.bright = c(t.bright);
+        self.line = c(t.line);
+        self.line2 = c(t.line2);
+        self.accent = c(t.accent);
+        self.accent2 = c(t.accent2);
+        self.accent_ink = c(t.accent_ink);
+        self.on_accent = c(t.on_accent);
+        self.track = c(t.track);
+        self.coverbg = c(t.coverbg);
+        self.nav = c(t.nav);
+        self.nav2 = c(t.nav2);
+        self.nav_in = c(t.nav_in);
+        self.nav_muted = c(t.nav_muted);
+        self.nav_line = c(t.nav_line);
+    }
+
+    /// 把用户级无障碍选项（高对比 / E-Ink）套到任意调色板上；默认关闭时原样返回。
+    pub fn with_accessibility(mut self, options: mt_core::theme::AccessibilityOptions) -> Palette {
+        let options = options.normalized();
+        if options.is_default_visual() {
+            return self;
+        }
+        let spec = self.to_theme_spec("a11y", "a11y");
+        let mode = if self.dark {
+            mt_core::theme::ThemeMode::Dark
+        } else {
+            mt_core::theme::ThemeMode::Light
+        };
+        let Ok(resolved) = spec.resolve_with_accessibility(mode, options) else {
+            return self;
+        };
+        self.apply_resolved_tokens(&resolved.tokens);
+        if options.eink {
+            self.shadow_strength = 0.;
+            self.blur = 0.;
+            self.card_backdrop = None;
+        }
+        self
+    }
+
     /// 把 mt-core 解析出的自定义主题映射成渲染层调色板：
     /// 颜色逐项来自解析令牌，外壳/衬线/直角来自解析后的样式，不再叠任何主题包装饰。
     pub fn from_resolved(r: &mt_core::theme::ResolvedTheme) -> Palette {

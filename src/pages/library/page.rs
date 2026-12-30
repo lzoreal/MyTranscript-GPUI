@@ -128,7 +128,7 @@ impl AppState {
                             .id(("grp-edit", gid as usize))
                             .px(px(4.))
                             .cursor_pointer()
-                            .text_size(px(10.))
+                            .text_size(crate::ui::fs(10.))
                             .text_color(p.dim)
                             .child("✎")
                             .tooltip(ui::tip("重命名分组"))
@@ -141,7 +141,7 @@ impl AppState {
                             .id(("grp-del", gid as usize))
                             .px(px(4.))
                             .cursor_pointer()
-                            .text_size(px(10.))
+                            .text_size(crate::ui::fs(10.))
                             .text_color(p.dim)
                             .child("✕")
                             .tooltip(ui::tip("删除分组"))
@@ -270,7 +270,7 @@ impl AppState {
                 .min_h(px(180.))
                 .py(px(24.))
                 .text_align(gpui::TextAlign::Center)
-                .text_size(px(12.5))
+                .text_size(crate::ui::fs(12.5))
                 .text_color(p.dim)
                 .child(if query_raw.is_empty() {
                     "还没有订阅。"
@@ -351,19 +351,19 @@ impl AppState {
                                 .child(
                                     div()
                                         .font_family(p.font())
-                                        .text_size(px(13.5))
+                                        .text_size(crate::ui::fs(13.5))
                                         .child(show.name.clone()),
                                 )
                                 .child(
                                     div()
-                                        .text_size(px(9.5))
+                                        .text_size(crate::ui::fs(9.5))
                                         .text_color(p.muted)
                                         .child(format!("{} 篇文字稿", show.transcripts)),
                                 ),
                         )
                         .child(
                             div()
-                                .text_size(px(10.5))
+                                .text_size(crate::ui::fs(10.5))
                                 .text_color(p.accent2)
                                 .child("打开阅读 →"),
                         ),
@@ -411,14 +411,14 @@ impl AppState {
                                 .child(
                                     div()
                                         .font_family(p.font())
-                                        .text_size(px(15.))
+                                        .text_size(crate::ui::fs(15.))
                                         .overflow_hidden()
                                         .child(short(&show.name, 22)),
                                 )
                                 .child(
                                     div()
                                         .mt(px(3.))
-                                        .text_size(px(9.5))
+                                        .text_size(crate::ui::fs(9.5))
                                         .text_color(p.muted)
                                         .child(short(
                                             &show.categories.join(" · ").to_uppercase(),
@@ -428,7 +428,7 @@ impl AppState {
                                 .child(
                                     div()
                                         .mt(px(6.))
-                                        .text_size(px(10.5))
+                                        .text_size(crate::ui::fs(10.5))
                                         .text_color(p.muted)
                                         .child(format!(
                                             "{} 集 · {} 篇文字稿",
@@ -446,7 +446,7 @@ impl AppState {
                                                 .flex()
                                                 .items_center()
                                                 .gap(px(5.))
-                                                .text_size(px(10.5))
+                                                .text_size(crate::ui::fs(10.5))
                                                 .text_color(if on { p.muted } else { p.accent2 })
                                                 .child(icons::icon(
                                                     if on { "check" } else { "plus" },
@@ -488,7 +488,7 @@ impl AppState {
                     .border_color(crate::theme::tokens::fixed_rgba_ffffff22())
                     .bg(crate::theme::tokens::fixed_rgba_ffffff05())
                     .text_align(gpui::TextAlign::Center)
-                    .text_size(px(12.5))
+                    .text_size(crate::ui::fs(12.5))
                     .text_color(p.muted)
                     .child(
                         div()
@@ -608,7 +608,7 @@ impl AppState {
                                                 .py(px(1.))
                                                 .bg(crate::theme::tokens::fixed_rgba_000000e0())
                                                 .font_family("Consolas")
-                                                .text_size(px(10.5))
+                                                .text_size(crate::ui::fs(10.5))
                                                 .font_weight(FontWeight::BOLD)
                                                 .text_color(p.accent)
                                                 .child(num),
@@ -618,8 +618,8 @@ impl AppState {
                                     div()
                                         .px(px(12.))
                                         .mt(px(5.))
-                                        .text_size(px(17.5))
-                                        .line_height(px(19.))
+                                        .text_size(crate::ui::fs(17.5))
+                                        .line_height(crate::ui::fs(19.))
                                         .font_weight(FontWeight::BOLD)
                                         .text_color(p.ink)
                                         .line_clamp(2)
@@ -630,7 +630,7 @@ impl AppState {
                                         .px(px(12.))
                                         .mt(px(4.))
                                         .pb(px(12.))
-                                        .text_size(px(10.5))
+                                        .text_size(crate::ui::fs(10.5))
                                         .text_color(p.muted)
                                         .overflow_hidden()
                                         .whitespace_nowrap()

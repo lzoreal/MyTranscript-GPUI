@@ -153,7 +153,7 @@ impl AppState {
                 .child(
                     div().h(px(13.75)).w_full().flex().justify_center().child(
                         div()
-                            .text_size(px(11.))
+                            .text_size(crate::ui::fs(11.))
                             .text_color(card_ink)
                             .child(match eyebrow {
                                 Some(e) => format!("{label} · {e}"),
@@ -172,7 +172,7 @@ impl AppState {
                             .py(px(2.))
                             .rounded_full()
                             .bg(p.accent)
-                            .text_size(px(8.5))
+                            .text_size(crate::ui::fs(8.5))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(p.on_accent)
                             .child("使用中"),
@@ -237,10 +237,10 @@ impl AppState {
                     .motion()
                     .hover_probe("set-存为自定义主题", "set-存为自定义主题"),
             )
-            .child(div().text_size(px(20.)).text_color(p.muted).child("＋"))
+            .child(div().text_size(crate::ui::fs(20.)).text_color(p.muted).child("＋"))
             .child(
                 div()
-                    .text_size(px(10.5))
+                    .text_size(crate::ui::fs(10.5))
                     .text_color(p.muted)
                     .child("存为自定义主题"),
             )
@@ -371,7 +371,7 @@ impl AppState {
                     .child(
                         div().h(px(13.75)).w_full().flex().justify_center().child(
                             div()
-                                .text_size(px(11.))
+                                .text_size(crate::ui::fs(11.))
                                 .text_color(if on { p.ink } else { p.muted })
                                 .child(t.name.clone()),
                         ),
@@ -386,7 +386,7 @@ impl AppState {
                                 .py(px(2.))
                                 .rounded_full()
                                 .bg(p.accent)
-                                .text_size(px(8.5))
+                                .text_size(crate::ui::fs(8.5))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(p.on_accent)
                                 .child("使用中"),
@@ -451,7 +451,7 @@ impl AppState {
                         .child(
                             div()
                                 .flex_1()
-                                .text_size(px(11.))
+                                .text_size(crate::ui::fs(11.))
                                 .text_color(p.muted)
                                 .child(format!(
                                     "当前：{aname} · 资源 {asset_count} · {} KB",
@@ -550,7 +550,7 @@ impl AppState {
                 .child(
                     div()
                         .flex_1()
-                        .text_size(px(11.))
+                        .text_size(crate::ui::fs(11.))
                         .text_color(p.muted)
                         .child(status),
                 )
@@ -626,7 +626,7 @@ impl AppState {
                             .child(
                                 div()
                                     .flex_1()
-                                    .text_size(px(11.))
+                                    .text_size(crate::ui::fs(11.))
                                     .text_color(p.muted)
                                     .child(format!("{show} → {theme_name}")),
                             )
@@ -666,7 +666,7 @@ impl AppState {
             if !editor_error.is_empty() {
                 fields = fields.child(
                     div()
-                        .text_size(px(11.5))
+                        .text_size(crate::ui::fs(11.5))
                         .text_color(p.accent)
                         .child(editor_error.clone()),
                 );
@@ -693,7 +693,7 @@ impl AppState {
                     .child(
                         div()
                             .py(px(10.))
-                            .text_size(px(11.))
+                            .text_size(crate::ui::fs(11.))
                             .text_color(p.muted)
                             .child(format!("编辑：{}（{}）", spec.name, spec.id)),
                     )
@@ -1115,10 +1115,20 @@ impl AppState {
             .child(section(p, "动效", ""))
             .child(self.toggle_row(p, Togg::ReducedMotion, self.prefs.reduced_motion(), cx));
 
+        let font_scale_label = format!("{:.0}%", self.prefs.font_scale() * 100.);
+        let a11y_row = div()
+            .mt(px(12.))
+            .flex()
+            .flex_col()
+            .child(section(p, "无障碍", ""))
+            .child(self.toggle_row(p, Togg::HighContrast, self.prefs.high_contrast(), cx))
+            .child(self.toggle_row(p, Togg::Eink, self.prefs.eink(), cx))
+            .child(self.slider_row(p, Slide::FontScale, &font_scale_label, cx));
+
         let mut root = div().flex().flex_col().child(grid);
         if let Some(section) = custom_section {
             root = root.child(section);
         }
-        root.child(motion_row).child(form)
+        root.child(a11y_row).child(motion_row).child(form)
     }
 }

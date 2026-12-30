@@ -50,7 +50,7 @@ impl AppState {
                 .px(px(10.))
                 .py(px(8.))
                 .rounded(p.r(6.))
-                .text_size(px(12.))
+                .text_size(crate::ui::fs(12.))
                 .text_color(p.ink)
                 .cursor_pointer()
                 .child(self.rt.motion().hover_wash(
@@ -243,7 +243,7 @@ impl AppState {
                     div()
                         .px(px(8.))
                         .py(px(6.))
-                        .text_size(px(11.5))
+                        .text_size(crate::ui::fs(11.5))
                         .text_color(p.muted)
                         .child("选择要采集音频的应用"),
                 )
@@ -261,7 +261,7 @@ impl AppState {
                             .px(px(8.))
                             .py(px(7.))
                             .rounded(p.r(6.))
-                            .text_size(px(12.5))
+                            .text_size(crate::ui::fs(12.5))
                             .text_color(p.ink)
                             .cursor_pointer()
                             .child(self.rt.motion().hover_wash(
@@ -281,7 +281,7 @@ impl AppState {
                         div()
                             .px(px(8.))
                             .py(px(6.))
-                            .text_size(px(11.5))
+                            .text_size(crate::ui::fs(11.5))
                             .text_color(p.muted)
                             .child("没有发现正在播放音频的应用；可先用整个系统。"),
                     )
@@ -307,14 +307,14 @@ impl AppState {
                         ))
                         .child(
                             div()
-                                .text_size(px(12.5))
+                                .text_size(crate::ui::fs(12.5))
                                 .text_color(p.ink)
                                 .child(app.name.clone()),
                         )
                         .child(
                             div()
                                 .font_family("Consolas")
-                                .text_size(px(10.5))
+                                .text_size(crate::ui::fs(10.5))
                                 .text_color(p.muted)
                                 .child(format!(
                                     "{} · {}",
@@ -360,18 +360,18 @@ impl AppState {
                 div()
                     .mb(px(8.))
                     .font_family("Consolas")
-                    .text_size(px(10.))
+                    .text_size(crate::ui::fs(10.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .line_height(px(14.))
+                    .line_height(crate::ui::fs(14.))
                     .text_color(p.accent)
                     .child(ui::tracked("SUBTITLES PLUGIN")),
             )
             .child(
                 div()
                     .mb(px(8.))
-                    .text_size(px(20.))
+                    .text_size(crate::ui::fs(20.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .line_height(px(26.))
+                    .line_height(crate::ui::fs(26.))
                     .text_color(p.bright)
                     .child("字幕已由插件接管"),
             )
@@ -383,15 +383,15 @@ impl AppState {
                     .gap(px(3.))
                     .child(
                         div()
-                            .text_size(px(12.5))
-                            .line_height(px(20.))
+                            .text_size(crate::ui::fs(12.5))
+                            .line_height(crate::ui::fs(20.))
                             .text_color(p.muted)
                             .child(format!("当前文字稿：{cues} 句 · {highlight}高亮 · {lang}")),
                     )
                     .child(
                         div()
-                            .text_size(px(11.5))
-                            .line_height(px(18.))
+                            .text_size(crate::ui::fs(11.5))
+                            .line_height(crate::ui::fs(18.))
                             .text_color(p.dim)
                             .child(format!("{words} 个词级时间点 · {live_line}")),
                     ),
@@ -399,8 +399,8 @@ impl AppState {
             .child(
                 div()
                     .mb(px(16.))
-                    .text_size(px(12.5))
-                    .line_height(px(21.))
+                    .text_size(crate::ui::fs(12.5))
+                    .line_height(crate::ui::fs(21.))
                     .text_color(p.ink)
                     .child(match ep {
                         Some(e) => format!("{} · {}", e.show, short(&e.title, 80)),
@@ -412,8 +412,8 @@ impl AppState {
             .child(
                 div()
                     .mt(px(16.))
-                    .text_size(px(12.5))
-                    .line_height(px(21.))
+                    .text_size(crate::ui::fs(12.5))
+                    .line_height(crate::ui::fs(21.))
                     .text_color(if caption_err.is_empty() {
                         p.ink
                     } else {

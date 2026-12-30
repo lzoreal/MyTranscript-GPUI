@@ -1,7 +1,24 @@
 //! 复用件：字距、眉标、分区标题、芯片、生成封面、开关、进度线。
 
 use gpui::prelude::*;
-use gpui::{AnimationExt, Div, FontWeight, div, linear_color_stop, linear_gradient, px, rgb};
+use gpui::{AnimationExt, Div, FontWeight, Pixels, div, linear_color_stop, linear_gradient, px, rgb};
+
+/// 无障碍全局字体缩放：进程级 f32 位模式，默认 1.0（乘 1.0 像素结果不变）。
+static FONT_SCALE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x3f80_0000);
+
+pub fn set_font_scale(scale: f32) {
+    let scale = mt_core::theme::clamp_font_scale(scale);
+    FONT_SCALE.store(scale.to_bits(), std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn font_scale() -> f32 {
+    f32::from_bits(FONT_SCALE.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+/// 所有文字字号 / 行高统一走这里，按全局 `font_scale` 缩放。
+pub fn fs(size: f32) -> Pixels {
+    px(size * font_scale())
+}
 
 use crate::icons;
 use crate::theme::Palette;
@@ -50,7 +67,7 @@ pub fn tracked(text: &str) -> String {
 
 pub fn eyebrow(p: &Palette, text: &str) -> Div {
     div()
-        .text_size(px(10.))
+        .text_size(crate::ui::fs(10.))
         .text_color(p.muted)
         .font_weight(FontWeight::MEDIUM)
         .child(tracked(text))
@@ -93,7 +110,7 @@ pub fn head_font(p: &Palette, text: &str) -> &'static str {
 pub fn display(p: &Palette, text: &str, size: f32) -> Div {
     div()
         .font_family(head_font(p, text))
-        .text_size(px(size))
+        .text_size(crate::ui::fs(size))
         .text_color(p.ink)
         .child(text.to_string())
 }
@@ -114,14 +131,14 @@ pub fn section_head(p: &Palette, title: &str, tail: &str, accent_tail: bool) -> 
             .child(
                 div()
                     .font_family("Consolas")
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(p.ink)
                     .child(title.to_uppercase()),
             )
             .child(
                 div()
                     .font_family("Consolas")
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(if accent_tail { p.accent } else { p.muted })
                     .child(tail.to_string()),
             );
@@ -139,8 +156,8 @@ pub fn section_head(p: &Palette, title: &str, tail: &str, accent_tail: bool) -> 
             .border_color(if p.pack.island() { p.line2 } else { p.line })
             .child(
                 div()
-                    .when(small, |d| d.font_family("Consolas").text_size(px(11.)))
-                    .when(!small, |d| d.font_family(p.font()).text_size(px(13.)))
+                    .when(small, |d| d.font_family("Consolas").text_size(crate::ui::fs(11.)))
+                    .when(!small, |d| d.font_family(p.font()).text_size(crate::ui::fs(13.)))
                     .text_color(p.ink)
                     .child(if small {
                         tracked(&title.to_uppercase())
@@ -151,7 +168,7 @@ pub fn section_head(p: &Palette, title: &str, tail: &str, accent_tail: bool) -> 
             .child(
                 div()
                     .font_family("Consolas")
-                    .text_size(px(10.))
+                    .text_size(crate::ui::fs(10.))
                     .text_color(if accent_tail { p.accent } else { p.muted })
                     .child(tracked(tail)),
             );
@@ -168,14 +185,14 @@ pub fn section_head(p: &Palette, title: &str, tail: &str, accent_tail: bool) -> 
             .child(
                 div()
                     .font_family("Consolas")
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(p.muted)
                     .child(tracked(&title.to_uppercase())),
             )
             .child(
                 div()
                     .font_family("Consolas")
-                    .text_size(px(10.5))
+                    .text_size(crate::ui::fs(10.5))
                     .text_color(if accent_tail { p.accent2 } else { p.dim })
                     .child(tracked(tail)),
             );
@@ -194,7 +211,7 @@ pub fn section_head(p: &Palette, title: &str, tail: &str, accent_tail: bool) -> 
         .child(if p.kind == crate::theme::Kind::Plate {
             div()
                 .font_family(p.font())
-                .text_size(px(12.))
+                .text_size(crate::ui::fs(12.))
                 .text_color(p.soft)
                 .child(title.to_string())
         } else {
@@ -202,7 +219,7 @@ pub fn section_head(p: &Palette, title: &str, tail: &str, accent_tail: bool) -> 
         })
         .child(
             div()
-                .text_size(px(10.5))
+                .text_size(crate::ui::fs(10.5))
                 .text_color(if accent_tail { p.accent2 } else { p.muted })
                 .child(tail.to_string()),
         )
@@ -241,20 +258,20 @@ pub fn page_head(
                     .child(
                         div()
                             .h(px(11.))
-                            .line_height(px(11.))
+                            .line_height(crate::ui::fs(11.))
                             .mb(px(7.))
                             .flex()
                             .items_center()
-                            .text_size(px(11.))
+                            .text_size(crate::ui::fs(11.))
                             .font_weight(FontWeight::EXTRA_BOLD)
                             .text_color(p.accent)
                             .child(tracked(kicker)),
                     )
                     .child(
                         div()
-                            .line_height(px(46.1))
+                            .line_height(crate::ui::fs(46.1))
                             .font_family(p.font())
-                            .text_size(px(47.))
+                            .text_size(crate::ui::fs(47.))
                             .font_weight(FontWeight::EXTRA_BOLD)
                             .text_color(p.ink)
                             .child(title.to_string()),
@@ -262,8 +279,8 @@ pub fn page_head(
                     .child(
                         div()
                             .mt(px(6.))
-                            .line_height(px(20.))
-                            .text_size(px(12.5))
+                            .line_height(crate::ui::fs(20.))
+                            .text_size(crate::ui::fs(12.5))
                             .text_color(p.muted)
                             .when(!sub.is_empty(), |d| d.child(sub.to_string())),
                     ),
@@ -289,7 +306,7 @@ pub fn page_head(
                     .child(
                         div()
                             .font_family("Consolas")
-                            .text_size(px(11.))
+                            .text_size(crate::ui::fs(11.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(p.accent)
                             .child(kicker.to_uppercase()),
@@ -297,9 +314,9 @@ pub fn page_head(
                     .child(
                         div()
                             .mt(px(6.))
-                            .line_height(px(42.))
+                            .line_height(crate::ui::fs(42.))
                             .font_family(head_font(p, title))
-                            .text_size(px(36.))
+                            .text_size(crate::ui::fs(36.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(p.bright)
                             .child(title.to_string()),
@@ -308,7 +325,7 @@ pub fn page_head(
                         div()
                             .mt(px(8.))
                             .font_family("Consolas")
-                            .text_size(px(11.5))
+                            .text_size(crate::ui::fs(11.5))
                             .text_color(p.muted)
                             .when(!sub.is_empty(), |d| d.child(sub.to_string())),
                     ),
@@ -336,7 +353,7 @@ pub fn page_head(
                     .child(
                         div()
                             .font_family("Consolas")
-                            .text_size(px(11.))
+                            .text_size(crate::ui::fs(11.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(p.accent)
                             .child(tracked(kicker)),
@@ -345,8 +362,8 @@ pub fn page_head(
                         div()
                             .mt(px(6.))
                             .font_family("Segoe UI")
-                            .text_size(px(26.))
-                            .line_height(px(30.))
+                            .text_size(crate::ui::fs(26.))
+                            .line_height(crate::ui::fs(30.))
                             .font_weight(FontWeight::EXTRA_BOLD)
                             .text_color(p.ink)
                             .child(title.to_string()),
@@ -354,7 +371,7 @@ pub fn page_head(
                     .child(
                         div()
                             .mt(px(6.))
-                            .text_size(px(12.5))
+                            .text_size(crate::ui::fs(12.5))
                             .text_color(p.muted)
                             .when(!sub.is_empty(), |d| d.child(sub.to_string())),
                     ),
@@ -381,7 +398,7 @@ pub fn page_head(
                     .child(
                         div()
                             .font_family("Consolas")
-                            .text_size(px(11.))
+                            .text_size(crate::ui::fs(11.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(p.accent)
                             .child(tracked(&kicker.to_uppercase())),
@@ -390,8 +407,8 @@ pub fn page_head(
                         div()
                             .mt(px(8.))
                             .font_family("Consolas")
-                            .text_size(px(38.))
-                            .line_height(px(44.))
+                            .text_size(crate::ui::fs(38.))
+                            .line_height(crate::ui::fs(44.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(p.bright)
                             .child(title.to_uppercase()),
@@ -400,7 +417,7 @@ pub fn page_head(
                         div()
                             .mt(px(8.))
                             .font_family("Consolas")
-                            .text_size(px(11.5))
+                            .text_size(crate::ui::fs(11.5))
                             .text_color(p.muted)
                             .when(!sub.is_empty(), |d| d.child(sub.to_string())),
                     ),
@@ -436,7 +453,7 @@ pub fn page_head(
                             .flex()
                             .items_center()
                             .font_family("Consolas")
-                            .text_size(px(11.))
+                            .text_size(crate::ui::fs(11.))
                             .font_weight(FontWeight::EXTRA_BOLD)
                             .text_color(p.accent)
                             .child(tracked(&kicker.to_uppercase())),
@@ -444,8 +461,8 @@ pub fn page_head(
                     .child(
                         div()
                             .font_family(p.font())
-                            .line_height(px(title_size * 1.15))
-                            .text_size(px(title_size))
+                            .line_height(crate::ui::fs(title_size * 1.15))
+                            .text_size(crate::ui::fs(title_size))
                             .font_weight(title_weight)
                             .text_color(p.ink)
                             .child(title.to_string()),
@@ -453,8 +470,8 @@ pub fn page_head(
                     .child(
                         div()
                             .mt(px(6.))
-                            .text_size(px(12.5))
-                            .line_height(px(20.))
+                            .text_size(crate::ui::fs(12.5))
+                            .line_height(crate::ui::fs(20.))
                             .text_color(p.muted)
                             .when(!sub.is_empty(), |d| d.child(sub.to_string())),
                     ),
@@ -485,7 +502,7 @@ pub fn page_head(
                             .flex()
                             .items_center()
                             .font_family("Consolas")
-                            .text_size(px(11.))
+                            .text_size(crate::ui::fs(11.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(p.accent)
                             .child(tracked(kicker)),
@@ -493,16 +510,16 @@ pub fn page_head(
                     .child(
                         div()
                             .mt(px(7.))
-                            .line_height(px(29.))
+                            .line_height(crate::ui::fs(29.))
                             .font_family(head_font(p, title))
-                            .text_size(px(26.))
+                            .text_size(crate::ui::fs(26.))
                             .child(title.to_string()),
                     )
                     .child(
                         div()
                             .mt(px(6.))
                             .h(px(20.))
-                            .text_size(px(12.5))
+                            .text_size(crate::ui::fs(12.5))
                             .text_color(p.muted)
                             .when(!sub.is_empty(), |d| d.child(sub.to_string())),
                     ),
@@ -530,13 +547,13 @@ pub fn page_head(
                     div()
                         .mt(px(6.))
                         .font_family(head_font(p, title))
-                        .text_size(px(38.))
+                        .text_size(crate::ui::fs(38.))
                         .child(title.to_string()),
                 )
                 .child(
                     div()
                         .mt(px(8.))
-                        .text_size(px(12.))
+                        .text_size(crate::ui::fs(12.))
                         .text_color(p.muted)
                         .when(!sub.is_empty(), |d| d.child(sub.to_string())),
                 ),

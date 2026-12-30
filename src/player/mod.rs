@@ -80,7 +80,7 @@ impl AppState {
             .gap(px(10.))
             .child(
                 div()
-                    .text_size(px(9.5))
+                    .text_size(crate::ui::fs(9.5))
                     .text_color(p.muted)
                     .child(crate::ui::tracked(title)),
             )
@@ -97,7 +97,7 @@ impl AppState {
                     .border_1()
                     .border_color(p.line)
                     .bg(p.panel)
-                    .text_size(px(13.))
+                    .text_size(crate::ui::fs(13.))
                     .text_color(p.muted)
                     .child(note),
             )
@@ -137,7 +137,7 @@ impl AppState {
                     crate::theme::tokens::fixed_rgba_ffffff26()
                 })
                 .cursor_pointer()
-                .text_size(px(12.))
+                .text_size(crate::ui::fs(12.))
                 .font_weight(FontWeight::BOLD)
                 .text_color(fg)
                 .opacity(self.rt.motion().hover_lerp(id, 1.0, 0.86))
@@ -167,7 +167,7 @@ impl AppState {
             )
             .child(
                 div()
-                    .text_size(px(17.))
+                    .text_size(crate::ui::fs(17.))
                     .font_weight(FontWeight::EXTRA_BOLD)
                     .text_color(p.ink)
                     .child("还没有在播的单集"),

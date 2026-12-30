@@ -46,6 +46,7 @@ impl AppState {
         self.migrate_theme_pair();
         // 设置页「减弱动效」随存档回灌（与环境变量取或），必须在首帧渲染前落进 motion 的进程级状态。
         crate::motion::set_reduced_motion(self.prefs.reduced_motion());
+        crate::ui::set_font_scale(self.prefs.font_scale());
         self.rt.audio().set_speed(self.prefs.speed());
         self.rt
             .audio()
@@ -287,6 +288,9 @@ impl AppState {
             subtitles_on: base.subtitles_on,
             sidebar: base.sidebar,
             reduced_motion: base.reduced_motion,
+            high_contrast: base.high_contrast,
+            eink: base.eink,
+            font_scale: base.font_scale,
             global_hotkeys: base.global_hotkeys,
             preserve_pitch: base.preserve_pitch,
             mode: base.mode,

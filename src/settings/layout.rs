@@ -83,6 +83,7 @@ impl AppState {
             Slide::Width => self.prefs.reader_w(),
             Slide::Gap => self.prefs.reader_gap(),
             Slide::Pending => self.prefs.reader_pending(),
+            Slide::FontScale => self.prefs.font_scale(),
         };
         steps
             .iter()
@@ -104,6 +105,11 @@ impl AppState {
             Slide::Width => *self.prefs.reader_w_mut() = v,
             Slide::Gap => *self.prefs.reader_gap_mut() = v,
             Slide::Pending => *self.prefs.reader_pending_mut() = v,
+            Slide::FontScale => {
+                let scale = mt_core::theme::clamp_font_scale(v);
+                *self.prefs.font_scale_mut() = scale;
+                crate::ui::set_font_scale(scale);
+            }
         }
     }
 
@@ -183,7 +189,7 @@ impl AppState {
                 div()
                     .w(px(52.))
                     .text_align(TextAlign::Right)
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(p.muted)
                     .child(value.to_string()),
             );
@@ -293,6 +299,30 @@ impl AppState {
                     cx,
                 );
             }
+            Togg::HighContrast => {
+                let on = !self.prefs.high_contrast();
+                *self.prefs.high_contrast_mut() = on;
+                self.toast(
+                    if on {
+                        "已开启高对比度。"
+                    } else {
+                        "已关闭高对比度。"
+                    },
+                    cx,
+                );
+            }
+            Togg::Eink => {
+                let on = !self.prefs.eink();
+                *self.prefs.eink_mut() = on;
+                self.toast(
+                    if on {
+                        "已开启 E-Ink 模式：灰度化并关闭背景与特效。"
+                    } else {
+                        "已关闭 E-Ink 模式。"
+                    },
+                    cx,
+                );
+            }
             Togg::GlobalHotkeys => {
                 let on = !self.prefs.global_hotkeys();
                 *self.prefs.global_hotkeys_mut() = on;
@@ -394,7 +424,7 @@ impl AppState {
             } else {
                 px(4.)
             })
-            .text_size(px(12.5))
+            .text_size(crate::ui::fs(12.5))
             .text_color(p.ink)
             .cursor_pointer()
             // 描边渐变靠探针写表 + 每帧重绘取值（探针放在最前面，命中落在文字上层）
@@ -485,7 +515,7 @@ impl AppState {
                         .px(px(10.))
                         .flex()
                         .items_center()
-                        .text_size(px(12.5))
+                        .text_size(crate::ui::fs(12.5))
                         .text_color(if on { p.accent } else { p.ink })
                         .when(on, |d| d.bg(p.accent.opacity(0.12)))
                         .cursor_pointer()

@@ -131,7 +131,7 @@ impl AppState {
                             .child(
                                 div()
                                     .font_family(p.font())
-                                    .text_size(px(13.))
+                                    .text_size(crate::ui::fs(13.))
                                     .text_color(if title_missing { p.dim } else { p.ink })
                                     .overflow_hidden()
                                     .child(title_txt),
@@ -139,7 +139,7 @@ impl AppState {
                             .child(
                                 div()
                                     .mt(px(2.))
-                                    .text_size(px(9.5))
+                                    .text_size(crate::ui::fs(9.5))
                                     .text_color(p.muted)
                                     .child(ep_line),
                             ),
@@ -324,7 +324,7 @@ impl AppState {
                         .when(p.pack.island(), |d| {
                             d.h(px(32.))
                                 .px(px(13.))
-                                .text_size(px(12.))
+                                .text_size(crate::ui::fs(12.))
                                 .font_weight(FontWeight::MEDIUM)
                         })
                         .when(!p.pack.island(), |d| d.h(px(30.)))
@@ -408,7 +408,7 @@ impl AppState {
             cues = cues.child(
                 div()
                     .mb(px(8.))
-                    .text_size(px(9.5))
+                    .text_size(crate::ui::fs(9.5))
                     .text_color(p.muted)
                     .child(ui::tracked("收藏的句子")),
             );
@@ -445,12 +445,12 @@ impl AppState {
                                 .gap(px(3.))
                                 .child(
                                     div()
-                                        .text_size(px(12.5))
+                                        .text_size(crate::ui::fs(12.5))
                                         .text_color(p.ink)
                                         .child(short(&text, 64)),
                                 )
                                 .child(
-                                    div().text_size(px(9.5)).text_color(p.muted).child(format!(
+                                    div().text_size(crate::ui::fs(9.5)).text_color(p.muted).child(format!(
                                         "{} · {}",
                                         show,
                                         short(&title, 30)
@@ -460,7 +460,7 @@ impl AppState {
                         .child(
                             div()
                                 .id(format!("cue-unfav-{}", i))
-                                .text_size(px(10.5))
+                                .text_size(crate::ui::fs(10.5))
                                 .text_color(p.muted)
                                 .cursor_pointer()
                                 .child("移除")
@@ -514,7 +514,7 @@ impl AppState {
 
         let label = |t: &str| {
             div()
-                .text_size(px(11.))
+                .text_size(crate::ui::fs(11.))
                 .text_color(p.muted)
                 .child(t.to_string())
         };
@@ -619,7 +619,7 @@ impl AppState {
                                 p.bg
                             })
                             .cursor_pointer()
-                            .child(div().text_size(px(12.5)).text_color(p.ink).child(
+                            .child(div().text_size(crate::ui::fs(12.5)).text_color(p.ink).child(
                                 if self.ui.note_show().is_empty() {
                                     "不关联节目".to_string()
                                 } else {
@@ -673,7 +673,7 @@ impl AppState {
                                     .px(px(12.))
                                     .flex()
                                     .items_center()
-                                    .text_size(px(11.5))
+                                    .text_size(crate::ui::fs(11.5))
                                     .text_color(if self.ui.note_show() == &val {
                                         p.accent_ink
                                     } else {
@@ -850,11 +850,11 @@ impl AppState {
                                 .gap(px(5.))
                                 .child(
                                     div()
-                                        .text_size(px(13.))
+                                        .text_size(crate::ui::fs(13.))
                                         .text_color(p.ink)
                                         .child(n.title.clone()),
                                 )
-                                .child(div().text_size(px(11.)).text_color(p.muted).child(
+                                .child(div().text_size(crate::ui::fs(11.)).text_color(p.muted).child(
                                     format!(
                                         "{} · {}",
                                         if n.show.is_empty() {
@@ -881,7 +881,7 @@ impl AppState {
                                     gpui::Hsla::from(p.wash()),
                                     px(999.),
                                 ))
-                                .child(div().text_size(px(11.)).text_color(p.dim).child("✕"))
+                                .child(div().text_size(crate::ui::fs(11.)).text_color(p.dim).child("✕"))
                                 .tooltip(ui::tip("删除这条笔记"))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     if i < this.library.notes().len() {

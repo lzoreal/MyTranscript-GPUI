@@ -216,7 +216,7 @@ impl AppState {
                 .items_center()
                 .rounded(p.r(10.))
                 .border_1()
-                .text_size(px(11.))
+                .text_size(crate::ui::fs(11.))
                 .text_color(if on { p.bright } else { p.muted })
                 .cursor_pointer()
                 .child(self.rt.motion().hover_probe(key.clone(), key))
@@ -240,8 +240,8 @@ impl AppState {
                     .border_1()
                     .border_color(p.line2)
                     .font_family(crate::pages::MONO)
-                    .text_size(px(11.))
-                    .line_height(px(15.4))
+                    .text_size(crate::ui::fs(11.))
+                    .line_height(crate::ui::fs(15.4))
                     .text_color(p.muted)
                     .child("已在生词本"),
             );
@@ -256,7 +256,7 @@ impl AppState {
                     .rounded(p.r(10.))
                     .border_1()
                     .border_color(p.line2)
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(p.muted)
                     .cursor_pointer()
                     .child("＋ 生词本")
@@ -324,9 +324,9 @@ impl AppState {
         // —— header：词 + 音标 + 本词胶囊 + 关闭 ——
         let mut head = div().flex().items_center().gap(px(8.)).child(
             div()
-                .text_size(px(13.5))
+                .text_size(crate::ui::fs(13.5))
                 .font_weight(FontWeight::SEMIBOLD)
-                .line_height(px(17.6))
+                .line_height(crate::ui::fs(17.6))
                 .text_color(bright)
                 .child(panel.word.clone()),
         );
@@ -336,8 +336,8 @@ impl AppState {
             head = head.child(
                 div()
                     .font_family(mono)
-                    .text_size(px(10.5))
-                    .line_height(px(13.6))
+                    .text_size(crate::ui::fs(10.5))
+                    .line_height(crate::ui::fs(13.6))
                     .text_color(p.accent2)
                     .child(e.phonetic.clone()),
             );
@@ -355,7 +355,7 @@ impl AppState {
                     .border_1()
                     .border_color(p.line2)
                     .font_family(mono)
-                    .text_size(px(9.5))
+                    .text_size(crate::ui::fs(9.5))
                     .text_color(p.accent2)
                     .child("AI"),
             );
@@ -373,7 +373,7 @@ impl AppState {
                     .border_1()
                     .border_color(p.line2)
                     .font_family(mono)
-                    .text_size(px(10.))
+                    .text_size(crate::ui::fs(10.))
                     .text_color(p.muted)
                     .cursor_pointer()
                     .child(label)
@@ -410,20 +410,20 @@ impl AppState {
         // —— body：义项 / 查词中 / 查不到 ——
         let body = match &panel.state {
             WordState::Loading => div()
-                .text_size(px(10.5))
-                .line_height(px(17.9))
+                .text_size(crate::ui::fs(10.5))
+                .line_height(crate::ui::fs(17.9))
                 .text_color(p.muted)
                 .child("正在查词…")
                 .into_any_element(),
             WordState::Failed(msg) => div()
-                .text_size(px(10.5))
-                .line_height(px(17.9))
+                .text_size(crate::ui::fs(10.5))
+                .line_height(crate::ui::fs(17.9))
                 .text_color(p.muted)
                 .child(msg.clone())
                 .into_any_element(),
             WordState::Ready(e) if e.senses.is_empty() => div()
-                .text_size(px(10.5))
-                .line_height(px(17.9))
+                .text_size(crate::ui::fs(10.5))
+                .line_height(crate::ui::fs(17.9))
                 .text_color(p.muted)
                 .child("这个词在词典里没有释义。")
                 .into_any_element(),
@@ -443,16 +443,16 @@ impl AppState {
                         .flex()
                         .w_full()
                         .min_w_0()
-                        .text_size(px(12.))
-                        .line_height(px(20.4))
+                        .text_size(crate::ui::fs(12.))
+                        .line_height(crate::ui::fs(20.4))
                         .text_color(p.muted)
                         .when(!s.pos.is_empty(), |d| {
                             d.child(
                                 div()
                                     .flex_none()
                                     .font_family(mono)
-                                    .text_size(px(10.5))
-                                    .line_height(px(20.4))
+                                    .text_size(crate::ui::fs(10.5))
+                                    .line_height(crate::ui::fs(20.4))
                                     .text_color(p.accent2)
                                     .mr(px(5.))
                                     .child(s.pos.to_uppercase()),
@@ -477,8 +477,8 @@ impl AppState {
                             .pt(px(7.))
                             .border_t_1()
                             .border_color(p.line2)
-                            .text_size(px(11.5))
-                            .line_height(px(18.))
+                            .text_size(crate::ui::fs(11.5))
+                            .line_height(crate::ui::fs(18.))
                             .child(
                                 div()
                                     .text_color(p.muted)

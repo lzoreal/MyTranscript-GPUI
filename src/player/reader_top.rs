@@ -37,7 +37,7 @@ impl AppState {
                     .gap(px(4.))
                     .h(px(30.))
                     .px(px(8.))
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(p.muted)
                     .cursor_pointer()
                     .child("←")
@@ -64,7 +64,7 @@ impl AppState {
                         crate::theme::tokens::clear()
                     })
                     .font_family("Consolas")
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(if on { p.accent_ink } else { p.muted })
                     .cursor_pointer()
                     .child(label);
@@ -120,7 +120,7 @@ impl AppState {
                             d.child(
                                 div()
                                     .font_family("Consolas")
-                                    .text_size(px(11.))
+                                    .text_size(crate::ui::fs(11.))
                                     .text_color(p.accent2)
                                     .child(ui::tracked(&show.to_lowercase())),
                             )
@@ -171,7 +171,7 @@ impl AppState {
                     .border_1()
                     .border_color(p.line)
                     .font_family("Consolas")
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(p.muted)
                     .cursor_pointer()
                     .child("←")
@@ -198,7 +198,7 @@ impl AppState {
                         crate::theme::tokens::clear()
                     })
                     .font_family("Consolas")
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(if on { p.accent } else { p.muted })
                     .cursor_pointer()
                     .child(label)
@@ -249,7 +249,7 @@ impl AppState {
                             d.child(
                                 div()
                                     .font_family("Consolas")
-                                    .text_size(px(11.))
+                                    .text_size(crate::ui::fs(11.))
                                     .text_color(p.muted)
                                     .child(show.to_lowercase()),
                             )
@@ -297,7 +297,7 @@ impl AppState {
                 )))
                 .when(on, |d| d.bg(p.accent.opacity(0.08)))
                 .font_family("Consolas")
-                .text_size(px(11.))
+                .text_size(crate::ui::fs(11.))
                 .text_color(edge(self.rt.motion().hover_color(
                     id,
                     p.muted,
@@ -341,7 +341,7 @@ impl AppState {
                     .hover_color("rdx-back", p.line2, p.accent_ink),
             )
             .font_family("Consolas")
-            .text_size(px(11.))
+            .text_size(crate::ui::fs(11.))
             .text_color(
                 self.rt
                     .motion()
@@ -426,7 +426,7 @@ impl AppState {
                                 p.accent_ink,
                             ))
                             .font_family("Consolas")
-                            .text_size(px(11.))
+                            .text_size(crate::ui::fs(11.))
                             .text_color(self.rt.motion().hover_color(
                                 "rdx-clip-now",
                                 p.muted,

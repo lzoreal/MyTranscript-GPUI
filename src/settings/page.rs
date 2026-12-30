@@ -98,7 +98,7 @@ impl AppState {
                     .rounded(p.r(if hard { 0. } else { 8. }))
                     .cursor_pointer()
                     .relative()
-                    .text_size(px(if menu_card {
+                    .text_size(crate::ui::fs(if menu_card {
                         13.5
                     } else if p.kind == Kind::Console {
                         11.
@@ -231,9 +231,9 @@ impl AppState {
             .when(show_title, |c| {
                 c.child(
                     div()
-                        .text_size(px(15.))
+                        .text_size(crate::ui::fs(15.))
                         .font_weight(FontWeight::BOLD)
-                        .line_height(px(20.))
+                        .line_height(crate::ui::fs(20.))
                         .mb(px(8.))
                         .child(name.to_string()),
                 )

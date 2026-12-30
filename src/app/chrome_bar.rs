@@ -36,7 +36,7 @@ impl AppState {
                 div()
                     .font_family("Consolas")
                     .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(p.ink)
                     .child(ui::tracked("MYTRANSCRIPT")),
             );
@@ -122,7 +122,7 @@ impl AppState {
                     el.child(
                         div()
                             .font_family("Consolas")
-                            .text_size(px(10.))
+                            .text_size(crate::ui::fs(10.))
                             .text_color(if is_current {
                                 p.on_accent.opacity(0.6)
                             } else {
@@ -131,7 +131,7 @@ impl AppState {
                             .child(format!("CH {:02}", i + 1)),
                     )
                 })
-                .child(div().text_size(px(11.)).child(label))
+                .child(div().text_size(crate::ui::fs(11.)).child(label))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     let target = page;
                     this.go(target, cx);
@@ -164,7 +164,7 @@ impl AppState {
                         .flex()
                         .items_center()
                         .font_family("Consolas")
-                        .text_size(px(11.))
+                        .text_size(crate::ui::fs(11.))
                         .text_color(
                             self.rt
                                 .motion()
@@ -218,7 +218,7 @@ impl AppState {
                         d.child(
                             div()
                                 .font_family(p.font())
-                                .text_size(px(11.5))
+                                .text_size(crate::ui::fs(11.5))
                                 .text_color(col)
                                 .child(label),
                         )
@@ -250,7 +250,7 @@ impl AppState {
                     .child(
                         div()
                             .font_family(p.font_mono())
-                            .text_size(px(10.5))
+                            .text_size(crate::ui::fs(10.5))
                             .text_color(p.nav_in)
                             .child(ui::tracked("MYTRANSCRIPT")),
                     ),

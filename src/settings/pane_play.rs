@@ -52,7 +52,7 @@ impl AppState {
                 .border_color(p.line)
                 .child(
                     div()
-                        .text_size(px(12.5))
+                        .text_size(crate::ui::fs(12.5))
                         .text_color(p.ink)
                         .child(desc.to_string()),
                 )
@@ -67,7 +67,7 @@ impl AppState {
                         .border_1()
                         .border_color(p.line)
                         .font_family("Consolas")
-                        .text_size(px(11.))
+                        .text_size(crate::ui::fs(11.))
                         .text_color(p.muted)
                         .child(k.to_string()),
                 )
@@ -150,7 +150,7 @@ impl AppState {
                         .rounded(p.r(7.))
                         .border_1()
                         .border_color(p.line)
-                        .text_size(px(11.5))
+                        .text_size(crate::ui::fs(11.5))
                         .text_color(p.ink)
                         .cursor_pointer()
                         .child("恢复全部")
@@ -211,7 +211,7 @@ impl AppState {
                     .rounded(p.r(6.))
                     .border_1()
                     .border_color(p.line)
-                    .text_size(px(10.5))
+                    .text_size(crate::ui::fs(10.5))
                     .text_color(p.muted)
                     .when(!up_on, |d| d.opacity(0.35))
                     .when(up_on, |d| {
@@ -233,7 +233,7 @@ impl AppState {
                     .rounded(p.r(6.))
                     .border_1()
                     .border_color(p.line)
-                    .text_size(px(10.5))
+                    .text_size(crate::ui::fs(10.5))
                     .text_color(p.muted)
                     .when(!dn_on, |d| d.opacity(0.35))
                     .when(dn_on, |d| {
@@ -285,9 +285,9 @@ impl AppState {
                     )
                     .child(
                         div()
-                            .text_size(px(13.))
+                            .text_size(crate::ui::fs(13.))
                             .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .line_height(px(17.))
+                            .line_height(crate::ui::fs(17.))
                             .text_color(p.ink)
                             .child(*label),
                     );
@@ -323,7 +323,7 @@ impl AppState {
                     .rounded(p.r(6.))
                     .border_1()
                     .border_color(self.rt.motion().hover_color("set-恢复默认", p.line, p.ink))
-                    .text_size(px(11.5))
+                    .text_size(crate::ui::fs(11.5))
                     .text_color(self.rt.motion().hover_color("set-恢复默认", p.muted, p.ink))
                     .cursor_pointer()
                     .relative()

@@ -79,7 +79,7 @@ impl AppState {
                                 .flex()
                                 .items_baseline()
                                 .gap(px(10.))
-                                .text_size(px(12.))
+                                .text_size(crate::ui::fs(12.))
                                 .child(
                                     div()
                                         .font_family("Consolas")
@@ -93,14 +93,14 @@ impl AppState {
                             div()
                                 .mt(px(4.))
                                 .mb(px(2.))
-                                .text_size(px(14.))
+                                .text_size(crate::ui::fs(14.))
                                 .text_color(p.ink)
                                 .child(short(&b.title, 90)),
                         )
                         .child(
                             div()
                                 .mb(px(8.))
-                                .text_size(px(11.))
+                                .text_size(crate::ui::fs(11.))
                                 .text_color(p.muted)
                                 .overflow_hidden()
                                 .child(b.path.clone()),

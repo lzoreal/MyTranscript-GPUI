@@ -111,8 +111,8 @@ impl AppState {
                                     .when(console, |d| d.font_family("Segoe UI"))
                                     .when(!console, |d| d.font_family(p.font()))
                                     // 真壳 console `.page.active .ep-row .ep-title` 用 `--fs-body` 15px / 1.35。
-                                    .text_size(px(if console { 15. } else { 14. }))
-                                    .line_height(px(if console { 20.25 } else { 20. }))
+                                    .text_size(crate::ui::fs(if console { 15. } else { 14. }))
+                                    .line_height(crate::ui::fs(if console { 20.25 } else { 20. }))
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(p.ink)
                                     .overflow_hidden()
@@ -122,8 +122,8 @@ impl AppState {
                                 div()
                                     .mt(px(4.))
                                     .when(console, |d| d.font_family("Consolas"))
-                                    .text_size(px(11.))
-                                    .line_height(px(15.4))
+                                    .text_size(crate::ui::fs(11.))
+                                    .line_height(crate::ui::fs(15.4))
                                     .text_color(p.muted)
                                     .overflow_hidden()
                                     .child(if console {
@@ -175,7 +175,7 @@ impl AppState {
                             .child(icons::icon("play", 11., p.muted))
                             .child(
                                 div()
-                                    .text_size(px(if p.pack.island() { 12. } else { 11. }))
+                                    .text_size(crate::ui::fs(if p.pack.island() { 12. } else { 11. }))
                                     .font_weight(if p.pack.island() {
                                         FontWeight::MEDIUM
                                     } else {

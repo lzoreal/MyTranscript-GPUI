@@ -359,8 +359,8 @@ impl AppState {
                         pad_y - if f.tall() { self.ui.field_scroll() } else { 0. }
                     ))
                     .right(px(pad_x))
-                    .text_size(px(FS))
-                    .line_height(px(LH))
+                    .text_size(crate::ui::fs(FS))
+                    .line_height(crate::ui::fs(LH))
                     .font_family(family)
                     .text_color(text_color)
                     .when(!f.tall(), |d| d.whitespace_nowrap())
@@ -582,7 +582,7 @@ impl AppState {
                 .gap(px(5.))
                 .child(
                     div()
-                        .text_size(px(11.))
+                        .text_size(crate::ui::fs(11.))
                         .text_color(p.muted)
                         .child(title.unwrap_or_default().to_string()),
                 )
@@ -606,9 +606,9 @@ impl AppState {
                         .flex_col()
                         .child(
                             div()
-                                .text_size(px(13.))
+                                .text_size(crate::ui::fs(13.))
                                 .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .line_height(px(17.))
+                                .line_height(crate::ui::fs(17.))
                                 .text_color(p.ink)
                                 .child(title.unwrap_or_default().to_string()),
                         )
@@ -616,9 +616,9 @@ impl AppState {
                             d.child(
                                 div()
                                     .mt(px(4.))
-                                    .text_size(px(11.))
+                                    .text_size(crate::ui::fs(11.))
                                     .text_color(p.muted)
-                                    .line_height(px(15.))
+                                    .line_height(crate::ui::fs(15.))
                                     .child(sub.unwrap_or_default().to_string()),
                             )
                         }),
@@ -639,7 +639,7 @@ impl AppState {
                     .gap(px(8.))
                     .child(
                         div()
-                            .text_size(px(12.5))
+                            .text_size(crate::ui::fs(12.5))
                             .font_weight(gpui::FontWeight::BOLD)
                             .text_color(p.ink)
                             .child(title.unwrap_or_default().to_string()),
@@ -647,7 +647,7 @@ impl AppState {
                     .when(sub.is_some_and(|s| !s.is_empty()), |d| {
                         d.child(
                             div()
-                                .text_size(px(11.))
+                                .text_size(crate::ui::fs(11.))
                                 .text_color(p.dim)
                                 .child(sub.unwrap_or_default().to_string()),
                         )

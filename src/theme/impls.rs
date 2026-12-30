@@ -476,6 +476,25 @@ mod tests {
     }
 
     #[test]
+    fn accessibility_palette_default_off_keeps_pixels_and_eink_grayscales() {
+        use mt_core::theme::AccessibilityOptions;
+        let p = Kind::Prototype.palette().with_pack(Pack::Glass2);
+        let same = p.with_accessibility(AccessibilityOptions::default());
+        assert_eq!(theme_color(same.bg), theme_color(p.bg));
+        assert_eq!(theme_color(same.accent), theme_color(p.accent));
+        assert_eq!(same.shadow_strength, p.shadow_strength);
+        let eink = p.with_accessibility(AccessibilityOptions {
+            eink: true,
+            ..Default::default()
+        });
+        assert_eq!(theme_color(eink.bg).r, theme_color(eink.bg).g);
+        assert_eq!(theme_color(eink.bg).g, theme_color(eink.bg).b);
+        assert_eq!(theme_color(eink.accent).r, theme_color(eink.accent).g);
+        assert_eq!(eink.shadow_strength, 0.);
+        assert_eq!(eink.blur, 0.);
+    }
+
+    #[test]
     fn recipes_and_card_backdrop_drive_palette() {
         let text = r##"{
             "schema": 1,

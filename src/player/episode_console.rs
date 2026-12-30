@@ -64,7 +64,7 @@ impl AppState {
             .flex()
             .items_center()
             .gap(px(4.))
-            .text_size(px(12.5))
+            .text_size(crate::ui::fs(12.5))
             .text_color(back_col)
             .cursor_pointer()
             .child("← 返回节目")
@@ -133,7 +133,7 @@ impl AppState {
             .child(
                 div()
                     .font_family("Consolas")
-                    .text_size(px(10.5))
+                    .text_size(crate::ui::fs(10.5))
                     .text_color(p.dim)
                     .child(head_meta),
             );
@@ -217,14 +217,14 @@ impl AppState {
 
         let eyebrow = div()
             .font_family("Consolas")
-            .text_size(px(10.5))
-            .line_height(px(14.7))
+            .text_size(crate::ui::fs(10.5))
+            .line_height(crate::ui::fs(14.7))
             .font_weight(FontWeight::BOLD)
             .text_color(if poster || g2 { p.accent } else { p.accent_ink })
-            .when(poster, |d| d.font_family(p.font()).text_size(px(11.)))
+            .when(poster, |d| d.font_family(p.font()).text_size(crate::ui::fs(11.)))
             .when(g2, |d| {
                 d.font_family(p.font())
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(p.accent)
             })
             .when(mt, |d| {
@@ -232,7 +232,7 @@ impl AppState {
             })
             .when(mx, |d| {
                 d.font_family(p.font())
-                    .text_size(px(10.5))
+                    .text_size(crate::ui::fs(10.5))
                     .text_color(p.accent)
                     .mb(px(5.))
             })
@@ -240,8 +240,8 @@ impl AppState {
             .child(ui::tracked("EPISODE"));
         let title = div()
             .font_family("Segoe UI")
-            .text_size(px(26.))
-            .line_height(px(31.72))
+            .text_size(crate::ui::fs(26.))
+            .line_height(crate::ui::fs(31.72))
             .font_weight(if p.sharp {
                 FontWeight::SEMIBOLD
             } else {
@@ -250,12 +250,12 @@ impl AppState {
             .when(mt, |d| {
                 d.font_family("Consolas")
                     .font_weight(FontWeight::BOLD)
-                    .text_size(px(27.))
+                    .text_size(crate::ui::fs(27.))
                     .text_color(p.bright)
             })
             .when(mx, |d| {
-                d.text_size(px(26.))
-                    .line_height(px(32.))
+                d.text_size(crate::ui::fs(26.))
+                    .line_height(crate::ui::fs(32.))
                     .font_weight(FontWeight::BOLD)
                     .mb(px(8.))
             })
@@ -272,10 +272,10 @@ impl AppState {
             .flex_wrap()
             .gap(px(12.))
             .mb(px(13.))
-            .text_size(px(11.))
-            .line_height(px(15.5))
-            .when(mt, |d| d.font_family("Consolas").text_size(px(11.5)))
-            .when(mx, |d| d.text_size(px(12.)).gap(px(10.)).mb(px(10.)))
+            .text_size(crate::ui::fs(11.))
+            .line_height(crate::ui::fs(15.5))
+            .when(mt, |d| d.font_family("Consolas").text_size(crate::ui::fs(11.5)))
+            .when(mx, |d| d.text_size(crate::ui::fs(12.)).gap(px(10.)).mb(px(10.)))
             .text_color(p.muted)
             .child(div().child(ep.show.clone()))
             .child(div().child(ep_label));
@@ -446,7 +446,7 @@ impl AppState {
             intro = intro.child(
                 div()
                     .font_family("Consolas")
-                    .text_size(px(14.))
+                    .text_size(crate::ui::fs(14.))
                     .font_weight(FontWeight::BOLD)
                     .text_color(p.ink)
                     .mb(px(16.))
@@ -455,7 +455,7 @@ impl AppState {
         } else if mx {
             intro = intro.child(
                 div()
-                    .text_size(px(15.))
+                    .text_size(crate::ui::fs(15.))
                     .font_weight(FontWeight::BOLD)
                     .text_color(p.ink)
                     .mb(px(14.))
@@ -465,7 +465,7 @@ impl AppState {
             intro = intro.child(
                 div()
                     .font_family("Consolas")
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(p.muted)
                     .pt(px(9.))
                     .pb(px(13.))
@@ -476,7 +476,7 @@ impl AppState {
         } else {
             intro = intro.child(
                 div()
-                    .text_size(px(if poster || g2 { 15. } else { 13. }))
+                    .text_size(crate::ui::fs(if poster || g2 { 15. } else { 13. }))
                     .font_weight(if poster {
                         FontWeight::BOLD
                     } else {
@@ -490,7 +490,7 @@ impl AppState {
         if desc.is_empty() {
             intro = intro.child(
                 div()
-                    .text_size(px(12.5))
+                    .text_size(crate::ui::fs(12.5))
                     .text_color(p.muted)
                     .child("该 feed 没有提供单集简介。"),
             );
@@ -503,20 +503,20 @@ impl AppState {
                         .when(mt, |d| {
                             d.font_family("Consolas")
                                 .max_w(px(680.))
-                                .text_size(px(14.5))
-                                .line_height(px(28.))
+                                .text_size(crate::ui::fs(14.5))
+                                .line_height(crate::ui::fs(28.))
                                 .text_color(p.soft)
                         })
                         .when(mx, |d| {
                             d.font_family(p.font())
                                 .max_w(px(680.))
-                                .text_size(px(15.5))
-                                .line_height(px(27.))
+                                .text_size(crate::ui::fs(15.5))
+                                .line_height(crate::ui::fs(27.))
                                 .text_color(p.muted)
                         })
                         .font_family(if p.sharp { SERIF } else { "Segoe UI" })
-                        .text_size(px(if poster || g2 { 15.5 } else { 15. }))
-                        .line_height(px(if poster || g2 { 27.1 } else { 25.5 }))
+                        .text_size(crate::ui::fs(if poster || g2 { 15.5 } else { 15. }))
+                        .line_height(crate::ui::fs(if poster || g2 { 27.1 } else { 25.5 }))
                         .text_color(if poster {
                             crate::theme::tokens::fixed_rgba_f7f4eea8()
                         } else {
@@ -601,7 +601,7 @@ impl AppState {
                     )
                     .child(
                         div()
-                            .text_size(px(13.))
+                            .text_size(crate::ui::fs(13.))
                             .text_color(p.ink)
                             .child("找不到这一集。"),
                     )
@@ -683,15 +683,15 @@ impl AppState {
             .border_1()
             .border_color(border_col)
             .bg(p.panel)
-            .text_size(px(12.5))
+            .text_size(crate::ui::fs(12.5))
             .font_weight(FontWeight::BOLD)
             .text_color(col)
             .cursor_pointer()
-            .child(div().text_size(px(13.)).line_height(px(1.)).child("⋯"))
+            .child(div().text_size(crate::ui::fs(13.)).line_height(crate::ui::fs(1.)).child("⋯"))
             .child(
                 div()
-                    .text_size(px(11.))
-                    .line_height(px(1.))
+                    .text_size(crate::ui::fs(11.))
+                    .line_height(crate::ui::fs(1.))
                     .text_color(if open { p.accent_ink } else { p.muted })
                     .child(if open { "⌃" } else { "⌄" }),
             )
@@ -758,7 +758,7 @@ impl AppState {
                         .items_center()
                         .rounded(p.r(6.))
                         .font_family("Segoe UI")
-                        .text_size(px(12.5))
+                        .text_size(crate::ui::fs(12.5))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(tcol)
                         .cursor_pointer()

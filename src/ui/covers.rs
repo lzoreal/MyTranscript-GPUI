@@ -30,7 +30,7 @@ pub fn cover(art: &crate::art::Art, initial: &str, size: f32, seed: &str, radius
     base.child(
         div()
             .font_family(SERIF)
-            .text_size(px((size * 0.36).min(120.)))
+            .text_size(crate::ui::fs((size * 0.36).min(120.)))
             .text_color(crate::theme::tokens::white_91())
             .child(initial.to_string()),
     )
@@ -70,7 +70,7 @@ pub fn cover_box(
     base.child(
         div()
             .font_family(SERIF)
-            .text_size(px((h * 0.42).min(120.)))
+            .text_size(crate::ui::fs((h * 0.42).min(120.)))
             .text_color(crate::theme::tokens::white_91())
             .child(initial.to_string()),
     )

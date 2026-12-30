@@ -36,8 +36,8 @@ impl AppState {
             .px(px(14.))
             .pt(px(12.))
             .pb(px(18.))
-            .text_size(px(FS))
-            .line_height(px(LH))
+            .text_size(crate::ui::fs(FS))
+            .line_height(crate::ui::fs(LH))
             .text_color(p.muted);
 
         if self.library.study().vocab.is_empty() {
@@ -74,7 +74,7 @@ impl AppState {
                 .child(
                     div()
                         .font_family(MONO)
-                        .text_size(px(11.))
+                        .text_size(crate::ui::fs(11.))
                         .text_color(p.accent2)
                         .child("今天清空了"),
                 );
@@ -89,8 +89,8 @@ impl AppState {
         body = body.child(
             div()
                 .mt(px(8.))
-                .text_size(px(26.))
-                .line_height(px(33.8))
+                .text_size(crate::ui::fs(26.))
+                .line_height(crate::ui::fs(33.8))
                 .font_family("Segoe UI")
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(p.bright)
@@ -100,8 +100,8 @@ impl AppState {
             body = body.child(
                 div()
                     .font_family(MONO)
-                    .text_size(px(11.))
-                    .line_height(px(16.5))
+                    .text_size(crate::ui::fs(11.))
+                    .line_height(crate::ui::fs(16.5))
                     .text_color(p.muted)
                     .child(v.phonetic.clone()),
             );
@@ -160,7 +160,7 @@ impl AppState {
                     div()
                         .mt(px(6.))
                         .font_family(MONO)
-                        .text_size(px(11.))
+                        .text_size(crate::ui::fs(11.))
                         .text_color(p.muted)
                         .child(v.source.clone()),
                 );
@@ -181,7 +181,7 @@ impl AppState {
                         .rounded(p.r(10.))
                         .border_1()
                         .border_color(p.line2)
-                        .text_size(px(11.))
+                        .text_size(crate::ui::fs(11.))
                         .text_color(p.muted)
                         .cursor_pointer()
                         .hover_fade_border(self.rt.motion(), p, &key)

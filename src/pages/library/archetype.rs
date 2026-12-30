@@ -69,14 +69,14 @@ impl AppState {
                         .child(
                             div()
                                 .font_family(p.font_mono())
-                                .text_size(px(10.5))
+                                .text_size(crate::ui::fs(10.5))
                                 .text_color(p.muted)
                                 .child(ui::tracked("YOUR COLLECTION")),
                         )
                         .child(
                             div()
                                 .font_family(p.font_title())
-                                .text_size(px(30.))
+                                .text_size(crate::ui::fs(30.))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(p.ink)
                                 .child("播客库"),
@@ -84,7 +84,7 @@ impl AppState {
                 )
                 .child(
                     div()
-                        .text_size(px(12.))
+                        .text_size(crate::ui::fs(12.))
                         .text_color(p.muted)
                         .child(format!("{subs} 个订阅")),
                 ),
@@ -141,7 +141,7 @@ impl AppState {
                                 .py(px(34.))
                                 .flex()
                                 .justify_center()
-                                .text_size(px(12.5))
+                                .text_size(crate::ui::fs(12.5))
                                 .text_color(p.dim)
                                 .child("还没有订阅"),
                         );
@@ -189,7 +189,7 @@ impl AppState {
                                         .child(
                                             div()
                                                 .font_family(p.font())
-                                                .text_size(px(14.))
+                                                .text_size(crate::ui::fs(14.))
                                                 .font_weight(FontWeight::SEMIBOLD)
                                                 .text_color(p.ink)
                                                 .overflow_hidden()
@@ -197,7 +197,7 @@ impl AppState {
                                         )
                                         .child(
                                             div()
-                                                .text_size(px(10.))
+                                                .text_size(crate::ui::fs(10.))
                                                 .text_color(p.muted)
                                                 .overflow_hidden()
                                                 .child(short(&cats, 26)),
@@ -205,7 +205,7 @@ impl AppState {
                                         .child(
                                             div()
                                                 .font_family(p.font_mono())
-                                                .text_size(px(10.))
+                                                .text_size(crate::ui::fs(10.))
                                                 .text_color(p.dim)
                                                 .child(format!(
                                                     "{} 集 · {} 篇文字稿",
@@ -235,7 +235,7 @@ impl AppState {
                             div()
                                 .px(px(14.))
                                 .py(px(10.))
-                                .text_size(px(11.5))
+                                .text_size(crate::ui::fs(11.5))
                                 .text_color(p.muted)
                                 .child("最新单集"),
                         );
@@ -270,7 +270,7 @@ impl AppState {
             .child(
                 div()
                     .font_family(p.font_mono())
-                    .text_size(px(10.))
+                    .text_size(crate::ui::fs(10.))
                     .text_color(p.muted)
                     .mb(px(4.))
                     .child(ui::tracked("INDEX")),
@@ -278,7 +278,7 @@ impl AppState {
             .child(
                 div()
                     .font_family(p.font_title())
-                    .text_size(px(18.))
+                    .text_size(crate::ui::fs(18.))
                     .font_weight(FontWeight::BOLD)
                     .text_color(p.ink)
                     .child("播客库"),
@@ -286,7 +286,7 @@ impl AppState {
             .child(
                 div()
                     .mb(px(6.))
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(p.muted)
                     .child(format!("{subs} 个订阅")),
             );
@@ -298,7 +298,7 @@ impl AppState {
                     .px(px(8.))
                     .py(px(5.))
                     .rounded(if p.sharp { px(0.) } else { px(6.) })
-                    .text_size(px(11.5))
+                    .text_size(crate::ui::fs(11.5))
                     .text_color(p.soft)
                     .cursor_pointer()
                     .overflow_hidden()
@@ -342,7 +342,7 @@ impl AppState {
                         div()
                             .w(px(30.))
                             .font_family(p.font_mono())
-                            .text_size(px(10.))
+                            .text_size(crate::ui::fs(10.))
                             .text_color(p.dim)
                             .child(format!("{:02}", i + 1)),
                     )
@@ -362,14 +362,14 @@ impl AppState {
                             .child(
                                 div()
                                     .font_family(p.font())
-                                    .text_size(px(13.))
+                                    .text_size(crate::ui::fs(13.))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(p.ink)
                                     .child(short(&name, 32)),
                             )
                             .child(
                                 div()
-                                    .text_size(px(10.5))
+                                    .text_size(crate::ui::fs(10.5))
                                     .text_color(p.muted)
                                     .child(short(&cats, 36)),
                             ),
@@ -377,7 +377,7 @@ impl AppState {
                     .child(
                         div()
                             .font_family(p.font_mono())
-                            .text_size(px(10.5))
+                            .text_size(crate::ui::fs(10.5))
                             .text_color(p.dim)
                             .child(format!("{} 集", show.episodes)),
                     )

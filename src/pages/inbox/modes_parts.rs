@@ -121,15 +121,15 @@ pub(super) fn sechead(p: &Palette, title: &str, note: &str) -> Div {
             .mb(px(13.))
             .child(
                 div()
-                    .text_size(px(15.))
-                    .line_height(px(19.5))
+                    .text_size(crate::ui::fs(15.))
+                    .line_height(crate::ui::fs(19.5))
                     .font_weight(FontWeight::EXTRA_BOLD)
                     .text_color(p.ink)
                     .child(title.to_string()),
             )
             .child(
                 div()
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(p.muted)
                     .child(note.to_string()),
             );
@@ -147,7 +147,7 @@ pub(super) fn sechead(p: &Palette, title: &str, note: &str) -> Div {
             .child(
                 div()
                     .font_family("Consolas")
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .font_weight(FontWeight::NORMAL)
                     .text_color(p.muted)
                     .child(ui::tracked(title)),
@@ -155,7 +155,7 @@ pub(super) fn sechead(p: &Palette, title: &str, note: &str) -> Div {
             .child(
                 div()
                     .font_family(p.font())
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(p.muted)
                     .child(note.to_string()),
@@ -168,14 +168,14 @@ pub(super) fn sechead(p: &Palette, title: &str, note: &str) -> Div {
         .h(px(26.))
         .child(
             div()
-                .text_size(px(12.5))
+                .text_size(crate::ui::fs(12.5))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(p.ink)
                 .child(title.to_string()),
         )
         .child(
             div()
-                .text_size(px(10.5))
+                .text_size(crate::ui::fs(10.5))
                 .text_color(p.dim)
                 .child(note.to_string()),
         )
@@ -533,15 +533,15 @@ pub(super) fn poster_empty(p: &Palette, icon: &str, title: &str, hint: &str) -> 
         .child(
             div()
                 .mt(px(2.))
-                .text_size(px(13.))
+                .text_size(crate::ui::fs(13.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(p.ink)
                 .child(title.to_string()),
         )
         .child(
             div()
-                .text_size(px(11.))
-                .line_height(px(17.6))
+                .text_size(crate::ui::fs(11.))
+                .line_height(crate::ui::fs(17.6))
                 .text_color(p.muted)
                 .child(hint.to_string()),
         )

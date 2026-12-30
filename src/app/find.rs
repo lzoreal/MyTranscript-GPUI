@@ -197,7 +197,7 @@ impl AppState {
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
-                .text_size(px(12.))
+                .text_size(crate::ui::fs(12.))
                 .text_color(p.muted)
                 .child(
                     self.rt
@@ -249,7 +249,7 @@ impl AppState {
                 div()
                     .px(px(2.))
                     .font_family("Consolas")
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(p.status())
                     .child("⌕"),
             )
@@ -259,7 +259,7 @@ impl AppState {
                     .min_w(px(44.))
                     .text_center()
                     .font_family("Consolas")
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(p.muted)
                     .child(cnt),
             )

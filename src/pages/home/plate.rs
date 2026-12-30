@@ -30,7 +30,7 @@ impl AppState {
             .child(
                 div().flex().items_baseline().gap(px(16.)).child(
                     div()
-                        .text_size(px(11.))
+                        .text_size(crate::ui::fs(11.))
                         .text_color(p.muted)
                         .child(ui::tracked("MYTRANSCRIPT · LISTEN · READ")),
                 ),
@@ -38,7 +38,7 @@ impl AppState {
             .child(
                 div()
                     .font_family(MONO)
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(p.dim)
                     .child("12 / 12 / 2026"),
             );
@@ -115,7 +115,7 @@ impl AppState {
                             .child(
                                 div()
                                     .font_family(p.font())
-                                    .text_size(px(34.))
+                                    .text_size(crate::ui::fs(34.))
                                     .text_color(p.bright)
                                     .overflow_hidden()
                                     .child(short(&ep.title, 46)),
@@ -124,7 +124,7 @@ impl AppState {
                                 div()
                                     .mt(px(8.))
                                     .font_family(MONO)
-                                    .text_size(px(11.))
+                                    .text_size(crate::ui::fs(11.))
                                     .text_color(p.dim)
                                     .child(ui::tracked(&format!(
                                         "{} · {} · 还剩 {} 分钟",
@@ -168,14 +168,14 @@ impl AppState {
                 .child(
                     div()
                         .font_family(p.font())
-                        .text_size(px(12.))
+                        .text_size(crate::ui::fs(12.))
                         .text_color(p.soft)
                         .child("最近更新"),
                 )
                 .child(
                     div()
                         .font_family(MONO)
-                        .text_size(px(11.))
+                        .text_size(crate::ui::fs(11.))
                         .text_color(p.dim)
                         .child("RECENT"),
                 ),
@@ -226,7 +226,7 @@ impl AppState {
                             .child(
                                 div()
                                     .font_family(p.font())
-                                    .text_size(px(12.))
+                                    .text_size(crate::ui::fs(12.))
                                     .text_color(p.soft)
                                     .overflow_hidden()
                                     .child(short(&ep.title, 34)),
@@ -235,7 +235,7 @@ impl AppState {
                                 div()
                                     .mt(px(2.))
                                     .font_family(MONO)
-                                    .text_size(px(10.5))
+                                    .text_size(crate::ui::fs(10.5))
                                     .text_color(p.dim)
                                     .child(short(&ep.show, 22).to_uppercase()),
                             ),
@@ -243,7 +243,7 @@ impl AppState {
                     .child(
                         div()
                             .font_family(MONO)
-                            .text_size(px(10.5))
+                            .text_size(crate::ui::fs(10.5))
                             .text_color(p.dim)
                             .child(duration_label(ep.seconds)),
                     ),
@@ -264,14 +264,14 @@ impl AppState {
                 .child(
                     div()
                         .font_family(p.font())
-                        .text_size(px(12.))
+                        .text_size(crate::ui::fs(12.))
                         .text_color(p.soft)
                         .child("推荐播客"),
                 )
                 .child(
                     div()
                         .font_family(MONO)
-                        .text_size(px(11.))
+                        .text_size(crate::ui::fs(11.))
                         .text_color(p.dim)
                         .child("PLATES"),
                 ),
@@ -307,7 +307,7 @@ impl AppState {
                     .child(
                         div()
                             .font_family(p.font())
-                            .text_size(px(11.))
+                            .text_size(crate::ui::fs(11.))
                             .text_color(p.muted)
                             .overflow_hidden()
                             .child(short(&name, 18)),

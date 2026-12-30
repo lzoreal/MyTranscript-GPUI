@@ -61,14 +61,14 @@ impl AppState {
                         .when(!tip.is_empty(), |d| d.cursor_default())
                         .child(
                             div()
-                                .text_size(px(12.))
+                                .text_size(crate::ui::fs(12.))
                                 .text_color(p.ink)
                                 .child(person.name.clone()),
                         )
                         .when(!person.role.is_empty(), |d| {
                             d.child(
                                 div()
-                                    .text_size(px(10.5))
+                                    .text_size(crate::ui::fs(10.5))
                                     .text_color(p.muted)
                                     .child(person.role.clone()),
                             )
@@ -83,7 +83,7 @@ impl AppState {
                     .child(
                         div()
                             .font_family(p.font())
-                            .text_size(px(12.))
+                            .text_size(crate::ui::fs(12.))
                             .text_color(p.muted)
                             .child("谁在这集里"),
                     )
@@ -96,7 +96,7 @@ impl AppState {
             let mut block = div().flex().flex_col().gap(px(4.)).child(
                 div()
                     .font_family(p.font())
-                    .text_size(px(12.))
+                    .text_size(crate::ui::fs(12.))
                     .text_color(p.muted)
                     .child("这一集的其他音源"),
             );
@@ -129,7 +129,7 @@ impl AppState {
                                 .rounded(px(3.))
                                 .border_1()
                                 .border_color(if a.video { p.accent } else { p.line2 })
-                                .text_size(px(9.5))
+                                .text_size(crate::ui::fs(9.5))
                                 .text_color(if a.video { p.accent } else { p.muted })
                                 .child(if a.video { "视频" } else { "音频" }),
                         )
@@ -140,7 +140,7 @@ impl AppState {
                                 .overflow_hidden()
                                 .whitespace_nowrap()
                                 .text_ellipsis()
-                                .text_size(px(12.))
+                                .text_size(crate::ui::fs(12.))
                                 .text_color(p.ink)
                                 .child(title),
                         )
@@ -149,7 +149,7 @@ impl AppState {
                                 div()
                                     .flex_none()
                                     .font_family("Consolas")
-                                    .text_size(px(10.))
+                                    .text_size(crate::ui::fs(10.))
                                     .text_color(p.muted)
                                     .child(fmt_bytes(a.bytes)),
                             )

@@ -4,7 +4,7 @@ use super::*;
 
 pub fn hint(p: &Palette, text: impl Into<String>) -> Div {
     div()
-        .text_size(px(11.))
+        .text_size(crate::ui::fs(11.))
         .text_align(TextAlign::Right)
         .text_color(p.dim)
         .child(text.into())
@@ -50,8 +50,8 @@ impl AppState {
         for line in blocks {
             body = body.child(
                 div()
-                    .text_size(px(13.))
-                    .line_height(px(21.))
+                    .text_size(crate::ui::fs(13.))
+                    .line_height(crate::ui::fs(21.))
                     .text_color(p.muted)
                     .child(line),
             );
@@ -66,7 +66,7 @@ impl AppState {
                 .flex_col()
                 .child(
                     div()
-                        .text_size(px(11.))
+                        .text_size(crate::ui::fs(11.))
                         .text_color(p.dim)
                         .child(crate::ui::tracked("CUSTOM BLOCK · 自定义区块")),
                 )

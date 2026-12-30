@@ -27,7 +27,7 @@ impl AppState {
                 .pt(px(14.))
                 .pb(px(10.))
                 .px(px(4.))
-                .child(div().text_size(px(11.)).text_color(p.muted).child(label))
+                .child(div().text_size(crate::ui::fs(11.)).text_color(p.muted).child(label))
         };
 
         let mast = div()
@@ -46,7 +46,7 @@ impl AppState {
                     .child(
                         div()
                             .font_family(MONO)
-                            .text_size(px(11.))
+                            .text_size(crate::ui::fs(11.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(p.accent_ink)
                             .child(format!("PERSONAL PODCAST LEDGER · {}", cn_today())),
@@ -54,7 +54,7 @@ impl AppState {
                     .child(
                         div()
                             .font_family(MONO)
-                            .text_size(px(11.))
+                            .text_size(crate::ui::fs(11.))
                             .text_color(p.dim)
                             .child("LISTEN. READ."),
                     ),
@@ -148,15 +148,15 @@ impl AppState {
                                     .when(narrow, |d| d.mb(px(6.)))
                                     .when(!narrow, |d| d.absolute().top(px(14.)).left(px(20.)))
                                     .font_family(MONO)
-                                    .text_size(px(11.))
+                                    .text_size(crate::ui::fs(11.))
                                     .text_color(p.accent_ink)
                                     .child("NOW PLAYING"),
                             )
                             .child(
                                 div()
                                     .font_family(p.font())
-                                    .text_size(px(24.))
-                                    .line_height(px(26.))
+                                    .text_size(crate::ui::fs(24.))
+                                    .line_height(crate::ui::fs(26.))
                                     .text_color(p.bright)
                                     .overflow_hidden()
                                     .child(short(&ep.title, 52)),
@@ -165,7 +165,7 @@ impl AppState {
                                 div()
                                     .mt(px(11.))
                                     .font_family(MONO)
-                                    .text_size(px(11.))
+                                    .text_size(crate::ui::fs(11.))
                                     .text_color(p.dim)
                                     .child(format!(
                                         "{} · 还剩 {} 分钟",
@@ -237,7 +237,7 @@ impl AppState {
                     }))
                     .child(
                         div()
-                            .text_size(px(12.5))
+                            .text_size(crate::ui::fs(12.5))
                             .text_color(p.soft)
                             .overflow_hidden()
                             .child(short(&ep.title, 42)),
@@ -245,7 +245,7 @@ impl AppState {
                     .child(
                         div()
                             .font_family(MONO)
-                            .text_size(px(12.))
+                            .text_size(crate::ui::fs(12.))
                             .text_color(p.dim)
                             .child(format!(
                                 "{} · {} · {}",
@@ -281,7 +281,7 @@ impl AppState {
                     .px(px(4.))
                     .child(
                         div()
-                            .text_size(px(11.))
+                            .text_size(crate::ui::fs(11.))
                             .text_color(p.muted)
                             .child("全部节目"),
                     ),
@@ -321,7 +321,7 @@ impl AppState {
                             .child(
                                 div()
                                     .mt(px(8.))
-                                    .text_size(px(11.))
+                                    .text_size(crate::ui::fs(11.))
                                     .text_color(p.ink)
                                     .h(px(30.))
                                     .overflow_hidden()

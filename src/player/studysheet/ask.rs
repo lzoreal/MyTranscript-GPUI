@@ -21,8 +21,8 @@ impl AppState {
             .px(px(14.))
             .pt(px(12.))
             .pb(px(18.))
-            .text_size(px(FS))
-            .line_height(px(LH))
+            .text_size(crate::ui::fs(FS))
+            .line_height(crate::ui::fs(LH))
             .text_color(p.muted);
 
         if self.current_episode().is_none() {
@@ -63,8 +63,8 @@ impl AppState {
                         .bg(p.accent.opacity(0.14))
                         .border_1()
                         .border_color(p.accent.opacity(0.28))
-                        .text_size(px(FS))
-                        .line_height(px(LH))
+                        .text_size(crate::ui::fs(FS))
+                        .line_height(crate::ui::fs(LH))
                         .text_color(p.ink)
                         .child(t.q.clone()),
                 ),
@@ -79,8 +79,8 @@ impl AppState {
                 .border_1()
                 .border_color(if t.error.is_some() { p.line } else { p.line2 })
                 .bg(p.panel2.opacity(0.7))
-                .text_size(px(FS))
-                .line_height(px(LH))
+                .text_size(crate::ui::fs(FS))
+                .line_height(crate::ui::fs(LH))
                 .text_color(if t.error.is_some() { p.muted } else { p.ink });
             if t.busy {
                 bubble = bubble.child("正在读文字稿并回答…");
@@ -117,8 +117,8 @@ impl AppState {
                             div()
                                 .mt(px(7.))
                                 .font_family(MONO)
-                                .text_size(px(10.))
-                                .line_height(px(14.))
+                                .text_size(crate::ui::fs(10.))
+                                .line_height(crate::ui::fs(14.))
                                 .text_color(p.dim)
                                 .child("依据"),
                         )

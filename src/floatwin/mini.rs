@@ -176,7 +176,7 @@ fn glyph(p: &crate::theme::Palette, s: &str, on: bool) -> gpui::Div {
         .border_1()
         .border_color(if on { p.line } else { p.line.opacity(0.) })
         .bg(if on { p.panel2 } else { p.bg })
-        .text_size(px(11.))
+        .text_size(crate::ui::fs(11.))
         .text_color(if on { p.ink } else { p.soft })
         .child(s.to_string())
 }
@@ -224,7 +224,7 @@ impl Render for Mini {
             .items_center()
             .justify_center()
             .text_color(p.muted)
-            .text_size(px(13.));
+            .text_size(crate::ui::fs(13.));
         cover = match self.art.bitmap(&snap.seed) {
             Some(pic) => cover.child(img(pic).object_fit(gpui::ObjectFit::Cover).size_full()),
             None => cover.child(initial),
@@ -260,7 +260,7 @@ impl Render for Mini {
                     .flex()
                     .items_center()
                     .justify_between()
-                    .text_size(px(10.))
+                    .text_size(crate::ui::fs(10.))
                     .text_color(p.muted)
                     .on_mouse_down(gpui::MouseButton::Left, |_, _window, _| {
                         crate::winchrome::begin_drag();
@@ -285,7 +285,7 @@ impl Render for Mini {
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .text_size(px(10.))
+                                    .text_size(crate::ui::fs(10.))
                                     .when(!cap_on, |d| d.opacity(0.55))
                                     .child(self.motion.hover_wash(
                                         "fw-cap",
@@ -307,7 +307,7 @@ impl Render for Mini {
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .text_size(px(11.))
+                                    .text_size(crate::ui::fs(11.))
                                     .text_color(self.motion.hover_color(
                                         "fw-close",
                                         p.muted,
@@ -346,7 +346,7 @@ impl Render for Mini {
                             })
                             .child(
                                 div()
-                                    .text_size(px(12.5))
+                                    .text_size(crate::ui::fs(12.5))
                                     .font_weight(gpui::FontWeight::SEMIBOLD)
                                     .text_ellipsis()
                                     .whitespace_nowrap()
@@ -355,7 +355,7 @@ impl Render for Mini {
                             .child(
                                 div()
                                     .mt(px(2.))
-                                    .text_size(px(10.5))
+                                    .text_size(crate::ui::fs(10.5))
                                     .text_color(p.muted)
                                     .text_ellipsis()
                                     .whitespace_nowrap()
@@ -373,8 +373,8 @@ impl Render for Mini {
                         .border_color(p.line)
                         .child(
                             div()
-                                .text_size(px(12.5))
-                                .line_height(px(17.5))
+                                .text_size(crate::ui::fs(12.5))
+                                .line_height(crate::ui::fs(17.5))
                                 .text_color(p.ink)
                                 .max_h(px(35.))
                                 .overflow_hidden()
@@ -384,8 +384,8 @@ impl Render for Mini {
                             d.child(
                                 div()
                                     .mt(px(2.))
-                                    .text_size(px(11.))
-                                    .line_height(px(15.))
+                                    .text_size(crate::ui::fs(11.))
+                                    .line_height(crate::ui::fs(15.))
                                     .text_color(p.muted)
                                     .max_h(px(15.))
                                     .overflow_hidden()
@@ -433,7 +433,7 @@ impl Render for Mini {
                         .flex()
                         .items_center()
                         .gap(px(8.))
-                        .text_size(px(10.))
+                        .text_size(crate::ui::fs(10.))
                         .text_color(p.muted)
                         .child(div().child(crate::data::clock(snap.pos)))
                         .child(

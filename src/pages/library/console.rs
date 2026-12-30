@@ -72,7 +72,7 @@ impl AppState {
                     .border_color(if primary { p.accent } else { p.line })
                     .bg(if primary { p.accent } else { p.panel })
                     .text_color(if primary { p.on_accent } else { p.muted })
-                    .text_size(px(12.))
+                    .text_size(crate::ui::fs(12.))
                     .cursor_pointer()
                     .child(label),
             )
@@ -94,7 +94,7 @@ impl AppState {
                                 .flex()
                                 .items_center()
                                 .font_family(MONO)
-                                .text_size(px(11.))
+                                .text_size(crate::ui::fs(11.))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(p.accent)
                                 .child(ui::tracked("YOUR COLLECTION")),
@@ -102,9 +102,9 @@ impl AppState {
                         .child(
                             div()
                                 .mt(px(7.))
-                                .line_height(px(29.))
+                                .line_height(crate::ui::fs(29.))
                                 .font_family(p.font())
-                                .text_size(px(26.))
+                                .text_size(crate::ui::fs(26.))
                                 .text_color(p.ink)
                                 .child("播客库"),
                         )
@@ -112,7 +112,7 @@ impl AppState {
                             div()
                                 .mt(px(6.))
                                 .h(px(20.))
-                                .text_size(px(12.5))
+                                .text_size(crate::ui::fs(12.5))
                                 .text_color(p.muted)
                                 .child(sub_label),
                         ),
@@ -186,7 +186,7 @@ impl AppState {
                 .min_h(px(180.))
                 .py(px(24.))
                 .text_align(gpui::TextAlign::Center)
-                .text_size(px(12.5))
+                .text_size(crate::ui::fs(12.5))
                 .text_color(p.dim)
                 .child(if query_raw.is_empty() {
                     "还没有订阅。"
@@ -254,7 +254,7 @@ impl AppState {
                         div()
                             .font_family(p.font())
                             .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .text_size(px(12.5))
+                            .text_size(crate::ui::fs(12.5))
                             .text_color(p.ink)
                             .overflow_hidden()
                             .child(short(&show.name, 34)),
@@ -263,7 +263,7 @@ impl AppState {
                         el.child(
                             div()
                                 .font_family(MONO)
-                                .text_size(px(11.))
+                                .text_size(crate::ui::fs(11.))
                                 .text_color(p.dim)
                                 .overflow_hidden()
                                 .child(cats.to_uppercase()),
@@ -271,7 +271,7 @@ impl AppState {
                     })
                     .child(
                         div()
-                            .text_size(px(12.5))
+                            .text_size(crate::ui::fs(12.5))
                             .text_color(p.muted)
                             .h(px(39.))
                             .overflow_hidden()
@@ -300,7 +300,7 @@ impl AppState {
                             .h(px(32.))
                             .child(
                                 div()
-                                    .text_size(px(11.))
+                                    .text_size(crate::ui::fs(11.))
                                     .text_color(p.dim)
                                     .child(format!("已订阅 · {} 集", show.episodes)),
                             )

@@ -56,12 +56,12 @@ impl AppState {
                 )
                 .child(
                     div()
-                        .text_size(px(14.))
+                        .text_size(crate::ui::fs(14.))
                         .font_weight(FontWeight::BOLD)
                         .text_color(p.ink)
                         .child("还没有可播放的视频"),
                 )
-                .child(div().text_size(px(12.)).text_color(p.muted).child(""))
+                .child(div().text_size(crate::ui::fs(12.)).text_color(p.muted).child(""))
                 .child(
                     ui::pill_button(self.rt.motion(), p, "＋ 导入视频", true)
                         .id("video-import")
@@ -100,14 +100,14 @@ impl AppState {
                 )
                 .child(
                     div()
-                        .text_size(px(14.))
+                        .text_size(crate::ui::fs(14.))
                         .font_weight(FontWeight::BOLD)
                         .text_color(crate::theme::tokens::white_87())
                         .child("还没有可播放的视频"),
                 )
                 .child(
                     div()
-                        .text_size(px(12.))
+                        .text_size(crate::ui::fs(12.))
                         .text_color(crate::theme::tokens::fixed_rgba_ffffff8c())
                         .child(""),
                 )
@@ -179,7 +179,7 @@ impl AppState {
                     .justify_center()
                     .child(
                         div()
-                            .text_size(px(13.))
+                            .text_size(crate::ui::fs(13.))
                             .text_color(crate::theme::tokens::white_53())
                             .child(if self.rt.vid_loading() {
                                 "正在准备视频…"
@@ -200,8 +200,8 @@ impl AppState {
             .left(px(18.))
             .right(px(18.))
             .bottom(px(48.))
-            .text_size(px(12.5))
-            .line_height(px(19.))
+            .text_size(crate::ui::fs(12.5))
+            .line_height(crate::ui::fs(19.))
             .text_align(gpui::TextAlign::Center)
             .text_color(crate::theme::tokens::white_87())
             .child(cue.clone().unwrap_or_default());
@@ -245,7 +245,7 @@ impl AppState {
             )
             .child(
                 div()
-                    .text_size(px(10.5))
+                    .text_size(crate::ui::fs(10.5))
                     .text_color(crate::theme::tokens::white_80())
                     .child(format!("{} / {}", clock(now as f32), clock(total as f32))),
             )
@@ -328,7 +328,7 @@ impl AppState {
             body = body.child(
                 div()
                     .mt(px(10.))
-                    .text_size(px(12.5))
+                    .text_size(crate::ui::fs(12.5))
                     .text_color(p.status())
                     .child(err),
             );
@@ -337,7 +337,7 @@ impl AppState {
             body = body.child(
                 div()
                     .mt(px(10.))
-                    .text_size(px(12.5))
+                    .text_size(crate::ui::fs(12.5))
                     .text_color(if warn { p.status() } else { p.muted })
                     .child(text),
             );

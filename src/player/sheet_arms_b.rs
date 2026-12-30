@@ -58,7 +58,7 @@ impl AppState {
                             .flex_1()
                             .child(
                                 div()
-                                    .text_size(px(12.5))
+                                    .text_size(crate::ui::fs(12.5))
                                     .text_color(p.ink)
                                     .overflow_hidden()
                                     .child(short(&show.name, 34)),
@@ -66,7 +66,7 @@ impl AppState {
                             .child(
                                 div()
                                     .font_family("Consolas")
-                                    .text_size(px(9.5))
+                                    .text_size(crate::ui::fs(9.5))
                                     .text_color(p.dim)
                                     .child(format!(
                                         "{} 集 · {}",
@@ -86,7 +86,7 @@ impl AppState {
                             .bg(if on { p.panel } else { p.accent })
                             .flex()
                             .items_center()
-                            .text_size(px(11.))
+                            .text_size(crate::ui::fs(11.))
                             .text_color(if on { p.muted } else { p.on_accent })
                             .cursor_pointer()
                             .child(if on { "已订阅" } else { "导入" })
@@ -135,8 +135,8 @@ impl AppState {
                     .gap(px(12.))
                     .child(
                         div()
-                            .text_size(px(12.5))
-                            .line_height(px(20.))
+                            .text_size(crate::ui::fs(12.5))
+                            .line_height(crate::ui::fs(20.))
                             .text_color(p.muted)
                             .child("所有内置源都已订阅。"),
                     )
@@ -193,7 +193,7 @@ impl AppState {
                     .rounded(p.r(8.))
                     .border_1()
                     .border_color(p.line)
-                    .text_size(px(12.))
+                    .text_size(crate::ui::fs(12.))
                     .text_color(p.ink)
                     .cursor_pointer()
                     .child(self.rt.motion().hover_wash(
@@ -302,8 +302,8 @@ impl AppState {
         body = body
             .child(
                 div()
-                    .text_size(px(12.5))
-                    .line_height(px(20.))
+                    .text_size(crate::ui::fs(12.5))
+                    .line_height(crate::ui::fs(20.))
                     .text_color(p.ink)
                     .child(status),
             )

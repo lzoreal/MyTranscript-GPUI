@@ -89,8 +89,8 @@ pub(super) fn sub_title(p: &Palette, title: &str, small: &str) -> Div {
             .mb(px(13.))
             .child(
                 div()
-                    .text_size(px(15.))
-                    .line_height(px(19.5))
+                    .text_size(crate::ui::fs(15.))
+                    .line_height(crate::ui::fs(19.5))
                     .font_weight(FontWeight::EXTRA_BOLD)
                     .text_color(p.ink)
                     .child(title.to_string()),
@@ -98,7 +98,7 @@ pub(super) fn sub_title(p: &Palette, title: &str, small: &str) -> Div {
         if !small.is_empty() {
             row = row.child(
                 div()
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(p.muted)
                     .child(small.to_string()),
             );
@@ -120,7 +120,7 @@ pub(super) fn sub_title(p: &Palette, title: &str, small: &str) -> Div {
             .child(
                 div()
                     .font_family("Consolas")
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(p.ink)
                     .child(title.to_uppercase()),
             );
@@ -128,7 +128,7 @@ pub(super) fn sub_title(p: &Palette, title: &str, small: &str) -> Div {
             row = row.child(
                 div()
                     .font_family("Consolas")
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(p.muted)
                     .child(small.to_string()),
             );
@@ -148,8 +148,8 @@ pub(super) fn sub_title(p: &Palette, title: &str, small: &str) -> Div {
             .child(
                 div()
                     .font_family(p.font())
-                    .text_size(px(15.))
-                    .line_height(px(19.5))
+                    .text_size(crate::ui::fs(15.))
+                    .line_height(crate::ui::fs(19.5))
                     .font_weight(FontWeight::EXTRA_BOLD)
                     .text_color(p.ink)
                     .child(title.to_string()),
@@ -158,8 +158,8 @@ pub(super) fn sub_title(p: &Palette, title: &str, small: &str) -> Div {
             row = row.child(
                 div()
                     .font_family(p.font())
-                    .text_size(px(11.))
-                    .line_height(px(15.4))
+                    .text_size(crate::ui::fs(11.))
+                    .line_height(crate::ui::fs(15.4))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(p.muted)
                     .child(small.to_string()),
@@ -182,7 +182,7 @@ pub(super) fn sub_title(p: &Palette, title: &str, small: &str) -> Div {
             .child(
                 div()
                     .font_family("Consolas")
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .font_weight(FontWeight::NORMAL)
                     .text_color(p.muted)
                     .child(ui::tracked(title)),
@@ -191,7 +191,7 @@ pub(super) fn sub_title(p: &Palette, title: &str, small: &str) -> Div {
             row = row.child(
                 div()
                     .font_family(p.font())
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(p.muted)
                     .child(ui::tracked(small)),
@@ -209,14 +209,14 @@ pub(super) fn sub_title(p: &Palette, title: &str, small: &str) -> Div {
         .child(
             div()
                 .font_family(p.font())
-                .text_size(px(11.))
+                .text_size(crate::ui::fs(11.))
                 .text_color(p.ink)
                 .child(ui::tracked(title)),
         );
     if !small.is_empty() {
         row = row.child(
             div()
-                .text_size(px(11.))
+                .text_size(crate::ui::fs(11.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(p.muted)
                 .child(ui::tracked(small)),
@@ -268,8 +268,8 @@ pub(super) fn poster_empty_state(
         )
         .child(
             div()
-                .text_size(px(12.5))
-                .line_height(px(22.5))
+                .text_size(crate::ui::fs(12.5))
+                .line_height(crate::ui::fs(22.5))
                 .text_color(p.muted)
                 .text_align(gpui::TextAlign::Center)
                 .child(caption.to_string()),
@@ -323,7 +323,7 @@ pub(super) fn empty_card(p: &Palette, caption: &str) -> Div {
         )
         .child(
             div()
-                .text_size(px(12.5))
+                .text_size(crate::ui::fs(12.5))
                 .text_color(p.muted)
                 .child(caption.to_string()),
         )
@@ -348,7 +348,7 @@ impl Render for DragGhost {
             .rounded(px(5.))
             .bg(crate::theme::tokens::news_ink())
             .text_color(crate::theme::tokens::news_paper())
-            .text_size(px(11.5))
+            .text_size(crate::ui::fs(11.5))
             .shadow(vec![
                 gpui::BoxShadow::new(px(0.), px(8.), gpui::hsla(0., 0., 0., 0.2))
                     .blur_radius(px(20.)),

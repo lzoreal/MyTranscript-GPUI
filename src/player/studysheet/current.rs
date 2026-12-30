@@ -19,8 +19,8 @@ impl AppState {
             .mt(px(13.))
             .mb(px(4.))
             .font_family(MONO)
-            .text_size(px(11.))
-            .line_height(px(15.4))
+            .text_size(crate::ui::fs(11.))
+            .line_height(crate::ui::fs(15.4))
             .text_color(p.accent2)
             .child(text.to_string())
     }
@@ -62,7 +62,7 @@ impl AppState {
         if busy {
             row = row.child(
                 div()
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(p.muted)
                     .child("正在分析当前句…"),
             );
@@ -81,8 +81,8 @@ impl AppState {
                 out.child(Self::study_h4(p, "分析失败"))
                     .child(
                         div()
-                            .text_size(px(FS))
-                            .line_height(px(LH))
+                            .text_size(crate::ui::fs(FS))
+                            .line_height(crate::ui::fs(LH))
                             .text_color(p.muted)
                             .child(err),
                     )
@@ -103,8 +103,8 @@ impl AppState {
         if !d.raw.is_empty() {
             return out.child(Self::study_h4(p, "模型原文")).child(
                 div()
-                    .text_size(px(FS))
-                    .line_height(px(LH))
+                    .text_size(crate::ui::fs(FS))
+                    .line_height(crate::ui::fs(LH))
                     .text_color(p.muted)
                     .child(d.raw.clone()),
             );
@@ -116,8 +116,8 @@ impl AppState {
                 .child(Self::study_h4(p, title))
                 .child(
                     div()
-                        .text_size(px(FS))
-                        .line_height(px(LH))
+                        .text_size(crate::ui::fs(FS))
+                        .line_height(crate::ui::fs(LH))
                         .text_color(p.ink)
                         .child(body.to_string()),
                 )
@@ -140,8 +140,8 @@ impl AppState {
                 block = block.child(
                     div()
                         .mb(px(4.))
-                        .text_size(px(FS))
-                        .line_height(px(LH))
+                        .text_size(crate::ui::fs(FS))
+                        .line_height(crate::ui::fs(LH))
                         .text_color(p.muted)
                         .child(
                             div()
@@ -205,8 +205,8 @@ impl AppState {
             .bg(p.panel2.opacity(0.6));
         let mut head = div().flex().items_baseline().flex_wrap().child(
             div()
-                .text_size(px(12.5))
-                .line_height(px(17.5))
+                .text_size(crate::ui::fs(12.5))
+                .line_height(crate::ui::fs(17.5))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(p.bright)
                 .child(v.word.clone()),
@@ -216,7 +216,7 @@ impl AppState {
                 div()
                     .ml(px(6.))
                     .font_family(MONO)
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(p.accent2)
                     .child(v.phonetic.clone()),
             );
@@ -228,8 +228,8 @@ impl AppState {
         if !v.example.is_empty() {
             let mut ex = div()
                 .mt(px(4.))
-                .text_size(px(FS))
-                .line_height(px(LH))
+                .text_size(crate::ui::fs(FS))
+                .line_height(crate::ui::fs(LH))
                 .text_color(p.muted)
                 .flex()
                 .flex_wrap()
@@ -296,8 +296,8 @@ impl AppState {
                     div()
                         .flex_shrink_0()
                         .font_family(MONO)
-                        .text_size(px(10.))
-                        .line_height(px(14.))
+                        .text_size(crate::ui::fs(10.))
+                        .line_height(crate::ui::fs(14.))
                         .text_color(p.muted)
                         .child(tag.to_string()),
                 )
@@ -308,8 +308,8 @@ impl AppState {
                 "词根",
                 div()
                     .font_family(MONO)
-                    .text_size(px(11.5))
-                    .line_height(px(16.))
+                    .text_size(crate::ui::fs(11.5))
+                    .line_height(crate::ui::fs(16.))
                     .text_color(p.bright)
                     .child(v.root_breakdown.clone()),
             ));
@@ -318,8 +318,8 @@ impl AppState {
             block = block.child(line(
                 "字面",
                 div()
-                    .text_size(px(FS))
-                    .line_height(px(LH))
+                    .text_size(crate::ui::fs(FS))
+                    .line_height(crate::ui::fs(LH))
                     .text_color(p.muted)
                     .child(v.root_meaning.clone()),
             ));
@@ -340,8 +340,8 @@ impl AppState {
             block = block.child(line(
                 "同根",
                 div()
-                    .text_size(px(FS))
-                    .line_height(px(LH))
+                    .text_size(crate::ui::fs(FS))
+                    .line_height(crate::ui::fs(LH))
                     .text_color(p.muted)
                     .child(joined),
             ));
@@ -350,8 +350,8 @@ impl AppState {
             block = block.child(line(
                 "记忆",
                 div()
-                    .text_size(px(FS))
-                    .line_height(px(LH))
+                    .text_size(crate::ui::fs(FS))
+                    .line_height(crate::ui::fs(LH))
                     .text_color(p.muted)
                     .child(v.memory_hook.clone()),
             ));
@@ -381,8 +381,8 @@ impl AppState {
             .bg(p.panel2.opacity(0.6));
         let mut head = div().flex().items_baseline().flex_wrap().gap(px(6.)).child(
             div()
-                .text_size(px(12.5))
-                .line_height(px(17.5))
+                .text_size(crate::ui::fs(12.5))
+                .line_height(crate::ui::fs(17.5))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(p.bright)
                 .child(ph.phrase.clone()),
@@ -397,8 +397,8 @@ impl AppState {
                     .border_color(p.accent2.opacity(0.45))
                     .bg(p.accent2.opacity(0.10))
                     .font_family(MONO)
-                    .text_size(px(10.))
-                    .line_height(px(14.))
+                    .text_size(crate::ui::fs(10.))
+                    .line_height(crate::ui::fs(14.))
                     .text_color(p.accent2)
                     .child(label.to_string()),
             );
@@ -410,8 +410,8 @@ impl AppState {
         if !ph.example.is_empty() {
             let mut ex = div()
                 .mt(px(4.))
-                .text_size(px(FS))
-                .line_height(px(LH))
+                .text_size(crate::ui::fs(FS))
+                .line_height(crate::ui::fs(LH))
                 .text_color(p.muted)
                 .flex()
                 .flex_wrap()

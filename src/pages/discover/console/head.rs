@@ -58,7 +58,7 @@ impl AppState {
                     .flex()
                     .items_center()
                     .cursor_pointer()
-                    .text_size(px(12.5))
+                    .text_size(crate::ui::fs(12.5))
                     .font_weight(if on {
                         FontWeight::BOLD
                     } else {

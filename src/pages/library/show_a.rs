@@ -81,7 +81,7 @@ impl AppState {
                 } else {
                     p.line
                 })
-                .text_size(px(11.5))
+                .text_size(crate::ui::fs(11.5))
                 .font_weight(if p.pack == crate::theme::Pack::MinimalMaxi {
                     FontWeight::BOLD
                 } else {
@@ -147,8 +147,8 @@ impl AppState {
                             SERIF
                         },
                     )
-                    .text_size(px(13.))
-                    .line_height(px(21.84))
+                    .text_size(crate::ui::fs(13.))
+                    .line_height(crate::ui::fs(21.84))
                     .text_color(if p.pack == crate::theme::Pack::Surveillance {
                         p.soft
                     } else {
@@ -164,7 +164,7 @@ impl AppState {
                     .id(key)
                     .relative()
                     .mt(px(8.))
-                    .text_size(px(10.5))
+                    .text_size(crate::ui::fs(10.5))
                     .text_color(tcol)
                     .cursor_pointer()
                     .child(if desc_open {
@@ -311,10 +311,10 @@ impl AppState {
             meta_row = meta_row.child(
                 div()
                     .when(p.pack != crate::theme::Pack::MinimalMaxi, |d| {
-                        d.font_family(MONO).text_size(px(10.5))
+                        d.font_family(MONO).text_size(crate::ui::fs(10.5))
                     })
                     .when(p.pack == crate::theme::Pack::MinimalMaxi, |d| {
-                        d.font_family(p.font()).text_size(px(11.5))
+                        d.font_family(p.font()).text_size(crate::ui::fs(11.5))
                     })
                     .text_color(p.muted)
                     .child(t.clone()),
@@ -493,7 +493,7 @@ impl AppState {
             rows = rows.child(
                 div()
                     .py(px(22.))
-                    .text_size(px(12.5))
+                    .text_size(crate::ui::fs(12.5))
                     .text_color(p.muted)
                     .child(if n == 0 {
                         "还没有读取单集。"
@@ -512,7 +512,7 @@ impl AppState {
         };
         let count_div = div()
             .font_family(MONO)
-            .text_size(px(11.))
+            .text_size(crate::ui::fs(11.))
             .text_color(p.muted)
             .child(count_label);
         let load_btn = if !full_loaded && !show.feed.trim().is_empty() {
@@ -535,7 +535,7 @@ impl AppState {
                     .border_color(p.line)
                     .rounded(if p.sharp { px(0.) } else { px(8.) })
                     .font_family(MONO)
-                    .text_size(px(10.5))
+                    .text_size(crate::ui::fs(10.5))
                     .text_color(p.muted)
                     .when(feed_loading, |d| d.opacity(0.62))
                     .when(!feed_loading, |d| d.cursor_pointer())
@@ -590,7 +590,7 @@ impl AppState {
                     } else {
                         p.panel
                     })
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(col)
                     .cursor_pointer()
                     .child(label)
@@ -618,7 +618,7 @@ impl AppState {
                 d.child(
                     div()
                         .mb(px(8.))
-                        .text_size(px(11.5))
+                        .text_size(crate::ui::fs(11.5))
                         .text_color(p.accent)
                         .child(format!("读取 feed 失败：{err}")),
                 )

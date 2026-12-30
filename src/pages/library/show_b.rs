@@ -28,8 +28,8 @@ impl AppState {
         let left = if p.pack.poster() {
             div()
                 .font_family(p.font())
-                .text_size(px(11.))
-                .line_height(px(11.))
+                .text_size(crate::ui::fs(11.))
+                .line_height(crate::ui::fs(11.))
                 .font_weight(FontWeight::EXTRA_BOLD)
                 .text_color(crate::theme::tokens::fixed_rgba_f7f4ee9e())
                 .child(ui::tracked(title))
@@ -37,22 +37,22 @@ impl AppState {
             // 真壳 minimal-maxi `.section-title`：无衬线 15 粗体，无顶部虚线。
             div()
                 .font_family(p.font())
-                .text_size(px(15.))
-                .line_height(px(20.))
+                .text_size(crate::ui::fs(15.))
+                .line_height(crate::ui::fs(20.))
                 .font_weight(FontWeight::BOLD)
                 .text_color(p.ink)
                 .child(title.to_string())
         } else if p.sharp {
             div()
                 .font_family(MONO)
-                .text_size(px(11.))
-                .line_height(px(14.3))
+                .text_size(crate::ui::fs(11.))
+                .line_height(crate::ui::fs(14.3))
                 .text_color(p.muted)
                 .child(ui::tracked(title))
         } else {
             div()
-                .text_size(px(13.))
-                .line_height(px(16.9))
+                .text_size(crate::ui::fs(13.))
+                .line_height(crate::ui::fs(16.9))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(p.ink)
                 .child(title.to_string())
@@ -293,14 +293,14 @@ impl AppState {
                     div()
                         .font_family("Segoe UI")
                         .when(poster, |d| {
-                            d.text_size(px(19.))
-                                .line_height(px(25.1))
+                            d.text_size(crate::ui::fs(19.))
+                                .line_height(crate::ui::fs(25.1))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(p.ink)
                         })
                         .when(!poster, |d| {
-                            d.text_size(px(13.))
-                                .line_height(px(17.5))
+                            d.text_size(crate::ui::fs(13.))
+                                .line_height(crate::ui::fs(17.5))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(p.ink)
                         })
@@ -313,13 +313,13 @@ impl AppState {
                     div()
                         .font_family(if poster { p.font() } else { MONO })
                         .when(poster, |d| {
-                            d.text_size(px(12.))
-                                .line_height(px(18.6))
+                            d.text_size(crate::ui::fs(12.))
+                                .line_height(crate::ui::fs(18.6))
                                 .text_color(crate::theme::tokens::fixed_rgba_f7f4ee8c())
                         })
                         .when(!poster, |d| {
-                            d.text_size(px(10.5))
-                                .line_height(px(14.))
+                            d.text_size(crate::ui::fs(10.5))
+                                .line_height(crate::ui::fs(14.))
                                 .text_color(p.muted)
                         })
                         .whitespace_nowrap()
@@ -364,7 +364,7 @@ impl AppState {
                         .items_center()
                         .justify_center()
                         .cursor_pointer()
-                        .text_size(px(11.))
+                        .text_size(crate::ui::fs(11.))
                         .text_color(play_col)
                         .when(poster, |d| {
                             let col = if is_live_row {
@@ -407,7 +407,7 @@ impl AppState {
                         .items_center()
                         .justify_center()
                         .cursor_pointer()
-                        .text_size(px(15.))
+                        .text_size(crate::ui::fs(15.))
                         .font_family(MONO)
                         .text_color(add_col)
                         .when(poster, |d| {
@@ -478,15 +478,15 @@ impl AppState {
             kv = kv.child(
                 r.child(
                     div()
-                        .text_size(px(12.5))
-                        .line_height(px(19.375))
+                        .text_size(crate::ui::fs(12.5))
+                        .line_height(crate::ui::fs(19.375))
                         .text_color(p.muted)
                         .child(k),
                 )
                 .child(
                     div()
-                        .text_size(px(12.5))
-                        .line_height(px(19.375))
+                        .text_size(crate::ui::fs(12.5))
+                        .line_height(crate::ui::fs(19.375))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(p.ink)
                         .text_align(gpui::TextAlign::Right)
@@ -546,11 +546,11 @@ impl AppState {
                             p.r(8.)
                         })
                         .when(p.pack != crate::theme::Pack::MinimalMaxi, |d| {
-                            d.font_family(MONO).text_size(px(10.5))
+                            d.font_family(MONO).text_size(crate::ui::fs(10.5))
                         })
                         .when(p.pack == crate::theme::Pack::MinimalMaxi, |d| {
                             d.font_family(p.font())
-                                .text_size(px(11.5))
+                                .text_size(crate::ui::fs(11.5))
                                 .font_weight(FontWeight::BOLD)
                         })
                         .text_color(col)

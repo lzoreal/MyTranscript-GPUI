@@ -105,7 +105,7 @@ impl AppState {
             .rounded(radius)
             .cursor_pointer()
             .font_family(if mono { "Consolas" } else { ".SystemUIFont" })
-            .text_size(px(if maxi || mono { 11. } else { 12.5 }))
+            .text_size(crate::ui::fs(if maxi || mono { 11. } else { 12.5 }))
             .when(mono, |el| {
                 el.text_color(p.nav_muted)
                     .gap(px(10.))
@@ -246,7 +246,7 @@ impl AppState {
                 .pt(px(10.))
                 .pb(px(10.))
                 .px(px(12.))
-                .text_size(px(10.5))
+                .text_size(crate::ui::fs(10.5))
                 .text_color(p.muted)
                 .child(title)
         };
@@ -297,7 +297,7 @@ impl AppState {
                         .child(
                             div()
                                 .font_family("Consolas")
-                                .text_size(px(12.))
+                                .text_size(crate::ui::fs(12.))
                                 .font_weight(FontWeight::EXTRA_BOLD)
                                 .text_color(p.ink)
                                 .child(ui::tracked("MYTRANSCRIPT")),
@@ -306,7 +306,7 @@ impl AppState {
                             div()
                                 .mt(px(4.))
                                 .font_family("Consolas")
-                                .text_size(px(9.))
+                                .text_size(crate::ui::fs(9.))
                                 .text_color(p.muted)
                                 .child(ui::tracked("LISTEN · READ")),
                         ),
@@ -348,7 +348,7 @@ impl AppState {
                         .flex_col()
                         .child(
                             div()
-                                .text_size(px(14.))
+                                .text_size(crate::ui::fs(14.))
                                 .font_weight(FontWeight::EXTRA_BOLD)
                                 .text_color(p.ink)
                                 .child(ui::tracked("MYTRANSCRIPT")),
@@ -357,7 +357,7 @@ impl AppState {
                             div()
                                 .mt(px(4.))
                                 .font_family("Consolas")
-                                .text_size(px(9.))
+                                .text_size(crate::ui::fs(9.))
                                 .text_color(p.muted)
                                 .child(ui::tracked("LISTEN · READ")),
                         ),
@@ -400,7 +400,7 @@ impl AppState {
                         .child(
                             div()
                                 .font_family("Consolas")
-                                .text_size(px(11.))
+                                .text_size(crate::ui::fs(11.))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(p.ink)
                                 .child("MYTRANSCRIPT"),
@@ -409,7 +409,7 @@ impl AppState {
                             div()
                                 .mt(px(4.))
                                 .font_family("Consolas")
-                                .text_size(px(9.))
+                                .text_size(crate::ui::fs(9.))
                                 .text_color(p.muted)
                                 .child("LISTEN · READ"),
                         ),
@@ -573,14 +573,14 @@ impl AppState {
                         .flex_col()
                         .child(
                             div()
-                                .text_size(px(if island { 20. } else { 19. }))
+                                .text_size(crate::ui::fs(if island { 20. } else { 19. }))
                                 .font_weight(FontWeight::BOLD)
                                 .child("MyTranscript"),
                         )
                         .child(
                             div()
                                 .mt(px(4.))
-                                .text_size(px(if island { 8.5 } else { 9.5 }))
+                                .text_size(crate::ui::fs(if island { 8.5 } else { 9.5 }))
                                 .text_color(p.muted)
                                 .child(if island {
                                     ui::tracked("LISTEN · READ")
@@ -775,7 +775,7 @@ impl AppState {
                         .items_center()
                         .justify_center()
                         .gap(px(6.))
-                        .text_size(px(if surv { 11. } else { 12. }))
+                        .text_size(crate::ui::fs(if surv { 11. } else { 12. }))
                         .font_weight(FontWeight::BOLD)
                         .when(surv, |d| d.font_family("Consolas"))
                         .text_color(if surv {

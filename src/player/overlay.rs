@@ -435,7 +435,7 @@ impl AppState {
                     .child(
                         div()
                             .font_family(MONO)
-                            .text_size(px(10.))
+                            .text_size(crate::ui::fs(10.))
                             .text_color(p.muted)
                             .child(clock(self.library.elapsed())),
                     )
@@ -443,7 +443,7 @@ impl AppState {
                     .child(
                         div()
                             .font_family(MONO)
-                            .text_size(px(10.))
+                            .text_size(crate::ui::fs(10.))
                             .text_color(p.muted)
                             .when(buffering && self.library.playing(), |el| {
                                 el.child(ui::tracked(" · 缓冲中"))
@@ -484,14 +484,14 @@ impl AppState {
                             .child(
                                 div()
                                     .font_family(if surv { p.font() } else { "Segoe UI" })
-                                    .text_size(px(if surv { 13.5 } else { 15. }))
+                                    .text_size(crate::ui::fs(if surv { 13.5 } else { 15. }))
                                     .font_weight(gpui::FontWeight::BOLD)
                                     .child(ep.title.clone()),
                             )
                             .child(
                                 div()
                                     .mt(px(3.))
-                                    .text_size(px(9.5))
+                                    .text_size(crate::ui::fs(9.5))
                                     .text_color(p.muted)
                                     .child(
                                         div()
@@ -509,7 +509,7 @@ impl AppState {
                                             })
                                             .child(
                                                 div()
-                                                    .text_size(px(9.5))
+                                                    .text_size(crate::ui::fs(9.5))
                                                     .text_color(p.accent2)
                                                     .child("逐词"),
                                             ),
@@ -578,8 +578,8 @@ impl AppState {
                             .flex_col()
                             .child(
                                 div()
-                                    .text_size(px(11.))
-                                    .line_height(px(11.))
+                                    .text_size(crate::ui::fs(11.))
+                                    .line_height(crate::ui::fs(11.))
                                     .font_weight(gpui::FontWeight::EXTRA_BOLD)
                                     .text_color(p.accent)
                                     .child(ui::tracked(&ep.show.to_uppercase())),
@@ -587,8 +587,8 @@ impl AppState {
                             .child(
                                 div()
                                     .mt(px(10.))
-                                    .text_size(px(h2))
-                                    .line_height(px(h2 * 1.02))
+                                    .text_size(crate::ui::fs(h2))
+                                    .line_height(crate::ui::fs(h2 * 1.02))
                                     .font_weight(gpui::FontWeight::EXTRA_BOLD)
                                     .text_color(crate::theme::tokens::fixed_rgb_f7f4ee())
                                     .child(ep.title.clone()),
@@ -596,8 +596,8 @@ impl AppState {
                             .child(
                                 div()
                                     .mt(px(8.))
-                                    .text_size(px(11.5))
-                                    .line_height(px(16.))
+                                    .text_size(crate::ui::fs(11.5))
+                                    .line_height(crate::ui::fs(16.))
                                     .font_weight(gpui::FontWeight::SEMIBOLD)
                                     .text_color(crate::theme::tokens::fixed_rgba_f7f4ee8f())
                                     .child(format!("{} · {}", ep.date, clock(duration))),
@@ -653,7 +653,7 @@ impl AppState {
                             .bg(crate::theme::tokens::fixed_rgba_0a0e0cff())
                             .border_color(crate::theme::tokens::fixed_rgba_334039ff())
                     })
-                    .text_size(px(12.))
+                    .text_size(crate::ui::fs(12.))
                     .text_color(p.ink)
                     .cursor_pointer()
                     .child(icons::icon("x", 13., p.ink))

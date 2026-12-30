@@ -119,7 +119,7 @@ impl AppState {
             .border_color(p.line.opacity(0.))
             .rounded(p.r(8.))
             .font_family(p.font())
-            .text_size(px(12.5))
+            .text_size(crate::ui::fs(12.5))
             .text_color(batch_col)
             .cursor_pointer()
             .overflow_hidden()
@@ -132,7 +132,7 @@ impl AppState {
             .flex_wrap()
             .gap(px(4.))
             .mb(px(8.))
-            .child(div().text_size(px(11.)).text_color(p.muted).child(count))
+            .child(div().text_size(crate::ui::fs(11.)).text_color(p.muted).child(count))
             .child(div().flex().ml_auto().child(batch_btn));
         let mut list = div().flex().flex_col().child(filter_row);
 
@@ -174,7 +174,7 @@ impl AppState {
                     .justify_center()
                     .rounded(p.r(8.))
                     .border_1()
-                    .text_size(px(12.5))
+                    .text_size(crate::ui::fs(12.5))
                     .cursor_pointer()
                     .overflow_hidden()
                     .child(self.rt.motion().hover_wash(
@@ -223,7 +223,7 @@ impl AppState {
                         ))
                         .font_family(p.font())
                         .font_weight(FontWeight::BOLD)
-                        .text_size(px(11.))
+                        .text_size(crate::ui::fs(11.))
                         .text_color(tokens::white_solid())
                         .child(art_label),
                 )
@@ -252,7 +252,7 @@ impl AppState {
                             div()
                                 .mt(px(4.))
                                 .font_family(p.font())
-                                .text_size(px(11.))
+                                .text_size(crate::ui::fs(11.))
                                 .text_color(p.muted)
                                 .whitespace_nowrap()
                                 .overflow_hidden()

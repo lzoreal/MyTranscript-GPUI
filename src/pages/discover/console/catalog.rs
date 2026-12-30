@@ -39,14 +39,14 @@ impl AppState {
                             .gap(px(3.))
                             .child(
                                 div()
-                                    .text_size(px(13.))
+                                    .text_size(crate::ui::fs(13.))
                                     .text_color(p.ink)
                                     .overflow_hidden()
                                     .child(s.name.clone()),
                             )
                             .child(
                                 div()
-                                    .text_size(px(11.))
+                                    .text_size(crate::ui::fs(11.))
                                     .text_color(p.muted)
                                     .child(format!("{} 集 · {} 篇", s.episodes, s.transcripts)),
                             ),
@@ -54,7 +54,7 @@ impl AppState {
                     .child(
                         div()
                             .id(("dc-dir-sub", i))
-                            .text_size(px(11.5))
+                            .text_size(crate::ui::fs(11.5))
                             .text_color(if on { p.muted } else { p.accent_ink })
                             .cursor_pointer()
                             .child(if on { "已订阅" } else { "订阅" })

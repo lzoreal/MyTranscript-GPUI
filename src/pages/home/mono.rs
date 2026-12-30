@@ -49,7 +49,7 @@ impl AppState {
             .child(
                 div()
                     .font_family(mono)
-                    .text_size(px(10.5))
+                    .text_size(crate::ui::fs(10.5))
                     .font_weight(gpui::FontWeight::BOLD)
                     .text_color(lime)
                     .child(ui::tracked(&format!(
@@ -62,8 +62,8 @@ impl AppState {
                     .mt(px(14.))
                     .font_family(mono)
                     .font_weight(gpui::FontWeight::MEDIUM)
-                    .text_size(px(52.))
-                    .line_height(px(55.))
+                    .text_size(crate::ui::fs(52.))
+                    .line_height(crate::ui::fs(55.))
                     .text_color(ink)
                     .child("LISTEN."),
             )
@@ -71,8 +71,8 @@ impl AppState {
                 div()
                     .font_family(mono)
                     .font_weight(gpui::FontWeight::MEDIUM)
-                    .text_size(px(52.))
-                    .line_height(px(55.))
+                    .text_size(crate::ui::fs(52.))
+                    .line_height(crate::ui::fs(55.))
                     .text_color(lime)
                     .child("READ."),
             )
@@ -97,7 +97,7 @@ impl AppState {
                         div()
                             .flex_1()
                             .font_family(mono)
-                            .text_size(px(12.))
+                            .text_size(crate::ui::fs(12.))
                             .text_color(muted)
                             .child("在播客和单集里搜索…"),
                     )
@@ -111,7 +111,7 @@ impl AppState {
                             .items_center()
                             .justify_center()
                             .font_family(mono)
-                            .text_size(px(18.))
+                            .text_size(crate::ui::fs(18.))
                             .text_color(ink)
                             .child("→"),
                     ),
@@ -129,7 +129,7 @@ impl AppState {
             .child(
                 div()
                     .font_family(mono)
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .font_weight(gpui::FontWeight::BOLD)
                     .text_color(lime)
                     .child(ui::tracked("今日编辑选择")),
@@ -143,15 +143,15 @@ impl AppState {
                     .child(
                         div()
                             .font_family(mono)
-                            .text_size(px(11.))
+                            .text_size(crate::ui::fs(11.))
                             .text_color(muted)
                             .child("你的订阅"),
                     )
                     .child(
                         div()
                             .font_family(mono)
-                            .text_size(px(30.))
-                            .line_height(px(30.))
+                            .text_size(crate::ui::fs(30.))
+                            .line_height(crate::ui::fs(30.))
                             .font_weight(gpui::FontWeight::BOLD)
                             .text_color(lime)
                             .child(format!("{subscribed_n}")),
@@ -159,7 +159,7 @@ impl AppState {
                     .child(
                         div()
                             .font_family(mono)
-                            .text_size(px(11.))
+                            .text_size(crate::ui::fs(11.))
                             .text_color(muted)
                             .child("个节目"),
                     ),
@@ -280,8 +280,8 @@ impl AppState {
                     .child(
                         div()
                             .font_family(mono)
-                            .text_size(px(24.))
-                            .line_height(px(32.))
+                            .text_size(crate::ui::fs(24.))
+                            .line_height(crate::ui::fs(32.))
                             .font_weight(gpui::FontWeight::BOLD)
                             .text_color(ink)
                             .whitespace_nowrap()
@@ -293,7 +293,7 @@ impl AppState {
                         div()
                             .mt(px(6.))
                             .font_family(mono)
-                            .text_size(px(12.))
+                            .text_size(crate::ui::fs(12.))
                             .text_color(muted)
                             .child(format!(
                                 "{} · 已听 {} / {}",
@@ -346,7 +346,7 @@ impl AppState {
                             .child(
                                 div()
                                     .font_family(mono)
-                                    .text_size(px(14.))
+                                    .text_size(crate::ui::fs(14.))
                                     .font_weight(gpui::FontWeight::BOLD)
                                     .text_color(ink)
                                     .whitespace_nowrap()
@@ -358,7 +358,7 @@ impl AppState {
                                 div()
                                     .mt(px(2.))
                                     .font_family(mono)
-                                    .text_size(px(10.5))
+                                    .text_size(crate::ui::fs(10.5))
                                     .text_color(muted)
                                     .child(format!(
                                         "{} · {}{}",
@@ -384,7 +384,7 @@ impl AppState {
                             .items_center()
                             .gap(px(14.))
                             .font_family(mono)
-                            .text_size(px(12.))
+                            .text_size(crate::ui::fs(12.))
                             .text_color(dim)
                             .child("▶")
                             .child("＋"),
@@ -404,7 +404,7 @@ impl AppState {
                 .child(
                     div()
                         .font_family(mono)
-                        .text_size(px(20.))
+                        .text_size(crate::ui::fs(20.))
                         .font_weight(gpui::FontWeight::BOLD)
                         .text_color(ink)
                         .child(name),
@@ -412,7 +412,7 @@ impl AppState {
                 .child(
                     div()
                         .font_family(mono)
-                        .text_size(px(10.5))
+                        .text_size(crate::ui::fs(10.5))
                         .text_color(dim)
                         .child(tail),
                 )

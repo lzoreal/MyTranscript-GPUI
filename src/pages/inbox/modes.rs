@@ -76,8 +76,8 @@ impl AppState {
                                 .child(
                                     div().flex().flex_col().gap(px(3.)).child(
                                         div()
-                                            .text_size(px(14.5))
-                                            .line_height(px(20.))
+                                            .text_size(crate::ui::fs(14.5))
+                                            .line_height(crate::ui::fs(20.))
                                             .font_weight(FontWeight::BOLD)
                                             .text_color(p.ink)
                                             .child(label),
@@ -98,7 +98,7 @@ impl AppState {
                                         .child(icons::icon("check", 10., p.accent_ink))
                                         .child(
                                             div()
-                                                .text_size(px(10.))
+                                                .text_size(crate::ui::fs(10.))
                                                 .font_weight(FontWeight::SEMIBOLD)
                                                 .text_color(p.accent_ink)
                                                 .child("使用中"),
@@ -149,8 +149,8 @@ impl AppState {
                     ))
                     .child(
                         div()
-                            .text_size(px(13.5))
-                            .line_height(px(if poster { 20.925 } else { 19. }))
+                            .text_size(crate::ui::fs(13.5))
+                            .line_height(crate::ui::fs(if poster { 20.925 } else { 19. }))
                             .font_weight(FontWeight::BOLD)
                             .text_color(p.ink)
                             .child(label),
@@ -221,8 +221,8 @@ impl AppState {
                                         .gap(px(8.))
                                         .child(
                                             div()
-                                                .text_size(px(13.5))
-                                                .line_height(px(20.))
+                                                .text_size(crate::ui::fs(13.5))
+                                                .line_height(crate::ui::fs(20.))
                                                 .font_weight(FontWeight::BOLD)
                                                 .text_color(p.ink)
                                                 .child(label),
@@ -230,7 +230,7 @@ impl AppState {
                                         .when(on, |d| {
                                             d.child(
                                                 div()
-                                                    .text_size(px(10.))
+                                                    .text_size(crate::ui::fs(10.))
                                                     .font_weight(FontWeight::SEMIBOLD)
                                                     .text_color(p.accent_ink)
                                                     .child("使用中"),
@@ -266,8 +266,8 @@ impl AppState {
                     .child(
                         div()
                             .mt(px(0.))
-                            .text_size(px(13.5))
-                            .line_height(px(if poster { 20.925 } else { 19. }))
+                            .text_size(crate::ui::fs(13.5))
+                            .line_height(crate::ui::fs(if poster { 20.925 } else { 19. }))
                             .font_weight(FontWeight::BOLD)
                             .text_color(p.ink)
                             .child(label),
@@ -367,7 +367,7 @@ impl AppState {
                         .w_full()
                         .child(
                             div()
-                                .text_size(px(12.))
+                                .text_size(crate::ui::fs(12.))
                                 .text_color(p.muted)
                                 .child("还没有播放列表。"),
                         )
@@ -421,7 +421,7 @@ impl AppState {
                                     .gap(px(8.))
                                     .child(
                                         div()
-                                            .text_size(px(if poster { 13. } else { 12.5 }))
+                                            .text_size(crate::ui::fs(if poster { 13. } else { 12.5 }))
                                             .font_weight(FontWeight::SEMIBOLD)
                                             .text_color(p.ink)
                                             .child(l.name.clone()),
@@ -429,7 +429,7 @@ impl AppState {
                                     .child(
                                         div()
                                             .when(!poster, |d| d.font_family(MONO))
-                                            .text_size(px(if poster { 10. } else { 9.5 }))
+                                            .text_size(crate::ui::fs(if poster { 10. } else { 9.5 }))
                                             .text_color(p.dim)
                                             .child(format!(
                                                 "{} 集 · 首集 {}",
@@ -440,8 +440,8 @@ impl AppState {
                             )
                             .child(
                                 div()
-                                    .text_size(px(if poster { 10.5 } else { 9.5 }))
-                                    .line_height(px(if poster { 16. } else { 14. }))
+                                    .text_size(crate::ui::fs(if poster { 10.5 } else { 9.5 }))
+                                    .line_height(crate::ui::fs(if poster { 16. } else { 14. }))
                                     .text_color(p.muted)
                                     .overflow_hidden()
                                     .child(format!(
@@ -497,7 +497,7 @@ impl AppState {
                                 if poster { p.accent_ink } else { p.muted },
                             ))
                             .when(!poster, |d| {
-                                d.child(div().text_size(px(10.5)).text_color(p.muted).child("播放"))
+                                d.child(div().text_size(crate::ui::fs(10.5)).text_color(p.muted).child("播放"))
                             })
                             .on_click(cx.listener(move |this, _, _, cx| this.pl_play(i, cx))),
                     )
@@ -526,7 +526,7 @@ impl AppState {
                                 )
                             })
                             .when(!poster, |d| {
-                                d.child(div().text_size(px(12.)).text_color(p.dim).child("✕"))
+                                d.child(div().text_size(crate::ui::fs(12.)).text_color(p.dim).child("✕"))
                             })
                             .on_click(cx.listener(move |this, _, _, cx| this.pl_del(i, cx))),
                     ),
@@ -619,7 +619,7 @@ impl AppState {
                                             div()
                                                 .min_w(px(0.))
                                                 .overflow_hidden()
-                                                .text_size(px(13.))
+                                                .text_size(crate::ui::fs(13.))
                                                 .font_weight(FontWeight::SEMIBOLD)
                                                 .text_color(p.ink)
                                                 .child(title),
@@ -627,15 +627,15 @@ impl AppState {
                                         .child(
                                             div()
                                                 .flex_none()
-                                                .text_size(px(10.))
+                                                .text_size(crate::ui::fs(10.))
                                                 .text_color(p.dim)
                                                 .child(show),
                                         ),
                                 )
                                 .child(
                                     div()
-                                        .text_size(px(10.5))
-                                        .line_height(px(16.))
+                                        .text_size(crate::ui::fs(10.5))
+                                        .line_height(crate::ui::fs(16.))
                                         .text_color(p.muted)
                                         .child(meta),
                                 ),
@@ -726,7 +726,7 @@ impl AppState {
                         .flex()
                         .items_center()
                         .h(px(54.))
-                        .text_size(px(12.))
+                        .text_size(crate::ui::fs(12.))
                         .text_color(p.muted)
                         .child("还没有下载的单集。"),
                 );
@@ -757,7 +757,7 @@ impl AppState {
                                 .gap(px(4.))
                                 .child(
                                     div()
-                                        .text_size(px(12.))
+                                        .text_size(crate::ui::fs(12.))
                                         .text_color(p.ink)
                                         .overflow_hidden()
                                         .child(format!("{} · 单集 {}", e.show, short(&e.id, 8))),
@@ -765,7 +765,7 @@ impl AppState {
                                 .child(
                                     div()
                                         .font_family(MONO)
-                                        .text_size(px(9.5))
+                                        .text_size(crate::ui::fs(9.5))
                                         .text_color(p.dim)
                                         .child(format!(
                                             "{} MB · 文字稿 {} KB · 存在本机",
@@ -818,7 +818,7 @@ impl AppState {
                                     gpui::Hsla::from(p.wash()),
                                     px(999.),
                                 ))
-                                .child(div().text_size(px(12.)).text_color(p.dim).child("✕"))
+                                .child(div().text_size(crate::ui::fs(12.)).text_color(p.dim).child("✕"))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.library.downloaded_mut().remove(&e.id);
                                     this.save();
@@ -863,7 +863,7 @@ impl AppState {
                     )))
                     .child(
                         div()
-                            .text_size(px(if poster { 11.5 } else { 11. }))
+                            .text_size(crate::ui::fs(if poster { 11.5 } else { 11. }))
                             .text_color(if sleep_active && poster {
                                 p.accent_ink
                             } else {

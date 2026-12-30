@@ -72,7 +72,7 @@ impl AppState {
                         div()
                             .mt(px(6.))
                             .font_family(p.font())
-                            .text_size(px(46.))
+                            .text_size(crate::ui::fs(46.))
                             .child(self.region_text("home.title", "Listen. Read.")),
                     )
                     .child(
@@ -99,7 +99,7 @@ impl AppState {
                                     .child(
                                         div()
                                             .flex_1()
-                                            .text_size(px(15.))
+                                            .text_size(crate::ui::fs(15.))
                                             .text_color(p.muted)
                                             .font_family(p.font())
                                             .child("在播客和单集里搜索…"),
@@ -142,7 +142,7 @@ impl AppState {
                     .pb(px(4.))
                     .child(
                         div()
-                            .text_size(px(10.5))
+                            .text_size(crate::ui::fs(10.5))
                             .text_color(p.muted)
                             .child("今日编辑选择"),
                     )
@@ -152,13 +152,13 @@ impl AppState {
                             .flex()
                             .items_end()
                             .gap(px(6.))
-                            .text_size(px(11.))
+                            .text_size(crate::ui::fs(11.))
                             .text_color(p.muted)
                             .child("你的订阅")
                             .child(
                                 div()
                                     .font_family(p.font())
-                                    .text_size(px(26.))
+                                    .text_size(crate::ui::fs(26.))
                                     .text_color(p.accent)
                                     .child(format!("{}", subscribed.len())),
                             )
@@ -223,7 +223,7 @@ impl AppState {
                             .min_w_0()
                             .child(
                                 div()
-                                    .text_size(px(9.5))
+                                    .text_size(crate::ui::fs(9.5))
                                     .text_color(p.muted)
                                     .child(ui::tracked(&ep.show.to_uppercase())),
                             )
@@ -231,7 +231,7 @@ impl AppState {
                                 div()
                                     .mt(px(3.))
                                     .font_family(p.font())
-                                    .text_size(px(13.5))
+                                    .text_size(crate::ui::fs(13.5))
                                     .overflow_hidden()
                                     .child(short(&ep.title, 34)),
                             )
@@ -244,7 +244,7 @@ impl AppState {
                                     .child(div().flex_1().child(ui::meter(p, ratio, 2.)))
                                     .child(
                                         div()
-                                            .text_size(px(9.5))
+                                            .text_size(crate::ui::fs(9.5))
                                             .text_color(p.muted)
                                             .child(format!("还剩 {} 分钟", left)),
                                     ),
@@ -307,14 +307,14 @@ impl AppState {
                     .child(
                         div()
                             .font_family(p.font())
-                            .text_size(px(12.5))
+                            .text_size(crate::ui::fs(12.5))
                             .overflow_hidden()
                             .child(short(&ep.title, 30)),
                     )
                     .child(
                         div()
                             .mt(px(3.))
-                            .text_size(px(9.5))
+                            .text_size(crate::ui::fs(9.5))
                             .text_color(p.muted)
                             .child(format!("{} · {}", short(&ep.show, 16), ep.date)),
                     ),
@@ -351,11 +351,11 @@ impl AppState {
                             .child(
                                 div()
                                     .font_family(p.font())
-                                    .text_size(px(13.))
+                                    .text_size(crate::ui::fs(13.))
                                     .overflow_hidden()
                                     .child(short(&name, 26)),
                             )
-                            .child(div().text_size(px(9.5)).text_color(p.muted).child(format!(
+                            .child(div().text_size(crate::ui::fs(9.5)).text_color(p.muted).child(format!(
                                 "{} 集 · {}",
                                 show.episodes,
                                 show.categories.first().cloned().unwrap_or_default()
@@ -364,7 +364,7 @@ impl AppState {
                     .child(
                         div()
                             .id(format!("sub-{}", slug))
-                            .text_size(px(11.))
+                            .text_size(crate::ui::fs(11.))
                             .text_color(if on { p.muted } else { p.accent2 })
                             .cursor_pointer()
                             .child(if on { "已订阅" } else { "订阅" })
@@ -424,7 +424,7 @@ impl AppState {
                 d.child(
                     div()
                         .font_family(p.font())
-                        .text_size(px(52.))
+                        .text_size(crate::ui::fs(52.))
                         .font_weight(gpui::FontWeight::BOLD)
                         .text_color(p.bright)
                         .child("LISTEN."),
@@ -435,8 +435,8 @@ impl AppState {
                     d = d.child(
                         div()
                             .font_family(p.font())
-                            .text_size(px(52.))
-                            .line_height(px(54.))
+                            .text_size(crate::ui::fs(52.))
+                            .line_height(crate::ui::fs(54.))
                             .font_weight(gpui::FontWeight::BOLD)
                             .text_color(if i + 1 == words.len() && words.len() > 1 {
                                 p.accent
@@ -459,7 +459,7 @@ impl AppState {
             .child(
                 div()
                     .font_family("Consolas")
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .font_weight(gpui::FontWeight::BOLD)
                     .text_color(p.accent)
                     .child("今日编辑选择"),
@@ -470,14 +470,14 @@ impl AppState {
                     .flex()
                     .items_end()
                     .gap(px(7.))
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(p.muted)
                     .child("你的订阅")
                     .child(
                         div()
                             .font_family(p.font())
-                            .text_size(px(26.))
-                            .line_height(px(26.))
+                            .text_size(crate::ui::fs(26.))
+                            .line_height(crate::ui::fs(26.))
                             .font_weight(gpui::FontWeight::BOLD)
                             .text_color(p.accent)
                             .child(format!("{}", subscribed.len())),
@@ -513,7 +513,7 @@ impl AppState {
                     .child(
                         div()
                             .font_family("Consolas")
-                            .text_size(px(11.))
+                            .text_size(crate::ui::fs(11.))
                             .text_color(p.accent)
                             .child("REC CAM-01"),
                     ),
@@ -528,7 +528,7 @@ impl AppState {
                     .child(
                         div()
                             .font_family("Consolas")
-                            .text_size(px(11.))
+                            .text_size(crate::ui::fs(11.))
                             .font_weight(gpui::FontWeight::BOLD)
                             .text_color(p.accent)
                             .child(kicker),
@@ -562,7 +562,7 @@ impl AppState {
                                         div()
                                             .flex_1()
                                             .font_family("Consolas")
-                                            .text_size(px(11.5))
+                                            .text_size(crate::ui::fs(11.5))
                                             .text_color(p.muted)
                                             .child("在播客和单集里搜索…"),
                                     ),
@@ -602,8 +602,8 @@ impl AppState {
             .child(
                 div()
                     .font_family(p.font())
-                    .text_size(px(17.))
-                    .line_height(px(24.))
+                    .text_size(crate::ui::fs(17.))
+                    .line_height(crate::ui::fs(24.))
                     .font_weight(gpui::FontWeight::BOLD)
                     .text_color(p.bright)
                     .child("继续收听"),
@@ -611,7 +611,7 @@ impl AppState {
             .child(
                 div()
                     .font_family("Consolas")
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(p.muted)
                     .child("上次停在这里"),
             );
@@ -666,7 +666,7 @@ impl AppState {
                             .child(
                                 div()
                                     .font_family(p.font())
-                                    .text_size(px(19.))
+                                    .text_size(crate::ui::fs(19.))
                                     .font_weight(gpui::FontWeight::MEDIUM)
                                     .text_color(p.bright)
                                     .child(title),
@@ -675,7 +675,7 @@ impl AppState {
                                 div()
                                     .mt(px(8.))
                                     .font_family("Consolas")
-                                    .text_size(px(11.))
+                                    .text_size(crate::ui::fs(11.))
                                     .text_color(p.muted)
                                     .child(format!(
                                         "{} · {} · 已听 {} / {}",
@@ -722,8 +722,8 @@ impl AppState {
             .child(
                 div()
                     .font_family(p.font())
-                    .text_size(px(17.))
-                    .line_height(px(24.))
+                    .text_size(crate::ui::fs(17.))
+                    .line_height(crate::ui::fs(24.))
                     .font_weight(gpui::FontWeight::BOLD)
                     .text_color(p.bright)
                     .child("最近更新"),
@@ -731,7 +731,7 @@ impl AppState {
             .child(
                 div()
                     .font_family("Consolas")
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(p.muted)
                     .child(format!("来自 {} 个节目", shows.len())),
             );
@@ -780,7 +780,7 @@ impl AppState {
                             .child(
                                 div()
                                     .font_family(p.font())
-                                    .text_size(px(13.5))
+                                    .text_size(crate::ui::fs(13.5))
                                     .text_color(p.bright)
                                     .overflow_hidden()
                                     .child(title),
@@ -789,7 +789,7 @@ impl AppState {
                                 div()
                                     .mt(px(4.))
                                     .font_family("Consolas")
-                                    .text_size(px(10.))
+                                    .text_size(crate::ui::fs(10.))
                                     .text_color(p.muted)
                                     .child(format!("{} · {}", show, date)),
                             ),
@@ -834,8 +834,8 @@ impl AppState {
             .child(
                 div()
                     .font_family(p.font())
-                    .text_size(px(17.))
-                    .line_height(px(24.))
+                    .text_size(crate::ui::fs(17.))
+                    .line_height(crate::ui::fs(24.))
                     .font_weight(gpui::FontWeight::BOLD)
                     .text_color(p.bright)
                     .child("推荐播客"),
@@ -843,7 +843,7 @@ impl AppState {
             .child(
                 div()
                     .font_family("Consolas")
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(p.accent)
                     .child("编辑精选"),
             );
@@ -867,7 +867,7 @@ impl AppState {
                     .child(
                         div()
                             .font_family(p.font())
-                            .text_size(px(14.))
+                            .text_size(crate::ui::fs(14.))
                             .font_weight(gpui::FontWeight::MEDIUM)
                             .text_color(p.bright)
                             .overflow_hidden()
@@ -876,7 +876,7 @@ impl AppState {
                     .child(
                         div()
                             .font_family("Consolas")
-                            .text_size(px(10.))
+                            .text_size(crate::ui::fs(10.))
                             .text_color(p.muted)
                             .child(format!(
                                 "{} 集 · {}",
@@ -899,7 +899,7 @@ impl AppState {
                                 p.accent
                             })
                             .font_family("Consolas")
-                            .text_size(px(10.5))
+                            .text_size(crate::ui::fs(10.5))
                             .text_color(if on {
                                 gpui::Hsla::from(p.muted)
                             } else {

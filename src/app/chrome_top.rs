@@ -211,7 +211,7 @@ impl AppState {
                         .child(
                             div()
                                 .font_family("Consolas")
-                                .text_size(px(11.))
+                                .text_size(crate::ui::fs(11.))
                                 .text_color(p.accent_ink)
                                 .child(crate::ui::tracked(&title.to_uppercase())),
                         ),
@@ -250,7 +250,7 @@ impl AppState {
                                     )
                                     .child(
                                         div()
-                                            .text_size(px(11.5))
+                                            .text_size(crate::ui::fs(11.5))
                                             .text_color(p.dim)
                                             .child("搜索我的播客、单集…"),
                                     )
@@ -483,7 +483,7 @@ impl AppState {
                             .child(
                                 div()
                                     .font_family(if mt { "Consolas" } else { "Segoe UI" })
-                                    .text_size(px(12.5))
+                                    .text_size(crate::ui::fs(12.5))
                                     .font_weight(if mt {
                                         FontWeight::BOLD
                                     } else {
@@ -493,7 +493,7 @@ impl AppState {
                                     .child(title),
                             )
                             .when(!surv && !p.pack.island() && !maxi && !mt, |d| {
-                                d.child(div().text_size(px(10.5)).text_color(p.muted).child(
+                                d.child(div().text_size(crate::ui::fs(10.5)).text_color(p.muted).child(
                                     format!(
                                         "· {}",
                                         if self.prefs.pack() == crate::theme::Pack::None {
@@ -568,7 +568,7 @@ impl AppState {
                                     .child(icons::icon("search", 13., p.muted))
                                     .child(
                                         div()
-                                            .text_size(px(11.5))
+                                            .text_size(crate::ui::fs(11.5))
                                             .text_color(p.muted)
                                             .child("搜索我的播客、单集…"),
                                     )
@@ -750,7 +750,7 @@ impl AppState {
                     .child(
                         div()
                             .w_full()
-                            .text_size(px(10.5))
+                            .text_size(crate::ui::fs(10.5))
                             .text_color(name_color)
                             .overflow_hidden()
                             .whitespace_nowrap()

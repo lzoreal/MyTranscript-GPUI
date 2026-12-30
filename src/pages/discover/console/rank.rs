@@ -39,7 +39,7 @@ impl AppState {
             .gap(px(10.))
             .px(px(16.))
             .pt(px(10.))
-            .child(div().text_size(px(11.5)).text_color(p.muted).child("地区"))
+            .child(div().text_size(crate::ui::fs(11.5)).text_color(p.muted).child("地区"))
             .child(
                 div()
                     .id("dc-region")
@@ -54,7 +54,7 @@ impl AppState {
                     .cursor_pointer()
                     .child(
                         div()
-                            .text_size(px(11.5))
+                            .text_size(crate::ui::fs(11.5))
                             .text_color(p.soft)
                             .child(store_name(&region_now).to_string()),
                     )
@@ -84,7 +84,7 @@ impl AppState {
                     .border_1()
                     .border_color(self.rt.motion().hover_color("dc-refresh", p.line, p.accent))
                     .rounded(px(6.))
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(self.rt.motion().hover_color("dc-refresh", p.soft, p.soft))
                     .cursor_pointer()
                     .child("刷新")
@@ -131,7 +131,7 @@ impl AppState {
                     } else {
                         p.panel
                     })
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(self.rt.motion().hover_color(
                         &key,
                         if on { p.accent_ink } else { p.muted },
@@ -177,7 +177,7 @@ impl AppState {
             div()
                 .px(px(16.))
                 .pb(px(4.))
-                .text_size(px(11.))
+                .text_size(crate::ui::fs(11.))
                 .text_color(p.dim)
                 .child(status),
         );
@@ -224,7 +224,7 @@ impl AppState {
                         .child(
                             div()
                                 .w(px(22.))
-                                .text_size(px(11.))
+                                .text_size(crate::ui::fs(11.))
                                 .text_color(p.dim)
                                 .child(format!("{}", i + 1)),
                         )
@@ -244,7 +244,7 @@ impl AppState {
                                 .gap(px(4.))
                                 .child(
                                     div()
-                                        .text_size(px(15.))
+                                        .text_size(crate::ui::fs(15.))
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(p.ink)
                                         .overflow_hidden()
@@ -252,7 +252,7 @@ impl AppState {
                                 )
                                 .child(
                                     div()
-                                        .text_size(px(11.))
+                                        .text_size(crate::ui::fs(11.))
                                         .text_color(p.muted)
                                         .overflow_hidden()
                                         .child(sub),
@@ -274,7 +274,7 @@ impl AppState {
                                 } else {
                                     p.accent
                                 })
-                                .text_size(px(11.5))
+                                .text_size(crate::ui::fs(11.5))
                                 .text_color(if on { p.muted } else { p.on_accent })
                                 .cursor_pointer()
                                 .child(if on { "已订阅" } else { "订阅" })
@@ -311,7 +311,7 @@ impl AppState {
             )
             .child(
                 div()
-                    .text_size(px(12.))
+                    .text_size(crate::ui::fs(12.))
                     .text_color(p.muted)
                     .child("正在读取 Apple 榜单…"),
             )
@@ -326,7 +326,7 @@ impl AppState {
             .py(px(56.))
             .child(
                 div()
-                    .text_size(px(12.))
+                    .text_size(crate::ui::fs(12.))
                     .text_color(p.muted)
                     .child("榜单暂时取不回来。"),
             )

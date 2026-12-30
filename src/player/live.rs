@@ -108,7 +108,7 @@ impl AppState {
                 .child(div().size(px(6.)).rounded_full().bg(color))
                 .child(
                     div()
-                        .text_size(px(9.5))
+                        .text_size(crate::ui::fs(9.5))
                         .text_color(color)
                         .child(ui::tracked(text)),
                 )
@@ -129,7 +129,7 @@ impl AppState {
                     .flex()
                     .items_center()
                     .gap(px(6.))
-                    .text_size(px(11.5))
+                    .text_size(crate::ui::fs(11.5))
                     .text_color(self.rt.motion().hover_color("live-back", p.muted, p.ink))
                     .cursor_pointer()
                     .child(self.rt.motion().hover_probe("live-back", "live-back"))
@@ -152,7 +152,7 @@ impl AppState {
                     .child(icons::icon("waves", 12., p.status()))
                     .child(
                         div()
-                            .text_size(px(9.5))
+                            .text_size(crate::ui::fs(9.5))
                             .text_color(p.muted)
                             .child(ui::tracked("NOW PLAYING")),
                     ),
@@ -260,12 +260,12 @@ impl AppState {
                     .child(
                         div()
                             .truncate()
-                            .text_size(px(10.5))
+                            .text_size(crate::ui::fs(10.5))
                             .text_color(p.muted)
                             .child(picked_title),
                     )
                     .when(live.lyrics_versions.len() > 1, |d| {
-                        d.child(div().text_size(px(10.)).text_color(p.muted).child(format!(
+                        d.child(div().text_size(crate::ui::fs(10.)).text_color(p.muted).child(format!(
                             "版本 {} / {}",
                             live.lyrics_version.min(live.lyrics_versions.len() - 1) + 1,
                             live.lyrics_versions.len()
@@ -314,20 +314,20 @@ impl AppState {
             if live.lyrics_searching {
                 col = col.child(
                     div()
-                        .text_size(px(12.))
+                        .text_size(crate::ui::fs(12.))
                         .text_color(p.muted)
                         .child("正在搜索歌词…"),
                 );
             } else if live.lyrics_search_miss {
                 col = col.child(
                     div()
-                        .text_size(px(12.))
+                        .text_size(crate::ui::fs(12.))
                         .text_color(p.muted)
                         .child("没有找到匹配的歌词，换个关键词试试"),
                 );
             }
             if live.lyrics.is_empty() && !live.lyrics_loading && !live.lyrics_searching {
-                col = col.child(div().text_size(px(12.)).text_color(p.muted).child(
+                col = col.child(div().text_size(crate::ui::fs(12.)).text_color(p.muted).child(
                     if live.lyrics_search_miss {
                         "可换个关键词再搜"
                     } else {
@@ -347,7 +347,7 @@ impl AppState {
                     let is_cur = active == Some(i);
                     col = col.child(
                         div()
-                            .text_size(px(if is_cur { 15. } else { 12.5 }))
+                            .text_size(crate::ui::fs(if is_cur { 15. } else { 12.5 }))
                             .text_color(if is_cur { p.ink } else { p.muted })
                             .child(line.text.clone()),
                     );
@@ -388,11 +388,11 @@ impl AppState {
                     .mb(px(2.))
                     .child(
                         div()
-                            .text_size(px(10.5))
+                            .text_size(crate::ui::fs(10.5))
                             .text_color(p.muted)
                             .child(ui::tracked("今天节目单")),
                     )
-                    .child(div().text_size(px(10.5)).text_color(p.dim).child(zone)),
+                    .child(div().text_size(crate::ui::fs(10.5)).text_color(p.dim).child(zone)),
             );
             if let Some(pg) = current {
                 let time = format!(
@@ -414,7 +414,7 @@ impl AppState {
                     .bg(p.accent.opacity(0.1))
                     .child(
                         div()
-                            .text_size(px(13.))
+                            .text_size(crate::ui::fs(13.))
                             .text_color(p.ink)
                             .whitespace_nowrap()
                             .overflow_hidden()
@@ -430,10 +430,10 @@ impl AppState {
                             .flex()
                             .items_center()
                             .gap(px(8.))
-                            .child(div().text_size(px(10.5)).text_color(p.muted).child(time))
+                            .child(div().text_size(crate::ui::fs(10.5)).text_color(p.muted).child(time))
                             .child(
                                 div()
-                                    .text_size(px(10.5))
+                                    .text_size(crate::ui::fs(10.5))
                                     .text_color(p.accent)
                                     .child(format!("剩余 {remain} 分钟")),
                             ),
@@ -441,7 +441,7 @@ impl AppState {
                 if !pg.presenter.trim().is_empty() {
                     card = card.child(
                         div()
-                            .text_size(px(10.5))
+                            .text_size(crate::ui::fs(10.5))
                             .text_color(p.muted)
                             .whitespace_nowrap()
                             .overflow_hidden()
@@ -455,7 +455,7 @@ impl AppState {
                 col = col.child(
                     div()
                         .py(px(8.))
-                        .text_size(px(11.5))
+                        .text_size(crate::ui::fs(11.5))
                         .text_color(p.muted)
                         .child("今天暂无节目单"),
                 );
@@ -487,7 +487,7 @@ impl AppState {
                             div()
                                 .w(px(42.))
                                 .flex_shrink_0()
-                                .text_size(px(11.))
+                                .text_size(crate::ui::fs(11.))
                                 .text_color(if is_now { p.accent } else { p.muted })
                                 .child(time),
                         )
@@ -496,7 +496,7 @@ impl AppState {
                                 .flex_1()
                                 .min_w_0()
                                 .truncate()
-                                .text_size(px(12.5))
+                                .text_size(crate::ui::fs(12.5))
                                 .text_color(if ended { p.dim } else { p.ink })
                                 .child(title.clone()),
                         );
@@ -504,7 +504,7 @@ impl AppState {
                         row = row.child(
                             div()
                                 .max_w(px(110.))
-                                .text_size(px(11.))
+                                .text_size(crate::ui::fs(11.))
                                 .text_color(p.muted)
                                 .truncate()
                                 .child(presenter),
@@ -514,7 +514,7 @@ impl AppState {
                         row = row.child(
                             div()
                                 .flex_shrink_0()
-                                .text_size(px(10.5))
+                                .text_size(crate::ui::fs(10.5))
                                 .text_color(p.accent)
                                 .child(ui::tracked("直播中")),
                         );
@@ -547,7 +547,7 @@ impl AppState {
             if live.schedule_loading {
                 extra = extra.child(
                     div()
-                        .text_size(px(12.))
+                        .text_size(crate::ui::fs(12.))
                         .text_color(p.muted)
                         .child("节目单加载中…"),
                 );
@@ -557,7 +557,7 @@ impl AppState {
                         .flex()
                         .items_center()
                         .gap(px(10.))
-                        .text_size(px(12.))
+                        .text_size(crate::ui::fs(12.))
                         .text_color(p.muted)
                         .child(live.schedule_error.clone())
                         .child(
@@ -587,25 +587,25 @@ impl AppState {
                     .gap(px(9.))
                     .child(
                         div()
-                            .text_size(px(9.5))
+                            .text_size(crate::ui::fs(9.5))
                             .text_color(p.status())
                             .child(ui::tracked("ON AIR · 直播")),
                     )
                     .child(
                         div()
                             .font_family(p.font())
-                            .text_size(px(if heading.chars().count() > 22 {
+                            .text_size(crate::ui::fs(if heading.chars().count() > 22 {
                                 26.
                             } else {
                                 34.
                             }))
                             .child(heading),
                     )
-                    .child(div().text_size(px(12.)).text_color(p.muted).child(subtitle))
+                    .child(div().text_size(crate::ui::fs(12.)).text_color(p.muted).child(subtitle))
                     .when(live.lyrics_loading, |d| {
                         d.child(
                             div()
-                                .text_size(px(11.))
+                                .text_size(crate::ui::fs(11.))
                                 .text_color(p.muted)
                                 .child("正在查找歌词…"),
                         )

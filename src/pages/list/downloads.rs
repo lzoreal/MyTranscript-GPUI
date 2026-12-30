@@ -271,7 +271,7 @@ impl AppState {
                     div()
                         .flex_1()
                         .min_w(px(0.))
-                        .text_size(px(11.))
+                        .text_size(crate::ui::fs(11.))
                         .text_color(p.muted)
                         .child(label),
                 );
@@ -292,7 +292,7 @@ impl AppState {
                                 .motion()
                                 .hover_color("dl-asr-stop", p.line, p.accent),
                         )
-                        .text_size(px(11.))
+                        .text_size(crate::ui::fs(11.))
                         .text_color(if stopping_asr { p.accent_ink } else { p.ink })
                         .cursor_pointer()
                         .relative()
@@ -325,7 +325,7 @@ impl AppState {
                             p.line,
                             p.accent,
                         ))
-                        .text_size(px(11.))
+                        .text_size(crate::ui::fs(11.))
                         .text_color(p.ink)
                         .cursor_pointer()
                         .relative()
@@ -361,10 +361,10 @@ impl AppState {
                             .flex()
                             .flex_col()
                             .gap(px(3.))
-                            .child(div().text_size(px(13.)).text_color(p.ink).child(label))
-                            .child(div().text_size(px(10.5)).text_color(p.muted).child(msg)),
+                            .child(div().text_size(crate::ui::fs(13.)).text_color(p.ink).child(label))
+                            .child(div().text_size(crate::ui::fs(10.5)).text_color(p.muted).child(msg)),
                     )
-                    .child(div().text_size(px(10.5)).text_color(p.accent).child("失败"))
+                    .child(div().text_size(crate::ui::fs(10.5)).text_color(p.accent).child("失败"))
                     .child(
                         div()
                             .id("dl-retry")
@@ -376,7 +376,7 @@ impl AppState {
                             .rounded(px(6.))
                             .border_1()
                             .border_color(self.rt.motion().hover_color("dl-retry", p.line, p.line2))
-                            .text_size(px(11.))
+                            .text_size(crate::ui::fs(11.))
                             .text_color(p.ink)
                             .cursor_pointer()
                             .relative()
@@ -435,8 +435,8 @@ impl AppState {
                             .flex()
                             .flex_col()
                             .gap(px(5.))
-                            .child(div().text_size(px(13.)).text_color(p.ink).child(label))
-                            .child(div().text_size(px(10.5)).text_color(p.muted).child(state))
+                            .child(div().text_size(crate::ui::fs(13.)).text_color(p.ink).child(label))
+                            .child(div().text_size(crate::ui::fs(10.5)).text_color(p.muted).child(state))
                             .child(
                                 div().h(px(4.)).w_full().rounded(px(2.)).bg(p.line).child(
                                     div()
@@ -449,7 +449,7 @@ impl AppState {
                     )
                     .child(
                         div()
-                            .text_size(px(10.5))
+                            .text_size(crate::ui::fs(10.5))
                             .text_color(p.accent)
                             .child("下载中"),
                     ),
@@ -498,7 +498,7 @@ impl AppState {
                         .justify_center()
                         .gap(px(12.))
                         .h(px(190.))
-                        .text_size(px(11.5))
+                        .text_size(crate::ui::fs(11.5))
                         .text_color(p.muted)
                         .child(empty_text)
                         .child(cta),
@@ -513,7 +513,7 @@ impl AppState {
                         .items_center()
                         .justify_center()
                         .h(px(140.))
-                        .text_size(px(11.5))
+                        .text_size(crate::ui::fs(11.5))
                         .text_color(p.muted)
                         .child("没有匹配的下载。"),
                 );
@@ -550,12 +550,12 @@ impl AppState {
                                 .gap(px(3.))
                                 .child(
                                     div()
-                                        .text_size(px(15.))
+                                        .text_size(crate::ui::fs(15.))
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(p.ink)
                                         .child(show.clone()),
                                 )
-                                .child(div().text_size(px(10.5)).text_color(p.muted).child(
+                                .child(div().text_size(crate::ui::fs(10.5)).text_color(p.muted).child(
                                     format!(
                                         "{} 集 · {}",
                                         list.len(),
@@ -606,7 +606,7 @@ impl AppState {
                                     .gap(px(3.))
                                     .child(
                                         div()
-                                            .text_size(px(13.))
+                                            .text_size(crate::ui::fs(13.))
                                             .text_color(p.ink)
                                             .whitespace_nowrap()
                                             .overflow_hidden()
@@ -614,7 +614,7 @@ impl AppState {
                                     )
                                     .child(
                                         div()
-                                            .text_size(px(10.5))
+                                            .text_size(crate::ui::fs(10.5))
                                             .text_color(if row_asr_err.is_some() {
                                                 p.accent
                                             } else {
@@ -634,7 +634,7 @@ impl AppState {
                                         .flex()
                                         .items_center()
                                         .gap(px(5.))
-                                        .text_size(px(11.5))
+                                        .text_size(crate::ui::fs(11.5))
                                         .relative()
                                         .cursor_pointer()
                                         .text_color(self.rt.motion().hover_color(
@@ -662,7 +662,7 @@ impl AppState {
                                         "转写中…".to_string()
                                     };
                                     d.child(
-                                        div().text_size(px(11.5)).text_color(p.accent).child(txt),
+                                        div().text_size(crate::ui::fs(11.5)).text_color(p.accent).child(txt),
                                     )
                                 } else {
                                     let id2 = id.clone();
@@ -679,7 +679,7 @@ impl AppState {
                                             .flex()
                                             .items_center()
                                             .gap(px(5.))
-                                            .text_size(px(11.5))
+                                            .text_size(crate::ui::fs(11.5))
                                             .relative()
                                             .cursor_pointer()
                                             .text_color(self.rt.motion().hover_color(
@@ -705,7 +705,7 @@ impl AppState {
                                     .flex()
                                     .items_center()
                                     .gap(px(5.))
-                                    .text_size(px(11.5))
+                                    .text_size(crate::ui::fs(11.5))
                                     .relative()
                                     .cursor_pointer()
                                     .text_color(self.rt.motion().hover_color(
@@ -742,7 +742,7 @@ impl AppState {
                                     .items_center()
                                     .gap(px(5.))
                                     .ml(px(16.))
-                                    .text_size(px(11.5))
+                                    .text_size(crate::ui::fs(11.5))
                                     .relative()
                                     .cursor_pointer()
                                     .text_color(self.rt.motion().hover_color(

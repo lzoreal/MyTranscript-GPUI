@@ -42,8 +42,8 @@ impl AppState {
             .px(px(14.))
             .pt(px(12.))
             .pb(px(18.))
-            .text_size(px(FS))
-            .line_height(px(LH))
+            .text_size(crate::ui::fs(FS))
+            .line_height(crate::ui::fs(LH))
             .text_color(p.muted);
 
         body = body.child(
@@ -108,8 +108,8 @@ impl AppState {
 
         let mut head = div().flex().items_baseline().flex_wrap().child(
             div()
-                .text_size(px(12.5))
-                .line_height(px(17.5))
+                .text_size(crate::ui::fs(12.5))
+                .line_height(crate::ui::fs(17.5))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(p.bright)
                 .child(v.word.clone()),
@@ -119,7 +119,7 @@ impl AppState {
                 div()
                     .ml(px(6.))
                     .font_family(MONO)
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(p.accent2)
                     .child(v.phonetic.clone()),
             );
@@ -133,8 +133,8 @@ impl AppState {
         if !v.example.is_empty() {
             let mut ex = div()
                 .mt(px(4.))
-                .text_size(px(FS))
-                .line_height(px(LH))
+                .text_size(crate::ui::fs(FS))
+                .line_height(crate::ui::fs(LH))
                 .text_color(p.muted)
                 .flex()
                 .flex_wrap()

@@ -87,7 +87,7 @@ impl AppState {
             .when(poster, |d| {
                 d.bg(crate::theme::tokens::fixed_rgba_ffffff0b())
             })
-            .text_size(px(11.5))
+            .text_size(crate::ui::fs(11.5))
             .text_color(if poster { p.ink } else { p.soft })
             .cursor_pointer()
             .child(div().child(store.clone()))
@@ -122,7 +122,7 @@ impl AppState {
             .when(poster, |d| {
                 d.bg(crate::theme::tokens::fixed_rgba_ffffff0b())
             })
-            .text_size(px(11.))
+            .text_size(crate::ui::fs(11.))
             .text_color(if poster { p.ink } else { p.soft })
             .cursor_pointer()
             .child("↻ 刷新")
@@ -141,7 +141,7 @@ impl AppState {
             .flex()
             .items_center()
             .gap(px(10.))
-            .child(div().text_size(px(11.5)).text_color(p.muted).child("地区"))
+            .child(div().text_size(crate::ui::fs(11.5)).text_color(p.muted).child("地区"))
             .child(region_btn)
             .child(div().flex_1())
             .child(refresh);
@@ -182,7 +182,7 @@ impl AppState {
                     } else {
                         p.panel
                     })
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(self.rt.motion().hover_color(
                         &key,
                         if on { p.accent_ink } else { p.muted },
@@ -220,7 +220,7 @@ impl AppState {
         }
         let meta = div()
             .mt(px(9.))
-            .text_size(px(11.))
+            .text_size(crate::ui::fs(11.))
             .text_color(p.muted)
             .child(status);
 
@@ -283,7 +283,7 @@ impl AppState {
                 .py(px(22.))
                 .child(
                     div()
-                        .text_size(px(12.5))
+                        .text_size(crate::ui::fs(12.5))
                         .text_color(p.muted)
                         .child("还没有榜单数据。"),
                 );
@@ -335,7 +335,7 @@ impl AppState {
                         div()
                             .w(px(26.))
                             .flex_none()
-                            .text_size(px(12.))
+                            .text_size(crate::ui::fs(12.))
                             .font_family(if poster { "Consolas" } else { p.font() })
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(crate::theme::tokens::fixed_rgba_f7f4ee61())
@@ -357,8 +357,8 @@ impl AppState {
                             .gap(px(2.))
                             .child(
                                 div()
-                                    .text_size(px(if poster { 16.5 } else { 13.5 }))
-                                    .line_height(px(if poster { 22.3 } else { 19. }))
+                                    .text_size(crate::ui::fs(if poster { 16.5 } else { 13.5 }))
+                                    .line_height(crate::ui::fs(if poster { 22.3 } else { 19. }))
                                     .font_weight(if poster {
                                         FontWeight::BOLD
                                     } else {
@@ -371,7 +371,7 @@ impl AppState {
                             )
                             .child(
                                 div()
-                                    .text_size(px(if poster { 12.5 } else { 11. }))
+                                    .text_size(crate::ui::fs(if poster { 12.5 } else { 11. }))
                                     .text_color(if poster {
                                         crate::theme::tokens::fixed_rgba_f7f4ee80()
                                     } else {
@@ -386,7 +386,7 @@ impl AppState {
                     row = row.child(
                         div()
                             .flex_none()
-                            .text_size(px(11.5))
+                            .text_size(crate::ui::fs(11.5))
                             .text_color(p.muted)
                             .child("已订阅"),
                     );

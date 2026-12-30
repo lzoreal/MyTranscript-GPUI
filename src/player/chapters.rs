@@ -58,12 +58,12 @@ impl AppState {
                 .flex_col()
                 .items_start()
                 .gap(px(8.))
-                .text_size(px(12.5))
-                .line_height(px(21.25))
+                .text_size(crate::ui::fs(12.5))
+                .line_height(crate::ui::fs(21.25))
                 .text_color(p.muted)
                 .child(
                     div()
-                        .text_size(px(11.5))
+                        .text_size(crate::ui::fs(11.5))
                         .text_color(p.dim)
                         .child(if gen_busy {
                             "AI 正在按文字稿划分章节，稍等…"
@@ -75,8 +75,8 @@ impl AppState {
             if let Some(err) = gen_err.filter(|_| !gen_busy) {
                 empty = empty.child(
                     div()
-                        .text_size(px(11.5))
-                        .line_height(px(18.))
+                        .text_size(crate::ui::fs(11.5))
+                        .line_height(crate::ui::fs(18.))
                         .text_color(p.accent)
                         .child(format!("生成失败：{err}")),
                 );
@@ -133,7 +133,7 @@ impl AppState {
                             div()
                                 .min_w(px(42.))
                                 .font_family("Consolas")
-                                .text_size(px(11.))
+                                .text_size(crate::ui::fs(11.))
                                 .text_color(p.accent2)
                                 .child(clock(at)),
                         )
@@ -141,8 +141,8 @@ impl AppState {
                             div()
                                 .flex_1()
                                 .min_w(px(0.))
-                                .text_size(px(12.5))
-                                .line_height(px(18.75))
+                                .text_size(crate::ui::fs(12.5))
+                                .line_height(crate::ui::fs(18.75))
                                 .overflow_hidden()
                                 .child(name),
                         ),
@@ -217,7 +217,7 @@ impl AppState {
                                     .child(
                                         div()
                                             .font_family("Consolas")
-                                            .text_size(px(11.))
+                                            .text_size(crate::ui::fs(11.))
                                             .text_color(p.muted)
                                             .child("章节"),
                                     )
@@ -232,7 +232,7 @@ impl AppState {
                                                 .border_1()
                                                 .border_color(p.line2)
                                                 .font_family("Consolas")
-                                                .text_size(px(9.5))
+                                                .text_size(crate::ui::fs(9.5))
                                                 .text_color(p.status())
                                                 .child("AI"),
                                         )
@@ -241,7 +241,7 @@ impl AppState {
                                         div()
                                             .flex_1()
                                             .min_w(px(0.))
-                                            .text_size(px(11.))
+                                            .text_size(crate::ui::fs(11.))
                                             .font_weight(gpui::FontWeight::SEMIBOLD)
                                             .text_color(if list.is_empty() {
                                                 p.muted

@@ -91,15 +91,15 @@ impl AppState {
                         .child(
                             div()
                                 .font_family(p.font())
-                                .text_size(px(13.))
-                                .line_height(px(18.85))
+                                .text_size(crate::ui::fs(13.))
+                                .line_height(crate::ui::fs(18.85))
                                 .overflow_hidden()
                                 .child(short(&ep.title, 52)),
                         )
                         .child(
                             div()
                                 .mt(px(4.))
-                                .text_size(px(10.))
+                                .text_size(crate::ui::fs(10.))
                                 .text_color(p.muted)
                                 .child(format!("{} · {}", ep.show, ep.date)),
                         ),
@@ -118,7 +118,7 @@ impl AppState {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .text_size(px(16.))
+                            .text_size(crate::ui::fs(16.))
                             .text_color(unfav_fg)
                             .cursor_pointer()
                             .child("★"),
@@ -181,14 +181,14 @@ impl AppState {
                     .child(
                         div()
                             .font_family(p.font())
-                            .text_size(px(13.))
+                            .text_size(crate::ui::fs(13.))
                             .overflow_hidden()
                             .child(short(&ep.title, 52)),
                     )
                     .child(
                         div()
                             .mt(px(2.))
-                            .text_size(px(9.5))
+                            .text_size(crate::ui::fs(9.5))
                             .text_color(p.muted)
                             .child(format!(
                                 "{} · {} · {}",
@@ -234,7 +234,7 @@ impl AppState {
                             .border_color(p.line)
                             .flex()
                             .items_center()
-                            .text_size(px(11.))
+                            .text_size(crate::ui::fs(11.))
                             .text_color(p.muted)
                             .cursor_pointer()
                             .child("取消收藏"),

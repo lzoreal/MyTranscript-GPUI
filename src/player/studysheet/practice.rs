@@ -155,8 +155,8 @@ impl AppState {
             .px(px(14.))
             .pt(px(12.))
             .pb(px(18.))
-            .text_size(px(FS))
-            .line_height(px(LH))
+            .text_size(crate::ui::fs(FS))
+            .line_height(crate::ui::fs(LH))
             .text_color(p.muted);
 
         let Some((key, _, _cue)) = self.practice_ctx() else {
@@ -262,8 +262,8 @@ impl AppState {
                 div()
                     .mb(px(10.))
                     .font_family("Georgia")
-                    .text_size(px(14.))
-                    .line_height(px(22.4))
+                    .text_size(crate::ui::fs(14.))
+                    .line_height(crate::ui::fs(22.4))
                     .text_color(p.bright)
                     .child(self.ui.practice().sentence.clone()),
             );
@@ -369,8 +369,8 @@ impl AppState {
             .justify_center()
             .rounded(p.r(8.))
             .border_1()
-            .text_size(px(11.))
-            .line_height(px(14.3))
+            .text_size(crate::ui::fs(11.))
+            .line_height(crate::ui::fs(14.3))
             .cursor_pointer()
             .child(label.to_string());
         d = if on {
@@ -394,8 +394,8 @@ impl AppState {
             .border_color(p.line2)
             .mb(px(7.))
             .font_family(crate::pages::MONO)
-            .text_size(px(11.))
-            .line_height(px(15.4))
+            .text_size(crate::ui::fs(11.))
+            .line_height(crate::ui::fs(15.4))
             .text_color(p.accent2)
             .child(title.to_string())
     }

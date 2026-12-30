@@ -18,6 +18,12 @@ pub struct Prefs {
     sidebar: bool,
     /// 减弱动效（AES-14）：等价 prefers-reduced-motion，落盘；环境变量 `MYT_REDUCED_MOTION` 仍可强制开启。
     reduced_motion: bool,
+    /// 无障碍：高对比度令牌覆盖。
+    high_contrast: bool,
+    /// 无障碍：E-Ink 模式（灰度化、高对比、关闭背景与特效）。
+    eink: bool,
+    /// 无障碍：全局字体缩放（0.8..=1.6）。
+    font_scale: f32,
     /// 全局热键与系统媒体控制（SMTC）：关掉后热键不响应、媒体卡片清空。
     global_hotkeys: bool,
     /// 保音高变速：倍速 ≠ 1 时用 WSOLA 保持音高（关掉回到线性重采样）。
@@ -102,6 +108,9 @@ impl Default for Prefs {
             theme_library: mt_core::theme::ThemeLibrary::default(),
             sidebar: true,
             reduced_motion: false,
+            high_contrast: false,
+            eink: false,
+            font_scale: 1.0,
             global_hotkeys: true,
             preserve_pitch: true,
 
@@ -183,6 +192,9 @@ impl Prefs {
             theme_library: s.theme_library.clone(),
             sidebar: s.sidebar,
             reduced_motion: s.reduced_motion,
+            high_contrast: s.high_contrast,
+            eink: s.eink,
+            font_scale: mt_core::theme::clamp_font_scale(s.font_scale),
             global_hotkeys: s.global_hotkeys,
             preserve_pitch: s.preserve_pitch,
 
@@ -268,6 +280,9 @@ impl Prefs {
         s.theme_library = self.theme_library.clone();
         s.sidebar = self.sidebar;
         s.reduced_motion = self.reduced_motion;
+        s.high_contrast = self.high_contrast;
+        s.eink = self.eink;
+        s.font_scale = self.font_scale;
         s.global_hotkeys = self.global_hotkeys;
         s.preserve_pitch = self.preserve_pitch;
 
@@ -399,6 +414,32 @@ impl Prefs {
     }
     pub fn reduced_motion_mut(&mut self) -> &mut bool {
         &mut self.reduced_motion
+    }
+    pub fn high_contrast(&self) -> bool {
+        self.high_contrast
+    }
+    pub fn high_contrast_mut(&mut self) -> &mut bool {
+        &mut self.high_contrast
+    }
+    pub fn eink(&self) -> bool {
+        self.eink
+    }
+    pub fn eink_mut(&mut self) -> &mut bool {
+        &mut self.eink
+    }
+    pub fn font_scale(&self) -> f32 {
+        self.font_scale
+    }
+    pub fn font_scale_mut(&mut self) -> &mut f32 {
+        &mut self.font_scale
+    }
+    /// 当前无障碍选项（供主题解析与渲染层读取）。
+    pub fn accessibility(&self) -> mt_core::theme::AccessibilityOptions {
+        mt_core::theme::AccessibilityOptions {
+            high_contrast: self.high_contrast,
+            eink: self.eink,
+            font_scale: mt_core::theme::clamp_font_scale(self.font_scale),
+        }
     }
     pub fn global_hotkeys(&self) -> bool {
         self.global_hotkeys
@@ -787,6 +828,9 @@ mod tests {
             theme_library: library,
             sidebar: false,
             reduced_motion: true,
+            high_contrast: true,
+            eink: true,
+            font_scale: 1.25,
             global_hotkeys: false,
             preserve_pitch: false,
             auto_next: true,

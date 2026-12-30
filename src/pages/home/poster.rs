@@ -646,8 +646,8 @@ impl AppState {
                 let status = div()
                     .w_full()
                     .when(cover, |d| d.text_center())
-                    .text_size(px(fs * 0.72))
-                    .line_height(px(fs * 0.96))
+                    .text_size(crate::ui::fs(fs * 0.72))
+                    .line_height(crate::ui::fs(fs * 0.96))
                     .font_family(p.font())
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(if err {
@@ -665,8 +665,8 @@ impl AppState {
                 .gap(px(fs * 0.55))
                 .font_family(p.font())
                 .font_weight(FontWeight::BOLD)
-                .text_size(px(fs))
-                .line_height(px(fs * 1.3));
+                .text_size(crate::ui::fs(fs))
+                .line_height(crate::ui::fs(fs * 1.3));
             if cover {
                 box_el = box_el.items_center().text_center();
             }
@@ -688,7 +688,7 @@ impl AppState {
                         .w_full()
                         .when(cover, |d| d.text_center())
                         .font_weight(FontWeight::EXTRA_BOLD)
-                        .line_height(px(fs * 1.34))
+                        .line_height(crate::ui::fs(fs * 1.34))
                         .text_color(if cover {
                             crate::theme::tokens::fixed_rgba_fffffff2()
                         } else {
@@ -721,8 +721,8 @@ impl AppState {
             .gap(px(fs * 0.55))
             .font_family(p.font())
             .font_weight(FontWeight::BOLD)
-            .text_size(px(fs))
-            .line_height(px(fs * 1.3));
+            .text_size(crate::ui::fs(fs))
+            .line_height(crate::ui::fs(fs * 1.3));
         if cover {
             box_el = box_el.items_center().text_center();
         }
@@ -771,7 +771,7 @@ impl AppState {
                     .items_center()
                     .when(cover, |d| d.justify_center())
                     .font_weight(FontWeight::EXTRA_BOLD)
-                    .line_height(px(fs * 1.34))
+                    .line_height(crate::ui::fs(fs * 1.34))
                     .text_color(if cover {
                         crate::theme::tokens::fixed_rgba_fffffff2()
                     } else {
@@ -1025,7 +1025,7 @@ impl AppState {
                         crate::theme::tokens::fixed_rgba_ffffff26()
                     })
                     .cursor_pointer()
-                    .text_size(px(12.))
+                    .text_size(crate::ui::fs(12.))
                     .font_weight(FontWeight::BOLD)
                     .text_color(fg)
                     .opacity(self.rt.motion().hover_lerp(id, 1.0, 0.86))
@@ -1082,7 +1082,7 @@ impl AppState {
                 )
                 .child(
                     div()
-                        .text_size(px(18.))
+                        .text_size(crate::ui::fs(18.))
                         .font_weight(FontWeight::EXTRA_BOLD)
                         .text_color(p.ink)
                         .child("还没有节目"),
@@ -2023,8 +2023,8 @@ impl AppState {
                                             .py(px(1.))
                                             .bg(crate::theme::tokens::fixed_rgba_000000e0())
                                             .font_family("Consolas")
-                                            .text_size(px(11.))
-                                            .line_height(px(11.))
+                                            .text_size(crate::ui::fs(11.))
+                                            .line_height(crate::ui::fs(11.))
                                             .font_weight(FontWeight::EXTRA_BOLD)
                                             .text_color(p.accent)
                                             .child(ui::tracked(&num)),
@@ -2041,8 +2041,8 @@ impl AppState {
                                     } else {
                                         3.
                                     }))
-                                    .text_size(px(title_size))
-                                    .line_height(px(title_size * 1.04))
+                                    .text_size(crate::ui::fs(title_size))
+                                    .line_height(crate::ui::fs(title_size * 1.04))
                                     .font_weight(FontWeight::EXTRA_BOLD)
                                     .text_color(if is_cursor_tile {
                                         crate::theme::tokens::fixed_rgb_ffffff()
@@ -2065,14 +2065,14 @@ impl AppState {
                                         .pl(px(px_pad))
                                         .pr(px(px_pad))
                                         .pb(px(meta_pad))
-                                        .text_size(px(if is_peek_tile {
+                                        .text_size(crate::ui::fs(if is_peek_tile {
                                             14.
                                         } else if small {
                                             10.5
                                         } else {
                                             11.5
                                         }))
-                                        .line_height(px(if is_peek_tile {
+                                        .line_height(crate::ui::fs(if is_peek_tile {
                                             20.
                                         } else if small {
                                             15.75
@@ -2486,7 +2486,7 @@ impl AppState {
                                 .bg(crate::theme::tokens::black_72())
                                 .border_1()
                                 .border_color(crate::theme::tokens::fixed_rgba_ffffff24())
-                                .text_size(px(glyph_size))
+                                .text_size(crate::ui::fs(glyph_size))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(crate::theme::tokens::fixed_rgb_ffffff())
                                 .cursor_pointer()
@@ -2579,8 +2579,8 @@ impl AppState {
                                     .bg(crate::theme::tokens::white_08())
                                     .border_1()
                                     .border_color(crate::theme::tokens::fixed_rgba_ffffff1a())
-                                    .line_height(px(11.))
-                                    .text_size(px(11.))
+                                    .line_height(crate::ui::fs(11.))
+                                    .text_size(crate::ui::fs(11.))
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(if is_live_tile {
                                         crate::theme::tokens::fixed_rgb_ffffff()
@@ -2637,8 +2637,8 @@ impl AppState {
                                     .bg(bg)
                                     .px(px(14.))
                                     .py(px(9.))
-                                    .text_size(px(12.))
-                                    .line_height(px(12.))
+                                    .text_size(crate::ui::fs(12.))
+                                    .line_height(crate::ui::fs(12.))
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(fg)
                                     .cursor_pointer()
@@ -2691,8 +2691,8 @@ impl AppState {
                                 .child(
                                     div()
                                         .flex_1()
-                                        .text_size(px(11.))
-                                        .line_height(px(11.))
+                                        .text_size(crate::ui::fs(11.))
+                                        .line_height(crate::ui::fs(11.))
                                         .font_weight(FontWeight::BOLD)
                                         .text_color(crate::theme::tokens::fixed_rgba_f7f4ee99())
                                         .child(ui::tracked(&kicker)),

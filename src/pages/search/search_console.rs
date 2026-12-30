@@ -41,7 +41,7 @@ impl AppState {
             .cursor_text()
             .child(
                 div()
-                    .text_size(px(12.5))
+                    .text_size(crate::ui::fs(12.5))
                     .text_color(if query.is_empty() { p.dim } else { p.ink })
                     .child(if query.is_empty() {
                         "在我的播客、单集中搜索…".to_string()
@@ -128,7 +128,7 @@ impl AppState {
                 .items_center()
                 .pb(px(2.))
                 .cursor_pointer()
-                .text_size(px(11.5))
+                .text_size(crate::ui::fs(11.5))
                 .text_color(if on { p.accent_ink } else { p.muted })
                 .border_b_2()
                 .border_color(if on {
@@ -164,7 +164,7 @@ impl AppState {
                     .flex()
                     .items_center()
                     .gap(px(6.))
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(p.muted)
                     .child(div().child("已索引 "))
                     .child(
@@ -204,7 +204,7 @@ impl AppState {
 
         let hint = div()
             .mt(px(12.))
-            .text_size(px(11.))
+            .text_size(crate::ui::fs(11.))
             .text_color(p.dim)
             .child("");
 
@@ -330,11 +330,11 @@ impl AppState {
                         .child(
                             div()
                                 .flex_1()
-                                .text_size(px(13.))
+                                .text_size(crate::ui::fs(13.))
                                 .text_color(p.ink)
                                 .child(name.clone()),
                         )
-                        .child(div().text_size(px(10.5)).text_color(p.dim).child("节目")),
+                        .child(div().text_size(crate::ui::fs(10.5)).text_color(p.dim).child("节目")),
                 );
             }
             for ep in rows.iter() {

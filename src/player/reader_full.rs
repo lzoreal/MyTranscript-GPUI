@@ -277,8 +277,8 @@ impl AppState {
                         .max_w(px(760.))
                         .mt(px(14.))
                         .pl(px(26.))
-                        .text_size(px(12.))
-                        .line_height(px(19.))
+                        .text_size(crate::ui::fs(12.))
+                        .line_height(crate::ui::fs(19.))
                         .text_color(gpui::Rgba {
                             r: 0.79,
                             g: 0.39,
@@ -303,7 +303,7 @@ impl AppState {
                         .flex()
                         .flex_col()
                         .gap(px(6.))
-                        .child(div().text_size(px(cue_size)).text_color(p.muted).child(msg)),
+                        .child(div().text_size(crate::ui::fs(cue_size)).text_color(p.muted).child(msg)),
                 );
             } else {
                 let n = lines.len();
@@ -322,8 +322,8 @@ impl AppState {
                             .py(px(16.))
                             .pl(px(26.))
                             .font_family(if console_skin { "Segoe UI" } else { p.font() })
-                            .text_size(px(cue_size))
-                            .line_height(px(cue_lh))
+                            .text_size(crate::ui::fs(cue_size))
+                            .line_height(crate::ui::fs(cue_lh))
                             .border_b_1()
                             .border_color(p.accent.opacity(0.08))
                             .child(
@@ -347,8 +347,8 @@ impl AppState {
                                     .flex_none()
                                     .pt(px(5.))
                                     .font_family("Consolas")
-                                    .text_size(px(11.))
-                                    .line_height(px(15.4))
+                                    .text_size(crate::ui::fs(11.))
+                                    .line_height(crate::ui::fs(15.4))
                                     .text_color(if is_active { p.status() } else { p.dim })
                                     .child(stamp),
                             )
@@ -483,8 +483,8 @@ impl AppState {
                         .py(px(16.))
                         .pl(px(26.))
                         .font_family(if console_skin { "Segoe UI" } else { p.font() })
-                        .text_size(px(cue_size))
-                        .line_height(px(cue_lh))
+                        .text_size(crate::ui::fs(cue_size))
+                        .line_height(crate::ui::fs(cue_lh))
                         .border_b_1()
                         .border_color(p.accent.opacity(0.08))
                         .cursor_pointer()
@@ -517,8 +517,8 @@ impl AppState {
                                 .flex_col()
                                 .pt(px(5.))
                                 .font_family("Consolas")
-                                .text_size(px(11.))
-                                .line_height(px(15.4))
+                                .text_size(crate::ui::fs(11.))
+                                .line_height(crate::ui::fs(15.4))
                                 // 真壳 `.cue.active .stamp{color:var(--accent2)}`
                                 .text_color(if is_active { p.status() } else { p.dim })
                                 .child(stamp)
@@ -526,8 +526,8 @@ impl AppState {
                                     d.child(
                                         div()
                                             .font_family("Segoe UI")
-                                            .line_height(px(12.))
-                                            .text_size(px(8.5))
+                                            .line_height(crate::ui::fs(12.))
+                                            .text_size(crate::ui::fs(8.5))
                                             .text_color(p.dim)
                                             .child(nm),
                                     )
@@ -614,8 +614,8 @@ impl AppState {
                                             div()
                                                 .mt(px(2.))
                                                 .font_family("Microsoft YaHei")
-                                                .text_size(px(14.))
-                                                .line_height(px(24.))
+                                                .text_size(crate::ui::fs(14.))
+                                                .line_height(crate::ui::fs(24.))
                                                 .text_color(if is_active { p.soft } else { p.dim })
                                                 .child(c.zh.clone().unwrap_or_default()),
                                         )
@@ -668,7 +668,7 @@ impl AppState {
                     p.accent_ink,
                 ))
                 .when(on, |d| d.bg(p.accent.opacity(0.07)))
-                .text_size(px(11.))
+                .text_size(crate::ui::fs(11.))
                 .font_family(MONO)
                 .text_color(if on { p.accent } else { p.soft })
                 .cursor_pointer()
@@ -697,7 +697,7 @@ impl AppState {
                     .child(
                         div()
                             .font_family("Consolas")
-                            .text_size(px(11.))
+                            .text_size(crate::ui::fs(11.))
                             .text_color(p.soft)
                             .child(clock(self.library.elapsed())),
                     )
@@ -857,7 +857,7 @@ impl AppState {
                                     .border_color(if in_ad { ad_c } else { line })
                                     .bg(p.panel)
                                     .font_family("Consolas")
-                                    .text_size(px(10.))
+                                    .text_size(crate::ui::fs(10.))
                                     .text_color(if in_ad { ad_c } else { ink })
                                     .child(label)
                             })),
@@ -865,7 +865,7 @@ impl AppState {
                     .child(
                         div()
                             .font_family("Consolas")
-                            .text_size(px(11.))
+                            .text_size(crate::ui::fs(11.))
                             .text_color(p.dim)
                             .child(clock(duration)),
                     ),
@@ -901,7 +901,7 @@ impl AppState {
                             .gap(px(3.))
                             .child(
                                 div()
-                                    .text_size(px(15.))
+                                    .text_size(crate::ui::fs(15.))
                                     .font_weight(gpui::FontWeight::SEMIBOLD)
                                     .text_color(p.ink)
                                     .whitespace_nowrap()
@@ -910,7 +910,7 @@ impl AppState {
                             )
                             .child(
                                 div()
-                                    .text_size(px(10.))
+                                    .text_size(crate::ui::fs(10.))
                                     .text_color(p.dim)
                                     .whitespace_nowrap()
                                     .overflow_hidden()
@@ -955,7 +955,7 @@ impl AppState {
                                     .items_center()
                                     .justify_center()
                                     .font_family(MONO)
-                                    .text_size(px(11.))
+                                    .text_size(crate::ui::fs(11.))
                                     .text_color(self.rt.motion().hover_color(
                                         "rdx-back15",
                                         p.muted,
@@ -1011,7 +1011,7 @@ impl AppState {
                                     .items_center()
                                     .justify_center()
                                     .font_family(MONO)
-                                    .text_size(px(11.))
+                                    .text_size(crate::ui::fs(11.))
                                     .text_color(self.rt.motion().hover_color(
                                         "rdx-fwd30",
                                         p.muted,
@@ -1104,7 +1104,7 @@ impl AppState {
                                 p.line,
                                 p.accent_ink,
                             ))
-                            .text_size(px(12.))
+                            .text_size(crate::ui::fs(12.))
                             .text_color(p.soft)
                             .cursor_pointer()
                             .child(self.rt.motion().hover_probe("rdx-clip", "rdx-clip"))
@@ -1203,7 +1203,7 @@ impl AppState {
                 .border_1()
                 .border_color(p.accent.opacity(0.38))
                 .bg(p.panel2)
-                .text_size(px(11.5))
+                .text_size(crate::ui::fs(11.5))
                 .text_color(p.ink)
                 .cursor_pointer()
                 .shadow(vec![

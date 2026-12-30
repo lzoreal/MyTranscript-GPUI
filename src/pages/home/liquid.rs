@@ -45,7 +45,7 @@ impl AppState {
                 .child(
                     div()
                         .flex_1()
-                        .text_size(px(14.))
+                        .text_size(crate::ui::fs(14.))
                         .text_color(p.muted)
                         .child("在播客和单集里搜索…"),
                 )
@@ -83,7 +83,7 @@ impl AppState {
                 .child(
                     div()
                         .flex_1()
-                        .text_size(px(13.5))
+                        .text_size(crate::ui::fs(13.5))
                         .text_color(p.muted)
                         .child("在播客和单集里搜索…"),
                 )
@@ -111,7 +111,7 @@ impl AppState {
             .min_w(px(0.))
             .child(
                 div()
-                    .text_size(px(10.5))
+                    .text_size(crate::ui::fs(10.5))
                     .font_family("Consolas")
                     .font_weight(FontWeight::BOLD)
                     .text_color(p.accent)
@@ -123,9 +123,9 @@ impl AppState {
             .child(
                 div()
                     .mt(px(if light { 9. } else { 14. }))
-                    .line_height(px(72.))
+                    .line_height(crate::ui::fs(72.))
                     .font_family(p.font())
-                    .text_size(px(if light { 70. } else { 74. }))
+                    .text_size(crate::ui::fs(if light { 70. } else { 74. }))
                     .font_weight(if light {
                         FontWeight::MEDIUM
                     } else {
@@ -136,9 +136,9 @@ impl AppState {
             )
             .child(
                 div()
-                    .line_height(px(72.))
+                    .line_height(crate::ui::fs(72.))
                     .font_family(p.font())
-                    .text_size(px(if light { 70. } else { 74. }))
+                    .text_size(crate::ui::fs(if light { 70. } else { 74. }))
                     .font_weight(if light {
                         FontWeight::MEDIUM
                     } else {
@@ -195,7 +195,7 @@ impl AppState {
             })
             .child(
                 div()
-                    .text_size(px(10.5))
+                    .text_size(crate::ui::fs(10.5))
                     .font_family("Consolas")
                     .font_weight(FontWeight::BOLD)
                     .text_color(p.accent)
@@ -207,14 +207,14 @@ impl AppState {
                     .flex()
                     .items_end()
                     .gap(px(8.))
-                    .text_size(px(12.))
+                    .text_size(crate::ui::fs(12.))
                     .text_color(p.muted)
                     .child("你的订阅")
                     .child(
                         div()
                             .font_family(p.font())
-                            .text_size(px(36.))
-                            .line_height(px(36.))
+                            .text_size(crate::ui::fs(36.))
+                            .line_height(crate::ui::fs(36.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(if light { p.accent } else { p.accent2 })
                             .child(format!("{n_subs}")),
@@ -341,7 +341,7 @@ impl AppState {
                         .child(
                             div()
                                 .font_family(p.font())
-                                .text_size(px(if light { 25. } else { 26. }))
+                                .text_size(crate::ui::fs(if light { 25. } else { 26. }))
                                 .font_weight(if light {
                                     FontWeight::MEDIUM
                                 } else {
@@ -354,7 +354,7 @@ impl AppState {
                         .child(
                             div()
                                 .mt(px(if light { 6. } else { 7. }))
-                                .text_size(px(if light { 11.5 } else { 12.5 }))
+                                .text_size(crate::ui::fs(if light { 11.5 } else { 12.5 }))
                                 .text_color(p.muted)
                                 .child(format!(
                                     "{} · 已听 {} / {}",
@@ -403,7 +403,7 @@ impl AppState {
                 .rounded(px(20.))
                 .border_1()
                 .border_color(p.line2)
-                .text_size(px(12.5))
+                .text_size(crate::ui::fs(12.5))
                 .text_color(p.muted)
                 .child("还没有收听记录。")
         };
@@ -427,14 +427,14 @@ impl AppState {
                     .justify_between()
                     .child(
                         div()
-                            .text_size(px(17.))
+                            .text_size(crate::ui::fs(17.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(p.ink)
                             .child("继续收听"),
                     )
                     .child(
                         div()
-                            .text_size(px(11.5))
+                            .text_size(crate::ui::fs(11.5))
                             .text_color(p.muted)
                             .child("上次停在这里"),
                     ),

@@ -125,7 +125,7 @@ impl AppState {
                             }))
                             .child(
                                 div()
-                                    .text_size(px(13.5))
+                                    .text_size(crate::ui::fs(13.5))
                                     .font_weight(gpui::FontWeight::SEMIBOLD)
                                     .text_color(p.bright)
                                     .overflow_hidden()
@@ -134,7 +134,7 @@ impl AppState {
                             )
                             .child(
                                 div()
-                                    .text_size(px(11.))
+                                    .text_size(crate::ui::fs(11.))
                                     .font_family(mono)
                                     .text_color(p.muted)
                                     .overflow_hidden()
@@ -209,7 +209,7 @@ impl AppState {
                             .child(
                                 div().flex().justify_end().child(
                                     div()
-                                        .text_size(px(11.))
+                                        .text_size(crate::ui::fs(11.))
                                         .font_family(mono)
                                         .text_color(p.dim)
                                         .child(format!("{} / {}", clock(cur), clock(total as f32))),
@@ -336,7 +336,7 @@ impl AppState {
                                     }))
                                     .child(
                                         div()
-                                            .text_size(px(13.))
+                                            .text_size(crate::ui::fs(13.))
                                             .font_weight(gpui::FontWeight::MEDIUM)
                                             .text_color(p.bright)
                                             .overflow_hidden()
@@ -346,7 +346,7 @@ impl AppState {
                                     .child(
                                         div()
                                             .font_family(mono)
-                                            .text_size(px(10.5))
+                                            .text_size(crate::ui::fs(10.5))
                                             .text_color(p.muted)
                                             .overflow_hidden()
                                             .whitespace_nowrap()
@@ -437,7 +437,7 @@ impl AppState {
                                         div().flex().justify_end().child(
                                             div()
                                                 .font_family(mono)
-                                                .text_size(px(10.5))
+                                                .text_size(crate::ui::fs(10.5))
                                                 .text_color(p.muted)
                                                 .child(format!(
                                                     "{} / {}",
@@ -604,14 +604,14 @@ impl AppState {
                             .min_w_0()
                             .child(
                                 div()
-                                    .text_size(px(11.))
+                                    .text_size(crate::ui::fs(11.))
                                     .text_color(p.muted)
                                     .child(ui::tracked(&ep.show.to_uppercase())),
                             )
                             .child(
                                 div()
                                     .font_family(p.font())
-                                    .text_size(px(12.5))
+                                    .text_size(crate::ui::fs(12.5))
                                     .text_color(p.ink)
                                     .overflow_hidden()
                                     .child(title_line.clone()),
@@ -679,8 +679,8 @@ impl AppState {
                         .border_color(p.line)
                         .bg(p.overlay_bg())
                         .text_color(p.ink)
-                        .text_size(px(12.))
-                        .line_height(px(17.4))
+                        .text_size(crate::ui::fs(12.))
+                        .line_height(crate::ui::fs(17.4))
                         .text_align(gpui::TextAlign::Center)
                         .shadow(vec![
                             gpui::BoxShadow::new(px(0.), px(16.), p.shadow().into())
@@ -706,7 +706,7 @@ impl AppState {
                                             .rounded(px(4.))
                                             .border_1()
                                             .border_color(p.line)
-                                            .text_size(px(11.))
+                                            .text_size(crate::ui::fs(11.))
                                             .text_color(p.accent)
                                             .cursor_pointer()
                                             .child(self.rt.motion().hover_wash(

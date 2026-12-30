@@ -58,7 +58,7 @@ impl AppState {
             .gap(px(6.))
             .px(px(26.))
             .py(px(8.))
-            .child(div().text_size(px(10.5)).text_color(p.dim).child(title))
+            .child(div().text_size(crate::ui::fs(10.5)).text_color(p.dim).child(title))
             .child(self.spk_chip(p, "全部".to_string(), None, active.is_none(), cx));
         for sp in &speakers {
             let name = self.speaker_name(sp);
@@ -90,7 +90,7 @@ impl AppState {
                 .pb(px(8.))
                 .child(
                     div()
-                        .text_size(px(10.5))
+                        .text_size(crate::ui::fs(10.5))
                         .text_color(p.dim)
                         .child(format!("给「{cur_name}」改名（Enter 保存 · Esc 取消）")),
                 )
@@ -144,7 +144,7 @@ impl AppState {
                 .border_1()
                 .border_color(if active { p.accent } else { p.line })
                 .cursor_pointer()
-                .text_size(px(10.5))
+                .text_size(crate::ui::fs(10.5))
                 .text_color(if active {
                     p.accent.into()
                 } else {
@@ -170,7 +170,7 @@ impl AppState {
                 .border_1()
                 .border_color(p.line)
                 .cursor_pointer()
-                .text_size(px(10.5))
+                .text_size(crate::ui::fs(10.5))
                 .text_color(
                     self.rt
                         .motion()

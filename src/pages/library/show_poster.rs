@@ -151,16 +151,16 @@ impl AppState {
             .child(
                 div()
                     .mb(px(10.))
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .font_weight(FontWeight::EXTRA_BOLD)
                     .text_color(p.accent)
                     .child(ui::tracked(eyebrow)),
             )
             .child(
                 div()
-                    .line_height(px(h1_size * 0.98))
+                    .line_height(crate::ui::fs(h1_size * 0.98))
                     .font_family(p.font())
-                    .text_size(px(h1_size))
+                    .text_size(crate::ui::fs(h1_size))
                     .font_weight(FontWeight::EXTRA_BOLD)
                     .text_color(p.ink)
                     .line_clamp(1)
@@ -169,7 +169,7 @@ impl AppState {
             .child(
                 div()
                     .mt(px(10.))
-                    .text_size(px(12.5))
+                    .text_size(crate::ui::fs(12.5))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(p.muted)
                     .child(format!("{total} 集{suffix}")),
@@ -199,7 +199,7 @@ impl AppState {
             .bg(crate::theme::tokens::fixed_rgba_00000075())
             .border_1()
             .border_color(crate::theme::tokens::fixed_rgba_ffffff24())
-            .text_size(px(12.))
+            .text_size(crate::ui::fs(12.))
             .text_color(p.ink)
             .cursor_pointer()
             .child(self.rt.motion().hover_wash(
@@ -271,7 +271,7 @@ impl AppState {
             rows = rows.child(
                 div()
                     .py(px(22.))
-                    .text_size(px(12.5))
+                    .text_size(crate::ui::fs(12.5))
                     .text_color(p.muted)
                     .child(if n == 0 {
                         "还没有读取单集。"
@@ -309,7 +309,7 @@ impl AppState {
                             .bg(p.accent_soft())
                     })
                     .when(!active, |d| d.bg(p.panel))
-                    .text_size(px(11.5))
+                    .text_size(crate::ui::fs(11.5))
                     .text_color(if active { p.accent } else { p.muted })
                     .cursor_pointer()
                     .child(label)
@@ -339,7 +339,7 @@ impl AppState {
                     .border_color(p.line)
                     .rounded(px(8.))
                     .bg(p.panel)
-                    .text_size(px(10.5))
+                    .text_size(crate::ui::fs(10.5))
                     .text_color(p.muted)
                     .when(feed_loading, |d| d.opacity(0.62))
                     .when(!feed_loading, |d| d.cursor_pointer())
@@ -356,7 +356,7 @@ impl AppState {
         };
         let count_el = div()
             .font_family(MONO)
-            .text_size(px(11.5))
+            .text_size(crate::ui::fs(11.5))
             .font_weight(FontWeight::MEDIUM)
             .text_color(crate::theme::tokens::fixed_rgba_f7f4ee73())
             .child(count_label);
@@ -377,7 +377,7 @@ impl AppState {
                 d.child(
                     div()
                         .mt(px(10.))
-                        .text_size(px(11.5))
+                        .text_size(crate::ui::fs(11.5))
                         .text_color(p.accent)
                         .child(format!("读取 feed 失败：{err}")),
                 )

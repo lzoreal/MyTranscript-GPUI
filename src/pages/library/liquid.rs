@@ -123,7 +123,7 @@ impl AppState {
                     .flex_col()
                     .items_center()
                     .gap(px(8.))
-                    .text_size(px(12.5))
+                    .text_size(crate::ui::fs(12.5))
                     .text_color(p.dim)
                     .child(if query_empty {
                         "还没有订阅。"
@@ -235,8 +235,8 @@ impl AppState {
                         .min_w(px(0.))
                         .mt(px(12.))
                         .overflow_hidden()
-                        .text_size(px(15.5))
-                        .line_height(px(21.))
+                        .text_size(crate::ui::fs(15.5))
+                        .line_height(crate::ui::fs(21.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(p.ink)
                         .line_clamp(2)
@@ -248,7 +248,7 @@ impl AppState {
                         .min_w(px(0.))
                         .mt(px(4.))
                         .overflow_hidden()
-                        .text_size(px(11.5))
+                        .text_size(crate::ui::fs(11.5))
                         .text_color(p.muted)
                         .child(meta),
                 )
@@ -259,8 +259,8 @@ impl AppState {
                         .mt(px(8.))
                         .h(px(36.))
                         .overflow_hidden()
-                        .text_size(px(11.5))
-                        .line_height(px(17.))
+                        .text_size(crate::ui::fs(11.5))
+                        .line_height(crate::ui::fs(17.))
                         .text_color(p.soft)
                         .line_clamp(2)
                         .child(desc_short),
@@ -285,7 +285,7 @@ impl AppState {
                                 } else {
                                     crate::theme::tokens::fixed_rgba_ffffff12()
                                 })
-                                .text_size(px(10.5))
+                                .text_size(crate::ui::fs(10.5))
                                 .text_color(p.muted)
                                 .child("网页版仅音频"),
                         )
@@ -301,7 +301,7 @@ impl AppState {
                                 } else {
                                     crate::theme::tokens::fixed_rgba_ffffff12()
                                 })
-                                .text_size(px(10.5))
+                                .text_size(crate::ui::fs(10.5))
                                 .text_color(p.muted)
                                 .child(format!("{} 集", show.episodes)),
                         ),
@@ -310,8 +310,8 @@ impl AppState {
                     div()
                         .w(px(text_w))
                         .mt(px(10.))
-                        .text_size(px(11.))
-                        .line_height(px(16.))
+                        .text_size(crate::ui::fs(11.))
+                        .line_height(crate::ui::fs(16.))
                         .text_color(p.muted)
                         .whitespace_nowrap()
                         .text_ellipsis()
@@ -338,7 +338,7 @@ impl AppState {
                             } else {
                                 crate::theme::tokens::white_04()
                             })
-                            .text_size(px(11.))
+                            .text_size(crate::ui::fs(11.))
                             .text_color(p.soft)
                             .child("管理中"),
                     ),

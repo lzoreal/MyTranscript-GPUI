@@ -77,7 +77,7 @@ impl AppState {
                             .w(px(25.))
                             .flex_none()
                             .font_family("Consolas")
-                            .text_size(px(10.))
+                            .text_size(crate::ui::fs(10.))
                             .text_color(if is_current { p.accent } else { p.dim })
                             .child(format!("{:02}", i + 1)),
                     )
@@ -105,8 +105,8 @@ impl AppState {
                             .child(
                                 div()
                                     .font_family(p.font())
-                                    .text_size(px(12.5))
-                                    .line_height(px(18.125))
+                                    .text_size(crate::ui::fs(12.5))
+                                    .line_height(crate::ui::fs(18.125))
                                     .font_weight(FontWeight::NORMAL)
                                     .text_color(p.ink)
                                     .overflow_hidden()
@@ -114,7 +114,7 @@ impl AppState {
                             )
                             .child(
                                 div()
-                                    .text_size(px(11.))
+                                    .text_size(crate::ui::fs(11.))
                                     .text_color(p.muted)
                                     .overflow_hidden()
                                     .child(format!(
@@ -129,7 +129,7 @@ impl AppState {
                         div()
                             .flex_none()
                             .font_family("Consolas")
-                            .text_size(px(11.))
+                            .text_size(crate::ui::fs(11.))
                             .text_color(p.muted)
                             .whitespace_nowrap()
                             .child(clock(ep.seconds as f32)),
@@ -144,7 +144,7 @@ impl AppState {
                             .items_center()
                             .justify_center()
                             .rounded(p.r(6.))
-                            .text_size(px(16.))
+                            .text_size(crate::ui::fs(16.))
                             .text_color(p.dim)
                             .cursor_grab()
                             .child("≡")
@@ -220,13 +220,13 @@ impl AppState {
                                     .gap(px(2.))
                                     .child(
                                         div()
-                                            .text_size(px(12.5))
+                                            .text_size(crate::ui::fs(12.5))
                                             .text_color(p.ink)
                                             .child(format!("{} · 命中 {} 集", r.name, hits)),
                                     )
                                     .child(
                                         div()
-                                            .text_size(px(10.5))
+                                            .text_size(crate::ui::fs(10.5))
                                             .text_color(p.muted)
                                             .child(r.summary()),
                                     ),
@@ -369,7 +369,7 @@ impl AppState {
             rrows = rrows.child(
                 div()
                     .py(px(14.))
-                    .text_size(px(11.5))
+                    .text_size(crate::ui::fs(11.5))
                     .text_color(p.muted)
                     .child("还没有智能规则。"),
             );
@@ -400,7 +400,7 @@ impl AppState {
                 rr = rr.child(
                     div()
                         .py(px(12.))
-                        .text_size(px(11.5))
+                        .text_size(crate::ui::fs(11.5))
                         .text_color(p.muted)
                         .child("还没有个人电台。"),
                 );
@@ -427,7 +427,7 @@ impl AppState {
                                 .flex_none()
                                 .w(px(18.))
                                 .font_family("Consolas")
-                                .text_size(px(10.))
+                                .text_size(crate::ui::fs(10.))
                                 .text_color(p.dim)
                                 .child(format!("{:02}", i + 1)),
                         )
@@ -435,16 +435,16 @@ impl AppState {
                             div()
                                 .flex_none()
                                 .font_family("Consolas")
-                                .text_size(px(10.5))
+                                .text_size(crate::ui::fs(10.5))
                                 .text_color(p.accent)
                                 .child(stamp),
                         )
-                        .child(div().flex_1().min_w_0().text_size(px(12.)).child(text))
+                        .child(div().flex_1().min_w_0().text_size(crate::ui::fs(12.)).child(text))
                         .child(
                             div()
                                 .flex_none()
                                 .font_family("Consolas")
-                                .text_size(px(10.))
+                                .text_size(crate::ui::fs(10.))
                                 .text_color(p.dim)
                                 .child(format!("+{dur}")),
                         )

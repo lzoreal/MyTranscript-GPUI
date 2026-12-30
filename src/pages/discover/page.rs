@@ -150,7 +150,7 @@ impl AppState {
                     } else {
                         crate::theme::tokens::clear()
                     })
-                    .text_size(px(13.))
+                    .text_size(crate::ui::fs(13.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(if on { p.accent } else { p.muted })
                     .cursor_pointer()
@@ -216,7 +216,7 @@ impl AppState {
                     .child(
                         div()
                             .when(mono, |d| d.font_family("Consolas"))
-                            .text_size(px(14.))
+                            .text_size(crate::ui::fs(14.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(if mono { p.bright } else { p.ink })
                             .child(title.to_string()),
@@ -224,7 +224,7 @@ impl AppState {
                     .child(
                         div()
                             .when(mono, |d| d.font_family("Consolas"))
-                            .text_size(px(10.5))
+                            .text_size(crate::ui::fs(10.5))
                             .text_color(p.muted)
                             .child(tail),
                     );
@@ -251,12 +251,12 @@ impl AppState {
                     .pb(px(12.))
                     .child(
                         div()
-                            .text_size(px(14.))
+                            .text_size(crate::ui::fs(14.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(title_c)
                             .child(title.to_string()),
                     )
-                    .child(div().text_size(px(11.)).text_color(tail_c).child(tail));
+                    .child(div().text_size(crate::ui::fs(11.)).text_color(tail_c).child(tail));
             }
             if poster {
                 // 真壳 `.card-pad` / `.section-title`：标题 15/19.5 EXTRA_BOLD，
@@ -270,13 +270,13 @@ impl AppState {
                     .mb(px(13.))
                     .child(
                         div()
-                            .line_height(px(19.5))
-                            .text_size(px(15.))
+                            .line_height(crate::ui::fs(19.5))
+                            .text_size(crate::ui::fs(15.))
                             .font_weight(FontWeight::EXTRA_BOLD)
                             .text_color(p.ink)
                             .child(title.to_string()),
                     )
-                    .child(div().text_size(px(11.)).text_color(p.muted).child(tail));
+                    .child(div().text_size(crate::ui::fs(11.)).text_color(p.muted).child(tail));
             }
             div()
                 .flex()
@@ -288,14 +288,14 @@ impl AppState {
                 .border_color(p.line)
                 .child(
                     div()
-                        .text_size(px(11.5))
+                        .text_size(crate::ui::fs(11.5))
                         .text_color(p.muted)
                         .child(title.to_string()),
                 )
                 .child(
                     div()
                         .font_family(if poster { p.font() } else { "Consolas" })
-                        .text_size(px(if poster { 11.5 } else { 10. }))
+                        .text_size(crate::ui::fs(if poster { 11.5 } else { 10. }))
                         .text_color(if poster { p.muted } else { p.dim })
                         .child(if poster {
                             tail.to_string()
@@ -370,7 +370,7 @@ impl AppState {
                     .cursor_text()
                     .child(
                         div()
-                            .text_size(px(12.5))
+                            .text_size(crate::ui::fs(12.5))
                             .text_color(p.dim)
                             .child(placeholder.to_string()),
                     );
@@ -390,7 +390,7 @@ impl AppState {
                 .child(icons::icon("search", 13., p.muted))
                 .child(
                     div()
-                        .text_size(px(12.5))
+                        .text_size(crate::ui::fs(12.5))
                         .text_color(p.dim)
                         .child(placeholder.to_string()),
                 )
@@ -420,8 +420,8 @@ impl AppState {
                 .items_center()
                 .justify_center()
                 .bg(go_accent)
-                .line_height(px(11.))
-                .text_size(px(11.))
+                .line_height(crate::ui::fs(11.))
+                .text_size(crate::ui::fs(11.))
                 .text_color(if light {
                     crate::theme::tokens::fixed_rgb_ffffffff()
                 } else if mono {
@@ -532,11 +532,11 @@ impl AppState {
                                     d.h(px(30.))
                                         .px(px(10.))
                                         .bg(crate::theme::tokens::clear())
-                                        .line_height(px(11.))
-                                        .text_size(px(11.))
+                                        .line_height(crate::ui::fs(11.))
+                                        .text_size(crate::ui::fs(11.))
                                 })
                                 .when(!pstyle, |d| {
-                                    d.h(px(28.)).px(px(11.)).bg(p.panel).text_size(px(11.5))
+                                    d.h(px(28.)).px(px(11.)).bg(p.panel).text_size(crate::ui::fs(11.5))
                                 })
                                 .text_color(self.rt.motion().hover_color(
                                     format!("dcq-{i}"),
@@ -572,7 +572,7 @@ impl AppState {
             online_body = online_body.child(
                 div()
                     .py(px(18.))
-                    .text_size(px(12.))
+                    .text_size(crate::ui::fs(12.))
                     .text_color(p.muted)
                     .child(format!("正在检索「{}」…", term)),
             );
@@ -587,7 +587,7 @@ impl AppState {
                         .child(
                             div()
                                 .when(pstyle, |d| {
-                                    d.line_height(px(17.6)).text_size(px(11.)).text_color(
+                                    d.line_height(crate::ui::fs(17.6)).text_size(crate::ui::fs(11.)).text_color(
                                         if light {
                                             p.muted
                                         } else {
@@ -595,14 +595,14 @@ impl AppState {
                                         },
                                     )
                                 })
-                                .when(!pstyle, |d| d.text_size(px(11.5)).text_color(p.dim))
+                                .when(!pstyle, |d| d.text_size(crate::ui::fs(11.5)).text_color(p.dim))
                                 .child(format!("「{}」没有搜到节目。", term)),
                         ),
                 );
             }
         } else {
             online_body =
-                online_body.child(div().text_size(px(11.)).text_color(p.dim).child(format!(
+                online_body.child(div().text_size(crate::ui::fs(11.)).text_color(p.dim).child(format!(
                     "「{}」· {} 个结果",
                     term,
                     hits.len()
@@ -638,21 +638,21 @@ impl AppState {
                             .gap(px(2.))
                             .child(
                                 div()
-                                    .text_size(px(12.5))
+                                    .text_size(crate::ui::fs(12.5))
                                     .text_color(p.ink)
                                     .overflow_hidden()
                                     .child(r.name.clone()),
                             )
                             .child(
                                 div()
-                                    .text_size(px(10.5))
+                                    .text_size(crate::ui::fs(10.5))
                                     .text_color(p.dim)
                                     .overflow_hidden()
                                     .child(r.artist.clone()),
                             ),
                     );
                 if on {
-                    row = row.child(div().text_size(px(11.)).text_color(p.muted).child("已订阅"));
+                    row = row.child(div().text_size(crate::ui::fs(11.)).text_color(p.muted).child("已订阅"));
                 } else {
                     row = row.child(
                         ui::pill_button(self.rt.motion(), p, "订阅", false)
@@ -715,8 +715,8 @@ impl AppState {
                     } else {
                         crate::theme::tokens::fixed_rgba_ffffff0b()
                     })
-                    .line_height(px(12.5))
-                    .text_size(px(12.5))
+                    .line_height(crate::ui::fs(12.5))
+                    .text_size(crate::ui::fs(12.5))
                     .when(mono, |d| d.font_family("Consolas"))
                     .text_color(p.ink)
                     .when(maxi, |d| {
@@ -731,7 +731,7 @@ impl AppState {
                     .px(px(10.))
                     .border_1()
                     .border_color(p.line)
-                    .text_size(px(11.5))
+                    .text_size(crate::ui::fs(11.5))
                     .text_color(p.soft);
             }
             let d = d.child(div().child(label));
@@ -845,7 +845,7 @@ impl AppState {
                             .child(
                                 div()
                                     .font_family(p.font())
-                                    .text_size(px(13.))
+                                    .text_size(crate::ui::fs(13.))
                                     .font_weight(FontWeight::BOLD)
                                     .whitespace_nowrap()
                                     .overflow_hidden()
@@ -854,7 +854,7 @@ impl AppState {
                             )
                             .child(
                                 div()
-                                    .text_size(px(10.5))
+                                    .text_size(crate::ui::fs(10.5))
                                     .text_color(p.muted)
                                     .whitespace_nowrap()
                                     .overflow_hidden()
@@ -875,13 +875,13 @@ impl AppState {
                                     .items_center()
                                     .justify_between()
                                     .mt(px(6.))
-                                    .child(div().text_size(px(10.)).text_color(p.dim).child(
+                                    .child(div().text_size(crate::ui::fs(10.)).text_color(p.dim).child(
                                         format!("{} 集 · {} 篇", show.episodes, show.transcripts),
                                     ))
                                     .child(
                                         div()
                                             .id(format!("dsub-{}", sub_slug))
-                                            .text_size(px(11.))
+                                            .text_size(crate::ui::fs(11.))
                                             .text_color(if on { p.muted } else { p.accent2 })
                                             .cursor_pointer()
                                             .child(if on { "已订阅" } else { "订阅" })
@@ -998,15 +998,15 @@ impl AppState {
                             .mb(px(13.))
                             .child(
                                 div()
-                                    .line_height(px(19.5))
-                                    .text_size(px(15.))
+                                    .line_height(crate::ui::fs(19.5))
+                                    .text_size(crate::ui::fs(15.))
                                     .font_weight(FontWeight::EXTRA_BOLD)
                                     .text_color(p.ink)
                                     .child("站外订阅"),
                             )
                             .child(
                                 div()
-                                    .text_size(px(11.))
+                                    .text_size(crate::ui::fs(11.))
                                     .text_color(p.muted)
                                     .child(format!("{} 个 · 仅音频", ext_n)),
                             ),

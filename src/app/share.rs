@@ -134,7 +134,7 @@ impl AppState {
                 .rounded(p.r(6.))
                 .border_1()
                 .border_color(p.line)
-                .text_size(px(12.))
+                .text_size(crate::ui::fs(12.))
                 .text_color(p.ink)
                 .cursor_pointer()
                 .child(

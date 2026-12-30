@@ -20,8 +20,8 @@ impl AppState {
             .px(px(14.))
             .pt(px(12.))
             .pb(px(18.))
-            .text_size(px(FS))
-            .line_height(px(LH))
+            .text_size(crate::ui::fs(FS))
+            .line_height(crate::ui::fs(LH))
             .text_color(p.muted);
 
         let Some(cue) = cue else {
@@ -34,8 +34,8 @@ impl AppState {
 
         body = body.child(
             div()
-                .text_size(px(14.))
-                .line_height(px(22.4))
+                .text_size(crate::ui::fs(14.))
+                .line_height(crate::ui::fs(22.4))
                 .font_family(p.font())
                 .text_color(p.bright)
                 .child(cue.en.clone()),

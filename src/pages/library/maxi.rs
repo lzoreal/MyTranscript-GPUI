@@ -37,7 +37,7 @@ impl AppState {
                     .items_start()
                     .child(
                         div()
-                            .text_size(px(11.))
+                            .text_size(crate::ui::fs(11.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(p.accent)
                             .child(ui::tracked("YOUR COLLECTION")),
@@ -46,7 +46,7 @@ impl AppState {
                         div()
                             .mt(px(6.))
                             .font_family("Segoe UI")
-                            .text_size(px(28.))
+                            .text_size(crate::ui::fs(28.))
                             .font_weight(FontWeight::EXTRA_BOLD)
                             .text_color(ink)
                             .child("播客库"),
@@ -54,7 +54,7 @@ impl AppState {
                     .child(
                         div()
                             .mt(px(6.))
-                            .text_size(px(13.))
+                            .text_size(crate::ui::fs(13.))
                             .text_color(dim)
                             .child(format!("{subs} 个订阅")),
                     ),
@@ -74,7 +74,7 @@ impl AppState {
                             .border_color(ink)
                             .flex()
                             .items_center()
-                            .text_size(px(12.))
+                            .text_size(crate::ui::fs(12.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(ink)
                             .cursor_pointer()
@@ -94,7 +94,7 @@ impl AppState {
                             .border_color(ink)
                             .flex()
                             .items_center()
-                            .text_size(px(12.))
+                            .text_size(crate::ui::fs(12.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(ink)
                             .cursor_pointer()
@@ -111,7 +111,7 @@ impl AppState {
                             .border_color(ink)
                             .flex()
                             .items_center()
-                            .text_size(px(12.))
+                            .text_size(crate::ui::fs(12.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(ink)
                             .cursor_pointer()
@@ -127,7 +127,7 @@ impl AppState {
                             .bg(ink)
                             .flex()
                             .items_center()
-                            .text_size(px(12.))
+                            .text_size(crate::ui::fs(12.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(crate::theme::tokens::fixed_rgb_ffffff())
                             .cursor_pointer()
@@ -233,7 +233,7 @@ impl AppState {
                     div()
                         .mt(px(10.))
                         .font_family("Segoe UI")
-                        .text_size(px(14.))
+                        .text_size(crate::ui::fs(14.))
                         .font_weight(FontWeight::BOLD)
                         .text_color(ink)
                         .line_clamp(2)
@@ -242,7 +242,7 @@ impl AppState {
                 .child(
                     div()
                         .mt(px(4.))
-                        .text_size(px(11.))
+                        .text_size(crate::ui::fs(11.))
                         .text_color(dim)
                         .child(meta),
                 )
@@ -251,8 +251,8 @@ impl AppState {
                         .mt(px(8.))
                         .h(px(54.))
                         .w(px(card_w - 24.))
-                        .text_size(px(12.))
-                        .line_height(px(18.))
+                        .text_size(crate::ui::fs(12.))
+                        .line_height(crate::ui::fs(18.))
                         .text_color(dim)
                         .child(desc),
                 )
@@ -268,7 +268,7 @@ impl AppState {
                                 .py(px(3.))
                                 .rounded(px(2.))
                                 .bg(crate::theme::tokens::fixed_rgb_f3f2ec())
-                                .text_size(px(10.5))
+                                .text_size(crate::ui::fs(10.5))
                                 .text_color(dim)
                                 .child("网页版仅音频"),
                         )
@@ -278,7 +278,7 @@ impl AppState {
                                 .py(px(3.))
                                 .rounded(px(2.))
                                 .bg(crate::theme::tokens::fixed_rgb_f3f2ec())
-                                .text_size(px(10.5))
+                                .text_size(crate::ui::fs(10.5))
                                 .text_color(dim)
                                 .child(format!("{} 集", show.episodes)),
                         ),
@@ -286,7 +286,7 @@ impl AppState {
                 .child(
                     div()
                         .mt(px(10.))
-                        .text_size(px(11.))
+                        .text_size(crate::ui::fs(11.))
                         .text_color(dim)
                         .whitespace_nowrap()
                         .overflow_hidden()
@@ -304,7 +304,7 @@ impl AppState {
                             .border_color(ink)
                             .flex()
                             .items_center()
-                            .text_size(px(11.5))
+                            .text_size(crate::ui::fs(11.5))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(ink)
                             .child("管理中")
@@ -326,7 +326,7 @@ impl AppState {
                 .gap(px(6.))
                 .child(
                     div()
-                        .text_size(px(14.))
+                        .text_size(crate::ui::fs(14.))
                         .text_color(dim)
                         .child(if query.is_empty() {
                             "还没有订阅。"

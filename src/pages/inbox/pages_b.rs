@@ -29,7 +29,7 @@ impl AppState {
         let con = p.kind == Kind::Console || p.pack.poster();
         let items = self.library.bookmarks().clone();
         let count = div()
-            .text_size(px(11.))
+            .text_size(crate::ui::fs(11.))
             .text_color(p.muted)
             .child(format!("{} 条", items.len()));
         let head = if con {
@@ -120,8 +120,8 @@ impl AppState {
                         div()
                             .flex_none()
                             .font_family("Consolas")
-                            .text_size(px(11.))
-                            .line_height(px(15.))
+                            .text_size(crate::ui::fs(11.))
+                            .line_height(crate::ui::fs(15.))
                             .text_color(p.muted)
                             .child(clock(secs)),
                     )
@@ -135,8 +135,8 @@ impl AppState {
                                 div()
                                     .font_family(p.font())
                                     .font_weight(gpui::FontWeight::MEDIUM)
-                                    .text_size(px(if con { 15. } else { 12.5 }))
-                                    .line_height(px(if con { 20. } else { 18. }))
+                                    .text_size(crate::ui::fs(if con { 15. } else { 12.5 }))
+                                    .line_height(crate::ui::fs(if con { 20. } else { 18. }))
                                     .text_color(p.ink)
                                     .overflow_hidden()
                                     .child(format!("“{}”", short(&b.en, 72))),
@@ -145,8 +145,8 @@ impl AppState {
                                 div()
                                     .mt(px(4.))
                                     .font_family("Consolas")
-                                    .text_size(px(11.))
-                                    .line_height(px(14.))
+                                    .text_size(crate::ui::fs(11.))
+                                    .line_height(crate::ui::fs(14.))
                                     .text_color(p.muted)
                                     .overflow_hidden()
                                     .child(sub),

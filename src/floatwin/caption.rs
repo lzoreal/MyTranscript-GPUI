@@ -166,8 +166,8 @@ impl Render for CaptionWindow {
             })
             .text_color(color)
             .font_family("Segoe UI")
-            .text_size(px(24.))
-            .line_height(px(34.))
+            .text_size(crate::ui::fs(24.))
+            .line_height(crate::ui::fs(34.))
             .child(div().max_w(px(840.)).text_center().child(body))
     }
 }

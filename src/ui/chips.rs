@@ -8,7 +8,7 @@ pub(crate) fn label_node(p: &Palette, label: &str) -> Div {
         let has_cjk = !label.is_ascii();
         return div()
             .font_family("Consolas")
-            .text_size(px(11.))
+            .text_size(crate::ui::fs(11.))
             .font_weight(gpui::FontWeight::NORMAL)
             .child(if has_cjk {
                 label.to_string()
@@ -22,7 +22,7 @@ pub(crate) fn label_node(p: &Palette, label: &str) -> Div {
         let has_cjk = !label.is_ascii();
         div()
             .font_family("Consolas")
-            .text_size(px(11.))
+            .text_size(crate::ui::fs(11.))
             .font_weight(gpui::FontWeight::NORMAL)
             .child(if has_cjk {
                 label.to_string()
@@ -70,7 +70,7 @@ pub fn badge(p: &Palette, label: &str) -> Div {
         } else {
             p.panel
         })
-        .text_size(px(11.5))
+        .text_size(crate::ui::fs(11.5))
         .text_color(if custom {
             p.recipe_text("badge").unwrap_or(p.muted)
         } else {
@@ -103,7 +103,7 @@ pub fn chip(motion: &crate::motion::Motion, p: &Palette, label: &str, active: bo
         } else {
             px(1.)
         })
-        .text_size(px(11.5))
+        .text_size(crate::ui::fs(11.5))
         .cursor_pointer()
         .child(label_node(p, label));
     if custom {
@@ -192,7 +192,7 @@ pub fn mini_chip_on(
         } else {
             p.line2
         })
-        .text_size(px(11.))
+        .text_size(crate::ui::fs(11.))
         .font_family(crate::pages::MONO)
         .text_color(if on { p.accent } else { p.muted })
         .cursor_pointer()
@@ -242,7 +242,7 @@ pub fn skip_btn(
         )
         .border_1()
         .border_color(crate::theme::tokens::clear())
-        .text_size(px(11.))
+        .text_size(crate::ui::fs(11.))
         .font_family(crate::pages::MONO)
         .text_color(p.muted)
         .cursor_pointer()
@@ -283,7 +283,7 @@ pub fn mini_chip_icon(
         .rounded(if p.sharp { px(0.) } else { px(4.) })
         .border_1()
         .border_color(p.line)
-        .text_size(px(11.))
+        .text_size(crate::ui::fs(11.))
         .text_color(p.muted)
         .cursor_pointer()
         .child(icons::icon(
@@ -331,7 +331,7 @@ pub fn btn_ghost(
         } else {
             p.panel
         })
-        .text_size(px(if mx { 11.5 } else { 12.5 }))
+        .text_size(crate::ui::fs(if mx { 11.5 } else { 12.5 }))
         .font_weight(FontWeight::BOLD)
         .text_color(if mx { p.ink } else { p.muted })
         .cursor_pointer()

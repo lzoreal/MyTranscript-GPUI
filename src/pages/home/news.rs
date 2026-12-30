@@ -31,7 +31,7 @@ impl AppState {
                         div()
                             .mt(px(2.))
                             .font_family(p.font())
-                            .text_size(px(46.))
+                            .text_size(crate::ui::fs(46.))
                             .child("Listen. Read."),
                     )
                     .child(
@@ -51,7 +51,7 @@ impl AppState {
                             .child(
                                 div()
                                     .flex_1()
-                                    .text_size(px(15.))
+                                    .text_size(crate::ui::fs(15.))
                                     .font_family(p.font())
                                     .text_color(p.muted)
                                     .child("在播客和单集里搜索…"),
@@ -68,7 +68,7 @@ impl AppState {
                     .pb(px(4.))
                     .child(
                         div()
-                            .text_size(px(10.5))
+                            .text_size(crate::ui::fs(10.5))
                             .text_color(p.muted)
                             .child(ui::tracked("今日编辑选择")),
                     )
@@ -78,13 +78,13 @@ impl AppState {
                             .flex()
                             .items_end()
                             .gap(px(6.))
-                            .text_size(px(11.))
+                            .text_size(crate::ui::fs(11.))
                             .text_color(p.muted)
                             .child("你的订阅")
                             .child(
                                 div()
                                     .font_family(p.font())
-                                    .text_size(px(24.))
+                                    .text_size(crate::ui::fs(24.))
                                     .text_color(p.accent)
                                     .child(format!("{}", subscribed.len())),
                             )
@@ -110,13 +110,13 @@ impl AppState {
                 .child(
                     div()
                         .font_family(p.font())
-                        .text_size(px(15.))
+                        .text_size(crate::ui::fs(15.))
                         .child(title.to_string()),
                 )
                 .child(
                     div()
                         .font_family(MONO)
-                        .text_size(px(10.5))
+                        .text_size(crate::ui::fs(10.5))
                         .text_color(p.muted)
                         .child(tail.to_string()),
                 )
@@ -182,13 +182,13 @@ impl AppState {
                         div()
                             .mt(px(12.))
                             .font_family(p.font())
-                            .text_size(px(32.))
+                            .text_size(crate::ui::fs(32.))
                             .child(short(&ep.title, 40)),
                     )
                     .child(
                         div()
                             .mt(px(6.))
-                            .text_size(px(11.))
+                            .text_size(crate::ui::fs(11.))
                             .text_color(p.muted)
                             .child(ui::tracked(&format!(
                                 "{} · 还剩 {} 分钟",
@@ -252,14 +252,14 @@ impl AppState {
                             .child(
                                 div()
                                     .font_family(p.font())
-                                    .text_size(px(13.))
+                                    .text_size(crate::ui::fs(13.))
                                     .overflow_hidden()
                                     .child(short(&ep.title, 26)),
                             )
                             .child(
                                 div()
                                     .mt(px(2.))
-                                    .text_size(px(10.5))
+                                    .text_size(crate::ui::fs(10.5))
                                     .text_color(p.muted)
                                     .child(ui::tracked(&ep.show.to_uppercase())),
                             ),
@@ -267,7 +267,7 @@ impl AppState {
                     .child(
                         div()
                             .font_family(MONO)
-                            .text_size(px(10.5))
+                            .text_size(crate::ui::fs(10.5))
                             .text_color(p.muted)
                             .child(duration_label(ep.seconds)),
                     ),
@@ -303,7 +303,7 @@ impl AppState {
                             .flex_1()
                             .min_w_0()
                             .font_family(p.font())
-                            .text_size(px(13.))
+                            .text_size(crate::ui::fs(13.))
                             .overflow_hidden()
                             .child(short(&name, 22)),
                     )
@@ -311,7 +311,7 @@ impl AppState {
                         div()
                             .id(format!("nsub-{}", slug))
                             .font_family(MONO)
-                            .text_size(px(10.5))
+                            .text_size(crate::ui::fs(10.5))
                             .text_color(if on { p.muted } else { p.accent2 })
                             .cursor_pointer()
                             .child(if on { "已订阅" } else { "订阅" })
@@ -334,11 +334,11 @@ impl AppState {
                 .pr(px(12.))
                 .border_t_2()
                 .border_color(p.ink)
-                .child(div().font_family(p.font()).text_size(px(26.)).child(num))
+                .child(div().font_family(p.font()).text_size(crate::ui::fs(26.)).child(num))
                 .child(
                     div()
                         .mt(px(2.))
-                        .text_size(px(10.5))
+                        .text_size(crate::ui::fs(10.5))
                         .text_color(p.muted)
                         .child(ui::tracked(label)),
                 )

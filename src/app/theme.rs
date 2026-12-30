@@ -409,6 +409,9 @@ impl AppState {
 
     /// 自定义主题的页面背景图（按当前亮/暗模式取 `background.light/dark`）。
     pub(crate) fn theme_backdrop(&self, p: &Palette) -> Option<Div> {
+        if self.prefs.eink() {
+            return None;
+        }
         let spec = self.current_theme_spec()?;
         let layer = spec.background.for_mode(p.dark)?;
         let asset = spec.assets.iter().find(|a| a.id == layer.asset)?;
@@ -425,6 +428,9 @@ impl AppState {
     /// 自定义主题的装饰特效层（低动效/强度 0 时自动隐身）。
     /// 当前主题是否启用了需要 tick 推进的装饰特效（关闭动效时返回 false）。
     pub(crate) fn theme_fx_active(&self) -> bool {
+        if self.prefs.eink() {
+            return false;
+        }
         let Some(spec) = self.current_theme_spec() else {
             return false;
         };
@@ -435,6 +441,9 @@ impl AppState {
     }
 
     pub(crate) fn theme_effects_layer(&self, p: &Palette, vw: f32, vh: f32) -> Option<Div> {
+        if self.prefs.eink() {
+            return None;
+        }
         let spec = self.current_theme_spec()?;
         let fx = &spec.effects;
         let kind = match fx.background {
@@ -836,11 +845,12 @@ impl AppState {
     }
 
     pub fn palette(&self) -> Palette {
+        let a11y = self.prefs.accessibility();
         // 启用了自定义主题库里的主题（或节目绑定主题）：直接用 mt-core 解析结果，
         // 不再叠内置主题包或旧 CSS。
         if let Some(id) = self.current_theme_id()
             && let Some(spec) = self.prefs.theme_library().effective_spec(&id)
-            && let Ok(resolved) = spec.resolve(self.current_theme_mode())
+            && let Ok(resolved) = spec.resolve_with_accessibility(self.current_theme_mode(), a11y)
         {
             let mut p = Palette::from_resolved(&resolved);
             if let Some(bg) = &resolved.card_background
@@ -854,6 +864,9 @@ impl AppState {
         let mut p = self.prefs.kind().palette().with_pack(self.prefs.pack());
         // 旧版单槽自定义 CSS 覆盖（兼容路径；可迁成正式主题）。
         p.apply_css(self.prefs.css_override());
+        if !a11y.is_default_visual() {
+            p = p.with_accessibility(a11y);
+        }
         p
     }
 }

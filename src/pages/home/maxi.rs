@@ -39,7 +39,7 @@ impl AppState {
         // ---- 巨字报头 ----
         let mast_head = div()
             .font_family("Segoe UI")
-            .text_size(px(11.))
+            .text_size(crate::ui::fs(11.))
             .font_weight(gpui::FontWeight::BOLD)
             .text_color(p.accent)
             .child(ui::tracked(&format!(
@@ -58,8 +58,8 @@ impl AppState {
                     .mb(px(14.))
                     .font_family("Segoe UI")
                     .font_weight(gpui::FontWeight::EXTRA_BOLD)
-                    .text_size(px(96.))
-                    .line_height(px(90.))
+                    .text_size(crate::ui::fs(96.))
+                    .line_height(crate::ui::fs(90.))
                     .text_color(inline)
                     .child("Listen."),
             )
@@ -67,8 +67,8 @@ impl AppState {
                 div()
                     .font_family("Segoe UI")
                     .font_weight(gpui::FontWeight::EXTRA_BOLD)
-                    .text_size(px(96.))
-                    .line_height(px(90.))
+                    .text_size(crate::ui::fs(96.))
+                    .line_height(crate::ui::fs(90.))
                     .text_color(p.accent)
                     .child("Read."),
             )
@@ -90,7 +90,7 @@ impl AppState {
                     .child(
                         div()
                             .flex_1()
-                            .text_size(px(15.))
+                            .text_size(crate::ui::fs(15.))
                             .text_color(dim)
                             .child("在播客和单集里搜索…"),
                     )
@@ -103,7 +103,7 @@ impl AppState {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .text_size(px(16.))
+                            .text_size(crate::ui::fs(16.))
                             .text_color(inline)
                             .child("→"),
                     ),
@@ -122,7 +122,7 @@ impl AppState {
             .child(
                 div()
                     .font_family("Consolas")
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .font_weight(gpui::FontWeight::BOLD)
                     .text_color(p.accent)
                     .child(ui::tracked("今日编辑选择")),
@@ -132,17 +132,17 @@ impl AppState {
                     .flex()
                     .items_end()
                     .gap(px(4.))
-                    .child(div().text_size(px(11.)).text_color(dim).child("你的订阅"))
+                    .child(div().text_size(crate::ui::fs(11.)).text_color(dim).child("你的订阅"))
                     .child(
                         div()
                             .font_family("Segoe UI")
-                            .text_size(px(28.))
-                            .line_height(px(28.))
+                            .text_size(crate::ui::fs(28.))
+                            .line_height(crate::ui::fs(28.))
                             .font_weight(gpui::FontWeight::NORMAL)
                             .text_color(p.accent)
                             .child(format!("{subscribed_n}")),
                     )
-                    .child(div().text_size(px(11.)).text_color(dim).child("个节目")),
+                    .child(div().text_size(crate::ui::fs(11.)).text_color(dim).child("个节目")),
             );
 
         let mast = div()
@@ -232,8 +232,8 @@ impl AppState {
                     .child(
                         div()
                             .font_family("Segoe UI")
-                            .text_size(px(26.))
-                            .line_height(px(32.5))
+                            .text_size(crate::ui::fs(26.))
+                            .line_height(crate::ui::fs(32.5))
                             .font_weight(gpui::FontWeight::NORMAL)
                             .text_color(inline)
                             .whitespace_nowrap()
@@ -244,7 +244,7 @@ impl AppState {
                     .child(
                         div()
                             .mt(px(7.))
-                            .text_size(px(12.5))
+                            .text_size(crate::ui::fs(12.5))
                             .text_color(dim)
                             .child(format!(
                                 "{} · 已听 {} / {}",
@@ -285,7 +285,7 @@ impl AppState {
             .child(
                 div()
                     .font_family("Segoe UI")
-                    .text_size(px(19.))
+                    .text_size(crate::ui::fs(19.))
                     .font_weight(gpui::FontWeight::NORMAL)
                     .text_color(inline)
                     .child("继续收听"),
@@ -293,7 +293,7 @@ impl AppState {
             .child(
                 div()
                     .font_family("Consolas")
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(p.muted)
                     .child("上次停在这里"),
             );

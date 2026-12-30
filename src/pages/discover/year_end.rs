@@ -69,7 +69,7 @@ impl AppState {
                 .items_center()
                 .justify_center()
                 .font_family(ye_meta_font(p))
-                .text_size(px(11.))
+                .text_size(crate::ui::fs(11.))
                 .text_color(p.dim)
                 .child("正在同步年度榜单…");
         }
@@ -126,7 +126,7 @@ impl AppState {
                     .items_center()
                     .justify_center()
                     .font_family(ye_meta_font(p))
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(p.dim)
                     .child("该筛选下暂无原榜")
             } else {
@@ -268,8 +268,8 @@ impl AppState {
                 .child(
                     div()
                         .font_family(meta_font)
-                        .text_size(px(21.))
-                        .line_height(px(23.))
+                        .text_size(crate::ui::fs(21.))
+                        .line_height(crate::ui::fs(23.))
                         .font_weight(FontWeight::BOLD)
                         .text_color(p.bright)
                         .child(value),
@@ -277,8 +277,8 @@ impl AppState {
                 .child(
                     div()
                         .font_family(meta_font)
-                        .text_size(px(8.5))
-                        .line_height(px(11.))
+                        .text_size(crate::ui::fs(8.5))
+                        .line_height(crate::ui::fs(11.))
                         .text_color(p.bright.opacity(0.68))
                         .child(label.to_string()),
                 )
@@ -334,8 +334,8 @@ impl AppState {
                         .child(
                             div()
                                 .font_family(meta_font)
-                                .text_size(px(8.5))
-                                .line_height(px(11.))
+                                .text_size(crate::ui::fs(8.5))
+                                .line_height(crate::ui::fs(11.))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(p.bright.opacity(0.72))
                                 .child(format!("ANNUAL ARCHIVE · {range}")),
@@ -343,8 +343,8 @@ impl AppState {
                         .child(
                             div()
                                 .font_family(p.font())
-                                .text_size(px(23.))
-                                .line_height(px(25.))
+                                .text_size(crate::ui::fs(23.))
+                                .line_height(crate::ui::fs(25.))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(p.bright)
                                 .child("年度档案"),
@@ -382,7 +382,7 @@ impl AppState {
         let label = |text: &str| {
             div()
                 .font_family(meta_font)
-                .text_size(px(8.5))
+                .text_size(crate::ui::fs(8.5))
                 .font_weight(FontWeight::BOLD)
                 .text_color(p.dim)
                 .mr(px(4.))
@@ -409,7 +409,7 @@ impl AppState {
             .px(px(9.))
             .rounded(px(rad))
             .cursor_pointer()
-            .text_size(px(11.))
+            .text_size(crate::ui::fs(11.))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(if all_years { p.on_accent } else { p.soft })
             .when(all_years, |d| d.bg(p.accent))
@@ -417,7 +417,7 @@ impl AppState {
             .child(
                 div()
                     .font_family(meta_font)
-                    .text_size(px(9.))
+                    .text_size(crate::ui::fs(9.))
                     .font_weight(FontWeight::NORMAL)
                     .text_color(if all_years {
                         p.on_accent.opacity(0.68)
@@ -457,7 +457,7 @@ impl AppState {
                 .px(px(9.))
                 .rounded(px(rad))
                 .cursor_pointer()
-                .text_size(px(11.))
+                .text_size(crate::ui::fs(11.))
                 .font_weight(if active {
                     FontWeight::EXTRA_BOLD
                 } else {
@@ -469,7 +469,7 @@ impl AppState {
                 .child(
                     div()
                         .font_family(meta_font)
-                        .text_size(px(9.))
+                        .text_size(crate::ui::fs(9.))
                         .font_weight(FontWeight::NORMAL)
                         .text_color(if active {
                             p.on_accent.opacity(0.68)
@@ -517,7 +517,7 @@ impl AppState {
                     .h(px(24.))
                     .px(px(6.))
                     .cursor_pointer()
-                    .text_size(px(10.5))
+                    .text_size(crate::ui::fs(10.5))
                     .font_weight(if active {
                         FontWeight::BOLD
                     } else {
@@ -574,7 +574,7 @@ impl AppState {
                     .h(px(24.))
                     .px(px(6.))
                     .cursor_pointer()
-                    .text_size(px(10.5))
+                    .text_size(crate::ui::fs(10.5))
                     .font_weight(if active {
                         FontWeight::BOLD
                     } else {
@@ -628,7 +628,7 @@ impl AppState {
                 .h(px(24.))
                 .px(px(6.))
                 .cursor_pointer()
-                .text_size(px(10.5))
+                .text_size(crate::ui::fs(10.5))
                 .font_weight(if active {
                     FontWeight::BOLD
                 } else {
@@ -746,8 +746,8 @@ impl AppState {
                                 .flex_1()
                                 .min_w(px(0.))
                                 .font_family(meta_font)
-                                .text_size(px(9.))
-                                .line_height(px(12.))
+                                .text_size(crate::ui::fs(9.))
+                                .line_height(crate::ui::fs(12.))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(if active {
                                     p.accent
@@ -763,7 +763,7 @@ impl AppState {
                             div()
                                 .flex_none()
                                 .font_family(meta_font)
-                                .text_size(px(8.5))
+                                .text_size(crate::ui::fs(8.5))
                                 .text_color(p.dim)
                                 .child(format!("{} 条", l.entry_count())),
                         ),
@@ -771,8 +771,8 @@ impl AppState {
                 .child(
                     div()
                         .font_family(p.font())
-                        .text_size(px(12.5))
-                        .line_height(px(16.))
+                        .text_size(crate::ui::fs(12.5))
+                        .line_height(crate::ui::fs(16.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(if active { p.bright } else { p.ink })
                         .line_clamp(2)
@@ -803,12 +803,12 @@ impl AppState {
             .border_t_1()
             .border_color(p.line2)
             .cursor_pointer()
-            .text_size(px(10.5))
+            .text_size(crate::ui::fs(10.5))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(p.accent)
             .child(motion.hover_wash(foot_key.clone(), p.accent.opacity(0.06).into(), px(0.)))
             .child(format!("查看全部 {all_count} 份原榜"))
-            .child(div().font_family(meta_font).text_size(px(11.)).child("→"))
+            .child(div().font_family(meta_font).text_size(crate::ui::fs(11.)).child("→"))
             .on_click(cx.listener(|this, _, _, cx| {
                 *this.ui.disc_ye_all_mut() = true;
                 *this.ui.disc_ye_year_mut() = 0;
@@ -856,7 +856,7 @@ impl AppState {
                 .child(
                     div()
                         .font_family(p.font())
-                        .text_size(px(11.5))
+                        .text_size(crate::ui::fs(11.5))
                         .font_weight(FontWeight::BOLD)
                         .text_color(p.ink)
                         .child(format!("{year} 年度原榜")),
@@ -864,7 +864,7 @@ impl AppState {
                 .child(
                     div()
                         .font_family(meta_font)
-                        .text_size(px(9.))
+                        .text_size(crate::ui::fs(9.))
                         .text_color(p.dim)
                         .child(format!("{} 份", rail.len())),
                 ),
@@ -927,7 +927,7 @@ impl AppState {
                 .border_color(p.line)
                 .bg(p.bright.opacity(0.025))
                 .font_family(meta_font)
-                .text_size(px(12.))
+                .text_size(crate::ui::fs(12.))
                 .text_color(p.soft)
                 .child("‹");
             if let Some(id) = prev_id {
@@ -958,7 +958,7 @@ impl AppState {
                 .border_color(p.line)
                 .bg(p.bright.opacity(0.025))
                 .font_family(meta_font)
-                .text_size(px(12.))
+                .text_size(crate::ui::fs(12.))
                 .text_color(p.soft)
                 .child("›");
             if let Some(id) = next_id {
@@ -994,8 +994,8 @@ impl AppState {
                     .flex()
                     .items_center()
                     .font_family(meta_font)
-                    .text_size(px(9.))
-                    .line_height(px(12.))
+                    .text_size(crate::ui::fs(9.))
+                    .line_height(crate::ui::fs(12.))
                     .font_weight(FontWeight::EXTRA_BOLD)
                     .text_color(p.on_accent)
                     .bg(p.accent)
@@ -1007,7 +1007,7 @@ impl AppState {
                 div()
                     .flex_none()
                     .font_family(meta_font)
-                    .text_size(px(9.5))
+                    .text_size(crate::ui::fs(9.5))
                     .text_color(p.accent.opacity(0.84))
                     .child(list.year.to_string()),
             )
@@ -1022,7 +1022,7 @@ impl AppState {
                 div()
                     .flex_none()
                     .font_family(meta_font)
-                    .text_size(px(9.))
+                    .text_size(crate::ui::fs(9.))
                     .text_color(p.muted)
                     .whitespace_nowrap()
                     .child(format!(
@@ -1041,7 +1041,7 @@ impl AppState {
                 div()
                     .flex_none()
                     .font_family(meta_font)
-                    .text_size(px(9.))
+                    .text_size(crate::ui::fs(9.))
                     .text_color(if partial { p.accent } else { p.muted })
                     .whitespace_nowrap()
                     .child(format!("收录 {collected} / {total_cov}")),
@@ -1052,7 +1052,7 @@ impl AppState {
                     .flex_none()
                     .ml(px(3.))
                     .font_family(meta_font)
-                    .text_size(px(9.))
+                    .text_size(crate::ui::fs(9.))
                     .text_color(p.accent.opacity(0.78))
                     .whitespace_nowrap()
                     .child(format!("原榜 {domain} ↗")),
@@ -1069,8 +1069,8 @@ impl AppState {
                 div()
                     .mt(px(7.))
                     .font_family(p.font())
-                    .text_size(px(24.))
-                    .line_height(px(28.))
+                    .text_size(crate::ui::fs(24.))
+                    .line_height(crate::ui::fs(28.))
                     .font_weight(FontWeight::BOLD)
                     .text_color(p.bright)
                     .whitespace_nowrap()
@@ -1103,7 +1103,7 @@ impl AppState {
                             .gap(px(3.))
                             .min_w(px(58.))
                             .font_family(meta_font)
-                            .text_size(px(9.5))
+                            .text_size(crate::ui::fs(9.5))
                             .child(
                                 div()
                                     .font_weight(FontWeight::BOLD)
@@ -1124,8 +1124,8 @@ impl AppState {
                     .right(px(-2.))
                     .bottom(px(-26.))
                     .font_family(meta_font)
-                    .text_size(px(72.))
-                    .line_height(px(72.))
+                    .text_size(crate::ui::fs(72.))
+                    .line_height(crate::ui::fs(72.))
                     .font_weight(FontWeight::EXTRA_BOLD)
                     .text_color(p.accent.opacity(0.075))
                     .child(list.year.to_string()),
@@ -1169,7 +1169,7 @@ impl AppState {
                     .flex_none()
                     .px(px(9.))
                     .cursor_pointer()
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(if active { p.bright } else { p.muted })
                     .when(active, |d| {
@@ -1181,7 +1181,7 @@ impl AppState {
                     .child(
                         div()
                             .font_family(meta_font)
-                            .text_size(px(8.5))
+                            .text_size(crate::ui::fs(8.5))
                             .font_weight(FontWeight::NORMAL)
                             .text_color(if active { p.accent.opacity(0.8) } else { p.dim })
                             .child(s.entries.len().to_string()),
@@ -1251,7 +1251,7 @@ impl AppState {
                         .items_center()
                         .gap(px(3.))
                         .font_family(meta_font)
-                        .text_size(px(9.))
+                        .text_size(crate::ui::fs(9.))
                         .text_color(p.muted)
                         .child("第")
                         .child(
@@ -1285,7 +1285,7 @@ impl AppState {
                         p.bright.opacity(0.02)
                     })
                     .font_family(meta_font)
-                    .text_size(px(9.))
+                    .text_size(crate::ui::fs(9.))
                     .text_color(if active { p.on_accent } else { p.soft })
                     .font_weight(if active {
                         FontWeight::BOLD
@@ -1490,8 +1490,8 @@ impl AppState {
                     .justify_center()
                     .w(px(27.))
                     .font_family(if numeric { meta_font } else { p.font() })
-                    .text_size(px(if numeric { 19. } else { 16. }))
-                    .line_height(px(22.))
+                    .text_size(crate::ui::fs(if numeric { 19. } else { 16. }))
+                    .line_height(crate::ui::fs(22.))
                     .font_weight(if numeric {
                         FontWeight::BOLD
                     } else {
@@ -1521,8 +1521,8 @@ impl AppState {
                     .child(
                         div()
                             .font_family(p.font())
-                            .text_size(px(12.5))
-                            .line_height(px(16.))
+                            .text_size(crate::ui::fs(12.5))
+                            .line_height(crate::ui::fs(16.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(if top { p.bright } else { p.ink })
                             .line_clamp(2)
@@ -1531,8 +1531,8 @@ impl AppState {
                     .child(
                         div()
                             .font_family(meta_font)
-                            .text_size(px(8.5))
-                            .line_height(px(11.))
+                            .text_size(crate::ui::fs(8.5))
+                            .line_height(crate::ui::fs(11.))
                             .text_color(p.dim)
                             .whitespace_nowrap()
                             .overflow_hidden()
@@ -1559,7 +1559,7 @@ impl AppState {
                     .border_1()
                     .border_color(p.line2)
                     .font_family(meta_font)
-                    .text_size(px(9.))
+                    .text_size(crate::ui::fs(9.))
                     .text_color(p.dim)
                     .child(badge),
             );
@@ -1576,7 +1576,7 @@ impl AppState {
                     .border_1()
                     .border_color(p.line2)
                     .font_family(meta_font)
-                    .text_size(px(9.))
+                    .text_size(crate::ui::fs(9.))
                     .text_color(p.dim)
                     .child(entry.entry_type_label()),
             );
@@ -1594,7 +1594,7 @@ impl AppState {
                     .border_1()
                     .border_color(p.line2)
                     .font_family(meta_font)
-                    .text_size(px(9.))
+                    .text_size(crate::ui::fs(9.))
                     .text_color(p.dim)
                     .child(badge),
             );
@@ -1612,7 +1612,7 @@ impl AppState {
                     .border_1()
                     .border_color(p.line)
                     .bg(p.bright.opacity(0.03))
-                    .text_size(px(10.))
+                    .text_size(crate::ui::fs(10.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(p.accent2)
                     .child(crate::icons::icon("check", 11., p.accent2))
@@ -1634,7 +1634,7 @@ impl AppState {
                 .border_1()
                 .border_color(p.accent.opacity(0.55))
                 .bg(p.accent.opacity(0.08))
-                .text_size(px(10.))
+                .text_size(crate::ui::fs(10.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(p.accent)
                 .cursor_pointer()
@@ -1766,8 +1766,8 @@ impl AppState {
                                     .flex_1()
                                     .min_w(px(0.))
                                     .font_family(meta_font)
-                                    .text_size(px(8.5))
-                                    .line_height(px(11.))
+                                    .text_size(crate::ui::fs(8.5))
+                                    .line_height(crate::ui::fs(11.))
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(p.accent.opacity(0.68))
                                     .whitespace_nowrap()
@@ -1779,7 +1779,7 @@ impl AppState {
                                 div()
                                     .flex_none()
                                     .font_family(meta_font)
-                                    .text_size(px(8.))
+                                    .text_size(crate::ui::fs(8.))
                                     .text_color(p.dim)
                                     .child(format!(
                                         "{} 条 · {}",
@@ -1791,8 +1791,8 @@ impl AppState {
                     .child(
                         div()
                             .font_family(p.font())
-                            .text_size(px(12.5))
-                            .line_height(px(16.))
+                            .text_size(crate::ui::fs(12.5))
+                            .line_height(crate::ui::fs(16.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(p.ink)
                             .line_clamp(2)
@@ -1806,7 +1806,7 @@ impl AppState {
                             .child(
                                 div()
                                     .font_family(meta_font)
-                                    .text_size(px(8.))
+                                    .text_size(crate::ui::fs(8.))
                                     .text_color(if partial { p.accent } else { p.dim })
                                     .child(format!(
                                         "{} · {}{} · {sub}",
@@ -1822,7 +1822,7 @@ impl AppState {
                             .child(
                                 div()
                                     .font_family(meta_font)
-                                    .text_size(px(10.))
+                                    .text_size(crate::ui::fs(10.))
                                     .text_color(p.dim)
                                     .child("→"),
                             ),
@@ -1843,7 +1843,7 @@ impl AppState {
                         .px(px(13.))
                         .py(px(24.))
                         .font_family(meta_font)
-                        .text_size(px(10.))
+                        .text_size(crate::ui::fs(10.))
                         .text_color(p.dim)
                         .child("该筛选下暂无原榜"),
                 );
@@ -1893,8 +1893,8 @@ impl AppState {
                         .child(
                             div()
                                 .font_family(meta_font)
-                                .text_size(px(25.))
-                                .line_height(px(25.))
+                                .text_size(crate::ui::fs(25.))
+                                .line_height(crate::ui::fs(25.))
                                 .font_weight(FontWeight::EXTRA_BOLD)
                                 .text_color(if current { p.accent } else { p.ink })
                                 .child(year.to_string()),
@@ -1902,7 +1902,7 @@ impl AppState {
                         .child(
                             div()
                                 .font_family(meta_font)
-                                .text_size(px(8.5))
+                                .text_size(crate::ui::fs(8.5))
                                 .text_color(p.dim)
                                 .child(format!("{} 份原榜", lists.len())),
                         ),
@@ -1914,8 +1914,8 @@ impl AppState {
                         .right(px(6.))
                         .bottom(px(-10.))
                         .font_family(meta_font)
-                        .text_size(px(64.))
-                        .line_height(px(64.))
+                        .text_size(crate::ui::fs(64.))
+                        .line_height(crate::ui::fs(64.))
                         .font_weight(FontWeight::EXTRA_BOLD)
                         .text_color(p.bright.opacity(0.026))
                         .child(year.to_string()),

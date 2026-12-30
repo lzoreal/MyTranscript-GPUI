@@ -63,7 +63,7 @@ impl AppState {
             .child(
                 div()
                     .id("auto-status")
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(p.muted)
                     .child(status),
             )
@@ -75,7 +75,7 @@ impl AppState {
                     .rounded(p.r(6.))
                     .border_1()
                     .border_color(self.rt.motion().hover_color("set-立即刷新", p.line, p.ink))
-                    .text_size(px(11.5))
+                    .text_size(crate::ui::fs(11.5))
                     .text_color(self.rt.motion().hover_color("set-立即刷新", p.muted, p.ink))
                     .cursor_pointer()
                     .relative()
@@ -106,7 +106,7 @@ impl AppState {
                         .rounded(p.r(6.))
                         .bg(p.accent)
                         .text_color(p.on_accent)
-                        .text_size(px(12.))
+                        .text_size(crate::ui::fs(12.))
                         .font_weight(FontWeight::BOLD)
                         .cursor_pointer()
                         .child("＋ 添加 RSS")
@@ -129,7 +129,7 @@ impl AppState {
                             p.line,
                             p.ink,
                         ))
-                        .text_size(px(11.5))
+                        .text_size(crate::ui::fs(11.5))
                         .text_color(
                             self.rt
                                 .motion()
@@ -159,7 +159,7 @@ impl AppState {
                             p.line,
                             p.ink,
                         ))
-                        .text_size(px(11.5))
+                        .text_size(crate::ui::fs(11.5))
                         .text_color(
                             self.rt
                                 .motion()
@@ -211,7 +211,7 @@ impl AppState {
             out = out.child(
                 div()
                     .py(px(10.))
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(p.muted)
                     .child("还没有订阅。"),
             );
@@ -224,8 +224,8 @@ impl AppState {
                 .rounded(p.r(if p.sharp { 0. } else { 8. }))
                 .border_1()
                 .border_color(p.line2)
-                .text_size(px(11.))
-                .line_height(px(11.))
+                .text_size(crate::ui::fs(11.))
+                .line_height(crate::ui::fs(11.))
                 .font_family(if p.kind == crate::theme::Kind::Console {
                     "Consolas"
                 } else {
@@ -283,9 +283,9 @@ impl AppState {
                             .flex_col()
                             .child(
                                 div()
-                                    .text_size(px(15.))
+                                    .text_size(crate::ui::fs(15.))
                                     .font_weight(FontWeight::MEDIUM)
-                                    .line_height(px(20.))
+                                    .line_height(crate::ui::fs(20.))
                                     .text_color(p.ink)
                                     .child(title.clone()),
                             )
@@ -295,8 +295,8 @@ impl AppState {
                                         .mt(px(4.))
                                         .overflow_hidden()
                                         .whitespace_nowrap()
-                                        .text_size(px(11.))
-                                        .line_height(px(16.))
+                                        .text_size(crate::ui::fs(11.))
+                                        .line_height(crate::ui::fs(16.))
                                         .text_color(p.muted)
                                         .child(shown_url.to_string()),
                                 )
@@ -327,7 +327,7 @@ impl AppState {
                     .rounded(p.r(6.))
                     .border_1()
                     .border_color(self.rt.motion().hover_color("set-检查", p.line, p.ink))
-                    .text_size(px(11.5))
+                    .text_size(crate::ui::fs(11.5))
                     .text_color(self.rt.motion().hover_color("set-检查", p.muted, p.ink))
                     .cursor_pointer()
                     .relative()
@@ -360,7 +360,7 @@ impl AppState {
                     .rounded(p.r(6.))
                     .border_1()
                     .border_color(self.rt.motion().hover_color("set-保存代理", p.line, p.ink))
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(self.rt.motion().hover_color("set-保存代理", p.muted, p.ink))
                     .cursor_pointer()
                     .relative()
@@ -386,7 +386,7 @@ impl AppState {
                 .rounded(p.r(6.))
                 .border_1()
                 .border_color(self.rt.motion().hover_color("set-导出 JSON", p.line, p.ink))
-                .text_size(px(11.5))
+                .text_size(crate::ui::fs(11.5))
                 .cursor_pointer()
                 .relative()
                 .child(
@@ -409,7 +409,7 @@ impl AppState {
                 .rounded(p.r(6.))
                 .border_1()
                 .border_color(self.rt.motion().hover_color("set-导出 KB", p.line, p.ink))
-                .text_size(px(11.5))
+                .text_size(crate::ui::fs(11.5))
                 .cursor_pointer()
                 .relative()
                 .child(self.rt.motion().hover_probe("set-导出 KB", "set-导出 KB"))
@@ -428,7 +428,7 @@ impl AppState {
                 .rounded(p.r(6.))
                 .border_1()
                 .border_color(self.rt.motion().hover_color("set-导出 Anki", p.line, p.ink))
-                .text_size(px(11.5))
+                .text_size(crate::ui::fs(11.5))
                 .cursor_pointer()
                 .relative()
                 .child(
@@ -453,7 +453,7 @@ impl AppState {
                         .rounded(p.r(6.))
                         .border_1()
                         .border_color(self.rt.motion().hover_color("set-导入 JSON", p.line, p.ink))
-                        .text_size(px(11.5))
+                        .text_size(crate::ui::fs(11.5))
                         .cursor_pointer()
                         .relative()
                         .child(
@@ -502,7 +502,7 @@ impl AppState {
                 .rounded(p.r(6.))
                 .border_1()
                 .border_color(self.rt.motion().hover_color("set-MCP 配置", p.line, p.ink))
-                .text_size(px(11.5))
+                .text_size(crate::ui::fs(11.5))
                 .cursor_pointer()
                 .relative()
                 .child(self.rt.motion().hover_probe("set-MCP 配置", "set-MCP 配置"))
@@ -538,7 +538,7 @@ impl AppState {
                 .rounded(p.r(6.))
                 .border_1()
                 .border_color(self.rt.motion().hover_color("set-清除", p.line, p.accent))
-                .text_size(px(11.5))
+                .text_size(crate::ui::fs(11.5))
                 .text_color(self.rt.motion().hover_color("set-清除", p.muted, p.ink))
                 .cursor_pointer()
                 .relative()
@@ -586,7 +586,7 @@ impl AppState {
                 .py(px(9.))
                 .border_b_1()
                 .border_color(p.line)
-                .text_size(px(12.5))
+                .text_size(crate::ui::fs(12.5))
                 .text_color(p.muted)
                 .child(k)
                 .child(

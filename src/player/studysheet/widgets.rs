@@ -79,7 +79,7 @@ impl AppState {
                 d.child(
                     div()
                         .font_family(MONO)
-                        .text_size(px(10.5))
+                        .text_size(crate::ui::fs(10.5))
                         .text_color(p.dim)
                         .child(model.clone()),
                 )
@@ -88,7 +88,7 @@ impl AppState {
                 div()
                     .id("study-ai-set")
                     .cursor_pointer()
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(gpui::Rgba::from(self.rt.motion().hover_color(
                         "study-ai-set",
                         p.muted,
@@ -115,8 +115,8 @@ impl AppState {
             .border_1()
             .border_color(p.line2)
             .font_family(MONO)
-            .text_size(px(11.))
-            .line_height(px(15.4))
+            .text_size(crate::ui::fs(11.))
+            .line_height(crate::ui::fs(15.4))
             .text_color(p.muted)
             .child(text.into())
     }
@@ -125,15 +125,15 @@ impl AppState {
     pub(super) fn study_small(p: &Palette, text: impl Into<String>) -> Div {
         div()
             .mt(px(4.))
-            .text_size(px(FS))
-            .line_height(px(LH))
+            .text_size(crate::ui::fs(FS))
+            .line_height(crate::ui::fs(LH))
             .text_color(p.muted)
             .child(text.into())
     }
 
     /// `.study-empty`
     pub(super) fn study_empty(text: impl Into<String>) -> Div {
-        div().py(px(8.)).line_height(px(21.3)).child(text.into())
+        div().py(px(8.)).line_height(crate::ui::fs(21.3)).child(text.into())
     }
 
     /// 术语高亮（真壳 `studyAnnotateText`）：标题 / 摘要 / 理由里命中术语表的词
@@ -192,7 +192,7 @@ impl AppState {
             .justify_center()
             .rounded(p.r(8.))
             .border_1()
-            .text_size(px(11.))
+            .text_size(crate::ui::fs(11.))
             .cursor_pointer()
             .child(self.rt.motion().hover_probe(key.clone(), key));
         d = if primary {

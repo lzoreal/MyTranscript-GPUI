@@ -475,7 +475,7 @@ impl AppState {
                 .flex()
                 .items_center()
                 .gap(px(8.))
-                .text_size(px(if look.log { 11. } else { 12. }))
+                .text_size(crate::ui::fs(if look.log { 11. } else { 12. }))
                 .font_weight(FontWeight::BOLD)
                 .text_color(look.kicker);
             if look.mono || look.serif {
@@ -525,8 +525,8 @@ impl AppState {
 
         let title_el = |text: &str| {
             let mut d = div()
-                .text_size(px(title_size))
-                .line_height(px(title_size * 1.14))
+                .text_size(crate::ui::fs(title_size))
+                .line_height(crate::ui::fs(title_size * 1.14))
                 .font_weight(FontWeight::BOLD)
                 .text_color(look.title);
             if look.mono {
@@ -547,7 +547,7 @@ impl AppState {
                     .gap(px(8.))
                     .child(
                         div()
-                            .text_size(px(title_size * 0.74))
+                            .text_size(crate::ui::fs(title_size * 0.74))
                             .text_color(look.accent)
                             .child("$"),
                     )
@@ -658,8 +658,8 @@ impl AppState {
                     .w_full()
                     .mb(px(2.))
                     .font_family("Consolas")
-                    .text_size(px(lfs))
-                    .line_height(px(lh));
+                    .text_size(crate::ui::fs(lfs))
+                    .line_height(crate::ui::fs(lh));
                 let stamp_color = if active {
                     crate::theme::tokens::fixed_rgba_beffd7a1()
                 } else {
@@ -680,7 +680,7 @@ impl AppState {
                             .w_full()
                             .gap(px(4.))
                             .font_family("Consolas")
-                            .text_size(px(lfs))
+                            .text_size(crate::ui::fs(lfs))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(crate::theme::tokens::fixed_rgba_f4fff9ff())
                             .child(div().child(txt.to_string()))
@@ -702,7 +702,7 @@ impl AppState {
                         .w_full()
                         .gap(px(lfs * 0.28))
                         .font_family("Consolas")
-                        .text_size(px(lfs))
+                        .text_size(crate::ui::fs(lfs))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(crate::theme::tokens::fixed_rgba_f4fff9ff());
                     for (wi, w) in words.iter().enumerate() {
@@ -756,8 +756,8 @@ impl AppState {
                             div()
                                 .mt(px(3.))
                                 .font_family("Consolas")
-                                .text_size(px(zfs))
-                                .line_height(px(zfs * 1.45))
+                                .text_size(crate::ui::fs(zfs))
+                                .line_height(crate::ui::fs(zfs * 1.45))
                                 .text_color(crate::theme::tokens::fixed_rgba_b0eccc70())
                                 .child(zh.to_string()),
                         );
@@ -777,7 +777,7 @@ impl AppState {
                 col = col.child(
                     div()
                         .font_family("Consolas")
-                        .text_size(px(lfs))
+                        .text_size(crate::ui::fs(lfs))
                         .text_color(crate::theme::tokens::fixed_rgba_f4fff9ff())
                         .child(live_empty_text.clone()),
                 );
@@ -975,7 +975,7 @@ impl AppState {
                                     .left(px(clamp_v(8., 0.008, 14., vw)))
                                     .top(px(clamp_v(2., 0.003, 6., vh)))
                                     .font_family("Georgia")
-                                    .text_size(px(clamp_v(26., 0.024, 42., vw)))
+                                    .text_size(crate::ui::fs(clamp_v(26., 0.024, 42., vw)))
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(crate::theme::tokens::fixed_rgba_e14a34eb())
                                     .child("\u{201c}"),
@@ -990,7 +990,7 @@ impl AppState {
                                     .pb(px(4.))
                                     .bg(crate::theme::tokens::fixed_rgba_e14a34ff())
                                     .font_family("Consolas")
-                                    .text_size(px(9.5))
+                                    .text_size(crate::ui::fs(9.5))
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(crate::theme::tokens::fixed_rgba_fff6e6ff())
                                     .child(crate::ui::tracked("POSTER WALL")),
@@ -1040,7 +1040,7 @@ impl AppState {
                                         .left(px(0.))
                                         .top(px(4.))
                                         .font_family("Consolas")
-                                        .text_size(px(11.))
+                                        .text_size(crate::ui::fs(11.))
                                         .text_color(with_a(look.accent, 0.62))
                                         .child(format!("{ordinal:02}")),
                                 );
@@ -1052,7 +1052,7 @@ impl AppState {
                                         .left(px(0.))
                                         .top(px(0.))
                                         .font_family("Consolas")
-                                        .text_size(px(clamp_v(18., 0.016, 28., vw)))
+                                        .text_size(crate::ui::fs(clamp_v(18., 0.016, 28., vw)))
                                         .font_weight(FontWeight::BOLD)
                                         .text_color(look.accent)
                                         .child(">"),
@@ -1064,7 +1064,7 @@ impl AppState {
                                             .left(px(22.))
                                             .top(px(8.))
                                             .font_family("Consolas")
-                                            .text_size(px(11.))
+                                            .text_size(crate::ui::fs(11.))
                                             .text_color(crate::theme::tokens::fixed_rgba_c6ff3d8c())
                                             .child(format!("{ordinal:02}")),
                                     );
@@ -1079,8 +1079,8 @@ impl AppState {
                         block = block.child(
                             div()
                                 .w_full()
-                                .text_size(px(act_fs))
-                                .line_height(px(act_fs * 1.12))
+                                .text_size(crate::ui::fs(act_fs))
+                                .line_height(crate::ui::fs(act_fs * 1.12))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(look.fg)
                                 .text_align(text_align)
@@ -1093,8 +1093,8 @@ impl AppState {
                             .w_full()
                             // 词间距用 margin-right：真壳只有字间空格，没有行间额外 gap，
                             // 否则折行时 flex row-gap 会把 1.12 行高撑成 1.36。
-                            .text_size(px(act_fs))
-                            .line_height(px(act_fs * 1.12))
+                            .text_size(crate::ui::fs(act_fs))
+                            .line_height(crate::ui::fs(act_fs * 1.12))
                             .font_weight(FontWeight::BOLD)
                             .text_color(look.fg)
                             .text_align(text_align)
@@ -1116,7 +1116,7 @@ impl AppState {
                             wrow = wrow.child(
                                 div()
                                     .font_family("Consolas")
-                                    .text_size(px(act_fs * 0.82))
+                                    .text_size(crate::ui::fs(act_fs * 0.82))
                                     .text_color(look.accent)
                                     .child("█"),
                             );
@@ -1131,8 +1131,8 @@ impl AppState {
                                 } else {
                                     clamp_v(8., 0.012, 20., vh)
                                 }))
-                                .text_size(px(clamp_v(15., 0.0135, 25., vw)))
-                                .line_height(px(clamp_v(15., 0.0135, 25., vw) * 1.5))
+                                .text_size(crate::ui::fs(clamp_v(15., 0.0135, 25., vw)))
+                                .line_height(crate::ui::fs(clamp_v(15., 0.0135, 25., vw) * 1.5))
                                 .text_color(look.zh)
                                 .text_align(text_align)
                                 .when(align == WpAlign::Center, |d| d.text_center())
@@ -1161,8 +1161,8 @@ impl AppState {
                         .relative()
                         .w_full()
                         .pl(px(pl))
-                        .text_size(px(side_fs))
-                        .line_height(px(side_fs * 1.36))
+                        .text_size(crate::ui::fs(side_fs))
+                        .line_height(crate::ui::fs(side_fs * 1.36))
                         .text_color(look.side)
                         .text_align(text_align)
                         .opacity(past);
@@ -1176,7 +1176,7 @@ impl AppState {
                                 .left(px(0.))
                                 .top(px(2.))
                                 .font_family("Consolas")
-                                .text_size(px(10.5))
+                                .text_size(crate::ui::fs(10.5))
                                 .text_color(with_a(look.accent, 0.62))
                                 .child(format!("{ordinal:02}")),
                         );
@@ -1188,7 +1188,7 @@ impl AppState {
                                 .left(px(22.))
                                 .top(px(2.))
                                 .font_family("Consolas")
-                                .text_size(px(11.))
+                                .text_size(crate::ui::fs(11.))
                                 .text_color(with_a(look.accent, 0.3))
                                 .child(format!("{ordinal:02}")),
                         );
@@ -1200,7 +1200,7 @@ impl AppState {
             if win_len == 0 || win_cues.iter().all(|c| c.en.trim().is_empty()) {
                 lines = lines.child(
                     div()
-                        .text_size(px(act_fs))
+                        .text_size(crate::ui::fs(act_fs))
                         .font_weight(FontWeight::BOLD)
                         .text_color(look.fg)
                         .child(live_empty_text.clone()),
@@ -1322,8 +1322,8 @@ impl AppState {
                                     .top(px(vh * 0.09))
                                     .font_family("Georgia")
                                     .font_weight(FontWeight::BOLD)
-                                    .text_size(px(vw * 0.17))
-                                    .line_height(px(vw * 0.17 * 0.82))
+                                    .text_size(crate::ui::fs(vw * 0.17))
+                                    .line_height(crate::ui::fs(vw * 0.17 * 0.82))
                                     .text_color(crate::theme::tokens::fixed_rgba_0b0b0c0d())
                                     .child("№"),
                             )
@@ -1677,7 +1677,7 @@ impl AppState {
                             .left(px(30.))
                             .bottom(px(24.))
                             .font_family("Consolas")
-                            .text_size(px(10.))
+                            .text_size(crate::ui::fs(10.))
                             .text_color(crate::theme::tokens::fixed_rgba_a0ffcd6b())
                             .child("CAM 01 · 1080i"),
                     );
@@ -1702,7 +1702,7 @@ impl AppState {
             .items_center()
             .gap(px(8.))
             .cursor_pointer()
-            .text_size(px(12.))
+            .text_size(crate::ui::fs(12.))
             .font_weight(FontWeight::SEMIBOLD)
             .when(look.mono, |d| d.font_family("Consolas"))
             .text_color(btn_text)
@@ -1732,7 +1732,7 @@ impl AppState {
             .items_center()
             .gap(px(8.))
             .cursor_pointer()
-            .text_size(px(12.))
+            .text_size(crate::ui::fs(12.))
             .font_weight(FontWeight::SEMIBOLD)
             .when(look.mono, |d| d.font_family("Consolas"))
             .text_color(btn_text)
@@ -1760,7 +1760,7 @@ impl AppState {
             .items_center()
             .gap(px(8.))
             .cursor_pointer()
-            .text_size(px(12.))
+            .text_size(crate::ui::fs(12.))
             .font_weight(FontWeight::SEMIBOLD)
             .when(look.mono, |d| d.font_family("Consolas"))
             .text_color(btn_text)
@@ -1805,7 +1805,7 @@ impl AppState {
                     .child(
                         div()
                             .font_family("Consolas")
-                            .text_size(px(10.))
+                            .text_size(crate::ui::fs(10.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(crate::theme::tokens::fixed_rgba_c6ff3d80())
                             .child(crate::ui::tracked("[ NOW_PLAYING · SESSION 001 ]")),
@@ -1848,7 +1848,7 @@ impl AppState {
                             .items_center()
                             .justify_center()
                             .cursor_pointer()
-                            .text_size(px(11.))
+                            .text_size(crate::ui::fs(11.))
                             .when(on, |d| {
                                 d.bg(on_bg)
                                     .text_color(on_text)
@@ -1880,7 +1880,7 @@ impl AppState {
                     .px(px(2.))
                     .child(
                         div()
-                            .text_size(px(11.5))
+                            .text_size(crate::ui::fs(11.5))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(panel_colors.row_label)
                             .child(label),
@@ -1917,7 +1917,7 @@ impl AppState {
                 .border_color(panel_colors.head_line)
                 .child(
                     div()
-                        .text_size(px(11.))
+                        .text_size(crate::ui::fs(11.))
                         .font_weight(FontWeight::BOLD)
                         .text_color(panel_colors.head)
                         .child(crate::ui::tracked("歌词样式")),
@@ -1928,7 +1928,7 @@ impl AppState {
                         .px(px(2.))
                         .py(px(4.))
                         .cursor_pointer()
-                        .text_size(px(11.))
+                        .text_size(crate::ui::fs(11.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(look.accent)
                         .on_mouse_down(

@@ -214,6 +214,7 @@ impl Render for AppState {
             self.ui.keys().focus(window, cx);
         }
         let p = self.palette();
+        let eink = self.prefs.eink();
         // 标题栏 / 窗口描边按当前主题染色（默认跟随系统，浅色系统会在顶上留一条白带）
         let bg8 = (
             (p.bg.r * 255.).round() as u8,
@@ -608,10 +609,10 @@ impl Render for AppState {
         }
 
         // 玻璃包的背景光晕垫在侧栏 / 主区之下（先挂 absolute 底光，再挂内容）
-        if p.pack.island() {
+        if p.pack.island() && !eink {
             root = root.child(self.glass_backdrop(&p, vw, vh));
         }
-        if p.skeleton.is_some() {
+        if p.skeleton.is_some() && !eink {
             if let Some(bg) = self.theme_backdrop(&p) {
                 root = root.child(bg);
             }
@@ -619,7 +620,7 @@ impl Render for AppState {
                 root = root.child(fx);
             }
         }
-        if p.pack == crate::theme::Pack::MonoTech {
+        if p.pack == crate::theme::Pack::MonoTech && !eink {
             // 真壳 mono-tech `body`：28px 白 2.8% 方格纸底（横向 100%/28px、纵向 28px/100%）。
             let mut grid = div()
                 .absolute()
@@ -938,7 +939,7 @@ impl Render for AppState {
         }
 
         // 主题包纹理（CRT 扫描线 / 荫罩 / 刷新带 / 机位框）盖在整棵树上，不吃事件
-        if p.pack.crt() {
+        if p.pack.crt() && !eink {
             root = root.child(self.crt_layer(&p));
         }
 

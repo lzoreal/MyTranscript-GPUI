@@ -305,7 +305,7 @@ impl AppState {
                 div()
                     .absolute()
                     .top(px(30.))
-                    .text_size(px(9.))
+                    .text_size(crate::ui::fs(9.))
                     .text_color(p.muted),
             );
             b
@@ -334,7 +334,7 @@ impl AppState {
                     .px(px(8.))
                     .h(px(26.))
                     .rounded(p.r(5.))
-                    .text_size(px(10.5))
+                    .text_size(crate::ui::fs(10.5))
                     .text_color(self.rt.motion().hover_color("rd-back", p.muted, p.ink))
                     .cursor_pointer()
                     .child(self.rt.motion().hover_probe("rd-back", "rd-back"))
@@ -351,7 +351,7 @@ impl AppState {
             )
             .child(
                 div()
-                    .text_size(px(9.))
+                    .text_size(crate::ui::fs(9.))
                     .text_color(p.muted)
                     .child(ui::tracked("READING")),
             )
@@ -417,7 +417,7 @@ impl AppState {
                             .ml(px(8.))
                             .max_w(px(230.))
                             .overflow_hidden()
-                            .text_size(px(9.))
+                            .text_size(crate::ui::fs(9.))
                             .text_color(if poster { p.accent } else { p.accent2 })
                             .child(ui::tracked("NOW PLAYING")),
                     ),
@@ -469,8 +469,8 @@ impl AppState {
                     div()
                         .w_full()
                         .mt(px(12.))
-                        .text_size(px(12.))
-                        .line_height(px(19.))
+                        .text_size(crate::ui::fs(12.))
+                        .line_height(crate::ui::fs(19.))
                         .text_color(gpui::Rgba {
                             r: 0.79,
                             g: 0.39,
@@ -495,7 +495,7 @@ impl AppState {
                         .gap(px(6.))
                         .child(
                             div()
-                                .text_size(px(if poster { 15. } else { 16. }))
+                                .text_size(crate::ui::fs(if poster { 15. } else { 16. }))
                                 .text_color(p.muted)
                                 .child(msg),
                         ),
@@ -553,7 +553,7 @@ impl AppState {
                                             .w(px(48.))
                                             .flex_none()
                                             .pt(px(if poster { 2. } else { 4. }))
-                                            .text_size(px(if poster { 10. } else { 11. }))
+                                            .text_size(crate::ui::fs(if poster { 10. } else { 11. }))
                                             .font_family("Consolas")
                                             .text_color(if is_active { p.accent } else { p.dim })
                                             .child(stamp),
@@ -562,8 +562,8 @@ impl AppState {
                                         div()
                                             .flex_1()
                                             .min_w_0()
-                                            .text_size(px(en_size))
-                                            .line_height(px(lh_en))
+                                            .text_size(crate::ui::fs(en_size))
+                                            .line_height(crate::ui::fs(lh_en))
                                             .font_weight(if is_active {
                                                 gpui::FontWeight::SEMIBOLD
                                             } else {
@@ -713,7 +713,7 @@ impl AppState {
                                         .flex_shrink_0()
                                         .flex_col()
                                         .pt(px(7.))
-                                        .text_size(px(9.5))
+                                        .text_size(crate::ui::fs(9.5))
                                         .text_color(if is_active {
                                             if poster { p.accent } else { p.accent2 }
                                         } else {
@@ -724,7 +724,7 @@ impl AppState {
                                             d.child(
                                                 div()
                                                     .font_family("Segoe UI")
-                                                    .text_size(px(8.5))
+                                                    .text_size(crate::ui::fs(8.5))
                                                     .text_color(p.dim)
                                                     .child(nm),
                                             )
@@ -741,8 +741,8 @@ impl AppState {
                                                 .flex()
                                                 .flex_wrap()
                                                 .font_family(p.font())
-                                                .text_size(px(en_size))
-                                                .line_height(px(lh_en))
+                                                .text_size(crate::ui::fs(en_size))
+                                                .line_height(crate::ui::fs(lh_en))
                                                 .children(words.iter().enumerate().map(
                                                     |(wi, w)| {
                                                         // 真壳 `.word` 三态：已读满亮 / 当前词高亮带 / 未读按 `--pending-op` 压暗
@@ -842,8 +842,8 @@ impl AppState {
                                         .child(
                                             div()
                                                 .mt(px(2.))
-                                                .text_size(px(zh_size))
-                                                .line_height(px(lh_zh))
+                                                .text_size(crate::ui::fs(zh_size))
+                                                .line_height(crate::ui::fs(lh_zh))
                                                 .text_color(if self.prefs.bilingual() {
                                                     p.muted
                                                 } else {
@@ -959,7 +959,7 @@ impl AppState {
                 .child(
                     div()
                         .font_family("Consolas")
-                        .text_size(px(10.5))
+                        .text_size(crate::ui::fs(10.5))
                         .text_color(p.muted)
                         .child(label),
                 )
@@ -1002,7 +1002,7 @@ impl AppState {
                 div()
                     .flex_none()
                     .px(px(8.))
-                    .text_size(px(12.))
+                    .text_size(crate::ui::fs(12.))
                     .text_color(p.soft)
                     .child(clock(self.library.elapsed())),
             )

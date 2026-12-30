@@ -45,7 +45,7 @@ impl AppState {
                     .gap(px(8.))
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_size(crate::ui::fs(12.))
                             .text_color(p.muted)
                             .child(format!("正在检索「{}」…", term)),
                     ),
@@ -57,7 +57,7 @@ impl AppState {
                 div()
                     .px(px(2.))
                     .pb(px(4.))
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .text_color(p.dim)
                     .child(format!("「{}」· {} 个结果", term, hits.len())),
             );
@@ -92,7 +92,7 @@ impl AppState {
                             .gap(px(3.))
                             .child(
                                 div()
-                                    .text_size(px(13.5))
+                                    .text_size(crate::ui::fs(13.5))
                                     .text_color(p.ink)
                                     .overflow_hidden()
                                     .child(r.name.clone()),
@@ -100,7 +100,7 @@ impl AppState {
                             .child(
                                 div()
                                     .font_family("Consolas")
-                                    .text_size(px(10.5))
+                                    .text_size(crate::ui::fs(10.5))
                                     .text_color(p.dim)
                                     .overflow_hidden()
                                     .child(if r.artist.is_empty() {
@@ -111,7 +111,7 @@ impl AppState {
                             ),
                     );
                 if on {
-                    row = row.child(div().text_size(px(11.)).text_color(p.muted).child("已订阅"));
+                    row = row.child(div().text_size(crate::ui::fs(11.)).text_color(p.muted).child("已订阅"));
                 } else {
                     row = row.child(
                         ui::pill_button(self.rt.motion(), p, "订阅", false)
@@ -137,7 +137,7 @@ impl AppState {
         }
         div().py(px(36.)).flex().flex_col().items_center().child(
             div()
-                .text_size(px(12.))
+                .text_size(crate::ui::fs(12.))
                 .text_color(p.muted)
                 .child(format!("「{}」没有搜到节目。", term)),
         )

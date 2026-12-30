@@ -139,7 +139,7 @@ impl AppState {
                         .border_color(crate::theme::tokens::fixed_rgba_ffffff24())
                         .bg(crate::theme::tokens::fixed_rgba_0a0a0ceb())
                         .opacity(hv)
-                        .text_size(px(11.))
+                        .text_size(crate::ui::fs(11.))
                         .font_weight(FontWeight::BOLD)
                         .text_color(crate::theme::tokens::fixed_rgb_f7f4ee())
                         .whitespace_nowrap()
@@ -247,7 +247,7 @@ impl AppState {
             .child(
                 div()
                     .flex_1()
-                    .text_size(px(13.5))
+                    .text_size(crate::ui::fs(13.5))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(p.muted)
                     .child("在播客和单集里搜索…"),
@@ -266,8 +266,8 @@ impl AppState {
                     .child(icons::icon("enter", 13., p.ink))
                     .child(
                         div()
-                            .text_size(px(10.5))
-                            .line_height(px(12.))
+                            .text_size(crate::ui::fs(10.5))
+                            .line_height(crate::ui::fs(12.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(p.muted)
                             .child("回车"),
@@ -908,7 +908,7 @@ impl AppState {
                                             .child(div().w_full().flex().child(if on_reader {
                                                 div()
                                                     .min_w(px(0.))
-                                                    .text_size(px(12.))
+                                                    .text_size(crate::ui::fs(12.))
                                                     .font_weight(FontWeight::SEMIBOLD)
                                                     .text_color(p.ink)
                                                     .overflow_hidden()
@@ -934,7 +934,7 @@ impl AppState {
                                                             this.open_player(cx);
                                                         }
                                                     }))
-                                                    .text_size(px(12.))
+                                                    .text_size(crate::ui::fs(12.))
                                                     .font_weight(FontWeight::SEMIBOLD)
                                                     .text_color(p.ink)
                                                     .overflow_hidden()
@@ -947,7 +947,7 @@ impl AppState {
                                                 div()
                                                     .mt(px(2.))
                                                     .font_family(MONO)
-                                                    .text_size(px(10.))
+                                                    .text_size(crate::ui::fs(10.))
                                                     .text_color(
                                                         crate::theme::tokens::fixed_rgba_f7f4ee80(),
                                                     )
@@ -988,7 +988,7 @@ impl AppState {
                                             .w(px(32.))
                                             .text_right()
                                             .font_family(MONO)
-                                            .text_size(px(10.))
+                                            .text_size(crate::ui::fs(10.))
                                             .font_weight(FontWeight::MEDIUM)
                                             .text_color(crate::theme::tokens::fixed_rgba_f7f4ee99())
                                             .whitespace_nowrap()
@@ -1009,7 +1009,7 @@ impl AppState {
                                             .w(px(32.))
                                             .text_left()
                                             .font_family(MONO)
-                                            .text_size(px(10.))
+                                            .text_size(crate::ui::fs(10.))
                                             .font_weight(FontWeight::MEDIUM)
                                             .text_color(crate::theme::tokens::fixed_rgba_f7f4ee99())
                                             .whitespace_nowrap()
@@ -1135,7 +1135,7 @@ impl AppState {
                 .justify_center()
                 .cursor_pointer()
                 .font_family(MONO)
-                .text_size(px(11.))
+                .text_size(crate::ui::fs(11.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(crate::theme::tokens::fixed_rgba_f7f4ee80())
                 .child(motion.hover_wash(
@@ -1169,7 +1169,7 @@ impl AppState {
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
-                .text_size(px(11.))
+                .text_size(crate::ui::fs(11.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(fg)
                 .child(motion.hover_wash(
@@ -1245,7 +1245,7 @@ impl AppState {
             div()
                 .w(px(38.))
                 .font_family(MONO)
-                .text_size(px(11.))
+                .text_size(crate::ui::fs(11.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(crate::theme::tokens::fixed_rgba_f7f4ee75())
                 .when(end, |d| d.flex().justify_end())
@@ -1266,7 +1266,7 @@ impl AppState {
                         .flex()
                         .items_center()
                         .gap(px(5.))
-                        .text_size(px(11.))
+                        .text_size(crate::ui::fs(11.))
                         .text_color(p.accent)
                         .child(div().size(px(6.)).rounded_full().bg(p.accent))
                         .child("LIVE"),
@@ -1403,7 +1403,7 @@ impl AppState {
                                     .border_color(if in_ad { ad_c } else { line })
                                     .bg(p.panel)
                                     .font_family(MONO)
-                                    .text_size(px(10.))
+                                    .text_size(crate::ui::fs(10.))
                                     .text_color(if in_ad { ad_c } else { ink })
                                     .child(label),
                             )
@@ -1477,7 +1477,7 @@ impl AppState {
         let mut dock_title = div()
             .id("poster-dock-title")
             .min_w(px(0.))
-            .text_size(px(15.))
+            .text_size(crate::ui::fs(15.))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(p.ink)
             .overflow_hidden()
@@ -1510,7 +1510,7 @@ impl AppState {
         if !compact && live {
             let meta = div()
                 .mt(px(3.))
-                .text_size(px(11.))
+                .text_size(crate::ui::fs(11.))
                 .text_color(crate::theme::tokens::fixed_rgba_f7f4ee80())
                 .overflow_hidden()
                 .whitespace_nowrap()
@@ -1523,7 +1523,7 @@ impl AppState {
                 .flex()
                 .items_center()
                 .gap(px(8.))
-                .text_size(px(11.))
+                .text_size(crate::ui::fs(11.))
                 .overflow_hidden()
                 .whitespace_nowrap()
                 .child(
@@ -1867,7 +1867,7 @@ impl AppState {
                 .border_color(edge)
                 .bg(crate::theme::tokens::clear())
                 .occlude()
-                .text_size(px(11.5))
+                .text_size(crate::ui::fs(11.5))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(p.ink)
                 .cursor_pointer()
@@ -2019,7 +2019,7 @@ impl AppState {
                     .overflow_hidden()
                     .whitespace_nowrap()
                     .font_family("Consolas")
-                    .text_size(px(11.))
+                    .text_size(crate::ui::fs(11.))
                     .font_weight(FontWeight::BOLD)
                     .text_color(crate::theme::tokens::fixed_rgba_f7f4ee8c())
                     .child(ui::tracked(&show_name)),
@@ -2204,8 +2204,8 @@ impl AppState {
                 inset: false,
                 offset: point(px(0.), px(16.)),
             }])
-            .text_size(px(12.))
-            .line_height(px(12.))
+            .text_size(crate::ui::fs(12.))
+            .line_height(crate::ui::fs(12.))
             .font_weight(FontWeight::BOLD)
             .text_color(crate::theme::tokens::fixed_rgb_f7f4ee())
             .child(motion.hover_wash("poster-locate-wash", gpui::Hsla::from(p.accent), px(999.)))
@@ -2398,8 +2398,8 @@ impl AppState {
                 .flex_col()
                 .child(
                     div()
-                        .text_size(px(11.))
-                        .line_height(px(11.))
+                        .text_size(crate::ui::fs(11.))
+                        .line_height(crate::ui::fs(11.))
                         .font_weight(FontWeight::EXTRA_BOLD)
                         .text_color(p.accent)
                         .child(ui::tracked(kicker)),
@@ -2407,8 +2407,8 @@ impl AppState {
                 .child(
                     div()
                         .mt(px(6.))
-                        .text_size(px(h2_size))
-                        .line_height(px(h2_lh))
+                        .text_size(crate::ui::fs(h2_size))
+                        .line_height(crate::ui::fs(h2_lh))
                         .font_weight(FontWeight::EXTRA_BOLD)
                         .text_color(crate::theme::tokens::fixed_rgb_f7f4ee())
                         .child(h2),
@@ -2416,8 +2416,8 @@ impl AppState {
                 .child(
                     div()
                         .mt(px(6.))
-                        .text_size(px(11.))
-                        .line_height(px(15.4))
+                        .text_size(crate::ui::fs(11.))
+                        .line_height(crate::ui::fs(15.4))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(crate::theme::tokens::fixed_rgba_f7f4ee8f())
                         .child(sub),
@@ -2432,8 +2432,8 @@ impl AppState {
                 .flex_col()
                 .child(
                     div()
-                        .text_size(px(11.))
-                        .line_height(px(11.))
+                        .text_size(crate::ui::fs(11.))
+                        .line_height(crate::ui::fs(11.))
                         .font_weight(FontWeight::EXTRA_BOLD)
                         .text_color(p.accent)
                         .child(ui::tracked(kicker)),
@@ -2442,8 +2442,8 @@ impl AppState {
                     div()
                         .mt(px(10.))
                         .max_w(px(vw * 0.76))
-                        .text_size(px(h2_size))
-                        .line_height(px(h2_lh))
+                        .text_size(crate::ui::fs(h2_size))
+                        .line_height(crate::ui::fs(h2_lh))
                         .font_weight(FontWeight::EXTRA_BOLD)
                         .text_color(crate::theme::tokens::fixed_rgb_f7f4ee())
                         .child(h2),
@@ -2451,8 +2451,8 @@ impl AppState {
                 .child(
                     div()
                         .mt(px(10.))
-                        .text_size(px(12.))
-                        .line_height(px(16.8))
+                        .text_size(crate::ui::fs(12.))
+                        .line_height(crate::ui::fs(16.8))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(crate::theme::tokens::fixed_rgba_f7f4ee8f())
                         .child(sub),
