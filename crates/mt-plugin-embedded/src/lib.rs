@@ -511,7 +511,7 @@ export default {
               }
               return null;
             });
-            send(EVENT_NAMES.inited, { status: true, sources: { kw: { name: "酷我" } } });"#,
+            send(EVENT_NAMES.inited, { status: true, sources: { mg: { name: "咪咕" } } });"#,
         )
         .unwrap();
         let mut config = ManagerConfig::new(
@@ -532,10 +532,10 @@ export default {
             .invoke(
                 "com.example.lx",
                 "sources.search",
-                json!({"query": "稻香", "options": {"source": "kw"}}),
+                json!({"query": "稻香", "options": {"source": "mg"}}),
             )
             .unwrap();
-        assert_eq!(result["items"][0]["title"], "稻香@kw");
+        assert_eq!(result["items"][0]["title"], "稻香@mg");
         manager.shutdown();
         let _ = fs::remove_dir_all(root);
     }
