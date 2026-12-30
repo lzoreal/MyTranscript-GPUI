@@ -473,12 +473,14 @@ async function testDataLayers() {
     subscribed: i === 1,
     creator: { userId: i === 2 ? 99 : 42, nickname: "创建者" + i },
   }));
+  let neteasePlaylistCalls = 0;
   const router = makeRouter(async (req) => {
-    if (req.url.includes("/api/user/playlist")) {
-      const offset = Number(new URL(req.url).searchParams.get("offset") || 0);
-      if (offset === 0) return jsonResponse({ playlist: neteasePage0 });
-      if (offset === 100) return jsonResponse({ playlist: [{ id: 2000, name: "第二页", trackCount: 1, creator: { userId: 42, nickname: "我" } }] });
-      return jsonResponse({ playlist: [] });
+    if (req.url.includes("/weapi/user/playlist")) {
+      assert.equal(req.method, "POST");
+      const page = neteasePlaylistCalls++;
+      if (page === 0) return jsonResponse({ code: 200, playlist: neteasePage0 });
+      if (page === 1) return jsonResponse({ code: 200, playlist: [{ id: 2000, name: "第二页", trackCount: 1, creator: { userId: 42, nickname: "我" } }] });
+      return jsonResponse({ code: 200, playlist: [] });
     }
     if (req.url.includes("reqtype=1")) {
       const sin = Number(new URL(req.url).searchParams.get("sin"));
@@ -682,10 +684,204 @@ async function testDataLayers() {
   assert.equal(officialTracks[0].title, "官方歌");
 }
 
+async function testNeteaseAlignment() {
+  // 账号推荐歌单：已登录走 WEAPI /v1/discovery/recommend/resource，封面/曲数/创建者字段兼容。
+  const recRouter = makeRouter(async (req) => {
+    if (req.url.includes("/weapi/v1/discovery/recommend/resource")) {
+      assert.equal(req.method, "POST");
+      return jsonResponse({
+        code: 200,
+        recommend: [
+          { id: 11, name: "每日歌单", picUrl: "http://p1.music.126.net/a.jpg", trackCount: 9, creator: { nickname: "云村" } },
+          { id: 12, name: "无封面歌单", coverImgUrl: "//p2.music.126.net/b.jpg", songCount: 7, nickname: "阿云" },
+        ],
+      });
+    }
+    throw new Error("unexpected " + req.url);
+  });
+  const rec = await loadPlugin(recRouter.http).__test.neteaseRecommended(makeAuth("netease"));
+  assert.equal(rec.length, 2);
+  assert.equal(rec[0].coverUrl, "https://p1.music.126.net/a.jpg?param=800y800");
+  assert.equal(rec[0].trackCount, 9);
+  assert.equal(rec[0].creator, "云村");
+  assert.equal(rec[1].coverUrl, "https://p2.music.126.net/b.jpg?param=800y800");
+  assert.equal(rec[1].trackCount, 7);
+  assert.equal(rec[1].creator, "阿云");
+
+  // 账号推荐被风控/失效时逐级退回：明文 recommend -> WEAPI personalized -> 明文 personalized。
+  const recFallbackCalls = [];
+  const recFallbackRouter = makeRouter(async (req) => {
+    recFallbackCalls.push(req.url);
+    if (req.url.includes("/weapi/v1/discovery/recommend/resource")) return jsonResponse({ code: 301 });
+    if (req.url.includes("/api/v1/discovery/recommend/resource")) return jsonResponse({}, {}, 500);
+    if (req.url.includes("/weapi/personalized/playlist")) {
+      assert.equal(req.method, "POST");
+      return jsonResponse({ code: 500 });
+    }
+    if (req.url.includes("/api/personalized/playlist")) {
+      return jsonResponse({ code: 200, result: [{ id: 22, name: "公开推荐", picUrl: "http://p3.music.126.net/c.jpg", song_count: 3 }] });
+    }
+    throw new Error("unexpected " + req.url);
+  });
+  const recFallback = await loadPlugin(recFallbackRouter.http).__test.neteaseRecommended(makeAuth("netease"));
+  assert.equal(recFallback.length, 1);
+  assert.equal(recFallback[0].name, "公开推荐");
+  assert.equal(recFallback[0].trackCount, 3);
+  assert.equal(recFallback[0].creator, "网易云推荐");
+  assert.ok(recFallbackCalls.some((u) => u.includes("/weapi/personalized/playlist")));
+  assert.ok(recFallbackCalls.some((u) => u.includes("/api/personalized/playlist")));
+
+  // 搜索：WEAPI cloudsearch 被风控（50000005）时对齐 NeriPlayer 走 EAPI cloudsearch/pc，歌曲自带 al.picUrl。
+  const searchRouter = makeRouter(async (req) => {
+    if (req.url.includes("/weapi/cloudsearch/get/web")) return jsonResponse({ code: 50000005 });
+    if (req.url.includes("interface.music.163.com/eapi/cloudsearch/pc")) {
+      assert.equal(req.method, "POST");
+      assert.ok(String(req.body || "").includes("params="));
+      return jsonResponse({
+        result: {
+          songs: [{ id: 1001, name: "晴天", ar: [{ name: "周杰伦" }], al: { id: 9, name: "叶惠美", picUrl: "http://p4.music.126.net/x.jpg" }, dt: 269000 }],
+        },
+      });
+    }
+    throw new Error("unexpected " + req.url);
+  });
+  const searched = await loadPlugin(searchRouter.http).__test.searchNetease("晴天", makeAuth("netease"));
+  assert.equal(searched.length, 1);
+  assert.equal(searched[0].title, "晴天");
+  assert.equal(searched[0].artist, "周杰伦");
+  assert.equal(searched[0].coverUrl, "https://p4.music.126.net/x.jpg?param=800y800");
+
+  // 搜索：WEAPI / EAPI 都失败时退回明文 /api/cloudsearch/pc。
+  const plainSearchRouter = makeRouter(async (req) => {
+    if (req.url.includes("/weapi/cloudsearch/get/web")) return jsonResponse({}, {}, 502);
+    if (req.url.includes("interface.music.163.com/eapi/cloudsearch/pc")) throw new Error("network");
+    if (req.url.includes("/api/cloudsearch/pc")) {
+      assert.equal(req.method, "GET");
+      return jsonResponse({
+        code: 200,
+        result: { songs: [{ id: 1002, name: "七里香", ar: [{ name: "周杰伦" }], al: { name: "七里香", picUrl: "http://p5.music.126.net/q.jpg" }, dt: 299000 }] },
+      });
+    }
+    throw new Error("unexpected " + req.url);
+  });
+  const plainSearched = await loadPlugin(plainSearchRouter.http).__test.searchNetease("七里香", makeAuth("netease"));
+  assert.equal(plainSearched.length, 1);
+  assert.equal(plainSearched[0].coverUrl, "https://p5.music.126.net/q.jpg?param=800y800");
+
+  // 搜索：旧 /api/search/get/web 结果没有 picUrl，按歌单补齐逻辑拉 song/detail 回填封面。
+  const legacySearchRouter = makeRouter(async (req) => {
+    if (req.url.includes("/weapi/cloudsearch/get/web")) return jsonResponse({ code: 50000005 });
+    if (req.url.includes("interface.music.163.com/eapi/cloudsearch/pc")) return jsonResponse({}, {}, 500);
+    if (req.url.includes("/api/cloudsearch/pc")) return jsonResponse({}, {}, 500);
+    if (req.url.includes("/api/search/get/web")) {
+      return jsonResponse({ code: 200, result: { songs: [{ id: 77, name: "老接口", artists: [{ name: "歌手" }], album: { id: 1, name: "专辑" }, duration: 180000 }] } });
+    }
+    if (req.url.includes("/api/song/detail")) {
+      assert.deepEqual(JSON.parse(new URL(req.url).searchParams.get("ids")), [77]);
+      return jsonResponse({ code: 200, songs: [{ id: 77, name: "老接口", ar: [{ name: "歌手" }], al: { id: 1, name: "专辑", picUrl: "http://p6.music.126.net/old.jpg" }, dt: 180000 }] });
+    }
+    throw new Error("unexpected " + req.url);
+  });
+  const legacySearched = await loadPlugin(legacySearchRouter.http).__test.searchNetease("老接口", makeAuth("netease"));
+  assert.equal(legacySearched.length, 1);
+  assert.equal(legacySearched[0].coverUrl, "https://p6.music.126.net/old.jpg?param=800y800");
+  assert.equal(legacySearched[0].duration, 180);
+
+  // 歌单详情：对齐 NeriPlayer 用 POST n=100000&s=8，整单曲目随详情返回时不再请求 song/detail。
+  let fullDetailSongCalls = 0;
+  const fullDetailRouter = makeRouter(async (req) => {
+    if (req.url.includes("/api/v6/playlist/detail")) {
+      assert.equal(req.method, "POST");
+      assert.match(String(req.body || ""), /n=100000/);
+      assert.match(String(req.body || ""), /s=8/);
+      const tracks = Array.from({ length: 3 }, (_, i) => ({
+        id: 500 + i, name: "整单" + i, ar: [{ name: "歌手" }], al: { name: "专辑", picUrl: "http://p7.music.126.net/" + i + ".jpg" }, dt: 120000,
+      }));
+      return jsonResponse({ code: 200, playlist: { id: 555, tracks, trackIds: tracks.map((t) => ({ id: t.id })) } });
+    }
+    if (req.url.includes("song/detail")) { fullDetailSongCalls++; throw new Error("should not fetch"); }
+    throw new Error("unexpected " + req.url);
+  });
+  const fullTracks = await loadPlugin(fullDetailRouter.http).__test.neteasePlaylistTracks(makeAuth("netease"), "555");
+  assert.equal(fullTracks.length, 3);
+  assert.equal(fullTracks[0].id, "wy:500");
+  assert.equal(fullTracks[0].coverUrl, "https://p7.music.126.net/0.jpg?param=800y800");
+  assert.equal(fullDetailSongCalls, 0);
+
+  // 歌单详情：/api/song/detail 失败时回退 WEAPI /weapi/v3/song/detail。
+  const v3Router = makeRouter(async (req) => {
+    if (req.url.includes("/api/v6/playlist/detail")) {
+      return jsonResponse({ code: 200, playlist: { id: 666, tracks: [], trackIds: [{ id: 81 }, { id: 82 }] } });
+    }
+    if (req.url.includes("/weapi/v3/song/detail")) {
+      assert.equal(req.method, "POST");
+      return jsonResponse({
+        code: 200,
+        songs: [
+          { id: 81, name: "V3一", ar: [{ name: "甲" }], al: { name: "专辑", picUrl: "http://p8.music.126.net/81.jpg" }, dt: 100000 },
+          { id: 82, name: "V3二", ar: [{ name: "乙" }], al: { name: "专辑", picUrl: "http://p8.music.126.net/82.jpg" }, dt: 110000 },
+        ],
+      });
+    }
+    if (req.url.includes("/api/song/detail")) return jsonResponse({}, {}, 500);
+    throw new Error("unexpected " + req.url);
+  });
+  const v3Tracks = await loadPlugin(v3Router.http).__test.neteasePlaylistTracks(makeAuth("netease"), "666");
+  assert.equal(v3Tracks.length, 2);
+  assert.equal(v3Tracks[0].title, "V3一");
+  assert.equal(v3Tracks[1].coverUrl, "https://p8.music.126.net/82.jpg?param=800y800");
+
+  // 账号歌单：WEAPI 不可用时退回明文 /api/user/playlist。
+  const playlistFallbackRouter = makeRouter(async (req) => {
+    if (req.url.includes("/weapi/user/playlist")) return jsonResponse({}, {}, 500);
+    if (req.url.includes("/api/user/playlist")) {
+      assert.equal(req.method, "GET");
+      const offset = Number(new URL(req.url).searchParams.get("offset") || 0);
+      if (offset === 0) return jsonResponse({ code: 200, playlist: [{ id: 1, name: "兜底歌单", coverImgUrl: "http://example.com/f.jpg", trackCount: 2, creator: { userId: 42, nickname: "我" } }] });
+      return jsonResponse({ code: 200, playlist: [] });
+    }
+    throw new Error("unexpected " + req.url);
+  });
+  const fallbackPlaylists = await loadPlugin(playlistFallbackRouter.http).__test.neteasePlaylists(makeAuth("netease"));
+  assert.equal(fallbackPlaylists.length, 1);
+  assert.equal(fallbackPlaylists[0].name, "兜底歌单");
+  assert.equal(fallbackPlaylists[0].kind, "created");
+  assert.equal(fallbackPlaylists[0].creator, "我");
+
+  // 账号歌单：WEAPI 明确回 301（登录失效）且明文接口只回空数组时，不能伪装成“没有歌单”。
+  const expiredRouter = makeRouter(async (req) => {
+    if (req.url.includes("/weapi/user/playlist")) return jsonResponse({ code: 301 });
+    if (req.url.includes("/api/user/playlist")) return jsonResponse({ code: 200, playlist: [] });
+    throw new Error("unexpected " + req.url);
+  });
+  await assert.rejects(
+    () => loadPlugin(expiredRouter.http).__test.neteasePlaylists(makeAuth("netease")),
+    /登录状态已失效/,
+  );
+
+  // 歌单条目 / 歌曲字段兼容：平铺字段、协议相对封面、不同计数与创建者字段。
+  const item = loadPlugin(recRouter.http).__test.neteasePlaylistItem({
+    id: 88, name: "兼容歌单", picUrl: "//p1.music.126.net/item.jpg", songCount: 13, nickname: "甲", creator: { id: 42 },
+  }, makeAuth("netease"));
+  assert.equal(item.coverUrl, "https://p1.music.126.net/item.jpg?param=800y800");
+  assert.equal(item.trackCount, 13);
+  assert.equal(item.creator, "甲");
+  assert.equal(item.kind, "created");
+  const flatTrack = loadPlugin(recRouter.http).__test.neteaseTrack({
+    id: 3, songname: "平面", singer: "平面歌手", album: "平面专辑", picUrl: "//p2.music.126.net/flat.jpg", duration: 200000,
+  });
+  assert.equal(flatTrack.title, "平面");
+  assert.equal(flatTrack.artist, "平面歌手");
+  assert.equal(flatTrack.album, "平面专辑");
+  assert.equal(flatTrack.coverUrl, "https://p2.music.126.net/flat.jpg?param=800y800");
+  assert.equal(flatTrack.duration, 200);
+}
+
 async function main() {
   await testNeteaseQr();
   await testQqQr();
   await testDataLayers();
+  await testNeteaseAlignment();
   console.log("music-home plugin tests passed");
 }
 
