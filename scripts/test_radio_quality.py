@@ -66,6 +66,30 @@ class RadioQualityTest(unittest.TestCase):
         self.assertEqual(normalize_bitrate(-1), (0, True))
         self.assertEqual(normalize_bitrate("192"), (192, False))
 
+    def test_enrichment_cleans_new_links_before_publish(self) -> None:
+        from radio_enrich import normalize_catalog_fields
+
+        rows = [
+            {
+                "stationuuid": "enriched", "name": "E", "url_resolved": "https://e.example/live",
+                "favicon": "https://e.example/logo.png?id=43&amp;cache=1#frag",
+                "homepage": "https://e.example/logo.png#homepage",
+                "alt_urls": ["https://e.example/live", "https://e.example/backup?a=1&amp;b=2#x",
+                             "https://e.example/backup?a=1&b=2"],
+                "country": "中国", "codec": "mp3", "bitrate": 128,
+            },
+        ]
+        normalize_catalog_fields(rows)
+        row = rows[0]
+        self.assertEqual(row["favicon"], "https://e.example/logo.png?id=43&cache=1")
+        self.assertEqual(row["homepage"], "")
+        self.assertEqual(row["homepage_raw"], "https://e.example/logo.png#homepage")
+        self.assertEqual(row["alt_urls"], ["https://e.example/backup?a=1&b=2"])
+        self.assertEqual(row["country_code"], "CN")
+        before = json.dumps(row, ensure_ascii=False, sort_keys=True)
+        normalize_catalog_fields(rows)
+        self.assertEqual(json.dumps(row, ensure_ascii=False, sort_keys=True), before)
+
     def test_cleanup_is_idempotent_on_fixture(self) -> None:
         rows = [
             {

@@ -42,6 +42,7 @@ REPO = pathlib.Path(__file__).resolve().parent.parent
 if str(pathlib.Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from radio_quality import (  # noqa: E402
+    clean_url,
     country_code_for,
     homepage_suspect_reason,
     normalize_bitrate,
@@ -545,10 +546,38 @@ def fill_favicons_from_sites(
 
 
 def normalize_catalog_fields(stations: list[dict]) -> int:
-    """补齐派生字段并校验 codec/bitrate/language/country_code（幂等）。"""
+    """清理补全写入的 URL 并补齐派生字段（幂等）。"""
     changed = 0
     for s in stations:
         before = dict(s)
+        # 在线补全（COOL / Radio Browser / 官网图标）拿到的原始 URL 同样要过 P1 清洗规则，
+        # 否则会把 HTML 实体、fragment 或图片/台标地址带进已发布目录。
+        if "favicon" in s:
+            favicon = clean_url(str(s.get("favicon") or ""))
+            if s.get("favicon") != favicon:
+                s["favicon"] = favicon
+        home_original = str(s.get("homepage") or "")
+        home_clean = clean_url(home_original)
+        if home_clean and homepage_suspect_reason(home_clean, str(s.get("favicon") or "")):
+            if not str(s.get("homepage_raw") or "").strip():
+                s["homepage_raw"] = home_original or home_clean
+            s["homepage"] = ""
+        elif home_clean:
+            if home_original != home_clean:
+                s["homepage"] = home_clean
+        elif home_original:
+            s["homepage"] = ""
+        if isinstance(s.get("alt_urls"), list):
+            main_url = str(s.get("url_resolved") or "")
+            cleaned_alts: list[str] = []
+            for alt in s["alt_urls"]:
+                c = clean_url(str(alt))
+                if c and c != main_url and c not in cleaned_alts:
+                    cleaned_alts.append(c)
+            if not cleaned_alts:
+                s.pop("alt_urls", None)
+            elif cleaned_alts != s["alt_urls"]:
+                s["alt_urls"] = cleaned_alts
         url = str(s.get("url_resolved") or "")
         codec, action = normalize_codec(str(s.get("codec") or ""), url)
         if action or codec != str(s.get("codec") or ""):
@@ -641,6 +670,11 @@ def main() -> int:
             stations, workers=args.icon_workers, limit=args.icon_limit,
             cache_path=args.icon_cache, max_seconds=args.icon_seconds)
         print(f"[icons] stations_changed={n}", flush=True)
+
+    # 4b) 图标解析写入的原始 URL 也过一遍 P1 清洗，确保发布的目录能通过 radio_validate。
+    n3 = normalize_catalog_fields(stations)
+    if n3:
+        print(f"[normalize] stations_changed={n3}", flush=True)
 
     # 5) 生成稀疏增量：只包含相对内置种子发生变化的字段。
     delta = []
