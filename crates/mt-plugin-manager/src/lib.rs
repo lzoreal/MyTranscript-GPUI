@@ -11,6 +11,7 @@ pub mod host_client;
 pub mod http;
 pub mod manager;
 pub mod registry;
+pub mod signature;
 pub mod store;
 pub mod zip;
 
@@ -19,6 +20,7 @@ pub use credentials::{CredentialProtector, default_protector};
 pub use error::ManagerError;
 pub use host_client::{EmbeddedHostFactory, HostCallHandler, HostTransport, PluginHostClient};
 pub use http::{HttpPolicy, execute_http, is_public_ip, validate_public_https_url};
+pub use signature::SignatureStatus;
 pub use manager::{
     HostCapabilityProvider, HostLimits, ManagerConfig, PluginLogEntry, PluginManager,
     PluginSummary, TriggerRun,

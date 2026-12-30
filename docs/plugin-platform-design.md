@@ -288,11 +288,12 @@ export default {
 - **业务能力域脚手架**：协议新增 `library.*`、`transcript.*`、`player.*`、`settings.*`、`notes.*` 宿主方法；JS `mytranscript` 模块导出对应 API；管理器按域校验 `LibraryRead/Write`、`TranscriptRead/Write`、`PlayerRead/PlayerControl`、`SettingsRead/Write`、`NotesRead` 并转发给可注入的 `HostCapabilityProvider`（已有嵌入式宿主端到端测试覆盖运行期撤销权限被拒）。
 - **业务能力域真实提供者**：共享 `SnapshotCapabilityProvider` 保存书库 / 转写 / 设置 / 播放器 / 笔记快照与写命令队列；桌面在 UI tick 中每秒同步 `AppState`，当前单集切换或缓存到达时把转写缓存转为 `{episodeId,audioSeconds,cues}` 快照，并落实播放器控制（play/pause/toggle/next/prev/stop/seek/volume）、设置写入；Android `AppViewModel` 每 2.5 秒经 Messenger 写入主进程快照并拉取写命令，同步阅读页就绪转写行与真实笔记列表，落实全部播放器控制动作与常用设置。
 - **后台触发调度（启动/定时/事件）**：清单 `triggers` 校验与 `background` 权限绑定，运行时导出 `triggers.register` 与默认导出 `triggers`，管理器 `pump_triggers` / `emit_event` 负责 startup 仅一次、interval 按秒调度与事件匹配；桌面看门狗每轮推动，Android `:plugin_host` Service 每 15 秒推动并通过 JNI 支持 `nativePumpTriggers` / `nativeEmitEvent`；Service 以 `specialUse` 前台通知常驻，并接入 WorkManager 15 分钟周期唤醒补跑触发器。
+- **插件签名校验（可选策略）**：包根 `signature.json` 支持 Ed25519 公钥（64 位 hex）与签名（128 位 hex），签名覆盖除 `signature.json` 外全部文件的排序 SHA-256 摘要；`ManagerConfig.trusted_public_keys` / `require_signature`（默认可用环境变量 `MYT_PLUGIN_TRUSTED_KEYS`、`MYT_REQUIRE_PLUGIN_SIGNATURE` 配置）控制受信公钥与强制签名；签名被篡改、公钥不受信或策略要求签名时安装直接拒绝。
 - **插件 UI 组件目录与事件回传**：GPUI 设置页预览与 Android Compose「预览 UI」均覆盖 17 种语义组件；运行时新增 `ui.event`（插件提供 `ui.onEvent(payload)`），管理器校验 `ui.slots` 权限并暴露 `dispatch_ui_event`，Android 预览中按钮点击 / 开关切换会回传事件并触发重新渲染。
 
 ### 待做
 
 - 宿主插槽与受保护全局浮层尚未实现，桌面端预览仍为静态展示（事件回传已在 Android 预览接入）。
-- 插件签名、社区市场、进程级加固；MusicFree 适配器评估。
+- 社区插件市场、进程级加固；MusicFree 适配器实现。
 - Android 触发调度在宿主进程存活期间按 15 秒实时轮询，进程回收后靠 WorkManager 每 15 分钟补跑一次，尚未做精确闹钟唤醒。
 - 示例 Internet Archive 在线接口在当前网络环境不可直连，真实在线链路由需在可访问网络补验；离线嵌入式/单元测试已覆盖。

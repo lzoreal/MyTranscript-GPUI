@@ -69,6 +69,10 @@ pub struct ManagerConfig {
     pub embedded_host: Option<Arc<dyn EmbeddedHostFactory>>,
     /// 业务能力域提供者；为空时相关宿主调用返回 host_error。
     pub capability_provider: Option<Arc<dyn HostCapabilityProvider>>,
+    /// 是否强制要求插件包带可验证签名。
+    pub require_signature: bool,
+    /// 受信的 Ed25519 公钥（64 位十六进制，可带 0x 前缀）。
+    pub trusted_public_keys: Vec<String>,
 }
 
 impl std::fmt::Debug for ManagerConfig {
@@ -83,6 +87,8 @@ impl std::fmt::Debug for ManagerConfig {
             .field("credential_protector", &"<protector>")
             .field("embedded_host", &self.embedded_host.is_some())
             .field("capability_provider", &self.capability_provider.is_some())
+            .field("require_signature", &self.require_signature)
+            .field("trusted_public_keys", &self.trusted_public_keys.len())
             .finish()
     }
 }
@@ -99,6 +105,8 @@ impl Clone for ManagerConfig {
             credential_protector: Arc::clone(&self.credential_protector),
             embedded_host: self.embedded_host.clone(),
             capability_provider: self.capability_provider.clone(),
+            require_signature: self.require_signature,
+            trusted_public_keys: self.trusted_public_keys.clone(),
         }
     }
 }
@@ -106,6 +114,17 @@ impl Clone for ManagerConfig {
 impl ManagerConfig {
     pub fn new(plugins_dir: PathBuf, data_dir: PathBuf, host_binary: PathBuf) -> Self {
         let credential_protector = crate::credentials::default_protector(&data_dir);
+        let require_signature = std::env::var("MYT_REQUIRE_PLUGIN_SIGNATURE")
+            .map(|value| matches!(value.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+            .unwrap_or(false);
+        let trusted_public_keys = std::env::var("MYT_PLUGIN_TRUSTED_KEYS")
+            .map(|raw| {
+                raw.split(',')
+                    .map(|key| key.trim().to_string())
+                    .filter(|key| !key.is_empty())
+                    .collect()
+            })
+            .unwrap_or_default();
         Self {
             plugins_dir,
             data_dir,
@@ -116,6 +135,8 @@ impl ManagerConfig {
             credential_protector,
             embedded_host: None,
             capability_provider: None,
+            require_signature,
+            trusted_public_keys,
         }
     }
 }
@@ -504,6 +525,11 @@ impl PluginManager {
 
     /// 从本地目录安装插件包；安装后默认停用，等待用户逐项确认权限后再启用。
     pub fn install_from_dir(&self, source_dir: &Path) -> Result<PluginSummary, ManagerError> {
+        let _signature = crate::signature::verify_plugin_package(
+            source_dir,
+            &self.inner.config.trusted_public_keys,
+            self.inner.config.require_signature,
+        )?;
         let (manifest, _compat) = crate::registry::read_manifest_from_dir(source_dir)?;
         {
             let registry = self
