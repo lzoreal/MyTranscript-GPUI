@@ -179,6 +179,8 @@ class MusicHomeController(
             onToast("请先安装并启用音乐首页插件")
             return
         }
+        // 已有二维码或正在取码时不重复发起：并发请求返回顺序错乱会让旧 key 覆盖当前二维码 key。
+        if (qrLoading || qr != null) return
         val gen = ++qrGen
         pollJob?.cancel()
         qr = null
@@ -200,7 +202,7 @@ class MusicHomeController(
                 qr = q
                 qrBitmap = bitmap
                 qrStatus = q.tip.ifEmpty { "请使用对应 App 扫码登录" }
-                pollLogin(gen)
+                pollLogin(gen, q.key)
             }.onFailure { e ->
                 qrError = msg(e)
                 qrStatus = ""
@@ -208,14 +210,14 @@ class MusicHomeController(
         }
     }
 
-    private fun pollLogin(gen: Int) {
+    private fun pollLogin(gen: Int, key: String) {
         pollJob?.cancel()
         pollJob = scope.launch {
             repeat(80) {
                 delay(2200)
                 if (gen != qrGen || qr == null) return@launch
                 val res = withContext(io) {
-                    runCatching { PluginMusicHome.loginPoll(contextProvider(), provider) }
+                    runCatching { PluginMusicHome.loginPoll(contextProvider(), provider, key) }
                 }
                 if (gen != qrGen || qr == null) return@launch
                 res.onSuccess { poll ->
@@ -223,11 +225,11 @@ class MusicHomeController(
                         "waiting" -> qrStatus = "等待扫码…"
                         "scanned" -> qrStatus = "已扫码，请在手机上确认"
                         "expired" -> {
-                            qrStatus = "二维码已失效，请重新获取"
+                            failLogin("二维码已失效，请重新获取")
                             return@launch
                         }
                         "error" -> {
-                            qrError = poll.message.ifEmpty { "登录失败" }
+                            failLogin(poll.message.ifEmpty { "登录失败" })
                             return@launch
                         }
                         "success" -> {
@@ -240,11 +242,23 @@ class MusicHomeController(
                         }
                     }
                 }.onFailure {
-                    qrError = msg(it)
+                    failLogin(msg(it))
                     return@launch
                 }
             }
+            if (gen == qrGen && qr != null) {
+                failLogin("二维码已失效，请重新获取")
+            }
         }
+    }
+
+    /** 结束本次扫码并把错误显示在页面上；不能只写 qrError 保留旧二维码，否则错误会被二维码分支挡住。 */
+    private fun failLogin(message: String) {
+        qr = null
+        qrBitmap = null
+        qrLoading = false
+        qrStatus = ""
+        qrError = message
     }
 
     fun cancelLogin() {

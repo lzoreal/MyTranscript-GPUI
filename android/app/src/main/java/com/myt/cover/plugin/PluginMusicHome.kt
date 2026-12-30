@@ -50,6 +50,7 @@ data class MusicQr(
     val imageUrl: String,
     val imageData: String,
     val tip: String,
+    val key: String = "",
 )
 
 data class MusicPoll(
@@ -83,11 +84,18 @@ object PluginMusicHome {
     fun ensureInstalled(context: Context) {
         val client = PluginHostClient.shared(context)
         val list = callValue(client, "list") as? JSONArray ?: return
+        var exists = false
         for (i in 0 until list.length()) {
-            if (list.optJSONObject(i)?.optBoolean("musicHome") == true) return
+            if (list.optJSONObject(i)?.optBoolean("musicHome") == true) {
+                exists = true
+                break
+            }
         }
+        // 每次启动都调用：原生侧按脚本内容判断是否需要随 APK 升级，并保留已安装插件的
+        // 启停状态、权限与登录数据；仅首次安装才自动启用。
         val res = client.call("installMusicHome", JSONObject(), 30_000)
         if (!res.optBoolean("ok")) return
+        if (exists) return
         val summary = res.optJSONObject("value") ?: return
         val id = summary.optString("id").trim().ifEmpty { "music-home" }
         val permissions = summary.optJSONArray("permissions") ?: JSONArray()
@@ -129,11 +137,14 @@ object PluginMusicHome {
             imageUrl = str(v, "imageUrl"),
             imageData = str(v, "imageData"),
             tip = str(v, "tip"),
+            key = str(v, "key"),
         )
     }
 
-    fun loginPoll(context: Context, provider: String): MusicPoll {
-        val v = invoke(context, "music.loginPoll", JSONObject().put("provider", provider)) as? JSONObject
+    fun loginPoll(context: Context, provider: String, key: String = ""): MusicPoll {
+        val params = JSONObject().put("provider", provider)
+        if (key.isNotBlank()) params.put("key", key)
+        val v = invoke(context, "music.loginPoll", params) as? JSONObject
             ?: return MusicPoll("error", "登录状态查询失败")
         return MusicPoll(str(v, "state"), str(v, "message"))
     }

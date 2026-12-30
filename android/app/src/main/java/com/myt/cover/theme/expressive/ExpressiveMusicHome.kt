@@ -215,12 +215,12 @@ fun ExMusicHomeView(
                             modifier = Modifier.weight(1f),
                         )
                         MusicPill("退出登录", primary = false, onClick = { controller.logout() })
+                    } else if (controller.qr != null || controller.qrLoading) {
+                        ExText("未登录", size = 13.sp, color = p.onSurfaceVariant, modifier = Modifier.weight(1f))
+                        MusicPill("取消", primary = false, onClick = { controller.cancelLogin() })
                     } else {
                         ExText("未登录", size = 13.sp, color = p.onSurfaceVariant, modifier = Modifier.weight(1f))
                         MusicPill("扫码登录", primary = true, onClick = { controller.startLogin() })
-                    }
-                    if (controller.qr != null || controller.qrLoading) {
-                        MusicPill("取消", primary = false, onClick = { controller.cancelLogin() })
                     }
                 }
                 controller.accountError?.let { StateLine(it) }

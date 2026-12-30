@@ -162,7 +162,8 @@ async function neteaseLoginQr() {
   const data = jsonBody(res);
   const key = String(data.unikey || "");
   if (!key) throw new Error("网易云没有返回二维码 key");
-  storage.set("login.netease", { key, at: Date.now() });
+  const jar = parseCookies(res.headers && res.headers["set-cookie"], {});
+  storage.set("login.netease", { key, cookie: cookieString(jar), at: Date.now() });
   const qrUrl = "https://music.163.com/login?codekey=" + encodeURIComponent(key);
   return {
     provider: "netease",
@@ -198,23 +199,45 @@ async function qqLoginQr() {
   };
 }
 
-async function pollNetease() {
+async function pollNetease(payload) {
   const pending = storage.get("login.netease");
   if (!pending || !pending.key) return { state: "expired" };
-  const url = "https://music.163.com/api/login/qrcode/client/login?type=1&key=" + encodeURIComponent(pending.key);
+  const requestKey = String((payload && payload.key) || "");
+  if (requestKey && requestKey !== pending.key) return { state: "expired" };
+  // 每次轮询都带时间戳并禁用缓存：避免 VPN/代理/系统 HTTP 缓存复用旧的 801 响应，
+  // 导致手机已扫码确认但页面一直停在「等待扫码」。
+  const url = "https://music.163.com/api/login/qrcode/client/login?type=1&key=" +
+    encodeURIComponent(pending.key) + "&_=" + Date.now();
+  const cookieHeader = [pending.cookie || "", "os=pc"].filter(Boolean).join("; ").replace(/;\s*;+/g, "; ");
   const res = req("GET", url, {
-    headers: { Referer: "https://music.163.com/", Cookie: "os=pc" },
+    headers: {
+      Referer: "https://music.163.com/",
+      Cookie: cookieHeader,
+      "Cache-Control": "no-cache, no-store",
+      Pragma: "no-cache",
+    },
   });
+  if (res.status < 200 || res.status >= 300) throw new Error("网易云登录状态接口返回 " + res.status);
   const data = jsonBody(res);
   const code = Number(data.code || 0);
   if (code === 800) return { state: "expired" };
   if (code === 801) return { state: "waiting" };
   if (code === 802) return { state: "scanned" };
-  if (code !== 803) return { state: "waiting" };
-  const jar = parseCookies(res.headers && res.headers["set-cookie"], {});
+  if (code !== 803) {
+    return { state: "error", message: "网易云登录状态异常（" + (code || "未知") + "）：" + String(data.message || data.msg || "") };
+  }
+  const jar = parseCookies(pending.cookie || "", {});
+  parseCookies(res.headers && res.headers["set-cookie"], jar);
   const cookie = cookieString(jar);
   if (!jar.MUSIC_U && !cookie) return { state: "error", message: "网易云登录没有返回 Cookie" };
-  const account = await fetchNeteaseAccount(cookie);
+  let account;
+  try {
+    account = await fetchNeteaseAccount(cookie);
+  } catch (err) {
+    setAuth("netease", { cookie, jar, uid: "", nickname: "网易云音乐用户", avatarUrl: "" });
+    storage.set("login.netease", null);
+    return { state: "success", account: { provider: "netease", loggedIn: true, uid: "", nickname: "网易云音乐用户", avatarUrl: "" }, warning: String((err && err.message) || err) };
+  }
   setAuth("netease", { cookie, jar, uid: account.uid, nickname: account.nickname, avatarUrl: account.avatarUrl });
   storage.set("login.netease", null);
   return { state: "success", account };
@@ -468,7 +491,7 @@ music.register({
 
   async loginPoll(payload) {
     const provider = String((payload && payload.provider) || "").toLowerCase();
-    if (provider === "netease") return pollNetease();
+    if (provider === "netease") return pollNetease(payload);
     if (provider === "qq") return pollQq();
     throw new Error("不支持的登录平台：" + provider);
   },

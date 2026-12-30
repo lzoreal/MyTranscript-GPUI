@@ -349,6 +349,45 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeInst
             .map_err(|err| format!("写入音乐首页清单失败：{err}"))?;
         std::fs::write(staging.join("music-home/main.mjs"), MUSIC_HOME_ENTRY)
             .map_err(|err| format!("写入音乐首页脚本失败：{err}"))?;
+        // 内置音乐首页随 APK 升级：已安装且内容一致时直接返回，避免每次启动重载；
+        // 内容变化时保留数据、启停状态与已授予权限，替换成打包进 APK 的新脚本。
+        if let Ok(existing) = manager.summary("music-home") {
+            let installed = manager.config().plugins_dir.join("music-home");
+            let same_manifest = std::fs::read(installed.join("manifest.json"))
+                .map(|bytes| bytes == MUSIC_HOME_MANIFEST.as_bytes())
+                .unwrap_or(false);
+            let same_entry = std::fs::read(installed.join("main.mjs"))
+                .map(|bytes| bytes == MUSIC_HOME_ENTRY.as_bytes())
+                .unwrap_or(false);
+            if same_manifest && same_entry {
+                let _ = std::fs::remove_dir_all(&staging);
+                return Ok(summary_json(&existing));
+            }
+            let was_enabled = existing.enabled;
+            let previous_grants = existing.granted_permissions.clone();
+            manager
+                .uninstall_plugin("music-home", false)
+                .map_err(|err| format!("替换音乐首页插件失败：{err}"))?;
+            let summary = manager
+                .install_from_dir(&staging.join("music-home"))
+                .map_err(|err| format!("安装新版音乐首页插件失败：{err}"))?;
+            let _ = std::fs::remove_dir_all(&staging);
+            let grantable: Vec<Permission> = summary
+                .permissions
+                .iter()
+                .copied()
+                .filter(|permission| previous_grants.contains(permission))
+                .collect();
+            if was_enabled && grantable.len() == summary.permissions.len() {
+                manager
+                    .enable_plugin("music-home", &grantable)
+                    .map_err(|err| format!("重新启用音乐首页插件失败：{err}"))?;
+            } else if !grantable.is_empty() {
+                let _ = manager.update_granted_permissions("music-home", &grantable);
+            }
+            let updated = manager.summary("music-home").unwrap_or(summary);
+            return Ok(summary_json(&updated));
+        }
         let result = manager.install_from_dir(&staging.join("music-home"));
         let _ = std::fs::remove_dir_all(&staging);
         let summary = result.map_err(|err| err.to_string())?;

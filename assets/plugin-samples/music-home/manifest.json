@@ -2,7 +2,7 @@
   "manifestVersion": 1,
   "id": "music-home",
   "name": "音乐首页",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "apiVersion": "1",
   "runtime": "quickjs",
   "entry": "main.mjs",
