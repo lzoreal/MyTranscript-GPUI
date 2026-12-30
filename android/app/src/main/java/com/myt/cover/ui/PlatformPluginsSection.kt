@@ -98,6 +98,9 @@ internal fun PlatformPluginsSection(onChanged: () -> Unit = {}) {
     var logLines by remember { mutableStateOf<List<String>>(emptyList()) }
     var previewPluginId by remember { mutableStateOf<String?>(null) }
     var previewTree by remember { mutableStateOf<JSONObject?>(null) }
+    var slotMounts by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var overlayMounts by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var hiddenOverlays by remember { mutableStateOf<Set<String>>(emptySet()) }
     var previewError by remember { mutableStateOf<String?>(null) }
 
     fun loadPluginPreview(pluginId: String) {
@@ -469,6 +472,102 @@ internal fun PlatformPluginsSection(onChanged: () -> Unit = {}) {
                     })
                 } else {
                     Text(text = "该插件未提供 UI", color = Tokens.T3, fontSize = TypeScale.Meta)
+                }
+            }
+        }
+    }
+    fun loadHostUi() {
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                val slotRes = client.call("renderSlot", JSONObject().put("slot", "settings.plugins"))
+                val overlayRes = client.call("renderOverlays")
+                Pair(slotRes, overlayRes)
+            }
+            val slots = result.first.optJSONArray("value")
+            val overlays = result.second.optJSONArray("value")
+            slotMounts = (0 until (slots?.length() ?: 0)).mapNotNull { runCatching { slots!!.getJSONObject(it) }.getOrNull() }
+            overlayMounts = (0 until (overlays?.length() ?: 0)).mapNotNull { runCatching { overlays!!.getJSONObject(it) }.getOrNull() }
+        }
+    }
+
+    LaunchedEffect(plugins, hostRunning) { loadHostUi() }
+
+    Spacer(Modifier.height(Space.M))
+    if (overlayMounts.isNotEmpty()) {
+        Text(text = "插件浮层", color = Tokens.T2, fontSize = TypeScale.Meta, fontWeight = FontWeight.Medium)
+        overlayMounts.forEach { mount ->
+            val pid = mount.optString("pluginId")
+            val overlay = mount.optString("overlay")
+            val key = "$pid:$overlay"
+            if (key !in hiddenOverlays) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "插件 · ${mount.optString("pluginName", pid)}",
+                        color = Tokens.T3,
+                        fontSize = 10.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    PrimaryPill(
+                        text = "关闭",
+                        onClick = { hiddenOverlays = hiddenOverlays + key },
+                        primary = false,
+                        enabled = true,
+                        height = 26.dp,
+                    )
+                }
+                mount.optJSONObject("tree")?.let { tree ->
+                    PluginUiTree(tree) { event ->
+                        scope.launch {
+                            val handled = withContext(Dispatchers.IO) {
+                                client.call(
+                                    "invoke",
+                                    JSONObject()
+                                        .put("id", pid)
+                                        .put("method", "ui.event")
+                                        .put("params", event.put("overlay", overlay)),
+                                )
+                            }
+                            if (handled.optBoolean("ok")) loadHostUi()
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (slotMounts.isNotEmpty()) {
+        Text(
+            text = "插件插槽",
+            color = Tokens.T2,
+            fontSize = TypeScale.Meta,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(top = 10.dp),
+        )
+        slotMounts.forEach { mount ->
+            val pid = mount.optString("pluginId")
+            Text(
+                text = "插件 · ${mount.optString("pluginName", pid)} · settings.plugins",
+                color = Tokens.T3,
+                fontSize = 10.sp,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+            mount.optJSONObject("tree")?.let { tree ->
+                PluginUiTree(tree) { event ->
+                    scope.launch {
+                        val handled = withContext(Dispatchers.IO) {
+                            client.call(
+                                "invoke",
+                                JSONObject()
+                                    .put("id", pid)
+                                    .put("method", "ui.event")
+                                    .put("params", event.put("slot", "settings.plugins")),
+                            )
+                        }
+                        if (handled.optBoolean("ok")) loadHostUi()
+                    }
                 }
             }
         }

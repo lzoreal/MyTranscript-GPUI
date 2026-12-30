@@ -27,6 +27,8 @@ object PluginPlatformBridge {
     external fun nativeUninstall(pluginId: String, deleteData: Boolean): String
     external fun nativeInvoke(pluginId: String, method: String, paramsJson: String): String
     external fun nativeRenderUi(pluginId: String, paramsJson: String): String
+    external fun nativeRenderSlot(slot: String, paramsJson: String): String
+    external fun nativeRenderOverlays(): String
     external fun nativeLogs(pluginId: String): String
     external fun nativeClearLogs(pluginId: String): String
     external fun nativeRestartHost(): String

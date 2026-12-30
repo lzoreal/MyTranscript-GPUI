@@ -474,6 +474,36 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeRend
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeRenderSlot<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    slot: JString<'local>,
+    params_json: JString<'local>,
+) -> jstring {
+    let slot = match jstr_or_error(&mut env, &slot) { Ok(v) => v, Err(e) => return e };
+    let params_raw = match jstr_or_error(&mut env, &params_json) { Ok(v) => v, Err(e) => return e };
+    guard(&mut env, move || {
+        let params: Value =
+            serde_json::from_str(&params_raw).map_err(|err| format!("参数 JSON 无效：{err}"))?;
+        let manager = current_manager()?;
+        let mounts = manager.render_slot(&slot, params).map_err(|err| err.to_string())?;
+        serde_json::to_value(mounts).map_err(|err| err.to_string())
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeRenderOverlays<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+) -> jstring {
+    guard(&mut env, move || {
+        let manager = current_manager()?;
+        let mounts = manager.render_overlays().map_err(|err| err.to_string())?;
+        serde_json::to_value(mounts).map_err(|err| err.to_string())
+    })
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeLogs<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,

@@ -123,6 +123,11 @@ class PluginHostService : Service() {
             args.getString("id"),
             args.optJSONObject("params")?.toString() ?: "{}",
         )
+        "renderSlot" -> PluginPlatformBridge.nativeRenderSlot(
+            args.getString("slot"),
+            args.optJSONObject("params")?.toString() ?: "{}",
+        )
+        "renderOverlays" -> PluginPlatformBridge.nativeRenderOverlays()
         "logs" -> PluginPlatformBridge.nativeLogs(args.getString("id"))
         "clearLogs" -> PluginPlatformBridge.nativeClearLogs(args.getString("id"))
         "restartHost" -> PluginPlatformBridge.nativeRestartHost()
