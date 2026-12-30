@@ -9,7 +9,8 @@ use super::extras::{
 };
 use super::tokens::ThemeTokens;
 use super::{
-    Issue, ResolvedStyle, ResolvedTheme, SCHEMA, ThemeError, ThemeLayout, ThemeMode, ThemeStyle,
+    Issue, LyricStyleSpec, PlayerStyleSpec, ResolvedStyle, ResolvedTheme, SCHEMA,
+    ThemeError, ThemeLayout, ThemeMode, ThemeStyle, schema_supported,
 };
 
 /// 旧版 `css_override` 支持的 13 个变量（与 `Palette::apply_css` 一致）。
@@ -78,6 +79,12 @@ pub struct ThemeSpec {
     /// 组件级 Recipe 覆盖（键必须是 [`RECIPE_SLOTS`] 之一）。
     #[serde(default, skip_serializing_if = "ThemeRecipes::is_empty")]
     pub recipes: ThemeRecipes,
+    /// schema 2：播放器局部样式（可选）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub player_style: Option<PlayerStyleSpec>,
+    /// schema 2：歌词局部样式（可选）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lyric_style: Option<LyricStyleSpec>,
 }
 
 impl ThemeSpec {
@@ -96,6 +103,8 @@ impl ThemeSpec {
             background: ThemeBackground::default(),
             effects: ThemeEffects::default(),
             recipes: ThemeRecipes::new(),
+            player_style: None,
+            lyric_style: None,
         }
     }
 
@@ -177,11 +186,24 @@ impl ThemeSpec {
     pub fn validate(&self) -> Vec<Issue> {
         let mut issues = Vec::new();
 
-        if self.schema != SCHEMA {
+        if !schema_supported(self.schema) {
             issues.push(Issue::error(
                 "schema",
-                format!("只支持 schema {SCHEMA}，收到 {}", self.schema),
+                format!("只支持 schema 1 或 {SCHEMA}，收到 {}", self.schema),
             ));
+        } else if self.schema < 2 {
+            if self.player_style.is_some() {
+                issues.push(Issue::error(
+                    "player_style",
+                    "schema 2 才支持 player_style",
+                ));
+            }
+            if self.lyric_style.is_some() {
+                issues.push(Issue::error(
+                    "lyric_style",
+                    "schema 2 才支持 lyric_style",
+                ));
+            }
         }
 
         if let Err(message) = check_id(&self.id) {
@@ -275,6 +297,18 @@ impl ThemeSpec {
         }
         check_effects(&mut issues, &self.effects);
         check_recipes(&mut issues, &self.recipes);
+        let font_ids: Vec<&str> = self
+            .assets
+            .iter()
+            .filter(|a| a.kind == AssetKind::Font)
+            .map(|a| a.id.as_str())
+            .collect();
+        if let Some(player) = &self.player_style {
+            super::style::validate_player_style(&mut issues, player, &image_ids);
+        }
+        if let Some(lyric) = &self.lyric_style {
+            super::style::validate_lyric_style(&mut issues, lyric, &font_ids);
+        }
 
         issues
     }
@@ -367,6 +401,8 @@ impl ThemeSpec {
             card_background: self.style.card_background.clone(),
             effects: self.effects.clone(),
             recipes: self.recipes.clone(),
+            player_style: self.player_style.clone(),
+            lyric_style: self.lyric_style.clone(),
         })
     }
 }

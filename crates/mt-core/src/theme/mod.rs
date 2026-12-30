@@ -14,6 +14,7 @@ mod extras;
 mod library;
 mod schema;
 mod spec;
+mod style;
 #[cfg(test)]
 mod tests;
 mod tokens;
@@ -36,13 +37,25 @@ pub use extras::{
 pub use library::{ThemeAssetUsage, ThemeLibrary, ThemeMix, ThemeSchedule};
 pub use schema::json_schema;
 pub use spec::{ContrastFix, LEGACY_CSS_VARS, ThemeSpec, parse_color, parse_legacy_css};
+pub use style::{
+    LyricAlign, LyricEffect, LyricHighlight, LyricLayout, LyricSizes, LyricStyleSpec,
+    PlayerBackgroundMode, PlayerControl, PlayerCoverStyle, PlayerPaletteMode,
+    PlayerProgressStyle, PlayerStyleArchetype, PlayerStyleSpec,
+};
 pub use tokens::{COLOR_FIELDS, REQUIRED_FIELDS, ResolvedTokens, ThemeTokens, tokens_for_mode};
 
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
-/// 主题文件格式版本。字段语义变化必须升版本并在校验里拒绝未知版本。
-pub const SCHEMA: u32 = 1;
+/// 当前主题文件格式版本。schema 2 新增可选 `player_style` / `lyric_style`。
+pub const SCHEMA: u32 = 2;
+/// 仍受支持的最旧主题格式版本（schema 1 缺少 v2 字段时按默认值解析）。
+pub const MIN_SCHEMA: u32 = 1;
+
+/// 校验/解析是否接受该主题格式版本。
+pub fn schema_supported(version: u32) -> bool {
+    (MIN_SCHEMA..=SCHEMA).contains(&version)
+}
 
 /// 亮 / 暗模式（只表达主题里选哪套令牌，不表达系统主题）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -410,6 +423,10 @@ pub struct ResolvedTheme {
     pub card_background: Option<NineSlice>,
     pub effects: ThemeEffects,
     pub recipes: ThemeRecipes,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub player_style: Option<PlayerStyleSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lyric_style: Option<LyricStyleSpec>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

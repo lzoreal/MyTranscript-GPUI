@@ -88,6 +88,9 @@ class ThemeSchemaTest {
         assertTrue(raw.isNull("card_background"))
         assertEquals(0.5, raw.getJSONObject("effects").getDouble("intensity"), 0.0001)
         assertEquals(0, raw.getJSONObject("recipes").length())
+        // schema 1 解析结果不凭空出现 v2 字段，与 Rust skip_serializing_if 一致。
+        assertFalse(raw.has("player_style"))
+        assertFalse(raw.has("lyric_style"))
     }
 
     @Test
@@ -215,9 +218,21 @@ class ThemeSchemaTest {
     @Test
     fun schemaDocumentIsAvailableWithoutNativeLibrary() {
         val schema = JSONObject(ThemeSchema.schemaJson())
-        assertEquals("https://mytranscript.local/schemas/theme-v1.json", schema.getString("\$id"))
+        assertEquals("https://mytranscript.local/schemas/theme-v2.json", schema.getString("\$id"))
         assertEquals(21, schema.getJSONObject("\$defs").getJSONObject("tokens").getJSONObject("properties").length())
-        assertEquals(1, schema.getJSONObject("properties").getJSONObject("schema").getInt("const"))
+        val versions = schema.getJSONObject("properties").getJSONObject("schema").getJSONArray("enum")
+        assertEquals(2, versions.length())
+        assertEquals(1, versions.getInt(0))
+        assertEquals(2, versions.getInt(1))
+        assertTrue(schema.getJSONObject("properties").has("player_style"))
+        assertTrue(schema.getJSONObject("properties").has("lyric_style"))
+        val player = schema.getJSONObject("\$defs").getJSONObject("player_style").getJSONObject("properties")
+        assertEquals(7, player.length())
+        assertEquals("cover", player.getJSONObject("archetype").getJSONArray("enum").getString(0))
+        val lyric = schema.getJSONObject("\$defs").getJSONObject("lyric_style").getJSONObject("properties")
+        assertEquals(7, lyric.length())
+        assertEquals("word_sweep", lyric.getJSONObject("highlight").getJSONArray("enum").getString(2))
+        assertEquals("sizes", lyric.getJSONObject("sizes").getString("type").let { "sizes" })
     }
 
     @Test
@@ -319,5 +334,131 @@ class ThemeSchemaTest {
         assertEquals(Color(ThemeColor.toArgb("#24180a")), palette.onPrimary)
         assertEquals(Color(ThemeColor.toArgb("#e8c78c")), palette.primaryContainer)
         assertNull(ExpressiveThemePalettes.fromJson("{ bad json", ThemeMode.Dark))
+    }
+
+    @Test
+    fun resolvesSchemaV2PlayerAndLyricStylesAndIgnoresThemOnV1() {
+        val v2 = """
+            {
+              "schema": 2,
+              "id": "cover-player",
+              "name": "封面播放器",
+              "light": { "bg": "#ffffff", "panel": "#f2f2f2", "ink": "#111111", "accent": "#2255cc" },
+              "assets": [
+                { "id": "bg", "kind": "image", "path": "bg.png" },
+                { "id": "lyric-font", "kind": "font", "path": "fonts/lyric.ttf" }
+              ],
+              "player_style": {
+                "archetype": "vinyl", "cover": "disc",
+                "controls": ["prev", "play", "next", "like"],
+                "progress": "waveform", "palette": "cover",
+                "background": "asset", "background_asset": "bg"
+              },
+              "lyric_style": {
+                "layout": "focus", "align": "center", "font_asset": "lyric-font",
+                "highlight": "word_sweep", "effect": "snow", "effect_intensity": 0.6,
+                "sizes": { "current": 1.2, "other": 0.95 }
+              }
+            }
+        """.trimIndent()
+        val check = ThemeSchema.check(v2)
+        assertTrue(check.issues.toString(), check.ok)
+        val raw = ThemeSchema.resolveRaw(v2, ThemeMode.Light)!!
+        assertEquals("vinyl", raw.getJSONObject("player_style").getString("archetype"))
+        assertEquals("disc", raw.getJSONObject("player_style").getString("cover"))
+        assertEquals(4, raw.getJSONObject("player_style").getJSONArray("controls").length())
+        assertEquals("cover_blur", ThemeSchema.resolveRaw(
+            v2.replace("\"background\": \"asset\", \"background_asset\": \"bg\"", "\"background\": \"cover_blur\""),
+            ThemeMode.Light,
+        )!!.getJSONObject("player_style").getString("background"))
+        assertEquals("focus", raw.getJSONObject("lyric_style").getString("layout"))
+        assertEquals("word_sweep", raw.getJSONObject("lyric_style").getString("highlight"))
+        assertEquals("snow", raw.getJSONObject("lyric_style").getString("effect"))
+        assertEquals(0.6, raw.getJSONObject("lyric_style").getDouble("effect_intensity"), 0.0001)
+        assertEquals(0.95, raw.getJSONObject("lyric_style").getJSONObject("sizes").getDouble("other"), 0.0001)
+
+        val theme = (ThemeSchema.resolve(v2, ThemeMode.Light) as ThemeResolveResult.Ok).theme
+        val player = theme.playerStyle!!
+        assertEquals("vinyl", player.archetype)
+        assertEquals(listOf("prev", "play", "next", "like"), player.controls)
+        assertEquals("bg", player.backgroundAsset)
+        val lyric = theme.lyricStyle!!
+        assertEquals("lyric-font", lyric.fontAsset)
+        assertEquals("snow", lyric.effect)
+        assertEquals(1.2f, lyric.sizes.current, 0.0001f)
+
+        val defaults = """
+            { "schema": 2, "id": "defaults", "name": "Defaults",
+              "light": { "bg": "#ffffff", "panel": "#f2f2f2", "ink": "#111111", "accent": "#2255cc" },
+              "player_style": {}, "lyric_style": {} }
+        """.trimIndent()
+        assertTrue(ThemeSchema.check(defaults).ok)
+        val d = ThemeSchema.resolveRaw(defaults, ThemeMode.Light)!!
+        assertEquals("cover", d.getJSONObject("player_style").getString("archetype"))
+        assertEquals("square", d.getJSONObject("player_style").getString("cover"))
+        assertEquals("line", d.getJSONObject("player_style").getString("progress"))
+        assertEquals("prev,play,next", d.getJSONObject("player_style").getJSONArray("controls").let { a ->
+            (0 until a.length()).joinToString(",") { a.getString(it) }
+        })
+        assertFalse(d.getJSONObject("player_style").has("background_asset"))
+        assertEquals("scroll", d.getJSONObject("lyric_style").getString("layout"))
+        assertEquals("line", d.getJSONObject("lyric_style").getString("highlight"))
+        assertEquals("none", d.getJSONObject("lyric_style").getString("effect"))
+
+        val v1WithStyles = """
+            { "schema": 1, "id": "bad", "name": "Bad",
+              "light": { "bg": "#ffffff", "panel": "#f2f2f2", "ink": "#111111", "accent": "#2255cc" },
+              "player_style": {} }
+        """.trimIndent()
+        val v1 = ThemeSchema.check(v1WithStyles)
+        assertFalse(v1.ok)
+        assertTrue(v1.issues.any { it.field == "player_style" && it.isError })
+    }
+
+    @Test
+    fun validatesSchemaV2LocalStyleErrorsAndUnknownFields() {
+        fun check(json: String) = ThemeSchema.check(json)
+        val bad = """
+            { "schema": 2, "id": "bad", "name": "Bad",
+              "light": { "bg": "#ffffff", "panel": "#f2f2f2", "ink": "#111111", "accent": "#2255cc" },
+              "assets": [{ "id": "lyric-font", "kind": "font", "path": "fonts/lyric.ttf" }],
+              "player_style": {
+                "archetype": "hologram",
+                "controls": ["prev", "prev", "next"],
+                "background": "asset",
+                "background_asset": "lyric-font",
+                "unknown": 1
+              },
+              "lyric_style": {
+                "font_asset": "missing-font",
+                "effect": "snow",
+                "effect_intensity": 0,
+                "sizes": { "current": 3.0, "other": 0.1, "extra": 1 }
+              }
+            }
+        """.trimIndent()
+        val c = check(bad)
+        assertFalse(c.ok)
+        assertTrue(c.issues.any { it.field == "player_style.archetype" && it.isError })
+        assertTrue(c.issues.any { it.field == "player_style.controls" && it.message.contains("重复") })
+        assertTrue(c.issues.any { it.field == "player_style.controls" && it.message.contains("play") })
+        assertTrue(c.issues.any { it.field == "player_style.background_asset" && it.message.contains("图片资源") })
+        assertTrue(c.issues.any { it.isError && it.message.contains("unknown field `unknown`") })
+        assertTrue(c.issues.any { it.field == "lyric_style.font_asset" && it.message.contains("字体资源") })
+        assertTrue(c.issues.any { it.field == "lyric_style.effect_intensity" && !it.isError })
+        assertTrue(c.issues.any { it.field == "lyric_style.sizes.current" && it.isError })
+        assertTrue(c.issues.any { it.field == "lyric_style.sizes.other" && it.isError })
+        assertTrue(c.issues.any { it.isError && it.message.contains("unknown field `extra`") })
+
+        val range = """
+            { "schema": 2, "id": "range", "name": "Range",
+              "light": { "bg": "#ffffff", "panel": "#f2f2f2", "ink": "#111111", "accent": "#2255cc" },
+              "lyric_style": { "effect_intensity": 2.0, "font_asset": "" },
+              "player_style": { "controls": [] }
+            }
+        """.trimIndent()
+        val r = check(range)
+        assertTrue(r.issues.any { it.field == "lyric_style.effect_intensity" && it.isError })
+        assertTrue(r.issues.any { it.field == "player_style.controls" && it.isError })
     }
 }

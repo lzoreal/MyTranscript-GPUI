@@ -5,7 +5,10 @@ use serde_json::{Value, json};
 use super::tokens::{COLOR_FIELDS, REQUIRED_FIELDS};
 use super::{
     AssetKind, BackgroundFit, EffectKind, FontRole, HomeArchetype, LibraryArchetype,
-    PlayerArchetype, RECIPE_SLOTS, SCHEMA, SettingsArchetype, SurfaceRole, TranscriptArchetype,
+    LyricAlign, LyricEffect, LyricHighlight, LyricLayout, MIN_SCHEMA,
+    PlayerArchetype, PlayerBackgroundMode, PlayerControl, PlayerCoverStyle, PlayerPaletteMode,
+    PlayerProgressStyle, PlayerStyleArchetype, RECIPE_SLOTS, SCHEMA, SettingsArchetype,
+    SurfaceRole, TranscriptArchetype,
 };
 
 fn color_field() -> Value {
@@ -16,7 +19,7 @@ fn font_field() -> Value {
     json!({ "type": "string", "minLength": 1, "maxLength": 80 })
 }
 
-/// 生成 schema v1 的 JSON Schema 文档。
+/// 生成当前版本（兼容 v1 的 v2）的 JSON Schema 文档。
 pub fn json_schema() -> Value {
     let mut token_props = serde_json::Map::new();
     for field in COLOR_FIELDS {
@@ -37,17 +40,28 @@ pub fn json_schema() -> Value {
     let effect_kinds: Vec<&str> = EffectKind::ALL.iter().map(|v| v.key()).collect();
     let surface_roles: Vec<&str> = SurfaceRole::ALL.iter().map(|v| v.key()).collect();
     let font_roles: Vec<&str> = FontRole::ALL.iter().map(|v| v.key()).collect();
+    let schemas = [MIN_SCHEMA, SCHEMA];
+    let player_archetypes: Vec<&str> = PlayerStyleArchetype::ALL.iter().map(|v| v.key()).collect();
+    let player_covers: Vec<&str> = PlayerCoverStyle::ALL.iter().map(|v| v.key()).collect();
+    let player_controls: Vec<&str> = PlayerControl::ALL.iter().map(|v| v.key()).collect();
+    let player_progress: Vec<&str> = PlayerProgressStyle::ALL.iter().map(|v| v.key()).collect();
+    let player_palettes: Vec<&str> = PlayerPaletteMode::ALL.iter().map(|v| v.key()).collect();
+    let player_backgrounds: Vec<&str> = PlayerBackgroundMode::ALL.iter().map(|v| v.key()).collect();
+    let lyric_layouts: Vec<&str> = LyricLayout::ALL.iter().map(|v| v.key()).collect();
+    let lyric_aligns: Vec<&str> = LyricAlign::ALL.iter().map(|v| v.key()).collect();
+    let lyric_highlights: Vec<&str> = LyricHighlight::ALL.iter().map(|v| v.key()).collect();
+    let lyric_effects: Vec<&str> = LyricEffect::ALL.iter().map(|v| v.key()).collect();
 
     json!({
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "$id": "https://mytranscript.local/schemas/theme-v1.json",
+        "$id": "https://mytranscript.local/schemas/theme-v2.json",
         "title": "MyTranscript Theme",
         "description": "Declarative theme spec: tokens, style and shell archetype.",
         "type": "object",
         "additionalProperties": false,
         "required": ["id", "name"],
         "properties": {
-            "schema": { "const": SCHEMA },
+            "schema": { "type": "integer", "enum": schemas },
             "id": {
                 "type": "string",
                 "minLength": 1,
@@ -71,7 +85,9 @@ pub fn json_schema() -> Value {
                 "type": "object",
                 "propertyNames": { "enum": RECIPE_SLOTS },
                 "additionalProperties": { "$ref": "#/$defs/recipe" }
-            }
+            },
+            "player_style": { "$ref": "#/$defs/player_style" },
+            "lyric_style": { "$ref": "#/$defs/lyric_style" }
         },
         "$defs": {
             "color": {
@@ -192,6 +208,45 @@ pub fn json_schema() -> Value {
                     "blur": { "type": "number", "minimum": 0, "maximum": 40 },
                     "padding": { "type": "number", "minimum": 0, "maximum": 64 },
                     "font": { "type": "string", "enum": font_roles }
+                }
+            },
+            "player_style": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "archetype": { "type": "string", "enum": player_archetypes },
+                    "cover": { "type": "string", "enum": player_covers },
+                    "controls": {
+                        "type": "array",
+                        "minItems": 1,
+                        "uniqueItems": true,
+                        "contains": { "const": "play" },
+                        "items": { "type": "string", "enum": player_controls }
+                    },
+                    "progress": { "type": "string", "enum": player_progress },
+                    "palette": { "type": "string", "enum": player_palettes },
+                    "background": { "type": "string", "enum": player_backgrounds },
+                    "background_asset": { "type": "string", "minLength": 1, "maxLength": 64 }
+                }
+            },
+            "lyric_style": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "layout": { "type": "string", "enum": lyric_layouts },
+                    "align": { "type": "string", "enum": lyric_aligns },
+                    "font_asset": { "type": "string", "minLength": 1, "maxLength": 64 },
+                    "highlight": { "type": "string", "enum": lyric_highlights },
+                    "effect": { "type": "string", "enum": lyric_effects },
+                    "effect_intensity": { "type": "number", "minimum": 0, "maximum": 1 },
+                    "sizes": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "current": { "type": "number", "minimum": 0.5, "maximum": 2.5 },
+                            "other": { "type": "number", "minimum": 0.5, "maximum": 2.5 }
+                        }
+                    }
                 }
             }
         }

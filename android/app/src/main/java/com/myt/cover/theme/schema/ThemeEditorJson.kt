@@ -1,5 +1,6 @@
 package com.myt.cover.theme.schema
 
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -21,7 +22,14 @@ object ThemeEditorJson {
         "style.card_background.asset",
         "background.light.asset", "background.light.fit",
         "background.dark.asset", "background.dark.fit",
+        "player_style.archetype", "player_style.cover", "player_style.progress",
+        "player_style.palette", "player_style.background", "player_style.background_asset",
+        "lyric_style.layout", "lyric_style.align", "lyric_style.font_asset",
+        "lyric_style.highlight", "lyric_style.effect",
     )
+
+    /** 字符串列表字段：逗号分隔回写数组。 */
+    val listPaths: List<String> = listOf("player_style.controls")
 
     /** 数值字段：空字符串表示删除该键，非数字使整次保存失败。 */
     val numberPaths: List<String> = listOf(
@@ -31,6 +39,7 @@ object ThemeEditorJson {
         "background.light.opacity", "background.light.blur", "background.light.dim",
         "background.dark.opacity", "background.dark.blur", "background.dark.dim",
         "effects.intensity",
+        "lyric_style.effect_intensity", "lyric_style.sizes.current", "lyric_style.sizes.other",
     )
 
     /** 布尔字段，用 "1" / "0" 表示。 */
@@ -92,6 +101,7 @@ object ThemeEditorJson {
             "background.dark.fit" to "cover",
         )
         for (p in stringPaths) out[p] = read(json, p, defaults[p] ?: "")
+        for (p in listPaths) out[p] = readList(json, p).joinToString(",")
         for (p in numberPaths) out[p] = read(json, p, if (p == "effects.intensity") "0.4" else "")
         for (p in boolPaths) {
             val default = when (p) {
@@ -99,6 +109,23 @@ object ThemeEditorJson {
                 else -> "0"
             }
             out[p] = read(json, p, default).let { if (it == "true") "1" else if (it == "false") "0" else default }
+        }
+        return out
+    }
+
+    private fun readList(json: String, path: String): List<String> {
+        val root = runCatching { JSONObject(json) }.getOrNull() ?: return emptyList()
+        val parts = path.split('.')
+        var cur: JSONObject = root
+        for (i in 0 until parts.size - 1) {
+            val next = cur.optJSONObject(parts[i]) ?: return emptyList()
+            cur = next
+        }
+        val arr = cur.optJSONArray(parts.last()) ?: return emptyList()
+        val out = ArrayList<String>()
+        for (i in 0 until arr.length()) {
+            val item = arr.opt(i)
+            if (item is String) out.add(item)
         }
         return out
     }
@@ -127,6 +154,18 @@ object ThemeEditorJson {
             } else {
                 setPath(root, path, value)
             }
+        }
+        for (path in listPaths) {
+            if (!edits.containsKey(path)) continue
+            val raw = edits[path]?.trim().orEmpty()
+            if (raw.isEmpty()) {
+                removePath(root, path)
+                continue
+            }
+            val items = raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+            val arr = JSONArray()
+            for (item in items) arr.put(item)
+            setPath(root, path, arr)
         }
         for (path in numberPaths) {
             if (!edits.containsKey(path)) continue

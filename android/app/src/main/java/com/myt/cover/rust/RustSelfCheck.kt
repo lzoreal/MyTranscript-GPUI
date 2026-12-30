@@ -663,6 +663,17 @@ object RustSelfCheck {
                                "button": { "surface": "accent", "text": "panel", "radius": 12 } } }
             """.trimIndent(),
             """
+                { "schema": 2, "id": "cover-player", "name": "封面播放器",
+                  "light": { "bg": "#f6f3ec", "panel": "#fffdf8", "ink": "#1c1a16", "accent": "#7a4b12" },
+                  "assets": [ { "id": "player-bg", "kind": "image", "path": "backgrounds/paper.jpg" },
+                              { "id": "lyric-font", "kind": "font", "path": "fonts/body.ttf" } ],
+                  "player_style": { "archetype": "vinyl", "cover": "disc", "controls": ["prev", "play", "next", "like"],
+                                    "progress": "waveform", "palette": "cover", "background": "asset", "background_asset": "player-bg" },
+                  "lyric_style": { "layout": "focus", "align": "center", "font_asset": "lyric-font",
+                                   "highlight": "word_sweep", "effect": "snow", "effect_intensity": 0.6,
+                                   "sizes": { "current": 1.2, "other": 0.95 } } }
+            """.trimIndent(),
+            """
                 { "schema": 1, "id": "bad-color", "name": "坏颜色",
                   "light": { "bg": "#f6f3ec", "panel": "#fffdf8", "ink": "1c1a16", "accent": "#7a4b12" } }
             """.trimIndent(),

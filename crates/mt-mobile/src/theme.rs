@@ -76,8 +76,11 @@ mod tests {
         let schema = schema();
         assert_eq!(
             schema["$id"],
-            "https://mytranscript.local/schemas/theme-v1.json"
+            "https://mytranscript.local/schemas/theme-v2.json"
         );
+        assert_eq!(schema["properties"]["schema"]["enum"], serde_json::json!([1, 2]));
+        assert!(schema["properties"]["player_style"].is_object());
+        assert!(schema["properties"]["lyric_style"].is_object());
         assert_eq!(schema["required"][0], "id");
         assert!(schema["$defs"]["tokens"]["required"].is_array());
     }

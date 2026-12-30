@@ -11,9 +11,9 @@ import org.json.JSONObject
  * 两边字段、默认值、派生与校验问题一致。
  */
 object ThemeSchema {
-    const val SCHEMA_VERSION: Int = 1
+    const val SCHEMA_VERSION: Int = 2
 
-    /** schema v1 的 JSON Schema 文档（用于编辑器补全 / agent 校验）。 */
+    /** 当前版本（兼容 v1 的 v2）JSON Schema 文档（用于编辑器补全 / agent 校验）。 */
     fun schemaJson(): String = RustCore.themeSchema() ?: ThemeSchemaKotlin.schemaJson()
 
     /** 解析并校验一份 `theme.json`；返回 id/name、错误与警告。 */

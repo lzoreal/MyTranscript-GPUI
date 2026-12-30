@@ -365,6 +365,83 @@ data class ThemeLayout(
     }
 }
 
+data class PlayerStyleSpec(
+    val archetype: String = "cover",
+    val cover: String = "square",
+    val controls: List<String> = listOf("prev", "play", "next"),
+    val progress: String = "line",
+    val palette: String = "theme",
+    val background: String = "theme",
+    val backgroundAsset: String? = null,
+) {
+    companion object {
+        internal fun fromJson(o: JSONObject?): PlayerStyleSpec? {
+            if (o == null) return null
+            val controls = ArrayList<String>()
+            o.optJSONArray("controls")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val item = arr.opt(i)
+                    if (item is String) controls.add(item)
+                }
+            }
+            return PlayerStyleSpec(
+                archetype = o.optString("archetype", "cover").ifEmpty { "cover" },
+                cover = o.optString("cover", "square").ifEmpty { "square" },
+                controls = controls.ifEmpty { listOf("prev", "play", "next") },
+                progress = o.optString("progress", "line").ifEmpty { "line" },
+                palette = o.optString("palette", "theme").ifEmpty { "theme" },
+                background = o.optString("background", "theme").ifEmpty { "theme" },
+                backgroundAsset = if (o.has("background_asset") && !o.isNull("background_asset")) {
+                    o.optString("background_asset", "")
+                } else {
+                    null
+                },
+            )
+        }
+    }
+}
+
+data class LyricSizes(
+    val current: Float = 1.15f,
+    val other: Float = 1.0f,
+) {
+    companion object {
+        internal fun fromJson(o: JSONObject?): LyricSizes = LyricSizes(
+            current = (o?.opt("current") as? Number)?.toFloat() ?: 1.15f,
+            other = (o?.opt("other") as? Number)?.toFloat() ?: 1.0f,
+        )
+    }
+}
+
+data class LyricStyleSpec(
+    val layout: String = "scroll",
+    val align: String = "center",
+    val fontAsset: String? = null,
+    val highlight: String = "line",
+    val effect: String = "none",
+    val effectIntensity: Float = 0.5f,
+    val sizes: LyricSizes = LyricSizes(),
+) {
+    companion object {
+        internal fun fromJson(o: JSONObject?): LyricStyleSpec? {
+            if (o == null) return null
+            return LyricStyleSpec(
+                layout = o.optString("layout", "scroll").ifEmpty { "scroll" },
+                align = o.optString("align", "center").ifEmpty { "center" },
+                fontAsset = if (o.has("font_asset") && !o.isNull("font_asset")) {
+                    o.optString("font_asset", "")
+                } else {
+                    null
+                },
+                highlight = o.optString("highlight", "line").ifEmpty { "line" },
+                effect = o.optString("effect", "none").ifEmpty { "none" },
+                effectIntensity = (o.opt("effect_intensity") as? Number)?.toFloat() ?: 0.5f,
+                sizes = LyricSizes.fromJson(o.optJSONObject("sizes")),
+            )
+        }
+    }
+}
+
 data class ResolvedTheme(
     val id: String,
     val name: String,
@@ -378,6 +455,8 @@ data class ResolvedTheme(
     val cardBackground: NineSlice? = null,
     val effects: ThemeEffects = ThemeEffects.DEFAULT,
     val recipes: Map<String, Recipe> = emptyMap(),
+    val playerStyle: PlayerStyleSpec? = null,
+    val lyricStyle: LyricStyleSpec? = null,
 ) {
     fun asset(id: String): ThemeAsset? = assets.firstOrNull { it.id == id }
 
@@ -415,6 +494,8 @@ data class ResolvedTheme(
                 cardBackground = o.optJSONObject("card_background")?.let { NineSlice.fromJson(it) },
                 effects = ThemeEffects.fromJson(o.optJSONObject("effects")),
                 recipes = recipes,
+                playerStyle = PlayerStyleSpec.fromJson(o.optJSONObject("player_style")),
+                lyricStyle = LyricStyleSpec.fromJson(o.optJSONObject("lyric_style")),
             )
         }
     }

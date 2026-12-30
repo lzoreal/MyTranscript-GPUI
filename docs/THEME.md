@@ -1,4 +1,4 @@
-# 主题平台（schema v1）
+# 主题平台（schema v1 / v2）
 
 主题是一份声明式 `theme.json` 加可选的 `assets/` 目录；不执行任意 CSS / HTML / 脚本。
 领域模型在 `crates/mt-core/src/theme/`（纯 `serde` / `serde_json`），桌面与 CLI 共用同一解析器。
@@ -7,7 +7,7 @@
 
 ```json
 {
-  "schema": 1,
+  "schema": 2,
   "id": "night-study",
   "name": "夜读",
   "author": "",
@@ -38,6 +38,17 @@
   "recipes": {
     "card": { "surface": "panel", "border": "panel2", "radius": 14, "padding": 12, "font": "body" },
     "button": { "surface": "accent", "text": "panel", "radius": 12 }
+  },
+  "player_style": {
+    "archetype": "vinyl", "cover": "disc",
+    "controls": ["prev", "play", "next", "like"],
+    "progress": "waveform", "palette": "cover",
+    "background": "asset", "background_asset": "paper-bg"
+  },
+  "lyric_style": {
+    "layout": "focus", "align": "center", "font_asset": "body-font",
+    "highlight": "word_sweep", "effect": "snow", "effect_intensity": 0.6,
+    "sizes": { "current": 1.2, "other": 1.0 }
   }
 }
 ```
@@ -51,6 +62,38 @@
 - `recipes` 允许的插槽：`panel card button chip input nav dock overlay badge tab`；字段可取
   `surface/border/text`（`bg panel panel2 accent accent2 nav track transparent`）、`radius`、
   `border_width`、`shadow`、`blur`、`padding`、`font`（`ui body title mono`）。
+
+## schema v2：播放器与歌词局部样式
+
+`schema: 2` 在 v1 全部字段之上新增两个可选顶层对象，均为受约束枚举/数值与同包资源引用，
+不含任意 CSS/HTML/脚本；缺省时与 v1 行为一致。`schema: 1` 继续接受且不得携带这两个字段
+（校验报错）；新建主题默认写 `schema: 2`。目录主题包 `manifest.json` 的 `schema` 独立为
+`1`，不随主题 schema 升级。
+
+- `player_style`（均可省略）：
+  - `archetype`：`cover | vinyl | poster | minimal`（默认 `cover`）
+  - `cover`：`square | circle | disc | hidden`（默认 `square`）
+  - `controls`：`prev | play | next | shuffle | repeat | like | queue` 的有序数组，非空、不重复、
+    必须含 `play`（默认 `["prev", "play", "next"]`）
+  - `progress`：`line | waveform | segmented | hidden`（默认 `line`）
+  - `palette`：`theme | cover`（默认 `theme`；`cover` 从当前封面取色，仍受高对比/E-Ink 护栏约束）
+  - `background`：`theme | cover_blur | asset`（默认 `theme`）；`asset` 时 `background_asset`
+    必须引用 `kind=image` 资源
+- `lyric_style`（均可省略）：
+  - `layout`：`scroll | focus | split | paper`（默认 `scroll`）
+  - `align`：`center | left`（默认 `center`）
+  - `font_asset`：引用 `kind=font` 资源 id
+  - `highlight`：`line | word | word_sweep | gradient`（默认 `line`）
+  - `effect`：`none | glow | snow | sand | ripple | wave`（默认 `none`）；`effect_intensity` 为
+    `0..1`（默认 `0.5`）
+  - `sizes.current` / `sizes.other`：当前句与其余行字号倍数，`0.5..2.5`
+    （默认 `1.15` / `1.0`）
+
+v2 字段只描述播放器/歌词局部样式；颜色仍走主题令牌/Recipe，整页背景特效仍由
+`effects`/`background` 控制。解析结果 `ResolvedTheme.player_style` / `lyric_style` 仅在
+主题声明了对应对象时输出（v1 解析 JSON 形状不变）。Android 的 `ThemeEditorJson`
+初始值/回写路径已包含这些字段，编辑旧字段时原样保留；`lyric_style.layout` 与页面骨架
+`layout.transcript` 相互独立。
 
 ## 页面骨架
 
@@ -140,7 +183,8 @@ Android 与桌面共用同一份 schema / 解析器，不另起一套主题格�
   `libmt_mobile_jni.so` 暴露给 `com.myt.cover.rust.RustCore`（`themeSchema` / `themeCheck` /
   `themeResolve`）；
 - Kotlin 消费入口是 `com.myt.cover.theme.schema.ThemeSchema`：
-  `schemaJson()` / `check()` / `validate()` / `resolveRaw()` / `resolve()`。
+  `schemaJson()` / `check()` / `validate()` / `resolveRaw()` / `resolve()`（`SCHEMA_VERSION = 2`，
+  同时接受 schema 1 与 2；JSON Schema 为 `theme-v2.json`）。
   内核不可用（JVM 单测、ABI 不符、JNI 失败）时回退 `ThemeSchemaKotlin`，校验规则、颜色派生、
   对比度警告与 `ResolvedTheme` JSON 形状与 `mt-core` 对齐，`RustSelfCheck` 在调试包做 parity；
 - `ExpressiveThemePalettes.fromTheme(resolved)` / `fromJson(themeJson, mode)` 把解析后的颜色令牌

@@ -184,9 +184,25 @@ fn id_name_and_schema_validation() {
     );
 
     let mut spec = minimal_spec();
+    assert_eq!(spec.schema, 2, "新建主题默认写当前 schema 版本");
+    assert!(schema_supported(1) && schema_supported(2) && !schema_supported(3));
+    spec.schema = 1;
+    assert!(spec.is_valid(), "schema 1 必须继续向后兼容");
     spec.schema = 2;
+    assert!(spec.is_valid());
+    spec.schema = 3;
     let err = spec.resolve(ThemeMode::Light).unwrap_err();
     assert!(err.issues.iter().any(|i| i.field == "schema"));
+
+    let mut v1_with_v2 = minimal_spec();
+    v1_with_v2.schema = 1;
+    v1_with_v2.player_style = Some(PlayerStyleSpec::default());
+    let issues = v1_with_v2.validate();
+    assert!(issues.iter().any(|i| i.field == "player_style" && i.is_error()), "{issues:?}");
+    v1_with_v2.player_style = None;
+    v1_with_v2.lyric_style = Some(LyricStyleSpec::default());
+    let issues = v1_with_v2.validate();
+    assert!(issues.iter().any(|i| i.field == "lyric_style" && i.is_error()), "{issues:?}");
 }
 
 #[test]
@@ -287,7 +303,8 @@ fn legacy_css_parses_and_overlays() {
 #[test]
 fn json_schema_covers_every_field() {
     let schema = json_schema();
-    assert_eq!(schema["properties"]["schema"]["const"], 1);
+    assert_eq!(schema["properties"]["schema"]["enum"], serde_json::json!([1, 2]));
+    assert_eq!(schema["$id"], "https://mytranscript.local/schemas/theme-v2.json");
     assert_eq!(
         schema["$defs"]["tokens"]["properties"]
             .as_object()
@@ -371,6 +388,27 @@ fn json_schema_covers_every_field() {
         },
     );
     spec.recipes = recipes;
+    spec.player_style = Some(PlayerStyleSpec {
+        archetype: PlayerStyleArchetype::Vinyl,
+        cover: PlayerCoverStyle::Disc,
+        controls: vec![PlayerControl::Prev, PlayerControl::Play, PlayerControl::Next],
+        progress: PlayerProgressStyle::Waveform,
+        palette: PlayerPaletteMode::Cover,
+        background: PlayerBackgroundMode::Asset,
+        background_asset: Some("card".into()),
+    });
+    spec.lyric_style = Some(LyricStyleSpec {
+        layout: LyricLayout::Focus,
+        align: LyricAlign::Center,
+        font_asset: Some("body-font".into()),
+        highlight: LyricHighlight::WordSweep,
+        effect: LyricEffect::Snow,
+        effect_intensity: 0.6,
+        sizes: LyricSizes {
+            current: 1.2,
+            other: 1.0,
+        },
+    });
     let doc = serde_json::to_value(&spec).unwrap();
     let root_keys: Vec<&String> = doc.as_object().unwrap().keys().collect();
     let schema_root: Vec<&String> = schema["properties"].as_object().unwrap().keys().collect();
@@ -490,6 +528,220 @@ fn json_schema_covers_every_field() {
             assert!(allowed.iter().any(|x| x == v), "schema {prop} 缺少 {v}");
         }
     }
+    for (prop, values) in [
+        (
+            "archetype",
+            PlayerStyleArchetype::ALL.iter().map(|v| v.key()).collect::<Vec<_>>(),
+        ),
+        (
+            "cover",
+            PlayerCoverStyle::ALL.iter().map(|v| v.key()).collect::<Vec<_>>(),
+        ),
+        (
+            "progress",
+            PlayerProgressStyle::ALL.iter().map(|v| v.key()).collect::<Vec<_>>(),
+        ),
+        (
+            "palette",
+            PlayerPaletteMode::ALL.iter().map(|v| v.key()).collect::<Vec<_>>(),
+        ),
+        (
+            "background",
+            PlayerBackgroundMode::ALL.iter().map(|v| v.key()).collect::<Vec<_>>(),
+        ),
+    ] {
+        assert_eq!(
+            schema["$defs"]["player_style"]["properties"][prop]["enum"],
+            serde_json::json!(values),
+            "player_style.{prop} 枚举不一致"
+        );
+    }
+    assert_eq!(
+        schema["$defs"]["player_style"]["properties"]["controls"]["items"]["enum"],
+        serde_json::json!(PlayerControl::ALL.iter().map(|v| v.key()).collect::<Vec<_>>())
+    );
+    for (prop, values) in [
+        (
+            "layout",
+            LyricLayout::ALL.iter().map(|v| v.key()).collect::<Vec<_>>(),
+        ),
+        (
+            "align",
+            LyricAlign::ALL.iter().map(|v| v.key()).collect::<Vec<_>>(),
+        ),
+        (
+            "highlight",
+            LyricHighlight::ALL.iter().map(|v| v.key()).collect::<Vec<_>>(),
+        ),
+        (
+            "effect",
+            LyricEffect::ALL.iter().map(|v| v.key()).collect::<Vec<_>>(),
+        ),
+    ] {
+        assert_eq!(
+            schema["$defs"]["lyric_style"]["properties"][prop]["enum"],
+            serde_json::json!(values),
+            "lyric_style.{prop} 枚举不一致"
+        );
+    }
+    for part in ["player_style", "lyric_style"] {
+        let serde_keys: Vec<&String> = doc[part].as_object().unwrap().keys().collect();
+        let schema_keys: Vec<&String> = schema["$defs"][part]["properties"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .collect();
+        assert_eq!(sorted(serde_keys), sorted(schema_keys), "{part} 字段与 schema 不一致");
+    }
+}
+
+#[test]
+fn schema_v2_player_and_lyric_styles_parse_resolve_and_keep_v1_unchanged() {
+    let v2 = r##"{
+        "schema": 2,
+        "id": "cover-player",
+        "name": "封面播放器",
+        "light": { "bg": "#ffffff", "panel": "#f2f2f2", "ink": "#111111", "accent": "#2255cc" },
+        "assets": [
+            { "id": "bg", "kind": "image", "path": "bg.png" },
+            { "id": "lyric-font", "kind": "font", "path": "fonts/lyric.ttf" }
+        ],
+        "player_style": {
+            "archetype": "vinyl",
+            "cover": "disc",
+            "controls": ["prev", "play", "next", "like"],
+            "progress": "waveform",
+            "palette": "cover",
+            "background": "asset",
+            "background_asset": "bg"
+        },
+        "lyric_style": {
+            "layout": "focus",
+            "align": "center",
+            "font_asset": "lyric-font",
+            "highlight": "word_sweep",
+            "effect": "snow",
+            "effect_intensity": 0.6,
+            "sizes": { "current": 1.2, "other": 0.95 }
+        }
+    }"##;
+    let spec = ThemeSpec::parse(v2).unwrap();
+    assert!(spec.is_valid(), "{:?}", spec.validate());
+    let player = spec.player_style.as_ref().unwrap();
+    assert_eq!(player.archetype, PlayerStyleArchetype::Vinyl);
+    assert_eq!(player.cover, PlayerCoverStyle::Disc);
+    assert_eq!(player.controls.len(), 4);
+    assert_eq!(player.progress, PlayerProgressStyle::Waveform);
+    assert_eq!(player.palette, PlayerPaletteMode::Cover);
+    assert_eq!(player.background, PlayerBackgroundMode::Asset);
+    assert_eq!(player.background_asset.as_deref(), Some("bg"));
+    let lyric = spec.lyric_style.as_ref().unwrap();
+    assert_eq!(lyric.layout, LyricLayout::Focus);
+    assert_eq!(lyric.font_asset.as_deref(), Some("lyric-font"));
+    assert_eq!(lyric.highlight, LyricHighlight::WordSweep);
+    assert_eq!(lyric.effect, LyricEffect::Snow);
+    assert_eq!(lyric.sizes.other, 0.95);
+
+    let resolved = spec.resolve(ThemeMode::Light).unwrap();
+    assert_eq!(resolved.player_style.as_ref(), spec.player_style.as_ref());
+    assert_eq!(resolved.lyric_style.as_ref(), spec.lyric_style.as_ref());
+    let doc = serde_json::to_value(&resolved).unwrap();
+    assert_eq!(doc["player_style"]["archetype"], "vinyl");
+    assert_eq!(doc["lyric_style"]["highlight"], "word_sweep");
+    assert_eq!(doc["lyric_style"]["sizes"]["current"].as_f64().unwrap() as f32, 1.2);
+
+    // 往返：序列化再解析保留 v2 字段。
+    let roundtrip = ThemeSpec::parse(&spec.to_json()).unwrap();
+    assert_eq!(roundtrip.player_style, spec.player_style);
+    assert_eq!(roundtrip.lyric_style, spec.lyric_style);
+
+    // schema 1 主题解析结果不得凭空出现 v2 字段，保持旧端/旧基线 JSON 形状。
+    let v1 = minimal_spec();
+    assert_eq!(v1.schema, 2);
+    let mut v1_spec = ThemeSpec::parse(
+        r##"{
+            "schema": 1, "id": "old", "name": "Old",
+            "light": { "bg": "#ffffff", "panel": "#f2f2f2", "ink": "#111111", "accent": "#2255cc" }
+        }"##,
+    )
+    .unwrap();
+    v1_spec.schema = 1;
+    let resolved = v1_spec.resolve(ThemeMode::Light).unwrap();
+    let doc = serde_json::to_value(&resolved).unwrap();
+    assert!(doc.get("player_style").is_none());
+    assert!(doc.get("lyric_style").is_none());
+    assert!(v1_spec.is_valid());
+}
+
+#[test]
+fn schema_v2_local_style_validation_reports_field_paths() {
+    let base = r##"{
+        "schema": 2, "id": "styles", "name": "Styles",
+        "light": { "bg": "#ffffff", "panel": "#f2f2f2", "ink": "#111111", "accent": "#2255cc" },
+        "assets": [
+            { "id": "bg", "kind": "image", "path": "bg.png" },
+            { "id": "lyric-font", "kind": "font", "path": "fonts/lyric.ttf" }
+        ],
+        "player_style": {},
+        "lyric_style": {}
+    }"##;
+    let spec = ThemeSpec::parse(base).unwrap();
+    assert!(spec.is_valid(), "空对象按默认值通过：{:?}", spec.validate());
+    let player = spec.player_style.as_ref().unwrap();
+    assert_eq!(player.controls, vec![PlayerControl::Prev, PlayerControl::Play, PlayerControl::Next]);
+    assert_eq!(player.archetype, PlayerStyleArchetype::Cover);
+
+    let bad_player = r##"{
+        "schema": 2, "id": "bad-player", "name": "Bad",
+        "light": { "bg": "#ffffff", "panel": "#f2f2f2", "ink": "#111111", "accent": "#2255cc" },
+        "assets": [{ "id": "lyric-font", "kind": "font", "path": "fonts/lyric.ttf" }],
+        "player_style": {
+            "controls": ["prev", "prev", "next"],
+            "background": "asset",
+            "background_asset": "lyric-font"
+        }
+    }"##;
+    let issues = ThemeSpec::parse(bad_player).unwrap().validate();
+    assert!(issues.iter().any(|i| i.field == "player_style.controls" && i.message.contains("重复")), "{issues:?}");
+    assert!(issues.iter().any(|i| i.field == "player_style.controls" && i.message.contains("play")), "{issues:?}");
+    assert!(issues.iter().any(|i| i.field == "player_style.background_asset" && i.message.contains("图片资源")), "{issues:?}");
+
+    let bad_lyric = r##"{
+        "schema": 2, "id": "bad-lyric", "name": "Bad",
+        "light": { "bg": "#ffffff", "panel": "#f2f2f2", "ink": "#111111", "accent": "#2255cc" },
+        "assets": [{ "id": "bg", "kind": "image", "path": "bg.png" }],
+        "lyric_style": {
+            "font_asset": "bg",
+            "effect": "snow",
+            "effect_intensity": 0,
+            "sizes": { "current": 3.0, "other": 0.1 }
+        }
+    }"##;
+    let check = ThemeSpec::parse(bad_lyric).unwrap();
+    let issues = check.validate();
+    assert!(issues.iter().any(|i| i.field == "lyric_style.font_asset" && i.message.contains("字体资源")), "{issues:?}");
+    assert!(issues.iter().any(|i| i.field == "lyric_style.effect_intensity" && !i.is_error()), "{issues:?}");
+    assert!(issues.iter().any(|i| i.field == "lyric_style.sizes.current" && i.is_error()), "{issues:?}");
+    assert!(issues.iter().any(|i| i.field == "lyric_style.sizes.other" && i.is_error()), "{issues:?}");
+
+    let bad_range = r##"{
+        "schema": 2, "id": "bad-range", "name": "Bad",
+        "light": { "bg": "#ffffff", "panel": "#f2f2f2", "ink": "#111111", "accent": "#2255cc" },
+        "lyric_style": { "effect_intensity": 2.0 }
+    }"##;
+    let issues = ThemeSpec::parse(bad_range).unwrap().validate();
+    assert!(issues.iter().any(|i| i.field == "lyric_style.effect_intensity" && i.is_error()), "{issues:?}");
+
+    // 未知字段/未知枚举值被 serde 拒绝。
+    assert!(ThemeSpec::parse(
+        r##"{"schema":2,"id":"x","name":"X","light":{"bg":"#fff","panel":"#fff","ink":"#000","accent":"#00f"},"player_style":{"unknown":1}}"##
+    ).is_err());
+    assert!(ThemeSpec::parse(
+        r##"{"schema":2,"id":"x","name":"X","light":{"bg":"#fff","panel":"#fff","ink":"#000","accent":"#00f"},"player_style":{"archetype":"hologram"}}"##
+    ).is_err());
+    assert!(ThemeSpec::parse(
+        r##"{"schema":2,"id":"x","name":"X","light":{"bg":"#fff","panel":"#fff","ink":"#000","accent":"#00f"},"lyric_style":{"highlight":"slide"}}"##
+    ).is_err());
 }
 
 #[test]

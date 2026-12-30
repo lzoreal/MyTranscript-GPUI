@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::extras::ThemeAsset;
-use super::{Issue, SCHEMA, ThemeSpec};
+use super::{Issue, ThemeSpec};
 
 /// 单文件主题归档的格式标识。
 pub const ARCHIVE_FORMAT: &str = "myt-theme-archive";
@@ -680,8 +680,11 @@ pub fn write_archive_text(
 
 // ---------------- directory bundle manifest ----------------
 
+/// 目录主题包清单的格式版本，与主题文件 `schema` 版本解耦。
+const BUNDLE_MANIFEST_SCHEMA: u32 = 1;
+
 fn default_schema_u32() -> u32 {
-    SCHEMA
+    BUNDLE_MANIFEST_SCHEMA
 }
 
 fn default_manifest_kind() -> String {
@@ -741,7 +744,7 @@ fn check_rel_path(path: &str) -> Result<(), String> {
 impl BundleManifest {
     pub fn single(id: &str, name: &str, author: &str, assets: Vec<ThemeAsset>, preview: Option<&str>) -> Self {
         Self {
-            schema: SCHEMA,
+            schema: BUNDLE_MANIFEST_SCHEMA,
             kind: "theme".into(),
             id: Some(id.into()),
             name: Some(name.into()),
@@ -755,7 +758,7 @@ impl BundleManifest {
 
     pub fn multi(themes: Vec<BundleThemeRef>) -> Self {
         Self {
-            schema: SCHEMA,
+            schema: BUNDLE_MANIFEST_SCHEMA,
             kind: "multi-theme".into(),
             id: None,
             name: None,
@@ -779,8 +782,11 @@ impl BundleManifest {
     }
 
     pub fn validate(&self) -> Result<(), String> {
-        if self.schema != SCHEMA {
-            return Err(format!("只支持 schema {SCHEMA}，收到 {}", self.schema));
+        if self.schema != BUNDLE_MANIFEST_SCHEMA {
+            return Err(format!(
+                "只支持 manifest schema {BUNDLE_MANIFEST_SCHEMA}，收到 {}",
+                self.schema
+            ));
         }
         match self.kind.as_str() {
             "theme" => {

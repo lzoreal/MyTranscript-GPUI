@@ -1404,7 +1404,7 @@ private fun nullableString(o: JSONObject, key: String): String? =
 
     // ------------------------------------------------------------ 主题 schema（mt-mobile::theme）
 
-    /** schema v1 的 JSON Schema 文档（与桌面 `mt_core::theme::json_schema()` 同一份）。 */
+    /** 当前版本（兼容 v1 的 v2）JSON Schema 文档（与桌面 `mt_core::theme::json_schema()` 同一份）。 */
     fun themeSchema(): String? {
         if (!available) return null
         val rawJson = runCatching { nativeThemeSchema() }.getOrNull()

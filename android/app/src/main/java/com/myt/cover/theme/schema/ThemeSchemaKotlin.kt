@@ -46,9 +46,28 @@ internal object ThemeSchemaKotlin {
     private val RECIPE_KEYS = setOf(
         "surface", "border", "text", "radius", "border_width", "shadow", "blur", "padding", "font",
     )
+    private const val SCHEMA_MIN = 1
+    private const val SCHEMA_MAX = 2
+    private val PLAYER_ARCHETYPES = listOf("cover", "vinyl", "poster", "minimal")
+    private val PLAYER_COVERS = listOf("square", "circle", "disc", "hidden")
+    private val PLAYER_CONTROLS = listOf("prev", "play", "next", "shuffle", "repeat", "like", "queue")
+    private val PLAYER_PROGRESS = listOf("line", "waveform", "segmented", "hidden")
+    private val PLAYER_PALETTES = listOf("theme", "cover")
+    private val PLAYER_BACKGROUNDS = listOf("theme", "cover_blur", "asset")
+    private val LYRIC_LAYOUTS = listOf("scroll", "focus", "split", "paper")
+    private val LYRIC_ALIGNS = listOf("center", "left")
+    private val LYRIC_HIGHLIGHTS = listOf("line", "word", "word_sweep", "gradient")
+    private val LYRIC_EFFECTS = listOf("none", "glow", "snow", "sand", "ripple", "wave")
+    private val PLAYER_KEYS = setOf(
+        "archetype", "cover", "controls", "progress", "palette", "background", "background_asset",
+    )
+    private val LYRIC_KEYS = setOf(
+        "layout", "align", "font_asset", "highlight", "effect", "effect_intensity", "sizes",
+    )
+    private val LYRIC_SIZE_KEYS = setOf("current", "other")
     private val TOP_KEYS = setOf(
         "schema", "id", "name", "author", "readonly", "light", "dark", "style", "layout",
-        "assets", "background", "effects", "recipes",
+        "assets", "background", "effects", "recipes", "player_style", "lyric_style",
     )
 
     // ------------------------------------------------------------ JSON Schema
@@ -62,14 +81,14 @@ internal object ThemeSchemaKotlin {
 
         return json(
             "\$schema" to "https://json-schema.org/draft/2020-12/schema",
-            "\$id" to "https://mytranscript.local/schemas/theme-v1.json",
+            "\$id" to "https://mytranscript.local/schemas/theme-v2.json",
             "title" to "MyTranscript Theme",
             "description" to "Declarative theme spec: tokens, style and shell archetype.",
             "type" to "object",
             "additionalProperties" to false,
             "required" to listOf("id", "name"),
             "properties" to json(
-                "schema" to json("const" to 1),
+                "schema" to json("type" to "integer", "enum" to listOf(SCHEMA_MIN, SCHEMA_MAX)),
                 "id" to json(
                     "type" to "string",
                     "minLength" to 1,
@@ -94,6 +113,8 @@ internal object ThemeSchemaKotlin {
                     "propertyNames" to json("enum" to RECIPE_SLOTS),
                     "additionalProperties" to json("\$ref" to "#/\$defs/recipe"),
                 ),
+                "player_style" to json("\$ref" to "#/\$defs/player_style"),
+                "lyric_style" to json("\$ref" to "#/\$defs/lyric_style"),
             ),
             "\$defs" to json(
                 "color" to json(
@@ -216,6 +237,45 @@ internal object ThemeSchemaKotlin {
                         "font" to json("type" to "string", "enum" to FONT_ROLES),
                     ),
                 ),
+                "player_style" to json(
+                    "type" to "object",
+                    "additionalProperties" to false,
+                    "properties" to json(
+                        "archetype" to json("type" to "string", "enum" to PLAYER_ARCHETYPES),
+                        "cover" to json("type" to "string", "enum" to PLAYER_COVERS),
+                        "controls" to json(
+                            "type" to "array",
+                            "minItems" to 1,
+                            "uniqueItems" to true,
+                            "contains" to json("const" to "play"),
+                            "items" to json("type" to "string", "enum" to PLAYER_CONTROLS),
+                        ),
+                        "progress" to json("type" to "string", "enum" to PLAYER_PROGRESS),
+                        "palette" to json("type" to "string", "enum" to PLAYER_PALETTES),
+                        "background" to json("type" to "string", "enum" to PLAYER_BACKGROUNDS),
+                        "background_asset" to json("type" to "string", "minLength" to 1, "maxLength" to 64),
+                    ),
+                ),
+                "lyric_style" to json(
+                    "type" to "object",
+                    "additionalProperties" to false,
+                    "properties" to json(
+                        "layout" to json("type" to "string", "enum" to LYRIC_LAYOUTS),
+                        "align" to json("type" to "string", "enum" to LYRIC_ALIGNS),
+                        "font_asset" to json("type" to "string", "minLength" to 1, "maxLength" to 64),
+                        "highlight" to json("type" to "string", "enum" to LYRIC_HIGHLIGHTS),
+                        "effect" to json("type" to "string", "enum" to LYRIC_EFFECTS),
+                        "effect_intensity" to json("type" to "number", "minimum" to 0, "maximum" to 1),
+                        "sizes" to json(
+                            "type" to "object",
+                            "additionalProperties" to false,
+                            "properties" to json(
+                                "current" to json("type" to "number", "minimum" to 0.5, "maximum" to 2.5),
+                                "other" to json("type" to "number", "minimum" to 0.5, "maximum" to 2.5),
+                            ),
+                        ),
+                    ),
+                ),
             ),
         )
     }
@@ -257,8 +317,15 @@ internal object ThemeSchemaKotlin {
             issues.add(ThemeIssue.error("readonly", "readonly 必须是布尔值"))
         }
 
-        if (schema != 1) {
-            issues.add(ThemeIssue.error("schema", "只支持 schema 1，收到 $schema"))
+        if (schema != SCHEMA_MIN && schema != SCHEMA_MAX) {
+            issues.add(ThemeIssue.error("schema", "只支持 schema 1 或 2，收到 $schema"))
+        } else if (schema < SCHEMA_MAX) {
+            if (root.has("player_style") && !root.isNull("player_style")) {
+                issues.add(ThemeIssue.error("player_style", "schema 2 才支持 player_style"))
+            }
+            if (root.has("lyric_style") && !root.isNull("lyric_style")) {
+                issues.add(ThemeIssue.error("lyric_style", "schema 2 才支持 lyric_style"))
+            }
         }
         if (id != null) checkId(issues, id)
         if (name != null) {
@@ -293,13 +360,17 @@ internal object ThemeSchemaKotlin {
 
         validateStyle(issues, root)
         validateLayout(issues, root)
-        val imageIds = validateAssets(issues, root)
+        val assetIds = validateAssets(issues, root)
+        val imageIds = assetIds.first
+        val fontIds = assetIds.second
         validateBackground(issues, root, imageIds)
         root.optJSONObject("style")
             ?.optJSONObject("card_background")
             ?.let { validateNineSlice(issues, "style.card_background", it, imageIds) }
         validateEffects(issues, root)
         validateRecipes(issues, root)
+        validatePlayerStyle(issues, root, imageIds)
+        validateLyricStyle(issues, root, fontIds)
 
         val ok = issues.none { it.isError }
         return ThemeCheck(id ?: "", name ?: "", ok, issues)
@@ -434,13 +505,14 @@ internal object ThemeSchemaKotlin {
         }
     }
 
-    private fun validateAssets(issues: MutableList<ThemeIssue>, root: JSONObject): List<String> {
+    private fun validateAssets(issues: MutableList<ThemeIssue>, root: JSONObject): Pair<List<String>, List<String>> {
         val imageIds = ArrayList<String>()
-        if (!root.has("assets") || root.isNull("assets")) return imageIds
+        val fontIds = ArrayList<String>()
+        if (!root.has("assets") || root.isNull("assets")) return imageIds to fontIds
         val arr = root.opt("assets") as? JSONArray
         if (arr == null) {
             issues.add(ThemeIssue.error("assets", "assets 必须是数组"))
-            return imageIds
+            return imageIds to fontIds
         }
         val ids = ArrayList<String>()
         for (i in 0 until arr.length()) {
@@ -471,6 +543,7 @@ internal object ThemeSchemaKotlin {
                 issues.add(ThemeIssue.error("$base.kind", "资源种类只能是 font / image"))
             }
             if (kind == "image" && id != null && idError == null && id !in imageIds) imageIds.add(id)
+            if (kind == "font" && id != null && idError == null && id !in fontIds) fontIds.add(id)
             readString(issues, asset, "sha256", "$base.sha256")?.let { hash ->
                 if (hash.length != 64 || !hash.all { isHex(it) }) {
                     issues.add(ThemeIssue.error("$base.sha256", "sha256 必须是 64 位十六进制"))
@@ -485,7 +558,7 @@ internal object ThemeSchemaKotlin {
                 }
             }
         }
-        return imageIds
+        return imageIds to fontIds
     }
 
     private fun validateBackground(issues: MutableList<ThemeIssue>, root: JSONObject, imageIds: List<String>) {
@@ -577,6 +650,108 @@ internal object ThemeSchemaKotlin {
             checkRange(issues, "$field.blur", readNumber(issues, recipe, "blur", "$field.blur"), 0f, 40f)
             checkRange(issues, "$field.padding", readNumber(issues, recipe, "padding", "$field.padding"), 0f, 64f)
             checkEnum(issues, recipe, "font", "$field.font", FONT_ROLES)
+        }
+    }
+
+    private fun validatePlayerStyle(
+        issues: MutableList<ThemeIssue>,
+        root: JSONObject,
+        imageIds: List<String>,
+    ) {
+        if (!root.has("player_style") || root.isNull("player_style")) return
+        val obj = root.opt("player_style") as? JSONObject
+        if (obj == null) {
+            issues.add(ThemeIssue.error("player_style", "player_style 必须是对象"))
+            return
+        }
+        for (key in obj.keys()) {
+            if (key !in PLAYER_KEYS) issues.add(ThemeIssue.error("", "unknown field `$key`"))
+        }
+        checkEnum(issues, obj, "archetype", "player_style.archetype", PLAYER_ARCHETYPES)
+        checkEnum(issues, obj, "cover", "player_style.cover", PLAYER_COVERS)
+        checkEnum(issues, obj, "progress", "player_style.progress", PLAYER_PROGRESS)
+        checkEnum(issues, obj, "palette", "player_style.palette", PLAYER_PALETTES)
+        val background = checkEnum(issues, obj, "background", "player_style.background", PLAYER_BACKGROUNDS) ?: "theme"
+
+        if (obj.has("controls") && !obj.isNull("controls")) {
+            val arr = obj.opt("controls") as? JSONArray
+            if (arr == null) {
+                issues.add(ThemeIssue.error("player_style.controls", "controls 必须是数组"))
+            } else {
+                val seen = HashSet<String>()
+                if (arr.length() == 0) {
+                    issues.add(ThemeIssue.error("player_style.controls", "至少保留一个控制按钮"))
+                }
+                for (i in 0 until arr.length()) {
+                    val item = arr.opt(i)
+                    if (item !is String) {
+                        issues.add(ThemeIssue.error("player_style.controls", "控制按钮必须是字符串"))
+                    } else if (item !in PLAYER_CONTROLS) {
+                        issues.add(ThemeIssue.error("player_style.controls", "未知控制按钮：$item"))
+                    } else if (!seen.add(item)) {
+                        issues.add(ThemeIssue.error("player_style.controls", "控制按钮重复：$item"))
+                    }
+                }
+                if (!seen.contains("play")) {
+                    issues.add(ThemeIssue.error("player_style.controls", "控制按钮必须包含 play"))
+                }
+            }
+        }
+
+        val asset = readString(issues, obj, "background_asset", "player_style.background_asset")
+        if (background == "asset" && asset.isNullOrBlank()) {
+            issues.add(ThemeIssue.error("player_style.background_asset", "background=asset 时必须指定图片资源 id"))
+        }
+        if (!asset.isNullOrBlank()) {
+            if (asset !in imageIds) {
+                issues.add(ThemeIssue.error("player_style.background_asset", "引用了不存在的图片资源：$asset"))
+            }
+        }
+    }
+
+    private fun validateLyricStyle(
+        issues: MutableList<ThemeIssue>,
+        root: JSONObject,
+        fontIds: List<String>,
+    ) {
+        if (!root.has("lyric_style") || root.isNull("lyric_style")) return
+        val obj = root.opt("lyric_style") as? JSONObject
+        if (obj == null) {
+            issues.add(ThemeIssue.error("lyric_style", "lyric_style 必须是对象"))
+            return
+        }
+        for (key in obj.keys()) {
+            if (key !in LYRIC_KEYS) issues.add(ThemeIssue.error("", "unknown field `$key`"))
+        }
+        checkEnum(issues, obj, "layout", "lyric_style.layout", LYRIC_LAYOUTS)
+        checkEnum(issues, obj, "align", "lyric_style.align", LYRIC_ALIGNS)
+        checkEnum(issues, obj, "highlight", "lyric_style.highlight", LYRIC_HIGHLIGHTS)
+        val effect = checkEnum(issues, obj, "effect", "lyric_style.effect", LYRIC_EFFECTS) ?: "none"
+
+        val font = readString(issues, obj, "font_asset", "lyric_style.font_asset")
+        if (!font.isNullOrBlank() && font !in fontIds) {
+            issues.add(ThemeIssue.error("lyric_style.font_asset", "引用了不存在的字体资源：$font"))
+        }
+
+        val intensity = readNumber(issues, obj, "effect_intensity", "lyric_style.effect_intensity") ?: 0.5f
+        checkRange(issues, "lyric_style.effect_intensity", intensity, 0f, 1f, obj.has("effect_intensity"))
+        if (effect != "none" && intensity <= 0f) {
+            issues.add(ThemeIssue.warning("lyric_style.effect_intensity", "歌词特效强度为 0，不会产生可见效果"))
+        }
+
+        if (obj.has("sizes") && !obj.isNull("sizes")) {
+            val sizes = obj.opt("sizes") as? JSONObject
+            if (sizes == null) {
+                issues.add(ThemeIssue.error("lyric_style.sizes", "sizes 必须是对象"))
+            } else {
+                for (key in sizes.keys()) {
+                    if (key !in LYRIC_SIZE_KEYS) issues.add(ThemeIssue.error("", "unknown field `$key`"))
+                }
+                val current = readNumber(issues, sizes, "current", "lyric_style.sizes.current") ?: 1.15f
+                val other = readNumber(issues, sizes, "other", "lyric_style.sizes.other") ?: 1.0f
+                checkRange(issues, "lyric_style.sizes.current", current, 0.5f, 2.5f, sizes.has("current"))
+                checkRange(issues, "lyric_style.sizes.other", other, 0.5f, 2.5f, sizes.has("other"))
+            }
         }
     }
 
@@ -778,6 +953,48 @@ internal object ThemeSchemaKotlin {
         out.put("card_background", card?.let { normalizedNineSlice(it) } ?: JSONObject.NULL)
         out.put("effects", normalizedEffects(root.optJSONObject("effects")))
         out.put("recipes", normalizedRecipes(root.optJSONObject("recipes")))
+        root.optJSONObject("player_style")?.let { out.put("player_style", normalizedPlayerStyle(it)) }
+        root.optJSONObject("lyric_style")?.let { out.put("lyric_style", normalizedLyricStyle(it)) }
+        return out
+    }
+
+    private fun normalizedPlayerStyle(obj: JSONObject): JSONObject {
+        val out = JSONObject()
+        out.put("archetype", obj.optString("archetype", "cover").ifEmpty { "cover" })
+        out.put("cover", obj.optString("cover", "square").ifEmpty { "square" })
+        val controls = ArrayList<String>()
+        obj.optJSONArray("controls")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val item = arr.opt(i)
+                if (item is String && item.isNotEmpty()) controls.add(item)
+            }
+        }
+        if (controls.isEmpty()) controls.addAll(listOf("prev", "play", "next"))
+        out.put("controls", arrayOfStrings(controls))
+        out.put("progress", obj.optString("progress", "line").ifEmpty { "line" })
+        out.put("palette", obj.optString("palette", "theme").ifEmpty { "theme" })
+        out.put("background", obj.optString("background", "theme").ifEmpty { "theme" })
+        if (obj.has("background_asset") && !obj.isNull("background_asset")) {
+            out.put("background_asset", obj.optString("background_asset", ""))
+        }
+        return out
+    }
+
+    private fun normalizedLyricStyle(obj: JSONObject): JSONObject {
+        val out = JSONObject()
+        out.put("layout", obj.optString("layout", "scroll").ifEmpty { "scroll" })
+        out.put("align", obj.optString("align", "center").ifEmpty { "center" })
+        if (obj.has("font_asset") && !obj.isNull("font_asset")) {
+            out.put("font_asset", obj.optString("font_asset", ""))
+        }
+        out.put("highlight", obj.optString("highlight", "line").ifEmpty { "line" })
+        out.put("effect", obj.optString("effect", "none").ifEmpty { "none" })
+        out.put("effect_intensity", (obj.numberOrNull("effect_intensity") ?: 0.5f).toDouble())
+        val srcSizes = obj.optJSONObject("sizes")
+        val sizes = JSONObject()
+        sizes.put("current", (srcSizes?.numberOrNull("current") ?: 1.15f).toDouble())
+        sizes.put("other", (srcSizes?.numberOrNull("other") ?: 1.0f).toDouble())
+        out.put("sizes", sizes)
         return out
     }
 
