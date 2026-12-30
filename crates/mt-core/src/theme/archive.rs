@@ -102,11 +102,8 @@ fn b64_val(c: u8) -> Option<u8> {
 }
 
 pub fn b64_decode(text: &str) -> Result<Vec<u8>, ArchiveError> {
-    let raw: Vec<u8> = text
-        .bytes()
-        .filter(|b| !b.is_ascii_whitespace())
-        .collect();
-    if raw.len() % 4 != 0 {
+    let raw: Vec<u8> = text.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
+    if !raw.len().is_multiple_of(4) {
         return Err(ArchiveError::Base64("长度不是 4 的倍数".into()));
     }
     let mut out = Vec::with_capacity(raw.len() / 4 * 3);
@@ -128,7 +125,8 @@ pub fn b64_decode(text: &str) -> Result<Vec<u8>, ArchiveError> {
         } else {
             b64_val(chunk[3]).ok_or_else(|| ArchiveError::Base64("非法字符".into()))?
         };
-        if (chunk[2] == b'=' && chunk[3] != b'=') || (chunk[2] != b'=' && chunk[3] == b'=' && pad != 1)
+        if (chunk[2] == b'=' && chunk[3] != b'=')
+            || (chunk[2] != b'=' && chunk[3] == b'=' && pad != 1)
         {
             return Err(ArchiveError::Base64("填充符位置非法".into()));
         }
@@ -234,10 +232,10 @@ fn aes256_encrypt_block(keys: &[[u8; 16]; 15], input: &[u8; 16]) -> [u8; 16] {
         }
     };
     add_key(&mut s, &keys[0]);
-    for r in 1..14 {
+    for key in keys.iter().take(14).skip(1) {
         sub_shift(&mut s);
         mix(&mut s);
-        add_key(&mut s, &keys[r]);
+        add_key(&mut s, key);
     }
     sub_shift(&mut s);
     add_key(&mut s, &keys[14]);
@@ -298,8 +296,7 @@ fn hmac_sha256(key: &[u8], data: &[u8]) -> [u8; 32] {
 }
 
 fn pbkdf2_hmac_sha256(password: &[u8], salt: &[u8], iterations: u32, out: &mut [u8]) {
-    let mut block = 1u32;
-    for chunk in out.chunks_mut(32) {
+    for (block, chunk) in (1u32..).zip(out.chunks_mut(32)) {
         let mut input = Vec::with_capacity(salt.len() + 4);
         input.extend_from_slice(salt);
         input.extend_from_slice(&block.to_be_bytes());
@@ -312,7 +309,6 @@ fn pbkdf2_hmac_sha256(password: &[u8], salt: &[u8], iterations: u32, out: &mut [
             }
         }
         chunk.copy_from_slice(&t[..chunk.len()]);
-        block += 1;
     }
 }
 
@@ -404,7 +400,9 @@ pub fn encrypt_envelope_with(
         return Err(ArchiveError::Crypto("密码不能为空".into()));
     }
     if iterations == 0 || iterations > MAX_ITERATIONS {
-        return Err(ArchiveError::Crypto(format!("迭代次数超出范围：{iterations}")));
+        return Err(ArchiveError::Crypto(format!(
+            "迭代次数超出范围：{iterations}"
+        )));
     }
     let mut material = [0u8; 64];
     pbkdf2_hmac_sha256(password.as_bytes(), salt, iterations, &mut material);
@@ -742,7 +740,13 @@ fn check_rel_path(path: &str) -> Result<(), String> {
 }
 
 impl BundleManifest {
-    pub fn single(id: &str, name: &str, author: &str, assets: Vec<ThemeAsset>, preview: Option<&str>) -> Self {
+    pub fn single(
+        id: &str,
+        name: &str,
+        author: &str,
+        assets: Vec<ThemeAsset>,
+        preview: Option<&str>,
+    ) -> Self {
         Self {
             schema: BUNDLE_MANIFEST_SCHEMA,
             kind: "theme".into(),
@@ -775,8 +779,7 @@ impl BundleManifest {
     }
 
     pub fn parse(text: &str) -> Result<Self, ArchiveError> {
-        let m: Self =
-            serde_json::from_str(text).map_err(|e| ArchiveError::Json(e.to_string()))?;
+        let m: Self = serde_json::from_str(text).map_err(|e| ArchiveError::Json(e.to_string()))?;
         m.validate().map_err(ArchiveError::InvalidManifest)?;
         Ok(m)
     }
@@ -898,7 +901,6 @@ mod tests {
             decrypt_envelope(&text, "wrong").unwrap_err(),
             ArchiveError::WrongPassword
         );
-        let tampered = text.replace("hello theme", "hello theme"); // ciphertext 不直接出现
         let mut env: Envelope = serde_json::from_str(&text).unwrap();
         let mut data = b64_decode(&env.data).unwrap();
         data[0] ^= 1;
@@ -908,7 +910,6 @@ mod tests {
             decrypt_envelope(&bad, "secret").unwrap_err(),
             ArchiveError::WrongPassword
         );
-        assert_eq!(tampered, text);
     }
 
     #[test]
@@ -923,8 +924,16 @@ mod tests {
         let parsed = BundleManifest::parse(&single.to_json()).unwrap();
         assert!(!parsed.is_multi());
         let multi = BundleManifest::multi(vec![
-            BundleThemeRef { id: "a".into(), name: "A".into(), dir: "a".into() },
-            BundleThemeRef { id: "b".into(), name: "B".into(), dir: "b".into() },
+            BundleThemeRef {
+                id: "a".into(),
+                name: "A".into(),
+                dir: "a".into(),
+            },
+            BundleThemeRef {
+                id: "b".into(),
+                name: "B".into(),
+                dir: "b".into(),
+            },
         ]);
         let parsed = BundleManifest::parse(&multi.to_json()).unwrap();
         assert!(parsed.is_multi());

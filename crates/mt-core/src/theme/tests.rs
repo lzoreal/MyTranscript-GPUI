@@ -198,11 +198,21 @@ fn id_name_and_schema_validation() {
     v1_with_v2.schema = 1;
     v1_with_v2.player_style = Some(PlayerStyleSpec::default());
     let issues = v1_with_v2.validate();
-    assert!(issues.iter().any(|i| i.field == "player_style" && i.is_error()), "{issues:?}");
+    assert!(
+        issues
+            .iter()
+            .any(|i| i.field == "player_style" && i.is_error()),
+        "{issues:?}"
+    );
     v1_with_v2.player_style = None;
     v1_with_v2.lyric_style = Some(LyricStyleSpec::default());
     let issues = v1_with_v2.validate();
-    assert!(issues.iter().any(|i| i.field == "lyric_style" && i.is_error()), "{issues:?}");
+    assert!(
+        issues
+            .iter()
+            .any(|i| i.field == "lyric_style" && i.is_error()),
+        "{issues:?}"
+    );
 }
 
 #[test]
@@ -303,8 +313,14 @@ fn legacy_css_parses_and_overlays() {
 #[test]
 fn json_schema_covers_every_field() {
     let schema = json_schema();
-    assert_eq!(schema["properties"]["schema"]["enum"], serde_json::json!([1, 2]));
-    assert_eq!(schema["$id"], "https://mytranscript.local/schemas/theme-v2.json");
+    assert_eq!(
+        schema["properties"]["schema"]["enum"],
+        serde_json::json!([1, 2])
+    );
+    assert_eq!(
+        schema["$id"],
+        "https://mytranscript.local/schemas/theme-v2.json"
+    );
     assert_eq!(
         schema["$defs"]["tokens"]["properties"]
             .as_object()
@@ -391,7 +407,11 @@ fn json_schema_covers_every_field() {
     spec.player_style = Some(PlayerStyleSpec {
         archetype: PlayerStyleArchetype::Vinyl,
         cover: PlayerCoverStyle::Disc,
-        controls: vec![PlayerControl::Prev, PlayerControl::Play, PlayerControl::Next],
+        controls: vec![
+            PlayerControl::Prev,
+            PlayerControl::Play,
+            PlayerControl::Next,
+        ],
         progress: PlayerProgressStyle::Waveform,
         palette: PlayerPaletteMode::Cover,
         background: PlayerBackgroundMode::Asset,
@@ -531,23 +551,38 @@ fn json_schema_covers_every_field() {
     for (prop, values) in [
         (
             "archetype",
-            PlayerStyleArchetype::ALL.iter().map(|v| v.key()).collect::<Vec<_>>(),
+            PlayerStyleArchetype::ALL
+                .iter()
+                .map(|v| v.key())
+                .collect::<Vec<_>>(),
         ),
         (
             "cover",
-            PlayerCoverStyle::ALL.iter().map(|v| v.key()).collect::<Vec<_>>(),
+            PlayerCoverStyle::ALL
+                .iter()
+                .map(|v| v.key())
+                .collect::<Vec<_>>(),
         ),
         (
             "progress",
-            PlayerProgressStyle::ALL.iter().map(|v| v.key()).collect::<Vec<_>>(),
+            PlayerProgressStyle::ALL
+                .iter()
+                .map(|v| v.key())
+                .collect::<Vec<_>>(),
         ),
         (
             "palette",
-            PlayerPaletteMode::ALL.iter().map(|v| v.key()).collect::<Vec<_>>(),
+            PlayerPaletteMode::ALL
+                .iter()
+                .map(|v| v.key())
+                .collect::<Vec<_>>(),
         ),
         (
             "background",
-            PlayerBackgroundMode::ALL.iter().map(|v| v.key()).collect::<Vec<_>>(),
+            PlayerBackgroundMode::ALL
+                .iter()
+                .map(|v| v.key())
+                .collect::<Vec<_>>(),
         ),
     ] {
         assert_eq!(
@@ -558,7 +593,12 @@ fn json_schema_covers_every_field() {
     }
     assert_eq!(
         schema["$defs"]["player_style"]["properties"]["controls"]["items"]["enum"],
-        serde_json::json!(PlayerControl::ALL.iter().map(|v| v.key()).collect::<Vec<_>>())
+        serde_json::json!(
+            PlayerControl::ALL
+                .iter()
+                .map(|v| v.key())
+                .collect::<Vec<_>>()
+        )
     );
     for (prop, values) in [
         (
@@ -571,7 +611,10 @@ fn json_schema_covers_every_field() {
         ),
         (
             "highlight",
-            LyricHighlight::ALL.iter().map(|v| v.key()).collect::<Vec<_>>(),
+            LyricHighlight::ALL
+                .iter()
+                .map(|v| v.key())
+                .collect::<Vec<_>>(),
         ),
         (
             "effect",
@@ -591,7 +634,11 @@ fn json_schema_covers_every_field() {
             .unwrap()
             .keys()
             .collect();
-        assert_eq!(sorted(serde_keys), sorted(schema_keys), "{part} 字段与 schema 不一致");
+        assert_eq!(
+            sorted(serde_keys),
+            sorted(schema_keys),
+            "{part} 字段与 schema 不一致"
+        );
     }
 }
 
@@ -648,7 +695,10 @@ fn schema_v2_player_and_lyric_styles_parse_resolve_and_keep_v1_unchanged() {
     let doc = serde_json::to_value(&resolved).unwrap();
     assert_eq!(doc["player_style"]["archetype"], "vinyl");
     assert_eq!(doc["lyric_style"]["highlight"], "word_sweep");
-    assert_eq!(doc["lyric_style"]["sizes"]["current"].as_f64().unwrap() as f32, 1.2);
+    assert_eq!(
+        doc["lyric_style"]["sizes"]["current"].as_f64().unwrap() as f32,
+        1.2
+    );
 
     // 往返：序列化再解析保留 v2 字段。
     let roundtrip = ThemeSpec::parse(&spec.to_json()).unwrap();
@@ -688,7 +738,14 @@ fn schema_v2_local_style_validation_reports_field_paths() {
     let spec = ThemeSpec::parse(base).unwrap();
     assert!(spec.is_valid(), "空对象按默认值通过：{:?}", spec.validate());
     let player = spec.player_style.as_ref().unwrap();
-    assert_eq!(player.controls, vec![PlayerControl::Prev, PlayerControl::Play, PlayerControl::Next]);
+    assert_eq!(
+        player.controls,
+        vec![
+            PlayerControl::Prev,
+            PlayerControl::Play,
+            PlayerControl::Next
+        ]
+    );
     assert_eq!(player.archetype, PlayerStyleArchetype::Cover);
 
     let bad_player = r##"{
@@ -702,9 +759,24 @@ fn schema_v2_local_style_validation_reports_field_paths() {
         }
     }"##;
     let issues = ThemeSpec::parse(bad_player).unwrap().validate();
-    assert!(issues.iter().any(|i| i.field == "player_style.controls" && i.message.contains("重复")), "{issues:?}");
-    assert!(issues.iter().any(|i| i.field == "player_style.controls" && i.message.contains("play")), "{issues:?}");
-    assert!(issues.iter().any(|i| i.field == "player_style.background_asset" && i.message.contains("图片资源")), "{issues:?}");
+    assert!(
+        issues
+            .iter()
+            .any(|i| i.field == "player_style.controls" && i.message.contains("重复")),
+        "{issues:?}"
+    );
+    assert!(
+        issues
+            .iter()
+            .any(|i| i.field == "player_style.controls" && i.message.contains("play")),
+        "{issues:?}"
+    );
+    assert!(
+        issues
+            .iter()
+            .any(|i| i.field == "player_style.background_asset" && i.message.contains("图片资源")),
+        "{issues:?}"
+    );
 
     let bad_lyric = r##"{
         "schema": 2, "id": "bad-lyric", "name": "Bad",
@@ -719,10 +791,30 @@ fn schema_v2_local_style_validation_reports_field_paths() {
     }"##;
     let check = ThemeSpec::parse(bad_lyric).unwrap();
     let issues = check.validate();
-    assert!(issues.iter().any(|i| i.field == "lyric_style.font_asset" && i.message.contains("字体资源")), "{issues:?}");
-    assert!(issues.iter().any(|i| i.field == "lyric_style.effect_intensity" && !i.is_error()), "{issues:?}");
-    assert!(issues.iter().any(|i| i.field == "lyric_style.sizes.current" && i.is_error()), "{issues:?}");
-    assert!(issues.iter().any(|i| i.field == "lyric_style.sizes.other" && i.is_error()), "{issues:?}");
+    assert!(
+        issues
+            .iter()
+            .any(|i| i.field == "lyric_style.font_asset" && i.message.contains("字体资源")),
+        "{issues:?}"
+    );
+    assert!(
+        issues
+            .iter()
+            .any(|i| i.field == "lyric_style.effect_intensity" && !i.is_error()),
+        "{issues:?}"
+    );
+    assert!(
+        issues
+            .iter()
+            .any(|i| i.field == "lyric_style.sizes.current" && i.is_error()),
+        "{issues:?}"
+    );
+    assert!(
+        issues
+            .iter()
+            .any(|i| i.field == "lyric_style.sizes.other" && i.is_error()),
+        "{issues:?}"
+    );
 
     let bad_range = r##"{
         "schema": 2, "id": "bad-range", "name": "Bad",
@@ -730,7 +822,12 @@ fn schema_v2_local_style_validation_reports_field_paths() {
         "lyric_style": { "effect_intensity": 2.0 }
     }"##;
     let issues = ThemeSpec::parse(bad_range).unwrap().validate();
-    assert!(issues.iter().any(|i| i.field == "lyric_style.effect_intensity" && i.is_error()), "{issues:?}");
+    assert!(
+        issues
+            .iter()
+            .any(|i| i.field == "lyric_style.effect_intensity" && i.is_error()),
+        "{issues:?}"
+    );
 
     // 未知字段/未知枚举值被 serde 拒绝。
     assert!(ThemeSpec::parse(
@@ -1033,13 +1130,15 @@ fn asset_path_and_hash_rules() {
 #[test]
 fn fix_contrast_clears_all_contrast_warnings() {
     let mut spec = ThemeSpec::new("low-contrast", "Low");
-    let mut light = ThemeTokens::default();
-    light.bg = Some("#ffffff".into());
-    light.panel = Some("#ffffff".into());
-    light.ink = Some("#d0d0d0".into());
-    light.muted = Some("#e0e0e0".into());
-    light.accent = Some("#f0f0f0".into());
-    light.on_accent = Some("#ffffff".into());
+    let light = ThemeTokens {
+        bg: Some("#ffffff".into()),
+        panel: Some("#ffffff".into()),
+        ink: Some("#d0d0d0".into()),
+        muted: Some("#e0e0e0".into()),
+        accent: Some("#f0f0f0".into()),
+        on_accent: Some("#ffffff".into()),
+        ..Default::default()
+    };
     spec.light = Some(light);
     let before = spec.validate();
     assert!(before.iter().any(|i| i.message.contains("对比度")));
@@ -1059,18 +1158,22 @@ fn fix_contrast_clears_all_contrast_warnings() {
 fn library_bindings_mix_and_schedule() {
     let mut lib = ThemeLibrary::default();
     let mut a = ThemeSpec::new("base", "Base");
-    let mut ta = ThemeTokens::default();
-    ta.bg = Some("#fafafa".into());
-    ta.panel = Some("#ffffff".into());
-    ta.ink = Some("#111111".into());
-    ta.accent = Some("#112233".into());
+    let ta = ThemeTokens {
+        bg: Some("#fafafa".into()),
+        panel: Some("#ffffff".into()),
+        ink: Some("#111111".into()),
+        accent: Some("#112233".into()),
+        ..Default::default()
+    };
     a.light = Some(ta);
     let mut b = ThemeSpec::new("overlay", "Overlay");
-    let mut tb = ThemeTokens::default();
-    tb.bg = Some("#101010".into());
-    tb.panel = Some("#202020".into());
-    tb.ink = Some("#f0f0f0".into());
-    tb.accent = Some("#ff8800".into());
+    let tb = ThemeTokens {
+        bg: Some("#101010".into()),
+        panel: Some("#202020".into()),
+        ink: Some("#f0f0f0".into()),
+        accent: Some("#ff8800".into()),
+        ..Default::default()
+    };
     b.light = Some(tb);
     lib.upsert(a);
     lib.upsert(b);
@@ -1087,7 +1190,7 @@ fn library_bindings_mix_and_schedule() {
     assert_eq!(mixed.light.unwrap().accent.as_deref(), Some("#ff8800"));
     let resolved = lib.resolved_for("base", ThemeMode::Light).unwrap().unwrap();
     assert_eq!(resolved.tokens.accent.to_hex(), "#ff8800");
-    assert!(lib.set_mix("base", "missing") == false);
+    assert!(!lib.set_mix("base", "missing"));
     // 删除主题会清理绑定与混搭
     lib.bind_show("show-2", "overlay");
     lib.remove("overlay");
@@ -1228,9 +1331,27 @@ fn accessibility_high_contrast_eink_and_font_scale() {
         .unwrap();
     let t = &ink.tokens;
     for c in [
-        t.bg, t.panel, t.panel2, t.ink, t.soft, t.muted, t.dim, t.bright, t.line, t.line2,
-        t.accent, t.accent2, t.accent_ink, t.on_accent, t.track, t.coverbg, t.nav, t.nav2,
-        t.nav_in, t.nav_muted, t.nav_line,
+        t.bg,
+        t.panel,
+        t.panel2,
+        t.ink,
+        t.soft,
+        t.muted,
+        t.dim,
+        t.bright,
+        t.line,
+        t.line2,
+        t.accent,
+        t.accent2,
+        t.accent_ink,
+        t.on_accent,
+        t.track,
+        t.coverbg,
+        t.nav,
+        t.nav2,
+        t.nav_in,
+        t.nav_muted,
+        t.nav_line,
     ] {
         assert_eq!((c.r, c.g, c.b), (c.r, c.r, c.r));
     }

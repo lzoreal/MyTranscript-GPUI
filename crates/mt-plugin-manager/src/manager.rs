@@ -17,8 +17,8 @@ use crate::error::ManagerError;
 use crate::host_client::{EmbeddedHostFactory, HostCallHandler, HostTransport, PluginHostClient};
 use crate::http::{HttpPolicy, execute_http};
 use crate::registry::{
-    PluginRecord, RegistryFile, install_package, package_dir, read_entry_source,
-    REGISTRY_SCHEMA_VERSION,
+    PluginRecord, REGISTRY_SCHEMA_VERSION, RegistryFile, install_package, package_dir,
+    read_entry_source,
 };
 use crate::store::{
     credentials_path, read_map, read_schema_version, remove_plugin_data, storage_meta_path,
@@ -115,7 +115,12 @@ impl ManagerConfig {
     pub fn new(plugins_dir: PathBuf, data_dir: PathBuf, host_binary: PathBuf) -> Self {
         let credential_protector = crate::credentials::default_protector(&data_dir);
         let require_signature = std::env::var("MYT_REQUIRE_PLUGIN_SIGNATURE")
-            .map(|value| matches!(value.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+            .map(|value| {
+                matches!(
+                    value.trim().to_ascii_lowercase().as_str(),
+                    "1" | "true" | "yes"
+                )
+            })
             .unwrap_or(false);
         let trusted_public_keys = std::env::var("MYT_PLUGIN_TRUSTED_KEYS")
             .map(|raw| {
@@ -238,7 +243,9 @@ impl ManagerInner {
             .plugins
             .get(plugin_id)
             .cloned()
-            .ok_or_else(|| RpcError::new(error_codes::NOT_FOUND, format!("插件不存在：{plugin_id}")))
+            .ok_or_else(|| {
+                RpcError::new(error_codes::NOT_FOUND, format!("插件不存在：{plugin_id}"))
+            })
     }
 
     fn push_log(&self, plugin_id: &str, level: &str, message: &str) {
@@ -410,7 +417,9 @@ impl ManagerInner {
                 let version = params
                     .get("version")
                     .and_then(Value::as_u64)
-                    .ok_or_else(|| RpcError::invalid_request("storage.schema.set 缺少整数 version"))?;
+                    .ok_or_else(|| {
+                        RpcError::invalid_request("storage.schema.set 缺少整数 version")
+                    })?;
                 if version > 1_000_000 {
                     return Err(RpcError::invalid_request("storage schemaVersion 过大"));
                 }
@@ -436,9 +445,8 @@ impl ManagerInner {
                 Ok(json!(true))
             }
             other => {
-                let perm = capability_permission(other).ok_or_else(|| {
-                    RpcError::invalid_request(format!("未知宿主方法：{other}"))
-                })?;
+                let perm = capability_permission(other)
+                    .ok_or_else(|| RpcError::invalid_request(format!("未知宿主方法：{other}")))?;
                 Self::require_permission(&record, perm)?;
                 let provider = self.config.capability_provider.as_ref().ok_or_else(|| {
                     RpcError::new(error_codes::HOST_ERROR, "宿主未提供业务能力数据源")
@@ -446,7 +454,7 @@ impl ManagerInner {
                 provider
                     .call(plugin_id, other, &params)
                     .map_err(|message| RpcError::new(error_codes::HOST_ERROR, message))
-            },
+            }
         }
     }
 }
@@ -616,11 +624,8 @@ impl PluginManager {
     /// 从本地目录安装插件包；安装后默认停用，等待用户逐项确认权限后再启用。
     pub fn install_from_dir(&self, source_dir: &Path) -> Result<PluginSummary, ManagerError> {
         let (trusted_keys, require_signature) = self.trust_policy();
-        let signature = crate::signature::verify_plugin_package(
-            source_dir,
-            &trusted_keys,
-            require_signature,
-        )?;
+        let signature =
+            crate::signature::verify_plugin_package(source_dir, &trusted_keys, require_signature)?;
         let (manifest, _compat) = crate::registry::read_manifest_from_dir(source_dir)?;
         {
             let registry = self
@@ -722,7 +727,9 @@ impl PluginManager {
             return Err(ManagerError::Manifest("洛雪脚本超过 4 MB 上限".to_string()));
         }
         if std::str::from_utf8(bytes).is_err() {
-            return Err(ManagerError::Manifest("洛雪脚本必须是 UTF-8 文本".to_string()));
+            return Err(ManagerError::Manifest(
+                "洛雪脚本必须是 UTF-8 文本".to_string(),
+            ));
         }
         let id = Self::lx_script_id(bytes);
         if let Ok(existing) = self.summary(&id) {
@@ -755,7 +762,11 @@ impl PluginManager {
                 let line = line.trim().trim_start_matches(['*', '/', ' ', '\t']);
                 let rest = line.strip_prefix('@')?.strip_prefix(key)?;
                 let value = rest.trim().trim_end_matches("*/").trim();
-                if value.is_empty() { None } else { Some(value.to_string()) }
+                if value.is_empty() {
+                    None
+                } else {
+                    Some(value.to_string())
+                }
             })
         };
         let fallback_name = fallback_name.chars().take(48).collect::<String>();
@@ -874,7 +885,11 @@ impl PluginManager {
                     .map(|normalized| normalized.eq_ignore_ascii_case(&record.signature_public_key))
                     .unwrap_or(false)
             });
-            if still_trusted { "trusted" } else { "untrusted" }
+            if still_trusted {
+                "trusted"
+            } else {
+                "untrusted"
+            }
         } else {
             "unsigned"
         };
@@ -974,15 +989,15 @@ impl PluginManager {
                 Ok(client) => client,
                 Err(err) => return Err(rollback(err)),
             };
-            if !self.is_loaded(plugin_id) {
-                if let Err(error) = self.load_plugin_into(&client, plugin_id, &record.manifest) {
-                    let error_text = format!("[{}] {}", error.code, error.message);
-                    if let Ok(mut statuses) = self.inner.statuses.lock() {
-                        let status = statuses.entry(plugin_id.to_string()).or_default();
-                        status.last_error = Some(error_text);
-                    }
-                    return Err(rollback(ManagerError::Rpc(error)));
+            if !self.is_loaded(plugin_id)
+                && let Err(error) = self.load_plugin_into(&client, plugin_id, &record.manifest)
+            {
+                let error_text = format!("[{}] {}", error.code, error.message);
+                if let Ok(mut statuses) = self.inner.statuses.lock() {
+                    let status = statuses.entry(plugin_id.to_string()).or_default();
+                    status.last_error = Some(error_text);
                 }
+                return Err(rollback(ManagerError::Rpc(error)));
             }
         }
         if let Ok(mut statuses) = self.inner.statuses.lock() {
@@ -1085,8 +1100,7 @@ impl PluginManager {
             statuses.remove(plugin_id);
         }
         if delete_data {
-            remove_plugin_data(&self.inner.config.data_dir, plugin_id)
-                .map_err(ManagerError::Io)?;
+            remove_plugin_data(&self.inner.config.data_dir, plugin_id).map_err(ManagerError::Io)?;
         }
         Ok(())
     }
@@ -1181,12 +1195,7 @@ impl PluginManager {
                             Ok(schedule) => schedule,
                             Err(_) => continue,
                         };
-                        if schedule.contains_key(&key) {
-                            false
-                        } else {
-                            schedule.insert(key, 1);
-                            true
-                        }
+                        schedule.insert(key, 1).is_none()
                     }
                     TriggerKind::Interval => {
                         let Some(seconds) = trigger.interval_seconds else {
@@ -1197,9 +1206,9 @@ impl PluginManager {
                             Ok(schedule) => schedule,
                             Err(_) => continue,
                         };
-                        let next = schedule
-                            .entry(key)
-                            .or_insert_with(|| now_unix_ms.saturating_add(seconds.saturating_mul(1000)));
+                        let next = schedule.entry(key).or_insert_with(|| {
+                            now_unix_ms.saturating_add(seconds.saturating_mul(1000))
+                        });
                         if now_unix_ms >= *next {
                             *next = now_unix_ms.saturating_add(seconds.saturating_mul(1000));
                             true
@@ -1281,7 +1290,11 @@ impl PluginManager {
             Ok(_) => (true, None),
             Err(err) => {
                 let text = err.to_string();
-                self.inner.push_log(plugin_id, "error", &format!("触发 {} 失败：{}", trigger.id, text));
+                self.inner.push_log(
+                    plugin_id,
+                    "error",
+                    &format!("触发 {} 失败：{}", trigger.id, text),
+                );
                 (false, Some(text))
             }
         };
@@ -1298,7 +1311,12 @@ impl PluginManager {
     ///
     /// 在进入宿主前还会按方法域检查权限：`sources.*` 需要音频权限之一，
     /// `commands.*` 需要 `commands`，`ui.render` 需要 `ui.slots`。
-    pub fn invoke(&self, plugin_id: &str, method: &str, params: Value) -> Result<Value, ManagerError> {
+    pub fn invoke(
+        &self,
+        plugin_id: &str,
+        method: &str,
+        params: Value,
+    ) -> Result<Value, ManagerError> {
         let record = self
             .inner
             .registry
@@ -1338,7 +1356,9 @@ impl PluginManager {
         if method.starts_with("commands.")
             && !record.granted_permissions.contains(&Permission::Commands)
         {
-            return Err(ManagerError::PermissionDenied("缺少 commands 权限".to_string()));
+            return Err(ManagerError::PermissionDenied(
+                "缺少 commands 权限".to_string(),
+            ));
         }
         if matches!(method, "ui.render" | "ui.event")
             && !record.granted_permissions.contains(&Permission::UiSlots)
@@ -1351,7 +1371,9 @@ impl PluginManager {
         if method.starts_with("triggers.")
             && !record.granted_permissions.contains(&Permission::Background)
         {
-            return Err(ManagerError::PermissionDenied("缺少 background 权限".to_string()));
+            return Err(ManagerError::PermissionDenied(
+                "缺少 background 权限".to_string(),
+            ));
         }
         if record.manifest.runtime != RuntimeKind::QuickJs {
             return Err(ManagerError::InvalidRequest(
@@ -1375,10 +1397,10 @@ impl PluginManager {
         };
         match outcome {
             Ok(value) => {
-                if let Ok(mut statuses) = self.inner.statuses.lock() {
-                    if let Some(status) = statuses.get_mut(plugin_id) {
-                        status.last_error = None;
-                    }
+                if let Ok(mut statuses) = self.inner.statuses.lock()
+                    && let Some(status) = statuses.get_mut(plugin_id)
+                {
+                    status.last_error = None;
                 }
                 Ok(value)
             }
@@ -1410,7 +1432,9 @@ impl PluginManager {
     /// 渲染某个宿主插槽：返回所有声明该插槽且已授予 `ui.slots` 的启用插件的组件树。
     pub fn render_slot(&self, slot: &str, params: Value) -> Result<Vec<SlotMount>, ManagerError> {
         if !mt_plugin_protocol::is_known_slot(slot) {
-            return Err(ManagerError::InvalidRequest(format!("未知宿主插槽：{slot}")));
+            return Err(ManagerError::InvalidRequest(format!(
+                "未知宿主插槽：{slot}"
+            )));
         }
         let records: Vec<PluginRecord> = self
             .inner
@@ -1431,7 +1455,10 @@ impl PluginManager {
         for record in records {
             let mut request = params.as_object().cloned().unwrap_or_default();
             request.insert("slot".to_string(), Value::String(slot.to_string()));
-            request.insert("pluginId".to_string(), Value::String(record.manifest.id.clone()));
+            request.insert(
+                "pluginId".to_string(),
+                Value::String(record.manifest.id.clone()),
+            );
             let result = self
                 .invoke(&record.manifest.id, "ui.render", Value::Object(request))
                 .and_then(|value| {
@@ -1499,7 +1526,11 @@ impl PluginManager {
                 }
             }
         }
-        out.sort_by(|a, b| a.plugin_id.cmp(&b.plugin_id).then(a.overlay.cmp(&b.overlay)));
+        out.sort_by(|a, b| {
+            a.plugin_id
+                .cmp(&b.plugin_id)
+                .then(a.overlay.cmp(&b.overlay))
+        });
         Ok(out)
     }
 
@@ -1543,7 +1574,9 @@ impl PluginManager {
             Ok(registry) => registry
                 .plugins
                 .iter()
-                .filter(|(_, record)| record.enabled && record.manifest.runtime == RuntimeKind::QuickJs)
+                .filter(|(_, record)| {
+                    record.enabled && record.manifest.runtime == RuntimeKind::QuickJs
+                })
                 .map(|(id, record)| (id.clone(), record.clone()))
                 .collect(),
             Err(_) => return,
@@ -1617,11 +1650,11 @@ impl PluginManager {
         if !should_disable {
             return;
         }
-        if let Ok(mut registry) = self.inner.registry.lock() {
-            if let Some(record) = registry.plugins.get_mut(plugin_id) {
-                record.enabled = false;
-                let _ = registry.save(&self.inner.registry_path);
-            }
+        if let Ok(mut registry) = self.inner.registry.lock()
+            && let Some(record) = registry.plugins.get_mut(plugin_id)
+        {
+            record.enabled = false;
+            let _ = registry.save(&self.inner.registry_path);
         }
     }
 
@@ -1648,10 +1681,10 @@ impl PluginManager {
             plugin_methods::PLUGIN_UNLOAD,
             json!({ "pluginId": plugin_id }),
         );
-        if let Ok(mut statuses) = self.inner.statuses.lock() {
-            if let Some(status) = statuses.get_mut(plugin_id) {
-                status.loaded = false;
-            }
+        if let Ok(mut statuses) = self.inner.statuses.lock()
+            && let Some(status) = statuses.get_mut(plugin_id)
+        {
+            status.loaded = false;
         }
         match result {
             Ok(_) => Ok(()),
@@ -1663,10 +1696,10 @@ impl PluginManager {
 
 impl Drop for PluginManager {
     fn drop(&mut self) {
-        if let Ok(mut slot) = self.client.lock() {
-            if let Some(client) = slot.take() {
-                client.shutdown();
-            }
+        if let Ok(mut slot) = self.client.lock()
+            && let Some(client) = slot.take()
+        {
+            client.shutdown();
         }
     }
 }
@@ -1750,7 +1783,10 @@ fn migrate_legacy_audio_plugins(
             mt_plugin_protocol::ApiCompatibility::Supported => {
                 ("supported".to_string(), "legacy-json".to_string())
             }
-            mt_plugin_protocol::ApiCompatibility::Deprecated { plugin_major, host_major } => (
+            mt_plugin_protocol::ApiCompatibility::Deprecated {
+                plugin_major,
+                host_major,
+            } => (
                 format!("deprecated:{plugin_major}->{host_major}"),
                 "legacy-json".to_string(),
             ),
@@ -1913,11 +1949,18 @@ mod tests {
         let pkg = sample_pkg(&root, "com.example.gone");
         manager.install_from_dir(&pkg).unwrap();
         fs::create_dir_all(root.join("data/plugin-data/com.example.gone")).unwrap();
-        fs::write(root.join("data/plugin-data/com.example.gone/storage.json"), "{}").unwrap();
+        fs::write(
+            root.join("data/plugin-data/com.example.gone/storage.json"),
+            "{}",
+        )
+        .unwrap();
 
         manager.uninstall_plugin("com.example.gone", false).unwrap();
         assert!(!root.join("plugins/com.example.gone").exists());
-        assert!(root.join("data/plugin-data/com.example.gone/storage.json").exists());
+        assert!(
+            root.join("data/plugin-data/com.example.gone/storage.json")
+                .exists()
+        );
 
         let pkg2 = sample_pkg(&root, "com.example.gone2");
         manager.install_from_dir(&pkg2).unwrap();
@@ -2024,7 +2067,9 @@ mod tests {
         assert_eq!(summary.name, "测试洛雪源");
         assert_eq!(summary.version, "1.2.3");
         assert!(!summary.enabled);
-        let manifest = fs::read_to_string(root.join("plugins").join(&summary.id).join("manifest.json")).unwrap();
+        let manifest =
+            fs::read_to_string(root.join("plugins").join(&summary.id).join("manifest.json"))
+                .unwrap();
         assert!(manifest.contains("\"lx\": true"));
         let again = manager.install_lx_script(&script).unwrap_err();
         assert!(matches!(again, ManagerError::AlreadyExists(_)));
@@ -2079,10 +2124,14 @@ mod tests {
         assert!(summary.permissions.contains(&Permission::NetworkHttp));
         assert!(summary.permissions.contains(&Permission::AudioMusic));
         assert_eq!(summary.granted_permissions, summary.permissions);
-        assert!(root.join("plugins/com.example.legacy/manifest.json").is_file());
-        let journal: Value =
-            serde_json::from_str(&fs::read_to_string(root.join("data/legacy-migration.json")).unwrap())
-                .unwrap();
+        assert!(
+            root.join("plugins/com.example.legacy/manifest.json")
+                .is_file()
+        );
+        let journal: Value = serde_json::from_str(
+            &fs::read_to_string(root.join("data/legacy-migration.json")).unwrap(),
+        )
+        .unwrap();
         assert_eq!(journal.as_array().unwrap().len(), 1);
         assert_eq!(journal[0]["id"], "com.example.legacy");
         assert!(legacy_dir.join("demo.json").is_file());
@@ -2097,9 +2146,10 @@ mod tests {
         config2.legacy_audio_dir = Some(legacy_dir);
         let manager2 = PluginManager::new(config2).unwrap();
         assert_eq!(manager2.list_plugins().len(), 1);
-        let journal2: Value =
-            serde_json::from_str(&fs::read_to_string(root.join("data/legacy-migration.json")).unwrap())
-                .unwrap();
+        let journal2: Value = serde_json::from_str(
+            &fs::read_to_string(root.join("data/legacy-migration.json")).unwrap(),
+        )
+        .unwrap();
         assert_eq!(journal2.as_array().unwrap().len(), 1);
         let _ = fs::remove_dir_all(root);
     }
@@ -2129,5 +2179,4 @@ mod tests {
         assert!(reopened.trust_policy().0.is_empty());
         let _ = fs::remove_dir_all(root);
     }
-
 }

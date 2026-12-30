@@ -35,17 +35,12 @@ pub struct PluginTrigger {
 }
 
 /// 插件运行方式：声明式 JSON 或 QuickJS 脚本。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum RuntimeKind {
+    #[default]
     Declarative,
     QuickJs,
-}
-
-impl Default for RuntimeKind {
-    fn default() -> Self {
-        RuntimeKind::Declarative
-    }
 }
 
 fn default_manifest_version() -> u32 {
@@ -128,9 +123,7 @@ pub fn api_compatibility(api_version: &str, host_major: u32) -> ApiCompatibility
     }
     if host_major < plugin_major {
         return ApiCompatibility::Unsupported {
-            reason: format!(
-                "插件需要 apiVersion {plugin_major}，当前宿主只支持到 {host_major}"
-            ),
+            reason: format!("插件需要 apiVersion {plugin_major}，当前宿主只支持到 {host_major}"),
         };
     }
     match host_major - plugin_major {
@@ -154,7 +147,9 @@ fn parse_api_major(api_version: &str) -> Result<u32, String> {
     }
     let head = text.split('.').next().unwrap_or("");
     if head.is_empty() || !head.chars().all(|c| c.is_ascii_digit()) {
-        return Err(format!("apiVersion 必须是数字大版本或 semver：{api_version}"));
+        return Err(format!(
+            "apiVersion 必须是数字大版本或 semver：{api_version}"
+        ));
     }
     head.parse::<u32>()
         .map_err(|_| format!("apiVersion 大版本无效：{api_version}"))
@@ -225,7 +220,11 @@ impl PluginManifest {
             return Err("compatibility.lx 与 compatibility.musicfree 不能同时启用".into());
         }
         if self.compatibility.lx || self.compatibility.musicfree {
-            let label = if self.compatibility.lx { "lx" } else { "musicfree" };
+            let label = if self.compatibility.lx {
+                "lx"
+            } else {
+                "musicfree"
+            };
             if self.runtime != RuntimeKind::QuickJs {
                 return Err(format!("compatibility.{label} 仅支持 runtime=quickjs"));
             }
@@ -303,7 +302,11 @@ impl PluginManifest {
             if id_len == 0 || id_len > 40 {
                 return Err("trigger id 需为 1–40 个字符".into());
             }
-            if !trigger.id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.')) {
+            if !trigger
+                .id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+            {
                 return Err(format!("trigger id 包含非法字符：{}", trigger.id));
             }
             if !trigger_ids.insert(trigger.id.as_str()) {
@@ -312,12 +315,18 @@ impl PluginManifest {
             match trigger.kind {
                 TriggerKind::Startup => {
                     if trigger.interval_seconds.is_some() || trigger.event.is_some() {
-                        return Err(format!("startup trigger `{}` 不能声明 intervalSeconds/event", trigger.id));
+                        return Err(format!(
+                            "startup trigger `{}` 不能声明 intervalSeconds/event",
+                            trigger.id
+                        ));
                     }
                 }
                 TriggerKind::Interval => {
                     let Some(secs) = trigger.interval_seconds else {
-                        return Err(format!("interval trigger `{}` 缺少 intervalSeconds", trigger.id));
+                        return Err(format!(
+                            "interval trigger `{}` 缺少 intervalSeconds",
+                            trigger.id
+                        ));
                     };
                     if secs < MIN_INTERVAL_TRIGGER_SECONDS {
                         return Err(format!(
@@ -326,7 +335,10 @@ impl PluginManifest {
                         ));
                     }
                     if secs > 7 * 24 * 3600 {
-                        return Err(format!("interval trigger `{}` 的 intervalSeconds 过大", trigger.id));
+                        return Err(format!(
+                            "interval trigger `{}` 的 intervalSeconds 过大",
+                            trigger.id
+                        ));
                     }
                     if trigger.event.is_some() {
                         return Err(format!("interval trigger `{}` 不能声明 event", trigger.id));
@@ -338,10 +350,16 @@ impl PluginManifest {
                     };
                     let event = event.trim();
                     if event.is_empty() || event.len() > 120 {
-                        return Err(format!("event trigger `{}` 的 event 需为 1–120 字节", trigger.id));
+                        return Err(format!(
+                            "event trigger `{}` 的 event 需为 1–120 字节",
+                            trigger.id
+                        ));
                     }
                     if trigger.interval_seconds.is_some() {
-                        return Err(format!("event trigger `{}` 不能声明 intervalSeconds", trigger.id));
+                        return Err(format!(
+                            "event trigger `{}` 不能声明 intervalSeconds",
+                            trigger.id
+                        ));
                     }
                 }
             }
@@ -429,7 +447,10 @@ pub fn migrate_legacy_manifest(raw: &str) -> Result<PluginManifest, String> {
 }
 
 /// 导入统一入口：优先按新清单解析；没有 `runtime` / `apiVersion` 的旧 JSON 走迁移。
-pub fn parse_manifest(raw: &str, host_api_major: u32) -> Result<(PluginManifest, ApiCompatibility), String> {
+pub fn parse_manifest(
+    raw: &str,
+    host_api_major: u32,
+) -> Result<(PluginManifest, ApiCompatibility), String> {
     if raw.len() > MAX_MANIFEST_BYTES {
         return Err("插件清单超过 64 KB".into());
     }
@@ -529,10 +550,14 @@ mod tests {
         let mut manifest = quickjs_manifest("main.js");
         manifest.compatibility.lx = true;
         assert!(manifest.validate(1).is_ok());
-        manifest.permissions.retain(|p| *p != Permission::NetworkHttp);
+        manifest
+            .permissions
+            .retain(|p| *p != Permission::NetworkHttp);
         assert!(manifest.validate(1).unwrap_err().contains("network.http"));
         manifest.permissions.push(Permission::NetworkHttp);
-        manifest.permissions.retain(|p| !matches!(p, Permission::AudioMusic | Permission::AudioAudiobook));
+        manifest
+            .permissions
+            .retain(|p| !matches!(p, Permission::AudioMusic | Permission::AudioAudiobook));
         assert!(manifest.validate(1).unwrap_err().contains("audio.music"));
     }
 
@@ -544,7 +569,9 @@ mod tests {
         manifest.compatibility.lx = true;
         assert!(manifest.validate(1).unwrap_err().contains("不能同时启用"));
         manifest.compatibility.lx = false;
-        manifest.permissions.retain(|p| *p != Permission::NetworkHttp);
+        manifest
+            .permissions
+            .retain(|p| *p != Permission::NetworkHttp);
         assert!(manifest.validate(1).unwrap_err().contains("network.http"));
     }
 
@@ -561,7 +588,12 @@ mod tests {
         assert!(manifest.validate(1).unwrap_err().contains("重复"));
         manifest.ui.slots.clear();
         manifest.ui.overlays = vec!["now-playing-banner".into()];
-        assert!(manifest.validate(1).unwrap_err().contains("ui.overlay 权限"));
+        assert!(
+            manifest
+                .validate(1)
+                .unwrap_err()
+                .contains("ui.overlay 权限")
+        );
         manifest.permissions.push(Permission::UiOverlay);
         assert!(manifest.validate(1).is_ok());
         manifest.ui.overlays = vec!["Bad Name".into()];
@@ -588,19 +620,27 @@ mod tests {
             interval_seconds: Some(5),
             event: None,
         }];
-        assert!(manifest.validate(1).unwrap_err().contains("intervalSeconds"));
+        assert!(
+            manifest
+                .validate(1)
+                .unwrap_err()
+                .contains("intervalSeconds")
+        );
 
-        manifest.triggers = vec![PluginTrigger {
-            id: "dup".into(),
-            kind: TriggerKind::Startup,
-            interval_seconds: None,
-            event: None,
-        }, PluginTrigger {
-            id: "dup".into(),
-            kind: TriggerKind::Event,
-            interval_seconds: None,
-            event: Some("episode.started".into()),
-        }];
+        manifest.triggers = vec![
+            PluginTrigger {
+                id: "dup".into(),
+                kind: TriggerKind::Startup,
+                interval_seconds: None,
+                event: None,
+            },
+            PluginTrigger {
+                id: "dup".into(),
+                kind: TriggerKind::Event,
+                interval_seconds: None,
+                event: Some("episode.started".into()),
+            },
+        ];
         assert!(manifest.validate(1).unwrap_err().contains("重复"));
     }
 

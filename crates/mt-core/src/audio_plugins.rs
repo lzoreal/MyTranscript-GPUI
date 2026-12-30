@@ -122,8 +122,8 @@ pub fn parse_plugin_doc(raw: &str) -> Result<AudioPluginDoc, String> {
     if raw.len() > 64 * 1024 {
         return Err("插件清单超过 64 KB".into());
     }
-    let doc: AudioPluginDoc =
-        serde_json::from_str(raw.trim_start_matches('\u{feff}')).map_err(|e| format!("插件清单不是有效的 JSON：{e}"))?;
+    let doc: AudioPluginDoc = serde_json::from_str(raw.trim_start_matches('\u{feff}'))
+        .map_err(|e| format!("插件清单不是有效的 JSON：{e}"))?;
     if !valid_plugin_id(&doc.id) {
         return Err("插件 id 需为 2–40 位小写字母、数字、点、横线或下划线".into());
     }
@@ -140,7 +140,17 @@ pub fn parse_plugin_doc(raw: &str) -> Result<AudioPluginDoc, String> {
     };
     validate_spec(spec, &doc.capabilities)?;
     for cap in &doc.capabilities {
-        if !matches!(cap.as_str(), "audio.music" | "audio.audiobook" | "network.fetch" | "ui.page" | "library.read" | "transcript.read" | "player.read" | "notes.read") {
+        if !matches!(
+            cap.as_str(),
+            "audio.music"
+                | "audio.audiobook"
+                | "network.fetch"
+                | "ui.page"
+                | "library.read"
+                | "transcript.read"
+                | "player.read"
+                | "notes.read"
+        ) {
             return Err(format!("插件清单请求了宿主不支持的权限：{cap}"));
         }
     }
@@ -150,8 +160,13 @@ pub fn parse_plugin_doc(raw: &str) -> Result<AudioPluginDoc, String> {
 pub fn valid_plugin_id(id: &str) -> bool {
     let n = id.len();
     (2..=40).contains(&n)
-        && id.chars().next().is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
-        && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '_' | '-'))
+        && id
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+        && id
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '_' | '-'))
         && !id.chars().all(|c| c == '.')
 }
 
@@ -160,7 +175,11 @@ pub fn validate_spec(spec: &AudioSourceSpec, capabilities: &[String]) -> Result<
     if spec.media != MEDIA_MUSIC && spec.media != MEDIA_AUDIOBOOK {
         return Err("audioSource.media 只能是 music 或 audiobook".into());
     }
-    let need = if spec.media == MEDIA_MUSIC { CAP_MUSIC } else { CAP_AUDIOBOOK };
+    let need = if spec.media == MEDIA_MUSIC {
+        CAP_MUSIC
+    } else {
+        CAP_AUDIOBOOK
+    };
     if !capabilities.iter().any(|c| c == need) {
         return Err(format!("音源插件需声明 {need} 能力"));
     }
@@ -172,7 +191,14 @@ pub fn validate_spec(spec: &AudioSourceSpec, capabilities: &[String]) -> Result<
 }
 
 pub fn validate_query(q: &AudioQuerySpec, detail: bool) -> Result<(), String> {
-    validate_https_template(&q.url, if detail { "audioSource.detail.url" } else { "audioSource.search.url" })?;
+    validate_https_template(
+        &q.url,
+        if detail {
+            "audioSource.detail.url"
+        } else {
+            "audioSource.search.url"
+        },
+    )?;
     validate_path(&q.items)?;
     if q.items.len() > 120 {
         return Err("audioSource.items 路径过长".into());
@@ -239,7 +265,9 @@ fn valid_path_text(path: &str) -> bool {
     !path.is_empty()
         && path.split('.').all(|seg| {
             !seg.is_empty()
-                && seg.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '*')
+                && seg
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '*')
         })
 }
 
@@ -314,15 +342,19 @@ pub fn render_template(tpl: &str, vars: &[(String, String)], encode: bool) -> St
     let bytes = tpl.as_bytes();
     let mut i = 0usize;
     while i < bytes.len() {
-        if bytes[i] == b'{' {
-            if let Some(end_rel) = tpl[i + 1..].find('}') {
-                let end = i + 1 + end_rel;
-                let key = &tpl[i + 1..end];
-                if let Some((_, val)) = vars.iter().find(|(k, _)| k == key) {
-                    out.push_str(&if encode { encode_component(val) } else { val.clone() });
-                    i = end + 1;
-                    continue;
-                }
+        if bytes[i] == b'{'
+            && let Some(end_rel) = tpl[i + 1..].find('}')
+        {
+            let end = i + 1 + end_rel;
+            let key = &tpl[i + 1..end];
+            if let Some((_, val)) = vars.iter().find(|(k, _)| k == key) {
+                out.push_str(&if encode {
+                    encode_component(val)
+                } else {
+                    val.clone()
+                });
+                i = end + 1;
+                continue;
             }
         }
         let ch = tpl[i..].chars().next().unwrap_or('\0');
@@ -393,10 +425,11 @@ fn parse_duration(raw: &str) -> Option<u32> {
         }
         return None;
     }
-    if let Ok(n) = s.parse::<f64>() {
-        if n.is_finite() && n >= 0.0 && n < 86_400.0 * 30.0 {
-            return Some(n.round() as u32);
-        }
+    if let Ok(n) = s.parse::<f64>()
+        && n.is_finite()
+        && (0.0..86_400.0 * 30.0).contains(&n)
+    {
+        return Some(n.round() as u32);
     }
     None
 }
@@ -404,20 +437,20 @@ fn parse_duration(raw: &str) -> Option<u32> {
 fn filter_pass(filter: &Option<AudioFilterSpec>, item: &Value) -> bool {
     let Some(f) = filter else { return true };
     let val = field_string(item, Some(&f.path));
-    if let Some(eq) = &f.equals {
-        if &val != eq {
-            return false;
-        }
+    if let Some(eq) = &f.equals
+        && &val != eq
+    {
+        return false;
     }
-    if let Some(end) = &f.ends_with {
-        if !val.ends_with(end.as_str()) {
-            return false;
-        }
+    if let Some(end) = &f.ends_with
+        && !val.ends_with(end.as_str())
+    {
+        return false;
     }
-    if let Some(needle) = &f.contains {
-        if !val.contains(needle.as_str()) {
-            return false;
-        }
+    if let Some(needle) = &f.contains
+        && !val.contains(needle.as_str())
+    {
+        return false;
     }
     true
 }
@@ -527,7 +560,11 @@ pub fn parse_tracks(
             title,
             artist,
             album,
-            cover: if cover.is_empty() { work.cover.clone() } else { cover },
+            cover: if cover.is_empty() {
+                work.cover.clone()
+            } else {
+                cover
+            },
             stream,
             duration_seconds: map
                 .duration_seconds
@@ -724,7 +761,8 @@ mod tests {
         ] {
             parse_plugin_doc(raw).expect("内置音源清单应通过校验");
         }
-        let doc = parse_plugin_doc(include_str!("../../../assets/audio-plugins/librivox.json")).unwrap();
+        let doc =
+            parse_plugin_doc(include_str!("../../../assets/audio-plugins/librivox.json")).unwrap();
         let spec = doc.audio_source.unwrap();
         assert_eq!(spec.media, MEDIA_AUDIOBOOK);
         let works = parse_works(
@@ -759,7 +797,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(tracks.len(), 1);
-        assert_eq!(tracks[0].stream, "https://archive.org/download/adventures_sherlock/01.mp3");
+        assert_eq!(
+            tracks[0].stream,
+            "https://archive.org/download/adventures_sherlock/01.mp3"
+        );
         assert_eq!(tracks[0].duration_seconds, Some(1234));
     }
 }

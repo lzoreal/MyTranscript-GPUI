@@ -50,7 +50,7 @@ fn hex_encode(bytes: &[u8]) -> String {
 }
 
 fn hex_decode(text: &str) -> Result<Vec<u8>, String> {
-    if text.len() % 2 != 0 {
+    if !text.len().is_multiple_of(2) {
         return Err("十六进制长度无效".into());
     }
     let bytes = text.as_bytes();
@@ -69,8 +69,7 @@ fn read_entries_raw(path: &Path) -> Result<(bool, Map<String, Value>), String> {
         return Ok((true, Map::new()));
     }
     let raw = fs::read_to_string(path).map_err(|err| format!("读取插件凭据失败：{err}"))?;
-    let value: Value =
-        serde_json::from_str(&raw).map_err(|err| format!("插件凭据损坏：{err}"))?;
+    let value: Value = serde_json::from_str(&raw).map_err(|err| format!("插件凭据损坏：{err}"))?;
     let Value::Object(mut obj) = value else {
         return Err("插件凭据不是对象".into());
     };
@@ -195,8 +194,10 @@ mod platform {
         if blob.pb_data.is_null() || blob.cb_data == 0 {
             return Vec::new();
         }
+        // SAFETY: 非空指针与长度由 DPAPI 返回的 DataBlob 提供，且只读复制为 Vec 后再释放。
         let out =
             unsafe { std::slice::from_raw_parts(blob.pb_data, blob.cb_data as usize) }.to_vec();
+        // SAFETY: blob.pb_data 由 CryptProtectData/CryptUnprotectData 分配的 LocalAlloc 内存，交给 LocalFree 释放一次。
         unsafe {
             LocalFree(blob.pb_data as *mut c_void);
         }
@@ -215,6 +216,7 @@ mod platform {
                 cb_data: 0,
                 pb_data: std::ptr::null_mut(),
             };
+            // SAFETY: in_blob/entropy_blob 指向当前栈上的有效缓冲区，out 为可写的空 DataBlob。
             let ok = unsafe {
                 CryptProtectData(
                     &in_blob,
@@ -243,6 +245,7 @@ mod platform {
                 cb_data: 0,
                 pb_data: std::ptr::null_mut(),
             };
+            // SAFETY: in_blob/entropy_blob 指向当前栈上的有效缓冲区，out 为可写的空 DataBlob。
             let ok = unsafe {
                 CryptUnprotectData(
                     &in_blob,
@@ -302,17 +305,14 @@ mod platform {
                 let raw = fs::read_to_string(&self.key_path)
                     .map_err(|err| format!("读取凭据密钥失败：{err}"))?;
                 let bytes = super::hex_decode(raw.trim())?;
-                return bytes
-                    .try_into()
-                    .map_err(|_| "凭据密钥长度无效".to_string());
+                return bytes.try_into().map_err(|_| "凭据密钥长度无效".to_string());
             }
             let mut key = [0u8; 32];
             SystemRandom::new()
                 .fill(&mut key)
                 .map_err(|_| "生成凭据密钥失败".to_string())?;
             if let Some(parent) = self.key_path.parent() {
-                fs::create_dir_all(parent)
-                    .map_err(|err| format!("创建凭据密钥目录失败：{err}"))?;
+                fs::create_dir_all(parent).map_err(|err| format!("创建凭据密钥目录失败：{err}"))?;
             }
             write_private_file(&self.key_path, super::hex_encode(&key).as_bytes())?;
             Ok(key)

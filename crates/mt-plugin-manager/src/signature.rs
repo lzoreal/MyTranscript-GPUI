@@ -70,7 +70,7 @@ pub fn verify_plugin_package(
     let public_hex = encode_hex(&public_key);
     let trusted = trusted_public_keys.iter().any(|key| {
         let key = key.trim().trim_start_matches("0x");
-        key.eq_ignore_ascii_case(&parsed.public_key.trim().trim_start_matches("0x"))
+        key.eq_ignore_ascii_case(parsed.public_key.trim().trim_start_matches("0x"))
             || key.eq_ignore_ascii_case(&public_hex)
     });
     if !trusted {
@@ -127,9 +127,7 @@ fn collect_files(
         let meta = fs::symlink_metadata(&path)
             .map_err(|err| ManagerError::Io(format!("读取插件文件信息失败：{err}")))?;
         if meta.file_type().is_symlink() {
-            return Err(ManagerError::Manifest(
-                "插件包不能包含符号链接".into(),
-            ));
+            return Err(ManagerError::Manifest("插件包不能包含符号链接".into()));
         }
         let relative = path
             .strip_prefix(root)
@@ -163,13 +161,11 @@ fn collect_files(
 fn decode_hex(input: &str, expected_bytes: usize, field: &str) -> Result<Vec<u8>, ManagerError> {
     let text = input.trim().trim_start_matches("0x");
     if text.len() != expected_bytes * 2 {
-        return Err(ManagerError::Manifest(format!(
-            "签名字段 {field} 长度无效"
-        )));
+        return Err(ManagerError::Manifest(format!("签名字段 {field} 长度无效")));
     }
     let mut out = Vec::with_capacity(expected_bytes);
     let bytes = text.as_bytes();
-    for chunk in bytes.chunks_exact(2) {
+    for chunk in bytes.as_chunks::<2>().0 {
         let hi = hex_nibble(chunk[0])?;
         let lo = hex_nibble(chunk[1])?;
         out.push((hi << 4) | lo);
@@ -201,10 +197,8 @@ mod tests {
     use ring::signature::{Ed25519KeyPair, KeyPair};
 
     fn test_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "mt-plugin-signature-{name}-{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("mt-plugin-signature-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
@@ -237,8 +231,7 @@ mod tests {
         let pair = keypair();
         write_signature(&dir, &pair, "publisher");
         let public_key = encode_hex(pair.public_key().as_ref());
-        let status =
-            verify_plugin_package(&dir, std::slice::from_ref(&public_key), true).unwrap();
+        let status = verify_plugin_package(&dir, std::slice::from_ref(&public_key), true).unwrap();
         assert_eq!(
             status,
             SignatureStatus::Trusted {
@@ -246,7 +239,11 @@ mod tests {
                 public_key: public_key.clone(),
             }
         );
-        fs::write(dir.join("src").join("index.js"), "export default { hacked: true }").unwrap();
+        fs::write(
+            dir.join("src").join("index.js"),
+            "export default { hacked: true }",
+        )
+        .unwrap();
         let tampered = verify_plugin_package(&dir, &[public_key], true)
             .expect_err("tampered package must fail");
         assert!(tampered.to_string().contains("签名校验失败"));

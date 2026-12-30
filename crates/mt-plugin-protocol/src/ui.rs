@@ -144,17 +144,17 @@ fn visit(node: &UiNode, depth: usize, stats: &mut UiTreeStats) -> Result<(), Str
                 "插件 UI 不允许使用样式/原始绘制属性：{key}（只能使用宿主语义组件和设计 token）"
             ));
         }
-        if let Some(text) = value.as_str() {
-            if text.chars().count() > MAX_UI_STRING_CHARS {
-                return Err(format!(
-                    "插件 UI 属性 {key} 的字符串超过 {MAX_UI_STRING_CHARS} 个字符"
-                ));
-            }
+        if let Some(text) = value.as_str()
+            && text.chars().count() > MAX_UI_STRING_CHARS
+        {
+            return Err(format!(
+                "插件 UI 属性 {key} 的字符串超过 {MAX_UI_STRING_CHARS} 个字符"
+            ));
         }
-        if let Some(array) = value.as_array() {
-            if array.len() > MAX_UI_NODES {
-                return Err(format!("插件 UI 属性 {key} 的数组过长"));
-            }
+        if let Some(array) = value.as_array()
+            && array.len() > MAX_UI_NODES
+        {
+            return Err(format!("插件 UI 属性 {key} 的数组过长"));
         }
     }
     for child in &node.children {
@@ -218,7 +218,13 @@ mod tests {
             children: vec![UiNode {
                 component: UiComponent::Section,
                 props: Map::new(),
-                children: vec![leaf(UiComponent::Text, json!({"text":"hello"})), leaf(UiComponent::Button, json!({"label":"播放","variant":"primary"}))],
+                children: vec![
+                    leaf(UiComponent::Text, json!({"text":"hello"})),
+                    leaf(
+                        UiComponent::Button,
+                        json!({"label":"播放","variant":"primary"}),
+                    ),
+                ],
             }],
         };
         let stats = validate_ui_tree(&root).unwrap();
@@ -263,7 +269,10 @@ mod tests {
         for component in UiComponent::ALL {
             let json = serde_json::to_string(component).unwrap();
             assert_eq!(json, format!("\"{}\"", component.as_str()));
-            assert_eq!(serde_json::from_str::<UiComponent>(&json).unwrap(), *component);
+            assert_eq!(
+                serde_json::from_str::<UiComponent>(&json).unwrap(),
+                *component
+            );
         }
     }
 }

@@ -14,13 +14,13 @@ use std::time::Instant;
 
 use rquickjs::loader::{ImportAttributes, Loader, Resolver};
 use rquickjs::{Context, Ctx, Exception, Function, Module, Object, Runtime, Value};
-use serde_json::{json, Value as JsonValue};
+use serde_json::{Value as JsonValue, json};
 
+use mt_plugin_protocol::RpcError;
 use mt_plugin_protocol::host_methods::{
     CREDENTIALS_DELETE, CREDENTIALS_GET, CREDENTIALS_SET, EVENTS_SUBSCRIBE, HTTP_REQUEST,
     STORAGE_GET, STORAGE_REMOVE, STORAGE_SET,
 };
-use mt_plugin_protocol::RpcError;
 
 use crate::error::RuntimeError;
 use crate::host::{HostBridge, HostCallContext};
@@ -1334,18 +1334,19 @@ impl PluginRuntime {
             let deadline = deadline.clone();
             let timed_out = timed_out.clone();
             runtime.set_interrupt_handler(Some(Box::new(move || {
-                if let Some(limit) = deadline.get() {
-                    if Instant::now() >= limit {
-                        timed_out.set(true);
-                        return true;
-                    }
+                if let Some(limit) = deadline.get()
+                    && Instant::now() >= limit
+                {
+                    timed_out.set(true);
+                    return true;
                 }
                 false
             })));
         }
         runtime.set_loader(PluginModuleResolver, PluginModuleLoader);
 
-        let context = Context::full(&runtime).map_err(|e| RuntimeError::EngineInit(e.to_string()))?;
+        let context =
+            Context::full(&runtime).map_err(|e| RuntimeError::EngineInit(e.to_string()))?;
 
         let host_slot: Rc<RefCell<Option<Arc<dyn HostBridge>>>> = Rc::new(RefCell::new(None));
         let call_context_slot: Rc<RefCell<Option<HostCallContext>>> = Rc::new(RefCell::new(None));
@@ -1364,7 +1365,7 @@ impl PluginRuntime {
                                     return EnvelopeResult::Error(RpcError::new(
                                         "host_error",
                                         "plugin host bridge is not attached",
-                                    ))
+                                    ));
                                 }
                             };
                             let call_context = match call_context_cb.borrow().clone() {
@@ -1373,15 +1374,15 @@ impl PluginRuntime {
                                     return EnvelopeResult::Error(RpcError::new(
                                         "host_error",
                                         "plugin call context is not set",
-                                    ))
+                                    ));
                                 }
                             };
                             let params: JsonValue = match serde_json::from_str(&params_json) {
                                 Ok(params) => params,
                                 Err(err) => {
-                                    return EnvelopeResult::Error(RpcError::invalid_request(format!(
-                                        "invalid host call params: {err}"
-                                    )))
+                                    return EnvelopeResult::Error(RpcError::invalid_request(
+                                        format!("invalid host call params: {err}"),
+                                    ));
                                 }
                             };
                             match host.call_host(&call_context, &method, params) {
@@ -1402,7 +1403,8 @@ impl PluginRuntime {
 
         {
             let bootstrap = context.with(|ctx| -> Result<(), String> {
-                ctx.eval::<(), _>(BOOTSTRAP_JS).map_err(|_| take_js_error(&ctx))
+                ctx.eval::<(), _>(BOOTSTRAP_JS)
+                    .map_err(|_| take_js_error(&ctx))
             });
             if let Err(message) = bootstrap {
                 return Err(RuntimeError::EngineInit(message));
@@ -1628,13 +1630,14 @@ pub fn is_known_host_method(method: &str) -> bool {
 }
 
 #[cfg(test)]
+#[allow(clippy::arc_with_non_send_sync)]
 mod tests {
     use std::cell::RefCell;
     use std::sync::Arc;
     use std::time::Duration;
 
     use mt_plugin_protocol::RpcError;
-    use serde_json::{json, Value};
+    use serde_json::{Value, json};
 
     use super::*;
     use crate::host::HostBridge;
@@ -1657,13 +1660,19 @@ mod tests {
             method: &str,
             params: Value,
         ) -> Result<Value, RpcError> {
-            self.calls.borrow_mut().push((method.to_string(), params.clone()));
+            self.calls
+                .borrow_mut()
+                .push((method.to_string(), params.clone()));
             match method {
                 "http.request" => {
                     if params.get("method").and_then(Value::as_str) == Some("DELETE") {
                         return Err(RpcError::new("permission_denied", "DELETE is not allowed"));
                     }
-                    if params.get("url").and_then(Value::as_str).is_some_and(|u| u.contains("search.kuwo.cn")) {
+                    if params
+                        .get("url")
+                        .and_then(Value::as_str)
+                        .is_some_and(|u| u.contains("search.kuwo.cn"))
+                    {
                         return Ok(json!({
                             "status": 200,
                             "headers": { "content-type": "application/json" },
@@ -1676,9 +1685,17 @@ mod tests {
                         "body": "{\"items\":[{\"id\":\"1\",\"title\":\"Hello\"}]}"
                     }))
                 }
-                "storage.get" => Ok(params.get("key").cloned().map(|k| {
-                    if k == "token" { json!("stored-token") } else { Value::Null }
-                }).unwrap_or(Value::Null)),
+                "storage.get" => Ok(params
+                    .get("key")
+                    .cloned()
+                    .map(|k| {
+                        if k == "token" {
+                            json!("stored-token")
+                        } else {
+                            Value::Null
+                        }
+                    })
+                    .unwrap_or(Value::Null)),
                 "storage.set" => Ok(json!(true)),
                 "storage.remove" => Ok(json!(true)),
                 "credentials.get" => Ok(json!("secret-value")),
@@ -1768,7 +1785,10 @@ mod tests {
         assert_eq!(list[0]["title"], "Sync");
 
         let result = runtime
-            .invoke("commands.invoke", json!({ "id": "sync", "args": { "full": true } }))
+            .invoke(
+                "commands.invoke",
+                json!({ "id": "sync", "args": { "full": true } }),
+            )
             .expect("command runs");
         assert_eq!(result["synced"], true);
 
@@ -1835,7 +1855,11 @@ mod tests {
     fn rejects_missing_default_export_and_unknown_import() {
         let mut runtime = runtime_with(RuntimeLimits::default());
         let err = runtime
-            .load_plugin("bad.one", "export const x = 1;", Arc::new(MockHost::default()))
+            .load_plugin(
+                "bad.one",
+                "export const x = 1;",
+                Arc::new(MockHost::default()),
+            )
             .expect_err("missing default export rejected");
         assert!(matches!(err, RuntimeError::Load(_)), "err: {err:?}");
 
@@ -1914,15 +1938,23 @@ mod tests {
         let wrapped = wrap_lx_entry_source(lx_source);
         let mut runtime = runtime_with(RuntimeLimits::default());
         let host = Arc::new(MockHost::default());
-        runtime.load_plugin("demo.lx", &wrapped, host.clone()).expect("lx plugin loads");
+        runtime
+            .load_plugin("demo.lx", &wrapped, host.clone())
+            .expect("lx plugin loads");
 
         let search = runtime
-            .invoke("sources.search", json!({ "query": "晴天", "options": { "source": "kw" } }))
+            .invoke(
+                "sources.search",
+                json!({ "query": "晴天", "options": { "source": "kw" } }),
+            )
             .expect("lx search");
         assert_eq!(search["items"][0]["title"], "晴天");
         assert_eq!(search["items"][0]["artist"], "周杰伦");
         assert_eq!(search["items"][0]["source"], "kw");
-        let work_id = search["items"][0]["id"].as_str().expect("token id").to_string();
+        let work_id = search["items"][0]["id"]
+            .as_str()
+            .expect("token id")
+            .to_string();
         assert!(work_id.starts_with("lx1."));
 
         // 桌面/Android 真实链路：只传 workId 取音轨，再只凭 track.id 取直链。
@@ -1943,7 +1975,9 @@ mod tests {
         let calls = host.calls();
         let api = calls
             .iter()
-            .find(|(method, params)| method == "http.request" && params["url"] == "https://api.example.test/url")
+            .find(|(method, params)| {
+                method == "http.request" && params["url"] == "https://api.example.test/url"
+            })
             .expect("script musicUrl request");
         assert_eq!(api.1["method"], "POST");
 
@@ -1961,9 +1995,17 @@ mod tests {
                 json!({ "track": { "source": "kw", "info": { "id": "abc" } }, "quality": "8k" }),
             )
             .expect("unknown quality falls back");
-        assert!(fallback_quality["url"].as_str().unwrap_or("").ends_with("q=128k"));
+        assert!(
+            fallback_quality["url"]
+                .as_str()
+                .unwrap_or("")
+                .ends_with("q=128k")
+        );
         let cover = runtime
-            .invoke("sources.getCover", json!({ "track": { "source": "kw", "info": {} } }))
+            .invoke(
+                "sources.getCover",
+                json!({ "track": { "source": "kw", "info": {} } }),
+            )
             .expect("insecure cover upgraded");
         assert_eq!(cover["url"], "https://insecure.example.test/cover.jpg");
     }
@@ -2028,7 +2070,10 @@ export default {
         let tree = runtime.invoke("ui.render", json!({})).expect("render");
         assert_eq!(tree["children"][0]["props"]["label"], "点击 0");
         let result = runtime
-            .invoke("ui.event", json!({ "component": "button", "nodeId": "inc", "event": "click" }))
+            .invoke(
+                "ui.event",
+                json!({ "component": "button", "nodeId": "inc", "event": "click" }),
+            )
             .expect("event");
         assert_eq!(result["count"], 1);
         let tree = runtime.invoke("ui.render", json!({})).expect("re-render");
@@ -2086,10 +2131,10 @@ export default {
         );
         let calls = host.calls();
         assert_eq!(calls[0].0, "http.request");
-        assert_eq!(calls[0].1["url"], "https://api.example.test/search?q=Hello&page=1");
+        assert_eq!(
+            calls[0].1["url"],
+            "https://api.example.test/search?q=Hello&page=1"
+        );
         assert_eq!(calls[0].1["method"], "GET");
     }
 }
-
-
-
