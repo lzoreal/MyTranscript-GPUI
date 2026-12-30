@@ -291,9 +291,29 @@ pub fn validate_public_https_url(url: &Url) -> Result<(), RpcError> {
                 return Err(RpcError::new(error_codes::HOST_ERROR, "域名没有可用地址"));
             }
             for addr in addrs {
+                // VPN 的 TUN/fake-IP 模式（如 Clash）会把公网域名解析到 198.18.0.0/15
+                // 或 fc00::/18，再由代理接管连接。仅对域名解析结果放行这两个 fake-IP 段；
+                // 直接访问这些 IP 字面量仍然按非公网地址拒绝，避免绕过 SSRF 防护。
+                if is_vpn_fake_ip(addr.ip()) {
+                    continue;
+                }
                 validate_ip(addr.ip())?;
             }
             Ok(())
+        }
+    }
+}
+
+/// VPN TUN/fake-IP 保留段：198.18.0.0/15（Clash 等默认 fake-ip-range）与 fc00::/18。
+fn is_vpn_fake_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => {
+            let octets = v4.octets();
+            octets[0] == 198 && (18..=19).contains(&octets[1])
+        }
+        IpAddr::V6(v6) => {
+            let segments = v6.segments();
+            segments[0] == 0xfc00 && segments[1] <= 0x3fff
         }
     }
 }
@@ -385,6 +405,7 @@ mod tests {
             "https://[fe80::1]/",
             "https://0.0.0.0/",
             "https://100.64.0.1/",
+            "https://198.18.0.52/",
         ] {
             let err = validate_public_https_url(&url(blocked)).unwrap_err();
             assert_eq!(err.code, error_codes::PERMISSION_DENIED, "url: {blocked}");
@@ -399,6 +420,11 @@ mod tests {
         assert!(!is_public_ip("fe80::1".parse().unwrap()));
         assert!(!is_public_ip("2001:db8::1".parse().unwrap()));
         assert!(is_public_ip("2606:4700:4700::1111".parse().unwrap()));
+        assert!(is_vpn_fake_ip("198.18.0.52".parse().unwrap()));
+        assert!(is_vpn_fake_ip("198.19.255.254".parse().unwrap()));
+        assert!(is_vpn_fake_ip("fc00::1".parse().unwrap()));
+        assert!(!is_vpn_fake_ip("198.20.0.1".parse().unwrap()));
+        assert!(!is_vpn_fake_ip("fc00:4000::1".parse().unwrap()));
     }
 
     #[test]
