@@ -39,12 +39,26 @@ import urllib.parse
 import urllib.request
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
+if str(pathlib.Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from radio_quality import (  # noqa: E402
+    country_code_for,
+    homepage_suspect_reason,
+    normalize_bitrate,
+    normalize_codec,
+    normalize_language,
+)
+
 SEED = REPO / "assets" / "radio" / "catalog_seed.json"
 DEFAULT_OUT = REPO / "out" / "radio-catalog-update.json"
 DEFAULT_REPORT = REPO / "out" / "radio-enrichment-report.json"
 
 COOL_URL = "https://cooltv.top/radio_public.json"
 RB_BASE = "https://de1.api.radio-browser.info/json/stations/search"
+RB_HOSTS = (
+    "https://de1.api.radio-browser.info",
+    "https://de2.api.radio-browser.info",
+)
 RB_PAGE = 1000
 RB_PAGES = 80
 RB_WORKERS = 12
@@ -53,7 +67,7 @@ UA = "MyTranscript-RadioEnricher/1.0 (+https://github.com/lzoreal/MyTranscript-G
 BROWSER_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 
 DELTA_FIELDS = (
-    "favicon", "homepage", "country", "city", "codec", "bitrate",
+    "favicon", "homepage", "country", "country_code", "language", "city", "codec", "bitrate",
     "alt_urls", "epg_config", "now_playing_config", "meta_type",
     "lyrics_offset_ms", "hq",
 )
@@ -195,11 +209,12 @@ def apply_cool(stations: list[dict], cool: dict, cool_by_sid: dict) -> int:
 
 
 def fetch_rb_page(offset: int) -> list[dict]:
-    url = f"{RB_BASE}?hidebroken=true&limit={RB_PAGE}&offset={offset}&order=stationuuid"
     last = None
     for attempt in range(3):
+        host = RB_HOSTS[attempt % len(RB_HOSTS)]
+        url = f"{host}/json/stations/search?hidebroken=true&limit={RB_PAGE}&offset={offset}&order=stationuuid"
         try:
-            raw = read_url(url, timeout=25, headers={"Accept": "application/json"}, limit=16 * 1024 * 1024)
+            raw = read_url(url, timeout=35, headers={"Accept": "application/json"}, limit=16 * 1024 * 1024)
             return json.loads(raw)
         except Exception as exc:  # noqa: BLE001
             last = exc
@@ -212,11 +227,13 @@ def fetch_radio_browser(stations: list[dict]) -> dict:
     """分页抓取 Radio Browser，并只保留与种子 uuid / 直播流 URL 命中的记录。"""
     wanted_uuids = {s["stationuuid"] for s in stations if ":" not in s.get("stationuuid", "")}
     wanted_urls = {norm_url(s.get("url_resolved", "")) for s in stations if norm_url(s.get("url_resolved", ""))}
-    keep_keys = ("stationuuid", "url_resolved", "url", "homepage", "favicon", "country", "city", "codec", "bitrate", "tags")
+    keep_keys = ("stationuuid", "url_resolved", "url", "homepage", "favicon", "country",
+                 "city", "codec", "bitrate", "tags", "language", "languagecodes")
     by_uuid = {}
     by_url = {}
     pages_ok = 0
-    pages = list(range(0, RB_PAGES))
+    # 修复旧实现把 0..79 当作 offset 导致重复抓同一段的 bug；每页偏移量为 page_index * RB_PAGE。
+    pages = [i * RB_PAGE for i in range(RB_PAGES)]
     with futures.ThreadPoolExecutor(max_workers=RB_WORKERS) as pool:
         for rows in pool.map(fetch_rb_page, pages):
             if not rows:
@@ -258,16 +275,23 @@ def apply_rb(stations: list[dict], rb: dict) -> int:
         before = dict(s)
         if not s.get("favicon") and is_https_url(rec.get("favicon")):
             s["favicon"] = rec["favicon"].strip()
-        if not s.get("homepage") and is_http_url(rec.get("homepage") or ""):
-            s["homepage"] = rec["homepage"].strip()
+        candidate_home = (rec.get("homepage") or "").strip()
+        # P1 清洗过的 homepage（含 homepage_raw）不回填，避免把台标/图片地址重新写回官网。
+        if (not s.get("homepage") and not s.get("homepage_raw") and is_http_url(candidate_home)
+                and not homepage_suspect_reason(candidate_home, rec.get("favicon") or s.get("favicon") or "")):
+            s["homepage"] = candidate_home
         if not s.get("country") and str(rec.get("country") or "").strip():
             s["country"] = str(rec["country"]).strip()
         if not s.get("city") and str(rec.get("city") or "").strip():
-            s["city"] = str(rec["city"]).strip()
+            s["city"] = str(rec.get("city")).strip()
         if not s.get("codec") and str(rec.get("codec") or "").strip():
             s["codec"] = str(rec["codec"]).strip().upper()
         if not s.get("bitrate") and isinstance(rec.get("bitrate"), (int, float)) and int(rec["bitrate"]) > 0:
             s["bitrate"] = int(rec["bitrate"])
+        if not s.get("language"):
+            lang = normalize_language(rec.get("language") or rec.get("languagecodes"))
+            if lang:
+                s["language"] = lang
         if s != before:
             changed += 1
     return changed
@@ -520,9 +544,40 @@ def fill_favicons_from_sites(
     return changed
 
 
+def normalize_catalog_fields(stations: list[dict]) -> int:
+    """补齐派生字段并校验 codec/bitrate/language/country_code（幂等）。"""
+    changed = 0
+    for s in stations:
+        before = dict(s)
+        url = str(s.get("url_resolved") or "")
+        codec, action = normalize_codec(str(s.get("codec") or ""), url)
+        if action or codec != str(s.get("codec") or ""):
+            s["codec"] = codec
+        bitrate, invalid = normalize_bitrate(s.get("bitrate", 0))
+        if invalid or s.get("bitrate") != bitrate:
+            s["bitrate"] = bitrate
+        raw_cc = str(s.get("country_code") or "").strip().upper()
+        cc = raw_cc if (len(raw_cc) == 2 and raw_cc.isalpha()) else country_code_for(str(s.get("country") or ""))
+        if cc:
+            if s.get("country_code") != cc:
+                s["country_code"] = cc
+        elif "country_code" in s:
+            s.pop("country_code", None)
+        if "language" in s:
+            lang = normalize_language(s.get("language"))
+            if lang:
+                if s.get("language") != lang:
+                    s["language"] = lang
+            else:
+                s.pop("language", None)
+        if s != before:
+            changed += 1
+    return changed
+
+
 def coverage(stations: list[dict]) -> dict:
     out = {}
-    for k in ("favicon", "homepage", "country", "city", "codec", "bitrate", "alt_urls",
+    for k in ("favicon", "homepage", "country", "country_code", "language", "city", "codec", "bitrate", "alt_urls",
               "epg_config", "now_playing_config", "meta_type", "lyrics_offset_ms", "hq"):
         if k == "hq":
             out[k] = sum(1 for s in stations if s.get(k))
@@ -575,9 +630,10 @@ def main() -> int:
         except Exception as exc:  # noqa: BLE001
             print(f"[rb] skipped: {exc}", file=sys.stderr)
 
-    # 3) 根据播放地址推断编码与码率
+    # 3) 根据播放地址推断编码与码率，并校验 codec/bitrate/language/country_code
     n = infer_stream_fields(stations)
-    print(f"[infer] stations_changed={n}")
+    n2 = normalize_catalog_fields(stations)
+    print(f"[infer] stations_changed={n} normalized={n2}")
 
     # 4) 官网图标解析：补齐剩余 favicon
     if not args.skip_icons:
