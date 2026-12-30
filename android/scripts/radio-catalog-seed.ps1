@@ -23,7 +23,8 @@ param(
     [switch]$Refresh,
     [int]$TopPages = 10,
     [int]$MaxLanguages = 90,
-    [int]$MaxTags = 90
+    [int]$MaxTags = 90,
+    [int]$CacheMaxAgeHours = 24
 )
 
 $ErrorActionPreference = 'Stop'
@@ -37,9 +38,27 @@ $rbDir = Join-Path $CacheDir 'rb-all-v1'
 $deroDir = Join-Path $CacheDir 'dero'
 New-Item -ItemType Directory -Force -Path $rbDir, $deroDir | Out-Null
 
+function Test-CacheFresh {
+    param([string]$Path)
+    if (-not (Test-Path -LiteralPath $Path)) { return $false }
+    $item = Get-Item -LiteralPath $Path
+    if ($item.Length -le 20) { return $false }
+    if ($CacheMaxAgeHours -le 0) { return $true }
+    return (((Get-Date).ToUniversalTime() - $item.LastWriteTimeUtc).TotalHours -lt $CacheMaxAgeHours)
+}
+
+function ConvertTo-CleanUrl {
+    param([string]$Url)
+    if (-not $Url) { return '' }
+    $t = [System.Net.WebUtility]::HtmlDecode($Url.Trim())
+    $hash = $t.IndexOf('#')
+    if ($hash -ge 0) { $t = $t.Substring(0, $hash) }
+    return $t.Trim()
+}
+
 function Get-CachedText {
     param([string]$Url, [string]$Path, [hashtable]$Headers = @{}, [string]$Referer = '')
-    if (-not $Refresh -and (Test-Path -LiteralPath $Path) -and (Get-Item -LiteralPath $Path).Length -gt 20) {
+    if (-not $Refresh -and (Test-CacheFresh $Path)) {
         return [IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8)
     }
     $h = @{ 'User-Agent' = $ua }
@@ -56,7 +75,10 @@ function Get-CachedText {
             }
         } catch { $last = $_.Exception.Message; Start-Sleep -Milliseconds (500 * ($i + 1)) }
     }
-    if (Test-Path -LiteralPath $Path) { return [IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8) }
+    if (Test-Path -LiteralPath $Path) {
+        Write-Warning "using stale cache: $Path ($last)"
+        return [IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8)
+    }
     throw "fetch failed: $Url ($last)"
 }
 
@@ -182,16 +204,18 @@ function Add-Station {
     param(
         [string]$Source, [string]$Id, [string]$Name, [string]$Url, [string]$Tags = '',
         [string]$Country = '', [string]$City = '', [string]$Favicon = '',
-        [string]$Codec = '', [int]$Bitrate = 0, [string]$SiteHome = ''
+        [string]$Codec = '', [int]$Bitrate = 0, [string]$SiteHome = '',
+        [string]$Language = ''
     )
     if (-not $Name -or -not $Name.Trim()) { return $false }
-    if (-not (Test-HttpUrl $Url)) { return $false }
+    $url = ConvertTo-CleanUrl $Url
+    if (-not (Test-HttpUrl $url)) { return $false }
     $name = (($Name -replace '\s+', ' ').Trim())
     if ($name.Length -gt 120) { $name = $name.Substring(0, 120) }
-    $url = $Url.Trim()
     $countryClean = (("$Country" -replace '\s+', ' ').Trim())
     $cityClean = (("$City" -replace '\s+', ' ').Trim())
-    $homeKey = Get-HomeKey $SiteHome
+    $siteHomeValue = ConvertTo-CleanUrl "$SiteHome"
+    $homeKey = Get-HomeKey $siteHomeValue
     $nameRoot = Get-NameRoot $name
     $countryKey = Get-NormName $countryClean
     $keys = [System.Collections.Generic.List[string]]::new()
@@ -210,11 +234,12 @@ function Add-Station {
     foreach ($k in $keys) { if ($seenKeys.Contains($k)) { return $false } }
     foreach ($k in $keys) { [void]$seenKeys.Add($k) }
     $tagsClean = (("$Tags" -replace '\s+', ' ').Trim())
-    $fav = if (Test-HttpsUrl "$Favicon") { "$Favicon".Trim() } else { '' }
-    $siteHomeClean = if (Test-HttpUrl "$SiteHome") { "$SiteHome".Trim() } else { '' }
+    $favRaw = ConvertTo-CleanUrl "$Favicon"
+    $fav = if (Test-HttpsUrl $favRaw) { $favRaw } else { '' }
+    $siteHomeClean = if (Test-HttpUrl $siteHomeValue) { $siteHomeValue } else { '' }
     if (-not $Codec) { $Codec = Get-InferCodec $url }
     if (-not $Bitrate) { $Bitrate = Get-InferBitrate $url }
-    $stations.Add([ordered]@{
+    $row = [ordered]@{
         stationuuid = $Id
         name = $name
         url_resolved = $url
@@ -226,7 +251,10 @@ function Add-Station {
         bitrate = [int]$Bitrate
         homepage = $siteHomeClean
         builtin = $false
-    })
+    }
+    $langClean = if ($Language) { ($Language -replace '\s+', ' ').Trim().ToLowerInvariant() } else { '' }
+    if ($langClean) { $row['language'] = $langClean }
+    $stations.Add($row)
     if (-not $sourceStats.Contains($Source)) { $sourceStats[$Source] = 0 }
     $sourceStats[$Source] = [int]$sourceStats[$Source] + 1
     return $true
@@ -344,23 +372,44 @@ Write-Host "INFO  radio-browser queries=$($queries.Count) (top=$TopPages pages, 
 
 if ($Refresh) {
     Get-ChildItem -LiteralPath $rbDir -Filter '*.json' -ErrorAction SilentlyContinue | Remove-Item -Force
+} else {
+    Get-ChildItem -LiteralPath $rbDir -Filter '*.json' -ErrorAction SilentlyContinue |
+        Where-Object { -not (Test-CacheFresh $_.FullName) } |
+        Remove-Item -Force -ErrorAction SilentlyContinue
 }
-$queries | ForEach-Object -Parallel {
+$queryResults = $queries | ForEach-Object -Parallel {
     $q = $_
     $dir = $using:rbDir
     $out = Join-Path $dir ($q.slug + '.json')
-    if ((Test-Path -LiteralPath $out) -and (Get-Item -LiteralPath $out).Length -gt 20) { return }
+    $fresh = $false
+    if (-not $using:Refresh -and (Test-Path -LiteralPath $out)) {
+        $item = Get-Item -LiteralPath $out
+        $maxAge = [int]$using:CacheMaxAgeHours
+        if ($item.Length -gt 20 -and ($maxAge -le 0 -or (((Get-Date).ToUniversalTime() - $item.LastWriteTimeUtc).TotalHours -lt $maxAge))) {
+            $fresh = $true
+        }
+    }
+    if ($fresh) { return [pscustomobject]@{ slug = $q.slug; ok = $true; cached = $true } }
+    $ok = $false
     $url = "https://de1.api.radio-browser.info/json/stations/search?limit=100&hidebroken=true&$($q.q)"
     for ($try = 0; $try -lt 2; $try++) {
         try {
             $r = Invoke-WebRequest -Uri $url -Headers @{ 'User-Agent' = $using:ua } -TimeoutSec 40
             if (([string]$r.Content).TrimStart().StartsWith('[')) {
                 [IO.File]::WriteAllText($out, [string]$r.Content, [Text.UTF8Encoding]::new($false))
+                $ok = $true
                 break
             }
         } catch { Start-Sleep -Milliseconds 400 }
     }
+    [pscustomobject]@{ slug = $q.slug; ok = $ok; cached = $false }
 } -ThrottleLimit 8
+$failedQueries = @($queryResults | Where-Object { -not $_.ok } | ForEach-Object { $_.slug })
+if ($failedQueries.Count -gt 0) {
+    $preview = ($failedQueries | Select-Object -First 12) -join ', '
+    throw "radio-browser query failed: $($failedQueries.Count)/$($queries.Count) ($preview)"
+}
+Write-Host "INFO  radio-browser queries_ok=$(@($queryResults | Where-Object { $_.ok }).Count)/$($queries.Count) cached=$(@($queryResults | Where-Object { $_.cached }).Count)"
 
 $rbRaw = 0; $rbReady = 0
 foreach ($f in (Get-ChildItem -LiteralPath $rbDir -Filter '*.json' | Sort-Object Name)) {
@@ -387,7 +436,7 @@ foreach ($f in (Get-ChildItem -LiteralPath $rbDir -Filter '*.json' | Sort-Object
         if ($bitrate -le 0) { $bitrate = Get-InferBitrate $url }
         [void](Add-Station -Source 'radio-browser' -Id $uuid -Name $name -Url $url `
             -Tags "$($x.tags)" -Country "$($x.country)" -City "$($x.city)" -Favicon "$($x.favicon)" `
-            -Codec $codec -Bitrate $bitrate -SiteHome "$($x.homepage)")
+            -Codec $codec -Bitrate $bitrate -SiteHome "$($x.homepage)" -Language "$($x.language)")
     }
 }
 Write-Host "INFO  radio-browser files=$(@(Get-ChildItem -LiteralPath $rbDir -Filter '*.json').Count) raw=$rbRaw stream_ready=$rbReady kept=$($sourceStats['radio-browser'])"
@@ -414,7 +463,7 @@ $genreTags = @{
 
 function Get-DeroList([string]$Name) {
     $p = Join-Path $deroDir $Name
-    if (-not $Refresh -and (Test-Path -LiteralPath $p) -and (Get-Item -LiteralPath $p).Length -gt 20) {
+    if (-not $Refresh -and (Test-CacheFresh $p)) {
         $cached = [IO.File]::ReadAllText($p, [Text.Encoding]::UTF8)
         if (-not $cached.StartsWith('239 187 191')) { return $cached }
     }
@@ -536,6 +585,13 @@ foreach ($s in $stations) {
 }
 if ($bad -gt 0) { throw "validation failed: bad/duplicate url=$bad" }
 if ($dupIds -gt 0) { throw "validation failed: duplicate id=$dupIds" }
+$minBySource = @{ 'cooltv' = 1000; 'radio-browser' = 10000; 'deroverda' = 150; 'iprd' = 10000 }
+foreach ($sourceName in $minBySource.Keys) {
+    $got = if ($sourceStats.Contains($sourceName)) { [int]$sourceStats[$sourceName] } else { 0 }
+    if ($got -lt $minBySource[$sourceName]) {
+        throw "source regression: $sourceName kept=$got < $($minBySource[$sourceName])"
+    }
+}
 if ($stations.Count -lt 30000) { throw "unexpectedly small catalog: $($stations.Count)" }
 
 $outDir = Split-Path -Parent $OutFile
@@ -545,11 +601,16 @@ $tmp = $OutFile + '.tmp'
 [IO.File]::WriteAllText($tmp, $json, [Text.UTF8Encoding]::new($false))
 Move-Item -LiteralPath $tmp -Destination $OutFile -Force
 
-# 生成原始种子后立刻执行离线分类/中文标签增强（幂等），并刷新 taxonomy 的 seed_sha256 供端侧缓存版本校验。
+# 生成原始种子后依次执行 P1 数据清洗（实体/fragment/homepage/country_code）与离线分类/中文标签增强（幂等）。
+$repoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+$python = Get-Command python -ErrorAction SilentlyContinue
+if (-not $python) { throw "python not found: 需要 python 运行 radio_cleanup.py / radio-classify.py" }
+$cleaner = Join-Path $repoRoot 'scripts\radio_cleanup.py'
+if (-not (Test-Path -LiteralPath $cleaner)) { throw "radio_cleanup.py not found: $cleaner" }
+& $python.Source $cleaner --seed $OutFile --taxonomy (Join-Path $outDir 'taxonomy.json') --report (Join-Path $repoRoot 'out\radio-cleanup-report.json')
+if ($LASTEXITCODE -ne 0) { throw "radio_cleanup.py failed with exit code $LASTEXITCODE" }
 $classifier = Join-Path $PSScriptRoot 'radio-classify.py'
 $taxonomyPath = Join-Path $outDir 'taxonomy.json'
-$python = Get-Command python -ErrorAction SilentlyContinue
-if (-not $python) { throw "python not found: 需要 python 运行 radio-classify.py 生成分类/中文标签" }
 & $python.Source $classifier --seed $OutFile --taxonomy $taxonomyPath
 if ($LASTEXITCODE -ne 0) { throw "radio-classify.py failed with exit code $LASTEXITCODE" }
 $size = (Get-Item -LiteralPath $OutFile).Length

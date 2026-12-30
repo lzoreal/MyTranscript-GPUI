@@ -7,6 +7,11 @@ on:
   schedule:
     - cron: "23 3 * * 1"
   workflow_dispatch:
+    inputs:
+      probe_sample:
+        description: "可选：抽测 N 条直播流（0 跳过，建议 ≤30）"
+        required: false
+        default: "0"
 
 permissions:
   contents: write
@@ -25,6 +30,23 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: Validate radio catalog (read-only)
+        run: |
+          set -euo pipefail
+          python scripts/test_radio_quality.py
+          python scripts/test_radio_dedupe.py
+          python scripts/test_radio_probe.py
+          python scripts/radio_validate.py
+      - name: Probe radio streams (manual opt-in, read-only)
+        if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.probe_sample != '' && github.event.inputs.probe_sample != '0' }}
+        run: python scripts/radio_probe.py --sample "${{ github.event.inputs.probe_sample }}" --out out/radio-probe-report.json
+      - name: Upload probe report
+        if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.probe_sample != '' && github.event.inputs.probe_sample != '0' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: radio-probe-report
+          path: out/radio-probe-report.json
+          if-no-files-found: error
       - name: Cache radio icon cache
         uses: actions/cache@v4
         with:
@@ -46,6 +68,8 @@ jobs:
           fi
       - name: Build radio enrichment delta
         run: python scripts/radio_enrich.py --icon-limit 2500 --out out/radio-catalog-update.json --report out/radio-enrichment-report.json
+      - name: Validate enriched catalog (read-only)
+        run: python scripts/radio_validate.py --seed out/radio-catalog-full.json --taxonomy assets/radio/taxonomy.json --skip-taxonomy-meta
       - name: Build incremental catalog delta
         run: |
           python scripts/radio_catalog_delta.py \
@@ -65,6 +89,7 @@ jobs:
           cp out/radio-catalog-full-version.json /tmp/myt-gh-pages/data/radio-catalog-full-version.json
           cp out/radio-catalog-delta-*.json /tmp/myt-gh-pages/data/ 2>/dev/null || true
           cp out/radio-enrichment-report.json /tmp/myt-gh-pages/data/radio-enrichment-report.json
+          cp assets/radio/taxonomy.json /tmp/myt-gh-pages/data/radio-taxonomy.json
           cd /tmp/myt-gh-pages
           git add data
           if git diff --cached --quiet; then
