@@ -216,6 +216,69 @@ const BOOTSTRAP_JS: &str = r#"
   };
   globalThis.__myt_api = api;
 
+  // ---- 浏览器/Node 常用定时器与编码全局对象（真实 LX 源脚本依赖）----
+  (function () {
+    const timers = new Map();
+    let seq = 0;
+    let pumping = false;
+    function ensurePump() {
+      if (pumping) return;
+      pumping = true;
+      Promise.resolve().then(async function tick() {
+        const now = Date.now();
+        for (const [id, timer] of Array.from(timers.entries())) {
+          if (!timer.active || timer.due > now) continue;
+          if (timer.interval) timer.due = now + timer.interval; else { timer.active = false; timers.delete(id); }
+          try { timer.fn.apply(null, timer.args); } catch (_) { /* 定时回调异常不影响调用方 */ }
+        }
+        await Promise.resolve();
+        const alive = Array.from(timers.values()).some((t) => t.active);
+        if (alive) { Promise.resolve().then(tick); } else { pumping = false; }
+      });
+    }
+    function addTimer(fn, delay, args, interval) {
+      const id = ++seq;
+      const ms = Math.max(0, Math.min(60000, Number(delay) || 0));
+      const callback = typeof fn === "function" ? fn : function () { (0, eval)(String(fn)); };
+      timers.set(id, { fn: callback, args: args || [], due: Date.now() + ms, interval: interval ? Math.max(1, ms) : 0, active: true });
+      ensurePump();
+      return id;
+    }
+    globalThis.setTimeout = function (fn, delay) { return addTimer(fn, delay, Array.prototype.slice.call(arguments, 2), false); };
+    globalThis.setInterval = function (fn, delay) { return addTimer(fn, delay, Array.prototype.slice.call(arguments, 2), true); };
+    globalThis.clearTimeout = globalThis.clearInterval = function (id) { const t = timers.get(Number(id)); if (t) { t.active = false; timers.delete(Number(id)); } };
+    globalThis.queueMicrotask = function (fn) { Promise.resolve().then(fn); };
+    if (typeof globalThis.TextEncoder === "undefined") {
+      globalThis.TextEncoder = function () {};
+      globalThis.TextEncoder.prototype.encode = function (text) { return lxUtf8Encode(String(text)); };
+    }
+    if (typeof globalThis.TextDecoder === "undefined") {
+      globalThis.TextDecoder = function () {};
+      globalThis.TextDecoder.prototype.decode = function (bytes) { return lxUtf8Decode(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || [])); };
+    }
+    globalThis.btoa = function (text) { return lxBase64Encode(lxUtf8Encode(String(text))); };
+    globalThis.atob = function (text) { return lxUtf8Decode(lxBase64Decode(String(text))); };
+    globalThis.URLSearchParams = function (init) {
+      const pairs = [];
+      if (typeof init === "string") {
+        String(init).replace(/^\?/, "").split("&").forEach(function (part) {
+          if (!part) return;
+          const i = part.indexOf("=");
+          const k = i >= 0 ? part.slice(0, i) : part;
+          const v = i >= 0 ? part.slice(i + 1) : "";
+          try { pairs.push([decodeURIComponent(k.replace(/\+/g, " ")), decodeURIComponent(v.replace(/\+/g, " "))]); } catch (_) { pairs.push([k, v]); }
+        });
+      } else if (init && typeof init === "object") {
+        Object.keys(init).forEach(function (k) { pairs.push([String(k), String(init[k])]); });
+      }
+      this.get = function (key) { const p = pairs.find(function (x) { return x[0] === String(key); }); return p ? p[1] : null; };
+      this.set = function (key, value) { const p = pairs.find(function (x) { return x[0] === String(key); }); if (p) p[1] = String(value); else pairs.push([String(key), String(value)]); };
+      this.append = function (key, value) { pairs.push([String(key), String(value)]); };
+      this.has = function (key) { return pairs.some(function (x) { return x[0] === String(key); }); };
+      this.delete = function (key) { for (let i = pairs.length - 1; i >= 0; i--) if (pairs[i][0] === String(key)) pairs.splice(i, 1); };
+      this.toString = function () { return pairs.map(function (x) { return encodeURIComponent(x[0]) + "=" + encodeURIComponent(x[1]); }).join("&"); };
+    };
+  })();
 
   // ---- LX Music 自定义源兼容层（globalThis.lx）----
   const lxState = {
@@ -377,7 +440,8 @@ const BOOTSTRAP_JS: &str = r#"
   };
   lx.request = function (url, options, callback) {
     const opts = options || {};
-    const params = { method: String(opts.method || "GET").toUpperCase(), url };
+    const safeUrl = String(url).replace(/^http:\/\//i, "https://");
+    const params = { method: String(opts.method || "GET").toUpperCase(), url: safeUrl };
     if (opts.headers && typeof opts.headers === "object") params.headers = opts.headers;
     if (opts.body !== undefined) params.body = typeof opts.body === "string" ? opts.body : JSON.stringify(opts.body);
     if (opts.timeout) params.timeoutMs = opts.timeout;
@@ -388,7 +452,7 @@ const BOOTSTRAP_JS: &str = r#"
         status: resp.status,
         headers: resp.headers || {},
         body: resp.body || "",
-        url: resp.url || url,
+        url: resp.url || safeUrl,
       };
       if (typeof callback === "function") callback(null, result, result.body);
       return result;
@@ -438,8 +502,12 @@ const BOOTSTRAP_JS: &str = r#"
         resolve(value);
       };
       lxState.requestPending = pending;
-      const payload = { action, source, info: Object.assign({}, info && typeof info === "object" ? info : {}) };
-      if (quality !== undefined) payload.info.type = quality;
+      const baseInfo = info && typeof info === "object" ? info : {};
+      // LX Music 的 request 事件约定：musicUrl/lyric/pic 的 info 为 { musicInfo, type }，
+      // 而不是扁平歌曲字段；search 保留 keyword/query。
+      const payload = action === "search"
+        ? { action, source, info: Object.assign({}, baseInfo) }
+        : { action, source, info: { musicInfo: Object.assign({}, baseInfo, { source }), type: quality || baseInfo.type || "128k" } };
       Promise.resolve().then(async () => {
         try {
           for (const handler of lxState.handlers) {
@@ -467,43 +535,189 @@ const BOOTSTRAP_JS: &str = r#"
     return result;
   }
 
+  // LX 自定义源协议只定义 musicUrl/lyric/pic，搜索目录由宿主提供。
+  // 这里内置酷我/网易/QQ/酷狗公共搜索，并把歌曲平台与 musicInfo 编成不透明 id，
+  // 这样桌面/Android 只传 track.id 也能找回原始 musicInfo。
+  function lxEncodeToken(source, info, cover, duration) {
+    const json = JSON.stringify({ s: source, i: info || {}, c: cover || "", d: duration || 0 });
+    return "lx1." + lxBase64Encode(lxUtf8Encode(json)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  function lxDecodeToken(token) {
+    if (typeof token !== "string" || token.indexOf("lx1.") !== 0) return null;
+    let b = token.slice(4).replace(/-/g, "+").replace(/_/g, "/");
+    while (b.length % 4) b += "=";
+    try { return JSON.parse(lxUtf8Decode(lxBase64Decode(b))); } catch (_) { return null; }
+  }
+  function lxGetJson(url, headers) {
+    const resp = hostCall("http.request", { method: "GET", url, headers: headers || {}, timeoutMs: 8000 });
+    if (!resp || resp.status < 200 || resp.status >= 300) throw new Error("搜索接口返回 " + (resp && resp.status));
+    const body = typeof resp.body === "string" ? resp.body : JSON.stringify(resp.body || {});
+    return JSON.parse(body);
+  }
+  function lxMakeItem(source, info, cover, duration, title, artist, album) {
+    return {
+      id: lxEncodeToken(source, info, cover, duration),
+      source,
+      info,
+      title: title || info.name || "",
+      artist: artist || info.singer || "",
+      album: album || info.albumName || "",
+      coverUrl: cover || "",
+      duration: Number(duration) || undefined,
+    };
+  }
+  async function lxBuiltinSearch(query, source) {
+    const src = String(source || "kw").toLowerCase();
+    const kw = String(query || "").trim();
+    if (!kw) return { items: [] };
+    if (src === "kw") {
+      const url = "https://search.kuwo.cn/r.s?client=kt&all=" + encodeURIComponent(kw) +
+        "&pn=0&rn=20&uid=0&ver=kwplayer_ar_9.2.2.1&vipver=1&show_copyright_off=1&newver=1&ft=music&cluster=0&strategy=2012&encoding=utf8&rformat=json&mobi=1";
+      const data = lxGetJson(url, { "User-Agent": "Mozilla/5.0", Referer: "https://www.kuwo.cn/" });
+      const list = Array.isArray(data.abslist) ? data.abslist : [];
+      const items = list.map(function (it) {
+        const rid = String(it.DC_TARGETID || it.MUSICRID || "").replace(/^MUSIC_/i, "");
+        if (!rid) return null;
+        const name = it.NAME || it.SONGNAME || "";
+        const singer = it.ARTIST || "";
+        const album = it.ALBUM || "";
+        const duration = Number(it.DURATION) || 0;
+        const cover = it.hts_MVPIC || (it.web_albumpic_short ? "https://img2.kuwo.cn/star/albumcover/" + it.web_albumpic_short : "");
+        const info = { id: rid, songmid: rid, rid, name, singer, albumName: album, albumId: String(it.ALBUMID || ""), interval: String(duration) };
+        return lxMakeItem("kw", info, cover, duration, name, singer, album);
+      }).filter(Boolean);
+      return { items, source: "kw", total: items.length };
+    }
+    if (src === "wy") {
+      const url = "https://music.163.com/api/search/get/web?type=1&limit=20&offset=0&s=" + encodeURIComponent(kw);
+      const data = lxGetJson(url, { "User-Agent": "Mozilla/5.0", Referer: "https://music.163.com/" });
+      const list = (data && data.result && Array.isArray(data.result.songs)) ? data.result.songs : [];
+      const items = list.map(function (s) {
+        const id = String(s.id || "");
+        if (!id) return null;
+        const name = s.name || "";
+        const singer = (Array.isArray(s.artists) ? s.artists.map(function (a) { return a && a.name ? a.name : ""; }).filter(Boolean).join(" / ") : "");
+        const album = (s.album && s.album.name) || "";
+        const duration = Math.round(Number(s.duration || 0) / 1000);
+        let cover = (s.album && s.album.picUrl) || "";
+        if (cover.indexOf("http://") === 0) cover = "https://" + cover.slice(7);
+        const info = { id, songmid: id, name, singer, albumName: album, interval: String(duration) };
+        return lxMakeItem("wy", info, cover, duration, name, singer, album);
+      }).filter(Boolean);
+      return { items, source: "wy", total: items.length };
+    }
+    if (src === "tx") {
+      const url = "https://c.y.qq.com/soso/fcgi-bin/client_search_cp?ct=24&qqmusic_ver=1298&new_json=1&remoteplace=txt.yqq.song&t=0&aggr=1&cr=1&catZhida=1&lossless=0&flag_qc=0&p=1&n=20&w=" + encodeURIComponent(kw) + "&g_tk=5381&loginUin=0&hostUin=0&format=json&inCharset=utf8&outCharset=utf-8&notice=0&platform=yqq.json&needNewCode=0";
+      const data = lxGetJson(url, { "User-Agent": "Mozilla/5.0", Referer: "https://y.qq.com/" });
+      const list = (data && data.data && data.data.song && Array.isArray(data.data.song.list)) ? data.data.song.list : [];
+      const items = list.map(function (s) {
+        const mid = String(s.mid || s.songmid || "");
+        if (!mid) return null;
+        const name = s.name || s.title || "";
+        const singer = (Array.isArray(s.singer) ? s.singer.map(function (a) { return a && a.name ? a.name : ""; }).filter(Boolean).join(" / ") : "");
+        const album = (s.album && s.album.name) || "";
+        const albumMid = (s.album && s.album.mid) || "";
+        const duration = Number(s.interval) || 0;
+        const cover = albumMid ? "https://y.gtimg.cn/music/photo_new/T002R300x300M000" + albumMid + ".jpg" : "";
+        const info = { songmid: mid, mid, strMediaMid: mid, name, singer, albumName: album, interval: String(duration) };
+        return lxMakeItem("tx", info, cover, duration, name, singer, album);
+      }).filter(Boolean);
+      return { items, source: "tx", total: items.length };
+    }
+    if (src === "kg") {
+      const url = "https://mobilecdn.kugou.com/api/v3/search/song?format=json&page=1&pagesize=20&showtype=1&keyword=" + encodeURIComponent(kw);
+      const data = lxGetJson(url, { "User-Agent": "Mozilla/5.0", Referer: "https://www.kugou.com/" });
+      const list = (data && data.data && Array.isArray(data.data.info)) ? data.data.info : [];
+      const items = list.map(function (s) {
+        const hash = String(s.hash || "");
+        if (!hash) return null;
+        const name = s.songname || "";
+        const singer = s.singername || "";
+        const album = s.album_name || "";
+        const duration = Number(s.duration) || 0;
+        const info = { hash, songmid: hash, name, singer, albumName: album, albumId: String(s.album_id || ""), interval: String(duration) };
+        return lxMakeItem("kg", info, "", duration, name, singer, album);
+      }).filter(Boolean);
+      return { items, source: "kg", total: items.length };
+    }
+    throw new Error("平台 " + src + " 的内置搜索暂不可用");
+  }
+  function lxTrackFromId(workId, payload) {
+    const token = lxDecodeToken(workId) || lxDecodeToken(payload && payload.id);
+    if (!token) return null;
+    const info = token.i || {};
+    return {
+      id: workId,
+      source: token.s,
+      info,
+      title: info.name || "",
+      artist: info.singer || "",
+      album: info.albumName || "",
+      coverUrl: token.c || "",
+      duration: Number(token.d) || undefined,
+    };
+  }
+  function lxResolveTrack(track, payload) {
+    const t = track && typeof track === "object" ? track : {};
+    const p = payload && typeof payload === "object" ? payload : {};
+    const token = lxDecodeToken(t.id) || lxDecodeToken(p.workId) || lxDecodeToken(t.workId) ||
+      lxDecodeToken(t.work && t.work.id);
+    let source = t.source || t.provider || p.source || (token && token.s) || lxState.declaredSources[0] || "kw";
+    let info = t.info && typeof t.info === "object" ? t.info : (token && token.i) || (p.info && typeof p.info === "object" ? p.info : null);
+    if (!info) {
+      info = Object.assign({}, t);
+      if (info.title && !info.name) info.name = info.title;
+      if (info.artist && !info.singer) info.singer = info.artist;
+      if (info.album && !info.albumName) info.albumName = info.album;
+    }
+    return { source, info };
+  }
+
   const lxSourceAdapter = {
     async search(query, options) {
       const opts = options || {};
       const source = opts.source || lxState.declaredSources[0] || "kw";
-      const data = await lxCall("search", source, { keyword: query, query });
-      if (Array.isArray(data)) return { items: data };
-      if (data && typeof data === "object" && Array.isArray(data.items)) return data;
-      return { items: [] };
+      try {
+        return await lxBuiltinSearch(query, source);
+      } catch (builtinErr) {
+        if (lxState.handlers.length === 0) throw builtinErr;
+        const data = await lxCall("search", source, { keyword: query, query });
+        if (Array.isArray(data)) return { items: data };
+        if (data && typeof data === "object" && Array.isArray(data.items)) return data;
+        return { items: [] };
+      }
+    },
+    async getTracks(workId, payload) {
+      const track = lxTrackFromId(workId, payload);
+      return { items: track ? [track] : [] };
+    },
+    async getDetail(id, payload) {
+      const track = lxTrackFromId(id, payload);
+      return { items: track ? [track] : [] };
     },
     async getStream(track, quality, payload) {
-      const t = track && typeof track === "object" ? track : {};
-      const p = payload && typeof payload === "object" ? payload : {};
-      const source = t.source || t.provider || p.source || lxState.declaredSources[0] || "kw";
-      const info = t.info && typeof t.info === "object" ? t.info : (p.info && typeof p.info === "object" ? p.info : t);
-      const q = quality || t.quality || "128k";
-      const data = await lxCall("musicUrl", source, info, q);
-      const url = typeof data === "string" ? data : data && (data.url || data.musicUrl);
+      const resolved = lxResolveTrack(track, payload);
+      const rawQuality = String(quality || (track && track.quality) || "128k").toLowerCase();
+      const qualityMap = { standard: "128k", high: "320k", lossless: "flac", hires: "flac24bit", hq: "320k", sq: "flac" };
+      const q = LX_QUALITIES.includes(rawQuality) ? rawQuality : (qualityMap[rawQuality] || "128k");
+      const data = await lxCall("musicUrl", resolved.source, resolved.info, q);
+      let url = typeof data === "string" ? data : data && (data.url || data.musicUrl);
+      if (typeof url === "string" && /^http:\/\//i.test(url)) url = "https://" + url.slice(7);
       if (typeof url !== "string" || !/^https:\/\//i.test(url)) {
-        throw new Error("LX musicUrl 必须返回 HTTPS 直链");
+        throw new Error("LX musicUrl 必须返回 HTTPS 直链，实际返回：" + String(url).slice(0, 120));
       }
       return { stream: url, url, streamUrl: url };
     },
     async getLyrics(track, payload) {
-      const t = track && typeof track === "object" ? track : {};
-      const p = payload && typeof payload === "object" ? payload : {};
-      const source = t.source || p.source || lxState.declaredSources[0] || "kw";
-      const info = t.info && typeof t.info === "object" ? t.info : t;
-      const data = await lxCall("lyric", source, info);
+      const resolved = lxResolveTrack(track, payload);
+      const data = await lxCall("lyric", resolved.source, resolved.info);
       return { lyrics: typeof data === "string" ? data : (data && (data.lyrics || data.lyric || data.data)) || "" };
     },
     async getCover(track, payload) {
-      const t = track && typeof track === "object" ? track : {};
-      const p = payload && typeof payload === "object" ? payload : {};
-      const source = t.source || p.source || lxState.declaredSources[0] || "kw";
-      const info = t.info && typeof t.info === "object" ? t.info : t;
-      const data = await lxCall("pic", source, info);
-      const url = typeof data === "string" ? data : data && (data.url || data.pic || data.data);
+      const resolved = lxResolveTrack(track, payload);
+      const data = await lxCall("pic", resolved.source, resolved.info);
+      let url = typeof data === "string" ? data : data && (data.url || data.pic || data.data);
+      if (typeof url === "string" && /^http:\/\//i.test(url)) url = "https://" + url.slice(7);
       if (typeof url === "string" && url && !/^https:\/\//i.test(url)) {
         throw new Error("LX pic 必须返回 HTTPS 地址");
       }
@@ -1325,6 +1539,13 @@ mod tests {
                     if params.get("method").and_then(Value::as_str) == Some("DELETE") {
                         return Err(RpcError::new("permission_denied", "DELETE is not allowed"));
                     }
+                    if params.get("url").and_then(Value::as_str).is_some_and(|u| u.contains("search.kuwo.cn")) {
+                        return Ok(json!({
+                            "status": 200,
+                            "headers": { "content-type": "application/json" },
+                            "body": "{\"abslist\":[{\"DC_TARGETID\":\"228908\",\"NAME\":\"晴天\",\"ARTIST\":\"周杰伦\",\"ALBUM\":\"叶惠美\",\"DURATION\":\"269\"}]}"
+                        }));
+                    }
                     Ok(json!({
                         "status": 200,
                         "headers": { "content-type": "application/json" },
@@ -1556,7 +1777,7 @@ mod tests {
                     const resp = await request("https://api.example.test/url", {
                         method: "POST",
                         headers: { "content-type": "application/json" },
-                        body: JSON.stringify({ id: info.id, source }),
+                        body: JSON.stringify({ id: info.musicInfo.id, source }),
                     });
                     const data = JSON.parse(resp.body);
                     return { url: "https://cdn.example.test/" + data.items[0].id + "?md5=" + md5("hello") + "&q=" + info.type };
@@ -1575,22 +1796,32 @@ mod tests {
             .invoke("sources.search", json!({ "query": "晴天", "options": { "source": "kw" } }))
             .expect("lx search");
         assert_eq!(search["items"][0]["title"], "晴天");
+        assert_eq!(search["items"][0]["artist"], "周杰伦");
         assert_eq!(search["items"][0]["source"], "kw");
+        let work_id = search["items"][0]["id"].as_str().expect("token id").to_string();
+        assert!(work_id.starts_with("lx1."));
 
+        // 桌面/Android 真实链路：只传 workId 取音轨，再只凭 track.id 取直链。
+        let tracks = runtime
+            .invoke("sources.getTracks", json!({ "workId": work_id }))
+            .expect("lx tracks");
+        assert_eq!(tracks["items"][0]["title"], "晴天");
         let stream = runtime
             .invoke(
                 "sources.getStream",
-                json!({ "track": { "source": "kw", "info": { "id": "abc" } }, "quality": "320k" }),
+                json!({ "track": { "id": tracks["items"][0]["id"], "title": "晴天" }, "quality": "standard" }),
             )
             .expect("lx stream");
         assert_eq!(
             stream["url"],
-            "https://cdn.example.test/1?md5=5d41402abc4b2a76b9719d911017c592&q=320k"
+            "https://cdn.example.test/1?md5=5d41402abc4b2a76b9719d911017c592&q=128k"
         );
         let calls = host.calls();
-        assert_eq!(calls[0].0, "http.request");
-        assert_eq!(calls[0].1["url"], "https://api.example.test/url");
-        assert_eq!(calls[0].1["method"], "POST");
+        let api = calls
+            .iter()
+            .find(|(method, params)| method == "http.request" && params["url"] == "https://api.example.test/url")
+            .expect("script musicUrl request");
+        assert_eq!(api.1["method"], "POST");
 
         let bad_source = runtime
             .invoke(
@@ -1599,17 +1830,18 @@ mod tests {
             )
             .expect_err("unknown source rejected");
         assert!(matches!(bad_source, RuntimeError::Plugin { .. }));
-        let bad_quality = runtime
+        // 未知音质回退到 128k；http 封面自动升级为 HTTPS。
+        let fallback_quality = runtime
             .invoke(
                 "sources.getStream",
-                json!({ "track": { "source": "kw", "info": {} }, "quality": "8k" }),
+                json!({ "track": { "source": "kw", "info": { "id": "abc" } }, "quality": "8k" }),
             )
-            .expect_err("unknown quality rejected");
-        assert!(matches!(bad_quality, RuntimeError::Plugin { .. }));
-        let bad_cover = runtime
+            .expect("unknown quality falls back");
+        assert!(fallback_quality["url"].as_str().unwrap_or("").ends_with("q=128k"));
+        let cover = runtime
             .invoke("sources.getCover", json!({ "track": { "source": "kw", "info": {} } }))
-            .expect_err("insecure cover url rejected");
-        assert!(matches!(bad_cover, RuntimeError::Plugin { .. }));
+            .expect("insecure cover upgraded");
+        assert_eq!(cover["url"], "https://insecure.example.test/cover.jpg");
     }
 
     #[test]
@@ -1704,3 +1936,6 @@ export default {
         assert_eq!(calls[0].1["method"], "GET");
     }
 }
+
+
+

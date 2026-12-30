@@ -248,6 +248,15 @@ pub fn install_from_zip(path: &PathBuf) -> Result<PluginSummary, String> {
         .map_err(|e| e.to_string())
 }
 
+/// 直接把洛雪音源脚本包装成插件安装（默认停用，等待用户启用并授权）。
+pub fn install_lx_script(path: &PathBuf) -> Result<PluginSummary, String> {
+    clear_error();
+    let manager = start()?;
+    manager
+        .install_lx_script(path)
+        .map_err(|e| e.to_string())
+}
+
 /// 把内置示例音源写入暂存目录并走正式安装流程，安装后默认停用，等待用户逐项确认权限。
 pub fn install_sample() -> Result<PluginSummary, String> {
     clear_error();

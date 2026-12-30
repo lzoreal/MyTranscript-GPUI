@@ -583,6 +583,24 @@ pub(crate) fn pane_plugins(&mut self, p: &Palette, cx: &mut Context<Self>) -> Di
             )),
         );
         controls = controls.child(
+            action_btn("plug-lx".into(), "导入洛雪脚本", false, false).on_click(cx.listener(
+                |this, _, _, cx| {
+                    let Some(script) = rfd::FileDialog::new()
+                        .set_title("选择洛雪音源脚本（.js）")
+                        .add_filter("洛雪音源脚本", &["js", "mjs"])
+                        .pick_file()
+                    else {
+                        return;
+                    };
+                    match crate::services::plugins::install_lx_script(&script) {
+                        Ok(s) => this.toast(format!("已安装「{}」，启用前请确认权限", s.name), cx),
+                        Err(e) => this.toast(e, cx),
+                    }
+                    cx.notify();
+                },
+            )),
+        );
+        controls = controls.child(
             action_btn("plug-restart".into(), "重启宿主", false, !host_on).on_click(cx.listener(
                 |this, _, _, cx| match crate::services::plugins::restart_host() {
                     Ok(()) => this.toast("插件宿主已重启", cx),

@@ -594,6 +594,82 @@ impl PluginManager {
         result
     }
 
+    /// 直接把一份洛雪（LX Music）自定义源 `.js` 脚本包装成插件包并安装。
+    ///
+    /// LX 自定义源协议只提供 `musicUrl/lyric/pic`，搜索目录由运行时内置提供；
+    /// 这里生成 `compatibility.lx=true` 的清单，不执行脚本、不自动启用插件。
+    pub fn install_lx_script(&self, script_path: &Path) -> Result<PluginSummary, ManagerError> {
+        let bytes = fs::read(script_path)
+            .map_err(|err| ManagerError::Io(format!("读取洛雪脚本失败：{err}")))?;
+        if bytes.len() > 4 * 1024 * 1024 {
+            return Err(ManagerError::Manifest("洛雪脚本超过 4 MB 上限".to_string()));
+        }
+        let source = String::from_utf8(bytes.clone())
+            .map_err(|_| ManagerError::Manifest("洛雪脚本必须是 UTF-8 文本".to_string()))?;
+        let header: String = source.lines().take(40).collect::<Vec<_>>().join("\n");
+        let meta = |key: &str| -> Option<String> {
+            header.lines().find_map(|line| {
+                let line = line.trim().trim_start_matches(['*', '/', ' ', '\t']);
+                let rest = line.strip_prefix('@')?.strip_prefix(key)?;
+                let value = rest.trim().trim_end_matches("*/").trim();
+                if value.is_empty() { None } else { Some(value.to_string()) }
+            })
+        };
+        let fallback_name = script_path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("LX 音源")
+            .chars()
+            .take(48)
+            .collect::<String>();
+        let name = meta("name").unwrap_or(fallback_name);
+        let version = meta("version").unwrap_or_else(|| "1.0.0".to_string());
+        let author = meta("author").unwrap_or_else(|| "社区".to_string());
+        // 稳定 ID：同一脚本重复导入会命中“已安装”，不会生成重复插件。
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        std::hash::Hash::hash(&bytes, &mut hasher);
+        let hash = std::hash::Hasher::finish(&hasher);
+        let id = format!("lx.{hash:016x}");
+        let manifest = serde_json::json!({
+            "manifestVersion": 1,
+            "id": id,
+            "name": name,
+            "version": version,
+            "apiVersion": "1",
+            "runtime": "quickjs",
+            "entry": "main.js",
+            "author": author,
+            "description": "洛雪音乐自定义源（兼容导入）",
+            "permissions": ["audio.music", "audio.audiobook", "network.http"],
+            "compatibility": { "lx": true }
+        });
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let staging = self
+            .inner
+            .config
+            .data_dir
+            .join("lx-staging")
+            .join(format!("{}-{unique}", std::process::id()));
+        fs::create_dir_all(&staging)
+            .map_err(|err| ManagerError::Io(format!("创建洛雪脚本临时目录失败：{err}")))?;
+        let result = (|| {
+            fs::write(
+                staging.join("manifest.json"),
+                serde_json::to_vec_pretty(&manifest)
+                    .map_err(|err| ManagerError::Manifest(err.to_string()))?,
+            )
+            .map_err(|err| ManagerError::Io(format!("写入清单失败：{err}")))?;
+            fs::write(staging.join("main.js"), &bytes)
+                .map_err(|err| ManagerError::Io(format!("写入脚本失败：{err}")))?;
+            self.install_from_dir(&staging)
+        })();
+        let _ = fs::remove_dir_all(&staging);
+        result
+    }
+
     /// 列出全部已安装插件及运行状态。
     pub fn list_plugins(&self) -> Vec<PluginSummary> {
         let records: Vec<(String, PluginRecord)> = match self.inner.registry.lock() {
@@ -1756,6 +1832,33 @@ mod tests {
         assert!(root.join("plugins/com.example.zip/main.mjs").is_file());
         let staging = root.join("data/zip-staging");
         assert!(!staging.exists() || fs::read_dir(&staging).unwrap().next().is_none());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn install_lx_script_wraps_manifest_and_is_idempotent() {
+        let root = temp_root("lx-wrap");
+        let manager = PluginManager::new(ManagerConfig::new(
+            root.join("plugins"),
+            root.join("data"),
+            root.join("no-host.exe"),
+        ))
+        .unwrap();
+        let script = root.join("demo-lx.js");
+        fs::write(
+            &script,
+            "/**\n * @name 测试洛雪源\n * @version 1.2.3\n * @author tester\n */\n(function(){})();\n",
+        )
+        .unwrap();
+        let summary = manager.install_lx_script(&script).unwrap();
+        assert!(summary.id.starts_with("lx."));
+        assert_eq!(summary.name, "测试洛雪源");
+        assert_eq!(summary.version, "1.2.3");
+        assert!(!summary.enabled);
+        let manifest = fs::read_to_string(root.join("plugins").join(&summary.id).join("manifest.json")).unwrap();
+        assert!(manifest.contains("\"lx\": true"));
+        let again = manager.install_lx_script(&script).unwrap_err();
+        assert!(matches!(again, ManagerError::AlreadyExists(_)));
         let _ = fs::remove_dir_all(root);
     }
 
