@@ -603,7 +603,12 @@ impl AppState {
                                         gpui::Hsla::from(p.wash()),
                                         px(999.),
                                     ))
-                                    .child(div().text_size(crate::ui::fs(12.)).text_color(p.dim).child("✕"))
+                                    .child(
+                                        div()
+                                            .text_size(crate::ui::fs(12.))
+                                            .text_color(p.dim)
+                                            .child("✕"),
+                                    )
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         let st = remove_station.clone();
                                         let before = this.library.my_stations().len();

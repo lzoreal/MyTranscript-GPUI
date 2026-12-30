@@ -19,7 +19,7 @@ const RADIO_HOSTS: [&str; 3] = [
 ];
 const RADIO_BASE: &str = "https://de2.api.radio-browser.info/json/stations";
 
-/// 桌面端目录查询已取消 480 条硬上限；UI 仍按 `radio_show` 每次 +48 只渲染可见卡片。
+// 桌面端目录查询已取消 480 条硬上限；UI 仍按 `radio_show` 每次 +48 只渲染可见卡片。
 
 /// 电台页分类 Tab（与 Android 端保持同一套一级分类；桌面额外保留「我的电台」）。
 pub const RADIO_TABS: [(&str, &str); 12] = [
@@ -247,10 +247,7 @@ pub fn apply_radio_delta(
     expected_to: &str,
 ) -> Option<String> {
     let mut doc = serde_json::from_str::<RadioDeltaDoc>(delta_raw).ok()?;
-    if doc.schema != 1
-        || doc.from.trim() != expected_from
-        || doc.to.trim() != expected_to
-    {
+    if doc.schema != 1 || doc.from.trim() != expected_from || doc.to.trim() != expected_to {
         return None;
     }
     let mut rows = serde_json::from_str::<Vec<SharedSeedRow>>(base_full).ok()?;
@@ -294,7 +291,11 @@ pub fn parse_radio_update(raw: &str) -> Option<RadioUpdateDoc> {
     if doc.schema != 1 {
         return None;
     }
-    let valid = doc.stations.iter().filter(|s| !s.stationuuid.trim().is_empty()).count();
+    let valid = doc
+        .stations
+        .iter()
+        .filter(|s| !s.stationuuid.trim().is_empty())
+        .count();
     if valid == 0 {
         return None;
     }
@@ -350,7 +351,12 @@ fn apply_seed_overrides(rows: &mut [SharedSeedRow], overrides: &[RadioOverride])
         {
             row.epg_config = Some(o.epg_config.clone());
         }
-        if row.now_playing_config.as_deref().unwrap_or("").trim().is_empty()
+        if row
+            .now_playing_config
+            .as_deref()
+            .unwrap_or("")
+            .trim()
+            .is_empty()
             && !o.now_playing_config.trim().is_empty()
         {
             row.now_playing_config = Some(o.now_playing_config.clone());
@@ -479,7 +485,11 @@ fn parse_seed_entries_with_overrides(body: &str, overrides: &[RadioOverride]) ->
                 country: row.country.trim().to_string(),
                 country_code: row.country_code.trim().to_uppercase(),
                 language: row.language.trim().to_lowercase(),
-                legacy_ids: row.legacy_ids.into_iter().filter(|x| !x.trim().is_empty()).collect(),
+                legacy_ids: row
+                    .legacy_ids
+                    .into_iter()
+                    .filter(|x| !x.trim().is_empty())
+                    .collect(),
                 city: row.city.trim().to_string(),
                 tags,
                 bitrate: row.bitrate,
@@ -591,18 +601,42 @@ fn country_matches(code: &str, country_key: &str) -> bool {
 fn seed_quality_score(e: &SeedStation) -> i32 {
     let s = &e.station;
     let mut score = 0;
-    if s.hq { score += 100; }
-    if !s.homepage.is_empty() { score += 15; }
-    if !s.epg_config.is_empty() { score += 10; }
-    if !s.favicon.is_empty() { score += 8; }
-    if !s.language.is_empty() { score += 6; }
-    if !s.now_playing_config.is_empty() { score += 6; }
-    if s.url.starts_with("https://") { score += 5; }
-    if !s.country_code.is_empty() { score += 4; }
-    if s.bitrate > 0 { score += 3; }
-    if !s.city.is_empty() { score += 2; }
-    if !s.alt_urls.is_empty() { score += 2; }
-    if !s.codec.is_empty() { score += 2; }
+    if s.hq {
+        score += 100;
+    }
+    if !s.homepage.is_empty() {
+        score += 15;
+    }
+    if !s.epg_config.is_empty() {
+        score += 10;
+    }
+    if !s.favicon.is_empty() {
+        score += 8;
+    }
+    if !s.language.is_empty() {
+        score += 6;
+    }
+    if !s.now_playing_config.is_empty() {
+        score += 6;
+    }
+    if s.url.starts_with("https://") {
+        score += 5;
+    }
+    if !s.country_code.is_empty() {
+        score += 4;
+    }
+    if s.bitrate > 0 {
+        score += 3;
+    }
+    if !s.city.is_empty() {
+        score += 2;
+    }
+    if !s.alt_urls.is_empty() {
+        score += 2;
+    }
+    if !s.codec.is_empty() {
+        score += 2;
+    }
     score
 }
 
@@ -658,10 +692,7 @@ pub fn station_by_id(id: &str) -> Option<Station> {
     }
     shared_seed()
         .iter()
-        .find(|e| {
-            e.station.id == id
-                || e.station.legacy_ids.iter().any(|old| old == id)
-        })
+        .find(|e| e.station.id == id || e.station.legacy_ids.iter().any(|old| old == id))
         .map(|e| e.station.clone())
 }
 
@@ -831,9 +862,17 @@ mod tests {
 
     #[test]
     fn radio_update_rejects_wrong_schema_or_empty_stations() {
-        assert!(parse_radio_update(r#"{"schema":2,"stations":[{"stationuuid":"a","favicon":"https://a/x.ico"}]}"#).is_none());
+        assert!(
+            parse_radio_update(
+                r#"{"schema":2,"stations":[{"stationuuid":"a","favicon":"https://a/x.ico"}]}"#
+            )
+            .is_none()
+        );
         assert!(parse_radio_update(r#"{"schema":1,"stations":[]}"#).is_none());
-        assert!(parse_radio_update(r#"{"schema":1,"stations":[{"favicon":"https://a/x.ico"}]}"#).is_none());
+        assert!(
+            parse_radio_update(r#"{"schema":1,"stations":[{"favicon":"https://a/x.ico"}]}"#)
+                .is_none()
+        );
         assert!(parse_radio_update("not json").is_none());
     }
 
@@ -900,9 +939,12 @@ mod tests {
         let cn = filter_seed_entries(&entries, &radio_country_url("CN"), 48);
         assert_eq!(cn.len(), 1);
         // 已清洗 homepage（有 homepage_raw）时，在线补全不得重新填回 homepage。
-        let overrides = parse_radio_update(r#"{"schema":1,"stations":[
+        let overrides = parse_radio_update(
+            r#"{"schema":1,"stations":[
           {"stationuuid":"cooltv:a","homepage":"https://bad.example/logo.png","language":"french"}
-        ]}"#).unwrap();
+        ]}"#,
+        )
+        .unwrap();
         let entries = parse_seed_entries_with_overrides(raw, &overrides.stations);
         assert!(entries[0].station.homepage.is_empty());
         assert_eq!(entries[0].station.language, "chinese,english");
@@ -910,10 +952,8 @@ mod tests {
 
     #[test]
     fn desktop_tabs_match_shared_taxonomy() {
-        let tax: serde_json::Value = serde_json::from_str(include_str!(
-            "../../assets/radio/taxonomy.json"
-        ))
-        .unwrap();
+        let tax: serde_json::Value =
+            serde_json::from_str(include_str!("../../assets/radio/taxonomy.json")).unwrap();
         let cats = tax["categories"].as_array().unwrap();
         let tabs: Vec<(&str, &str)> = RADIO_TABS
             .iter()
@@ -936,7 +976,11 @@ mod tests {
         .unwrap();
         let entries = parse_seed_entries(&body);
         let all = filter_seed_entries(&entries, &radio_top_url(), usize::MAX);
-        assert!(all.len() > 480, "desktop query still capped? len={}", all.len());
+        assert!(
+            all.len() > 480,
+            "desktop query still capped? len={}",
+            all.len()
+        );
         assert_eq!(all.len(), entries.len());
         let first = filter_seed_entries(&entries, &radio_top_url(), 1);
         assert_eq!(first.len(), 1);

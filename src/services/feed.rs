@@ -203,9 +203,8 @@ impl FeedService {
         }
         let req = self.radio_req.lock().map(|k| k.clone()).unwrap_or_default();
         if req == key {
-            let loaded = self.radio_has_cache()
-                && self.radio_key() == key
-                && self.radio_err().is_empty();
+            let loaded =
+                self.radio_has_cache() && self.radio_key() == key && self.radio_err().is_empty();
             if self.radio_loading() || loaded || !self.radio_err().is_empty() {
                 return;
             }
