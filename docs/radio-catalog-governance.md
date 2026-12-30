@@ -16,7 +16,7 @@
   → 客户端拉取（桌面 src/feed/radio.rs；Android RadioRepository.kt）
 ```
 
-P3 流探测（`scripts/radio_probe.py`）是旁路只读观测，结果写 `out/radio-probe-report.json`，不写种子、不自动删除电台；CI 只允许手动 `workflow_dispatch` 传 `probe_sample` 运行并上传 artifact。
+P3 流探测（`scripts/radio_probe.py`）是旁路只读观测，结果写 `out/radio-probe-report.json`，不写种子、不自动删除电台；CI 只允许手动 `workflow_dispatch` 传 `probe_sample` 运行并上传 artifact。`tools/trigger-radio-probe.ps1` 通过 GitHub PAT（`GITHUB_PAT`/`GH_TOKEN`，或本机 `git credential`；需 `repo` + `workflow` 权限）调用 API 触发并可选等待下载报告。
 
 ## P1 清洗与 schema
 
@@ -74,6 +74,7 @@ python scripts/test_radio_dedupe.py
 python scripts/test_radio_probe.py
 python scripts/radio_validate.py
 python scripts/radio_dedupe.py --dry-run --report out/radio-dedupe-idempotence.json
+pwsh -File tools/trigger-radio-probe.ps1 -Sample 30 -WaitSeconds 600
 $env:CARGO_TARGET_DIR='D:\gpui-target'; cargo test --lib radio
 cd android; .\gradlew.bat :app:testDebugUnitTest --offline --tests "com.myt.cover.RadioParsingTest" --tests "com.myt.cover.feature.radio.RadioControllerTest"
 ```
