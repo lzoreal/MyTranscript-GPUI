@@ -16,6 +16,10 @@ const SAMPLE_ID: &str = "archive-audio";
 const SAMPLE_MANIFEST: &str =
     include_str!("../../assets/plugin-samples/archive-audio/manifest.json");
 const SAMPLE_ENTRY: &str = include_str!("../../assets/plugin-samples/archive-audio/main.mjs");
+const MUSIC_HOME_ID: &str = "music-home";
+const MUSIC_HOME_MANIFEST: &str =
+    include_str!("../../assets/plugin-samples/music-home/manifest.json");
+const MUSIC_HOME_ENTRY: &str = include_str!("../../assets/plugin-samples/music-home/main.mjs");
 
 static MANAGER: OnceLock<Result<Arc<PluginManager>, String>> = OnceLock::new();
 static PANEL: OnceLock<Mutex<PanelState>> = OnceLock::new();
@@ -299,6 +303,33 @@ pub fn install_lx_script(path: &PathBuf) -> Result<PluginSummary, String> {
 }
 
 /// 把内置示例音源写入暂存目录并走正式安装流程，安装后默认停用，等待用户逐项确认权限。
+
+/// 直接调用已启用 JS 插件的方法（音乐首页等专用命名空间也走这里）。
+pub fn invoke(id: &str, method: &str, params: serde_json::Value) -> Result<serde_json::Value, String> {
+    let manager = start()?;
+    manager.invoke(id, method, params).map_err(describe_error)
+}
+
+/// 安装内置音乐首页插件（网易云 / QQ 音乐登录歌单，不内置音源）。
+pub fn install_music_home_sample() -> Result<PluginSummary, String> {
+    clear_error();
+    let manager = start()?;
+    let staging = data_dir().join("sample-staging-music-home");
+    let pkg = staging.join(MUSIC_HOME_ID);
+    std::fs::create_dir_all(&pkg).map_err(|e| format!("创建音乐首页插件暂存目录失败：{e}"))?;
+    std::fs::write(pkg.join("manifest.json"), MUSIC_HOME_MANIFEST)
+        .map_err(|e| format!("写入音乐首页清单失败：{e}"))?;
+    std::fs::write(pkg.join("main.mjs"), MUSIC_HOME_ENTRY)
+        .map_err(|e| format!("写入音乐首页脚本失败：{e}"))?;
+    let result = manager.install_from_dir(&pkg);
+    let _ = std::fs::remove_dir_all(&staging);
+    result.map_err(|e| {
+        let message = describe_error(e);
+        set_error(message.clone());
+        message
+    })
+}
+
 pub fn install_sample() -> Result<PluginSummary, String> {
     clear_error();
     let manager = start()?;

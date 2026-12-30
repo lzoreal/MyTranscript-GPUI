@@ -169,6 +169,10 @@ pub struct PluginSummary {
     pub api_compatibility: String,
     pub permissions: Vec<Permission>,
     pub granted_permissions: Vec<Permission>,
+    /// 是否声明为宿主原生音乐首页的数据提供者。
+    pub music_home: bool,
+    /// 是否声明兼容 LX Music 自定义源脚本。
+    pub lx_compat: bool,
     /// 签名状态：`trusted`（受信签名）、`unsigned`（未签名）、`untrusted`（公钥已不在受信列表）。
     pub signature_status: String,
     pub signature_key_id: String,
@@ -860,6 +864,8 @@ impl PluginManager {
             api_compatibility: record.api_compatibility.clone(),
             permissions: record.manifest.permissions.clone(),
             granted_permissions: record.granted_permissions.clone(),
+            music_home: record.manifest.music.home,
+            lx_compat: record.manifest.compatibility.lx,
         }
     }
 
@@ -1284,6 +1290,18 @@ impl PluginManager {
             return Err(ManagerError::PermissionDenied(
                 "缺少音频音源权限（audio.music / audio.audiobook）".to_string(),
             ));
+        }
+        if method.starts_with("music.")
+            && !record.granted_permissions.contains(&Permission::AudioMusic)
+        {
+            return Err(ManagerError::PermissionDenied(
+                "缺少 audio.music 权限（音乐首页）".to_string(),
+            ));
+        }
+        if method.starts_with("music.") && !record.manifest.music.home {
+            return Err(ManagerError::InvalidRequest(format!(
+                "插件 {plugin_id} 未声明 music.home"
+            )));
         }
         if method.starts_with("commands.")
             && !record.granted_permissions.contains(&Permission::Commands)

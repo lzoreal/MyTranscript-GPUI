@@ -19,6 +19,7 @@ object PluginPlatformBridge {
     external fun nativeHostRunning(): Boolean
     external fun nativeList(): String
     external fun nativeInstallSample(): String
+    external fun nativeInstallMusicHome(): String
     external fun nativeInstallDir(dir: String): String
     external fun nativeInstallZip(zip: String): String
     external fun nativeInstallLxScript(path: String): String

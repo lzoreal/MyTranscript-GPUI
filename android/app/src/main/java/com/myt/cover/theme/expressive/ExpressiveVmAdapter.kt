@@ -32,6 +32,8 @@ import androidx.core.view.WindowCompat
 import com.myt.cover.AppViewModel
 import com.myt.cover.subscribeYearEndFeed
 import com.myt.cover.data.ExternalFeedMapper
+import com.myt.cover.data.AudioTrack
+import com.myt.cover.data.AudioWork
 import com.myt.cover.data.HomeModule
 import com.myt.cover.feature.yearend.YearEndArchive
 import com.myt.cover.feature.yearend.YearEndList
@@ -107,6 +109,7 @@ import com.myt.cover.applySeekForward
 import com.myt.cover.applySkipIntro
 import com.myt.cover.applyModuleLiveAsr
 import com.myt.cover.applyModuleFloat
+import com.myt.cover.applyModuleAodLyrics
 import com.myt.cover.applySkipAds
 import com.myt.cover.applyGlassQuality
 import com.myt.cover.applyPluginCards
@@ -406,12 +409,6 @@ class ExpressiveBridge internal constructor(
         private set
     private var pendingLyricQuery: String = ""
 
-    /**
-     * 电台播放页：在播歌曲变化时按「艺人 + 歌名」匹配歌词（LRCLIB，经 VM）。
-     * 已载入（fetched）的同一个键跳过；空键表示当前没有可匹配歌曲，清空歌词状态。
-     * 正在匹配时允许重新发起：页面在播放页与歌词页之间切换会取消上一个 LaunchedEffect，
-     * 桥接状态若仍停在 loading=true，新调用必须重新拉取，否则会永远卡在「正在匹配歌词…」。
-     */
     /** 资源图库导入：读取 SAF 文件并写入当前主题 assets/，登记到 theme.json。 */
     suspend fun addThemeAssetFromUri(uri: Uri) {
         val themeId = pendingAssetThemeId
@@ -441,6 +438,12 @@ class ExpressiveBridge internal constructor(
         if (rel == null) vm.toast(ThemeStore.lastError ?: "导入资源失败") else vm.toast("已导入资源")
     }
 
+    /**
+     * 电台播放页：在播歌曲变化时按「艺人 + 歌名」匹配歌词（LRCLIB，经 VM）。
+     * 已载入（fetched）的同一个键跳过；空键表示当前没有可匹配歌曲，清空歌词状态。
+     * 正在匹配时允许重新发起：页面在播放页与歌词页之间切换会取消上一个 LaunchedEffect，
+     * 桥接状态若仍停在 loading=true，新调用必须重新拉取，否则会永远卡在「正在匹配歌词…」。
+     */
     suspend fun loadRadioLyrics(artist: String, title: String) {
         val key = ExpressiveMapping.radioLyricKey(artist, title)
         if (key.isEmpty()) {
@@ -717,8 +720,18 @@ class ExpressiveBridge internal constructor(
                 episodes = enrichedResult
             }
 
+            // 插件化音源合成的单集：只挂在当前会话状态里，不并入播客库 shows / 首页。
+            val audioRaw = vm.audioPluginEpisodes
+            val audioShowsRaw = vm.audioPluginShows
+            val audioMapped = if (audioRaw.isEmpty()) emptyList() else {
+                val byShow = audioRaw.groupBy { it.showId }
+                ExpressiveMapping.episodes(audioShowsRaw, { sid -> byShow[sid].orEmpty() }, emptySet(), emptySet())
+            }
+            if (audioMapped.isNotEmpty()) episodes = episodes + audioMapped.filter { a -> episodes.none { it.id == a.id } }
+
             // 播放队列就是主设置里用户手动排的那份（queueIds）；不拿全量单集冒充队列。
-            val queue = vm.queueIds.mapNotNull { cachedById[it] }
+            val queueById = if (audioMapped.isEmpty()) cachedById else cachedById + audioMapped.associateBy { it.id }
+            val queue = vm.queueIds.mapNotNull { queueById[it] }
             val hasMedia = nowId != null && pb.currentMediaId == nowId
             val playing = pb.connected && pb.isPlaying && !pb.ended
             // 当前集尚未装载进播放器（冷启动 / 从列表刚选中）时沿用主设置里存的收听进度，
@@ -1397,6 +1410,10 @@ class ExpressiveBridge internal constructor(
             val curShowSpeedOverride = curEpForSpeed?.let { vm.showPrefsOf(it.showId).speed }
             val displaySpeed = if (curEpForSpeed != null && curShowSpeedOverride != null) curShowSpeedOverride else vm.speed
             val showPrefsNow = if (ui.view == ExView.ShowDetail) ui.showId?.let { vm.showPrefsOf(it) } else null
+            val onAudio = ui.view == ExView.AudioSources
+            val audioPluginsNow = if (onAudio) vm.audioSourcePlugins else emptyList()
+            val audioPluginNames = audioPluginsNow.associate { it.id to it.name }
+            val audioCtrl = vm.audioSourcesController
             return ui.copy(
                 yeOnFeeds = yeOnFeeds,
                 yearEndArchive = ui.yearEndArchive,
@@ -1622,6 +1639,25 @@ class ExpressiveBridge internal constructor(
                 speed = displaySpeed,
                 sleepLabel = ExpressiveMapping.sleepLabelFromKey(vm.sleepKey),
                 extras = ExUiExtras(
+                    audioQuery = ui.extras.audioQuery,
+                    audioPluginFilter = ui.extras.audioPluginFilter,
+                    audioMediaFilter = ui.extras.audioMediaFilter,
+                    audioPlugins = audioPluginsNow.map { p -> ExAudioPlugin(p.id, p.name, p.audioSource?.media.orEmpty()) },
+                    audioLoading = onAudio && audioCtrl.loading,
+                    audioSearched = onAudio && audioCtrl.searched,
+                    audioError = if (onAudio) audioCtrl.error else null,
+                    audioWorks = if (!onAudio) emptyList() else audioCtrl.works.map { w ->
+                        exAudioWork(w, audioPluginNames[w.pluginId] ?: w.pluginId)
+                    },
+                    audioDetail = if (!onAudio) null else audioCtrl.detailWork?.let { w ->
+                        exAudioWork(w, audioPluginNames[w.pluginId] ?: w.pluginId)
+                    },
+                    audioDetailTracks = if (!onAudio) emptyList() else audioCtrl.detailTracks.map(::exAudioTrack),
+                    audioDetailLoading = onAudio && audioCtrl.detailLoading,
+                    audioDetailError = if (onAudio) audioCtrl.detailError else null,
+                    musicHomeAvailable = (onAudio || nowId?.startsWith("music:") == true) &&
+                        com.myt.cover.plugin.PluginMusicHome.available(),
+                    musicHome = if (onAudio || nowId?.startsWith("music:") == true) vm.musicHomeController else null,
                     yeSubject = ui.yeSubject,
                     playStarting = !playing && pb.error == null && !pb.ended &&
                         (pendingStart || (pb.connected && pb.isBuffering)),
@@ -1658,11 +1694,12 @@ class ExpressiveBridge internal constructor(
                     homeModules = vm.homeModuleOrder,
                     homeHidden = vm.homeModuleHidden,
                     homeStyles = vm.homeModuleStyles,
-                    customThemes = ThemeStore.state.themes.map { ExCustomTheme(it.id, it.name, it.author, it.hasAssets) },
+                    customThemes = ThemeStore.state.themes.map { ExCustomTheme(it.id, it.name, it.author, it.hasAssets, it.readonly) },
                     activeCustomThemeId = ThemeStore.state.activeId,
                     activeCustomThemeJson = ThemeStore.activeTheme()?.themeJson,
                     activeCustomThemeAssetsDir = ThemeStore.state.activeId?.let { ThemeStore.assetDir(app, it).absolutePath },
                     customThemeError = ThemeStore.lastError,
+                    moduleAodLyrics = vm.moduleAodLyrics,
                 ),
                 liked = nowId != null && nowId in favorites,
                 inQueue = nowId != null && nowId in vm.queueIds,
@@ -1755,7 +1792,11 @@ class ExpressiveBridge internal constructor(
 
     fun send(intent: ExIntent) {
         if (handleThemeIntent(intent)) return
+        if (handleAudioIntent(intent)) return
         when (intent) {
+            ExIntent.OpenAudioSources, is ExIntent.SetAudioQuery, is ExIntent.SetAudioPluginFilter,
+            is ExIntent.SetAudioMediaFilter, ExIntent.SearchAudioSources, is ExIntent.OpenAudioWork,
+            ExIntent.CloseAudioDetail, is ExIntent.PlayAudioTrack -> Unit
             ExIntent.TogglePlay -> {
                 val s = state
                 // 起播等待 / 缓冲期间再点一次：立即取消 / 暂停，不等播放器真正进入播放态。
@@ -2739,6 +2780,7 @@ class ExpressiveBridge internal constructor(
             ExIntent.ClearAllCaches -> vm.clearAllCaches()
             // ---- 设置：悬浮字幕 / 广告区间跳过 ----
             is ExIntent.SetModuleFloat -> vm.applyModuleFloat(intent.on)
+            is ExIntent.SetModuleAodLyrics -> vm.applyModuleAodLyrics(intent.on)
             is ExIntent.SetSkipAds -> vm.applySkipAds(intent.on)
             is ExIntent.SetSkipLevel -> vm.applySkipLevel(intent.level)
             // ---- 设置：数据导出 / 导入（系统文件框由宿主拉起，选好落点再回调 VM 读写）----
@@ -3277,6 +3319,55 @@ class ExpressiveBridge internal constructor(
         return true
     }
 
+    /** 插件化音源意图单独分发，避免主 send 方法超过 JVM 64KB 字节码上限。 */
+    private fun handleAudioIntent(intent: ExIntent): Boolean = when (intent) {
+        ExIntent.OpenAudioSources -> {
+            ui = ui.copy(view = ExView.AudioSources, sheet = ExSheet.None)
+            vm.musicHomeController.ensureHome()
+            true
+        }
+        is ExIntent.SetAudioQuery -> {
+            ui = ui.copy(extras = ui.extras.copy(audioQuery = intent.query))
+            true
+        }
+        is ExIntent.SetAudioPluginFilter -> {
+            ui = ui.copy(extras = ui.extras.copy(audioPluginFilter = intent.pluginId))
+            if (ui.extras.audioQuery.isNotBlank()) {
+                vm.audioSourcesController.search(ui.extras.audioQuery, ui.extras.audioPluginFilter, ui.extras.audioMediaFilter)
+            }
+            true
+        }
+        is ExIntent.SetAudioMediaFilter -> {
+            val media = intent.media
+            val validIds = vm.audioSourcePlugins
+                .filter { media.isEmpty() || it.audioSource?.media == media }
+                .mapTo(HashSet()) { it.id }
+            val nextFilter = ui.extras.audioPluginFilter.takeIf { it.isEmpty() || it in validIds }.orEmpty()
+            ui = ui.copy(extras = ui.extras.copy(audioMediaFilter = media, audioPluginFilter = nextFilter))
+            if (ui.extras.audioQuery.isNotBlank()) {
+                vm.audioSourcesController.search(ui.extras.audioQuery, ui.extras.audioPluginFilter, ui.extras.audioMediaFilter)
+            }
+            true
+        }
+        ExIntent.SearchAudioSources -> {
+            vm.audioSourcesController.search(ui.extras.audioQuery, ui.extras.audioPluginFilter, ui.extras.audioMediaFilter)
+            true
+        }
+        is ExIntent.OpenAudioWork -> {
+            vm.audioSourcesController.openWork(intent.pluginId, intent.workId)
+            true
+        }
+        ExIntent.CloseAudioDetail -> {
+            vm.audioSourcesController.closeDetail()
+            true
+        }
+        is ExIntent.PlayAudioTrack -> {
+            vm.audioSourcesController.playTrack(intent.pluginId, intent.workId, intent.trackId)
+            true
+        }
+        else -> false
+    }
+
     /** 分享面板一行完成后：收起面板并提示（空文案不提示）。 */
     private fun finishShare(message: String) {
         ui = ui.copy(sheet = ExSheet.None, shareId = null, share = null)
@@ -3381,6 +3472,11 @@ class ExpressiveBridge internal constructor(
             // 字幕页查找到半：返回键先收起查找栏（保留页面），再退页面。
             s.view == ExView.Transcript && s.trSearchOpen -> ui.copy(trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
             s.view == ExView.Transcript -> ui.copy(view = s.trReturn, trRadioLyrics = false, trFocus = false, trLookup = false, trJumpSec = null, trTab = ExTrTab.Text, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
+            s.view == ExView.AudioSources && vm.audioSourcesController.detailWork != null -> {
+                vm.audioSourcesController.closeDetail()
+                ui
+            }
+            s.view == ExView.AudioSources -> ui.copy(view = ExView.Settings, sheet = ExSheet.None)
             // 离开统计视图时顺手收起明细选中态，下次进来回到默认「今天」
             s.view == ExView.Stats -> ui.copy(view = subReturn, sheet = ExSheet.None, statsDay = -1, statsDate = "")
             // 本地文件页内有浮层时先收浮层（录音浮层由录制状态驱动，不靠这一支）
@@ -3803,6 +3899,37 @@ internal object ExpressiveUiHolder {
     fun reset() {
         ui = ExUiState()
     }
+}
+
+private fun exAudioWork(w: AudioWork, pluginName: String) = ExAudioWork(
+    pluginId = w.pluginId,
+    pluginName = pluginName,
+    id = w.id,
+    title = w.title.ifBlank { "未命名" },
+    artist = w.artist,
+    album = w.album,
+    cover = w.cover,
+    stream = w.stream,
+    durationLabel = exAudioDuration(w.durationSeconds),
+)
+
+private fun exAudioTrack(t: AudioTrack) = ExAudioTrack(
+    pluginId = t.pluginId,
+    workId = t.workId,
+    id = t.id,
+    title = t.title.ifBlank { "未命名" },
+    artist = t.artist,
+    durationLabel = exAudioDuration(t.durationSeconds),
+    stream = t.stream,
+)
+
+private fun exAudioDuration(sec: Int?): String {
+    if (sec == null || sec <= 0) return ""
+    val h = sec / 3600
+    val m = (sec % 3600) / 60
+    val s = sec % 60
+    return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s)
+    else String.format(Locale.US, "%d:%02d", m, s)
 }
 
 /**

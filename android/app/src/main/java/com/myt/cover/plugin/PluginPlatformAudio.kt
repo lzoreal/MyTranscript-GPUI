@@ -46,6 +46,7 @@ object PluginPlatformAudio {
 
     private fun parsePlugin(obj: JSONObject): InstalledPlugin? {
         if (!obj.optBoolean("enabled")) return null
+        if (obj.optBoolean("musicHome")) return null
         val id = obj.optString("id").trim()
         if (id.isEmpty()) return null
         val granted = obj.optJSONArray("grantedPermissions").strings()

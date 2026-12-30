@@ -1,6 +1,8 @@
 package com.myt.cover.theme.expressive
 
+import android.os.Build
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
@@ -8,6 +10,7 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
@@ -33,13 +36,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,6 +54,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.myt.cover.theme.schema.ThemeMode
@@ -60,6 +65,8 @@ import com.myt.cover.ui.LocalMotionEnabled
 import com.myt.cover.ui.Motion
 import com.myt.cover.ui.motion.Matter
 import com.myt.cover.ui.motion.typed
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 /** 在线榜单封面的异步加载来源（宿主用 `vm.chartArtwork` 实现；演示页与测试用默认实现 → 落字母封面）。 */
 fun interface ArtworkSource {
@@ -94,6 +101,16 @@ fun ExpressiveApp(
     autoDefineWord: (suspend (ExWord) -> Result<String>)? = null,
 ) {
     val dark = state.dark
+    // 无障碍：高对比、E-Ink 与全局字体缩放（本机外观偏好，持久化在 ExpressivePrefs）。
+    val look = ExpressivePrefs.look
+    val baseDensity = LocalDensity.current
+    val scaledDensity = remember(baseDensity.density, baseDensity.fontScale, look.fontScale) {
+        if (look.fontScale == 1f) {
+            baseDensity
+        } else {
+            Density(baseDensity.density, baseDensity.fontScale * look.fontScale)
+        }
+    }
     // 封面动态取色只在沉浸播放相关页生效（播放 / 文字稿 / 视频 / 学习卡片）；
     // 首页、发现、设置等浏览页固定用基准色，避免后台在播的某个节目把整应用染成粉/蓝。
     val seedShow = state.nowPlaying?.show.takeIf {
@@ -147,48 +164,96 @@ fun ExpressiveApp(
             (ThemeSchema.resolve(json, mode) as? ThemeResolveResult.Ok)?.theme
         }
     }
-    val palette = remember(customTheme, seedShow?.c1, seedShow?.c2, dark, state.dynamicColor, hasCoverSeed, state.view) {
-        when {
+    val palette = remember(
+        customTheme,
+        seedShow?.c1,
+        seedShow?.c2,
+        dark,
+        state.dynamicColor,
+        hasCoverSeed,
+        state.view,
+        look.highContrast,
+        look.eink,
+    ) {
+        val base = when {
             customTheme != null -> ExpressiveThemePalettes.fromTheme(customTheme)
             hasCoverSeed -> ExpressivePalettes.from(seedShow.c1, seedShow.c2, dark, state.dynamicColor)
             else -> ExpressivePalettes.from(0L, 0L, dark, dynamic = false)
         }
+        ExpressiveA11y.apply(base, look.highContrast, look.eink)
     }
-    val chrome = remember(palette, state.glass, state.glassStrength) {
-        ExpressiveChrome(palette, state.glass, state.glassStrength)
+    val effectiveGlass = state.glass && !look.eink
+    val chrome = remember(palette, effectiveGlass, state.glassStrength, look.eink) {
+        ExpressiveChrome(palette, effectiveGlass, if (look.eink) 0 else state.glassStrength)
     }
     val fontFamily = rememberExFontFamily(customTheme, runtimeTheme.third)
-    val themeHasDecoration = customTheme?.hasSurfaceDecoration() == true
+    val themeHasDecoration = customTheme?.hasSurfaceDecoration() == true && !look.eink
+    // 迷你播放条上滑进入播放页：跟手展开的覆盖层用播放页同源配色（封面动态取色 / 自定义主题），
+    // 到 p=1 时与真实播放页同色，接管那帧不会闪色。
+    val pull = rememberExPlayerPullState()
+    val pullSeedShow = state.nowPlaying?.show
+    val pullPalette = remember(
+        customTheme,
+        pullSeedShow?.c1,
+        pullSeedShow?.c2,
+        dark,
+        state.dynamicColor,
+        look.highContrast,
+        look.eink,
+    ) {
+        val seedOk = pullSeedShow != null && pullSeedShow.c1 != 0L && pullSeedShow.c2 != 0L
+        val base = when {
+            customTheme != null -> ExpressiveThemePalettes.fromTheme(customTheme)
+            seedOk -> ExpressivePalettes.from(pullSeedShow!!.c1, pullSeedShow.c2, dark, state.dynamicColor)
+            else -> ExpressivePalettes.from(0L, 0L, dark, dynamic = false)
+        }
+        ExpressiveA11y.apply(base, look.highContrast, look.eink)
+    }
+    val pullChrome = remember(pullPalette, effectiveGlass, state.glassStrength, look.eink) {
+        ExpressiveChrome(pullPalette, effectiveGlass, if (look.eink) 0 else state.glassStrength)
+    }
+    LaunchedEffect(state.view) {
+        when {
+            // 真实播放页已接管：先让它无转场落一帧，再收起覆盖层，避免重播一次整页上滑。
+            pull.handoff && state.view.isPlayerSheetView() -> {
+                withFrameNanos { }
+                pull.completeHandoff()
+            }
+            // 拖拽途中页面被外部切走：直接收起。
+            pull.active || pull.handoff -> pull.cancel()
+        }
+    }
     // 收纳锚点：Dock 图标位置，浮层与底栏长按菜单从对应图标长出/收回。
     val tuckAnchors = remember { ExTuckAnchors() }
+    // 底栏清透玻璃的采样源：把页面内容录成一层 backdrop，只供底部 chrome（底栏 / 迷你条 / 搜索钮）
+    // 模糊采样；关闭液态玻璃或系统不支持时完全不录制，退回半透明表面。
+    val tabBackdrop = rememberLayerBackdrop()
+    val recordTabBackdrop = !state.view.isPlayerSheetView() &&
+        effectiveGlass && state.glassStrength > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     // 低音包络只在文字稿视图需要：播放中跟真实音频（或合成包络）；关闭界面动效或未开拟物动效时固定 0.5。
-    val matterOn = state.motion && state.matter
+    val matterOn = state.motion && state.matter && !look.eink
     val bassActive = state.view == ExView.Transcript && state.isPlaying && matterOn
     val bass = rememberBassLevel(active = bassActive, still = !matterOn, source = bassSource)
 
     CompositionLocalProvider(
+        LocalDensity provides scaledDensity,
         LocalExpressiveChrome provides chrome,
         LocalExpressiveMotion provides state.motion,
         LocalExpressiveMatter provides matterOn,
         LocalMotionEnabled provides state.motion,
         LocalExTuckAnchors provides tuckAnchors,
+        LocalExPlayerPull provides pull,
         LocalExTheme provides customTheme,
         LocalExThemeAssetsDir provides runtimeTheme.third,
         LocalExFontFamily provides fontFamily,
     ) {
         Box(modifier.fillMaxSize().background(palette.surface)) {
-            if (customTheme != null) {
+            if (customTheme != null && !look.eink) {
                 ExThemeBackdrop(Modifier.matchParentSize())
                 ExThemeEffects(Modifier.matchParentSize())
             }
             val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
             val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            // 底栏指示器接力：记住上一帧所在页的底栏槽位，只有「从另一个一级页切过来」时交给新页的底栏当起滑点；
-            // 普通数组持有（不进快照），在组合提交后更新，不额外触发一轮重组。
-            val curDockTab = exDockTabIndex(state.view)
-            val prevDockTab = remember { intArrayOf(curDockTab) }
-            val dockFrom = prevDockTab[0].takeIf { it >= 0 && it != curDockTab } ?: -1
-            SideEffect { prevDockTab[0] = curDockTab }
             // 页面转场：播放页等沉浸页由底部整页上滑，封面随 sheet 一起进场；
             // 不使用跨页共享封面覆盖层，避免整页上滑时覆盖层提前停在落位造成收尾融合。
             val pagerOrder = buildList {
@@ -241,9 +306,22 @@ fun ExpressiveApp(
                         }
                     ),
             ) {
+                // 页面层单独录制 backdrop（不含底栏，避免同层录制 + 采样自引用）；只有底部 chrome 能拿到它。
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(if (recordTabBackdrop) Modifier.layerBackdrop(tabBackdrop) else Modifier),
+                ) {
                     AnimatedContent(
                         targetState = state.view,
-                        transitionSpec = { exViewContentTransform(initialState, targetState, state.motion) },
+                        transitionSpec = {
+                            // 上滑迷你条跟手展开到全屏后，真实播放页直接接管，不再重播整页上滑。
+                            if (pull.skipNextSheetEnter && targetState.isPlayerSheetView() && !initialState.isPlayerSheetView()) {
+                                EnterTransition.None togetherWith ExitTransition.None
+                            } else {
+                                exViewContentTransform(initialState, targetState, state.motion)
+                            }
+                        },
                         label = "exView",
                     ) { view ->
                         // 这里的接收者 AnimatedContentScope 就是当前页面的 AnimatedVisibilityScope。
@@ -258,10 +336,7 @@ fun ExpressiveApp(
                             Modifier.fillMaxSize().background(exPalette().surface)
                         }
                         Box(pageModifier) {
-                            CompositionLocalProvider(
-                                LocalExTransitionScope provides pageScope,
-                                LocalExDockFromSlot provides dockFrom,
-                            ) {
+                            CompositionLocalProvider(LocalExTransitionScope provides pageScope) {
                                 when (view) {
                     ExView.Home -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
                         ExHomeView(state = state, send = send, contentPadding = pad)
@@ -320,8 +395,24 @@ fun ExpressiveApp(
                     ExView.Settings -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
                         ExSettingsView(state = state, send = send, contentPadding = pad)
                     }
+                    ExView.AudioSources -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
+                        val mh = state.extras.musicHome
+                        if (state.extras.musicHomeAvailable && mh != null) {
+                            ExMusicHomeView(controller = mh, send = send, contentPadding = pad)
+                        } else {
+                            ExAudioSourcesView(state = state, send = send, contentPadding = pad)
+                        }
+                    }
                     ExView.Player -> ExPlayerSheet(onDismiss = { send(ExIntent.Back) }) {
-                        if (state.radioPlayer != null) {
+                        val musicCtrl = state.extras.musicHome
+                        if (state.nowPlayingId?.startsWith("music:") == true && musicCtrl != null) {
+                            ExMusicPlayerView(
+                                state = state,
+                                controller = musicCtrl,
+                                send = send,
+                                contentPadding = PaddingValues(top = statusTop, bottom = navBottom + 8.dp),
+                            )
+                        } else if (state.radioPlayer != null) {
                             ExRadioPlayerView(
                                 state = state,
                                 send = send,
@@ -357,12 +448,31 @@ fun ExpressiveApp(
                             }
                         }
                     }
+                }
+                    // 底栏与迷你播放条挂在页面转场之外：切页时只有页面内容滑动，底栏保持锚定、
+                    // 指示器在同一枚胶囊里滑到新格，不再随整页出场/进场出现两条底栏交叠。
+                    if (!state.view.isPlayerSheetView() && state.view != ExView.Settings) {
+                        CompositionLocalProvider(
+                            LocalExBackdrop provides if (recordTabBackdrop) tabBackdrop else null,
+                        ) {
+                            ExBottomChrome(state = state, send = send, navBottom = navBottom)
+                        }
+                    }
                     ExSheetHost(state, send, defineWord = defineWord, autoDefineWord = autoDefineWord)
                     if (state.view == ExView.LocalFiles) ExLocalFilesSheet(state, send)
                     if (state.view == ExView.Discover) ExChartSheet(state, send)
                     if (state.view == ExView.YearEnd || state.view == ExView.Discover || state.yearPreview != null) {
                         ExYearEndShowSheet(state = state, send = send, navBottom = navBottom)
                     }
+                    // 迷你播放条上滑跟手展开的播放页预览：挂在最上层，盖住底栏与迷你条。
+                    ExPlayerPullOverlay(
+                        state = state,
+                        send = send,
+                        pull = pull,
+                        statusTop = statusTop,
+                        navBottom = navBottom,
+                        previewChrome = pullChrome,
+                    )
                 }
             // 自绘 Toast 挂在根层最上方，盖住底栏与各 Sheet；底部让开迷你播放条/控件区。
             ExToastHost(
@@ -370,7 +480,7 @@ fun ExpressiveApp(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .zIndex(60f),
-                bottomPadding = navBottom + if (state.view.isPlayerSheetView()) 24.dp else 146.dp,
+                bottomPadding = navBottom + if (state.view.isPlayerSheetView() || state.view == ExView.Settings) 24.dp else 146.dp,
             )
         }
     }
@@ -390,7 +500,8 @@ private fun exPageLevel(view: ExView): Int = when (view) {
     ExView.Home, ExView.Radio, ExView.Discover -> 0
     ExView.Me, ExView.Search -> 1
     ExView.Inbox, ExView.History, ExView.Stats, ExView.Notes, ExView.Favorites, ExView.Downloads,
-    ExView.YearEnd, ExView.AllShows, ExView.Library, ExView.Calendar, ExView.LocalFiles, ExView.Settings -> 2
+    ExView.YearEnd, ExView.AllShows, ExView.Library, ExView.Calendar, ExView.LocalFiles, ExView.Settings,
+    ExView.AudioSources -> 2
     ExView.ShowDetail -> 3
     ExView.EpisodeDetail -> 4
     else -> 1
@@ -445,29 +556,39 @@ internal fun exViewContentTransform(initial: ExView, target: ExView, motionOn: B
                 targetOffsetY = { it },
             )
         ).apply { targetContentZIndex = -1f }
-        // 底栏三个一级页互切：按 dock 顺序横滑整页（左→右按下标递增），旧页反向让出 1/4 屏做视差。
+        // 底栏三个一级页互切：轻横移视差（旧页只让出 1/5 屏），底栏本身固定在转场外。
         fromTab >= 0 && toTab >= 0 && fromTab != toTab -> {
             val dir = if (toTab > fromTab) 1 else -1
-            pressSlide(dir) togetherWith pressSlideExit(dir)
+            tabSlideIn(dir) togetherWith tabSlideExit(dir)
         }
         // 前进到更深的层级 / 同级兄弟页：新页从右侧整幅推入盖住旧页，旧页向左让 1/4 屏。
-        toLevel >= fromLevel -> pressSlide(1) togetherWith pressSlideExit(1)
+        toLevel >= fromLevel -> pageSlideIn(1) togetherWith pageSlideExit(1)
         // 返回：目标页从左侧整幅推回，当前页向右让 1/4 屏，方向与进入严格镜像。
-        else -> pressSlide(-1) togetherWith pressSlideExit(-1)
+        else -> pageSlideIn(-1) togetherWith pageSlideExit(-1)
     }
 }
 
 /**
- * 整页横滑转场：新页整幅滑入盖住旧页，旧页反向让出 1/4 屏做视差（两页全程不透明，
- * 不再用旧版 fadeIn/fadeOut 双半透明 crossfade——中段两页同时发灰正是它造成的）。
- * [dir] = 1：新页从右侧进入（前进 / 向右切 tab）；-1：新页从左侧进入（返回 / 向左切 tab）。
+ * 底栏一级页互切：新页整幅横滑盖入，旧页只让出 1/5 屏做视差；比层级 push/pop 更轻，强调「平级换台」。
+ * 底栏已经固定在页面转场之外，所以这里只移动页面内容。
  */
-private fun pressSlide(dir: Int): EnterTransition = slideInHorizontally(
+private fun tabSlideIn(dir: Int): EnterTransition = slideInHorizontally(
     animationSpec = tween(durationMillis = Motion.PAGE, easing = Motion.Decel),
     initialOffsetX = { dir * it },
 )
 
-private fun pressSlideExit(dir: Int): ExitTransition = slideOutHorizontally(
+private fun tabSlideExit(dir: Int): ExitTransition = slideOutHorizontally(
+    animationSpec = tween(durationMillis = Motion.EXIT, easing = Motion.Accel),
+    targetOffsetX = { -dir * it / 5 },
+)
+
+/** 层级 push/pop：新页整幅滑入（PAGE/Decel），旧页让出 1/4 屏（EXIT/Accel）做视差。 */
+private fun pageSlideIn(dir: Int): EnterTransition = slideInHorizontally(
+    animationSpec = tween(durationMillis = Motion.PAGE, easing = Motion.Decel),
+    initialOffsetX = { dir * it },
+)
+
+private fun pageSlideExit(dir: Int): ExitTransition = slideOutHorizontally(
     animationSpec = tween(durationMillis = Motion.EXIT, easing = Motion.Accel),
     targetOffsetX = { -dir * it / 4 },
 )
@@ -523,20 +644,19 @@ private fun ExTabScaffold(
     navBottom: androidx.compose.ui.unit.Dp,
     content: @Composable (PaddingValues) -> Unit,
 ) {
-    // 电台页自身有在播卡片，不再叠一条胶囊（即使后台还留着上一次播客进度）。
-    val hasBar = state.view != ExView.Radio && (state.nowPlaying != null || state.radioOnAir != null)
+    val hasBar = state.nowPlaying != null || state.radioOnAir != null
     Box(Modifier.fillMaxSize()) {
-        // 不再给整页录 LayerBackdrop：底栏 / 迷你条 / 浮层都是实底（opaqueFill）不采样后景，
-        // 页内玻璃面本来也拿不到 backdrop（见下），整页 `layerBackdrop` 每帧会白白多录一个全屏
-        // 图层（首帧换页时尤其贵）。只有设置页的材质样张保留局部小 backdrop（自建、自消费）。
-        // 页内玻璃面退回 AGSL 高光兜底；同时避免同层「录制 + drawBackdrop」的 HWUI RenderNode 自引用。
+        // 页内组件不再各自录整页 backdrop：一级页外壳只把「页面层」录成一份 LayerBackdrop 交给底部 chrome
+        //（底栏 / 迷你条 / 搜索钮）做清透玻璃采样，chrome 自己不在录制层里，不存在同层录制 + 采样自引用。
+        // 页内玻璃面仍退回高光 + 实底兜底，避免每张卡片都触发一次离屏采样。
         CompositionLocalProvider(LocalExBackdrop provides null) {
             ExAmbient(ExAmbientMode.Page, Modifier.matchParentSize())
-            val reserved = 64.dp + 10.dp + (if (hasBar) 56.dp + 10.dp else 0.dp) + 12.dp
-            // 底部 chrome 不再压着页面内容：把视口高度让到悬浮迷你条 / 底栏之上，
-            // 列表滚到底时最后一行完整可见，也不会出现「看得到却被迷你条抢走点击」的半遮挡行。
-            Box(Modifier.fillMaxSize().padding(bottom = navBottom + reserved)) {
-                content(PaddingValues(top = statusTop, bottom = 0.dp))
+            val chromeReserve = if (state.view == ExView.Settings) 12.dp else 64.dp + 8.dp + 12.dp + (if (hasBar) 64.dp + 10.dp else 0.dp)
+            // 页面保持全高并滚到悬浮面板下方：面板外圈（底栏 / 迷你条 / 搜索钮之间的空隙）
+            // 不能出现一块把内容硬裁掉的矩形留白；底部只通过列表 contentPadding 预留 chromeReserve，
+            // 让内容在滚动时真正从清透玻璃后面经过、滚到底时最后一行仍能完整露在面板上方。
+            Box(Modifier.fillMaxSize()) {
+                content(PaddingValues(top = statusTop, bottom = navBottom + chromeReserve))
             }
         }
         // 状态栏安全区：滚动内容从顶栏下方穿过状态栏时由渐隐遮住。颜色取「surface 叠 10% glowA」——
@@ -556,6 +676,22 @@ private fun ExTabScaffold(
                     )
                 )
         )
+    }
+}
+
+/**
+ * 根层底部 chrome：固定悬浮的迷你播放条 + 底栏 + 长按菜单。
+ * 挂在页面转场之外后，切页/返回只移动页面内容，底栏不跟着横滑；迷你条出现/收起也只做原地淡入上移。
+ */
+@Composable
+private fun ExBottomChrome(
+    state: ExUiState,
+    send: (ExIntent) -> Unit,
+    navBottom: androidx.compose.ui.unit.Dp,
+) {
+    val motionOn = LocalExpressiveMotion.current
+    val hasBar = state.nowPlaying != null || state.radioOnAir != null
+    Box(Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -564,7 +700,24 @@ private fun ExTabScaffold(
                 .padding(bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (hasBar) ExMiniBar(state = state, send = send)
+            AnimatedVisibility(
+                visible = hasBar,
+                enter = if (motionOn) {
+                    fadeIn(tween(Motion.CONTROL, easing = Motion.Decel)) +
+                        slideInVertically(tween(Motion.CONTROL, easing = Motion.Decel)) { it / 3 }
+                } else {
+                    EnterTransition.None
+                },
+                exit = if (motionOn) {
+                    fadeOut(tween(Motion.FAST, easing = Motion.Accel)) +
+                        slideOutVertically(tween(Motion.FAST, easing = Motion.Accel)) { it / 3 }
+                } else {
+                    ExitTransition.None
+                },
+                label = "exMiniBar",
+            ) {
+                ExMiniBar(state = state, send = send)
+            }
             ExDock(state = state, send = send)
         }
         // 底栏长按上下文菜单：画在底栏之上、Sheet 之下（Sheet 在根层，会盖住它）。

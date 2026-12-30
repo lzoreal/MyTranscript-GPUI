@@ -22,6 +22,8 @@ use serde_json::{Value, json};
 
 const SAMPLE_MANIFEST: &str = include_str!("../../../assets/plugin-samples/archive-audio/manifest.json");
 const SAMPLE_ENTRY: &str = include_str!("../../../assets/plugin-samples/archive-audio/main.mjs");
+const MUSIC_HOME_MANIFEST: &str = include_str!("../../../assets/plugin-samples/music-home/manifest.json");
+const MUSIC_HOME_ENTRY: &str = include_str!("../../../assets/plugin-samples/music-home/main.mjs");
 const AGP_PLUGIN_VERSION: jint = 1;
 
 struct AndroidKeystoreProtector {
@@ -184,6 +186,8 @@ fn summary_json(summary: &PluginSummary) -> Value {
         "signaturePublicKey": summary.signature_public_key,
         "permissions": summary.permissions.iter().map(|p| permission_name(*p)).collect::<Vec<_>>(),
         "grantedPermissions": summary.granted_permissions.iter().map(|p| permission_name(*p)).collect::<Vec<_>>(),
+        "musicHome": summary.music_home,
+        "lxCompat": summary.lx_compat,
     })
 }
 
@@ -325,6 +329,27 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeInst
         std::fs::write(staging.join("archive-audio/main.mjs"), SAMPLE_ENTRY)
             .map_err(|err| format!("写入示例脚本失败：{err}"))?;
         let result = manager.install_from_dir(&staging.join("archive-audio"));
+        let _ = std::fs::remove_dir_all(&staging);
+        let summary = result.map_err(|err| err.to_string())?;
+        Ok(summary_json(&summary))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeInstallMusicHome<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+) -> jstring {
+    guard(&mut env, || {
+        let manager = current_manager()?;
+        let staging = manager.config().data_dir.join("sample-staging-music-home");
+        std::fs::create_dir_all(staging.join("music-home"))
+            .map_err(|err| format!("创建音乐首页暂存目录失败：{err}"))?;
+        std::fs::write(staging.join("music-home/manifest.json"), MUSIC_HOME_MANIFEST)
+            .map_err(|err| format!("写入音乐首页清单失败：{err}"))?;
+        std::fs::write(staging.join("music-home/main.mjs"), MUSIC_HOME_ENTRY)
+            .map_err(|err| format!("写入音乐首页脚本失败：{err}"))?;
+        let result = manager.install_from_dir(&staging.join("music-home"));
         let _ = std::fs::remove_dir_all(&staging);
         let summary = result.map_err(|err| err.to_string())?;
         Ok(summary_json(&summary))

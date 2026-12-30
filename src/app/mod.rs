@@ -904,3 +904,4 @@ mod tests {
         assert_eq!(got.iter().filter(|x| x.as_str() == "home").count(), 1);
     }
 }
+mod music_home;

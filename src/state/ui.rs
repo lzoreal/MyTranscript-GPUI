@@ -25,6 +25,46 @@ pub struct RadioDetailUi {
     pub requested_for: String,
 }
 
+/// 音乐首页（原生页面）：账号扫码登录、歌单、原生搜索与歌词状态（仅会话内有效）。
+#[derive(Clone, Default)]
+pub struct MusicUi {
+    pub loaded: bool,
+    pub plugin_id: String,
+    /// 当前选中的平台：netease / qq。
+    pub provider: String,
+    pub loading_home: bool,
+    pub home_seq: u64,
+    pub accounts: Vec<crate::services::music_home::MusicAccount>,
+    pub account_error: Option<String>,
+    pub qr: Option<crate::services::music_home::LoginQr>,
+    pub qr_loading: bool,
+    pub qr_seq: u64,
+    pub qr_status: String,
+    pub qr_error: Option<String>,
+    pub playlists_loading: bool,
+    pub playlists_error: Option<String>,
+    pub playlists_seq: u64,
+    pub playlists: Vec<crate::services::music_home::MusicPlaylist>,
+    pub active_playlist: Option<crate::services::music_home::MusicPlaylist>,
+    pub tracks_loading: bool,
+    pub tracks_error: Option<String>,
+    pub tracks_seq: u64,
+    pub tracks: Vec<crate::services::music_home::MusicTrack>,
+    pub query: String,
+    pub search_loading: bool,
+    pub search_searched: bool,
+    pub search_error: Option<String>,
+    pub search_seq: u64,
+    pub search_results: Vec<crate::services::music_home::MusicTrack>,
+    pub playing_id: Option<String>,
+    pub play_error: Option<String>,
+    pub lyrics: Vec<mt_core::lyrics::LyricLine>,
+    pub lyrics_episode_id: Option<String>,
+    pub lyrics_loading: bool,
+    pub lyrics_error: Option<String>,
+    pub lyrics_seq: u64,
+}
+
 /// 音源页（声明式音源插件）：搜索框、筛选、结果与作品详情加载态（仅会话内有效）。
 #[derive(Clone, Default)]
 pub struct AudioUi {
@@ -45,6 +85,7 @@ pub struct AudioUi {
     pub detail_tracks: Vec<mt_core::audio_plugins::AudioTrack>,
     pub search_seq: u64,
     pub detail_seq: u64,
+    pub music: MusicUi,
 }
 
 pub struct Ui {

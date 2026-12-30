@@ -13,6 +13,7 @@ mod episode_console;
 mod intensive;
 mod live;
 mod mindmap;
+mod music_overlay;
 mod overlay;
 mod overview;
 mod p20panel;

@@ -39,6 +39,7 @@ const BOOTSTRAP_JS: &str = r#"
     commands: new Map(),
     triggers: new Map(),
     ui: null,
+    music: null,
   };
   globalThis.__myt_state = state;
 
@@ -211,6 +212,14 @@ const BOOTSTRAP_JS: &str = r#"
     ui: {
       register(view) {
         state.ui = view;
+      },
+    },
+    music: {
+      register(impl) {
+        if (!impl || typeof impl !== "object") {
+          throw new TypeError("music.register expects an implementation object");
+        }
+        state.music = impl;
       },
     },
   };
@@ -971,6 +980,9 @@ const BOOTSTRAP_JS: &str = r#"
     if (!state.ui && plugin.ui && typeof plugin.ui === "object") {
       state.ui = plugin.ui;
     }
+    if (!state.music && plugin.music && typeof plugin.music === "object") {
+      state.music = plugin.music;
+    }
     return true;
   };
 
@@ -993,6 +1005,18 @@ const BOOTSTRAP_JS: &str = r#"
         throw new Error("unknown command: " + String(payload.id));
       }
       const result = await command.handler(payload.args === undefined ? {} : payload.args);
+      return JSON.stringify(result === undefined ? null : result);
+    }
+    if (method.startsWith("music.")) {
+      if (!state.music) {
+        throw new Error("plugin did not register a music home provider");
+      }
+      const name = method.slice("music.".length);
+      const fn = state.music[name];
+      if (typeof fn !== "function") {
+        throw new Error("music home provider does not implement `" + name + "`");
+      }
+      const result = await fn(payload);
       return JSON.stringify(result === undefined ? null : result);
     }
     if (method.startsWith("sources.")) {
@@ -1073,6 +1097,7 @@ export const sources = api.sources;
 export const commands = api.commands;
 export const triggers = api.triggers;
 export const ui = api.ui;
+export const music = api.music;
 export default api;
 "#;
 

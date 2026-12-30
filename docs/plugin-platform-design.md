@@ -150,7 +150,8 @@ export default {
 宿主 API 按能力域拆成模块，而不是一个全局对象：
 
 - `sources`：音乐 / 有声书音源的 `search`、`getDetail`、`getTracks`、`getStream`，可选 `getLyrics`、`getCover`、`getPlaylists`。
-- `http`：受控网络请求；支持 GET / POST、headers、query、body、form / formData、超时、取消、响应体上限；重定向和私网地址逐跳校验。
+- `music`：原生音乐首页提供者（清单声明 `music: { "home": true }`，需 `audio.music`、`network.http`、`credentials` 与 QuickJS）；`ctx.music.register({ accounts, loginQr, loginPoll, logout, playlists, playlistTracks, search, lyrics })`，宿主通过 `music.*` 调用命名空间访问。音乐插件只负责账号、歌单、搜索与歌词；播放直链由宿主调用已启用的落雪兼容插件 `sources.getStream` 解析。
+- `http`：受控网络请求；支持 GET / POST、headers、query、body、form / formData、超时、取消、响应体上限、`followRedirects`（可 false 手动处理 3xx）与 `responseEncoding: "base64"`（返回 `bodyBase64`，用于二维码图片）；重定向和私网地址逐跳校验，多值 `set-cookie` 以换行拼接。
 - `storage`：插件命名空间 KV / 结构化存储，带 `schemaVersion` 与迁移钩子。
 - `credentials`：插件专属 Cookie 罐和密钥存储；只能访问自己的命名空间。
 - `library` / `transcript` / `player` / `settings`：业务能力域 API，按权限分为 `.read` / `.write`。
@@ -295,6 +296,9 @@ export default {
 - **宿主插槽与受保护全局浮层**：协议新增 `ui.slots`（`settings.plugins/player.footer/library.header/discover.banner`）与 `ui.overlays`（1–4 条合法标识，需 `ui.overlay` 权限）；管理器提供 `render_slot` / `render_overlays`（仅已启用、QuickJS、已授权且声明的插件，逐个校验渲染结果，失败跳过）。桌面端设置页渲染 `settings.plugins`，发现页顶部挂载 `discover.banner`，播客库页顶部挂载 `library.header`，迷你播放器上方挂载 `player.footer`；窗口内以受保护全局浮层显示插件卡片（固定归属「插件 · 名称」与关闭入口、本次运行隐藏，层级低于权限确认层与标题栏）；Android 设置页插件区渲染 `settings.plugins` 与浮层，并在发现页/播客页/迷你播放条对齐挂载 `discover.banner`/`library.header`/`player.footer`（共用 `HostSlot` 组件，组件事件携带 slot/overlay 后自动刷新）。
 - **插件宿主进程加固**：桌面/管理器启动的插件宿主子进程清空继承环境，仅保留系统运行所需变量（`SYSTEMROOT`/`WINDIR`/`PATH`/`TEMP`/`TMP`/`HOME`/语言变量），工作目录固定为宿主程序目录，不继承主程序 stderr；Windows 下以 `CREATE_NO_WINDOW` 启动，退出或 drop 时显式 kill + wait。
 
+- **音乐首页插件（网易云 / QQ 音乐）**：内置示例 `music-home`（清单 `music.home=true`）；插件实现网易云与 QQ 音乐二维码登录/轮询/退出、账号信息、歌单列表与歌单曲目、双平台搜索以及官方歌词接口；QQ 音乐二维码采用二进制响应并以 `data:image/png;base64` 返回，登录走 `ptqrlogin → oauth2 authorize → QQLogin` 获取会话。桌面与 Android 的原生音源页在检测到已启用且已授权的 `music_home` 插件时切换为原生音乐首页（平台切换、扫码登录/二维码展示、歌单、原生搜索），旧音源页自动过滤 `music_home` 插件避免重复出现。点击曲目由宿主调用落雪插件 `sources.getStream` 取链后进入原生播放队列；桌面原生播放器覆盖层与 Android 原生音乐播放页展示封面首字、标题/歌手、进度、播放控制与同步歌词（宿主解析 LRC 并按播放进度高亮当前行）。桌面设置页与 Android 插件设置区均提供「安装音乐首页」入口（Android 通过 `nativeInstallMusicHome` / `installMusicHome` 复用同一份内嵌脚本）；Android 插件摘要 JSON 同步暴露 `musicHome` / `lxCompat` 字段。
+
 ### 待做
 
 - 示例 Internet Archive 在线接口在当前网络环境不可直连，真实在线链路由需在可访问网络补验；离线嵌入式/单元测试已覆盖。
+- 网易云 / QQ 音乐真实账号扫码登录后的歌单链路仅用公开接口形态与二维码生成验证，需真实账号扫码复核；QQ 曲目在部分落雪源上可能取链超时，需继续观察并在界面给出可切换/重试反馈。

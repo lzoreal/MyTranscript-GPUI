@@ -76,6 +76,7 @@ pub fn platform_audio_plugins() -> Vec<AudioPluginDoc> {
         return Vec::new();
     };
     list.iter()
+        .filter(|summary| !summary.music_home)
         .filter_map(|summary| audio_media(summary).map(|media| platform_doc(summary, media)))
         .collect()
 }
@@ -328,6 +329,8 @@ mod tests {
                 api_compatibility: "1".into(),
                 permissions: vec![Permission::AudioMusic],
                 granted_permissions: vec![Permission::AudioMusic, Permission::NetworkHttp],
+                music_home: false,
+                lx_compat: false,
             },
             model::MEDIA_MUSIC,
         );

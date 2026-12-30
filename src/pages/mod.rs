@@ -16,6 +16,7 @@ mod home;
 mod inbox;
 mod library;
 mod list;
+mod music_home;
 mod queue;
 mod search;
 

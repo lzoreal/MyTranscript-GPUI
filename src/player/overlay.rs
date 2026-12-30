@@ -57,6 +57,9 @@ impl AppState {
         let Some(ep) = self.current_episode().cloned() else {
             return div().absolute().top_0().left_0().size_full().bg(p.bg);
         };
+        if ep.id.starts_with("audiomusic:") {
+            return self.player_overlay_music(p, &ep, cx);
+        }
         if self.library.live() {
             return self.live_overlay(p, cx);
         }

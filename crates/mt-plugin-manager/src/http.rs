@@ -72,6 +72,14 @@ pub fn execute_http(policy: &HttpPolicy, params: &Value) -> Result<Value, RpcErr
         .unwrap_or(policy.timeout.as_millis() as u64)
         .clamp(500, policy.timeout.as_millis() as u64);
     let timeout = Duration::from_millis(timeout_ms);
+    let follow_redirects = params
+        .get("followRedirects")
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
+    let binary_response = params
+        .get("responseEncoding")
+        .and_then(Value::as_str)
+        .is_some_and(|enc| enc.eq_ignore_ascii_case("base64"));
 
     let mut method = method;
     let mut redirects = 0usize;
@@ -84,7 +92,7 @@ pub fn execute_http(policy: &HttpPolicy, params: &Value) -> Result<Value, RpcErr
 
         let response = send_request(&agent, &method, &url, &headers, body.as_deref())?;
         let status = response.status();
-        if matches!(status, 301 | 302 | 303 | 307 | 308) {
+        if matches!(status, 301 | 302 | 303 | 307 | 308) && follow_redirects {
             redirects += 1;
             if redirects > policy.max_redirects {
                 return Err(RpcError::new(
@@ -120,12 +128,16 @@ pub fn execute_http(policy: &HttpPolicy, params: &Value) -> Result<Value, RpcErr
             ));
         }
         let body_text = String::from_utf8_lossy(&bytes).into_owned();
-        return Ok(json!({
+        let mut reply = json!({
             "status": status,
             "headers": response_headers,
             "body": body_text,
             "url": url.as_str(),
-        }));
+        });
+        if binary_response {
+            reply["bodyBase64"] = Value::String(base64_encode(&bytes));
+        }
+        return Ok(reply);
     }
 }
 
@@ -212,11 +224,35 @@ fn parse_body(value: Option<&Value>) -> Option<String> {
 fn collect_headers(response: &ureq::Response) -> Map<String, Value> {
     let mut headers = Map::new();
     for name in response.headers_names() {
-        if let Some(value) = response.header(&name) {
-            headers.insert(name.to_ascii_lowercase(), Value::String(value.to_string()));
+        let values = response.all(&name);
+        if values.is_empty() {
+            continue;
         }
+        // Set-Cookie 可能有多个，用换行拼接，插件侧按行解析；其余头以逗号合并。
+        let joined = if name.eq_ignore_ascii_case("set-cookie") {
+            values.join("\n")
+        } else {
+            values.join(", ")
+        };
+        headers.insert(name.to_ascii_lowercase(), Value::String(joined));
     }
     headers
+}
+
+fn base64_encode(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = *chunk.get(1).unwrap_or(&0) as u32;
+        let b2 = *chunk.get(2).unwrap_or(&0) as u32;
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((n >> 18) & 63) as usize] as char);
+        out.push(TABLE[((n >> 12) & 63) as usize] as char);
+        out.push(if chunk.len() > 1 { TABLE[((n >> 6) & 63) as usize] as char } else { '=' });
+        out.push(if chunk.len() > 2 { TABLE[(n & 63) as usize] as char } else { '=' });
+    }
+    out
 }
 
 /// 校验 URL 为公网 HTTPS 地址；DNS 解析结果中任一非公网地址都会拒绝。

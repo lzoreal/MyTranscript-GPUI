@@ -100,6 +100,7 @@ class PluginHostService : Service() {
         "status" -> startStatusJson()
         "list" -> PluginPlatformBridge.nativeList()
         "installSample" -> PluginPlatformBridge.nativeInstallSample()
+        "installMusicHome" -> PluginPlatformBridge.nativeInstallMusicHome()
         "installDir" -> PluginPlatformBridge.nativeInstallDir(args.getString("dir"))
         "installZip" -> PluginPlatformBridge.nativeInstallZip(args.getString("zip"))
         "installLxScript" -> PluginPlatformBridge.nativeInstallLxScript(args.getString("path"))

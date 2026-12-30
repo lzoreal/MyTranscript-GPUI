@@ -17,7 +17,7 @@ import com.myt.cover.reader.VocabStatus
 import java.util.Locale
 
 /** 主题内的一级画面。 */
-enum class ExView { Home, Me, Inbox, History, Stats, Radio, LocalFiles, Notes, Favorites, Downloads, Discover, YearEnd, AllShows, Library, Calendar, ShowDetail, EpisodeDetail, Search, Player, Transcript, Video, Cards, Settings }
+enum class ExView { Home, Me, Inbox, History, Stats, Radio, LocalFiles, Notes, Favorites, Downloads, Discover, YearEnd, AllShows, Library, Calendar, ShowDetail, EpisodeDetail, Search, Player, Transcript, Video, Cards, Settings, AudioSources }
 
 /** 节目详情单集筛选（对应经典 ShowScreen 的 最新/最早/未听/已下载 四枚芯片）。 */
 enum class ExShowTab(val label: String) { New("最新"), Old("最早"), Unheard("未听"), Offline("已下载") }
@@ -1109,7 +1109,46 @@ data class ExYearPreview(
  */
 @Immutable
 /** ExUiState 的扩展字段分组（全部默认值，旧状态构造无需改动）。 */
+/** 插件化音源页的只读展示模型（协议镜像 data/AudioPluginRules，不进入播客库列表）。 */
+data class ExAudioPlugin(val id: String, val name: String, val media: String)
+
+data class ExAudioWork(
+    val pluginId: String,
+    val pluginName: String,
+    val id: String,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val cover: String,
+    val stream: String,
+    val durationLabel: String,
+)
+
+data class ExAudioTrack(
+    val pluginId: String,
+    val workId: String,
+    val id: String,
+    val title: String,
+    val artist: String,
+    val durationLabel: String,
+    val stream: String,
+)
+
 data class ExUiExtras(
+    val audioQuery: String = "",
+    val audioPluginFilter: String = "",
+    val audioMediaFilter: String = "",
+    val audioPlugins: List<ExAudioPlugin> = emptyList(),
+    val audioLoading: Boolean = false,
+    val audioSearched: Boolean = false,
+    val audioError: String? = null,
+    val audioWorks: List<ExAudioWork> = emptyList(),
+    val audioDetail: ExAudioWork? = null,
+    val audioDetailTracks: List<ExAudioTrack> = emptyList(),
+    val audioDetailLoading: Boolean = false,
+    val audioDetailError: String? = null,
+    val musicHomeAvailable: Boolean = false,
+    val musicHome: com.myt.cover.feature.musichome.MusicHomeController? = null,
     val sleepRemainingMin: Int? = null,
     val sleepFade: Boolean = true,
     val skipSilence: Boolean = false,
@@ -1159,6 +1198,8 @@ data class ExUiExtras(
     /** 当前激活主题的 assets 目录绝对路径（主题包自带背景图/字体从这里读）。 */
     val activeCustomThemeAssetsDir: String? = null,
     val customThemeError: String? = null,
+    /** 息屏歌词开关（仅小米 HyperOS 生效）；主构造函数已接近 JVM 255 槽上限，放扩展分组。 */
+    val moduleAodLyrics: Boolean = true,
 )
 
 /** 设置页「我的主题」一行：主题库里的已安装主题。 */
@@ -1168,8 +1209,21 @@ data class ExCustomTheme(
     val name: String,
     val author: String = "",
     val hasAssets: Boolean = false,
+    val readonly: Boolean = false,
 )
 
+val ExUiState.audioQuery: String get() = extras.audioQuery
+val ExUiState.audioPluginFilter: String get() = extras.audioPluginFilter
+val ExUiState.audioMediaFilter: String get() = extras.audioMediaFilter
+val ExUiState.audioPlugins: List<ExAudioPlugin> get() = extras.audioPlugins
+val ExUiState.audioLoading: Boolean get() = extras.audioLoading
+val ExUiState.audioSearched: Boolean get() = extras.audioSearched
+val ExUiState.audioError: String? get() = extras.audioError
+val ExUiState.audioWorks: List<ExAudioWork> get() = extras.audioWorks
+val ExUiState.audioDetail: ExAudioWork? get() = extras.audioDetail
+val ExUiState.audioDetailTracks: List<ExAudioTrack> get() = extras.audioDetailTracks
+val ExUiState.audioDetailLoading: Boolean get() = extras.audioDetailLoading
+val ExUiState.audioDetailError: String? get() = extras.audioDetailError
 val ExUiState.sleepRemainingMin: Int? get() = extras.sleepRemainingMin
 val ExUiState.sleepFade: Boolean get() = extras.sleepFade
 val ExUiState.skipSilence: Boolean get() = extras.skipSilence
@@ -1210,6 +1264,7 @@ val ExUiState.activeCustomThemeId: String? get() = extras.activeCustomThemeId
 val ExUiState.activeCustomThemeJson: String? get() = extras.activeCustomThemeJson
 val ExUiState.activeCustomThemeAssetsDir: String? get() = extras.activeCustomThemeAssetsDir
 val ExUiState.customThemeError: String? get() = extras.customThemeError
+val ExUiState.moduleAodLyrics: Boolean get() = extras.moduleAodLyrics
 
 data class ExUiState(
     /** 近一轮新增的播放增强 / 下载自动化 / 节目偏好 / 搜索文字稿 / 浮层引用等扩展字段；独立分组避免主构造函数超过 JVM 255 槽上限。 */
@@ -2086,6 +2141,7 @@ sealed interface ExIntent {
     data object ClearAllCaches : ExIntent
     // ---- 设置：悬浮字幕 / 广告区间跳过 ----
     data class SetModuleFloat(val on: Boolean) : ExIntent
+    data class SetModuleAodLyrics(val on: Boolean) : ExIntent
     data class SetSkipAds(val on: Boolean) : ExIntent
     data class SetSkipLevel(val level: SkipLevel) : ExIntent
     // ---- 设置：数据导出 / 导入 / 清除（二次确认）----
@@ -2121,6 +2177,15 @@ sealed interface ExIntent {
     data object InstallPluginFromFile : ExIntent
     data class ToggleInstalledPlugin(val id: String) : ExIntent
     data class RemoveInstalledPlugin(val id: String) : ExIntent
+    // ---- 插件化音源（搜索 / 详情 / 播放）----
+    data object OpenAudioSources : ExIntent
+    data class SetAudioQuery(val query: String) : ExIntent
+    data class SetAudioPluginFilter(val pluginId: String) : ExIntent
+    data class SetAudioMediaFilter(val media: String) : ExIntent
+    data object SearchAudioSources : ExIntent
+    data class OpenAudioWork(val pluginId: String, val workId: String) : ExIntent
+    data object CloseAudioDetail : ExIntent
+    data class PlayAudioTrack(val pluginId: String, val workId: String, val trackId: String) : ExIntent
     // ---- 设置：关于（项目主页在宿主里交给浏览器；开源许可原地展开 / 收起）----
     data object OpenProjectHomepage : ExIntent
     data object ToggleLicenses : ExIntent

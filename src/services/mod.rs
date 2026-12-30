@@ -9,3 +9,4 @@ pub mod plugins;
 pub mod radio_catalog;
 pub mod wallpaper;
 pub mod year_end;
+pub mod music_home;

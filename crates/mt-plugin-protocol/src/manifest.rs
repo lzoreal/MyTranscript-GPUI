@@ -66,6 +66,14 @@ pub struct Compatibility {
     pub musicfree: bool,
 }
 
+/// 音乐首页能力声明：插件向宿主原生音乐页提供账号登录、歌单与原生搜索数据。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginMusicSpec {
+    #[serde(default)]
+    pub home: bool,
+}
+
 /// 旧版声明式清单解析后可能没有这些字段；新清单必须显式给出。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -86,6 +94,9 @@ pub struct PluginManifest {
     pub compatibility: Compatibility,
     #[serde(default)]
     pub ui: PluginUiSpec,
+    /// 声明为宿主原生音乐首页的数据提供者（账号 / 歌单 / 搜索）；音源与歌词由 LX 插件解析。
+    #[serde(default)]
+    pub music: PluginMusicSpec,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audio_source: Option<AudioSourceSpec>,
     /// 后台 / 生命周期触发规则；非空时必须声明 background 权限。
@@ -229,6 +240,20 @@ impl PluginManifest {
                 return Err(format!(
                     "compatibility.{label} 需要申请 audio.music 或 audio.audiobook 权限"
                 ));
+            }
+        }
+        if self.music.home {
+            if self.runtime != RuntimeKind::QuickJs {
+                return Err("声明 music.home 仅支持 runtime=quickjs".into());
+            }
+            if !self.permissions.contains(&Permission::AudioMusic) {
+                return Err("声明 music.home 的插件必须申请 audio.music 权限".into());
+            }
+            if !self.permissions.contains(&Permission::NetworkHttp) {
+                return Err("声明 music.home 的插件必须申请 network.http 权限".into());
+            }
+            if !self.permissions.contains(&Permission::Credentials) {
+                return Err("声明 music.home 的插件必须申请 credentials 权限（登录态保存）".into());
             }
         }
         if !self.triggers.is_empty() && !self.permissions.contains(&Permission::Background) {
@@ -393,6 +418,7 @@ pub fn migrate_legacy_manifest(raw: &str) -> Result<PluginManifest, String> {
         permissions,
         compatibility: Compatibility::default(),
         ui: PluginUiSpec::default(),
+        music: PluginMusicSpec::default(),
         audio_source: Some(audio_source),
         triggers: Vec::new(),
         author: old.author,
@@ -457,6 +483,7 @@ mod tests {
             permissions: vec![Permission::NetworkHttp, Permission::AudioMusic],
             compatibility: Compatibility::default(),
             ui: PluginUiSpec::default(),
+            music: PluginMusicSpec::default(),
             audio_source: None,
             triggers: Vec::new(),
             author: "test".into(),

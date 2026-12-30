@@ -303,6 +303,10 @@ impl AppState {
     }
 
     pub(in crate::pages) fn page_audio(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
+        self.music_ensure_loaded(cx);
+        if !self.ui.audio().music.plugin_id.is_empty() {
+            return self.page_music_home(p, cx);
+        }
         self.audio_ensure_plugins();
         let plugins_snapshot = self.ui.audio().plugins.clone();
         let active_plugin = self.ui.audio().active_plugin.clone();

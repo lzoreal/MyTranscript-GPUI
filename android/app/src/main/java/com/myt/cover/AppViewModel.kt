@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.myt.cover.data.SyncTheme
 import com.myt.cover.data.CatalogRepository
 import com.myt.cover.data.CacheInfo
 import com.myt.cover.data.AtomicFiles
@@ -48,12 +49,12 @@ import com.myt.cover.data.AudioPluginEngine
 import com.myt.cover.data.AudioTrack
 import com.myt.cover.data.AudioWork
 import com.myt.cover.data.InstalledPlugin
-import com.myt.cover.feature.audiosources.AudioSourcesController
 import com.myt.cover.data.PluginRules
 import com.myt.cover.data.WebDavSecretStore
 import com.myt.cover.data.LibraryRules
 import com.myt.cover.data.LocalAudio
 import com.myt.cover.data.LocalFilesCodec
+import com.myt.cover.feature.audiosources.AudioSourcesController
 import com.myt.cover.feature.playback.AndroidPlaybackCommands
 import com.myt.cover.feature.ai.AIController
 import com.myt.cover.feature.ai.AiEpisode
@@ -179,7 +180,6 @@ import com.myt.cover.data.RssFeed
 import com.myt.cover.data.RssItem
 import com.myt.cover.data.SyncPrefs
 import com.myt.cover.data.SyncSnapshot
-import com.myt.cover.data.SyncTheme
 import com.myt.cover.theme.expressive.ExpressivePrefs
 import com.myt.cover.data.TranscriptRepository
 import com.myt.cover.data.TranscriptSearchHitData
@@ -208,6 +208,9 @@ import com.myt.cover.playback.ListeningSummary
 import com.myt.cover.playback.PlaybackRules
 import com.myt.cover.playback.PlaybackUiState
 import com.myt.cover.playback.StatsRules
+import com.myt.cover.playback.XiaomiFocusLyricController
+import com.myt.cover.playback.XiaomiFocusLyricFrame
+import com.myt.cover.playback.XiaomiFocusLyricPublisher
 import com.myt.cover.reader.AdEdit
 import com.myt.cover.reader.AdRange
 import com.myt.cover.reader.AdScan
@@ -414,6 +417,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val moduleVideo: Boolean get() = settingsState.moduleVideo
     val moduleLocal: Boolean get() = settingsState.moduleLocal
     val moduleLiveAsr: Boolean get() = settingsState.moduleLiveAsr
+    val moduleAodLyrics: Boolean get() = settingsState.moduleAodLyrics
     /** 实时字幕提前量（秒）：0 表示只跟随播放；运行中的实时识别每轮动态读取。 */
     val advanceSecs: Int get() = settingsState.advanceSecs
     val proxyMode: String get() = settingsState.netMode
@@ -785,6 +789,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** ICY StreamTitle 解析结果；只在标题真正变化时更新，避免跟随 500ms 进度 tick 触发底栏重组。 */
     val radioIcyNowPlaying: RadioNowPlaying? get() = radioState.icyNowPlaying
     internal val radioLyricsRepo = RadioLyricsRepository()
+    /** 当前锁定到系统媒体卡片（锁屏）的歌词行；null 表示显示原始曲目信息。 */
+    private var radioLyricTitle: String? = null
+    /** 电台在播歌曲的小米 HyperOS 息屏歌词（AOD + 超级岛文字）；非 HyperOS 自动静默。 */
+    internal val aodLyricController: XiaomiFocusLyricController by lazy {
+        XiaomiFocusLyricController(
+            scope = viewModelScope,
+            moduleEnabled = { prefs.moduleAodLyrics },
+            currentStation = { radioState.activeStation },
+            currentNowPlaying = { RadioNowPlayingRules.merge(radioState.apiNowPlaying, radioState.icyNowPlaying) },
+            isPlaying = {
+                val st = radioState.activeStation
+                st != null && playbackState.currentMediaId == radioController.mediaId(st) && playbackState.isPlaying
+            },
+            fetchVersions = { artist, title -> radioLyricsRepo.fetchVersions(artist, title) },
+            sink = XiaomiFocusLyricPublisher(getApplication()),
+            onFrame = { frame ->
+                viewModelScope.launch(Dispatchers.Main.immediate) { applyRadioLyricMetadata(frame) }
+            },
+        )
+    }
     // ---------- 学习卡片插件（委托 PluginController） ----------
     private var pluginState by mutableStateOf(PluginState(cardsEnabled = prefs.pluginCardsEnabled))
         private set
@@ -801,6 +825,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val pluginCardsEnabled: Boolean get() = pluginState.cardsEnabled
     /** 第三方插件清单（声明式，不执行脚本）；安装后只在宿主授权范围内展示。 */
     val installedPlugins: List<InstalledPlugin> get() = pluginState.installed
+
     // ---------- 插件化音源（音乐 / 有声书）----------
     private val builtinAudioPlugins: List<InstalledPlugin> by lazy { AudioPluginEngine.loadBuiltins(getApplication()) }
     private var platformAudioRev by mutableStateOf(0)
@@ -815,6 +840,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** 每 2.5 秒把真实书库 / 设置 / 播放器快照写入插件宿主，并落实插件写命令。 */
     private fun startPlatformCapabilityBridge() {
         viewModelScope.launch {
+            // 让构造函数中的其余 lazy 属性（libraryResolver 等）先完成初始化，再读取能力快照。
+            delay(1)
             while (isActive) {
                 val snapshot = platformCapabilitySnapshot()
                 val commands = withContext(Dispatchers.IO) {
@@ -964,12 +991,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-
     /** 刷新共享插件平台中已启用的 JS 音源（IO 线程访问 :plugin_host）。 */
     fun refreshPlatformAudioSources() {
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { com.myt.cover.plugin.PluginPlatformAudio.refresh(getApplication()) }
-            withContext(Dispatchers.Main) { platformAudioRev += 1 }
+            runCatching { com.myt.cover.plugin.PluginMusicHome.refresh(getApplication()) }
+            withContext(Dispatchers.Main) {
+                platformAudioRev += 1
+                musicHomeController.onPluginRevisionChanged()
+            }
         }
     }
 
@@ -998,6 +1028,52 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     internal fun audioPluginEpisodesByShowMap(): Map<String, List<Episode>> {
         audioLibraryRev
         return audioPluginEpisodesByIdMap.values.groupBy { it.showId }
+    }
+
+    internal val musicHomeController: com.myt.cover.feature.musichome.MusicHomeController by lazy {
+        com.myt.cover.feature.musichome.MusicHomeController(
+            scope = viewModelScope,
+            onPlayTrack = { track, url -> playMusicTrack(track, url) },
+            onToast = { msg -> toast(msg) },
+            contextProvider = { getApplication() },
+        )
+    }
+
+    private fun registerMusicEpisode(track: com.myt.cover.plugin.MusicTrack, stream: String): Episode {
+        val providerLabel = when (track.provider) {
+            "netease" -> "网易云音乐"
+            "qq" -> "QQ 音乐"
+            else -> "音乐"
+        }
+        val showLabel = if (track.artist.isBlank()) providerLabel else "$providerLabel · ${track.artist}"
+        val rawShow = "music:${track.provider}:${track.artist}"
+        val showId = if (rawShow.length <= 120) rawShow else rawShow.take(120)
+        val show = audioPluginShowsById.getOrPut(showId) {
+            Show(
+                id = showId, slug = showId, name = showLabel.take(80), host = "", freq = "", cat = "",
+                c1 = 0xFF2E7D7B, c2 = 0xFF1F5F5D, mono = providerLabel.take(2), unread = 0,
+                description = track.album, latestDurationSec = 0, external = true,
+            )
+        }
+        val id = "music:${track.provider}:${track.id}"
+        val ep = Episode(
+            id = id, showId = show.id, title = track.title.ifBlank { "未命名" }, dateLabel = "",
+            durationSec = track.duration.coerceAtLeast(0), audioUrl = stream, description = track.artist,
+            external = true, artworkUrl = track.coverUrl,
+        )
+        if (audioPluginEpisodesByIdMap.size >= 240 && id !in audioPluginEpisodesByIdMap) {
+            audioPluginEpisodesByIdMap.keys.firstOrNull()?.let { audioPluginEpisodesByIdMap.remove(it) }
+        }
+        audioPluginEpisodesByIdMap[id] = ep
+        audioLibraryRev += 1
+        return ep
+    }
+
+    fun playMusicTrack(track: com.myt.cover.plugin.MusicTrack, stream: String): String {
+        val ep = registerMusicEpisode(track, stream)
+        playEpisode(ep)
+        toast("正在播放：${ep.title.take(24)}")
+        return ep.id
     }
 
     internal val audioSourcesController: AudioSourcesController by lazy {
@@ -1704,6 +1780,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             favorites = { favorites }, externalFeedUrls = { externalFeedUrls },
             fullFeedEpisodesByShow = { fullFeedEpisodesByShow },
             fullFeedEpisodesById = { fullFeedEpisodesById },
+            audioPluginShows = { audioPluginShows },
+            audioPluginEpisodesById = { audioPluginEpisodesByIdMap },
+            audioPluginEpisodesByShow = { audioPluginEpisodesByShowMap() },
         )
     }
     val shows: List<Show> get() = libraryResolver.shows
@@ -2100,6 +2179,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun onPlaybackState(state: PlaybackUiState) {
         playbackEventHandler.onPlaybackState(state)
         liveAsrController.onPlaybackState(state)
+        aodLyricController.onStateChanged()
     }
     private fun syncRadioIcyMetadata(state: PlaybackUiState, old: PlaybackUiState) = radioController.syncIcyMetadata(state, old)
     private fun stopRadioSession() = radioController.stopSession()
@@ -2165,22 +2245,44 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         radioState = next
         if (next.activeStation == null) {
             lastRadioMetadataKey = null
+            aodLyricController.onStateChanged()
             return
         }
         if (previous.activeStation?.id != next.activeStation.id || previous.apiNowPlaying != next.apiNowPlaying || previous.icyNowPlaying != next.icyNowPlaying) {
+            if (previous.activeStation?.id != next.activeStation.id ||
+                previous.apiNowPlaying?.title != next.apiNowPlaying?.title ||
+                previous.apiNowPlaying?.artist != next.apiNowPlaying?.artist ||
+                previous.icyNowPlaying?.title != next.icyNowPlaying?.title ||
+                previous.icyNowPlaying?.artist != next.icyNowPlaying?.artist
+            ) {
+                radioLyricTitle = null
+            }
             syncRadioPlaybackMetadata(next)
+            aodLyricController.onStateChanged()
         }
+    }
+
+    /** 当前展示的歌词帧同步为媒体会话标题：系统锁屏媒体卡片（HyperOS / Android 13+）可直接显示歌词。 */
+    private fun applyRadioLyricMetadata(frame: XiaomiFocusLyricFrame?) {
+        val station = radioState.activeStation ?: return
+        val np = RadioNowPlayingRules.merge(radioState.apiNowPlaying, radioState.icyNowPlaying)
+        val trackTitle = np?.title.orEmpty().trim()
+        val line = frame?.currentLine?.trim().orEmpty()
+        val next = if (line.isBlank() || line.equals(trackTitle, ignoreCase = true)) null else line
+        if (next == radioLyricTitle) return
+        radioLyricTitle = next
+        syncRadioPlaybackMetadata()
     }
 
     /** 台方 API/ICY 曲目变化时同步通知栏与锁屏元数据（含封面），不打断直播流播放。 */
     private fun syncRadioPlaybackMetadata(state: RadioState = radioState) {
         val station = state.activeStation ?: return
         val np = RadioNowPlayingRules.merge(state.apiNowPlaying, state.icyNowPlaying)
-        val key = listOf(station.id, np?.title.orEmpty(), np?.artist.orEmpty(), np?.album.orEmpty(), np?.coverUrl.orEmpty()).joinToString("|")
+        val key = listOf(station.id, np?.title.orEmpty(), np?.artist.orEmpty(), np?.album.orEmpty(), np?.coverUrl.orEmpty(), radioLyricTitle.orEmpty()).joinToString("|")
         if (key == lastRadioMetadataKey) return
         lastRadioMetadataKey = key
         val subtitle = listOf(station.country, station.tags).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "网络电台 · 直播" }
-        val title = np?.title?.takeIf { it.isNotBlank() } ?: station.name
+        val title = radioLyricTitle?.takeIf { it.isNotBlank() } ?: np?.title?.takeIf { it.isNotBlank() } ?: station.name
         val artist = when {
             np == null -> subtitle
             np.secondary.isNotBlank() -> np.secondary
@@ -2201,6 +2303,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val subtitle = listOf(station.country, station.tags).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "网络电台 · 直播" }
         // 流地址可能带重定向；Media3 会跟随 HTTP 重定向。
         lastRadioMetadataKey = null
+        radioLyricTitle = null
         playback.onStreamFallback = { index, total -> toast("已切换备用线路 ${index + 1}/$total") }
         playback.playStream(
             radioMediaId(station), station.url, station.name, subtitle,
@@ -2811,3 +2914,4 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         fun glassQualityLabel(key: String): String = GlassQuality.fromKey(key).label
     }
 }
+
