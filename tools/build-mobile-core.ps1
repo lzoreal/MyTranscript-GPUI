@@ -54,14 +54,20 @@ try {
         & cargo build -p mt-mobile-jni --target $t.Triple --profile $Profile 2>&1 | Select-Object -Last 8
         if ($LASTEXITCODE -ne 0) { throw "cargo build failed for $($t.Triple)" }
 
-        $so = Join-Path $env:CARGO_TARGET_DIR "$($t.Triple)\$Profile\libmt_mobile_jni.so"
-        if (-not (Test-Path -LiteralPath $so)) { throw "missing artifact: $so" }
+        Write-Output "== cargo build -p mt-plugin-android --target $($t.Triple) ($Profile)"
+        & cargo build -p mt-plugin-android --target $t.Triple --profile $Profile 2>&1 | Select-Object -Last 8
+        if ($LASTEXITCODE -ne 0) { throw "cargo build failed for mt-plugin-android ($($t.Triple))" }
+
         $dstDir = Join-Path $OutDir $t.Abi
         New-Item -ItemType Directory -Force -Path $dstDir | Out-Null
-        $dst = Join-Path $dstDir "libmt_mobile_jni.so"
-        Copy-Item -Force -LiteralPath $so -Destination $dst
-        $fi = Get-Item -LiteralPath $dst
-        Write-Output "   -> $($fi.FullName) ($([math]::Round($fi.Length / 1KB, 1)) KB)"
+        foreach ($lib in @("mt_mobile_jni", "mt_plugin_android")) {
+            $so = Join-Path $env:CARGO_TARGET_DIR "$($t.Triple)\$Profile\lib$lib.so"
+            if (-not (Test-Path -LiteralPath $so)) { throw "missing artifact: $so" }
+            $dst = Join-Path $dstDir "lib$lib.so"
+            Copy-Item -Force -LiteralPath $so -Destination $dst
+            $fi = Get-Item -LiteralPath $dst
+            Write-Output "   -> $($fi.FullName) ($([math]::Round($fi.Length / 1KB, 1)) KB)"
+        }
     }
 } finally {
     Pop-Location

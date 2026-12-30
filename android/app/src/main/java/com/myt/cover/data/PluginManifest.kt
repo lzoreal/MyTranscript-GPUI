@@ -20,6 +20,8 @@ data class InstalledPlugin(
     val author: String = "",
     val description: String = "",
     val capabilities: List<String> = emptyList(),
+    /** 声明式音源（音乐 / 有声书）；非音源插件为 null。 */
+    val audioSource: AudioSourceSpec? = null,
     val enabled: Boolean = true,
     val installedAt: Long = 0L,
 )
@@ -36,6 +38,8 @@ object PluginRules {
         "player.read" to "读取播放进度",
         "notes.read" to "读取笔记与书签",
         "network.fetch" to "经宿主网络路由抓取 HTTPS 内容",
+        "audio.music" to "搜索并播放音乐",
+        "audio.audiobook" to "搜索并播放有声书",
     )
 
     private val ID_RE = Regex("^[a-z0-9][a-z0-9._-]{1,39}$")
@@ -120,6 +124,15 @@ object PluginRules {
             }
         }
         if (caps.size > ALLOWED_CAPABILITIES.size) return Result.Invalid("插件清单申请的能力过多")
+        val audioSource = runCatching { AudioPluginRules.parseSpec(obj.optJSONObject("audioSource")) }
+            .getOrElse { return Result.Invalid(it.message ?: "audioSource 声明无效") }
+        val needsAudio = caps.any { it == AudioPluginRules.CAP_MUSIC || it == AudioPluginRules.CAP_AUDIOBOOK }
+        if (needsAudio && audioSource == null) {
+            return Result.Invalid("音源能力需要同时声明 audioSource")
+        }
+        if (audioSource != null) {
+            AudioPluginRules.validateSpec(audioSource, caps)?.let { return Result.Invalid(it) }
+        }
         return Result.Ok(
             InstalledPlugin(
                 id = id,
@@ -128,6 +141,7 @@ object PluginRules {
                 author = author,
                 description = description,
                 capabilities = caps,
+                audioSource = audioSource,
                 enabled = true,
                 installedAt = nowMs,
             )
@@ -142,22 +156,23 @@ object PluginRules {
         .put("author", p.author)
         .put("description", p.description)
         .put("capabilities", JSONArray(p.capabilities))
+        .apply { p.audioSource?.let { put("audioSource", AudioPluginRules.encodeSpec(it)) } }
         .toString()
 
     fun encodeInstalled(list: List<InstalledPlugin>): String {
         val arr = JSONArray()
         list.forEach { p ->
-            arr.put(
-                JSONObject()
-                    .put("id", p.id)
-                    .put("name", p.name)
-                    .put("version", p.version)
-                    .put("author", p.author)
-                    .put("description", p.description)
-                    .put("capabilities", JSONArray(p.capabilities))
-                    .put("enabled", p.enabled)
-                    .put("installedAt", p.installedAt)
-            )
+            val o = JSONObject()
+                .put("id", p.id)
+                .put("name", p.name)
+                .put("version", p.version)
+                .put("author", p.author)
+                .put("description", p.description)
+                .put("capabilities", JSONArray(p.capabilities))
+                .put("enabled", p.enabled)
+                .put("installedAt", p.installedAt)
+            p.audioSource?.let { o.put("audioSource", AudioPluginRules.encodeSpec(it)) }
+            arr.put(o)
         }
         return arr.toString()
     }
@@ -179,6 +194,10 @@ object PluginRules {
                         if (c in ALLOWED_CAPABILITIES && c !in caps) caps.add(c)
                     }
                 }
+                val audioSource = runCatching { AudioPluginRules.parseSpec(o.optJSONObject("audioSource")) }.getOrNull()
+                val needsAudio = caps.any { it == AudioPluginRules.CAP_MUSIC || it == AudioPluginRules.CAP_AUDIOBOOK }
+                if (needsAudio && audioSource == null) continue
+                if (audioSource != null && AudioPluginRules.validateSpec(audioSource, caps) != null) continue
                 out.add(
                     InstalledPlugin(
                         id = id,
@@ -187,6 +206,7 @@ object PluginRules {
                         author = o.optString("author").trim().take(40),
                         description = o.optString("description").trim().take(200),
                         capabilities = caps,
+                        audioSource = audioSource,
                         enabled = o.optBoolean("enabled", true),
                         installedAt = o.optLong("installedAt", 0L),
                     )

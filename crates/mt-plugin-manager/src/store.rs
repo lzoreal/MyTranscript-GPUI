@@ -28,6 +28,25 @@ pub(crate) fn credentials_path(data_dir: &Path, plugin_id: &str) -> PathBuf {
     plugin_data_dir(data_dir, plugin_id).join("credentials.json")
 }
 
+pub(crate) fn storage_meta_path(data_dir: &Path, plugin_id: &str) -> PathBuf {
+    plugin_data_dir(data_dir, plugin_id).join("storage-meta.json")
+}
+
+pub(crate) fn read_schema_version(path: &Path) -> u32 {
+    fs::read_to_string(path)
+        .ok()
+        .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+        .and_then(|v| v.get("schemaVersion").and_then(Value::as_u64))
+        .map(|v| v as u32)
+        .unwrap_or(0)
+}
+
+pub(crate) fn write_schema_version(path: &Path, version: u32) -> Result<(), RpcError> {
+    let raw = serde_json::to_vec_pretty(&serde_json::json!({ "schemaVersion": version }))
+        .map_err(|err| RpcError::new(error_codes::HOST_ERROR, format!("序列化存储版本失败：{err}")))?;
+    write_atomic(path, &raw).map_err(|err| RpcError::new(error_codes::HOST_ERROR, err.to_string()))
+}
+
 pub(crate) fn validate_key(key: &str) -> Result<(), RpcError> {
     if key.is_empty() || key.len() > MAX_KEY_BYTES {
         return Err(RpcError::invalid_request(format!(

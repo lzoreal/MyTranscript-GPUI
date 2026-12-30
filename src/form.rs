@@ -88,6 +88,8 @@ pub enum Field {
     RuleName,
     /// 播客库节目分组改名输入框
     GroupName,
+    /// 音源页搜索框（搜索插件化音乐 / 有声书）
+    AudioQ,
     /// 结构化主题编辑器字段（下标对应 `mt_core::theme::THEME_EDIT_FIELDS`）。
     ThemeField(u8),
 }
@@ -131,6 +133,7 @@ impl Field {
             Field::SpeakerRename => "spk_name",
             Field::RuleName => "rule_name",
             Field::GroupName => "group_name",
+            Field::AudioQ => "audio_q",
             Field::ThemeField(i) => mt_core::theme::THEME_EDIT_FIELDS
                 .get(i as usize)
                 .map(|f| f.path)
@@ -175,6 +178,7 @@ impl Field {
             Field::SpeakerRename => "例如：主持人 小明",
             Field::RuleName => "例如：通勤精选",
             Field::GroupName => "例如：必听节目",
+            Field::AudioQ => "搜索音乐或有声书…",
             Field::ThemeField(i) => mt_core::theme::THEME_EDIT_FIELDS
                 .get(i as usize)
                 .map(|f| f.placeholder)
@@ -203,6 +207,7 @@ impl Field {
                 | Field::SpeakerRename
                 | Field::RuleName
                 | Field::GroupName
+                | Field::AudioQ
         )
     }
 
@@ -259,6 +264,7 @@ impl Field {
             Field::SpeakerRename,
             Field::RuleName,
             Field::GroupName,
+            Field::AudioQ,
         ]
         .into_iter()
         .find(|f| f.key() == key)
@@ -337,6 +343,7 @@ impl AppState {
             Field::SpeakerRename => self.ui.spk_draft(),
             Field::RuleName => self.ui.rule_draft(),
             Field::GroupName => self.ui.group_draft(),
+            Field::AudioQ => &self.ui.audio().query,
             Field::ThemeField(i) => self.ui.theme_field(i as usize),
         }
     }
@@ -379,6 +386,7 @@ impl AppState {
             Field::SpeakerRename => self.ui.spk_draft_mut(),
             Field::RuleName => self.ui.rule_draft_mut(),
             Field::GroupName => self.ui.group_draft_mut(),
+            Field::AudioQ => &mut self.ui.audio_mut().query,
             Field::ThemeField(i) => self.ui.theme_field_mut(i as usize),
         }
     }

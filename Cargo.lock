@@ -2888,6 +2888,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "mt-plugin-android"
+version = "0.1.0"
+dependencies = [
+ "jni",
+ "mt-plugin-embedded",
+ "mt-plugin-manager",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "mt-plugin-embedded"
+version = "0.1.0"
+dependencies = [
+ "mt-plugin-host",
+ "mt-plugin-manager",
+ "mt-plugin-protocol",
+ "mt-plugin-runtime",
+ "serde_json",
+]
+
+[[package]]
 name = "mt-plugin-host"
 version = "0.1.0"
 dependencies = [
@@ -2902,7 +2924,9 @@ dependencies = [
 name = "mt-plugin-manager"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "mt-plugin-protocol",
+ "ring",
  "serde",
  "serde_json",
  "ureq",
@@ -4254,8 +4278,6 @@ dependencies = [
 [[package]]
 name = "rquickjs-sys"
 version = "0.15.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a0204d8d85764c3e52c58764a91cfcd962d4f3eeb7cba6f37f570e86d4c3a940"
 dependencies = [
  "cc",
 ]

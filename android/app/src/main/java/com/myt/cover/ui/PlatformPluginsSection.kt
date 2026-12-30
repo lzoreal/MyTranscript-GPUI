@@ -1,0 +1,414 @@
+package com.myt.cover.ui
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.myt.cover.plugin.PluginHostClient
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+private data class PlatformPluginUi(
+    val id: String,
+    val name: String,
+    val version: String,
+    val runtime: String,
+    val enabled: Boolean,
+    val loaded: Boolean,
+    val healthy: Boolean,
+    val lastError: String?,
+    val permissions: List<String>,
+    val granted: List<String>,
+)
+
+private fun parsePlugin(o: JSONObject): PlatformPluginUi = PlatformPluginUi(
+    id = o.optString("id"),
+    name = o.optString("name", o.optString("id")),
+    version = o.optString("version"),
+    runtime = o.optString("runtime"),
+    enabled = o.optBoolean("enabled"),
+    loaded = o.optBoolean("loaded"),
+    healthy = o.optBoolean("healthy", true),
+    lastError = o.optString("lastError").takeIf { it.isNotBlank() && it != "null" },
+    permissions = o.optJSONArray("permissions").strings(),
+    granted = o.optJSONArray("grantedPermissions").strings(),
+)
+
+private fun JSONArray?.strings(): List<String> {
+    if (this == null) return emptyList()
+    return (0 until length()).mapNotNull { runCatching { getString(it) }.getOrNull() }
+}
+
+private fun permissionLabel(permission: String): String = when (permission) {
+    "audio.music" -> "音乐音源"
+    "audio.audiobook" -> "有声书音源"
+    "network.http" -> "访问网络"
+    "commands" -> "动作命令"
+    "ui.slots" -> "界面插槽"
+    "library.read" -> "读取媒体库"
+    "library.write" -> "写入媒体库"
+    "transcript.read" -> "读取字幕"
+    "transcript.write" -> "写入字幕"
+    "player.read" -> "读取播放状态"
+    "player.control" -> "控制播放"
+    "settings.read" -> "读取设置"
+    "settings.write" -> "写入设置"
+    "storage" -> "本地存储"
+    "notes.read" -> "读取笔记"
+    "background" -> "后台任务"
+    else -> permission
+}
+
+@Composable
+internal fun PlatformPluginsSection(onChanged: () -> Unit = {}) {
+    val appContext = LocalContext.current.applicationContext
+    val client = remember { PluginHostClient.shared(appContext) }
+    val scope = rememberCoroutineScope()
+    var plugins by remember { mutableStateOf<List<PlatformPluginUi>>(emptyList()) }
+    var hostStatus by remember { mutableStateOf("连接中…") }
+    var hostRunning by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var logPluginId by remember { mutableStateOf<String?>(null) }
+    var logLines by remember { mutableStateOf<List<String>>(emptyList()) }
+
+    fun refresh() {
+        scope.launch {
+            val (status, list) = withContext(Dispatchers.IO) {
+                val st = client.call("status")
+                val ls = client.call("list")
+                st to ls
+            }
+            val stValue = status.optJSONObject("value")
+            hostRunning = stValue?.optBoolean("hostRunning") == true
+            hostStatus = when {
+                status.optBoolean("ok").not() -> status.optString("error", "宿主未连接")
+                hostRunning -> "宿主运行中 · ABI v${stValue?.optInt("abi", 0)}"
+                else -> stValue?.optString("startError")?.takeIf { it.isNotBlank() } ?: "宿主未运行"
+            }
+            if (list.optBoolean("ok")) {
+                val arr = list.optJSONArray("value")
+                plugins = buildList {
+                    if (arr != null) {
+                        for (i in 0 until arr.length()) {
+                            runCatching { add(parsePlugin(arr.getJSONObject(i))) }
+                        }
+                    }
+                }
+            } else {
+                message = list.optString("error", "读取插件失败")
+            }
+        }
+    }
+
+    fun runAction(label: String, action: () -> JSONObject, onOk: () -> Unit = {}) {
+        if (busy) return
+        busy = true
+        message = label
+        scope.launch {
+            val res = withContext(Dispatchers.IO) { runCatching { action() }.getOrElse { JSONObject().put("ok", false).put("error", it.message ?: "操作失败") } }
+            busy = false
+            message = if (res.optBoolean("ok")) null else res.optString("error", "操作失败").ifBlank { null }
+            if (res.optBoolean("ok")) {
+                onOk()
+                onChanged()
+                refresh()
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) { refresh() }
+
+    val zipLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        if (busy) return@rememberLauncherForActivityResult
+        busy = true
+        message = "正在导入插件包…"
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val tmp = File(appContext.cacheDir, "plugin-import-${System.currentTimeMillis()}.zip")
+                    appContext.contentResolver.openInputStream(uri)?.use { input ->
+                        tmp.outputStream().use { output -> input.copyTo(output) }
+                    } ?: error("无法读取所选文件")
+                    val res = client.call("installZip", JSONObject().put("zip", tmp.path), 30_000)
+                    tmp.delete()
+                    res
+                }.getOrElse { JSONObject().put("ok", false).put("error", it.message ?: "导入失败") }
+            }
+            busy = false
+            message = if (result.optBoolean("ok")) null else result.optString("error", "导入失败")
+            if (result.optBoolean("ok")) onChanged()
+            refresh()
+        }
+    }
+
+    SheetSectionLabel("插件平台")
+    Text(
+        text = hostStatus,
+        color = Tokens.T3,
+        fontSize = TypeScale.Meta,
+        modifier = Modifier.padding(horizontal = 22.dp, vertical = 2.dp),
+    )
+    message?.let { notice ->
+        Text(
+            text = notice,
+            color = Tokens.T2,
+            fontSize = TypeScale.Meta,
+            modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp),
+        )
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PrimaryPill(
+            text = "安装示例音源",
+            primary = true,
+            enabled = !busy,
+            height = 32.dp,
+            fontSize = TypeScale.Meta,
+            onClick = {
+                runAction("正在安装示例音源…", { client.call("installSample") })
+            },
+        )
+        PrimaryPill(
+            text = "导入 ZIP",
+            primary = false,
+            enabled = !busy,
+            height = 32.dp,
+            fontSize = TypeScale.Meta,
+            onClick = { zipLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
+        )
+        PrimaryPill(
+            text = "重启宿主",
+            primary = false,
+            enabled = !busy && hostRunning,
+            height = 32.dp,
+            fontSize = TypeScale.Meta,
+            onClick = {
+                runAction("正在重启宿主…", { client.call("restartHost") }) {
+                    logPluginId = null
+                    logLines = emptyList()
+                }
+            },
+        )
+    }
+
+    if (plugins.isEmpty()) {
+        Text(
+            text = "尚未安装插件音源",
+            color = Tokens.T3,
+            fontSize = TypeScale.Caption,
+            modifier = Modifier.padding(horizontal = 22.dp, vertical = Space.S),
+        )
+    }
+
+    plugins.forEach { plugin ->
+        val permissionKeys = plugin.permissions + plugin.granted.filter { it !in plugin.permissions }
+        var selected by remember(plugin.id, plugin.granted) { mutableStateOf(plugin.granted.toSet()) }
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = plugin.name,
+                    color = Tokens.T1,
+                    fontSize = TypeScale.Body,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = "v${plugin.version} · ${if (plugin.runtime.isBlank()) "quickjs" else plugin.runtime}",
+                    color = Tokens.T3,
+                    fontSize = TypeScale.Meta,
+                )
+            }
+            Text(
+                text = buildString {
+                    append(if (plugin.enabled) "已启用" else "已停用")
+                    if (plugin.enabled) append(if (plugin.loaded) " · 已加载" else " · 未加载")
+                    if (!plugin.healthy) append(" · 异常")
+                },
+                color = if (plugin.healthy) Tokens.T2 else Tokens.Danger,
+                fontSize = TypeScale.Meta,
+            )
+            if (permissionKeys.isNotEmpty()) {
+                Spacer(Modifier.height(2.dp))
+                permissionKeys.forEach { key ->
+                    val checked = key in selected
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            checked = checked,
+                            enabled = plugin.enabled.not() && !busy,
+                            onCheckedChange = { value ->
+                                selected = if (value) selected + key else selected - key
+                            },
+                            modifier = Modifier.height(30.dp).width(30.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = permissionLabel(key),
+                            color = Tokens.T2,
+                            fontSize = TypeScale.Meta,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = key,
+                            color = Tokens.T3,
+                            fontSize = 10.sp,
+                        )
+                    }
+                }
+            }
+            if (plugin.enabled) {
+                Text(
+                    text = "停用后才能调整权限",
+                    color = Tokens.T3,
+                    fontSize = TypeScale.Meta,
+                )
+            }
+            plugin.lastError?.let { err ->
+                Text(
+                    text = err,
+                    color = Tokens.Danger,
+                    fontSize = TypeScale.Meta,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (plugin.enabled) {
+                    PrimaryPill(
+                        text = "停用",
+                        primary = false,
+                        enabled = !busy,
+                        height = 30.dp,
+                        fontSize = TypeScale.Meta,
+                        onClick = {
+                            runAction("正在停用…", { client.call("disable", JSONObject().put("id", plugin.id)) }) {
+                                if (logPluginId == plugin.id) {
+                                    logPluginId = null
+                                    logLines = emptyList()
+                                }
+                            }
+                        },
+                    )
+                } else {
+                    PrimaryPill(
+                        text = "启用",
+                        primary = true,
+                        enabled = !busy,
+                        height = 30.dp,
+                        fontSize = TypeScale.Meta,
+                        onClick = {
+                            runAction("正在启用…", {
+                                client.call(
+                                    "enable",
+                                    JSONObject()
+                                        .put("id", plugin.id)
+                                        .put("permissions", JSONArray(selected.toList())),
+                                )
+                            })
+                        },
+                    )
+                }
+                PrimaryPill(
+                    text = "查看日志",
+                    primary = false,
+                    enabled = !busy,
+                    height = 30.dp,
+                    fontSize = TypeScale.Meta,
+                    onClick = {
+                        if (logPluginId == plugin.id) {
+                            logPluginId = null
+                            logLines = emptyList()
+                        } else {
+                            scope.launch {
+                                val res = withContext(Dispatchers.IO) { client.call("logs", JSONObject().put("id", plugin.id)) }
+                                if (res.optBoolean("ok")) {
+                                    val arr = res.optJSONArray("value")
+                                    val lines = buildList {
+                                        if (arr != null) {
+                                            for (i in 0 until arr.length()) {
+                                                val o = arr.optJSONObject(i) ?: continue
+                                                add("[${o.optString("level")}] ${o.optString("message")}")
+                                            }
+                                        }
+                                    }
+                                    logPluginId = plugin.id
+                                    logLines = lines.takeLast(20)
+                                } else {
+                                    message = res.optString("error", "读取日志失败")
+                                }
+                            }
+                        }
+                    },
+                )
+                PrimaryPill(
+                    text = "卸载",
+                    primary = false,
+                    enabled = !busy,
+                    height = 30.dp,
+                    fontSize = TypeScale.Meta,
+                    onClick = {
+                        runAction("正在卸载…", {
+                            client.call(
+                                "uninstall",
+                                JSONObject().put("id", plugin.id).put("deleteData", true),
+                            )
+                        }) {
+                            if (logPluginId == plugin.id) {
+                                logPluginId = null
+                                logLines = emptyList()
+                            }
+                        }
+                    },
+                )
+            }
+            if (logPluginId == plugin.id) {
+                Text(
+                    text = if (logLines.isEmpty()) "暂无日志" else logLines.joinToString("\n"),
+                    color = Tokens.T3,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+    }
+    Spacer(Modifier.height(Space.M))
+}

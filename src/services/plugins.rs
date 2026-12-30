@@ -98,7 +98,9 @@ fn manager_inner() -> Result<&'static Arc<PluginManager>, String> {
         let binary = host_binary()?;
         std::fs::create_dir_all(dir()).map_err(|e| format!("创建插件目录失败：{e}"))?;
         std::fs::create_dir_all(data_dir()).map_err(|e| format!("创建插件数据目录失败：{e}"))?;
-        let config = ManagerConfig::new(dir(), data_dir(), binary);
+        let mut config = ManagerConfig::new(dir(), data_dir(), binary);
+        // 旧版声明式 JSON 音源（store/audio-plugins/*.json）由插件平台自动迁移登记。
+        config.legacy_audio_dir = Some(crate::store::dir().join("audio-plugins"));
         let manager = Arc::new(PluginManager::new(config).map_err(|e| e.to_string())?);
         if let Err(error) = manager.start() {
             set_error(format!("插件宿主未能启动：{error}"));
@@ -183,6 +185,14 @@ pub fn install_from_dir(path: &PathBuf) -> Result<PluginSummary, String> {
     let manager = start()?;
     manager
         .install_from_dir(path)
+        .map_err(|e| e.to_string())
+}
+
+pub fn install_from_zip(path: &PathBuf) -> Result<PluginSummary, String> {
+    clear_error();
+    let manager = start()?;
+    manager
+        .install_from_zip(path)
         .map_err(|e| e.to_string())
 }
 

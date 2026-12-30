@@ -424,6 +424,10 @@ impl Render for AppState {
                             *this.ui.radio_show_mut() = 48;
                             cx.notify();
                         }
+                    } else if this.ui.field_focus() == Some(crate::form::Field::AudioQ)
+                        && ev.keystroke.key.as_str() == "enter"
+                    {
+                        this.audio_start_search(cx);
                     }
                     return;
                 }

@@ -22,6 +22,20 @@ pub mod host_methods {
     pub const CREDENTIALS_SET: &str = "credentials.set";
     pub const CREDENTIALS_DELETE: &str = "credentials.delete";
     pub const EVENTS_SUBSCRIBE: &str = "events.subscribe";
+    pub const LOG_WRITE: &str = "log.write";
+    pub const STORAGE_SCHEMA_GET: &str = "storage.schema.get";
+    pub const STORAGE_SCHEMA_SET: &str = "storage.schema.set";
+    pub const LIBRARY_LIST: &str = "library.list";
+    pub const LIBRARY_GET: &str = "library.get";
+    pub const LIBRARY_UPDATE: &str = "library.update";
+    pub const TRANSCRIPT_GET: &str = "transcript.get";
+    pub const TRANSCRIPT_SET: &str = "transcript.set";
+    pub const PLAYER_GET_STATE: &str = "player.getState";
+    pub const PLAYER_CONTROL: &str = "player.control";
+    pub const SETTINGS_GET: &str = "settings.get";
+    pub const SETTINGS_SET: &str = "settings.set";
+    pub const NOTES_LIST: &str = "notes.list";
+    pub const NOTES_GET: &str = "notes.get";
 }
 
 pub mod error_codes {
@@ -42,6 +56,9 @@ pub const HOST_CALL_CREDENTIALS_GET: &str = host_methods::CREDENTIALS_GET;
 pub const HOST_CALL_CREDENTIALS_SET: &str = host_methods::CREDENTIALS_SET;
 pub const HOST_CALL_CREDENTIALS_DELETE: &str = host_methods::CREDENTIALS_DELETE;
 pub const HOST_CALL_EVENTS_SUBSCRIBE: &str = host_methods::EVENTS_SUBSCRIBE;
+pub const HOST_CALL_LOG_WRITE: &str = host_methods::LOG_WRITE;
+pub const HOST_CALL_STORAGE_SCHEMA_GET: &str = host_methods::STORAGE_SCHEMA_GET;
+pub const HOST_CALL_STORAGE_SCHEMA_SET: &str = host_methods::STORAGE_SCHEMA_SET;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RpcError {

@@ -44,7 +44,11 @@ import com.myt.cover.data.ChartEntry
 import com.myt.cover.data.ChartRepository
 import com.myt.cover.data.CoverRepository
 import com.myt.cover.data.DataExports
+import com.myt.cover.data.AudioPluginEngine
+import com.myt.cover.data.AudioTrack
+import com.myt.cover.data.AudioWork
 import com.myt.cover.data.InstalledPlugin
+import com.myt.cover.feature.audiosources.AudioSourcesController
 import com.myt.cover.data.PluginRules
 import com.myt.cover.data.WebDavSecretStore
 import com.myt.cover.data.LibraryRules
@@ -797,6 +801,120 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val pluginCardsEnabled: Boolean get() = pluginState.cardsEnabled
     /** 第三方插件清单（声明式，不执行脚本）；安装后只在宿主授权范围内展示。 */
     val installedPlugins: List<InstalledPlugin> get() = pluginState.installed
+    // ---------- 插件化音源（音乐 / 有声书）----------
+    private val builtinAudioPlugins: List<InstalledPlugin> by lazy { AudioPluginEngine.loadBuiltins(getApplication()) }
+    private var platformAudioRev by mutableStateOf(0)
+
+    init {
+        com.myt.cover.plugin.PluginPlatformAudio.attach(getApplication())
+        refreshPlatformAudioSources()
+    }
+
+    /** 刷新共享插件平台中已启用的 JS 音源（IO 线程访问 :plugin_host）。 */
+    fun refreshPlatformAudioSources() {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { com.myt.cover.plugin.PluginPlatformAudio.refresh(getApplication()) }
+            withContext(Dispatchers.Main) { platformAudioRev += 1 }
+        }
+    }
+
+    /** 内置音源 + 已启用且声明了 audioSource 的外部插件 + 插件平台 JS 音源。 */
+    val audioSourcePlugins: List<InstalledPlugin>
+        get() {
+            platformAudioRev
+            return builtinAudioPlugins +
+                pluginState.installed.filter { it.enabled && it.audioSource != null } +
+                com.myt.cover.plugin.PluginPlatformAudio.cached()
+        }
+    private val audioPluginShowsById = LinkedHashMap<String, Show>()
+    private val audioPluginEpisodesByIdMap = LinkedHashMap<String, Episode>()
+    private var audioLibraryRev by mutableStateOf(0)
+
+    val audioPluginShows: List<Show>
+        get() { audioLibraryRev; return audioPluginShowsById.values.toList() }
+
+    val audioPluginEpisodes: List<Episode>
+        get() { audioLibraryRev; return audioPluginEpisodesByIdMap.values.toList() }
+
+    internal fun audioPluginShowMap(): Map<String, Show> { audioLibraryRev; return audioPluginShowsById }
+
+    internal fun audioPluginEpisodeMap(): Map<String, Episode> { audioLibraryRev; return audioPluginEpisodesByIdMap }
+
+    internal fun audioPluginEpisodesByShowMap(): Map<String, List<Episode>> {
+        audioLibraryRev
+        return audioPluginEpisodesByIdMap.values.groupBy { it.showId }
+    }
+
+    internal val audioSourcesController: AudioSourcesController by lazy {
+        AudioSourcesController(
+            scope = viewModelScope,
+            pluginsProvider = { audioSourcePlugins },
+            onPlayWork = { plugin, work -> playAudioWork(plugin, work) },
+            onPlayTrack = { plugin, work, track -> playAudioTrack(plugin, work, track) },
+            onToast = { msg -> toast(msg) },
+            contextProvider = { getApplication() },
+        )
+    }
+
+    private fun audioShowFor(plugin: InstalledPlugin, artist: String): Show {
+        val a = artist.trim()
+        val id = buildString {
+            append("audioplugin:").append(plugin.id)
+            if (a.isNotEmpty()) append(':').append(a.hashCode().toUInt().toString(16))
+        }
+        return audioPluginShowsById.getOrPut(id) {
+            val label = if (a.isEmpty()) plugin.name else "${plugin.name} · $a"
+            Show(
+                id = id, slug = id, name = label.take(80), host = "", freq = "", cat = "",
+                c1 = 0xFF2E7D7B, c2 = 0xFF1F5F5D, mono = plugin.name.take(2), unread = 0,
+                description = plugin.description, latestDurationSec = 0, external = true,
+            )
+        }
+    }
+
+    private fun registerAudioEpisode(
+        plugin: InstalledPlugin, work: AudioWork, trackId: String, title: String,
+        artist: String, desc: String, stream: String, seconds: Int?, cover: String,
+    ): Episode? {
+        if (!stream.startsWith("https://")) return null
+        val show = audioShowFor(plugin, artist)
+        val rawId = "audioplugin:${plugin.id}:${work.id}:$trackId"
+        val id = if (rawId.length <= 180) rawId else rawId.take(180)
+        val ep = audioPluginEpisodesByIdMap[id] ?: Episode(
+            id = id, showId = show.id, title = title.ifBlank { "未命名" }, dateLabel = "",
+            durationSec = (seconds ?: 0).coerceAtLeast(0), audioUrl = stream, description = desc,
+            external = true, artworkUrl = cover.ifBlank { work.cover },
+        )
+        // 控制会话内合成条目数量，避免长时间搜索播放无限增长。
+        if (audioPluginEpisodesByIdMap.size >= 240 && id !in audioPluginEpisodesByIdMap) {
+            val oldest = audioPluginEpisodesByIdMap.keys.firstOrNull()
+            if (oldest != null) audioPluginEpisodesByIdMap.remove(oldest)
+        }
+        audioPluginEpisodesByIdMap[id] = ep
+        audioLibraryRev += 1
+        return ep
+    }
+
+    fun playAudioWork(plugin: InstalledPlugin, work: AudioWork) {
+        val ep = registerAudioEpisode(
+            plugin, work, work.id, work.title, work.artist, work.album, work.stream,
+            work.durationSeconds, work.cover,
+        )
+        if (ep == null) { toast("该音源没有返回可播放地址"); return }
+        playEpisode(ep)
+        toast("正在播放：${ep.title.take(24)}")
+    }
+
+    fun playAudioTrack(plugin: InstalledPlugin, work: AudioWork, track: AudioTrack) {
+        val desc = if (work.artist.isBlank()) work.title else "${work.title} · ${work.artist}"
+        val ep = registerAudioEpisode(
+            plugin, work, track.id, track.title, work.artist, desc, track.stream,
+            track.durationSeconds, track.cover.ifBlank { work.cover },
+        )
+        if (ep == null) { toast("该音轨没有可播放地址"); return }
+        playEpisode(ep)
+        toast("正在播放：${ep.title.take(24)}")
+    }
     // ---------- 数据管理：自动备份与 WebDAV 跨设备同步 ----------
     // 状态与任务在 BackupSyncController；这里保留 Compose 可观察镜像与 UI 兼容只读属性。
     private var backupSyncState by mutableStateOf(

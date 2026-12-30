@@ -1,6 +1,6 @@
 //! 主程序侧插件管理器：安装 / 启用分离、逐项权限、受控宿主能力与宿主进程看门狗。
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -13,15 +13,15 @@ use mt_plugin_protocol::{
 use serde_json::{Value, json};
 
 use crate::error::ManagerError;
-use crate::host_client::{HostCallHandler, PluginHostClient};
+use crate::host_client::{EmbeddedHostFactory, HostCallHandler, HostTransport, PluginHostClient};
 use crate::http::{HttpPolicy, execute_http};
 use crate::registry::{
     PluginRecord, RegistryFile, install_package, package_dir, read_entry_source,
     REGISTRY_SCHEMA_VERSION,
 };
 use crate::store::{
-    credentials_path, read_map, remove_plugin_data, storage_path, validate_key, validate_value,
-    write_map,
+    credentials_path, read_map, read_schema_version, remove_plugin_data, storage_meta_path,
+    storage_path, validate_key, validate_value, write_map, write_schema_version,
 };
 
 const MAX_CONSECUTIVE_FAILURES: u32 = 3;
@@ -45,7 +45,12 @@ impl Default for HostLimits {
 }
 
 /// 插件管理器配置。
-#[derive(Debug, Clone)]
+/// 主程序业务能力域提供者：书库、转写、播放器、设置、笔记。
+/// 宿主侧完成权限校验后再调用，提供者只返回该域数据或可读错误。
+pub trait HostCapabilityProvider: Send + Sync {
+    fn call(&self, plugin_id: &str, method: &str, params: &Value) -> Result<Value, String>;
+}
+
 pub struct ManagerConfig {
     /// 插件包目录（每个插件一个子目录）。
     pub plugins_dir: PathBuf,
@@ -55,16 +60,61 @@ pub struct ManagerConfig {
     pub host_binary: PathBuf,
     pub limits: HostLimits,
     pub http: HttpPolicy,
+    /// 旧版声明式音源目录；存在时在管理器创建阶段自动迁移进统一注册表。
+    pub legacy_audio_dir: Option<PathBuf>,
+    /// 凭据保护器；默认按平台选择 DPAPI / 本地密钥 AES-GCM，可注入 Keystore。
+    pub credential_protector: Arc<dyn crate::credentials::CredentialProtector>,
+    /// 进程内宿主工厂；为空时启动独立 `host_binary` 子进程。
+    pub embedded_host: Option<Arc<dyn EmbeddedHostFactory>>,
+    /// 业务能力域提供者；为空时相关宿主调用返回 host_error。
+    pub capability_provider: Option<Arc<dyn HostCapabilityProvider>>,
+}
+
+impl std::fmt::Debug for ManagerConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ManagerConfig")
+            .field("plugins_dir", &self.plugins_dir)
+            .field("data_dir", &self.data_dir)
+            .field("host_binary", &self.host_binary)
+            .field("limits", &self.limits)
+            .field("http", &self.http)
+            .field("legacy_audio_dir", &self.legacy_audio_dir)
+            .field("credential_protector", &"<protector>")
+            .field("embedded_host", &self.embedded_host.is_some())
+            .field("capability_provider", &self.capability_provider.is_some())
+            .finish()
+    }
+}
+
+impl Clone for ManagerConfig {
+    fn clone(&self) -> Self {
+        Self {
+            plugins_dir: self.plugins_dir.clone(),
+            data_dir: self.data_dir.clone(),
+            host_binary: self.host_binary.clone(),
+            limits: self.limits.clone(),
+            http: self.http.clone(),
+            legacy_audio_dir: self.legacy_audio_dir.clone(),
+            credential_protector: Arc::clone(&self.credential_protector),
+            embedded_host: self.embedded_host.clone(),
+            capability_provider: self.capability_provider.clone(),
+        }
+    }
 }
 
 impl ManagerConfig {
     pub fn new(plugins_dir: PathBuf, data_dir: PathBuf, host_binary: PathBuf) -> Self {
+        let credential_protector = crate::credentials::default_protector(&data_dir);
         Self {
             plugins_dir,
             data_dir,
             host_binary,
             limits: HostLimits::default(),
             http: HttpPolicy::default(),
+            legacy_audio_dir: None,
+            credential_protector,
+            embedded_host: None,
+            capability_provider: None,
         }
     }
 }
@@ -95,11 +145,24 @@ struct RuntimeStatus {
     consecutive_failures: u32,
 }
 
+/// 插件日志环形缓冲中的单条记录（`logs()` 返回给设置页与诊断使用）。
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginLogEntry {
+    pub timestamp_unix_ms: u64,
+    pub level: String,
+    pub message: String,
+}
+
+const MAX_LOG_ENTRIES_PER_PLUGIN: usize = 200;
+const MAX_LOG_MESSAGE_BYTES: usize = 8 * 1024;
+
 struct ManagerInner {
     config: ManagerConfig,
     registry_path: PathBuf,
     registry: Mutex<RegistryFile>,
     statuses: Mutex<HashMap<String, RuntimeStatus>>,
+    logs: Mutex<HashMap<String, VecDeque<PluginLogEntry>>>,
     data_lock: Mutex<()>,
 }
 
@@ -123,6 +186,38 @@ impl ManagerInner {
             .get(plugin_id)
             .cloned()
             .ok_or_else(|| RpcError::new(error_codes::NOT_FOUND, format!("插件不存在：{plugin_id}")))
+    }
+
+    fn push_log(&self, plugin_id: &str, level: &str, message: &str) {
+        let level = match level {
+            "debug" | "info" | "warn" | "error" => level,
+            _ => "info",
+        };
+        let mut message = message.to_string();
+        if message.len() > MAX_LOG_MESSAGE_BYTES {
+            let mut cut = MAX_LOG_MESSAGE_BYTES;
+            while !message.is_char_boundary(cut) {
+                cut -= 1;
+            }
+            message.truncate(cut);
+            message.push('…');
+        }
+        let timestamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
+        if let Ok(mut logs) = self.logs.lock() {
+            let entry = PluginLogEntry {
+                timestamp_unix_ms: timestamp,
+                level: level.to_string(),
+                message,
+            };
+            let buf = logs.entry(plugin_id.to_string()).or_default();
+            if buf.len() >= MAX_LOG_ENTRIES_PER_PLUGIN {
+                buf.pop_front();
+            }
+            buf.push_back(entry);
+        }
     }
 
     fn handle_host_call(
@@ -181,7 +276,12 @@ impl ManagerInner {
                 let _guard = self.data_lock.lock().map_err(|_| {
                     RpcError::new(error_codes::HOST_ERROR, "plugin data lock poisoned")
                 })?;
-                let map = read_map(&credentials_path(&self.config.data_dir, plugin_id))?;
+                let map = crate::credentials::read_credentials(
+                    &credentials_path(&self.config.data_dir, plugin_id),
+                    plugin_id,
+                    self.config.credential_protector.as_ref(),
+                )
+                .map_err(|err| RpcError::new(error_codes::HOST_ERROR, err.to_string()))?;
                 Ok(map.get(key).cloned().unwrap_or(Value::Null))
             }
             host_methods::CREDENTIALS_SET => {
@@ -193,9 +293,20 @@ impl ManagerInner {
                     RpcError::new(error_codes::HOST_ERROR, "plugin data lock poisoned")
                 })?;
                 let path = credentials_path(&self.config.data_dir, plugin_id);
-                let mut map = read_map(&path)?;
+                let mut map = crate::credentials::read_credentials(
+                    &path,
+                    plugin_id,
+                    self.config.credential_protector.as_ref(),
+                )
+                .map_err(|err| RpcError::new(error_codes::HOST_ERROR, err.to_string()))?;
                 map.insert(key.to_string(), value);
-                write_map(&path, &map)?;
+                crate::credentials::write_credentials(
+                    &path,
+                    plugin_id,
+                    &map,
+                    self.config.credential_protector.as_ref(),
+                )
+                .map_err(|err| RpcError::new(error_codes::HOST_ERROR, err.to_string()))?;
                 Ok(json!(true))
             }
             host_methods::CREDENTIALS_DELETE => {
@@ -205,9 +316,20 @@ impl ManagerInner {
                     RpcError::new(error_codes::HOST_ERROR, "plugin data lock poisoned")
                 })?;
                 let path = credentials_path(&self.config.data_dir, plugin_id);
-                let mut map = read_map(&path)?;
+                let mut map = crate::credentials::read_credentials(
+                    &path,
+                    plugin_id,
+                    self.config.credential_protector.as_ref(),
+                )
+                .map_err(|err| RpcError::new(error_codes::HOST_ERROR, err.to_string()))?;
                 map.remove(key);
-                write_map(&path, &map)?;
+                crate::credentials::write_credentials(
+                    &path,
+                    plugin_id,
+                    &map,
+                    self.config.credential_protector.as_ref(),
+                )
+                .map_err(|err| RpcError::new(error_codes::HOST_ERROR, err.to_string()))?;
                 Ok(json!(true))
             }
             host_methods::EVENTS_SUBSCRIBE => {
@@ -225,9 +347,53 @@ impl ManagerInner {
                     "active": true,
                 }))
             }
-            other => Err(RpcError::invalid_request(format!(
-                "未知宿主方法：{other}"
-            ))),
+            host_methods::STORAGE_SCHEMA_GET => {
+                Self::require_permission(&record, Permission::Storage)?;
+                let path = storage_meta_path(&self.config.data_dir, plugin_id);
+                Ok(json!(read_schema_version(&path)))
+            }
+            host_methods::STORAGE_SCHEMA_SET => {
+                Self::require_permission(&record, Permission::Storage)?;
+                let version = params
+                    .get("version")
+                    .and_then(Value::as_u64)
+                    .ok_or_else(|| RpcError::invalid_request("storage.schema.set 缺少整数 version"))?;
+                if version > 1_000_000 {
+                    return Err(RpcError::invalid_request("storage schemaVersion 过大"));
+                }
+                let _guard = self.data_lock.lock().map_err(|_| {
+                    RpcError::new(error_codes::HOST_ERROR, "plugin data lock poisoned")
+                })?;
+                write_schema_version(
+                    &storage_meta_path(&self.config.data_dir, plugin_id),
+                    version as u32,
+                )?;
+                Ok(json!(true))
+            }
+            host_methods::LOG_WRITE => {
+                let level = params
+                    .get("level")
+                    .and_then(Value::as_str)
+                    .unwrap_or("info");
+                let message = params
+                    .get("message")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| RpcError::invalid_request("log.write 缺少 message"))?;
+                self.push_log(plugin_id, level, message);
+                Ok(json!(true))
+            }
+            other => {
+                let perm = capability_permission(other).ok_or_else(|| {
+                    RpcError::invalid_request(format!("未知宿主方法：{other}"))
+                })?;
+                Self::require_permission(&record, perm)?;
+                let provider = self.config.capability_provider.as_ref().ok_or_else(|| {
+                    RpcError::new(error_codes::HOST_ERROR, "宿主未提供业务能力数据源")
+                })?;
+                provider
+                    .call(plugin_id, other, &params)
+                    .map_err(|message| RpcError::new(error_codes::HOST_ERROR, message))
+            },
         }
     }
 }
@@ -247,6 +413,22 @@ impl HostCallHandler for ManagerHostHandler {
     }
 }
 
+/// 业务能力域方法到权限的映射；未列出的方法不属于业务能力域。
+fn capability_permission(method: &str) -> Option<Permission> {
+    match method {
+        host_methods::LIBRARY_LIST | host_methods::LIBRARY_GET => Some(Permission::LibraryRead),
+        host_methods::LIBRARY_UPDATE => Some(Permission::LibraryWrite),
+        host_methods::TRANSCRIPT_GET => Some(Permission::TranscriptRead),
+        host_methods::TRANSCRIPT_SET => Some(Permission::TranscriptWrite),
+        host_methods::PLAYER_GET_STATE => Some(Permission::PlayerRead),
+        host_methods::PLAYER_CONTROL => Some(Permission::PlayerControl),
+        host_methods::SETTINGS_GET => Some(Permission::SettingsRead),
+        host_methods::SETTINGS_SET => Some(Permission::SettingsWrite),
+        host_methods::NOTES_LIST | host_methods::NOTES_GET => Some(Permission::NotesRead),
+        _ => None,
+    }
+}
+
 fn storage_key(params: &Value) -> Result<&str, RpcError> {
     let key = params
         .get("key")
@@ -263,7 +445,7 @@ fn storage_key(params: &Value) -> Result<&str, RpcError> {
 pub struct PluginManager {
     inner: Arc<ManagerInner>,
     connect_lock: Mutex<()>,
-    client: Mutex<Option<Arc<PluginHostClient>>>,
+    client: Mutex<Option<Arc<dyn HostTransport>>>,
 }
 
 impl PluginManager {
@@ -279,12 +461,14 @@ impl PluginManager {
             registry.schema_version = REGISTRY_SCHEMA_VERSION;
             registry.save(&registry_path)?;
         }
+        migrate_legacy_audio_plugins(&config, &registry_path, &mut registry);
         Ok(Self {
             inner: Arc::new(ManagerInner {
                 config,
                 registry_path,
                 registry: Mutex::new(registry),
                 statuses: Mutex::new(HashMap::new()),
+                logs: Mutex::new(HashMap::new()),
                 data_lock: Mutex::new(()),
             }),
             connect_lock: Mutex::new(()),
@@ -330,6 +514,38 @@ impl PluginManager {
         self.summary(&id)
     }
 
+    /// 从 zip 插件包安装：支持 stored / deflate，拒绝路径穿越、符号链接与超限包。
+    /// 解压到数据目录暂存后走与目录安装相同的校验和安装流程，安装后默认停用。
+    pub fn install_from_zip(&self, zip_path: &Path) -> Result<PluginSummary, ManagerError> {
+        let meta = fs::metadata(zip_path)
+            .map_err(|err| ManagerError::Manifest(format!("找不到 zip 插件包：{err}")))?;
+        if meta.len() as usize > crate::zip::MAX_ZIP_ARCHIVE_BYTES {
+            return Err(ManagerError::Manifest(format!(
+                "zip 插件包超过 {} MB",
+                crate::zip::MAX_ZIP_ARCHIVE_BYTES / (1024 * 1024)
+            )));
+        }
+        let bytes = fs::read(zip_path)
+            .map_err(|err| ManagerError::Io(format!("读取 zip 插件包失败：{err}")))?;
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let staging = self
+            .inner
+            .config
+            .data_dir
+            .join("zip-staging")
+            .join(format!("{}-{unique}", std::process::id()));
+        let result = (|| {
+            crate::zip::extract_zip(&bytes, &staging)?;
+            let root = crate::zip::locate_package_root(&staging)?;
+            self.install_from_dir(&root)
+        })();
+        let _ = fs::remove_dir_all(&staging);
+        result
+    }
+
     /// 列出全部已安装插件及运行状态。
     pub fn list_plugins(&self) -> Vec<PluginSummary> {
         let records: Vec<(String, PluginRecord)> = match self.inner.registry.lock() {
@@ -360,6 +576,23 @@ impl PluginManager {
             .cloned()
             .ok_or_else(|| ManagerError::NotFound(format!("插件不存在：{plugin_id}")))?;
         Ok(self.summary_from_record(plugin_id, &record))
+    }
+
+    /// 读取插件日志环形缓冲（最多 200 条，按时间顺序）。
+    pub fn logs(&self, plugin_id: &str) -> Vec<PluginLogEntry> {
+        self.inner
+            .logs
+            .lock()
+            .ok()
+            .and_then(|map| map.get(plugin_id).map(|buf| buf.iter().cloned().collect()))
+            .unwrap_or_default()
+    }
+
+    /// 清空单个插件的日志缓冲。
+    pub fn clear_logs(&self, plugin_id: &str) {
+        if let Ok(mut logs) = self.inner.logs.lock() {
+            logs.remove(plugin_id);
+        }
     }
 
     fn summary_from_record(&self, plugin_id: &str, record: &PluginRecord) -> PluginSummary {
@@ -432,20 +665,8 @@ impl PluginManager {
             .filter(|permission| granted_permissions.contains(permission))
             .collect();
 
-        if record.manifest.runtime == RuntimeKind::QuickJs {
-            let client = self.ensure_host()?;
-            if !self.is_loaded(plugin_id) {
-                if let Err(error) = self.load_plugin_into(&client, plugin_id, &record.manifest) {
-                    let error_text = format!("[{}] {}", error.code, error.message);
-                    if let Ok(mut statuses) = self.inner.statuses.lock() {
-                        let status = statuses.entry(plugin_id.to_string()).or_default();
-                        status.last_error = Some(error_text);
-                    }
-                    return Err(ManagerError::Rpc(error));
-                }
-            }
-        }
-
+        // 先持久化启用与授权，再启动宿主并执行插件 activate：插件在 activate 中
+        // 调用宿主能力（storage/log 等）时需要看到自己的已启用与已授权状态。
         {
             let mut registry = self
                 .inner
@@ -458,12 +679,37 @@ impl PluginManager {
                 .ok_or_else(|| ManagerError::NotFound(format!("插件不存在：{plugin_id}")))?;
             target.enabled = true;
             target.granted_permissions = granted_clean;
-            if let Err(err) = registry.save(&self.inner.registry_path) {
-                // 回滚：宿主里已加载的插件保持可卸载状态。
-                if record.manifest.runtime == RuntimeKind::QuickJs {
-                    let _ = self.unload_from_host(plugin_id);
+            registry.save(&self.inner.registry_path)?;
+        }
+
+        let rollback = |err: ManagerError| -> ManagerError {
+            if let Ok(mut registry) = self.inner.registry.lock() {
+                if let Some(target) = registry.plugins.get_mut(plugin_id) {
+                    target.enabled = false;
+                    target.granted_permissions.clear();
                 }
-                return Err(err);
+                let _ = registry.save(&self.inner.registry_path);
+            }
+            if record.manifest.runtime == RuntimeKind::QuickJs {
+                let _ = self.unload_from_host(plugin_id);
+            }
+            err
+        };
+
+        if record.manifest.runtime == RuntimeKind::QuickJs {
+            let client = match self.ensure_host() {
+                Ok(client) => client,
+                Err(err) => return Err(rollback(err)),
+            };
+            if !self.is_loaded(plugin_id) {
+                if let Err(error) = self.load_plugin_into(&client, plugin_id, &record.manifest) {
+                    let error_text = format!("[{}] {}", error.code, error.message);
+                    if let Ok(mut statuses) = self.inner.statuses.lock() {
+                        let status = statuses.entry(plugin_id.to_string()).or_default();
+                        status.last_error = Some(error_text);
+                    }
+                    return Err(rollback(ManagerError::Rpc(error)));
+                }
             }
         }
         if let Ok(mut statuses) = self.inner.statuses.lock() {
@@ -706,7 +952,7 @@ impl PluginManager {
         Ok(node)
     }
 
-    fn ensure_host(&self) -> Result<Arc<PluginHostClient>, ManagerError> {
+    fn ensure_host(&self) -> Result<Arc<dyn HostTransport>, ManagerError> {
         let _connect_guard = self
             .connect_lock
             .lock()
@@ -730,7 +976,10 @@ impl PluginManager {
         let handler = Arc::new(ManagerHostHandler {
             inner: self.inner.clone(),
         });
-        let client = PluginHostClient::spawn(&self.inner.config.host_binary, handler)?;
+        let client: Arc<dyn HostTransport> = match &self.inner.config.embedded_host {
+            Some(factory) => factory.spawn(handler)?,
+            None => PluginHostClient::spawn(&self.inner.config.host_binary, handler)?,
+        };
         if let Ok(mut slot) = self.client.lock() {
             *slot = Some(client.clone());
         }
@@ -738,7 +987,7 @@ impl PluginManager {
         Ok(client)
     }
 
-    fn load_enabled_into(&self, client: &Arc<PluginHostClient>) {
+    fn load_enabled_into(&self, client: &Arc<dyn HostTransport>) {
         let records: Vec<(String, PluginRecord)> = match self.inner.registry.lock() {
             Ok(registry) => registry
                 .plugins
@@ -761,7 +1010,7 @@ impl PluginManager {
 
     fn load_plugin_into(
         &self,
-        client: &Arc<PluginHostClient>,
+        client: &Arc<dyn HostTransport>,
         plugin_id: &str,
         manifest: &PluginManifest,
     ) -> Result<(), RpcError> {
@@ -861,6 +1110,122 @@ impl Drop for PluginManager {
                 client.shutdown();
             }
         }
+    }
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LegacyMigrationEntry {
+    id: String,
+    source: String,
+    migrated_at_unix: u64,
+    api_compatibility: String,
+}
+
+/// 首次启动时把旧版 `audio-plugins/*.json` 声明式音源迁移进统一注册表。
+///
+/// 旧版音源此前处于可用状态，因此迁移记录保持启用并保留清单声明的能力；
+/// 原 JSON 文件保持不动，旧音源页可继续读取；迁移结果追加写入
+/// `data_dir/legacy-migration.json` 作为可追溯记录。
+fn migrate_legacy_audio_plugins(
+    config: &ManagerConfig,
+    registry_path: &Path,
+    registry: &mut RegistryFile,
+) {
+    let Some(dir) = &config.legacy_audio_dir else {
+        return;
+    };
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    let mut migrated = false;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() || path.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        let Ok(meta) = fs::metadata(&path) else {
+            continue;
+        };
+        if meta.len() as usize > mt_plugin_protocol::manifest::MAX_MANIFEST_BYTES {
+            continue;
+        }
+        let Ok(raw) = fs::read_to_string(&path) else {
+            continue;
+        };
+        let Ok((manifest, compat)) = mt_plugin_protocol::parse_manifest(
+            &raw,
+            mt_plugin_protocol::manifest::CURRENT_HOST_API_MAJOR,
+        ) else {
+            continue;
+        };
+        if manifest.runtime != RuntimeKind::Declarative {
+            continue;
+        }
+        if registry.plugins.contains_key(&manifest.id) {
+            continue;
+        }
+        let pkg_dir = package_dir(&config.plugins_dir, &manifest.id);
+        if pkg_dir.exists() {
+            continue;
+        }
+        let (compat_text, entry_compat) = match compat {
+            mt_plugin_protocol::ApiCompatibility::Supported => {
+                ("supported".to_string(), "legacy-json".to_string())
+            }
+            mt_plugin_protocol::ApiCompatibility::Deprecated { plugin_major, host_major } => (
+                format!("deprecated:{plugin_major}->{host_major}"),
+                "legacy-json".to_string(),
+            ),
+            mt_plugin_protocol::ApiCompatibility::Unsupported { .. } => continue,
+        };
+        if fs::create_dir_all(&pkg_dir).is_err() {
+            continue;
+        }
+        let Ok(manifest_raw) = serde_json::to_string_pretty(&manifest) else {
+            let _ = fs::remove_dir_all(&pkg_dir);
+            continue;
+        };
+        if crate::registry::write_atomic(&pkg_dir.join("manifest.json"), manifest_raw.as_bytes())
+            .is_err()
+        {
+            let _ = fs::remove_dir_all(&pkg_dir);
+            continue;
+        }
+        let record = PluginRecord {
+            granted_permissions: manifest.permissions.clone(),
+            manifest,
+            enabled: true,
+            api_compatibility: compat_text,
+        };
+        let id = record.manifest.id.clone();
+        registry.plugins.insert(id.clone(), record);
+        migrated = true;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let journal_path = config.data_dir.join("legacy-migration.json");
+        let mut journal: Vec<LegacyMigrationEntry> = fs::read_to_string(&journal_path)
+            .ok()
+            .and_then(|raw| serde_json::from_str(&raw).ok())
+            .unwrap_or_default();
+        journal.push(LegacyMigrationEntry {
+            id,
+            source: path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("legacy.json")
+                .to_string(),
+            migrated_at_unix: now,
+            api_compatibility: entry_compat,
+        });
+        if let Ok(raw) = serde_json::to_string_pretty(&journal) {
+            let _ = crate::registry::write_atomic(&journal_path, raw.as_bytes());
+        }
+    }
+    if migrated {
+        let _ = registry.save(registry_path);
     }
 }
 
@@ -979,6 +1344,137 @@ mod tests {
         fs::create_dir_all(root.join("data/plugin-data/com.example.gone2")).unwrap();
         manager.uninstall_plugin("com.example.gone2", true).unwrap();
         assert!(!root.join("data/plugin-data/com.example.gone2").exists());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    fn stored_zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut central = Vec::new();
+        for (name, content) in entries {
+            let offset = out.len() as u32;
+            let n = name.as_bytes();
+            out.extend_from_slice(&0x0403_4b50u32.to_le_bytes());
+            out.extend_from_slice(&20u16.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&(content.len() as u32).to_le_bytes());
+            out.extend_from_slice(&(content.len() as u32).to_le_bytes());
+            out.extend_from_slice(&(n.len() as u16).to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(n);
+            out.extend_from_slice(content);
+            central.extend_from_slice(&0x0201_4b50u32.to_le_bytes());
+            central.extend_from_slice(&20u16.to_le_bytes());
+            central.extend_from_slice(&20u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u32.to_le_bytes());
+            central.extend_from_slice(&(content.len() as u32).to_le_bytes());
+            central.extend_from_slice(&(content.len() as u32).to_le_bytes());
+            central.extend_from_slice(&(n.len() as u16).to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u32.to_le_bytes());
+            central.extend_from_slice(&offset.to_le_bytes());
+            central.extend_from_slice(n);
+        }
+        let cd_offset = out.len() as u32;
+        let cd_size = central.len() as u32;
+        out.extend_from_slice(&central);
+        out.extend_from_slice(&0x0605_4b50u32.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+        out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+        out.extend_from_slice(&cd_size.to_le_bytes());
+        out.extend_from_slice(&cd_offset.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out
+    }
+
+    #[test]
+    fn install_from_zip_extracts_wrapped_package_and_cleans_staging() {
+        let root = temp_root("zip");
+        let manager = PluginManager::new(ManagerConfig::new(
+            root.join("plugins"),
+            root.join("data"),
+            root.join("no-host.exe"),
+        ))
+        .unwrap();
+        let manifest = br#"{"manifestVersion":1,"id":"com.example.zip","name":"Zip Source","version":"1.0.0","apiVersion":"1","runtime":"quickjs","entry":"main.mjs","permissions":["audio.music"]}"#;
+        let zip = stored_zip(&[
+            ("pkg/manifest.json", manifest),
+            ("pkg/main.mjs", b"export default {};"),
+        ]);
+        let zip_path = root.join("demo.myplugin");
+        fs::write(&zip_path, zip).unwrap();
+        let summary = manager.install_from_zip(&zip_path).unwrap();
+        assert_eq!(summary.id, "com.example.zip");
+        assert!(!summary.enabled);
+        assert!(root.join("plugins/com.example.zip/main.mjs").is_file());
+        let staging = root.join("data/zip-staging");
+        assert!(!staging.exists() || fs::read_dir(&staging).unwrap().next().is_none());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn legacy_audio_json_is_migrated_once_with_journal() {
+        let root = temp_root("legacy");
+        let legacy_dir = root.join("audio-plugins");
+        fs::create_dir_all(&legacy_dir).unwrap();
+        fs::write(
+            legacy_dir.join("demo.json"),
+            r#"{
+              "id":"com.example.legacy",
+              "name":"旧音源",
+              "version":"1.2.0",
+              "capabilities":["network.fetch","audio.music"],
+              "audioSource":{"media":"music","search":{"url":"https://example.com/search?q={query}","items":"items","map":{"id":"id","title":"title"}}}
+            }"#,
+        )
+        .unwrap();
+        let mut config = ManagerConfig::new(
+            root.join("plugins"),
+            root.join("data"),
+            root.join("no-host.exe"),
+        );
+        config.legacy_audio_dir = Some(legacy_dir.clone());
+        let manager = PluginManager::new(config).unwrap();
+        let summary = manager.summary("com.example.legacy").unwrap();
+        assert_eq!(summary.runtime, RuntimeKind::Declarative);
+        assert!(summary.enabled);
+        assert!(summary.permissions.contains(&Permission::NetworkHttp));
+        assert!(summary.permissions.contains(&Permission::AudioMusic));
+        assert_eq!(summary.granted_permissions, summary.permissions);
+        assert!(root.join("plugins/com.example.legacy/manifest.json").is_file());
+        let journal: Value =
+            serde_json::from_str(&fs::read_to_string(root.join("data/legacy-migration.json")).unwrap())
+                .unwrap();
+        assert_eq!(journal.as_array().unwrap().len(), 1);
+        assert_eq!(journal[0]["id"], "com.example.legacy");
+        assert!(legacy_dir.join("demo.json").is_file());
+
+        // 再次创建管理器不得重复迁移或重复追加日志。
+        drop(manager);
+        let mut config2 = ManagerConfig::new(
+            root.join("plugins"),
+            root.join("data"),
+            root.join("no-host.exe"),
+        );
+        config2.legacy_audio_dir = Some(legacy_dir);
+        let manager2 = PluginManager::new(config2).unwrap();
+        assert_eq!(manager2.list_plugins().len(), 1);
+        let journal2: Value =
+            serde_json::from_str(&fs::read_to_string(root.join("data/legacy-migration.json")).unwrap())
+                .unwrap();
+        assert_eq!(journal2.as_array().unwrap().len(), 1);
         let _ = fs::remove_dir_all(root);
     }
 }

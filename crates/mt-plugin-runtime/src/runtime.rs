@@ -77,6 +77,35 @@ const BOOTSTRAP_JS: &str = r#"
     remove(key) {
       return hostCall("storage.remove", { key });
     },
+    getSchemaVersion() {
+      return hostCall("storage.schema.get", {});
+    },
+    setSchemaVersion(version) {
+      if (!Number.isInteger(version) || version < 0) {
+        throw new TypeError("storage schema version must be a non-negative integer");
+      }
+      return hostCall("storage.schema.set", { version });
+    },
+    async migrate(targetVersion, steps) {
+      if (!Number.isInteger(targetVersion) || targetVersion < 0) {
+        throw new TypeError("storage targetVersion must be a non-negative integer");
+      }
+      let current = await storage.getSchemaVersion();
+      if (current > targetVersion) {
+        throw new Error("storage schema is newer than plugin expects: " + current + " > " + targetVersion);
+      }
+      const table = steps || {};
+      for (let next = current + 1; next <= targetVersion; next++) {
+        const step = table[next] !== undefined ? table[next] : table[String(next)];
+        if (typeof step !== "function") {
+          throw new Error("missing storage migration step to version " + next);
+        }
+        await step(storage, current);
+        await storage.setSchemaVersion(next);
+        current = next;
+      }
+      return current;
+    },
   };
 
   const credentials = {
@@ -97,11 +126,57 @@ const BOOTSTRAP_JS: &str = r#"
     },
   };
 
+  const log = {
+    write(level, message) {
+      const text = typeof message === "string" ? message : String(message);
+      return hostCall("log.write", { level: String(level || "info"), message: text });
+    },
+    debug(message) { return log.write("debug", message); },
+    info(message) { return log.write("info", message); },
+    warn(message) { return log.write("warn", message); },
+    error(message) { return log.write("error", message); },
+  };
+  globalThis.console = {
+    log(...args) { return log.info(args.map(String).join(" ")); },
+    info(...args) { return log.info(args.map(String).join(" ")); },
+    warn(...args) { return log.warn(args.map(String).join(" ")); },
+    error(...args) { return log.error(args.map(String).join(" ")); },
+    debug(...args) { return log.debug(args.map(String).join(" ")); },
+  };
+
+  const library = {
+    list(params) { return hostCall("library.list", params || {}); },
+    get(id) { return hostCall("library.get", { id }); },
+    update(id, patch) { return hostCall("library.update", { id, patch: patch === undefined ? {} : patch }); },
+  };
+  const transcript = {
+    get(episodeId) { return hostCall("transcript.get", { episodeId }); },
+    set(episodeId, data) { return hostCall("transcript.set", { episodeId, data }); },
+  };
+  const player = {
+    getState() { return hostCall("player.getState", {}); },
+    control(action, value) { return hostCall("player.control", { action, value }); },
+  };
+  const settings = {
+    get(key) { return hostCall("settings.get", { key }); },
+    set(key, value) { return hostCall("settings.set", { key, value }); },
+  };
+  const notes = {
+    list(episodeId) { return hostCall("notes.list", episodeId === undefined ? {} : { episodeId }); },
+    get(id) { return hostCall("notes.get", { id }); },
+  };
+
   const api = {
     http,
     storage,
     credentials,
     events,
+    log,
+    library,
+    transcript,
+    player,
+    settings,
+    notes,
     sources: {
       register(impl) {
         if (!impl || typeof impl !== "object") {
@@ -135,6 +210,9 @@ const BOOTSTRAP_JS: &str = r#"
       throw new TypeError("plugin entry must default-export an object");
     }
     state.plugin = plugin;
+    if (plugin.storage && typeof plugin.storage === "object" && Number.isInteger(plugin.storage.schemaVersion)) {
+      await storage.migrate(plugin.storage.schemaVersion, plugin.storage.migrations || {});
+    }
     if (typeof plugin.activate === "function") {
       await plugin.activate(api);
     }
@@ -227,6 +305,11 @@ export const http = api.http;
 export const storage = api.storage;
 export const credentials = api.credentials;
 export const events = api.events;
+export const library = api.library;
+export const transcript = api.transcript;
+export const player = api.player;
+export const settings = api.settings;
+export const notes = api.notes;
 export const sources = api.sources;
 export const commands = api.commands;
 export const ui = api.ui;

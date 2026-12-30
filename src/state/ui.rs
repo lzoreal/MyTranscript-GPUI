@@ -25,6 +25,28 @@ pub struct RadioDetailUi {
     pub requested_for: String,
 }
 
+/// 音源页（声明式音源插件）：搜索框、筛选、结果与作品详情加载态（仅会话内有效）。
+#[derive(Clone, Default)]
+pub struct AudioUi {
+    pub loaded: bool,
+    pub plugins: Vec<mt_core::audio_plugins::AudioPluginDoc>,
+    /// 空串 = 全部音源。
+    pub active_plugin: String,
+    /// 空串 = 全部；`music` / `audiobook`。
+    pub media_filter: String,
+    pub query: String,
+    pub loading: bool,
+    pub error: Option<String>,
+    pub searched: bool,
+    pub results: Vec<mt_core::audio_plugins::AudioWork>,
+    pub detail_work: Option<mt_core::audio_plugins::AudioWork>,
+    pub detail_loading: bool,
+    pub detail_error: Option<String>,
+    pub detail_tracks: Vec<mt_core::audio_plugins::AudioTrack>,
+    pub search_seq: u64,
+    pub detail_seq: u64,
+}
+
 pub struct Ui {
     // —— 路由与浮层 ——
     page: Page,
@@ -171,6 +193,8 @@ pub struct Ui {
     radio_rows_ver: u32,
     /// 电台详情浮层状态。
     radio_detail: RadioDetailUi,
+    /// 音源页（插件化音乐 / 有声书搜索与播放）。
+    audio: AudioUi,
     /// 播客详情浮层（榜单 / 搜索结果点进来的只读预览，订阅前不进库）。
     podcast_detail: Option<PodcastPreview>,
     /// 电台在播歌曲歌词手动搜索框（仅内存态，不落盘）。
@@ -491,6 +515,7 @@ impl Ui {
             radio_show: 48,
             radio_rows_ver: u32::MAX,
             radio_detail: RadioDetailUi::default(),
+            audio: AudioUi::default(),
             podcast_detail: None,
             lyrics_q: String::new(),
             search_tab: SearchTab::All,
@@ -1121,6 +1146,12 @@ impl Ui {
     }
     pub fn radio_detail_mut(&mut self) -> &mut RadioDetailUi {
         &mut self.radio_detail
+    }
+    pub fn audio(&self) -> &AudioUi {
+        &self.audio
+    }
+    pub fn audio_mut(&mut self) -> &mut AudioUi {
+        &mut self.audio
     }
     pub fn podcast_detail(&self) -> Option<&PodcastPreview> {
         self.podcast_detail.as_ref()

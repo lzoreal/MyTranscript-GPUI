@@ -6,6 +6,7 @@ use crate::ui::{self};
 use gpui::prelude::*;
 use gpui::{AnyElement, Div, FontWeight, IntoElement, Window, div, px};
 
+mod audio;
 mod bites;
 mod common;
 mod discover;
@@ -259,6 +260,7 @@ impl AppState {
             Page::Settings => self.page_settings(p, cx).into_any_element(),
             Page::Episode => self.page_episode(p, cx).into_any_element(),
             Page::Reader => self.page_reader(p, window, cx).into_any_element(),
+            Page::Audio => self.page_audio(p, cx).into_any_element(),
         };
         // 真壳外壳：`.app{grid-template-columns:238px minmax(0,1fr)}` + `.main{padding:0 G px ...}`
         // + `.page{max-width:1480px;margin:0 auto}`。页面容器宽度 = 侧栏右侧剩余可用宽度、

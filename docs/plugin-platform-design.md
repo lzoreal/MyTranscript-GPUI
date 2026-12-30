@@ -276,3 +276,21 @@ export default {
 - RPC 帧格式、错误码表、运行时限制默认值。
 - 各业务能力域 API 的具体读写方法与分页协议。
 - 具体数据库表、插件存储配额、凭据加密实现与迁移脚本。
+
+## 14. 当前实现进度（2026-12-30）
+
+### 已完成
+
+- **共享平台增强**：ZIP 插件包导入（手写解析、防穿越/zip64/加密、体积与深度限额）、旧版 `audio-plugins/*.json` 声明式音源自动迁移与迁移日志、凭据平台加密（Windows DPAPI / Android Keystore / 非 Windows 本地 AES-GCM）、插件日志环形缓冲（每插件 200 条、单条 8 KB）、存储 `schemaVersion` 与 JS `storage.migrate` 自动迁移、宿主传输抽象与嵌入式宿主 `mt-plugin-embedded`（Android 同进程宿主基础）。
+- **Android 对齐**：`mt-plugin-android` JNI 桥（交叉编译 `libmt_plugin_android.so`，内置示例插件源码）；`:plugin_host` 独立进程 `PluginHostService` + Messenger 客户端 `PluginHostClient`；`PluginCredentialStore`（AndroidKeyStore AES-GCM）；Compose 设置页「插件平台」区（安装示例 / 导入 ZIP / 启用停用 / 权限勾选 / 卸载 / 日志 / 重启宿主）；`PluginPlatformAudio` 把已启用 JS 音源映射到音源页，支持搜索、详情、解析 HTTPS 直链并播放。
+- **桌面接入**：设置页新增「导入 ZIP」；旧 JSON 音源迁移已开启；应用退出显式关闭插件宿主；`plugin_audio` 把插件平台 JS 音源接入音源页搜索 → 详情 → 取直链 → 播放队列，与声明式音源并存。
+- **业务能力域脚手架**：协议新增 `library.*`、`transcript.*`、`player.*`、`settings.*`、`notes.*` 宿主方法；JS `mytranscript` 模块导出对应 API；管理器按域校验 `LibraryRead/Write`、`TranscriptRead/Write`、`PlayerRead/PlayerControl`、`SettingsRead/Write`、`NotesRead` 并转发给可注入的 `HostCapabilityProvider`（已有嵌入式宿主端到端测试覆盖运行期撤销权限被拒）。
+
+### 待做
+
+- 桌面 / Android 主程序实现真实 `HostCapabilityProvider`（接入书库、转写、播放器、设置、笔记数据），当前双端未注入时相关调用返回 `host_error`。
+- 后台触发调度（启动/定时/事件）与 Android 前台服务或 WorkManager 承载。
+- GPUI / Compose 组件目录全量对齐、宿主插槽与受保护全局浮层。
+- 洛雪兼容适配器（`globalThis.lx`、`lx.request`、工具库、来源/动作/音质白名单、直链校验与搜索目录补充）。
+- 插件签名、社区市场、进程级加固；MusicFree 适配器评估。
+- 示例 Internet Archive 在线接口在当前网络环境不可直连，真实在线链路由需在可访问网络补验；离线嵌入式/单元测试已覆盖。

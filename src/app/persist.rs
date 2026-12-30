@@ -367,6 +367,7 @@ impl AppState {
     pub fn persist_before_exit(&mut self) {
         self.save();
         self.flush_store();
+        crate::services::plugins::shutdown();
     }
 
     /// 自绘关闭按钮：先入队最新状态、再等写通道排空，最后退出。

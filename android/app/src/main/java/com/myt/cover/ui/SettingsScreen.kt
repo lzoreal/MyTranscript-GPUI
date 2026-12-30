@@ -1366,6 +1366,7 @@ fun SettingsScreen(vm: AppViewModel) {
                         }
                     }
                 }
+                PlatformPluginsSection(onChanged = { vm.refreshPlatformAudioSources() })
             }
             "ads" -> GlassSheet(title = "广告区间跳过", onDismiss = { sheet = null }) {
                 ToggleRow(

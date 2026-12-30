@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/mt-core", "crates/mt-mobile", "crates/mt-mobile-jni", "crates/mt-plugin-protocol", "crates/mt-plugin-runtime", "crates/mt-plugin-host", "crates/mt-plugin-manager"]
+members = ["crates/mt-core", "crates/mt-mobile", "crates/mt-mobile-jni", "crates/mt-plugin-protocol", "crates/mt-plugin-runtime", "crates/mt-plugin-host", "crates/mt-plugin-manager", "crates/mt-plugin-embedded", "crates/mt-plugin-android"]
 resolver = "3"
 
 # 少踩坑的组：`-D warnings` 在 CI/verify.ps1 里已经是硬门禁，这里只把**明确是 bug**的
@@ -13,6 +13,11 @@ undocumented_unsafe_blocks = "deny"   # 每个 unsafe 块都要有真实的 SAFE
 print_stdout = "deny"        # 日志一律走 crate::log_*（stderr + MYT_LOG），stdout 留给 `--json` 类输出
 todo = "deny"
 unimplemented = "deny"
+
+# rquickjs-sys 0.15 未内置 Android target 绑定；本地 vendor 仅补充 x86_64/aarch64-linux-android 两份绑定。
+[patch.crates-io]
+rquickjs-sys = { path = "vendor/rquickjs-sys" }
+
 [package]
 name = "mytranscript"
 version = "0.1.0"

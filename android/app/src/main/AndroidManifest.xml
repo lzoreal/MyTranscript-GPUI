@@ -97,5 +97,10 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="floating subtitle overlay during podcast playback" />
         </service>
+
+        <service
+            android:name=".plugin.PluginHostService"
+            android:exported="false"
+            android:process=":plugin_host" />
     </application>
 </manifest>

@@ -98,6 +98,7 @@ impl AppState {
                 "settings" => Page::Settings,
                 "episode" => Page::Episode,
                 "reader" => Page::Reader,
+                "audio" => Page::Audio,
                 _ => Page::Home,
             };
         }

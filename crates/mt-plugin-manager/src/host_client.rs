@@ -22,6 +22,25 @@ use crate::error::ManagerError;
 
 const DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// 插件宿主传输抽象：进程内嵌入宿主（Android `:plugin_host` Service）与
+/// 独立子进程宿主（桌面）实现同一接口，管理器无需感知差异。
+pub trait HostTransport: Send + Sync {
+    fn request(&self, method: &str, params: Value) -> Result<Value, RpcError>;
+    fn request_with_timeout(
+        &self,
+        method: &str,
+        params: Value,
+        timeout: Duration,
+    ) -> Result<Value, RpcError>;
+    fn is_alive(&self) -> bool;
+    fn shutdown(&self);
+}
+
+/// 进程内宿主工厂：由平台层注入（Android JNI 等），避免管理器直接依赖宿主实现。
+pub trait EmbeddedHostFactory: Send + Sync {
+    fn spawn(&self, handler: Arc<dyn HostCallHandler>) -> Result<Arc<dyn HostTransport>, ManagerError>;
+}
+
 /// 主程序能力代理提供给宿主客户端的回调。
 pub trait HostCallHandler: Send + Sync {
     fn handle_host_call(
@@ -190,6 +209,29 @@ impl PluginHostClient {
                 )));
             }
         }
+    }
+}
+
+impl HostTransport for PluginHostClient {
+    fn request(&self, method: &str, params: Value) -> Result<Value, RpcError> {
+        PluginHostClient::request(self, method, params)
+    }
+
+    fn request_with_timeout(
+        &self,
+        method: &str,
+        params: Value,
+        timeout: Duration,
+    ) -> Result<Value, RpcError> {
+        PluginHostClient::request_with_timeout(self, method, params, timeout)
+    }
+
+    fn is_alive(&self) -> bool {
+        PluginHostClient::is_alive(self)
+    }
+
+    fn shutdown(&self) {
+        PluginHostClient::shutdown(self)
     }
 }
 
