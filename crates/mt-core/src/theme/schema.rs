@@ -56,6 +56,7 @@ pub fn json_schema() -> Value {
             },
             "name": { "type": "string", "minLength": 1, "maxLength": 80 },
             "author": { "type": "string", "maxLength": 80 },
+            "readonly": { "type": "boolean" },
             "light": { "$ref": "#/$defs/tokens" },
             "dark": { "$ref": "#/$defs/tokens" },
             "style": { "$ref": "#/$defs/style" },

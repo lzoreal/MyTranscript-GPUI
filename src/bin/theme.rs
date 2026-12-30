@@ -13,9 +13,10 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use mt_core::theme::{
-    COLOR_FIELDS, HomeArchetype, LibraryArchetype, PlayerArchetype, ResolvedTheme,
-    SettingsArchetype, Shell, ThemeLayout, ThemeMode, ThemeSpec, ThemeTokens, TranscriptArchetype,
-    json_schema, tokens_for_mode,
+    AccessibilityOptions, COLOR_FIELDS, HomeArchetype, LibraryArchetype, PlayerArchetype,
+    ResolvedTheme, SettingsArchetype, Shell, ThemeArchive, ThemeArchiveEntry, ThemeLayout,
+    ThemeMode, ThemeSpec, ThemeTokens, TranscriptArchetype, json_schema, read_archive_text,
+    tokens_for_mode, write_archive_text,
 };
 use serde_json::{Map, Value, json};
 
@@ -31,11 +32,13 @@ const USAGE: &str = "用法：
   theme presets
   theme preset <preset-id> [--out <file>]
   theme assets <theme.json|bundle-dir> [--dir <asset-root>]
-  theme bundle <theme.json> [--out <dir>] [--assets <dir>]
-  theme unbundle <bundle-dir> [--out <dir>]
+  theme bundle <theme.json>... [--out <dir>] [--assets <dir>]
+      [--archive <file>] [--password <pwd>] [--readonly] [--active <id>]
+  theme unbundle <bundle-dir|archive> [--out <dir>] [--password <pwd>]
+  theme resources <themes-dir> [--cleanup]
   theme apply <theme.json|bundle-dir> [--dir <dir>] [--mode light|dark]
   theme rollback [--dir <dir>]
-  theme preview <theme.json|bundle-dir> [--out <dir>] [--mode light|dark]";
+  theme preview <theme.json|bundle-dir> [--out <dir>] [--mode light|dark] [--eink] [--high-contrast]";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -55,7 +58,7 @@ fn run(args: &[String]) -> i32 {
         },
         "resolve" => match rest.first() {
             Some(path) => match parse_mode_args(&rest[1..]) {
-                Ok(mode) => resolve(path, mode),
+                Ok((mode, a11y)) => resolve(path, mode, a11y),
                 Err(message) => fail_usage(&message),
             },
             None => usage(),
@@ -69,6 +72,7 @@ fn run(args: &[String]) -> i32 {
         "baseline" => cmd_baseline(rest),
         "preset" => cmd_preset(rest),
         "assets" => cmd_assets(rest),
+        "resources" => cmd_resources(rest),
         "bundle" => cmd_bundle(rest),
         "unbundle" => cmd_unbundle(rest),
         "apply" => cmd_apply(rest),
@@ -104,6 +108,10 @@ impl Opts {
 }
 
 fn parse_opts(args: &[String], allowed: &[&str]) -> Result<Opts, String> {
+    parse_opts_bools(args, allowed, &[])
+}
+
+fn parse_opts_bools(args: &[String], allowed: &[&str], bools: &[&str]) -> Result<Opts, String> {
     let mut opts = Opts::default();
     let mut i = 0;
     while i < args.len() {
@@ -112,18 +120,22 @@ fn parse_opts(args: &[String], allowed: &[&str]) -> Result<Opts, String> {
             let (name, value) = match rest.split_once('=') {
                 Some((n, v)) => (n.to_string(), v.to_string()),
                 None => {
-                    if !allowed.contains(&rest) {
+                    if !allowed.contains(&rest) && !bools.contains(&rest) {
                         return Err(format!("未知参数：--{rest}"));
                     }
-                    i += 1;
-                    let v = args
-                        .get(i)
-                        .cloned()
-                        .ok_or_else(|| format!("--{rest} 缺少值"))?;
-                    (rest.to_string(), v)
+                    if bools.contains(&rest) {
+                        (rest.to_string(), "1".to_string())
+                    } else {
+                        i += 1;
+                        let v = args
+                            .get(i)
+                            .cloned()
+                            .ok_or_else(|| format!("--{rest} 缺少值"))?;
+                        (rest.to_string(), v)
+                    }
                 }
             };
-            if !allowed.contains(&name.as_str()) {
+            if !allowed.contains(&name.as_str()) && !bools.contains(&name.as_str()) {
                 return Err(format!("未知参数：--{name}"));
             }
             opts.flags.insert(name, value);
@@ -135,11 +147,22 @@ fn parse_opts(args: &[String], allowed: &[&str]) -> Result<Opts, String> {
     Ok(opts)
 }
 
-fn parse_mode_args(rest: &[String]) -> Result<ThemeMode, String> {
+fn parse_mode_args(rest: &[String]) -> Result<(ThemeMode, AccessibilityOptions), String> {
     let mut mode = ThemeMode::Light;
+    let mut a11y = AccessibilityOptions::default();
     let mut i = 0;
     while i < rest.len() {
         let arg = &rest[i];
+        if arg == "--eink" {
+            a11y.eink = true;
+            i += 1;
+            continue;
+        }
+        if arg == "--high-contrast" {
+            a11y.high_contrast = true;
+            i += 1;
+            continue;
+        }
         let raw = if arg == "--mode" {
             i += 1;
             rest.get(i).map(String::as_str).unwrap_or("")
@@ -155,7 +178,7 @@ fn parse_mode_args(rest: &[String]) -> Result<ThemeMode, String> {
         };
         i += 1;
     }
-    Ok(mode)
+    Ok((mode, a11y))
 }
 
 fn validate(path: &str) -> i32 {
@@ -172,7 +195,7 @@ fn validate(path: &str) -> i32 {
     if ok { 0 } else { 1 }
 }
 
-fn resolve(path: &str, mode: ThemeMode) -> i32 {
+fn resolve(path: &str, mode: ThemeMode, a11y: AccessibilityOptions) -> i32 {
     let spec = match load(path) {
         Ok(spec) => spec,
         Err(issues) => {
@@ -180,7 +203,7 @@ fn resolve(path: &str, mode: ThemeMode) -> i32 {
             return 1;
         }
     };
-    match spec.resolve(mode) {
+    match spec.resolve_with_accessibility(mode, a11y) {
         Ok(resolved) => {
             let _ = emit(&serde_json::to_value(resolved).unwrap_or_default());
             0
@@ -916,14 +939,133 @@ fn cmd_assets(args: &[String]) -> i32 {
     }
 }
 
+fn flag_bool(opts: &Opts, name: &str) -> bool {
+    opts.flag(name).is_some_and(|v| {
+        let v = v.trim();
+        v.is_empty() || v == "1" || v.eq_ignore_ascii_case("true") || v.eq_ignore_ascii_case("yes")
+    })
+}
+
 fn cmd_bundle(args: &[String]) -> i32 {
-    let opts = match parse_opts(args, &["out", "assets"]) {
+    let opts = match parse_opts_bools(
+        args,
+        &["out", "assets", "archive", "password", "active"],
+        &["readonly"],
+    ) {
         Ok(o) => o,
         Err(m) => return fail_usage(&m),
     };
     if opts.pos.is_empty() {
         return usage();
     }
+    let explicit = opts.flag("assets").map(|s| s.to_string());
+    let readonly = flag_bool(&opts, "readonly");
+
+    // 单文件归档：一个或多个主题 + 各自资源/预览，可选密码加密信封。
+    if let Some(archive_raw) = opts.flag("archive") {
+        let archive_path = PathBuf::from(archive_raw);
+        let mut entries = Vec::new();
+        let mut rows = Vec::new();
+        for path in &opts.pos {
+            let mut spec = match load(path) {
+                Ok(s) => s,
+                Err(issues) => {
+                    let _ = emit(&json!({ "ok": false, "path": path, "issues": issues }));
+                    return 1;
+                }
+            };
+            if readonly {
+                spec.readonly = true;
+            }
+            let issues = spec.validate();
+            if issues.iter().any(|i| i.is_error()) {
+                let _ = emit(&json!({ "ok": false, "path": path, "issues": issues }));
+                return 1;
+            }
+            let mut files = std::collections::BTreeMap::new();
+            for asset in &spec.assets {
+                let Some(src) = locate_asset(path, explicit.as_deref(), &asset.path) else {
+                    let _ = emit(&json!({
+                        "ok": false,
+                        "id": spec.id,
+                        "error": format!("缺少资源 {}（{}）", asset.id, asset.path),
+                    }));
+                    return 1;
+                };
+                if let Err(e) = verify_declared_asset(asset, &src) {
+                    let _ = emit(&json!({ "ok": false, "id": spec.id, "error": e }));
+                    return 1;
+                }
+                match std::fs::read(&src) {
+                    Ok(bytes) => {
+                        files.insert(asset.path.clone(), bytes);
+                    }
+                    Err(e) => {
+                        let _ = emit(&json!({
+                            "ok": false,
+                            "id": spec.id,
+                            "error": format!("读取资源 {} 失败：{e}", asset.id),
+                        }));
+                        return 1;
+                    }
+                }
+            }
+            let preview = match raster::package_preview_png(&spec, &|rel| {
+                locate_asset(path, explicit.as_deref(), rel)
+            }) {
+                Ok(p) => p,
+                Err(e) => {
+                    let _ = emit(&json!({ "ok": false, "id": spec.id, "error": e }));
+                    return 1;
+                }
+            };
+            rows.push(json!({
+                "id": spec.id,
+                "name": spec.name,
+                "author": spec.author,
+                "readonly": spec.readonly,
+                "assets": spec.assets.len(),
+                "preview": preview.is_some(),
+            }));
+            entries.push(ThemeArchiveEntry::new(spec, files, preview));
+        }
+        let active = opts.flag("active").map(str::to_string);
+        let archive = ThemeArchive::new(entries, active);
+        let password = opts.flag("password");
+        let text = match write_archive_text(&archive, password) {
+            Ok(t) => t,
+            Err(e) => {
+                let _ = emit(&json!({ "ok": false, "error": e.to_string() }));
+                return 1;
+            }
+        };
+        if let Some(parent) = archive_path.parent()
+            && !parent.as_os_str().is_empty()
+            && let Err(e) = std::fs::create_dir_all(parent)
+        {
+            let _ = emit(&json!({ "ok": false, "error": format!("创建归档目录失败：{e}") }));
+            return 1;
+        }
+        if let Err(e) = std::fs::write(&archive_path, &text) {
+            let _ = emit(&json!({
+                "ok": false,
+                "error": format!("写入主题归档失败：{e}"),
+            }));
+            return 1;
+        }
+        let _ = emit(&json!({
+            "ok": true,
+            "action": "bundle-archive",
+            "archive": archive_path.display().to_string(),
+            "count": rows.len(),
+            "encrypted": password.is_some_and(|p| !p.is_empty()),
+            "readonly": readonly,
+            "bytes": text.len(),
+            "themes": rows,
+        }));
+        return 0;
+    }
+
     if opts.pos.len() > 1 {
         let out = opts
             .flag("out")
@@ -933,16 +1075,18 @@ fn cmd_bundle(args: &[String]) -> i32 {
             let _ = emit(&json!({ "ok": false, "error": format!("创建主题包目录失败：{e}") }));
             return 1;
         }
-        let explicit = opts.flag("assets").map(|s| s.to_string());
         let mut rows = Vec::new();
         for path in &opts.pos {
-            let spec = match load(path) {
+            let mut spec = match load(path) {
                 Ok(s) => s,
                 Err(issues) => {
                     let _ = emit(&json!({ "ok": false, "path": path, "issues": issues }));
                     return 1;
                 }
             };
+            if readonly {
+                spec.readonly = true;
+            }
             let issues = spec.validate();
             if issues.iter().any(|i| i.is_error()) {
                 let _ = emit(&json!({ "ok": false, "path": path, "issues": issues }));
@@ -981,6 +1125,7 @@ fn cmd_bundle(args: &[String]) -> i32 {
                 "id": spec.id,
                 "name": spec.name,
                 "author": spec.author,
+                "readonly": spec.readonly,
                 "theme": "theme.json",
                 "preview": "preview.png",
                 "assets": spec.assets,
@@ -1021,13 +1166,16 @@ fn cmd_bundle(args: &[String]) -> i32 {
         return 0;
     }
     let path = &opts.pos[0];
-    let spec = match load(path) {
+    let mut spec = match load(path) {
         Ok(s) => s,
         Err(issues) => {
             let _ = emit(&json!({ "ok": false, "issues": issues }));
             return 1;
         }
     };
+    if readonly {
+        spec.readonly = true;
+    }
     let issues = spec.validate();
     if issues.iter().any(|i| i.is_error()) {
         let _ = emit(&json!({ "ok": false, "issues": issues }));
@@ -1041,7 +1189,7 @@ fn cmd_bundle(args: &[String]) -> i32 {
         let _ = emit(&json!({ "ok": false, "error": format!("创建主题包目录失败：{e}") }));
         return 1;
     }
-    let copied = match copy_declared_assets(&spec, path, opts.flag("assets"), &out.join("assets")) {
+    let copied = match copy_declared_assets(&spec, path, explicit.as_deref(), &out.join("assets")) {
         Ok(list) => list,
         Err(e) => {
             let _ = emit(&json!({ "ok": false, "error": e }));
@@ -1053,7 +1201,7 @@ fn cmd_bundle(args: &[String]) -> i32 {
         return 1;
     }
     let bundle_path = path.clone();
-    let explicit_assets = opts.flag("assets").map(|s| s.to_string());
+    let explicit_assets = explicit.clone();
     let preview_path = out.join("preview.png");
     let mut preview_ok = true;
     if let Err(e) = raster::write_package_preview(&spec, &preview_path, &|rel| {
@@ -1067,6 +1215,7 @@ fn cmd_bundle(args: &[String]) -> i32 {
         "id": spec.id,
         "name": spec.name,
         "author": spec.author,
+        "readonly": spec.readonly,
         "theme": "theme.json",
         "preview": if preview_ok { Some("preview.png") } else { None },
         "assets": spec.assets,
@@ -1092,14 +1241,193 @@ fn cmd_bundle(args: &[String]) -> i32 {
     0
 }
 
+fn unbundle_archive(text: &str, password: Option<&str>, out: Option<&str>) -> i32 {
+    let archive = match read_archive_text(text, password) {
+        Ok(a) => a,
+        Err(e) => {
+            let _ = emit(&json!({ "ok": false, "error": e.to_string() }));
+            return 1;
+        }
+    };
+    let issues = archive.validate_all();
+    if issues.iter().any(|i| i.is_error()) {
+        let _ = emit(&json!({ "ok": false, "issues": issues }));
+        return 1;
+    }
+    let multi = archive.themes.len() > 1;
+    let out_root = out
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("out").join("theme-import"));
+    let mut rows = Vec::new();
+    for entry in &archive.themes {
+        let dest = if multi || out.is_none() {
+            out_root.join(&entry.spec.id)
+        } else {
+            out_root.clone()
+        };
+        if let Err(e) = std::fs::create_dir_all(dest.join("assets")) {
+            let _ = emit(&json!({ "ok": false, "error": format!("创建导入目录失败：{e}") }));
+            return 1;
+        }
+        if let Err(e) = std::fs::write(dest.join("theme.json"), entry.spec.to_json()) {
+            let _ = emit(&json!({ "ok": false, "error": format!("写入 theme.json 失败：{e}") }));
+            return 1;
+        }
+        let mut copied = Vec::new();
+        for asset in &entry.spec.assets {
+            let bytes = match entry.asset_bytes(&asset.path) {
+                Ok(Some(b)) => b,
+                Ok(None) => {
+                    let _ = emit(&json!({
+                        "ok": false,
+                        "id": entry.spec.id,
+                        "error": format!("归档缺少资源 {}（{}）", asset.id, asset.path),
+                    }));
+                    return 1;
+                }
+                Err(e) => {
+                    let _ = emit(&json!({ "ok": false, "error": e.to_string() }));
+                    return 1;
+                }
+            };
+            let dst = dest.join("assets").join(&asset.path);
+            if let Some(parent) = dst.parent()
+                && let Err(e) = std::fs::create_dir_all(parent)
+            {
+                let _ = emit(&json!({ "ok": false, "error": format!("创建资源目录失败：{e}") }));
+                return 1;
+            }
+            if let Err(e) = std::fs::write(&dst, &bytes) {
+                let _ = emit(&json!({ "ok": false, "error": format!("写入资源失败：{e}") }));
+                return 1;
+            }
+            copied.push(asset.id.clone());
+        }
+        let mut preview = false;
+        if let Ok(Some(bytes)) = entry.preview_bytes() {
+            preview = std::fs::write(dest.join("preview.png"), bytes).is_ok();
+        }
+        rows.push(json!({
+            "id": entry.spec.id,
+            "name": entry.spec.name,
+            "readonly": entry.spec.readonly,
+            "dir": dest.display().to_string(),
+            "theme": dest.join("theme.json").display().to_string(),
+            "assets": copied,
+            "preview": preview,
+        }));
+    }
+    let _ = emit(&json!({
+        "ok": true,
+        "action": "unbundle-archive",
+        "dir": out_root.display().to_string(),
+        "count": rows.len(),
+        "active": archive.active,
+        "themes": rows,
+    }));
+    0
+}
+
 fn cmd_unbundle(args: &[String]) -> i32 {
-    let opts = match parse_opts(args, &["out"]) {
+    let opts = match parse_opts(args, &["out", "password"]) {
         Ok(o) => o,
         Err(m) => return fail_usage(&m),
     };
     let Some(bundle) = opts.pos.first() else {
         return usage();
     };
+    let bundle_path = Path::new(bundle);
+    if bundle_path.is_file() {
+        let text = match std::fs::read_to_string(bundle_path) {
+            Ok(t) => t,
+            Err(e) => {
+                let _ = emit(&json!({ "ok": false, "error": format!("读取主题归档失败：{e}") }));
+                return 1;
+            }
+        };
+        let looks_archive = text.contains("myt-theme-archive")
+            || text.contains("myt-theme-envelope")
+            || mt_core::theme::text_looks_encrypted(&text);
+        if looks_archive {
+            return unbundle_archive(&text, opts.flag("password"), opts.flag("out"));
+        }
+    }
+    // 目录多主题包：manifest.json 的 kind=multi-theme，逐主题展开。
+    if bundle_path.is_dir()
+        && let Ok(manifest_text) = std::fs::read_to_string(bundle_path.join("manifest.json"))
+        && let Ok(manifest) = mt_core::theme::BundleManifest::parse(&manifest_text)
+        && manifest.is_multi()
+    {
+        let out_root = opts
+            .flag("out")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("out").join("theme-import"));
+        let mut rows = Vec::new();
+        for entry in &manifest.themes {
+            let src_dir = bundle_path.join(&entry.dir);
+            let file = src_dir.join("theme.json");
+            let text = match std::fs::read_to_string(&file) {
+                Ok(t) => t,
+                Err(e) => {
+                    let _ = emit(&json!({
+                        "ok": false,
+                        "id": entry.id,
+                        "error": format!("读取 {} 失败：{e}", file.display()),
+                    }));
+                    return 1;
+                }
+            };
+            let spec = match ThemeSpec::parse(&text) {
+                Ok(s) => s,
+                Err(e) => {
+                    let _ = emit(&json!({ "ok": false, "id": entry.id, "issues": e.issues }));
+                    return 1;
+                }
+            };
+            let issues = spec.validate();
+            if issues.iter().any(|i| i.is_error()) {
+                let _ = emit(&json!({ "ok": false, "id": entry.id, "issues": issues }));
+                return 1;
+            }
+            let dest = out_root.join(&spec.id);
+            if let Err(e) = std::fs::create_dir_all(dest.join("assets")) {
+                let _ = emit(&json!({ "ok": false, "error": format!("创建导入目录失败：{e}") }));
+                return 1;
+            }
+            let src_text = src_dir.display().to_string();
+            let copied = match copy_declared_assets(&spec, &src_text, None, &dest.join("assets")) {
+                Ok(list) => list,
+                Err(e) => {
+                    let _ = emit(&json!({ "ok": false, "id": spec.id, "error": e }));
+                    return 1;
+                }
+            };
+            if let Err(e) = std::fs::write(dest.join("theme.json"), spec.to_json()) {
+                let _ = emit(&json!({ "ok": false, "error": format!("写入 theme.json 失败：{e}") }));
+                return 1;
+            }
+            let preview = src_dir.join("preview.png");
+            let has_preview = preview.is_file()
+                && std::fs::copy(&preview, dest.join("preview.png")).is_ok();
+            rows.push(json!({
+                "id": spec.id,
+                "name": spec.name,
+                "readonly": spec.readonly,
+                "dir": dest.display().to_string(),
+                "theme": dest.join("theme.json").display().to_string(),
+                "assets": copied,
+                "preview": has_preview,
+            }));
+        }
+        let _ = emit(&json!({
+            "ok": true,
+            "action": "unbundle-many",
+            "dir": out_root.display().to_string(),
+            "count": rows.len(),
+            "themes": rows,
+        }));
+        return 0;
+    }
     let file = theme_file(bundle);
     if !file.is_file() {
         let _ = emit(&json!({ "ok": false, "error": format!("找不到 {}", file.display()) }));
@@ -1145,6 +1473,133 @@ fn cmd_unbundle(args: &[String]) -> i32 {
         "theme": out.join("theme.json").display().to_string(),
         "assets": copied,
         "warnings": issues.len(),
+    }));
+    0
+}
+
+fn cmd_resources(args: &[String]) -> i32 {
+    let opts = match parse_opts_bools(args, &[], &["cleanup"]) {
+        Ok(o) => o,
+        Err(m) => return fail_usage(&m),
+    };
+    let Some(dir_arg) = opts.pos.first() else {
+        return usage();
+    };
+    let dir = PathBuf::from(dir_arg);
+    let cleanup = flag_bool(&opts, "cleanup");
+    let assets_root = dir.join("assets");
+    let mut total_files = 0usize;
+    let mut total_bytes = 0u64;
+    let mut unused_files = 0usize;
+    let mut unused_bytes = 0u64;
+    let mut removed = 0usize;
+    let mut themes = Vec::new();
+    let Ok(rd) = std::fs::read_dir(&assets_root) else {
+        let _ = emit(&json!({
+            "ok": true,
+            "dir": dir.display().to_string(),
+            "theme_count": 0,
+            "asset_count": 0,
+            "asset_bytes": 0,
+            "unused_count": 0,
+            "unused_bytes": 0,
+            "removed": 0,
+            "themes": [],
+        }));
+        return 0;
+    };
+    let mut theme_dirs: Vec<PathBuf> = rd.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.is_dir()).collect();
+    theme_dirs.sort();
+    for tdir in theme_dirs {
+        let id = tdir
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_default();
+        // 查找主题声明：优先 `<dir>/<id>/theme.json`，其次 `<dir>/theme.json` 或 `<dir>/active.json`。
+        let mut spec: Option<ThemeSpec> = None;
+        for cand in [
+            dir.join(&id).join("theme.json"),
+            dir.join(&id).join("theme.json"),
+            dir.join("theme.json"),
+            dir.join("active.json"),
+        ] {
+            let Ok(text) = std::fs::read_to_string(&cand) else {
+                continue;
+            };
+            let Ok(parsed) = ThemeSpec::parse(&text) else {
+                continue;
+            };
+            if parsed.id == id || cand.ends_with("active.json") || cand == dir.join("theme.json") {
+                spec = Some(parsed);
+                break;
+            }
+        }
+        let declared: std::collections::HashSet<String> = spec
+            .as_ref()
+            .map(|s| s.assets.iter().map(|a| a.path.clone()).collect())
+            .unwrap_or_default();
+        let mut files = Vec::new();
+        let mut stack = vec![tdir.clone()];
+        while let Some(cur) = stack.pop() {
+            let Ok(rd) = std::fs::read_dir(&cur) else {
+                continue;
+            };
+            for entry in rd.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    stack.push(path);
+                } else if let Ok(meta) = entry.metadata()
+                    && meta.is_file()
+                {
+                    let rel = path
+                        .strip_prefix(&tdir)
+                        .map(|p| p.to_string_lossy().replace('\\', "/"))
+                        .unwrap_or_default();
+                    let is_declared = spec.is_none() || declared.contains(&rel);
+                    let bytes = meta.len();
+                    total_files += 1;
+                    total_bytes += bytes;
+                    if !is_declared {
+                        unused_files += 1;
+                        unused_bytes += bytes;
+                        if cleanup && std::fs::remove_file(&path).is_ok() {
+                            removed += 1;
+                        }
+                    }
+                    files.push(json!({
+                        "path": rel,
+                        "bytes": bytes,
+                        "declared": is_declared,
+                    }));
+                }
+            }
+        }
+        files.sort_by(|a, b| {
+            a["path"]
+                .as_str()
+                .unwrap_or("")
+                .cmp(b["path"].as_str().unwrap_or(""))
+        });
+        themes.push(json!({
+            "id": id,
+            "name": spec.as_ref().map(|s| s.name.clone()).unwrap_or_default(),
+            "readonly": spec.as_ref().is_some_and(|s| s.readonly),
+            "declared": !declared.is_empty() || spec.is_some(),
+            "known": spec.is_some(),
+            "files": files,
+        }));
+    }
+    let _ = emit(&json!({
+        "ok": true,
+        "action": "resources",
+        "dir": dir.display().to_string(),
+        "theme_count": themes.len(),
+        "asset_count": total_files,
+        "asset_bytes": total_bytes,
+        "unused_count": unused_files,
+        "unused_bytes": unused_bytes,
+        "removed": removed,
+        "themes": themes,
     }));
     0
 }
@@ -1441,7 +1896,7 @@ fn html_escape(s: &str) -> String {
 }
 
 fn cmd_preview(args: &[String]) -> i32 {
-    let opts = match parse_opts(args, &["out", "mode"]) {
+    let opts = match parse_opts_bools(args, &["out", "mode"], &["eink", "high-contrast"]) {
         Ok(o) => o,
         Err(m) => return fail_usage(&m),
     };
@@ -1464,7 +1919,12 @@ fn cmd_preview(args: &[String]) -> i32 {
         Ok(m) => m,
         Err(m) => return fail_usage(&m),
     };
-    let resolved = match spec.resolve(requested) {
+    let a11y = AccessibilityOptions {
+        high_contrast: flag_bool(&opts, "high-contrast"),
+        eink: flag_bool(&opts, "eink"),
+        font_scale: 1.0,
+    };
+    let resolved = match spec.resolve_with_accessibility(requested, a11y) {
         Ok(r) => r,
         Err(e) => {
             let _ = emit(&json!({ "ok": false, "issues": e.issues }));

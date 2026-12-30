@@ -302,6 +302,7 @@ fn json_schema_covers_every_field() {
 
     let mut spec = ThemeSpec::new("full", "完整");
     spec.author = "tester".into();
+    spec.readonly = true;
     spec.light = Some(full_tokens());
     spec.dark = Some(full_tokens());
     spec.style = ThemeStyle {
@@ -875,4 +876,143 @@ fn library_bindings_mix_and_schedule() {
     assert!(lib.set_schedule(bad).is_err());
     assert!(lib.set_schedule(sched).is_ok());
     assert!(lib.validate_all().iter().all(|i| !i.is_error()));
+}
+
+#[test]
+fn readonly_theme_rejects_overwrite_edit_and_remove() {
+    let mut lib = ThemeLibrary::default();
+    let mut a = minimal_spec();
+    a.id = "locked".into();
+    a.readonly = true;
+    assert!(lib.upsert(a.clone()));
+    assert!(lib.is_readonly("locked"));
+    assert!(lib.get_mut("locked").is_none());
+    let mut changed = a.clone();
+    changed.name = "改名".into();
+    assert!(lib.try_upsert(changed.clone()).is_err());
+    assert!(!lib.remove("locked"));
+    assert_eq!(lib.get("locked").unwrap().name, a.name);
+    assert_eq!(lib.themes.len(), 1);
+
+    // 只读主题可以激活与导出，非只读同 id 可正常覆盖与删除。
+    assert!(lib.activate("locked", ThemeMode::Light));
+    let mut b = minimal_spec();
+    b.id = "free".into();
+    assert!(lib.upsert(b.clone()));
+    let mut b2 = b.clone();
+    b2.name = "自由 2".into();
+    assert!(lib.upsert(b2));
+    assert_eq!(lib.get("free").unwrap().name, "自由 2");
+    assert!(lib.remove("free"));
+    assert!(!b.readonly);
+}
+
+#[test]
+fn accessibility_high_contrast_eink_and_font_scale() {
+    let mut spec = minimal_spec();
+    spec.light = Some(full_tokens());
+    spec.background = ThemeBackground {
+        light: Some(BackgroundLayer {
+            asset: "hero".into(),
+            fit: BackgroundFit::Cover,
+            opacity: 1.0,
+            blur: 4.0,
+            dim: 0.0,
+        }),
+        dark: None,
+    };
+    spec.style.card_background = Some(NineSlice {
+        asset: "hero".into(),
+        slice: 16.0,
+        tile: false,
+        opacity: 1.0,
+    });
+    spec.assets = vec![ThemeAsset {
+        id: "hero".into(),
+        kind: AssetKind::Image,
+        path: "hero.png".into(),
+        sha256: None,
+        bytes: None,
+    }];
+    spec.effects = ThemeEffects {
+        background: EffectKind::Glow,
+        intensity: 0.7,
+        cover_glow: true,
+    };
+
+    let base = spec.resolve(ThemeMode::Light).unwrap();
+    let unchanged = spec
+        .resolve_with_accessibility(ThemeMode::Light, AccessibilityOptions::default())
+        .unwrap();
+    assert_eq!(base, unchanged);
+
+    let hc = spec
+        .resolve_with_accessibility(
+            ThemeMode::Light,
+            AccessibilityOptions {
+                high_contrast: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let t = &hc.tokens;
+    assert!(t.ink.contrast(t.bg) >= 7.0);
+    assert!(t.muted.contrast(t.bg) >= 4.5);
+    assert!(t.accent.contrast(t.bg) >= 4.5);
+    assert!(t.on_accent.contrast(t.accent) >= 4.5);
+    assert!(t.nav_in.contrast(t.nav) >= 7.0);
+    // 高对比不改结构/资源。
+    assert!(hc.background.light.is_some());
+    assert_eq!(hc.effects.background, EffectKind::Glow);
+
+    let ink = spec
+        .resolve_with_accessibility(
+            ThemeMode::Light,
+            AccessibilityOptions {
+                eink: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let t = &ink.tokens;
+    for c in [
+        t.bg, t.panel, t.panel2, t.ink, t.soft, t.muted, t.dim, t.bright, t.line, t.line2,
+        t.accent, t.accent2, t.accent_ink, t.on_accent, t.track, t.coverbg, t.nav, t.nav2,
+        t.nav_in, t.nav_muted, t.nav_line,
+    ] {
+        assert_eq!((c.r, c.g, c.b), (c.r, c.r, c.r));
+    }
+    assert!(t.ink.contrast(t.bg) >= 7.0);
+    assert!(ink.background.light.is_none());
+    assert!(ink.card_background.is_none());
+    assert_eq!(ink.effects.background, EffectKind::None);
+    assert!(!ink.effects.cover_glow);
+    assert_eq!(ink.style.shadow, 0.0);
+    assert_eq!(ink.style.blur, 0.0);
+
+    assert_eq!(clamp_font_scale(f32::NAN), 1.0);
+    assert_eq!(clamp_font_scale(5.0), FONT_SCALE_MAX);
+    assert_eq!(clamp_font_scale(0.1), FONT_SCALE_MIN);
+    assert!((scale_px(10.0, 1.25) - 12.5).abs() < 1e-6);
+}
+
+#[test]
+fn resource_inventory_reports_used_and_unused_declared_assets() {
+    let mut lib = ThemeLibrary::default();
+    let mut spec = extras_spec();
+    spec.assets.push(ThemeAsset {
+        id: "unused".into(),
+        kind: AssetKind::Image,
+        path: "unused.png".into(),
+        sha256: None,
+        bytes: None,
+    });
+    lib.upsert(spec.clone());
+    let inv = lib.asset_inventory();
+    assert_eq!(inv.len(), 3);
+    assert_eq!(inv.iter().filter(|u| u.used).count(), 2);
+    let unused = lib.unused_declared_assets();
+    assert_eq!(unused.len(), 1);
+    assert_eq!(unused[0].theme_id, spec.id);
+    assert_eq!(unused[0].asset.id, "unused");
 }

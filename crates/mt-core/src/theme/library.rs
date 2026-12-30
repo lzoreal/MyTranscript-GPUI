@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Issue, ResolvedTheme, ThemeError, ThemeMode, ThemeSpec};
+use super::{AssetKind, Issue, ResolvedTheme, ThemeAsset, ThemeError, ThemeMode, ThemeSpec};
 
 /// 自定义主题持久化容器（存进 `Saved.theme_library`）。
 ///
@@ -119,13 +119,64 @@ impl ThemeSchedule {
     }
 }
 
+/// 资源中心条目：主题声明的一项资源及其是否被背景/卡片材质引用。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ThemeAssetUsage {
+    pub theme_id: String,
+    pub asset: ThemeAsset,
+    /// 字体由主题字体字段加载，视为已引用；图片须被背景或卡片材质引用。
+    pub used: bool,
+}
+
 impl ThemeLibrary {
+    /// 资源中心：列出主题库全部声明资源及引用状态（按主题、资源 id 排序）。
+    pub fn asset_inventory(&self) -> Vec<ThemeAssetUsage> {
+        let mut out = Vec::new();
+        for spec in &self.themes {
+            for asset in &spec.assets {
+                let referenced = spec.background.light.as_ref().is_some_and(|l| l.asset == asset.id)
+                    || spec.background.dark.as_ref().is_some_and(|l| l.asset == asset.id)
+                    || spec
+                        .style
+                        .card_background
+                        .as_ref()
+                        .is_some_and(|c| c.asset == asset.id);
+                let used = asset.kind == AssetKind::Font || referenced;
+                out.push(ThemeAssetUsage {
+                    theme_id: spec.id.clone(),
+                    asset: asset.clone(),
+                    used,
+                });
+            }
+        }
+        out.sort_by(|a, b| {
+            a.theme_id
+                .encode_utf16()
+                .cmp(b.theme_id.encode_utf16())
+                .then_with(|| a.asset.id.encode_utf16().cmp(b.asset.id.encode_utf16()))
+        });
+        out
+    }
+
+    /// 已声明但未被背景/卡片材质使用的图片资源。
+    pub fn unused_declared_assets(&self) -> Vec<ThemeAssetUsage> {
+        self.asset_inventory()
+            .into_iter()
+            .filter(|u| !u.used)
+            .collect()
+    }
+
     pub fn get(&self, id: &str) -> Option<&ThemeSpec> {
         self.themes.iter().find(|t| t.id == id)
     }
 
+    /// 可变访问；作者只读主题不开放可变引用（返回 None）。
     pub fn get_mut(&mut self, id: &str) -> Option<&mut ThemeSpec> {
-        self.themes.iter_mut().find(|t| t.id == id)
+        self.themes.iter_mut().find(|t| t.id == id && !t.readonly)
+    }
+
+    pub fn is_readonly(&self, id: &str) -> bool {
+        self.get(id).is_some_and(|t| t.readonly)
     }
 
     pub fn active_spec(&self) -> Option<&ThemeSpec> {
@@ -137,16 +188,29 @@ impl ThemeLibrary {
     }
 
     /// 新增，或按 `id` 覆盖已有主题；同名不同 id 允许共存。
-    pub fn upsert(&mut self, spec: ThemeSpec) {
+    /// 已有同 id 作者只读主题时拒绝覆盖，返回是否写入。
+    pub fn upsert(&mut self, spec: ThemeSpec) -> bool {
+        self.try_upsert(spec).is_ok()
+    }
+
+    /// 与 [`Self::upsert`] 相同，但拒绝覆盖只读主题时返回错误原因。
+    pub fn try_upsert(&mut self, spec: ThemeSpec) -> Result<(), String> {
         if let Some(slot) = self.themes.iter_mut().find(|t| t.id == spec.id) {
+            if slot.readonly {
+                return Err(format!("主题「{}」为作者只读，不能覆盖", spec.id));
+            }
             *slot = spec;
         } else {
             self.themes.push(spec);
         }
+        Ok(())
     }
 
-    /// 删除主题；删掉的是当前启用项时回到内置主题。
+    /// 删除主题；作者只读主题拒绝删除；删掉的是当前启用项时回到内置主题。
     pub fn remove(&mut self, id: &str) -> bool {
+        if self.is_readonly(id) {
+            return false;
+        }
         let before = self.themes.len();
         self.themes.retain(|t| t.id != id);
         if self.active == id {

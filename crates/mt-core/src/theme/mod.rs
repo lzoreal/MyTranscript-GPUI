@@ -6,6 +6,8 @@
 //! - [`ThemeSpec::validate`] 收齐字段错误与对比度警告，供 CLI / 设置页 / agent 共用；
 //! - 旧版单槽 `css_override` 通过 [`ThemeSpec::from_legacy`] 迁成正式主题。
 
+mod a11y;
+pub mod archive;
 mod color;
 mod editor;
 mod extras;
@@ -16,13 +18,22 @@ mod spec;
 mod tests;
 mod tokens;
 
+pub use a11y::{
+    AccessibilityOptions, FONT_SCALE_MAX, FONT_SCALE_MIN, clamp_font_scale, scale_px,
+};
+pub use archive::{
+    ARCHIVE_FORMAT, ArchiveError, BundleManifest, BundleThemeRef, ENVELOPE_FORMAT, Envelope,
+    ThemeArchive, ThemeArchiveEntry, b64_decode, b64_encode, decrypt_envelope, encrypt_envelope,
+    encrypt_envelope_with, read_archive_text, text_looks_encrypted, theme_json_is_readonly,
+    write_archive_text,
+};
 pub use color::Color;
 pub use editor::{EditKind, THEME_EDIT_FIELDS, ThemeEditField, apply_edit, edit_values};
 pub use extras::{
     AssetKind, BackgroundFit, BackgroundLayer, EffectKind, FontRole, NineSlice, RECIPE_SLOTS,
     Recipe, SurfaceRole, ThemeAsset, ThemeBackground, ThemeEffects, ThemeRecipes,
 };
-pub use library::{ThemeLibrary, ThemeMix, ThemeSchedule};
+pub use library::{ThemeAssetUsage, ThemeLibrary, ThemeMix, ThemeSchedule};
 pub use schema::json_schema;
 pub use spec::{ContrastFix, LEGACY_CSS_VARS, ThemeSpec, parse_color, parse_legacy_css};
 pub use tokens::{COLOR_FIELDS, REQUIRED_FIELDS, ResolvedTokens, ThemeTokens, tokens_for_mode};

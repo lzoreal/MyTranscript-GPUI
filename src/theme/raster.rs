@@ -591,6 +591,27 @@ fn collage(rendered: &[(ThemeMode, Canvas)]) -> Canvas {
     out
 }
 
+/// 与 [`write_package_preview`] 相同的 PNG 字节（单文件主题归档用）。
+pub fn package_preview_png(
+    spec: &mt_core::theme::ThemeSpec,
+    resolver: &dyn Fn(&str) -> Option<PathBuf>,
+) -> Result<Option<Vec<u8>>, String> {
+    let rendered = render_modes(spec, resolver);
+    if rendered.is_empty() {
+        return Ok(None);
+    }
+    let img = if rendered.len() == 2 {
+        collage(&rendered).img
+    } else {
+        rendered[0].1.img.clone()
+    };
+    let mut out = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::ImageRgba8(img)
+        .write_to(&mut out, image::ImageFormat::Png)
+        .map_err(|e| e.to_string())?;
+    Ok(Some(out.into_inner()))
+}
+
 /// 主题包内只写一张 `preview.png`：浅深都有时用浅深拼图，否则单张。
 pub fn write_package_preview(
     spec: &mt_core::theme::ThemeSpec,

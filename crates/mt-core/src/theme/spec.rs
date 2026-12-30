@@ -55,6 +55,9 @@ pub struct ThemeSpec {
     pub name: String,
     #[serde(default)]
     pub author: String,
+    /// 作者只读：导入后本地库拒绝覆盖、编辑与删除（只影响本地写操作）。
+    #[serde(default)]
+    pub readonly: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub light: Option<ThemeTokens>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -84,6 +87,7 @@ impl ThemeSpec {
             id: id.into(),
             name: name.into(),
             author: String::new(),
+            readonly: false,
             light: None,
             dark: None,
             style: ThemeStyle::default(),
@@ -277,6 +281,17 @@ impl ThemeSpec {
 
     pub fn is_valid(&self) -> bool {
         !self.validate().iter().any(Issue::is_error)
+    }
+
+    /// 解析并应用用户级无障碍选项（高对比 / E-Ink）。
+    pub fn resolve_with_accessibility(
+        &self,
+        mode: ThemeMode,
+        options: super::AccessibilityOptions,
+    ) -> Result<ResolvedTheme, ThemeError> {
+        let mut resolved = self.resolve(mode)?;
+        resolved.apply_accessibility(options.normalized());
+        Ok(resolved)
     }
 
     /// 解析为指定模式下的完整令牌。只要 `validate()` 没有错误就一定能解析。
