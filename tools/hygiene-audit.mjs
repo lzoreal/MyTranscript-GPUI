@@ -27,6 +27,7 @@ const ALLOWED_DIRS = new Set([
   "src",
   "target",
   "tools",
+  "vendor", // 本地 vendored rquickjs-sys（离线构建依赖）
 ]);
 // 文件白名单（工程入口/配置；AGENTS.md 是唯一根文档）
 const ALLOWED_FILES = new Set([
@@ -34,6 +35,8 @@ const ALLOWED_FILES = new Set([
   ".gitattributes",
   ".gitignore",
   "AGENTS.md",
+  "GLOSSARY.md", // 项目术语表（长期文档）
+  "year_end_apple_cache.json", // 年度榜单脚本的本地构建缓存（已在 .gitignore）
   "build.rs",
   "Cargo.lock",
   "Cargo.toml",
