@@ -44,8 +44,8 @@ fun ExAllShowsView(
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = 20.dp,
-            end = 20.dp,
+            start = ExPageGutter,
+            end = ExPageGutter,
             top = contentPadding.calculateTopPadding(),
             bottom = contentPadding.calculateBottomPadding() + 28.dp,
         ),
@@ -74,7 +74,7 @@ fun ExAllShowsView(
                         size = 14.sp,
                         weight = FontWeight.Medium,
                         color = p.onSurfaceFaint,
-                        modifier = Modifier.padding(top = 6.dp),
+                        modifier = Modifier.exEmptyAppear().padding(top = 6.dp),
                     )
                 } else {
                     Spacer(Modifier.height(2.dp))

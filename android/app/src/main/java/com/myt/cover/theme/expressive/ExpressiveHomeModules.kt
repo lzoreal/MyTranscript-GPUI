@@ -65,9 +65,9 @@ import com.myt.cover.reader.VocabStatus
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
 
-/** 设置「功能模块」卡内的「首页模块」入口：显示已开启数量，点开调整布局 / 添加组件浮层。 */
+/** 首页顶栏「自定义首页」圆钮：紧挨日/夜外观切换，点开调整模块顺序与显隐。 */
 @Composable
-internal fun ExHomeModulesEntry(
+internal fun ExHomeModulesButton(
     state: ExUiState,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -77,29 +77,17 @@ internal fun ExHomeModulesEntry(
     val enabled = HomeModule.entries.count {
         it !in state.homeHidden && exHomeModuleBlockedLabel(it, state) == null
     }
-    Row(
+    Box(
         modifier = modifier
-            .fillMaxWidth()
-            .height(52.dp)
-            .exClick(onClick = onClick, pressScale = 0.985f, highlight = 0.04f)
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(p.surfaceHigh)
+            .exClick(onClick = onClick, pressScale = 0.94f)
             .testTag("ex-home-modules-entry")
-            .semantics { contentDescription = "首页模块，已开启 $enabled 个，共 $total 个" },
-        verticalAlignment = Alignment.CenterVertically,
+            .semantics { contentDescription = "自定义首页，已开启 $enabled 个，共 $total 个模块" },
+        contentAlignment = Alignment.Center,
     ) {
-        ExText(
-            text = "首页模块",
-            size = 16.sp,
-            weight = FontWeight.Bold,
-            modifier = Modifier.weight(1f),
-        )
-        ExText(
-            text = "$enabled/$total",
-            size = 13.sp,
-            weight = FontWeight.Medium,
-            color = p.onSurfaceVariant,
-            tabularNums = true,
-        )
-        MpIcon(MpIconKind.ChevronRight, Modifier.padding(start = 2.dp).size(18.dp), p.onSurfaceVariant)
+        MpIcon(MpIconKind.Grid, Modifier.size(18.dp), p.onSurfaceVariant)
     }
 }
 

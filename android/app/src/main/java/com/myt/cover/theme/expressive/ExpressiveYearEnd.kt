@@ -93,6 +93,7 @@ fun ExYearEndView(
                 title = "",
                 backContentDescription = "返回发现",
                 onBack = { send(ExIntent.Back) },
+                gutter = ExPageGutter,
             )
         }
         if (archive == null) {
@@ -101,7 +102,7 @@ fun ExYearEndView(
                     Modifier
                         .fillMaxWidth()
                         .then(exAnimateItem())
-                        .padding(horizontal = 20.dp)
+                        .padding(horizontal = ExPageGutter)
                         .padding(top = 10.dp)
                         .testTag("ye-loading")
                         .semantics { contentDescription = "正在加载年度档案" },
@@ -255,6 +256,7 @@ fun ExYearEndView(
         val sections = list.sections
         val secIdx = state.yeSection.coerceIn(0, sections.size - 1)
         val section = sections[secIdx]
+
         item(key = "focus-head-${list.id}") {
             Box(Modifier.fillMaxWidth().then(exAnimateItem())) {
                 ExYeFocusHead(
@@ -272,7 +274,7 @@ fun ExYearEndView(
                         .fillMaxWidth()
                         .then(exAnimateItem())
                         .exHScrollFade()
-                        .padding(horizontal = 20.dp)
+                        .padding(horizontal = ExPageGutter)
                         .padding(bottom = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -299,7 +301,7 @@ fun ExYearEndView(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
+                    .padding(horizontal = ExPageGutter)
                     .then(exAnimateItem())
             ) {
                 ExYeCard(
@@ -322,7 +324,7 @@ private fun ExYeMasthead(archive: YearEndArchive, years: List<Int>) {
     val p = exPalette()
     val lo = years.lastOrNull()
     val hi = years.firstOrNull()
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 2.dp, bottom = 10.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = ExPageGutter).padding(top = 2.dp, bottom = 10.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
             ExText("年度档案", size = 25.sp, weight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp)
             if (lo != null && hi != null) {
@@ -482,7 +484,7 @@ private fun ExYeEmpty(text: String) {
         size = 12.5.sp,
         weight = FontWeight.Medium,
         color = p.onSurfaceFaint,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 40.dp),
+        modifier = Modifier.fillMaxWidth().exEmptyAppear(text).padding(horizontal = ExPageGutter, vertical = 40.dp),
     )
 }
 
@@ -496,7 +498,7 @@ private fun ExYeRail(
     val p = exPalette()
     LazyRow(
         modifier = Modifier.fillMaxWidth().testTag("ye-rail"),
-        contentPadding = PaddingValues(horizontal = 20.dp),
+        contentPadding = PaddingValues(horizontal = ExPageGutter),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(rail, key = { "ye-rail-${it.id}" }) { list ->
@@ -581,7 +583,7 @@ private fun ExYeFocusHead(
     val domain = yearEndDomain(list.url)
     val covered = list.coveredCount
     val total = list.totalCount
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 14.dp, bottom = 6.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = ExPageGutter).padding(top = 14.dp, bottom = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(
                 modifier = Modifier.weight(1f),
@@ -834,7 +836,7 @@ private fun ExYeCard(
 private fun ExYeDirectoryHeader(year: Int, count: Int) {
     val p = exPalette()
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 16.dp, bottom = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = ExPageGutter).padding(top = 16.dp, bottom = 4.dp),
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -861,7 +863,7 @@ private fun ExYeDirectoryRow(list: YearEndList, send: (ExIntent) -> Unit, modifi
                 highlight = 0.035f,
             )
             .testTag("ye-dir-${list.id}")
-            .padding(horizontal = 20.dp, vertical = 8.dp),
+            .padding(horizontal = ExPageGutter, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         ExText(
@@ -992,7 +994,7 @@ fun ExYearEndShowSheet(
                         .background(p.onSurface.copy(alpha = 0.26f))
                 )
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 10.dp, top = 2.dp).height(36.dp),
+                    modifier = Modifier.fillMaxWidth().padding(start = ExPageGutter, end = 6.dp, top = 2.dp).height(36.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Spacer(Modifier.weight(1f))
@@ -1012,7 +1014,7 @@ fun ExYearEndShowSheet(
                         size = 13.sp,
                         weight = FontWeight.Medium,
                         color = p.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp),
+                        modifier = Modifier.padding(horizontal = ExPageGutter, vertical = 20.dp),
                     )
                     return@Column
                 }
@@ -1028,7 +1030,7 @@ fun ExYearEndShowSheet(
                     weight = FontWeight.SemiBold,
                     color = p.onSurfaceVariant,
                     letterSpacing = 0.4.sp,
-                    modifier = Modifier.padding(horizontal = 20.dp).padding(top = 20.dp, bottom = 4.dp),
+                    modifier = Modifier.padding(horizontal = ExPageGutter).padding(top = 20.dp, bottom = 4.dp),
                 )
                 val episodesKey = when {
                     !preview.hasFeed -> "no-feed"
@@ -1048,7 +1050,7 @@ fun ExYearEndShowSheet(
                             size = 12.sp,
                             weight = FontWeight.Medium,
                             color = p.onSurfaceFaint,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(horizontal = ExPageGutter, vertical = 8.dp),
                         )
                         "loading" -> ExThinkingText(
                             text = "正在获取最近单集…",
@@ -1058,23 +1060,23 @@ fun ExYearEndShowSheet(
                             maxLines = 1,
                             dotSize = 3.5.dp,
                             dotGap = 3.dp,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(horizontal = ExPageGutter, vertical = 8.dp),
                         )
                         "error" -> ExText(
                             text = preview.error.orEmpty(),
                             size = 12.sp,
                             weight = FontWeight.Medium,
                             color = p.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(horizontal = ExPageGutter, vertical = 8.dp),
                         )
                         "empty" -> ExText(
                             text = "暂无单集",
                             size = 12.sp,
                             weight = FontWeight.Medium,
                             color = p.onSurfaceFaint,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(horizontal = ExPageGutter, vertical = 8.dp),
                         )
-                        else -> Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                        else -> Column(Modifier.fillMaxWidth().padding(horizontal = ExPageGutter)) {
                             preview.episodes.forEachIndexed { i, ep ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
@@ -1123,7 +1125,7 @@ fun ExYearEndShowSheet(
 @Composable
 private fun ExYePreviewHero(show: YearEndShow, ranks: List<String>, send: (ExIntent) -> Unit) {
     val p = exPalette()
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 10.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = ExPageGutter).padding(top = 10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
             ExYeCover(url = show.artwork, name = show.name, size = 96.dp, radius = 10.dp, large = true)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -1205,7 +1207,7 @@ private fun ExYePreviewAction(preview: ExYearPreview, show: YearEndShow, send: (
     val shape = RoundedCornerShape(50)
     val base = Modifier
         .fillMaxWidth()
-        .padding(horizontal = 20.dp)
+        .padding(horizontal = ExPageGutter)
         .padding(top = 14.dp)
         .height(44.dp)
     val actionKey = when {

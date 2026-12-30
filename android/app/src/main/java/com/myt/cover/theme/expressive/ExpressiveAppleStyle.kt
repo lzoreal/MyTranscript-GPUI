@@ -1,6 +1,7 @@
 package com.myt.cover.theme.expressive
 
 import android.os.Build
+import com.myt.cover.ui.Motion
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -212,7 +213,7 @@ internal fun ExAppleTopWash(
     if (topInset <= 0.dp) return
     val alpha by animateFloatAsState(
         targetValue = 0.16f + 0.49f * luminance.coerceIn(0f, 1f),
-        animationSpec = tween(900),
+        animationSpec = tween(Motion.TINT, easing = Motion.Std),
         label = "exAppleTopWash",
     )
     Box(

@@ -46,8 +46,8 @@ fun ExFavoritesView(
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                start = 20.dp,
-                end = 20.dp,
+                start = ExPageGutter,
+                end = ExPageGutter,
                 top = contentPadding.calculateTopPadding(),
                 bottom = contentPadding.calculateBottomPadding() + 28.dp,
             ),
@@ -61,7 +61,10 @@ fun ExFavoritesView(
             }
             if (items.isEmpty()) {
                 item(key = "empty") {
-                    Column(Modifier.padding(top = 26.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Column(
+                            Modifier.exEmptyAppear().padding(top = 26.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
                         ExText(
                             text = "还没有收藏的单集",
                             size = 14.sp,

@@ -88,7 +88,7 @@ fun AmbientMotionHost(content: @Composable () -> Unit) {
                 animationSpec = infiniteRepeatable(
                     animation = tween(
                         durationMillis = Motion.BREATH + i * Motion.BREATH_STEP,
-                        easing = Motion.Std,
+                        easing = Motion.Breathe,
                     ),
                     repeatMode = RepeatMode.Reverse,
                     initialStartOffset = StartOffset(i * 110),
@@ -100,7 +100,7 @@ fun AmbientMotionHost(content: @Composable () -> Unit) {
             initialValue = 0.4f,
             targetValue = 0.8f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = Motion.BREATH, easing = Motion.Std),
+                animation = tween(durationMillis = Motion.BREATH, easing = Motion.Breathe),
                 repeatMode = RepeatMode.Reverse,
             ),
             label = "skeletonPulse",

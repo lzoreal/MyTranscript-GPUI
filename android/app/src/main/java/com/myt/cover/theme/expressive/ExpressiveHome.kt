@@ -3,6 +3,7 @@ package com.myt.cover.theme.expressive
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -40,7 +41,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -75,17 +76,11 @@ import com.myt.cover.reader.VocabStatus
 import com.myt.cover.ui.Motion
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 private val PageShape = RoundedCornerShape(28.dp)
-
-/**
- * 进入当前页之前所在的底栏槽位（0 播客 / 1 电台 / 2 发现；-1 = 上一页不是底栏一级页或首次进入）。
- * 底栏指示器进场时从这里起步滑到当前格，与整页横滑方向一致。
- */
-internal val LocalExDockFromSlot = compositionLocalOf { -1 }
 
 /**
  * 首页，对齐 SimpMusic HomeScreen 骨架：
@@ -154,7 +149,7 @@ fun ExHomeView(
         item(key = "header", contentType = "header") {
             Column(Modifier.fillMaxWidth()) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().height(56.dp).padding(start = 16.dp, end = 10.dp),
+                    modifier = Modifier.fillMaxWidth().height(56.dp).padding(start = ExPageGutter, end = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     // 头像位（SimpMusic HomeAccountButton）：36dp 圆形 → 「我的」。
@@ -184,7 +179,12 @@ fun ExHomeView(
                         }
                     }
                     Spacer(Modifier.width(8.dp))
-                    // 右圆钮（对齐 SimpMusic 顶栏 CreateActions 圆钮）：外观切换。
+                    // 右圆钮（对齐 SimpMusic 顶栏 CreateActions 圆钮）：自定义首页模块 + 外观切换。
+                    ExHomeModulesButton(
+                        state = state,
+                        onClick = { send(ExIntent.OpenHomeModules) },
+                    )
+                    Spacer(Modifier.width(6.dp))
                     Box(
                         modifier = Modifier
                             .size(40.dp)
@@ -221,7 +221,7 @@ fun ExHomeView(
                 Column(Modifier.fillMaxWidth().then(exAnimateItem())) {
                     ExSectionHeader(
                         title = state.homeFilter.label,
-                        modifier = Modifier.padding(horizontal = 5.dp),
+                        modifier = Modifier.padding(horizontal = 6.dp),
                     )
                     if (filtered.isEmpty()) {
                         ExText(
@@ -229,7 +229,7 @@ fun ExHomeView(
                             color = p.onSurfaceFaint,
                             size = 13.sp,
                             weight = FontWeight.Normal,
-                            modifier = Modifier.padding(horizontal = 15.dp, vertical = 12.dp),
+                            modifier = Modifier.padding(horizontal = ExPageGutter, vertical = 12.dp),
                         )
                     }
                 }
@@ -241,7 +241,7 @@ fun ExHomeView(
                     active = active,
                     playing = active && state.isPlaying,
                     progress = state.progressOf(ep),
-                    modifier = Modifier.padding(horizontal = 15.dp).then(exAnimateItem()),
+                    modifier = Modifier.padding(horizontal = ExPageGutter).then(exAnimateItem()),
                     onClick = { send(ExIntent.PlayEpisode(ep.id, openPlayer = true)) },
                 )
             }
@@ -273,7 +273,7 @@ fun ExHomeView(
                         item(key = "resume-head", contentType = "section") {
                             ExSectionHeader(
                                 title = "继续收听",
-                                modifier = Modifier.padding(horizontal = 5.dp).then(exAnimateItem()),
+                                modifier = Modifier.padding(horizontal = 6.dp).then(exAnimateItem()),
                                 trailing = { ExSectionAction("历史", onClick = { send(ExIntent.OpenHistory) }) },
                             )
                         }
@@ -289,7 +289,7 @@ fun ExHomeView(
                         item(key = "queue-head", contentType = "section") {
                             ExSectionHeader(
                                 title = "接下来播放",
-                                modifier = Modifier.padding(horizontal = 5.dp).then(exAnimateItem()),
+                                modifier = Modifier.padding(horizontal = 6.dp).then(exAnimateItem()),
                                 trailing = { ExSectionAction("队列", onClick = { send(ExIntent.OpenQueue) }) },
                             )
                         }
@@ -307,7 +307,7 @@ fun ExHomeView(
                                 shows = newShowCount,
                                 unread = state.inboxUnread,
                                 onClick = { send(ExIntent.OpenInbox) },
-                                modifier = Modifier.padding(start = 15.dp, end = 15.dp, top = 12.dp).then(exAnimateItem()),
+                                modifier = Modifier.padding(start = ExPageGutter, end = ExPageGutter, top = 12.dp).then(exAnimateItem()),
                             )
                         }
                     }
@@ -315,7 +315,7 @@ fun ExHomeView(
                         item(key = "shows-head", contentType = "section") {
                             ExSectionHeader(
                                 title = "你的节目",
-                                modifier = Modifier.padding(horizontal = 5.dp).then(exAnimateItem()),
+                                modifier = Modifier.padding(horizontal = 6.dp).then(exAnimateItem()),
                                 trailing = { ExSectionAction("全部", onClick = { send(ExIntent.OpenAllShows) }) },
                             )
                         }
@@ -327,7 +327,7 @@ fun ExHomeView(
                         item(key = "latest-head", contentType = "section") {
                             ExSectionHeader(
                                 title = "最近更新",
-                                modifier = Modifier.padding(horizontal = 5.dp).then(exAnimateItem()),
+                                modifier = Modifier.padding(horizontal = 6.dp).then(exAnimateItem()),
                                 trailing = { ExSectionAction("全部", onClick = { send(ExIntent.OpenAllShows) }) },
                             )
                         }
@@ -338,7 +338,7 @@ fun ExHomeView(
                                 active = active,
                                 playing = active && state.isPlaying,
                                 progress = state.progressOf(ep),
-                                modifier = Modifier.padding(horizontal = 15.dp).then(exAnimateItem()),
+                                modifier = Modifier.padding(horizontal = ExPageGutter).then(exAnimateItem()),
                                 onClick = { send(ExIntent.PlayEpisode(ep.id, openPlayer = true)) },
                             )
                         }
@@ -347,7 +347,7 @@ fun ExHomeView(
                         item(key = "replay-head", contentType = "section") {
                             ExSectionHeader(
                                 title = "再听一遍",
-                                modifier = Modifier.padding(horizontal = 5.dp).then(exAnimateItem()),
+                                modifier = Modifier.padding(horizontal = 6.dp).then(exAnimateItem()),
                             )
                         }
                         item(key = "replay-shelf", contentType = "shelf") {
@@ -362,7 +362,7 @@ fun ExHomeView(
                                 downloads = dlCount,
                                 onFavorites = { send(ExIntent.OpenFavorites) },
                                 onDownloads = { send(ExIntent.OpenDownloads) },
-                                modifier = Modifier.padding(start = 15.dp, end = 15.dp, top = 12.dp).then(exAnimateItem()),
+                                modifier = Modifier.padding(start = ExPageGutter, end = ExPageGutter, top = 12.dp).then(exAnimateItem()),
                             )
                         }
                     }
@@ -371,7 +371,7 @@ fun ExHomeView(
                             ExHomeDiscoverEntry(
                                 onClick = { send(ExIntent.OpenDiscover) },
                                 modifier = Modifier
-                                    .padding(start = 15.dp, end = 15.dp, top = if (shortcutsShown) 10.dp else 12.dp)
+                                    .padding(start = ExPageGutter, end = ExPageGutter, top = if (shortcutsShown) 10.dp else 12.dp)
                                     .then(exAnimateItem()),
                             )
                         }
@@ -382,7 +382,7 @@ fun ExHomeView(
                             item(key = "calendar-head", contentType = "section") {
                                 ExSectionHeader(
                                     title = "更新日历",
-                                    modifier = Modifier.padding(horizontal = 5.dp).then(exAnimateItem()),
+                                    modifier = Modifier.padding(horizontal = 6.dp).then(exAnimateItem()),
                                     trailing = { ExSectionAction("日历", onClick = { send(ExIntent.OpenCalendar) }) },
                                 )
                             }
@@ -416,7 +416,7 @@ fun ExHomeView(
                             item(key = "stats-head", contentType = "section") {
                                 ExSectionHeader(
                                     title = "收听小结",
-                                    modifier = Modifier.padding(horizontal = 5.dp).then(exAnimateItem()),
+                                    modifier = Modifier.padding(horizontal = 6.dp).then(exAnimateItem()),
                                     trailing = { ExSectionAction("统计", onClick = { send(ExIntent.OpenStats) }) },
                                 )
                             }
@@ -451,7 +451,7 @@ fun ExHomeView(
                             item(key = "vocab-head", contentType = "section") {
                                 ExSectionHeader(
                                     title = "复习生词",
-                                    modifier = Modifier.padding(horizontal = 5.dp).then(exAnimateItem()),
+                                    modifier = Modifier.padding(horizontal = 6.dp).then(exAnimateItem()),
                                     trailing = { ExSectionAction("复习", onClick = { send(ExIntent.OpenVocabReview) }) },
                                 )
                             }
@@ -459,7 +459,7 @@ fun ExHomeView(
                                 ExHomeVocabCard(
                                     learning = learning,
                                     onClick = { send(ExIntent.OpenVocabReview) },
-                                    modifier = Modifier.padding(horizontal = 15.dp).then(exAnimateItem()),
+                                    modifier = Modifier.padding(horizontal = ExPageGutter).then(exAnimateItem()),
                                 )
                             }
                         }
@@ -586,7 +586,7 @@ private fun ExHomeEmpty(state: ExUiState, send: (ExIntent) -> Unit) {
         else -> ExIntent.OpenAllShows
     }
     Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 28.dp),
+        modifier = Modifier.fillMaxWidth().exEmptyAppear(unsubscribed).padding(horizontal = ExPageGutter, vertical = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         ExText(
@@ -628,7 +628,7 @@ private fun ExHomeResumeShelf(
     val p = exPalette()
     LazyRow(
         modifier = modifier.fillMaxWidth().testTag("ex-home-resume"),
-        contentPadding = PaddingValues(horizontal = 15.dp),
+        contentPadding = PaddingValues(horizontal = ExPageGutter),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         items(items, key = { it.id }, contentType = { "resume" }) { ep ->
@@ -698,7 +698,7 @@ private fun ExHomeQueueStrip(
     val p = exPalette()
     Column(
         modifier = modifier
-            .padding(horizontal = 15.dp)
+            .padding(horizontal = ExPageGutter)
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(p.surfaceLow)
@@ -846,7 +846,7 @@ private fun ExHomeEpisodeShelf(
     val p = exPalette()
     LazyRow(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 15.dp),
+        contentPadding = PaddingValues(horizontal = ExPageGutter),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         items(episodes, key = { it.id }, contentType = { "card" }) { ep ->
@@ -950,7 +950,7 @@ private fun ExHomeEpisodeShelf(
 private fun ExHomeShowShelf(shows: List<Show>, send: (ExIntent) -> Unit, modifier: Modifier = Modifier) {
     LazyRow(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 15.dp),
+        contentPadding = PaddingValues(horizontal = ExPageGutter),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         items(shows, key = { it.id }, contentType = { "show" }) { show ->
@@ -993,7 +993,7 @@ private fun ExHeroCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 10.dp)
+            .padding(horizontal = ExPageGutter)
             .height(248.dp)
             .clip(heroShape)
             .exClick(onClick = onClick, pressScale = 0.99f, highlight = 0.04f),
@@ -1219,8 +1219,8 @@ fun ExEpisodeRow(
 
 /** 迷你播放胶囊：固定悬浮在 Dock 上方，封面 + 进度 + 上一集/播放/下一集。 */
 /**
- * 迷你胶囊：对齐 SimpMusic 平底迷你播放器 —— 56dp 实底胶囊（surfaceContainer）、
- * 26dp 圆形封面外包 40dp 进度环、标题/节目名两行；右侧 40dp 圆底喜欢键 + 40dp 主色播放键。
+ * 迷你胶囊：对齐 SimpMusic 平底迷你播放器 —— 64dp 实心椭圆胶囊（surfaceHigh/surfaceTop）、
+ * 30dp 圆形封面外包 44dp 进度环、标题/节目名两行；右侧 42dp 圆底喜欢键 + 44dp 主色播放键。
  * 左右滑动切上一集/下一集，长按打开底栏菜单，点按回播放页。
  */
 @Composable
@@ -1231,20 +1231,27 @@ fun ExMiniBar(
 ) {
     val p = exPalette()
     val ep = state.nowPlaying
-    if (ep == null) {
-        // 播放器被电台占用（无当前单集）时这里显示电台胶囊
+    // 正在播电台（或电台页已有在播台）时，胶囊必须跟随电台，不能残留上一次播客进度。
+    val radioActive = state.radioOnAir != null &&
+        (ep == null || state.isPlaying || state.view == ExView.Radio)
+    if (ep == null || radioActive) {
         ExRadioMiniBar(state = state, send = send, modifier = modifier)
         return
     }
     val shape = CircleShape
+    val pull = LocalExPlayerPull.current
+    // 清透玻璃迷你胶囊：不再铺实心白底，真实后景模糊 + 薄白纱 + 细亮边；
+    // 喜欢键与搜索钮用同口径的同色系淡叠层，整体像参考稿一样浮在页面上。
+    val miniActionFill = if (p.dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.055f)
     val swipeDx = remember(ep.id) { floatArrayOf(0f) }
     val progress = state.progress.coerceIn(0f, 1f)
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(56.dp)
-            .exGlass(shape, 28.dp, fill = p.surfaceLow, opaqueFill = true)
-            .padding(start = 8.dp, end = 8.dp),
+            .height(64.dp)
+            .exMiniPullUp(pull = pull, send = send) { ExIntent.PlayEpisode(ep.id, openPlayer = true) }
+            .exFloatingGlass(shape = shape)
+            .padding(start = 10.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
@@ -1275,13 +1282,13 @@ fun ExMiniBar(
                 .testTag("ex-mini-bar-main"),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
                 Canvas(Modifier.fillMaxSize()) {
                     val sw = 3.dp.toPx()
                     val arcSize = Size(size.width - sw, size.height - sw)
                     val topLeft = Offset(sw / 2f, sw / 2f)
                     drawArc(
-                        color = p.surfaceTop,
+                        color = Color.White.copy(alpha = if (p.dark) 0.18f else 0.55f),
                         startAngle = -90f,
                         sweepAngle = 360f,
                         useCenter = false,
@@ -1305,24 +1312,24 @@ fun ExMiniBar(
                 val shareWithPlayer = state.view != ExView.Home || state.hero?.show?.id != ep.show.id
                 ExCover(
                     show = ep.show,
-                    modifier = Modifier.size(26.dp).exCoverMorph(ep.show, enabled = shareWithPlayer),
+                    modifier = Modifier.size(30.dp).exCoverMorph(ep.show, enabled = shareWithPlayer),
                     shape = CircleShape,
-                    monoSize = 10.sp,
+                    monoSize = 11.sp,
                 )
             }
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f)) {
-                ExText(ep.episode.title, size = 13.sp, weight = FontWeight.SemiBold, maxLines = 1)
+                ExText(ep.episode.title, size = 14.5.sp, weight = FontWeight.SemiBold, maxLines = 1, lineHeight = 17.sp)
                 Spacer(Modifier.height(2.dp))
-                ExText(ep.show.name, size = 11.sp, color = p.onSurfaceVariant, maxLines = 1)
+                ExText(ep.show.name, size = 11.5.sp, color = p.onSurfaceVariant, maxLines = 1, lineHeight = 14.sp)
             }
         }
         Spacer(Modifier.width(8.dp))
         Box(
             Modifier
-                .size(40.dp)
+                .size(42.dp)
                 .clip(CircleShape)
-                .background(p.surfaceTop)
+                .background(miniActionFill)
                 .exClick(onClick = { send(ExIntent.ToggleLiked) }, pressScale = 0.92f)
                 .semantics { contentDescription = if (state.liked) "迷你条取消喜欢" else "迷你条喜欢" },
             contentAlignment = Alignment.Center,
@@ -1337,7 +1344,7 @@ fun ExMiniBar(
                     if (liked) ExGlyphKind.HeartFilled else ExGlyphKind.Heart,
                     Modifier,
                     likedTint,
-                    19.dp,
+                    20.dp,
                 )
             }
         }
@@ -1345,7 +1352,7 @@ fun ExMiniBar(
         val miniPlayActive = state.isPlaying || state.playStarting
         Box(
             Modifier
-                .size(40.dp)
+                .size(44.dp)
                 .clip(CircleShape)
                 .background(p.primary)
                 .exClick(onClick = { send(ExIntent.TogglePlay) }, pressScale = 0.92f)
@@ -1353,7 +1360,7 @@ fun ExMiniBar(
             contentAlignment = Alignment.Center,
         ) {
             ExSwapContent(target = miniPlayActive, contentAlignment = Alignment.Center) { playing ->
-                MpIcon(if (playing) MpIconKind.Pause else MpIconKind.Play, Modifier.size(19.dp), p.onPrimary)
+                MpIcon(if (playing) MpIconKind.Pause else MpIconKind.Play, Modifier.size(21.dp), p.onPrimary)
             }
             if (state.playStarting) {
                 ExPlaySpinnerRing(
@@ -1380,17 +1387,11 @@ fun ExDock(
     val onRadio = state.view == ExView.Radio
     val onDiscover = state.view == ExView.Discover
     val onSearch = state.view == ExView.Search
-    val radioLive = state.radioOnAir != null && state.isPlaying
     val unread = state.inboxUnread
     // 收纳锚点：底栏各图标在根坐标里的位置，浮层与长按菜单从对应图标长出/收回。
     val anchors = LocalExTuckAnchors.current
     val motionOn = LocalExpressiveMotion.current
     val colorSpec = if (motionOn) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap()
-    val searchFill by animateColorAsState(
-        targetValue = if (onSearch) p.surfaceTop else p.surfaceLow,
-        animationSpec = colorSpec,
-        label = "exDockSearchFill",
-    )
     val searchTint by animateColorAsState(
         targetValue = if (onSearch) p.primary else p.onSurfaceVariant,
         animationSpec = colorSpec,
@@ -1412,10 +1413,7 @@ fun ExDock(
             else -> -1
         }
         val lensScope = rememberCoroutineScope()
-        // HEAD 每页一份底栏：进入一级页时沿用上一格作为起始位置，跟整页横滑同向。
-        val fromSlot = LocalExDockFromSlot.current
-        val startSlot = if (fromSlot >= 0) fromSlot else activeTab.coerceAtLeast(0)
-        val lens = remember { ExDockLensDynamics(startSlot.toFloat(), lensScope) }
+        val lens = remember { ExDockLensDynamics(activeTab.coerceAtLeast(0).toFloat(), lensScope) }
         val presence = remember { Animatable(if (activeTab >= 0) 1f else 0f) }
         LaunchedEffect(activeTab, motionOn) {
             if (activeTab < 0) {
@@ -1445,10 +1443,9 @@ fun ExDock(
         Box(
             modifier = Modifier
                 .weight(1f)
-                .height(64.dp)
-                .clip(shape),
+                .height(64.dp),
         ) {
-            // 底层：静态底栏轨道（实底 + 圆角裁切），不参与移动。
+            // 底层：静态底栏轨道（清透玻璃 + 外部柔和投影），不参与移动。
             ExDockTrackLayer(
                 shape = shape,
                 palette = p,
@@ -1547,8 +1544,7 @@ fun ExDock(
                     tint = if (onRadio) p.primary else p.onSurfaceVariant,
                     labelColor = if (onRadio) p.primary else p.onSurfaceVariant,
                     tag = "ex-dock-radio",
-                    dot = radioLive,
-                    contentDescription = if (radioLive) "电台，正在播放" else "电台",
+                    contentDescription = "电台",
                     onLongClick = { send(ExIntent.OpenDockMenu(ExDockMenu.Radio)) },
                 )
                 // 「全部功能」从底栏移到「我的」页（仍保留完整入口浮层），底栏第三格给「发现」直达（模块关闭时收回两格）。
@@ -1573,7 +1569,7 @@ fun ExDock(
             modifier = Modifier
                 .size(56.dp)
                 .exTuckAnchor(anchors, "search")
-                .exGlass(CircleShape, 28.dp, circle = true, fill = searchFill, opaqueFill = true)
+                .exFloatingGlass(shape = CircleShape)
                 .exLongClick(
                     onLongClick = { send(ExIntent.OpenDockMenu(ExDockMenu.Search)) },
                     onClick = { send(ExIntent.OpenSearch) },
@@ -1612,7 +1608,14 @@ private fun ExDockTab(
     contentDescription: String? = null,
 ) {
     val p = exPalette()
-    val spec = if (LocalExpressiveMotion.current) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap()
+    val motionOn = LocalExpressiveMotion.current
+    val spec = if (motionOn) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap()
+    // 选中图标在指示器滑到下方时轻微放大（1.05，ζ0.78 约 2% 过冲），只让焦点有一点点呼吸感。
+    val iconScale by animateFloatAsState(
+        targetValue = if (active) 1.05f else 1f,
+        animationSpec = if (motionOn) Motion.Spring.Snappy else snap(),
+        label = "exDockTabScale",
+    )
     // 选中底块由 ExDock 的共享滑动指示器绘制，这里只负责图标 / 文字的着色过渡。
     val iconTint by animateColorAsState(targetValue = tint, animationSpec = spec, label = "exDockTabTint")
     val textTint by animateColorAsState(targetValue = labelColor, animationSpec = spec, label = "exDockTabLabel")
@@ -1640,7 +1643,12 @@ private fun ExDockTab(
         verticalArrangement = Arrangement.Center,
     ) {
         Box(contentAlignment = Alignment.TopEnd) {
-            icon(iconTint)
+            Box(
+                Modifier.graphicsLayer {
+                    scaleX = iconScale
+                    scaleY = iconScale
+                },
+            ) { icon(iconTint) }
             ExPresenceDot(visible = dot, color = p.primary)
         }
         Spacer(Modifier.height(3.dp))

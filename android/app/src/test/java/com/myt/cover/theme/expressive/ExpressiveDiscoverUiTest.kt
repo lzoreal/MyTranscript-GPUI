@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import com.myt.cover.ui.LocalCoverLoader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -68,8 +69,16 @@ class ExpressiveDiscoverUiTest {
         is ExIntent.SetDiscoverChip -> s.copy(discoverChip = i.chip, discover = discover(i.chip))
         ExIntent.OpenSearch -> s.copy(view = ExView.Search)
         ExIntent.OpenChart -> s.copy(chartOpen = true, chartPreviewId = null, chartLoading = true, chartError = null, chartEntries = emptyList())
-        is ExIntent.OpenChartEntry -> s.copy(chartOpen = true, chartPreviewId = i.appleId)
-        ExIntent.CloseChart -> s.copy(chartOpen = false, chartPreviewId = null)
+        is ExIntent.OpenChartEntry -> s.copy(
+            chartOpen = false, chartPreviewId = i.appleId,
+            chartPreviewDetail = ExChartPreviewDetail(i.appleId, loading = true),
+        )
+        is ExIntent.OpenChartPreview -> s.copy(
+            chartPreviewId = i.appleId,
+            chartPreviewDetail = ExChartPreviewDetail(i.appleId, loading = true),
+        )
+        ExIntent.CloseChartPreview -> s.copy(chartPreviewId = null, chartPreviewDetail = null)
+        ExIntent.CloseChart -> s.copy(chartOpen = false, chartPreviewId = null, chartPreviewDetail = null)
         ExIntent.RefreshChart -> s.copy(chartLoading = true, chartError = null, chartEntries = emptyList())
         is ExIntent.SelectChartRegion -> s.copy(chartRegion = i.region)
         is ExIntent.SelectChartTab -> s.copy(chartTab = i.tab)
@@ -173,18 +182,22 @@ class ExpressiveDiscoverUiTest {
                 chartRegion = "美国", chartTab = "总榜", chartEntries = chartReady,
             ),
         )
-        // 排行榜卡来自真实在线榜单：点卡进入榜单浮层并直达该条目的站内预览
+        // 排行榜卡来自真实在线榜单：点卡只弹该条目的站内预览，不连带叠出排行榜列表
         compose.onNodeWithTag("ex-discover-list").performScrollToNode(hasText("榜一"))
         compose.onNodeWithContentDescription("排行榜第 1 名：榜一").performClick()
         assertEquals(ExIntent.OpenChartEntry("apple-0"), intents.last())
         compose.waitForIdle()
-        assertTrue(state.chartOpen)
-        compose.onNodeWithText("榜单节目").assertExists()
-        compose.onNodeWithContentDescription("关闭节目预览").performClick()
-        compose.waitForIdle()
-        compose.onNodeWithContentDescription("关闭排行榜").performClick()
-        compose.waitForIdle()
         assertFalse(state.chartOpen)
+        assertEquals("apple-0", state.chartPreviewId)
+        compose.onNodeWithText("榜单节目").assertExists()
+        compose.onNodeWithText("正在加载节目详情").assertExists()
+        compose.onNodeWithContentDescription("关闭排行榜").assertDoesNotExist()
+        compose.onNodeWithContentDescription("关闭节目预览").performClick()
+        assertEquals(ExIntent.CloseChartPreview, intents.last())
+        compose.waitForIdle()
+        compose.onAllNodesWithText("榜单节目").assertCountEquals(0)
+        assertFalse(state.chartOpen)
+        assertNull(state.chartPreviewId)
         intents.clear()
         // 精选合集：封面带无障碍名，点了进节目详情
         val lead = d.collections[0].shows[0]
@@ -202,6 +215,37 @@ class ExpressiveDiscoverUiTest {
         compose.waitForIdle()
         compose.onAllNodesWithText(cat0.name).onLast().performClick()
         assertEquals(ExIntent.OpenShow(cat0.id), intents.last())
+    }
+
+    @Test
+    fun chart_preview_renders_intro_episodes_and_view_show_action() {
+        val ready = demoChartEntries(listOf("榜一", "榜二"))
+        val subscribedShowId = eps.first().show.id
+        launch(
+            ExUiState(
+                view = ExView.Discover, episodes = eps, discover = discover(),
+                chartRegion = "美国", chartTab = "总榜", chartEntries = ready,
+                chartOpen = true, chartPreviewId = "apple-0",
+                chartPreviewDetail = ExChartPreviewDetail(
+                    appleId = "apple-0",
+                    feedUrl = "https://example.com/feed.xml",
+                    loading = false,
+                    description = "每周聊设计和独立开发。",
+                    episodes = listOf(
+                        ExChartEpisode("第一期：开场", "2026-12-20", 1800),
+                        ExChartEpisode("第二期：留白", "2026-12-27", 1500),
+                    ),
+                    subscribedShowId = subscribedShowId,
+                ),
+            ),
+        )
+        compose.onNodeWithText("每周聊设计和独立开发。").assertExists()
+        compose.onNodeWithText("最近单集").assertExists()
+        compose.onNodeWithText("第一期：开场").assertExists()
+        compose.onNodeWithText("第二期：留白").assertExists()
+        compose.onNodeWithText("查看节目").assertExists()
+        compose.onNodeWithTag("ex-chart-preview-view-show").performClick()
+        assertEquals(ExIntent.OpenShow(subscribedShowId), intents.last())
     }
 
     @Test
@@ -239,17 +283,22 @@ class ExpressiveDiscoverUiTest {
         compose.onNodeWithText("查询中").assertExists()
         // 行点击 → 站内节目预览，不强制跳外部链接
         compose.onNodeWithText("乙节目").performClick()
+        assertEquals(ExIntent.OpenChartPreview("apple-1"), intents.last())
+        compose.waitForIdle()
         compose.onNodeWithText("榜单节目").assertExists()
         compose.onNodeWithText("Apple Podcasts · 美国 · 第 2 名").assertExists()
         compose.onAllNodesWithText("科技 · 作者 1").assertCountEquals(2)
         compose.onNodeWithText("订阅中…").assertExists()
         assertTrue(intents.none { it is ExIntent.OpenChartLink })
         compose.onNodeWithContentDescription("关闭节目预览").performClick()
+        assertEquals(ExIntent.CloseChartPreview, intents.last())
         compose.waitForIdle()
         compose.onAllNodesWithText("榜单节目").assertCountEquals(0)
+        assertTrue(state.chartOpen)
 
         // 未订阅节目预览：可站内订阅，外部链接只是次级入口
         compose.onNodeWithText("丙节目").performClick()
+        compose.waitForIdle()
         compose.onNodeWithText("Apple Podcasts · 美国 · 第 3 名").assertExists()
         compose.onNodeWithText("订阅节目").performClick()
         assertEquals(ExIntent.SubscribeChart("apple-2"), intents.last())
@@ -258,6 +307,7 @@ class ExpressiveDiscoverUiTest {
         compose.onNodeWithContentDescription("关闭节目预览").performClick()
         compose.waitForIdle()
         compose.onAllNodesWithText("榜单节目").assertCountEquals(0)
+        assertTrue(state.chartOpen)
 
         // 已订阅 / 查询中的按钮禁用：点了不发意图
         val beforeDisabled = intents.size

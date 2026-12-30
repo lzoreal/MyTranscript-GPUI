@@ -16,7 +16,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
@@ -34,20 +33,29 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.geometry.CornerRadius
@@ -70,11 +78,18 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.myt.cover.model.WordTime
 import com.myt.cover.ui.Motion
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
@@ -104,12 +119,6 @@ internal fun ExPlayerAppleMusic(
     val transcript = state.transcript
     val liveHere = state.live.here(ep.id)
     val current = transcript.lastOrNull { it.startMs <= state.positionMs }
-    val currentLine = when {
-        liveHere -> exLiveCaption(state.live)
-        current == null -> null
-        state.bilingual && current.zh.isNotBlank() -> current.zh
-        else -> current.en
-    }
     val qualityLine = listOfNotNull(ep.numberLabel.takeIf { it.isNotBlank() }, "音频").joinToString(" · ")
     val chapters = state.chapters
     val activeChapter = activeChapterIndex(chapters, state.positionMs)
@@ -313,23 +322,16 @@ internal fun ExPlayerAppleMusic(
                                 weight = FontWeight.SemiBold,
                                 color = if (state.live.err) white.copy(alpha = 0.62f) else white.copy(alpha = 0.90f),
                                 maxLines = 1,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .basicMarquee(
-                                        iterations = Int.MAX_VALUE,
-                                        initialDelayMillis = 1200,
-                                        repeatDelayMillis = 1400,
-                                        velocity = 28.dp,
-                                    ),
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         } else {
-                            val lyricKey = currentLine?.takeIf { it.isNotBlank() }
+                            val lyricLine = current?.takeIf { it.en.isNotBlank() || it.zh.isNotBlank() }
                             val emptyLyric = when {
                                 state.transcriptError != null -> "文字稿加载失败"
                                 state.transcriptLoading -> "正在加载文字稿…"
                                 else -> "暂无文字稿"
                             }
-                            val lyricBody: @Composable (String?) -> Unit = { line ->
+                            val lyricBody: @Composable (ExTranscriptLine?) -> Unit = { line ->
                                 if (line == null) {
                                     if (state.transcriptError == null && state.transcriptLoading) {
                                         ExThinkingText(
@@ -352,26 +354,18 @@ internal fun ExPlayerAppleMusic(
                                         )
                                     }
                                 } else {
-                                    ExText(
-                                        text = line,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .basicMarquee(
-                                                iterations = Int.MAX_VALUE,
-                                                initialDelayMillis = 1200,
-                                                repeatDelayMillis = 1400,
-                                                velocity = 28.dp,
-                                            ),
-                                        size = 14.sp,
-                                        weight = FontWeight.SemiBold,
-                                        color = white.copy(alpha = 0.90f),
-                                        maxLines = 1,
+                                    AppleSyncedLyric(
+                                        line = line,
+                                        showZh = state.bilingual && line.zh.isNotBlank(),
+                                        positionMs = state.positionMs,
+                                        playing = state.isPlaying,
+                                        speed = state.speed,
                                     )
                                 }
                             }
                             if (motionOn) {
                                 AnimatedContent(
-                                    targetState = lyricKey,
+                                    targetState = lyricLine,
                                     transitionSpec = {
                                         fadeIn(tween(Motion.BASE, easing = Motion.Decel)) togetherWith
                                             fadeOut(tween(Motion.EXIT, easing = Motion.Accel))
@@ -379,7 +373,7 @@ internal fun ExPlayerAppleMusic(
                                     label = "appleLyric",
                                 ) { line -> lyricBody(line) }
                             } else {
-                                lyricBody(lyricKey)
+                                lyricBody(lyricLine)
                             }
                         }
                     }
@@ -947,4 +941,159 @@ internal fun AppleMusicCapsuleDivider() {
             .height(40.dp)
             .background(Color.White.copy(alpha = 0.18f))
     )
+}
+
+/**
+ * 正在播放页歌词条：按逐词时间线滚动，不再用固定 28dp/s 的匀速 marquee。
+ * - 本地时钟从 positionMs 起按倍速插值，逐帧读取 [transcriptSpeechFraction]；
+ * - 英文行按当前词 / 下一词的字形框连续插值平移，中文译文沿用英文逐词进度映射到整行宽度；
+ * - 内容不超出视口时保持左对齐不动，只有溢出才按当前词位置裁出窗口。
+ */
+@Composable
+private fun AppleSyncedLyric(
+    line: ExTranscriptLine,
+    showZh: Boolean,
+    positionMs: Long,
+    playing: Boolean,
+    speed: Float,
+) {
+    val white = Color.White
+    val useZh = line.zh.isNotBlank() && (showZh || line.en.isBlank())
+    val displayText = if (useZh) line.zh else line.en
+    val rawWords = remember(line) { line.words }
+    val useWordSpans = remember(line, useZh) {
+        !useZh && rawWords.isNotEmpty() && rawWords.joinToString(" ") { it.text } == line.en
+    }
+    val wordsForTiming = remember(line) {
+        rawWords.ifEmpty {
+            line.en.split(Regex("\\s+")).filter { it.isNotEmpty() }.map { WordTime(it, 0.0, 0.0) }
+        }
+    }
+    val wordSpans = remember(rawWords, useWordSpans) {
+        if (!useWordSpans) emptyList()
+        else {
+            var cursor = 0
+            rawWords.map { w ->
+                val start = cursor
+                cursor += w.text.length + 1
+                start until (start + w.text.length)
+            }
+        }
+    }
+    var clockSec by remember(line) { mutableDoubleStateOf(positionMs / 1000.0) }
+    LaunchedEffect(line, positionMs, playing, speed) {
+        clockSec = positionMs / 1000.0
+        if (!playing) return@LaunchedEffect
+        val sp = clampWordSpeed(speed)
+        var originNs = 0L
+        while (true) {
+            withFrameNanos { now ->
+                if (originNs == 0L) originNs = now
+                val elapsedMs = (now - originNs) / 1_000_000.0
+                clockSec = wordClockSec(positionMs, elapsedMs, sp)
+            }
+        }
+    }
+    val sentenceEnd = remember(line) {
+        if (line.endSec > line.startSec) line.endSec else line.startSec + 2.0
+    }
+    val speechFraction by remember(wordsForTiming, line.startSec, sentenceEnd) {
+        derivedStateOf {
+            transcriptSpeechFraction(wordsForTiming, clockSec, line.startSec, sentenceEnd)
+        }
+    }
+    val activeWord by remember(useWordSpans, wordsForTiming) {
+        derivedStateOf {
+            if (!useWordSpans || wordsForTiming.isEmpty()) -1
+            else (speechFraction * wordsForTiming.size).toInt()
+                .coerceIn(0, wordsForTiming.lastIndex)
+        }
+    }
+    val lyricText = remember(displayText, useWordSpans, activeWord) {
+        if (!useWordSpans) {
+            AnnotatedString(displayText)
+        } else {
+            buildAnnotatedString {
+                rawWords.forEachIndexed { i, w ->
+                    if (i > 0) append(" ")
+                    val tint = when {
+                        activeWord < 0 || i > activeWord -> white.copy(alpha = 0.46f)
+                        i == activeWord -> white
+                        else -> white.copy(alpha = 0.86f)
+                    }
+                    withStyle(SpanStyle(color = tint)) { append(w.text) }
+                }
+            }
+        }
+    }
+    var layout by remember(line, displayText) { mutableStateOf<TextLayoutResult?>(null) }
+    var viewportPx by remember { mutableIntStateOf(0) }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clipToBounds()
+            .onSizeChanged { viewportPx = it.width },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(
+            text = lyricText,
+            modifier = Modifier
+                .wrapContentWidth(Alignment.Start, unbounded = true)
+                .graphicsLayer {
+                    val l = layout
+                    val vp = viewportPx.toFloat()
+                    if (l == null || vp <= 0f) {
+                        translationX = 0f
+                        return@graphicsLayer
+                    }
+                    val contentW = l.size.width.toFloat()
+                    val maxScroll = (contentW - vp).coerceAtLeast(0f)
+                    if (maxScroll <= 0f) {
+                        translationX = 0f
+                        return@graphicsLayer
+                    }
+                    val frac = speechFraction
+                    val focusX = if (useWordSpans && wordSpans.isNotEmpty()) {
+                        appleWordCenterX(l, wordSpans, frac)
+                    } else {
+                        frac * contentW
+                    }
+                    translationX = -((focusX - vp * 0.42f).coerceIn(0f, maxScroll))
+                },
+            color = white.copy(alpha = 0.90f),
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            fontFamily = ExFontFamily,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Visible,
+            onTextLayout = { layout = it },
+        )
+    }
+}
+
+/** 当前词中心 X：由 speechFraction（按词起止插值）在当前词与下一词中心之间连续插值。 */
+private fun appleWordCenterX(
+    layout: TextLayoutResult,
+    spans: List<IntRange>,
+    frac: Float,
+): Float {
+    if (spans.isEmpty()) return frac * layout.size.width
+    val scaled = frac * spans.size
+    val idx = scaled.toInt().coerceIn(0, spans.lastIndex)
+    val next = (idx + 1).coerceAtMost(spans.lastIndex)
+    val within = if (idx == spans.lastIndex) 0f else (scaled - idx).coerceIn(0f, 1f)
+    val textLength = layout.layoutInput.text.length
+    if (textLength <= 0) return 0f
+    fun center(range: IntRange): Float {
+        val start = range.first.coerceIn(0, textLength - 1)
+        val end = range.last.coerceIn(start, textLength - 1)
+        val a = layout.getBoundingBox(start)
+        val b = layout.getBoundingBox(end)
+        return (minOf(a.left, b.left) + maxOf(a.right, b.right)) / 2f
+    }
+    val x0 = center(spans[idx])
+    if (next == idx) return x0
+    val x1 = center(spans[next])
+    return x0 + (x1 - x0) * within
 }

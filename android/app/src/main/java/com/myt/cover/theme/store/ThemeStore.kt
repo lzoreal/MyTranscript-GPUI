@@ -17,8 +17,13 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
+import java.security.SecureRandom
 import java.util.Calendar
 import java.util.TimeZone
+import javax.crypto.Cipher
+import javax.crypto.Mac
+import javax.crypto.spec.IvParameterSpec
+import javax.crypto.spec.SecretKeySpec
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -31,6 +36,8 @@ data class StoredTheme(
     val themeJson: String,
     val hasAssets: Boolean,
     val warnings: List<ThemeIssue> = emptyList(),
+    /** 作者只读：本地拒绝覆盖、编辑、资源写删与删除。 */
+    val readonly: Boolean = false,
 )
 
 data class ThemeLibraryState(
@@ -83,6 +90,23 @@ data class ThemeAssetInfo(
     val exists: Boolean,
 )
 
+/** 资源中心汇总：主题数、声明资源、未引用声明与磁盘占用。 */
+data class ThemeResourceCenter(
+    val themeCount: Int = 0,
+    val declaredCount: Int = 0,
+    val unusedDeclaredCount: Int = 0,
+    val diskFiles: Int = 0,
+    val diskBytes: Long = 0L,
+)
+
+/** 多主题归档导入结果（含归档指定时自动激活的主题 id）。 */
+data class ThemeArchiveResult(
+    val ok: Boolean,
+    val count: Int = 0,
+    val activeId: String? = null,
+    val error: String? = null,
+)
+
 /**
  * Android 主题库持久化：导入 / 激活 / 停用 / 删除 / 导出。
  *
@@ -98,6 +122,15 @@ object ThemeStore {
     private const val K_SCHEDULE = "schedule"
     private const val MAX_BUNDLE_BYTES = 128L * 1024 * 1024
     private const val ASSETS = "assets"
+    private const val ARCHIVE_FORMAT = "myt-theme-archive"
+    private const val ENVELOPE_FORMAT = "myt-theme-envelope"
+    private const val ENVELOPE_VERSION = 1
+    private const val DEFAULT_ITERATIONS = 60_000
+    private const val MAX_ITERATIONS = 5_000_000
+    private const val ENVELOPE_KDF = "pbkdf2-hmac-sha256"
+    private const val ENVELOPE_CIPHER = "aes-256-ctr"
+    private const val ENVELOPE_MAC = "hmac-sha256"
+    private val MAC_DOMAIN = "myt-theme-envelope-v1".toByteArray(Charsets.UTF_8)
 
     private var sp: SharedPreferences? = null
     private var root: File? = null
@@ -285,6 +318,7 @@ object ThemeStore {
         val dir = root ?: return fail("主题目录未就绪")
         val targetDir = File(dir, id)
         if (!targetDir.isDirectory) return fail("找不到主题：$id")
+        if (theme(id)?.readonly == true) return fail("主题为作者只读，不能修改")
         val ok = writeThemeFile(targetDir, rawJson)
         if (!ok) return fail("写入主题失败：$id")
         reload()
@@ -369,6 +403,7 @@ object ThemeStore {
             if (id.isEmpty()) continue
             val check = ThemeSchema.check(theme.themeJson)
             if (!check.ok || check.id != id) continue
+            if (theme(id)?.readonly == true) continue
             val target = File(dir, id)
             if (!target.exists() && !target.mkdirs()) continue
             val jsonOk = writeThemeFile(target, theme.themeJson)
@@ -409,6 +444,10 @@ object ThemeStore {
     fun remove(context: Context, id: String): Boolean {
         ensure(context)
         lastError = null
+        if (theme(id)?.readonly == true) {
+            lastError = "主题为作者只读，不能删除"
+            return false
+        }
         val dir = File(root!!, id)
         if (dir.exists() && !dir.deleteRecursively()) {
             lastError = "删除主题失败：$id"
@@ -520,6 +559,7 @@ object ThemeStore {
                             themeJson = json,
                             hasAssets = parseAssets(json).isNotEmpty(),
                             warnings = check.issues.filter { !it.isError },
+                            readonly = obj.optBoolean("readonly", false),
                         )
                     )
                 }
@@ -635,6 +675,7 @@ object ThemeStore {
     }
 
     private data class BundlePayload(val themeJson: String, val files: Map<String, ByteArray>)
+    private data class ArchiveEntry(val id: String, val specJson: String, val resolved: List<Pair<ThemeAsset, ByteArray>>)
 
     private fun importPayload(payload: BundlePayload): ThemeImportResult {
         val check = ThemeSchema.check(payload.themeJson)
@@ -644,6 +685,7 @@ object ThemeStore {
             return ThemeImportResult(ok = false, error = message)
         }
         val id = check.id
+        if (theme(id)?.readonly == true) return fail("主题「$id」为作者只读，不能覆盖")
         val assets = parseAssets(payload.themeJson)
         val missing = ArrayList<String>()
         val invalid = ArrayList<String>()
@@ -669,29 +711,8 @@ object ThemeStore {
         }
         val dir = root ?: return fail("主题目录不可用")
         if (!dir.exists() && !dir.mkdirs()) return fail("创建主题目录失败")
-        val staging = File(dir, ".tmp-$id-${System.nanoTime()}")
-        val target = File(dir, id)
-        try {
-            val assetsRoot = File(staging, ASSETS)
-            if (!assetsRoot.mkdirs()) return fail("创建主题目录失败")
-            File(staging, "theme.json").writeText(payload.themeJson, Charsets.UTF_8)
-            for ((asset, data) in resolved) {
-                val dest = File(assetsRoot, asset.path).canonicalFile
-                val prefix = assetsRoot.canonicalFile.path + File.separator
-                if (!dest.path.startsWith(prefix)) return fail("资源路径非法：${asset.path}")
-                dest.parentFile?.mkdirs()
-                dest.writeBytes(data)
-            }
-            // 覆盖安装前清掉旧版本目录，避免旧资源与新主题混用。
-            if (target.exists() && !target.deleteRecursively()) return fail("覆盖主题失败：$id")
-            if (!staging.renameTo(target)) {
-                staging.copyRecursively(target, overwrite = true)
-                staging.deleteRecursively()
-            }
-        } catch (e: Exception) {
-            staging.deleteRecursively()
-            val message = "写入主题失败：${e.message ?: "未知错误"}"
-            lastError = message
+        if (!installThemeFiles(dir, id, payload.themeJson, resolved)) {
+            val message = lastError ?: "写入主题失败"
             return ThemeImportResult(ok = false, error = message)
         }
         val stored = StoredTheme(
@@ -701,6 +722,7 @@ object ThemeStore {
             themeJson = payload.themeJson,
             hasAssets = assets.isNotEmpty(),
             warnings = check.issues.filter { !it.isError },
+            readonly = runCatching { JSONObject(payload.themeJson).optBoolean("readonly", false) }.getOrDefault(false),
         )
         val next = state.themes.filterNot { it.id == id }.plus(stored).sortedBy { it.id }
         sp?.edit()?.putString(K_ACTIVE, id)?.apply()
@@ -811,6 +833,10 @@ object ThemeStore {
             reportError("找不到主题：$id")
             return null
         }
+        if (theme.readonly) {
+            reportError("主题为作者只读，不能修改资源")
+            return null
+        }
         val rootDir = root ?: return null
         val cleanName = fileName.substringAfterLast('/').substringAfterLast('\\')
             .filter { it.isLetterOrDigit() || it == '.' || it == '_' || it == '-' }
@@ -875,6 +901,10 @@ object ThemeStore {
             reportError("找不到主题：$id")
             return false
         }
+        if (theme.readonly) {
+            reportError("主题为作者只读，不能修改资源")
+            return false
+        }
         val rootDir = root ?: return false
         val target = assetFile(context, id, relPath) ?: run {
             reportError("资源路径无效：$relPath")
@@ -906,7 +936,15 @@ object ThemeStore {
         ensure(context)
         lastError = null
         val theme = theme(id) ?: return 0
-        val declared = parseAssets(theme.themeJson).map { it.path }.toSet()
+        if (theme.readonly) {
+            lastError = "主题为作者只读，不能修改资源"
+            return 0
+        }
+        return removeUndeclaredFiles(context, id, theme.themeJson)
+    }
+
+    private fun removeUndeclaredFiles(context: Context, id: String, themeJson: String): Int {
+        val declared = parseAssets(themeJson).map { it.path }.toSet()
         val base = assetDir(context, id)
         if (!base.isDirectory) return 0
         var removed = 0
@@ -921,6 +959,374 @@ object ThemeStore {
     fun removeAllUnusedAssets(context: Context): Int {
         ensure(context)
         return state.themes.sumOf { removeUnusedAssets(context, it.id) }
+    }
+
+    /** 资源中心：主题数 / 声明资源 / 未引用声明 / 磁盘文件与字节数。 */
+    fun resourceCenter(context: Context): ThemeResourceCenter {
+        ensure(context)
+        var declared = 0
+        var unused = 0
+        for (t in state.themes) {
+            for (a in parseAssets(t.themeJson)) {
+                declared += 1
+                if (!assetReferenced(t.themeJson, a)) unused += 1
+            }
+        }
+        val st = stats(context)
+        return ThemeResourceCenter(
+            themeCount = state.themes.size,
+            declaredCount = declared,
+            unusedDeclaredCount = unused,
+            diskFiles = st.assetCount,
+            diskBytes = st.assetBytes,
+        )
+    }
+
+    /**
+     * 资源中心清理：删掉未引用的已声明图片资源（非只读主题）并清掉各主题目录里未声明的残留文件。
+     * 返回移除的声明数 + 删除的文件数。
+     */
+    @Synchronized
+    fun cleanupResources(context: Context): Int {
+        ensure(context)
+        lastError = null
+        val dir = root ?: return 0
+        var removed = 0
+        for (t in state.themes) {
+            if (t.readonly) continue
+            val obj = runCatching { JSONObject(t.themeJson) }.getOrNull() ?: continue
+            val assets = parseAssets(t.themeJson)
+            val unused = assets.filter { !assetReferenced(t.themeJson, it) }
+            if (unused.isNotEmpty()) {
+                val keep = JSONArray()
+                for (a in assets) {
+                    if (assetReferenced(t.themeJson, a)) keep.put(assetToJson(a))
+                }
+                obj.put("assets", keep)
+                if (writeThemeFile(File(dir, t.id), obj.toString(2))) {
+                    removed += unused.size
+                    for (a in unused) {
+                        val f = assetFile(context, t.id, a.path)
+                        if (f != null && f.isFile) f.delete()
+                    }
+                }
+            }
+            removed += removeUndeclaredFiles(context, t.id, if (unused.isNotEmpty()) obj.toString() else t.themeJson)
+        }
+        if (removed > 0) reload()
+        return removed
+    }
+
+    /**
+     * 导出多主题归档文本（含资源 base64；`password` 非空时包进加密信封，与 mt-core 逐字节互通）。
+     * `markReadonly` 为 true 时把归档内每个主题标为作者只读。
+     */
+    @Synchronized
+    fun exportArchive(
+        context: Context,
+        password: String? = null,
+        markReadonly: Boolean = false,
+        ids: List<String>? = null,
+    ): String? {
+        ensure(context)
+        lastError = null
+        val selected = if (ids == null) state.themes else ids.mapNotNull { theme(it) }
+        if (selected.isEmpty()) {
+            lastError = "主题库为空"
+            return null
+        }
+        val arr = JSONArray()
+        for (t in selected) {
+            val spec = runCatching { JSONObject(t.themeJson) }.getOrNull() ?: continue
+            if (markReadonly) spec.put("readonly", true)
+            val assetsObj = JSONObject()
+            for (a in parseAssets(spec.toString())) {
+                val f = assetFile(context, t.id, a.path)
+                if (f == null || !f.isFile) {
+                    lastError = "缺少资源：${a.id} (${a.path})"
+                    return null
+                }
+                assetsObj.put(a.path, Base64.encodeToString(f.readBytes(), Base64.NO_WRAP))
+            }
+            val entry = JSONObject().put("spec", spec)
+            if (assetsObj.length() > 0) entry.put("assets", assetsObj)
+            arr.put(entry)
+        }
+        if (arr.length() == 0) {
+            lastError = "主题库为空"
+            return null
+        }
+        val archive = JSONObject()
+            .put("format", ARCHIVE_FORMAT)
+            .put("version", 1)
+        val active = state.activeId?.takeIf { id -> selected.any { it.id == id } }
+        if (active != null) archive.put("active", active)
+        archive.put("themes", arr)
+        val plain = archive.toString(2)
+        val pwd = password.orEmpty()
+        return if (pwd.isEmpty()) plain else encryptEnvelope(plain, pwd)
+    }
+
+    /** 导入多主题归档（明文或加密信封），全部校验通过才落盘；保留主题原有 readonly 标记。 */
+    @Synchronized
+    fun importArchive(context: Context, text: String, password: String? = null): ThemeArchiveResult {
+        ensure(context)
+        lastError = null
+        val raw = text.removePrefix("\uFEFF").trim()
+        if (raw.isEmpty()) return archiveFail("主题归档为空")
+        val probe = runCatching { JSONObject(raw) }.getOrNull() ?: return archiveFail("主题归档 JSON 解析失败")
+        val plain = if (probe.optString("format", "") == ENVELOPE_FORMAT) {
+            if (password.isNullOrEmpty()) return archiveFail("密码错误或文件已损坏")
+            val bytes = runCatching { decryptEnvelope(raw, password) }.getOrElse {
+                return archiveFail(it.message ?: "密码错误或文件已损坏")
+            }
+            decodeText(bytes)
+        } else {
+            raw
+        }
+        val arc = runCatching { JSONObject(plain) }.getOrNull() ?: return archiveFail("主题归档 JSON 解析失败")
+        val format = arc.optString("format", "")
+        if (format != ARCHIVE_FORMAT) return archiveFail("不支持的主题归档格式：$format")
+        val version = arc.optInt("version", 0)
+        if (version != 1) return archiveFail("不支持的主题归档版本：$version")
+        val arr = arc.optJSONArray("themes") ?: return archiveFail("主题归档为空")
+        if (arr.length() == 0) return archiveFail("主题归档为空")
+        val entries = ArrayList<ArchiveEntry>()
+        val seen = HashSet<String>()
+        for (i in 0 until arr.length()) {
+            val e = arr.optJSONObject(i) ?: return archiveFail("主题归档条目无效")
+            val specObj = e.optJSONObject("spec") ?: return archiveFail("主题归档条目缺少 spec")
+            val specJson = specObj.toString()
+            val check = ThemeSchema.check(specJson)
+            if (!check.ok) {
+                val message = "主题归档校验失败：${formatIssues(check.issues)}"
+                lastError = message
+                return ThemeArchiveResult(ok = false, error = message)
+            }
+            val id = check.id
+            if (!seen.add(id)) return archiveFail("主题归档里有重复 id：$id")
+            if (theme(id)?.readonly == true) return archiveFail("主题「$id」为作者只读，不能覆盖")
+            val assetsObj = e.optJSONObject("assets") ?: JSONObject()
+            val resolved = ArrayList<Pair<ThemeAsset, ByteArray>>()
+            for (a in parseAssets(specJson)) {
+                val b64 = assetsObj.optString(a.path, "")
+                if (b64.isEmpty()) return archiveFail("主题归档校验失败：归档缺少资源文件 ${a.path}")
+                val data = runCatching { Base64.decode(b64, Base64.DEFAULT) }.getOrNull()
+                    ?: return archiveFail("主题归档校验失败：资源 base64 解码失败")
+                val problem = verifyAssetData(a, data)
+                if (problem != null) return archiveFail("主题归档校验失败：资源校验失败：$problem")
+                resolved.add(a to data)
+            }
+            entries.add(ArchiveEntry(id, specJson, resolved))
+        }
+        val active = if (arc.has("active") && !arc.isNull("active")) {
+            arc.optString("active", "").takeIf { it.isNotEmpty() }
+        } else {
+            null
+        }
+        if (active != null && entries.none { it.id == active }) {
+            return archiveFail("启用主题不存在：$active")
+        }
+        val dir = root ?: return archiveFail("主题目录不可用")
+        if (!dir.exists() && !dir.mkdirs()) return archiveFail("创建主题目录失败")
+        for (entry in entries) {
+            if (!installThemeFiles(dir, entry.id, entry.specJson, entry.resolved)) {
+                return archiveFail(lastError ?: "写入主题失败")
+            }
+        }
+        val ed = sp?.edit()
+        if (ed != null && active != null) ed.putString(K_ACTIVE, active)
+        ed?.apply()
+        reload()
+        return ThemeArchiveResult(ok = true, count = entries.size, activeId = active ?: state.activeId)
+    }
+
+    private fun archiveFail(message: String): ThemeArchiveResult {
+        lastError = message
+        return ThemeArchiveResult(ok = false, error = message)
+    }
+
+    private fun assetReferenced(themeJson: String, asset: ThemeAsset): Boolean {
+        if (asset.kind.key == "font") return true
+        val obj = runCatching { JSONObject(themeJson) }.getOrNull() ?: return false
+        val bg = obj.optJSONObject("background")
+        val light = bg?.optJSONObject("light")?.optString("asset", "")
+        val dark = bg?.optJSONObject("dark")?.optString("asset", "")
+        val card = obj.optJSONObject("style")?.optJSONObject("card_background")?.optString("asset", "")
+        return asset.id == light || asset.id == dark || asset.id == card
+    }
+
+    private fun assetToJson(a: ThemeAsset): JSONObject {
+        val o = JSONObject()
+            .put("id", a.id)
+            .put("kind", a.kind.key)
+            .put("path", a.path)
+        a.sha256?.let { o.put("sha256", it) }
+        a.bytes?.let { o.put("bytes", it) }
+        return o
+    }
+
+    private fun installThemeFiles(
+        dir: File,
+        id: String,
+        themeJson: String,
+        resolved: List<Pair<ThemeAsset, ByteArray>>,
+    ): Boolean {
+        val staging = File(dir, ".tmp-$id-${System.nanoTime()}")
+        val target = File(dir, id)
+        try {
+            val assetsRoot = File(staging, ASSETS)
+            if (!assetsRoot.mkdirs()) {
+                lastError = "创建主题目录失败"
+                return false
+            }
+            File(staging, "theme.json").writeText(themeJson, Charsets.UTF_8)
+            for ((asset, data) in resolved) {
+                val dest = File(assetsRoot, asset.path).canonicalFile
+                val prefix = assetsRoot.canonicalFile.path + File.separator
+                if (!dest.path.startsWith(prefix)) {
+                    lastError = "资源路径非法：${asset.path}"
+                    staging.deleteRecursively()
+                    return false
+                }
+                dest.parentFile?.mkdirs()
+                dest.writeBytes(data)
+            }
+            // 覆盖安装前清掉旧版本目录，避免旧资源与新主题混用。
+            if (target.exists() && !target.deleteRecursively()) {
+                lastError = "覆盖主题失败：$id"
+                staging.deleteRecursively()
+                return false
+            }
+            if (!staging.renameTo(target)) {
+                staging.copyRecursively(target, overwrite = true)
+                staging.deleteRecursively()
+            }
+            return true
+        } catch (e: Exception) {
+            staging.deleteRecursively()
+            lastError = "写入主题失败：${e.message ?: "未知错误"}"
+            return false
+        }
+    }
+
+    // ---------------- 加密信封（与 mt-core/archive.rs 逐字节一致） ----------------
+
+    private fun encryptEnvelope(plain: String, password: String): String? {
+        if (password.isEmpty()) {
+            lastError = "密码不能为空"
+            return null
+        }
+        return runCatching {
+            val random = SecureRandom()
+            val salt = ByteArray(16).also { random.nextBytes(it) }
+            val iv = ByteArray(16).also { random.nextBytes(it) }
+            val material = pbkdf2HmacSha256(password.toByteArray(Charsets.UTF_8), salt, DEFAULT_ITERATIONS, 64)
+            val encKey = material.copyOfRange(0, 32)
+            val macKey = material.copyOfRange(32, 64)
+            val cipher = Cipher.getInstance("AES/CTR/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(encKey, "AES"), IvParameterSpec(iv))
+            val data = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
+            val tag = hmacSha256(macKey, macInput(DEFAULT_ITERATIONS, salt, iv, data))
+            JSONObject()
+                .put("format", ENVELOPE_FORMAT)
+                .put("version", ENVELOPE_VERSION)
+                .put("kdf", ENVELOPE_KDF)
+                .put("iterations", DEFAULT_ITERATIONS)
+                .put("cipher", ENVELOPE_CIPHER)
+                .put("mac", ENVELOPE_MAC)
+                .put("salt", Base64.encodeToString(salt, Base64.NO_WRAP))
+                .put("iv", Base64.encodeToString(iv, Base64.NO_WRAP))
+                .put("data", Base64.encodeToString(data, Base64.NO_WRAP))
+                .put("tag", Base64.encodeToString(tag, Base64.NO_WRAP))
+                .toString(2)
+        }.getOrElse {
+            lastError = "加密失败：${it.message ?: "未知错误"}"
+            null
+        }
+    }
+
+    private fun decryptEnvelope(text: String, password: String): ByteArray {
+        val env = runCatching { JSONObject(text) }.getOrNull()
+            ?: throw IllegalStateException("JSON 解析失败：加密容器不是对象")
+        if (env.optString("format", "") != ENVELOPE_FORMAT ||
+            env.optInt("version", 0) != ENVELOPE_VERSION ||
+            env.optString("kdf", "") != ENVELOPE_KDF ||
+            env.optString("cipher", "") != ENVELOPE_CIPHER ||
+            env.optString("mac", "") != ENVELOPE_MAC
+        ) {
+            throw IllegalStateException("不是受支持的主题加密容器")
+        }
+        val iterations = env.optInt("iterations", 0)
+        if (iterations <= 0 || iterations > MAX_ITERATIONS) {
+            throw IllegalStateException("迭代次数超出范围：$iterations")
+        }
+        val salt = decodeB64(env.optString("salt", ""))
+        val iv = decodeB64(env.optString("iv", ""))
+        val data = decodeB64(env.optString("data", ""))
+        val tag = decodeB64(env.optString("tag", ""))
+        if (salt.size != 16 || iv.size != 16 || tag.size != 32) {
+            throw IllegalStateException("密码错误或文件已损坏")
+        }
+        val material = pbkdf2HmacSha256(password.toByteArray(Charsets.UTF_8), salt, iterations, 64)
+        val encKey = material.copyOfRange(0, 32)
+        val macKey = material.copyOfRange(32, 64)
+        val expected = hmacSha256(macKey, macInput(iterations, salt, iv, data))
+        if (!MessageDigest.isEqual(expected, tag)) throw IllegalStateException("密码错误或文件已损坏")
+        val cipher = Cipher.getInstance("AES/CTR/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(encKey, "AES"), IvParameterSpec(iv))
+        return cipher.doFinal(data)
+    }
+
+    private fun decodeB64(raw: String): ByteArray =
+        runCatching { Base64.decode(raw, Base64.DEFAULT) }
+            .getOrElse { throw IllegalStateException("base64 解码失败：${it.message ?: "非法字符"}") }
+
+    private fun macInput(iterations: Int, salt: ByteArray, iv: ByteArray, data: ByteArray): ByteArray {
+        val out = ByteArray(MAC_DOMAIN.size + 4 + salt.size + iv.size + data.size)
+        var p = 0
+        System.arraycopy(MAC_DOMAIN, 0, out, p, MAC_DOMAIN.size); p += MAC_DOMAIN.size
+        out[p++] = (iterations ushr 24).toByte()
+        out[p++] = (iterations ushr 16).toByte()
+        out[p++] = (iterations ushr 8).toByte()
+        out[p++] = iterations.toByte()
+        System.arraycopy(salt, 0, out, p, salt.size); p += salt.size
+        System.arraycopy(iv, 0, out, p, iv.size); p += iv.size
+        System.arraycopy(data, 0, out, p, data.size)
+        return out
+    }
+
+    private fun hmacSha256(key: ByteArray, data: ByteArray): ByteArray {
+        val mac = Mac.getInstance("HmacSHA256")
+        mac.init(SecretKeySpec(key, "HmacSHA256"))
+        return mac.doFinal(data)
+    }
+
+    private fun pbkdf2HmacSha256(password: ByteArray, salt: ByteArray, iterations: Int, outLen: Int): ByteArray {
+        val mac = Mac.getInstance("HmacSHA256")
+        mac.init(SecretKeySpec(password, "HmacSHA256"))
+        val out = ByteArray(outLen)
+        var block = 1
+        var offset = 0
+        while (offset < outLen) {
+            val input = ByteArray(salt.size + 4)
+            System.arraycopy(salt, 0, input, 0, salt.size)
+            input[salt.size] = (block ushr 24).toByte()
+            input[salt.size + 1] = (block ushr 16).toByte()
+            input[salt.size + 2] = (block ushr 8).toByte()
+            input[salt.size + 3] = block.toByte()
+            var u = mac.doFinal(input)
+            val t = u.copyOf()
+            for (i in 1 until iterations) {
+                u = mac.doFinal(u)
+                for (j in t.indices) t[j] = (t[j].toInt() xor u[j].toInt()).toByte()
+            }
+            val take = minOf(32, outLen - offset)
+            System.arraycopy(t, 0, out, offset, take)
+            offset += take
+            block += 1
+        }
+        return out
     }
 
     private fun manifestJson(themeJson: String, assets: List<ThemeAsset>): String {

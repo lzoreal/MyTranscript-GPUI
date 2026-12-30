@@ -640,7 +640,7 @@ class ExpressiveMappingTest {
         assertEquals(listOf(3, 1), d.collections.map { it.count })
         assertEquals(listOf("a", "b", "e"), d.collections[0].shows.map { it.id })
         assertEquals(listOf("c"), d.collections[1].shows.map { it.id })
-        // 本站目录：未选芯片 = 全部（排除外部源）取前 4
+        // 本站目录：未选芯片 = 全部（排除外部源）整表列出，不再截前 4
         assertEquals(listOf("a", "b", "c", "e"), d.catalog.map { it.id })
         assertEquals(listOf(true, false, true, false), d.catalog.map { it.subscribed })
         assertEquals(listOf(0, 0, 0, 0), d.catalog.map { it.rank })
@@ -657,6 +657,14 @@ class ExpressiveMappingTest {
         assertEquals(listOf("d"), onlyExt.ranked.map { it.id })
         assertEquals(listOf("d"), onlyExt.catalog.map { it.id })
         assertEquals(listOf("外部源"), onlyExt.collections.map { it.category })
+    }
+
+    @Test
+    fun discover_catalog_lists_entire_local_catalog_not_just_four() {
+        val shows = (1..14).map { show("s$it").copy(cat = "科技") }
+        val d = ExpressiveMapping.discover(shows, { 0 }, { false }, chip = null)
+        assertEquals(14, d.catalog.size)
+        assertEquals(shows.map { it.id }, d.catalog.map { it.id })
     }
 
     @Test

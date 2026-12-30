@@ -1,8 +1,13 @@
 package com.myt.cover.theme.expressive
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateDpAsState
@@ -18,12 +23,15 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableDoubleStateOf
 import com.myt.cover.model.WordTime
 import com.myt.cover.ui.Motion
 import com.myt.cover.ui.WordSelection
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import com.myt.cover.ui.motion.Signature
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
@@ -40,6 +48,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,6 +59,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -65,30 +76,36 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -169,6 +186,15 @@ internal fun exReaderMetrics(
 }
 
 internal val DefaultExReaderMetrics: ExReaderMetrics = exReaderMetrics(17f, 1.5f)
+
+/** 普通文字稿的视线锚点：当前句首行固定在视口 34% 高度，换句时向上滚动内容而不是重新居中整块。 */
+private const val EX_READING_ANCHOR = 0.34f
+
+/** 普通文字稿阅读列的最大行宽：平板上限宽居中，避免一行横跨整屏导致回行困难。 */
+private val ExReaderColumnMaxWidth = 640.dp
+
+/** 专注模式当前句的最大行宽。 */
+private val ExReaderFocusMaxWidth = 660.dp
 
 /** 正文生词下划线区间：单个词在 AnnotatedString 里的下标 + 三态。 */
 private data class ExMarkRange(val start: Int, val end: Int, val status: VocabStatus)
@@ -286,7 +312,6 @@ private fun ExTranscriptNormal(
     val listState = rememberLazyListState()
     val lines = state.transcript
     val current = state.transcriptActiveLine
-    val liveHere = state.live.here(state.nowPlayingId)
     val vocabMarks = remember(state.vocab) { exVocabMarks(state.vocab) }
     val motionOn = LocalExpressiveMotion.current
     val freshMark = rememberFreshBookmarkStart(state.nowPlayingId, state.bookmarks)
@@ -308,111 +333,128 @@ private fun ExTranscriptNormal(
         }
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             TranscriptHeader(state, send)
-            ExTranscriptTabs(state, send)
+            val liveHere = state.live.here(state.nowPlayingId)
             // 本集分段（对齐经典 ReaderTabBar）：非文字稿分段用本集面板替换正文（实时识别 / 查词 / 查找 / 精听 / 时间条都不显示）。
             if (state.visibleTrTab != ExTrTab.Text) {
                 ExTranscriptPanel(state, send, Modifier.weight(1f).fillMaxWidth())
-            } else if (liveHere) {
-                // 实时识别：识别行接入同一套文字稿行组件，默认逐词高亮、点词查词，并叠加生词三态。
-                val liveLines = remember(state.live.lines) {
-                    state.live.lines.mapIndexed { i, l ->
-                        ExTranscriptLine(
-                            startSec = l.atSec,
-                            endSec = state.live.lines.getOrNull(i + 1)?.atSec ?: (l.atSec + 5.0),
-                            en = l.text,
-                        )
+            } else {
+                // 实时识别直接接入原文字稿界面：不再另起识别条和独立行面板，识别行就是这套 TranscriptLines；
+                // 查找 / 查词 / 精听针对原稿的功能在实时识别期间暂时收起。
+                if (!liveHere) {
+                    // 查词 / 本集内查找：与经典一致，两者互斥（开查找自动退查词，开查词自动收查找）。
+                    // 一级页面只留查询栏或查词退出条；逐词/查词/查找入口都收进顶栏「更多」。
+                    AnimatedVisibility(
+                        visible = state.trSearchOpen,
+                        enter = if (motionOn) {
+                            fadeIn(tween(Motion.CONTROL, easing = Motion.Decel)) +
+                                expandVertically(tween(Motion.CONTENT, easing = Motion.Decel))
+                        } else {
+                            EnterTransition.None
+                        },
+                        exit = if (motionOn) {
+                            fadeOut(tween(Motion.FAST, easing = Motion.Accel)) +
+                                shrinkVertically(tween(Motion.EXIT, easing = Motion.Accel))
+                        } else {
+                            ExitTransition.None
+                        },
+                    ) {
+                        Column(Modifier.fillMaxWidth()) {
+                            TranscriptSearchBar(state, send)
+                            if (state.trSearchQuery.trim().isNotEmpty()) TranscriptSearchStatus(state, send)
+                        }
+                    }
+                    if (!state.trSearchOpen && state.trLookup) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(start = ExPageGutter, end = ExPageGutter).padding(bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ExChip(
+                                text = "退出查词",
+                                onClick = { send(ExIntent.SetTrLookup(false)) },
+                                selected = true,
+                                height = 32.dp,
+                                horizontalPadding = 12.dp,
+                            )
+                        }
+                    }
+                    // 精听四步面板 / 盲听遮稿提示 / 复读状态行（对齐经典 ReaderScreen 正文上方三段）。
+                    if (state.intensive != null) ExIntensivePanel(state, send)
+                    if (state.intensive?.blind == true) ExBlindHint()
+                    state.repeat?.let { ExRepeatRow(it, send) }
+                }
+                val liveWaitingBody: @Composable (Modifier) -> Unit = { boxModifier ->
+                    Box(
+                        modifier = boxModifier.padding(horizontal = 24.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (state.live.err) {
+                            ExText(
+                                text = state.live.text.ifBlank { "实时识别不可用" },
+                                size = 13.5.sp,
+                                weight = FontWeight.Medium,
+                                color = p.onSurfaceVariant,
+                                lineHeight = 20.sp,
+                                textAlign = TextAlign.Center,
+                            )
+                        } else {
+                            ExThinkingText(
+                                text = if (state.live.paused) "已暂停" else "实时识别中…",
+                                color = p.onSurfaceFaint,
+                                size = 13.5.sp,
+                                weight = FontWeight.Medium,
+                            )
+                        }
                     }
                 }
-                ExLiveAsrBar(state, send, Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp))
-                if (liveLines.isEmpty()) {
-                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        ExThinkingText(
-                            text = if (state.live.paused) "已暂停" else "实时识别中…",
-                            color = p.onSurfaceVariant,
-                            size = 16.sp,
-                            weight = FontWeight.Medium,
-                            dotSize = 9.dp,
-                            dotGap = 9.dp,
-                        )
-                    }
-                } else {
+                val linesBody: @Composable (Modifier) -> Unit = { bodyModifier ->
                     TranscriptLines(
                         state = state,
                         send = send,
                         listState = listState,
-                        lines = liveLines,
-                        current = liveLines.lastIndex,
+                        lines = lines,
+                        current = current,
                         focus = false,
-                        wordCurrent = liveLines.lastIndex,
-                        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 14.dp),
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        lookup = true,
+                        liveMode = liveHere,
+                        contentPadding = PaddingValues(start = ExPageGutter, end = ExPageGutter, top = 6.dp, bottom = 14.dp),
+                        modifier = bodyModifier.then(
+                            if (state.intensive?.blind == true) Modifier.graphicsLayer { alpha = 0.16f } else Modifier
+                        ),
+                        lookup = state.trLookup || liveHere,
                         marks = vocabMarks,
+                        previewSec = previewSec,
+                        freshBookmarkSec = freshMark,
                         onWordTap = { line, word ->
                             state.nowPlayingId?.let { id ->
                                 send(ExIntent.WordTap(word, id, line.en, line.zh, line.startSec))
                             }
                         },
+                        onMarkTap = { _, word -> send(ExIntent.ReviewVocabWord(word)) },
                     )
                 }
-                ExTranscriptTimeBar(state, send, onPreviewSec = { previewSec = it })
-            } else {
-                // 查词 / 本集内查找：与经典一致，两者互斥（开查找自动退查词，开查词自动收查找）。
-                // 一级页面只留查询栏或查词退出条；逐词/查词/查找入口都收进顶栏「更多」。
-                AnimatedVisibility(
-                    visible = state.trSearchOpen,
-                    enter = if (motionOn) fadeIn(tween(160)) + expandVertically(tween(180)) else EnterTransition.None,
-                    exit = if (motionOn) fadeOut(tween(120)) + shrinkVertically(tween(140)) else ExitTransition.None,
-                ) {
-                    Column(Modifier.fillMaxWidth()) {
-                        TranscriptSearchBar(state, send)
-                        if (state.trSearchQuery.trim().isNotEmpty()) TranscriptSearchStatus(state, send)
-                    }
-                }
-                if (!state.trSearchOpen && state.trLookup) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp).padding(bottom = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ExChip(
-                            text = "退出查词",
-                            onClick = { send(ExIntent.SetTrLookup(false)) },
-                            selected = true,
-                            height = 32.dp,
-                            horizontalPadding = 12.dp,
-                        )
-                    }
-                }
-                // 精听四步面板 / 盲听遮稿提示 / 复读状态行（对齐经典 ReaderScreen 正文上方三段）。
-                if (state.intensive != null) ExIntensivePanel(state, send)
-                if (state.intensive?.blind == true) ExBlindHint()
-                state.repeat?.let { ExRepeatRow(it, send) }
-                TranscriptLines(
-                    state = state,
-                    send = send,
-                    listState = listState,
-                    lines = lines,
-                    current = current,
-                    focus = false,
-                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 14.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .then(
-                            if (state.intensive?.blind == true) Modifier.graphicsLayer { alpha = 0.16f } else Modifier
-                        ),
-                    lookup = state.trLookup || liveHere,
-                    marks = vocabMarks,
-                    previewSec = previewSec,
-                    freshBookmarkSec = freshMark,
-                    onWordTap = { line, word ->
-                        state.nowPlayingId?.let { id ->
-                            send(ExIntent.WordTap(word, id, line.en, line.zh, line.startSec))
+                // 实时识别从「等待首句」到「首句落成」走一次淡入淡出，避免整块界面硬切。
+                if (liveHere && motionOn) {
+                    AnimatedContent(
+                        targetState = lines.isEmpty(),
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        transitionSpec = {
+                            fadeIn(tween(Motion.BASE, easing = Motion.Decel)) togetherWith
+                                fadeOut(tween(Motion.EXIT, easing = Motion.Accel))
+                        },
+                        contentAlignment = Alignment.Center,
+                        label = "exLiveTranscriptBody",
+                    ) { waiting ->
+                        if (waiting) {
+                            liveWaitingBody(Modifier.fillMaxSize())
+                        } else {
+                            linesBody(Modifier.fillMaxSize())
                         }
-                    },
-                    onMarkTap = { _, word -> send(ExIntent.ReviewVocabWord(word)) },
-                )
-                // 底部只留圆角进度条 + 右侧小播放/暂停键（取代原悬浮迷你胶囊；实时识别占用正文时不显示）。
+                    }
+                } else if (liveHere && lines.isEmpty()) {
+                    liveWaitingBody(Modifier.weight(1f).fillMaxWidth())
+                } else {
+                    linesBody(Modifier.weight(1f).fillMaxWidth())
+                }
+                // 底部只留圆角进度条 + 右侧小播放/暂停键（原界面控件保留；实时识别的识别条/面板不再出现）。
                 ExTranscriptTimeBar(state, send, onPreviewSec = { previewSec = it })
             }
         }
@@ -423,41 +465,140 @@ private fun ExTranscriptNormal(
 private fun TranscriptHeader(state: ExUiState, send: (ExIntent) -> Unit) {
     val p = exPalette()
     val ep = state.nowPlaying
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 6.dp).height(56.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ExIconButton(
-            icon = MpIconKind.Back,
-            contentDescription = "返回正在播放",
-            onClick = { send(ExIntent.CloseTranscript) },
-            size = 44.dp,
-            iconSize = 20.dp,
-            glass = false,
-            tint = p.onSurface,
-        )
-        Column(Modifier.weight(1f).padding(start = 2.dp)) {
-            ExText("字幕与文字稿", size = 10.5.sp, weight = FontWeight.SemiBold, color = p.onSurfaceVariant, letterSpacing = 0.8.sp)
-            ExText(ep?.show?.name.orEmpty(), size = 12.5.sp, weight = FontWeight.SemiBold, maxLines = 1)
+    val liveHere = state.live.here(state.nowPlayingId)
+    val motionOn = LocalExpressiveMotion.current && state.motion
+    // 分段栏展开 / 收起：初次进入默认收起，把正文让给文字稿；按节目记忆本次会话内的展开偏好。
+    var tabsOpen by rememberSaveable(state.nowPlayingId) { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth()) {
+        // 第一行：返回 / 页面标题与节目名 / 分段栏展开收起 / 更多 / 专注。
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp).height(44.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // 与二级页 ExTopBar 同口径：透明底图标键，不加实心圆容器，避免在播放页渐变上压出三块黑斑。
+            ExIconButton(
+                icon = MpIconKind.Back,
+                contentDescription = "返回正在播放",
+                onClick = { send(ExIntent.CloseTranscript) },
+                size = 40.dp,
+                iconSize = 20.dp,
+                glass = false,
+                tint = p.onSurface,
+            )
+            Column(
+                modifier = Modifier.weight(1f).padding(start = 2.dp, end = 4.dp),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                ExText(
+                    text = if (liveHere) "字幕与文字稿 · 实时" else "字幕与文字稿",
+                    size = 16.sp,
+                    weight = FontWeight.ExtraBold,
+                    color = if (liveHere && !state.live.err) p.primary else p.onSurface,
+                    letterSpacing = (-0.1).sp,
+                    maxLines = 1,
+                    lineHeight = 19.sp,
+                )
+                if (liveHere) {
+                    Spacer(Modifier.height(1.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (!state.live.err) {
+                            ExLivePulseDot(active = !state.live.paused)
+                            Spacer(Modifier.width(5.dp))
+                        }
+                        ExLiveStatusText(
+                            live = state.live,
+                            color = p.onSurfaceVariant,
+                            size = 11.sp,
+                            weight = FontWeight.Medium,
+                            maxLines = 1,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
+                } else {
+                    val showName = ep?.show?.name.orEmpty()
+                    if (showName.isNotBlank()) {
+                        Spacer(Modifier.height(1.dp))
+                        ExText(
+                            text = showName,
+                            size = 11.5.sp,
+                            weight = FontWeight.Medium,
+                            color = p.onSurfaceVariant,
+                            maxLines = 1,
+                            lineHeight = 14.sp,
+                        )
+                    }
+                }
+            }
+            // 三个顶栏动作键同组：统一 20dp、同一 1.9 圆头笔画与 onSurface 色，避免展开箭头显得发灰偏小。
+            ExGlyphButton(
+                // 展开时双箭头向内（可收起），收起时向外（可展开），由按钮自带交叉淡切换。
+                glyph = if (tabsOpen) ExGlyphKind.UnfoldLess else ExGlyphKind.UnfoldMore,
+                contentDescription = if (tabsOpen) "收起分段栏" else "展开分段栏",
+                onClick = { tabsOpen = !tabsOpen },
+                size = 40.dp,
+                iconSize = 20.dp,
+                glass = false,
+                tint = p.onSurface,
+            )
+            ExGlyphButton(
+                glyph = ExGlyphKind.MoreDots,
+                contentDescription = "更多",
+                onClick = { send(ExIntent.OpenTrMore) },
+                size = 40.dp,
+                iconSize = 20.dp,
+                glass = false,
+                tint = p.onSurface,
+            )
+            ExGlyphButton(
+                glyph = ExGlyphKind.Expand,
+                contentDescription = "全屏专注",
+                onClick = { send(ExIntent.SetTrFocus(true)) },
+                size = 40.dp,
+                iconSize = 20.dp,
+                glass = false,
+                tint = p.onSurface,
+            )
         }
-        ExIconButton(
-            icon = MpIconKind.More,
-            contentDescription = "更多",
-            onClick = { send(ExIntent.OpenTrMore) },
-            size = 44.dp,
-            iconSize = 20.dp,
-            glass = false,
-            tint = p.onSurface,
-        )
-        ExGlyphButton(
-            glyph = ExGlyphKind.Expand,
-            contentDescription = "全屏专注",
-            onClick = { send(ExIntent.SetTrFocus(true)) },
-            size = 44.dp,
-            iconSize = 20.dp,
-            glass = false,
-            tint = p.onSurface,
-        )
+        // 第二行：分段键占满标题左侧起点到右缘的整条功能轨道，与首行形成同一块顶栏；
+// 图标在轨道内等距居中，而不是无容器地铺满整屏。
+        AnimatedVisibility(
+            visible = tabsOpen,
+            enter = if (motionOn) {
+                fadeIn(tween(Motion.CONTROL, easing = Motion.Decel)) +
+                    expandVertically(tween(Motion.CONTENT, easing = Motion.Decel))
+            } else {
+                EnterTransition.None
+            },
+            exit = if (motionOn) {
+                fadeOut(tween(Motion.FAST, easing = Motion.Accel)) +
+                    shrinkVertically(tween(Motion.EXIT, easing = Motion.Accel))
+            } else {
+                ExitTransition.None
+            },
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 52.dp, end = 8.dp, bottom = 6.dp)
+                    .height(40.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("ex-tr-tabs-track")
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(p.surfaceHigh.copy(alpha = if (p.dark) 0.50f else 0.72f))
+                        .padding(3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ExTranscriptTabs(state, send, Modifier.fillMaxWidth())
+                }
+            }
+        }
     }
 }
 
@@ -508,73 +649,145 @@ private fun ExTranscriptFocus(
             loading = loading,
             modifier = Modifier.fillMaxSize(),
             skeleton = {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    ExSkeletonLines(
-                        modifier = Modifier.width(260.dp),
-                        lineCount = 3,
-                        lineHeight = 14.dp,
-                        lineSpacing = 12.dp,
-                    )
+                val wave = rememberExSkeletonWave()
+                // 专注模式只给当前句一条主文本块 + 一条译语块：保留版式层级，省略时间/书签等细碎占位。
+                Box(Modifier.fillMaxSize().testTag("ex-skeleton"), contentAlignment = Alignment.Center) {
+                    Column(
+                        modifier = Modifier.width(280.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        ExSkeletonBlock(
+                            modifier = Modifier.width(244.dp).height(20.dp),
+                            wave = wave,
+                            phase = 0,
+                            shape = RoundedCornerShape(6.dp),
+                        )
+                        ExSkeletonBlock(
+                            modifier = Modifier.width(184.dp).height(20.dp),
+                            wave = wave,
+                            phase = 1,
+                            shape = RoundedCornerShape(6.dp),
+                        )
+                        ExSkeletonBlock(
+                            modifier = Modifier.width(126.dp).height(11.dp),
+                            wave = wave,
+                            phase = 2,
+                        )
+                    }
                 }
             },
             content = {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         if (current < 0) {
-            // 空稿 / 加载失败：居中空态；失败时给重试入口，真实无稿不显示重试。
-            TranscriptEmptyNotice(
-                state = state,
-                send = send,
-                modifier = Modifier.align(Alignment.Center).padding(horizontal = 32.dp),
-                centered = true,
-            )
-        } else {
-            val line = lines[current]
-val zh = state.trLang == ExTrLang.Zh && state.bilingual
-            val marked = state.bookmarks.any {
-                it.episodeId == state.nowPlayingId && kotlin.math.abs(it.startSec - line.startSec) < 0.05
-            }
-            Column(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .graphicsLayer { translationY = breath.value.dp.toPx() }
-                    .padding(horizontal = 24.dp, vertical = 96.dp),
-            ) {
-                lines.getOrNull(current - 1)?.let { prev ->
-                    ExFocusContextLine(line = prev, zhMode = zh, metrics = metrics)
-                    Spacer(Modifier.height((metrics.paragraphGapDp * 1.45f).dp))
+            if (liveHere) {
+                if (state.live.err) {
+                    ExText(
+                        text = state.live.text.ifBlank { "实时识别不可用" },
+                        size = 15.sp,
+                        weight = FontWeight.Medium,
+                        color = p.onSurfaceVariant,
+                        modifier = Modifier.align(Alignment.Center).padding(horizontal = 32.dp),
+                    )
+                } else {
+                    ExThinkingText(
+                        text = if (state.live.paused) "已暂停" else "实时识别中…",
+                        color = p.onSurfaceVariant,
+                        size = 15.sp,
+                        weight = FontWeight.Medium,
+                        dotColor = p.primary,
+                        active = !state.live.paused,
+                        modifier = Modifier.align(Alignment.Center).padding(horizontal = 32.dp),
+                    )
                 }
-                TranscriptLineItem(
-                    line = line,
-                    isCurrent = true,
-                    focus = true,
-                    zhMode = zh,
-                    lookup = liveHere,
-                    marks = vocabMarks,
-                    onClick = { send(ExIntent.Seek(line.startMs)) },
-                    onLongClick = { send(ExIntent.TrLineLongPress(current)) },
-                    onWordTap = { word ->
-                        (state.live.episodeId ?: state.nowPlayingId)?.let { id ->
-                            send(ExIntent.WordTap(word, id, line.en, line.zh, line.startSec))
-                        }
-                    },
-                    onMarkTap = { word -> send(ExIntent.ReviewVocabWord(word)) },
-                    wordMode = state.trWordMode && active >= 0,
-                    wordBaseMs = state.positionMs,
-                    wordPlaying = state.isPlaying,
-                    wordSpeed = state.speed,
-                    wordNextSec = lines.getOrNull(current + 1)?.startSec ?: line.endSec,
-metrics = metrics,
-                    bookmarked = marked,
-                    bookmarkAnimate = freshMark != null && kotlin.math.abs(freshMark - line.startSec) < 0.05,
-                    motionOn = motionOn,
-                    modifier = Modifier.semantics { contentDescription = "当前句：${line.en}" },
+            } else {
+                // 空稿 / 加载失败：居中空态；失败时给重试入口，真实无稿不显示重试。
+                TranscriptEmptyNotice(
+                    state = state,
+                    send = send,
+                    modifier = Modifier.align(Alignment.Center).padding(horizontal = 32.dp),
+                    centered = true,
                 )
-                lines.getOrNull(current + 1)?.let { next ->
-                    Spacer(Modifier.height((metrics.paragraphGapDp * 1.45f).dp))
-                    ExFocusContextLine(line = next, zhMode = zh, metrics = metrics)
+            }
+        } else {
+            val zh = state.trLang == ExTrLang.Zh && state.bilingual
+            val focusBody: @Composable (Int) -> Unit = focus@{ idx ->
+                val line = lines.getOrNull(idx) ?: return@focus
+                val marked = state.bookmarks.any {
+                    it.episodeId == state.nowPlayingId && kotlin.math.abs(it.startSec - line.startSec) < 0.05
                 }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 24.dp, vertical = 96.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    lines.getOrNull(idx - 1)?.let { prev ->
+                        ExFocusContextLine(line = prev, zhMode = zh, metrics = metrics)
+                        Spacer(Modifier.height((metrics.paragraphGapDp * 1.45f).dp))
+                    }
+                    TranscriptLineItem(
+                        line = line,
+                        isCurrent = true,
+                        focus = true,
+                        zhMode = zh,
+                        lookup = liveHere,
+                        marks = vocabMarks,
+                        onClick = { send(ExIntent.Seek(line.startMs)) },
+                        onLongClick = { send(ExIntent.TrLineLongPress(idx)) },
+                        onWordTap = { word ->
+                            (state.live.episodeId ?: state.nowPlayingId)?.let { id ->
+                                send(ExIntent.WordTap(word, id, line.en, line.zh, line.startSec))
+                            }
+                        },
+                        onMarkTap = { word -> send(ExIntent.ReviewVocabWord(word)) },
+                        wordMode = state.trWordMode && active >= 0 && idx == active,
+                        wordBaseMs = state.positionMs,
+                        wordPlaying = state.isPlaying,
+                        wordSpeed = state.speed,
+                        wordNextSec = lines.getOrNull(idx + 1)?.startSec ?: line.endSec,
+                        metrics = metrics,
+                        bookmarked = marked,
+                        bookmarkAnimate = freshMark != null && kotlin.math.abs(freshMark - line.startSec) < 0.05,
+                        motionOn = motionOn,
+                        modifier = Modifier.semantics { contentDescription = "当前句：${line.en}" },
+                    )
+                    lines.getOrNull(idx + 1)?.let { next ->
+                        Spacer(Modifier.height((metrics.paragraphGapDp * 1.45f).dp))
+                        ExFocusContextLine(line = next, zhMode = zh, metrics = metrics)
+                    }
+                }
+            }
+            if (motionOn) {
+                val focusShiftPx = with(LocalDensity.current) { 14.dp.roundToPx() }
+                AnimatedContent(
+                    targetState = current,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .widthIn(max = ExReaderFocusMaxWidth)
+                        .fillMaxWidth()
+                        .graphicsLayer { translationY = breath.value.dp.toPx() },
+                    transitionSpec = {
+                        val forward = targetState > initialState
+                        val dir = if (forward) 1 else -1
+                        (fadeIn(tween(Motion.CONTENT, easing = Motion.Decel)) +
+                            slideInVertically(tween(Motion.BASE, easing = Motion.Decel)) { dir * focusShiftPx }) togetherWith
+                            (fadeOut(tween(Motion.FAST, easing = Motion.Accel)) +
+                                slideOutVertically(tween(Motion.EXIT, easing = Motion.Accel)) { -dir * focusShiftPx / 2 })
+                    },
+                    contentAlignment = Alignment.Center,
+                    label = "exFocusSentence",
+                ) { idx -> focusBody(idx) }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .widthIn(max = ExReaderFocusMaxWidth)
+                        .fillMaxWidth()
+                        .graphicsLayer { translationY = breath.value.dp.toPx() },
+                    contentAlignment = Alignment.Center,
+                ) { focusBody(current) }
             }
         }
                 }
@@ -636,10 +849,11 @@ private fun TranscriptLines(
     lines: List<ExTranscriptLine>,
     current: Int,
     focus: Boolean,
+    liveMode: Boolean = false,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
     lookup: Boolean = false,
-    /** 生词三态索引：正文按词形查表，给学习/已掌握词画下划线，忽略词降透明。 */
+    /** 生词三态索引：正文词下划线 / 忽略降透明。 */
     marks: Map<String, VocabStatus> = emptyMap(),
     onWordTap: (ExTranscriptLine, String) -> Unit = { _, _ -> },
     /** 普通模式点带下划线的生词：打开复习（与查词模式的逐词查词分开）。 */
@@ -663,9 +877,16 @@ val metrics = remember(state.readerFontSp, state.readerLead, state.readerParaDp)
     // 书签「回到原文那一句」带定位秒数进入时，优先滚到目标行一次（与自动居中合并成单个滚动，避免并发滚动）；
     // 之后照常跟随播放位置；换集后重新生效。本集查找生效时暂停跟随（改由命中行定位），避免与查找定位打架；
     // 关闭「跟随播放自动滚动」后只保留书签定位，不再跟随播放位置滚动。
-    val latestCurrent by rememberUpdatedState(current)
+    // 自动定位不直接用高亮句：句间长静音 / 稿尾朗读结束后 transcriptActiveLine 会返回 -1（高亮刻意熄灭），
+    // 但阅读位置仍应落到最后开始的那一句，否则此时打开文字稿列表会停在顶部、不跟随播放。
+    val locateTarget = when {
+        lines.isEmpty() -> 0
+        current >= 0 -> current
+        else -> state.currentLine.coerceIn(0, lines.lastIndex)
+    }
+    val latestCurrent by rememberUpdatedState(locateTarget)
     val jumpSec = state.trJumpSec
-    val searchLive = state.trSearchLive
+    val searchLive = !liveMode && state.trSearchLive
     var handledJump by remember(state.nowPlayingId) { mutableStateOf<Double?>(null) }
     LaunchedEffect(lines.size, latestCurrent, focus, state.trLang, state.nowPlayingId, jumpSec, searchLive, autoScroll) {
         if (lines.isEmpty() || searchLive) return@LaunchedEffect
@@ -677,86 +898,167 @@ val metrics = remember(state.readerFontSp, state.readerLead, state.readerParaDp)
         } else {
             latestCurrent
         }
-        runCatching { centerItem(listState, target, motionOn) }
+        runCatching { anchorItem(listState, target, motionOn) }
     }
-    // 本集查找：当前命中变化（输入 / 上一处 / 下一处）时把命中行滚到视口中心。
+    // 本集查找：当前命中变化（输入 / 上一处 / 下一处）时把命中行滚到视线锚点。
     val activeHit = state.trSearchCurrentHit
     LaunchedEffect(searchLive, state.trSearchActive, activeHit) {
         if (!searchLive || activeHit == null || lines.isEmpty()) return@LaunchedEffect
         val target = activeHit.lineIndex.coerceIn(lines.indices)
-        runCatching { centerItem(listState, target, motionOn) }
+        runCatching { anchorItem(listState, target, motionOn) }
     }
     val rangesEn = state.trSearchRangesEn
     val rangesZh = state.trSearchRangesZh
     val startsSec = remember(lines) { lines.map { it.startSec } }
     val projectedIndex = if (previewSec != null) Signature.projectedLineIndex(startsSec, previewSec) else -1
-    // 时间投影：拖动时间条时，把对应句滚到视口中央（与查找/自动跟随互不干扰，松开即恢复）。
+    // 时间投影：拖动时间条时，把对应句滚到视线锚点（与查找/自动跟随互不干扰，松开即恢复）。
     LaunchedEffect(projectedIndex, previewSec != null) {
         if (previewSec != null && projectedIndex in lines.indices) {
-            runCatching { centerItem(listState, projectedIndex, motionOn) }
+            runCatching { anchorItem(listState, projectedIndex, motionOn) }
         }
     }
     ExSkeletonReveal(
         loading = lines.isEmpty() && state.transcriptLoading,
         modifier = modifier,
         skeleton = {
-            ExSkeletonLines(
-                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp),
-                lineCount = 5,
-                lineHeight = 13.dp,
-                lineSpacing = 16.dp,
+            val wave = rememberExSkeletonWave()
+            // 普通文字稿骨架对齐真实行结构：省略左侧时间戳但保留 42dp 时间列宽，
+            // 右侧按句长只画 1–2 条文本块，避免整页等宽横条像占位表格。
+            val rows = listOf(
+                listOf(0.94f, 0.62f),
+                listOf(0.86f),
+                listOf(0.92f, 0.44f),
+                listOf(0.88f, 0.64f),
+                listOf(0.74f),
             )
+            Box(
+                Modifier.fillMaxSize().testTag("ex-skeleton"),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = ExReaderColumnMaxWidth)
+                        .fillMaxWidth()
+                        .padding(start = ExPageGutter, end = ExPageGutter, top = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
+                    rows.forEachIndexed { row, widths ->
+                        Row(Modifier.fillMaxWidth()) {
+                            Spacer(Modifier.width(42.dp))
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                widths.forEachIndexed { col, fraction ->
+                                    ExSkeletonBlock(
+                                        modifier = Modifier.fillMaxWidth(fraction).height(13.dp),
+                                        wave = wave,
+                                        phase = row * 2 + col,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         },
         content = {
-    LazyColumn(
-        state = listState,
-        modifier = Modifier
-            .fillMaxSize()
-            .testTag("ex-tr-list")
-            .graphicsLayer { translationY = breath.value.dp.toPx() },
-        contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy(metrics.paragraphGapDp.dp),
-    ) {
-        if (lines.isEmpty()) {
-            item(key = "empty") {
-                TranscriptEmptyNotice(state = state, send = send)
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val viewportHeight = maxHeight
+                val layoutDir = LocalLayoutDirection.current
+                val startPad = contentPadding.calculateStartPadding(layoutDir)
+                val endPad = contentPadding.calculateEndPadding(layoutDir)
+                val topPad = if (lines.isEmpty()) contentPadding.calculateTopPadding() else viewportHeight * EX_READING_ANCHOR
+                // 底部留出 (1 - 锚点) 视口高度，最后几句也能被滚到视线锚点，而不是卡在底部。
+                val bottomPad = if (lines.isEmpty()) {
+                    contentPadding.calculateBottomPadding()
+                } else {
+                    maxOf(
+                        contentPadding.calculateBottomPadding(),
+                        viewportHeight * (1f - EX_READING_ANCHOR),
+                    )
+                }
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("ex-tr-list")
+                        .graphicsLayer {
+                            translationY = breath.value.dp.toPx()
+                            compositingStrategy = CompositingStrategy.Offscreen
+                        }
+                        .drawWithContent {
+                            drawContent()
+                            // 上下缘用透明蚀刻淡出（DstOut），与任意动态取色背景 / 专辑底色自然衔接，不出现色块遮罩。
+                            val fade = 20.dp.toPx()
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(Color.Black, Color.Transparent),
+                                    startY = 0f,
+                                    endY = fade,
+                                ),
+                                blendMode = BlendMode.DstOut,
+                            )
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(Color.Transparent, Color.Black),
+                                    startY = size.height - fade,
+                                    endY = size.height,
+                                ),
+                                blendMode = BlendMode.DstOut,
+                            )
+                        },
+                    contentPadding = PaddingValues(start = startPad, end = endPad, top = topPad, bottom = bottomPad),
+                    verticalArrangement = Arrangement.spacedBy(metrics.paragraphGapDp.dp),
+                ) {
+                    if (lines.isEmpty()) {
+                        item(key = "empty") {
+                            TranscriptEmptyNotice(state = state, send = send)
+                        }
+                    }
+                    itemsIndexed(lines, key = { i, _ -> "line-$i" }) { i, line ->
+                        val hitLine = searchLive && activeHit != null && activeHit.lineIndex == i
+                        val marked = state.bookmarks.any {
+                            it.episodeId == state.nowPlayingId && kotlin.math.abs(it.startSec - line.startSec) < 0.05
+                        }
+                        val itemWrapper = Modifier.testTag("ex-tr-line-wrap-$i").then(exAnimateItem())
+                        ExLiveLineReveal(
+                            animate = liveMode && i == lines.lastIndex,
+                            revealKey = "tr-live-${line.startSec}",
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            TranscriptLineItem(
+                                line = line,
+                                isCurrent = i == current,
+                                focus = focus,
+                                zhMode = state.trLang == ExTrLang.Zh && state.bilingual,
+                                lookup = lookup && !focus,
+                                marks = marks,
+                                onClick = { send(ExIntent.Seek(line.startMs)) },
+                                onLongClick = { send(ExIntent.TrLineLongPress(i)) },
+                                onWordTap = { word -> onWordTap(line, word) },
+                                onMarkTap = { word -> onMarkTap(line, word) },
+                                rangesEn = if (searchLive) rangesEn[i].orEmpty() else emptyList(),
+                                rangesZh = if (searchLive) rangesZh[i].orEmpty() else emptyList(),
+                                activeEn = if (hitLine && activeHit?.field == SearchField.EN) activeHit.range else null,
+                                activeZh = if (hitLine && activeHit?.field == SearchField.ZH) activeHit.range else null,
+                                wordMode = state.trWordMode && i == wordCurrent,
+                                wordBaseMs = state.positionMs,
+                                wordPlaying = state.isPlaying,
+                                wordSpeed = state.speed,
+                                wordNextSec = lines.getOrNull(i + 1)?.startSec ?: line.endSec,
+                                metrics = metrics,
+                                bookmarked = marked,
+                                bookmarkAnimate = freshBookmarkSec != null && kotlin.math.abs(freshBookmarkSec - line.startSec) < 0.05,
+                                motionOn = motionOn,
+                                projected = i == projectedIndex,
+                                modifier = Modifier.testTag("ex-tr-line-$i"),
+                                wrapperModifier = itemWrapper,
+                            )
+                        }
+                    }
+                }
             }
-        }
-        itemsIndexed(lines, key = { i, _ -> "line-$i" }) { i, line ->
-            val hitLine = searchLive && activeHit != null && activeHit.lineIndex == i
-            val marked = state.bookmarks.any {
-                it.episodeId == state.nowPlayingId && kotlin.math.abs(it.startSec - line.startSec) < 0.05
-            }
-            TranscriptLineItem(
-                line = line,
-                isCurrent = i == current,
-                focus = focus,
-                zhMode = state.trLang == ExTrLang.Zh && state.bilingual,
-                lookup = lookup && !focus,
-                marks = marks,
-                onClick = { send(ExIntent.Seek(line.startMs)) },
-                onLongClick = { send(ExIntent.TrLineLongPress(i)) },
-                onWordTap = { word -> onWordTap(line, word) },
-                onMarkTap = { word -> onMarkTap(line, word) },
-                rangesEn = if (searchLive) rangesEn[i].orEmpty() else emptyList(),
-                rangesZh = if (searchLive) rangesZh[i].orEmpty() else emptyList(),
-                activeEn = if (hitLine && activeHit?.field == SearchField.EN) activeHit.range else null,
-                activeZh = if (hitLine && activeHit?.field == SearchField.ZH) activeHit.range else null,
-                wordMode = state.trWordMode && i == wordCurrent,
-                wordBaseMs = state.positionMs,
-                wordPlaying = state.isPlaying,
-                wordSpeed = state.speed,
-                wordNextSec = lines.getOrNull(i + 1)?.startSec ?: line.endSec,
-metrics = metrics,
-                bookmarked = marked,
-                bookmarkAnimate = freshBookmarkSec != null && kotlin.math.abs(freshBookmarkSec - line.startSec) < 0.05,
-                motionOn = motionOn,
-                projected = i == projectedIndex,
-                modifier = Modifier.testTag("ex-tr-line-$i"),
-                wrapperModifier = Modifier.testTag("ex-tr-line-wrap-$i").then(exAnimateItem()),
-            )
-        }
-    }
         },
     )
 }
@@ -770,7 +1072,7 @@ internal fun TranscriptLineItem(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     lookup: Boolean = false,
-    /** 生词三态索引：给含生词的词画学习/掌握下划线，忽略词降透明。 */
+    /** 当前行英文里命中的生词三态：给单词画下划线 / 忽略降透明。 */
     marks: Map<String, VocabStatus> = emptyMap(),
     onWordTap: (String) -> Unit = {},
     onMarkTap: (String) -> Unit = {},
@@ -801,6 +1103,31 @@ internal fun TranscriptLineItem(
 ) {
     val p = exPalette()
     val dim = !isCurrent
+    // 换句时前景色平滑交接（160ms Std），字号仍按层级明确切换，避免整屏瞬间跳亮/跳暗。
+    val tintSpec = if (motionOn) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap()
+    val enTint by animateColorAsState(
+        targetValue = when {
+            projected -> p.onSurface
+            isCurrent -> p.onSurface
+            else -> p.onSurface.copy(alpha = 0.80f)
+        },
+        animationSpec = tintSpec,
+        label = "exTrEnTint",
+    )
+    val zhTint by animateColorAsState(
+        targetValue = if (isCurrent || projected) p.onSurface else p.onSurface.copy(alpha = 0.88f),
+        animationSpec = tintSpec,
+        label = "exTrZhTint",
+    )
+    val timeTint by animateColorAsState(
+        targetValue = when {
+            projected -> p.primary
+            isCurrent -> p.onSurfaceVariant
+            else -> p.onSurfaceFaint
+        },
+        animationSpec = tintSpec,
+        label = "exTrTimeTint",
+    )
     // 对齐 Windows `reader_full.rs`：词级稿以 words 拼成单空格正文；无词表时按空格切词兜底。
     val plainEn = remember(line.words, line.en) {
         if (line.words.isEmpty()) line.en else line.words.joinToString(" ") { it.text }
@@ -824,7 +1151,14 @@ internal fun TranscriptLineItem(
         Modifier.fillMaxWidth().cleanCombinedClick(pressScale = press, highlight = 0f, onClick = onClick, onLongClick = onLongClick)
     }
     if (focus) {
-        Column(Modifier.fillMaxWidth().then(clickModifier).then(stateModifier).then(modifier)) {
+        Column(
+            Modifier
+                .widthIn(max = ExReaderFocusMaxWidth)
+                .fillMaxWidth()
+                .then(clickModifier)
+                .then(stateModifier)
+                .then(modifier),
+        ) {
             if (bookmarked) {
                 ExBookmarkPin(
                     marked = true,
@@ -901,15 +1235,27 @@ internal fun TranscriptLineItem(
         return
     }
     // 普通模式：时间列 + 文本列；当前句放大加粗，邻句降调；查找命中行内高亮（当前命中更亮）。
-Box(Modifier.fillMaxWidth().then(wrapperModifier)) {
-        Row(Modifier.fillMaxWidth().then(clickModifier).padding(vertical = 2.dp).then(modifier)) {
+    // 平板/横屏上限宽 640dp 并居中，保持舒适的回行长度。
+    Box(
+        modifier = Modifier.fillMaxWidth().then(wrapperModifier),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Row(
+            Modifier
+                .widthIn(max = ExReaderColumnMaxWidth)
+                .fillMaxWidth()
+                .then(clickModifier)
+                .padding(vertical = 2.dp)
+                .then(modifier),
+        ) {
             if (showTime) {
                 Column(Modifier.width(42.dp)) {
                     ExText(
                         text = ExFormat.clock(line.startMs),
                         size = 11.sp,
                         weight = FontWeight.SemiBold,
-                        color = if (projected) p.primary else p.onSurfaceFaint,
+                        color = timeTint,
+                        tabularNums = true,
                         modifier = Modifier.padding(top = ((if (isCurrent) 6f else 3f) * metrics.scale).dp),
                     )
                     if (bookmarked) {
@@ -924,11 +1270,6 @@ Box(Modifier.fillMaxWidth().then(wrapperModifier)) {
                 }
             }
             Column(Modifier.weight(1f)) {
-                val enColor = when {
-                    projected -> p.onSurface
-                    isCurrent -> p.onSurface
-                    else -> p.onSurface.copy(alpha = 0.80f)
-                }
             if (!zhMode) {
                 if (wordActive) {
                     WordTimedLineText(
@@ -956,7 +1297,7 @@ Box(Modifier.fillMaxWidth().then(wrapperModifier)) {
                 } else if (rangesEn.isNotEmpty()) {
                     HighlightedLineText(
                         text = line.en, ranges = rangesEn, active = activeEn,
-                        color = enColor,
+                        color = enTint,
                         size = if (isCurrent) metrics.currentEnSp.sp else metrics.normalEnSp.sp,
                         weight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
                         lineHeight = if (isCurrent) metrics.currentEnLineSp.sp else metrics.normalEnLineSp.sp,
@@ -975,7 +1316,7 @@ Box(Modifier.fillMaxWidth().then(wrapperModifier)) {
                         weight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
                         lineHeight = if (isCurrent) metrics.currentEnLineSp.sp else metrics.normalEnLineSp.sp,
                         letterSpacing = if (isCurrent) (-0.3).sp else 0.sp,
-                        color = enColor,
+                        color = enTint,
                     )
                 }
             } else {
@@ -1005,7 +1346,7 @@ Box(Modifier.fillMaxWidth().then(wrapperModifier)) {
                 } else if (rangesEn.isNotEmpty()) {
                     HighlightedLineText(
                         text = line.en, ranges = rangesEn, active = activeEn,
-                        color = enColor,
+                        color = enTint,
                         size = if (isCurrent) metrics.zhCurrentEnSp.sp else metrics.zhNormalEnSp.sp,
                         weight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
                         lineHeight = if (isCurrent) metrics.zhCurrentEnLineSp.sp else metrics.zhNormalEnLineSp.sp,
@@ -1024,16 +1365,15 @@ Box(Modifier.fillMaxWidth().then(wrapperModifier)) {
                         weight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
                         lineHeight = if (isCurrent) metrics.zhCurrentEnLineSp.sp else metrics.zhNormalEnLineSp.sp,
                         letterSpacing = if (isCurrent) (-0.2).sp else 0.sp,
-                        color = enColor,
+                        color = enTint,
                     )
                 }
                 if (line.zh.isNotEmpty()) {
 Spacer(Modifier.height(((if (isCurrent) 5f else 2f) * metrics.scale).dp))
-                    val zhColor = if (isCurrent || projected) p.onSurface else p.onSurface.copy(alpha = 0.88f)
                     if (rangesZh.isNotEmpty()) {
                         HighlightedLineText(
                             text = line.zh, ranges = rangesZh, active = activeZh,
-                            color = zhColor,
+                            color = zhTint,
                             size = if (isCurrent) metrics.currentZhSp.sp else metrics.normalZhSp.sp,
                             weight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
                             lineHeight = if (isCurrent) metrics.currentZhLineSp.sp else metrics.normalZhLineSp.sp,
@@ -1046,7 +1386,7 @@ Spacer(Modifier.height(((if (isCurrent) 5f else 2f) * metrics.scale).dp))
                             weight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
                             maxLines = Int.MAX_VALUE,
                             lineHeight = if (isCurrent) metrics.currentZhLineSp.sp else metrics.normalZhLineSp.sp,
-                            color = zhColor,
+                            color = zhTint,
                         )
                     }
                 }
@@ -1112,9 +1452,8 @@ private fun WordTimedLineText(
     /** 逐词查词（常规查词模式或实时识别）：点词发 onWordTap，长按发句子操作。 */
     wordLookup: Boolean = false,
     onWordTap: (String) -> Unit = {},
-    /** 普通模式点带下划线的生词：打开复习。 */
+    /** 普通模式下点带下划线的生词：打开复习；未命中时退回整行点击（寻址）。 */
     onMarkTap: (String) -> Unit = {},
-    /** 普通模式点到非生词文字：沿用整行寻址。 */
     onRowClick: () -> Unit = {},
     onLongClick: () -> Unit = {},
     /** 生词三态索引：给含生词的词画学习/掌握下划线，忽略词降透明。 */
@@ -1260,11 +1599,11 @@ private fun WordTimedLineText(
                                 val word = range?.let { WordSelection.wordOf(tapText, it) }
                                 val status = word?.let { marks[VocabStore.keyOf(it)] }
                                 val marked = status != null && status != VocabStatus.Ignored
-                                if (l != null && range != null && word != null) {
+                                if (word != null) {
                                     downWord = word
                                     downMarked = !wordLookup && marked
                                     if (wordLookup || marked) {
-                                        val b = WordSelection.boundsOf(l, range)
+                                        val b = WordSelection.boundsOf(l!!, range!!)
                                         lookupRect = b?.let {
                                             Rect(
                                                 left = it.left - lookupPadH,
@@ -1461,7 +1800,7 @@ private fun TranscriptSearchStatus(state: ExUiState, send: (ExIntent) -> Unit) {
         else -> "共 ${hits.size} 处匹配 · 第 ${active + 1} 处"
     }
     Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp).padding(bottom = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = ExPageGutter, end = 12.dp).padding(bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -1514,14 +1853,14 @@ private fun TranscriptEmptyNotice(
         if (error == null && state.transcriptLoading) {
             ExThinkingText(
                 text = "正在加载文字稿…",
+                color = p.onSurfaceFaint,
                 size = 14.sp,
                 weight = FontWeight.Medium,
-                color = p.onSurfaceFaint,
-                textAlign = if (centered) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start,
+                textAlign = if (centered) TextAlign.Center else TextAlign.Start,
             )
         } else {
             ExStateText(
-                text = error ?: "暂无文字稿",
+                text = error ?: if (state.transcriptLoading) "正在加载文字稿…" else "暂无文字稿",
                 size = 14.sp,
                 weight = FontWeight.Medium,
                 color = p.onSurfaceFaint,
@@ -1574,7 +1913,7 @@ private fun ExTranscriptTimeBar(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(start = 22.dp, end = 16.dp)
+            .padding(start = ExPageGutter, end = ExPageGutter)
             .padding(top = 4.dp, bottom = 6.dp),
     ) {
         Row(
@@ -1679,12 +2018,10 @@ private fun EnLineText(
     weight: FontWeight,
     lineHeight: TextUnit,
     letterSpacing: TextUnit,
+    onMarkTap: (String) -> Unit = {},
+    onRowClick: () -> Unit = {},
     onLongClick: () -> Unit = {},
     marks: Map<String, VocabStatus> = emptyMap(),
-    /** 普通模式点带下划线的生词：打开复习。 */
-    onMarkTap: (String) -> Unit = {},
-    /** 普通模式点到非生词文字：沿用整行寻址。 */
-    onRowClick: () -> Unit = {},
 ) {
     if (!lookup && marks.isEmpty()) {
         ExText(
@@ -1760,11 +2097,11 @@ private fun EnLineText(
                                 val word = range?.let { WordSelection.wordOf(text, it) }
                                 val status = word?.let { marks[VocabStore.keyOf(it)] }
                                 val marked = status != null && status != VocabStatus.Ignored
-                                if (l != null && range != null && word != null) {
+                                if (word != null) {
                                     downWord = word
                                     downMarked = !lookup && marked
                                     if (lookup || marked) {
-                                        val b = WordSelection.boundsOf(l, range)
+                                        val b = WordSelection.boundsOf(l!!, range!!)
                                         lookupRect = b?.let {
                                             Rect(
                                                 left = it.left - lookupPadH,
@@ -1824,25 +2161,67 @@ private fun EnLineText(
 private suspend fun awaitListLayout(state: LazyListState): androidx.compose.foundation.lazy.LazyListLayoutInfo =
     snapshotFlow { state.layoutInfo }.first { it.totalItemsCount > 0 && it.viewportSize.height > 0 }
 
-/** 把 [index] 这一行滚到视口垂直中心：先定位到该行，量出真实行高后再补偏移；关闭界面动效时直接落位。 */
+/** 把 [index] 这一行滚到视口垂直中心：等首帧布局 → 量出真实行高后再补偏移；关闭界面动效时直接落位。 */
 internal suspend fun centerItem(state: LazyListState, index: Int, motion: Boolean = true) {
     if (index < 0) return
-    // 等当前帧布局完成后再读取行高：当前行字号放大后行高会变化，先量再算位移避免用旧高度来回抖。
-    withFrameNanos { }
-    val info = state.layoutInfo
+    // 等布局完成后再读取行高：当前行字号放大后行高会变化，先量再算位移避免用旧高度来回抖。
+    val info = awaitListLayout(state)
     val visible = info.visibleItemsInfo.firstOrNull { it.index == index }
     if (visible != null) {
-        // 目标行已可见：只做一次平移，不再先跳顶再回拉（两段滚动是字幕页抖动的来源）。
-        val shift = (info.viewportSize.height - visible.size) / 2f - visible.offset
+        // item.offset 以 contentPadding 之后的内容区为原点：先扣掉顶部 padding 再对齐视口中心。
+        val shift = (info.viewportSize.height - visible.size) / 2f - info.beforeContentPadding - visible.offset
         if (kotlin.math.abs(shift) > 1f) {
-            if (motion) state.animateScrollBy(-shift) else state.scrollBy(-shift)
+            if (motion) {
+                state.animateScrollBy(-shift, tween(Motion.BASE, easing = Motion.Decel))
+            } else {
+                state.scrollBy(-shift)
+            }
         }
         return
     }
-    // 目标不在视口内：先瞬时定位到行，再用同一帧补偿把行拉到视口中心（全程不播第二段动画）。
+    // 目标不在视口内：先瞬时定位到行，等该行完成布局后再把行拉到视口中心。
     state.scrollToItem(index)
-    withFrameNanos { }
-    val laid = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index } ?: return
-    val shift = (state.layoutInfo.viewportSize.height - laid.size) / 2f - laid.offset
+    val laid = snapshotFlow {
+        state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+    }.filterNotNull().first()
+    val shift = (state.layoutInfo.viewportSize.height - laid.size) / 2f -
+        state.layoutInfo.beforeContentPadding - laid.offset
+    if (kotlin.math.abs(shift) > 1f) state.scrollBy(-shift)
+}
+
+/**
+ * 文字稿的「视线锚点」定位：把 [index] 的首行顶边滚到视口 [anchorFraction] 高度（默认 38%）。
+ * 与按整句高度居中不同，短句、四行长句切换时新句首行始终落在同一条视线水平线上，
+ * 眼睛不必跟着句子长短上下追；滚动用 [Motion.BASE] + Decel 一次落定，不弹跳。
+ * 目标不在视口内时（查找跳转 / 拖动时间条 / 直播新句跨度大）仍先瞬移定位再补偿，避免掠过整屏文字。
+ */
+internal suspend fun anchorItem(
+    state: LazyListState,
+    index: Int,
+    motion: Boolean = true,
+    anchorFraction: Float = EX_READING_ANCHOR,
+) {
+    if (index < 0) return
+    val info = awaitListLayout(state)
+    val anchor = info.viewportSize.height * anchorFraction
+    // 上方 contentPadding 已预留 anchor 高度：首行落在内容区顶边（offset=0）即对齐视线锚点。
+    val targetOffset = anchor - info.beforeContentPadding
+    val visible = info.visibleItemsInfo.firstOrNull { it.index == index }
+    if (visible != null) {
+        val shift = targetOffset - visible.offset
+        if (kotlin.math.abs(shift) > 1f) {
+            if (motion) {
+                state.animateScrollBy(-shift, tween(Motion.BASE, easing = Motion.Decel))
+            } else {
+                state.scrollBy(-shift)
+            }
+        }
+        return
+    }
+    state.scrollToItem(index)
+    val laid = snapshotFlow {
+        state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+    }.filterNotNull().first()
+    val shift = targetOffset - laid.offset
     if (kotlin.math.abs(shift) > 1f) state.scrollBy(-shift)
 }

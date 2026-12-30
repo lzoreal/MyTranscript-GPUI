@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -121,6 +122,9 @@ import kotlin.math.sin
  * 表现力主题统一字体：Poppins Medium（SIL OFL）。
  * 对齐 SimpMusic：整套界面只有这一个字体文件，所有字重都映射到它（不做字重切换，仅靠字号与颜色分层）。
  */
+/** 表达力主题统一页面横向基准：所有一级页、二级列表、浮层内容共用同一 16dp 边距。 */
+internal val ExPageGutter = 16.dp
+
 val ExDefaultFontFamily: FontFamily = FontFamily(
     Font(R.font.poppins_medium, FontWeight.Normal),
     Font(R.font.poppins_medium, FontWeight.Medium),
@@ -251,7 +255,7 @@ internal fun <T> ExSwapContent(
             modifier = modifier,
             transitionSpec = {
                 fadeIn(tween(Motion.FAST, easing = Motion.Decel)) togetherWith
-                    fadeOut(tween(90, easing = Motion.Accel))
+                    fadeOut(tween(Motion.PRESS, easing = Motion.Accel))
             },
             contentAlignment = contentAlignment,
             label = "exSwapContent",
@@ -525,8 +529,8 @@ internal fun LazyItemScope.exAnimateItem(): Modifier {
         Modifier
     } else {
         Modifier.animateItem(
-            fadeInSpec = tween(durationMillis = 180, easing = Motion.Decel),
-            placementSpec = tween(durationMillis = Motion.BASE, easing = Motion.Decel),
+            fadeInSpec = tween(durationMillis = Motion.CONTENT, easing = Motion.Decel),
+            placementSpec = tween(durationMillis = Motion.BASE, easing = Motion.Std),
             fadeOutSpec = tween(durationMillis = Motion.EXIT, easing = Motion.Accel),
         )
     }
@@ -540,8 +544,8 @@ internal fun LazyGridItemScope.exAnimateGridItem(): Modifier {
         Modifier
     } else {
         Modifier.animateItem(
-            fadeInSpec = tween(durationMillis = 180, easing = Motion.Decel),
-            placementSpec = tween(durationMillis = Motion.BASE, easing = Motion.Decel),
+            fadeInSpec = tween(durationMillis = Motion.CONTENT, easing = Motion.Decel),
+            placementSpec = tween(durationMillis = Motion.BASE, easing = Motion.Std),
             fadeOutSpec = tween(durationMillis = Motion.EXIT, easing = Motion.Accel),
         )
     }
@@ -932,7 +936,7 @@ fun ExWavySeekBar(
             phase.snapTo(0f)
             phase.animateTo(
                 targetValue = (2f * PI).toFloat(),
-                animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing)),
+                animationSpec = infiniteRepeatable(tween(Motion.WAVE_LOOP, easing = Motion.Linear)),
             )
         } else {
             phase.snapTo(0f)
@@ -940,12 +944,12 @@ fun ExWavySeekBar(
     }
     val waveAmp by animateFloatAsState(
         targetValue = if (playing && matterOn) 1f else 0f,
-        animationSpec = if (matterOn) tween(320) else snap(),
+        animationSpec = if (matterOn) tween(Motion.BASE, easing = Motion.Std) else snap(),
         label = "exWavyAmp",
     )
     val thumbMorph by animateFloatAsState(
         targetValue = if (dragging && matterOn) 1f else 0f,
-        animationSpec = if (matterOn) tween(130) else snap(),
+        animationSpec = if (matterOn) tween(Motion.FAST, easing = Motion.Std) else snap(),
         label = "exWavyThumb",
     )
     Box(
@@ -1028,7 +1032,7 @@ fun ExCover(
     CoverImage(show = show, modifier = modifier, shape = shape, monoSize = monoSize)
 }
 
-/** 「正在播放」跳动条：3 根小竖条，播放中以 1.6s 周期缓慢起伏（0.62–1.0 高度，不跳动）；关闭动效时静止。相位只在绘制期读取。 */
+/** 「正在播放」跳动条：3 根小竖条，播放中以 [Motion.AMBIENT_LOOP] 周期缓慢起伏（0.62–1.0 高度，不跳动）；关闭动效时静止。相位只在绘制期读取。 */
 @Composable
 fun ExEqBars(
     playing: Boolean,
@@ -1041,7 +1045,7 @@ fun ExEqBars(
     LaunchedEffect(playing, motion) {
         if (playing && motion) {
             phase.snapTo(0f)
-            phase.animateTo(1f, infiniteRepeatable(tween(1600, easing = LinearEasing)))
+            phase.animateTo(1f, infiniteRepeatable(tween(Motion.AMBIENT_LOOP, easing = Motion.Linear)))
         } else {
             phase.snapTo(0f)
         }
@@ -1215,6 +1219,8 @@ fun ExText(
 /**
  * 顶栏（对齐 SimpMusic TopAppBar）：透明底、56dp 高；返回键 44dp 热区（图标 19dp，无底），
  * 标题 titleMedium = 18sp SemiBold onBackground；右侧可挂 1–2 个 40dp 动作键。
+ * 横向边距由宿主决定：列在已带 16dp contentPadding 的列表里传默认 [gutter] = 0；全出血页面传 [ExPageGutter]。
+ * 返回键本身占 44dp 触控区，因此带返回时不再叠加整页 16dp（只留 4dp 光学补偿让返回图标落在 16dp 基准线上）。
  */
 @Composable
 fun ExTopBar(
@@ -1223,13 +1229,22 @@ fun ExTopBar(
     onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     trailing: (@Composable () -> Unit)? = null,
+    gutter: Dp = 0.dp,
+    trailingShift: Dp = 0.dp,
 ) {
     val p = exPalette()
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(56.dp)
-            .padding(start = if (onBack == null) 16.dp else 4.dp, end = 8.dp),
+            .height(64.dp)
+            .padding(
+                start = when {
+                    onBack == null -> gutter
+                    gutter > 0.dp -> 4.dp
+                    else -> 0.dp
+                },
+                end = if (gutter > 0.dp) 6.dp else 0.dp,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
@@ -1245,13 +1260,19 @@ fun ExTopBar(
         }
         ExText(
             text = title,
-            size = 18.sp,
-            weight = FontWeight.SemiBold,
+            size = 26.sp,
+            weight = FontWeight.ExtraBold,
             color = p.onSurface,
+            letterSpacing = (-0.3).sp,
             maxLines = 1,
             modifier = Modifier.weight(1f).padding(start = if (onBack == null) 0.dp else 4.dp, end = 8.dp),
         )
-        if (trailing != null) trailing()
+        if (trailing != null) {
+            // 多个动作键横向排开（曾用 Box 单包：多键会重叠，只有最后一键可点）。
+            Box(Modifier.offset(x = trailingShift)) {
+                Row(verticalAlignment = Alignment.CenterVertically) { trailing() }
+            }
+        }
     }
 }
 

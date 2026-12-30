@@ -61,8 +61,8 @@ fun ExLibraryView(
         columns = GridCells.Fixed(2),
         modifier = modifier.fillMaxSize().testTag("ex-library-grid"),
         contentPadding = PaddingValues(
-            start = 20.dp,
-            end = 20.dp,
+            start = ExPageGutter,
+            end = ExPageGutter,
             top = contentPadding.calculateTopPadding(),
             bottom = contentPadding.calculateBottomPadding() + 28.dp,
         ),
@@ -71,11 +71,12 @@ fun ExLibraryView(
     ) {
         item(key = "header", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
             Column {
-                // 对齐 SimpMusic LibraryScreen：透明 TopAppBar，标题 titleMedium 18sp SemiBold，右挂 3 个 40dp 动作键（更新日历 / 视图 / 添加）。
+                // 对齐 SimpMusic LibraryScreen：透明 TopAppBar，标题 titleMedium 18sp SemiBold，右挂 40dp 动作键（更新日历 / 视图 / 添加）。
                 ExTopBar(
                     title = "我的播客",
                     backContentDescription = "返回",
                     onBack = { send(ExIntent.Back) },
+                    trailingShift = 10.dp,
                     trailing = {
                         ExIconButton(
                             icon = MpIconKind.Calendar,
@@ -179,7 +180,7 @@ fun ExLibraryView(
                     size = 14.sp,
                     weight = FontWeight.Medium,
                     color = p.onSurfaceFaint,
-                    modifier = Modifier.padding(top = 12.dp),
+                    modifier = Modifier.exEmptyAppear(state.libraryQuery).padding(top = 12.dp),
                 )
             }
         } else {
@@ -263,7 +264,7 @@ internal fun AddFeedSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
     val p = exPalette()
     val canSubmit = state.feedInput.isNotBlank()
     Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 12.dp, top = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = ExPageGutter, end = 6.dp, top = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ExText(
@@ -283,7 +284,7 @@ internal fun AddFeedSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
             tint = p.onSurfaceVariant,
         )
     }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 10.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = ExPageGutter).padding(top = 10.dp)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -339,12 +340,12 @@ internal fun AddFeedSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp)
+            .padding(horizontal = 8.dp)
             .padding(top = 8.dp)
             .height(50.dp)
             .clip(RoundedCornerShape(18.dp))
             .exClick(onClick = { send(ExIntent.ImportOpml) }, pressScale = 0.98f, highlight = 0.04f)
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(11.dp),
     ) {
@@ -363,13 +364,13 @@ internal fun AddFeedSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
             weight = FontWeight.Bold,
             letterSpacing = 1.4.sp,
             color = p.onSurfaceVariant,
-            modifier = Modifier.padding(start = 22.dp, top = 12.dp, bottom = 2.dp),
+            modifier = Modifier.padding(start = ExPageGutter, top = 12.dp, bottom = 2.dp),
         )
         state.feedRecommended.forEach { card ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
+                    .padding(horizontal = 8.dp)
                     .clip(RoundedCornerShape(18.dp))
                     .exClick(onClick = { send(ExIntent.OpenShow(card.id)) }, pressScale = 0.985f, highlight = 0.04f)
                     .padding(horizontal = 8.dp, vertical = 8.dp),

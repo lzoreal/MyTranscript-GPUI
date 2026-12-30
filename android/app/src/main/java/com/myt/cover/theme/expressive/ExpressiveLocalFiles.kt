@@ -64,8 +64,8 @@ fun ExLocalFilesView(
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                start = 20.dp,
-                end = 20.dp,
+                start = ExPageGutter,
+                end = ExPageGutter,
                 top = contentPadding.calculateTopPadding(),
                 bottom = contentPadding.calculateBottomPadding() + 28.dp,
             ),
@@ -178,7 +178,7 @@ fun ExLocalFilesView(
                         size = 14.sp,
                         weight = FontWeight.Medium,
                         color = p.onSurfaceFaint,
-                        modifier = Modifier.padding(top = 26.dp),
+                        modifier = Modifier.exEmptyAppear().padding(top = 26.dp),
                     )
                 }
             } else {
@@ -317,7 +317,7 @@ private fun ExLocalSheetShell(
                     .background(p.onSurface.copy(alpha = 0.26f))
             )
             Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 10.dp).height(54.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = ExPageGutter, end = 6.dp).height(54.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ExText(title, size = 22.sp, weight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
@@ -379,7 +379,7 @@ private fun ExLocalSheetRow(
         modifier = Modifier
             .fillMaxWidth()
             .exClick(onClick = onClick, pressScale = 0.99f, highlight = 0.05f)
-            .padding(horizontal = 22.dp, vertical = 15.dp),
+            .padding(horizontal = ExPageGutter, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         MpIcon(icon, Modifier.size(20.dp), p.onSurfaceVariant)
@@ -410,7 +410,7 @@ private fun ExLinkSheet(state: ExUiState, send: (ExIntent) -> Unit, visible: Boo
         visible = visible,
         showClose = false,
     ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(bottom = 8.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = ExPageGutter).padding(bottom = 8.dp)) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -474,13 +474,13 @@ private fun ExRecordSheet(state: ExUiState, send: (ExIntent) -> Unit, visible: B
         visible = visible,
         showClose = false,
     ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(bottom = 8.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = ExPageGutter).padding(bottom = 8.dp)) {
             if (exMicroMotionOn()) {
                 AnimatedContent(
                     targetState = saving,
                     transitionSpec = {
                         fadeIn(tween(Motion.FAST, easing = Motion.Decel)) togetherWith
-                            fadeOut(tween(90, easing = Motion.Accel))
+                            fadeOut(tween(Motion.PRESS, easing = Motion.Accel))
                     },
                     label = "recordClockMode",
                 ) { isSaving ->
@@ -525,8 +525,8 @@ private fun ExRecordSheet(state: ExUiState, send: (ExIntent) -> Unit, visible: B
                             size = 14.sp,
                             weight = FontWeight.Medium,
                             color = p.onSurfaceFaint,
-                            dotSize = 7.dp,
-                            dotGap = 7.dp,
+                            dotSize = 5.dp,
+                            dotGap = 4.5.dp,
                         )
                     } else {
                         ExText(

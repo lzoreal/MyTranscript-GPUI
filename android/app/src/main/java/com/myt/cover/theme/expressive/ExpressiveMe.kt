@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -50,15 +51,15 @@ fun ExMeView(
     LazyColumn(
         modifier = modifier.fillMaxSize().testTag("ex-me-list"),
         contentPadding = PaddingValues(
-            start = 20.dp,
-            end = 20.dp,
+            start = ExPageGutter,
+            end = ExPageGutter,
             top = contentPadding.calculateTopPadding(),
             bottom = contentPadding.calculateBottomPadding() + 28.dp,
         ),
     ) {
         item(key = "header", contentType = "header") {
             Row(
-                modifier = Modifier.fillMaxWidth().height(56.dp).padding(start = 20.dp, end = 10.dp),
+                modifier = Modifier.fillMaxWidth().height(56.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ExText(
@@ -75,6 +76,8 @@ fun ExMeView(
                     iconSize = 19.dp,
                     glass = false,
                     tint = exPalette().onSurface,
+                    // 40dp 触控区里图标只占 19dp；右移 10dp 让图标光学右缘落在 16dp 页边距上。
+                    modifier = Modifier.offset(x = 10.dp),
                 )
             }
         }

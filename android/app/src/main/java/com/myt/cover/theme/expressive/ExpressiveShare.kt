@@ -30,7 +30,7 @@ internal fun ShareSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
     val clipboard = LocalClipboardManager.current
     Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 10.dp, top = 6.dp).height(54.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = ExPageGutter, end = 6.dp, top = 6.dp).height(54.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ExText(
@@ -50,7 +50,7 @@ internal fun ShareSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
             )
         }
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp).padding(bottom = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(bottom = 6.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             ShareRow(label = "复制单集链接", supporting = s.linkShort) {

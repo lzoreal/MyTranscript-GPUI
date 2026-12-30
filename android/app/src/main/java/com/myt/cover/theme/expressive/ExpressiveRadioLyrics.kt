@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.myt.cover.data.RadioLyricAligner
 import com.myt.cover.ui.Motion
 import com.myt.cover.ui.MpIconKind
 import kotlinx.coroutines.delay
@@ -59,6 +60,9 @@ private data class RadioLyricsPhase(
     val kind: Int,
     val message: String = "",
 )
+
+/** 锚点：wallMs 时刻对应歌词时间轴 posMs；之后按墙钟等速外推。 */
+private data class RadioLyricAnchor(val wallMs: Long, val posMs: Long)
 
 /**
  * 电台歌词页：直接复用播客文字稿页的版式与组件（[TranscriptLineItem] / [centerItem] / [ExAmbient]）。
@@ -81,17 +85,23 @@ internal fun ExRadioLyricsTranscript(
     val rp = state.radioPlayer
     val lyrics = state.radioLyrics
     val picked = lyrics.current
-    val rawLines = picked?.lines.orEmpty()
-    val synced = picked?.synced == true
-    // 实时识别接管歌词页时，识别行与播客文字稿共用生词下划线与逐词查词；普通歌曲歌词不挂查词。
+    // 电台实时识别直接接入原歌词页：识别行映射成同一套 ExTranscriptLine，走原有歌词行/专注页排版。
+    // 一旦搜到官方歌词，歌词页仍展示官方歌词，实时识别文本改作「当前唱到哪句」的对齐信号。
     val liveHere = state.live.on && rp != null && state.live.here(rp.mediaId)
-    val vocabMarks = remember(state.vocab) { exVocabMarks(state.vocab) }
-    val shownMarks = if (liveHere) vocabMarks else emptyMap()
-    val wordTap: (ExTranscriptLine, String) -> Unit = { line, word ->
-        (state.live.episodeId ?: rp?.mediaId)?.let { id ->
-            send(ExIntent.WordTap(word, id, line.en, "", line.startSec))
+    val rawLines = picked?.lines.orEmpty()
+    val hasOfficial = rawLines.isNotEmpty()
+    val showLiveLines = liveHere && !hasOfficial
+    val synced = if (showLiveLines) true else picked?.synced == true
+    val liveLines = if (liveHere) {
+        val ll = state.live.lines
+        ll.mapIndexed { i, l ->
+            ExTranscriptLine(
+                startSec = l.atSec,
+                endSec = ll.getOrNull(i + 1)?.atSec ?: (l.atSec + com.myt.cover.playback.LiveAsrRules.CHUNK_SEC),
+                en = l.text,
+            )
         }
-    }
+    } else emptyList()
 
     // 逐行时间轴：每 400ms 跟一次时钟；当前行按「播放基准 + 歌词偏移」定位（与播客文字稿同一套映射）。
     var tickMs by remember(picked) { mutableStateOf(System.currentTimeMillis()) }
@@ -104,13 +114,91 @@ internal fun ExRadioLyricsTranscript(
     // 元数据未带观测时间（0）时也要按本曲首次展示时刻锁定基准，不能在每次 tick 重置回 0。
     val fallbackBase = remember(rp?.nowArtist, rp?.nowTitle) { System.currentTimeMillis() }
     val base = rp?.nowFetchedAt?.takeIf { it > 0L } ?: fallbackBase
-    val posMs = if (rp != null) (tickMs - base).coerceAtLeast(0L) + rp.lyricsOffsetMs else 0L
-    val active = if (synced && rawLines.isNotEmpty()) {
-        // 直播流无法拿到歌曲已播秒数：位置早于首行时间戳时也先点亮首行，避免整页灰掉没有焦点。
-        ExpressiveMapping.activeLyricIndex(rawLines, posMs).let { if (it < 0) 0 else it }
-    } else -1
-    val lines = remember(rawLines) {
+    val defaultPosMs = if (rp != null) (tickMs - base).coerceAtLeast(0L) + rp.lyricsOffsetMs else 0L
+
+    // 对齐锚点：歌曲中段才搜到官方歌词时，默认基准（元数据抓取时刻）往往晚于歌曲开头。
+    // 1) 电台实时识别在跑时，用最新识别句匹配官方歌词行，自动建立「墙钟 ↔ 歌词位置」锚点；
+    // 2) 没有识别文本时，用户点当前正在唱的那句，手动建立锚点兜底。
+    val alignKey = remember(
+        lyrics.key, lyrics.index, picked?.title, picked?.synced, rawLines.size,
+        rp?.nowTitle, rp?.nowArtist,
+    ) {
+        listOf(
+            lyrics.key, lyrics.index.toString(), picked?.title, picked?.synced, rawLines.size,
+            rp?.nowTitle, rp?.nowArtist,
+        )
+    }
+    var manualAnchor by remember(alignKey) { mutableStateOf<RadioLyricAnchor?>(null) }
+    var autoAnchor by remember(alignKey) { mutableStateOf<RadioLyricAnchor?>(null) }
+    var alignedLineHint by remember(alignKey) { mutableStateOf(-1) }
+    var plainLine by remember(alignKey) { mutableStateOf(-1) }
+
+    val liveAligning = liveHere && hasOfficial && state.live.lines.isNotEmpty()
+    LaunchedEffect(liveAligning, state.live.lines, rawLines, synced) {
+        if (!liveAligning) return@LaunchedEffect
+        val latest = state.live.lines.lastOrNull { it.text.isNotBlank() } ?: return@LaunchedEffect
+        val match = RadioLyricAligner.match(
+            recognized = latest.text,
+            lyricLines = rawLines.map { it.text },
+            activeHint = alignedLineHint,
+        ) ?: return@LaunchedEffect
+        val matchedIndex = match.lineIndex
+        if (synced) {
+            // 同一句被识别器拆成多批返回时不要重复把锚点拉回该句开头，让墙钟自然前推。
+            if (matchedIndex == alignedLineHint && autoAnchor != null) return@LaunchedEffect
+            alignedLineHint = matchedIndex
+            val lineMs = rawLines.getOrNull(matchedIndex)?.timeMs ?: return@LaunchedEffect
+            // 识别批在批尾才返回文本，按 5 秒批长补偿到当前实际播放位置。
+            val chunkMs = (com.myt.cover.playback.LiveAsrRules.CHUNK_SEC * 1000L).toLong()
+            val now = System.currentTimeMillis()
+            autoAnchor = RadioLyricAnchor(wallMs = now, posMs = lineMs + chunkMs)
+            tickMs = now
+        } else {
+            if (matchedIndex == alignedLineHint) return@LaunchedEffect
+            alignedLineHint = matchedIndex
+            plainLine = matchedIndex
+        }
+    }
+
+    val anchor = manualAnchor ?: autoAnchor
+    val posMs = if (synced) {
+        if (anchor != null) (anchor.posMs + (tickMs - anchor.wallMs)).coerceAtLeast(0L) else defaultPosMs
+    } else 0L
+    val active = when {
+        showLiveLines -> liveLines.lastIndex
+        synced && rawLines.isNotEmpty() ->
+            // 直播流无法拿到歌曲已播秒数：位置早于首行时间戳时也先点亮首行，避免整页灰掉没有焦点。
+            ExpressiveMapping.activeLyricIndex(rawLines, posMs).let { if (it < 0) 0 else it }
+        !synced && plainLine in rawLines.indices -> plainLine
+        else -> -1
+    }
+    val lines = if (showLiveLines) liveLines else remember(rawLines) {
         rawLines.map { ExTranscriptLine(startSec = it.timeMs / 1000.0, endSec = 0.0, en = it.text) }
+    }
+    val alignHint = if (showLiveLines || rawLines.isEmpty()) null
+    else if (synced) {
+        if (anchor == null) "点当前句对齐" else null
+    } else if (plainLine < 0) "点当前句对齐" else null
+    val alignToLine: (Int) -> Unit = { index ->
+        if (!showLiveLines && index in rawLines.indices) {
+            val now = System.currentTimeMillis()
+            tickMs = now
+            alignedLineHint = index
+            if (synced) {
+                manualAnchor = RadioLyricAnchor(wallMs = now, posMs = rawLines[index].timeMs)
+            } else {
+                plainLine = index
+            }
+        }
+    }
+    // 电台实时识别行与播客文字稿共用生词下划线与逐词查词；普通歌词不挂查词。
+    val vocabMarks = remember(state.vocab) { exVocabMarks(state.vocab) }
+    // 只有实时识别接管歌词页时才画生词下划线；普通歌曲歌词不挂学习标记。
+    val shownMarks = if (showLiveLines) vocabMarks else emptyMap()
+    val wordTap: (ExTranscriptLine, String) -> Unit = { line, word ->
+        (state.live.episodeId ?: rp?.mediaId)?.let { id ->
+            send(ExIntent.WordTap(word, id, line.en, "", line.startSec))
+        }
     }
     val trackLine = listOf(rp?.nowTitle.orEmpty(), rp?.nowArtist.orEmpty())
         .filter { it.isNotBlank() }
@@ -125,9 +213,11 @@ internal fun ExRadioLyricsTranscript(
             lines = lines,
             active = active,
             synced = synced,
-            lookup = liveHere,
+            liveMode = showLiveLines,
+            lookup = showLiveLines,
             marks = shownMarks,
             onWordTap = wordTap,
+            onLineClick = alignToLine,
             modifier = modifier,
         )
         return
@@ -157,18 +247,38 @@ internal fun ExRadioLyricsTranscript(
                 )
                 Column(Modifier.weight(1f).padding(start = 2.dp)) {
                     ExText(
-                        text = "歌词",
+                        text = if (showLiveLines) "字幕与歌词 · 实时" else "歌词",
                         size = 10.5.sp,
                         weight = FontWeight.SemiBold,
-                        color = p.onSurfaceVariant,
+                        color = if (showLiveLines) p.primary else p.onSurfaceVariant,
                         letterSpacing = 0.8.sp,
                     )
-                    ExText(
-                        text = trackLine.ifBlank { "电台" },
-                        size = 12.5.sp,
-                        weight = FontWeight.SemiBold,
-                        maxLines = 1,
-                    )
+                    if (showLiveLines) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (!state.live.err) {
+                                ExLivePulseDot(active = !state.live.paused)
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            ExLiveStatusText(
+                                live = state.live,
+                                color = p.onSurface,
+                                size = 12.5.sp,
+                                weight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    } else {
+                        ExText(
+                            text = trackLine.ifBlank { "电台" },
+                            size = 12.5.sp,
+                            weight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                    }
                 }
                 if (!sheetMode) {
                     ExGlyphButton(
@@ -184,9 +294,10 @@ internal fun ExRadioLyricsTranscript(
             }
 
             when {
-                rp == null || rp.nowTitle.isBlank() -> LyricsMessage("暂无在播歌曲")
+                rp == null -> LyricsMessage("暂无在播歌曲")
+                rp.nowTitle.isBlank() && !liveHere -> LyricsMessage("暂无在播歌曲")
                 else -> {
-                    LyricsMetaRow(lyrics, send)
+                    LyricsMetaRow(lyrics, send, alignHint = alignHint)
                     AnimatedVisibility(
                         visible = lyrics.searchOpen,
                         enter = if (motionOn) {
@@ -206,6 +317,7 @@ internal fun ExRadioLyricsTranscript(
                     }
                     val phase = when {
                         lyrics.loading -> RadioLyricsPhase(0)
+                        liveHere && lines.isEmpty() -> RadioLyricsPhase(3)
                         lines.isEmpty() -> RadioLyricsPhase(
                             kind = 1,
                             message = when {
@@ -218,6 +330,27 @@ internal fun ExRadioLyricsTranscript(
                     }
                     val phaseBody: @Composable (RadioLyricsPhase) -> Unit = { shown ->
                         when (shown.kind) {
+                            3 -> Box(
+                                Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (state.live.err) {
+                                    ExText(
+                                        text = state.live.text.ifBlank { "实时识别不可用" },
+                                        color = p.onSurfaceFaint,
+                                        size = 13.sp,
+                                        weight = FontWeight.Medium,
+                                    )
+                                } else {
+                                    ExThinkingText(
+                                        text = if (state.live.paused) "已暂停" else "实时识别中…",
+                                        color = p.onSurfaceFaint,
+                                        size = 13.sp,
+                                        weight = FontWeight.Medium,
+                                        active = !state.live.paused,
+                                    )
+                                }
+                            }
                             0 -> Box(
                                 Modifier
                                     .fillMaxSize()
@@ -256,11 +389,13 @@ internal fun ExRadioLyricsTranscript(
                                 lines = lines,
                                 current = active,
                                 synced = synced,
-                                lookup = liveHere,
+                                liveMode = showLiveLines,
+                                lookup = showLiveLines,
                                 marks = shownMarks,
                                 onWordTap = wordTap,
+                                onLineClick = alignToLine,
                                 focus = false,
-                                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 14.dp),
+                                contentPadding = PaddingValues(start = ExPageGutter, end = ExPageGutter, top = 6.dp, bottom = 14.dp),
                                 modifier = Modifier.fillMaxSize(),
                             )
                         }
@@ -293,15 +428,19 @@ private fun LyricsMessage(text: String) {
 }
 
 @Composable
-private fun LyricsMetaRow(lyrics: ExRadioLyrics, send: (ExIntent) -> Unit) {
+private fun LyricsMetaRow(lyrics: ExRadioLyrics, send: (ExIntent) -> Unit, alignHint: String? = null) {
     val p = exPalette()
     val picked = lyrics.current
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 2.dp, bottom = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = ExPageGutter).padding(top = 2.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             if (picked != null && !picked.synced) {
                 ExText(
                     text = "纯文本",
@@ -316,6 +455,15 @@ private fun LyricsMetaRow(lyrics: ExRadioLyrics, send: (ExIntent) -> Unit) {
                     size = 11.5.sp,
                     weight = FontWeight.Medium,
                     color = p.onSurfaceFaint,
+                )
+            }
+            if (alignHint != null) {
+                ExText(
+                    text = alignHint,
+                    size = 11.5.sp,
+                    weight = FontWeight.Medium,
+                    color = p.onSurfaceFaint,
+                    maxLines = 1,
                 )
             }
         }
@@ -341,7 +489,7 @@ private fun LyricsMetaRow(lyrics: ExRadioLyrics, send: (ExIntent) -> Unit) {
 private fun LyricsSearchRow(lyrics: ExRadioLyrics, send: (ExIntent) -> Unit) {
     val p = exPalette()
     val motionOn = LocalExpressiveMotion.current
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 4.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = ExPageGutter).padding(top = 4.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -402,9 +550,11 @@ private fun LyricsTranscriptLines(
     focus: Boolean,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
+    liveMode: Boolean = false,
     lookup: Boolean = false,
     marks: Map<String, com.myt.cover.reader.VocabStatus> = emptyMap(),
     onWordTap: (ExTranscriptLine, String) -> Unit = { _, _ -> },
+    onLineClick: (Int) -> Unit = {},
 ) {
     val motionOn = LocalExpressiveMotion.current
     LaunchedEffect(lines.size, current, focus, motionOn) {
@@ -417,21 +567,28 @@ private fun LyricsTranscriptLines(
         verticalArrangement = Arrangement.spacedBy(if (focus) 20.dp else 18.dp),
     ) {
         itemsIndexed(lines, key = { i, _ -> "lyric-$i" }) { i, line ->
-            TranscriptLineItem(
-                line = line,
-                isCurrent = i == current,
-                focus = focus,
-                zhMode = false,
-                lookup = lookup,
-                marks = marks,
-                onClick = {},
-                onLongClick = {},
-                onWordTap = { word -> onWordTap(line, word) },
-                showTime = synced && !focus,
-                // 电台歌词保持整行点亮（对齐播客「逐句」样式），逐词仅用于播客文字稿。
-                wordMode = false,
-                wrapperModifier = exAnimateItem(),
-            )
+            val incomingLive = liveMode && i == lines.lastIndex
+            ExLiveLineReveal(
+                animate = incomingLive,
+                revealKey = "lyric-live-${line.startSec}",
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                TranscriptLineItem(
+                    line = line,
+                    isCurrent = i == current,
+                    focus = focus,
+                    zhMode = false,
+                    lookup = lookup,
+                    marks = marks,
+                    onClick = { onLineClick(i) },
+                    onLongClick = {},
+                    onWordTap = { word -> onWordTap(line, word) },
+                    showTime = synced && !focus,
+                    // 电台歌词保持整行点亮（对齐播客「逐句」样式），逐词仅用于播客文字稿。
+                    wordMode = false,
+                    wrapperModifier = exAnimateItem(),
+                )
+            }
         }
     }
 }
@@ -445,9 +602,11 @@ private fun RadioLyricsFocus(
     active: Int,
     synced: Boolean,
     modifier: Modifier = Modifier,
+    liveMode: Boolean = false,
     lookup: Boolean = false,
     marks: Map<String, com.myt.cover.reader.VocabStatus> = emptyMap(),
     onWordTap: (ExTranscriptLine, String) -> Unit = { _, _ -> },
+    onLineClick: (Int) -> Unit = {},
 ) {
     val p = exPalette()
     val listState = rememberLazyListState()
@@ -458,13 +617,15 @@ private fun RadioLyricsFocus(
         LyricsTranscriptLines(
             listState = listState,
             lines = lines,
-            current = if (synced) active else -1,
+            current = active,
             synced = synced,
+            liveMode = liveMode,
             lookup = lookup,
             marks = marks,
             onWordTap = onWordTap,
+            onLineClick = onLineClick,
             focus = true,
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = pad, bottom = pad),
+            contentPadding = PaddingValues(start = ExPageGutter, end = ExPageGutter, top = pad, bottom = pad),
             modifier = Modifier.fillMaxSize(),
         )
         Box(

@@ -58,7 +58,7 @@ private fun ReaderSheetLabel(text: String) {
         weight = FontWeight.Bold,
         letterSpacing = 1.2.sp,
         color = exPalette().onSurfaceFaint,
-        modifier = Modifier.padding(start = 22.dp, end = 22.dp).padding(top = 12.dp, bottom = 4.dp),
+        modifier = Modifier.padding(start = ExPageGutter, end = ExPageGutter).padding(top = 12.dp, bottom = 4.dp),
     )
 }
 
@@ -67,7 +67,7 @@ private fun ReaderSheetLabel(text: String) {
 private fun ReaderSheetHeader(title: String, closeDescription: String, onClose: () -> Unit) {
     val p = exPalette()
     Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 10.dp, top = 6.dp).height(54.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = ExPageGutter, end = 6.dp, top = 6.dp).height(54.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ExText(
@@ -166,6 +166,16 @@ internal fun ReaderMoreSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
             .padding(bottom = 8.dp),
     ) {
         ReaderSheetHeader("更多", "关闭更多", onClose = { send(ExIntent.CloseSheet) })
+        if (state.live.here(state.nowPlayingId)) {
+            ReaderSheetLabel("实时识别")
+            if (!state.live.err) {
+                ReaderSheetRow(
+                    label = "复制识别文本",
+                    value = if (state.live.lines.isEmpty()) "暂无" else "${state.live.lines.size} 行",
+                ) { send(ExIntent.LiveCopy) }
+            }
+            ReaderSheetRow(label = if (state.live.err) "关闭实时识别" else "停止实时识别") { send(ExIntent.LiveStop) }
+        }
         ReaderSheetLabel("阅读")
         ReaderSheetRow(
             label = "字幕原文",
@@ -238,7 +248,7 @@ private fun ReaderSheetSupporting(text: String) {
         size = 11.5.sp,
         weight = FontWeight.Medium,
         color = exPalette().onSurfaceFaint,
-        modifier = Modifier.padding(start = 22.dp, end = 22.dp).padding(bottom = 4.dp),
+        modifier = Modifier.padding(start = ExPageGutter, end = ExPageGutter).padding(bottom = 4.dp),
     )
 }
 
@@ -283,7 +293,7 @@ internal fun ReaderPanelSheetBody(state: ExUiState, send: (ExIntent) -> Unit, ki
                 .fillMaxWidth()
                 .heightIn(max = 600.dp)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = ExPageGutter)
                 .padding(bottom = 8.dp),
         ) {
             when (kind) {
@@ -341,7 +351,7 @@ internal fun ExIntensivePanel(state: ExUiState, send: (ExIntent) -> Unit, modifi
     val steps = Intensive.normalizeSteps(panel.steps)
     val done = Intensive.doneCount(steps)
     val hint = if (state.transcript.isEmpty()) "文字稿尚未加载。" else Intensive.hint(steps)
-    Column(modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 10.dp)) {
+    Column(modifier.fillMaxWidth().padding(horizontal = ExPageGutter).padding(bottom = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             ExText(text = "精听四步", size = 13.sp, weight = FontWeight.Bold, maxLines = 1)
             Spacer(Modifier.width(6.dp))
@@ -456,7 +466,7 @@ internal fun ExIntensivePanel(state: ExUiState, send: (ExIntent) -> Unit, modifi
 internal fun ExBlindHint(modifier: Modifier = Modifier) {
     val p = exPalette()
     Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 4.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = ExPageGutter).padding(bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ExText(text = "盲听中", size = 12.sp, weight = FontWeight.SemiBold, color = p.primary, maxLines = 1)
@@ -470,7 +480,7 @@ internal fun ExRepeatRow(repeat: ExRepeat, send: (ExIntent) -> Unit, modifier: M
     val start = ExFormat.clock((repeat.startSec * 1000.0).toLong())
     val end = ExFormat.clock((repeat.endSec * 1000.0).toLong())
     Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 6.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = ExPageGutter).padding(bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ExText(

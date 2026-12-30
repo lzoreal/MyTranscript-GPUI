@@ -83,7 +83,7 @@ internal fun WordSheetBody(
     }
     Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 10.dp, top = 6.dp).height(54.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = ExPageGutter, end = 6.dp, top = 6.dp).height(54.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ExText(
@@ -102,7 +102,7 @@ internal fun WordSheetBody(
                 tint = p.onSurfaceVariant,
             )
         }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = ExPageGutter)) {
             // 单词；生词状态由下方三态胶囊表达，避免同文案出现两处。
             ExText(
                 text = w.word,

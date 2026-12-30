@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.dp
  * 迁移时可整体并入 `MpIconKind`，不影响调用方。
  */
 enum class ExGlyphKind {
-    Heart, HeartFilled, Expand, Collapse, Captions, Sparkle, Headphones, Fwd30, Sun, Moon,
+    Heart, HeartFilled, Expand, Collapse, UnfoldMore, UnfoldLess, MoreDots, Captions, Sparkle, Headphones, Fwd30, Sun, Moon,
 }
 
 @Composable
@@ -71,6 +71,25 @@ fun ExGlyph(
                         moveTo(14.5f, 19.5f); lineTo(14.5f, 14.5f); lineTo(19.5f, 14.5f)
                         moveTo(9.5f, 19.5f); lineTo(9.5f, 14.5f); lineTo(4.5f, 14.5f)
                     })
+                }
+                // 顶栏同组图标：与 Expand 同一 1.9 圆头笔画，视觉重量对齐。
+                // 双箭头向外 = 可展开；双箭头向内 = 可收起。
+                ExGlyphKind.UnfoldMore -> {
+                    strokePath(Path().apply {
+                        moveTo(6.5f, 8.4f); lineTo(12f, 3.6f); lineTo(17.5f, 8.4f)
+                        moveTo(6.5f, 15.6f); lineTo(12f, 20.4f); lineTo(17.5f, 15.6f)
+                    })
+                }
+                ExGlyphKind.UnfoldLess -> {
+                    strokePath(Path().apply {
+                        moveTo(6.5f, 4.4f); lineTo(12f, 9.2f); lineTo(17.5f, 4.4f)
+                        moveTo(6.5f, 19.6f); lineTo(12f, 14.8f); lineTo(17.5f, 19.6f)
+                    })
+                }
+                ExGlyphKind.MoreDots -> {
+                    drawCircle(tint, 1.45f, Offset(5.6f, 12f))
+                    drawCircle(tint, 1.45f, Offset(12f, 12f))
+                    drawCircle(tint, 1.45f, Offset(18.4f, 12f))
                 }
                 ExGlyphKind.Captions -> {
                     drawRoundRect(tint, Offset(3.5f, 5f), Size(17f, 14f), CornerRadius(3.4f), style = Stroke(stroke))

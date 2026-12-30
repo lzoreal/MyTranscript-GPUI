@@ -110,6 +110,7 @@ fun ExDockMenuLayer(
     var cardWidth by remember { mutableStateOf(1f) }
     var cardBottom by remember { mutableStateOf(0f) }
 
+    ExNoBackdrop {
     Box(modifier.fillMaxSize()) {
         // 透明点按层：点菜单以外的地方收起（不加压暗，弹出菜单是轻量上下文操作）。
         Box(
@@ -295,6 +296,7 @@ fun ExDockMenuLayer(
             }
             }
         }
+    }
     }
 }
 

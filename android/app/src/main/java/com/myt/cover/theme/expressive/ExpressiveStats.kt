@@ -62,8 +62,8 @@ fun ExStatsView(
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = 20.dp,
-            end = 20.dp,
+            start = ExPageGutter,
+            end = ExPageGutter,
             top = contentPadding.calculateTopPadding(),
             bottom = contentPadding.calculateBottomPadding() + 28.dp,
         ),
@@ -193,7 +193,13 @@ fun ExStatsView(
                     Spacer(Modifier.height(6.dp))
                     val top = st.monthTop.take(5)
                     if (top.isEmpty()) {
-                        ExText("本月暂无记录", size = 13.5.sp, weight = FontWeight.Medium, color = p.onSurfaceFaint)
+                        ExText(
+                            "本月暂无记录",
+                            size = 13.5.sp,
+                            weight = FontWeight.Medium,
+                            color = p.onSurfaceFaint,
+                            modifier = Modifier.exEmptyAppear("month-top"),
+                        )
                     } else {
                         top.forEach { ExStatShowRow(it) }
                     }
@@ -228,7 +234,13 @@ fun ExStatsView(
         }
         if (st.topShows.isEmpty()) {
             item(key = "top-empty") {
-                ExText("还没有收听记录", size = 13.5.sp, weight = FontWeight.Medium, color = p.onSurfaceFaint)
+                ExText(
+                    "还没有收听记录",
+                    size = 13.5.sp,
+                    weight = FontWeight.Medium,
+                    color = p.onSurfaceFaint,
+                    modifier = Modifier.exEmptyAppear("top-empty"),
+                )
             }
         } else {
             st.topShows.forEachIndexed { index, item ->

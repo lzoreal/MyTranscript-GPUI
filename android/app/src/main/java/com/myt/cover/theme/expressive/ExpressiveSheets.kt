@@ -414,7 +414,10 @@ internal fun FeaturesSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
             .padding(horizontal = 12.dp)
             .padding(bottom = 8.dp),
     ) {
-        Row(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             FeatureCell("播放队列", { tint -> MpIcon(MpIconKind.QueueAdd, Modifier.size(22.dp), tint) }, Modifier.weight(1f)) {
                 send(ExIntent.OpenQueue)
             }
@@ -422,12 +425,17 @@ internal fun FeaturesSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
                 FeatureCell("文字稿", { tint -> ExGlyph(ExGlyphKind.Captions, Modifier, tint, 22.dp) }, Modifier.weight(1f)) {
                     send(ExIntent.OpenTranscript)
                 }
+            } else {
+                Spacer(Modifier.weight(1f))
             }
             FeatureCell("搜索", { tint -> MpIcon(MpIconKind.Search, Modifier.size(21.dp), tint) }, Modifier.weight(1f)) {
                 send(ExIntent.OpenSearch)
             }
         }
-        Row(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             FeatureCell("设置", { tint -> MpIcon(MpIconKind.Gear, Modifier.size(22.dp), tint) }, Modifier.weight(1f)) {
                 send(ExIntent.OpenSettings)
             }
@@ -443,7 +451,10 @@ internal fun FeaturesSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
                 send(ExIntent.CycleSpeed)
             }
         }
-        Row(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             FeatureCell(state.sleepLabel ?: "睡眠定时", { tint -> MpIcon(MpIconKind.Sleep, Modifier.size(22.dp), tint) }, Modifier.weight(1f), selected = state.sleepLabel != null) {
                 send(ExIntent.ToggleSleepTimer)
             }
@@ -459,57 +470,36 @@ internal fun FeaturesSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
                 send(ExIntent.ToggleLiked)
             }
         }
+        Spacer(Modifier.height(4.dp))
         // 宽条入口：承接经典的「我的 → 资料」二级页（发现 / 收藏单集 / 摘录与笔记 / 本地文件 / 下载管理）。
-        @Composable
-        fun exWideRow(label: String, icon: MpIconKind, onClick: () -> Unit) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 2.dp)
-                    .height(56.dp)
-                    .exGlass(RoundedCornerShape(20.dp), 20.dp)
-                    .exClick(onClick = onClick, pressScale = 0.97f)
-                    .padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                MpIcon(icon, Modifier.size(20.dp), p.onSurface)
-                Spacer(Modifier.size(11.dp))
-                ExText(label, size = 16.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                MpIcon(
-                    MpIconKind.ChevronDown,
-                    Modifier.size(16.dp).graphicsLayer { rotationZ = -90f },
-                    p.onSurfaceFaint,
-                )
-            }
-        }
-        exWideRow("播放页", MpIconKind.Play) { send(ExIntent.OpenPlayer) }
-        exWideRow("我的", MpIconKind.Person) { send(ExIntent.OpenMe) }
+        FeatureWideRow("播放页", MpIconKind.Play) { send(ExIntent.OpenPlayer) }
+        FeatureWideRow("我的", MpIconKind.Person) { send(ExIntent.OpenMe) }
         if (state.moduleDiscover) {
-            exWideRow("发现", MpIconKind.Grid) { send(ExIntent.OpenDiscover) }
+            FeatureWideRow("发现", MpIconKind.Grid) { send(ExIntent.OpenDiscover) }
         }
-        exWideRow("全部节目", MpIconKind.List) { send(ExIntent.OpenAllShows) }
-        exWideRow("我的播客", MpIconKind.List) { send(ExIntent.OpenLibrary) }
-        exWideRow("电台", MpIconKind.Radio) { send(ExIntent.OpenRadio) }
-        exWideRow("收藏单集", MpIconKind.Star) { send(ExIntent.OpenFavorites) }
+        FeatureWideRow("全部节目", MpIconKind.List) { send(ExIntent.OpenAllShows) }
+        FeatureWideRow("我的播客", MpIconKind.List) { send(ExIntent.OpenLibrary) }
+        FeatureWideRow("电台", MpIconKind.Radio) { send(ExIntent.OpenRadio) }
+        FeatureWideRow("收藏单集", MpIconKind.Star) { send(ExIntent.OpenFavorites) }
         if (state.moduleVideo) {
-            exWideRow("视频播放", MpIconKind.Play) { send(ExIntent.OpenVideo(null)) }
+            FeatureWideRow("视频播放", MpIconKind.Play) { send(ExIntent.OpenVideo(null)) }
         }
         if (state.moduleTranscript) {
-            exWideRow("阅读页", MpIconKind.Book) { send(ExIntent.OpenTranscript) }
+            FeatureWideRow("阅读页", MpIconKind.Book) { send(ExIntent.OpenTranscript) }
         }
         if (state.moduleNotes) {
-            exWideRow("摘录与笔记", MpIconKind.Quote) { send(ExIntent.OpenNotes) }
+            FeatureWideRow("摘录与笔记", MpIconKind.Quote) { send(ExIntent.OpenNotes) }
         }
         if (state.cardsEnabled) {
-            exWideRow("学习卡片", MpIconKind.Book) { send(ExIntent.OpenCards) }
+            FeatureWideRow("学习卡片", MpIconKind.Book) { send(ExIntent.OpenCards) }
         }
         if (state.moduleLocal) {
-            exWideRow("本地文件", MpIconKind.Folder) { send(ExIntent.OpenLocalFiles) }
+            FeatureWideRow("本地文件", MpIconKind.Folder) { send(ExIntent.OpenLocalFiles) }
         }
-        exWideRow("下载管理", MpIconKind.Download) { send(ExIntent.OpenDownloads) }
-        exWideRow("主题外观", MpIconKind.Palette) { send(ExIntent.OpenSettingsAt(ExSettingsCard.Appearance)) }
-        exWideRow("内置插件", MpIconKind.Plug) { send(ExIntent.OpenSettingsAt(ExSettingsCard.Plugins)) }
-        exWideRow("关于与诊断", MpIconKind.Info) { send(ExIntent.OpenSettingsAt(ExSettingsCard.About)) }
+        FeatureWideRow("下载管理", MpIconKind.Download) { send(ExIntent.OpenDownloads) }
+        FeatureWideRow("主题外观", MpIconKind.Palette) { send(ExIntent.OpenSettingsAt(ExSettingsCard.Appearance)) }
+        FeatureWideRow("内置插件", MpIconKind.Plug) { send(ExIntent.OpenSettingsAt(ExSettingsCard.Plugins)) }
+        FeatureWideRow("关于与诊断", MpIconKind.Info) { send(ExIntent.OpenSettingsAt(ExSettingsCard.About)) }
     }
 }
 
@@ -522,14 +512,15 @@ private fun FeatureCell(
     onClick: () -> Unit,
 ) {
     val p = exPalette()
+    val shape = RoundedCornerShape(18.dp)
     val spec = if (exMicroMotionOn()) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap()
     val fill by animateColorAsState(
-        targetValue = if (selected) p.primary else Color.Transparent,
+        targetValue = if (selected) p.primary.copy(alpha = 0.14f) else Color.Transparent,
         animationSpec = spec,
         label = "featureFill",
     )
     val iconTint by animateColorAsState(
-        targetValue = if (selected) p.onPrimary else p.onSurface,
+        targetValue = if (selected) p.primary else p.onSurface,
         animationSpec = spec,
         label = "featureIcon",
     )
@@ -540,21 +531,16 @@ private fun FeatureCell(
     )
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
-            .exClick(onClick = onClick, pressScale = 0.95f, highlight = 0.05f)
-            .padding(vertical = 9.dp),
+            .height(80.dp)
+            .exGlass(shape, 18.dp)
+            .clip(shape)
+            .background(fill)
+            .exClick(onClick = onClick, pressScale = 0.96f, highlight = 0.05f)
+            .padding(horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
-        Box(
-            modifier = Modifier
-                .size(52.dp)
-                .exGlass(CircleShape, 26.dp, circle = true)
-                .clip(CircleShape)
-                .background(fill),
-            contentAlignment = Alignment.Center,
-        ) {
-            icon(iconTint)
-        }
+        icon(iconTint)
         Spacer(Modifier.height(7.dp))
         ExText(
             text = label,
@@ -562,6 +548,37 @@ private fun FeatureCell(
             weight = FontWeight.SemiBold,
             maxLines = 1,
             color = labelTint,
+        )
+    }
+}
+
+/** 「全部功能」宽条入口：独立圆角容器与统一 8dp 行距，避免和九宫格挤在一起。 */
+@Composable
+private fun FeatureWideRow(
+    label: String,
+    icon: MpIconKind,
+    onClick: () -> Unit,
+) {
+    val p = exPalette()
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .height(54.dp)
+            .exGlass(shape, 18.dp)
+            .clip(shape)
+            .exClick(onClick = onClick, pressScale = 0.97f)
+            .padding(horizontal = 15.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MpIcon(icon, Modifier.size(20.dp), p.onSurface)
+        Spacer(Modifier.size(11.dp))
+        ExText(label, size = 15.5.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        MpIcon(
+            MpIconKind.ChevronDown,
+            Modifier.size(16.dp).graphicsLayer { rotationZ = -90f },
+            p.onSurfaceFaint,
         )
     }
 }

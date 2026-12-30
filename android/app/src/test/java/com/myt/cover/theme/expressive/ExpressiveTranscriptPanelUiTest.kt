@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -92,6 +93,12 @@ class ExpressiveTranscriptPanelUiTest {
                     },
                 )
             }
+        }
+        // 分段栏初次进入默认收起；分段面板用例统一展开后再找分段键。
+        compose.waitForIdle()
+        if (compose.onAllNodesWithContentDescription("展开分段栏").fetchSemanticsNodes().isNotEmpty()) {
+            compose.onNodeWithContentDescription("展开分段栏").performClick()
+            compose.waitForIdle()
         }
     }
 

@@ -62,17 +62,18 @@ internal val ExTrTab.needsNotesModule: Boolean
 internal val ExUiState.visibleTrTab: ExTrTab
     get() = if (!moduleNotes && trTab.needsNotesModule) ExTrTab.Text else trTab
 
-/** 分段图标：无框单色图标键，选中只在图标下铺一层柔和圆形底，不再排一整行描边胶囊。 */
+/** 分段图标：无框单色图标键，选中只在图标下铺一层柔和圆形底；直接嵌入字幕页顶栏，不再单占一行。 */
 @Composable
-internal fun ExTranscriptTabs(state: ExUiState, send: (ExIntent) -> Unit) {
+internal fun ExTranscriptTabs(
+    state: ExUiState,
+    send: (ExIntent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val current = state.visibleTrTab
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 12.dp, end = 12.dp)
-            .height(44.dp),
+        modifier = modifier.height(34.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         ExTrTab.entries.forEach { tab ->
             if (!state.moduleNotes && tab.needsNotesModule) return@forEach
@@ -80,6 +81,7 @@ internal fun ExTranscriptTabs(state: ExUiState, send: (ExIntent) -> Unit) {
                 tab = tab,
                 selected = current == tab,
                 onClick = { send(ExIntent.SetTrTab(tab)) },
+                modifier = Modifier.weight(1f),
             )
         }
     }
@@ -90,6 +92,7 @@ private fun ExTranscriptTabButton(
     tab: ExTrTab,
     selected: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val p = exPalette()
     val motionOn = LocalExpressiveMotion.current
@@ -122,28 +125,34 @@ private fun ExTranscriptTabButton(
         }
     }
     Box(
-        modifier = Modifier
-            .size(44.dp)
-            .graphicsLayer {
-                scaleX = selectScale.value
-                scaleY = selectScale.value
-            }
-            .clip(CircleShape)
-            .background(bg)
-            .exClick(onClick = onClick, pressScale = 0.90f, highlight = 0f)
+        modifier = modifier
+            .height(34.dp)
+            .exClick(onClick = onClick, pressScale = 0.94f, highlight = 0f)
             .semantics {
                 contentDescription = tab.label
                 this.selected = selected
             },
         contentAlignment = Alignment.Center,
     ) {
-        val iconModifier = Modifier.size(21.dp)
-        when (tab) {
-            ExTrTab.Text -> ExGlyph(ExGlyphKind.Captions, Modifier, tint, 21.dp)
-            ExTrTab.Notes -> MpIcon(MpIconKind.Note, iconModifier, tint)
-            ExTrTab.Marks -> MpIcon(MpIconKind.Bookmark, iconModifier, tint)
-            ExTrTab.Vocab -> MpIcon(MpIconKind.Book, iconModifier, tint)
-            ExTrTab.Series -> MpIcon(MpIconKind.List, iconModifier, tint)
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .graphicsLayer {
+                    scaleX = selectScale.value
+                    scaleY = selectScale.value
+                }
+                .clip(CircleShape)
+                .background(bg),
+            contentAlignment = Alignment.Center,
+        ) {
+            val iconModifier = Modifier.size(18.dp)
+            when (tab) {
+                ExTrTab.Text -> ExGlyph(ExGlyphKind.Captions, Modifier, tint, 18.dp)
+                ExTrTab.Notes -> MpIcon(MpIconKind.Note, iconModifier, tint)
+                ExTrTab.Marks -> MpIcon(MpIconKind.Bookmark, iconModifier, tint)
+                ExTrTab.Vocab -> MpIcon(MpIconKind.Book, iconModifier, tint)
+                ExTrTab.Series -> MpIcon(MpIconKind.List, iconModifier, tint)
+            }
         }
     }
 }
@@ -162,7 +171,10 @@ internal fun ExTranscriptPanel(
     AnimatedContent(
         targetState = tab,
         modifier = modifier,
-        transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(120)) },
+        transitionSpec = {
+            fadeIn(tween(Motion.CONTROL, easing = Motion.Decel)) togetherWith
+                fadeOut(tween(Motion.FAST, easing = Motion.Accel))
+        },
         label = "exTrPanel",
     ) { tab ->
         ExTranscriptPanelBody(state, send, tab, Modifier.fillMaxSize())
@@ -187,7 +199,7 @@ private fun ExTranscriptPanelBody(
                 Column(
                     modifier = modifier
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp)
+                        .padding(horizontal = ExPageGutter)
                         .padding(top = 6.dp, bottom = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
@@ -205,7 +217,7 @@ private fun ExTranscriptPanelBody(
                 Column(
                     modifier = modifier
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp)
+                        .padding(horizontal = ExPageGutter)
                         .padding(top = 6.dp, bottom = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
@@ -224,7 +236,7 @@ private fun ExTranscriptPanelBody(
             } else {
                 LazyColumn(
                     modifier = modifier,
-                    contentPadding = PaddingValues(start = 20.dp, end = 12.dp, top = 4.dp, bottom = 20.dp),
+                    contentPadding = PaddingValues(start = ExPageGutter, end = 12.dp, top = 4.dp, bottom = 20.dp),
                 ) {
                     items(state.vocab, key = { it.word }) { v ->
                         ExReaderVocabRow(
@@ -245,7 +257,7 @@ private fun ExTranscriptPanelBody(
                 Column(
                     modifier = modifier
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp)
+                        .padding(horizontal = ExPageGutter)
                         .padding(top = 6.dp, bottom = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
@@ -265,7 +277,7 @@ private fun ExTranscriptPanelBody(
 @Composable
 private fun ExReaderPanelEmpty(label: String, modifier: Modifier = Modifier) {
     val p = exPalette()
-    val shown = modifier.padding(horizontal = 20.dp).padding(top = 22.dp)
+    val shown = modifier.exEmptyAppear(label).padding(horizontal = ExPageGutter).padding(top = 22.dp)
     if (label.endsWith("…")) {
         ExThinkingText(
             text = label,

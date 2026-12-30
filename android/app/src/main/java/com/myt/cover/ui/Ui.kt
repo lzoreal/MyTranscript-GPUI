@@ -641,8 +641,8 @@ fun TintBackground(
     val baseTint = extracted?.let { Color(it.c1) } ?: fallbackTint
     val baseDeep = extracted?.let { Color(it.c2) } ?: fallbackDeep
     val strength = style.strength.coerceIn(0.6f, 1.4f)
-    val tint by animateColorAsState(baseTint, tween(Motion.TINT), label = "tintTop")
-    val deep by animateColorAsState(baseDeep, tween(Motion.TINT), label = "tintDeep")
+    val tint by animateColorAsState(baseTint, tween(Motion.TINT, easing = Motion.Std), label = "tintTop")
+    val deep by animateColorAsState(baseDeep, tween(Motion.TINT, easing = Motion.Std), label = "tintDeep")
     // 封面染色主题（cover-tint-2026）：整屏就是封面校色，不再被石墨底稀释成近黑；
     // 「柔和」档按比例混回石墨，「标准 / 浓郁」档直接用封面 c1→c2，壁纸样式只改变明暗结构。
     val tintMix = if (strength <= 1f) {

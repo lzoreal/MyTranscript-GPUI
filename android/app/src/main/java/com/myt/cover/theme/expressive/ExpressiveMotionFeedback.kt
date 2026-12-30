@@ -4,6 +4,8 @@ import android.provider.Settings as AndroidSettings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.RepeatMode
@@ -45,8 +47,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -72,23 +76,12 @@ import kotlinx.coroutines.delay
  * 表现力主题的「克制优雅」微动效原语：
  * 数字逐位滚动 / 状态文案轻换 / 骨架屏呼吸与内容揭示 / 自绘 Toast / 计数 Badge / 思考呼吸。
  *
- * 全部受「界面动效」与系统动画缩放双重门控；关闭时回退为静态内容，不残留无限动画。
+ * 全部时长 / 曲线 / 循环取自 [Motion] 语义 token；关闭「界面动效」或系统动画缩放为 0 时回退静态。
  * 参数与 [D:\gpui-probe\out\motion-restraint-prototype-2026-12-27\index.html] 原型一致：
- * 数字 4dp/180ms、状态 2dp/180ms、骨架逐行错峰明暗波 / [Motion.AMBIENT_LOOP] + [Motion.REVEAL]、
- * Toast 10dp/0.98/180/140ms、Badge 0.86→1/160ms、
- * 连续任务三点活动波（[ExLoadingDots] / [Motion.DOT_LOOP] + [Motion.BREATH_STEP]）。
+ * 数字 4dp / [Motion.CONTENT]、状态 2dp / [Motion.CONTENT] / [Motion.FAST]、
+ * 骨架逐行错峰明暗波 / [Motion.AMBIENT_LOOP] + [Motion.REVEAL]、Toast 10dp / 0.98 / [Motion.CONTENT] / [Motion.EXIT] / [Motion.TOAST_HOLD]、
+ * Badge 0.86→1 / [Motion.CONTROL]、连续任务三点活动波（[ExLoadingDots] / [Motion.DOT_LOOP] + [Motion.BREATH_STEP]）。
  */
-private const val EX_DIGIT_MS = 180
-private const val EX_STATE_MS = 180
-private const val EX_STATE_OUT_MS = 120
-private const val EX_SKELETON_MS = 1600
-private const val EX_REVEAL_MS = 240
-private const val EX_TOAST_IN_MS = 180
-private const val EX_TOAST_OUT_MS = 140
-private const val EX_TOAST_HOLD_MS = 2300
-private const val EX_BADGE_IN_MS = 160
-private const val EX_BADGE_COUNT_MS = 140
-private const val EX_THINK_MS = 1800
 
 /** 微动效统一门控：主题「界面动效」开 + 系统动画缩放未关闭（开发者选项/无障碍「移除动画」）。 */
 @Composable
@@ -105,6 +98,24 @@ internal fun exMicroMotionOn(): Boolean {
         }.getOrDefault(true)
     }
     return themeOn && systemOn
+}
+
+/** 空态统一入场（Vibe #022）：[Motion.EMPTY_IN] Decel 淡入 + 6dp 上移；关闭界面动效时直接静态。 */
+fun Modifier.exEmptyAppear(key: Any? = Unit): Modifier = composed {
+    val motionOn = exMicroMotionOn()
+    val progress = remember(key, motionOn) { Animatable(if (motionOn) 0f else 1f) }
+    LaunchedEffect(key, motionOn) {
+        if (motionOn) {
+            progress.animateTo(1f, tween(Motion.EMPTY_IN, easing = Motion.Decel))
+        } else {
+            progress.snapTo(1f)
+        }
+    }
+    val liftPx = with(LocalDensity.current) { 6.dp.toPx() }
+    graphicsLayer {
+        alpha = progress.value
+        translationY = liftPx * (1f - progress.value)
+    }
 }
 
 /**
@@ -150,7 +161,7 @@ fun ExAnimatedCounter(
                 val progress = remember { Animatable(if (changed) 0f else 1f) }
                 LaunchedEffect(Unit) {
                     if (changed && progress.value < 1f) {
-                        progress.animateTo(1f, tween(EX_DIGIT_MS, easing = Motion.Decel))
+                        progress.animateTo(1f, tween(Motion.CONTENT, easing = Motion.Decel))
                     }
                 }
                 ExText(
@@ -216,9 +227,9 @@ fun ExStateText(
         targetState = text,
         modifier = modifier,
         transitionSpec = {
-            (fadeIn(tween(EX_STATE_MS, easing = Motion.Decel)) +
-                slideInVertically(tween(EX_STATE_MS, easing = Motion.Decel)) { liftPx }) togetherWith
-                fadeOut(tween(EX_STATE_OUT_MS, easing = Motion.Accel))
+            (fadeIn(tween(Motion.CONTENT, easing = Motion.Decel)) +
+                slideInVertically(tween(Motion.CONTENT, easing = Motion.Decel)) { liftPx }) togetherWith
+                fadeOut(tween(Motion.FAST, easing = Motion.Accel))
         },
         contentAlignment = Alignment.CenterStart,
         label = "exStateText",
@@ -242,19 +253,14 @@ internal fun exSkeletonLineAlpha(wave: Float, index: Int): Float {
     return 0.50f + 0.32f * (0.5f + 0.5f * kotlin.math.cos(2.0 * Math.PI * phase).toFloat())
 }
 
-/** 骨架屏占位：逐行错峰明暗波（0.50↔0.82，约 900ms 一循环），沿列表向下连续流动；关闭动效时静态 0.72。 */
+/**
+ * 骨架波共享时钟：同一组骨架共用一条向下流动的明暗波，避免每个占位块各自呼吸造成视觉噪点。
+ * 关闭动效返回 null，骨架块退化为静态 0.7。
+ */
 @Composable
-fun ExSkeletonLines(
-    modifier: Modifier = Modifier,
-    lineCount: Int = 3,
-    lineHeight: Dp = 13.dp,
-    lineSpacing: Dp = 10.dp,
-    widths: List<Float> = emptyList(),
-    radius: Dp = 4.dp,
-) {
-    val p = exPalette()
+fun rememberExSkeletonWave(): State<Float>? {
     val motionOn = exMicroMotionOn()
-    val wave: State<Float>? = if (motionOn) {
+    return if (motionOn) {
         val transition = rememberInfiniteTransition(label = "exSkeleton")
         transition.animateFloat(
             initialValue = 0f,
@@ -268,6 +274,42 @@ fun ExSkeletonLines(
     } else {
         null
     }
+}
+
+/**
+ * 骨架基础块：只保留形态（圆角/胶囊/圆形由 shape 决定）与共享波相位，不画边框与分隔线。
+ * [phase] 用整数格错峰，调用方按阅读顺序递增，让明暗波沿版面向下流动。
+ */
+@Composable
+fun ExSkeletonBlock(
+    modifier: Modifier = Modifier,
+    wave: State<Float>?,
+    phase: Int = 0,
+    shape: Shape = RoundedCornerShape(4.dp),
+) {
+    val p = exPalette()
+    Box(
+        modifier
+            .clip(shape)
+            .background(p.onSurface.copy(alpha = 0.11f))
+            .graphicsLayer {
+                val t = wave?.value
+                alpha = if (t == null) 0.72f else exSkeletonLineAlpha(t, phase)
+            },
+    )
+}
+
+/** 骨架屏占位：逐行错峰明暗波（0.50↔0.82，约 900ms 一循环），沿列表向下连续流动；关闭动效时静态 0.72。 */
+@Composable
+fun ExSkeletonLines(
+    modifier: Modifier = Modifier,
+    lineCount: Int = 3,
+    lineHeight: Dp = 13.dp,
+    lineSpacing: Dp = 10.dp,
+    widths: List<Float> = emptyList(),
+    radius: Dp = 4.dp,
+) {
+    val wave = rememberExSkeletonWave()
     val resolvedWidths = if (widths.isEmpty()) {
         List(lineCount) { i -> when (i % 3) { 0 -> 1f; 1 -> 0.94f; else -> 0.68f } }
     } else {
@@ -278,16 +320,13 @@ fun ExSkeletonLines(
         verticalArrangement = Arrangement.spacedBy(lineSpacing),
     ) {
         resolvedWidths.forEachIndexed { index, widthFraction ->
-            Box(
-                Modifier
+            ExSkeletonBlock(
+                modifier = Modifier
                     .fillMaxWidth(widthFraction.coerceIn(0.05f, 1f))
-                    .height(lineHeight)
-                    .clip(RoundedCornerShape(radius))
-                    .background(p.onSurface.copy(alpha = 0.11f))
-                    .graphicsLayer {
-                        val t = wave?.value
-                        alpha = if (t == null) 0.72f else exSkeletonLineAlpha(t, index)
-                    },
+                    .height(lineHeight),
+                wave = wave,
+                phase = index,
+                shape = RoundedCornerShape(radius),
             )
         }
     }
@@ -311,7 +350,7 @@ fun ExSkeletonReveal(
     // 组合局部（阅读字号/行距等）变化后子树不随状态更新重排。
     val alpha by animateFloatAsState(
         targetValue = if (loading) 0f else 1f,
-        animationSpec = tween(EX_REVEAL_MS, easing = Motion.Decel),
+        animationSpec = tween(Motion.REVEAL, easing = Motion.Decel),
         label = "exSkeletonReveal",
     )
     Box(modifier) {
@@ -355,10 +394,10 @@ fun ExCountBadge(
     AnimatedVisibility(
         visible = count > 0,
         modifier = modifier,
-        enter = fadeIn(tween(EX_BADGE_IN_MS)) +
-            scaleIn(tween(EX_BADGE_IN_MS, easing = Motion.Decel), initialScale = 0.86f),
-        exit = fadeOut(tween(EX_STATE_OUT_MS)) +
-            scaleOut(tween(EX_STATE_OUT_MS, easing = Motion.Accel), targetScale = 0.86f),
+        enter = fadeIn(tween(Motion.CONTROL, easing = Motion.Decel)) +
+            scaleIn(tween(Motion.CONTROL, easing = Motion.Decel), initialScale = 0.86f),
+        exit = fadeOut(tween(Motion.FAST, easing = Motion.Accel)) +
+            scaleOut(tween(Motion.FAST, easing = Motion.Accel), targetScale = 0.86f),
         label = "exCountBadge",
     ) {
         ExBadgePill(
@@ -396,8 +435,8 @@ private fun ExBadgePill(
             AnimatedContent(
                 targetState = count,
                 transitionSpec = {
-                    fadeIn(tween(EX_BADGE_COUNT_MS, easing = Motion.Decel)) togetherWith
-                        fadeOut(tween(80, easing = Motion.Accel))
+                    fadeIn(tween(Motion.CONTROL, easing = Motion.Decel)) togetherWith
+                        fadeOut(tween(Motion.FAST, easing = Motion.Accel))
                 },
                 contentAlignment = Alignment.Center,
                 label = "exBadgeCount",
@@ -441,10 +480,10 @@ fun ExPresenceDot(
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
-        enter = fadeIn(tween(EX_BADGE_IN_MS)) +
-            scaleIn(tween(EX_BADGE_IN_MS, easing = Motion.Decel), initialScale = 0.86f),
-        exit = fadeOut(tween(EX_STATE_OUT_MS)) +
-            scaleOut(tween(EX_STATE_OUT_MS, easing = Motion.Accel), targetScale = 0.86f),
+        enter = fadeIn(tween(Motion.CONTROL, easing = Motion.Decel)) +
+            scaleIn(tween(Motion.CONTROL, easing = Motion.Decel), initialScale = 0.86f),
+        exit = fadeOut(tween(Motion.FAST, easing = Motion.Accel)) +
+            scaleOut(tween(Motion.FAST, easing = Motion.Accel), targetScale = 0.86f),
         label = "exPresenceDot",
     ) {
         Box(Modifier.size(size).clip(CircleShape).background(color))
@@ -453,7 +492,7 @@ fun ExPresenceDot(
 
 /**
  * 连续任务状态行：左侧三点活动波（[ExLoadingDots]，620ms 循环不断流）+ 文案；
- * 文案去掉末尾省略号后由 [ExStateText] 做 2dp 轻换（语义仍保留完整原文）。
+ * 文案去掉末尾省略号后由 [ExStateText] 做 2dp/[Motion.CONTENT] 轻换（语义仍保留完整原文）。
  * [active] 为 false（已暂停 / 出错）时三点静止变淡；关闭界面动效时整体静态。
  */
 @Composable
@@ -534,24 +573,24 @@ private fun ExToastCard(
     val liftPx = with(LocalDensity.current) { 10.dp.roundToPx() }
     val outPx = with(LocalDensity.current) { 4.dp.roundToPx() }
     LaunchedEffect(event.id) {
-        delay(EX_TOAST_HOLD_MS.toLong())
+        delay(Motion.TOAST_HOLD.toLong())
         visibleState.targetState = false
-        delay((EX_TOAST_OUT_MS + 40).toLong())
+        delay((Motion.EXIT + 40).toLong())
         onDismissed()
     }
     val enter = if (motionOn) {
-        fadeIn(tween(EX_TOAST_IN_MS)) +
-            slideInVertically(tween(EX_TOAST_IN_MS, easing = Motion.Decel)) { liftPx } +
-            scaleIn(tween(EX_TOAST_IN_MS, easing = Motion.Decel), initialScale = 0.98f)
+        fadeIn(tween(Motion.CONTENT, easing = Motion.Decel)) +
+            slideInVertically(tween(Motion.CONTENT, easing = Motion.Decel)) { liftPx } +
+            scaleIn(tween(Motion.CONTENT, easing = Motion.Decel), initialScale = 0.98f)
     } else {
-        fadeIn(tween(100))
+        EnterTransition.None
     }
     val exit = if (motionOn) {
-        fadeOut(tween(EX_TOAST_OUT_MS)) +
-            slideOutVertically(tween(EX_TOAST_OUT_MS, easing = Motion.Accel)) { outPx } +
-            scaleOut(tween(EX_TOAST_OUT_MS, easing = Motion.Accel), targetScale = 0.99f)
+        fadeOut(tween(Motion.EXIT, easing = Motion.Accel)) +
+            slideOutVertically(tween(Motion.EXIT, easing = Motion.Accel)) { outPx } +
+            scaleOut(tween(Motion.EXIT, easing = Motion.Accel), targetScale = 0.99f)
     } else {
-        fadeOut(tween(100))
+        ExitTransition.None
     }
     AnimatedVisibility(visibleState = visibleState, enter = enter, exit = exit, label = "exToast") {
         val background = if (p.dark) p.surfaceTop else p.onSurface

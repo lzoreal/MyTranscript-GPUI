@@ -168,6 +168,27 @@ class ExpressiveTranscriptUiTest {
         state = next
     }
 
+    /* ------------------------------------------------------------ 顶栏分段栏展开 / 收起 */
+
+    @Test
+    fun header_toggle_collapses_and_expands_segment_track() {
+        launch(base())
+        // 初次进入默认收起分段栏，把阅读面积留给正文。
+        compose.onAllNodesWithContentDescription("文字稿").assertCountEquals(0)
+        compose.onNodeWithTag("ex-tr-tabs-track").assertDoesNotExist()
+        compose.onNodeWithContentDescription("展开分段栏").assertExists().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("文字稿").assertExists()
+        // 展开后的分段轨道应铺满标题起点到右缘，与首行形成完整顶栏，而不是悬浮小胶囊。
+        val track = compose.onNodeWithTag("ex-tr-tabs-track").getUnclippedBoundsInRoot()
+        assertTrue("分段轨道应接近整行宽度，实际 ${track.right - track.left}", track.right - track.left >= 290.dp)
+        compose.onNodeWithContentDescription("收起分段栏").assertExists().performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithContentDescription("文字稿").assertCountEquals(0)
+        compose.onNodeWithTag("ex-tr-tabs-track").assertDoesNotExist()
+        compose.onNodeWithContentDescription("展开分段栏").assertExists()
+    }
+
     /* ------------------------------------------------------------ 本集内查找 */
 
     @Test
@@ -432,7 +453,8 @@ class ExpressiveTranscriptUiTest {
         )
         launch(base(trSearchOpen = true, trSearchQuery = "plates", trSearchHits = scan(eps[0].transcript, "plates")).copy(live = liveOn))
         compose.onAllNodesWithContentDescription("在本集里查找").assertCountEquals(0)
-        compose.onAllNodesWithContentDescription("播放进度").assertCountEquals(0)
+        // 实时识别沿用原文字稿界面：查找栏隐藏，但播放时间条保留
+        compose.onNodeWithContentDescription("播放进度").assertExists()
         compose.onAllNodesWithText("查找").assertCountEquals(0)
 
         // 专注模式：正文独占，不渲染查找栏、查词胶囊与时间条
@@ -638,6 +660,80 @@ class ExpressiveTranscriptUiTest {
         compose.waitForIdle()
         compose.onNodeWithText("Row 2 unique words").assertExists()
         compose.onAllNodesWithText("Row 30 unique words").assertCountEquals(0)
+    }
+
+    @Test
+    fun active_line_keeps_same_eye_line_across_short_and_long_sentences() {
+        val lines = (0 until 12).map { i ->
+            val text = if (i == 3) "Long sentence wraps several lines ".repeat(16) else "Row $i short sentence"
+            ExTranscriptLine(
+                startSec = i * 5.0,
+                endSec = (i + 1) * 5.0,
+                en = text,
+                zh = "第 $i 行",
+            )
+        }
+        val ep = eps[0].copy(transcript = lines)
+        val s = base(positionMs = 10_000L, episodes = listOf(ep), nowPlayingId = ep.id, trWordMode = false)
+            .copy(readerAutoScroll = true)
+        assertEquals(2, s.transcriptActiveLine)
+        assertTrue(s.readerAutoScroll)
+        launch(s)
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(600)
+        compose.waitForIdle()
+        val listBounds = compose.onNodeWithTag("ex-tr-list").fetchSemanticsNode().boundsInRoot
+        val expectedTop = listBounds.top + listBounds.height * 0.34f
+        val tolerance = with(compose.density) { 32.dp.toPx() }
+
+        val shortLineTop = compose.onNodeWithTag("ex-tr-line-2").fetchSemanticsNode().boundsInRoot.top
+        assertTrue(
+            "短句首行应停在 34% 视线锚点附近：line=$shortLineTop expected=$expectedTop list=$listBounds",
+            kotlin.math.abs(shortLineTop - expectedTop) < tolerance,
+        )
+
+        // 切到会折成多行的长句：首行顶边仍应落在同一条视线水平线，而不是按整块高度重新居中。
+        swap(s.copy(positionMs = 15_000L))
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(600)
+        compose.waitForIdle()
+        val longLineNode = compose.onNodeWithTag("ex-tr-line-3").fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "长句首行视线应与短句一致：long=${longLineNode.top} short=$shortLineTop expected=$expectedTop",
+            kotlin.math.abs(longLineNode.top - expectedTop) < tolerance,
+        )
+    }
+
+    @Test
+    fun opens_anchored_to_current_line_even_during_silence_gap() {
+        // 真实文字稿带词级时间：一句读完后到下一句开始前存在静音空档，
+        // transcriptActiveLine 会返回 -1（高亮熄灭），但打开文字稿仍必须定位到正在播放/刚读完的这一句。
+        val lines = (0 until 24).map { i ->
+            ExTranscriptLine(
+                startSec = i * 5.0,
+                endSec = (i + 1) * 5.0,
+                en = "Row $i sentence",
+                zh = "第 $i 行",
+                words = listOf(WordTime("Row", i * 5.0, i * 5.0 + 1.5)),
+            )
+        }
+        val ep = eps[0].copy(transcript = lines)
+        val s = base(positionMs = 84_000L, episodes = listOf(ep), nowPlayingId = ep.id, trWordMode = false)
+            .copy(readerAutoScroll = true)
+        assertEquals(-1, s.transcriptActiveLine)
+        assertEquals(16, s.currentLine)
+        launch(s)
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(600)
+        compose.waitForIdle()
+        val listBounds = compose.onNodeWithTag("ex-tr-list").fetchSemanticsNode().boundsInRoot
+        val expectedTop = listBounds.top + listBounds.height * 0.34f
+        val tolerance = with(compose.density) { 32.dp.toPx() }
+        val lineTop = compose.onNodeWithTag("ex-tr-line-16").fetchSemanticsNode().boundsInRoot.top
+        assertTrue(
+            "句间静音空档打开文字稿也应把当前句定位到 34% 视线锚点：line=$lineTop expected=$expectedTop list=$listBounds",
+            kotlin.math.abs(lineTop - expectedTop) < tolerance,
+        )
     }
 
     /* ------------------------------------------------------------ 自研动效母题：书签落页 / 时间投影 / 句带换气 */

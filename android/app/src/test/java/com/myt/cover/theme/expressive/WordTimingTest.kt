@@ -59,6 +59,21 @@ class WordTimingTest {
     }
 
     @Test
+    fun lyric_speech_fraction_interpolates_inside_each_word() {
+        val timed = listOf(word("one", 0.0, 0.4), word("two", 0.4, 0.9))
+        assertEquals(0f, transcriptSpeechFraction(timed, -0.5, 0.0, 1.0), 1e-5f)
+        assertEquals(0.25f, transcriptSpeechFraction(timed, 0.2, 0.0, 1.0), 1e-5f)
+        assertEquals(0.5f, transcriptSpeechFraction(timed, 0.4, 0.0, 1.0), 1e-5f)
+        assertEquals(0.75f, transcriptSpeechFraction(timed, 0.65, 0.0, 1.0), 1e-5f)
+        assertEquals(1f, transcriptSpeechFraction(timed, 10.0, 0.0, 1.0), 1e-5f)
+
+        // 无词级时间：按整句进度推进，句长为 0 时停在 0 而不是除零
+        val untimed = List(4) { i -> word("w$i", 0.0, 0.0) }
+        assertEquals(0.5f, transcriptSpeechFraction(untimed, 12.0, 10.0, 14.0), 1e-5f)
+        assertEquals(0f, transcriptSpeechFraction(untimed, 12.0, 10.0, 10.0), 1e-5f)
+    }
+
+    @Test
     fun word_clock_interpolates_from_snapshot_at_clamped_speed() {
         assertEquals(10.0, wordClockSec(baseMs = 10_000L, elapsedMs = 0.0, speed = 1f), 1e-6)
         assertEquals(11.0, wordClockSec(baseMs = 10_000L, elapsedMs = 500.0, speed = 2f), 1e-6)

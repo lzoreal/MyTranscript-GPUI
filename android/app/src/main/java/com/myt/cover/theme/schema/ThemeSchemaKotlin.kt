@@ -47,7 +47,7 @@ internal object ThemeSchemaKotlin {
         "surface", "border", "text", "radius", "border_width", "shadow", "blur", "padding", "font",
     )
     private val TOP_KEYS = setOf(
-        "schema", "id", "name", "author", "light", "dark", "style", "layout",
+        "schema", "id", "name", "author", "readonly", "light", "dark", "style", "layout",
         "assets", "background", "effects", "recipes",
     )
 
@@ -78,6 +78,7 @@ internal object ThemeSchemaKotlin {
                 ),
                 "name" to json("type" to "string", "minLength" to 1, "maxLength" to 80),
                 "author" to json("type" to "string", "maxLength" to 80),
+                "readonly" to json("type" to "boolean"),
                 "light" to json("\$ref" to "#/\$defs/tokens"),
                 "dark" to json("\$ref" to "#/\$defs/tokens"),
                 "style" to json("\$ref" to "#/\$defs/style"),
@@ -252,6 +253,9 @@ internal object ThemeSchemaKotlin {
         val id = readString(issues, root, "id", "id", required = true)
         val name = readString(issues, root, "name", "name", required = true)
         val author = readString(issues, root, "author", "author")
+        if (root.has("readonly") && !root.isNull("readonly") && root.opt("readonly") !is Boolean) {
+            issues.add(ThemeIssue.error("readonly", "readonly 必须是布尔值"))
+        }
 
         if (schema != 1) {
             issues.add(ThemeIssue.error("schema", "只支持 schema 1，收到 $schema"))

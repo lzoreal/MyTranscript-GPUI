@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
@@ -20,6 +21,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
@@ -245,12 +247,10 @@ class ExpressiveRadioUiTest {
         // 分类胶囊
         compose.onNodeWithText("全部").assertExists()
         compose.onNodeWithText("收藏").assertExists()
-        compose.onNodeWithText("新闻").assertExists()
-        compose.onNodeWithText("音乐").assertExists()
-        // 在播卡片（活动台 FIP）+ 换台焦点盘：首屏先呈现 Hero 与继续收听/换台（目录长列表在下方懒加载）
-        compose.onAllNodesWithText("FIP").assertCountEquals(2)
-        compose.onNodeWithText("Kind of Blue · Miles Davis").assertExists()
-        compose.onNodeWithContentDescription("播放电台").assertExists()
+        // 在播卡片（活动台 FIP）+ 换台焦点盘 + 电台页迷你胶囊：首屏先呈现 Hero 与继续收听/换台
+        compose.onAllNodesWithText("FIP").assertCountEquals(3)
+        compose.onAllNodesWithText("Kind of Blue · Miles Davis").onFirst().assertExists()
+        compose.onAllNodesWithContentDescription("播放电台").onFirst().assertExists()
         // 刷新键
         compose.onNodeWithContentDescription("刷新电台目录").assertExists()
         // 分层分区：换台焦点 / 我的收藏（无收藏时不出现）
@@ -282,6 +282,10 @@ class ExpressiveRadioUiTest {
         compose.onNodeWithTag("ex-radio-resume-s1").assertExists()
         compose.onNodeWithTag("ex-radio-resume-s2").assertExists()
         compose.onAllNodesWithTag("ex-radio-resume-s3").assertCountEquals(0)
+        // 分类探索网格在换台与横架之后：滚进视口再核对分类入口。
+        compose.onNodeWithTag("ex-radio-list").performScrollToNode(hasTestTag("ex-radio-cat-grid"))
+        compose.onNodeWithText("新闻").assertExists()
+        compose.onNodeWithText("音乐").assertExists()
         compose.onNodeWithTag("ex-radio-list").performScrollToNode(hasTestTag("ex-station-row-s1"))
         compose.onNodeWithText("全部电台").assertExists()
         compose.onNodeWithText("共 3 家").assertExists()
@@ -316,7 +320,7 @@ class ExpressiveRadioUiTest {
         compose.onNodeWithContentDescription("切到 BBC Radio 4").assertExists()
         compose.onNodeWithContentDescription("FIP，打开详情").assertExists()
         compose.onNodeWithContentDescription("播放 FIP").assertExists()
-        compose.onNodeWithText("Kind of Blue · Miles Davis").assertExists()
+        compose.onAllNodesWithText("Kind of Blue · Miles Davis").onFirst().assertExists()
         // 点右缘热区 → 焦点切到下一台 BBC，只挪焦点不发业务意图
         compose.onNodeWithTag("ex-station-switch").performTouchInput {
             click(center + Offset(width / 2f - 12f, 0f))
@@ -379,6 +383,8 @@ class ExpressiveRadioUiTest {
             compose.onAllNodesWithText(label).onFirst().assertExists()
         }
         // 我的收藏横架只展示收藏台，点卡片打开对应电台详情
+        // 台卡放大后收藏区落到首屏下方，先滚到整架再核对标题与卡片
+        compose.onNodeWithTag("ex-radio-list").performScrollToNode(hasTestTag("ex-radio-fav-shelf"))
         compose.onNodeWithText("我的收藏").assertExists()
         compose.onNodeWithTag("ex-radio-fav-shelf").assertExists()
         compose.onNodeWithTag("ex-radio-fav-s1").assertExists()
@@ -387,7 +393,7 @@ class ExpressiveRadioUiTest {
         // 收藏横架在首屏下缘时先把整架滚进可点区域（卡片本身在横向 LazyRow 里），避免命中底部 dock
         compose.onNodeWithTag("ex-radio-fav-shelf").performScrollTo()
         compose.waitForIdle()
-        compose.onNodeWithContentDescription("打开收藏 KEXP 90.3 FM").performClick()
+        compose.onNodeWithContentDescription("打开收藏 KEXP 90.3 FM").performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(ExIntent.OpenStation("s2"), intents.last())
         assertEquals(ExSheet.Station, state.sheet)
 
@@ -436,7 +442,7 @@ class ExpressiveRadioUiTest {
         compose.onNodeWithText("直播中").assertExists()
         compose.onNodeWithText("正在播出 · 文化访谈").assertExists()
         compose.onNodeWithText("还有 25 分钟 · 接下来 15:00 音乐现场").assertExists()
-        compose.onNodeWithContentDescription("暂停电台").assertExists()
+        compose.onAllNodesWithContentDescription("暂停电台").onFirst().assertExists()
 
         // 节目单尚未拉回 → 卡片内显示加载态
         state = state.copy(radioPlayer = baseRadioPlayer(scheduleLoading = true))
@@ -448,6 +454,7 @@ class ExpressiveRadioUiTest {
     @Test
     fun radio_actions_dispatch_real_intents() {
         launch(radioState())
+        compose.onNodeWithTag("ex-radio-list").performScrollToNode(hasTestTag("ex-radio-cat-grid"))
         // 切分类
         compose.onNodeWithText("音乐").performClick()
         assertEquals(ExIntent.SetRadioCategory(ExRadioCat.Music.key), intents.last())
@@ -465,7 +472,7 @@ class ExpressiveRadioUiTest {
         assertEquals(ExSheet.Station, state.sheet)
         state = radioState() // 浮层关掉再测底层页的其它按钮
         // 在播卡片播放键
-        compose.onNodeWithContentDescription("播放电台").performClick()
+        compose.onAllNodesWithContentDescription("播放电台").onFirst().performClick()
         assertEquals(ExIntent.ToggleRadioPlay, intents.last())
         // 刷新
         compose.onNodeWithContentDescription("刷新电台目录").performClick()
@@ -475,8 +482,8 @@ class ExpressiveRadioUiTest {
     @Test
     fun radio_on_air_card_shows_pause_when_playing() {
         launch(radioState().copy(isPlaying = true))
-        compose.onNodeWithContentDescription("暂停电台").assertExists()
-        compose.onNodeWithContentDescription("暂停电台").performClick()
+        compose.onAllNodesWithContentDescription("暂停电台").onFirst().assertExists()
+        compose.onAllNodesWithContentDescription("暂停电台").onFirst().performClick()
         assertEquals(ExIntent.ToggleRadioPlay, intents.last())
     }
 
@@ -534,15 +541,14 @@ class ExpressiveRadioUiTest {
     @Test
     fun radio_on_air_live_asr_entry_bar_and_panel() {
         val liveId = "radio:s3"
-        // 模块开 + 活动台：在播卡片有实时识别入口，点按发 LiveToggle；未识别时不显示停止键与识别面板
+        // 模块开 + 活动台：在播卡片有实时识别入口，点按发 LiveToggle；未识别时不显示停止键
         launch(radioState().copy(radioLiveId = liveId))
         compose.onNodeWithContentDescription("实时识别").performClick()
         assertEquals(ExIntent.LiveToggle, intents.last())
         compose.onAllNodesWithContentDescription("停止实时识别").assertCountEquals(0)
-        compose.onAllNodesWithText("跟随直播").assertCountEquals(0)
         compose.onAllNodesWithContentDescription("实时识别状态条").assertCountEquals(0)
 
-        // 直播识别中：入口变「停止实时识别」（再点发 LiveToggle），页内出现识别条（跟随直播 + 最新文本 + 复制 / 停止）与识别行面板
+        // 直播识别中：入口变「停止实时识别」（再点发 LiveToggle）；识别字幕直接进入在播卡片（最近一句），不再有独立状态条或识别行面板
         val lines = listOf(
             ExLiveLine(0.0, "0:00", "这里是 FIP，正在直播。"),
             ExLiveLine(4.0, "0:04", "接下来这首歌来自新专辑。"),
@@ -551,16 +557,28 @@ class ExpressiveRadioUiTest {
             radioLiveId = liveId,
             live = ExLiveAsr(on = true, episodeId = liveId, stream = true, text = lines.last().text, lines = lines),
         )
-        compose.onNodeWithContentDescription("停止实时识别").assertExists().performClick()
+        compose.onNodeWithContentDescription("停止实时识别").performClick()
         assertEquals(ExIntent.LiveToggle, intents.last())
-        compose.onNodeWithContentDescription("实时识别状态条").assertExists()
-        compose.onNodeWithText("跟随直播").assertExists()
-        compose.onNodeWithText(lines.last().text).assertExists() // 识别条最新文本
-        compose.onAllNodesWithText(lines.first().text).assertCountEquals(1) // 识别行面板第一行
-        compose.onNodeWithContentDescription("复制本次实时识别的全部行（带时间戳）").assertExists()
-        compose.onNodeWithText("停止").assertExists()
+        compose.onAllNodesWithContentDescription("实时识别状态条").assertCountEquals(0)
+        compose.onAllNodesWithText("跟随直播").assertCountEquals(0)
+        compose.onAllNodesWithText("▍", substring = true).assertCountEquals(0)
+        compose.onAllNodesWithText(lines.last().text).onFirst().assertExists()
+        compose.onAllNodesWithText(lines.first().text).assertCountEquals(0) // 无独立识别行面板
 
-        // 会话属于其它媒体（单集的实时识别）：电台页不显示识别条与识别行
+        // 识别中「更多」浮层承载复制与停止，不再有界面底部状态条
+        state = radioState().copy(
+            view = ExView.Player,
+            radioLiveId = liveId,
+            sheet = ExSheet.RadioMore,
+            radioPlayer = baseRadioPlayer(playing = true),
+            live = ExLiveAsr(on = true, episodeId = liveId, stream = true, text = lines.last().text, lines = lines, moduleOn = true),
+        )
+        compose.onNodeWithText("停止实时识别").assertExists()
+        compose.onNodeWithText("复制识别文本").assertExists()
+        compose.onNodeWithText("复制识别文本").performClick()
+        assertEquals(ExIntent.LiveCopy, intents.last())
+
+        // 会话属于其它媒体（单集的实时识别）：电台页不显示字幕
         state = radioState().copy(
             radioLiveId = liveId,
             live = ExLiveAsr(
@@ -746,7 +764,7 @@ class ExpressiveRadioUiTest {
         compose.onNodeWithContentDescription("https://… 直播流地址").performClick()
         compose.onNodeWithContentDescription("https://… 直播流地址").performTextInput("https://stream.example/live")
         assertEquals(ExIntent.SetStationAddUrl("https://stream.example/live"), intents.last())
-        compose.onNodeWithText("添加").performClick()
+        compose.onNodeWithText("添加").performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(ExIntent.SubmitAddStation, intents.last())
         assertEquals(ExSheet.None, state.sheet)
         assertTrue(state.stationAddName.isEmpty() && state.stationAddUrl.isEmpty())
@@ -853,6 +871,7 @@ class ExpressiveRadioUiTest {
         assertEquals(ExIntent.OpenRadioLibraryFromPlayer, intents.last())
         assertEquals(ExView.Radio, state.view)
         compose.onAllNodesWithText("电台").assertCountEquals(2) // 页头大标题 + Dock 标签
+        compose.onNodeWithTag("ex-radio-list").performScrollToNode(hasTestTag("ex-radio-cat-grid"))
         compose.onNodeWithText("新闻").assertExists()
     }
 
@@ -891,7 +910,7 @@ class ExpressiveRadioUiTest {
         compose.onNodeWithText("已暂停").assertExists()
         compose.onNodeWithText("正在获取今天节目单…").assertExists()
 
-        // 直播实时识别区（会话属于本台）：标题 + 识别行
+        // 直播实时识别（会话属于本台）：字幕并入原布局显示最近一句，状态并入副题，不再另起识别区
         state = radioState().copy(
             view = ExView.Player,
             isPlaying = true,
@@ -906,8 +925,10 @@ class ExpressiveRadioUiTest {
             ),
             radioPlayer = baseRadioPlayer(playing = true),
         )
-        compose.onAllNodesWithText("实时识别").onFirst().assertExists()
+        compose.onAllNodesWithText("实时识别 · 跟随直播").onFirst().assertExists()
         compose.onAllNodesWithText("最新一句识别文本").onFirst().assertExists()
+        compose.onAllNodesWithContentDescription("实时识别状态条").assertCountEquals(0)
+        compose.onAllNodesWithText("▍", substring = true).assertCountEquals(0)
     }
 
     @Test
@@ -946,8 +967,9 @@ class ExpressiveRadioUiTest {
         compose.onNodeWithText("取消收藏电台").assertExists()
         compose.onNodeWithText("暂停直播").assertExists()
         compose.onNodeWithText("停止实时识别").assertExists()
-        // 「停止」两处：底层播放页直播识别条的停止键 + 更多浮层的行值
-        compose.onAllNodesWithText("停止").assertCountEquals(2)
+        compose.onNodeWithText("复制识别文本").assertExists()
+        // 原识别条已移除，只剩更多浮层里的行值「停止」
+        compose.onAllNodesWithText("停止").assertCountEquals(1)
         compose.onNodeWithText("共 2 条").assertExists()
         compose.onNodeWithText("重试当前直播流").assertExists()
         compose.onNodeWithText("切换线路").performClick()
@@ -1096,6 +1118,7 @@ class ExpressiveRadioUiTest {
         compose.onNodeWithContentDescription("收起电台播放器").performClick()
         assertEquals(ExIntent.CloseRadioPlayer, intents.last())
         compose.onAllNodesWithText("电台").assertCountEquals(2) // 页头大标题 + Dock 标签
+        compose.onNodeWithTag("ex-radio-list").performScrollToNode(hasTestTag("ex-radio-cat-grid"))
         compose.onNodeWithText("新闻").assertExists()
     }
     @Test
@@ -1133,6 +1156,64 @@ class ExpressiveRadioUiTest {
         compose.onNodeWithText("第二句歌词").assertExists()
         compose.onNodeWithContentDescription("退出专注").performClick()
         assertEquals(ExIntent.SetTrFocus(false), intents.last())
+    }
+
+    @Test
+    fun radio_official_lyrics_align_to_current_live_asr_line() {
+        val lines = listOf(
+            ExRadioLyricLine(0L, "Walking down the empty street tonight"),
+            ExRadioLyricLine(60_000L, "I can hear the city call my name"),
+            ExRadioLyricLine(90_000L, "Nothing ever feels the same"),
+        )
+        val st = radioState().copy(
+            view = ExView.Transcript,
+            trRadioLyrics = true,
+            trReturn = ExView.Player,
+            radioPlayer = baseRadioPlayer(nowTitle = "Midnight City"),
+            radioLyrics = ExRadioLyrics(
+                key = "artist|midnight city",
+                fetched = true,
+                versions = listOf(ExRadioLyricVersion("专辑版", synced = true, lines = lines)),
+                index = 0,
+            ),
+            live = ExLiveAsr(
+                on = true,
+                episodeId = "radio:s3",
+                stream = true,
+                lines = listOf(ExLiveLine(0.0, "0:00", "hear the city call my name")),
+            ),
+        )
+        launch(st)
+        compose.waitForIdle()
+        // 搜到官方歌词后仍展示官方歌词（不再被实时识别行顶替），且自动对齐到当前识别句。
+        compose.onAllNodesWithText("字幕与歌词 · 实时").assertCountEquals(0)
+        compose.onAllNodesWithText("I can hear the city call my name").onFirst().assertExists()
+        compose.onAllNodesWithText("点当前句对齐").assertCountEquals(0)
+    }
+
+    @Test
+    fun radio_official_lyrics_can_be_aligned_by_tapping_current_line() {
+        val lines = listOf(
+            ExRadioLyricLine(0L, "第一行歌词"),
+            ExRadioLyricLine(20_000L, "第二行歌词"),
+        )
+        val st = radioState().copy(
+            view = ExView.Transcript,
+            trRadioLyrics = true,
+            trReturn = ExView.Player,
+            radioPlayer = baseRadioPlayer(nowTitle = "So What"),
+            radioLyrics = ExRadioLyrics(
+                key = "miles davis|so what",
+                fetched = true,
+                versions = listOf(ExRadioLyricVersion("专辑版", synced = true, lines = lines)),
+                index = 0,
+            ),
+        )
+        launch(st)
+        compose.onNodeWithText("点当前句对齐").assertExists()
+        compose.onAllNodesWithText("第二行歌词").onFirst().performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText("点当前句对齐").assertCountEquals(0)
     }
 
     @Test
@@ -1187,6 +1268,30 @@ class ExpressiveRadioUiTest {
     }
 
     @Test
+    fun radio_high_quality_shelf_offers_direct_play_and_opens_detail() {
+        val hqStations = stations.map {
+            when (it.id) {
+                "s1" -> it.copy(hq = true, bitrate = 320, codec = "AAC")
+                "s2" -> it.copy(hq = true, bitrate = 256, codec = "MP3")
+                else -> it
+            }
+        }
+        launch(radioState().copy(matter = false, radioStations = hqStations))
+        compose.onNodeWithTag("ex-radio-list").performScrollToNode(hasTestTag("ex-radio-quality-shelf"))
+        // 焦点台 FIP 不进横架，避免首屏同一台重复出现
+        compose.onAllNodesWithTag("ex-radio-quality-s3").assertCountEquals(0)
+        compose.onNodeWithTag("ex-radio-quality-s1").assertExists()
+        compose.onNodeWithText("高音质 · AAC · 320k").assertExists()
+        compose.onNodeWithTag("ex-radio-quality-s1").performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(ExIntent.OpenStation("s1"), intents.last())
+        // 关闭详情浮层后回到横架，点卡片内播放入口直接从当前页起播
+        state = state.copy(sheet = ExSheet.None)
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("立即播放 BBC Radio 4").performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(ExIntent.PlayStation("s1"), intents.last())
+    }
+
+    @Test
     fun radio_resume_shelf_opens_station_detail() {
         launch(radioState())
         compose.onNodeWithTag("ex-radio-resume-s1").performClick()
@@ -1211,13 +1316,13 @@ class ExpressiveRadioUiTest {
         launch(radioState().copy(radioCustomStations = listOf(custom)))
         compose.onNodeWithTag("ex-radio-list").performScrollToNode(hasTestTag("ex-radio-custom-shelf"))
         compose.onNodeWithTag("ex-radio-custom-shelf").assertExists()
-        compose.onNodeWithText("添加").performClick()
+        compose.onNodeWithText("添加").performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(ExIntent.OpenAddStation, intents.last())
         // 添加入口已打开浮层：关掉后点自建电台进详情
         intents.clear()
         state = state.copy(sheet = ExSheet.None)
         compose.waitForIdle()
-        compose.onNodeWithContentDescription("打开自建电台 我的自建台").performClick()
+        compose.onNodeWithContentDescription("打开自建电台 我的自建台").performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(ExIntent.OpenStation("custom:1"), intents.last())
     }
 
@@ -1246,6 +1351,49 @@ class ExpressiveRadioUiTest {
     }
 
     @Test
+    fun radio_tab_keeps_mini_capsule_visible_for_on_air_station() {
+        launch(radioState())
+        compose.onNodeWithTag("ex-radio-onair").assertExists()
+        compose.onNodeWithTag("ex-radio-mini-bar-main").assertExists()
+    }
+
+    @Test
+    fun radio_player_shows_official_lyric_preview_and_opens_lyrics() {
+        val lyrics = ExRadioLyrics(
+            key = "miles davis|so what",
+            fetched = true,
+            versions = listOf(
+                ExRadioLyricVersion(
+                    "专辑版",
+                    synced = true,
+                    lines = listOf(
+                        ExRadioLyricLine(0L, "第一句歌词"),
+                        ExRadioLyricLine(4000L, "第二句歌词"),
+                    ),
+                )
+            ),
+            index = 0,
+        )
+        launch(
+            radioState().copy(
+                view = ExView.Player,
+                isPlaying = true,
+                radioPlayer = baseRadioPlayer(
+                    playing = true,
+                    nowTitle = "So What",
+                    nowSecondary = "Miles Davis · Kind of Blue",
+                ),
+                radioLyrics = lyrics,
+            )
+        )
+        compose.onNodeWithTag("ex-radio-player-lyric-preview").assertExists()
+        compose.onNodeWithContentDescription("电台歌词 第一句歌词").assertExists()
+        compose.onNodeWithText("第二句歌词", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("ex-radio-player-lyric-preview").performClick()
+        assertEquals(ExIntent.OpenRadioLyrics, intents.last())
+    }
+
+    @Test
     fun radio_scroll_top_tick_returns_list_to_top() {
         val many = (1..20).map { ExStation(id = "m$it", name = "电台 $it", meta = "地区 · 新闻") }
         launch(radioState().copy(radioStations = many, radioOnAir = many[4]))
@@ -1255,6 +1403,8 @@ class ExpressiveRadioUiTest {
         // 底栏再点「电台」：tick 自增 → 列表回到顶部
         state = state.copy(radioScrollTopTick = state.radioScrollTopTick + 1)
         compose.waitForIdle()
-        compose.onNodeWithTag("ex-station-row-m1").assertExists()
+        // 回到列表顶部：首屏 Hero 重新可见，末尾行不在视口内。
+        compose.onNodeWithTag("ex-radio-onair").assertExists()
+        compose.onAllNodesWithTag("ex-station-row-m20").assertCountEquals(0)
     }
 }

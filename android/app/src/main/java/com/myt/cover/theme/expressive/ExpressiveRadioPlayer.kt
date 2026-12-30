@@ -119,6 +119,7 @@ private fun ExRadioAppleBody(
     val liveStatus = when {
         rp.error != null -> "播放出错"
         rp.buffering -> "缓冲中…"
+        liveHere -> if (!rp.playing) "已暂停" else exLiveStatus(state.live)
         rp.playing -> "" // 直播中由时间行右侧 LIVE 徽标承担，不再在副标题重复
         else -> "已暂停"
     }
@@ -138,6 +139,7 @@ private fun ExRadioAppleBody(
     val sleepOn = state.sleepKey != "off"
     val sleepText = if (sleepOn) state.sleepLabel?.takeIf { it.isNotBlank() } ?: "睡眠" else "睡眠"
     val coverLum = remember(coverArt) { coverArt?.exTopLuminance() ?: 0.55f }
+    val lyricPreview = rememberRadioLyricPreview(state)
 
     BoxWithConstraints(
         modifier
@@ -237,7 +239,7 @@ private fun ExRadioAppleBody(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
+                    .padding(horizontal = ExPageGutter),
             ) {
                 Spacer(Modifier.height(4.dp))
 
@@ -276,13 +278,34 @@ private fun ExRadioAppleBody(
                                     }
                                 }
                                 if (liveStatus.isNotBlank()) {
-                                    ExStateText(
-                                        text = liveStatus,
-                                        size = 15.sp,
-                                        weight = FontWeight.Normal,
-                                        color = secondary,
-                                        maxLines = 1,
-                                    )
+                                    if (rp.buffering) {
+                                        ExThinkingText(
+                                            text = liveStatus,
+                                            size = 15.sp,
+                                            weight = FontWeight.Normal,
+                                            color = secondary,
+                                            maxLines = 1,
+                                            dotSize = 4.dp,
+                                            dotGap = 3.5.dp,
+                                            dotColor = secondary,
+                                        )
+                                    } else if (liveHere && rp.playing) {
+                                        ExLiveStatusText(
+                                            live = state.live,
+                                            size = 15.sp,
+                                            weight = FontWeight.Normal,
+                                            color = secondary,
+                                            maxLines = 1,
+                                        )
+                                    } else {
+                                        ExStateText(
+                                            text = liveStatus,
+                                            size = 15.sp,
+                                            weight = FontWeight.Normal,
+                                            color = secondary,
+                                            maxLines = 1,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -304,7 +327,7 @@ private fun ExRadioAppleBody(
                         }
                         val starScale by animateFloatAsState(
                             targetValue = if (air.isFavorite) 1.12f else 1f,
-                            animationSpec = if (motionOn) spring(dampingRatio = 0.45f, stiffness = 420f) else snap(),
+                            animationSpec = if (motionOn) Motion.Spring.Snappy else snap(),
                             label = "radioAppleStarScale",
                         )
                         AppleMusicTap(
@@ -344,10 +367,66 @@ private fun ExRadioAppleBody(
                                 pressScale = 0.99f,
                                 highlight = 0f,
                             )
-                            .semantics { contentDescription = nowPlayingDescription },
+                            .then(
+                                if (lyricPreview != null) {
+                                    Modifier.testTag("ex-radio-player-lyric-preview")
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .semantics {
+                                contentDescription = when {
+                                    lyricPreview != null -> "电台歌词 ${lyricPreview.current}"
+                                    liveHere -> "实时字幕"
+                                    else -> nowPlayingDescription
+                                }
+                            },
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        if (hasTrack) {
+                        if (lyricPreview != null) {
+                            // 官方歌词已匹配：播放页歌词条直接显示当前句 + 下一句，与播客播放页同位置。
+                            ExText(
+                                text = lyricPreview.current,
+                                size = 14.sp,
+                                weight = FontWeight.SemiBold,
+                                color = white.copy(alpha = 0.92f),
+                                maxLines = 2,
+                                lineHeight = 19.sp,
+                            )
+                            if (lyricPreview.next.isNotBlank()) {
+                                ExText(
+                                    text = lyricPreview.next,
+                                    size = 12.sp,
+                                    weight = FontWeight.Medium,
+                                    color = white.copy(alpha = 0.56f),
+                                    maxLines = 1,
+                                )
+                            }
+                        } else if (liveHere) {
+                            // 实时识别字幕直接占据原「当前曲目」行，不另起识别面板；点按仍进歌词/字幕整页。
+                            ExLiveCaptionText(
+                                text = exLiveCaption(state.live),
+                                size = 14.sp,
+                                weight = FontWeight.SemiBold,
+                                color = if (state.live.err) secondary else white.copy(alpha = 0.90f),
+                                maxLines = 2,
+                                lineHeight = 19.sp,
+                                modifier = Modifier.fillMaxWidth(),
+                                alignment = Alignment.TopStart,
+                            )
+                            val trackSub = listOf(rp.nowTitle, rp.nowSecondary)
+                                .filter { it.isNotBlank() }
+                                .joinToString(" · ")
+                            if (trackSub.isNotBlank()) {
+                                ExText(
+                                    text = trackSub,
+                                    size = 12.sp,
+                                    weight = FontWeight.Medium,
+                                    color = white.copy(alpha = 0.58f),
+                                    maxLines = 1,
+                                )
+                            }
+                        } else if (hasTrack) {
                             ExText(
                                 text = rp.nowTitle,
                                 size = 14.sp,
@@ -538,13 +617,6 @@ private fun ExRadioAppleBody(
 
                 Spacer(Modifier.height(4.dp))
 
-                ExPlayerLiveSection(
-                    state = state,
-                    send = send,
-                    episodeId = rp.mediaId,
-                    modifier = Modifier.padding(bottom = 4.dp),
-                )
-
                 val footerLines = listOfNotNull(scheduleLoadingLine, scheduleCurrentLine, scheduleFooterLine)
                 if (footerLines.isNotEmpty()) {
                     Spacer(Modifier.height(2.dp))
@@ -591,6 +663,7 @@ private fun ExRadioPlayerBody(
     val apple = LocalExApplePodcastStyle.current
     val air = rp.station
     val liveHere = state.live.on && state.live.here(rp.mediaId)
+    val lyricPreview = rememberRadioLyricPreview(state)
     // 大封面：台方在播封面 → 按「艺人 + 歌名」在线匹配 → 台标 → 首字标渐变占位。
     val coverArt = rememberRadioNowArtwork(
         stationArtwork = rp.stationArtwork,
@@ -697,7 +770,7 @@ private fun ExRadioPlayerBody(
             }
             Spacer(Modifier.height(14.dp))
 
-            Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = ExPageGutter)) {
                 // LIVE 状态行：圆点 + LIVE + 状态文字 + 播放中跳动条
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -710,7 +783,7 @@ private fun ExRadioPlayerBody(
                             initialValue = 0.30f,
                             targetValue = 1f,
                             animationSpec = infiniteRepeatable(
-                                animation = tween(620, easing = Motion.Std),
+                                animation = tween(Motion.DOT_LOOP, easing = Motion.Breathe),
                                 repeatMode = RepeatMode.Reverse,
                             ),
                             label = "radioBufferAlpha",
@@ -768,20 +841,26 @@ private fun ExRadioPlayerBody(
                 }
             }
 
-            // 实时识别区（对齐经典播放页）：只在直播会话属于本台且正在识别时出现
-            ExPlayerLiveSection(
-                state = state,
-                send = send,
-                episodeId = rp.mediaId,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(top = 14.dp),
-            )
+            // 实时识别直接显示在原界面字幕位，不再另起识别区；已有官方歌词时让位给歌词预览。
+            if (state.live.on && state.live.here(rp.mediaId) && lyricPreview == null) {
+                ExLiveCaptionText(
+                    text = exLiveCaption(state.live),
+                    size = 14.5.sp,
+                    weight = FontWeight.SemiBold,
+                    color = if (state.live.err) p.onSurfaceVariant else p.primary,
+                    maxLines = 2,
+                    lineHeight = 20.sp,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = ExPageGutter).padding(top = 12.dp),
+                    alignment = Alignment.TopStart,
+                )
+            }
 
             // 正在播放：台方 / ICY 元数据（曲目 · 艺人 · 专辑）
             if (rp.nowTitle.isNotBlank()) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 22.dp, vertical = 10.dp)
+                        .padding(horizontal = ExPageGutter, vertical = 10.dp)
                         .semantics {
                             contentDescription = buildString {
                                 append("正在播放 ").append(rp.nowTitle)
@@ -829,10 +908,56 @@ private fun ExRadioPlayerBody(
                 }
             }
 
+            // 官方歌词预览：与播客播放页一致显示当前句 + 下一句，点按进入歌词整页。
+            if (lyricPreview != null) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = ExPageGutter)
+                        .padding(top = 8.dp, bottom = 4.dp)
+                        .exClick(
+                            onClick = { send(ExIntent.OpenRadioLyrics) },
+                            pressScale = 0.99f,
+                            highlight = 0f,
+                        )
+                        .testTag("ex-radio-player-lyric-preview")
+                        .semantics {
+                            contentDescription = "电台歌词 ${lyricPreview.current}"
+                        },
+                ) {
+                    ExText(
+                        text = "歌词",
+                        size = 11.5.sp,
+                        weight = FontWeight.Bold,
+                        color = p.primary,
+                        letterSpacing = 0.4.sp,
+                    )
+                    Spacer(Modifier.height(5.dp))
+                    ExText(
+                        text = lyricPreview.current,
+                        size = 17.sp,
+                        weight = FontWeight.Bold,
+                        lineHeight = 22.sp,
+                        maxLines = 3,
+                    )
+                    if (lyricPreview.next.isNotBlank()) {
+                        Spacer(Modifier.height(3.dp))
+                        ExText(
+                            text = lyricPreview.next,
+                            size = 12.5.sp,
+                            weight = FontWeight.Medium,
+                            color = p.onSurfaceVariant,
+                            maxLines = 2,
+                            lineHeight = 18.sp,
+                        )
+                    }
+                }
+            }
+
             // 节目单摘要：正在播出 + 剩余分钟 + 接下来；或即将播出；或加载中
             when {
                 rp.scheduleCurrent.isNotBlank() -> Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(top = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = ExPageGutter).padding(top = 8.dp),
                 ) {
                     ExText(
                         text = "正在播出 · ${rp.scheduleCurrent}",
@@ -857,7 +982,7 @@ private fun ExRadioPlayerBody(
                     weight = FontWeight.Medium,
                     color = p.onSurfaceVariant,
                     maxLines = 2,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(top = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = ExPageGutter).padding(top = 8.dp),
                 )
                 rp.scheduleLoading -> ExThinkingText(
                     text = "正在获取今天节目单…",
@@ -865,7 +990,7 @@ private fun ExRadioPlayerBody(
                     weight = FontWeight.Medium,
                     color = p.onSurfaceFaint,
                     maxLines = 1,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(top = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = ExPageGutter).padding(top = 8.dp),
                 )
             }
 
@@ -875,7 +1000,7 @@ private fun ExRadioPlayerBody(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 22.dp)
+                        .padding(horizontal = ExPageGutter)
                         .padding(top = 12.dp)
                         .clip(RoundedCornerShape(18.dp))
                         .background(p.surfaceHigh)
@@ -1084,7 +1209,7 @@ private fun RadioSheetPill(
 private fun RadioSheetHeader(title: String, closeDescription: String, onClose: () -> Unit) {
     val p = exPalette()
     Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 12.dp, top = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = ExPageGutter, end = 6.dp, top = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ExText(
@@ -1201,12 +1326,21 @@ internal fun RadioMoreSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
         }
         if (state.live.moduleOn) {
             RadioSheetRow(
-                label = if (liveHere) "停止实时识别" else "实时识别",
+                label = when {
+                    liveHere && state.live.err -> "关闭实时识别"
+                    liveHere -> "停止实时识别"
+                    else -> "实时识别"
+                },
                 selected = liveHere,
                 value = if (liveHere) "停止" else "",
             ) {
                 send(ExIntent.LiveToggle)
                 send(ExIntent.CloseSheet)
+            }
+        }
+        if (liveHere && !state.live.err) {
+            RadioSheetRow(label = "复制识别文本", value = if (state.live.lines.isEmpty()) "暂无" else "${state.live.lines.size} 行") {
+                send(ExIntent.LiveCopy)
             }
         }
         if (rp.routeCount > 1) {

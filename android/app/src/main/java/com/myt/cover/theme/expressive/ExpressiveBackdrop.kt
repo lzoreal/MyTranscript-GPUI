@@ -1,24 +1,43 @@
 package com.myt.cover.theme.expressive
 
+import android.os.Build
+import androidx.compose.foundation.background
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.BackdropEffectScope
 import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.colorControls
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
+import com.myt.cover.feature.ui.LocalGlassQuality
+import com.myt.cover.feature.ui.resolveGlassQuality
 import kotlin.math.max
 
 /**
- * 表现力主题的局部 backdrop：仅由设置页的液态玻璃强度样张自建并供样张内的玻璃圆片采样
- * （[com.kyant.backdrop.backdrops.LayerBackdrop]）。一级页面不再给整页录制 backdrop——
- * 底栏 / 迷你条 / 浮层都是实底（opaqueFill）不采样后景，整页录制只会每帧白录一层全屏图层。
- * 未提供或设备不支持时，[exGlass] 退回 AGSL 高光 + 实底兜底，保证列表不透字。
+ * 表现力主题的局部 backdrop：一级页由 [ExpressiveApp] 将「页面层」录成一份 LayerBackdrop（`layerBackdrop`），
+ * 仅经 CompositionLocal 提供给底部 chrome（底栏 / 迷你条 / 搜索钮）做清透玻璃采样；页内组件拿到 null，
+ * 不会各自触发离屏采样。设置页的液态玻璃强度样张自建一份小 backdrop 供圆片采样。
+ * 未提供、关闭液态玻璃或设备不支持时，[exGlass] / [exFloatingGlass] 退回半透明/实底兜底，保证列表不透字。
  */
 val LocalExBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
+
+/**
+ * 根层浮层 / 菜单的内容隔离：这些面板均使用不透明实底，不允许内部卡片再通过
+ * [LocalExBackdrop] 采样页面录制层。既避免底层列表透成重影，也杜绝根层
+ * `drawBackdrop` 在反复开合时与 `layerBackdrop` 形成 HWUI RenderNode 自引用递归。
+ */
+@Composable
+internal fun ExNoBackdrop(content: @Composable () -> Unit) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalExBackdrop provides null, content = content)
+}
 
 /**
  * 液态玻璃强度模型：0 关闭，1–100 线性增强（与滑块进度一一对应）：
@@ -99,6 +118,61 @@ internal fun DrawScope.drawExGlassVeil(dark: Boolean, look: ExGlassLook, fill: C
     if (fill != null && fill.alpha > 0f) {
         drawRect(fill.copy(alpha = 0.14f * look.strength))
     }
+}
+
+/**
+ * 悬浮底栏 / 迷你播放条 / 搜索圆钮专用的「清透玻璃」材质。
+ *
+ * 与 [exGlass] 的区别：面板材质严格按控件自身的真实轮廓（胶囊 / 圆）绘制——整条绘制链先 `clip(shape)`，
+ * 再在轮廓内做真实后景模糊（[LocalExBackdrop] 由一级页外壳录制页面内容）+ 纯平中性薄纱；
+ * 不铺白底、不加外投影、不加白色亮边或顶部柔光，避免出现比胶囊更大的矩形玻璃层/光晕。
+ * 玻璃关闭或无 backdrop（低版本 / 预览 / 单测无录制层）时退回半透明表面，仍严格裁在轮廓内。
+ */
+@Composable
+internal fun Modifier.exFloatingGlass(
+    shape: Shape,
+    overlay: Color = Color.Transparent,
+): Modifier {
+    val chrome = LocalExpressiveChrome.current
+    val p = chrome.palette
+    val quality = LocalGlassQuality.current
+    val effective = resolveGlassQuality(quality)
+    val look = resolveExGlassLook(p.dark, chrome.glass, effective, chrome.glassStrength)
+    val backdrop = LocalExBackdrop.current
+    if (look.active && backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        // 清透玻璃：模糊 8→16dp 磨柔底层内容；铺纱用与参考稿同向的中性色（亮色压暗 2%→4.5%，
+        // 暗色提亮 3%→8%），不做高饱和 vibrancy，浅蓝底不会被推到青绿。
+        val blurDp = lerp(8f, 16f, look.strength)
+        val veil = if (p.dark) lerp(0.03f, 0.08f, look.strength) else lerp(0.02f, 0.045f, look.strength)
+        return this
+            // 先裁轮廓再画 backdrop：整个模糊层（含 RenderEffect 外溢）都限定在胶囊/圆自身面积内，
+            // 不会在控件外接矩形四角露出玻璃或形成「大矩形包住面板」。
+            .clip(shape)
+            .drawBackdrop(
+                backdrop = backdrop,
+                shape = { shape },
+                highlight = null,
+                shadow = null,
+                innerShadow = null,
+                effects = {
+                    colorControls(
+                        brightness = 0f,
+                        contrast = 1f,
+                        saturation = 1f + 0.04f * look.strength,
+                    )
+                    blur(blurDp.dp.toPx())
+                },
+                onDrawSurface = {
+                    drawRect(if (p.dark) Color.White.copy(alpha = veil) else Color.Black.copy(alpha = veil))
+                    if (overlay.alpha > 0f) drawRect(overlay)
+                },
+            )
+    }
+    val fallbackBase = if (p.dark) p.surfaceHigh.copy(alpha = 0.70f) else p.surface.copy(alpha = 0.72f)
+    return this
+        .clip(shape)
+        .background(fallbackBase)
+        .then(if (overlay.alpha > 0f) Modifier.background(overlay) else Modifier)
 }
 
 /** 实际模糊半径（dp）：4dp → 18dp 随强度线性增长，封顶 18dp 以避开部分 GPU 的 RenderEffect 半径上限。 */

@@ -19,6 +19,12 @@ data class ExpressiveLook(
     val dynamicColor: Boolean = true,
     /** 液态玻璃强度（0–100，5% 步进）：0 等同关闭材质，100 保持满强度；开关复用主设置 glassQuality。 */
     val glassStrength: Int = 100,
+    /** 无障碍：提高文字/强调色/边框对比度。 */
+    val highContrast: Boolean = false,
+    /** 无障碍：E-Ink 模式（灰度化、高对比、关闭背景图/材质/特效）。 */
+    val eink: Boolean = false,
+    /** 无障碍：全局字体缩放（0.8–1.6，默认 1.0）。 */
+    val fontScale: Float = 1.0f,
 )
 
 /**
@@ -45,6 +51,15 @@ object ExpressivePrefs {
     private const val K_GLASS_STRENGTH = "glass_strength"
     /** 液态玻璃被主题关掉之前用户选的非 OFF 档位（只在主题里「关 → 开」时用于恢复原档）。 */
     private const val K_LAST_GLASS = "glass_last"
+    private const val K_HIGH_CONTRAST = "high_contrast"
+    private const val K_EINK = "eink"
+    private const val K_FONT_SCALE = "font_scale"
+
+    const val FONT_SCALE_MIN = 0.8f
+    const val FONT_SCALE_MAX = 1.6f
+
+    fun clampFontScale(value: Float): Float =
+        if (!value.isFinite()) 1.0f else value.coerceIn(FONT_SCALE_MIN, FONT_SCALE_MAX)
 
     private var sp: SharedPreferences? = null
 
@@ -85,6 +100,9 @@ object ExpressivePrefs {
             matter = prefs.getBoolean(K_MATTER, false),
             dynamicColor = prefs.getBoolean(K_DYNAMIC, true),
             glassStrength = ExpressiveMapping.snapGlassStrength(prefs.getInt(K_GLASS_STRENGTH, 100)),
+            highContrast = prefs.getBoolean(K_HIGH_CONTRAST, false),
+            eink = prefs.getBoolean(K_EINK, false),
+            fontScale = clampFontScale(prefs.getFloat(K_FONT_SCALE, 1.0f)),
         )
     }
 
@@ -159,6 +177,28 @@ object ExpressivePrefs {
         sp?.edit()?.putInt(K_GLASS_STRENGTH, next)?.apply()
     }
 
+    fun setHighContrast(context: Context, on: Boolean) {
+        ensure(context)
+        if (look.highContrast == on) return
+        look = look.copy(highContrast = on)
+        sp?.edit()?.putBoolean(K_HIGH_CONTRAST, on)?.apply()
+    }
+
+    fun setEink(context: Context, on: Boolean) {
+        ensure(context)
+        if (look.eink == on) return
+        look = look.copy(eink = on)
+        sp?.edit()?.putBoolean(K_EINK, on)?.apply()
+    }
+
+    fun setFontScale(context: Context, value: Float) {
+        ensure(context)
+        val next = clampFontScale(value)
+        if (look.fontScale == next) return
+        look = look.copy(fontScale = next)
+        sp?.edit()?.putFloat(K_FONT_SCALE, next)?.apply()
+    }
+
     /**
      * 导入同步快照 / 云端回填：主题开关与外观偏好一次性落盘并立即生效。
      * 只有开关真的变化时才重置界面状态（避免清掉当前页内状态）；未知档位回落默认值。
@@ -186,6 +226,9 @@ object ExpressivePrefs {
             matter = look.matter,
             dynamicColor = dynamicColor,
             glassStrength = look.glassStrength,
+            highContrast = look.highContrast,
+            eink = look.eink,
+            fontScale = look.fontScale,
         )
         if (look == next && !storedClassic) return
         look = next
@@ -198,6 +241,9 @@ object ExpressivePrefs {
             ?.putBoolean(K_MATTER, next.matter)
             ?.putBoolean(K_DYNAMIC, next.dynamicColor)
             ?.putInt(K_GLASS_STRENGTH, next.glassStrength)
+            ?.putBoolean(K_HIGH_CONTRAST, next.highContrast)
+            ?.putBoolean(K_EINK, next.eink)
+            ?.putFloat(K_FONT_SCALE, next.fontScale)
             ?.apply()
     }
 

@@ -1,363 +1,235 @@
 package com.myt.cover.theme.expressive
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.ui.Motion
 import kotlin.math.roundToInt
 
+/** 出错态文案色：深色底用柔和红，浅色底用深红（沿用表现力主题既有错误提示色）。 */
+internal fun exLiveErrColor(p: ExpressivePalette): Color =
+    if (p.dark) Color(0xFFFF8A80) else Color(0xFFB3261E)
+
 /**
- * 实时识别（对应经典 ui/LiveAsrUi 的 LiveAsrBar / LiveAsrTranscript）：
- * - [ExLiveAsrBar]：圆点（识别中主色 / 出错红）+ 最新文本单行 + 提前量标签（已暂停 / 跟随直播 / 已提前 N 秒）+
- *   复制 + 停止（错误态为「关闭」）+ 底部 3dp 进度条（错误态不显示）；
- * - [ExLiveTranscript]：逐行显示本次识别行，最新一行高亮并带 ▍ 光标，行数变化自动滚到底部；不写回文字稿；
- * - [ExPlayerLiveSection]：播放页内「实时识别」区（识别条 + 320dp 识别行面板），仅在识别会话属于当前集时渲染。
- * 沿用表现力主题的留白、字重与玻璃分层，不加装饰线。
+ * 实时识别不再单开界面：识别结果按播放头同步后映射进原有文字稿 / 字幕条 / 电台在播卡，
+ * 这里只提供统一的状态与当前句文案，供各原有界面复用。
+ */
+internal fun exLiveStatus(live: ExLiveAsr): String = when {
+    live.err -> live.text.ifBlank { "实时识别不可用" }
+    live.paused -> "已暂停"
+    live.stream -> "实时识别 · 跟随直播"
+    live.tapped -> "实时识别 · 跟随播放"
+    live.leadSecs > 0 && live.aheadSec >= 1.0 -> "实时识别 · 已预识别 ${live.aheadSec.roundToInt()} 秒"
+    else -> "实时识别中…"
+}
+
+/** 当前播放位置对应的实时字幕句（已同步，不含提前量）；还没出字时给占位文案。 */
+internal fun exLiveCaption(live: ExLiveAsr): String = when {
+    live.err -> live.text.ifBlank { "实时识别不可用" }
+    live.lines.isNotEmpty() -> live.lines.last().text
+    live.paused -> "已暂停"
+    else -> "实时识别中…"
+}
+
+/**
+ * 实时识别状态文案：状态本身切换仍走 [ExStateText]；「已预识别 N 秒」把数字拆成
+ * [ExAnimatedCounter]，每秒只让变化的数位轻换，整行不再每秒淡出重进，连续识别时保持稳定。
  */
 @Composable
-fun ExLiveAsrBar(state: ExUiState, send: (ExIntent) -> Unit, modifier: Modifier = Modifier) {
-    val live = state.live
-    if (!live.visible) return
-    val p = exPalette()
-    val errColor = exLiveErrColor(p)
-    val motionOn = LocalExpressiveMotion.current
-    val colorSpec = if (motionOn) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap()
-    val dotColor by animateColorAsState(
-        targetValue = if (live.err) errColor else p.primary,
-        animationSpec = colorSpec,
-        label = "liveDotColor",
-    )
-    val textColor by animateColorAsState(
-        targetValue = if (live.err) errColor else p.onSurfaceVariant,
-        animationSpec = colorSpec,
-        label = "liveTextColor",
-    )
-    val badgeBg by animateColorAsState(
-        targetValue = if (live.paused) p.onSurfaceVariant.copy(alpha = 0.10f) else p.primary.copy(alpha = 0.12f),
-        animationSpec = colorSpec,
-        label = "liveBadgeBg",
-    )
-    val badgeTint by animateColorAsState(
-        targetValue = if (live.paused) p.onSurfaceVariant else p.primary,
-        animationSpec = colorSpec,
-        label = "liveBadgeTint",
-    )
-    val progress by animateFloatAsState(
-        targetValue = live.progress.coerceIn(0f, 1f),
-        animationSpec = if (motionOn) tween(Motion.FAST, easing = Motion.Linear) else snap(),
-        label = "liveProgress",
-    )
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .exGlass(RoundedCornerShape(18.dp), 18.dp)
-            .semantics { contentDescription = "实时识别状态条" }
-            .padding(start = 14.dp, end = 4.dp, top = 2.dp, bottom = 8.dp),
-    ) {
+internal fun ExLiveStatusText(
+    live: ExLiveAsr,
+    color: Color,
+    size: TextUnit = 12.5.sp,
+    weight: FontWeight = FontWeight.SemiBold,
+    modifier: Modifier = Modifier,
+    maxLines: Int = 1,
+) {
+    val full = exLiveStatus(live)
+    val counting = !live.err && !live.paused && !live.stream && !live.tapped &&
+        live.leadSecs > 0 && live.aheadSec >= 1.0
+    if (counting) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = modifier.clearAndSetSemantics { this.text = AnnotatedString(full) },
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (live.err) {
-                Box(
-                    Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(dotColor)
-                        .semantics { contentDescription = "实时识别出错" }
-                )
-            } else {
-                ExLoadingDots(
-                    tint = dotColor,
-                    dotSize = 3.dp,
-                    dotGap = 2.6.dp,
-                    active = !live.paused,
-                    modifier = Modifier.semantics { contentDescription = "实时识别中" },
-                )
-            }
             ExText(
-                text = live.text.ifBlank { "实时识别中…" },
-                size = 12.5.sp,
-                weight = FontWeight.Medium,
-                color = textColor,
-                modifier = Modifier.weight(1f),
+                text = "实时识别 · 已预识别",
+                color = color,
+                size = size,
+                weight = weight,
+                maxLines = 1,
             )
-            if (!live.err && (live.stream || live.leadSecs > 0)) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(badgeBg)
-                        .padding(horizontal = 7.dp, vertical = 3.dp)
-                        .semantics {
-                            contentDescription = when {
-                                live.paused -> "直播已暂停，继续播放后会接着识别"
-                                live.stream -> "直播流按播放进度实时识别，没有提前量"
-                                else -> "识别进度已跑到播放前面多少秒（设置 → 实时字幕提前量）"
-                            }
-                        },
-                ) {
-                    ExText(
-                        text = when {
-                            live.paused -> "已暂停"
-                            live.stream -> "跟随直播"
-                            else -> "已提前 ${live.aheadSec.roundToInt()} 秒"
-                        },
-                        size = 11.sp,
-                        weight = FontWeight.SemiBold,
-                        color = badgeTint,
-                    )
-                }
-            }
-            if (!live.err) {
-                ExLiveBarAction(
-                    text = "复制",
-                    color = p.onSurfaceVariant,
-                    description = "复制本次实时识别的全部行（带时间戳）",
-                ) { send(ExIntent.LiveCopy) }
-            }
-            ExLiveBarAction(
-                text = if (live.err) "关闭" else "停止",
-                color = p.primary,
-                weight = FontWeight.SemiBold,
-                description = if (live.stream) "停止本次实时识别" else "停止本次实时识别并恢复原文字稿",
-            ) { send(ExIntent.LiveStop) }
+            ExAnimatedCounter(
+                value = live.aheadSec.roundToInt(),
+                prefix = " ",
+                suffix = " 秒",
+                color = color,
+                size = size,
+                weight = weight,
+            )
         }
-        if (!live.err) {
-            Spacer(Modifier.height(2.dp))
-            Box(
-                Modifier
-                    .padding(end = 10.dp)
-                    .fillMaxWidth()
-                    .height(3.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(p.onSurface.copy(alpha = 0.10f))
-            ) {
-                Box(
-                    Modifier
-                        .fillMaxWidth(progress)
-                        .height(3.dp)
-                        .background(p.primary)
-                )
-            }
-        }
+    } else {
+        ExStateText(
+            text = full,
+            color = color,
+            size = size,
+            weight = weight,
+            maxLines = maxLines,
+            modifier = modifier,
+        )
     }
 }
 
+/**
+ * 实时字幕换句：识别结果逐句追加/改写时，旧句向上淡走 4dp，新句从下方 8dp 淡入落定
+ * （[Motion.CONTENT] Decel / [Motion.FAST] Accel），与全站句带换气、状态文案切换同一套节奏。
+ * 不滚动、不弹跳、不闪光标；关闭界面动效时直接替换。高度保持目标句 maxLines，避免推挤上下控件太多。
+ */
 @Composable
-private fun ExLiveBarAction(
+internal fun ExLiveCaptionText(
     text: String,
     color: Color,
-    description: String,
-    weight: FontWeight = FontWeight.Medium,
-    onClick: () -> Unit,
+    size: TextUnit,
+    weight: FontWeight,
+    modifier: Modifier = Modifier,
+    maxLines: Int = 2,
+    lineHeight: TextUnit = TextUnit.Unspecified,
+    textAlign: TextAlign = TextAlign.Start,
+    alignment: Alignment = Alignment.CenterStart,
 ) {
-    // 命中区 ≥44dp 高（与主题其它圆钮同口径），文字紧凑居中。
+    // 还没出第一句时是持续任务：用三点活动波表达「正在识别」，其余句子仍走下面的换句动效。
+    if (text == "实时识别中…") {
+        ExThinkingText(
+            text = text,
+            modifier = modifier,
+            color = color,
+            size = size,
+            weight = weight,
+            lineHeight = lineHeight,
+            maxLines = maxLines,
+            dotSize = 4.dp,
+            dotGap = 3.5.dp,
+            dotColor = color.copy(alpha = 0.72f),
+            textAlign = textAlign,
+        )
+        return
+    }
+    if (!exMicroMotionOn()) {
+        ExText(
+            text = text,
+            modifier = modifier,
+            color = color,
+            size = size,
+            weight = weight,
+            maxLines = maxLines,
+            lineHeight = lineHeight,
+            textAlign = textAlign,
+        )
+        return
+    }
+    val lift = with(LocalDensity.current) { 8.dp.roundToPx() }
+    AnimatedContent(
+        targetState = text,
+        modifier = modifier,
+        transitionSpec = {
+            (fadeIn(tween(Motion.CONTENT, easing = Motion.Decel)) +
+                slideInVertically(tween(Motion.CONTENT, easing = Motion.Decel)) { lift }) togetherWith
+                (fadeOut(tween(Motion.FAST, easing = Motion.Accel)) +
+                    slideOutVertically(tween(Motion.FAST, easing = Motion.Accel)) { -lift / 2 })
+        },
+        contentAlignment = alignment,
+        label = "exLiveCaption",
+    ) { shown ->
+        ExText(
+            text = shown,
+            modifier = Modifier.fillMaxWidth(),
+            color = color,
+            size = size,
+            weight = weight,
+            maxLines = maxLines,
+            lineHeight = lineHeight,
+            textAlign = textAlign,
+        )
+    }
+}
+
+/** 实时识别的连续任务标记：活跃时三点活动波（620ms 循环不断流），暂停 / 关闭动效时静态变淡。 */
+@Composable
+internal fun ExLivePulseDot(
+    active: Boolean,
+    modifier: Modifier = Modifier,
+    size: Dp = 6.dp,
+    color: Color = exPalette().primary,
+) {
+    ExLoadingDots(
+        tint = if (active) color else color.copy(alpha = 0.42f),
+        modifier = modifier,
+        dotSize = (size * 0.62f).coerceAtLeast(3.dp),
+        dotGap = (size * 0.45f).coerceAtLeast(2.dp),
+        active = active,
+    )
+}
+
+/**
+ * 实时识别新追加的句子上桌：只给最新一句一次 180ms 淡入 + 8dp 上移（[Motion.CONTENT] Decel），
+ * 之后同一项不再重复播；关闭动效或首次进入会话的存量行直接静止呈现。
+ */
+@Composable
+internal fun ExLiveLineReveal(
+    animate: Boolean,
+    revealKey: Any?,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val motionOn = exMicroMotionOn()
+    val progress = remember(revealKey) { Animatable(if (animate && motionOn) 0f else 1f) }
+    LaunchedEffect(revealKey, animate, motionOn) {
+        if (animate && motionOn) {
+            progress.snapTo(0f)
+            progress.animateTo(1f, tween(Motion.CONTENT, easing = Motion.Decel))
+        } else if (progress.value != 1f) {
+            progress.snapTo(1f)
+        }
+    }
+    val liftPx = with(LocalDensity.current) { 8.dp.toPx() }
     Box(
-        modifier = Modifier
-            .height(44.dp)
-            .widthIn(min = 44.dp)
-            .clip(RoundedCornerShape(50))
-            .exClick(onClick = onClick, pressScale = 0.94f, highlight = 0.05f)
-            .semantics { contentDescription = description }
-            .padding(horizontal = 8.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        ExText(text = text, color = color, size = 12.5.sp, weight = weight)
-    }
+        modifier.graphicsLayer {
+            alpha = progress.value
+            translationY = liftPx * (1f - progress.value)
+        },
+    ) { content() }
 }
-
-/** 实时识别视图：隐藏原文字稿，逐行显示本次识别行（最新一行高亮 + ▍ 光标，自动滚到底部）；不写回文字稿。 */
-@Composable
-fun ExLiveTranscript(state: ExUiState, modifier: Modifier = Modifier) {
-    val p = exPalette()
-    val motionOn = LocalExpressiveMotion.current
-    val live = state.live
-    val lines = live.lines
-    val listState = rememberLazyListState()
-    LaunchedEffect(lines.size, motionOn) {
-        if (lines.isNotEmpty()) {
-            runCatching {
-                if (motionOn) listState.animateScrollToItem(lines.lastIndex) else listState.scrollToItem(lines.lastIndex)
-            }
-        }
-    }
-    Column(modifier = modifier.fillMaxSize()) {
-        if (live.err && live.text.isNotBlank()) {
-            ExText(
-                text = live.text,
-                color = exLiveErrColor(p),
-                size = 12.5.sp,
-                weight = FontWeight.Medium,
-                lineHeight = 19.sp,
-                maxLines = 4,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp).padding(bottom = 8.dp),
-            )
-        }
-        if (lines.isEmpty()) {
-            val emptyModifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 20.dp)
-            if (live.err) {
-                ExStateText(
-                    text = "本次会话没有识别出文字",
-                    color = p.onSurfaceVariant,
-                    size = 16.sp,
-                    weight = FontWeight.Medium,
-                    modifier = emptyModifier,
-                )
-            } else {
-                ExThinkingText(
-                    text = "实时识别中…",
-                    color = p.onSurfaceVariant,
-                    size = 16.sp,
-                    weight = FontWeight.Medium,
-                    dotSize = 9.dp,
-                    dotGap = 9.dp,
-                    modifier = emptyModifier,
-                )
-            }
-        } else {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                itemsIndexed(lines, key = { i, _ -> i }) { i, line ->
-                    ExLiveRow(line = line, active = i == lines.lastIndex, accent = p.primary, modifier = exAnimateItem())
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ExLiveRow(line: ExLiveLine, active: Boolean, accent: Color, modifier: Modifier = Modifier) {
-    val p = exPalette()
-    val spec = if (LocalExpressiveMotion.current) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap()
-    val rowBg by animateColorAsState(
-        targetValue = if (active) p.primary.copy(alpha = 0.06f) else Color.Transparent,
-        animationSpec = spec,
-        label = "liveRowBg",
-    )
-    val clockColor by animateColorAsState(
-        targetValue = if (active) accent else p.onSurfaceFaint,
-        animationSpec = spec,
-        label = "liveRowClock",
-    )
-    val textColor by animateColorAsState(
-        targetValue = if (active) p.onSurface else p.onSurfaceVariant.copy(alpha = 0.78f),
-        animationSpec = spec,
-        label = "liveRowText",
-    )
-    val sizeSpec = if (LocalExpressiveMotion.current) tween<Float>(Motion.CONTROL, easing = Motion.Std) else snap()
-    val fontSize by animateFloatAsState(
-        targetValue = if (active) 21f else 14.5f,
-        animationSpec = sizeSpec,
-        label = "liveRowFontSize",
-    )
-    val lineHeight by animateFloatAsState(
-        targetValue = if (active) 27f else 21f,
-        animationSpec = sizeSpec,
-        label = "liveRowLineHeight",
-    )
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(rowBg)
-            .padding(vertical = 10.dp, horizontal = 10.dp)
-            .semantics { selected = active },
-        verticalAlignment = Alignment.Top,
-    ) {
-        ExText(
-            text = line.clock,
-            color = clockColor,
-            size = 11.sp,
-            weight = FontWeight.SemiBold,
-            modifier = Modifier.width(42.dp).padding(top = if (active) 6.dp else 3.dp),
-        )
-        val display = buildAnnotatedString {
-            append(line.text)
-            if (active) {
-                withStyle(SpanStyle(color = accent)) { append(" ▍") }
-            }
-        }
-        Text(
-            text = display,
-            color = textColor,
-            fontSize = fontSize.sp,
-            lineHeight = lineHeight.sp,
-            fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
-            fontFamily = ExFontFamily,
-            modifier = Modifier.weight(1f),
-        )
-    }
-}
-
-/** 播放页内实时识别区：只在识别会话属于当前这一集且识别中时渲染。 */
-@Composable
-fun ExPlayerLiveSection(state: ExUiState, send: (ExIntent) -> Unit, episodeId: String?, modifier: Modifier = Modifier) {
-    if (!state.live.here(episodeId)) return
-    val p = exPalette()
-    Column(modifier = modifier.fillMaxWidth()) {
-        ExText(
-            text = "实时识别",
-            size = 12.5.sp,
-            weight = FontWeight.SemiBold,
-            letterSpacing = 0.8.sp,
-            color = p.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(8.dp))
-        ExLiveAsrBar(state, send)
-        Spacer(Modifier.height(8.dp))
-        ExLiveTranscript(
-            state = state,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(320.dp)
-                .exGlass(RoundedCornerShape(22.dp), 22.dp)
-                .padding(horizontal = 6.dp, vertical = 6.dp),
-        )
-    }
-}
-
-/** 实时识别错误色：按暗 / 亮主题取一组柔和的绯红，与主题其余色板同饱和度档位。 */
-internal fun exLiveErrColor(p: ExpressivePalette): Color =
-    if (p.dark) Color(0xFFE08B86) else Color(0xFFB0453F)

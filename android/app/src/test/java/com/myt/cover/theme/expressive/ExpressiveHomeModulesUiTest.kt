@@ -147,6 +147,8 @@ class ExpressiveHomeModulesUiTest {
 
     private fun scrollHomeTo(tag: String) {
         compose.onNodeWithTag("ex-home-list").performScrollToNode(hasTestTag(tag))
+        // 内容会滚到悬浮迷你条/底栏下方；再上推一个底栏安全区，模拟用户把目标滚到可点击位置。
+        compose.onNodeWithTag("ex-home-list").performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 560f) }
         compose.waitForIdle()
     }
 
@@ -172,10 +174,8 @@ class ExpressiveHomeModulesUiTest {
 
     @Test
     fun layout_editor_drags_removes_and_resets_modules_without_switches() {
-        launch(ExUiState(view = ExView.Settings, episodes = eps))
-        compose.onNodeWithTag("ex-home-modules-entry")
-            .performScrollTo()
-            .performSemanticsAction(SemanticsActions.OnClick)
+        launch(baseState())
+        compose.onNodeWithTag("ex-home-modules-entry").performClick()
         assertEquals(ExIntent.OpenHomeModules, intents.last())
         compose.waitForIdle()
 

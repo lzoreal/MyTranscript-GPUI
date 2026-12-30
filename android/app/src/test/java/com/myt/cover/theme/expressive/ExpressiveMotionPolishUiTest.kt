@@ -28,7 +28,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * 动效打磨回归（2026-12-28）：
- * 底栏选中指示器是全栏唯一一枚会滑动的实体（不再每格各自淡入淡出底色），进新一级页时从上一格起步滑过来；
+ * 底栏固定在页面转场之外、只保留一枚会滑动的选中指示器；切页时页面内容横滑而底栏保持锚定；
  * Hero 换片时新旧两张卡交叉过渡；首页切筛选回到顶部并让旧区段退场。
  */
 @RunWith(RobolectricTestRunner::class)
@@ -114,28 +114,50 @@ class ExpressiveMotionPolishUiTest {
     }
 
     @Test
-    fun dock_indicator_starts_from_previous_slot_when_entering_page() {
+    fun bottom_dock_stays_anchored_while_tab_pages_transition() {
         compose.mainClock.autoAdvance = false
-        val radioState = baseState().copy(view = ExView.Radio)
-        compose.setContent {
-            // 模拟「从播客页进入电台页」：新页的底栏拿到上一页槽位 0，指示器应从播客格滑到电台格。
-            CompositionLocalProvider(LocalExDockFromSlot provides 0) {
-                Box(Modifier.fillMaxWidth()) { ExDock(state = radioState, send = {}) }
-            }
-        }
-        compose.mainClock.advanceTimeByFrame()
-        val podcasts = bounds("ex-dock-podcasts")
-        val radio = bounds("ex-dock-radio")
-        val first = indicatorCenterX()
-        assertTrue(
-            "进场首帧应贴近上一格：first=$first podcasts=${podcasts.center.x} radio=${radio.center.x}",
-            first < podcasts.center.x + (radio.center.x - podcasts.center.x) * 0.6f,
-        )
+        launch(baseState().copy(view = ExView.Home))
         compose.mainClock.advanceTimeBy(600)
         compose.waitForIdle()
-        assertEquals("滑完后应停在电台格中央", radio.center.x, indicatorCenterX(), 1.5f)
-    }
+        val anchored = bounds("ex-dock-podcasts")
 
+        // 从播客切到发现：整页横滑转场期间，底栏必须固定在原位，且始终只有一枚指示器。
+        compose.runOnIdle { state = state.copy(view = ExView.Discover) }
+        var drifted = false
+        var sawTransitionFrames = 0
+        for (i in 0 until 10) {
+            compose.mainClock.advanceTimeByFrame()
+            sawTransitionFrames++
+            val now = bounds("ex-dock-podcasts")
+            if (kotlin.math.abs(now.left - anchored.left) > 0.5f || kotlin.math.abs(now.top - anchored.top) > 0.5f) {
+                drifted = true
+            }
+            compose.onAllNodesWithTag("ex-dock-indicator").assertCountEquals(1)
+        }
+        assertTrue("转场帧应被采样到", sawTransitionFrames == 10)
+        assertTrue("页面横滑转场中底栏不应跟着移动", !drifted)
+
+        compose.mainClock.advanceTimeBy(600)
+        compose.waitForIdle()
+        assertEquals("转场结束后指示器应停在发现格", bounds("ex-dock-discover").center.x, indicatorCenterX(), 1.5f)
+
+        // 进入非一级页再回来：底栏仍在且只有一个实例。
+        // 注：autoAdvance=false 下 waitForIdle 不会自动推进动画帧；这里逐帧推进到淡出/落位完成，
+        // 避免单次 advanceTimeBy 只触发起始帧导致后续 Radio 状态尚未组合的时序抖动。
+        compose.runOnIdle { state = state.copy(view = ExView.Me) }
+        repeat(60) { compose.mainClock.advanceTimeByFrame() }
+        compose.waitForIdle()
+        compose.onAllNodesWithTag("ex-dock-indicator").assertCountEquals(1)
+        compose.runOnIdle { state = state.copy(view = ExView.Radio) }
+        val radio = bounds("ex-dock-radio")
+        for (i in 0 until 90) {
+            compose.mainClock.advanceTimeByFrame()
+            if (kotlin.math.abs(indicatorCenterX() - radio.center.x) < 1.5f) break
+        }
+        compose.waitForIdle()
+        compose.onAllNodesWithTag("ex-dock-indicator").assertCountEquals(1)
+        assertEquals(radio.center.x, indicatorCenterX(), 1.5f)
+    }
     @Test
     fun full_app_keeps_one_indicator_per_page_at_the_active_slot() {
         launch(baseState())

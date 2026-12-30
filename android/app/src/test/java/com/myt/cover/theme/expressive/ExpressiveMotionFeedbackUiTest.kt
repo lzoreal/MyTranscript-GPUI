@@ -162,8 +162,8 @@ class ExpressiveMotionFeedbackUiTest {
         compose.onNodeWithTag("ex-toast").assertExists()
         compose.onNodeWithText("已加入播放队列").assertExists()
 
-        // 停留 2300ms + 退场 100ms 后自动收起
-        compose.mainClock.advanceTimeBy(2800)
+        // 停留 3000ms + 退场 150ms 后自动收起
+        compose.mainClock.advanceTimeBy(3500)
         compose.waitForIdle()
         compose.onNodeWithTag("ex-toast").assertDoesNotExist()
         compose.onAllNodesWithText("已加入播放队列").assertCountEquals(0)

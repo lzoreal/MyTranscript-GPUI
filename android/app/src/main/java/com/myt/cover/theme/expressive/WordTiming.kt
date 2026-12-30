@@ -2,6 +2,40 @@ package com.myt.cover.theme.expressive
 
 import com.myt.cover.model.WordTime
 
+/**
+ * 句内连续语音进度（0..1）：有逐词时间时按当前词的起止插值推进（当前词走完 1/词数），
+ * 无词级时间时退回整句线性时间。供播放页歌词条按逐词位置滚动，而不是按固定速度匀速跑马灯。
+ */
+internal fun transcriptSpeechFraction(
+    words: List<WordTime>,
+    clockSec: Double,
+    lineStartSec: Double,
+    lineEndSec: Double,
+): Float {
+    if (words.isEmpty()) {
+        val span = lineEndSec - lineStartSec
+        if (span <= 0.0) return 0f
+        return ((clockSec - lineStartSec) / span).coerceIn(0.0, 1.0).toFloat()
+    }
+    val timed = words.any { it.endSec > it.startSec }
+    if (!timed) {
+        val span = lineEndSec - lineStartSec
+        if (span <= 0.0) return 0f
+        return ((clockSec - lineStartSec) / span).coerceIn(0.0, 1.0).toFloat()
+    }
+    if (clockSec < words.first().startSec) return 0f
+    var idx = 0
+    for (i in words.indices) {
+        if (clockSec >= words[i].startSec) idx = i else break
+    }
+    val start = words[idx].startSec
+    val nextStart = words.getOrNull(idx + 1)?.startSec?.takeIf { it > start }
+    val ownEnd = words[idx].endSec.takeIf { it > start }
+    val end = nextStart ?: ownEnd ?: (start + 0.5)
+    val within = ((clockSec - start) / (end - start)).coerceIn(0.0, 1.0)
+    return ((idx + within) / words.size).coerceIn(0.0, 1.0).toFloat()
+}
+
 /** 句末之后再亮一小段时间的容差（同 Windows `reader_full.rs` / `words.rs` 口径）。 */
 internal const val SPEECH_END_TOLERANCE_SEC = 0.35
 

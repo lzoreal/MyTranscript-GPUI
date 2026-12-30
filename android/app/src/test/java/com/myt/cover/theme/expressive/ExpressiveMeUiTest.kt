@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -129,6 +130,16 @@ class ExpressiveMeUiTest {
         compose.onNodeWithText("浏览").assertExists()
         compose.onAllNodesWithText("发现").onFirst().assertExists()
         compose.onAllNodesWithText("电台").onFirst().assertExists() // 分组行 + 底栏「电台」
+    }
+
+    @Test
+    fun header_and_body_share_page_gutter() {
+        launch(ExUiState(view = ExView.Me, episodes = emptyList(), nowPlayingId = null, isPlaying = false, me = sampleMe()))
+        val titleLeft = compose.onNodeWithText("我的").getUnclippedBoundsInRoot().left.value
+        val bodyLeft = compose.onNodeWithText("本月收听").getUnclippedBoundsInRoot().left.value
+        // 标题与正文同一 16dp 页边距：头栏不再叠加第二层横向内边距。
+        assertEquals(bodyLeft, titleLeft, 1f)
+        assertEquals(ExPageGutter.value, bodyLeft, 0.5f)
     }
 
     @Test

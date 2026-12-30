@@ -416,6 +416,174 @@ class ThemeStoreTest {
     }
 
     @Test
+    fun readonlyThemeRejectsOverwriteEditDeleteAndAssetWrites() {
+        val locked = paper.replace("\"author\": \"me\",", "\"author\": \"me\",\n          \"readonly\": true,")
+        val imported = ThemeStore.importTheme(app, locked.toByteArray())
+        assertTrue(imported.error, imported.ok)
+        val stored = ThemeStore.theme("morning-paper")!!
+        assertTrue(stored.readonly)
+
+        val edited = locked.replace("晨间纸张", "改名")
+        assertFalse(ThemeStore.updateThemeJson(app, "morning-paper", edited).ok)
+        assertTrue(ThemeStore.lastError!!.contains("只读"))
+        assertEquals("晨间纸张", ThemeStore.theme("morning-paper")!!.name)
+
+        assertFalse(ThemeStore.remove(app, "morning-paper"))
+        assertNotNull(ThemeStore.theme("morning-paper"))
+
+        val rel = ThemeStore.addAsset(app, "morning-paper", "x.png", "x".toByteArray())
+        assertNull(rel)
+        assertTrue(ThemeStore.lastError!!.contains("只读"))
+
+        val bundle = zip(
+            "theme.json" to withAsset.replace("\"name\": \"纸张主题包\",", "\"name\": \"纸张主题包\", \"readonly\": true,").encodeToByteArray(),
+            "assets/backgrounds/bg.png" to "bg".toByteArray(),
+            "assets/cards/nine.png" to "nine".toByteArray(),
+        )
+        assertTrue(ThemeStore.importTheme(app, bundle).ok)
+        assertFalse(ThemeStore.removeAsset(app, "paper-pack", "backgrounds/bg.png"))
+        assertNotNull(ThemeStore.assetFile(app, "paper-pack", "backgrounds/bg.png")?.takeIf { it.exists() })
+        assertEquals(0, ThemeStore.removeUnusedAssets(app, "paper-pack"))
+        // 覆盖导入只读主题被拒绝，旧内容不变。
+        val overwrite = ThemeStore.importTheme(app, zip(
+            "theme.json" to withAsset.replace("纸张主题包", "覆盖").encodeToByteArray(),
+            "assets/backgrounds/bg.png" to "new".toByteArray(),
+            "assets/cards/nine.png" to "new".toByteArray(),
+        ))
+        assertFalse(overwrite.ok)
+        assertTrue(overwrite.error!!.contains("只读"))
+        assertEquals("纸张主题包", ThemeStore.theme("paper-pack")!!.name)
+        assertEquals("bg", ThemeStore.assetFile(app, "paper-pack", "backgrounds/bg.png")!!.readText())
+
+        // 同步也不覆盖只读主题。
+        assertEquals(0, ThemeStore.applySyncLibrary(app, listOf("paper-pack" to withAsset.replace("纸张主题包", "同步覆盖")), "paper-pack"))
+        assertEquals("纸张主题包", ThemeStore.theme("paper-pack")!!.name)
+    }
+
+    @Test
+    fun archiveExportsAndImportsMultipleThemesWithOptionalEncryption() {
+        val bundle = zip(
+            "theme.json" to withAsset.toByteArray(),
+            "assets/backgrounds/bg.png" to "bg".toByteArray(),
+            "assets/cards/nine.png" to "nine".toByteArray(),
+        )
+        assertTrue(ThemeStore.importTheme(app, bundle).ok)
+        assertTrue(ThemeStore.importTheme(app, night.toByteArray()).ok)
+        ThemeStore.activate(app, "paper-pack")
+
+        // 明文多主题归档。
+        val plain = ThemeStore.exportArchive(app)
+        assertNotNull(plain)
+        assertEquals("myt-theme-archive", JSONObject(plain!!).getString("format"))
+        assertEquals(2, JSONObject(plain).getJSONArray("themes").length())
+        assertEquals("paper-pack", JSONObject(plain).getString("active"))
+        assertTrue(plain.contains("morning-paper") || JSONObject(plain).getJSONArray("themes").length() == 2)
+
+        // 加密归档：信封结构与 mt-core 一致，错误密码/缺密码拒绝。
+        val encrypted = ThemeStore.exportArchive(app, password = "secret")
+        assertNotNull(encrypted)
+        val env = JSONObject(encrypted!!)
+        assertEquals("myt-theme-envelope", env.getString("format"))
+        assertEquals(1, env.getInt("version"))
+        assertEquals("pbkdf2-hmac-sha256", env.getString("kdf"))
+        assertEquals(60000, env.getInt("iterations"))
+        assertEquals("aes-256-ctr", env.getString("cipher"))
+        assertEquals("hmac-sha256", env.getString("mac"))
+        assertFalse(encrypted.contains("paper-pack"))
+        assertFalse(encrypted.contains("晨间纸张"))
+
+        ThemeStore.resetForTests(app)
+        val noPwd = ThemeStore.importArchive(app, encrypted, null)
+        assertFalse(noPwd.ok)
+        val wrong = ThemeStore.importArchive(app, encrypted, "wrong")
+        assertFalse(wrong.ok)
+        assertTrue(wrong.error!!.contains("密码"))
+
+        val ok = ThemeStore.importArchive(app, encrypted, "secret")
+        assertTrue(ok.error, ok.ok)
+        assertEquals(2, ok.count)
+        assertEquals("paper-pack", ok.activeId)
+        assertEquals(setOf("night-study", "paper-pack"), ThemeStore.state.themes.map { it.id }.toSet())
+        assertEquals("bg", ThemeStore.assetFile(app, "paper-pack", "backgrounds/bg.png")!!.readText())
+        assertEquals("nine", ThemeStore.assetFile(app, "paper-pack", "cards/nine.png")!!.readText())
+        assertEquals("paper-pack", ThemeStore.state.activeId)
+
+        // 标记只读后导出 → 导入保留只读并可冷启动读取。
+        val ro = ThemeStore.exportArchive(app, markReadonly = true)
+        assertNotNull(ro)
+        ThemeStore.resetForTests(app)
+        val imported = ThemeStore.importArchive(app, ro!!)
+        assertTrue(imported.error, imported.ok)
+        assertTrue(ThemeStore.state.themes.all { it.readonly })
+        ThemeStore.resetForTestsKeepData()
+        ThemeStore.ensure(app)
+        assertTrue(ThemeStore.state.themes.all { it.readonly })
+        assertFalse(ThemeStore.remove(app, "paper-pack"))
+        // 已存在只读主题时，导入同名归档整体拒绝且不落盘新主题。
+        val bad = ThemeStore.importArchive(app, plain)
+        assertFalse(bad.ok)
+        assertTrue(bad.error!!.contains("只读"))
+        assertEquals(2, ThemeStore.state.themes.size)
+    }
+
+    @Test
+    fun archiveRejectsTamperedAssetAndDuplicateIds() {
+        assertTrue(ThemeStore.importTheme(app, paper.toByteArray()).ok)
+        val plain = ThemeStore.exportArchive(app)!!
+        val arc = JSONObject(plain)
+        val entry = arc.getJSONArray("themes").getJSONObject(0)
+        entry.put("spec", JSONObject(paper.replace("#1c1a16", "1c1a16")))
+        assertFalse(ThemeStore.importArchive(app, arc.toString()).ok)
+
+        // 资源缺失/摘要不符拒绝。
+        val bundle = zip(
+            "theme.json" to withAsset.toByteArray(),
+            "assets/backgrounds/bg.png" to "bg".toByteArray(),
+            "assets/cards/nine.png" to "nine".toByteArray(),
+        )
+        ThemeStore.resetForTests(app)
+        assertTrue(ThemeStore.importTheme(app, bundle).ok)
+        val withAssets = JSONObject(ThemeStore.exportArchive(app)!!)
+        val assets = withAssets.getJSONArray("themes").getJSONObject(0).getJSONObject("assets")
+        assets.remove("backgrounds/bg.png")
+        val bad = ThemeStore.importArchive(app, withAssets.toString())
+        assertFalse(bad.ok)
+        assertTrue(bad.error!!.contains("缺少资源"))
+    }
+
+    @Test
+    fun resourceCenterCountsUnusedDeclaredAndCleanupRemovesThem() {
+        val bundle = zip(
+            "theme.json" to withAsset.toByteArray(),
+            "assets/backgrounds/bg.png" to "bg".toByteArray(),
+            "assets/cards/nine.png" to "nine".toByteArray(),
+        )
+        assertTrue(ThemeStore.importTheme(app, bundle).ok)
+        // 新增一个声明了但未被背景/卡片引用的图片资源。
+        val rel = ThemeStore.addAsset(app, "paper-pack", "hero.png", "hero".toByteArray())
+        assertEquals("imports/hero.png", rel)
+        val stray = File(app.filesDir, "themes/paper-pack/assets/stray.bin")
+        stray.parentFile.mkdirs()
+        stray.writeBytes("x".toByteArray())
+
+        val center = ThemeStore.resourceCenter(app)
+        assertEquals(1, center.themeCount)
+        assertEquals(3, center.declaredCount)
+        assertEquals(1, center.unusedDeclaredCount)
+        assertEquals(4, center.diskFiles)
+
+        assertEquals(2, ThemeStore.cleanupResources(app))
+        assertNull(ThemeStore.assetFile(app, "paper-pack", "imports/hero.png")?.takeIf { it.exists() })
+        assertFalse(stray.exists())
+        assertNotNull(ThemeStore.assetFile(app, "paper-pack", "backgrounds/bg.png")?.takeIf { it.exists() })
+        assertNotNull(ThemeStore.assetFile(app, "paper-pack", "cards/nine.png")?.takeIf { it.exists() })
+        val after = ThemeStore.resourceCenter(app)
+        assertEquals(2, after.declaredCount)
+        assertEquals(0, after.unusedDeclaredCount)
+        assertEquals(2, after.diskFiles)
+    }
+
+    @Test
     fun bindShowPersistsAndSurvivesReloadWhileOnlyAffectingBoundShow() {
         assertTrue(ThemeStore.importTheme(app, paper.toByteArray()).ok)
         assertTrue(ThemeStore.importTheme(app, night.toByteArray()).ok)

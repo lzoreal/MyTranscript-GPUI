@@ -1989,6 +1989,7 @@ class ExpressiveDemoController(
         } else s
         // ---- 设置：悬浮字幕 / 广告区间跳过 ----
         is ExIntent.SetModuleFloat -> s.copy(moduleFloat = intent.on)
+        is ExIntent.SetModuleAodLyrics -> s.copy(extras = s.extras.copy(moduleAodLyrics = intent.on))
         is ExIntent.SetSkipAds -> if (s.view == ExView.EpisodeDetail) withPanels(s.copy(skipAds = intent.on)) else s.copy(skipAds = intent.on)
         is ExIntent.SetSkipLevel -> {
             val next = s.copy(skipLevelKey = intent.level.key)

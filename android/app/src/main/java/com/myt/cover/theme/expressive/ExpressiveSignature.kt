@@ -100,10 +100,10 @@ internal fun ExCoverStage(
                     // 位移取自 [Signature.swapOffsetDp]：新集从下方 ≤18dp 落位，旧集抬走 ≤18dp，渐隐渐显。
                     val inT = slideInVertically(tween(Motion.BASE, easing = Motion.Decel)) {
                         with(density) { Signature.swapOffsetDp(0f, incoming = true).dp.roundToPx() }
-                    } + fadeIn(tween(Motion.CONTROL))
+                    } + fadeIn(tween(Motion.CONTROL, easing = Motion.Decel))
                     val outT = slideOutVertically(tween(Motion.EXIT, easing = Motion.Accel)) {
                         with(density) { Signature.swapOffsetDp(1f, incoming = false).dp.roundToPx() }
-                    } + fadeOut(tween(Motion.FAST))
+                    } + fadeOut(tween(Motion.FAST, easing = Motion.Accel))
                     inT togetherWith outT
                 },
                 label = "exCoverSwap",

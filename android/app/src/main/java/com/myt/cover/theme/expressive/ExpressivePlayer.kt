@@ -523,7 +523,7 @@ private fun ExpressiveTransportRow(
         val playActive = state.isPlaying || state.playStarting
         val playCorner by animateDpAsState(
             targetValue = if (playActive) 22.dp else 34.dp,
-            animationSpec = if (motionOn) tween(260) else snap(),
+            animationSpec = if (motionOn) tween(Motion.BASE, easing = Motion.Std) else snap(),
             label = "exPlayCorner",
         )
         Row(
@@ -667,7 +667,7 @@ private fun ExPlayerExpressive(
                 coverModifier = { shown -> Modifier.fillMaxSize().exCoverMorph(shown.show) },
             )
             Spacer(Modifier.height(16.dp))
-            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = ExPageGutter)) {
                 // 信息行（对齐 ExpressiveTrackInfoRow）：左侧标题 18sp SemiBold + 节目名 13sp；
                 // 右侧 48dp 圆底喜欢键（未选 surfaceContainerHigh/onSurfaceVariant，选中 primary/onPrimary）。
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -681,6 +681,18 @@ private fun ExPlayerExpressive(
                         )
                         Spacer(Modifier.height(2.dp))
                         ExText(showLine, size = 13.sp, weight = FontWeight.Normal, color = p.onSurfaceVariant)
+                        if (state.live.here(ep.id)) {
+                            Spacer(Modifier.height(4.dp))
+                            ExLiveCaptionText(
+                                text = exLiveCaption(state.live),
+                                size = 14.sp,
+                                weight = FontWeight.SemiBold,
+                                color = if (state.live.err) p.onSurfaceVariant else p.primary,
+                                maxLines = 2,
+                                lineHeight = 20.sp,
+                                alignment = Alignment.TopStart,
+                            )
+                        }
                     }
                     Spacer(Modifier.width(12.dp))
                     val motionOn = LocalExpressiveMotion.current
@@ -731,8 +743,6 @@ private fun ExPlayerExpressive(
                 ExpressiveTransportRow(state, send)
                 Spacer(Modifier.height(14.dp))
                 FootRow(state, send, includeTranscript = false)
-                Spacer(Modifier.height(8.dp))
-                ExPlayerLiveSection(state, send, ep.id, Modifier.padding(horizontal = 2.dp).padding(bottom = 4.dp))
                 Spacer(Modifier.height(10.dp))
             }
         }
@@ -771,7 +781,7 @@ private fun ExPlayerClassic(
                 coverModifier = { shown -> Modifier.fillMaxSize().exCoverMorph(shown.show) },
             )
             Spacer(Modifier.height(26.dp))
-            Box(Modifier.fillMaxWidth().padding(horizontal = 22.dp)) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = ExPageGutter)) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 38.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -786,18 +796,29 @@ private fun ExPlayerClassic(
                     )
                     Spacer(Modifier.height(4.dp))
                     ExText(showLine, size = 12.5.sp, weight = FontWeight.SemiBold, color = p.onSurfaceVariant, textAlign = TextAlign.Center)
+                    if (state.live.here(ep.id)) {
+                        Spacer(Modifier.height(4.dp))
+                        ExLiveCaptionText(
+                            text = exLiveCaption(state.live),
+                            size = 14.sp,
+                            weight = FontWeight.SemiBold,
+                            color = if (state.live.err) p.onSurfaceVariant else p.primary,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            lineHeight = 20.sp,
+                            alignment = Alignment.Center,
+                        )
+                    }
                 }
                 Box(Modifier.align(Alignment.TopEnd)) { HeartButton(state.liked, send, size = 40.dp, iconSize = 19.dp) }
             }
             Spacer(Modifier.height(18.dp))
-            Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = ExPageGutter)) {
                 PlayerProgress(state, send)
                 Spacer(Modifier.height(12.dp))
                 FiveKeyTransport(state, send)
                 Spacer(Modifier.height(14.dp))
                 FootRow(state, send, includeTranscript = false)
-                Spacer(Modifier.height(6.dp))
-                ExPlayerLiveSection(state, send, ep.id, Modifier.padding(horizontal = 2.dp).padding(bottom = 4.dp))
                 Spacer(Modifier.height(10.dp))
             }
         }
@@ -824,7 +845,7 @@ private fun ExPlayerCircle(
         }
         if (!state.isPlaying) return@LaunchedEffect
         while (true) {
-            rotation.animateTo(rotation.value + 360f, tween(48000, easing = LinearEasing))
+            rotation.animateTo(rotation.value + 360f, tween(Motion.SPIN_LOOP, easing = Motion.Linear))
         }
     }
     val showLine = listOf(ep.show.name, ep.numberLabel).filter { it.isNotEmpty() }.joinToString(" · ")
@@ -866,7 +887,7 @@ private fun ExPlayerCircle(
                 }
             }
             Spacer(Modifier.height(24.dp))
-            Box(Modifier.fillMaxWidth().padding(horizontal = 22.dp)) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = ExPageGutter)) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 38.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -881,18 +902,29 @@ private fun ExPlayerCircle(
                     )
                     Spacer(Modifier.height(4.dp))
                     ExText(showLine, size = 12.5.sp, weight = FontWeight.SemiBold, color = p.onSurfaceVariant, textAlign = TextAlign.Center)
+                    if (state.live.here(ep.id)) {
+                        Spacer(Modifier.height(4.dp))
+                        ExLiveCaptionText(
+                            text = exLiveCaption(state.live),
+                            size = 14.sp,
+                            weight = FontWeight.SemiBold,
+                            color = if (state.live.err) p.onSurfaceVariant else p.primary,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            lineHeight = 20.sp,
+                            alignment = Alignment.Center,
+                        )
+                    }
                 }
                 Box(Modifier.align(Alignment.TopEnd)) { HeartButton(state.liked, send, size = 40.dp, iconSize = 19.dp) }
             }
             Spacer(Modifier.height(18.dp))
-            Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = ExPageGutter)) {
                 PlayerProgress(state, send)
                 Spacer(Modifier.height(12.dp))
                 FiveKeyTransport(state, send)
                 Spacer(Modifier.height(12.dp))
                 FootRow(state, send, includeTranscript = false)
-                Spacer(Modifier.height(6.dp))
-                ExPlayerLiveSection(state, send, ep.id, Modifier.padding(horizontal = 2.dp).padding(bottom = 4.dp))
                 Spacer(Modifier.height(10.dp))
             }
         }
@@ -979,6 +1011,20 @@ private fun ExPlayerImmersive(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
             )
+            if (state.live.here(ep.id)) {
+                Spacer(Modifier.height(4.dp))
+                ExLiveCaptionText(
+                    text = exLiveCaption(state.live),
+                    size = 15.sp,
+                    weight = FontWeight.SemiBold,
+                    color = if (state.live.err) p.onSurfaceVariant else p.onSurface,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    lineHeight = 21.sp,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
+                    alignment = Alignment.Center,
+                )
+            }
             Spacer(Modifier.height(20.dp))
             Column(Modifier.fillMaxWidth().padding(horizontal = 26.dp)) {
                 PlayerProgress(
@@ -1003,8 +1049,6 @@ private fun ExPlayerImmersive(
                 )
                 Spacer(Modifier.height(14.dp))
                 FootRow(state, send, includeTranscript = true)
-                Spacer(Modifier.height(6.dp))
-                ExPlayerLiveSection(state, send, ep.id, Modifier.padding(horizontal = 2.dp).padding(bottom = 4.dp))
                 Spacer(Modifier.height(10.dp))
             }
         }
