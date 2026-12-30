@@ -31,6 +31,14 @@ fn old_docs_have_empty_theme_library() {
     });
 }
 
+/// 老档没有无障碍显示选项：默认关闭高对比、墨水屏，字体缩放为 1.0。
+#[test]
+fn old_docs_have_default_accessibility_options() {
+    assert_old_docs_default("high_contrast", |s| !s.high_contrast);
+    assert_old_docs_default("eink", |s| !s.eink);
+    assert_old_docs_default("font_scale", |s| (s.font_scale - 1.0).abs() < f32::EPSILON);
+}
+
 /// 主题库能随存档往返，并在合并另一台设备存档时按 id 取并集（不覆盖本地同名主题）。
 #[test]
 fn theme_library_roundtrips_and_merges_by_id() {
