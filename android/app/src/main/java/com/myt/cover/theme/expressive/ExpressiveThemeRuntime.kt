@@ -617,8 +617,9 @@ fun ExThemeEffects(modifier: Modifier = Modifier) {
                 val maxH = h * 0.22f
                 for (i in 0 until bars) {
                     val x = i.toFloat() / bars
-                    val amp = 0.35f + 0.35f * kotlin.math.sin(x * 4f * Math.PI.toFloat() + phase * 2f * Math.PI.toFloat())
-                        + 0.20f * kotlin.math.sin(x * 10f * Math.PI.toFloat() - phase * 4f * Math.PI.toFloat())
+                    val amp = 0.35f +
+                        0.35f * kotlin.math.sin(x * 4f * Math.PI.toFloat() + phase * 2f * Math.PI.toFloat()) +
+                        0.20f * kotlin.math.sin(x * 10f * Math.PI.toFloat() - phase * 4f * Math.PI.toFloat())
                     val bh = maxH * amp.coerceIn(0f, 1f) * 0.7f + 2.dp.toPx()
                     drawRect(
                         color = barColor,

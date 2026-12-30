@@ -35,7 +35,9 @@ internal class XiaomiAurogonNetworkGate(context: Context) {
     fun setXmsfBlocked(blocked: Boolean): Boolean {
         val manager = connectivityManager
         val uid = resolveXmsfUid()
-        if (manager == null || uid == null || !isSupported()) return false
+        if (manager == null || uid == null || Build.VERSION.SDK_INT < 28 || !isSupported()) {
+            return false
+        }
         if (blocked) blockedByThisInstance = true
         return try {
             HiddenApiBypass.invoke(
@@ -56,17 +58,20 @@ internal class XiaomiAurogonNetworkGate(context: Context) {
     @Synchronized
     fun restoreIfNeeded(): Boolean = !blockedByThisInstance || setXmsfBlocked(false)
 
-    private fun hasAurogonMethod(): Boolean = try {
-        val method: Method = HiddenApiBypass.getDeclaredMethod(
-            ConnectivityManager::class.java,
-            "updateAurogonUidRule",
-            Int::class.javaPrimitiveType!!,
-            Boolean::class.javaPrimitiveType!!,
-        )
-        method.returnType == Void.TYPE
-    } catch (error: Throwable) {
-        Log.i(TAG, "HyperOS Aurogon API is unavailable", error)
-        false
+    private fun hasAurogonMethod(): Boolean {
+        if (Build.VERSION.SDK_INT < 28) return false
+        return try {
+            val method: Method = HiddenApiBypass.getDeclaredMethod(
+                ConnectivityManager::class.java,
+                "updateAurogonUidRule",
+                Int::class.javaPrimitiveType!!,
+                Boolean::class.javaPrimitiveType!!,
+            )
+            method.returnType == Void.TYPE
+        } catch (error: Throwable) {
+            Log.i(TAG, "HyperOS Aurogon API is unavailable", error)
+            false
+        }
     }
 
     private fun resolveXmsfUid(): Int? {

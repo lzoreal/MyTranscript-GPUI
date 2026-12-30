@@ -212,15 +212,18 @@ class XiaomiFocusLyricPublisher(context: Context) : XiaomiFocusLyricSink {
         return resolved
     }
 
-    private fun readHyperOsVersionName(): String = runCatching {
-        HiddenApiBypass.invoke(
-            Class.forName("android.os.SystemProperties"),
-            null,
-            "get",
-            "ro.mi.os.version.name",
-            "",
-        ) as? String ?: ""
-    }.getOrDefault("")
+    private fun readHyperOsVersionName(): String {
+        if (Build.VERSION.SDK_INT < 28) return ""
+        return runCatching {
+            HiddenApiBypass.invoke(
+                Class.forName("android.os.SystemProperties"),
+                null,
+                "get",
+                "ro.mi.os.version.name",
+                "",
+            ) as? String ?: ""
+        }.getOrDefault("")
+    }
 
     companion object {
         private const val TAG = "XiaomiAodLyrics"
