@@ -55,9 +55,29 @@ class ExpressiveRadioUiTest {
     private var state by mutableStateOf(ExUiState())
 
     private val stations = listOf(
-        ExStation(id = "s1", name = "BBC Radio 4", meta = "英国 · 谈话 · 文化"),
-        ExStation(id = "s2", name = "KEXP 90.3 FM", meta = "美国 · 独立音乐"),
-        ExStation(id = "s3", name = "FIP", meta = "法国 · 音乐 · 爵士", isLive = true),
+        ExStation(id = "s1", name = "BBC Radio 4", meta = "英国 · 谈话 · 文化", countryCode = "GB", language = "english"),
+        ExStation(id = "s2", name = "KEXP 90.3 FM", meta = "美国 · 独立音乐", countryCode = "US", language = "english"),
+        ExStation(id = "s3", name = "FIP", meta = "法国 · 音乐 · 爵士", countryCode = "FR", language = "french", isLive = true),
+    )
+
+    private fun filteredStations(country: String, language: String): List<ExStation> =
+        stations.filter { st ->
+            (country.isBlank() || st.countryCode.equals(country, ignoreCase = true)) &&
+                (language.isBlank() || st.language.split(',').any { it.trim().equals(language, ignoreCase = true) })
+        }
+
+    private fun ExUiState.withRadioFilter(
+        country: String = radioCountryCode,
+        language: String = radioLanguage,
+        countryFacets: List<ExFacet> = radioCountryFacets,
+        languageFacets: List<ExFacet> = radioLanguageFacets,
+    ): ExUiState = copy(
+        extras = extras.copy(
+            radioCountryCode = country,
+            radioLanguage = language,
+            radioCountryFacets = countryFacets,
+            radioLanguageFacets = languageFacets,
+        )
     )
 
     private fun radioState() = ExUiState(
@@ -120,8 +140,21 @@ class ExpressiveRadioUiTest {
             radioStations = when (i.key) {
                 ExRadioCat.Favorites.key -> stations.filter { it.isFavorite }
                 ExRadioCat.Mine.key -> stations.filter { it.id.startsWith("custom:") }
-                else -> stations
+                else -> filteredStations(s.radioCountryCode, s.radioLanguage)
             },
+        )
+        ExIntent.OpenRadioCountryFilter -> s.copy(sheet = ExSheet.RadioCountry)
+        ExIntent.OpenRadioLanguageFilter -> s.copy(sheet = ExSheet.RadioLanguage)
+        is ExIntent.SetRadioCountry -> s.withRadioFilter(country = i.code).copy(
+            sheet = ExSheet.None,
+            radioStations = filteredStations(i.code, s.radioLanguage),
+        )
+        is ExIntent.SetRadioLanguage -> s.withRadioFilter(language = i.language).copy(
+            sheet = ExSheet.None,
+            radioStations = filteredStations(s.radioCountryCode, i.language),
+        )
+        ExIntent.ClearRadioFilter -> s.withRadioFilter(country = "", language = "").copy(
+            radioStations = filteredStations("", ""),
         )
         is ExIntent.OpenStation -> s.copy(
             sheet = ExSheet.Station,
@@ -775,6 +808,85 @@ class ExpressiveRadioUiTest {
         assertEquals(ExIntent.CloseSheet, intents.last())
         assertEquals(ExSheet.None, state.sheet)
         assertFalse(state.sheet == ExSheet.AddStation)
+    }
+
+    @Test
+    fun radio_filter_chips_select_country_language_and_clear() {
+        launch(
+            radioState().withRadioFilter(
+                countryFacets = listOf(ExFacet("GB", 1), ExFacet("US", 1), ExFacet("FR", 1)),
+                languageFacets = listOf(ExFacet("english", 2), ExFacet("french", 1)),
+            )
+        )
+        compose.onNodeWithTag("ex-radio-filter-country").assertExists()
+        compose.onNodeWithTag("ex-radio-filter-language").assertExists()
+        compose.onAllNodesWithTag("ex-radio-filter-clear").assertCountEquals(0)
+
+        // 选国家：浮层点选后写入筛选并收起。
+        compose.onNodeWithTag("ex-radio-filter-country").performClick()
+        assertEquals(ExIntent.OpenRadioCountryFilter, intents.last())
+        compose.onNodeWithContentDescription("关闭国家/地区").assertExists()
+        compose.onNodeWithTag("ex-radio-filter-option-US").performClick()
+        assertEquals(ExIntent.SetRadioCountry("US"), intents.last())
+        assertEquals(ExSheet.None, state.sheet)
+        assertEquals("US", state.radioCountryCode)
+        assertEquals(listOf("s2"), state.radioStations.map { it.id })
+        compose.onNodeWithText("国家/地区 · 美国").assertExists()
+        compose.onNodeWithTag("ex-radio-filter-clear").assertExists()
+        compose.onNodeWithTag("ex-radio-list").performScrollToNode(hasTestTag("ex-station-row-s2"))
+        compose.onNodeWithTag("ex-station-row-s2").assertExists()
+        compose.onAllNodesWithTag("ex-station-row-s1").assertCountEquals(0)
+
+        // 再选语言：与国家取交集，可同时显示两个激活筛选。
+        compose.onNodeWithTag("ex-radio-list").performScrollToNode(hasTestTag("ex-radio-filter-language"))
+        compose.onNodeWithTag("ex-radio-filter-language").performClick()
+        assertEquals(ExIntent.OpenRadioLanguageFilter, intents.last())
+        compose.onNodeWithContentDescription("关闭语言").assertExists()
+        compose.onNodeWithTag("ex-radio-filter-option-english").performClick()
+        assertEquals(ExIntent.SetRadioLanguage("english"), intents.last())
+        assertEquals("english", state.radioLanguage)
+        assertEquals(listOf("s2"), state.radioStations.map { it.id })
+        compose.onNodeWithText("语言 · 英语").assertExists()
+
+        // 清除：两个筛选一起复位，重开浮层时选中项回到「全部」。
+        compose.onNodeWithTag("ex-radio-filter-clear").performClick()
+        assertEquals(ExIntent.ClearRadioFilter, intents.last())
+        assertEquals("", state.radioCountryCode)
+        assertEquals("", state.radioLanguage)
+        assertEquals(stations.map { it.id }, state.radioStations.map { it.id })
+        compose.onAllNodesWithTag("ex-radio-filter-clear").assertCountEquals(0)
+        compose.onNodeWithTag("ex-radio-filter-country").performClick()
+        compose.onNodeWithTag("ex-radio-filter-all").assertExists()
+    }
+
+    @Test
+    fun radio_filter_sheet_search_filters_options_and_selection_updates_empty_hint() {
+        launch(
+            radioState().withRadioFilter(
+                countryFacets = listOf(ExFacet("US", 10), ExFacet("GB", 8), ExFacet("DE", 6)),
+            ).copy(sheet = ExSheet.RadioCountry)
+        )
+        compose.onNodeWithContentDescription("搜索国家/地区").performClick()
+        compose.onNodeWithContentDescription("搜索国家/地区").performTextInput("德国")
+        compose.onAllNodesWithTag("ex-radio-filter-option-US").assertCountEquals(0)
+        compose.onAllNodesWithTag("ex-radio-filter-option-GB").assertCountEquals(0)
+        compose.onNodeWithTag("ex-radio-filter-option-DE").assertExists()
+        compose.onNodeWithTag("ex-radio-filter-option-DE").performClick()
+        assertEquals(ExIntent.SetRadioCountry("DE"), intents.last())
+        assertEquals("DE", state.radioCountryCode)
+        assertEquals(ExSheet.None, state.sheet)
+        assertTrue(state.radioStations.isEmpty())
+        compose.onNodeWithText("没有符合筛选的电台").assertExists()
+        // 筛选态下不属于目录结果的横架隐藏，只保留换台与电台列表。
+        compose.onAllNodesWithTag("ex-radio-fav-shelf").assertCountEquals(0)
+        compose.onAllNodesWithTag("ex-radio-cat-grid").assertCountEquals(0)
+    }
+
+    @Test
+    fun radio_filter_chips_hidden_for_favorites_and_mine() {
+        launch(radioState().copy(radioCategory = ExRadioCat.Favorites.key, radioStations = emptyList()))
+        compose.onAllNodesWithTag("ex-radio-filter-country").assertCountEquals(0)
+        compose.onAllNodesWithTag("ex-radio-filter-language").assertCountEquals(0)
     }
 
     /* ------------------------------------------------------------ 电台直播播放页（RadioPlayerScreen） */

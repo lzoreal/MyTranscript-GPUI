@@ -1290,6 +1290,8 @@ object ExpressiveMapping {
         isFavorite = isFavorite,
         isLive = station.id == liveId,
         country = station.country.trim(),
+        countryCode = station.countryCode.trim().uppercase(),
+        language = station.language.trim().lowercase(),
         city = station.city.trim(),
         tags = station.tags.trim(),
         codec = station.codec.trim(),

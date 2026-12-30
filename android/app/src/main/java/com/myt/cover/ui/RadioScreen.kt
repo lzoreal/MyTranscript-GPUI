@@ -86,6 +86,7 @@ import com.myt.cover.data.RadioScheduleRules
 import com.myt.cover.data.RadioStation
 import com.myt.cover.data.WallRules
 import com.myt.cover.data.stationMono
+import com.myt.cover.setRadioFilter
 import com.myt.cover.feature.ui.LocalBackdropPause
 import java.time.ZoneId
 import kotlin.math.floor
@@ -145,6 +146,8 @@ fun RadioScreen(vm: AppViewModel) {
     }
 
     LaunchedEffect(category) {
+        // 经典电台页没有国家/语言筛选 UI：进入时清掉表现力主题留下的目录筛选，避免列表被隐藏条件收窄。
+        vm.setRadioFilter("", "")
         if (category != "fav" && category != "mine") vm.loadRadio(category)
     }
 

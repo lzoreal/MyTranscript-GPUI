@@ -175,6 +175,10 @@ import com.myt.cover.removeExternalFeed
 import com.myt.cover.data.LibraryRules
 import com.myt.cover.data.RadioParsing
 import com.myt.cover.data.RadioStation
+import com.myt.cover.feature.radio.RadioFacet
+import com.myt.cover.radioCountryFacets
+import com.myt.cover.radioLanguageFacets
+import com.myt.cover.setRadioFilter
 import com.myt.cover.ensureChapters
 import com.myt.cover.excerptJump
 import com.myt.cover.exportExcerptsToUri
@@ -545,6 +549,11 @@ class ExpressiveBridge internal constructor(
     private var stationLive: RadioStation? = null
     private var stationCatKey: String? = null
     private var stationMapped: List<ExStation> = emptyList()
+    /** 电台筛选选项映射缓存：RadioController 的选项列表没换时不重新构造。 */
+    private var countryFacetSrc: List<RadioFacet>? = null
+    private var countryFacetMapped: List<ExFacet> = emptyList()
+    private var languageFacetSrc: List<RadioFacet>? = null
+    private var languageFacetMapped: List<ExFacet> = emptyList()
     /** 活动台在当前目录里的下标缓存：目录与活动台都没变时不重扫 37k，换台转盘直接用。 */
     private var onAirIdxSrcRef: java.lang.ref.WeakReference<List<RadioStation>>? = null
     private var onAirIdxId: String? = null
@@ -774,6 +783,22 @@ class ExpressiveBridge internal constructor(
             var radioOnAirIndex = -1
             var radioNowLine = ""
             var radioLiveId: String? = null
+            var radioCountryFacets = emptyList<ExFacet>()
+            var radioLanguageFacets = emptyList<ExFacet>()
+            if (ui.view == ExView.Radio) {
+                val cf = vm.radioCountryFacets
+                if (cf !== countryFacetSrc) {
+                    countryFacetSrc = cf
+                    countryFacetMapped = cf.map { ExFacet(it.value, it.count) }
+                }
+                radioCountryFacets = countryFacetMapped
+                val lf = vm.radioLanguageFacets
+                if (lf !== languageFacetSrc) {
+                    languageFacetSrc = lf
+                    languageFacetMapped = lf.map { ExFacet(it.value, it.count) }
+                }
+                radioLanguageFacets = languageFacetMapped
+            }
             if (ui.view != ExView.Player && ui.view != ExView.Transcript) {
                 val live = vm.activeStation
                 val favs = vm.radioFavorites
@@ -1679,6 +1704,10 @@ class ExpressiveBridge internal constructor(
                     audioDetailError = if (onAudio) audioCtrl.detailError else null,
                     musicHomeAvailable = vm.musicHomeController.available,
                     musicHome = if (vm.musicHomeController.available) vm.musicHomeController else null,
+                    radioCountryCode = ui.extras.radioCountryCode,
+                    radioLanguage = ui.extras.radioLanguage,
+                    radioCountryFacets = radioCountryFacets,
+                    radioLanguageFacets = radioLanguageFacets,
                     yeSubject = ui.yeSubject,
                     playStarting = !playing && pb.error == null && !pb.ended &&
                         (pendingStart || (pb.connected && pb.isBuffering)),
@@ -1817,6 +1846,7 @@ class ExpressiveBridge internal constructor(
 
     fun send(intent: ExIntent) {
         if (handleThemeIntent(intent)) return
+        if (handleRadioFilterIntent(intent)) return
         if (handleAudioIntent(intent)) return
         when (intent) {
             ExIntent.OpenAudioSources, ExIntent.OpenMusic, is ExIntent.InstallLxScript, is ExIntent.SetAudioQuery,
@@ -3282,6 +3312,38 @@ class ExpressiveBridge internal constructor(
             ExIntent.Back -> back()
             else -> Unit
         }
+    }
+
+    /** 电台目录国家/语言筛选：打开选择浮层 / 写入筛选值；独立成函数，避免撑大 [send] 的字节码。 */
+    private fun handleRadioFilterIntent(intent: ExIntent): Boolean = when (intent) {
+        ExIntent.OpenRadioCountryFilter -> {
+            ui = ui.copy(sheet = ExSheet.RadioCountry)
+            true
+        }
+        ExIntent.OpenRadioLanguageFilter -> {
+            ui = ui.copy(sheet = ExSheet.RadioLanguage)
+            true
+        }
+        is ExIntent.SetRadioCountry -> {
+            val code = intent.code.trim().uppercase()
+            val lang = ui.radioLanguage
+            ui = ui.copy(extras = ui.extras.copy(radioCountryCode = code), sheet = ExSheet.None)
+            vm.setRadioFilter(code, lang)
+            true
+        }
+        is ExIntent.SetRadioLanguage -> {
+            val lang = intent.language.trim().lowercase()
+            val code = ui.radioCountryCode
+            ui = ui.copy(extras = ui.extras.copy(radioLanguage = lang), sheet = ExSheet.None)
+            vm.setRadioFilter(code, lang)
+            true
+        }
+        ExIntent.ClearRadioFilter -> {
+            ui = ui.copy(extras = ui.extras.copy(radioCountryCode = "", radioLanguage = ""))
+            vm.setRadioFilter("", "")
+            true
+        }
+        else -> false
     }
 
     /** 设置 · 我的主题意图独立分派，避免主 `send` 字节码继续膨胀超过 JVM 方法上限。 */

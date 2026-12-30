@@ -32,7 +32,8 @@ class ExTuckAnchors {
 
     companion object {
         fun anchorKey(sheet: ExSheet): String = when (sheet) {
-            ExSheet.Station, ExSheet.AddStation, ExSheet.RadioSleep, ExSheet.RadioLyrics, ExSheet.RadioMore -> "radio"
+            ExSheet.Station, ExSheet.AddStation, ExSheet.RadioSleep, ExSheet.RadioLyrics, ExSheet.RadioMore,
+            ExSheet.RadioCountry, ExSheet.RadioLanguage -> "radio"
             else -> "discover"
         }
 

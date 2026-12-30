@@ -227,6 +227,13 @@ fun AppViewModel.isRadioFavorite(stationId: String): Boolean = radioController.i
 
 fun AppViewModel.loadRadio(category: String = "all", force: Boolean = false) = radioController.load(category, force)
 
+/** 当前生效的国家 / 语言筛选（空串 = 全部）与选项快照；由 RadioController 统一维护，供电台页筛选 UI 读取。 */
+val AppViewModel.radioCountryCode: String get() = radioController.state.countryCode
+val AppViewModel.radioLanguage: String get() = radioController.state.language
+val AppViewModel.radioCountryFacets: List<com.myt.cover.feature.radio.RadioFacet> get() = radioController.state.countryFacets
+val AppViewModel.radioLanguageFacets: List<com.myt.cover.feature.radio.RadioFacet> get() = radioController.state.languageFacets
+fun AppViewModel.setRadioFilter(countryCode: String, language: String) = radioController.setFilter(countryCode, language)
+
     /** 拉取电台所在时区今天的真实节目单；只适配有公开官方页面的电台，其余明确标为不支持。 */
 fun AppViewModel.loadRadioSchedule(station: RadioStation, force: Boolean = false) = radioController.loadSchedule(station, force)
 

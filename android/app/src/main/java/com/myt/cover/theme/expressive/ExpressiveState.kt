@@ -110,6 +110,8 @@ enum class ExTrTab(val label: String) {
 /** 底部 Sheet。 */
 enum class ExSheet {
 None, Queue, Features, Reader, Line, Word, Share, ShareLine, AddFeed, Station, AddStation, RadioSleep, RadioLyrics, RadioMore,
+    /** 电台筛选：国家/地区（ISO2 国家代码）与语言（目录 language token）。 */
+    RadioCountry, RadioLanguage,
     /** 播放页：章节列表 / 倍速面板 / 睡眠定时面板；节目页：按节目设置。 */ Chapters, Speed, Sleep, ShowSettings,
     /** 更新日历「显示节目」：勾选哪些已订阅节目出现在日历中。 */
     CalendarShows,
@@ -917,6 +919,13 @@ data class ExShare(
     val positionSec: Int,
 )
 
+/** 电台筛选选项（[ExUiState.radioCountryFacets] / [ExUiState.radioLanguageFacets]）；按台数降序排列。 */
+@Immutable
+data class ExFacet(
+    val value: String,
+    val count: Int = 0,
+)
+
 /** 直播电台一行（目录项 / 在播台）。 */
 @Immutable
 data class ExStation(
@@ -928,6 +937,10 @@ data class ExStation(
     val isLive: Boolean = false,
     /** 国家（目录原始字段，电台页列表分层展示用）。 */
     val country: String = "",
+    /** ISO 3166-1 alpha-2 国家代码（目录筛选值，缺失为空）。 */
+    val countryCode: String = "",
+    /** 上游语言名称（小写逗号分隔；筛选时按单个 token 匹配，缺失为空）。 */
+    val language: String = "",
     /** 城市（目录原始字段）。 */
     val city: String = "",
     /** 风格标签（目录原始字段，逗号分隔原样保留）。 */
@@ -1202,6 +1215,14 @@ data class ExUiExtras(
     val customThemeError: String? = null,
     /** 息屏歌词开关（仅小米 HyperOS 生效）；主构造函数已接近 JVM 255 槽上限，放扩展分组。 */
     val moduleAodLyrics: Boolean = true,
+    /** 电台当前国家代码筛选（空串 = 全部）。 */
+    val radioCountryCode: String = "",
+    /** 电台当前语言筛选（空串 = 全部）。 */
+    val radioLanguage: String = "",
+    /** 国家代码筛选选项（完整目录分布，按台数降序；仅在电台页填充）。 */
+    val radioCountryFacets: List<ExFacet> = emptyList(),
+    /** 语言筛选选项（完整目录分布，按台数降序；仅在电台页填充）。 */
+    val radioLanguageFacets: List<ExFacet> = emptyList(),
 )
 
 /** 设置页「我的主题」一行：主题库里的已安装主题。 */
@@ -1214,6 +1235,10 @@ data class ExCustomTheme(
     val readonly: Boolean = false,
 )
 
+val ExUiState.radioCountryCode: String get() = extras.radioCountryCode
+val ExUiState.radioLanguage: String get() = extras.radioLanguage
+val ExUiState.radioCountryFacets: List<ExFacet> get() = extras.radioCountryFacets
+val ExUiState.radioLanguageFacets: List<ExFacet> get() = extras.radioLanguageFacets
 val ExUiState.audioQuery: String get() = extras.audioQuery
 val ExUiState.audioPluginFilter: String get() = extras.audioPluginFilter
 val ExUiState.audioMediaFilter: String get() = extras.audioMediaFilter
@@ -2262,6 +2287,13 @@ sealed interface ExIntent {
     data class ToggleInboxRead(val id: String) : ExIntent
     data class RemoveInboxItem(val id: String) : ExIntent
     data class SetRadioCategory(val key: String) : ExIntent
+    /** 打开国家/地区筛选浮层（空值 = 全部）。 */
+    data object OpenRadioCountryFilter : ExIntent
+    /** 打开语言筛选浮层（空值 = 全部）。 */
+    data object OpenRadioLanguageFilter : ExIntent
+    data class SetRadioCountry(val code: String) : ExIntent
+    data class SetRadioLanguage(val language: String) : ExIntent
+    data object ClearRadioFilter : ExIntent
     /** 点台：同一直播台切换播放/暂停，否则切到该台。 */
     data class PlayStation(val id: String) : ExIntent
     /** 点电台一行（非播放键）：打开该台详情浮层并拉取今日节目单。 */

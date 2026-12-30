@@ -398,6 +398,110 @@ class RadioControllerTest {
         assertEquals(1, h.controller.state.favorites.size)
     }
 
+    @Test fun filterByCountryAndLanguageIntersectsCategoryAndBuildsFacets() {
+        val h = Harness()
+        h.gateway.stations = listOf(
+            RadioStation(
+                "us-en", "US English", "https://example.com/a", tags = "news",
+                country = "United States", countryCode = "US", language = "english",
+            ),
+            RadioStation(
+                "us-es", "US Spanish", "https://example.com/b", tags = "jazz",
+                country = "United States", countryCode = "US", language = "english, spanish",
+            ),
+            RadioStation(
+                "de-de", "DE German", "https://example.com/c", tags = "jazz",
+                country = "Germany", countryCode = "DE", language = "german",
+            ),
+            RadioStation(
+                "cn-en", "CN Bilingual", "https://example.com/d", tags = "news",
+                country = "China", countryCode = "CN", language = "chinese,english",
+            ),
+        )
+        h.controller.load("all")
+        h.queue.runAll()
+        assertEquals(listOf("US", "CN", "DE"), h.controller.state.countryFacets.map { it.value })
+        assertEquals(2, h.controller.state.countryFacets.first { it.value == "US" }.count)
+        assertEquals("english", h.controller.state.languageFacets.first().value)
+        assertEquals(3, h.controller.state.languageFacets.first().count)
+
+        h.controller.setFilter("us", "")
+        h.queue.runAll()
+        assertEquals(listOf("us-en", "us-es"), h.controller.state.stations.map { it.id })
+        assertEquals("US", h.controller.state.countryCode)
+        assertEquals(4, h.controller.state.totalCount)
+
+        h.controller.setFilter("us", "spanish")
+        h.queue.runAll()
+        assertEquals(listOf("us-es"), h.controller.state.stations.map { it.id })
+        assertEquals("spanish", h.controller.state.language)
+
+        // 分类与筛选取交集；清空筛选后回到分类全集，全程不重新拉取目录。
+        h.controller.load("jazz")
+        h.queue.runAll()
+        assertEquals(listOf("us-es"), h.controller.state.stations.map { it.id })
+        h.controller.setFilter("", "")
+        h.queue.runAll()
+        assertEquals(listOf("us-es", "de-de"), h.controller.state.stations.map { it.id })
+        assertEquals(1, h.gateway.fetchCount)
+        // 筛选选项始终描述完整目录，不随筛选结果收缩。
+        assertEquals(2, h.controller.state.countryFacets.first { it.value == "US" }.count)
+    }
+
+    @Test fun filterSelectedBeforeCatalogArrivesAppliesToFirstLoad() {
+        val pending = mutableListOf<CancellableContinuation<Pair<List<RadioStation>, Boolean>>>()
+        val h = Harness()
+        h.gateway.fetchHandler = { _, _ -> suspendCancellableCoroutine { cont -> pending += cont } }
+        h.controller.load("all")
+        h.queue.runAll()
+        h.controller.setFilter("de", "german")
+        assertEquals("DE", h.controller.state.countryCode)
+        assertEquals("german", h.controller.state.language)
+        pending.single().resume(
+            listOf(
+                RadioStation("a", "A", "https://example.com/a", countryCode = "US", language = "english"),
+                RadioStation("b", "B", "https://example.com/b", countryCode = "DE", language = "german"),
+            ) to false,
+        )
+        h.queue.runAll()
+        assertEquals(listOf("b"), h.controller.state.stations.map { it.id })
+        assertEquals(2, h.controller.state.totalCount)
+        assertEquals(listOf("DE", "US"), h.controller.state.countryFacets.map { it.value })
+    }
+
+    @Test fun trimMemoryPreservesFilterSelectionAndFacetsForReload() {
+        val h = Harness()
+        h.gateway.stations = listOf(
+            RadioStation("a", "A", "https://example.com/a", countryCode = "US", language = "english"),
+            RadioStation("b", "B", "https://example.com/b", countryCode = "DE", language = "german"),
+        )
+        h.controller.load("all")
+        h.queue.runAll()
+        h.controller.setFilter("DE", "")
+        h.queue.runAll()
+        assertEquals(listOf("b"), h.controller.state.stations.map { it.id })
+
+        h.controller.trimMemory(keepPlayingCatalog = false)
+        assertTrue(h.controller.state.stations.isEmpty())
+        assertEquals("DE", h.controller.state.countryCode)
+        assertEquals(2, h.controller.state.countryFacets.size)
+
+        h.controller.load("all")
+        h.queue.runAll()
+        assertEquals(listOf("b"), h.controller.state.stations.map { it.id })
+        assertEquals("DE", h.controller.state.countryCode)
+        assertEquals(2, h.gateway.fetchCount)
+    }
+
+    @Test fun filterLabelsUseChineseNamesWithRawFallback() {
+        assertEquals("全部", RadioFilterLabels.country(""))
+        assertEquals("全部", RadioFilterLabels.language("  "))
+        assertEquals("美国", RadioFilterLabels.country("US"))
+        assertEquals("英语", RadioFilterLabels.language("english"))
+        assertEquals("卡斯蒂利亚西班牙语", RadioFilterLabels.language("castellano. español"))
+        assertEquals("Klingon", RadioFilterLabels.language("klingon"))
+    }
+
     companion object {
         private fun station(id: String) = RadioStation(
             id = id,

@@ -23,6 +23,12 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** 电台筛选选项：value 为原始筛选值（ISO2 国家代码 / 小写语言名），count 为完整目录中的台数（用于排序）。 */
+data class RadioFacet(
+    val value: String,
+    val count: Int,
+)
+
 /** 电台目录 / 收藏 / 官方节目单 / now_playing 状态。 */
 data class RadioState(
     val stations: List<RadioStation> = emptyList(),
@@ -44,6 +50,14 @@ data class RadioState(
     val icyNowPlaying: RadioNowPlaying? = null,
     /** 完整目录因系统内存压力被主动释放（见 [RadioController.trimMemory]）；回到电台页时按此标记自动重新加载。 */
     val catalogReleased: Boolean = false,
+    /** 当前生效的国家代码筛选（空串 = 全部）。 */
+    val countryCode: String = "",
+    /** 当前生效的语言筛选（空串 = 全部；匹配目录 language 中的单个 token）。 */
+    val language: String = "",
+    /** 完整目录出现过的国家（按台数降序）。 */
+    val countryFacets: List<RadioFacet> = emptyList(),
+    /** 完整目录出现过的语言 token（按台数降序）。 */
+    val languageFacets: List<RadioFacet> = emptyList(),
 )
 
 interface RadioPrefs {
@@ -76,11 +90,19 @@ class RadioController(
     var state: RadioState = initial
         private set
 
-    private var categoryLoaded: String? = null
+    private data class FilterKey(
+        val category: String,
+        val countryCode: String,
+        val language: String,
+    )
+
+    private var loadedKey: FilterKey? = null
     private var catalogStations: List<RadioStation> = emptyList()
     private var canonicalIdByOldId: Map<String, String> = emptyMap()
-    private val categoryCache = HashMap<String, List<RadioStation>>()
+    private val categoryCache = HashMap<FilterKey, List<RadioStation>>()
     private var requestedCategory: String = "all"
+    private var requestedCountryCode: String = ""
+    private var requestedLanguage: String = ""
     private var lastIcyRaw: String? = null
     private var radioJob: Job? = null
     private var filterJob: Job? = null
@@ -227,20 +249,23 @@ class RadioController(
         if (force) {
             updateCheckJob?.cancel()
             updateCheckJob = null
+            filterJob?.cancel()
+            filterJob = null
         }
-        if (!force && categoryLoaded == category && catalogStations.isNotEmpty()) {
+        val key = FilterKey(category, requestedCountryCode, requestedLanguage)
+        if (!force && loadedKey == key && catalogStations.isNotEmpty()) {
             if (filterJob?.isActive == true) {
                 filterJob?.cancel()
                 filterJob = null
             }
             return
         }
-        // 目录只完整加载一次；分类切换在已加载的完整目录上后台过滤并缓存，绝不在主线程扫描 37k 条目。
+        // 目录只完整加载一次；分类 / 国家 / 语言切换在已加载的完整目录上后台过滤并缓存，绝不在主线程扫描 37k 条目。
         if (!force && catalogStations.isNotEmpty()) {
-            categoryCache[category]?.let { cached ->
+            categoryCache[key]?.let { cached ->
                 filterJob?.cancel()
                 filterJob = null
-                categoryLoaded = category
+                loadedKey = key
                 emit(
                     state.copy(
                         stations = cached,
@@ -253,10 +278,10 @@ class RadioController(
             }
             filterJob?.cancel()
             filterJob = scope.launch {
-                val stations = computeFilter(catalogStations, category)
-                if (requestedCategory != category) return@launch
-                categoryCache[category] = stations
-                categoryLoaded = category
+                val stations = computeFilter(catalogStations, key)
+                if (!isCurrentFilterKey(key)) return@launch
+                categoryCache[key] = stations
+                loadedKey = key
                 emit(
                     state.copy(
                         stations = stations,
@@ -282,24 +307,45 @@ class RadioController(
             if (radioJob !== job) return@launch
             result.onSuccess { (stations, fallback) ->
                 StartupTrace.mark("radio.catalogReady(n=${stations.size},fb=$fallback)")
+                // 先把筛选选项与目录准备好再发布完整目录：期间 setFilter / load 只记录最新请求，不会对旧目录启动过滤。
+                val facets = computeFacets(stations)
+                if (radioJob !== job) return@launch
+                filterJob?.cancel()
+                filterJob = null
                 catalogStations = stations
                 rebuildIdIndex(stations)
                 migrateFavorites(stations)
                 categoryCache.clear()
-                categoryCache["all"] = stations
-                val requested = requestedCategory
-                val filtered = computeFilter(stations, requested)
-                val latest = requestedCategory
-                val finalStations = if (latest == requested) filtered else computeFilter(stations, latest)
-                if (latest == requested) categoryCache[requested] = filtered
-                categoryCache[latest] = finalStations
-                categoryLoaded = latest
+                // 先发布筛选选项与总数：随后若用户在过滤期间切换筛选，新过滤任务的状态副本也能带上新选项。
+                emit(
+                    state.copy(
+                        totalCount = stations.size,
+                        countryCode = requestedCountryCode,
+                        language = requestedLanguage,
+                        countryFacets = facets.first,
+                        languageFacets = facets.second,
+                    )
+                )
+                val key = FilterKey(requestedCategory, requestedCountryCode, requestedLanguage)
+                val finalStations = computeFilter(stations, key)
+                if (radioJob !== job) return@launch
+                val latest = FilterKey(requestedCategory, requestedCountryCode, requestedLanguage)
+                if (latest != key) {
+                    // 过滤期间分类 / 筛选被切换：交给随后启动的过滤任务输出，避免旧结果覆盖新选择。
+                    return@launch
+                }
+                categoryCache[key] = finalStations
+                loadedKey = key
                 emit(
                     state.copy(
                         stations = finalStations,
                         totalCount = stations.size,
                         fallback = fallback,
                         error = null,
+                        countryCode = key.countryCode,
+                        language = key.language,
+                        countryFacets = facets.first,
+                        languageFacets = facets.second,
                     )
                 )
             }.onFailure { error ->
@@ -310,6 +356,59 @@ class RadioController(
         radioJob = job
     }
 
+    /**
+     * 切换国家 / 语言筛选（空串 = 全部）。完整目录已加载时在 IO 线程扫描并按组合缓存；
+     * 目录尚未就绪时只记录选择，首次目录到达后按最新筛选输出。
+     */
+    fun setFilter(countryCode: String, language: String) {
+        val nextCountry = countryCode.trim().uppercase()
+        val nextLanguage = language.trim().lowercase()
+        if (nextCountry == requestedCountryCode && nextLanguage == requestedLanguage) return
+        requestedCountryCode = nextCountry
+        requestedLanguage = nextLanguage
+        emit(state.copy(countryCode = nextCountry, language = nextLanguage))
+        if (catalogStations.isEmpty()) {
+            loadedKey = null
+            return
+        }
+        val key = FilterKey(requestedCategory, nextCountry, nextLanguage)
+        categoryCache[key]?.let { cached ->
+            filterJob?.cancel()
+            filterJob = null
+            loadedKey = key
+            emit(
+                state.copy(
+                    stations = cached,
+                    totalCount = catalogStations.size,
+                    loading = false,
+                    error = null,
+                )
+            )
+            return
+        }
+        filterJob?.cancel()
+        filterJob = scope.launch {
+            val stations = computeFilter(catalogStations, key)
+            if (!isCurrentFilterKey(key)) return@launch
+            categoryCache[key] = stations
+            loadedKey = key
+            emit(
+                state.copy(
+                    stations = stations,
+                    totalCount = catalogStations.size,
+                    loading = false,
+                    error = null,
+                )
+            )
+        }
+    }
+
+    /** 当前请求的分类 / 国家 / 语言是否仍是 [key]，防止迟到的过滤结果覆盖新选择。 */
+    private fun isCurrentFilterKey(key: FilterKey): Boolean =
+        requestedCategory == key.category &&
+            requestedCountryCode == key.countryCode &&
+            requestedLanguage == key.language
+
     /** 每次打开电台页触发轻量版本检查：远端版本未变只读几 KB，变化时走增量链并静默刷新列表。 */
     private fun checkCatalogUpdatesInBackground() {
         if (catalogStations.isEmpty()) return
@@ -317,30 +416,50 @@ class RadioController(
         val now = System.currentTimeMillis()
         if (now - lastUpdateCheckAt in 0 until UPDATE_CHECK_MIN_INTERVAL_MS) return
         lastUpdateCheckAt = now
-        updateCheckJob = scope.launch {
+        lateinit var job: Job
+        job = scope.launch {
             val updated = runRadio { gateway.checkCatalogUpdates() }.getOrNull() ?: return@launch
             if (updated.isEmpty()) return@launch
+            if (updateCheckJob !== job) return@launch
+            val facets = computeFacets(updated)
+            if (updateCheckJob !== job) return@launch
+            filterJob?.cancel()
+            filterJob = null
             catalogStations = updated
             rebuildIdIndex(updated)
             migrateFavorites(updated)
             categoryCache.clear()
-            categoryCache["all"] = updated
-            val requested = requestedCategory
-            val filtered = computeFilter(updated, requested)
-            val latest = requestedCategory
-            val finalStations = if (latest == requested) filtered else computeFilter(updated, latest)
-            if (latest == requested) categoryCache[requested] = filtered
-            categoryCache[latest] = finalStations
-            categoryLoaded = latest
+            emit(
+                state.copy(
+                    totalCount = updated.size,
+                    fallback = false,
+                    error = null,
+                    countryCode = requestedCountryCode,
+                    language = requestedLanguage,
+                    countryFacets = facets.first,
+                    languageFacets = facets.second,
+                )
+            )
+            val key = FilterKey(requestedCategory, requestedCountryCode, requestedLanguage)
+            val finalStations = computeFilter(updated, key)
+            if (updateCheckJob !== job) return@launch
+            if (!isCurrentFilterKey(key)) return@launch
+            categoryCache[key] = finalStations
+            loadedKey = key
             emit(
                 state.copy(
                     stations = finalStations,
                     totalCount = updated.size,
                     fallback = false,
                     error = null,
+                    countryCode = key.countryCode,
+                    language = key.language,
+                    countryFacets = facets.first,
+                    languageFacets = facets.second,
                 )
             )
         }
+        updateCheckJob = job
     }
 
     /** 统一网络调用边界：取消异常原样上抛，只有真实失败才进入错误/空结果分支。 */
@@ -353,17 +472,62 @@ class RadioController(
             Result.failure(t)
         }
 
-    private suspend fun computeFilter(stations: List<RadioStation>, category: String): List<RadioStation> {
-        if (category == "all") return stations
+    private suspend fun computeFilter(stations: List<RadioStation>, key: FilterKey): List<RadioStation> {
+        if (key.category == "all" && key.countryCode.isEmpty() && key.language.isEmpty()) return stations
         return withContext(io) {
             val out = ArrayList<RadioStation>((stations.size / 6).coerceAtLeast(16))
             for (i in stations.indices) {
                 if ((i and 1023) == 0) currentCoroutineContext().ensureActive()
                 val station = stations[i]
-                if (station.matches(category)) out.add(station)
+                if (key.category != "all" && !station.matches(key.category)) continue
+                if (key.countryCode.isNotEmpty() &&
+                    !station.countryCode.trim().equals(key.countryCode, ignoreCase = true)
+                ) continue
+                if (key.language.isNotEmpty() && !stationHasLanguage(station.language, key.language)) continue
+                out.add(station)
             }
             out
         }
+    }
+
+    private fun stationHasLanguage(raw: String, want: String): Boolean {
+        if (raw.isBlank()) return false
+        var start = 0
+        while (start <= raw.length) {
+            val comma = raw.indexOf(',', start)
+            val end = if (comma < 0) raw.length else comma
+            if (raw.substring(start, end).trim().equals(want, ignoreCase = true)) return true
+            if (comma < 0) break
+            start = comma + 1
+        }
+        return false
+    }
+
+    /** 统计完整目录的国家 / 语言分布；只用于筛选选项与排序，台数统计在 IO 线程完成。 */
+    private suspend fun computeFacets(
+        stations: List<RadioStation>,
+    ): Pair<List<RadioFacet>, List<RadioFacet>> = withContext(io) {
+        val countryCounts = HashMap<String, Int>(256)
+        val languageCounts = HashMap<String, Int>(512)
+        for (i in stations.indices) {
+            if ((i and 1023) == 0) currentCoroutineContext().ensureActive()
+            val station = stations[i]
+            val code = station.countryCode.trim().uppercase()
+            if (code.isNotEmpty()) countryCounts[code] = (countryCounts[code] ?: 0) + 1
+            if (station.language.isNotBlank()) {
+                val seen = HashSet<String>(4)
+                for (token in station.language.split(',')) {
+                    val lang = token.trim().lowercase()
+                    if (lang.isNotEmpty() && seen.add(lang)) {
+                        languageCounts[lang] = (languageCounts[lang] ?: 0) + 1
+                    }
+                }
+            }
+        }
+        fun ordered(counts: Map<String, Int>): List<RadioFacet> =
+            counts.map { RadioFacet(it.key, it.value) }
+                .sortedWith(compareByDescending<RadioFacet> { it.count }.thenBy { it.value })
+        ordered(countryCounts) to ordered(languageCounts)
     }
 
     fun loadSchedule(station: RadioStation, force: Boolean = false) {
@@ -472,7 +636,7 @@ class RadioController(
         StartupTrace.mark("radio.trim.release(keepPlaying=$keepPlayingCatalog)")
         catalogStations = emptyList()
         categoryCache.clear()
-        categoryLoaded = null
+        loadedKey = null
         requestedCategory = "all"
         emit(
             state.copy(

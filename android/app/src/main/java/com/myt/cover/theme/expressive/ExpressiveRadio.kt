@@ -48,10 +48,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import com.myt.cover.StartupTrace
+import com.myt.cover.feature.radio.RadioFilterLabels
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -109,6 +111,9 @@ fun ExRadioView(
     val favCategory = state.radioCategory == ExRadioCat.Favorites.key
     val mineCategory = state.radioCategory == ExRadioCat.Mine.key
     val allCategory = state.radioCategory == ExRadioCat.All.key
+    val countryActive = state.radioCountryCode.isNotBlank()
+    val languageActive = state.radioLanguage.isNotBlank()
+    val filtering = !favCategory && !mineCategory && (countryActive || languageActive)
     val matterOn = LocalExpressiveMatter.current
     val playingId = state.radioOnAir?.takeIf { state.isPlaying }?.id
     val hero = state.radioHero
@@ -238,6 +243,37 @@ fun ExRadioView(
                         )
                     }
                 }
+                if (!favCategory && !mineCategory) {
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .exHScrollFade()
+                            .padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ExChip(
+                            text = if (countryActive) "国家/地区 · ${RadioFilterLabels.country(state.radioCountryCode)}" else "国家/地区",
+                            selected = countryActive,
+                            onClick = { send(ExIntent.OpenRadioCountryFilter) },
+                            modifier = Modifier.testTag("ex-radio-filter-country"),
+                        )
+                        ExChip(
+                            text = if (languageActive) "语言 · ${RadioFilterLabels.language(state.radioLanguage)}" else "语言",
+                            selected = languageActive,
+                            onClick = { send(ExIntent.OpenRadioLanguageFilter) },
+                            modifier = Modifier.testTag("ex-radio-filter-language"),
+                        )
+                        if (countryActive || languageActive) {
+                            ExChip(
+                                text = "清除",
+                                onClick = { send(ExIntent.ClearRadioFilter) },
+                                modifier = Modifier.testTag("ex-radio-filter-clear"),
+                            )
+                        }
+                    }
+                }
                 Spacer(Modifier.height(6.dp))
 
                 when {
@@ -255,6 +291,7 @@ fun ExRadioView(
                         text = when {
                             favCategory -> "还没有收藏电台"
                             mineCategory -> "还没有自建电台"
+                            filtering -> "没有符合筛选的电台"
                             else -> "暂无电台"
                         },
                         size = 14.sp,
@@ -286,7 +323,7 @@ fun ExRadioView(
                     ExStationSwitch(stations = stations, state = state, send = send)
                 }
             }
-            if (resume.isNotEmpty()) {
+            if (!filtering && resume.isNotEmpty()) {
                 item(key = "resume-head", contentType = "section") {
                     ExSectionHeader(
                         title = "继续收听",
@@ -314,7 +351,7 @@ fun ExRadioView(
                     ExRadioQualityShelf(stations = qualities, playingId = playingId, send = send)
                 }
             }
-            if (!favCategory && !mineCategory && favorites.isNotEmpty()) {
+            if (!filtering && !favCategory && !mineCategory && favorites.isNotEmpty()) {
                 item(key = "fav-head", contentType = "section") {
                     ExSectionHeader(
                         title = "我的收藏",
@@ -334,7 +371,7 @@ fun ExRadioView(
                     ExRadioFavoriteShelf(stations = favorites, playingId = playingId, send = send)
                 }
             }
-            if (!mineCategory && custom.isNotEmpty()) {
+            if (!filtering && !mineCategory && custom.isNotEmpty()) {
                 item(key = "custom-head", contentType = "section") {
                     ExSectionHeader(
                         title = "我的电台",
@@ -348,7 +385,7 @@ fun ExRadioView(
                     ExRadioCustomShelf(stations = custom, playingId = playingId, send = send)
                 }
             }
-            if (allCategory && upNext.isNotEmpty()) {
+            if (!filtering && allCategory && upNext.isNotEmpty()) {
                 item(key = "upnext-head", contentType = "section") {
                     ExSectionHeader(
                         title = "接下来播出",
@@ -362,7 +399,7 @@ fun ExRadioView(
                     ExRadioUpNext(upNext, Modifier.padding(horizontal = 16.dp))
                 }
             }
-            if (allCategory) {
+            if (!filtering && allCategory) {
                 item(key = "cat-grid-head", contentType = "section") {
                     ExSectionHeader(
                         title = "按分类探索",
@@ -2167,6 +2204,133 @@ private fun ExRadioAddField(value: String, placeholder: String, onChange: (Strin
             ) {
                 MpIcon(MpIconKind.Close, Modifier.size(14.dp), p.onSurfaceVariant)
             }
+        }
+    }
+}
+
+/**
+ * 电台筛选浮层（国家/地区或语言）：顶部搜索 + 可滚动选项列表；当前选中项带主色对勾，
+ * 点选后由桥接写入筛选并收起浮层。选项来自完整目录分布，按台数降序排列。
+ */
+@Composable
+internal fun RadioFilterSheetBody(
+    state: ExUiState,
+    send: (ExIntent) -> Unit,
+    country: Boolean,
+) {
+    val p = exPalette()
+    val title = if (country) "国家/地区" else "语言"
+    val facets = if (country) state.radioCountryFacets else state.radioLanguageFacets
+    val selectedValue = if (country) state.radioCountryCode else state.radioLanguage
+    var query by remember(country) { mutableStateOf("") }
+    val options = remember(facets, country) {
+        facets.map { facet ->
+            facet to if (country) RadioFilterLabels.country(facet.value) else RadioFilterLabels.language(facet.value)
+        }
+    }
+    val filtered = remember(options, query) {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) options
+        else options.filter { (facet, label) ->
+            facet.value.lowercase().contains(q) || label.lowercase().contains(q)
+        }
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = ExPageGutter, end = 6.dp, top = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ExText(
+            text = title,
+            size = 22.sp,
+            weight = FontWeight.ExtraBold,
+            letterSpacing = (-0.3).sp,
+            modifier = Modifier.weight(1f),
+        )
+        ExIconButton(
+            icon = MpIconKind.Close,
+            contentDescription = "关闭$title",
+            onClick = { send(ExIntent.CloseSheet) },
+            size = 40.dp,
+            iconSize = 18.dp,
+            glass = false,
+            tint = p.onSurfaceVariant,
+        )
+    }
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = ExPageGutter).padding(top = 10.dp),
+    ) {
+        ExRadioAddField(
+            value = query,
+            placeholder = "搜索$title",
+            onChange = { query = it },
+        )
+    }
+    LazyColumn(
+        modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).padding(horizontal = 8.dp).padding(top = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        item(key = "all", contentType = "radioFilterOption") {
+            RadioFilterOptionRow(
+                label = "全部",
+                selected = selectedValue.isBlank(),
+                tag = "ex-radio-filter-all",
+                onClick = {
+                    send(if (country) ExIntent.SetRadioCountry("") else ExIntent.SetRadioLanguage(""))
+                },
+            )
+        }
+        if (filtered.isEmpty()) {
+            item(key = "empty", contentType = "radioFilterEmpty") {
+                ExText(
+                    text = "没有匹配项",
+                    size = 13.5.sp,
+                    weight = FontWeight.Medium,
+                    color = p.onSurfaceFaint,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 14.dp),
+                )
+            }
+        }
+        items(filtered, key = { it.first.value }, contentType = { "radioFilterOption" }) { (facet, label) ->
+            RadioFilterOptionRow(
+                label = label,
+                selected = facet.value.equals(selectedValue, ignoreCase = true),
+                tag = "ex-radio-filter-option-${facet.value}",
+                onClick = {
+                    send(if (country) ExIntent.SetRadioCountry(facet.value) else ExIntent.SetRadioLanguage(facet.value))
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun RadioFilterOptionRow(
+    label: String,
+    selected: Boolean,
+    tag: String,
+    onClick: () -> Unit,
+) {
+    val p = exPalette()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .exClick(onClick = onClick, pressScale = 0.985f, highlight = 0.04f)
+            .testTag(tag)
+            .semantics { contentDescription = if (selected) "$label，已选中" else label }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ExText(
+            text = label,
+            size = 14.5.sp,
+            weight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) p.primary else p.onSurface,
+            maxLines = 1,
+            modifier = Modifier.weight(1f),
+        )
+        if (selected) {
+            MpIcon(MpIconKind.Check, Modifier.size(16.dp), p.primary)
         }
     }
 }
