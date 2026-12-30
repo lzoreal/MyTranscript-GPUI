@@ -83,8 +83,8 @@ class CatalogRepository(private val context: Context) {
             val date = parseRfc1123(dateRaw)
             val dateLabel = if (date != null) relativeLabel(date, generatedAt) else dateRaw.ifBlank { "" }
             val durationSec = parseDurationSeconds(obj.optString("duration"))
-            val audioUrl = obj.optString("url").takeIf { it.startsWith("http") }
-                ?: obj.optString("directUrl").takeIf { it.startsWith("http") }
+            // 优先走直链音频（directUrl），避免多级跟踪跳转链拖慢起播；directUrl 是封面图时回退 url。
+            val audioUrl = AudioSourceRules.pick(obj.optString("url"), obj.optString("directUrl"))
             val transcriptUrl = obj.optJSONObject("transcript")?.optString("url")?.takeIf { it.startsWith("http") }
             val transcriptAsset = if (seed.id == "smartless" && catalogId == "5ed092a1-9148-4653-9112-288ddb9007da") {
                 "transcripts/smartless_bill_hader.json"

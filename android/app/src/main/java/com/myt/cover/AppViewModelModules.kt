@@ -256,6 +256,11 @@ fun AppViewModel.applyModuleLiveAsr(value: Boolean) {
         settingsController.applyModuleLiveAsr(value)
         if (!value) liveAsrController.stopSilent()
     }
+    /** 息屏歌词开关：立即启动/取消当前电台的 HyperOS Focus 通知。 */
+fun AppViewModel.applyModuleAodLyrics(value: Boolean) {
+        settingsController.applyModuleAodLyrics(value)
+        aodLyricController.onStateChanged()
+    }
     /** 实时字幕提前量：运行中的实时识别每轮动态读取，立即生效。 */
 fun AppViewModel.applyAdvanceSecs(sec: Int) = settingsController.applyAdvanceSecs(sec)
 fun AppViewModel.liveToggle() = liveAsrController.toggle()

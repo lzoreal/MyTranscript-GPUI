@@ -91,6 +91,9 @@ class AndroidSettingsPrefs(private val p: PrefsStore) : SettingsPrefs {
     override var moduleLiveAsr: Boolean
         get() = p.moduleLiveAsr
         set(value) { p.moduleLiveAsr = value }
+    override var moduleAodLyrics: Boolean
+        get() = p.moduleAodLyrics
+        set(value) { p.moduleAodLyrics = value }
     override var netMode: String
         get() = p.netMode
         set(value) { p.netMode = value }

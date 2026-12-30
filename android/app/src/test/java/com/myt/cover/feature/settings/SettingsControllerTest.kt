@@ -33,6 +33,7 @@ class SettingsControllerTest {
         override var moduleVideo: Boolean = true
         override var moduleLocal: Boolean = true
         override var moduleLiveAsr: Boolean = true
+        override var moduleAodLyrics: Boolean = true
         override var netMode: String = NetMode.DIRECT.key
         override var mirrorBase: String = ""
         override var refreshHours: Int = 0
@@ -142,6 +143,14 @@ class SettingsControllerTest {
         assertFalse(h.controller.state.moduleLocal)
         assertFalse(h.prefs.moduleLocal)
         assertTrue(h.toasts.last().contains("本地文件已关闭"))
+        h.controller.applyModuleAodLyrics(false)
+        assertFalse(h.controller.state.moduleAodLyrics)
+        assertFalse(h.prefs.moduleAodLyrics)
+        assertTrue(h.toasts.last().contains("锁屏歌词已关闭"))
+        h.controller.applyModuleAodLyrics(true)
+        assertTrue(h.controller.state.moduleAodLyrics)
+        assertTrue(h.prefs.moduleAodLyrics)
+        assertTrue(h.toasts.last().contains("锁屏歌词已开启"))
 
         h.controller.applyAutoInbox(false)
         assertFalse(h.controller.state.autoInbox)

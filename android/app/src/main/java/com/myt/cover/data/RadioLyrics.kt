@@ -1,5 +1,6 @@
 package com.myt.cover.data
 
+import org.json.JSONObject
 import org.json.JSONTokener
 import java.net.URLEncoder
 
@@ -59,12 +60,15 @@ object RadioLyricsRules {
         val seen = HashSet<String>()
         for (i in 0 until root.length()) {
             val obj = root.optJSONObject(i) ?: continue
-            val track = obj.optString("trackName").trim()
-            val artist = obj.optString("artistName").trim()
-            val album = obj.optString("albumName").trim()
+            val track = optText(obj, "trackName")
+            val artist = optText(obj, "artistName")
+            val album = optText(obj, "albumName")
             val duration = obj.optLong("duration", 0L).coerceAtLeast(0L)
-            val syncedRaw = obj.optString("syncedLyrics").trim()
-            val plainRaw = obj.optString("plainLyrics").trim()
+            // Android org.json 的 optString 会把 JSON 字面量 null 读成字符串 "null"；
+            // LRCLIB 对纯音乐/无歌词曲目返回 syncedLyrics=null + plainLyrics=null，
+            // 直接 optString 会造出一行歌词「null」。这里按真正的空值处理。
+            val syncedRaw = optText(obj, "syncedLyrics")
+            val plainRaw = optText(obj, "plainLyrics")
             val syncedLines = if (syncedRaw.isNotBlank()) parseLrc(syncedRaw) else emptyList()
             val lyrics = when {
                 syncedLines.isNotEmpty() -> RadioLyrics(synced = true, lines = syncedLines)
@@ -146,6 +150,9 @@ object RadioLyricsRules {
         }
         return ans
     }
+
+    private fun optText(obj: JSONObject, key: String): String =
+        if (obj.isNull(key)) "" else obj.optString(key).trim()
 
     private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 }

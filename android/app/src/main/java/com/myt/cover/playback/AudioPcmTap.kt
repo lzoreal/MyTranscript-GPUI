@@ -136,9 +136,9 @@ internal class TapAudioSink(
     private var channels = 2
     private var sampleRate = 44_100
     private var resampler: MonoResampler? = null
-    // 字段级 scratch：音频线程每 buffer 复用同一块 FloatArray 与 ByteBuffer 副本，降低长时间直播 GC 压力。
+    // 字段级 scratch：音频线程每 buffer 复用同一块 FloatArray 与堆内 ByteBuffer 快照，降低长时间直播 GC 压力。
     private var monoScratch = FloatArray(4_096)
-    private var tapDup: ByteBuffer? = null
+    private var tapHeap: ByteBuffer = ByteBuffer.allocate(8_192)
 
     override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
         super.configure(inputFormat, specifiedBufferSize, outputChannels)
@@ -160,18 +160,25 @@ internal class TapAudioSink(
     }
 
     override fun handleBuffer(inputBuffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
-        // super 可能会推进原 buffer 的 position，所以接收前先记下 position/limit；复用同一块副本避免每 buffer 新建对象。
+        // 不能把 inputBuffer.duplicate() 留到 super.handleBuffer 之后再读：ExoPlayer 会在消费后释放这块
+        // DirectByteBuffer（再读会抛 "buffer has been freed"），也不能缓存它的副本跨 buffer 复用。
+        // 这里在交给下层前把当前窗口拷进堆内复用缓冲区，等下层真正接收（返回 true）后再抽头。
         var tapBuf: ByteBuffer? = null
-        if (AudioPcmTap.isActive() && inputBuffer.remaining() > 0) {
-            var dup = tapDup
-            if (dup == null || dup.capacity() < inputBuffer.capacity()) {
-                dup = inputBuffer.duplicate()
-                tapDup = dup
+        if (AudioPcmTap.isActive()) {
+            val remaining = inputBuffer.remaining()
+            if (remaining > 0) {
+                if (tapHeap.capacity() < remaining) {
+                    var cap = tapHeap.capacity()
+                    while (cap < remaining) cap = if (cap > Int.MAX_VALUE / 2) remaining else cap * 2
+                    tapHeap = ByteBuffer.allocate(cap)
+                }
+                val copy = tapHeap
+                copy.clear()
+                inputBuffer.duplicate().get(copy.array(), 0, remaining)
+                copy.position(0)
+                copy.limit(remaining)
+                tapBuf = copy
             }
-            dup.clear()
-            dup.limit(inputBuffer.limit())
-            dup.position(inputBuffer.position())
-            tapBuf = dup
         }
         val accepted = super.handleBuffer(inputBuffer, presentationTimeUs, encodedAccessUnitCount)
         // 返回 false = 下层没吃下、ExoPlayer 会拿同一个 buffer 重试；此时不能抽头，否则重复。

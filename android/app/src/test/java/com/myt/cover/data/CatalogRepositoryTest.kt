@@ -53,4 +53,45 @@ class CatalogRepositoryTest {
         assertEquals(LocalDate.of(2026, 12, 28), ReleaseCalendarRules.localDate(pred!!.dueDayMs, zone))
         assertEquals(0, pred.overdueDays)
     }
+
+    @Test
+    fun catalog_prefers_direct_audio_url_over_tracking_chain() {
+        val data = CatalogRepository(app).load()
+        val hw = data.episodesByShow["hwmym"].orEmpty()
+        val office = data.episodesByShow["office"].orEmpty()
+        assertTrue(hw.isNotEmpty() && office.isNotEmpty())
+        // Audacy / Castfire 的 url 是多级跟踪跳转链，应改用 directUrl 直链起播。
+        assertTrue(
+            "hwmym 应使用 serve.castfire.com 直链，实际 ${hw.first().audioUrl}",
+            hw.all { it.audioUrl.orEmpty().startsWith("https://serve.castfire.com/") },
+        )
+        assertTrue(
+            "office 应使用 serve.castfire.com 直链，实际 ${office.first().audioUrl}",
+            office.all { it.audioUrl.orEmpty().startsWith("https://serve.castfire.com/") },
+        )
+        // Podbean 的 directUrl 是封面图，不能被误当成音频地址。
+        val taproot = data.episodesByShow["taproot"].orEmpty()
+        assertTrue(taproot.isNotEmpty())
+        assertTrue(
+            "directUrl 是图片时必须继续使用音频 url",
+            taproot.all { it.audioUrl.orEmpty().contains(".mp3") && !it.audioUrl.orEmpty().contains("imglogo") },
+        )
+    }
+
+    @Test
+    fun audio_source_rules_validates_direct_audio_extension() {
+        val chain = "https://pdst.fm/e/serve.castfire.com/audio/x.mp3"
+        assertEquals(
+            "https://serve.castfire.com/audio/x.mp3",
+            AudioSourceRules.pick(chain, "https://serve.castfire.com/audio/x.mp3"),
+        )
+        assertEquals(
+            chain,
+            AudioSourceRules.pick(chain, "https://pbcdn1.podbean.com/imglogo/cover.png"),
+        )
+        assertEquals(
+            "https://serve.castfire.com/audio/x.m4a?token=1",
+            AudioSourceRules.pick(chain, "https://serve.castfire.com/audio/x.m4a?token=1"),
+        )
+    }
 }

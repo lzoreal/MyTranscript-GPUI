@@ -1,3 +1,5 @@
+-keep class com.myt.cover.focus.** { *; }
+
 # Keep Media3 / reflection based classes when release minification is enabled.
 -dontwarn androidx.media3.**
 -dontwarn net.java.dev.jna.**
@@ -15,3 +17,4 @@
 # 导致 release 包在启动初始化 WorkManager 时抛 NoSuchMethodException。保留实现类名与无参构造（含后续 Room 生成类）。
 -keep class * extends androidx.room.RoomDatabase { <init>(); }
 -keep class androidx.work.impl.WorkDatabase_Impl { *; }
+

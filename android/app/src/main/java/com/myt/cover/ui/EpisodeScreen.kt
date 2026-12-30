@@ -136,13 +136,15 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         EpisodePlayPill(vm, ep, Modifier.weight(1f))
-                        PrimaryPill(
-                            text = "读文字稿",
-                            onClick = { vm.openReader(ep.id) },
-                            primary = false,
-                            modifier = Modifier.weight(1f),
-                            height = 48.dp,
-                        )
+                        if (vm.moduleTranscript) {
+                            PrimaryPill(
+                                text = "读文字稿",
+                                onClick = { vm.openReader(ep.id) },
+                                primary = false,
+                                modifier = Modifier.weight(1f),
+                                height = 48.dp,
+                            )
+                        }
                     }
                     // 次级动作改无框 icon+Label 行（对齐样张 06）：加入队列 / 下载 / 视频 / 收藏 / 分享，不再一排胶囊。
                     Row(
@@ -316,7 +318,7 @@ fun EpisodeScreen(vm: AppViewModel, episodeId: String) {
                         Spacer(Modifier.height(6.dp))
                         EpisodeChapterList(vm, ep)
                     }
-                    if (lines.isNotEmpty()) {
+                    if (vm.moduleTranscript && lines.isNotEmpty()) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()

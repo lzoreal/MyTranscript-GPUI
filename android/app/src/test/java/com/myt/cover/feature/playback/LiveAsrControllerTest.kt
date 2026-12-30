@@ -2,6 +2,7 @@ package com.myt.cover.feature.playback
 
 import com.myt.cover.data.RadioStation
 import com.myt.cover.model.Episode
+import com.myt.cover.playback.LiveAsrRules
 import com.myt.cover.playback.LiveLine
 import com.myt.cover.playback.PlaybackUiState
 import org.junit.Assert.assertEquals
@@ -86,6 +87,7 @@ class LiveAsrControllerTest {
                 stationsEnsured.add(st.id)
                 onStationEnsure()
             },
+            fallbackEngine = radioEngine,
         )
 
         fun drain() {
@@ -224,19 +226,89 @@ class LiveAsrControllerTest {
         assertEquals(0f, h.controller.state.progress, 0.0001f)
     }
 
-    @Test fun errorEntersErrorStateWithDesktopCopy() {
+    @Test fun directDecodeErrorFallsBackToTapEngineAndSecondErrorShowsUnavailable() {
         val h = Harness()
         h.controller.toggle()
         h.engine.listener!!.onBatch(60.0, 30.0, "hello")
+        h.engine.listener!!.onError("音频地址 HTTP 403")
+
+        // 直读失败 → 自动改用抽头引擎跟随播放，错误态不展示给用户
+        val fallback = h.controller.state
+        assertTrue(fallback.on)
+        assertFalse(fallback.err)
+        assertFalse(fallback.stream)
+        assertTrue(fallback.tapped)
+        assertEquals("ep1", fallback.episodeId)
+        assertEquals("实时识别中…", fallback.text)
+        assertEquals(1f, fallback.progress, 0.0001f)
+        assertTrue(fallback.lines.isEmpty())
+        assertEquals(1, h.engine.stops)
+        assertEquals(1, h.radioEngine.starts)
+        assertEquals("已切换为跟随播放识别", h.toasts.last())
+
+        // 回退会话的批：跟随播放，无提前量；行时间戳照常追加
+        h.radioEngine.listener!!.onBatch(5.0, 0.0, "fallback line")
+        assertEquals("fallback line", h.controller.state.text)
+        assertEquals(listOf(LiveLine(5.0, "fallback line")), h.controller.state.lines)
+        assertEquals(1f, h.controller.state.progress, 0.0001f)
+
+        // 回退会话也失败 → 才进入错误态
+        h.radioEngine.listener!!.onError("decode failed")
+        val st = h.controller.state
+        assertTrue(st.on)
+        assertTrue(st.err)
+        assertTrue(st.tapped)
+        assertEquals("实时识别不可用：decode failed", st.text)
+        assertEquals(1, st.lines.size)
+    }
+
+    @Test fun directDecodeErrorWithoutUsableFallbackStillShowsUnavailable() {
+        val h = Harness()
+        h.radioEngine.ready = false
+        h.controller.toggle()
         h.engine.listener!!.onError("decode failed")
         val st = h.controller.state
         assertTrue(st.on)
         assertTrue(st.err)
+        assertFalse(st.tapped)
         assertEquals(0f, st.progress, 0.0001f)
         assertEquals(0.0, st.aheadSec, 0.0001)
         assertEquals("实时识别不可用：decode failed", st.text)
-        // 已识别出的行仍保留给用户复制
-        assertEquals(1, st.lines.size)
+        assertEquals(0, h.radioEngine.starts)
+    }
+
+    @Test fun togglingAfterErrorRetriesInOneTap() {
+        val h = Harness()
+        h.radioEngine.ready = false
+        h.controller.toggle()
+        h.engine.listener!!.onError("first failure")
+        assertTrue(h.controller.state.err)
+        assertTrue(h.controller.state.on)
+
+        h.controller.toggle()
+        assertEquals(2, h.engine.starts)
+        assertFalse(h.controller.state.err)
+        assertEquals("实时识别中…", h.controller.state.text)
+        assertTrue(h.controller.state.on)
+    }
+
+    @Test fun tapFallbackFollowsPlaybackPauseAndStopsOnEpisodeChange() {
+        val h = Harness()
+        h.controller.toggle()
+        h.engine.listener!!.onError("音频地址 HTTP 404")
+        assertTrue(h.controller.state.tapped)
+
+        // 暂停保留回退会话；seek 不回锚抽头会话
+        h.controller.onPlaybackState(h.snapshot.copy(isPlaying = false))
+        assertTrue(h.controller.state.on)
+        h.controller.onSeek(200_000L)
+        assertEquals(0, h.radioEngine.stops)
+
+        // 播放器播完 → 静默收尾
+        h.controller.onPlaybackState(h.snapshot.copy(isPlaying = false, ended = true))
+        assertFalse(h.controller.state.on)
+        assertEquals(1, h.radioEngine.stops)
+        assertTrue(h.controller.state.lines.isEmpty())
     }
 
     @Test fun staleCallbacksFromOldSessionAreIgnoredAfterStop() {
@@ -270,9 +342,15 @@ class LiveAsrControllerTest {
 
         h.engine.listener!!.onBatch(5.0, 1.0, "hello world")
         h.engine.listener!!.onBatch(65.4, 1.0, "next sentence")
+        // 只复制已经播到的行：42 秒位置只有 [0:05]；预识别到 1:05 的句子未播到不泄露。
+        h.controller.copy()
+        assertEquals("[0:05] hello world", h.clipboard)
+        assertEquals("已复制 1 行实时识别文本", h.toasts.last())
+        // 播到 1:06 后两行都已在播放头之前，可一起复制。
+        h.controller.onPlaybackState(h.snapshot.copy(positionMs = 66_000L))
         h.controller.copy()
         assertEquals("[0:05] hello world\n[1:05] next sentence", h.clipboard)
-        assertEquals(1, h.clipCount)
+        assertEquals(2, h.clipCount)
         assertEquals("已复制 2 行实时识别文本", h.toasts.last())
     }
 
@@ -354,6 +432,34 @@ class LiveAsrControllerTest {
         assertEquals(360_000L, req.seekAnchorMs())
     }
 
+    @Test fun seekClearsPreRecognizedLinesSoSubtitlesDoNotCross() {
+        val h = Harness()
+        h.controller.toggle()
+        h.engine.listener!!.onBatch(60.0, 30.0, "old position line")
+        assertEquals(1, h.controller.state.lines.size)
+        h.controller.onSeek(120_000L)
+        val st = h.controller.state
+        assertTrue(st.lines.isEmpty())
+        assertEquals("实时识别中…", st.text)
+        assertEquals(0.0, st.aheadSec, 0.0001)
+        assertEquals(0f, st.progress, 0.0001f)
+        assertTrue(st.on)
+    }
+
+    @Test fun liveVisibleLinesGateSubtitlesByPlayhead() {
+        val h = Harness()
+        h.controller.toggle()
+        h.engine.listener!!.onBatch(5.0, 60.0, "line at five")
+        h.engine.listener!!.onBatch(65.0, 60.0, "line at sixtyfive")
+        // 只有播放头已经走过的行可见（42 秒 → 仅 5 秒那句）
+        assertEquals(listOf("line at five"), LiveAsrRules.visibleLines(h.controller.state.lines, 42.0).map { it.text })
+        // 到 65 秒后第二句才出现
+        assertEquals(listOf("line at five", "line at sixtyfive"), LiveAsrRules.visibleLines(h.controller.state.lines, 65.0).map { it.text })
+        // 还没播到第一句时不显示任何行
+        assertTrue(LiveAsrRules.visibleLines(h.controller.state.lines, 4.9).isEmpty())
+    }
+
+    
     @Test fun newSessionCapturesCurrentSeekEpochAsBaseline() {
         val h = Harness()
         h.controller.toggle()

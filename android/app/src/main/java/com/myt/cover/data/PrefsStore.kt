@@ -226,6 +226,11 @@ class PrefsStore(context: Context) {
         get() = sp.getBoolean("module_float", false)
         set(value) = sp.edit().putBoolean("module_float", value).apply()
 
+    /** 锁屏歌词：仅小米 HyperOS 生效；默认开启，关闭后不再发焦点通知。 */
+    var moduleAodLyrics: Boolean
+        get() = sp.getBoolean("module_aod_lyrics", true)
+        set(value) = sp.edit().putBoolean("module_aod_lyrics", value).apply()
+
     /** 网络路由：direct / system / mirror；mirror_base 为自建镜像网关地址。 */
     var netMode: String
         get() = sp.getString("net_mode", "direct") ?: "direct"

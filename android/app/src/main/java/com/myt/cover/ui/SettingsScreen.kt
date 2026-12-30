@@ -203,13 +203,13 @@ fun SettingsScreen(vm: AppViewModel) {
     val rows = remember(
         vm.speed, sleepText, vm.skipIntro, vm.autoNext, vm.bilingual, vm.readerFontSp,
         vm.wallpaper, vm.tintStrength, vm.dockExpanded, vm.moduleTranscript, vm.moduleNotes,
-        vm.pluginCardsEnabled, vm.moduleFloat, vm.moduleStats, vm.moduleDiscover, vm.moduleVideo, vm.moduleLocal, vm.advanceSecs, vm.moduleLiveAsr,
+        vm.pluginCardsEnabled, vm.moduleFloat, vm.moduleAodLyrics, vm.moduleStats, vm.moduleDiscover, vm.moduleVideo, vm.moduleLocal, vm.advanceSecs, vm.moduleLiveAsr,
         vm.asrModelReady, vm.asrModelSize,
         vm.refreshHours, vm.autoInbox, vm.subscriptions.size, vm.externalFeedUrls.size,
         vm.aiConfigured, vm.aiKeyMask, vm.autoBackup, vm.syncEnabled, vm.webDavLabel, vm.webDavConfigured,
         vm.pluginSummary(), ExpressivePrefs.enabled,
     ) {
-        val moduleOnCount = listOf(vm.moduleTranscript, vm.moduleNotes, vm.moduleDiscover, vm.moduleVideo, vm.moduleLocal, vm.pluginCardsEnabled, vm.moduleFloat, vm.moduleStats, vm.moduleLiveAsr).count { it }
+        val moduleOnCount = listOf(vm.moduleTranscript, vm.moduleNotes, vm.moduleDiscover, vm.moduleVideo, vm.moduleLocal, vm.pluginCardsEnabled, vm.moduleFloat, vm.moduleAodLyrics, vm.moduleStats, vm.moduleLiveAsr).count { it }
         listOf(
         SettingRow(
             "play",
@@ -236,8 +236,8 @@ fun SettingsScreen(vm: AppViewModel) {
             "modules",
             MpIconKind.Book,
             "模块开关",
-            "已开 $moduleOnCount/9",
-            "文字稿${if (vm.moduleTranscript) "开" else "关"} · 笔记${if (vm.moduleNotes) "开" else "关"} · 发现${if (vm.moduleDiscover) "开" else "关"} · 视频${if (vm.moduleVideo) "开" else "关"} · 本地文件${if (vm.moduleLocal) "开" else "关"} · 学习卡片${if (vm.pluginCardsEnabled) "开" else "关"} · 悬浮字幕${if (vm.moduleFloat) "开" else "关"} · 统计${if (vm.moduleStats) "开" else "关"} · 实时识别${if (vm.moduleLiveAsr) "开" else "关"}",
+            "已开 $moduleOnCount/10",
+            "文字稿${if (vm.moduleTranscript) "开" else "关"} · 笔记${if (vm.moduleNotes) "开" else "关"} · 发现${if (vm.moduleDiscover) "开" else "关"} · 视频${if (vm.moduleVideo) "开" else "关"} · 本地文件${if (vm.moduleLocal) "开" else "关"} · 学习卡片${if (vm.pluginCardsEnabled) "开" else "关"} · 悬浮字幕${if (vm.moduleFloat) "开" else "关"} · 锁屏歌词${if (vm.moduleAodLyrics) "开" else "关"} · 统计${if (vm.moduleStats) "开" else "关"} · 实时识别${if (vm.moduleLiveAsr) "开" else "关"}",
         ),
         SettingRow(
             "models",
@@ -525,6 +525,11 @@ fun SettingsScreen(vm: AppViewModel) {
                     label = "悬浮字幕",
                     checked = vm.moduleFloat,
                     onCheckedChange = { toggleFloat(it) },
+                )
+                ToggleRow(
+                    label = "锁屏歌词",
+                    checked = vm.moduleAodLyrics,
+                    onCheckedChange = { vm.applyModuleAodLyrics(it) },
                 )
             }
             "models" -> GlassSheet(title = "本地模型", onDismiss = { sheet = null }) {
@@ -1485,4 +1490,5 @@ private fun formatDateTime(ms: Long): String {
     if (ms <= 0L) return "—"
     return java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(ms))
 }
+
 

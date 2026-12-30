@@ -572,6 +572,13 @@ fun PlayerScreen(
                             vm.liveToggle()
                             sheet = null
                         }
+                        if (vm.liveOn && vm.liveEpisodeId == ep.id) {
+                            SheetRow(
+                                label = "复制识别文本",
+                                value = if (vm.liveVisibleLines.isEmpty()) "暂无" else "${vm.liveVisibleLines.size} 行",
+                                onClick = { vm.liveCopy() },
+                            )
+                        }
                     }
                     SheetRow(
                         label = "查看节目",
@@ -1084,33 +1091,36 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                     modifier = Modifier.padding(top = 4.dp),
                 )
                 if (liveHere) {
-                    // 直播电台的「实时识别」区（对齐单集阅读页的 live 条 + 实时行视图）：
-                    // 直播流不可预读，跟随播放器音频输出逐批识别，只在本次会话显示。
+                    // 实时识别字幕直接显示在原电台播放页的标题下方，不再另起识别条与识别面板。
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 14.dp),
+                            .padding(top = 12.dp),
                     ) {
-                        Text(
-                            text = "实时识别",
-                            color = Tokens.T1,
-                            fontSize = TypeScale.Label,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(bottom = 8.dp),
-                        )
-                        LiveAsrBar(vm)
-                        Spacer(Modifier.height(8.dp))
-                        val liveShape = RoundedCornerShape(Radius.Control)
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(320.dp)
-                                .clip(liveShape)
-                                .background(Tokens.OverlayPanelFaint)
-                                .border(0.75.dp, Color.White.copy(alpha = 0.08f), liveShape),
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            LiveAsrTranscript(vm)
+                            Box(Modifier.size(6.dp).clip(CircleShape).background(Tokens.Accent))
+                            Text(
+                                text = classicLiveStatus(vm),
+                                color = Tokens.Accent,
+                                fontSize = TypeScale.Meta,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
+                        Text(
+                            text = classicLiveCaption(vm),
+                            color = Tokens.T1,
+                            fontSize = TypeScale.Subtitle,
+                            fontWeight = FontWeight.SemiBold,
+                            lineHeight = 22.sp,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 5.dp),
+                        )
                     }
                 }
                 if (nowPlaying != null) {
@@ -1535,6 +1545,13 @@ private fun RadioPlayerScreen(vm: AppViewModel, station: RadioStation) {
                         ) {
                             vm.liveToggle()
                             sheet = null
+                        }
+                        if (liveHere) {
+                            SheetRow(
+                                label = "复制识别文本",
+                                value = if (vm.liveVisibleLines.isEmpty()) "暂无" else "${vm.liveVisibleLines.size} 行",
+                                onClick = { vm.liveCopy() },
+                            )
                         }
                     }
                     if (station.playableUrls.size > 1) {

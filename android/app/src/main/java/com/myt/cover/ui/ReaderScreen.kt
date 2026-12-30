@@ -39,7 +39,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -96,6 +95,7 @@ import com.myt.cover.feature.files.SafTextWriter
 import com.myt.cover.model.Episode
 import com.myt.cover.model.TranscriptLine
 import com.myt.cover.model.TranscriptResult
+import com.myt.cover.model.TranscriptSource
 import com.myt.cover.model.TranscriptUiState
 import com.myt.cover.reader.ReaderStyle
 import com.myt.cover.reader.ReaderTextMetrics
@@ -205,7 +205,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                 .navigationBarsPadding(),
         ) {
             // 3 层 chrome → 2 层：原独立状态行并进顶栏副题（等宽小字 + 薄荷点），圆钮收 36dp。
-            val note = when (state) {
+            val note = if (liveHereTop && vm.liveOn) classicLiveStatus(vm) else when (state) {
                 is TranscriptUiState.Ready -> state.result.note
                 is TranscriptUiState.Error -> state.message
                 TranscriptUiState.Loading -> "文字稿 · 加载中"
@@ -263,14 +263,16 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                         )
                     }
                 }
-                CircleButton(
-                    icon = MpIconKind.Search,
-                    contentDescription = "在本集里查找",
-                    onClick = { searchOpen = true },
-                    size = 36.dp,
-                    iconSize = 18.dp,
-                    glass = true,
-                )
+                if (!liveHereTop) {
+                    CircleButton(
+                        icon = MpIconKind.Search,
+                        contentDescription = "在本集里查找",
+                        onClick = { searchOpen = true },
+                        size = 36.dp,
+                        iconSize = 18.dp,
+                        glass = true,
+                    )
+                }
                 CircleButton(
                     icon = MpIconKind.More,
                     contentDescription = "更多文字稿操作",
@@ -296,9 +298,59 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
             if (rdTab == "text") {
             val liveHere = vm.liveOn && vm.liveEpisodeId == ep.id
             if (liveHere) {
-                // 实时识别开启（对齐真壳 .live-on）：隐藏原文字稿，只显示本次识别行与实时识别条。
-                LiveAsrBar(vm, Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp))
-                LiveAsrTranscript(vm, Modifier.weight(1f))
+                // 实时识别直接接入原文字稿界面：识别行映射成 TranscriptLine 后走同一套 TranscriptList 排版与高亮，
+                // 不再另起识别条和独立行面板。
+                val liveLines = vm.liveVisibleLines
+                if (liveLines.isEmpty()) {
+                    Box(
+                        modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 32.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = classicLiveCaption(vm),
+                            color = Tokens.T3,
+                            fontSize = TypeScale.Label,
+                            lineHeight = 21.sp,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                } else {
+                    val synthetic = remember(liveLines) {
+                        TranscriptResult(
+                            lines = liveLines.mapIndexed { i, l ->
+                                TranscriptLine(
+                                    index = i,
+                                    startSec = l.atSec,
+                                    endSec = liveLines.getOrNull(i + 1)?.atSec ?: (l.atSec + 5.0),
+                                    en = l.text,
+                                    zh = "",
+                                    words = emptyList(),
+                                )
+                            },
+                            source = TranscriptSource.ASR,
+                            note = "实时识别",
+                        )
+                    }
+                    val metrics = ReaderStyle.metrics(vm.readerFontSp, vm.readerLead)
+                    TranscriptList(
+                        vm = vm,
+                        ep = ep,
+                        result = synthetic,
+                        bilingual = false,
+                        listState = listState,
+                        metrics = metrics,
+                        autoScroll = vm.autoScroll,
+                        searchEn = emptyMap(),
+                        searchZh = emptyMap(),
+                        activeHit = null,
+                        onLineLongPress = {},
+                        // 实时识别行同样支持逐词点按查词（与表现力主题 Live 行为一致）。
+                        wordLookupMode = true,
+                        onWordTap = { wordTarget = it },
+                        bottomPadding = 16.dp,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             } else {
             if (searchOpen) {
                 Row(
@@ -444,34 +496,23 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
             }
             when (state) {
                 TranscriptUiState.Idle, TranscriptUiState.Loading -> {
+                    // 骨架本身已表达加载中：不再叠转圈与「正在加载文字稿…」重复提示，
+                    // 只用一条主句块 + 一条短句块保留文字稿段落层级。
                     Column(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        modifier = Modifier.weight(1f).fillMaxWidth().semantics {
+                            contentDescription = "正在加载文字稿"
+                        },
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        CircularProgressIndicator(
-                            color = Tokens.Accent,
-                            strokeWidth = 2.5.dp,
-                            modifier = Modifier.size(28.dp),
-                        )
-                        // L2：3 行文本骨架替代重复的「正在加载文字稿…」文字；统一走 SkeletonBlock 呼吸动画。
                         Column(
                             modifier = Modifier.width(260.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            listOf(1f, 0.94f, 0.68f).forEach { w ->
-                                SkeletonBlock(
-                                    Modifier.fillMaxWidth(w).height(13.dp),
-                                    radius = Radius.Micro,
-                                )
-                            }
+                            SkeletonBlock(Modifier.fillMaxWidth().height(14.dp), radius = Radius.Micro)
+                            SkeletonBlock(Modifier.fillMaxWidth(0.86f).height(14.dp), radius = Radius.Micro)
+                            SkeletonBlock(Modifier.fillMaxWidth(0.52f).height(11.dp), radius = Radius.Micro)
                         }
-                        Text(
-                            text = "正在加载文字稿…",
-                            color = Tokens.T3,
-                            fontSize = TypeScale.Meta,
-                            modifier = Modifier.padding(top = 14.dp),
-                        )
                     }
                 }
                 is TranscriptUiState.Error -> {
@@ -547,7 +588,7 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
                 )
             }
             // 时间条作为正文下方独立页脚（不再悬浮盖字、也不再需要底部暗纱）：正文滚到底停在它上方。
-            if (rdTab == "text" && !liveHereTop) {
+            if (rdTab == "text") {
                 ReaderTimeBar(vm, ep, Modifier.fillMaxWidth())
             }
         }
@@ -559,6 +600,22 @@ fun ReaderScreen(vm: AppViewModel, episodeId: String) {
         }
         if (moreSheet) {
             GlassSheet(title = "更多", onDismiss = { moreSheet = false }) {
+                if (liveHereTop && vm.liveOn) {
+                    SheetSectionLabel("实时识别")
+                    val visibleCount = vm.liveVisibleLines.size
+                    SheetRow(
+                        label = "复制识别文本",
+                        supporting = if (visibleCount == 0) "暂无" else "$visibleCount 行",
+                        onClick = { vm.liveCopy() },
+                    )
+                    SheetRow(
+                        label = if (vm.liveErr) "关闭实时识别" else "停止实时识别",
+                        onClick = {
+                            moreSheet = false
+                            vm.liveStop()
+                        },
+                    )
+                }
                 SheetSectionLabel("阅读")
                 SheetRow(
                     label = "阅读设置",
@@ -1409,7 +1466,7 @@ private fun TranscriptRow(
     val highlightRect = remember(line.index) { Animatable(Rect.Zero, Rect.VectorConverter) }
     val highlightAlpha = animateFloatAsState(
         targetValue = if (activeWords && targetRect != null) 1f else 0f,
-        animationSpec = tween(durationMillis = Motion.PRESS),
+        animationSpec = tween(durationMillis = Motion.PRESS, easing = Motion.Std),
         label = "wordHighlightAlpha",
     )
     // 查词模式按下时给手指下的词铺一层淡强调色高亮，松手淡出；同时保留点击/长按手势。

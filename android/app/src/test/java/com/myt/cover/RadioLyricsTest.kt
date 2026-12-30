@@ -72,4 +72,17 @@ class RadioLyricsTest {
         assertTrue(!lyrics.synced)
         assertEquals(2, lyrics.lines.size)
     }
+
+    @Test fun nullLyricsAreTreatedAsMissingNotLiteralNullLine() {
+        val raw = """[
+            {"id":1,"trackName":"Instrumental","artistName":"Artist","syncedLyrics":null,"plainLyrics":null},
+            {"id":2,"trackName":"Real","artistName":"Artist","syncedLyrics":null,"plainLyrics":"real line"}
+        ]"""
+        val versions = RadioLyricsRules.parseVersions(raw)
+        assertEquals(1, versions.size)
+        assertEquals("Real", versions[0].trackName)
+        assertEquals(listOf("real line"), versions[0].lyrics.lines.map { it.text })
+        // 只有无歌词条目时不生成任何「null」歌词版本
+        assertTrue(RadioLyricsRules.parseVersions("""[{"trackName":"x","syncedLyrics":null,"plainLyrics":null}]""").isEmpty())
+    }
 }

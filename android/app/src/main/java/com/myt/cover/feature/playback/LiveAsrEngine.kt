@@ -304,6 +304,7 @@ private class LiveAsrWorker(
 }
 
 private const val PREV_SESSION_WAIT_SECONDS = 8L
+private const val MAX_REDIRECTS = 5
 
 /** 连续 16 kHz 单声道 PCM 缓冲：记录缓冲首采样的正片时间（秒），支持追加 / 预看 / 取批 / 丢弃 / 重置。 */
 internal class PcmQueue(anchorSec: Double) {
@@ -665,9 +666,8 @@ private class RemoteMediaDataSource(private val url: String) : MediaDataSource()
 
     private fun ensureProbed() {
         if (probed || closed) return
-        val conn = openConnection()
+        val conn = openFollowRedirects("bytes=0-0")
         try {
-            conn.setRequestProperty("Range", "bytes=0-0")
             val code = conn.responseCode
             when (code) {
                 HttpURLConnection.HTTP_PARTIAL -> {
@@ -692,10 +692,21 @@ private class RemoteMediaDataSource(private val url: String) : MediaDataSource()
         var attempts = 0
         while (attempts < 3) {
             attempts++
-            val conn = openConnection()
+            val conn = try {
+                openFollowRedirects(if (position > 0L) "bytes=$position-" else null)
+            } catch (e: IOException) {
+                if (attempts < 3) continue
+                throw e
+            }
             activeConn = conn
-            if (position > 0L) conn.setRequestProperty("Range", "bytes=$position-")
-            val code = conn.responseCode
+            val code = try {
+                conn.responseCode
+            } catch (e: IOException) {
+                runCatching { conn.disconnect() }
+                activeConn = null
+                if (attempts < 3) continue
+                throw e
+            }
             when {
                 code == HttpURLConnection.HTTP_PARTIAL -> {
                     if (totalSize < 0L) {
@@ -746,13 +757,44 @@ private class RemoteMediaDataSource(private val url: String) : MediaDataSource()
         throw IOException("音频地址请求失败")
     }
 
-    private fun openConnection(): HttpURLConnection {
+    /**
+     * 打开音频请求并手动跟随重定向：HttpURLConnection 自带的 followRedirects 不跨协议
+     * （http→https / https→http 会直接返回 301/302），播客与电台 CDN 经常这样跳转，统一在这里跟随，
+     * 每一跳都重新带上 Range 与统一请求头（最多 5 跳）。
+     */
+    private fun openFollowRedirects(rangeHeader: String?): HttpURLConnection {
+        var target = url
+        var hops = 0
+        while (true) {
+            val conn = openConnection(target, rangeHeader)
+            val code = runCatching { conn.responseCode }.getOrElse { e ->
+                runCatching { conn.disconnect() }
+                throw e
+            }
+            if (code !in setOf(301, 302, 303, 307, 308)) return conn
+            val location = conn.getHeaderField("Location").orEmpty().trim()
+            runCatching { conn.disconnect() }
+            if (location.isEmpty() || hops >= MAX_REDIRECTS) {
+                throw IOException("音频地址重定向失败（HTTP $code）")
+            }
+            val next = runCatching { java.net.URL(java.net.URL(target), location).toString() }.getOrNull()
+                ?: throw IOException("音频地址重定向地址无效")
+            if (!next.startsWith("http://", ignoreCase = true) && !next.startsWith("https://", ignoreCase = true)) {
+                throw IOException("不支持的音频重定向地址")
+            }
+            target = next
+            hops++
+        }
+    }
+
+    private fun openConnection(url: String, rangeHeader: String?): HttpURLConnection {
         val conn = NetRoute.open(url, NetKind.AUDIO) as HttpURLConnection
         conn.connectTimeout = 15_000
-        conn.readTimeout = 20_000
-        conn.instanceFollowRedirects = true
+        conn.readTimeout = 30_000
+        conn.instanceFollowRedirects = false
         conn.setRequestProperty("User-Agent", "MyTranscript-Android/0.1 (live-asr)")
         conn.setRequestProperty("Accept-Encoding", "identity")
+        if (!rangeHeader.isNullOrEmpty()) conn.setRequestProperty("Range", rangeHeader)
         return conn
     }
 

@@ -36,6 +36,13 @@ object LiveAsrRules {
     fun shouldProcessBatch(batchEndSec: Double, targetSec: Double): Boolean =
         batchEndSec <= targetSec + TARGET_TOLERANCE_SEC
 
+    /**
+     * 字幕与音频同步：提前量只是为了预识别缓存，未播到的句子先不露给界面。
+     * 只返回 [playheadSec] 已经播到的行（行时间是该 5 秒批的起点）。
+     */
+    fun visibleLines(lines: List<LiveLine>, playheadSec: Double): List<LiveLine> =
+        lines.filter { it.atSec <= playheadSec.coerceAtLeast(0.0) }
+
     /** 是否因模型太慢而落后播放头太多、应整批跳过。 */
     fun isStaleBatch(batchEndSec: Double, posSec: Double, leadSec: Int): Boolean =
         leadSec > 0 && batchEndSec < posSec - STALE_LAG_SEC

@@ -171,6 +171,8 @@ dependencies {
     implementation("androidx.media3:media3-ui:1.8.1")
 
     implementation("com.alphacephei:vosk-android:0.3.75")
+    // HyperOS 焦点通知短时 XMSF 校验旁路（Apache-2.0，仅调用未公开的 updateAurogonUidRule）。
+    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.1")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
@@ -185,4 +187,5 @@ dependencies {
         exclude(group = "org.robolectric", module = "nativeruntime-dist-compat")
     }
 }
+
 

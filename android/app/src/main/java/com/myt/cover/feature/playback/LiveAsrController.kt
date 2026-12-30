@@ -17,6 +17,8 @@ data class LiveAsrState(
     val progress: Float = 0f,
     /** true = 直播电台会话：跟随直播音频输出识别，没有提前量，进度条恒满。 */
     val stream: Boolean = false,
+    /** true = 单集直读音频失败后回退到播放器输出抽头：跟随当前播放，没有提前量。 */
+    val tapped: Boolean = false,
 )
 
 /**
@@ -45,6 +47,8 @@ class LiveAsrController(
     private val currentStation: () -> RadioStation? = { null },
     private val radioMediaId: (RadioStation) -> String = { "radio:${it.id}" },
     private val ensurePlayingForStation: (RadioStation) -> Unit = {},
+    // —— 单集直读失败（HLS / 音频地址被拒 / 不支持格式等）时回退到播放器输出抽头（与电台共用 [radioEngine]）——
+    private val fallbackEngine: LiveAsrEngine? = null,
 ) {
     var state: LiveAsrState = initial
         private set
@@ -70,11 +74,15 @@ class LiveAsrController(
 
     /** 播放器上报了一次明确跳转（拖动进度条 / 跳句 / 广告跳过 / 循环）：进行中的会话重锚到新位置。 */
     fun onSeek(positionMs: Long) {
-        if (!state.on || state.stream) return
+        if (!state.on || state.stream || state.tapped) return
         val pos = positionMs.coerceAtLeast(0L)
         this.positionMs = pos
         seekAnchorMs = pos
         seekEpoch++
+        // 跳转后识别线程会从新位置重置解码与识别器；旧位置的预识别行作废，避免同步显示时串句。
+        if (state.lines.isNotEmpty()) {
+            emit(state.copy(lines = emptyList(), aheadSec = 0.0, progress = 0f, text = "实时识别中…"))
+        }
     }
 
     /** 播放器状态更新：刷新位置快照；换集时静默停止（对齐桌面端 play_current 里的 live_stop_silent）。 */
@@ -95,6 +103,11 @@ class LiveAsrController(
                 return
             }
             seenEpisode = true
+            if (live.tapped && seenEpisode && (snapshot.ended || snapshot.error != null || snapshot.idle)) {
+                // 单集回退会话在播放器播完/出错/被系统停播时收尾，避免停在「实时识别中…」。
+                stopSilent()
+                return
+            }
             return
         }
         if (!seenEpisode && mediaId == previousMediaId) return
@@ -103,8 +116,12 @@ class LiveAsrController(
 
     fun toggle() {
         if (state.on) {
-            stop()
-            return
+            // 出错后直接再点一次等于重试（先清掉错误态再重新建立会话）。
+            if (!state.err) {
+                stop()
+                return
+            }
+            stopSilent()
         }
         if (!moduleOn()) {
             toast("实时识别模块已在设置里关闭")
@@ -194,6 +211,7 @@ class LiveAsrController(
         lead: Int,
         snap: PlaybackUiState,
         alreadyPlaying: Boolean,
+        tapped: Boolean = false,
     ): Boolean {
         val seq = sessionSeq + 1
         sessionSeq = seq
@@ -211,8 +229,9 @@ class LiveAsrController(
                 text = "实时识别中…",
                 lines = emptyList(),
                 aheadSec = 0.0,
-                progress = if (stream || lead <= 0) 1f else 0f,
+                progress = if (stream || tapped || lead <= 0) 1f else 0f,
                 stream = stream,
+                tapped = tapped,
             )
         )
         val listener = object : LiveAsrListener {
@@ -255,7 +274,9 @@ class LiveAsrController(
 
     /** 实时识别条上的「复制」：把本次会话识别出的全部行（带 [m:ss] 时间戳）写进剪贴板。 */
     fun copy() {
-        val lines = state.lines
+        val st = state
+        // 只复制已经播到的识别行，预识别缓存里未播出的句子不提前泄露。
+        val lines = if (st.stream || st.tapped) st.lines else LiveAsrRules.visibleLines(st.lines, positionMs / 1000.0)
         if (lines.isEmpty()) {
             toast("还没有识别出文字，等几秒再复制")
             return
@@ -289,12 +310,13 @@ class LiveAsrController(
     private fun handleBatch(seq: Long, atSec: Double, aheadSec: Double, text: String) {
         if (!state.on || seq != sessionSeq) return
         val st = state
-        val lead = if (st.stream) 0 else LiveAsrRules.clampLead(leadSecs())
-        val ahead = if (st.stream) 0.0 else aheadSec.coerceAtLeast(0.0)
+        val follow = st.stream || st.tapped
+        val lead = if (follow) 0 else LiveAsrRules.clampLead(leadSecs())
+        val ahead = if (follow) 0.0 else aheadSec.coerceAtLeast(0.0)
         var next = st.copy(
             err = false,
             aheadSec = ahead,
-            progress = LiveAsrRules.progressPct(ahead, lead),
+            progress = if (st.tapped) 1f else LiveAsrRules.progressPct(ahead, lead),
         )
         if (text.isNotBlank()) {
             val lines = state.lines.toMutableList()
@@ -307,14 +329,84 @@ class LiveAsrController(
 
     private fun handleError(seq: Long, message: String) {
         if (!state.on || seq != sessionSeq) return
+        val current = state
+        // 单集直读失败（网络地址、重定向、容器/解码器不支持等），但播放器本身能出声：
+        // 自动改用播放器输出抽头继续识别（跟随播放、无提前量），不再把「实时识别不可用」甩给用户。
+        if (!current.stream && !current.tapped && switchToTapFallback()) return
         emit(
-            state.copy(
+            current.copy(
                 err = true,
                 aheadSec = 0.0,
                 progress = 0f,
                 text = "实时识别不可用：$message",
             )
         )
+    }
+
+    private fun switchToTapFallback(): Boolean {
+        val tap = fallbackEngine ?: return false
+        if (!tap.isModelReady()) return false
+        val live = state
+        val targetId = live.episodeId ?: return false
+        val ep = currentEpisode()?.takeIf { it.id == targetId } ?: return false
+        val active = activeEngine
+        if (active != null) runCatching { active.stop() }
+        activeEngine = null
+        // 目标单集若已不在播（暂停 / 被切走），先重新起播再由抽头接管。
+        val snap = playbackState()
+        val sameMedia = snap.currentMediaId == targetId
+        val playing = sameMedia && snap.isPlaying && !snap.ended
+        if (!playing) runCatching { ensurePlayingAndAnchorSec(ep) }
+        val seq = sessionSeq + 1
+        sessionSeq = seq
+        activeEngine = tap
+        seenEpisode = playing
+        previousMediaId = snap.currentMediaId
+        positionMs = snap.positionMs.coerceAtLeast(0L)
+        emit(
+            LiveAsrState(
+                on = true,
+                episodeId = targetId,
+                err = false,
+                text = "实时识别中…",
+                lines = emptyList(),
+                aheadSec = 0.0,
+                progress = 1f,
+                stream = false,
+                tapped = true,
+            )
+        )
+        val listener = object : LiveAsrListener {
+            override fun onBatch(atSec: Double, aheadSec: Double, text: String) {
+                postToMain { handleBatch(seq, atSec, aheadSec, text) }
+            }
+
+            override fun onError(message: String) {
+                postToMain { handleError(seq, message) }
+            }
+        }
+        try {
+            tap.start(
+                LiveAsrRequest(
+                    url = "",
+                    anchorSec = 0.0,
+                    positionMs = { positionMs },
+                    durationMs = { this.durationMs },
+                    leadSecs = { 0 },
+                    seekEpoch = { 0L },
+                    seekAnchorMs = { 0L },
+                    initialSeekEpoch = 0L,
+                ),
+                listener,
+            )
+        } catch (t: Throwable) {
+            stopSilent()
+            emit(state.copy(on = false, err = true, tapped = false, text = "实时识别不可用：$t"))
+            return true
+        }
+        toast("已切换为跟随播放识别")
+        // 旧会话的后续回调已被新的 sessionSeq 过滤。
+        return true
     }
 
     companion object {

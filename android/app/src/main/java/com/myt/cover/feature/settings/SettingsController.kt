@@ -34,6 +34,8 @@ data class SettingsState(
     val moduleLocal: Boolean = true,
     /** 实时识别模块开关（对齐桌面端 liveAsr）：关闭后播放器/阅读页不显示实时识别入口。 */
     val moduleLiveAsr: Boolean = true,
+    /** 锁屏歌词：仅小米 HyperOS 生效，默认开启。 */
+    val moduleAodLyrics: Boolean = true,
     val netMode: String = NetMode.DIRECT.key,
     val mirrorBase: String = "",
     val refreshHours: Int = 0,
@@ -75,6 +77,7 @@ interface SettingsPrefs {
     var moduleVideo: Boolean
     var moduleLocal: Boolean
     var moduleLiveAsr: Boolean
+    var moduleAodLyrics: Boolean
     var netMode: String
     var mirrorBase: String
     var refreshHours: Int
@@ -129,6 +132,7 @@ class SettingsController(
         moduleVideo = prefs.moduleVideo,
         moduleLocal = prefs.moduleLocal,
         moduleLiveAsr = prefs.moduleLiveAsr,
+        moduleAodLyrics = prefs.moduleAodLyrics,
         netMode = prefs.netMode,
         mirrorBase = prefs.mirrorBase.trim(),
         refreshHours = prefs.refreshHours,
@@ -203,6 +207,12 @@ class SettingsController(
             if (value) "实时识别已开启"
             else "实时识别已关闭，播放器与阅读页不再显示实时识别入口"
         )
+    }
+
+    fun applyModuleAodLyrics(value: Boolean) {
+        prefs.moduleAodLyrics = value
+        emit(state.copy(moduleAodLyrics = value))
+        toast(if (value) "锁屏歌词已开启（仅小米 HyperOS 生效）" else "锁屏歌词已关闭")
     }
 
     /** 实时字幕提前量：运行中的实时识别每轮动态读取，改完立即生效（对齐桌面端）。 */
