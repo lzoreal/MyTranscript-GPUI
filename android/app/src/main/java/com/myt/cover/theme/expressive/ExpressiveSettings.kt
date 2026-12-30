@@ -62,6 +62,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -438,6 +439,19 @@ private fun ExSettingsCardBody(
 
 /* ------------------------------------------------------------------ 设置通用容器与行 */
 
+/**
+ * 设置页统一表面（对照 SimpMusic SettingGroup）：半透明同色相卡片填色，不做后景采样、AGSL 高光或
+ * 多层描边。设置页本身不显示底部 chrome，也没有可供采样的大 backdrop，改用平涂后滚动只剩一次
+ * 圆角填色绘制，避免每张卡片各跑一遍着色器。
+ */
+@Composable
+private fun Modifier.exSetSurface(shape: Shape): Modifier {
+    val p = exPalette()
+    return this
+        .clip(shape)
+        .background(p.cardFill)
+}
+
 @Composable
 private fun ExSetSection(
     label: String? = null,
@@ -458,7 +472,7 @@ private fun ExSetSection(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .exGlass(RoundedCornerShape(24.dp), 24.dp, slot = "card")
+                .exSetSurface(RoundedCornerShape(24.dp))
                 .padding(horizontal = 14.dp, vertical = 6.dp),
             content = content,
         )
@@ -747,7 +761,7 @@ private fun ExThemeLibrarySection(state: ExUiState, send: (ExIntent) -> Unit) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .exGlass(RoundedCornerShape(22.dp), 22.dp, slot = "card")
+                    .exSetSurface(RoundedCornerShape(22.dp))
                     .padding(horizontal = 14.dp, vertical = 12.dp)
                     .testTag("ex-theme-${theme.id}"),
             ) {
@@ -982,7 +996,7 @@ private fun ExAiModelCard(state: ExUiState, send: (ExIntent) -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
-                .exGlass(RoundedCornerShape(50), 24.dp)
+                .exSetSurface(RoundedCornerShape(50))
                 .padding(start = 16.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1283,7 +1297,7 @@ private fun ExDataCard(state: ExUiState, send: (ExIntent) -> Unit) {
                     modifier = Modifier
                         .height(44.dp)
                         .clip(RoundedCornerShape(50))
-                        .exGlass(RoundedCornerShape(50), 22.dp)
+                        .exSetSurface(RoundedCornerShape(50))
                         .exClick(onClick = { send(ExIntent.CancelWipe) }, pressScale = 0.97f)
                         .padding(horizontal = 22.dp),
                     contentAlignment = Alignment.Center,
@@ -1447,7 +1461,7 @@ private fun ExSubsSections(state: ExUiState, send: (ExIntent) -> Unit) {
                 .fillMaxWidth()
                 .padding(top = 8.dp)
                 .height(46.dp)
-                .exGlass(RoundedCornerShape(50), 23.dp)
+                .exSetSurface(RoundedCornerShape(50))
                 .padding(start = 16.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1544,7 +1558,7 @@ private fun ExSubsSections(state: ExUiState, send: (ExIntent) -> Unit) {
                 .fillMaxWidth()
                 .padding(top = 8.dp, bottom = 10.dp)
                 .height(46.dp)
-                .exGlass(RoundedCornerShape(50), 23.dp)
+                .exSetSurface(RoundedCornerShape(50))
                 .padding(start = 16.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1669,7 +1683,7 @@ private fun ExAboutSections(state: ExUiState, send: (ExIntent) -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .exGlass(RoundedCornerShape(24.dp), 24.dp, slot = "card")
+            .exSetSurface(RoundedCornerShape(24.dp))
             .padding(horizontal = 18.dp, vertical = 16.dp),
     ) {
         ExText("MyTranscript", size = 20.sp, weight = FontWeight.Bold)
@@ -1944,7 +1958,7 @@ private fun ExSettingsSearchField(value: String, onChange: (String) -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .height(44.dp)
-            .exGlass(RoundedCornerShape(50), 22.dp)
+            .exSetSurface(RoundedCornerShape(50))
             .padding(start = 14.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(9.dp),
@@ -2007,7 +2021,7 @@ private fun ExGlassInput(
             .fillMaxWidth()
             .padding(top = 8.dp)
             .height(48.dp)
-            .exGlass(RoundedCornerShape(50), 24.dp)
+            .exSetSurface(RoundedCornerShape(50))
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.CenterStart,
     ) {

@@ -7,7 +7,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
@@ -27,10 +26,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
-import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /**
@@ -250,15 +247,11 @@ internal fun ExDockGlassLens(
     // 布局仍居中对齐，本体 56dp 正好落在轨道 4dp 上下留白内。
     Box(
         modifier = modifier
-            .offset {
-                IntOffset(
-                    x = (slotWidthPx * dynamics.position).roundToInt() - padPx.roundToInt(),
-                    y = 0,
-                )
-            }
             .wrapContentSize(Alignment.Center, unbounded = true)
             .size(width = slotWidth + pad * 2, height = lensHeight + pad * 2)
             .graphicsLayer {
+                // 位置与形变都只在绘制阶段读值：换格/拖动只失效本层绘制，不触发底栏逐帧重排。
+                translationX = slotWidthPx * dynamics.position - padPx
                 val st = dynamics.stretch
                 scaleX = 1f + st
                 scaleY = 1f - st * 0.42f

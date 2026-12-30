@@ -65,8 +65,6 @@ import com.myt.cover.ui.LocalMotionEnabled
 import com.myt.cover.ui.Motion
 import com.myt.cover.ui.motion.Matter
 import com.myt.cover.ui.motion.typed
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 /** 在线榜单封面的异步加载来源（宿主用 `vm.chartArtwork` 实现；演示页与测试用默认实现 → 落字母封面）。 */
 fun interface ArtworkSource {
@@ -225,10 +223,11 @@ fun ExpressiveApp(
     }
     // 收纳锚点：Dock 图标位置，浮层与底栏长按菜单从对应图标长出/收回。
     val tuckAnchors = remember { ExTuckAnchors() }
-    // 底栏清透玻璃的采样源：把页面内容录成一层 backdrop，只供底部 chrome（底栏 / 迷你条 / 搜索钮）
-    // 模糊采样；关闭液态玻璃或系统不支持时完全不录制，退回半透明表面。
-    val tabBackdrop = rememberLayerBackdrop()
-    val recordTabBackdrop = !state.view.isPlayerSheetView() &&
+    // 底栏清透玻璃的采样源：把页面内容录成一层带空闲闸门的快照（滚动/动画期间沿用上一张快照，
+    // 不逐帧重录整页），只供底部 chrome（底栏 / 迷你条 / 搜索钮）采样；设置页与播放页不显示 chrome，
+    // 关闭液态玻璃或系统不支持时完全不录制，退回半透明表面。
+    val tabBackdrop = rememberExBackdropSource()
+    val recordTabBackdrop = state.view != ExView.Settings && !state.view.isPlayerSheetView() &&
         effectiveGlass && state.glassStrength > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     // 低音包络只在文字稿视图需要：播放中跟真实音频（或合成包络）；关闭界面动效或未开拟物动效时固定 0.5。
     val matterOn = state.motion && state.matter && !look.eink
@@ -306,11 +305,11 @@ fun ExpressiveApp(
                         }
                     ),
             ) {
-                // 页面层单独录制 backdrop（不含底栏，避免同层录制 + 采样自引用）；只有底部 chrome 能拿到它。
+                // 页面层单独录制带闸门的快照（不含底栏，避免同层录制 + 采样自引用）；只有底部 chrome 能拿到它。
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .then(if (recordTabBackdrop) Modifier.layerBackdrop(tabBackdrop) else Modifier),
+                        .exBackdropSource(tabBackdrop, recordTabBackdrop),
                 ) {
                     AnimatedContent(
                         targetState = state.view,

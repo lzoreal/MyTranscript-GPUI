@@ -10,8 +10,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.BackdropEffectScope
-import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.colorControls
@@ -22,12 +22,13 @@ import com.myt.cover.feature.ui.resolveGlassQuality
 import kotlin.math.max
 
 /**
- * 表现力主题的局部 backdrop：一级页由 [ExpressiveApp] 将「页面层」录成一份 LayerBackdrop（`layerBackdrop`），
- * 仅经 CompositionLocal 提供给底部 chrome（底栏 / 迷你条 / 搜索钮）做清透玻璃采样；页内组件拿到 null，
- * 不会各自触发离屏采样。设置页的液态玻璃强度样张自建一份小 backdrop 供圆片采样。
+ * 表现力主题的局部 backdrop：一级页由 [ExpressiveApp] 通过 [ExBackdropSource] 把页面录制为
+ * 带空闲闸门的快照层（滚动/动画期间沿用上一张快照，不逐帧重录），仅经 CompositionLocal 提供给
+ * 底部 chrome（底栏 / 迷你条 / 搜索钮）做清透玻璃采样；页内组件拿到 null，不会各自触发离屏采样。
+ * 设置页的液态玻璃强度样张自建一份小 backdrop 供圆片采样。
  * 未提供、关闭液态玻璃或设备不支持时，[exGlass] / [exFloatingGlass] 退回半透明/实底兜底，保证列表不透字。
  */
-val LocalExBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
+val LocalExBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 
 /**
  * 根层浮层 / 菜单的内容隔离：这些面板均使用不透明实底，不允许内部卡片再通过
