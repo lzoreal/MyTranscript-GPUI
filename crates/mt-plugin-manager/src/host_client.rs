@@ -76,10 +76,30 @@ impl PluginHostClient {
                 program.display()
             )));
         }
-        let mut child = Command::new(program)
+        // 进程级加固：清空继承环境（不向插件宿主泄露主程序令牌、代理、签名公钥等变量），
+// 只保留运行库需要的系统变量；工作目录固定为宿主程序所在目录，不继承主程序 stderr。
+        let mut command = Command::new(program);
+        command
+            .env_clear()
+            .current_dir(program.parent().unwrap_or_else(|| Path::new(".")))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::inherit())
+            .stderr(Stdio::null());
+        for key in [
+            "SYSTEMROOT", "WINDIR", "PATH", "TEMP", "TMP", "HOME", "LANG", "LC_ALL",
+            "SystemRoot", "ComSpec",
+        ] {
+            if let Some(value) = std::env::var_os(key) {
+                command.env(key, value);
+            }
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            command.creation_flags(CREATE_NO_WINDOW);
+        }
+        let mut child = command
             .spawn()
             .map_err(|err| ManagerError::HostUnavailable(format!("启动插件宿主失败：{err}")))?;
         let pid = child.id();

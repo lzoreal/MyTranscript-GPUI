@@ -290,10 +290,14 @@ export default {
 - **后台触发调度（启动/定时/事件）**：清单 `triggers` 校验与 `background` 权限绑定，运行时导出 `triggers.register` 与默认导出 `triggers`，管理器 `pump_triggers` / `emit_event` 负责 startup 仅一次、interval 按秒调度与事件匹配；桌面看门狗每轮推动，Android `:plugin_host` Service 每 15 秒推动并通过 JNI 支持 `nativePumpTriggers` / `nativeEmitEvent`；Service 以 `specialUse` 前台通知常驻，并接入 WorkManager 15 分钟周期唤醒补跑触发器。
 - **插件签名校验（可选策略）**：包根 `signature.json` 支持 Ed25519 公钥（64 位 hex）与签名（128 位 hex），签名覆盖除 `signature.json` 外全部文件的排序 SHA-256 摘要；`ManagerConfig.trusted_public_keys` / `require_signature`（默认可用环境变量 `MYT_PLUGIN_TRUSTED_KEYS`、`MYT_REQUIRE_PLUGIN_SIGNATURE` 配置）控制受信公钥与强制签名；签名被篡改、公钥不受信或策略要求签名时安装直接拒绝。
 - **插件 UI 组件目录与事件回传**：GPUI 设置页预览与 Android Compose「预览 UI」均覆盖 17 种语义组件；运行时新增 `ui.event`（插件提供 `ui.onEvent(payload)`），管理器校验 `ui.slots` 权限并暴露 `dispatch_ui_event`，Android 预览中按钮点击 / 开关切换会回传事件并触发重新渲染。
+- **桌面预览事件回传**：GPUI 预览中的按钮 / 图标按钮 / 开关已可点击并回传 `{component, nodeId, event, action/value}`，管理器派发后刷新预览树。
+- **MusicFree 兼容适配器**：清单 `compatibility.musicfree=true`（与 LX 互斥，需 `runtime=quickjs`、`network.http` 与 `audio.music/audio.audiobook`）；运行时把 CommonJS 入口包装为 ESM，并将 MusicFree 的 `search/getMediaSource/getLyric/artwork` 映射为宿主 `sources.*`，直链强制 HTTPS；内置 `require` 替身支持 `axios`、`crypto-js`（MD5）、`he`、`js-base64`、`qs`、`buffer`，其它依赖需插件自行打包。
+- **宿主插槽与受保护全局浮层**：协议新增 `ui.slots`（`settings.plugins/player.footer/library.header/discover.banner`）与 `ui.overlays`（1–4 条合法标识，需 `ui.overlay` 权限）；管理器提供 `render_slot` / `render_overlays`（仅已启用、QuickJS、已授权且声明的插件，逐个校验渲染结果，失败跳过）。桌面端设置页渲染 `settings.plugins` 插槽，窗口内以受保护全局浮层显示插件卡片（固定归属「插件 · 名称」与关闭入口、本次运行隐藏，层级低于权限确认层与标题栏）；Android 设置页插件区对齐渲染 `settings.plugins` 插槽与浮层，组件事件携带 slot/overlay 后自动刷新。
+- **插件宿主进程加固**：桌面/管理器启动的插件宿主子进程清空继承环境，仅保留系统运行所需变量（`SYSTEMROOT`/`WINDIR`/`PATH`/`TEMP`/`TMP`/`HOME`/语言变量），工作目录固定为宿主程序目录，不继承主程序 stderr；Windows 下以 `CREATE_NO_WINDOW` 启动，退出或 drop 时显式 kill + wait。
 
 ### 待做
 
-- 宿主插槽与受保护全局浮层尚未实现，桌面端预览仍为静态展示（事件回传已在 Android 预览接入）。
-- 社区插件市场、进程级加固；MusicFree 适配器实现。
+- 宿主插槽中 `player.footer`、`library.header`、`discover.banner` 已具备协议与管理器渲染能力，尚未在对应页面挂载（目前桌面与 Android 均呈现 `settings.plugins` 与全局浮层）。
+- 插件签名状态（已签名/未签名/公钥不受信）尚未在插件列表与设置页显式展示，受信公钥管理暂无 UI（当前经环境变量/配置注入）；社区插件索引按设计“不建设官方市场、接口预留”暂不落地官方市场。
 - Android 触发调度在宿主进程存活期间按 15 秒实时轮询，进程回收后靠 WorkManager 每 15 分钟补跑一次，尚未做精确闹钟唤醒。
 - 示例 Internet Archive 在线接口在当前网络环境不可直连，真实在线链路由需在可访问网络补验；离线嵌入式/单元测试已覆盖。
