@@ -42,6 +42,13 @@ class PluginHostClient(context: Context) {
             val intent = Intent(app, PluginHostService::class.java)
             runCatching { app.bindService(intent, connection, Context.BIND_AUTO_CREATE) }
         }
+        // 首次绑定是异步的：短暂等待服务连接，避免后台 Worker / 冷启动首个调用直接失败。
+        val deadline = System.currentTimeMillis() + BIND_WAIT_MS
+        synchronized(lock) {
+            while (remote == null && System.currentTimeMillis() < deadline) {
+                runCatching { lock.wait(100) }
+            }
+        }
     }
 
     fun call(method: String, args: JSONObject = JSONObject(), timeoutMs: Long = 15_000): JSONObject {
@@ -92,6 +99,7 @@ class PluginHostClient(context: Context) {
         JSONObject().put("ok", false).put("error", message)
 
     companion object {
+        private const val BIND_WAIT_MS = 3_000L
         private var seq = 0
         private fun nextId(): Int = synchronized(this) { ++seq }
 

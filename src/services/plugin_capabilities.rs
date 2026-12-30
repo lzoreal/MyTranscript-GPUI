@@ -221,6 +221,24 @@ fn apply_command(app: &mut AppState, command: CapabilityCommand) -> bool {
                     app.prev_episode();
                     true
                 }
+                "stop" => {
+                    app.set_playing(false);
+                    app.scrub_to(0.0);
+                    true
+                }
+                "seek" => {
+                    if let Some(seconds) = command.params.get("value").and_then(Value::as_f64) {
+                        let max = app
+                            .current_episode()
+                            .map(|ep| ep.seconds as f64)
+                            .filter(|max| *max > 0.0)
+                            .unwrap_or(seconds);
+                        app.scrub_to(seconds.clamp(0.0, max) as f32);
+                        true
+                    } else {
+                        false
+                    }
+                }
                 "volume" => {
                     if let Some(volume) = command.params.get("value").and_then(Value::as_f64) {
                         app.set_volume(volume.clamp(0.0, 1.0) as f32);

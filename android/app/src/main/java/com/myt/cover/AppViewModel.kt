@@ -809,6 +809,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         com.myt.cover.plugin.PluginPlatformAudio.attach(getApplication())
         refreshPlatformAudioSources()
         startPlatformCapabilityBridge()
+        com.myt.cover.plugin.PluginTriggerWorker.schedule(getApplication())
     }
 
     /** 每 2.5 秒把真实书库 / 设置 / 播放器快照写入插件宿主，并落实插件写命令。 */
@@ -871,6 +872,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             .put("moduleTranscript", prefs.moduleTranscript)
             .put("moduleNotes", prefs.moduleNotes)
             .put("pluginCardsEnabled", prefs.pluginCardsEnabled)
+            .put("skipAds", prefs.skipAds)
+            .put("skipSilence", prefs.skipSilence)
+            .put("loudness", prefs.loudnessBoost)
+            .put("autoDownload", prefs.autoDownloadLatest)
         val player = org.json.JSONObject()
             .put("playing", playbackState.isPlaying)
             .put("positionMs", playbackState.positionMs)
@@ -878,6 +883,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             .put("speed", playbackState.speed.toDouble())
             .put("episodeId", playbackState.currentMediaId ?: org.json.JSONObject.NULL)
             .put("ended", playbackState.ended)
+        val notesJson = org.json.JSONArray()
+        for ((index, note) in notes.take(500).withIndex()) {
+            notesJson.put(
+                org.json.JSONObject()
+                    .put("id", "note-$index")
+                    .put("episodeId", note.episodeId)
+                    .put("title", note.title)
+                    .put("text", note.body)
+                    .put("at", note.at)
+            )
+        }
         val transcript = org.json.JSONObject()
         val transcriptEpisode = transcriptCacheState.episodeId
         val transcriptUi = transcriptState
@@ -901,7 +917,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             .put("library", org.json.JSONObject().put("shows", showsJson).put("episodes", episodesJson))
             .put("settings", settings)
             .put("player", player)
-            .put("notes", org.json.JSONArray())
+            .put("notes", notesJson)
             .put("transcript", if (transcript.length() > 0) transcript else org.json.JSONObject.NULL)
     }
 
@@ -913,6 +929,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 "play" -> if (!playbackState.isPlaying) togglePlay()
                 "pause" -> pausePlayback()
                 "toggle" -> togglePlay()
+                "next" -> skipEpisode(1)
+                "prev" -> skipEpisode(-1)
+                "stop" -> {
+                    playback.stopAndClear()
+                    playbackState = playbackState.copy(isPlaying = false, positionMs = 0L)
+                }
+                "volume" -> {
+                    val volume = params.optDouble("value", -1.0)
+                    if (volume >= 0.0) playback.setVolume(volume.toFloat().coerceIn(0f, 1f))
+                }
                 "seek" -> {
                     val seconds = params.optDouble("value", -1.0)
                     if (seconds >= 0.0) seekTo((seconds * 1000).toLong())
@@ -929,6 +955,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     "moduleTranscript" -> if (value is Boolean) prefs.moduleTranscript = value
                     "moduleNotes" -> if (value is Boolean) prefs.moduleNotes = value
                     "pluginCardsEnabled" -> if (value is Boolean) prefs.pluginCardsEnabled = value
+                    "skipAds" -> if (value is Boolean) prefs.skipAds = value
+                    "skipSilence" -> if (value is Boolean) prefs.skipSilence = value
+                    "loudness" -> if (value is Boolean) prefs.loudnessBoost = value
+                    "autoDownload" -> if (value is Boolean) prefs.autoDownloadLatest = value
                 }
             }
         }

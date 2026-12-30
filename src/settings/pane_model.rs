@@ -1036,16 +1036,143 @@ fn plugin_ui_node(p: &Palette, node: &mt_plugin_manager::UiNode) -> Div {
                 .text_color(p.muted)
                 .child(if alt.is_empty() { "[图片]".into() } else { alt })
         }
-        UiComponent::Progress | UiComponent::Slider | UiComponent::Switch
-        | UiComponent::TextField | UiComponent::Select => {
+        UiComponent::Progress => {
+            let ratio = node
+                .props
+                .get("value")
+                .and_then(|v| v.as_f64())
+                .unwrap_or(0.0)
+                .clamp(0.0, 1.0) as f32;
+            let label = prop("label");
+            let mut d = div().flex().flex_col().gap(px(4.));
+            if !label.is_empty() {
+                d = d.child(div().text_size(px(11.)).text_color(p.muted).child(label));
+            }
+            d.child(
+                div()
+                    .w(px(160.))
+                    .h(px(5.))
+                    .rounded(px(999.))
+                    .bg(p.line)
+                    .child(
+                        div()
+                            .w(px(160. * ratio))
+                            .h(px(5.))
+                            .rounded(px(999.))
+                            .bg(p.accent),
+                    ),
+            )
+        }
+        UiComponent::Slider => {
+            let ratio = node
+                .props
+                .get("value")
+                .and_then(|v| v.as_f64())
+                .unwrap_or(0.0)
+                .clamp(0.0, 1.0) as f32;
             let label = {
                 let l = prop("label");
                 if l.is_empty() { prop("value") } else { l }
             };
             div()
-                .text_size(px(11.))
-                .text_color(p.muted)
-                .child(label)
+                .flex()
+                .flex_col()
+                .gap(px(4.))
+                .child(div().text_size(px(11.)).text_color(p.muted).child(label))
+                .child(
+                    div()
+                        .w(px(160.))
+                        .h(px(4.))
+                        .rounded(px(999.))
+                        .bg(p.line)
+                        .child(
+                            div()
+                                .w(px(160. * ratio))
+                                .h(px(4.))
+                                .rounded(px(999.))
+                                .bg(p.accent),
+                        ),
+                )
+        }
+        UiComponent::Switch => {
+            let on = node
+                .props
+                .get("checked")
+                .or_else(|| node.props.get("value"))
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let label = prop("label");
+            let track = div()
+                .w(px(28.))
+                .h(px(16.))
+                .rounded(px(999.))
+                .bg(if on { p.accent } else { p.line2 })
+                .flex()
+                .items_center()
+                .px(px(2.))
+                .child(
+                    div()
+                        .w(px(12.))
+                        .h(px(12.))
+                        .rounded(px(999.))
+                        .bg(p.on_accent),
+                );
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .child(track)
+                .child(div().text_size(px(11.)).text_color(p.ink).child(label))
+        }
+        UiComponent::TextField => {
+            let value = prop("value");
+            let placeholder = prop("placeholder");
+            let label = prop("label");
+            let shown = if value.is_empty() { placeholder } else { value };
+            let mut d = div().flex().flex_col().gap(px(4.));
+            if !label.is_empty() {
+                d = d.child(div().text_size(px(11.)).text_color(p.muted).child(label));
+            }
+            d.child(
+                div()
+                    .w(px(180.))
+                    .h(px(28.))
+                    .px(px(8.))
+                    .flex()
+                    .items_center()
+                    .rounded(p.r(if p.sharp { 0. } else { 7. }))
+                    .border_1()
+                    .border_color(p.line2)
+                    .text_size(px(11.))
+                    .text_color(p.ink)
+                    .child(shown),
+            )
+        }
+        UiComponent::Select => {
+            let value = prop("value");
+            let label = prop("label");
+            let shown = if value.is_empty() { label.clone() } else { value };
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(4.))
+                .child(div().text_size(px(11.)).text_color(p.muted).child(label))
+                .child(
+                    div()
+                        .w(px(180.))
+                        .h(px(28.))
+                        .px(px(8.))
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .rounded(p.r(if p.sharp { 0. } else { 7. }))
+                        .border_1()
+                        .border_color(p.line2)
+                        .text_size(px(11.))
+                        .text_color(p.ink)
+                        .child(shown)
+                        .child(div().text_size(px(9.)).text_color(p.muted).child("▾")),
+                )
         }
         UiComponent::Spacer => div().h(px(4.)),
     }

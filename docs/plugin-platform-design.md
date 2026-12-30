@@ -286,13 +286,13 @@ export default {
 - **桌面接入**：设置页新增「导入 ZIP」；旧 JSON 音源迁移已开启；应用退出显式关闭插件宿主；`plugin_audio` 把插件平台 JS 音源接入音源页搜索 → 详情 → 取直链 → 播放队列，与声明式音源并存。
 - **洛雪（LX Music）兼容适配器**：清单 `compatibility.lx=true`（需 `runtime=quickjs`、`network.http` 与 `audio.music/audio.audiobook` 权限）；运行时注入 `globalThis.lx`（`EVENT_NAMES`/`on`/`send`/`request`/`utils.crypto.md5`/`randomBytes`/`buffer`）；管理器加载时自动为 LX 脚本补齐 ESM 默认导出；`sources.search/getStream/getLyrics/getCover` 映射到 LX `request` 事件：来源 `kw/kg/tx/wy/mg`、动作 `musicUrl/search/lyric/pic`、音质 `128k/320k/flac/flac24bit/hires/atmos/wav` 白名单，播放与封面地址强制 HTTPS。限制：`utils.crypto.aesEncrypt/rsaEncrypt` 与 `utils.zlib.inflate` 返回明确不支持错误（脚本需自带 crypto-js 等库）；LX 主要覆盖取直链，试听目录需由脚本返回 `search` 结果或后续补目录映射。
 - **业务能力域脚手架**：协议新增 `library.*`、`transcript.*`、`player.*`、`settings.*`、`notes.*` 宿主方法；JS `mytranscript` 模块导出对应 API；管理器按域校验 `LibraryRead/Write`、`TranscriptRead/Write`、`PlayerRead/PlayerControl`、`SettingsRead/Write`、`NotesRead` 并转发给可注入的 `HostCapabilityProvider`（已有嵌入式宿主端到端测试覆盖运行期撤销权限被拒）。
-- **业务能力域真实提供者**：共享 `SnapshotCapabilityProvider` 保存书库 / 转写 / 设置 / 播放器 / 笔记快照与写命令队列；桌面在 UI tick 中每秒同步 `AppState`，当前单集切换或缓存到达时把转写缓存转为 `{episodeId,audioSeconds,cues}` 快照，并落实播放器控制、设置写入；Android `AppViewModel` 每 2.5 秒经 Messenger 写入主进程快照并拉取写命令，同时同步阅读页就绪的转写行。
-- **后台触发调度（启动/定时/事件）**：清单 `triggers` 校验与 `background` 权限绑定，运行时导出 `triggers.register` 与默认导出 `triggers`，管理器 `pump_triggers` / `emit_event` 负责 startup 仅一次、interval 按秒调度与事件匹配；桌面看门狗每轮推动，Android `:plugin_host` Service 每 15 秒推动并通过 JNI 支持 `nativePumpTriggers` / `nativeEmitEvent`；Service 以 `specialUse` 前台通知常驻承载插件后台调度。
+- **业务能力域真实提供者**：共享 `SnapshotCapabilityProvider` 保存书库 / 转写 / 设置 / 播放器 / 笔记快照与写命令队列；桌面在 UI tick 中每秒同步 `AppState`，当前单集切换或缓存到达时把转写缓存转为 `{episodeId,audioSeconds,cues}` 快照，并落实播放器控制（play/pause/toggle/next/prev/stop/seek/volume）、设置写入；Android `AppViewModel` 每 2.5 秒经 Messenger 写入主进程快照并拉取写命令，同步阅读页就绪转写行与真实笔记列表，落实全部播放器控制动作与常用设置。
+- **后台触发调度（启动/定时/事件）**：清单 `triggers` 校验与 `background` 权限绑定，运行时导出 `triggers.register` 与默认导出 `triggers`，管理器 `pump_triggers` / `emit_event` 负责 startup 仅一次、interval 按秒调度与事件匹配；桌面看门狗每轮推动，Android `:plugin_host` Service 每 15 秒推动并通过 JNI 支持 `nativePumpTriggers` / `nativeEmitEvent`；Service 以 `specialUse` 前台通知常驻，并接入 WorkManager 15 分钟周期唤醒补跑触发器。
+- **桌面插件 UI 预览**：GPUI 预览对 17 种目录组件全部渲染（Text/Button/Row/Stack/List/Page/Section/Badge/Image/Spacer 以及 TextField/Switch/Slider/Select/Progress），不再用文字占位。
 
 ### 待做
 
-- 转写快照目前按当前单集缓存同步，Android 尚未同步真实笔记列表，Android 写命令尚未覆盖 next/prev/stop/volume 与全部设置键。
-- GPUI / Compose 组件目录全量对齐、宿主插槽与受保护全局浮层。
+- Android 端插件 UI（Compose 组件目录、宿主插槽与受保护全局浮层）尚未实现；桌面端仍为静态预览，未开放组件事件回传。
 - 插件签名、社区市场、进程级加固；MusicFree 适配器评估。
-- Android 触发调度仅在宿主进程存活期间持续，系统回收进程后尚未接入 WorkManager / 开机或定时唤醒。
+- Android 触发调度在宿主进程存活期间按 15 秒实时轮询，进程回收后靠 WorkManager 每 15 分钟补跑一次，尚未做精确闹钟唤醒。
 - 示例 Internet Archive 在线接口在当前网络环境不可直连，真实在线链路由需在可访问网络补验；离线嵌入式/单元测试已覆盖。
