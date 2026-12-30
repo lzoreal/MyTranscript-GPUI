@@ -107,29 +107,12 @@ internal fun PlatformPluginsSection(onChanged: () -> Unit = {}) {
     var busy by remember { mutableStateOf(false) }
     var logPluginId by remember { mutableStateOf<String?>(null) }
     var logLines by remember { mutableStateOf<List<String>>(emptyList()) }
-    var previewPluginId by remember { mutableStateOf<String?>(null) }
-    var previewTree by remember { mutableStateOf<JSONObject?>(null) }
     var slotMounts by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var overlayMounts by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var hiddenOverlays by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var previewError by remember { mutableStateOf<String?>(null) }
     var trustedKeys by remember { mutableStateOf<List<String>>(emptyList()) }
     var requireSignature by remember { mutableStateOf(false) }
 
-    fun loadPluginPreview(pluginId: String) {
-        scope.launch {
-            val res = withContext(Dispatchers.IO) {
-                client.call("renderUi", JSONObject().put("id", pluginId))
-            }
-            if (res.optBoolean("ok")) {
-                previewPluginId = pluginId
-                previewTree = res.optJSONObject("value")
-                previewError = null
-            } else if (previewPluginId == pluginId) {
-                previewError = res.optString("error", "渲染插件 UI 失败")
-            }
-        }
-    }
 
     fun refresh() {
         scope.launch {
@@ -498,22 +481,6 @@ internal fun PlatformPluginsSection(onChanged: () -> Unit = {}) {
                     )
                 }
                 PrimaryPill(
-                    text = if (previewPluginId == plugin.id) "收起 UI" else "预览 UI",
-                    primary = false,
-                    enabled = !busy,
-                    height = 30.dp,
-                    fontSize = TypeScale.Meta,
-                    onClick = {
-                        if (previewPluginId == plugin.id) {
-                            previewPluginId = null
-                            previewTree = null
-                            previewError = null
-                        } else {
-                            loadPluginPreview(plugin.id)
-                        }
-                    },
-                )
-                PrimaryPill(
                     text = "查看日志",
                     primary = false,
                     enabled = !busy,
@@ -574,35 +541,6 @@ internal fun PlatformPluginsSection(onChanged: () -> Unit = {}) {
                     lineHeight = 15.sp,
                     modifier = Modifier.padding(top = 4.dp),
                 )
-            }
-            if (previewPluginId == plugin.id) {
-                Spacer(Modifier.height(4.dp))
-                val err = previewError
-                val tree = previewTree
-                if (err != null) {
-                    Text(text = err, color = Tokens.Danger, fontSize = TypeScale.Meta)
-                } else if (tree != null) {
-                    PluginUiTree(tree, onEvent = { event ->
-                        scope.launch {
-                            val handled = withContext(Dispatchers.IO) {
-                                client.call(
-                                    "invoke",
-                                    JSONObject()
-                                        .put("id", plugin.id)
-                                        .put("method", "ui.event")
-                                        .put("params", event),
-                                )
-                            }
-                            if (handled.optBoolean("ok")) {
-                                loadPluginPreview(plugin.id)
-                            } else if (previewPluginId == plugin.id) {
-                                previewError = handled.optString("error", "插件处理 UI 事件失败")
-                            }
-                        }
-                    })
-                } else {
-                    Text(text = "该插件未提供 UI", color = Tokens.T3, fontSize = TypeScale.Meta)
-                }
             }
         }
     }

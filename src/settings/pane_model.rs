@@ -727,26 +727,6 @@ pub(crate) fn pane_plugins(&mut self, p: &Palette, cx: &mut Context<Self>) -> Di
 
             let mut actions = div().flex().items_center().gap(px(8.)).flex_shrink_0();
             if summary.enabled {
-                if summary.granted_permissions.contains(&Permission::UiSlots) {
-                    let preview_id = id.clone();
-                    actions = actions.child(
-                        action_btn(
-                            format!("plug-ui-{id}"),
-                            if panel.preview_id.as_deref() == Some(id.as_str()) {
-                                "收起视图"
-                            } else {
-                                "插件视图"
-                            },
-                            false,
-                            false,
-                        )
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            crate::services::plugins::toggle_preview(&preview_id);
-                            cx.notify();
-                            let _ = this;
-                        })),
-                    );
-                }
                 let disable_id = id.clone();
                 actions = actions.child(
                     action_btn(format!("plug-off-{id}"), "停用", false, false).on_click(
@@ -901,24 +881,34 @@ pub(crate) fn pane_plugins(&mut self, p: &Palette, cx: &mut Context<Self>) -> Di
                 out = out.child(grant);
             }
 
-            // 插件提交的宿主渲染组件树预览。
-            if panel.preview_id.as_deref() == Some(id.as_str()) {
-                let mut box_el = div().flex().flex_col().gap(px(4.)).py(px(10.)).border_b_1().border_color(p.line);
-                match &panel.preview_tree {
-                    Some(Ok(tree)) => box_el = box_el.child(plugin_ui_node(p, tree, &id, cx)),
-                    Some(Err(error)) => {
-                        box_el = box_el.child(
-                            div()
-                                .text_size(crate::ui::fs(11.))
-                                .line_height(crate::ui::fs(17.6))
-                                .text_color(p.accent_ink)
-                                .child(error.clone()),
-                        );
-                    }
-                    None => {}
-                }
-                out = out.child(box_el);
+        }
+
+        let slot_mounts = ps::slot_mounts("settings.plugins");
+        if !slot_mounts.is_empty() {
+            let mut slot_box = div()
+                .mt(px(18.))
+                .flex()
+                .flex_col()
+                .gap(px(8.))
+                .child(
+                    div()
+                        .text_size(crate::ui::fs(12.5))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .line_height(crate::ui::fs(17.5))
+                        .text_color(p.ink)
+                        .child("插件插槽"),
+                );
+            for mount in &slot_mounts {
+                slot_box = slot_box.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(6.))
+                        .child(pill(format!("{} · settings.plugins", mount.plugin_name)))
+                        .child(plugin_ui_node(p, &mount.tree, &mount.plugin_id, cx)),
+                );
             }
+            out = out.child(slot_box);
         }
 
         // 签名信任策略与受信公钥管理。
@@ -1109,33 +1099,6 @@ pub(crate) fn pane_plugins(&mut self, p: &Palette, cx: &mut Context<Self>) -> Di
                 )
                 .child(sw);
             out = out.child(row);
-        }
-        let slot_mounts = ps::slot_mounts("settings.plugins");
-        if !slot_mounts.is_empty() {
-            let mut slot_box = div()
-                .mt(px(18.))
-                .flex()
-                .flex_col()
-                .gap(px(8.))
-                .child(
-                    div()
-                        .text_size(crate::ui::fs(12.5))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .line_height(crate::ui::fs(17.5))
-                        .text_color(p.ink)
-                        .child("插件插槽"),
-                );
-            for mount in &slot_mounts {
-                slot_box = slot_box.child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(px(6.))
-                        .child(pill(format!("{} · settings.plugins", mount.plugin_name)))
-                        .child(plugin_ui_node(p, &mount.tree, &mount.plugin_id, cx)),
-                );
-            }
-            out = out.child(slot_box);
         }
         out
     }

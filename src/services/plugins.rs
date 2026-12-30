@@ -389,12 +389,12 @@ pub fn dispatch_ui_event(id: &str, event: serde_json::Value) -> Result<(), Strin
     manager
         .dispatch_ui_event(id, event)
         .map_err(describe_error)?;
-    let tree = manager
-        .render_ui(id, serde_json::json!({}))
-        .map_err(describe_error);
     if let Ok(mut state) = panel().lock()
         && state.preview_id.as_deref() == Some(id)
     {
+        let tree = manager
+            .render_ui(id, serde_json::json!({}))
+            .map_err(describe_error);
         state.preview_tree = Some(tree);
     }
     Ok(())

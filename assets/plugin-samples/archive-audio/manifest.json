@@ -8,5 +8,16 @@
   "entry": "main.mjs",
   "author": "MyTranscript",
   "description": "检索 Internet Archive 上的自由音频与现场录音，获取作品详情、音轨与播放地址。",
-  "permissions": ["audio.music", "network.http", "commands", "ui.slots"]
+  "permissions": [
+    "audio.music",
+    "network.http",
+    "commands",
+    "ui.slots"
+  ],
+  "ui": {
+    "slots": [
+      "settings.plugins",
+      "discover.banner"
+    ]
+  }
 }
