@@ -331,6 +331,9 @@ mod tests {
                 granted_permissions: vec![Permission::AudioMusic, Permission::NetworkHttp],
                 music_home: false,
                 lx_compat: false,
+                signature_status: "unsigned".into(),
+                signature_key_id: String::new(),
+                signature_public_key: String::new(),
             },
             model::MEDIA_MUSIC,
         );

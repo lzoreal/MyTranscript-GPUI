@@ -170,7 +170,7 @@ impl AppState {
                                 Ok(mut list) => a.results.append(&mut list),
                                 Err(e) => {
                                     if !err_text.is_empty() {
-                                        err_text.push_str("；");
+                                        err_text.push('；');
                                     }
                                     err_text.push_str(&format!("{name}：{e}"));
                                 }

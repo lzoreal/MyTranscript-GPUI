@@ -190,6 +190,7 @@ fn episode_id(plugin_id: &str, work_id: &str, track_id: &str) -> String {
     raw
 }
 
+#[allow(clippy::too_many_arguments)]
 fn make_episode(
     plugin: &AudioPluginDoc,
     work: &AudioWork,

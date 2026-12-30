@@ -54,6 +54,7 @@ impl Canvas {
             }
         }
     }
+    #[allow(clippy::too_many_arguments)]
     fn round_rect(&mut self, x: i32, y: i32, w: i32, h: i32, r: i32, c: Color, alpha: f32) {
         let r = r.min(w / 2).min(h / 2).max(0);
         for yy in y.max(0)..(y + h).min(self.h()) {
@@ -78,6 +79,7 @@ impl Canvas {
             }
         }
     }
+    #[allow(clippy::too_many_arguments)]
     fn stroke_round_rect(&mut self, x: i32, y: i32, w: i32, h: i32, r: i32, c: Color, alpha: f32) {
         let t = 1;
         self.round_rect(x, y, w, t, 0, c, alpha);
@@ -113,6 +115,7 @@ impl Canvas {
         }
     }
     /// 把位图按 cover/contain/stretch/tile 铺进指定矩形（透明混合）。
+    #[allow(clippy::too_many_arguments)]
     fn draw_fit(
         &mut self,
         src: &RgbaImage,
@@ -385,10 +388,10 @@ pub fn render_preview(
         c.round_rect(x + 2, y + 4, w, h, 14, Color::BLACK, if dark { 0.25 } else { 0.10 });
         c.round_rect(x, y, w, h, 14, t.panel, 0.94);
         c.stroke_round_rect(x, y, w, h, 14, t.line, 0.9);
-        if let Some(card_bg) = &resolved.card_background {
-            if let Some(img) = load_asset(resolved, &card_bg.asset, resolver) {
-                c.draw_fit(&img, x + 2, y + 2, w - 4, h - 4, BackgroundFit::Stretch, card_bg.opacity * 0.8);
-            }
+        if let Some(card_bg) = &resolved.card_background
+            && let Some(img) = load_asset(resolved, &card_bg.asset, resolver)
+        {
+            c.draw_fit(&img, x + 2, y + 2, w - 4, h - 4, BackgroundFit::Stretch, card_bg.opacity * 0.8);
         }
         let bar_w = (w as f32 * 0.56) as i32;
         c.rect(x + 16, y + h - 28, bar_w, 8, t.ink, 0.72);
@@ -461,7 +464,7 @@ pub fn render_preview(
             c.stroke_round_rect(left, top, avail_w, 430, 6, t.accent, 0.7);
             for i in 0..12 {
                 let y = top + 20 + i * 32;
-                let len = 120 + ((i * 53) % 260) as i32;
+                let len = 120 + ((i * 53) % 260);
                 c.rect(left + 20, y, len, 6, if i % 4 == 0 { t.accent } else { t.ink }, if i % 4 == 0 { 0.85 } else { 0.55 });
                 c.rect(left + 560, y, 90, 6, t.muted, 0.55);
             }

@@ -79,12 +79,12 @@ impl AppState {
         self.prefs
             .theme_library_mut()
             .set_pair_ref(cur_mode, &cur_ref);
-        if let Some(id) = next_ref.strip_prefix("theme:") {
-            if self.prefs.theme_library_mut().activate(id, next_mode) {
-                self.save();
-                cx.notify();
-                return;
-            }
+        if let Some(id) = next_ref.strip_prefix("theme:")
+            && self.prefs.theme_library_mut().activate(id, next_mode)
+        {
+            self.save();
+            cx.notify();
+            return;
         }
         if let Some((k, pk)) = crate::theme::ThemePair::parse_builtin(&next_ref) {
             *self.prefs.kind_mut() = k;

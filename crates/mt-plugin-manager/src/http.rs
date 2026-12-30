@@ -364,14 +364,10 @@ fn is_public_ipv4(ip: Ipv4Addr) -> bool {
     }
     let octets = ip.octets();
     // 0.0.0.0/8、100.64.0.0/10 CGNAT、198.18.0.0/15 基准测试、240.0.0.0/4 保留。
-    if octets[0] == 0
+    !(octets[0] == 0
         || (octets[0] == 100 && (64..=127).contains(&octets[1]))
         || (octets[0] == 198 && (18..=19).contains(&octets[1]))
-        || octets[0] >= 240
-    {
-        return false;
-    }
-    true
+        || octets[0] >= 240)
 }
 
 fn is_public_ipv6(ip: Ipv6Addr) -> bool {
@@ -388,10 +384,7 @@ fn is_public_ipv6(ip: Ipv6Addr) -> bool {
     }
     let segments = ip.segments();
     // 2001:db8::/32 文档地址、fc00::/7 已由 is_unique_local 覆盖。
-    if segments[0] == 0x2001 && segments[1] == 0x0db8 {
-        return false;
-    }
-    true
+    !(segments[0] == 0x2001 && segments[1] == 0x0db8)
 }
 
 #[cfg(test)]

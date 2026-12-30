@@ -4,7 +4,7 @@
 //! 内置示例插件落盘与设置页需要的临时确认状态。
 
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -277,7 +277,7 @@ pub fn list() -> Result<Vec<PluginSummary>, String> {
     Ok(manager.list_plugins())
 }
 
-pub fn install_from_dir(path: &PathBuf) -> Result<PluginSummary, String> {
+pub fn install_from_dir(path: &Path) -> Result<PluginSummary, String> {
     clear_error();
     let manager = start()?;
     manager
@@ -285,7 +285,7 @@ pub fn install_from_dir(path: &PathBuf) -> Result<PluginSummary, String> {
         .map_err(|e| e.to_string())
 }
 
-pub fn install_from_zip(path: &PathBuf) -> Result<PluginSummary, String> {
+pub fn install_from_zip(path: &Path) -> Result<PluginSummary, String> {
     clear_error();
     let manager = start()?;
     manager
@@ -294,15 +294,13 @@ pub fn install_from_zip(path: &PathBuf) -> Result<PluginSummary, String> {
 }
 
 /// 直接把洛雪音源脚本包装成插件安装（默认停用，等待用户启用并授权）。
-pub fn install_lx_script(path: &PathBuf) -> Result<PluginSummary, String> {
+pub fn install_lx_script(path: &Path) -> Result<PluginSummary, String> {
     clear_error();
     let manager = start()?;
     manager
         .install_lx_script(path)
         .map_err(|e| e.to_string())
 }
-
-/// 把内置示例音源写入暂存目录并走正式安装流程，安装后默认停用，等待用户逐项确认权限。
 
 /// 直接调用已启用 JS 插件的方法（音乐首页等专用命名空间也走这里）。
 pub fn invoke(id: &str, method: &str, params: serde_json::Value) -> Result<serde_json::Value, String> {

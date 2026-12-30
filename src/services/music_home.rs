@@ -93,10 +93,10 @@ pub fn invoke_music(plugin_id: &str, method: &str, params: Value) -> Result<Valu
 
 fn clean_plugin_error(raw: &str) -> String {
     let mut text = raw.trim();
-    if let Some(rest) = text.strip_prefix("[plugin_error] plugin call `") {
-        if let Some((_, msg)) = rest.split_once("` failed: ") {
-            text = msg;
-        }
+    if let Some(rest) = text.strip_prefix("[plugin_error] plugin call `")
+        && let Some((_, msg)) = rest.split_once("` failed: ")
+    {
+        text = msg;
     }
     text.lines().next().unwrap_or(text).trim().to_string()
 }
@@ -326,7 +326,7 @@ pub fn load_qr_image(qr: &LoginQr) -> Option<Arc<RenderImage>> {
         return None;
     }
     // GPUI RenderImage 使用 BGRA 字节序。
-    for px in rgba.chunks_exact_mut(4) {
+    for px in rgba.as_chunks_mut::<4>().0 {
         px.swap(0, 2);
     }
     let buffer = image::RgbaImage::from_raw(w, h, rgba.into_raw())?;
@@ -377,10 +377,11 @@ pub fn episode_id_for(track: &MusicTrack) -> String {
 
 pub fn remember_track(episode_id: &str, track: MusicTrack) {
     if let Ok(mut map) = track_registry().lock() {
-        if map.len() > 128 && !map.contains_key(episode_id) {
-            if let Some(oldest) = map.keys().next().cloned() {
-                map.remove(&oldest);
-            }
+        if map.len() > 128
+            && !map.contains_key(episode_id)
+            && let Some(oldest) = map.keys().next().cloned()
+        {
+            map.remove(&oldest);
         }
         map.insert(episode_id.to_string(), track);
     }

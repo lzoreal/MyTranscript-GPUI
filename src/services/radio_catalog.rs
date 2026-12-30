@@ -174,14 +174,14 @@ fn sync_once(url: &str, dir: &Path, apply: bool) {
 
     // 首次全量下载后，本地已有完整目录且远端给出 from→to 链时优先应用增量补丁（每段几百 KB）。
     let mut patched: Option<String> = None;
-    if !current.is_empty() {
-        if let Some(raw) = remote_version_raw.as_deref() {
-            if let Some(full) = patch_from_deltas(&agent, url, dir, &current, &remote_at, raw) {
-                crate::log_debug!("radio", "完整目录增量链已应用：{current} -> {remote_at}");
-                patched = Some(full);
-            } else {
-                crate::log_debug!("radio", "增量链不可用或校验失败，回退整份目录");
-            }
+    if !current.is_empty()
+        && let Some(raw) = remote_version_raw.as_deref()
+    {
+        if let Some(full) = patch_from_deltas(&agent, url, dir, &current, &remote_at, raw) {
+            crate::log_debug!("radio", "完整目录增量链已应用：{current} -> {remote_at}");
+            patched = Some(full);
+        } else {
+            crate::log_debug!("radio", "增量链不可用或校验失败，回退整份目录");
         }
     }
 

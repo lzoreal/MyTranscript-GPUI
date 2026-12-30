@@ -35,7 +35,7 @@ pub(crate) fn load_image(path: &str, blur: f32) -> Option<Arc<RenderImage>> {
     }
     let mut raw = rgba.into_raw();
     // GPUI RenderImage 使用 BGRA 字节序。
-    for px in raw.chunks_exact_mut(4) {
+    for px in raw.as_chunks_mut::<4>().0 {
         px.swap(0, 2);
     }
     let buffer = image::RgbaImage::from_raw(w, h, raw)?;

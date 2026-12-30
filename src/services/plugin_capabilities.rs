@@ -258,7 +258,7 @@ fn apply_command(app: &mut AppState, command: CapabilityCommand) -> bool {
                 .unwrap_or("");
             let value = command.params.get("value").cloned().unwrap_or(Value::Null);
             let p = &mut app.prefs;
-            let applied = match key {
+            match key {
                 "reducedMotion" => value.as_bool().map(|v| { *p.reduced_motion_mut() = v; }).is_some(),
                 "preservePitch" => value.as_bool().map(|v| { *p.preserve_pitch_mut() = v; }).is_some(),
                 "autoNext" => value.as_bool().map(|v| { *p.auto_next_mut() = v; }).is_some(),
@@ -275,8 +275,7 @@ fn apply_command(app: &mut AppState, command: CapabilityCommand) -> bool {
                 "translateAuto" => value.as_bool().map(|v| { *p.translate_auto_mut() = v; }).is_some(),
                 "autoDownload" => value.as_bool().map(|v| { *p.auto_download_mut() = v; }).is_some(),
                 _ => false,
-            };
-            applied
+            }
         }
         _ => false,
     }
