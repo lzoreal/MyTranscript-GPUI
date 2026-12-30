@@ -39,6 +39,7 @@ pub struct MusicUi {
     pub qr: Option<crate::services::music_home::LoginQr>,
     pub qr_loading: bool,
     pub qr_seq: u64,
+    pub qr_auto_refresh: u8,
     pub qr_status: String,
     pub qr_error: Option<String>,
     pub playlists_loading: bool,

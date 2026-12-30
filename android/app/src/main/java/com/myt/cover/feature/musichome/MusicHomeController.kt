@@ -107,6 +107,7 @@ class MusicHomeController(
 
     private var homeGen = 0
     private var qrGen = 0
+    private var qrAutoRefresh = 0
     private var tracksGen = 0
     private var searchGen = 0
     private var lyricsGen = 0
@@ -218,12 +219,16 @@ class MusicHomeController(
         // 已有二维码或正在取码时不重复发起：并发请求返回顺序错乱会让旧 key 覆盖当前二维码 key。
         if (qrLoading || qr != null) return
         val gen = ++qrGen
-        pollJob?.cancel()
+        qrAutoRefresh = 0
+        fetchLoginQr(gen, "正在获取二维码…")
+    }
+
+    private fun fetchLoginQr(gen: Int, status: String) {
         qr = null
         qrBitmap = null
         qrError = null
         qrLoading = true
-        qrStatus = "正在获取二维码…"
+        qrStatus = status
         scope.launch {
             val res = withContext(io) {
                 runCatching {
@@ -235,11 +240,13 @@ class MusicHomeController(
             if (gen != qrGen) return@launch
             qrLoading = false
             res.onSuccess { (q, bitmap) ->
+                if (gen != qrGen) return@onSuccess
                 qr = q
                 qrBitmap = bitmap
                 qrStatus = q.tip.ifEmpty { "请使用对应 App 扫码登录" }
                 pollLogin(gen, q.key)
             }.onFailure { e ->
+                if (gen != qrGen) return@onFailure
                 qrError = msg(e)
                 qrStatus = ""
             }
@@ -249,6 +256,7 @@ class MusicHomeController(
     private fun pollLogin(gen: Int, key: String) {
         pollJob?.cancel()
         pollJob = scope.launch {
+            var hostFailures = 0
             repeat(80) {
                 delay(2200)
                 if (gen != qrGen || qr == null) return@launch
@@ -257,11 +265,19 @@ class MusicHomeController(
                 }
                 if (gen != qrGen || qr == null) return@launch
                 res.onSuccess { poll ->
+                    hostFailures = 0
                     when (poll.state) {
                         "waiting" -> qrStatus = "等待扫码…"
-                        "scanned" -> qrStatus = "已扫码，请在手机上确认"
+                        "scanned" -> qrStatus = poll.message.ifEmpty { "已扫码，请在手机上确认" }
+                        "retry" -> qrStatus = poll.message.ifEmpty { "网络波动，正在重试…" }
+                        "stale" -> return@launch
                         "expired" -> {
-                            failLogin("二维码已失效，请重新获取")
+                            if (qrAutoRefresh < MAX_QR_AUTO_REFRESH) {
+                                qrAutoRefresh += 1
+                                fetchLoginQr(gen, "二维码已过期，正在刷新…")
+                            } else {
+                                failLogin("二维码已失效，请重新获取")
+                            }
                             return@launch
                         }
                         "error" -> {
@@ -269,6 +285,7 @@ class MusicHomeController(
                             return@launch
                         }
                         "success" -> {
+                            qrAutoRefresh = 0
                             qr = null
                             qrBitmap = null
                             qrStatus = ""
@@ -277,15 +294,23 @@ class MusicHomeController(
                             return@launch
                         }
                     }
-                }.onFailure {
-                    failLogin(msg(it))
-                    return@launch
+                }.onFailure { e ->
+                    hostFailures += 1
+                    if (hostFailures >= 3) {
+                        failLogin(msg(e))
+                        return@launch
+                    }
+                    qrStatus = "网络波动，正在重试…"
                 }
             }
             if (gen == qrGen && qr != null) {
                 failLogin("二维码已失效，请重新获取")
             }
         }
+    }
+
+    private companion object {
+        const val MAX_QR_AUTO_REFRESH = 3
     }
 
     /** 结束本次扫码并把错误显示在页面上；不能只写 qrError 保留旧二维码，否则错误会被二维码分支挡住。 */
@@ -299,6 +324,7 @@ class MusicHomeController(
 
     fun cancelLogin() {
         qrGen += 1
+        qrAutoRefresh = 0
         pollJob?.cancel()
         pollJob = null
         qr = null

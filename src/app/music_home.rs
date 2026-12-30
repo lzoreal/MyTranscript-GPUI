@@ -140,6 +140,9 @@ impl AppState {
             }
             m.provider = provider.to_string();
             m.qr = None;
+            m.qr_loading = false;
+            m.qr_auto_refresh = 0;
+            m.qr_seq = m.qr_seq.wrapping_add(1);
             m.qr_status.clear();
             m.qr_error = None;
             m.playlists.clear();
@@ -161,16 +164,31 @@ impl AppState {
             self.toast("请先安装并启用音乐首页插件", cx);
             return;
         }
-        let provider = self.ui.audio().music.provider.clone();
         let seq = {
             let m = &mut self.ui.audio_mut().music;
+            if m.qr_loading || m.qr.is_some() {
+                return;
+            }
+            m.qr_auto_refresh = 0;
             m.qr_seq = m.qr_seq.wrapping_add(1);
-            m.qr = None;
-            m.qr_loading = true;
-            m.qr_status = "正在获取二维码…".into();
-            m.qr_error = None;
             m.qr_seq
         };
+        self.music_request_qr(seq, "正在获取二维码…", cx);
+    }
+
+    fn music_request_qr(&mut self, seq: u64, status: &str, cx: &mut Context<Self>) {
+        let plugin_id = self.ui.audio().music.plugin_id.clone();
+        if plugin_id.is_empty() {
+            return;
+        }
+        let provider = self.ui.audio().music.provider.clone();
+        {
+            let m = &mut self.ui.audio_mut().music;
+            m.qr = None;
+            m.qr_loading = true;
+            m.qr_status = status.to_string();
+            m.qr_error = None;
+        }
         cx.notify();
         let (tx, rx) = mpsc::channel::<Result<mh::LoginQr, String>>();
         let pid = plugin_id.clone();
@@ -193,7 +211,7 @@ impl AppState {
                 match rx.try_recv() {
                     Ok(res) => {
                         let start_poll = this
-                            .update(cx, |this, cx| {
+                            .update(cx, |this, _cx| {
                                 if this.ui.audio().music.qr_seq != seq {
                                     return false;
                                 }
@@ -241,27 +259,48 @@ impl AppState {
     fn music_poll_login(&mut self, seq: u64, cx: &mut Context<Self>) {
         let plugin_id = self.ui.audio().music.plugin_id.clone();
         let provider = self.ui.audio().music.provider.clone();
+        let key = self
+            .ui
+            .audio()
+            .music
+            .qr
+            .as_ref()
+            .map(|q| q.key.clone())
+            .unwrap_or_default();
         let (tx, rx) = mpsc::channel::<Result<mh::LoginPoll, String>>();
         std::thread::spawn(move || {
+            let mut failures = 0u8;
             for _ in 0..80 {
                 std::thread::sleep(Duration::from_millis(2200));
-                let res = mh::invoke_music(
-                    &plugin_id,
-                    "music.loginPoll",
-                    json!({ "provider": provider }),
-                )
-                .map(|v| mh::parse_poll(&v));
+                let mut params = json!({ "provider": provider });
+                if !key.is_empty() {
+                    params["key"] = json!(key);
+                }
+                let res = mh::invoke_music(&plugin_id, "music.loginPoll", params)
+                    .map(|v| mh::parse_poll(&v));
                 match res {
                     Ok(poll) => {
-                        let terminal = matches!(poll.state.as_str(), "success" | "expired" | "error");
+                        failures = 0;
+                        let terminal = matches!(
+                            poll.state.as_str(),
+                            "success" | "expired" | "error" | "stale"
+                        );
                         let _ = tx.send(Ok(poll));
                         if terminal {
                             break;
                         }
                     }
                     Err(e) => {
-                        let _ = tx.send(Err(e));
-                        break;
+                        failures += 1;
+                        if failures >= 3 {
+                            let _ = tx.send(Err(e));
+                            break;
+                        }
+                        let _ = tx.send(Ok(mh::LoginPoll {
+                            state: "retry".into(),
+                            message: "网络波动，正在重试…".into(),
+                            account: None,
+                        }));
                     }
                 }
             }
@@ -272,8 +311,9 @@ impl AppState {
                 match rx.try_recv() {
                     Ok(res) => {
                         let mut reload = false;
+                        let mut auto_refresh = false;
                         let done = this
-                            .update(cx, |this, cx| {
+                            .update(cx, |this, _cx| {
                                 let m = &mut this.ui.audio_mut().music;
                                 if m.qr_seq != seq || m.qr.is_none() {
                                     return true;
@@ -281,9 +321,31 @@ impl AppState {
                                 match res {
                                     Ok(poll) => match poll.state.as_str() {
                                         "waiting" => m.qr_status = "等待扫码…".into(),
-                                        "scanned" => m.qr_status = "已扫码，请在手机上确认".into(),
+                                        "scanned" => {
+                                            m.qr_status = if poll.message.is_empty() {
+                                                "已扫码，请在手机上确认".into()
+                                            } else {
+                                                poll.message
+                                            };
+                                        }
+                                        "retry" => {
+                                            m.qr_status = if poll.message.is_empty() {
+                                                "网络波动，正在重试…".into()
+                                            } else {
+                                                poll.message
+                                            };
+                                        }
+                                        "stale" => return true,
                                         "expired" => {
-                                            m.qr_status = "二维码已失效，请重新获取".into();
+                                            if m.qr_auto_refresh < 3 {
+                                                m.qr_auto_refresh += 1;
+                                                m.qr = None;
+                                                m.qr_status = "二维码已过期，正在刷新…".into();
+                                                m.qr_error = None;
+                                                auto_refresh = true;
+                                            } else {
+                                                m.qr_status = "二维码已失效，请重新获取".into();
+                                            }
                                             return true;
                                         }
                                         "error" => {
@@ -295,6 +357,7 @@ impl AppState {
                                             return true;
                                         }
                                         "success" => {
+                                            m.qr_auto_refresh = 0;
                                             m.qr = None;
                                             m.qr_status.clear();
                                             m.qr_error = None;
@@ -311,6 +374,11 @@ impl AppState {
                                 false
                             })
                             .unwrap_or(true);
+                        if auto_refresh {
+                            let _ = this.update(cx, |this, cx| {
+                                this.music_request_qr(seq, "二维码已过期，正在刷新…", cx);
+                            });
+                        }
                         if reload {
                             let _ = this.update(cx, |this, cx| this.music_refresh_home(cx));
                         }
@@ -330,6 +398,7 @@ impl AppState {
     pub fn music_cancel_login(&mut self, cx: &mut Context<Self>) {
         let m = &mut self.ui.audio_mut().music;
         m.qr_seq = m.qr_seq.wrapping_add(1);
+        m.qr_auto_refresh = 0;
         m.qr = None;
         m.qr_loading = false;
         m.qr_status.clear();
