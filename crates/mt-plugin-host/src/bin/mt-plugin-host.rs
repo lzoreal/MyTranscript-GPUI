@@ -13,6 +13,7 @@ use mt_plugin_host::{HostSession, PendingHostCalls, ProcessHostCaller};
 use mt_plugin_protocol::{RpcMessage, read_frame, write_frame};
 
 fn main() -> ExitCode {
+    // state-ok: 独立插件宿主进程的主 RPC 输出通道，供写线程串行发送。
     let (out_tx, out_rx) = mpsc::channel::<RpcMessage>();
     let writer = thread::Builder::new()
         .name("mt-plugin-host-writer".to_string())

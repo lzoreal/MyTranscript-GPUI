@@ -158,7 +158,9 @@ impl HostSession {
             ));
         }
 
+        // state-ok: 插件宿主 worker 线程启动握手与命令队列通道。
         let (ready_tx, ready_rx) = mpsc::sync_channel::<Result<(), RuntimeError>>(1);
+        // state-ok: 插件宿主 worker 线程命令队列通道。
         let (cmd_tx, cmd_rx) = mpsc::channel::<WorkerCommand>();
         let caller = self.caller.clone();
         let plugin_id_owned = plugin_id.to_string();
@@ -223,6 +225,7 @@ impl HostSession {
                 )
             })?;
 
+        // state-ok: 插件宿主 worker 单次调用应答通道，随调用结束释放。
         let (reply_tx, reply_rx) = mpsc::sync_channel(1);
         tx.send(WorkerCommand::Invoke {
             method: method.to_string(),

@@ -290,6 +290,7 @@ pub fn fetch_lyrics(music_plugin: &str, track: &MusicTrack) -> Result<String, St
 }
 
 fn image_cache() -> &'static Mutex<HashMap<String, Arc<RenderImage>>> {
+    // state-ok: 封面渲染图缓存，按来源做进程级复用，生命周期跟随桌面应用。
     static CACHE: OnceLock<Mutex<HashMap<String, Arc<RenderImage>>>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
@@ -369,6 +370,7 @@ fn base64_decode(text: &str) -> Option<Vec<u8>> {
 }
 
 fn track_registry() -> &'static Mutex<HashMap<String, MusicTrack>> {
+    // state-ok: 音乐曲目元数据表，供播放队列按合成单集 ID 反查，容量固定上限。
     static TRACKS: OnceLock<Mutex<HashMap<String, MusicTrack>>> = OnceLock::new();
     TRACKS.get_or_init(|| Mutex::new(HashMap::new()))
 }

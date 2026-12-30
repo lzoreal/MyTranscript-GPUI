@@ -60,6 +60,7 @@ impl AppState {
             m.account_error = None;
         }
         cx.notify();
+        // state-ok: 单次后台请求结果经局部通道由当前页面轮询消费。
         let (tx, rx) = mpsc::channel::<
             Result<(Vec<mh::MusicAccount>, Option<Vec<mh::MusicPlaylist>>), String>,
         >();
@@ -198,6 +199,7 @@ impl AppState {
             m.qr_error = None;
         }
         cx.notify();
+        // state-ok: 单次后台请求结果经局部通道由当前页面轮询消费。
         let (tx, rx) = mpsc::channel::<Result<mh::LoginQr, String>>();
         let pid = plugin_id.clone();
         let prov = provider.clone();
@@ -277,6 +279,7 @@ impl AppState {
             .as_ref()
             .map(|q| q.key.clone())
             .unwrap_or_default();
+        // state-ok: 单次后台请求结果经局部通道由当前页面轮询消费。
         let (tx, rx) = mpsc::channel::<Result<mh::LoginPoll, String>>();
         std::thread::spawn(move || {
             let mut failures = 0u8;
@@ -424,6 +427,7 @@ impl AppState {
         if plugin_id.is_empty() {
             return;
         }
+        // state-ok: 单次后台请求结果经局部通道由当前页面轮询消费。
         let (tx, rx) = mpsc::channel::<Result<(), String>>();
         std::thread::spawn(move || {
             let res = mh::invoke_music(&plugin_id, "music.logout", json!({ "provider": provider }))
@@ -475,6 +479,7 @@ impl AppState {
             m.tracks_seq
         };
         cx.notify();
+        // state-ok: 单次后台请求结果经局部通道由当前页面轮询消费。
         let (tx, rx) = mpsc::channel::<Result<Vec<mh::MusicTrack>, String>>();
         let provider = playlist.provider.clone();
         let id = playlist.id.clone();
@@ -561,6 +566,7 @@ impl AppState {
             m.search_results.clear();
         }
         cx.notify();
+        // state-ok: 单次后台请求结果经局部通道由当前页面轮询消费。
         let (tx, rx) = mpsc::channel::<Result<Vec<mh::MusicTrack>, String>>();
         std::thread::spawn(move || {
             let res = mh::invoke_music(
@@ -624,6 +630,7 @@ impl AppState {
             m.play_error = None;
         }
         cx.notify();
+        // state-ok: 单次后台请求结果经局部通道由当前页面轮询消费。
         let (tx, rx) = mpsc::channel::<Result<(mh::MusicTrack, String), String>>();
         let t = track.clone();
         std::thread::spawn(move || {
@@ -694,6 +701,7 @@ impl AppState {
         seq: u64,
         cx: &mut Context<Self>,
     ) {
+        // state-ok: 单次后台请求结果经局部通道由当前页面轮询消费。
         let (tx, rx) = mpsc::channel::<Result<Vec<mt_core::lyrics::LyricLine>, String>>();
         std::thread::spawn(move || {
             let res =

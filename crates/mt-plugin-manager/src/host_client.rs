@@ -187,6 +187,7 @@ impl PluginHostClient {
             ));
         }
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        // state-ok: 宿主 RPC 单次调用应答通道，按请求 id 登记并由读线程回填。
         let (tx, rx) = mpsc::channel();
         if let Ok(mut pending) = self.pending.lock() {
             pending.insert(id, tx);

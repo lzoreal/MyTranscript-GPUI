@@ -13,6 +13,7 @@ use gpui::{
 use mt_core::theme::BackgroundFit;
 
 fn cache() -> &'static Mutex<HashMap<String, Arc<RenderImage>>> {
+    // state-ok: 主题位图渲染结果缓存，按 key 复用，生命周期跟随桌面应用。
     static CACHE: OnceLock<Mutex<HashMap<String, Arc<RenderImage>>>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }

@@ -27,6 +27,7 @@ pub struct PendingHostCalls {
 impl PendingHostCalls {
     /// 登记一次调用并返回等待响应的接收端。
     pub fn register(&self, call_id: String) -> mpsc::Receiver<Result<Value, RpcError>> {
+        // state-ok: 插件宿主 RPC 单次调用的应答通道，按 call_id 登记并由读线程回填。
         let (tx, rx) = mpsc::channel();
         if let Ok(mut pending) = self.pending.lock() {
             pending.insert(call_id, tx);

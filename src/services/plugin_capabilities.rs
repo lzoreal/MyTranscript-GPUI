@@ -16,6 +16,7 @@ use crate::app::AppState;
 static PROVIDER: OnceLock<Arc<SnapshotCapabilityProvider>> = OnceLock::new();
 static LAST_SYNC_MS: AtomicU64 = AtomicU64::new(0);
 /// 当前已同步到插件快照的（单集 id, 是否已拿到转写缓存）。
+// state-ok: 记录上次推送给插件宿主的转写快照，桌面单例进程内串行同步。
 static LAST_TRANSCRIPT: Mutex<Option<(String, bool)>> = Mutex::new(None);
 
 const SYNC_INTERVAL: Duration = Duration::from_secs(1);

@@ -22,6 +22,7 @@ const MUSIC_HOME_MANIFEST: &str =
 const MUSIC_HOME_ENTRY: &str = include_str!("../../assets/plugin-samples/music-home/main.mjs");
 
 static MANAGER: OnceLock<Result<Arc<PluginManager>, String>> = OnceLock::new();
+// state-ok: 设置页插件面板交互状态，仅桌面单例进程使用。
 static PANEL: OnceLock<Mutex<PanelState>> = OnceLock::new();
 static WATCHDOG: OnceLock<()> = OnceLock::new();
 

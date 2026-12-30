@@ -283,6 +283,7 @@ mod platform {
 
     use super::CredentialProtector;
 
+    // state-ok: 串行化本机密钥扫描，避免并发访问系统凭据存储。
     static KEY_SCANS: OnceLock<Mutex<()>> = OnceLock::new();
 
     /// 非 Windows 默认保护器：本地随机 256 位密钥 + AES-256-GCM。

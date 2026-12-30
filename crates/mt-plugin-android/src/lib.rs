@@ -122,6 +122,7 @@ impl CredentialProtector for AndroidKeystoreProtector {
     }
 }
 
+// state-ok: Android JNI 进程内插件管理器单例，生命周期跟随应用进程。
 static MANAGER: OnceLock<Mutex<Option<Arc<PluginManager>>>> = OnceLock::new();
 static CAPABILITIES: OnceLock<Arc<SnapshotCapabilityProvider>> = OnceLock::new();
 
