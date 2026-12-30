@@ -852,6 +852,7 @@ fn pack_palettes() -> &'static [Palette] {
 /// 在基础主题之上叠一个主题包：只覆盖包声明的颜色与形态标记，其余沿用底座。
 pub(super) fn apply_pack(mut base: Palette, pack: Pack) -> Palette {
     if pack == Pack::None {
+        base.pack = Pack::None;
         return base;
     }
     let Some(idx) = Pack::PACKS.iter().position(|p| *p == pack) else {
