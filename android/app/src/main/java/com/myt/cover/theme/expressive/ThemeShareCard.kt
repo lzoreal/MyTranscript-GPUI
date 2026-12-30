@@ -14,11 +14,14 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import com.myt.cover.feature.ui.ShareCardSaver
 import com.myt.cover.theme.schema.BackgroundFit
+import com.myt.cover.theme.schema.ResolvedTheme
 import com.myt.cover.theme.schema.ThemeMode
 import com.myt.cover.theme.schema.ThemeResolveResult
 import com.myt.cover.theme.schema.ThemeSchema
 import com.myt.cover.theme.schema.ThemeColor
 import com.myt.cover.theme.store.StoredTheme
+import com.myt.cover.theme.store.ThemeStore
+import com.myt.cover.theme.store.ThemeStyleSlot
 import java.io.File
 
 /** 主题竖版分享卡（1080×1920）：按主题解析结果画出真实配色、骨架与资源背景。 */
@@ -37,6 +40,23 @@ internal object ThemeShareCard {
         )
     }
 
+    /** 分享卡实际生效的播放器/歌词样式：当前主题自身声明优先，若为独立槽位来源则叠加槽位主题样式。 */
+    internal fun styleSpecs(
+        context: Context,
+        theme: StoredTheme,
+        resolved: ResolvedTheme,
+    ): Pair<com.myt.cover.theme.schema.PlayerStyleSpec?, com.myt.cover.theme.schema.LyricStyleSpec?> {
+        runCatching { ThemeStore.ensure(context) }
+        fun slotProvider(slot: ThemeStyleSlot): ResolvedTheme? {
+            if (ThemeStore.state.activeId != theme.id) return null
+            val source = ThemeStore.effectiveStyleTheme(slot) ?: return null
+            return (ThemeSchema.resolve(source.themeJson, resolved.mode) as? ThemeResolveResult.Ok)?.theme
+        }
+        val playerSpec = overlayExPlayerTheme(resolved, slotProvider(ThemeStyleSlot.Player))?.playerStyle
+        val lyricSpec = overlayExLyricTheme(resolved, slotProvider(ThemeStyleSlot.Lyric))?.lyricStyle
+        return playerSpec to lyricSpec
+    }
+
     fun render(context: Context, theme: StoredTheme, preferDark: Boolean): Bitmap? {
         val modes = if (preferDark) {
             listOf(ThemeMode.Dark, ThemeMode.Light)
@@ -46,6 +66,7 @@ internal object ThemeShareCard {
         val resolved = modes.firstNotNullOfOrNull { mode ->
             (ThemeSchema.resolve(theme.themeJson, mode) as? ThemeResolveResult.Ok)?.theme
         } ?: return null
+        val (playerSpec, lyricSpec) = styleSpecs(context, theme, resolved)
         val bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val t = resolved.tokens
@@ -155,7 +176,7 @@ internal object ThemeShareCard {
         c.drawRoundRect(RectF(ox + cw - 208f, top + 14f, ox + cw - 120f, top + 26f), 6f, 6f, fill(muted, 0.7f))
 
         val bodyTop = top + 96f
-        val bodyH = wh - (bodyTop - wy) - 170f
+        val bodyH = wh - (bodyTop - wy) - if (lyricSpec != null) 224f else 170f
         val cardBgPaint = cardBackgroundPaint(resolved.cardBackground?.asset?.let { resolved.asset(it) }?.let { File(assetsDir, it.path) })
         fun card(x: Float, y: Float, w: Float, h: Float, highlight: Boolean) {
             c.drawRoundRect(RectF(x, y, x + w, y + h), 28f, 28f, fill(panel2))
@@ -263,20 +284,102 @@ internal object ThemeShareCard {
             }
         }
 
-        // 底部播放器
         val dockY = wy + wh - 140f
         val dockX = ox
         val dockW = cw
+        // 歌词样式预览：仅当前主题或独立歌词槽位声明了 lyric_style 时绘制。
+        if (lyricSpec != null) {
+            val layout = lyricSpec.layout.trim().lowercase()
+            val alignStart = lyricSpec.align.trim().equals("left", ignoreCase = true)
+            val highlight = lyricSpec.highlight.trim().lowercase()
+            val effect = lyricSpec.effect.trim().lowercase()
+            val intensity = lyricSpec.effectIntensity.coerceIn(0f, 1f)
+            val curSize = 30f * lyricSpec.sizes.current.coerceIn(0.8f, 1.6f)
+            val otherSize = 26f * lyricSpec.sizes.other.coerceIn(0.8f, 1.4f)
+            val curText = "灯火阑珊 风从窗边经过"
+            val nextText = "我们在夜色里慢慢醒来"
+            val curPaint = textPaint(if (highlight == "none") ink else accent, curSize, layout == "focus" || layout == "paper")
+            val nextPaint = textPaint(muted, otherSize, false)
+            fun aligned(text: String, p: Paint, splitShift: Float): Float = if (alignStart) {
+                ox + splitShift
+            } else {
+                ox + (cw - p.measureText(text)) / 2f
+            }
+            if (effect != "none") {
+                curPaint.setShadowLayer(6f + 14f * intensity, 0f, 0f, accent)
+                nextPaint.setShadowLayer(4f + 8f * intensity, 0f, 2f, accent2)
+            }
+            if (highlight == "gradient") {
+                val startX = aligned(curText, curPaint, 0f)
+                curPaint.shader = LinearGradient(startX, 0f, startX + curPaint.measureText(curText), 0f, accent, accent2, Shader.TileMode.CLAMP)
+            }
+            val curX = aligned(curText, curPaint, cw * 0.06f)
+            val nextX = aligned(nextText, nextPaint, cw * 0.06f)
+            val curY = dockY - 68f
+            val nextY = dockY - 26f
+            c.drawText(nextText, nextX, nextY, nextPaint)
+            c.drawText(curText, curX, curY, curPaint)
+            if (highlight == "line" || highlight == "word" || highlight == "word_sweep") {
+                val lineY = curY + 8f
+                c.drawRoundRect(
+                    RectF(curX, lineY, curX + curPaint.measureText(curText), lineY + 4f),
+                    2f, 2f, fill(if (highlight == "word_sweep") accent2 else accent, 0.85f),
+                )
+            }
+        }
+
+        // 底部播放器（跟随 player_style / 独立播放器样式槽位）
         c.drawRoundRect(RectF(dockX, dockY, dockX + dockW, dockY + 104f), 30f, 30f, fill(panel2, 0.96f))
         c.drawRoundRect(RectF(dockX, dockY, dockX + dockW, dockY + 104f), 30f, 30f, stroke(line, 2f))
-        c.drawRoundRect(RectF(dockX + 14f, dockY + 14f, dockX + 90f, dockY + 90f), 18f, 18f, fill(accent))
+        when (playerSpec?.cover?.trim()?.lowercase()) {
+            "hidden" -> Unit
+            "circle" -> {
+                c.drawCircle(dockX + 52f, dockY + 52f, 38f, fill(accent))
+            }
+            "disc" -> {
+                c.drawCircle(dockX + 52f, dockY + 52f, 38f, fill(accent))
+                c.drawCircle(dockX + 52f, dockY + 52f, 12f, fill(panel2))
+            }
+            else -> c.drawRoundRect(RectF(dockX + 14f, dockY + 14f, dockX + 90f, dockY + 90f), 18f, 18f, fill(accent))
+        }
         c.drawRoundRect(RectF(dockX + 112f, dockY + 32f, dockX + 300f, dockY + 48f), 8f, 8f, fill(ink, 0.85f))
         c.drawRoundRect(RectF(dockX + 112f, dockY + 60f, dockX + 230f, dockY + 72f), 6f, 6f, fill(muted, 0.65f))
         val tx = dockX + 340f
         val tw = dockW - 340f - 130f
-        c.drawRoundRect(RectF(tx, dockY + 48f, tx + tw, dockY + 56f), 4f, 4f, fill(argb("track"), 0.9f))
-        c.drawRoundRect(RectF(tx, dockY + 48f, tx + tw * 0.36f, dockY + 56f), 4f, 4f, fill(accent))
-        c.drawCircle(tx + tw * 0.36f, dockY + 52f, 10f, fill(accent))
+        when (playerSpec?.progress?.trim()?.lowercase()) {
+            "hidden" -> Unit
+            "segmented" -> {
+                val count = 8
+                val gap = 10f
+                val segW = (tw - gap * (count - 1)) / count
+                for (i in 0 until count) {
+                    val sx = tx + i * (segW + gap)
+                    val on = i < 3
+                    c.drawRoundRect(RectF(sx, dockY + 48f, sx + segW, dockY + 56f), 4f, 4f, fill(if (on) accent else argb("track"), 0.95f))
+                }
+            }
+            "waveform" -> {
+                val bars = 24
+                val gap = 6f
+                val barW = (tw - gap * (bars - 1)) / bars
+                val heights = intArrayOf(8, 14, 22, 12, 18, 28, 16, 10, 20, 26, 14, 8)
+                for (i in 0 until bars) {
+                    val bh = heights[i % heights.size].toFloat()
+                    val sx = tx + i * (barW + gap)
+                    c.drawRoundRect(RectF(sx, dockY + 52f - bh / 2f, sx + barW, dockY + 52f + bh / 2f), 3f, 3f, fill(if (i < 9) accent else argb("track"), 0.9f))
+                }
+            }
+            else -> {
+                c.drawRoundRect(RectF(tx, dockY + 48f, tx + tw, dockY + 56f), 4f, 4f, fill(argb("track"), 0.9f))
+                c.drawRoundRect(RectF(tx, dockY + 48f, tx + tw * 0.36f, dockY + 56f), 4f, 4f, fill(accent))
+                c.drawCircle(tx + tw * 0.36f, dockY + 52f, 10f, fill(accent))
+            }
+        }
+        val controls = playerSpec?.controls ?: listOf("prev", "play", "next")
+        val extraControls = controls.count { it != "play" }
+        for (i in 0 until (extraControls - 1).coerceAtLeast(0).coerceAtMost(3)) {
+            c.drawCircle(dockX + dockW - 56f - (i + 1) * 34f, dockY + 52f, 8f, fill(accent, 0.38f))
+        }
         c.drawCircle(dockX + dockW - 56f, dockY + 52f, 24f, fill(accent))
         c.drawRoundRect(RectF(dockX + dockW - 64f, dockY + 42f, dockX + dockW - 48f, dockY + 62f), 4f, 4f, fill(onAccent, 0.95f))
 

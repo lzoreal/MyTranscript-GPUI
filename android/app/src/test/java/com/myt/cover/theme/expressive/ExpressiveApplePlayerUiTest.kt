@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -97,6 +98,45 @@ class ExpressiveApplePlayerUiTest {
         compose.onNodeWithTag("ex-player-wait-dots", useUnmergedTree = true).assertDoesNotExist()
         // 进度条对齐 SimpMusic ThinSlider：无拇指粗圆角轨道
         compose.onNodeWithTag("ex-apple-thin-slider").assertExists()
+    }
+
+    @Test
+    fun themeV2ControlsReplaceAppleTransportAndDispatchShuffle() {
+        val v2 = """
+            {
+              "schema": 2, "id": "v2-player", "name": "V2 Player",
+              "light": { "bg": "#ffffff", "panel": "#f2f2f2", "ink": "#111111", "accent": "#2255cc" },
+              "dark": { "bg": "#101010", "panel": "#1c1c1c", "ink": "#f5f5f5", "accent": "#77aaff" },
+              "player_style": {
+                "archetype": "cover", "cover": "square",
+                "controls": ["shuffle", "play", "queue"],
+                "progress": "segmented"
+              }
+            }
+        """.trimIndent()
+        launchWith(
+            ExUiState(
+                view = ExView.Player,
+                episodes = eps,
+                queue = eps.take(3),
+                nowPlayingId = "ep-0",
+                positionMs = 125_000L,
+                isPlaying = false,
+                dateLabel = "12月26日 星期六",
+                extras = ExUiExtras(
+                    customThemes = listOf(ExCustomTheme("v2-player", "V2 Player")),
+                    activeCustomThemeId = "v2-player",
+                    activeCustomThemeJson = v2,
+                ),
+            )
+        )
+        // 声明的按钮按顺序接管原生五键播控，未声明的上一集/下一集不再渲染。
+        compose.onNodeWithContentDescription("上一集").assertDoesNotExist()
+        compose.onNodeWithContentDescription("下一集").assertDoesNotExist()
+        compose.onNodeWithContentDescription("随机播放").assertExists().performClick()
+        assertEquals(ExIntent.ToggleShuffle, intents.last())
+        // audio 队列按钮由声明保留，标题行的队列动作仍可触达。
+        assertTrue(compose.onAllNodesWithContentDescription("播放队列").fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test

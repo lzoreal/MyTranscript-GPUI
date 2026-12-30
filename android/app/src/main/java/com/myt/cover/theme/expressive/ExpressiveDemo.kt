@@ -1661,6 +1661,7 @@ class ExpressiveDemoController(
         ExIntent.TogglePlay -> {
             s.copy(isPlaying = !s.isPlaying)
         }
+        ExIntent.ToggleShuffle -> s.copy(extras = s.extras.copy(shuffle = !s.extras.shuffle))
         is ExIntent.Seek -> {
             s.copy(positionMs = intent.positionMs.coerceIn(0L, s.durationMs))
         }

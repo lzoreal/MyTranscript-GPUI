@@ -140,11 +140,12 @@ internal fun ExPlayerAppleMusic(
         ((ep.show.c1Color.luminance() + ep.show.c2Color.luminance()) / 2f).coerceIn(0f, 1f)
     }
     val topLuminance = loadedLum ?: fallbackLum
+    val customBackdrop = visual?.rendersBackdropLayer == true
 
     BoxWithConstraints(
         modifier
             .fillMaxSize()
-            .background(Color(0xFF090A0C)),
+            .then(if (customBackdrop) Modifier else Modifier.background(Color(0xFF090A0C))),
     ) {
         val topInset = contentPadding.calculateTopPadding()
         val bottomInset = contentPadding.calculateBottomPadding()
@@ -155,11 +156,14 @@ internal fun ExPlayerAppleMusic(
 
         // 整屏底层：放大后的同款封面做高斯模糊（Android 12+），低版本退成暗纹；顶部不预先压暗，
         // 由 ExAppleTopWash 按封面顶部亮度接管，保持状态栏通透。
-        ExApplePodcastBackdrop(
-            modifier = Modifier.matchParentSize(),
-            show = ep.show,
-            immersiveTop = true,
-        )
+        // 主题声明了 player_style.background=asset/cover_blur 时由 ExPlayerView 外层负责背景，这里不再盖住。
+        if (!customBackdrop) {
+            ExApplePodcastBackdrop(
+                modifier = Modifier.matchParentSize(),
+                show = ep.show,
+                immersiveTop = true,
+            )
+        }
         ExAppleTopWash(
             topInset = topInset,
             luminance = topLuminance,
@@ -577,74 +581,87 @@ internal fun ExPlayerAppleMusic(
 
                 Spacer(Modifier.height(4.dp))
 
-                // 五键播控：上一集 / 快退 / 播放暂停 / 快进 / 下一集（秒数跟随设置里的快退与快进步长）。
-                val backSec = state.seekBackSec.coerceAtLeast(1)
-                val forwardSec = state.seekForwardSec.coerceAtLeast(1)
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(68.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AppleMusicTap(
-                        description = "上一集",
-                        size = 44.dp,
-                        onClick = { send(ExIntent.PrevEpisode) },
-                    ) { tint -> MpIcon(MpIconKind.SkipPrev, Modifier.size(27.dp), tint) }
-                    AppleMusicTap(
-                        description = "后退 $backSec 秒",
-                        size = 46.dp,
-                        onClick = { send(ExIntent.SkipBy(-backSec)) },
-                    ) { tint -> AppleMusicGlyph(AppleGlyph.Rewind, tint, 32.dp) }
-                    val playActive = state.isPlaying || state.playStarting
-                    Box(
-                        modifier = Modifier
-                            .size(64.dp)
-                            .clip(CircleShape)
-                            .exClick(onClick = { send(ExIntent.TogglePlay) }, pressScale = 0.92f, highlight = 0.06f)
-                            .semantics { contentDescription = if (playActive) "暂停" else "播放" },
-                        contentAlignment = Alignment.Center,
+                val controls = LocalExPlayerVisual.current?.takeIf { it.hasThemeStyle }?.controls
+                if (controls != null) {
+                    ExThemeControlsRow(
+                        controls = controls,
+                        state = state,
+                        send = send,
+                        tint = white.copy(alpha = 0.86f),
+                        activeTint = white,
+                        playContainer = white,
+                        playContent = Color(0xFF090A0C),
+                    )
+                } else {
+                    // 五键播控：上一集 / 快退 / 播放暂停 / 快进 / 下一集（秒数跟随设置里的快退与快进步长）。
+                    val backSec = state.seekBackSec.coerceAtLeast(1)
+                    val forwardSec = state.seekForwardSec.coerceAtLeast(1)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(68.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (motionOn) {
-                            AnimatedContent(
-                                targetState = playActive,
-                                transitionSpec = {
-                                    fadeIn(tween(Motion.CONTROL, easing = Motion.Decel)) togetherWith
-                                        fadeOut(tween(Motion.EXIT, easing = Motion.Accel))
-                                },
-                                label = "applePlayGlyph",
-                            ) { playing ->
+                        AppleMusicTap(
+                            description = "上一集",
+                            size = 44.dp,
+                            onClick = { send(ExIntent.PrevEpisode) },
+                        ) { tint -> MpIcon(MpIconKind.SkipPrev, Modifier.size(27.dp), tint) }
+                        AppleMusicTap(
+                            description = "后退 $backSec 秒",
+                            size = 46.dp,
+                            onClick = { send(ExIntent.SkipBy(-backSec)) },
+                        ) { tint -> AppleMusicGlyph(AppleGlyph.Rewind, tint, 32.dp) }
+                        val playActive = state.isPlaying || state.playStarting
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .clip(CircleShape)
+                                .exClick(onClick = { send(ExIntent.TogglePlay) }, pressScale = 0.92f, highlight = 0.06f)
+                                .semantics { contentDescription = if (playActive) "暂停" else "播放" },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (motionOn) {
+                                AnimatedContent(
+                                    targetState = playActive,
+                                    transitionSpec = {
+                                        fadeIn(tween(Motion.CONTROL, easing = Motion.Decel)) togetherWith
+                                            fadeOut(tween(Motion.EXIT, easing = Motion.Accel))
+                                    },
+                                    label = "applePlayGlyph",
+                                ) { playing ->
+                                    MpIcon(
+                                        if (playing) MpIconKind.Pause else MpIconKind.Play,
+                                        Modifier.size(50.dp),
+                                        white,
+                                    )
+                                }
+                            } else {
                                 MpIcon(
-                                    if (playing) MpIconKind.Pause else MpIconKind.Play,
+                                    if (playActive) MpIconKind.Pause else MpIconKind.Play,
                                     Modifier.size(50.dp),
                                     white,
                                 )
                             }
-                        } else {
-                            MpIcon(
-                                if (playActive) MpIconKind.Pause else MpIconKind.Play,
-                                Modifier.size(50.dp),
-                                white,
-                            )
+                            if (state.playStarting) {
+                                ExPlaySpinnerRing(
+                                    active = true,
+                                    color = white,
+                                    modifier = Modifier.matchParentSize().padding(2.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                            }
                         }
-                        if (state.playStarting) {
-                            ExPlaySpinnerRing(
-                                active = true,
-                                color = white,
-                                modifier = Modifier.matchParentSize().padding(2.dp),
-                                strokeWidth = 2.dp,
-                            )
-                        }
+                        AppleMusicTap(
+                            description = "前进 $forwardSec 秒",
+                            size = 46.dp,
+                            onClick = { send(ExIntent.SkipBy(forwardSec)) },
+                        ) { tint -> AppleMusicGlyph(AppleGlyph.Forward, tint, 32.dp) }
+                        AppleMusicTap(
+                            description = "下一集",
+                            size = 44.dp,
+                            onClick = { send(ExIntent.NextEpisode) },
+                        ) { tint -> MpIcon(MpIconKind.SkipNext, Modifier.size(27.dp), tint) }
                     }
-                    AppleMusicTap(
-                        description = "前进 $forwardSec 秒",
-                        size = 46.dp,
-                        onClick = { send(ExIntent.SkipBy(forwardSec)) },
-                    ) { tint -> AppleMusicGlyph(AppleGlyph.Forward, tint, 32.dp) }
-                    AppleMusicTap(
-                        description = "下一集",
-                        size = 44.dp,
-                        onClick = { send(ExIntent.NextEpisode) },
-                    ) { tint -> MpIcon(MpIconKind.SkipNext, Modifier.size(27.dp), tint) }
                 }
 
                 Spacer(Modifier.height(8.dp))
@@ -977,12 +994,17 @@ private fun AppleSyncedLyric(
     playing: Boolean,
     speed: Float,
 ) {
-    val theme = LocalExTheme.current
+    val theme = LocalExLyricTheme.current ?: LocalExTheme.current
     val look = ExpressivePrefs.look
     val lyric = remember(theme, look.highContrast, look.eink) {
         resolveExLyricVisual(theme, look.highContrast, look.eink)
     }
-    val lyricFont = rememberExFontForAsset(theme, LocalExThemeAssetsDir.current, lyric.fontAsset, ExFontFamily)
+    val lyricFont = rememberExFontForAsset(
+        theme,
+        LocalExLyricAssetsDir.current ?: LocalExThemeAssetsDir.current,
+        lyric.fontAsset,
+        ExFontFamily,
+    )
     val p = exPalette()
     // Apple 播放页底色固定为深色：v2 主题令牌需在深底上达到可读对比度才采用，否则回退白色。
     val appleBackdrop = Color(0xFF090A0C)

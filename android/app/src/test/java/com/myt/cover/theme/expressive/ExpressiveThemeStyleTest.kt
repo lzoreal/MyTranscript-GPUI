@@ -169,6 +169,34 @@ class ExpressiveThemeStyleTest {
     }
 
     @Test
+    fun independentStyleSlotsOverlayOnlyLocalStyleAndProviderAssets() {
+        val base = theme(v1)
+        val provider = theme(v2)
+
+        val playerTheme = overlayExPlayerTheme(base, provider)!!
+        // 颜色与页面骨架仍来自基础主题，只替换 player_style 与来源主题资源。
+        assertEquals(base.tokens, playerTheme.tokens)
+        assertEquals(base.layout, playerTheme.layout)
+        assertEquals(provider.assets, playerTheme.assets)
+        val playerVisual = resolveExPlayerVisual(playerTheme, ExPlayerStyle.AppleMusic)
+        assertTrue(playerVisual.hasThemeStyle)
+        assertEquals(ExPlayerStyle.Circle, playerVisual.style)
+        assertEquals("bg", playerVisual.backgroundAsset)
+
+        val lyricTheme = overlayExLyricTheme(base, provider)!!
+        assertEquals(base.tokens, lyricTheme.tokens)
+        assertEquals(provider.assets, lyricTheme.assets)
+        assertEquals(ExLyricLayout.Focus, resolveExLyricVisual(lyricTheme).layout)
+
+        // 来源主题未声明该槽位时保持基础主题不变。
+        assertEquals(base, overlayExPlayerTheme(base, theme(v1)))
+        assertEquals(base, overlayExLyricTheme(base, theme(v1)))
+        // 没有基础主题时直接用来源主题作为局部解析源。
+        assertEquals(provider, overlayExPlayerTheme(null, provider))
+        assertEquals(provider, overlayExLyricTheme(null, provider))
+    }
+
+    @Test
     fun lyricSizesScaleReaderMetricsOnlyWhenThemeDeclaresStyle() {
         val base = exReaderMetrics(17f, 1.5f)
         val v1Visual = resolveExLyricVisual(theme(v1))

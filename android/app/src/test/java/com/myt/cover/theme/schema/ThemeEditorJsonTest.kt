@@ -126,4 +126,45 @@ class ThemeEditorJsonTest {
         assertFalse(cleared.getJSONObject("player_style").has("controls"))
         assertTrue(ThemeSchema.check(cleared.toString()).ok)
     }
+
+    @Test
+    fun v2MinimalThemeInitialValuesStayResolvable() {
+        val source = """
+            {
+              "schema": 2, "id": "live-edit", "name": "实时编辑",
+              "light": { "bg": "#ffffff", "panel": "#f0f0f0", "ink": "#222222", "accent": "#336699" },
+              "player_style": { "archetype": "vinyl", "cover": "circle", "progress": "segmented", "controls": ["like", "play"] },
+              "lyric_style": { "layout": "focus", "align": "left", "highlight": "gradient", "effect": "glow" }
+            }
+        """.trimIndent()
+        val values = ThemeEditorJson.initialValues(source).toMutableMap()
+        val out = ThemeEditorJson.apply(source, values)!!
+        val check = ThemeSchema.check(out)
+        assertTrue(check.errors.toString() + " JSON=" + out, check.ok)
+        assertTrue(ThemeSchema.resolve(out, ThemeMode.Light) is ThemeResolveResult.Ok)
+        values["player_style.cover"] = "square"
+        val out2 = ThemeEditorJson.apply(source, values)!!
+        assertTrue(ThemeSchema.check(out2).errors.toString(), ThemeSchema.check(out2).ok)
+        val resolved = (ThemeSchema.resolve(out2, ThemeMode.Light) as ThemeResolveResult.Ok).theme
+        assertEquals("square", resolved.playerStyle?.cover)
+    }
+
+    @Test
+    fun editingV2FieldOnV1BumpsSchemaAndClearingRemovesObjects() {
+        val values = ThemeEditorJson.initialValues(base).toMutableMap()
+        values["player_style.controls"] = "prev,play,next,like"
+        val upgraded = ThemeEditorJson.apply(base, values)!!
+        val check = ThemeSchema.check(upgraded)
+        assertTrue(check.errors.toString() + " JSON=" + upgraded, check.ok)
+        val root = JSONObject(upgraded)
+        assertEquals(2, root.getInt("schema"))
+        assertEquals("like", root.getJSONObject("player_style").getJSONArray("controls").getString(3))
+
+        // 清空全部 v2 字段后移除空对象；schema 保持 2。
+        values["player_style.controls"] = ""
+        val cleared = JSONObject(ThemeEditorJson.apply(base, values)!!)
+        assertFalse(cleared.has("player_style"))
+        assertFalse(cleared.has("lyric_style"))
+        assertTrue(ThemeSchema.check(cleared.toString()).ok)
+    }
 }

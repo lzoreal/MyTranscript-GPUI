@@ -45,6 +45,8 @@ fun buildSyncSnapshot(
     expressiveDynamicColor: Boolean,
     themes: List<SyncTheme> = emptyList(),
     activeThemeId: String? = null,
+    playerStyleId: String? = null,
+    lyricStyleId: String? = null,
 ): SyncSnapshot = SyncSnapshot(
     version = 1,
     exportedAt = nowMs,
@@ -82,6 +84,8 @@ fun buildSyncSnapshot(
     ),
     themes = themes,
     activeThemeId = activeThemeId,
+    playerStyleId = playerStyleId,
+    lyricStyleId = lyricStyleId,
 )
 
 /** 把导入快照的偏好分发给各域控制器（对应原 AppViewModel#applySyncPrefs）。 */

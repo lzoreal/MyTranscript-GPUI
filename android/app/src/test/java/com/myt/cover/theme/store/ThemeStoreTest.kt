@@ -677,6 +677,122 @@ class ThemeStoreTest {
     }
 
     @Test
+    fun independentStyleSlotsPersistFallbackAndClearOnDelete() {
+        val styleProvider = """
+            {
+              "schema": 2, "id": "style-pack", "name": "样式包",
+              "light": { "bg": "#ffffff", "panel": "#f0f0f0", "ink": "#222222", "accent": "#336699" },
+              "player_style": { "archetype": "vinyl", "controls": ["like", "play"] },
+              "lyric_style": { "layout": "focus", "align": "left" }
+            }
+        """.trimIndent()
+        assertTrue(ThemeStore.importTheme(app, paper.toByteArray()).ok)
+        assertTrue(ThemeStore.importTheme(app, styleProvider.toByteArray()).ok)
+        assertTrue(ThemeStore.activate(app, "morning-paper"))
+        assertTrue(ThemeStore.declaresStyle(ThemeStore.theme("style-pack")!!.themeJson, ThemeStyleSlot.Player))
+        assertFalse(ThemeStore.declaresStyle(paper, ThemeStyleSlot.Lyric))
+        assertNull(ThemeStore.effectiveStyleTheme(ThemeStyleSlot.Player))
+
+        assertFalse(ThemeStore.setStyleSlot(app, ThemeStyleSlot.Player, "missing"))
+        assertTrue(ThemeStore.setStyleSlot(app, ThemeStyleSlot.Player, "style-pack"))
+        assertTrue(ThemeStore.setStyleSlot(app, ThemeStyleSlot.Lyric, "style-pack"))
+        val player = ThemeStore.effectiveStyleTheme(ThemeStyleSlot.Player)
+        assertNotNull(player)
+        assertEquals("style-pack", player!!.id)
+        assertEquals("style-pack", player.assetsId)
+        assertEquals("vinyl", JSONObject(player.themeJson).getJSONObject("player_style").getString("archetype"))
+        assertEquals("morning-paper", ThemeStore.effectiveTheme()?.id)
+
+        // 普通主题被选作槽位但未声明对应样式时回退为跟随当前主题。
+        assertTrue(ThemeStore.setStyleSlot(app, ThemeStyleSlot.Player, "morning-paper"))
+        assertNull(ThemeStore.effectiveStyleTheme(ThemeStyleSlot.Player))
+
+        ThemeStore.resetForTestsKeepData()
+        ThemeStore.ensure(app)
+        assertEquals("morning-paper", ThemeStore.state.playerStyleId)
+        assertEquals("style-pack", ThemeStore.state.lyricStyleId)
+
+        assertTrue(ThemeStore.setStyleSlot(app, ThemeStyleSlot.Player, "style-pack"))
+        assertTrue(ThemeStore.remove(app, "style-pack"))
+        assertNull(ThemeStore.state.playerStyleId)
+        assertNull(ThemeStore.state.lyricStyleId)
+        assertNull(ThemeStore.effectiveStyleTheme(ThemeStyleSlot.Lyric))
+
+        assertTrue(ThemeStore.importTheme(app, styleProvider.toByteArray()).ok)
+        assertTrue(ThemeStore.setStyleSlot(app, ThemeStyleSlot.Player, "style-pack"))
+        assertTrue(ThemeStore.setStyleSlot(app, ThemeStyleSlot.Player, null))
+        assertNull(ThemeStore.state.playerStyleId)
+    }
+
+    @Test
+    fun syncAndArchiveCarryIndependentStyleSlots() {
+        val styleProvider = """
+            {
+              "schema": 2, "id": "style-pack", "name": "样式包",
+              "light": { "bg": "#ffffff", "panel": "#f0f0f0", "ink": "#222222", "accent": "#336699" },
+              "player_style": { "archetype": "vinyl", "controls": ["like", "play"] },
+              "lyric_style": { "layout": "focus", "align": "left" }
+            }
+        """.trimIndent()
+        assertTrue(ThemeStore.importTheme(app, paper.toByteArray()).ok)
+        assertTrue(ThemeStore.importTheme(app, styleProvider.toByteArray()).ok)
+        assertTrue(ThemeStore.activate(app, "morning-paper"))
+
+        val synced = ThemeStore.syncThemes(app)
+        assertEquals(
+            2,
+            ThemeStore.applySyncThemes(
+                app,
+                synced,
+                activeId = "morning-paper",
+                playerStyleId = "style-pack",
+                lyricStyleId = "style-pack",
+            ),
+        )
+        assertEquals("style-pack", ThemeStore.state.playerStyleId)
+        assertEquals("style-pack", ThemeStore.state.lyricStyleId)
+        assertEquals("style-pack", ThemeStore.effectiveStyleTheme(ThemeStyleSlot.Player)?.id)
+        // 来源主题未声明对应样式 → 槽位被清空，回退跟随当前主题。
+        ThemeStore.applySyncThemes(
+            app,
+            synced,
+            activeId = "morning-paper",
+            playerStyleId = "morning-paper",
+            lyricStyleId = "missing",
+        )
+        assertNull(ThemeStore.state.playerStyleId)
+        assertNull(ThemeStore.state.lyricStyleId)
+        assertNull(ThemeStore.effectiveStyleTheme(ThemeStyleSlot.Player))
+        ThemeStore.applySyncThemes(app, synced, activeId = "morning-paper", playerStyleId = "style-pack", lyricStyleId = "style-pack")
+        ThemeStore.resetForTestsKeepData()
+        ThemeStore.ensure(app)
+        assertEquals("style-pack", ThemeStore.state.playerStyleId)
+        assertEquals("style-pack", ThemeStore.state.lyricStyleId)
+
+        val plain = ThemeStore.exportArchive(app)!!
+        val arc = JSONObject(plain)
+        assertEquals("style-pack", arc.getString("playerStyleId"))
+        assertEquals("style-pack", arc.getString("lyricStyleId"))
+        ThemeStore.resetForTests(app)
+        val imported = ThemeStore.importArchive(app, plain)
+        assertTrue(imported.error, imported.ok)
+        assertEquals("style-pack", ThemeStore.state.playerStyleId)
+        assertEquals("style-pack", ThemeStore.state.lyricStyleId)
+        assertEquals("style-pack", ThemeStore.effectiveStyleTheme(ThemeStyleSlot.Player)?.id)
+        ThemeStore.resetForTestsKeepData()
+        ThemeStore.ensure(app)
+        assertEquals("style-pack", ThemeStore.state.lyricStyleId)
+
+        // 篡改槽位指向未声明样式的主题 → 拒绝且不落盘。
+        val badArc = JSONObject(plain).put("playerStyleId", "morning-paper")
+        ThemeStore.resetForTests(app)
+        val bad = ThemeStore.importArchive(app, badArc.toString())
+        assertFalse(bad.ok)
+        assertTrue(bad.error!!.contains("未声明"))
+        assertTrue(ThemeStore.state.themes.isEmpty())
+    }
+
+    @Test
     fun scheduleEvaluatesDailyWindowRandomModeAndPersists() {
         val day = ThemeScheduleConfig("07:00", "19:00")
         assertEquals("dark", ThemeStore.modeAt(day, 6 * 60 + 59))

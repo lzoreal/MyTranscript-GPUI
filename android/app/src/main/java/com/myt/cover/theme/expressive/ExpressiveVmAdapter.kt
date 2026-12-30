@@ -1846,6 +1846,7 @@ class ExpressiveBridge internal constructor(
                     vm.togglePlay()
                 }
             }
+            ExIntent.ToggleShuffle -> ui = ui.copy(extras = ui.extras.copy(shuffle = !ui.extras.shuffle))
             is ExIntent.Seek -> vm.seekTo(intent.positionMs)
             is ExIntent.SkipBy -> vm.seekBy(intent.seconds * 1000L)
             ExIntent.PrevEpisode -> skipEpisode(-1)
@@ -3431,6 +3432,16 @@ class ExpressiveBridge internal constructor(
      */
     private fun skipEpisode(delta: Int) {
         val s = state
+        if (s.shuffle && delta > 0) {
+            val pool = (s.queue + s.episodes)
+                .distinctBy { it.id }
+                .filter { it.id != s.nowPlayingId && it.episode.hasAudio }
+            val pick = pool.randomOrNull()
+            if (pick != null) {
+                vm.playEpisode(pick.episode)
+                return
+            }
+        }
         val targetId = ExpressiveMapping.queueNeighbor(vm.queueIds, s.nowPlayingId, delta) { id ->
             s.episode(id)?.episode?.hasAudio == true
         }

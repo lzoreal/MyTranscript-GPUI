@@ -69,6 +69,18 @@ val LocalExTheme = staticCompositionLocalOf<ResolvedTheme?> { null }
 /** 当前激活主题的 `assets/` 目录（背景图 / 字体 / 卡片材质从这里读取）。 */
 val LocalExThemeAssetsDir = staticCompositionLocalOf<String?> { null }
 
+/** 播放器局部样式解析源：基础主题叠加独立播放器样式槽位（未选槽位时等同 [LocalExTheme]）。 */
+val LocalExPlayerTheme = staticCompositionLocalOf<ResolvedTheme?> { null }
+
+/** 歌词局部样式解析源：基础主题叠加独立歌词样式槽位（未选槽位时等同 [LocalExTheme]）。 */
+val LocalExLyricTheme = staticCompositionLocalOf<ResolvedTheme?> { null }
+
+/** 播放器样式来源主题的 `assets/` 目录（跨主题选样式时指向来源主题自己的资源目录）。 */
+val LocalExPlayerAssetsDir = staticCompositionLocalOf<String?> { null }
+
+/** 歌词样式来源主题的 `assets/` 目录（跨主题选样式时指向来源主题自己的资源目录）。 */
+val LocalExLyricAssetsDir = staticCompositionLocalOf<String?> { null }
+
 /** 当前生效的界面字体族：默认 Poppins，自定义主题注入字体资源或系统族。 */
 val LocalExFontFamily = staticCompositionLocalOf { ExDefaultFontFamily }
 
@@ -387,10 +399,12 @@ fun ExThemeImageLayer(
     modifier: Modifier = Modifier,
     alpha: Float = 1f,
     blur: Float = 0f,
+    themeOverride: ResolvedTheme? = null,
+    assetsDirOverride: String? = null,
 ) {
     if (assetId.isNullOrBlank()) return
-    val theme = LocalExTheme.current ?: return
-    val assetsDir = LocalExThemeAssetsDir.current ?: return
+    val theme = themeOverride ?: LocalExTheme.current ?: return
+    val assetsDir = assetsDirOverride ?: LocalExThemeAssetsDir.current ?: return
     val asset = theme.asset(assetId) ?: return
     if (asset.kind != AssetKind.Image) return
     val file = safeThemeAssetFile(assetsDir, asset.path) ?: return

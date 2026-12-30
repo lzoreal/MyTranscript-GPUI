@@ -61,6 +61,7 @@ import com.myt.cover.theme.schema.ThemeMode
 import com.myt.cover.theme.schema.ThemeResolveResult
 import com.myt.cover.theme.schema.ThemeSchema
 import com.myt.cover.theme.store.ThemeStore
+import com.myt.cover.theme.store.ThemeStyleSlot
 import com.myt.cover.ui.LocalMotionEnabled
 import com.myt.cover.ui.Motion
 import com.myt.cover.ui.motion.Matter
@@ -155,15 +156,56 @@ fun ExpressiveApp(
     val scheduledDark = remember(storeState.schedule, scheduleTick) {
         if (storeState.schedule != null) runCatching { ThemeStore.scheduleDark() }.getOrNull() else null
     }
-    val customTheme = remember(runtimeTheme.first, dark, scheduledDark) {
+    val useDark = scheduledDark ?: dark
+    val themeMode = if (useDark) ThemeMode.Dark else ThemeMode.Light
+    val customTheme = remember(runtimeTheme.first, themeMode) {
         runtimeTheme.first?.let { json ->
-            val useDark = scheduledDark ?: dark
-            val mode = if (useDark) ThemeMode.Dark else ThemeMode.Light
-            (ThemeSchema.resolve(json, mode) as? ThemeResolveResult.Ok)?.theme
+            (ThemeSchema.resolve(json, themeMode) as? ThemeResolveResult.Ok)?.theme
+        }
+    }
+    // 独立样式槽位：从主题库另一套主题取 `player_style` / `lyric_style` 与它自己的资源，
+    // 颜色、页面骨架与全局字体仍由当前基础主题决定。
+    val playerSlot = remember(storeState.themes, storeState.playerStyleId) {
+        ThemeStore.effectiveStyleTheme(ThemeStyleSlot.Player)
+    }
+    val lyricSlot = remember(storeState.themes, storeState.lyricStyleId) {
+        ThemeStore.effectiveStyleTheme(ThemeStyleSlot.Lyric)
+    }
+    val playerProvider = remember(playerSlot?.id, playerSlot?.themeJson, themeMode) {
+        playerSlot?.themeJson?.let { json ->
+            (ThemeSchema.resolve(json, themeMode) as? ThemeResolveResult.Ok)?.theme
+        }
+    }
+    val lyricProvider = remember(lyricSlot?.id, lyricSlot?.themeJson, themeMode) {
+        lyricSlot?.themeJson?.let { json ->
+            (ThemeSchema.resolve(json, themeMode) as? ThemeResolveResult.Ok)?.theme
+        }
+    }
+    val playerTheme = remember(customTheme, playerProvider) {
+        overlayExPlayerTheme(customTheme, playerProvider)
+    }
+    val lyricTheme = remember(customTheme, lyricProvider) {
+        overlayExLyricTheme(customTheme, lyricProvider)
+    }
+    val playerSlotApplied = playerProvider?.playerStyle != null && playerSlot != null
+    val lyricSlotApplied = lyricProvider?.lyricStyle != null && lyricSlot != null
+    val playerAssetsDir = remember(runtimeTheme.third, playerSlotApplied, playerSlot?.assetsId) {
+        if (playerSlotApplied) {
+            runCatching { ThemeStore.assetDir(ctx, playerSlot!!.assetsId).absolutePath }.getOrNull() ?: runtimeTheme.third
+        } else {
+            runtimeTheme.third
+        }
+    }
+    val lyricAssetsDir = remember(runtimeTheme.third, lyricSlotApplied, lyricSlot?.assetsId) {
+        if (lyricSlotApplied) {
+            runCatching { ThemeStore.assetDir(ctx, lyricSlot!!.assetsId).absolutePath }.getOrNull() ?: runtimeTheme.third
+        } else {
+            runtimeTheme.third
         }
     }
     val palette = remember(
         customTheme,
+        playerTheme,
         seedShow?.c1,
         seedShow?.c2,
         dark,
@@ -173,8 +215,8 @@ fun ExpressiveApp(
         look.highContrast,
         look.eink,
     ) {
-        val coverPalette = customTheme?.playerStyle?.palette == "cover" &&
-            hasCoverSeed && state.dynamicColor && !look.highContrast && !look.eink
+        val coverPalette = playerTheme?.playerStyle?.palette == "cover" &&
+            hasCoverSeed && !look.highContrast && !look.eink
         val base = when {
             customTheme != null && coverPalette -> ExpressivePalettes.from(seedShow.c1, seedShow.c2, dark, true)
             customTheme != null -> ExpressiveThemePalettes.fromTheme(customTheme)
@@ -195,6 +237,7 @@ fun ExpressiveApp(
     val pullSeedShow = state.nowPlaying?.show
     val pullPalette = remember(
         customTheme,
+        playerTheme,
         pullSeedShow?.c1,
         pullSeedShow?.c2,
         dark,
@@ -203,8 +246,8 @@ fun ExpressiveApp(
         look.eink,
     ) {
         val seedOk = pullSeedShow != null && pullSeedShow.c1 != 0L && pullSeedShow.c2 != 0L
-        val coverPalette = customTheme?.playerStyle?.palette == "cover" &&
-            seedOk && state.dynamicColor && !look.highContrast && !look.eink
+        val coverPalette = playerTheme?.playerStyle?.palette == "cover" &&
+            seedOk && !look.highContrast && !look.eink
         val base = when {
             customTheme != null && coverPalette -> ExpressivePalettes.from(pullSeedShow!!.c1, pullSeedShow.c2, dark, true)
             customTheme != null -> ExpressiveThemePalettes.fromTheme(customTheme)
@@ -250,6 +293,10 @@ fun ExpressiveApp(
         LocalExPlayerPull provides pull,
         LocalExTheme provides customTheme,
         LocalExThemeAssetsDir provides runtimeTheme.third,
+        LocalExPlayerTheme provides playerTheme,
+        LocalExLyricTheme provides lyricTheme,
+        LocalExPlayerAssetsDir provides playerAssetsDir,
+        LocalExLyricAssetsDir provides lyricAssetsDir,
         LocalExFontFamily provides fontFamily,
     ) {
         Box(modifier.fillMaxSize().background(palette.surface)) {

@@ -98,15 +98,18 @@ v2 字段只描述播放器/歌词局部样式；颜色仍走主题令牌/Recipe
 Android 渲染消费（未声明 v2 时保持原版式不变）：
 - 播放页：`player_style.archetype` 覆盖主题骨架与用户播放样式（`cover→Apple`、
   `vinyl→圆封面`、`poster→沉浸`、`minimal→经典`）；`cover` 覆盖封面形状或隐藏；
-  `progress` 切换线性/波浪/分段/隐藏进度条；`controls` 已解析校验并保留顺序，
-  当前播放页沿用既有播控布局；`palette=cover` 在播放/文字稿等沉浸视图从当前封面
-  取色，`background=asset` 用 `background_asset` 图片作播放页背景。
+  `progress` 切换线性/波浪/分段/隐藏进度条；`controls` 按声明顺序与成员替换各骨架的
+  原生播控行（`prev/play/next/shuffle/repeat/like/queue`，未声明项不渲染，`repeat` 走
+  当前句复读、`like` 走喜欢开关、`shuffle` 接线随机播放）；`palette=cover` 在播放/文字稿
+  等沉浸视图从当前封面取色（不受用户动态取色开关影响，仅受高对比/E-Ink 约束）；
+  `background=asset` 用 `background_asset` 图片、`cover_blur` 用当前封面模糊 + 主题表面
+  薄纱作整屏背景，Apple/沉浸骨架不再叠自己的不透明封面色。
 - 歌词：`layout=focus` 进入专注歌词，`scroll/split/paper` 保持跟随并调整行距；
   `align` 控制对齐（居中时隐藏时间列）；`font_asset` 按资源 id 加载单独字体；
   `highlight=word/word_sweep` 启用逐词高亮、`gradient` 以强调色高亮当前行；
   `effect` 叠加歌词局部特效，`sizes` 缩放当前句/其余行字号。
 - 无障碍优先：高对比/E-Ink 强制 `palette=theme` 并关闭歌词特效与渐变高亮；
-  E-Ink 再关闭 `background=asset` 背景图。
+  E-Ink 再关闭 `background=asset` 背景图与 `cover_blur`。
 
 ## 页面骨架
 
@@ -208,16 +211,31 @@ Android 与桌面共用同一份 schema / 解析器，不另起一套主题格�
   声明的 `bytes` / `sha256` 与实际文件一致及路径安全；导出 JSON 或含 `theme.json` +
   `manifest.json` + `assets/` 的 zip 主题包。
 - 设置页 → 外观 →「我的主题」提供导入主题 / 启用 / 停用 / 编辑 / 资源 / 分享预览 / 导出 JSON /
-  导出主题包 / 删除；结构化编辑器由 `ThemeEditorJson` 映射 `THEME_EDIT_FIELDS` 并保留未展示声明；
-  资源图库支持搜索、按大小/路径排序、SAF 导入、移除、未引用清理与主题库占用统计；
+  导出主题包 / 删除；结构化编辑器由 `ThemeEditorJson` 映射 `THEME_EDIT_FIELDS` 并保留未展示声明，
+  已包含 `player_style.*` 与 `lyric_style.*` 字段（在 schema 1 主题上写入 v2 字段会自动升到
+  schema 2）；资源图库支持搜索、按大小/路径排序、SAF 导入、移除、未引用清理与主题库占用统计；
   「分享预览」用 `ThemeShareCard` 生成 1080×1920 竖版 PNG 并走系统分享。
+  结构化编辑器顶部带实时缩略预览：草稿经 `ThemeEditorJson.apply` + `ThemeSchema.resolve` 即时解析，
+  播放器缩略随 `player_style` 的封面形状/进度条/播控顺序变化，歌词缩略随对齐、高亮、特效与布局变化
+  （`testTag`：`ex-theme-style-preview` / `ex-theme-preview-player` / `ex-theme-preview-lyric`）。
   激活主题时颜色、背景图、装饰特效与字体优先于封面动态取色。
+- 独立局部样式槽位：`ThemeStore` 持久化 `playerStyleId` / `lyricStyleId`
+  （`setStyleSlot(context, slot, themeId)`，传 null 恢复跟随当前主题），设置页「局部样式」
+  只列出声明了对应 `player_style` / `lyric_style` 的已安装主题；`effectiveStyleTheme(slot)`
+  返回来源主题及其自己的 `assetsId`。渲染时 `overlayExPlayerTheme` / `overlayExLyricTheme`
+  把来源主题的局部样式与资源声明叠加到基础主题，颜色与页面骨架仍取当前主题，来源主题的
+  图片/字体从来源主题 `assets/` 读取（`LocalExPlayerTheme` / `LocalExLyricTheme` 与对应
+  `AssetsDir` 组合局部）；来源主题未声明该样式或已被删除时自动回落当前主题。
+  分享当前激活主题时，`ThemeShareCard` 同步套用独立播放器/歌词样式槽位（底部 dock 按封面形状、
+  进度条与播控数量绘制，声明了 `lyric_style` 时增加歌词条预览）；分享其他非当前主题不改用当前库槽位。
 - 作者只读与桌面一致：`StoredTheme.readonly` 来自 `theme.json.readonly`，覆盖安装、编辑、删除、
   资源增删、未引用清理、同步合入均拒绝并保留原文；资源中心汇总 `resourceCenter` / `cleanupResources`
   在安装页展示并支持清理未引用资源。
 - 多主题归档与会话互通：`ThemeStore.exportArchive` / `importArchive` 使用与桌面相同的
   `myt-theme-archive` / `myt-theme-envelope` 结构（PBKDF2-HMAC-SHA256 + AES-256-CTR + HMAC-SHA256，
   UTF-8 密码）；支持明文/加密、整包校验后落盘、`active` 自动激活与 `readonly` 标记保留。
+  归档顶层可选的 `playerStyleId` / `lyricStyleId` 在导出时仅当槽位来源包含在导出主题内且确实声明
+  对应样式才写入；导入时若携带则必须指向归档内声明了对应样式的主题，否则整包拒绝（不落盘）。
 - 无障碍：`ExpressivePrefs` 持久化 `highContrast` / `eink` / `fontScale`（0.8–1.6）；
   `ExpressiveA11y.apply` 在解析后的 `ExpressivePalette` 上提高对比度、E-Ink 灰度化并关闭
   玻璃/背景图/装饰特效，字体缩放通过缩放 `LocalDensity.fontScale` 全局生效；设置页外观卡片
@@ -251,14 +269,18 @@ Android 与桌面共用同一份 schema / 解析器，不另起一套主题格�
 - `themes`：自定义主题声明列表（`id` + `themeJson` + 可选 `assets`：`path` + `base64` 原始字节），
   输出按 `id` 排序，重复 id 后者覆盖；旧快照缺省为空。
 - `activeThemeId`：当前激活的自定义主题 id，可为 `null`。
+- `playerStyleId` / `lyricStyleId`：独立播放器/歌词样式槽位来源主题 id，可为 `null`（跟随当前主题）。
 
 合并时主题声明取本地与导入的并集，同 id 以导入文件为准；导入条目 `assets` 为空时保留本地资源
 列表；激活 id 以导入文件有值为准，缺省保留本地。Android 合入后调用
 `ThemeStore.applySyncThemes` 写入通过 schema 校验的主题声明与携带资源（base64 解码后按声明
 `bytes`/`sha256` 校验，空/非法资源跳过，本地已有 `assets/` 保留，本地只读主题跳过覆盖）并切换
 激活状态（激活 id 指向本地不存在主题时停用）；`ThemeStore.syncThemes` 导出时收集已落盘的声明资源。
+槽位字段合并语义同激活 id（导入有值覆盖本地、缺省保留本地）；合入写入前校验来源主题存在且声明
+对应 `player_style` / `lyric_style`，否则清空槽位回落跟随当前主题。
 
 改完 JNI 后用 `tools/build-mobile-core.ps1` 重新交叉编译 `.so`，真机/模拟器才会走到新的 Rust 入口；
 JVM 单测始终走 Kotlin 回退。主题库与渲染测试见
-`ThemeStoreTest` / `ThemeSchemaTest` / `ExpressiveThemeRuntimeTest` / `ExpressiveThemeLibraryUiTest`，
+`ThemeStoreTest` / `ThemeSchemaTest` / `ThemeEditorJsonTest` / `ExpressiveThemeStyleTest` /
+`ExpressiveThemeRuntimeTest` / `ExpressiveThemeLibraryUiTest` / `ExpressiveApplePlayerUiTest`，
 同步元数据测试见 `SyncCodecTest` / `SyncPayloadTest` / `RustSelfCheck` 与 `mt-mobile` 的 `sync` 测试。

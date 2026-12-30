@@ -40,6 +40,12 @@ data class StoredTheme(
     val readonly: Boolean = false,
 )
 
+/** 可独立挑选来源主题的局部样式槽位（对应 theme.json 顶层的 `player_style` / `lyric_style`）。 */
+enum class ThemeStyleSlot(val key: String) {
+    Player("player_style"),
+    Lyric("lyric_style"),
+}
+
 data class ThemeLibraryState(
     val themes: List<StoredTheme> = emptyList(),
     val activeId: String? = null,
@@ -49,6 +55,10 @@ data class ThemeLibraryState(
     val mix: ThemeMixConfig? = null,
     /** 亮暗定时 / 每日随机。 */
     val schedule: ThemeScheduleConfig? = null,
+    /** 独立播放器样式来源主题 id；null = 跟随当前主题。 */
+    val playerStyleId: String? = null,
+    /** 独立歌词样式来源主题 id；null = 跟随当前主题。 */
+    val lyricStyleId: String? = null,
 )
 
 data class ThemeMixConfig(val base: String, val overlay: String)
@@ -120,6 +130,8 @@ object ThemeStore {
     private const val K_BINDINGS = "bindings"
     private const val K_MIX = "mix"
     private const val K_SCHEDULE = "schedule"
+    private const val K_PLAYER_STYLE = "player_style_id"
+    private const val K_LYRIC_STYLE = "lyric_style_id"
     private const val MAX_BUNDLE_BYTES = 128L * 1024 * 1024
     private const val ASSETS = "assets"
     private const val ARCHIVE_FORMAT = "myt-theme-archive"
@@ -204,6 +216,56 @@ object ThemeStore {
         lastError = null
         sp?.edit()?.remove(K_MIX)?.apply()
         if (state.mix != null) state = state.copy(mix = null)
+    }
+
+    /** 某个已安装主题是否声明了指定局部样式（`player_style` / `lyric_style`）。 */
+    fun declaresStyle(themeJson: String, slot: ThemeStyleSlot): Boolean =
+        runCatching {
+            val root = JSONObject(themeJson)
+            root.has(slot.key) && !root.isNull(slot.key)
+        }.getOrDefault(false)
+
+    fun themeDeclaresStyle(id: String, slot: ThemeStyleSlot): Boolean =
+        theme(id)?.let { declaresStyle(it.themeJson, slot) } == true
+
+    fun styleSlotId(slot: ThemeStyleSlot): String? = when (slot) {
+        ThemeStyleSlot.Player -> state.playerStyleId
+        ThemeStyleSlot.Lyric -> state.lyricStyleId
+    }
+
+    /** 选择独立播放器/歌词样式来源主题；传 null 或空串恢复为跟随当前主题。 */
+    fun setStyleSlot(context: Context, slot: ThemeStyleSlot, themeId: String?): Boolean {
+        ensure(context)
+        lastError = null
+        val id = themeId?.trim().orEmpty()
+        if (id.isNotEmpty() && theme(id) == null) {
+            lastError = "找不到主题：$id"
+            return false
+        }
+        val next = id.ifEmpty { null }
+        val key = when (slot) {
+            ThemeStyleSlot.Player -> K_PLAYER_STYLE
+            ThemeStyleSlot.Lyric -> K_LYRIC_STYLE
+        }
+        val ed = sp?.edit()
+        if (next == null) ed?.remove(key) else ed?.putString(key, next)
+        ed?.apply()
+        state = when (slot) {
+            ThemeStyleSlot.Player -> state.copy(playerStyleId = next)
+            ThemeStyleSlot.Lyric -> state.copy(lyricStyleId = next)
+        }
+        return true
+    }
+
+    /**
+     * 独立样式槽位当前应使用的来源主题；槽位未设置、主题不存在或未声明该样式时返回 null（跟随当前主题）。
+     * 返回的 `assetsId` 指向来源主题自己的 `assets/`，避免跨主题引用字体/背景图时串目录。
+     */
+    fun effectiveStyleTheme(slot: ThemeStyleSlot): EffectiveTheme? {
+        val id = styleSlotId(slot) ?: return null
+        val provider = theme(id) ?: return null
+        if (!declaresStyle(provider.themeJson, slot)) return null
+        return EffectiveTheme(id = provider.id, themeJson = provider.themeJson, assetsId = provider.id)
     }
 
     fun setSchedule(context: Context, schedule: ThemeScheduleConfig): Boolean {
@@ -392,8 +454,15 @@ object ThemeStore {
         }
     }
 
-    /** 同步合入主题与携带资源：校验通过才写 theme.json；资源按声明校验后写入，保留本地已有文件。 */
-    fun applySyncThemes(context: Context, themes: List<SyncTheme>, activeId: String?): Int {
+    /** 同步合入主题与携带资源：校验通过才写 theme.json；资源按声明校验后写入，保留本地已有文件。
+     * `playerStyleId` / `lyricStyleId` 为独立样式槽位来源主题 id，来源不存在或未声明对应样式时清空。 */
+    fun applySyncThemes(
+        context: Context,
+        themes: List<SyncTheme>,
+        activeId: String?,
+        playerStyleId: String? = null,
+        lyricStyleId: String? = null,
+    ): Int {
         ensure(context)
         val dir = root ?: return 0
         if (!dir.exists() && !dir.mkdirs()) return 0
@@ -430,12 +499,22 @@ object ThemeStore {
             applied++
         }
         val wanted = activeId?.trim()?.takeIf { it.isNotEmpty() }?.takeIf { File(dir, it).isDirectory }
+        reload()
+        val wantedPlayer = resolveSlot(playerStyleId, ThemeStyleSlot.Player)
+        val wantedLyric = resolveSlot(lyricStyleId, ThemeStyleSlot.Lyric)
         sp?.edit()?.let { ed ->
             if (wanted != null) ed.putString(K_ACTIVE, wanted) else ed.remove(K_ACTIVE)
+            if (wantedPlayer != null) ed.putString(K_PLAYER_STYLE, wantedPlayer) else ed.remove(K_PLAYER_STYLE)
+            if (wantedLyric != null) ed.putString(K_LYRIC_STYLE, wantedLyric) else ed.remove(K_LYRIC_STYLE)
         }?.apply()
         reload()
         lastError = null
         return applied
+    }
+
+    private fun resolveSlot(id: String?, slot: ThemeStyleSlot): String? {
+        val v = id?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return if (themeDeclaresStyle(v, slot)) v else null
     }
 
     fun applySyncLibrary(context: Context, themes: List<Pair<String, String>>, activeId: String?): Int =
@@ -457,6 +536,8 @@ object ThemeStore {
         val nextActive = if (state.activeId == id) null else state.activeId
         val nextBindings = state.bindings.filterValues { it != id }
         val nextMix = state.mix?.takeIf { it.base != id && it.overlay != id }
+        val nextPlayerStyle = if (state.playerStyleId == id) null else state.playerStyleId
+        val nextLyricStyle = if (state.lyricStyleId == id) null else state.lyricStyleId
         val ed = sp?.edit()
         if (ed != null) {
             if (nextActive == null && state.activeId != null) ed.remove(K_ACTIVE)
@@ -465,9 +546,18 @@ object ThemeStore {
                 if (nextMix == null) ed.remove(K_MIX)
                 else ed.putString(K_MIX, JSONObject().put("base", nextMix.base).put("overlay", nextMix.overlay).toString())
             }
+            if (nextPlayerStyle == null && state.playerStyleId != null) ed.remove(K_PLAYER_STYLE)
+            if (nextLyricStyle == null && state.lyricStyleId != null) ed.remove(K_LYRIC_STYLE)
             ed.apply()
         }
-        state = state.copy(themes = next, activeId = nextActive, bindings = nextBindings, mix = nextMix)
+        state = state.copy(
+            themes = next,
+            activeId = nextActive,
+            bindings = nextBindings,
+            mix = nextMix,
+            playerStyleId = nextPlayerStyle,
+            lyricStyleId = nextLyricStyle,
+        )
         return true
     }
 
@@ -571,12 +661,20 @@ object ThemeStore {
         val bindings = readBindings().filter { (s, t) -> s.isNotBlank() && t in ids }
         val mix = readMix()?.takeIf { it.base in ids && it.overlay in ids }
         val schedule = readSchedule()
+        val storedPlayerStyle = sp?.getString(K_PLAYER_STYLE, null)
+        val playerStyle = storedPlayerStyle?.takeIf { it in ids }
+        if (storedPlayerStyle != null && playerStyle == null) sp?.edit()?.remove(K_PLAYER_STYLE)?.apply()
+        val storedLyricStyle = sp?.getString(K_LYRIC_STYLE, null)
+        val lyricStyle = storedLyricStyle?.takeIf { it in ids }
+        if (storedLyricStyle != null && lyricStyle == null) sp?.edit()?.remove(K_LYRIC_STYLE)?.apply()
         state = ThemeLibraryState(
             themes = loaded,
             activeId = active,
             bindings = bindings,
             mix = mix,
             schedule = schedule,
+            playerStyleId = playerStyle,
+            lyricStyleId = lyricStyle,
         )
     }
 
@@ -1061,6 +1159,14 @@ object ThemeStore {
             .put("version", 1)
         val active = state.activeId?.takeIf { id -> selected.any { it.id == id } }
         if (active != null) archive.put("active", active)
+        val playerSlot = state.playerStyleId?.takeIf { id ->
+            selected.any { it.id == id && declaresStyle(it.themeJson, ThemeStyleSlot.Player) }
+        }
+        if (playerSlot != null) archive.put("playerStyleId", playerSlot)
+        val lyricSlot = state.lyricStyleId?.takeIf { id ->
+            selected.any { it.id == id && declaresStyle(it.themeJson, ThemeStyleSlot.Lyric) }
+        }
+        if (lyricSlot != null) archive.put("lyricStyleId", lyricSlot)
         archive.put("themes", arr)
         val plain = archive.toString(2)
         val pwd = password.orEmpty()
@@ -1127,6 +1233,25 @@ object ThemeStore {
         if (active != null && entries.none { it.id == active }) {
             return archiveFail("启用主题不存在：$active")
         }
+        var slotError: String? = null
+        fun archiveSlot(field: String, slot: ThemeStyleSlot): String? {
+            if (!arc.has(field) || arc.isNull(field)) return null
+            val id = arc.optString(field, "").trim()
+            if (id.isEmpty()) return null
+            val entry = entries.firstOrNull { it.id == id }
+            if (entry == null) {
+                slotError = "${slotLabel(slot)}来源主题不存在：$id"
+                return null
+            }
+            if (!declaresStyle(entry.specJson, slot)) {
+                slotError = "${slotLabel(slot)}来源主题未声明该样式：$id"
+                return null
+            }
+            return id
+        }
+        val playerSlot = archiveSlot("playerStyleId", ThemeStyleSlot.Player)
+        val lyricSlot = archiveSlot("lyricStyleId", ThemeStyleSlot.Lyric)
+        slotError?.let { return archiveFail(it) }
         val dir = root ?: return archiveFail("主题目录不可用")
         if (!dir.exists() && !dir.mkdirs()) return archiveFail("创建主题目录失败")
         for (entry in entries) {
@@ -1135,10 +1260,23 @@ object ThemeStore {
             }
         }
         val ed = sp?.edit()
-        if (ed != null && active != null) ed.putString(K_ACTIVE, active)
+        if (ed != null) {
+            if (active != null) ed.putString(K_ACTIVE, active)
+            if (arc.has("playerStyleId")) {
+                if (playerSlot != null) ed.putString(K_PLAYER_STYLE, playerSlot) else ed.remove(K_PLAYER_STYLE)
+            }
+            if (arc.has("lyricStyleId")) {
+                if (lyricSlot != null) ed.putString(K_LYRIC_STYLE, lyricSlot) else ed.remove(K_LYRIC_STYLE)
+            }
+        }
         ed?.apply()
         reload()
         return ThemeArchiveResult(ok = true, count = entries.size, activeId = active ?: state.activeId)
+    }
+
+    private fun slotLabel(slot: ThemeStyleSlot): String = when (slot) {
+        ThemeStyleSlot.Player -> "播放器样式"
+        ThemeStyleSlot.Lyric -> "歌词样式"
     }
 
     private fun archiveFail(message: String): ThemeArchiveResult {

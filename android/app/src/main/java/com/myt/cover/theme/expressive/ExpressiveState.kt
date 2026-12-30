@@ -1190,6 +1190,8 @@ data class ExUiExtras(
     val playStarting: Boolean = false,
     /** 从文字稿生词下划线点入复习浮层时要置顶的词（null = 从首页/生词面板正常进入）。 */
     val vocabReviewWord: String? = null,
+    /** 随机播放（主题 player_style.controls 的 shuffle 按钮控制）。 */
+    val shuffle: Boolean = false,
     // ---- 设置 · 我的主题（Android 主题库；解析与渲染由 ExpressiveThemePalettes / 主题平台消费）----
     val customThemes: List<ExCustomTheme> = emptyList(),
     val activeCustomThemeId: String? = null,
@@ -1241,6 +1243,7 @@ val ExUiState.showSpeedOverride: Float? get() = extras.showSpeedOverride
 val ExUiState.showAutoDownload: Boolean get() = extras.showAutoDownload
 val ExUiState.showNotifyNew: Boolean get() = extras.showNotifyNew
 val ExUiState.showQueueFirst: Boolean get() = extras.showQueueFirst
+val ExUiState.shuffle: Boolean get() = extras.shuffle
 val ExUiState.searchTranscriptHits: List<ExSearchTranscriptHit> get() = extras.searchTranscriptHits
 val ExUiState.searchTranscriptLoading: Boolean get() = extras.searchTranscriptLoading
 val ExUiState.queueAutoDownload: Boolean get() = extras.queueAutoDownload
@@ -1884,6 +1887,7 @@ private fun ExHomeFilter.matches(e: ExEpisode): Boolean = when (this) {
 /** 主题内全部意图：UI 只发意图，不改状态（迁移时在适配器里一个 `when` 映射到 ViewModel）。 */
 sealed interface ExIntent {
     data object TogglePlay : ExIntent
+    data object ToggleShuffle : ExIntent
     data class Seek(val positionMs: Long) : ExIntent
     data class SkipBy(val seconds: Int) : ExIntent
     data object PrevEpisode : ExIntent

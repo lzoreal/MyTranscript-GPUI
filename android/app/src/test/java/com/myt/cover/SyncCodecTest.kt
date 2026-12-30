@@ -27,6 +27,8 @@ class SyncCodecTest {
             progress = mapOf("ep1" to 123_000L, "ep2" to 456_000L, "zero" to 0L),
             subscriptions = setOf("smartless", "office"),
             favorites = setOf("smartless:abc"),
+            playerStyleId = "vinyl-pack",
+            lyricStyleId = "focus-pack",
             prefs = SyncPrefs(
                 speed = 1.5f,
                 bilingual = false,
@@ -55,6 +57,8 @@ class SyncCodecTest {
         assertEquals(mapOf("ep1" to 123_000L, "ep2" to 456_000L), decoded.progress)
         assertEquals(snapshot.subscriptions, decoded.subscriptions)
         assertEquals(snapshot.favorites, decoded.favorites)
+        assertEquals("vinyl-pack", decoded.playerStyleId)
+        assertEquals("focus-pack", decoded.lyricStyleId)
         assertEquals(snapshot.prefs, decoded.prefs)
     }
 
@@ -63,6 +67,8 @@ class SyncCodecTest {
         val decoded = SyncCodec.decode("""{"app":"MyTranscript-Android","version":1}""")
         assertEquals(emptyMap<String, Long>(), decoded.progress)
         assertEquals(emptySet<String>(), decoded.subscriptions)
+        assertNull(decoded.playerStyleId)
+        assertNull(decoded.lyricStyleId)
         assertEquals(SyncPrefs(), decoded.prefs)
     }
 
@@ -72,18 +78,23 @@ class SyncCodecTest {
             progress = mapOf("a" to 100L, "b" to 500L),
             subscriptions = setOf("s1"),
             favorites = setOf("f1"),
+            playerStyleId = "local-player",
+            lyricStyleId = "local-lyric",
             prefs = SyncPrefs(speed = 1f, wallpaper = "tint"),
         )
         val incoming = SyncSnapshot(
             progress = mapOf("a" to 300L, "b" to 200L, "c" to 50L),
             subscriptions = setOf("s2"),
             favorites = setOf("f2"),
+            playerStyleId = "incoming-player",
             prefs = SyncPrefs(speed = 2f, wallpaper = "dusk", wallCols = 3),
         )
         val merged = SyncCodec.merge(local, incoming)
         assertEquals(mapOf("a" to 300L, "b" to 500L, "c" to 50L), merged.progress)
         assertEquals(setOf("s1", "s2"), merged.subscriptions)
         assertEquals(setOf("f1", "f2"), merged.favorites)
+        assertEquals("incoming-player", merged.playerStyleId)
+        assertEquals("local-lyric", merged.lyricStyleId)
         assertEquals(incoming.prefs, merged.prefs)
     }
 

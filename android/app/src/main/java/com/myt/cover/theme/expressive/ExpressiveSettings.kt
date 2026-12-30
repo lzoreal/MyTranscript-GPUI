@@ -93,6 +93,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import com.myt.cover.theme.store.ThemeStore
+import com.myt.cover.theme.store.ThemeStyleSlot
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
 import com.myt.cover.ui.Motion
@@ -626,6 +627,42 @@ private fun ExAppearanceSections(
 }
 
 @Composable
+private fun ExStyleSlotPicker(
+    label: String,
+    currentId: String?,
+    candidates: List<Pair<String, String>>,
+    testTag: String,
+    onPick: (String?) -> Unit,
+) {
+    val p = exPalette()
+    Column(Modifier.fillMaxWidth().testTag(testTag)) {
+        ExText(label, size = 13.sp, weight = FontWeight.Medium, color = p.onSurfaceVariant)
+        FlowRow(
+            modifier = Modifier.padding(top = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ExChip(
+                text = "跟随当前主题",
+                selected = currentId == null,
+                onClick = { onPick(null) },
+                height = 28.dp,
+                horizontalPadding = 11.dp,
+            )
+            candidates.forEach { (id, name) ->
+                ExChip(
+                    text = name,
+                    selected = currentId == id,
+                    onClick = { onPick(id) },
+                    height = 28.dp,
+                    horizontalPadding = 11.dp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun ExThemeLibrarySection(state: ExUiState, send: (ExIntent) -> Unit) {
     val p = exPalette()
     val ctx = LocalContext.current
@@ -753,6 +790,32 @@ private fun ExThemeLibrarySection(state: ExUiState, send: (ExIntent) -> Unit) {
                         }
                     }
                 }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        val playerStyleCandidates = store.themes.filter {
+            ThemeStore.declaresStyle(it.themeJson, ThemeStyleSlot.Player)
+        }
+        val lyricStyleCandidates = store.themes.filter {
+            ThemeStore.declaresStyle(it.themeJson, ThemeStyleSlot.Lyric)
+        }
+        ExSetSection("局部样式") {
+            Column(
+                modifier = Modifier.padding(top = 10.dp, bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                ExStyleSlotPicker(
+                    label = "播放器样式",
+                    currentId = store.playerStyleId,
+                    candidates = playerStyleCandidates.map { it.id to it.name },
+                    testTag = "ex-theme-player-style-slot",
+                ) { id -> ThemeStore.setStyleSlot(ctx, ThemeStyleSlot.Player, id) }
+                ExStyleSlotPicker(
+                    label = "歌词样式",
+                    currentId = store.lyricStyleId,
+                    candidates = lyricStyleCandidates.map { it.id to it.name },
+                    testTag = "ex-theme-lyric-style-slot",
+                ) { id -> ThemeStore.setStyleSlot(ctx, ThemeStyleSlot.Lyric, id) }
             }
         }
         state.customThemes.forEach { theme ->

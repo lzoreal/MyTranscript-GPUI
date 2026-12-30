@@ -2446,6 +2446,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             expressiveDynamicColor = look.dynamicColor,
             themes = ThemeStore.syncThemes(getApplication()),
             activeThemeId = ThemeStore.state.activeId,
+            playerStyleId = ThemeStore.state.playerStyleId,
+            lyricStyleId = ThemeStore.state.lyricStyleId,
         )
     }
 
@@ -2467,6 +2469,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             getApplication(),
             merged.themes,
             merged.activeThemeId,
+            merged.playerStyleId,
+            merged.lyricStyleId,
         )
     }
 

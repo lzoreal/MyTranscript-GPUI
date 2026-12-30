@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
  */
 enum class ExGlyphKind {
     Heart, HeartFilled, Expand, Collapse, UnfoldMore, UnfoldLess, MoreDots, Captions, Sparkle, Headphones, Fwd30, Sun, Moon,
+    Repeat, Shuffle,
 }
 
 @Composable
@@ -156,6 +157,23 @@ fun ExGlyph(
                         cubicTo(16.1f, 19.4f, 18.6f, 17.5f, 20.2f, 14.6f)
                         close()
                     }, tint, style = Stroke(width = stroke, cap = cap, join = join))
+                }
+                ExGlyphKind.Repeat -> {
+                    strokePath(Path().apply {
+                        moveTo(5f, 9f); lineTo(18f, 9f)
+                        moveTo(15f, 6f); lineTo(18f, 9f); lineTo(15f, 12f)
+                        moveTo(19f, 15f); lineTo(6f, 15f)
+                        moveTo(9f, 12f); lineTo(6f, 15f); lineTo(9f, 18f)
+                    })
+                }
+                ExGlyphKind.Shuffle -> {
+                    strokePath(Path().apply {
+                        moveTo(4f, 7f); lineTo(8f, 7f); lineTo(16f, 17f); lineTo(20f, 17f)
+                        moveTo(17f, 14f); lineTo(20f, 17f); lineTo(17f, 20f)
+                        moveTo(4f, 17f); lineTo(8f, 17f); lineTo(11.5f, 12.3f)
+                        moveTo(14.5f, 9.7f); lineTo(16f, 7f); lineTo(20f, 7f)
+                        moveTo(17f, 4f); lineTo(20f, 7f); lineTo(17f, 10f)
+                    })
                 }
             }
         }

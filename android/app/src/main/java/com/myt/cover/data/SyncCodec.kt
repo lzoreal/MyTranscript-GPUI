@@ -65,6 +65,9 @@ data class SyncSnapshot(
     val prefs: SyncPrefs = SyncPrefs(),
     val themes: List<SyncTheme> = emptyList(),
     val activeThemeId: String? = null,
+    /** 独立播放器/歌词样式来源主题 id；null = 跟随当前主题。 */
+    val playerStyleId: String? = null,
+    val lyricStyleId: String? = null,
 )
 
 /**
@@ -137,6 +140,10 @@ object SyncCodec {
         })
         val active = snapshot.activeThemeId?.trim()?.takeIf { it.isNotEmpty() }
         root.put("activeThemeId", active ?: JSONObject.NULL)
+        val playerStyle = snapshot.playerStyleId?.trim()?.takeIf { it.isNotEmpty() }
+        root.put("playerStyleId", playerStyle ?: JSONObject.NULL)
+        val lyricStyle = snapshot.lyricStyleId?.trim()?.takeIf { it.isNotEmpty() }
+        root.put("lyricStyleId", lyricStyle ?: JSONObject.NULL)
         return root.toString()
     }
 
@@ -200,6 +207,10 @@ object SyncCodec {
             themes = decodeSyncThemes(root.optJSONArray("themes")),
             activeThemeId = if (root.isNull("activeThemeId")) null
             else root.optString("activeThemeId", "").trim().takeIf { it.isNotEmpty() },
+            playerStyleId = if (root.isNull("playerStyleId")) null
+            else root.optString("playerStyleId", "").trim().takeIf { it.isNotEmpty() },
+            lyricStyleId = if (root.isNull("lyricStyleId")) null
+            else root.optString("lyricStyleId", "").trim().takeIf { it.isNotEmpty() },
         )
     }
 
@@ -253,6 +264,10 @@ object SyncCodec {
             themes = themed.entries.sortedBy { it.key }.map { it.value },
             activeThemeId = incoming.activeThemeId?.trim()?.takeIf { it.isNotEmpty() }
                 ?: local.activeThemeId?.trim()?.takeIf { it.isNotEmpty() },
+            playerStyleId = incoming.playerStyleId?.trim()?.takeIf { it.isNotEmpty() }
+                ?: local.playerStyleId?.trim()?.takeIf { it.isNotEmpty() },
+            lyricStyleId = incoming.lyricStyleId?.trim()?.takeIf { it.isNotEmpty() }
+                ?: local.lyricStyleId?.trim()?.takeIf { it.isNotEmpty() },
         )
     }
 

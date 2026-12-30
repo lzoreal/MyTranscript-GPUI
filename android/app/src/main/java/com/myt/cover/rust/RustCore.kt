@@ -1015,6 +1015,8 @@ private fun progressPairs(progress: Map<String, List<Boolean>>): JSONArray {
             themes.put(o)
         }
         val active = s.activeThemeId?.trim()?.takeIf { it.isNotEmpty() }
+        val playerStyle = s.playerStyleId?.trim()?.takeIf { it.isNotEmpty() }
+        val lyricStyle = s.lyricStyleId?.trim()?.takeIf { it.isNotEmpty() }
         return JSONObject()
             .put("version", s.version)
             .put("exportedAt", s.exportedAt)
@@ -1024,6 +1026,8 @@ private fun progressPairs(progress: Map<String, List<Boolean>>): JSONArray {
             .put("prefs", encodeSyncPrefsWire(s.prefs))
             .put("themes", themes)
             .put("activeThemeId", active ?: JSONObject.NULL)
+            .put("playerStyleId", playerStyle ?: JSONObject.NULL)
+            .put("lyricStyleId", lyricStyle ?: JSONObject.NULL)
             .toString()
     }
 
@@ -1093,6 +1097,10 @@ private fun progressPairs(progress: Map<String, List<Boolean>>): JSONArray {
         val themes = byId.entries.sortedBy { it.key }.map { it.value }
         val activeThemeId = if (s.isNull("activeThemeId")) null
         else s.optString("activeThemeId", "").trim().takeIf { it.isNotEmpty() }
+        val playerStyleId = if (s.isNull("playerStyleId")) null
+        else s.optString("playerStyleId", "").trim().takeIf { it.isNotEmpty() }
+        val lyricStyleId = if (s.isNull("lyricStyleId")) null
+        else s.optString("lyricStyleId", "").trim().takeIf { it.isNotEmpty() }
         return SyncSnapshot(
             version = s.optInt("version", 1),
             exportedAt = s.optLong("exportedAt", 0L),
@@ -1102,6 +1110,8 @@ private fun progressPairs(progress: Map<String, List<Boolean>>): JSONArray {
             prefs = prefs,
             themes = themes,
             activeThemeId = activeThemeId,
+            playerStyleId = playerStyleId,
+            lyricStyleId = lyricStyleId,
         )
     }
 

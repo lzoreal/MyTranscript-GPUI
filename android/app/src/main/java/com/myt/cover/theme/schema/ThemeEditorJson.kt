@@ -199,6 +199,10 @@ object ThemeEditorJson {
             }
             setPath(root, path, on)
         }
+        // 在 v1 主题上声明局部样式时自动升级到 schema 2，避免表单无法通过校验。
+        val hasV2 = (root.optJSONObject("player_style")?.length() ?: 0) > 0 ||
+            (root.optJSONObject("lyric_style")?.length() ?: 0) > 0
+        if (hasV2 && root.optInt("schema", 1) < 2) root.put("schema", 2)
         return root.toString(2)
     }
 

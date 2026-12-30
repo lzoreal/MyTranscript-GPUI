@@ -1,5 +1,6 @@
 package com.myt.cover.theme.expressive
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -8,10 +9,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -23,18 +29,38 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.myt.cover.theme.schema.ResolvedTheme
+import com.myt.cover.theme.schema.ThemeColor
 import com.myt.cover.theme.schema.ThemeEditorJson
+import com.myt.cover.theme.schema.ThemeMode
+import com.myt.cover.theme.schema.ThemeResolveResult
 import com.myt.cover.theme.schema.ThemeSchema
 import com.myt.cover.theme.store.ThemeStore
+import com.myt.cover.ui.MpIcon
+import com.myt.cover.ui.MpIconKind
 
 internal fun formatThemeBytes(bytes: Long): String {
     if (bytes < 1024L) return "$bytes B"
@@ -93,6 +119,7 @@ internal fun ExThemeEditorPanel(
             ExText(it, size = 12.sp, weight = FontWeight.Medium, color = p.primary, maxLines = 3)
         }
         ExText("主题 id：$themeId", size = 11.sp, color = p.onSurfaceFaint)
+        ThemeStylePreview(themeId, themeJson, values)
 
         EditorPair(
             { EditorInput("名称", values["name"].orEmpty()) { set("name", it) } },
@@ -147,6 +174,31 @@ internal fun ExThemeEditorPanel(
         EditorChoice("文字稿", "layout.transcript", listOf("flow", "split", "focus", "paper"), values) { set(it.first, it.second) }
         EditorChoice("设置", "layout.settings", listOf("sidebar", "tabs", "cards"), values) { set(it.first, it.second) }
 
+        EditorSection("播放器样式")
+        EditorChoice("版式", "player_style.archetype", listOf("cover", "vinyl", "poster", "minimal"), values) { set(it.first, it.second) }
+        EditorChoice("封面", "player_style.cover", listOf("square", "circle", "disc", "hidden"), values) { set(it.first, it.second) }
+        EditorChoice("进度条", "player_style.progress", listOf("line", "waveform", "segmented", "hidden"), values) { set(it.first, it.second) }
+        EditorChoice("取色", "player_style.palette", listOf("theme", "cover"), values) { set(it.first, it.second) }
+        EditorChoice("背景", "player_style.background", listOf("theme", "cover_blur", "asset"), values) { set(it.first, it.second) }
+        EditorPair(
+            { EditorInput("控制顺序（逗号分隔）", values["player_style.controls"].orEmpty()) { set("player_style.controls", it) } },
+            { EditorInput("背景资源 id", values["player_style.background_asset"].orEmpty()) { set("player_style.background_asset", it) } },
+        )
+
+        EditorSection("歌词样式")
+        EditorChoice("布局", "lyric_style.layout", listOf("scroll", "focus", "split", "paper"), values) { set(it.first, it.second) }
+        EditorChoice("对齐", "lyric_style.align", listOf("center", "left"), values) { set(it.first, it.second) }
+        EditorChoice("高亮", "lyric_style.highlight", listOf("line", "word", "word_sweep", "gradient"), values) { set(it.first, it.second) }
+        EditorChoice("特效", "lyric_style.effect", listOf("none", "glow", "snow", "sand", "ripple", "wave"), values) { set(it.first, it.second) }
+        EditorPair(
+            { EditorInput("字体资源 id", values["lyric_style.font_asset"].orEmpty()) { set("lyric_style.font_asset", it) } },
+            { EditorInput("特效强度 0..1", values["lyric_style.effect_intensity"].orEmpty()) { set("lyric_style.effect_intensity", it) } },
+        )
+        EditorPair(
+            { EditorInput("当前句字号", values["lyric_style.sizes.current"].orEmpty()) { set("lyric_style.sizes.current", it) } },
+            { EditorInput("其余行字号", values["lyric_style.sizes.other"].orEmpty()) { set("lyric_style.sizes.other", it) } },
+        )
+
         EditorSection("特效")
         EditorChoice("背景特效", "effects.background", listOf("none", "glow", "scanlines", "grain", "ripple"), values) { set(it.first, it.second) }
         EditorPair(
@@ -193,6 +245,321 @@ internal fun ExThemeEditorPanel(
                 ) { set(it.first, it.second) }
             },
         )
+    }
+}
+
+@Composable
+private fun ThemeStylePreview(themeId: String, themeJson: String, values: Map<String, String>) {
+    val p = exPalette()
+    val ctx = LocalContext.current
+    val resolved = remember(themeJson, values, p.dark) { resolveEditorDraft(themeJson, values, p.dark) } ?: return
+    val assetsDir = remember(themeId) {
+        runCatching { ThemeStore.assetDir(ctx, themeId).absolutePath }.getOrNull()
+    }
+    val player = remember(resolved) { resolveExPlayerVisual(resolved, ExPlayerStyle.AppleMusic) }
+    val lyric = remember(resolved) { resolveExLyricVisual(resolved) }
+    val lyricFont = rememberExFontForAsset(resolved, assetsDir, lyric.fontAsset, ExFontFamily)
+    val bg = previewToken(resolved, "bg", p.surface)
+    val panel = previewToken(resolved, "panel", p.surfaceHigh)
+    val ink = previewToken(resolved, "ink", p.onSurface)
+    val accent = previewToken(resolved, "accent", p.primary)
+    val onAccent = previewToken(resolved, "on_accent", bg)
+    val muted = ink.copy(alpha = 0.56f)
+    val track = ink.copy(alpha = 0.14f)
+    val coverName = when (player.cover) {
+        ExCoverShape.Square -> "方形"
+        ExCoverShape.Circle -> "圆形"
+        ExCoverShape.Disc -> "唱片"
+        ExCoverShape.Hidden -> "隐藏"
+    }
+    val floor = when (player.progress) {
+        ExProgressStyle.Line -> "线性"
+        ExProgressStyle.Waveform -> "波浪"
+        ExProgressStyle.Segmented -> "分段"
+        ExProgressStyle.Hidden -> "隐藏"
+    }
+    val playerDesc = "播放器 ${player.archetype} 封面$coverName 进度$floor 控制${player.controls.joinToString("+")}"
+    val lyricDesc = "歌词 ${lyric.layout?.name ?: "默认"} 对齐${lyric.align?.name ?: "自动"} " +
+        "高亮${lyric.highlight.name} 特效${lyric.effect.name}"
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(p.surface.copy(alpha = 0.05f), RoundedCornerShape(12.dp))
+            .padding(10.dp)
+            .testTag("ex-theme-style-preview"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ExText("预览", size = 11.sp, weight = FontWeight.SemiBold, color = p.onSurfaceFaint)
+        // 播放器缩略：随 player_style 的封面形状、进度条与播控顺序实时变化。
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(104.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(bg)
+                .padding(12.dp)
+                .testTag("ex-theme-preview-player")
+                .semantics { stateDescription = playerDesc },
+        ) {
+            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                if (player.cover != ExCoverShape.Hidden) {
+                    val coverShape = when (player.cover) {
+                        ExCoverShape.Square -> RoundedCornerShape(10.dp)
+                        ExCoverShape.Circle, ExCoverShape.Disc -> CircleShape
+                        ExCoverShape.Hidden -> RoundedCornerShape(0.dp)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(coverShape)
+                            .background(Brush.linearGradient(listOf(accent, panel))),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (player.cover == ExCoverShape.Disc) {
+                            Box(Modifier.size(12.dp).clip(CircleShape).background(bg.copy(alpha = 0.92f)))
+                        }
+                    }
+                    Spacer(Modifier.width(10.dp))
+                }
+                Column(Modifier.weight(1f)) {
+                    ExText("正在播放", size = 10.sp, weight = FontWeight.SemiBold, color = muted)
+                    ExText("示例节目 · 第 12 集", size = 13.sp, weight = FontWeight.SemiBold, color = ink, maxLines = 1)
+                    Spacer(Modifier.height(7.dp))
+                    PreviewProgressBar(
+                        style = player.progress,
+                        modifier = Modifier.fillMaxWidth().height(5.dp),
+                        active = accent,
+                        track = track,
+                    )
+                    Spacer(Modifier.height(9.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        player.controls.forEach { key ->
+                            when (key) {
+                                "prev" -> MpIcon(MpIconKind.SkipPrev, Modifier.size(16.dp), ink)
+                                "next" -> MpIcon(MpIconKind.SkipNext, Modifier.size(16.dp), ink)
+                                "play" -> Box(
+                                    Modifier.size(24.dp).clip(CircleShape).background(accent),
+                                    contentAlignment = Alignment.Center,
+                                ) { MpIcon(MpIconKind.Play, Modifier.size(13.dp), onAccent) }
+                                "like" -> ExGlyph(ExGlyphKind.Heart, tint = ink, size = 16.dp)
+                                "queue" -> MpIcon(MpIconKind.QueueAdd, Modifier.size(16.dp), ink)
+                                "repeat" -> ExGlyph(ExGlyphKind.Repeat, tint = ink, size = 16.dp)
+                                "shuffle" -> ExGlyph(ExGlyphKind.Shuffle, tint = ink, size = 16.dp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // 歌词缩略：对齐、字号倍率、高亮方式、布局与局部特效实时反映。
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(104.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(panel)
+                .testTag("ex-theme-preview-lyric")
+                .semantics { stateDescription = lyricDesc },
+            contentAlignment = Alignment.Center,
+        ) {
+            PreviewLyricEffect(
+                effect = lyric.effect,
+                intensity = lyric.effectIntensity,
+                accent = accent,
+                modifier = Modifier.matchParentSize(),
+            )
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                horizontalAlignment = if (lyric.align == ExLyricAlign.Start) Alignment.Start else Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+            ) {
+                val align = if (lyric.align == ExLyricAlign.Start) TextAlign.Start else TextAlign.Center
+                val otherSize = (14f * lyric.otherScale).coerceIn(10f, 22f).sp
+                val currentSize = (19f * lyric.currentScale).coerceIn(13f, 32f).sp
+                if (lyric.layout != ExLyricLayout.Focus) {
+                    Text(
+                        text = "风从海岸缓缓吹来",
+                        modifier = Modifier.fillMaxWidth(),
+                        color = muted.copy(alpha = 0.72f),
+                        fontSize = otherSize,
+                        fontFamily = lyricFont,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        textAlign = align,
+                    )
+                }
+                Text(
+                    text = previewLyricHighlight(
+                        "此刻的歌词会随样式变化",
+                        lyric.highlight,
+                        accent,
+                        ink,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                    color = ink,
+                    fontSize = currentSize,
+                    fontFamily = lyricFont,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    textAlign = align,
+                )
+                if (lyric.layout != ExLyricLayout.Focus) {
+                    Text(
+                        text = "下一句继续向前",
+                        modifier = Modifier.fillMaxWidth(),
+                        color = muted.copy(alpha = 0.72f),
+                        fontSize = otherSize,
+                        fontFamily = lyricFont,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        textAlign = align,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun resolveEditorDraft(themeJson: String, values: Map<String, String>, dark: Boolean): ResolvedTheme? {
+    val mode = if (dark) ThemeMode.Dark else ThemeMode.Light
+    val draft = runCatching { ThemeEditorJson.apply(themeJson, values) }.getOrNull()
+    val fromDraft = draft?.let { (ThemeSchema.resolve(it, mode) as? ThemeResolveResult.Ok)?.theme }
+    if (fromDraft != null) return fromDraft
+    return (ThemeSchema.resolve(themeJson, mode) as? ThemeResolveResult.Ok)?.theme
+        ?: run {
+            val other = if (dark) ThemeMode.Light else ThemeMode.Dark
+            (ThemeSchema.resolve(themeJson, other) as? ThemeResolveResult.Ok)?.theme
+        }
+}
+
+private fun previewToken(theme: ResolvedTheme, name: String, fallback: Color): Color =
+    runCatching { Color(ThemeColor.toArgb(theme.tokens.colorHex(name))) }.getOrDefault(fallback)
+
+@Composable
+private fun PreviewProgressBar(
+    style: ExProgressStyle,
+    modifier: Modifier,
+    active: Color,
+    track: Color,
+) {
+    when (style) {
+        ExProgressStyle.Hidden -> Spacer(modifier)
+        ExProgressStyle.Segmented -> Row(
+            modifier = modifier,
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            repeat(8) { i ->
+                Box(
+                    Modifier.weight(1f).fillMaxHeight().clip(CircleShape)
+                        .background(if (i < 3) active else track),
+                )
+            }
+        }
+        ExProgressStyle.Waveform -> Canvas(modifier) {
+            val bars = 26
+            val unit = size.width / bars
+            for (i in 0 until bars) {
+                val frac = 0.28f + ((i * 7) % 9) / 12f
+                val h = size.height * frac
+                drawRoundRect(
+                    color = if (i < 10) active else track,
+                    topLeft = Offset(i * unit, (size.height - h) / 2f),
+                    size = Size(unit * 0.52f, h),
+                    cornerRadius = CornerRadius(unit * 0.26f, unit * 0.26f),
+                )
+            }
+        }
+        ExProgressStyle.Line -> Box(modifier.clip(CircleShape).background(track)) {
+            Box(Modifier.fillMaxWidth(0.36f).fillMaxHeight().clip(CircleShape).background(active))
+        }
+    }
+}
+
+private fun previewLyricHighlight(
+    text: String,
+    highlight: ExLyricHighlight,
+    accent: Color,
+    ink: Color,
+): AnnotatedString = buildAnnotatedString {
+    append(text)
+    when (highlight) {
+        ExLyricHighlight.Word, ExLyricHighlight.WordSweep -> {
+            val cut = (text.length * 0.45f).toInt().coerceIn(1, text.length)
+            addStyle(SpanStyle(color = accent), 0, cut)
+            addStyle(SpanStyle(color = ink), cut, text.length)
+        }
+        ExLyricHighlight.Gradient -> addStyle(SpanStyle(color = accent), 0, text.length)
+        ExLyricHighlight.Line -> addStyle(SpanStyle(color = ink), 0, text.length)
+    }
+}
+
+@Composable
+private fun PreviewLyricEffect(
+    effect: ExLyricEffect,
+    intensity: Float,
+    accent: Color,
+    modifier: Modifier,
+) {
+    val k = intensity.coerceIn(0f, 1f)
+    if (effect == ExLyricEffect.None || k <= 0f) return
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        when (effect) {
+            ExLyricEffect.None -> Unit
+            ExLyricEffect.Glow -> drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(accent.copy(alpha = 0.26f * k), Color.Transparent),
+                    center = Offset(w * 0.5f, h * 0.5f),
+                    radius = w * 0.42f,
+                ),
+                radius = w * 0.42f,
+                center = Offset(w * 0.5f, h * 0.5f),
+            )
+            ExLyricEffect.Snow -> repeat(14) { i ->
+                val x = ((i * 37 + 11) % 100) / 100f * w
+                val y = ((i * 53 + 17) % 100) / 100f * h
+                drawCircle(
+                    color = accent.copy(alpha = (0.20f + 0.30f * k) * (0.55f + (i % 3) * 0.15f)),
+                    radius = (1.2f + (i % 3) * 0.8f).dp.toPx(),
+                    center = Offset(x, y),
+                )
+            }
+            ExLyricEffect.Sand -> for (i in 0 until 4) {
+                val y = h * (i + 0.5f) / 4f
+                drawLine(
+                    color = accent.copy(alpha = 0.14f * k),
+                    start = Offset(w * 0.08f, y),
+                    end = Offset(w * (0.40f + i * 0.12f), y),
+                    strokeWidth = 1.dp.toPx(),
+                )
+            }
+            ExLyricEffect.Ripple -> for (i in 0..2) {
+                drawCircle(
+                    color = accent.copy(alpha = (0.20f - i * 0.05f) * k),
+                    radius = h * (0.22f + i * 0.16f),
+                    center = Offset(w * 0.5f, h * 0.5f),
+                    style = Stroke(width = 1.dp.toPx()),
+                )
+            }
+            ExLyricEffect.Wave -> {
+                val path = Path()
+                val y0 = h * 0.82f
+                path.moveTo(0f, y0)
+                val steps = 24
+                for (i in 1..steps) {
+                    val x = w * i / steps
+                    val y = y0 + kotlin.math.sin(i * 0.8f) * 4.dp.toPx()
+                    path.lineTo(x, y)
+                }
+                drawPath(path, accent.copy(alpha = 0.30f * k), style = Stroke(width = 1.4f.dp.toPx()))
+            }
+        }
     }
 }
 

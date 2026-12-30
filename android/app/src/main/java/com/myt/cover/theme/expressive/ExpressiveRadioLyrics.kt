@@ -83,14 +83,14 @@ internal fun ExRadioLyricsTranscript(
 ) {
     val p = exPalette()
     val motionOn = LocalExpressiveMotion.current
-    val theme = LocalExTheme.current
+    val theme = LocalExLyricTheme.current ?: LocalExTheme.current
     val look = ExpressivePrefs.look
     val lyricVisual = remember(theme, look.highContrast, look.eink) {
         resolveExLyricVisual(theme, look.highContrast, look.eink)
     }
     val lyricFont = rememberExFontForAsset(
         theme,
-        LocalExThemeAssetsDir.current,
+        LocalExLyricAssetsDir.current ?: LocalExThemeAssetsDir.current,
         lyricVisual.fontAsset,
         ExFontFamily,
     )

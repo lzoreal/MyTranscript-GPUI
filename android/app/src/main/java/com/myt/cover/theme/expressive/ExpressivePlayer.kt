@@ -64,6 +64,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.myt.cover.model.Show
 import com.myt.cover.ui.Motion
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
@@ -85,7 +86,7 @@ fun ExPlayerView(
 ) {
     val ep = state.nowPlaying ?: return
     val motionOn = LocalExpressiveMotion.current
-    val theme = LocalExTheme.current
+    val theme = LocalExPlayerTheme.current ?: LocalExTheme.current
     val look = ExpressivePrefs.look
     val visual = remember(theme, state.playerStyle, look.highContrast, look.eink) {
         resolveExPlayerVisual(theme, state.playerStyle, look.highContrast, look.eink)
@@ -112,11 +113,19 @@ fun ExPlayerView(
             }
         }
     }
-    val assetBackground = visual.background == ExPlayerBackgroundMode.Asset &&
-        !visual.backgroundAsset.isNullOrBlank() && !look.eink
-    if (assetBackground) {
+    val customBackdrop = visual.rendersBackdropLayer && !look.eink
+    if (customBackdrop) {
         Box(modifier) {
-            ExThemeImageLayer(visual.backgroundAsset, Modifier.matchParentSize())
+            if (visual.background == ExPlayerBackgroundMode.Asset) {
+                ExThemeImageLayer(
+                    visual.backgroundAsset,
+                    Modifier.matchParentSize(),
+                    themeOverride = theme,
+                    assetsDirOverride = LocalExPlayerAssetsDir.current ?: LocalExThemeAssetsDir.current,
+                )
+            } else {
+                ExThemeCoverBlurBackdrop(ep.show, Modifier.matchParentSize())
+            }
             CompositionLocalProvider(LocalExPlayerVisual provides visual) {
                 Box(Modifier.matchParentSize()) { content(Modifier.fillMaxSize()) }
             }
@@ -125,6 +134,30 @@ fun ExPlayerView(
         CompositionLocalProvider(LocalExPlayerVisual provides visual) {
             content(modifier)
         }
+    }
+}
+
+/** 主题 `player_style.background=cover_blur`：模糊当前封面并覆主题表面薄纱，保证明暗主题文字可读。 */
+@Composable
+private fun ExThemeCoverBlurBackdrop(show: Show?, modifier: Modifier = Modifier) {
+    val p = exPalette()
+    val blurSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    Box(modifier) {
+        if (show != null) {
+            ExCover(
+                show = show,
+                shape = RectangleShape,
+                modifier = Modifier
+                    .matchParentSize()
+                    .graphicsLayer {
+                        scaleX = 1.3f
+                        scaleY = 1.3f
+                        alpha = if (blurSupported) 0.86f else 0.36f
+                    }
+                    .then(if (blurSupported) Modifier.blur(72.dp, BlurredEdgeTreatment.Unbounded) else Modifier),
+            )
+        }
+        Box(Modifier.matchParentSize().background(p.surface.copy(alpha = if (p.dark) 0.62f else 0.68f)))
     }
 }
 
@@ -667,6 +700,93 @@ private fun FiveKeyTransport(
     }
 }
 
+/**
+ * 主题 v2 `player_style.controls` 声明式播控行：按声明顺序渲染，未上线项（shuffle 等）由状态驱动。
+ * 仅在主题声明了 v2 播放器样式时替换各骨架的原生播控，v1 主题保持原样。
+ */
+@Composable
+internal fun ExThemeControlsRow(
+    controls: List<String>,
+    state: ExUiState,
+    send: (ExIntent) -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color = exPalette().onSurface,
+    activeTint: Color = exPalette().primary,
+    playContainer: Color = exPalette().primary,
+    playContent: Color = exPalette().onPrimary,
+) {
+    val dense = controls.size > 5
+    val auxSize = if (dense) 40.dp else 48.dp
+    val auxIcon = if (dense) 20.dp else 24.dp
+    val playSize = if (dense) 54.dp else 64.dp
+    val playIcon = if (dense) 28.dp else 34.dp
+    Row(
+        modifier = modifier.fillMaxWidth().height(68.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        controls.forEach { key ->
+            when (key) {
+                "prev" -> ExTransportTap(MpIconKind.SkipPrev, "上一集", auxSize, auxIcon, tint) {
+                    send(ExIntent.PrevEpisode)
+                }
+                "next" -> ExTransportTap(MpIconKind.SkipNext, "下一集", auxSize, auxIcon, tint) {
+                    send(ExIntent.NextEpisode)
+                }
+                "play" -> {
+                    val playActive = state.isPlaying || state.playStarting
+                    Box(
+                        modifier = Modifier
+                            .size(playSize)
+                            .clip(CircleShape)
+                            .background(playContainer)
+                            .exClick(onClick = { send(ExIntent.TogglePlay) }, pressScale = 0.92f, highlight = 0.06f)
+                            .semantics { contentDescription = if (playActive) "暂停" else "播放" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        MpIcon(if (playActive) MpIconKind.Pause else MpIconKind.Play, Modifier.size(playIcon), playContent)
+                        if (state.playStarting) {
+                            ExPlaySpinnerRing(
+                                active = true,
+                                color = playContent,
+                                modifier = Modifier.matchParentSize().padding(2.dp),
+                                strokeWidth = 2.dp,
+                            )
+                        }
+                    }
+                }
+                "like" -> ExTransportTapGlyph(
+                    glyph = if (state.liked) ExGlyphKind.HeartFilled else ExGlyphKind.Heart,
+                    description = if (state.liked) "取消喜欢" else "喜欢",
+                    size = auxSize,
+                    iconSize = auxIcon,
+                    tint = if (state.liked) activeTint else tint,
+                    onClick = { send(ExIntent.ToggleLiked) },
+                )
+                "queue" -> ExTransportTap(MpIconKind.QueueAdd, "播放队列", auxSize, auxIcon, tint) {
+                    send(ExIntent.OpenQueue)
+                }
+                "repeat" -> ExTransportTapGlyph(
+                    glyph = ExGlyphKind.Repeat,
+                    description = if (state.repeat != null) "停止复读" else "复读当前句",
+                    size = auxSize,
+                    iconSize = auxIcon,
+                    tint = if (state.repeat != null) activeTint else tint,
+                    onClick = { send(ExIntent.ToggleRepeat) },
+                )
+                "shuffle" -> ExTransportTapGlyph(
+                    glyph = ExGlyphKind.Shuffle,
+                    description = if (state.shuffle) "关闭随机播放" else "随机播放",
+                    size = auxSize,
+                    iconSize = auxIcon,
+                    tint = if (state.shuffle) activeTint else tint,
+                    onClick = { send(ExIntent.ToggleShuffle) },
+                )
+            }
+        }
+    }
+}
+
 /* ------------------------------------------------------------------ 表现力 */
 
 @Composable
@@ -791,7 +911,12 @@ private fun ExPlayerExpressive(
                     ExText("-" + ExFormat.clock(state.remainingMs), size = 13.sp, weight = FontWeight.Normal, color = p.onSurfaceVariant)
                 }
                 Spacer(Modifier.height(6.dp))
-                ExpressiveTransportRow(state, send)
+                val controls = LocalExPlayerVisual.current?.takeIf { it.hasThemeStyle }?.controls
+                if (controls != null) {
+                    ExThemeControlsRow(controls, state, send)
+                } else {
+                    ExpressiveTransportRow(state, send)
+                }
                 Spacer(Modifier.height(14.dp))
                 FootRow(state, send, includeTranscript = false)
                 Spacer(Modifier.height(10.dp))
@@ -869,7 +994,12 @@ private fun ExPlayerClassic(
             Column(Modifier.fillMaxWidth().padding(horizontal = ExPageGutter)) {
                 PlayerProgress(state, send)
                 Spacer(Modifier.height(12.dp))
-                FiveKeyTransport(state, send)
+                val controls = LocalExPlayerVisual.current?.takeIf { it.hasThemeStyle }?.controls
+                if (controls != null) {
+                    ExThemeControlsRow(controls, state, send)
+                } else {
+                    FiveKeyTransport(state, send)
+                }
                 Spacer(Modifier.height(14.dp))
                 FootRow(state, send, includeTranscript = false)
                 Spacer(Modifier.height(10.dp))
@@ -981,7 +1111,12 @@ private fun ExPlayerCircle(
             Column(Modifier.fillMaxWidth().padding(horizontal = ExPageGutter)) {
                 PlayerProgress(state, send)
                 Spacer(Modifier.height(12.dp))
-                FiveKeyTransport(state, send)
+                val controls = LocalExPlayerVisual.current?.takeIf { it.hasThemeStyle }?.controls
+                if (controls != null) {
+                    ExThemeControlsRow(controls, state, send)
+                } else {
+                    FiveKeyTransport(state, send)
+                }
                 Spacer(Modifier.height(12.dp))
                 FootRow(state, send, includeTranscript = false)
                 Spacer(Modifier.height(10.dp))
@@ -1001,36 +1136,50 @@ private fun ExPlayerImmersive(
     modifier: Modifier = Modifier,
 ) {
     val p = exPalette()
+    val visual = LocalExPlayerVisual.current
+    val customBackdrop = visual?.rendersBackdropLayer == true
     val showLine = listOf(ep.show.name, ep.numberLabel).filter { it.isNotEmpty() }.joinToString(" · ")
-    Box(modifier.fillMaxSize().background(p.surface)) {
+    Box(modifier.fillMaxSize().then(if (customBackdrop) Modifier else Modifier.background(p.surface))) {
         // 整屏封面色：放大封面 + 72dp 模糊（Android 12+ 真实高斯模糊；更低版本降透明度退成暗纹）。
+        // 主题声明了 player_style.background=asset/cover_blur 时由 ExPlayerView 外层铺背景，这里只留可读性薄纱。
         val blurSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-        ExCover(
-            show = ep.show,
-            shape = RectangleShape,
-            modifier = Modifier
-                .matchParentSize()
-                .graphicsLayer {
-                    scaleX = 1.5f
-                    scaleY = 1.5f
-                    alpha = if (blurSupported) 0.88f else 0.34f
-                }
-                .then(if (blurSupported) Modifier.blur(72.dp, BlurredEdgeTreatment.Unbounded) else Modifier),
-        )
-        val scrim = if (state.dark) {
-            Brush.verticalGradient(
-                0f to Color.Black.copy(alpha = 0.30f),
-                0.42f to p.surface.copy(alpha = 0.58f),
-                1f to p.surface,
+        if (!customBackdrop) {
+            ExCover(
+                show = ep.show,
+                shape = RectangleShape,
+                modifier = Modifier
+                    .matchParentSize()
+                    .graphicsLayer {
+                        scaleX = 1.5f
+                        scaleY = 1.5f
+                        alpha = if (blurSupported) 0.88f else 0.34f
+                    }
+                    .then(if (blurSupported) Modifier.blur(72.dp, BlurredEdgeTreatment.Unbounded) else Modifier),
             )
+            val scrim = if (state.dark) {
+                Brush.verticalGradient(
+                    0f to Color.Black.copy(alpha = 0.30f),
+                    0.42f to p.surface.copy(alpha = 0.58f),
+                    1f to p.surface,
+                )
+            } else {
+                Brush.verticalGradient(
+                    0f to Color.White.copy(alpha = 0.16f),
+                    0.42f to p.surface.copy(alpha = 0.74f),
+                    1f to p.surface,
+                )
+            }
+            Box(Modifier.matchParentSize().background(scrim))
         } else {
-            Brush.verticalGradient(
-                0f to Color.White.copy(alpha = 0.16f),
-                0.42f to p.surface.copy(alpha = 0.74f),
-                1f to p.surface,
-            )
+            val coverBlur = visual?.background == ExPlayerBackgroundMode.CoverBlur
+            val veil = when {
+                p.dark && coverBlur -> 0.24f
+                p.dark -> 0.48f
+                coverBlur -> 0.26f
+                else -> 0.54f
+            }
+            Box(Modifier.matchParentSize().background(p.surface.copy(alpha = veil)))
         }
-        Box(Modifier.matchParentSize().background(scrim))
 
         Column(
             modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(contentPadding),
@@ -1098,16 +1247,29 @@ private fun ExPlayerImmersive(
                     showTotal = true,
                 )
                 Spacer(Modifier.height(8.dp))
-                FiveKeyTransport(
-                    state = state,
-                    send = send,
-                    tapSize = 52.dp,
-                    iconSize = 26.dp,
-                    playSize = 84.dp,
-                    playContainer = p.onSurface,
-                    playContent = p.surface,
-                    tint = p.onSurface,
-                )
+                val controls = LocalExPlayerVisual.current?.takeIf { it.hasThemeStyle }?.controls
+                if (controls != null) {
+                    ExThemeControlsRow(
+                        controls = controls,
+                        state = state,
+                        send = send,
+                        tint = p.onSurface,
+                        activeTint = p.primary,
+                        playContainer = p.onSurface,
+                        playContent = p.surface,
+                    )
+                } else {
+                    FiveKeyTransport(
+                        state = state,
+                        send = send,
+                        tapSize = 52.dp,
+                        iconSize = 26.dp,
+                        playSize = 84.dp,
+                        playContainer = p.onSurface,
+                        playContent = p.surface,
+                        tint = p.onSurface,
+                    )
+                }
                 Spacer(Modifier.height(14.dp))
                 FootRow(state, send, includeTranscript = true)
                 Spacer(Modifier.height(10.dp))

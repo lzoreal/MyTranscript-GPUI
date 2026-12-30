@@ -121,6 +121,12 @@ pub struct SyncSnapshot {
     pub themes: Vec<SyncTheme>,
     #[serde(default)]
     pub active_theme_id: Option<String>,
+    /// 独立播放器样式来源主题 id（null / 缺省 = 跟随当前主题）。
+    #[serde(default)]
+    pub player_style_id: Option<String>,
+    /// 独立歌词样式来源主题 id（null / 缺省 = 跟随当前主题）。
+    #[serde(default)]
+    pub lyric_style_id: Option<String>,
 }
 
 fn default_version() -> i64 {
@@ -138,6 +144,8 @@ impl Default for SyncSnapshot {
             prefs: SyncPrefs::default(),
             themes: Vec::new(),
             active_theme_id: None,
+            player_style_id: None,
+            lyric_style_id: None,
         }
     }
 }
@@ -457,6 +465,14 @@ pub fn encode(snapshot: &SyncSnapshot) -> Result<String, String> {
         .map(Value::from)
         .unwrap_or(Value::Null);
     root.insert("activeThemeId".into(), active);
+    let player_style = normalize_active(snapshot.player_style_id.as_deref())
+        .map(Value::from)
+        .unwrap_or(Value::Null);
+    root.insert("playerStyleId".into(), player_style);
+    let lyric_style = normalize_active(snapshot.lyric_style_id.as_deref())
+        .map(Value::from)
+        .unwrap_or(Value::Null);
+    root.insert("lyricStyleId".into(), lyric_style);
     Ok(Value::Object(root).to_string())
 }
 
@@ -561,6 +577,8 @@ pub fn decode(raw: &str) -> Result<SyncSnapshot, String> {
     };
     let themes = decode_themes(root.get("themes"));
     let active_theme_id = opt_theme_id(root.get("activeThemeId"));
+    let player_style_id = opt_theme_id(root.get("playerStyleId"));
+    let lyric_style_id = opt_theme_id(root.get("lyricStyleId"));
     Ok(SyncSnapshot {
         version: opt_int(root.get("version"), 1),
         exported_at: opt_long(root.get("exportedAt"), 0),
@@ -570,6 +588,8 @@ pub fn decode(raw: &str) -> Result<SyncSnapshot, String> {
         prefs,
         themes,
         active_theme_id,
+        player_style_id,
+        lyric_style_id,
     })
 }
 
@@ -611,6 +631,10 @@ pub fn merge(local: &SyncSnapshot, incoming: &SyncSnapshot) -> SyncSnapshot {
     let themes = normalize_themes(&all_themes);
     let active_theme_id = normalize_active(incoming.active_theme_id.as_deref())
         .or_else(|| normalize_active(local.active_theme_id.as_deref()));
+    let player_style_id = normalize_active(incoming.player_style_id.as_deref())
+        .or_else(|| normalize_active(local.player_style_id.as_deref()));
+    let lyric_style_id = normalize_active(incoming.lyric_style_id.as_deref())
+        .or_else(|| normalize_active(local.lyric_style_id.as_deref()));
     SyncSnapshot {
         version: local.version.max(incoming.version),
         exported_at: incoming.exported_at,
@@ -620,6 +644,8 @@ pub fn merge(local: &SyncSnapshot, incoming: &SyncSnapshot) -> SyncSnapshot {
         prefs: incoming.prefs.clone(),
         themes,
         active_theme_id,
+        player_style_id,
+        lyric_style_id,
     }
 }
 
@@ -647,6 +673,8 @@ mod tests {
                 assets: Vec::new(),
             }],
             active_theme_id: Some("paper".into()),
+            player_style_id: Some("paper".into()),
+            lyric_style_id: Some("style-pack".into()),
             prefs: SyncPrefs {
                 speed: 1.5,
                 bilingual: false,
@@ -683,6 +711,8 @@ mod tests {
         assert_eq!(decoded.favorites, snapshot.favorites);
         assert_eq!(decoded.themes, snapshot.themes);
         assert_eq!(decoded.active_theme_id, Some("paper".into()));
+        assert_eq!(decoded.player_style_id, Some("paper".into()));
+        assert_eq!(decoded.lyric_style_id, Some("style-pack".into()));
         // subscriptions/favorites 输出时排序
         let v: Value = serde_json::from_str(&raw).unwrap();
         assert_eq!(v["subscriptions"][0], "office");
@@ -948,6 +978,8 @@ mod tests {
                 },
             ],
             active_theme_id: Some("local".into()),
+            player_style_id: Some("local".into()),
+            lyric_style_id: Some("local".into()),
             ..SyncSnapshot::default()
         };
         let incoming = SyncSnapshot {
@@ -957,6 +989,8 @@ mod tests {
                 assets: Vec::new(),
             }],
             active_theme_id: None,
+            player_style_id: Some("paper".into()),
+            lyric_style_id: None,
             ..SyncSnapshot::default()
         };
         let merged = merge(&local, &incoming);
@@ -964,6 +998,8 @@ mod tests {
         assert_eq!(merged.themes[0].id, "local");
         assert_eq!(merged.themes[1].theme_json, incoming.themes[0].theme_json);
         assert_eq!(merged.active_theme_id, Some("local".into()));
+        assert_eq!(merged.player_style_id, Some("paper".into()));
+        assert_eq!(merged.lyric_style_id, Some("local".into()));
         let incoming_active = SyncSnapshot {
             active_theme_id: Some("paper".into()),
             ..SyncSnapshot::default()

@@ -35,7 +35,12 @@ data class ExPlayerVisual(
     val palette: ExPlayerPaletteMode,
     val background: ExPlayerBackgroundMode,
     val backgroundAsset: String?,
-)
+) {
+    /** 是否由播放页外层负责铺整屏背景（主题图片或封面模糊）；为 true 时骨架不再盖不透明底色。 */
+    val rendersBackdropLayer: Boolean
+        get() = background == ExPlayerBackgroundMode.CoverBlur ||
+            (background == ExPlayerBackgroundMode.Asset && !backgroundAsset.isNullOrBlank())
+}
 
 data class ExLyricVisual(
     /** 主题是否声明了 schema v2 `lyric_style`；false 时调用方保持现有版式。 */
@@ -55,6 +60,18 @@ data class ExLyricVisual(
 
     val gradient: Boolean
         get() = hasThemeStyle && highlight == ExLyricHighlight.Gradient
+}
+
+/** 独立样式槽位：把来源主题的 `player_style` 与资源声明叠加到基础主题，颜色/布局仍由基础主题决定。 */
+fun overlayExPlayerTheme(base: ResolvedTheme?, provider: ResolvedTheme?): ResolvedTheme? {
+    val spec = provider?.playerStyle ?: return base
+    return base?.copy(playerStyle = spec, assets = provider.assets) ?: provider
+}
+
+/** 独立样式槽位：把来源主题的 `lyric_style` 与资源声明叠加到基础主题，颜色/布局仍由基础主题决定。 */
+fun overlayExLyricTheme(base: ResolvedTheme?, provider: ResolvedTheme?): ResolvedTheme? {
+    val spec = provider?.lyricStyle ?: return base
+    return base?.copy(lyricStyle = spec, assets = provider.assets) ?: provider
 }
 
 private val VALID_ARCHETYPES = setOf("cover", "vinyl", "poster", "minimal")

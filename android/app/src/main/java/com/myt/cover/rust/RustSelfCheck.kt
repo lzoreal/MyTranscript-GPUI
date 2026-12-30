@@ -396,6 +396,8 @@ object RustSelfCheck {
             prefs = syncPrefs,
             themes = listOf(SyncTheme("paper", """{"schema":1,"id":"paper","name":"Paper"}""")),
             activeThemeId = "paper",
+            playerStyleId = "paper",
+            lyricStyleId = "lyric-pack",
         )
         val kSyncStr = SyncCodec.encodeKotlin(syncSnap)
         val rSyncStr = RustCore.syncEncode(syncSnap)
@@ -421,6 +423,8 @@ object RustSelfCheck {
             prefs = SyncPrefs(speed = 1f, wallpaper = "tint"),
             themes = listOf(SyncTheme("local", "{}"), SyncTheme("paper", "old")),
             activeThemeId = "local",
+            playerStyleId = "local-player",
+            lyricStyleId = "local-lyric",
         )
         val incomingSnap = SyncSnapshot(
             version = 2,
@@ -430,6 +434,7 @@ object RustSelfCheck {
             favorites = linkedSetOf("f2"),
             prefs = SyncPrefs(speed = 2f, wallpaper = "dusk", wallCols = 3, expressiveTheme = "expressive"),
             themes = listOf(SyncTheme("paper", "new")),
+            playerStyleId = "incoming-player",
         )
         val kMerge = SyncCodec.mergeKotlin(localSnap, incomingSnap)
         val rMerge = RustCore.syncMerge(localSnap, incomingSnap)
