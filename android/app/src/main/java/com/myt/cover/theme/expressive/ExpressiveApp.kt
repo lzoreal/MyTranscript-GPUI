@@ -32,10 +32,14 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,6 +55,7 @@ import androidx.compose.ui.zIndex
 import com.myt.cover.theme.schema.ThemeMode
 import com.myt.cover.theme.schema.ThemeResolveResult
 import com.myt.cover.theme.schema.ThemeSchema
+import com.myt.cover.theme.store.ThemeStore
 import com.myt.cover.ui.LocalMotionEnabled
 import com.myt.cover.ui.Motion
 import com.myt.cover.ui.motion.Matter
@@ -99,9 +104,46 @@ fun ExpressiveApp(
     // 不拿 episodes.firstOrNull 的种子封面色顶替，避免整个应用在电台/单集之间整屏变蓝或变色。
     val hasCoverSeed = seedShow != null && seedShow.c1 != 0L && seedShow.c2 != 0L
     // 激活自定义主题时，主题颜色令牌优先于封面动态取色；解析失败回退内置表现力配色。
-    val customTheme = remember(state.activeCustomThemeJson, dark) {
-        state.activeCustomThemeJson?.let { json ->
-            val mode = if (dark) ThemeMode.Dark else ThemeMode.Light
+    // 节目详情页优先使用节目绑定主题；支持混搭与亮暗定时/每日随机（每 30 秒复检时间）。
+    val ctx = LocalContext.current
+    val storeState = ThemeStore.state
+    var scheduleTick by remember { mutableStateOf(0) }
+    LaunchedEffect(storeState.schedule) {
+        if (storeState.schedule != null) {
+            while (true) {
+                kotlinx.coroutines.delay(30_000L)
+                scheduleTick += 1
+            }
+        }
+    }
+    val runtimeTheme = remember(
+        storeState,
+        scheduleTick,
+        state.showDetail?.id,
+        state.activeCustomThemeJson,
+        state.activeCustomThemeId,
+        state.activeCustomThemeAssetsDir,
+    ) {
+        val effective = runCatching { ThemeStore.effectiveTheme(state.showDetail?.id) }.getOrNull()
+        if (effective != null) {
+            val assets = if (effective.assetsId == state.activeCustomThemeId && !state.activeCustomThemeAssetsDir.isNullOrBlank()) {
+                state.activeCustomThemeAssetsDir
+            } else {
+                runCatching { ThemeStore.assetDir(ctx, effective.assetsId).absolutePath }.getOrNull()
+                    ?: state.activeCustomThemeAssetsDir
+            }
+            Triple(effective.themeJson, effective.id, assets)
+        } else {
+            Triple(state.activeCustomThemeJson, state.activeCustomThemeId, state.activeCustomThemeAssetsDir)
+        }
+    }
+    val scheduledDark = remember(storeState.schedule, scheduleTick) {
+        if (storeState.schedule != null) runCatching { ThemeStore.scheduleDark() }.getOrNull() else null
+    }
+    val customTheme = remember(runtimeTheme.first, dark, scheduledDark) {
+        runtimeTheme.first?.let { json ->
+            val useDark = scheduledDark ?: dark
+            val mode = if (useDark) ThemeMode.Dark else ThemeMode.Light
             (ThemeSchema.resolve(json, mode) as? ThemeResolveResult.Ok)?.theme
         }
     }
@@ -115,7 +157,7 @@ fun ExpressiveApp(
     val chrome = remember(palette, state.glass, state.glassStrength) {
         ExpressiveChrome(palette, state.glass, state.glassStrength)
     }
-    val fontFamily = rememberExFontFamily(customTheme, state.activeCustomThemeAssetsDir)
+    val fontFamily = rememberExFontFamily(customTheme, runtimeTheme.third)
     val themeHasDecoration = customTheme?.hasSurfaceDecoration() == true
     // 收纳锚点：Dock 图标位置，浮层与底栏长按菜单从对应图标长出/收回。
     val tuckAnchors = remember { ExTuckAnchors() }
@@ -131,7 +173,7 @@ fun ExpressiveApp(
         LocalMotionEnabled provides state.motion,
         LocalExTuckAnchors provides tuckAnchors,
         LocalExTheme provides customTheme,
-        LocalExThemeAssetsDir provides state.activeCustomThemeAssetsDir,
+        LocalExThemeAssetsDir provides runtimeTheme.third,
         LocalExFontFamily provides fontFamily,
     ) {
         Box(modifier.fillMaxSize().background(palette.surface)) {

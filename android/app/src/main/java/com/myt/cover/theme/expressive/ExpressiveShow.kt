@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.semantics.contentDescription
@@ -50,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.myt.cover.theme.store.ThemeStore
 import com.myt.cover.ui.Motion
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
@@ -68,6 +70,8 @@ fun ExShowView(
 ) {
     val detail = state.showDetail ?: return
     val p = exPalette()
+    val ctx = LocalContext.current
+    val storeState = ThemeStore.state
     val intro = detail.show.description.trim()
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -211,6 +215,32 @@ fun ExShowView(
                         color = subText,
                     )
                 }
+            }
+        }
+        // 按节目绑定主题：在「默认 → 各自定义主题 → 默认」之间循环，仅本节目详情页生效。
+        item(key = "show-theme-bind", contentType = "actions") {
+            val boundId = storeState.bindings[detail.id]?.takeIf { id -> storeState.themes.any { it.id == id } }
+            val boundName = boundId?.let { id -> storeState.themes.firstOrNull { it.id == id }?.name ?: id }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp, start = 32.dp, end = 32.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ExChip(
+                    text = "主题：${boundName ?: "默认"}",
+                    selected = boundId != null,
+                    onClick = {
+                        val ids = storeState.themes.map { it.id }
+                        val idx = boundId?.let { ids.indexOf(it) } ?: -1
+                        val next = when {
+                            idx >= 0 && idx + 1 < ids.size -> ids[idx + 1]
+                            idx == -1 && ids.isNotEmpty() -> ids[0]
+                            else -> null
+                        }
+                        ThemeStore.bindShow(ctx, detail.id, next)
+                    },
+                    height = 30.dp,
+                    horizontalPadding = 11.dp,
+                )
             }
         }
         // 操作行紧邻节目信息：长简介折叠放在其后，避免首屏主操作被悬浮迷你条 / 底栏盖住。

@@ -1634,6 +1634,7 @@ private fun ExThemeLibrarySection(state: ExUiState, send: (ExIntent) -> Unit) {
     var editingId by remember { mutableStateOf<String?>(null) }
     var assetsId by remember { mutableStateOf<String?>(null) }
     val stats = ThemeStore.stats(ctx)
+    val store = ThemeStore.state
     Column(Modifier.padding(top = 8.dp, bottom = 4.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1666,6 +1667,81 @@ private fun ExThemeLibrarySection(state: ExUiState, send: (ExIntent) -> Unit) {
                     modifier = Modifier.weight(1f).testTag("ex-theme-error"),
                 )
                 ExPillButton("关闭", onClick = { send(ExIntent.DismissThemeError) })
+            }
+        }
+        run {
+            val schedule = store.schedule
+            val mix = store.mix
+            val activeId = store.activeId ?: state.activeCustomThemeId
+            val otherId = store.themes.firstOrNull { it.id != activeId }?.id
+                ?: state.customThemes.firstOrNull { it.id != activeId }?.id
+            val scheduleLabel = when {
+                schedule == null -> "定时：关"
+                schedule.random -> "定时：每日随机"
+                else -> "定时：${schedule.lightAt} / ${schedule.darkAt}"
+            }
+            val mixLabel = mix?.let { " · 混搭：${it.base} × ${it.overlay}" }.orEmpty()
+            ExText(
+                text = scheduleLabel + mixLabel,
+                size = 11.5.sp,
+                weight = FontWeight.Medium,
+                color = p.onSurfaceFaint,
+                modifier = Modifier.padding(top = 8.dp).testTag("ex-theme-runtime-status"),
+            )
+            Row(
+                modifier = Modifier.padding(top = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ExPillButton("定时") {
+                    if (schedule != null && !schedule.random) {
+                        ThemeStore.clearSchedule(ctx)
+                    } else {
+                        ThemeStore.setSchedule(
+                            ctx,
+                            com.myt.cover.theme.store.ThemeScheduleConfig("07:00", "19:00", random = false),
+                        )
+                    }
+                }
+                ExPillButton("随机") {
+                    if (schedule?.random == true) {
+                        ThemeStore.clearSchedule(ctx)
+                    } else {
+                        ThemeStore.setSchedule(
+                            ctx,
+                            com.myt.cover.theme.store.ThemeScheduleConfig("07:00", "19:00", random = true),
+                        )
+                    }
+                }
+                if (activeId != null && otherId != null) {
+                    ExPillButton("混搭") {
+                        if (mix != null) {
+                            ThemeStore.clearMix(ctx)
+                        } else {
+                            ThemeStore.setMix(ctx, activeId, otherId)
+                        }
+                    }
+                }
+            }
+            if (store.bindings.isNotEmpty()) {
+                Column(Modifier.padding(top = 6.dp).testTag("ex-theme-bindings")) {
+                    store.bindings.forEach { (showId, themeId) ->
+                        val name = store.themes.firstOrNull { it.id == themeId }?.name ?: themeId
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            ExText(
+                                text = "$showId → $name",
+                                size = 11.5.sp,
+                                weight = FontWeight.Medium,
+                                color = p.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            ExPillButton("解除") { ThemeStore.unbindShow(ctx, showId) }
+                        }
+                    }
+                }
             }
         }
         state.customThemes.forEach { theme ->

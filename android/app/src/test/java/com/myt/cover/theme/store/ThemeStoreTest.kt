@@ -414,6 +414,110 @@ class ThemeStoreTest {
         assertFalse((0 until after.length()).any { after.getJSONObject(it).optString("path") == "imports/hero.png" })
         assertNull(ThemeStore.addAsset(app, "missing", "x.png", "x".toByteArray()))
     }
+
+    @Test
+    fun bindShowPersistsAndSurvivesReloadWhileOnlyAffectingBoundShow() {
+        assertTrue(ThemeStore.importTheme(app, paper.toByteArray()).ok)
+        assertTrue(ThemeStore.importTheme(app, night.toByteArray()).ok)
+        assertTrue(ThemeStore.activate(app, "morning-paper"))
+        assertTrue(ThemeStore.bindShow(app, "show-a", "night-study"))
+        assertEquals("night-study", ThemeStore.bindingForShow("show-a"))
+        assertEquals("night-study", ThemeStore.effectiveTheme("show-a")?.id)
+        assertEquals("morning-paper", ThemeStore.effectiveTheme(null)?.id)
+        assertEquals("morning-paper", ThemeStore.effectiveTheme("show-b")?.id)
+        assertFalse(ThemeStore.bindShow(app, "show-a", "missing"))
+        assertEquals("night-study", ThemeStore.bindingForShow("show-a"))
+
+        ThemeStore.resetForTestsKeepData()
+        ThemeStore.ensure(app)
+        assertEquals("night-study", ThemeStore.bindingForShow("show-a"))
+        assertTrue(ThemeStore.unbindShow(app, "show-a"))
+        assertNull(ThemeStore.bindingForShow("show-a"))
+
+        assertTrue(ThemeStore.bindShow(app, "show-a", "night-study"))
+        assertTrue(ThemeStore.remove(app, "night-study"))
+        assertNull(ThemeStore.bindingForShow("show-a"))
+        assertEquals("morning-paper", ThemeStore.effectiveTheme("show-a")?.id)
+    }
+
+    @Test
+    fun mixMergesOverlayTokensAndFontsOntoBaseSkeleton() {
+        val overlay = """
+            {
+              "schema": 1, "id": "night-study", "name": "夜读",
+              "light": { "bg": "#ffffff", "panel": "#f0f0f0", "ink": "#222222", "accent": "#336699" },
+              "dark": { "bg": "#101010", "panel": "#181818", "ink": "#f2f2f2", "accent": "#55aaee" },
+              "style": { "font_ui": "SerifCustom" }
+            }
+        """.trimIndent()
+        assertTrue(ThemeStore.importTheme(app, paper.toByteArray()).ok)
+        assertTrue(ThemeStore.importTheme(app, overlay.toByteArray()).ok)
+        assertTrue(ThemeStore.activate(app, "morning-paper"))
+        assertFalse(ThemeStore.setMix(app, "morning-paper", "morning-paper"))
+        assertTrue(ThemeStore.setMix(app, "morning-paper", "night-study"))
+        val eff = ThemeStore.effectiveTheme()
+        assertNotNull(eff)
+        assertEquals("morning-paper", eff!!.id)
+        val merged = JSONObject(eff.themeJson)
+        assertEquals("morning-paper", merged.getString("id"))
+        assertEquals("#55aaee", merged.getJSONObject("dark").getString("accent"))
+        assertEquals("SerifCustom", merged.getJSONObject("style").getString("font_ui"))
+
+        ThemeStore.resetForTestsKeepData()
+        ThemeStore.ensure(app)
+        assertEquals("night-study", ThemeStore.state.mix?.overlay)
+        assertEquals("#55aaee", JSONObject(ThemeStore.effectiveTheme()!!.themeJson).getJSONObject("dark").getString("accent"))
+        ThemeStore.clearMix(app)
+        assertNull(ThemeStore.state.mix)
+        assertEquals(paper, ThemeStore.effectiveTheme()!!.themeJson)
+
+        assertTrue(ThemeStore.setMix(app, "morning-paper", "night-study"))
+        assertTrue(ThemeStore.remove(app, "night-study"))
+        assertNull(ThemeStore.state.mix)
+    }
+
+    @Test
+    fun scheduleEvaluatesDailyWindowRandomModeAndPersists() {
+        val day = ThemeScheduleConfig("07:00", "19:00")
+        assertEquals("dark", ThemeStore.modeAt(day, 6 * 60 + 59))
+        assertEquals("light", ThemeStore.modeAt(day, 7 * 60))
+        assertEquals("light", ThemeStore.modeAt(day, 18 * 60 + 59))
+        assertEquals("dark", ThemeStore.modeAt(day, 19 * 60))
+        val tied = ThemeScheduleConfig("07:00", "07:00")
+        assertEquals("light", ThemeStore.modeAt(tied, 7 * 60))
+        assertEquals("light", ThemeStore.modeAt(tied, 23 * 60))
+        // 跨夜：light_at > dark_at 时亮色区间为 [light_at, 24h) ∪ [00:00, dark_at)，与桌面一致。
+        val overnight = ThemeScheduleConfig("22:00", "06:00")
+        assertEquals("light", ThemeStore.modeAt(overnight, 23 * 60))
+        assertEquals("light", ThemeStore.modeAt(overnight, 5 * 60 + 59))
+        assertEquals("dark", ThemeStore.modeAt(overnight, 6 * 60))
+        assertEquals("dark", ThemeStore.modeAt(overnight, 12 * 60))
+
+        assertTrue(ThemeStore.importTheme(app, paper.toByteArray()).ok)
+        assertFalse(ThemeStore.setSchedule(app, ThemeScheduleConfig("25:00", "19:00")))
+        assertTrue(ThemeStore.setSchedule(app, ThemeScheduleConfig("07:00", "19:00", random = false)))
+        val utc = java.util.TimeZone.getTimeZone("UTC")
+        val morning = java.util.GregorianCalendar(utc).apply {
+            set(2026, java.util.Calendar.DECEMBER, 30, 8, 0, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val evening = java.util.GregorianCalendar(utc).apply {
+            set(2026, java.util.Calendar.DECEMBER, 30, 20, 0, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        assertEquals(false, ThemeStore.scheduleDark(morning, utc))
+        assertEquals(true, ThemeStore.scheduleDark(evening, utc))
+
+        assertTrue(ThemeStore.setSchedule(app, ThemeScheduleConfig("07:00", "19:00", random = true)))
+        val expected = ThemeStore.modeForDay(20261230L) == "dark"
+        assertEquals(expected, ThemeStore.scheduleDark(evening, utc))
+        ThemeStore.resetForTestsKeepData()
+        ThemeStore.ensure(app)
+        assertEquals(true, ThemeStore.state.schedule?.random)
+        ThemeStore.clearSchedule(app)
+        assertNull(ThemeStore.state.schedule)
+        assertNull(ThemeStore.scheduleDark(evening, utc))
+    }
 }
 
 /** 模拟进程重启：只清内存缓存，保留磁盘主题库。 */

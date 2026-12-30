@@ -17,6 +17,8 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
+import java.util.Calendar
+import java.util.TimeZone
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -34,6 +36,27 @@ data class StoredTheme(
 data class ThemeLibraryState(
     val themes: List<StoredTheme> = emptyList(),
     val activeId: String? = null,
+    /** 按节目绑定主题：showId -> themeId（仅节目详情视图中优先于 activeId）。 */
+    val bindings: Map<String, String> = emptyMap(),
+    /** 混搭：base 提供布局/资源/形状，overlay 提供亮暗颜色令牌与字体。 */
+    val mix: ThemeMixConfig? = null,
+    /** 亮暗定时 / 每日随机。 */
+    val schedule: ThemeScheduleConfig? = null,
+)
+
+data class ThemeMixConfig(val base: String, val overlay: String)
+
+data class ThemeScheduleConfig(
+    val lightAt: String = "07:00",
+    val darkAt: String = "19:00",
+    val random: Boolean = false,
+)
+
+/** 当前生效的主题及其资源目录归属（混搭时资源仍来自 base）。 */
+data class EffectiveTheme(
+    val id: String,
+    val themeJson: String,
+    val assetsId: String = id,
 )
 
 data class ThemeImportResult(
@@ -70,6 +93,9 @@ data class ThemeAssetInfo(
 object ThemeStore {
     private const val FILE = "myt_themes"
     private const val K_ACTIVE = "active_id"
+    private const val K_BINDINGS = "bindings"
+    private const val K_MIX = "mix"
+    private const val K_SCHEDULE = "schedule"
     private const val MAX_BUNDLE_BYTES = 128L * 1024 * 1024
     private const val ASSETS = "assets"
 
@@ -103,6 +129,102 @@ object ThemeStore {
     fun theme(id: String): StoredTheme? = state.themes.firstOrNull { it.id == id }
 
     fun activeTheme(): StoredTheme? = state.activeId?.let(::theme)
+
+    /** 节目绑定：仅该节目详情页优先于全局激活主题。 */
+    fun bindShow(context: Context, showId: String, themeId: String?): Boolean {
+        ensure(context)
+        lastError = null
+        val show = showId.trim()
+        if (show.isEmpty()) return false
+        val next = themeId?.trim().orEmpty()
+        if (next.isNotEmpty() && theme(next) == null) {
+            lastError = "找不到主题：$next"
+            return false
+        }
+        val bindings = LinkedHashMap(state.bindings)
+        if (next.isEmpty()) bindings.remove(show) else bindings[show] = next
+        persistBindings(bindings)
+        state = state.copy(bindings = bindings)
+        return true
+    }
+
+    fun unbindShow(context: Context, showId: String): Boolean = bindShow(context, showId, null)
+
+    fun bindingForShow(showId: String?): String? =
+        showId?.takeIf { it.isNotBlank() }?.let { state.bindings[it] }
+
+    fun setMix(context: Context, base: String, overlay: String): Boolean {
+        ensure(context)
+        lastError = null
+        if (theme(base) == null || theme(overlay) == null || base == overlay) {
+            lastError = "混搭主题不存在"
+            return false
+        }
+        val mix = ThemeMixConfig(base, overlay)
+        sp?.edit()?.putString(K_MIX, JSONObject().put("base", base).put("overlay", overlay).toString())?.apply()
+        state = state.copy(mix = mix)
+        return true
+    }
+
+    fun clearMix(context: Context) {
+        ensure(context)
+        lastError = null
+        sp?.edit()?.remove(K_MIX)?.apply()
+        if (state.mix != null) state = state.copy(mix = null)
+    }
+
+    fun setSchedule(context: Context, schedule: ThemeScheduleConfig): Boolean {
+        ensure(context)
+        lastError = null
+        if (parseMinutes(schedule.lightAt) == null || parseMinutes(schedule.darkAt) == null) {
+            lastError = "时间格式应为 HH:MM"
+            return false
+        }
+        sp?.edit()?.putString(
+            K_SCHEDULE,
+            JSONObject()
+                .put("light_at", schedule.lightAt.trim())
+                .put("dark_at", schedule.darkAt.trim())
+                .put("random", schedule.random)
+                .toString(),
+        )?.apply()
+        state = state.copy(schedule = schedule.copy(lightAt = schedule.lightAt.trim(), darkAt = schedule.darkAt.trim()))
+        return true
+    }
+
+    fun clearSchedule(context: Context) {
+        ensure(context)
+        lastError = null
+        sp?.edit()?.remove(K_SCHEDULE)?.apply()
+        if (state.schedule != null) state = state.copy(schedule = null)
+    }
+
+    /**
+     * 解析当前生效主题：节目绑定优先，其次全局激活项；混搭时合并 overlay 的亮暗令牌与字体。
+     * `showId` 为空（非节目详情页）时忽略节目绑定。
+     */
+    fun effectiveTheme(showId: String? = null): EffectiveTheme? {
+        val bound = bindingForShow(showId)?.takeIf { theme(it) != null }
+        val id = bound ?: state.activeId?.takeIf { theme(it) != null } ?: return null
+        val base = theme(id) ?: return null
+        val mix = state.mix?.takeIf { it.base == id }
+        val overlay = mix?.let { theme(it.overlay) }
+        if (overlay == null) return EffectiveTheme(id = id, themeJson = base.themeJson, assetsId = id)
+        val merged = runCatching { mixedThemeJson(base.themeJson, overlay.themeJson) }.getOrNull() ?: base.themeJson
+        return EffectiveTheme(id = id, themeJson = merged, assetsId = id)
+    }
+
+    /** 定时/每日随机是否覆盖亮暗；未配置定时返回 null（沿用应用外观）。 */
+    fun scheduleDark(nowMillis: Long = System.currentTimeMillis(), zone: TimeZone = TimeZone.getDefault()): Boolean? {
+        val schedule = state.schedule ?: return null
+        val cal = Calendar.getInstance(zone).apply { timeInMillis = nowMillis }
+        if (schedule.random) {
+            val seed = cal.get(Calendar.YEAR) * 10000L + (cal.get(Calendar.MONTH) + 1) * 100L + cal.get(Calendar.DAY_OF_MONTH)
+            return modeForDay(seed) == "dark"
+        }
+        val minutes = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        return modeAt(schedule, minutes) == "dark"
+    }
 
     /** 主题资源目录（`files/themes/<id>/assets`），供背景图 / 字体加载。 */
     fun assetDir(context: Context, themeId: String): File {
@@ -294,10 +416,19 @@ object ThemeStore {
         }
         val next = state.themes.filterNot { it.id == id }
         val nextActive = if (state.activeId == id) null else state.activeId
-        if (nextActive == null && state.activeId != null) {
-            sp?.edit()?.remove(K_ACTIVE)?.apply()
+        val nextBindings = state.bindings.filterValues { it != id }
+        val nextMix = state.mix?.takeIf { it.base != id && it.overlay != id }
+        val ed = sp?.edit()
+        if (ed != null) {
+            if (nextActive == null && state.activeId != null) ed.remove(K_ACTIVE)
+            if (nextBindings != state.bindings) writeBindings(ed, nextBindings)
+            if (nextMix != state.mix) {
+                if (nextMix == null) ed.remove(K_MIX)
+                else ed.putString(K_MIX, JSONObject().put("base", nextMix.base).put("overlay", nextMix.overlay).toString())
+            }
+            ed.apply()
         }
-        state = ThemeLibraryState(themes = next, activeId = nextActive)
+        state = state.copy(themes = next, activeId = nextActive, bindings = nextBindings, mix = nextMix)
         return true
     }
 
@@ -396,7 +527,111 @@ object ThemeStore {
         val storedActive = sp?.getString(K_ACTIVE, null)
         val active = storedActive?.takeIf { id -> loaded.any { it.id == id } }
         if (storedActive != null && active == null) sp?.edit()?.remove(K_ACTIVE)?.apply()
-        state = ThemeLibraryState(themes = loaded, activeId = active)
+        val ids = loaded.map { it.id }.toSet()
+        val bindings = readBindings().filter { (s, t) -> s.isNotBlank() && t in ids }
+        val mix = readMix()?.takeIf { it.base in ids && it.overlay in ids }
+        val schedule = readSchedule()
+        state = ThemeLibraryState(
+            themes = loaded,
+            activeId = active,
+            bindings = bindings,
+            mix = mix,
+            schedule = schedule,
+        )
+    }
+
+    private fun persistBindings(bindings: Map<String, String>) {
+        val ed = sp?.edit() ?: return
+        writeBindings(ed, bindings)
+        ed.apply()
+    }
+
+    private fun writeBindings(ed: SharedPreferences.Editor, bindings: Map<String, String>) {
+        if (bindings.isEmpty()) {
+            ed.remove(K_BINDINGS)
+        } else {
+            val obj = JSONObject()
+            bindings.forEach { (show, theme) -> obj.put(show, theme) }
+            ed.putString(K_BINDINGS, obj.toString())
+        }
+    }
+
+    private fun readBindings(): Map<String, String> {
+        val raw = sp?.getString(K_BINDINGS, null) ?: return emptyMap()
+        val obj = runCatching { JSONObject(raw) }.getOrNull() ?: return emptyMap()
+        val out = LinkedHashMap<String, String>()
+        for (key in obj.keys()) {
+            val theme = obj.optString(key, "").trim()
+            if (key.isNotBlank() && theme.isNotEmpty()) out[key] = theme
+        }
+        return out
+    }
+
+    private fun readMix(): ThemeMixConfig? {
+        val raw = sp?.getString(K_MIX, null) ?: return null
+        val obj = runCatching { JSONObject(raw) }.getOrNull() ?: return null
+        val base = obj.optString("base", "").trim()
+        val overlay = obj.optString("overlay", "").trim()
+        if (base.isEmpty() || overlay.isEmpty()) return null
+        return ThemeMixConfig(base, overlay)
+    }
+
+    private fun readSchedule(): ThemeScheduleConfig? {
+        val raw = sp?.getString(K_SCHEDULE, null) ?: return null
+        val obj = runCatching { JSONObject(raw) }.getOrNull() ?: return null
+        val light = obj.optString("light_at", "07:00")
+        val dark = obj.optString("dark_at", "19:00")
+        if (parseMinutes(light) == null || parseMinutes(dark) == null) return null
+        return ThemeScheduleConfig(lightAt = light, darkAt = dark, random = obj.optBoolean("random", false))
+    }
+
+    /** 解析 `HH:MM` 为当日分钟数；非法返回 null。 */
+    internal fun parseMinutes(raw: String): Int? {
+        val parts = raw.trim().split(':')
+        if (parts.size != 2) return null
+        val h = parts[0].toIntOrNull() ?: return null
+        val m = parts[1].toIntOrNull() ?: return null
+        if (h !in 0..23 || m !in 0..59) return null
+        return h * 60 + m
+    }
+
+    /** 与桌面 `ThemeSchedule::mode_at` 同口径：返回 "light" 或 "dark"。 */
+    internal fun modeAt(schedule: ThemeScheduleConfig, minutes: Int): String {
+        val light = parseMinutes(schedule.lightAt) ?: return "light"
+        val dark = parseMinutes(schedule.darkAt) ?: return "light"
+        if (schedule.random) return "light"
+        val m = ((minutes % 1440) + 1440) % 1440
+        val isDark = when {
+            light == dark -> false
+            light < dark -> m >= dark || m < light
+            else -> m >= dark && m < light
+        }
+        return if (isDark) "dark" else "light"
+    }
+
+    /** 与桌面 `ThemeSchedule::mode_for_day` 同口径：日期种子确定每日亮/暗。 */
+    internal fun modeForDay(daySeed: Long): String {
+        var x = daySeed + -7046029254386353131L
+        x = (x xor (x ushr 30)) * -4658895280553007687L
+        x = (x xor (x ushr 27)) * -7723592293110705685L
+        x = x xor (x ushr 31)
+        return if (x and 1L == 0L) "light" else "dark"
+    }
+
+    /** 混搭：以 base JSON 为骨架，替换 overlay 的亮暗令牌与已声明字体。 */
+    internal fun mixedThemeJson(baseJson: String, overlayJson: String): String {
+        val out = JSONObject(baseJson)
+        val overlay = JSONObject(overlayJson)
+        if (overlay.has("light")) out.put("light", overlay.get("light"))
+        if (overlay.has("dark")) out.put("dark", overlay.get("dark"))
+        val ovStyle = overlay.optJSONObject("style")
+        if (ovStyle != null) {
+            val style = out.optJSONObject("style") ?: JSONObject().also { out.put("style", it) }
+            for (key in listOf("font_ui", "font_body", "font_title", "font_mono")) {
+                if (ovStyle.has(key) && !ovStyle.isNull(key)) style.put(key, ovStyle.get(key))
+            }
+        }
+        return out.toString(2)
     }
 
     private data class BundlePayload(val themeJson: String, val files: Map<String, ByteArray>)
@@ -469,7 +704,7 @@ object ThemeStore {
         )
         val next = state.themes.filterNot { it.id == id }.plus(stored).sortedBy { it.id }
         sp?.edit()?.putString(K_ACTIVE, id)?.apply()
-        state = ThemeLibraryState(themes = next, activeId = id)
+        state = state.copy(themes = next, activeId = id)
         return ThemeImportResult(ok = true, id = id, name = stored.name, warnings = stored.warnings.size)
     }
 
