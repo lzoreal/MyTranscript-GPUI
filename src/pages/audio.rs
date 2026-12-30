@@ -126,21 +126,8 @@ impl AppState {
         a.results.clear();
         cx.notify();
 
-        let (tx, rx) = mpsc::channel::<(String, Result<Vec<AudioWork>, String>)>();
         let total = plugins.len();
-        for plugin in plugins {
-            let tx = tx.clone();
-            let q = query.clone();
-            std::thread::spawn(move || {
-                let res = if pa::is_platform_doc(&plugin) {
-                    pa::search(&plugin.id, &q)
-                } else {
-                    ap::search(&plugin, &q)
-                };
-                let _ = tx.send((plugin.name, res));
-            });
-        }
-        drop(tx);
+        let rx = pa::spawn_search(plugins, query);
 
         cx.spawn(async move |this, cx| {
             let mut got = 0usize;
@@ -220,16 +207,7 @@ impl AppState {
         a.detail_tracks.clear();
         cx.notify();
 
-        let (tx, rx) = mpsc::channel::<Result<Vec<AudioTrack>, String>>();
-        let w = work.clone();
-        std::thread::spawn(move || {
-            let res = if pa::is_platform_doc(&plugin) {
-                pa::detail(&plugin.id, &w)
-            } else {
-                ap::detail(&plugin, &w)
-            };
-            let _ = tx.send(res);
-        });
+        let rx = pa::spawn_detail(plugin, work);
         cx.spawn(async move |this, cx| {
             for _ in 0..300 {
                 cx.background_executor()
@@ -435,13 +413,18 @@ impl AppState {
                     card = card.child(
                         div()
                             .id(format!("audio-track-{i}"))
+                            .relative()
                             .flex()
                             .items_center()
                             .gap(px(10.))
                             .py(px(9.))
                             .when(i > 0, |d| d.border_t_1().border_color(p.line))
                             .cursor_pointer()
-                            .hover(|d| d.bg(p.wash()))
+                            .child(self.rt.motion().hover_wash(
+                                format!("audio-track-{}-{}", w.id, t.id),
+                                p.wash().into(),
+                                px(0.),
+                            ))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.audio_play_track(&w, &t, cx);
                             }))
@@ -627,13 +610,18 @@ impl AppState {
                 card = card.child(
                     div()
                         .id(format!("audio-work-{i}"))
+                        .relative()
                         .flex()
                         .items_center()
                         .gap(px(12.))
                         .py(px(10.))
                         .when(i > 0, |d| d.border_t_1().border_color(p.line))
                         .cursor_pointer()
-                        .hover(|d| d.bg(p.wash()))
+                        .child(self.rt.motion().hover_wash(
+                            format!("audio-work-{}-{}", work.plugin_id, work.id),
+                            p.wash().into(),
+                            px(0.),
+                        ))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.audio_open_work(w.clone(), cx);
                         }))

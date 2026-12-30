@@ -3,6 +3,8 @@
 //! 搜索 / 详情 / 取播放地址都通过 `mt-plugin-manager` 调用 `sources.*`，网络与存储权限由
 //! 共享宿主统一约束；这里只做结果映射与 HTTPS 校验。
 
+use std::sync::mpsc::{self, Receiver};
+
 use crate::services::audio_plugins as ap;
 use mt_core::Episode;
 use mt_core::audio_plugins::{
@@ -242,6 +244,46 @@ pub fn detail(plugin_id: &str, work: &AudioWork) -> Result<Vec<AudioTrack>, Stri
         tracks = parse_tracks(plugin_id, work, &detail);
     }
     Ok(tracks)
+}
+
+// 单次搜索的后台线程结果通过局部通道回传，由调用方轮询消费，不构成进程级状态。
+pub fn spawn_search(
+    plugins: Vec<AudioPluginDoc>,
+    query: String,
+) -> Receiver<(String, Result<Vec<AudioWork>, String>)> {
+    // state-ok: 页面层只读通道接收端。
+    let (tx, rx) = mpsc::channel::<(String, Result<Vec<AudioWork>, String>)>();
+    for plugin in plugins {
+        let tx = tx.clone();
+        let q = query.clone();
+        std::thread::spawn(move || {
+            let res = if is_platform_doc(&plugin) {
+                search(&plugin.id, &q)
+            } else {
+                ap::search(&plugin, &q)
+            };
+            let _ = tx.send((plugin.name, res));
+        });
+    }
+    rx
+}
+
+// 单次作品详情请求的后台结果通道，生命周期与页面当前请求绑定。
+pub fn spawn_detail(
+    plugin: AudioPluginDoc,
+    work: AudioWork,
+) -> Receiver<Result<Vec<AudioTrack>, String>> {
+    // state-ok: 页面层只读通道接收端。
+    let (tx, rx) = mpsc::channel::<Result<Vec<AudioTrack>, String>>();
+    std::thread::spawn(move || {
+        let res = if is_platform_doc(&plugin) {
+            detail(&plugin.id, &work)
+        } else {
+            ap::detail(&plugin, &work)
+        };
+        let _ = tx.send(res);
+    });
+    rx
 }
 
 fn track_payload(work: &AudioWork, track: &AudioTrack) -> Value {

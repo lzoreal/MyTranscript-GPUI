@@ -449,7 +449,11 @@ impl AppState {
             .px(px(8.))
             .rounded(px(8.))
             .cursor_pointer()
-            .hover(|d| d.bg(p.wash()))
+            .child(self.rt.motion().hover_wash(
+                format!("music-pl-{}", pl.id),
+                p.wash().into(),
+                px(8.),
+            ))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.music_open_playlist(pl2.clone(), cx);
             }))
