@@ -26,6 +26,10 @@ class LibraryResolver(
     /** 节目详情按需拉取的完整 RSS 集数（只在打开过详情的节目上存在，优先于目录快照）。 */
     private val fullFeedEpisodesByShow: () -> Map<String, List<Episode>> = { emptyMap() },
     private val fullFeedEpisodesById: () -> Map<String, Episode> = { emptyMap() },
+    /** 插件化音源当前会话的合成节目/单集：只按 id 查询，不并入 [shows] 列表。 */
+    private val audioPluginShows: () -> List<Show> = { emptyList() },
+    private val audioPluginEpisodesById: () -> Map<String, Episode> = { emptyMap() },
+    private val audioPluginEpisodesByShow: () -> Map<String, List<Episode>> = { emptyMap() },
 ) {
     private var showsCacheData: AppData? = null
     private var showsCacheExternal: List<Show>? = null
@@ -45,10 +49,13 @@ class LibraryResolver(
         }
 
     fun show(id: String): Show? =
-        data()?.showsById?.get(id) ?: externalShows().firstOrNull { it.id == id }
+        data()?.showsById?.get(id)
+            ?: externalShows().firstOrNull { it.id == id }
+            ?: audioPluginShows().firstOrNull { it.id == id }
 
     fun episodeOrNull(id: String): Episode? =
         data()?.episodesById?.get(id) ?: externalEpisodesById()[id] ?: fullFeedEpisodesById()[id]
+            ?: audioPluginEpisodesById()[id]
 
     fun episode(id: String): Episode? {
         val base = episodeOrNull(id) ?: return null
@@ -73,6 +80,7 @@ class LibraryResolver(
         // 内置目录只随包 20 集；打开过详情并拉到完整 RSS 后以完整列表为准。
         fullFeedEpisodesByShow()[showId]
             ?: (data()?.episodesByShow?.get(showId) ?: externalEpisodesByShow()[showId].orEmpty())
+            .ifEmpty { audioPluginEpisodesByShow()[showId].orEmpty() }
 
     fun currentEpisode(): Episode? = selectedEpisodeId()?.let(::episode)
     fun currentShow(): Show? = currentEpisode()?.let { show(it.showId) }
