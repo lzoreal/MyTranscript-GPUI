@@ -101,6 +101,11 @@
         <service
             android:name=".plugin.PluginHostService"
             android:exported="false"
-            android:process=":plugin_host" />
+            android:foregroundServiceType="specialUse"
+            android:process=":plugin_host">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="plugin background triggers and scheduled tasks" />
+        </service>
     </application>
 </manifest>

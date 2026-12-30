@@ -1,5 +1,8 @@
 package com.myt.cover.plugin
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
 import android.os.Bundle
@@ -60,13 +63,34 @@ class PluginHostService : Service() {
         started = true
         // 保留启动结果供 hostStatus 查询；失败不阻止 Service 存活，后续调用会返回明确错误。
         lastStart = start
+        // 常驻前台承载后台触发器：进程在播放/应用存活期间保持调度；被系统回收后仍由下次绑定重启。
+        runCatching { startForegroundCompat() }
         handler.postDelayed(triggerPump, TRIGGER_PUMP_MS)
+    }
+
+    private fun startForegroundCompat() {
+        val manager = getSystemService(NotificationManager::class.java)
+        if (manager.getNotificationChannel(CHANNEL_ID) == null) {
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "插件后台任务", NotificationManager.IMPORTANCE_LOW).apply {
+                    setShowBadge(false)
+                },
+            )
+        }
+        val notification = Notification.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_menu_manage)
+            .setContentTitle("插件平台运行中")
+            .setContentText("后台定时任务与触发器")
+            .setOngoing(true)
+            .build()
+        startForeground(NOTIFICATION_ID, notification)
     }
 
     override fun onBind(intent: Intent?): IBinder = messenger.binder
 
     override fun onDestroy() {
         handler.removeCallbacks(triggerPump)
+        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
         runCatching { PluginPlatformBridge.nativeShutdown() }
         super.onDestroy()
     }
@@ -137,6 +161,8 @@ class PluginHostService : Service() {
         const val MSG_CALL = 1
         const val MSG_REPLY = 2
         private const val TRIGGER_PUMP_MS = 15_000L
+        private const val CHANNEL_ID = "plugin_host"
+        private const val NOTIFICATION_ID = 0x504C
         @Volatile
         private var lastStart: String = ""
         @Suppress("unused")

@@ -5,7 +5,7 @@
 //! `AppState`。同步做 1 秒节流，避免 30fps 播放时反复序列化整份书库。
 
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use mt_plugin_manager::{CapabilityCommand, SnapshotCapabilityProvider};
@@ -15,6 +15,8 @@ use crate::app::AppState;
 
 static PROVIDER: OnceLock<Arc<SnapshotCapabilityProvider>> = OnceLock::new();
 static LAST_SYNC_MS: AtomicU64 = AtomicU64::new(0);
+/// 当前已同步到插件快照的（单集 id, 是否已拿到转写缓存）。
+static LAST_TRANSCRIPT: Mutex<Option<(String, bool)>> = Mutex::new(None);
 
 const SYNC_INTERVAL: Duration = Duration::from_secs(1);
 
@@ -131,12 +133,59 @@ fn snapshot_notes(app: &AppState) -> Vec<Value> {
         .collect()
 }
 
+fn sync_transcript(app: &AppState, provider: &SnapshotCapabilityProvider) {
+    let current_id = app.library.current_episode().map(|ep| ep.id.clone());
+    let mut guard = match LAST_TRANSCRIPT.lock() {
+        Ok(guard) => guard,
+        Err(_) => return,
+    };
+    let need_load = match (&*guard, &current_id) {
+        (Some((last_id, had_doc)), Some(id)) => last_id != id || !had_doc,
+        (None, Some(_)) => true,
+        (_, None) => false,
+    };
+    if need_load {
+        if let Some(id) = current_id.clone() {
+            let doc = crate::transcript::cached_by_id(&id);
+            if let Some(doc) = doc {
+                let cues: Vec<Value> = doc
+                    .cues
+                    .iter()
+                    .map(|cue| {
+                        json!({
+                            "startMs": (cue.t * 1000.0).round() as i64,
+                            "endMs": (cue.end * 1000.0).round() as i64,
+                            "text": cue.en,
+                            "translation": cue.zh,
+                        })
+                    })
+                    .collect();
+                provider.set_transcript(
+                    &id,
+                    Some(json!({
+                        "episodeId": id,
+                        "audioSeconds": doc.audio_secs,
+                        "cues": cues,
+                    })),
+                );
+                *guard = Some((id, true));
+            } else {
+                provider.set_transcript(&id, None);
+                *guard = Some((id, false));
+            }
+        } else {
+            *guard = None;
+        }
+    }
+}
+
 fn sync_now(app: &AppState) {
     let provider = provider();
     provider.set_library(snapshot_library(app));
     provider.set_settings(prefs_settings(app));
     provider.set_player_state(snapshot_player(app));
     provider.set_notes(snapshot_notes(app));
+    sync_transcript(app, &provider);
 }
 
 fn apply_command(app: &mut AppState, command: CapabilityCommand) -> bool {

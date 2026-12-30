@@ -526,6 +526,12 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeUpda
         if let Some(notes) = value.get("notes").and_then(Value::as_array) {
             provider.set_notes(notes.clone());
         }
+        if let Some(transcript) = value.get("transcript").filter(|v| v.is_object()) {
+            if let Some(episode_id) = transcript.get("episodeId").and_then(Value::as_str) {
+                let data = transcript.get("data").filter(|v| !v.is_null()).cloned();
+                provider.set_transcript(episode_id, data);
+            }
+        }
         Ok(json!(true))
     })
 }

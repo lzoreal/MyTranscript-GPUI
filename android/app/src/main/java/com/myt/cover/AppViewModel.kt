@@ -878,11 +878,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             .put("speed", playbackState.speed.toDouble())
             .put("episodeId", playbackState.currentMediaId ?: org.json.JSONObject.NULL)
             .put("ended", playbackState.ended)
+        val transcript = org.json.JSONObject()
+        val transcriptEpisode = transcriptCacheState.episodeId
+        val transcriptUi = transcriptState
+        if (transcriptEpisode != null && transcriptUi is com.myt.cover.model.TranscriptUiState.Ready) {
+            val linesJson = org.json.JSONArray()
+            for (line in transcriptUi.result.lines) {
+                linesJson.put(
+                    org.json.JSONObject()
+                        .put("index", line.index)
+                        .put("startSec", line.startSec)
+                        .put("endSec", line.endSec)
+                        .put("text", line.en)
+                        .put("translation", line.zh)
+                )
+            }
+            transcript
+                .put("episodeId", transcriptEpisode)
+                .put("data", org.json.JSONObject().put("episodeId", transcriptEpisode).put("lines", linesJson))
+        }
         return org.json.JSONObject()
             .put("library", org.json.JSONObject().put("shows", showsJson).put("episodes", episodesJson))
             .put("settings", settings)
             .put("player", player)
             .put("notes", org.json.JSONArray())
+            .put("transcript", if (transcript.length() > 0) transcript else org.json.JSONObject.NULL)
     }
 
     private fun applyPlatformCommand(command: org.json.JSONObject) {
