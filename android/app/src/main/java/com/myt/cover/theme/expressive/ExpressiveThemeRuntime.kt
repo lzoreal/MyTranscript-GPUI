@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.myt.cover.data.HomeLayoutRules
 import com.myt.cover.data.HomeModule
+import com.myt.cover.ui.Motion
 import com.myt.cover.theme.schema.AssetKind
 import com.myt.cover.theme.schema.BackgroundFit
 import com.myt.cover.theme.schema.EffectKind
@@ -291,16 +292,20 @@ fun ExLyricEffectLayer(
     val motionOn = LocalExpressiveMotion.current
     val p = exPalette()
     val k = intensity.coerceIn(0f, 1f)
-    val motionPhase by rememberInfiniteTransition(label = "lyric-fx").animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3600, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "lyric-phase",
-    )
-    val phase = if (motionOn) motionPhase else 0.35f
+    val phase = if (motionOn) {
+        val motionPhase by rememberInfiniteTransition(label = "lyric-fx").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = Motion.AMBIENT_LOOP, easing = Motion.Linear),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "lyric-phase",
+        )
+        motionPhase
+    } else {
+        0.35f
+    }
     Canvas(modifier.testTag("ex-lyric-effect")) {
         val w = size.width
         val h = size.height

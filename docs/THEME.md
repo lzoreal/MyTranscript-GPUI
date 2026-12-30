@@ -98,9 +98,9 @@ v2 字段只描述播放器/歌词局部样式；颜色仍走主题令牌/Recipe
 Android 渲染消费（未声明 v2 时保持原版式不变）：
 - 播放页：`player_style.archetype` 覆盖主题骨架与用户播放样式（`cover→Apple`、
   `vinyl→圆封面`、`poster→沉浸`、`minimal→经典`）；`cover` 覆盖封面形状或隐藏；
-  `progress` 切换线性/波浪/分段/隐藏进度条；`controls` 作为声明式控制项顺序；
-  `palette=cover` 在播放/文字稿等沉浸视图从当前封面取色，`background=asset` 用
-  `background_asset` 图片作播放页背景。
+  `progress` 切换线性/波浪/分段/隐藏进度条；`controls` 已解析校验并保留顺序，
+  当前播放页沿用既有播控布局；`palette=cover` 在播放/文字稿等沉浸视图从当前封面
+  取色，`background=asset` 用 `background_asset` 图片作播放页背景。
 - 歌词：`layout=focus` 进入专注歌词，`scroll/split/paper` 保持跟随并调整行距；
   `align` 控制对齐（居中时隐藏时间列）；`font_asset` 按资源 id 加载单独字体；
   `highlight=word/word_sweep` 启用逐词高亮、`gradient` 以强调色高亮当前行；
