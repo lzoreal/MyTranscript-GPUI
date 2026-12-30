@@ -228,6 +228,60 @@ impl AppState {
                 }))
         };
 
+        // 按节目绑定主题：在「默认 → 各自定义主题 → 默认」之间循环。
+        let bound_theme = self
+            .prefs
+            .theme_library()
+            .spec_for_show(&slug)
+            .map(|s| s.name.clone());
+        let theme_label = match &bound_theme {
+            Some(name) => format!("主题：{name}"),
+            None => "主题：默认".to_string(),
+        };
+        let theme_btn = {
+            let m = self.rt.motion();
+            ui::pill_button(m, p, &theme_label, bound_theme.is_some())
+                .id("show-theme-bind")
+                .on_click(cx.listener(|this, _, _, cx| {
+                    let show = this.library.show_slug().clone();
+                    let lib = this.prefs.theme_library();
+                    let current = lib.binding_for_show(&show).map(str::to_string);
+                    let ids: Vec<String> = lib.themes.iter().map(|t| t.id.clone()).collect();
+                    let next = match current.as_deref().and_then(|cur| {
+                        ids.iter().position(|id| id == cur).map(|i| {
+                            if i + 1 < ids.len() {
+                                ids[i + 1].clone()
+                            } else {
+                                String::new()
+                            }
+                        })
+                    }) {
+                        Some(id) => id,
+                        None if !ids.is_empty() => ids[0].clone(),
+                        None => String::new(),
+                    };
+                    let lib = this.prefs.theme_library_mut();
+                    let ok = lib.bind_show(&show, &next);
+                    if ok {
+                        let label = lib
+                            .spec_for_show(&show)
+                            .map(|s| s.name.clone())
+                            .unwrap_or_else(|| "默认".to_string());
+                        this.save();
+                        this.toast(format!("已绑定主题：{label}"), cx);
+                    }
+                    cx.notify();
+                }))
+        };
+        let hero_actions = div()
+            .flex()
+            .items_center()
+            .flex_wrap()
+            .gap(px(8.))
+            .child(play_latest)
+            .child(sub_btn)
+            .child(theme_btn);
+
         // Hero 三列：封面 150 + meta（无分类尾巴）+ 简介/操作
         let meta = if builtin {
             vec![
@@ -378,14 +432,7 @@ impl AppState {
                     .flex()
                     .flex_col()
                     .child(desc_col)
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(10.))
-                            .child(play_latest)
-                            .child(sub_btn),
-                    ),
+                    .child(hero_actions),
             );
 
         // 左卡：单集列表（未加载完整 feed 时先取最近 20 集再筛选；加载后展示全部）

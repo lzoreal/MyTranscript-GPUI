@@ -393,27 +393,23 @@ impl AppState {
 
     /// 当前自定义主题声明的首页模块顺序；未启用自定义主题时返回默认全集。
     pub(crate) fn home_modules_effective(&self) -> Vec<mt_core::theme::HomeModule> {
-        self.prefs
-            .theme_library()
-            .active_spec()
-            .map(|s| s.layout.home_modules.clone())
+        self.current_theme_spec()
+            .map(|s| s.layout.home_modules)
             .filter(|v| !v.is_empty())
             .unwrap_or_else(|| mt_core::theme::HomeModule::ALL.to_vec())
     }
 
     /// 当前自定义主题声明的资料库模块顺序；未启用自定义主题时返回默认全集。
     pub(crate) fn library_modules_effective(&self) -> Vec<mt_core::theme::LibraryModule> {
-        self.prefs
-            .theme_library()
-            .active_spec()
-            .map(|s| s.layout.library_modules.clone())
+        self.current_theme_spec()
+            .map(|s| s.layout.library_modules)
             .filter(|v| !v.is_empty())
             .unwrap_or_else(|| mt_core::theme::LibraryModule::ALL.to_vec())
     }
 
     /// 自定义主题的页面背景图（按当前亮/暗模式取 `background.light/dark`）。
     pub(crate) fn theme_backdrop(&self, p: &Palette) -> Option<Div> {
-        let spec = self.prefs.theme_library().active_spec()?;
+        let spec = self.current_theme_spec()?;
         let layer = spec.background.for_mode(p.dark)?;
         let asset = spec.assets.iter().find(|a| a.id == layer.asset)?;
         let path = self.theme_asset_file(&spec.id, &asset.path)?;
@@ -751,7 +747,7 @@ impl AppState {
         use std::sync::{Mutex, OnceLock};
         // state-ok: 已加载字体文件指纹表，只记录进程内注册过的字体资源路径，不存业务状态
         static LOADED: OnceLock<Mutex<std::collections::HashSet<String>>> = OnceLock::new();
-        let Some(spec) = self.prefs.theme_library().active_spec() else {
+        let Some(spec) = self.current_theme_spec() else {
             return;
         };
         let mut pending = Vec::new();

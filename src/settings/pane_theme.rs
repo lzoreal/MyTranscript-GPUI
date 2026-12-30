@@ -610,6 +610,39 @@ impl AppState {
                 )));
             }
             block = block.child(row);
+            if !lib.bindings.is_empty() {
+                let mut binds = div().flex().flex_col().gap(px(4.)).mt(px(4.));
+                for (show, theme_id) in lib.bindings.clone() {
+                    let theme_name = lib
+                        .get(&theme_id)
+                        .map(|s| s.name.clone())
+                        .unwrap_or_else(|| theme_id.clone());
+                    let show_id = show.clone();
+                    binds = binds.child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .text_size(px(11.))
+                                    .text_color(p.muted)
+                                    .child(format!("{show} → {theme_name}")),
+                            )
+                            .child(btn("解除", "thb-unbind", false).on_click(cx.listener(
+                                move |this, _, _, cx| {
+                                    this.prefs
+                                        .theme_library_mut()
+                                        .bind_show(&show_id, "");
+                                    this.save();
+                                    cx.notify();
+                                },
+                            ))),
+                    );
+                }
+                block = block.child(binds);
+            }
             custom_section = Some(block);
         }
 
