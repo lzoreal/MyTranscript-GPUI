@@ -78,6 +78,7 @@ class RadioController(
 
     private var categoryLoaded: String? = null
     private var catalogStations: List<RadioStation> = emptyList()
+    private var canonicalIdByOldId: Map<String, String> = emptyMap()
     private val categoryCache = HashMap<String, List<RadioStation>>()
     private var requestedCategory: String = "all"
     private var lastIcyRaw: String? = null
@@ -112,6 +113,43 @@ class RadioController(
 
     fun restoreFavorites(favorites: List<RadioStation>) {
         emit(state.copy(favorites = favorites))
+        if (catalogStations.isNotEmpty()) migrateFavorites(catalogStations)
+    }
+
+    /** 完整目录加载/增量更新后重建 old stationuuid → 去重 survivor id 的索引。 */
+    private fun rebuildIdIndex(stations: List<RadioStation>) {
+        val index = HashMap<String, String>(stations.size * 2)
+        for (s in stations) {
+            if (s.id.isNotBlank()) index[s.id] = s.id
+            for (old in s.legacyIds) if (old.isNotBlank()) index[old] = s.id
+        }
+        canonicalIdByOldId = index
+    }
+
+    private fun canonicalId(id: String): String = canonicalIdByOldId[id] ?: id
+
+    /** P2 去重后被合并掉的旧收藏迁移到 survivor，并把合并后的收藏列表写回本地。 */
+    private fun migrateFavorites(stations: List<RadioStation>) {
+        if (state.favorites.isEmpty()) return
+        val byId = HashMap<String, RadioStation>(stations.size)
+        val byLegacy = HashMap<String, RadioStation>()
+        for (s in stations) {
+            byId[s.id] = s
+            for (old in s.legacyIds) byLegacy[old] = s
+        }
+        var changed = false
+        val seen = HashSet<String>()
+        val next = ArrayList<RadioStation>(state.favorites.size)
+        for (fav in state.favorites) {
+            val replacement = byId[fav.id] ?: byLegacy[fav.id]
+            val migrated = replacement ?: fav
+            if (migrated.id != fav.id) changed = true
+            if (seen.add(migrated.id)) next.add(migrated) else changed = true
+        }
+        if (changed) {
+            prefs.radioFavoritesJson = RadioParsing.encodeStations(next)
+            emit(state.copy(favorites = next))
+        }
     }
 
     /** 冷启动恢复用户自建电台（按持久化顺序展示）。 */
@@ -173,7 +211,13 @@ class RadioController(
 
     fun liveStation(): RadioStation? = state.activeStation
 
-    fun isFavorite(stationId: String): Boolean = state.favorites.any { it.id == stationId }
+    fun isFavorite(stationId: String): Boolean {
+        val cid = canonicalId(stationId)
+        return state.favorites.any { fav ->
+            fav.id == cid || fav.id == stationId || fav.legacyIds.contains(cid) ||
+                fav.legacyIds.contains(stationId) || canonicalId(fav.id) == cid
+        }
+    }
 
     fun load(category: String = "all", force: Boolean = false) {
         if (category == "fav") return
@@ -239,6 +283,8 @@ class RadioController(
             result.onSuccess { (stations, fallback) ->
                 StartupTrace.mark("radio.catalogReady(n=${stations.size},fb=$fallback)")
                 catalogStations = stations
+                rebuildIdIndex(stations)
+                migrateFavorites(stations)
                 categoryCache.clear()
                 categoryCache["all"] = stations
                 val requested = requestedCategory
@@ -275,6 +321,8 @@ class RadioController(
             val updated = runRadio { gateway.checkCatalogUpdates() }.getOrNull() ?: return@launch
             if (updated.isEmpty()) return@launch
             catalogStations = updated
+            rebuildIdIndex(updated)
+            migrateFavorites(updated)
             categoryCache.clear()
             categoryCache["all"] = updated
             val requested = requestedCategory
@@ -323,8 +371,13 @@ class RadioController(
     }
 
     fun toggleFavorite(station: RadioStation) {
-        val exists = isFavorite(station.id)
-        val next = if (exists) state.favorites.filterNot { it.id == station.id } else state.favorites + station
+        val cid = canonicalId(station.id)
+        val match = state.favorites.firstOrNull { fav ->
+            fav.id == cid || fav.id == station.id || fav.legacyIds.contains(cid) ||
+                station.legacyIds.contains(fav.id) || canonicalId(fav.id) == cid
+        }
+        val exists = match != null
+        val next = if (exists) state.favorites.filterNot { it === match } else state.favorites + station
         prefs.radioFavoritesJson = RadioParsing.encodeStations(next)
         emit(state.copy(favorites = next))
         toast(if (exists) "已取消收藏电台" else "已收藏电台：${station.name}")

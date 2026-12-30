@@ -50,6 +50,14 @@ data class RadioStation(
     val lyricsOffsetMs: Int = 0,
     /** 目录标注的高音质电台。 */
     val hq: Boolean = false,
+    /** 标准化 ISO 3166-1 alpha-2 国家代码（P1 数据治理新增，缺失为空）。新增字段必须放末尾，保持既有位置参数兼容。 */
+    val countryCode: String = "",
+    /** 上游语言名称，小写逗号分隔（缺失为空）。 */
+    val language: String = "",
+    /** 去重合并时保留的原 stationuuid，用于收藏/旧 ID 迁移。 */
+    val legacyIds: List<String> = emptyList(),
+    /** 被清洗掉的异常 homepage 原值；非空时在线补全不得再回填 homepage。 */
+    val homepageRaw: String = "",
 ) {
     /** 主线路优先、备用线路随后且去重；播放失败时按此顺序自动尝试。 */
     val playableUrls: List<String>
@@ -398,11 +406,15 @@ object RadioParsing {
         var urlPlain = ""
         var tags = ""
         var country = ""
+        var countryCode = ""
+        var language = ""
+        var legacyIds: List<String> = emptyList()
         var city = ""
         var favicon = ""
         var codec = ""
         var bitrate = 0
         var homepage = ""
+        var homepageRaw = ""
         var builtin = false
         var categories: List<String> = emptyList()
         var subcategories: List<String> = emptyList()
@@ -424,11 +436,15 @@ object RadioParsing {
                 "url" -> urlPlain = source.readScalar().trim()
                 "tags" -> tags = pool.canonical(source.readScalar().trim())
                 "country" -> country = pool.canonical(source.readScalar().trim())
+                "country_code" -> countryCode = pool.canonical(source.readScalar().trim().uppercase())
+                "language" -> language = pool.canonical(source.readScalar().trim().lowercase())
+                "legacy_ids" -> legacyIds = readPooledArray(source, pool, listPool)
                 "city" -> city = pool.canonical(source.readScalar().trim())
                 "favicon" -> favicon = pool.canonical(source.readScalar().trim())
                 "codec" -> codec = pool.canonical(source.readScalar().trim())
                 "bitrate" -> bitrate = source.readInt()
                 "homepage" -> homepage = pool.canonical(source.readScalar().trim())
+                "homepage_raw" -> homepageRaw = pool.canonical(source.readScalar().trim())
                 "builtin" -> builtin = source.readBoolean()
                 "categories" -> categories = readPooledArray(source, pool, listPool)
                 "subcategories" -> subcategories = readPooledArray(source, pool, listPool)
@@ -456,11 +472,15 @@ object RadioParsing {
                 url = sparseUrl,
                 tags = tags,
                 country = country,
+                countryCode = countryCode,
+                language = language,
+                legacyIds = legacyIds,
                 city = city,
                 favicon = favicon,
                 codec = codec,
                 bitrate = bitrate,
                 homepage = homepage,
+                homepageRaw = homepageRaw,
                 builtin = builtin,
                 categories = categories,
                 subcategories = subcategories,
@@ -486,11 +506,15 @@ object RadioParsing {
             url = url,
             tags = tags,
             country = country,
+            countryCode = countryCode,
+            language = language,
+            legacyIds = legacyIds,
             city = city,
             favicon = favicon,
             codec = codec,
             bitrate = bitrate,
             homepage = homepage,
+            homepageRaw = homepageRaw,
             builtin = builtin,
             categories = categories,
             subcategories = subcategories,
@@ -534,7 +558,7 @@ object RadioParsing {
     // 结构：magic/version/count + 每台 [12 个字符串, bitrate, lyricsOffsetMs, flags, 3 个字符串列表]。
     // 解码时与 JSON 解析走同一套字符串池/列表池，保证两种来源得到的对象等价（单测覆盖往返）。
     private const val BIN_MAGIC = 0x4D595443 // "MYTC"
-    private const val BIN_VERSION = 1
+    private const val BIN_VERSION = 2
 
     private fun pooledStringList(
         raw: List<String>,
@@ -562,10 +586,14 @@ object RadioParsing {
             out.writeString(s.url)
             out.writeString(s.tags)
             out.writeString(s.country)
+            out.writeString(s.countryCode)
+            out.writeString(s.language)
+            out.writeStringList(s.legacyIds)
             out.writeString(s.city)
             out.writeString(s.favicon)
             out.writeString(s.codec)
             out.writeString(s.homepage)
+            out.writeString(s.homepageRaw)
             out.writeString(s.epgConfig)
             out.writeString(s.nowPlayingConfig)
             out.writeString(s.metaType)
@@ -595,10 +623,14 @@ object RadioParsing {
                 val url = src.readString()
                 val tags = pool.canonical(src.readString())
                 val country = pool.canonical(src.readString())
+                val countryCode = pool.canonical(src.readString())
+                val language = pool.canonical(src.readString())
+                val legacyIds = src.readStringList(pool)
                 val city = pool.canonical(src.readString())
                 val favicon = pool.canonical(src.readString())
                 val codec = pool.canonical(src.readString())
                 val homepage = pool.canonical(src.readString())
+                val homepageRaw = pool.canonical(src.readString())
                 val epgConfig = src.readString()
                 val nowPlayingConfig = src.readString()
                 val metaType = pool.canonical(src.readString())
@@ -618,11 +650,15 @@ object RadioParsing {
                         url = url,
                         tags = tags,
                         country = country,
+                        countryCode = countryCode,
+                        language = language,
+                        legacyIds = legacyIds,
                         city = city,
                         favicon = favicon,
                         codec = codec,
                         bitrate = bitrate,
                         homepage = homepage,
+                        homepageRaw = homepageRaw,
                         builtin = flags and 1 != 0,
                         categories = categories,
                         subcategories = subcategories,
@@ -789,6 +825,18 @@ object RadioParsing {
             appendJsonString(sb, s.tags)
             sb.append(",\"country\":")
             appendJsonString(sb, s.country)
+            if (s.countryCode.isNotBlank()) {
+                sb.append(",\"country_code\":")
+                appendJsonString(sb, s.countryCode)
+            }
+            if (s.language.isNotBlank()) {
+                sb.append(",\"language\":")
+                appendJsonString(sb, s.language)
+            }
+            if (s.legacyIds.isNotEmpty()) {
+                sb.append(",\"legacy_ids\":")
+                appendJsonStringArray(sb, s.legacyIds)
+            }
             sb.append(",\"city\":")
             appendJsonString(sb, s.city)
             sb.append(",\"favicon\":")
@@ -798,6 +846,10 @@ object RadioParsing {
             sb.append(",\"bitrate\":").append(s.bitrate)
             sb.append(",\"homepage\":")
             appendJsonString(sb, s.homepage)
+            if (s.homepageRaw.isNotBlank()) {
+                sb.append(",\"homepage_raw\":")
+                appendJsonString(sb, s.homepageRaw)
+            }
             sb.append(",\"builtin\":").append(s.builtin)
             sb.append(",\"categories\":")
             appendJsonStringArray(sb, s.categories)
@@ -939,6 +991,7 @@ object RadioParsing {
     /** 在线/旧缓存缺少元数据时，用同台的种子/在线结果补全；已有字段不覆盖。 */
     private fun RadioStation.hasRadioMetadata(): Boolean =
         favicon.isNotBlank() || homepage.isNotBlank() || country.isNotBlank() ||
+            countryCode.isNotBlank() || language.isNotBlank() || legacyIds.isNotEmpty() ||
             codec.isNotBlank() || bitrate > 0 ||
             altUrls.isNotEmpty() || epgConfig.isNotBlank() || nowPlayingConfig.isNotBlank() ||
             metaType.isNotBlank() || city.isNotBlank() || lyricsOffsetMs != 0 || hq
@@ -948,8 +1001,11 @@ object RadioParsing {
         val needClass = categories.isEmpty() && seed.categories.isNotEmpty()
         val needMeta = (!hasRadioMetadata() && seed.hasRadioMetadata()) ||
             (favicon.isBlank() && seed.favicon.isNotBlank()) ||
-            (homepage.isBlank() && seed.homepage.isNotBlank()) ||
+            (homepage.isBlank() && homepageRaw.isBlank() && seed.homepage.isNotBlank()) ||
             (country.isBlank() && seed.country.isNotBlank()) ||
+            (countryCode.isBlank() && seed.countryCode.isNotBlank()) ||
+            (language.isBlank() && seed.language.isNotBlank()) ||
+            seed.legacyIds.any { it !in legacyIds } ||
             (codec.isBlank() && seed.codec.isNotBlank()) ||
             (bitrate == 0 && seed.bitrate > 0) ||
             (altUrls.isEmpty() && seed.altUrls.isNotEmpty()) ||
@@ -962,8 +1018,11 @@ object RadioParsing {
         if (!needClass && !needMeta) return this
         return copy(
             favicon = if (favicon.isBlank()) seed.favicon else favicon,
-            homepage = if (homepage.isBlank()) seed.homepage else homepage,
+            homepage = if (homepage.isBlank() && homepageRaw.isBlank()) seed.homepage else homepage,
             country = if (country.isBlank()) seed.country else country,
+            countryCode = if (countryCode.isBlank()) seed.countryCode else countryCode,
+            language = if (language.isBlank()) seed.language else language,
+            legacyIds = (legacyIds + seed.legacyIds).distinct(),
             codec = if (codec.isBlank()) seed.codec else codec,
             bitrate = if (bitrate == 0) seed.bitrate else bitrate,
             tags = if (needClass) seed.tags else tags,
@@ -1756,7 +1815,7 @@ class RadioRepository(
         /** 电台在线刷新时同时在飞的 HTTP 请求上限。 */
         const val NETWORK_FETCH_CONCURRENCY = 6
         const val CACHE_TTL_MS = 12 * 60 * 60 * 1000L
-        const val CACHE_SCHEMA = 5
+        const val CACHE_SCHEMA = 6
         /** 紧凑二进制缓存文件；[CACHE_SCHEMA] 变化时旧文件由 meta 校验或格式头自然失效并重建。 */
         const val CACHE_BIN_NAME = "catalog.bin"
         const val LEGACY_CACHE_NAME = "catalog.json"

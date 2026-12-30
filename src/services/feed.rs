@@ -175,6 +175,11 @@ impl FeedService {
         self.radio.lock().ok().and_then(|g| g.clone())
     }
 
+    /// 只检查电台目录是否已缓存，避免每帧 clone 整个目录（37k 台）。
+    pub fn radio_has_cache(&self) -> bool {
+        self.radio.lock().map(|g| g.is_some()).unwrap_or(false)
+    }
+
     pub fn radio_loading(&self) -> bool {
         self.radio_loading.load(Ordering::Relaxed)
     }
@@ -198,7 +203,7 @@ impl FeedService {
         }
         let req = self.radio_req.lock().map(|k| k.clone()).unwrap_or_default();
         if req == key {
-            let loaded = self.radio_cached().is_some()
+            let loaded = self.radio_has_cache()
                 && self.radio_key() == key
                 && self.radio_err().is_empty();
             if self.radio_loading() || loaded || !self.radio_err().is_empty() {

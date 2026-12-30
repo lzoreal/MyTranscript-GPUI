@@ -240,12 +240,35 @@ impl AppState {
             );
         }
 
+        // 只 clone 当前可见的前 show_n 行；37k 级目录不再每帧整表 clone（未显示的行留在
+        // library.radio_rows，点击「显示更多」时再按需 clone 下一批）。
+        let row_total = match tab {
+            1 => self.library.radio_favs().len(),
+            MINE_TAB => self.library.my_stations().len(),
+            _ if search_unsubmitted => 0,
+            _ if loaded_key.is_empty() || loaded_key != *self.library.radio_key() => 0,
+            _ => self.library.radio_rows().len(),
+        };
+        let show_n = if tab == 1 || tab == MINE_TAB {
+            row_total
+        } else {
+            self.ui
+                .radio_show()
+                .clamp(48, row_total.max(48))
+                .min(row_total)
+        };
         let rows: Vec<crate::feed::Station> = match tab {
             1 => self.library.radio_favs().clone(),
             MINE_TAB => self.library.my_stations().clone(),
             _ if search_unsubmitted => Vec::new(),
             _ if loaded_key.is_empty() || loaded_key != *self.library.radio_key() => Vec::new(),
-            _ => self.library.radio_rows().clone(),
+            _ => self
+                .library
+                .radio_rows()
+                .iter()
+                .take(show_n)
+                .cloned()
+                .collect(),
         };
         // 海报墙真壳电台网格随视口等分 3 列铺满；其余主题沿用 4 列定宽
         let poster = p.pack.poster();
@@ -267,14 +290,6 @@ impl AppState {
             .gap(px(10.))
             .mt(px(14.))
             .when(poster, |d| d.w(px(avail)));
-        let show_n = if tab == 1 || tab == MINE_TAB {
-            rows.len()
-        } else {
-            self.ui
-                .radio_show()
-                .clamp(48, rows.len().max(48))
-                .min(rows.len())
-        };
         if rows.is_empty() {
             let directory_tab = tab != 1 && tab != MINE_TAB;
             let net_state = directory_tab && !search_unsubmitted;
@@ -612,12 +627,12 @@ impl AppState {
         }
 
         let mut more = div().flex().justify_center().mt(px(16.));
-        if rows.len() > show_n {
+        if row_total > show_n {
             more = more.child(
                 ui::pill_button(
                     self.rt.motion(),
                     p,
-                    &format!("显示更多（{show_n} / {}）", rows.len()),
+                    &format!("显示更多（{show_n} / {row_total}）"),
                     false,
                 )
                 .id("rd-more")

@@ -19,8 +19,7 @@ const RADIO_HOSTS: [&str; 3] = [
 ];
 const RADIO_BASE: &str = "https://de2.api.radio-browser.info/json/stations";
 
-/// 桌面端单次从共享目录取回的候选行数（UI 再按 `radio_show` 分批渲染，避免一次铺几千张卡）。
-const SHARED_PAGE_LIMIT: usize = 480;
+/// 桌面端目录查询已取消 480 条硬上限；UI 仍按 `radio_show` 每次 +48 只渲染可见卡片。
 
 /// 电台页分类 Tab（与 Android 端保持同一套一级分类；桌面额外保留「我的电台」）。
 pub const RADIO_TABS: [(&str, &str); 12] = [
@@ -101,6 +100,10 @@ struct SharedSeedRow {
     url_resolved: String,
     #[serde(default)]
     country: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    country_code: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    language: String,
     #[serde(default)]
     city: String,
     #[serde(default)]
@@ -117,8 +120,12 @@ struct SharedSeedRow {
     favicon: String,
     #[serde(default)]
     homepage: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    homepage_raw: Option<String>,
     #[serde(default)]
     codec: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    legacy_ids: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     alt_urls: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -144,6 +151,10 @@ pub struct RadioOverride {
     pub homepage: String,
     #[serde(default)]
     pub country: String,
+    #[serde(default)]
+    pub country_code: String,
+    #[serde(default)]
+    pub language: String,
     #[serde(default)]
     pub city: String,
     #[serde(default)]
@@ -307,11 +318,20 @@ fn apply_seed_overrides(rows: &mut [SharedSeedRow], overrides: &[RadioOverride])
         if row.favicon.trim().is_empty() && !o.favicon.trim().is_empty() {
             row.favicon = o.favicon.clone();
         }
-        if row.homepage.trim().is_empty() && !o.homepage.trim().is_empty() {
+        if row.homepage.trim().is_empty()
+            && row.homepage_raw.as_deref().unwrap_or("").trim().is_empty()
+            && !o.homepage.trim().is_empty()
+        {
             row.homepage = o.homepage.clone();
         }
         if row.country.trim().is_empty() && !o.country.trim().is_empty() {
             row.country = o.country.clone();
+        }
+        if row.country_code.trim().is_empty() && !o.country_code.trim().is_empty() {
+            row.country_code = o.country_code.clone();
+        }
+        if row.language.trim().is_empty() && !o.language.trim().is_empty() {
+            row.language = o.language.clone();
         }
         if row.city.trim().is_empty() && !o.city.trim().is_empty() {
             row.city = o.city.clone();
@@ -354,6 +374,7 @@ struct SeedStation {
     station: Station,
     name_key: String,
     country_key: String,
+    country_code_key: String,
     tags_key: String,
     categories: Vec<String>,
     subcategories: Vec<String>,
@@ -431,11 +452,13 @@ fn parse_seed_entries_with_overrides(body: &str, overrides: &[RadioOverride]) ->
             continue;
         }
         let raw_tags = format!(
-            "{} {} {} {}",
+            "{} {} {} {} {} {}",
             row.source_tags,
             row.categories.join(" "),
             row.subcategories.join(" "),
-            row.tags
+            row.tags,
+            row.country_code,
+            row.language
         )
         .to_lowercase();
         let tags = if row.tags.contains(',') {
@@ -454,6 +477,9 @@ fn parse_seed_entries_with_overrides(body: &str, overrides: &[RadioOverride]) ->
                 id: row.stationuuid.trim().to_string(),
                 name: name.clone(),
                 country: row.country.trim().to_string(),
+                country_code: row.country_code.trim().to_uppercase(),
+                language: row.language.trim().to_lowercase(),
+                legacy_ids: row.legacy_ids.into_iter().filter(|x| !x.trim().is_empty()).collect(),
                 city: row.city.trim().to_string(),
                 tags,
                 bitrate: row.bitrate,
@@ -470,6 +496,7 @@ fn parse_seed_entries_with_overrides(body: &str, overrides: &[RadioOverride]) ->
             },
             name_key: name.to_lowercase(),
             country_key: row.country.trim().to_lowercase(),
+            country_code_key: row.country_code.trim().to_uppercase(),
             tags_key: raw_tags,
             categories: row.categories,
             subcategories: row.subcategories,
@@ -561,13 +588,34 @@ fn country_matches(code: &str, country_key: &str) -> bool {
     }
 }
 
+fn seed_quality_score(e: &SeedStation) -> i32 {
+    let s = &e.station;
+    let mut score = 0;
+    if s.hq { score += 100; }
+    if !s.homepage.is_empty() { score += 15; }
+    if !s.epg_config.is_empty() { score += 10; }
+    if !s.favicon.is_empty() { score += 8; }
+    if !s.language.is_empty() { score += 6; }
+    if !s.now_playing_config.is_empty() { score += 6; }
+    if s.url.starts_with("https://") { score += 5; }
+    if !s.country_code.is_empty() { score += 4; }
+    if s.bitrate > 0 { score += 3; }
+    if !s.city.is_empty() { score += 2; }
+    if !s.alt_urls.is_empty() { score += 2; }
+    if !s.codec.is_empty() { score += 2; }
+    score
+}
+
 fn filter_seed_entries(entries: &[SeedStation], url: &str, limit: usize) -> Vec<Station> {
     let filter = seed_filter(url);
-    entries
+    let mut matched: Vec<&SeedStation> = entries
         .iter()
         .filter(|e| match &filter {
             SeedFilter::Top => true,
-            SeedFilter::Country(code) => country_matches(code, &e.country_key),
+            SeedFilter::Country(code) => {
+                country_matches(code, &e.country_key)
+                    || (!code.is_empty() && e.country_code_key.eq_ignore_ascii_case(code))
+            }
             SeedFilter::Tag(tag) => {
                 !tag.is_empty()
                     && (e.categories.iter().any(|c| c.eq_ignore_ascii_case(tag))
@@ -579,6 +627,7 @@ fn filter_seed_entries(entries: &[SeedStation], url: &str, limit: usize) -> Vec<
                 q.is_empty()
                     || e.name_key.contains(q.as_str())
                     || e.country_key.contains(q.as_str())
+                    || e.country_code_key.contains(q.as_str())
                     || e.tags_key.contains(q.as_str())
             }
             SeedFilter::Category(cat) => {
@@ -587,6 +636,13 @@ fn filter_seed_entries(entries: &[SeedStation], url: &str, limit: usize) -> Vec<
                         || e.subcategories.iter().any(|s| s.eq_ignore_ascii_case(cat)))
             }
         })
+        .collect();
+    // 无点击量数据时，用完整度和可用性做「全部」的确定性默认排序（稳定排序保留种子顺序）。
+    if matches!(filter, SeedFilter::Top) {
+        matched.sort_by_key(|e| std::cmp::Reverse(seed_quality_score(e)));
+    }
+    matched
+        .into_iter()
         .take(limit)
         .map(|e| e.station.clone())
         .collect()
@@ -596,9 +652,16 @@ fn filter_seed_entries(entries: &[SeedStation], url: &str, limit: usize) -> Vec<
 /// 优先读取仓库根共享种子（桌面/Android 同一份 37,000+ 电台目录）；仅当种子文件缺失时才走 radio-browser 在线兜底。
 /// 按 catalog id（`stationuuid`，如 `cooltv:bbc_radio_one_76961830`）从共享种子取一个台。
 pub fn station_by_id(id: &str) -> Option<Station> {
+    let id = id.trim();
+    if id.is_empty() {
+        return None;
+    }
     shared_seed()
         .iter()
-        .find(|e| e.station.id == id)
+        .find(|e| {
+            e.station.id == id
+                || e.station.legacy_ids.iter().any(|old| old == id)
+        })
         .map(|e| e.station.clone())
 }
 
@@ -609,7 +672,7 @@ pub fn fetch_radio_url(url: &str) -> Vec<Station> {
         }
         return fetch_radio_online(url);
     }
-    filter_seed_entries(&shared_seed(), url, SHARED_PAGE_LIMIT)
+    filter_seed_entries(&shared_seed(), url, usize::MAX)
 }
 
 fn fetch_radio_online(url: &str) -> Vec<Station> {
@@ -815,6 +878,70 @@ mod tests {
         assert!(none.is_empty());
         assert_eq!(RADIO_TABS.len(), 12);
         assert_eq!(RADIO_TABS[RADIO_TAB_MINE as usize].0, "mine");
+    }
+
+    #[test]
+    fn parses_new_governance_fields_and_resolves_legacy_ids() {
+        let raw = r#"[
+          {"stationuuid":"cooltv:a","name":"A","url_resolved":"https://a.example/live","country":"中国",
+           "country_code":"CN","language":"chinese,english","homepage":"","homepage_raw":"https://img.example/a.png",
+           "categories":["music"],"subcategories":["pop"],"tags":"音乐","source_tags":"music",
+           "legacy_ids":["iprd:old","rb:old"]}
+        ]"#;
+        let entries = parse_seed_entries(raw);
+        assert_eq!(entries.len(), 1);
+        let s = &entries[0].station;
+        assert_eq!(s.country_code, "CN");
+        assert_eq!(s.language, "chinese,english");
+        assert_eq!(s.legacy_ids, vec!["iprd:old", "rb:old"]);
+        // 语言和国家代码也进入搜索/过滤索引。
+        let lang = filter_seed_entries(&entries, &radio_search_url("chinese"), 48);
+        assert_eq!(lang.len(), 1);
+        let cn = filter_seed_entries(&entries, &radio_country_url("CN"), 48);
+        assert_eq!(cn.len(), 1);
+        // 已清洗 homepage（有 homepage_raw）时，在线补全不得重新填回 homepage。
+        let overrides = parse_radio_update(r#"{"schema":1,"stations":[
+          {"stationuuid":"cooltv:a","homepage":"https://bad.example/logo.png","language":"french"}
+        ]}"#).unwrap();
+        let entries = parse_seed_entries_with_overrides(raw, &overrides.stations);
+        assert!(entries[0].station.homepage.is_empty());
+        assert_eq!(entries[0].station.language, "chinese,english");
+    }
+
+    #[test]
+    fn desktop_tabs_match_shared_taxonomy() {
+        let tax: serde_json::Value = serde_json::from_str(include_str!(
+            "../../assets/radio/taxonomy.json"
+        ))
+        .unwrap();
+        let cats = tax["categories"].as_array().unwrap();
+        let tabs: Vec<(&str, &str)> = RADIO_TABS
+            .iter()
+            .copied()
+            .filter(|(id, _)| !matches!(*id, "all" | "fav" | "mine"))
+            .collect();
+        assert_eq!(tabs.len(), cats.len());
+        for ((id, label), cat) in tabs.iter().zip(cats) {
+            assert_eq!(*id, cat["id"].as_str().unwrap());
+            assert_eq!(*label, cat["label"].as_str().unwrap());
+        }
+    }
+
+    #[test]
+    fn shared_catalog_is_no_longer_capped_at_480() {
+        let body = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/assets/radio/catalog_seed.json"
+        ))
+        .unwrap();
+        let entries = parse_seed_entries(&body);
+        let all = filter_seed_entries(&entries, &radio_top_url(), usize::MAX);
+        assert!(all.len() > 480, "desktop query still capped? len={}", all.len());
+        assert_eq!(all.len(), entries.len());
+        let first = filter_seed_entries(&entries, &radio_top_url(), 1);
+        assert_eq!(first.len(), 1);
+        // 默认「全部」排序优先展示更完整的条目（有 homepage/favicon/language/高码率等）。
+        assert!(first[0].hq || !first[0].homepage.is_empty() || !first[0].favicon.is_empty());
     }
 
     #[test]

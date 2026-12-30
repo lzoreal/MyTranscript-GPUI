@@ -234,6 +234,15 @@ pub struct Station {
     pub name: String,
     #[serde(default)]
     pub country: String,
+    /// 标准化 ISO 3166-1 alpha-2 国家代码（P1 数据治理新增，缺失可为空）。
+    #[serde(default)]
+    pub country_code: String,
+    /// 上游语言名称，小写逗号分隔（如 `english,spanish`，缺失可为空）。
+    #[serde(default)]
+    pub language: String,
+    /// 去重合并后保留的旧 stationuuid 列表，用于兼容旧收藏/旧引用。
+    #[serde(default)]
+    pub legacy_ids: Vec<String>,
     #[serde(default)]
     pub city: String,
     #[serde(default)]

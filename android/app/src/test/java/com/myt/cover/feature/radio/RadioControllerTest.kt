@@ -327,6 +327,28 @@ class RadioControllerTest {
         assertEquals("[]", h.prefs.radioFavoritesJson)
     }
 
+    @Test fun mergedLegacyFavoriteIdMigratesToSurvivor() {
+        val h = Harness()
+        h.controller.restoreFavorites(
+            listOf(RadioStation("iprd:old", "Old FM", "https://old.example/live", tags = "music"))
+        )
+        h.gateway.stations = listOf(
+            RadioStation(
+                "cooltv:new", "New FM", "https://new.example/live", tags = "music",
+                legacyIds = listOf("iprd:old"),
+            )
+        )
+        h.controller.load("all")
+        h.queue.runAll()
+        assertEquals(listOf("cooltv:new"), h.controller.state.favorites.map { it.id })
+        assertTrue(h.controller.isFavorite("iprd:old"))
+        assertTrue(h.controller.isFavorite("cooltv:new"))
+        assertTrue(h.prefs.radioFavoritesJson.contains("cooltv:new"))
+        // 收藏页对旧 ID 也能正确取消收藏。
+        h.controller.toggleFavorite(RadioStation("cooltv:new", "New FM", "https://new.example/live", legacyIds = listOf("iprd:old")))
+        assertTrue(h.controller.state.favorites.isEmpty())
+    }
+
     @Test fun trimMemoryReleasesCatalogAndMarksForReloadThenLoadsAgain() {
         val h = Harness()
         h.gateway.stations = listOf(station("s1"), station("s2"))

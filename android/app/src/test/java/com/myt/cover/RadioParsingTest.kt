@@ -84,6 +84,10 @@ class RadioParsingTest {
             url = "https://example.com/live.m3u8",
             tags = "音乐 · 流行",
             country = "中国",
+            countryCode = "CN",
+            language = "chinese,english",
+            legacyIds = listOf("iprd:old", "rb:old"),
+            homepageRaw = "https://img.example/logo.png",
             city = "北京",
             altUrls = listOf("https://mirror.example/live.m3u8", "http://backup.example/live"),
             epgConfig = "{\"url\":\"https://epg.example/{date}\",\"list\":\"data\",\"title\":\"name\"}",
@@ -95,6 +99,34 @@ class RadioParsingTest {
         val decoded = RadioParsing.decodeStations(RadioParsing.encodeStations(listOf(input))).single()
         assertEquals(input, decoded)
         assertEquals(listOf(input.url, "https://mirror.example/live.m3u8", "http://backup.example/live"), decoded.playableUrls)
+        // 紧凑二进制缓存同样保留 P1 新增字段。
+        val binary = RadioParsing.decodeBinary(RadioParsing.encodeBinary(listOf(input)))
+        assertEquals(listOf(input), binary)
+    }
+
+    @Test
+    fun parsesGovernanceFieldsAndDoesNotRefillCleanedHomepage() {
+        val raw = """
+            [{"stationuuid":"cooltv:new","name":"New FM","url_resolved":"https://new.example/live",
+              "country":"中国","country_code":"CN","language":"Chinese,English",
+              "legacy_ids":["iprd:old"],"homepage":"","homepage_raw":"https://img.example/logo.png",
+              "categories":["music"],"subcategories":["pop"],"tags":"音乐"}]
+        """.trimIndent()
+        val parsed = RadioParsing.parseStations(raw).single()
+        assertEquals("CN", parsed.countryCode)
+        assertEquals("chinese,english", parsed.language)
+        assertEquals(listOf("iprd:old"), parsed.legacyIds)
+        assertEquals("https://img.example/logo.png", parsed.homepageRaw)
+        // 在线补全试图回填 homepage 时，homepageRaw 非空应阻止。
+        val online = RadioStation(
+            id = "rb:new", name = "New FM Online", url = "https://new.example/live",
+            homepage = "https://bad.example/logo.png", countryCode = "CN",
+        )
+        val merged = RadioParsing.mergeStations(listOf(parsed), listOf(online), "all")
+        assertEquals(1, merged.size)
+        assertTrue(merged.single().homepage.isBlank())
+        assertEquals("CN", merged.single().countryCode)
+        assertEquals(listOf("iprd:old"), merged.single().legacyIds)
     }
 
     @Test
