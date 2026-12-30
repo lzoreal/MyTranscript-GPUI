@@ -9,9 +9,12 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
     <!-- Android 11+ 包可见性：查词页「系统词典」需发现响应定义/文本处理动作的词典与翻译 App。 -->
     <queries>
+        <!-- HyperOS 息屏歌词：解析 com.xiaomi.xmsf 的 UID 以短暂隔离焦点通知白名单校验。 -->
+        <package android:name="com.xiaomi.xmsf" />
         <intent>
             <action android:name="android.intent.action.DEFINE" />
             <category android:name="android.intent.category.DEFAULT" />
@@ -64,6 +67,10 @@
         </activity>
 
         <receiver
+            android:name=".plugin.PluginTriggerAlarmReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".notify.PlaybackWidgetProvider"
             android:exported="true">
             <intent-filter>
@@ -109,3 +116,4 @@
         </service>
     </application>
 </manifest>
+

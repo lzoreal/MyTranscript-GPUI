@@ -34,6 +34,12 @@ struct SignatureFile {
     signature: String,
 }
 
+/// 规范化并校验 Ed25519 公钥（64 位十六进制，返回小写、无 0x 前缀）。
+pub fn normalize_public_key(input: &str) -> Result<String, ManagerError> {
+    let bytes = decode_hex(input, 32, "publicKey")?;
+    Ok(encode_hex(&bytes))
+}
+
 /// 校验插件目录的签名；`require` 为 true 时未签名包直接拒绝。
 pub fn verify_plugin_package(
     dir: &Path,

@@ -688,6 +688,19 @@ pub(crate) fn pane_plugins(&mut self, p: &Palette, cx: &mut Context<Self>) -> Di
             } else {
                 status = status.child(pill("已停用".into()));
             }
+            let sig_pill = match summary.signature_status.as_str() {
+                "trusted" => {
+                    let label = if summary.signature_key_id.is_empty() {
+                        "已验证".to_string()
+                    } else {
+                        format!("已验证 · {}", summary.signature_key_id)
+                    };
+                    pill(label)
+                }
+                "untrusted" => pill("公钥不受信".into()),
+                _ => pill("未签名".into()),
+            };
+            head = head.child(sig_pill);
             if !summary.author.is_empty() {
                 head = head.child(pill(format!("作者 {}", summary.author)));
             }
@@ -901,6 +914,115 @@ pub(crate) fn pane_plugins(&mut self, p: &Palette, cx: &mut Context<Self>) -> Di
                 }
                 out = out.child(box_el);
             }
+        }
+
+        // 签名信任策略与受信公钥管理。
+        let (trusted_keys, require_sig) = ps::trust_policy();
+        out = out.child(
+            div()
+                .mt(px(18.))
+                .text_size(crate::ui::fs(12.5))
+                .font_weight(FontWeight::SEMIBOLD)
+                .line_height(crate::ui::fs(17.5))
+                .text_color(p.ink)
+                .child("签名信任"),
+        );
+        let require_sw = ui::switch(p, require_sig)
+            .id("plug-require-sig")
+            .cursor_pointer()
+            .on_click(cx.listener(|this, _, _, cx| {
+                let (_, cur) = crate::services::plugins::trust_policy();
+                match crate::services::plugins::set_require_signature(!cur) {
+                    Ok(()) => this.toast(if !cur { "已要求插件包签名" } else { "已允许未签名插件包" }, cx),
+                    Err(e) => this.toast(e, cx),
+                }
+                cx.notify();
+            }));
+        let trust_head = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(16.))
+            .py(px(10.))
+            .border_b_1()
+            .border_color(p.line)
+            .child(
+                div()
+                    .flex_1()
+                    .flex()
+                    .flex_col()
+                    .items_start()
+                    .child(
+                        div()
+                            .text_size(crate::ui::fs(13.))
+                            .font_weight(FontWeight::MEDIUM)
+                            .line_height(crate::ui::fs(18.))
+                            .text_color(p.ink)
+                            .child("要求插件包签名"),
+                    )
+                    .child(pill("安装时校验 Ed25519 签名".into())),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(10.))
+                    .child(
+                        action_btn("plug-import-key".into(), "导入公钥", false, false).on_click(
+                            cx.listener(|this, _, _, cx| {
+                                let Some(path) = rfd::FileDialog::new()
+                                    .set_title("选择公钥文件（64 位十六进制或 signature.json）")
+                                    .add_filter("公钥", &["json", "txt", "pub"])
+                                    .pick_file()
+                                else {
+                                    return;
+                                };
+                                match crate::services::plugins::add_trusted_key_file(&path) {
+                                    Ok(key) => this.toast(format!("已加入受信公钥 {}", &key[..8]), cx),
+                                    Err(e) => this.toast(e, cx),
+                                }
+                                cx.notify();
+                            }),
+                        ),
+                    )
+                    .child(require_sw),
+            );
+        out = out.child(trust_head);
+        if trusted_keys.is_empty() {
+            out = out.child(
+                div()
+                    .py(px(8.))
+                    .text_size(crate::ui::fs(11.))
+                    .line_height(crate::ui::fs(17.6))
+                    .text_color(p.muted)
+                    .child("尚未添加受信公钥。"),
+            );
+        }
+        for (i, key) in trusted_keys.iter().enumerate() {
+            let short = format!("{}…{}", &key[..8.min(key.len())], &key[key.len().saturating_sub(8)..]);
+            let key_owned = key.clone();
+            out = out.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(16.))
+                    .py(px(8.))
+                    .border_b_1()
+                    .border_color(p.line)
+                    .child(pill(short))
+                    .child(
+                        action_btn(format!("plug-key-del-{i}"), "移除", false, false).on_click(
+                            cx.listener(move |this, _, _, cx| {
+                                match crate::services::plugins::remove_trusted_key(&key_owned) {
+                                    Ok(()) => this.toast("已移除受信公钥", cx),
+                                    Err(e) => this.toast(e, cx),
+                                }
+                                cx.notify();
+                            }),
+                        ),
+                    ),
+            );
         }
 
         // 保留内置功能模块开关，旧模块偏好继续生效。

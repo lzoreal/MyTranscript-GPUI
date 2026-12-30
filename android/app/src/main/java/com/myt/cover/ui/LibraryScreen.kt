@@ -131,6 +131,8 @@ fun LibraryScreen(vm: AppViewModel) {
                 )
             }
 
+            HostSlot("library.header", Modifier.padding(horizontal = Space.M, vertical = 4.dp))
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

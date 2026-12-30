@@ -100,6 +100,9 @@ fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
                     contentPadding = PaddingValues(bottom = dockBottomInset(vm.dockExpanded)),
                 ) {
                     item {
+                        HostSlot("discover.banner", Modifier.padding(horizontal = Space.M, vertical = 4.dp))
+                    }
+                    item {
                         Row(
                             modifier = Modifier
                                 .padding(horizontal = Space.M, vertical = 4.dp)

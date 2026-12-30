@@ -673,12 +673,17 @@ impl Render for AppState {
                         .bg(crate::theme::tokens::fixed_rgb_070708()),
                 );
             }
+            let page_slot = self.page_slot_el(self.ui.page(), &p, cx);
             let body = self.page_body(&p, window, cx);
             let body = div().w_full().min_w_0().child(body).with_animation(
                 ("page-in", self.ui.page_gen()),
                 Animation::new(crate::motion::anim_dur(340)).with_easing(gpui::ease_out_quint()),
                 |el, t| el.opacity(t),
             );
+            let mut body_col = div().flex().w_full().min_w_0().flex_none().flex_col();
+            if let Some(slot) = page_slot {
+                body_col = body_col.child(slot);
+            }
             let scroller = div()
                 .id("scroller")
                 .flex_1()
@@ -688,7 +693,7 @@ impl Render for AppState {
                 .flex()
                 .flex_col()
                 .items_stretch()
-                .child(div().flex().w_full().min_w_0().flex_none().child(body));
+                .child(body_col.child(body));
             let main = div()
                 .flex()
                 .flex_col()
@@ -962,6 +967,7 @@ impl Render for AppState {
             None
         };
         if surv_reader_el.is_none() {
+            let page_slot = self.page_slot_el(self.ui.page(), &p, cx);
             let body = self.page_body(&p, window, cx);
             // 换页时整页淡入 + 上移 8px（180ms）。GPUI 的帧由动画驱动，帧率只在这段窗口内抬升；
             // 静置时时钟不再无脑 10Hz 重绘（见 app/video.rs start_clock）。
@@ -993,7 +999,13 @@ impl Render for AppState {
                         }))
                         .flex_none(),
                 )
-                .child(div().flex().w_full().min_w_0().flex_none().child(body))
+                .child({
+                    let mut col = div().flex().w_full().min_w_0().flex_none().flex_col();
+                    if let Some(slot) = page_slot {
+                        col = col.child(slot);
+                    }
+                    col.child(div().flex().w_full().min_w_0().flex_none().child(body))
+                })
                 // 播控台的贴底全宽 dock 会盖住最后一段内容，官方靠 --bottom 留白
                 .when(self.prefs.kind() == Kind::Console, |d| d.pb(px(0.)));
             main = main.child(scroller);
@@ -1003,6 +1015,11 @@ impl Render for AppState {
         let custom_non_dock = p
             .skeleton
             .is_some_and(|s| s.player != mt_core::theme::PlayerArchetype::Dock);
+        if self.current_episode().is_some()
+            && let Some(footer_slot) = self.plugin_slot("player.footer", &p, cx)
+        {
+            main = main.child(div().px(px(14.)).pb(px(4.)).child(footer_slot));
+        }
         if !self.ui.player_open()
             && !self.ui.immersive()
             && (self.ui.page() != Page::Reader || custom_non_dock)

@@ -44,6 +44,8 @@ private data class PlatformPluginUi(
     val lastError: String?,
     val permissions: List<String>,
     val granted: List<String>,
+    val signatureStatus: String,
+    val signatureKeyId: String,
 )
 
 private fun parsePlugin(o: JSONObject): PlatformPluginUi = PlatformPluginUi(
@@ -57,6 +59,8 @@ private fun parsePlugin(o: JSONObject): PlatformPluginUi = PlatformPluginUi(
     lastError = o.optString("lastError").takeIf { it.isNotBlank() && it != "null" },
     permissions = o.optJSONArray("permissions").strings(),
     granted = o.optJSONArray("grantedPermissions").strings(),
+    signatureStatus = o.optString("signatureStatus", "unsigned"),
+    signatureKeyId = o.optString("signatureKeyId"),
 )
 
 private fun JSONArray?.strings(): List<String> {
@@ -189,6 +193,30 @@ internal fun PlatformPluginsSection(onChanged: () -> Unit = {}) {
         }
     }
 
+    val lxLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        if (busy) return@rememberLauncherForActivityResult
+        busy = true
+        message = "正在导入洛雪脚本…"
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val tmp = File(appContext.cacheDir, "lx-import-${System.currentTimeMillis()}.js")
+                    appContext.contentResolver.openInputStream(uri)?.use { input ->
+                        tmp.outputStream().use { output -> input.copyTo(output) }
+                    } ?: error("无法读取所选文件")
+                    val res = client.call("installLxScript", JSONObject().put("path", tmp.path), 30_000)
+                    tmp.delete()
+                    res
+                }.getOrElse { JSONObject().put("ok", false).put("error", it.message ?: "导入失败") }
+            }
+            busy = false
+            message = if (result.optBoolean("ok")) null else result.optString("error", "导入失败")
+            if (result.optBoolean("ok")) onChanged()
+            refresh()
+        }
+    }
+
     SheetSectionLabel("插件平台")
     Text(
         text = hostStatus,
@@ -226,6 +254,15 @@ internal fun PlatformPluginsSection(onChanged: () -> Unit = {}) {
             height = 32.dp,
             fontSize = TypeScale.Meta,
             onClick = { zipLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
+        )
+
+        PrimaryPill(
+            text = "导入洛雪脚本",
+            primary = false,
+            enabled = !busy,
+            height = 32.dp,
+            fontSize = TypeScale.Meta,
+            onClick = { lxLauncher.launch(arrayOf("application/javascript", "text/javascript", "application/octet-stream", "*/*")) },
         )
         PrimaryPill(
             text = "重启宿主",
@@ -267,7 +304,17 @@ internal fun PlatformPluginsSection(onChanged: () -> Unit = {}) {
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    text = "v${plugin.version} · ${if (plugin.runtime.isBlank()) "quickjs" else plugin.runtime}",
+                    text = buildString {
+                        append("v${plugin.version} · ${if (plugin.runtime.isBlank()) "quickjs" else plugin.runtime}")
+                        append(" · ")
+                        append(
+                            when (plugin.signatureStatus) {
+                                "trusted" -> if (plugin.signatureKeyId.isBlank()) "已验证" else "已验证·${plugin.signatureKeyId}"
+                                "untrusted" -> "公钥不受信"
+                                else -> "未签名"
+                            },
+                        )
+                    },
                     color = Tokens.T3,
                     fontSize = TypeScale.Meta,
                 )

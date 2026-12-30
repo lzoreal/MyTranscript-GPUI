@@ -18,6 +18,7 @@ class PluginTriggerWorker(
     params: WorkerParameters,
 ) : Worker(context, params) {
     override fun doWork(): Result {
+        PluginTriggerAlarm.schedule(applicationContext)
         val response = runCatching {
             PluginHostClient(applicationContext).call("pumpTriggers", JSONObject(), 20_000)
         }.getOrNull() ?: return Result.retry()

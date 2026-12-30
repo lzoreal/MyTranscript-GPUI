@@ -169,6 +169,10 @@ pub struct PluginSummary {
     pub api_compatibility: String,
     pub permissions: Vec<Permission>,
     pub granted_permissions: Vec<Permission>,
+    /// 签名状态：`trusted`（受信签名）、`unsigned`（未签名）、`untrusted`（公钥已不在受信列表）。
+    pub signature_status: String,
+    pub signature_key_id: String,
+    pub signature_public_key: String,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -190,9 +194,20 @@ pub struct PluginLogEntry {
 const MAX_LOG_ENTRIES_PER_PLUGIN: usize = 200;
 const MAX_LOG_MESSAGE_BYTES: usize = 8 * 1024;
 
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TrustPolicy {
+    #[serde(default)]
+    require_signature: bool,
+    #[serde(default)]
+    trusted_public_keys: Vec<String>,
+}
+
 struct ManagerInner {
     config: ManagerConfig,
     registry_path: PathBuf,
+    trust_path: PathBuf,
+    trust: Mutex<TrustPolicy>,
     registry: Mutex<RegistryFile>,
     statuses: Mutex<HashMap<String, RuntimeStatus>>,
     logs: Mutex<HashMap<String, VecDeque<PluginLogEntry>>>,
@@ -504,10 +519,20 @@ impl PluginManager {
             registry.save(&registry_path)?;
         }
         migrate_legacy_audio_plugins(&config, &registry_path, &mut registry);
+        let trust_path = config.data_dir.join("trust.json");
+        let trust = fs::read_to_string(&trust_path)
+            .ok()
+            .and_then(|raw| serde_json::from_str::<TrustPolicy>(&raw).ok())
+            .unwrap_or_else(|| TrustPolicy {
+                require_signature: config.require_signature,
+                trusted_public_keys: config.trusted_public_keys.clone(),
+            });
         Ok(Self {
             inner: Arc::new(ManagerInner {
                 config,
                 registry_path,
+                trust_path,
+                trust: Mutex::new(trust),
                 registry: Mutex::new(registry),
                 statuses: Mutex::new(HashMap::new()),
                 logs: Mutex::new(HashMap::new()),
@@ -519,16 +544,78 @@ impl PluginManager {
         })
     }
 
+    pub fn trust_policy(&self) -> (Vec<String>, bool) {
+        self.inner
+            .trust
+            .lock()
+            .map(|policy| (policy.trusted_public_keys.clone(), policy.require_signature))
+            .unwrap_or_else(|_| {
+                (
+                    self.inner.config.trusted_public_keys.clone(),
+                    self.inner.config.require_signature,
+                )
+            })
+    }
+
+    fn save_trust(&self, policy: &TrustPolicy) -> Result<(), ManagerError> {
+        let raw = serde_json::to_string_pretty(policy)
+            .map_err(|err| ManagerError::Io(format!("序列化签名信任策略失败：{err}")))?;
+        fs::write(&self.inner.trust_path, raw)
+            .map_err(|err| ManagerError::Io(format!("写入签名信任策略失败：{err}")))
+    }
+
+    pub fn set_require_signature(&self, require: bool) -> Result<(), ManagerError> {
+        let mut policy = self
+            .inner
+            .trust
+            .lock()
+            .map_err(|_| ManagerError::Io("签名信任策略锁异常".into()))?;
+        policy.require_signature = require;
+        self.save_trust(&policy)
+    }
+
+    pub fn add_trusted_public_key(&self, key: &str) -> Result<String, ManagerError> {
+        let normalized = crate::signature::normalize_public_key(key)?;
+        let mut policy = self
+            .inner
+            .trust
+            .lock()
+            .map_err(|_| ManagerError::Io("签名信任策略锁异常".into()))?;
+        if !policy
+            .trusted_public_keys
+            .iter()
+            .any(|existing| existing.eq_ignore_ascii_case(&normalized))
+        {
+            policy.trusted_public_keys.push(normalized.clone());
+            self.save_trust(&policy)?;
+        }
+        Ok(normalized)
+    }
+
+    pub fn remove_trusted_public_key(&self, key: &str) -> Result<(), ManagerError> {
+        let normalized = crate::signature::normalize_public_key(key)?;
+        let mut policy = self
+            .inner
+            .trust
+            .lock()
+            .map_err(|_| ManagerError::Io("签名信任策略锁异常".into()))?;
+        policy
+            .trusted_public_keys
+            .retain(|existing| !existing.eq_ignore_ascii_case(&normalized));
+        self.save_trust(&policy)
+    }
+
     pub fn config(&self) -> &ManagerConfig {
         &self.inner.config
     }
 
     /// 从本地目录安装插件包；安装后默认停用，等待用户逐项确认权限后再启用。
     pub fn install_from_dir(&self, source_dir: &Path) -> Result<PluginSummary, ManagerError> {
-        let _signature = crate::signature::verify_plugin_package(
+        let (trusted_keys, require_signature) = self.trust_policy();
+        let signature = crate::signature::verify_plugin_package(
             source_dir,
-            &self.inner.config.trusted_public_keys,
-            self.inner.config.require_signature,
+            &trusted_keys,
+            require_signature,
         )?;
         let (manifest, _compat) = crate::registry::read_manifest_from_dir(source_dir)?;
         {
@@ -544,7 +631,17 @@ impl PluginManager {
                 )));
             }
         }
-        let record = install_package(source_dir, &self.inner.config.plugins_dir)?;
+        let mut record = install_package(source_dir, &self.inner.config.plugins_dir)?;
+        match signature {
+            crate::signature::SignatureStatus::Trusted { key_id, public_key } => {
+                record.signature_state = "trusted".into();
+                record.signature_key_id = key_id;
+                record.signature_public_key = public_key;
+            }
+            crate::signature::SignatureStatus::Unsigned => {
+                record.signature_state = "unsigned".into();
+            }
+        }
         let id = record.manifest.id.clone();
         {
             let mut registry = self
@@ -734,7 +831,21 @@ impl PluginManager {
         } else {
             true
         };
+        let (trusted_keys, _) = self.trust_policy();
+        let signature_status = if record.signature_state == "trusted" {
+            let still_trusted = trusted_keys.iter().any(|key| {
+                crate::signature::normalize_public_key(key)
+                    .map(|normalized| normalized.eq_ignore_ascii_case(&record.signature_public_key))
+                    .unwrap_or(false)
+            });
+            if still_trusted { "trusted" } else { "untrusted" }
+        } else {
+            "unsigned"
+        };
         PluginSummary {
+            signature_status: signature_status.to_string(),
+            signature_key_id: record.signature_key_id.clone(),
+            signature_public_key: record.signature_public_key.clone(),
             id: plugin_id.to_string(),
             name: record.manifest.name.clone(),
             version: record.manifest.version.clone(),
@@ -996,6 +1107,11 @@ impl PluginManager {
     /// 推动已启用的后台触发器：首次调用执行 startup 触发，interval 到点执行并顺延下一次。
     ///
     /// 由桌面看门狗线程 / Android 宿主 Service 定时调用；返回本轮实际执行的触发结果。
+    /// 返回下一个待触发的周期定时器时间（Unix 毫秒）；无定时器时返回 None。
+    pub fn next_trigger_due_ms(&self) -> Option<u64> {
+        let schedule = self.inner.trigger_schedule.lock().ok()?;
+        schedule.values().copied().filter(|value| *value > 1).min()
+    }
     pub fn pump_triggers(&self, now_unix_ms: u64) -> Vec<TriggerRun> {
         if !self.host_running() {
             return Vec::new();
@@ -1608,6 +1724,9 @@ fn migrate_legacy_audio_plugins(
             manifest,
             enabled: true,
             api_compatibility: compat_text,
+            signature_state: String::new(),
+            signature_key_id: String::new(),
+            signature_public_key: String::new(),
         };
         let id = record.manifest.id.clone();
         registry.plugins.insert(id.clone(), record);
@@ -1915,4 +2034,31 @@ mod tests {
         assert_eq!(journal2.as_array().unwrap().len(), 1);
         let _ = fs::remove_dir_all(root);
     }
+    #[test]
+    fn trust_policy_persists_and_rejects_invalid_keys() {
+        let root = temp_root("trust");
+        let config = ManagerConfig::new(
+            root.join("plugins"),
+            root.join("data"),
+            root.join("no-host.exe"),
+        );
+        let manager = PluginManager::new(config.clone()).unwrap();
+        assert!(manager.add_trusted_public_key("not-a-key").is_err());
+        let key = "AB".repeat(32);
+        let saved = manager.add_trusted_public_key(&key).unwrap();
+        assert_eq!(saved, "ab".repeat(32));
+        manager.set_require_signature(true).unwrap();
+        let (keys, require) = manager.trust_policy();
+        assert!(require);
+        assert_eq!(keys, vec![saved.clone()]);
+        drop(manager);
+        let reopened = PluginManager::new(config).unwrap();
+        let (keys, require) = reopened.trust_policy();
+        assert!(require);
+        assert_eq!(keys, vec![saved.clone()]);
+        reopened.remove_trusted_public_key(&saved).unwrap();
+        assert!(reopened.trust_policy().0.is_empty());
+        let _ = fs::remove_dir_all(root);
+    }
+
 }

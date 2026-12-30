@@ -131,6 +131,7 @@ mod overview;
 mod persist;
 mod playback;
 mod plugin_overlay;
+mod plugin_slots;
 mod playlists;
 mod radio_edit;
 mod radio_live;

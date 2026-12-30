@@ -32,6 +32,13 @@ pub(crate) struct PluginRecord {
     pub granted_permissions: Vec<Permission>,
     #[serde(default)]
     pub api_compatibility: String,
+    /// 安装时的签名状态：`unsigned` 或 `trusted`。
+    #[serde(default)]
+    pub signature_state: String,
+    #[serde(default)]
+    pub signature_key_id: String,
+    #[serde(default)]
+    pub signature_public_key: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -180,6 +187,9 @@ pub(crate) fn install_package(source_dir: &Path, plugins_dir: &Path) -> Result<P
         enabled: false,
         granted_permissions: Vec::new(),
         api_compatibility: compat_text,
+        signature_state: String::new(),
+        signature_key_id: String::new(),
+        signature_public_key: String::new(),
     })
 }
 
@@ -309,6 +319,9 @@ mod tests {
                 enabled: false,
                 granted_permissions: vec![Permission::Storage],
                 api_compatibility: "supported".to_string(),
+                signature_state: String::new(),
+                signature_key_id: String::new(),
+                signature_public_key: String::new(),
             },
         );
         registry.save(&path).unwrap();

@@ -481,8 +481,10 @@ fun MiniPlayerBar(vm: AppViewModel, modifier: Modifier = Modifier) {
     }
     val shape = RoundedCornerShape(Radius.Card)
     val glassQuality = resolveGlassQuality(LocalGlassQuality.current)
+    Column(modifier) {
+    HostSlot("player.footer", Modifier.padding(bottom = 4.dp))
     Row(
-        modifier = modifier
+        modifier = Modifier
             .clip(shape)
             .mtGlassSurface(
                 quality = glassQuality,
@@ -586,6 +588,7 @@ fun MiniPlayerBar(vm: AppViewModel, modifier: Modifier = Modifier) {
             )
         }
         MiniPlayerTrack(vm, ep)
+    }
     }
 }
 

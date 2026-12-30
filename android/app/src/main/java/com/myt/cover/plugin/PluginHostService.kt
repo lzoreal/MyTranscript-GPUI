@@ -66,6 +66,7 @@ class PluginHostService : Service() {
         // 常驻前台承载后台触发器：进程在播放/应用存活期间保持调度；被系统回收后仍由下次绑定重启。
         runCatching { startForegroundCompat() }
         handler.postDelayed(triggerPump, TRIGGER_PUMP_MS)
+        PluginTriggerAlarm.schedule(this)
     }
 
     private fun startForegroundCompat() {
@@ -101,6 +102,7 @@ class PluginHostService : Service() {
         "installSample" -> PluginPlatformBridge.nativeInstallSample()
         "installDir" -> PluginPlatformBridge.nativeInstallDir(args.getString("dir"))
         "installZip" -> PluginPlatformBridge.nativeInstallZip(args.getString("zip"))
+        "installLxScript" -> PluginPlatformBridge.nativeInstallLxScript(args.getString("path"))
         "enable" -> PluginPlatformBridge.nativeEnable(
             args.getString("id"),
             args.optJSONArray("permissions")?.toString() ?: "[]",
@@ -136,6 +138,7 @@ class PluginHostService : Service() {
         )
         "drainCommands" -> PluginPlatformBridge.nativeDrainCommands()
         "pumpTriggers" -> PluginPlatformBridge.nativePumpTriggers(args.optLong("nowMs", 0L))
+        "nextTriggerDue" -> PluginPlatformBridge.nativeNextTriggerDueMs()
         "emitEvent" -> PluginPlatformBridge.nativeEmitEvent(
             args.getString("topic"),
             args.optJSONObject("payload")?.toString() ?: "{}",

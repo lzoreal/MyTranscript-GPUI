@@ -179,6 +179,9 @@ fn summary_json(summary: &PluginSummary) -> Value {
         "lastError": summary.last_error,
         "consecutiveFailures": summary.consecutive_failures,
         "apiCompatibility": summary.api_compatibility,
+        "signatureStatus": summary.signature_status,
+        "signatureKeyId": summary.signature_key_id,
+        "signaturePublicKey": summary.signature_public_key,
         "permissions": summary.permissions.iter().map(|p| permission_name(*p)).collect::<Vec<_>>(),
         "grantedPermissions": summary.granted_permissions.iter().map(|p| permission_name(*p)).collect::<Vec<_>>(),
     })
@@ -360,6 +363,33 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeInst
     })
 }
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeInstallLxScript<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    path: JString<'local>,
+) -> jstring {
+    let path = match jstr_or_error(&mut env, &path) { Ok(v) => v, Err(e) => return e };
+    guard(&mut env, move || {
+        let manager = current_manager()?;
+        let summary = manager
+            .install_lx_script(&PathBuf::from(path))
+            .map_err(|err| err.to_string())?;
+        Ok(summary_json(&summary))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeNextTriggerDueMs<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+) -> jstring {
+    guard(&mut env, || {
+        let manager = current_manager()?;
+        let due = manager.next_trigger_due_ms().unwrap_or(0);
+        serde_json::to_value(due).map_err(|err| err.to_string())
+    })
+}
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeEnable<'local>(
     mut env: JNIEnv<'local>,

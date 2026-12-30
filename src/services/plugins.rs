@@ -227,6 +227,47 @@ pub fn host_running() -> bool {
         .is_some_and(|manager| manager.host_running())
 }
 
+/// 当前签名信任策略：(受信公钥列表, 是否要求签名)。
+pub fn trust_policy() -> (Vec<String>, bool) {
+    let Ok(manager) = manager() else {
+        return (Vec::new(), false);
+    };
+    let (keys, require) = manager.trust_policy();
+    (keys, require)
+}
+
+pub fn set_require_signature(require: bool) -> Result<(), String> {
+    let manager = manager()?;
+    manager
+        .set_require_signature(require)
+        .map_err(|e| e.to_string())
+}
+
+pub fn add_trusted_key_file(path: &PathBuf) -> Result<String, String> {
+    let raw = std::fs::read_to_string(path)
+        .map_err(|e| format!("读取公钥文件失败：{e}"))?;
+    let trimmed = raw.trim();
+    let key = if trimmed.starts_with('{') {
+        serde_json::from_str::<serde_json::Value>(trimmed)
+            .ok()
+            .and_then(|v| v.get("publicKey").and_then(|k| k.as_str()).map(str::to_string))
+            .ok_or_else(|| "JSON 中缺少 publicKey 字段".to_string())?
+    } else {
+        trimmed.to_string()
+    };
+    let manager = manager()?;
+    manager
+        .add_trusted_public_key(&key)
+        .map_err(|e| e.to_string())
+}
+
+pub fn remove_trusted_key(key: &str) -> Result<(), String> {
+    let manager = manager()?;
+    manager
+        .remove_trusted_public_key(key)
+        .map_err(|e| e.to_string())
+}
+
 pub fn list() -> Result<Vec<PluginSummary>, String> {
     let manager = manager()?;
     Ok(manager.list_plugins())

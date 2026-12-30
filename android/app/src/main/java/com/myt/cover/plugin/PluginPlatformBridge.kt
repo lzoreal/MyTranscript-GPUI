@@ -21,6 +21,7 @@ object PluginPlatformBridge {
     external fun nativeInstallSample(): String
     external fun nativeInstallDir(dir: String): String
     external fun nativeInstallZip(zip: String): String
+    external fun nativeInstallLxScript(path: String): String
     external fun nativeEnable(pluginId: String, permissionsJson: String): String
     external fun nativeDisable(pluginId: String): String
     external fun nativeUpdatePermissions(pluginId: String, permissionsJson: String): String
@@ -35,5 +36,6 @@ object PluginPlatformBridge {
     external fun nativeUpdateCapabilities(snapshotJson: String): String
     external fun nativeDrainCommands(): String
     external fun nativePumpTriggers(nowUnixMs: Long): String
+    external fun nativeNextTriggerDueMs(): String
     external fun nativeEmitEvent(topic: String, payloadJson: String): String
 }
