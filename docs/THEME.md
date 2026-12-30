@@ -11,6 +11,7 @@
   "id": "night-study",
   "name": "夜读",
   "author": "",
+  "readonly": false,
   "light": { "bg": "#f6f3ec", "panel": "#fffdf8", "ink": "#1c1a16", "accent": "#7a4b12" },
   "dark":  { "bg": "#14120f", "panel": "#1d1a16", "ink": "#efe9dc", "accent": "#d8a35a" },
   "style": {
@@ -43,6 +44,7 @@
 
 - `light` / `dark` 至少给一套；每套只需 `bg`、`panel`、`ink`、`accent`，其余令牌由解析器派生。
 - 颜色支持 `#rgb` / `#rrggbb` / `#rrggbbaa`；对比度不足会给出警告但不阻断。
+- `readonly: true` 为作者只读：导入后本地库拒绝覆盖、编辑、删除、资源写删与未引用清理（复制副本时清除标记）。
 - `assets` 的 `path` 是相对主题包 `assets/` 的正斜杠路径，不能是绝对路径或包含 `..`。
 - `background.*.asset` 与 `style.card_background.asset` 只能引用 `kind=image` 的资源。
 - `effects.background`：`none | glow | scanlines | grain | ripple`；`intensity` 为 `0..1`。
@@ -72,11 +74,14 @@ cargo build --bin theme
 & D:\gpui-target\debug\theme.exe audit out/theme.json
 & D:\gpui-target\debug\theme.exe fix out/theme.json --out out/theme-fixed.json
 & D:\gpui-target\debug\theme.exe diff a.json b.json --mode light
-& D:\gpui-target\debug\theme.exe preview out/theme.json --out out/theme-preview/night-study
+& D:\gpui-target\debug\theme.exe preview out/theme.json --out out/theme-preview/night-study --eink --high-contrast
 & D:\gpui-target\debug\theme.exe baseline --out out/theme-baselines
 & D:\gpui-target\debug\theme.exe assets out/theme.json
-& D:\gpui-target\debug\theme.exe bundle out/theme.json --out out/theme-bundles/night-study
+& D:\gpui-target\debug\theme.exe bundle out/theme.json --out out/theme-bundles/night-study --readonly
+& D:\gpui-target\debug\theme.exe bundle a.json b.json --archive out/themes.mytz --password secret --readonly --active a
+& D:\gpui-target\debug\theme.exe unbundle out/themes.mytz --password secret --out out/theme-import
 & D:\gpui-target\debug\theme.exe unbundle out/theme-bundles/night-study --out out/theme-import/night-study
+& D:\gpui-target\debug\theme.exe resources "$env:LOCALAPPDATA\myt-gpui\themes" --cleanup
 & D:\gpui-target\debug\theme.exe apply out/theme-bundles/night-study --dir "$env:LOCALAPPDATA\myt-gpui\themes"
 & D:\gpui-target\debug\theme.exe rollback --dir "$env:LOCALAPPDATA\myt-gpui\themes"
 & D:\gpui-target\debug\theme.exe presets
@@ -98,8 +103,19 @@ cargo build --bin theme
   目录默认取 `MYT_THEMES_DIR`，否则 `<MYT_STATE_DIR|LOCALAPPDATA>/myt-gpui/themes`。
 - 桌面端在每个 tick 轮询 `active.json` 指纹变化实现热加载；设置页的「导入主题 / 导入主题包 /
   导出主题 / 导出主题包」与之共用同一套校验和资源复制。
+- `bundle ... --archive` 导出多主题归档（`format: "myt-theme-archive"`，含 `themes[].spec` 与
+  base64 `assets`、可选 `active`、`--readonly` 标记）；`--password` 包进加密信封
+  （`format: "myt-theme-envelope"`，PBKDF2-HMAC-SHA256 60k 迭代派生 64 字节 AES/HMAC 密钥，
+  AES-256-CTR + HMAC-SHA256，密码按 UTF-8 字节参与派生）。`unbundle` 自动识别单主题包、明文归档
+  与加密信封；校验失败或密码错误不落盘。信封/归档格式定义在 `mt-core/theme/archive.rs`。
+- `resources <themes-dir>` 统计声明资源、未引用声明与磁盘占用，`--cleanup` 移除未引用声明与
+  未声明残留文件（跳过只读主题）。
 - `presets` 列出 12 套内置主题（6 个基础 `Kind` + 6 个主题包 `Pack`）的只读预设；
-  内置渲染仍走旧 `Kind` / `Pack` 路径，像素不变。`preset <id> --out` 可导出为模板 JSON。
+  `src/theme/presets.rs` 内嵌 12 份 `ThemeSpec` 源数据，`Kind::palette` / `Palette::with_pack`
+  由解析结果派生颜色并保留旧 `Kind` / `Pack` 标记，内置渲染像素不变。`preset <id> --out`
+  可导出为模板 JSON。
+- `preview` / `resolve` 支持 `--eink` 与 `--high-contrast` 无障碍开关；桌面设置页可开高对比、
+  E-Ink 与 80%–160% 全局字体缩放（默认关闭时像素不变）。
 
 ## 兼容与迁移
 
@@ -139,6 +155,16 @@ Android 与桌面共用同一份 schema / 解析器，不另起一套主题格�
   资源图库支持搜索、按大小/路径排序、SAF 导入、移除、未引用清理与主题库占用统计；
   「分享预览」用 `ThemeShareCard` 生成 1080×1920 竖版 PNG 并走系统分享。
   激活主题时颜色、背景图、装饰特效与字体优先于封面动态取色。
+- 作者只读与桌面一致：`StoredTheme.readonly` 来自 `theme.json.readonly`，覆盖安装、编辑、删除、
+  资源增删、未引用清理、同步合入均拒绝并保留原文；资源中心汇总 `resourceCenter` / `cleanupResources`
+  在安装页展示并支持清理未引用资源。
+- 多主题归档与会话互通：`ThemeStore.exportArchive` / `importArchive` 使用与桌面相同的
+  `myt-theme-archive` / `myt-theme-envelope` 结构（PBKDF2-HMAC-SHA256 + AES-256-CTR + HMAC-SHA256，
+  UTF-8 密码）；支持明文/加密、整包校验后落盘、`active` 自动激活与 `readonly` 标记保留。
+- 无障碍：`ExpressivePrefs` 持久化 `highContrast` / `eink` / `fontScale`（0.8–1.6）；
+  `ExpressiveA11y.apply` 在解析后的 `ExpressivePalette` 上提高对比度、E-Ink 灰度化并关闭
+  玻璃/背景图/装饰特效，字体缩放通过缩放 `LocalDensity.fontScale` 全局生效；设置页外观卡片
+  提供「高对比度」「E-Ink 模式」开关与「界面字号」滑杆（80%–160%）。默认关闭时外观不变。
 - 渲染扩展（`ExpressiveThemeRuntime.kt`）：
   - `background`：`cover` / `contain` / `stretch` / `tile`，支持 `opacity`、`dim`、`blur`；
   - `effects`：`glow` / `scanlines` / `grain` / `ripple`，关闭界面动效时隐藏；
@@ -172,8 +198,8 @@ Android 与桌面共用同一份 schema / 解析器，不另起一套主题格�
 合并时主题声明取本地与导入的并集，同 id 以导入文件为准；导入条目 `assets` 为空时保留本地资源
 列表；激活 id 以导入文件有值为准，缺省保留本地。Android 合入后调用
 `ThemeStore.applySyncThemes` 写入通过 schema 校验的主题声明与携带资源（base64 解码后按声明
-`bytes`/`sha256` 校验，空/非法资源跳过，本地已有 `assets/` 保留）并切换激活状态（激活 id 指向
-本地不存在主题时停用）；`ThemeStore.syncThemes` 导出时收集已落盘的声明资源。
+`bytes`/`sha256` 校验，空/非法资源跳过，本地已有 `assets/` 保留，本地只读主题跳过覆盖）并切换
+激活状态（激活 id 指向本地不存在主题时停用）；`ThemeStore.syncThemes` 导出时收集已落盘的声明资源。
 
 改完 JNI 后用 `tools/build-mobile-core.ps1` 重新交叉编译 `.so`，真机/模拟器才会走到新的 Rust 入口；
 JVM 单测始终走 Kotlin 回退。主题库与渲染测试见
