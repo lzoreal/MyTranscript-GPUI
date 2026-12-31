@@ -89,7 +89,7 @@ previews/<id>.webp       可选预览图（当前客户端不强制展示）
     {
       "id": "music-home",
       "name": "音乐首页",
-      "version": "0.7.0",
+      "version": "0.8.0",
       "author": "MyTranscript",
       "description": "网易云 / QQ 音乐登录歌单，并整合 Internet Archive 免费音频检索播放。",
       "download": "packages/music-home.zip",
@@ -110,8 +110,8 @@ previews/<id>.webp       可选预览图（当前客户端不强制展示）
 - zip 根目录直接放 `manifest.json`（Android `installZip` 不接受外层多套一层目录）；`runtime=quickjs` 时 `entry` 指向的脚本必须存在且在包内。
 - 清单示例与字段约束见 `docs/plugin-platform-design.md` 与 `assets/plugin-samples/*/manifest.json`：
   - `manifestVersion: 1`、`id`、`name`、`version`、`apiVersion: "1"`、`runtime`、`permissions`；
-  - QuickJS 插件用 `entry`（如 `main.mjs`）；声明式音源用 `audioSource` 且不能有 `entry`。
-  - 默认仓库只发布整合后的 `music-home`：一个包同时注册 `music.home`（网易云 / QQ 音乐）与 `sources`（Internet Archive 免费音频，含「免费音频」平台入口与 `archive` 曲目直链解析）；不再单独发布 `archive-audio`。`music.search` 额外支持 `provider = "all"`，供宿主全局搜索并行聚合网易云、QQ 音乐与免费音频结果，并同时返回 `artists`（歌手）与 `albums`（专辑）数组（单来源失败不影响其他来源）；`music.artistTracks` / `music.albumTracks` 按 `provider + id` 返回歌手热门歌曲或专辑曲目。
+  - QuickJS 插件用 `entry`（如 `main.mjs`）；声明式音源用 `audioSource` 且不能有 `entry`。向宿主提供 `MediaProvider` 能力时使用 `provides: ["media.home"]`，脚本通过 `providers.register("media.home", ...)` 注册实现，宿主只调用 `<role>.<method>` 命名空间内的已声明方法。
+  - 默认仓库只发布整合后的 `music-home`（清单 `provides: ["media.home"]`）：一个包同时注册 `media.home.*`（网易云 / QQ 音乐）与 `sources`（Internet Archive 免费音频，含「免费音频」平台入口与 `archive` 曲目直链解析）；不再单独发布 `archive-audio`。`media.home.search` 额外支持 `provider = "all"`，供宿主全局搜索并行聚合网易云、QQ 音乐与免费音频结果，并同时返回 `artists`（歌手）与 `albums`（专辑）数组（单来源失败不影响其他来源）；`media.home.artistTracks` / `media.home.albumTracks` 按 `provider + id` 返回歌手热门歌曲或专辑曲目。
   - 权限必须最小化：音源类通常只需要 `audio.music` 或 `audio.audiobook`、`network.http`；用到宿主能力再申请对应权限。
 - 安装流程：用户在插件仓库点「安装」→ 客户端下载并校验 `size` / `sha256` → 调插件宿主 `installZip` 安装 → 用户在「已安装插件」中启用并授予权限（权限在启用时确认）。
 - 安全边界：插件运行在独立 `:plugin_host` 进程的 QuickJS/声明式宿主内；仓库仅提供包，不执行目录里的任何内容；不要把令牌、私钥或用户数据写进插件包。
