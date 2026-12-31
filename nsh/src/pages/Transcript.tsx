@@ -1,8 +1,10 @@
-import { Scroll, View, signal } from "nsh";
+import { Picker, Scroll, View, signal } from "nsh";
 import { Clipboard } from "nsh";
 import { goBack, openScreen, resolvedTheme, showToast } from "../store";
 import { ScreenHeader, Txt, pressMotion } from "../ui";
 import { docStats, clockLabel, importExperiment } from "../transcript/document";
+import { DEFAULT_LANGUAGE, DEFAULT_MODEL, detectAsrEngine, segmentsToDoc, transcribeAudio } from "../media/asr";
+import { looksSrt, parseSrt } from "../media/subtitles";
 import { TranslateCache, translateBatch } from "../transcript/translate";
 import { docText, markdownExport, safeFilename, srt, transcriptDocx, vtt } from "../transcript/export";
 import { saveBytesFile } from "../ai/files";
@@ -11,6 +13,9 @@ import { transcriptDoc as docSignal } from "../ai/state";
 
 const error = signal<string | null>(null);
 const busy = signal(false);
+const asrStatus = signal<string | null>(null);
+const asrRunning = signal(false);
+let asrCancelRequested = false;
 const translateCache = new TranslateCache();
 
 function Action(props: { label: string; testID?: string; onPress: () => void }) {
@@ -39,6 +44,8 @@ export function TranscriptPage() {
     const meta = transcriptMeta();
     const st = docStats(doc);
     const err = error();
+    const status = asrStatus();
+    const running = asrRunning();
 
     const importFromClipboard = async () => {
       error.set(null);
@@ -48,11 +55,77 @@ export function TranscriptPage() {
           error.set("剪贴板为空");
           return;
         }
-        const next = importExperiment(raw, "clipboard.vtt", doc);
+        let next;
+        if (looksSrt(raw)) {
+          next = parseSrt(raw);
+          if (next.cues.length === 0) throw new Error("SRT 没有可用字幕");
+        } else {
+          next = importExperiment(raw, "clipboard.vtt", doc);
+        }
         docSignal.set(next);
         showToast("已导入字幕");
       } catch (e: any) {
         error.set(e?.message ?? String(e));
+      }
+    };
+
+    const transcribeLocal = async () => {
+      error.set(null);
+      if (busy() || asrRunning()) return;
+      try {
+        const files = await Picker.pickFiles({
+          multiple: false,
+          maxSize: 320 * 1024 * 1024,
+          filters: [
+            { name: "音频", extensions: ["mp3", "m4a", "wav", "aac", "flac", "ogg", "opus"] },
+            { name: "视频", extensions: ["mp4", "mov", "m4v", "webm", "mkv"] },
+          ],
+        });
+        if (!files || files.length === 0) return;
+        const picked = files[0];
+        if (!picked.file) {
+          error.set("文件过大，无法读取");
+          return;
+        }
+        const bytes = new Uint8Array(await picked.file.arrayBuffer());
+        asrCancelRequested = false;
+        asrRunning.set(true);
+        asrStatus.set("检测转写引擎…");
+        const engine = await detectAsrEngine();
+        if (!engine.ok) {
+          error.set(engine.reason ?? "本机没有可用的本地转写引擎");
+          return;
+        }
+        asrStatus.set("准备音频…");
+        const res = await transcribeAudio(
+          { bytes, fileName: picked.name },
+          { model: DEFAULT_MODEL, language: DEFAULT_LANGUAGE },
+          {
+            onProgress: (p) => {
+              if (p.phase === "loading") asrStatus.set("加载模型…");
+              else if (p.phase === "running") asrStatus.set(`转写中 ${Math.round(p.pct)}%`);
+              else asrStatus.set("准备音频…");
+            },
+            shouldCancel: () => asrCancelRequested,
+          },
+        );
+        if (!res.ok) {
+          if (!res.cancelled) error.set(res.error || "转写失败");
+          return;
+        }
+        const next = segmentsToDoc(res.segments, res.durationSecs);
+        if (next.cues.length === 0) {
+          error.set("没有识别出文字");
+          return;
+        }
+        docSignal.set(next);
+        transcriptMeta.set({ title: picked.name.replace(/\.[^.]+$/, ""), show: "本地转写", date: "" });
+        showToast("转写完成");
+      } catch (e: any) {
+        error.set(e?.message ?? String(e));
+      } finally {
+        asrRunning.set(false);
+        asrStatus.set(null);
       }
     };
 
@@ -93,6 +166,8 @@ export function TranscriptPage() {
 
             <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
               <Action label="导入字幕" testID="transcript-import" onPress={() => void importFromClipboard()} />
+              <Action label={running ? "转写中" : "转写音频"} testID="transcript-asr" onPress={() => void transcribeLocal()} />
+              {running ? <Action label="取消转写" testID="transcript-asr-cancel" onPress={() => { asrCancelRequested = true; }} /> : null}
               <Action label="复制 SRT" testID="transcript-copy-srt" onPress={() => void copyText("SRT", srt(doc))} />
               <Action label="复制 VTT" testID="transcript-copy-vtt" onPress={() => void copyText("VTT", vtt(doc))} />
               <Action label="复制文本" testID="transcript-copy-text" onPress={() => void copyText("文本", docText(doc, { timestamps: true }))} />
@@ -102,6 +177,7 @@ export function TranscriptPage() {
               <Action label="分享卡片" testID="transcript-share" onPress={() => openScreen("share")} />
             </View>
             {err ? <Txt size={13} tone="danger" testID="transcript-error">{err}</Txt> : null}
+            {status ? <Txt size={12.5} tone="dim" testID="transcript-asr-status">{status}</Txt> : null}
 
             <View style={{ gap: 6 }}>
               {doc.cues.map((c, i) => (
