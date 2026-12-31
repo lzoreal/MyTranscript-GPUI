@@ -176,7 +176,7 @@ nsh package --target android --abi arm64-v8a,armeabi-v7a,x86_64 --out dist\andro
 | --- | --- | --- |
 | Windows | `nsh/dist/windows/MyTranscript-setup.exe`（约 12.0 MB）、`MyTranscript.zip`（约 14.8 MB）、`MyTranscript/MyTranscript.exe` | Inno Setup 安装器 + 免安装便携版 |
 | Android | `nsh/dist/android/MyTranscript.apk`（约 42.0 MB） | arm64-v8a + armeabi-v7a + x86_64；当前 debug key 签名 |
-| Web | `nsh/dist/web/MyTranscript/`（及 `MyTranscript-web.zip`，如已构建） | 静态服务器/CDN；含 Rust 扩展时 wasm 侧 C 代码需 PATH 中有 clang 与 `wasm-ld`，并设 `CC_wasm32_unknown_unknown`/`AR_wasm32_unknown_unknown`；CSP 需允许 `script-src 'self' 'wasm-unsafe-eval'`、`img-src 'self' blob: data:` |
+| Web | `nsh/dist/web/MyTranscript/`（约 6.8 MB）与 `MyTranscript-web.zip`（约 8.6 MB） | 已构建；静态服务器/CDN 部署。含 Rust 扩展时 wasm 侧 C 代码需 PATH 中有 clang 与 `wasm-ld`，并设 `CC_wasm32_unknown_unknown`/`AR_wasm32_unknown_unknown`；CSP 需允许 `script-src 'self' 'wasm-unsafe-eval'`、`img-src 'self' blob: data:` |
 | Android 宿主库 | `nsh/android-host/prebuilt/nsh-android-host.aar`、`kotlin-stdlib.jar` | 改动 Kotlin 后用 `pwsh -File nsh/android-host/build.ps1 -Tests` 重新导出 |
 
 ## 8. 已知限制与后续路线
