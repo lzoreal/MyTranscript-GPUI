@@ -5,7 +5,7 @@
 ## 1. 结果摘要
 
 - **一份界面代码**：Windows、Android、Web 共用 `nsh/App.tsx` 与 `nsh/src/**`（TSX + TypeScript），不再维护 Kotlin Compose 与 GPUI 两套 UI。
-- **Rust 核心复用**：`nsh/ext/myt-core` 通过 nsh 原生模块（nshm）包装原 `crates/mt-core`，已接入 Hash/Text/Format/Lyrics/Color/Radio/RadioEdit/Theme/Plugin 模块，类型声明由 `nsh check` 生成到 `nsh/.nsh/types/myt-core.d.ts`。
+- **Rust 核心复用**：`nsh/ext/myt-core` 通过 nsh 原生模块（nshm）包装原 `crates/mt-core`，已接入 Hash/Text/Format/Lyrics/Color/Radio/RadioEdit/Theme/Plugin 模块，并新增基于真实 QuickJS 的 `QuickJs` 运行时模块（`src/quickjs.rs` / `quickjs_engine.rs` / `quickjs_stub.rs`），类型声明由 `nsh check` 生成到 `nsh/.nsh/types/myt-core.d.ts`。
 - **Android 原生宿主**：`nsh/android-host/` 提供 Kotlin 宿主库（AAR）+ TS 适配层 `src/platform/android.ts`，接入前台服务、MediaSession/通知播控、桌面小组件、锁屏/灵动岛/AOD 歌词桥接、深链、通知权限、文件选择与分享。
 - **桌面壳**：`src/desktop.ts` 接入原生应用菜单、托盘、全局快捷键、窗口标题、任务栏进度与单实例。
 - **业务能力**：电台目录与同步、播客 RSS/OPML、音乐首页与 provider 契约、播放队列/倍速/定时关闭、主题 schema v2 与在线样式仓库、插件平台（本地导入/权限/签名/声明式运行时）、AI/转写/学习工具全部在 nsh 端有对应模块与页面。
@@ -55,8 +55,8 @@ nsh/
 
 ### 3.2 Rust 核心（`ext/myt-core`）
 
-- 真实调用原 `mt-core`，不是 TS 重写占位；当前暴露 Hash/Text/Format/Lyrics 以及 Color/Radio/RadioEdit/Theme/Plugin 模块。
-- `nsh check` 检查并构建 Rust crate，生成 TS 类型声明；`nsh test src/core-native.test.ts` 验证基础调用与新增模块。
+- 真实调用原 `mt-core`，不是 TS 重写占位；当前暴露 Hash/Text/Format/Lyrics 以及 Color/Radio/RadioEdit/Theme/Plugin/QuickJs 模块。`QuickJs` 在桌面目标（Windows / macOS / Linux）编入真实 QuickJS 引擎（复用 nsh 自身的 `quickjs-jit` 0.15.5，别名 `rquickjs`），其余目标编译为 stub（`available()` 返回 false 并给出明确不可用错误）。
+- `nsh check` 检查并构建 Rust crate，生成 TS 类型声明；`nsh test src/core-native.test.ts` 验证基础调用与新增模块，`src/plugins/quickjs-native.test.ts` 验证真实 QuickJS 执行、权限撤销、超时与错误隔离。
 - 注意：Rust 扩展当前是“可调用的核心能力库”，尚未把原 Android JNI/GPUI 的所有音频解码、ASR、下载、FLAC/转码路径全部搬进 TS 主流程。
 
 ### 3.3 内容与播放（`src/content`、`src/pages/MusicHome.tsx`、`Podcasts.tsx`）
@@ -82,8 +82,8 @@ nsh/
 - 本地导入：`.zip`（纯 TS raw DEFLATE/ZIP 解析，限额对齐 Rust）、manifest JSON、洛雪 `.js/.mjs` 头元数据包装；**没有也不建设在线插件市场/商店**。
 - 包签名：Ed25519 校验（`signature.json`，路径排序摘要），受信公钥策略；强制签名开启后未签名本地导入被拒绝。
 - 注册表：独立 `myt.nsh.plugins.v1` 持久化，旧 `myt.nsh.state.v1` 插件数组迁移；安装/更新/启停/权限撤销/移除生命周期与运行时错误展示。
-- 运行时：声明式插件由宿主直接执行（首页插槽 + 声明式音源抓取）；`PluginRuntime` 抽象预留原生 QuickJS 接入点 `registerQuickJsRuntime`；TS 侧 QuickJS 当前为降级实现（`available=false`），启用返回“需 QuickJS 运行时”。宿主桥已注册实现的 provider/source 可按契约调用（`media.home`、`sources.getStream`，仅 HTTPS）。
-- 页面：插件列表、状态/权限标签/签名状态/错误、导入、权限确认面板（`plugin-auth-dialog-*`）、移除确认面板（`plugin-remove-dialog-*`）、空态；测试覆盖迁移与交互。
+- 运行时：声明式插件由宿主直接执行（首页插槽 + 声明式音源抓取）。桌面端原生 QuickJS 已接入：`nsh/src/plugins/quickjs.ts` 调用 `myt-core` 的 `QuickJs` 模块，加载 `files[entry]` ES Module，注入 `mytranscript` 虚拟模块（`providers.register` / `sources.register` / `authorize`），经 `createPluginHostApi(pluginId)` 挂载宿主转发实现，支持 activate / deactivate / invoke、默认导出生命周期钩子、授权实时同步、超时中断与可读错误回传；`store.ts` 启动时调用 `registerNativeQuickJsRuntime()`，hydrate 后调用 `activateEnabledPlugins()` 恢复已启用的持久化脚本插件。Web / Android / iOS 无引擎目标由 `QuickJs` stub 明确降级为 `available=false`，`registerNativeQuickJsRuntime()` 回到 `QuickJsFallbackRuntime`（页面状态“需 QuickJS 运行时 · quickjs”，启用返回 `RUNTIME_UNAVAILABLE`）。宿主桥已注册实现的 provider/source 仍可按契约调用（`media.home`、`sources.getStream`，仅 HTTPS）。
+- 页面：插件列表、状态/权限标签/签名状态/错误、导入、权限确认面板（`plugin-auth-dialog-*`）、移除确认面板（`plugin-remove-dialog-*`）、空态；测试覆盖迁移与交互、QuickJS zip 插件导入启用及重启恢复运行。
 
 ### 3.6 AI / 转写 / 学习（`src/ai`、`src/transcript`、`src/study` 与 6 个页面）
 
@@ -134,11 +134,11 @@ nsh check
 nsh test                 # 全量 headless 测试
 ```
 
-2027-01-01 集成工程执行 `nsh test`：**126 项全部通过（0 失败，约 1m13s）**。覆盖：
+2027-01-01 第二轮工作流 1（QuickJS 原生执行）在本 worktree 执行全量 `nsh test`：**130 项全部通过（0 失败，约 10s）**。此前集成工程执行 `nsh test`：**126 项全部通过（0 失败，约 1m13s）**。覆盖：
 
-- 页面/流程：`App.test.tsx`、`Themes.test.tsx`、`Content.test.tsx`、`AiFlow.test.tsx`、`PluginsPage.test.tsx`（启动/导航/播放器/主题/插件/外观/宽屏布局、主题仓库与导入导出、内容与音乐宿主、AI/转写/学习流程、插件页迁移）。
+- 页面/流程：`App.test.tsx`、`Themes.test.tsx`、`Content.test.tsx`、`AiFlow.test.tsx`、`PluginsPage.test.tsx`（启动/导航/播放器/主题/插件/外观/宽屏布局、主题仓库与导入导出、内容与音乐宿主、AI/转写/学习流程、插件页迁移与 QuickJS 插件启用/重启恢复）。
 - 领域逻辑：`Theme.test.ts`、`src/ai/ai.test.ts`、`src/study/study.test.ts`、`src/transcript/transcript.test.ts`、`src/content/radio.test.ts`、`src/content/podcast.test.ts`、`src/plugins/core.test.ts`、`packaging.test.ts`、`platform.test.ts`、`src/platform/android.test.ts`。
-- 原生：`src/core-native.test.ts` 真实调用 `myt-core` nshm 的 Hash/Text/Format/Lyrics/Color/Radio/RadioEdit/Theme/Plugin。
+- 原生：`src/core-native.test.ts` 真实调用 `myt-core` nshm 的 Hash/Text/Format/Lyrics/Color/Radio/RadioEdit/Theme/Plugin；`src/plugins/quickjs-native.test.ts` 验证真实 QuickJS 引擎、本地 zip 插件执行 `media.home.search` / `sources.getStream`、权限撤销拒绝、超时与坏插件错误隔离。
 - Android 宿主 Kotlin JVM 单测：`HostLyricRulesTest` 等（`nsh/android-host/build.ps1 -Tests`）。
 
 ## 7. 全端打包
@@ -181,7 +181,7 @@ nsh package --target android --abi arm64-v8a,armeabi-v7a,x86_64 --out dist\andro
 
 ## 8. 已知限制与后续路线
 
-1. **QuickJS 脚本执行**：TS 侧 `QuickJsFallbackRuntime` 不可用；洛雪/QuickJS 插件可导入、校验、授权、管理，但真正执行脚本需通过 `registerQuickJsRuntime` 接入原生 QuickJS 运行时（`mt-core` 已带 rquickjs，可做 nshm 桥）。声明式插件与宿主桥注册的 provider/source 已可用。
+1. **QuickJS 脚本执行**：桌面端（Windows / macOS / Linux）已由 `myt-core` 原生 QuickJS + `src/plugins/quickjs.ts` 真正执行 QuickJS 清单插件，支持本地导入 zip / 洛雪 `.js`、启用、`media.home` 与 `sources.getStream` 调用、权限撤销与重启恢复；Web / Android / iOS 目标仍为 stub 降级（`available=false`，页面显示“需 QuickJS 运行时 · quickjs”），后续若需在 Android/Web 执行脚本需为对应目标引入 QuickJS 编译产物或宿主侧 JS 引擎桥。真实第三方洛雪脚本的网络请求与宿主桥（`fetch` / 账号登录）仍待按需补齐。
 2. **AI/网络外部依赖**：LLM/翻译/词典/问答需要运行时网络与用户 Key，测试只注入假传输；真实网络在 nsh 各平台的可用性需真机验证。
 3. **ASR 与音视频解码**：原 `src/asr.rs`、`audiograph.rs`、`video.rs` 等本地解码/语音识别路径未迁；转写目前通过剪贴板字幕与示例数据工作。
 4. **桌面高级特性**：原浮窗字幕、桌面壁纸 WorkerW、SMTC、Ctrl+Alt+M/E/H 等依赖未全部接入；Windows 自动更新沿用旧 GitHub Release 流程，尚未接 nsh updater 签名清单。
