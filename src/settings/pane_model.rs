@@ -613,24 +613,6 @@ impl AppState {
             )),
         );
         controls = controls.child(
-            action_btn("plug-lx".into(), "导入洛雪脚本", false, false).on_click(cx.listener(
-                |this, _, _, cx| {
-                    let Some(script) = rfd::FileDialog::new()
-                        .set_title("选择洛雪音源脚本（.js）")
-                        .add_filter("洛雪音源脚本", &["js", "mjs"])
-                        .pick_file()
-                    else {
-                        return;
-                    };
-                    match crate::services::plugins::install_lx_script(&script) {
-                        Ok(s) => this.toast(format!("已安装「{}」，启用前请确认权限", s.name), cx),
-                        Err(e) => this.toast(e, cx),
-                    }
-                    cx.notify();
-                },
-            )),
-        );
-        controls = controls.child(
             action_btn("plug-audio".into(), "打开音源页", false, false)
                 .on_click(cx.listener(|this, _, _, cx| this.go(crate::app::Page::Audio, cx))),
         );
@@ -661,6 +643,14 @@ impl AppState {
             },
             controls,
         ));
+        let builtin_audio = crate::services::audio_plugins::builtin()
+            .into_iter()
+            .map(|doc| doc.name)
+            .collect::<Vec<_>>()
+            .join(" / ");
+        if !builtin_audio.is_empty() {
+            out = out.child(row(p, "内置音源", &builtin_audio, div()));
+        }
 
         if let Err(ref error) = start_result {
             out = out.child(

@@ -200,30 +200,6 @@ internal fun PlatformPluginsSection(onChanged: () -> Unit = {}) {
         }
     }
 
-    val lxLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        if (busy) return@rememberLauncherForActivityResult
-        busy = true
-        message = "正在导入洛雪脚本…"
-        scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    val tmp = File(appContext.cacheDir, "lx-import-${System.currentTimeMillis()}.js")
-                    appContext.contentResolver.openInputStream(uri)?.use { input ->
-                        tmp.outputStream().use { output -> input.copyTo(output) }
-                    } ?: error("无法读取所选文件")
-                    val res = client.call("installLxScript", JSONObject().put("path", tmp.path), 30_000)
-                    tmp.delete()
-                    res
-                }.getOrElse { JSONObject().put("ok", false).put("error", it.message ?: "导入失败") }
-            }
-            busy = false
-            message = if (result.optBoolean("ok")) null else result.optString("error", "导入失败")
-            if (result.optBoolean("ok")) onChanged()
-            refresh()
-        }
-    }
-
     val keyLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         if (busy) return@rememberLauncherForActivityResult
@@ -332,14 +308,6 @@ internal fun PlatformPluginsSection(onChanged: () -> Unit = {}) {
             onClick = { zipLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
         )
 
-        PrimaryPill(
-            text = "导入洛雪脚本",
-            primary = false,
-            enabled = !busy,
-            height = 32.dp,
-            fontSize = TypeScale.Meta,
-            onClick = { lxLauncher.launch(arrayOf("application/javascript", "text/javascript", "application/octet-stream", "*/*")) },
-        )
         PrimaryPill(
             text = "重启宿主",
             primary = false,

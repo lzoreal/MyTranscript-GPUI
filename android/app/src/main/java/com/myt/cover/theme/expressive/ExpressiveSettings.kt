@@ -1,8 +1,6 @@
 package com.myt.cover.theme.expressive
 
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -481,7 +479,7 @@ private fun Modifier.exSetSurface(shape: Shape): Modifier {
 }
 
 @Composable
-private fun ExSetSection(
+internal fun ExSetSection(
     label: String? = null,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
@@ -508,7 +506,7 @@ private fun ExSetSection(
 }
 
 @Composable
-private fun ExSetSwitch(
+internal fun ExSetSwitch(
     label: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
@@ -1988,6 +1986,56 @@ private fun ExStyleSlotPicker(
 }
 
 @Composable
+private fun ExThemeRepoSection() {
+    val p = exPalette()
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var input by remember { mutableStateOf(RemoteGalleryStore.themeRepo(ctx)) }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(ctx) { input = RemoteGalleryStore.themeRepo(ctx) }
+    ExSetSection("主题仓库") {
+        ExGlassInput(
+            value = input,
+            placeholder = com.myt.cover.data.RepoUrls.DEFAULT_THEME_REPO,
+            contentDesc = "主题仓库地址",
+            keyboardType = KeyboardType.Uri,
+            onChange = { input = it; error = null },
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ExPillButton("保存") {
+                if (RemoteGalleryStore.saveThemeRepo(ctx, input)) {
+                    input = RemoteGalleryStore.themeRepo(ctx)
+                    error = null
+                    scope.launch { RemoteGalleryStore.refresh(ctx, force = true) }
+                } else {
+                    error = "仓库地址无效"
+                }
+            }
+            ExPillButton("恢复默认") {
+                if (RemoteGalleryStore.saveThemeRepo(ctx, "")) {
+                    input = RemoteGalleryStore.themeRepo(ctx)
+                    error = null
+                    scope.launch { RemoteGalleryStore.refresh(ctx, force = true) }
+                }
+            }
+        }
+        error?.let {
+            ExText(
+                text = it,
+                size = 12.sp,
+                weight = FontWeight.Medium,
+                color = p.primary,
+                modifier = Modifier.padding(start = 2.dp, bottom = 8.dp).testTag("ex-theme-repo-error"),
+            )
+        }
+    }
+}
+
+@Composable
 private fun ExThemeLibrarySection(state: ExUiState, send: (ExIntent) -> Unit) {
     val p = exPalette()
     val ctx = LocalContext.current
@@ -2006,6 +2054,8 @@ private fun ExThemeLibrarySection(state: ExUiState, send: (ExIntent) -> Unit) {
         ExLyricStylePreviewSection(state)
         Spacer(Modifier.height(16.dp))
         ExThemeGallerySection()
+        Spacer(Modifier.height(16.dp))
+        ExThemeRepoSection()
         Spacer(Modifier.height(16.dp))
         ExSetSection("主题库") {
             Row(
@@ -3007,10 +3057,6 @@ private fun ExSubsSections(state: ExUiState, send: (ExIntent) -> Unit) {
 
 @Composable
 private fun ExPluginsSections(state: ExUiState, send: (ExIntent) -> Unit) {
-    val p = exPalette()
-    val lxPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) send(ExIntent.InstallLxScript(uri.toString()))
-    }
     ExSetSection("内置功能") {
         if (state.moduleTranscript) {
             ExActionRow(
@@ -3026,58 +3072,9 @@ private fun ExPluginsSections(state: ExUiState, send: (ExIntent) -> Unit) {
                 onClick = { send(ExIntent.OpenPluginCards) },
             )
         }
-        ExActionRow(
-            label = "音乐",
-            value = "打开",
-            onClick = { send(ExIntent.OpenAudioSources) },
-        )
     }
     Spacer(Modifier.height(20.dp))
-    ExSetSection("外部插件") {
-        ExActionRow(
-            label = "导入洛雪脚本",
-            value = "从文件",
-            onClick = { lxPicker.launch(arrayOf("*/*")) },
-        )
-        ExActionRow(
-            label = "安装插件",
-            value = "从文件",
-            onClick = { send(ExIntent.InstallPluginFromFile) },
-        )
-        if (state.installedPlugins.isNotEmpty()) {
-            ExText(
-                text = "已安装插件（${state.installedPlugins.size}）",
-                size = 12.5.sp,
-                weight = FontWeight.SemiBold,
-                color = p.onSurfaceVariant,
-                modifier = Modifier.padding(top = 10.dp, bottom = 2.dp, start = 2.dp),
-            )
-            state.installedPlugins.forEach { plugin ->
-                ExSetSwitch(
-                    label = "${plugin.name} · v${plugin.version}",
-                    checked = plugin.enabled,
-                    onCheckedChange = { send(ExIntent.ToggleInstalledPlugin(plugin.id)) },
-                )
-                if (plugin.capabilities.isNotBlank()) {
-                    ExText(
-                        text = "宿主能力：${plugin.capabilities}",
-                        size = 12.sp,
-                        weight = FontWeight.Medium,
-                        color = p.onSurfaceVariant,
-                        maxLines = 2,
-                        modifier = Modifier.padding(start = 2.dp, bottom = 4.dp),
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    ExPillButton("移除") { send(ExIntent.RemoveInstalledPlugin(plugin.id)) }
-                }
-            }
-        }
-        Spacer(Modifier.height(6.dp))
-    }
+    ExPluginManagementSections(state, send)
 }
 
 /* ------------------------------------------------------------------ 关于 */
@@ -3552,7 +3549,7 @@ private fun ExSettingsSearchField(value: String, onChange: (String) -> Unit) {
 
 /** 设置项 · 玻璃胶囊输入框（WebDAV 地址 / 用户名 / 应用密码共用）。 */
 @Composable
-private fun ExGlassInput(
+internal fun ExGlassInput(
     value: String,
     placeholder: String,
     contentDesc: String,
@@ -3624,7 +3621,7 @@ private fun <T> ExSettingsChoice(
 
 /** 设置项 · 小胶囊按钮（外部 RSS 源「刷新 / 移除」、插件「移除」、模型「删除 / 取消下载」共用；实底，不叠半透明玻璃）。 */
 @Composable
-private fun ExPillButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun ExPillButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
     val p = exPalette()
     val theme = LocalExTheme.current
     val colorSpec = if (LocalExpressiveMotion.current) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap()
@@ -3663,7 +3660,7 @@ private fun ExPillButton(label: String, enabled: Boolean = true, onClick: () -> 
 
 /** 设置项 · 主色胶囊按钮（模型下载 / 重试这类主行动）。 */
 @Composable
-private fun ExPrimaryPillButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun ExPrimaryPillButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
     val p = exPalette()
     val theme = LocalExTheme.current
     val bg by animateColorAsState(
@@ -3691,7 +3688,7 @@ private fun ExPrimaryPillButton(label: String, enabled: Boolean = true, onClick:
 
 /** 设置项 · 一行动作：左标题 + 右读数，整行可点（导出 / 导入 / 清除共用）。 */
 @Composable
-private fun ExActionRow(
+internal fun ExActionRow(
     label: String,
     value: String,
     onClick: () -> Unit,

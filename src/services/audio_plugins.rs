@@ -1,10 +1,9 @@
-//! 音源插件服务（Windows）：内置 + 用户安装清单、HTTPS JSON 抓取、作品/音轨解析与播放条目构造。
+//! 音源插件服务（Windows）：内置清单、HTTPS JSON 抓取、作品/音轨解析与播放条目构造。
 //!
 //! 清单协议与 Android 共用 `assets/audio-plugins/*.json` 及 `mt-core::audio_plugins` 的纯解析；
-//! 不执行第三方 JS，网络出口统一 HTTPS + 响应大小上限。
+//! 不执行第三方 JS，网络出口统一 HTTPS + 响应大小上限。播放音源只由插件管理统一接入，不再从本地目录导入。
 
 use std::io::Read;
-use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use mt_core::Episode;
@@ -28,32 +27,6 @@ const BUILTIN_RAW: [(&str, &str); 3] = [
     ),
 ];
 
-pub fn dir() -> PathBuf {
-    crate::store::dir().join("audio-plugins")
-}
-
-pub fn ensure_dir() -> std::io::Result<PathBuf> {
-    let d = dir();
-    std::fs::create_dir_all(&d)?;
-    Ok(d)
-}
-
-pub fn open_dir() -> Result<PathBuf, String> {
-    let d = ensure_dir().map_err(|e| format!("无法创建音源插件目录：{e}"))?;
-    #[cfg(windows)]
-    {
-        std::process::Command::new("explorer")
-            .arg(&d)
-            .spawn()
-            .map_err(|e| format!("无法打开目录：{e}"))?;
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = std::process::Command::new("xdg-open").arg(&d).spawn();
-    }
-    Ok(d)
-}
-
 pub fn builtin() -> Vec<AudioPluginDoc> {
     BUILTIN_RAW
         .iter()
@@ -66,84 +39,6 @@ pub fn builtin_ids() -> Vec<String> {
         .iter()
         .map(|(id, _)| (*id).to_string())
         .collect()
-}
-
-/// 内置 + 已安装的用户音源（同 id 时内置优先）。
-pub fn list() -> Vec<AudioPluginDoc> {
-    let mut out = builtin();
-    let known: std::collections::HashSet<String> = out.iter().map(|p| p.id.clone()).collect();
-    let d = dir();
-    let Ok(rd) = std::fs::read_dir(&d) else {
-        return out;
-    };
-    let mut extra: Vec<AudioPluginDoc> = Vec::new();
-    for ent in rd.flatten() {
-        let path = ent.path();
-        if path
-            .extension()
-            .and_then(|e| e.to_str())
-            .map(|e| e.eq_ignore_ascii_case("json"))
-            != Some(true)
-        {
-            continue;
-        }
-        let Ok(meta) = std::fs::metadata(&path) else {
-            continue;
-        };
-        if meta.len() > 64 * 1024 {
-            continue;
-        }
-        let Ok(raw) = std::fs::read_to_string(&path) else {
-            continue;
-        };
-        let Ok(doc) = ap::parse_plugin_doc(&raw) else {
-            continue;
-        };
-        if known.contains(&doc.id) || extra.iter().any(|p| p.id == doc.id) {
-            continue;
-        }
-        extra.push(doc);
-        if out.len() + extra.len() >= ap::MAX_AUDIO_PLUGINS + 3 {
-            break;
-        }
-    }
-    extra.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
-    out.extend(extra);
-    out
-}
-
-/// 从用户选择的 `.json` 清单安装音源插件（复制到 `audio-plugins/<id>.json`）。
-pub fn install_from_file(path: &Path) -> Result<AudioPluginDoc, String> {
-    let meta = std::fs::metadata(path).map_err(|e| format!("读取插件文件失败：{e}"))?;
-    if meta.len() > 64 * 1024 {
-        return Err("插件清单超过 64 KB".into());
-    }
-    let raw = std::fs::read_to_string(path).map_err(|e| format!("读取插件文件失败：{e}"))?;
-    let doc = ap::parse_plugin_doc(&raw)?;
-    if builtin_ids().iter().any(|id| id == &doc.id) {
-        return Err(format!("音源 id 与内置音源重复：{}", doc.id));
-    }
-    let dir = ensure_dir().map_err(|e| format!("无法创建音源插件目录：{e}"))?;
-    let dest = dir.join(format!("{}.json", doc.id));
-    let tmp = dir.join(format!("{}.json.tmp", doc.id));
-    let pretty = serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?;
-    std::fs::write(&tmp, pretty).map_err(|e| format!("写入插件失败：{e}"))?;
-    std::fs::rename(&tmp, &dest).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        format!("写入插件失败：{e}")
-    })?;
-    Ok(doc)
-}
-
-pub fn remove_installed(id: &str) -> Result<(), String> {
-    if builtin_ids().iter().any(|b| b == id) {
-        return Err("内置音源不能移除".into());
-    }
-    let path = dir().join(format!("{id}.json"));
-    if path.exists() {
-        std::fs::remove_file(&path).map_err(|e| format!("移除插件失败：{e}"))?;
-    }
-    Ok(())
 }
 
 fn validate_https_url(url: &str) -> Result<(), String> {

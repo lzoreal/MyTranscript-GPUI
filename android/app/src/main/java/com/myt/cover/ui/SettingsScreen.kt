@@ -174,9 +174,6 @@ fun SettingsScreen(vm: AppViewModel) {
     val exportNotesMdLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/markdown")
     ) { uri -> if (uri != null) vm.exportNotesMarkdownToUri(uri) }
-    val installPluginLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri -> if (uri != null) vm.installPluginFromUri(uri) }
     val sleepText = if (vm.sleepKey == "off") "关" else vm.sleepLabel
     val context = LocalContext.current
     val overlayPermissionLauncher = rememberLauncherForActivityResult(
@@ -1336,13 +1333,6 @@ fun SettingsScreen(vm: AppViewModel) {
                         sheet = null
                         vm.openPluginCards()
                     }
-                }
-                SheetSectionLabel("安装插件")
-                SheetRow(
-                    label = "安装插件",
-                    value = "从文件",
-                ) {
-                    installPluginLauncher.launch(arrayOf("application/json", "application/zip", "*/*"))
                 }
                 if (vm.installedPlugins.isNotEmpty()) {
                     SheetSectionLabel("已安装的外部插件（${vm.installedPlugins.size}）")

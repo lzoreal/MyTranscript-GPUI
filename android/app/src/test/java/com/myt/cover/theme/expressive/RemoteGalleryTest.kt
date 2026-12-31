@@ -301,4 +301,37 @@ class RemoteGalleryTest {
         assertTrue(RemoteGalleryStore.state.catalog.isEmpty())
         assertEquals("无法连接主题仓库", RemoteGalleryStore.state.catalogError)
     }
+
+    @Test
+    fun themeRepo_settingNormalizesPersistsAndClearsOldCatalog() = runBlocking {
+        assertEquals("https://github.com/lzoreal/MyTranscript-Themes", RemoteGalleryStore.themeRepo(app))
+        assertTrue(!RemoteGalleryStore.saveThemeRepo(app, "http://github.com/a/b"))
+        assertEquals("https://github.com/lzoreal/MyTranscript-Themes", RemoteGalleryStore.themeRepo(app))
+
+        val custom = "https://github.com/owner/custom-themes"
+        assertTrue(RemoteGalleryStore.saveThemeRepo(app, "$custom/"))
+        assertEquals(custom, RemoteGalleryStore.themeRepo(app))
+
+        val bytes = """{"schema":1,"kind":"player","id":"apple","name":"Apple","style":"apple"}""".toByteArray()
+        RemoteGalleryStore.fetcher = FakeFetcher(
+            mutableMapOf(
+                "catalog.json" to catalogJson(
+                    catalogItem("player", "apple", "Apple", "packages/player/apple.json", bytes.size, sha256(bytes)),
+                ).toByteArray(),
+            )
+        )
+        RemoteGalleryStore.refresh(app, force = true)
+        assertEquals(1, RemoteGalleryStore.state.catalog.size)
+        assertTrue(File(app.filesDir, "gallery/catalog.json").isFile)
+
+        // 切换仓库：清空旧目录与缓存，避免把上一仓库的目录展示给用户
+        assertTrue(RemoteGalleryStore.saveThemeRepo(app, "https://mirror.example.com/themes"))
+        assertTrue(RemoteGalleryStore.state.catalog.isEmpty())
+        assertTrue(!File(app.filesDir, "gallery/catalog.json").isFile)
+        assertEquals("https://mirror.example.com/themes", RemoteGalleryStore.themeRepo(app))
+
+        // 空输入恢复默认 GitHub 仓库
+        assertTrue(RemoteGalleryStore.saveThemeRepo(app, "   "))
+        assertEquals("https://github.com/lzoreal/MyTranscript-Themes", RemoteGalleryStore.themeRepo(app))
+    }
 }

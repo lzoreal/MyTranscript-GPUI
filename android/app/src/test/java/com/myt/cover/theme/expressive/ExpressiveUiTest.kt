@@ -88,11 +88,13 @@ class ExpressiveUiTest {
     @Before
     fun resetRemoteGalleryBefore() {
         RemoteGalleryStore.resetForTest(RuntimeEnvironment.getApplication())
+        com.myt.cover.plugin.PluginRepoStore.resetForTest(RuntimeEnvironment.getApplication())
     }
 
     @After
     fun resetRemoteGalleryAfter() {
         RemoteGalleryStore.resetForTest(RuntimeEnvironment.getApplication())
+        com.myt.cover.plugin.PluginRepoStore.resetForTest(RuntimeEnvironment.getApplication())
     }
 
     private fun baseState() = ExUiState(
@@ -263,13 +265,18 @@ class ExpressiveUiTest {
                 if (s.builtInShows.firstOrNull { it.id == i.id }?.subscribed == true) -1 else 1
             ),
         )
-        // 插件：内置入口在界面测试里不切页；安装不读写文件；已安装插件开关 / 移除
-        ExIntent.OpenBuiltInReader, ExIntent.OpenPluginCards, ExIntent.InstallPluginFromFile -> s
+        // 插件：内置入口在界面测试里不切页；内置音源开关 / 已安装插件开关 / 移除
+        ExIntent.OpenBuiltInReader, ExIntent.OpenPluginCards, ExIntent.RefreshAudioSources -> s
         is ExIntent.ToggleInstalledPlugin -> s.copy(
             installedPlugins = s.installedPlugins.map { if (it.id == i.id) it.copy(enabled = !it.enabled) else it },
         )
         is ExIntent.RemoveInstalledPlugin -> s.copy(
             installedPlugins = s.installedPlugins.filterNot { it.id == i.id },
+        )
+        is ExIntent.SetBuiltinAudioSourceEnabled -> s.copy(
+            extras = s.extras.copy(
+                builtinAudioPlugins = s.extras.builtinAudioPlugins.map { if (it.id == i.id) it.copy(enabled = i.enabled) else it },
+            ),
         )
         // 关于：项目主页在界面测试里不改状态；开源许可原地展开 / 收起
         ExIntent.OpenProjectHomepage -> s
@@ -1260,11 +1267,17 @@ class ExpressiveUiTest {
     }
 
     @Test
-    fun settings_plugin_card_builtin_entries_install_and_installed_plugin_controls() {
+    fun settings_plugin_card_repo_builtin_audio_and_installed_plugin_controls() {
         launch(
             baseState().copy(
                 view = ExView.Settings,
                 cardsEnabled = true,
+                extras = ExUiExtras(
+                    builtinAudioPlugins = listOf(
+                        ExInstalledPlugin("archive-music", "Internet Archive", "1.0.0", enabled = true, capabilities = "音乐音源"),
+                        ExInstalledPlugin("librivox", "LibriVox", "1.0.0", enabled = true, capabilities = "有声书音源"),
+                    ),
+                ),
                 installedPlugins = listOf(
                     ExInstalledPlugin("p1", "朗读卡片", "1.0.0", enabled = true, capabilities = "读取当前单集文字稿"),
                     ExInstalledPlugin("p2", "笔记导出", "0.9.0", enabled = false, capabilities = ""),
@@ -1273,16 +1286,23 @@ class ExpressiveUiTest {
         )
         openSettingsPage("插件")
         scrollSettingsToBottom()
-        // 内置插件入口：文字稿库 / 打开学习卡片 / 安装插件
+        // 内置插件入口：文字稿库 / 打开学习卡片；不再提供外部音源文件导入入口
         compose.onNodeWithText("文字稿库").scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.OpenBuiltInReader, intents.last())
         compose.onNodeWithText("打开学习卡片").scrollIntoSafeZone().performClick()
         assertEquals(ExIntent.OpenPluginCards, intents.last())
-        compose.onNodeWithText("安装插件").scrollIntoSafeZone().performClick()
-        assertEquals(ExIntent.InstallPluginFromFile, intents.last())
+        compose.onNodeWithText("安装插件").assertDoesNotExist()
+        compose.onNodeWithText("导入洛雪脚本").assertDoesNotExist()
+        compose.onNodeWithText("插件仓库").scrollIntoSafeZone().assertExists()
+
+        // 内置音源由插件管理统一开关
+        compose.onNodeWithText("内置音源").scrollIntoSafeZone().assertExists()
+        compose.onNodeWithText("Internet Archive · v1.0.0").scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.SetBuiltinAudioSourceEnabled("archive-music", false), intents.last())
+        assertFalse(state.extras.builtinAudioPlugins.first { it.id == "archive-music" }.enabled)
 
         // 已安装外部插件：版本 / 宿主能力 / 开关 / 移除
-        compose.onNodeWithText("已安装插件（2）").scrollIntoSafeZone().assertExists()
+        compose.onNodeWithText("已安装插件").scrollIntoSafeZone().assertExists()
         compose.onNodeWithText("朗读卡片 · v1.0.0").scrollIntoSafeZone().assertExists()
         compose.onNodeWithText("宿主能力：读取当前单集文字稿").assertExists()
         compose.onNodeWithText("朗读卡片 · v1.0.0").scrollIntoSafeZone().performClick()
@@ -1300,7 +1320,7 @@ class ExpressiveUiTest {
         scrollSettingsToBottom()
         compose.onNodeWithText("文字稿库").assertDoesNotExist()
         compose.onNodeWithText("打开学习卡片").assertDoesNotExist()
-        compose.onNodeWithText("安装插件").scrollIntoSafeZone().assertExists()
+        compose.onNodeWithText("插件仓库").scrollIntoSafeZone().assertExists()
     }
 
     @Test

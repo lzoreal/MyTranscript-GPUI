@@ -119,7 +119,6 @@ import com.myt.cover.applyModuleAodLyrics
 import com.myt.cover.applySkipAds
 import com.myt.cover.applyGlassQuality
 import com.myt.cover.applyPluginCards
-import com.myt.cover.installPluginFromUri
 import com.myt.cover.removeInstalledPlugin
 import com.myt.cover.toggleInstalledPlugin
 import com.myt.cover.liveCopy
@@ -345,10 +344,6 @@ class ExpressiveBridge internal constructor(
 
     /** 「导出 OPML」请求计数：宿主拉起系统「保存为 OPML」框，选好落点交 VM.exportOpmlToUri。 */
     var opmlExportTicket by mutableStateOf(0)
-        private set
-
-    /** 「安装插件」请求计数：宿主拉起系统文件选择框（json / zip），选完交 VM.installPluginFromUri。 */
-    var installPluginTicket by mutableStateOf(0)
         private set
 
     /** 数据导出 / 导入请求计数：宿主按计数拉起系统保存 / 选择框（JSON / CSV / Markdown）。 */
@@ -1700,6 +1695,11 @@ class ExpressiveBridge internal constructor(
                     audioPluginFilter = ui.extras.audioPluginFilter,
                     audioMediaFilter = ui.extras.audioMediaFilter,
                     audioPlugins = audioPluginsNow.map { p -> ExAudioPlugin(p.id, p.name, p.audioSource?.media.orEmpty()) },
+                    builtinAudioPlugins = vm.builtinAudioSourceRows.map { row ->
+                        ExpressiveMapping.pluginRow(row).copy(
+                            enabled = com.myt.cover.data.AudioSourcePrefs.isEnabled(app, row.id),
+                        )
+                    },
                     audioLoading = onAudio && audioCtrl.loading,
                     audioSearched = onAudio && audioCtrl.searched,
                     audioError = if (onAudio) audioCtrl.error else null,
@@ -1864,7 +1864,7 @@ class ExpressiveBridge internal constructor(
         if (handleRadioFilterIntent(intent)) return
         if (handleAudioIntent(intent)) return
         when (intent) {
-            ExIntent.OpenAudioSources, ExIntent.OpenMusic, is ExIntent.InstallLxScript, is ExIntent.SetAudioQuery,
+            ExIntent.OpenAudioSources, ExIntent.OpenMusic, is ExIntent.SetAudioQuery,
             is ExIntent.SetAudioPluginFilter, is ExIntent.SetAudioMediaFilter, ExIntent.SearchAudioSources,
             is ExIntent.OpenAudioWork, ExIntent.CloseAudioDetail, is ExIntent.PlayAudioTrack -> Unit
             ExIntent.TogglePlay -> {
@@ -2857,9 +2857,12 @@ class ExpressiveBridge internal constructor(
                     )
                 }
             }
-            ExIntent.InstallPluginFromFile -> installPluginTicket += 1
             is ExIntent.ToggleInstalledPlugin -> vm.toggleInstalledPlugin(intent.id)
             is ExIntent.RemoveInstalledPlugin -> vm.removeInstalledPlugin(intent.id)
+            is ExIntent.SetBuiltinAudioSourceEnabled -> {
+                vm.setBuiltinAudioSourceEnabled(intent.id, intent.enabled)
+            }
+            ExIntent.RefreshAudioSources -> vm.refreshPlatformAudioSources()
             // ---- 设置：关于（项目主页交给系统浏览器；打不开时给出与经典同口径的提示）----
             ExIntent.OpenProjectHomepage -> {
                 val opened = runCatching {
@@ -3480,10 +3483,6 @@ class ExpressiveBridge internal constructor(
             vm.musicHomeController.ensureHome()
             true
         }
-        is ExIntent.InstallLxScript -> {
-            vm.installLxScriptFromUri(intent.uri)
-            true
-        }
         is ExIntent.SetAudioQuery -> {
             ui = ui.copy(extras = ui.extras.copy(audioQuery = intent.query))
             true
@@ -3924,15 +3923,6 @@ fun ExpressiveThemeHost(
     ) { uri -> if (uri != null) vm.exportOpmlToUri(uri) }
     LaunchedEffect(bridge.opmlExportTicket) {
         if (bridge.opmlExportTicket > 0) opmlExportLauncher.launch("myt-subscriptions.opml")
-    }
-    // 设置 · 插件：安装外部插件（清单 .json 或含 plugin.json 的 .zip；mime 不统一，放开 */*）。
-    val installPluginLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) vm.installPluginFromUri(uri)
-    }
-    LaunchedEffect(bridge.installPluginTicket) {
-        if (bridge.installPluginTicket > 0) {
-            installPluginLauncher.launch(arrayOf("application/json", "application/zip", "*/*"))
-        }
     }
     // 设置 · 数据：导出全部数据（JSON）/ 收听记录（CSV）/ 笔记与书签（Markdown）、导入 JSON 合并。
     val jsonExportLauncher = rememberLauncherForActivityResult(

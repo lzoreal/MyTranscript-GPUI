@@ -67,7 +67,7 @@ def list_files(root: Path) -> list[Path]:
     return files
 
 
-def publish(owner: str, repo: str, src: Path) -> None:
+def publish(owner: str, repo: str, src: Path, description: str | None = None) -> None:
     token = github_token()
     _, user = api("GET", f"{API}/user", token)
     login = user["login"]
@@ -79,7 +79,7 @@ def publish(owner: str, repo: str, src: Path) -> None:
         print(f"create repo {owner}/{repo}")
         api("POST", f"{API}/user/repos", token, {
             "name": repo,
-            "description": "MyTranscript online gallery: player styles, lyric styles and themes (catalog + previews + packages).",
+            "description": description or "MyTranscript online gallery: player styles, lyric styles and themes (catalog + previews + packages).",
             "private": False,
             "has_issues": True,
             "has_wiki": False,
@@ -91,7 +91,7 @@ def publish(owner: str, repo: str, src: Path) -> None:
     ref_status, ref = api("GET", f"{API}/repos/{owner}/{repo}/git/ref/heads/main", token, allow_404=True)
     if ref_status != 200 or not (ref and ref.get("object")):
         # GitHub 空仓不接受 Git Data API（409）；先用 Contents API 写入 README 初始化 main 分支。
-        readme = "# MyTranscript-Themes\n\nMyTranscript 在线样式与主题仓库：`catalog.json`、`previews/`、`packages/`。\n"
+        readme = f"# {repo}\n\nMyTranscript 在线仓库：`catalog.json`、`previews/`、`packages/`。\n"
         api("PUT", f"{API}/repos/{owner}/{repo}/contents/README.md", token, {
             "message": "chore: initialize gallery repository",
             "content": base64.b64encode(readme.encode("utf-8")).decode("ascii"),

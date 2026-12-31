@@ -661,6 +661,31 @@ class ExpressiveDemoController(
                     capabilities = "读取当前单集文字稿 / 读取笔记与书签",
                 ),
             ),
+            extras = ExUiExtras(
+                builtinAudioPlugins = listOf(
+                    ExInstalledPlugin(
+                        id = "archive-music",
+                        name = "Internet Archive",
+                        version = "1.0.0",
+                        enabled = true,
+                        capabilities = "音乐音源 / 有声书音源",
+                    ),
+                    ExInstalledPlugin(
+                        id = "librivox",
+                        name = "LibriVox",
+                        version = "1.0.0",
+                        enabled = true,
+                        capabilities = "有声书音源",
+                    ),
+                    ExInstalledPlugin(
+                        id = "openverse",
+                        name = "Openverse",
+                        version = "1.0.0",
+                        enabled = true,
+                        capabilities = "音乐音源",
+                    ),
+                ),
+            ),
         )
     )
         private set
@@ -2774,9 +2799,7 @@ class ExpressiveDemoController(
             }
         }
         ExIntent.ToggleBuiltInShows -> s.copy(builtInShowsExpanded = !s.builtInShowsExpanded)
-        // ---- 设置：插件（内置插件入口 / 安装外部插件 / 已安装外部插件）----
-        // 安装插件在预览里不读写文件（系统文件框由宿主拉起）；停用学习卡片 / 关闭文字稿模块时不切页（对齐 VM toast）。
-        ExIntent.InstallPluginFromFile -> s
+        // ---- 设置：插件（内置音源开关 / 插件仓库 / 已安装插件）----
         ExIntent.OpenPluginCards -> if (s.cardsEnabled) reduce(s, ExIntent.OpenCards) else s
         ExIntent.OpenBuiltInReader -> if (!s.moduleTranscript) {
             s
@@ -2798,6 +2821,14 @@ class ExpressiveDemoController(
         is ExIntent.RemoveInstalledPlugin -> s.copy(
             installedPlugins = s.installedPlugins.filterNot { it.id == intent.id },
         )
+        is ExIntent.SetBuiltinAudioSourceEnabled -> s.copy(
+            extras = s.extras.copy(
+                builtinAudioPlugins = s.extras.builtinAudioPlugins.map {
+                    if (it.id == intent.id) it.copy(enabled = intent.enabled) else it
+                },
+            ),
+        )
+        ExIntent.RefreshAudioSources -> s
         else -> null
         }
     }

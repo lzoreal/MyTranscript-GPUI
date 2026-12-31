@@ -1201,6 +1201,8 @@ data class ExUiExtras(
     val audioPluginFilter: String = "",
     val audioMediaFilter: String = "",
     val audioPlugins: List<ExAudioPlugin> = emptyList(),
+    /** 内置声明式音源（由插件管理统一开关）。 */
+    val builtinAudioPlugins: List<ExInstalledPlugin> = emptyList(),
     val audioLoading: Boolean = false,
     val audioSearched: Boolean = false,
     val audioError: String? = null,
@@ -1711,7 +1713,7 @@ data class ExUiState(
     val mirrorInput: String = "",
     val builtInShows: List<ExSettingsShow> = emptyList(),
     val builtInShowsExpanded: Boolean = false,
-    // ---- 设置：插件（内置插件入口 / 安装外部插件 / 已安装外部插件，对应经典「插件」面板）----
+    // ---- 设置：插件（内置音源开关 / 插件仓库 / 已安装插件，对应经典「插件」面板）----
     val installedPlugins: List<ExInstalledPlugin> = emptyList(),
     // ---- 设置：关于（版本 / 项目主页 / 开源许可，对应经典「关于 MyTranscript」+「开源许可」面板）----
     val appVersion: String = "0.1.0",
@@ -2282,16 +2284,17 @@ sealed interface ExIntent {
     data class SetMirrorInput(val text: String) : ExIntent
     data object SaveMirrorBase : ExIntent
     data object ToggleBuiltInShows : ExIntent
-    // ---- 设置：插件（内置插件入口 / 安装外部插件 / 已安装外部插件）----
+    // ---- 设置：插件（内置插件入口 / 插件仓库 / 已安装插件）----
     data object OpenBuiltInReader : ExIntent
     data object OpenPluginCards : ExIntent
-    data object InstallPluginFromFile : ExIntent
     data class ToggleInstalledPlugin(val id: String) : ExIntent
     data class RemoveInstalledPlugin(val id: String) : ExIntent
+    data class SetBuiltinAudioSourceEnabled(val id: String, val enabled: Boolean) : ExIntent
+    /** 插件启停/安装后刷新共享插件平台音源缓存。 */
+    data object RefreshAudioSources : ExIntent
     // ---- 插件化音源（搜索 / 详情 / 播放）----
     data object OpenAudioSources : ExIntent
     data object OpenMusic : ExIntent
-    data class InstallLxScript(val uri: String) : ExIntent
     data class SetAudioQuery(val query: String) : ExIntent
     data class SetAudioPluginFilter(val pluginId: String) : ExIntent
     data class SetAudioMediaFilter(val media: String) : ExIntent

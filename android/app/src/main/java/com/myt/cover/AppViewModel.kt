@@ -1051,36 +1051,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 从系统文件选择器选中的 `.js` 直装洛雪音源并启用。 */
-    fun installLxScriptFromUri(uri: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val result = runCatching {
-                val ctx = getApplication<Application>()
-                val tmp = java.io.File(ctx.cacheDir, "lx-import-${System.currentTimeMillis()}.js")
-                ctx.contentResolver.openInputStream(Uri.parse(uri))?.use { input ->
-                    tmp.outputStream().use { output -> input.copyTo(output) }
-                } ?: error("无法读取所选文件")
-                try {
-                    com.myt.cover.plugin.PluginPlatformAudio.installLxScriptAndEnable(ctx, tmp.path)
-                } finally {
-                    tmp.delete()
-                }
-            }
-            withContext(Dispatchers.Main) {
-                result.onSuccess { summary ->
-                    val name = summary.optString("name").ifBlank { "洛雪音源" }
-                    toast("已导入并启用：$name")
-                }.onFailure { toast("导入洛雪脚本失败：${it.message ?: "未知错误"}") }
-            }
-            refreshPlatformAudioSources()
+    /** 内置音源行（全部，含停用状态），供设置页插件管理展示。 */
+    val builtinAudioSourceRows: List<InstalledPlugin>
+        get() {
+            platformAudioRev
+            return builtinAudioPlugins
         }
+
+    /** 开关单个内置音源；立即刷新音源列表。 */
+    fun setBuiltinAudioSourceEnabled(id: String, enabled: Boolean) {
+        com.myt.cover.data.AudioSourcePrefs.setEnabled(getApplication(), id, enabled)
+        platformAudioRev += 1
     }
 
-    /** 内置音源 + 已启用且声明了 audioSource 的外部插件 + 插件平台 JS 音源。 */
+    /** 内置音源（已启用）+ 已启用且声明了 audioSource 的外部插件 + 插件平台 JS 音源。 */
     val audioSourcePlugins: List<InstalledPlugin>
         get() {
             platformAudioRev
-            return builtinAudioPlugins +
+            val ctx = getApplication<Application>()
+            return builtinAudioPlugins.filter { com.myt.cover.data.AudioSourcePrefs.isEnabled(ctx, it.id) } +
                 pluginState.installed.filter { it.enabled && it.audioSource != null } +
                 com.myt.cover.plugin.PluginPlatformAudio.cached()
         }

@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.myt.cover.data.BoundedHttp
+import com.myt.cover.data.RepoUrls
 import com.myt.cover.theme.schema.LyricStyleSpec
 import com.myt.cover.theme.schema.PlayerStyleSpec
 import com.myt.cover.theme.store.ThemeStore
@@ -100,7 +101,7 @@ internal interface GalleryFetcher {
 }
 
 internal class HttpGalleryFetcher(
-    private val mirrors: List<String> = DEFAULT_MIRRORS,
+    private val mirrors: List<String> = RepoUrls.mirrors(RepoUrls.DEFAULT_THEME_REPO),
 ) : GalleryFetcher {
     override suspend fun fetch(path: String, maxBytes: Long): ByteArray = withContext(Dispatchers.IO) {
         var last: Throwable? = null
@@ -133,11 +134,7 @@ internal class HttpGalleryFetcher(
     }
 
     companion object {
-        val DEFAULT_MIRRORS = listOf(
-            "https://cdn.jsdelivr.net/gh/lzoreal/MyTranscript-Themes@main/",
-            "https://fastly.jsdelivr.net/gh/lzoreal/MyTranscript-Themes@main/",
-            "https://raw.githubusercontent.com/lzoreal/MyTranscript-Themes/main/",
-        )
+        val DEFAULT_MIRRORS: List<String> get() = RepoUrls.mirrors(RepoUrls.DEFAULT_THEME_REPO)
     }
 }
 
@@ -271,6 +268,8 @@ object RemoteGalleryStore {
     private const val PREFS = "myt_remote_gallery"
     private const val K_PLAYER = "player_id"
     private const val K_LYRIC = "lyric_id"
+    private const val K_THEME_REPO = "theme_repo_url"
+    private const val K_CATALOG_REPO = "catalog_repo"
     private const val CATALOG_TTL_MS = 6 * 60 * 60 * 1000L
     private const val CATALOG_PATH = "catalog.json"
     private const val MAX_CATALOG_BYTES = 2L * 1024 * 1024
@@ -282,8 +281,8 @@ object RemoteGalleryStore {
     var state by mutableStateOf(RemoteGalleryState())
         private set
 
-    /** 测试可注入的取数实现；真机为 HttpGalleryFetcher。 */
-    internal var fetcher: GalleryFetcher = HttpGalleryFetcher()
+    /** 测试可注入的取数实现；为空时真机按当前主题仓库镜像创建 HttpGalleryFetcher。 */
+    internal var fetcher: GalleryFetcher? = null
 
     private var initialized = false
     private val previewSemaphore = Semaphore(4)
@@ -293,6 +292,41 @@ object RemoteGalleryStore {
 
     private fun prefs(ctx: Context): SharedPreferences =
         ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /** 当前主题/样式仓地址；未配置或配置失效时回落默认 GitHub 仓库。 */
+    fun themeRepo(ctx: Context): String {
+        val stored = prefs(ctx).getString(K_THEME_REPO, null)
+        return stored?.let { RepoUrls.normalizeRepoUrl(it) } ?: RepoUrls.DEFAULT_THEME_REPO
+    }
+
+    /** 保存主题仓库地址：空输入还原默认仓库；非法地址返回 false 且不改动已存配置。 */
+    fun saveThemeRepo(ctx: Context, raw: String): Boolean {
+        val ctx = ctx.applicationContext
+        val normalized = RepoUrls.normalizeInput(raw, RepoUrls.DEFAULT_THEME_REPO) ?: return false
+        val old = themeRepo(ctx)
+        prefs(ctx).edit().putString(K_THEME_REPO, normalized).apply()
+        if (normalized != old) {
+            runCatching { catalogFile(ctx).delete() }
+            runCatching { previewDir(ctx).deleteRecursively() }
+            previewCache.evictAll()
+            state = state.copy(
+                catalog = emptyList(),
+                refreshing = false,
+                lastUpdated = 0L,
+                catalogError = null,
+                previews = emptyMap(),
+                actionError = null,
+                actionErrorKind = null,
+            )
+        }
+        return true
+    }
+
+    private fun activeFetcher(ctx: Context): GalleryFetcher? {
+        fetcher?.let { return it }
+        if (isRobolectricRuntime()) return null
+        return HttpGalleryFetcher(RepoUrls.mirrors(themeRepo(ctx)))
+    }
 
     private fun galleryRoot(ctx: Context): File = File(ctx.applicationContext.filesDir, "gallery")
 
@@ -369,8 +403,11 @@ object RemoteGalleryStore {
     suspend fun refresh(context: Context, force: Boolean = false) {
         ensureLoaded(context)
         val ctx = context.applicationContext
+        val repo = themeRepo(ctx)
+        val sp = prefs(ctx)
         if (state.catalog.isEmpty()) {
             val cached = withContext(Dispatchers.IO) {
+                if (sp.getString(K_CATALOG_REPO, null) != repo) return@withContext null
                 val f = catalogFile(ctx)
                 if (!f.isFile) null else runCatching { parseGalleryCatalog(f.readText(Charsets.UTF_8)) to f.lastModified() }.getOrNull()
             }
@@ -382,18 +419,23 @@ object RemoteGalleryStore {
         if (!force && state.catalog.isNotEmpty() && now - state.lastUpdated in 0 until CATALOG_TTL_MS) return
         if (state.refreshing || state.downloadingKey != null) return
         // Robolectric 测试默认不联网；测试通过注入 fetcher 再显式 refresh。
-        if (isRobolectricRuntime() && fetcher is HttpGalleryFetcher) return
+        val active = activeFetcher(ctx) ?: return
         state = state.copy(refreshing = true, catalogError = null)
         try {
-            val bytes = fetcher.fetch(CATALOG_PATH, MAX_CATALOG_BYTES)
+            val bytes = active.fetch(CATALOG_PATH, MAX_CATALOG_BYTES)
             val items = parseGalleryCatalog(bytes.toString(Charsets.UTF_8))
             if (items.isEmpty()) throw IOException("目录为空")
+            if (themeRepo(ctx) != repo) {
+                state = state.copy(refreshing = false)
+                return
+            }
             val fetchedAt = System.currentTimeMillis()
             withContext(Dispatchers.IO) {
                 runCatching {
                     val f = catalogFile(ctx)
                     f.parentFile?.mkdirs()
                     f.writeBytes(bytes)
+                    sp.edit().putString(K_CATALOG_REPO, repo).apply()
                 }
             }
             state = state.copy(
@@ -547,8 +589,9 @@ object RemoteGalleryStore {
     }
 
     private suspend fun downloadVerified(ctx: Context, item: GalleryItem, maxBytes: Long): ByteArray {
+        val active = activeFetcher(ctx) ?: throw IOException("无法连接主题仓库")
         val limit = if (item.size in 1..maxBytes) (item.size + 4096L).coerceAtMost(maxBytes) else maxBytes
-        val bytes = fetcher.fetch(item.download, limit)
+        val bytes = active.fetch(item.download, limit)
         if (bytes.isEmpty()) throw IOException("内容校验失败")
         if (item.size > 0L && bytes.size.toLong() != item.size) throw IOException("内容校验失败")
         if (item.sha256.isNotBlank() && !sha256Hex(bytes).equals(item.sha256, ignoreCase = true)) {
@@ -583,9 +626,9 @@ object RemoteGalleryStore {
             }
             runCatching { file.delete() }
         }
-        if (isRobolectricRuntime() && fetcher is HttpGalleryFetcher) return null
+        val active = activeFetcher(ctx) ?: return null
         val imageBytes = try {
-            val payload = previewSemaphore.withPermit { fetcher.fetch(item.preview, MAX_PREVIEW_BYTES) }
+            val payload = previewSemaphore.withPermit { active.fetch(item.preview, MAX_PREVIEW_BYTES) }
             extractPreviewImageBytes(payload)
         } catch (t: Throwable) {
             return null
@@ -661,7 +704,7 @@ object RemoteGalleryStore {
         initialized = false
         previewCache.evictAll()
         state = RemoteGalleryState()
-        fetcher = HttpGalleryFetcher()
+        fetcher = null
         runCatching { prefs(ctx).edit().clear().apply() }
         runCatching { galleryRoot(ctx).deleteRecursively() }
     }

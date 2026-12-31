@@ -21,7 +21,7 @@ use crate::ui;
 
 impl AppState {
     fn audio_list_all() -> Vec<AudioPluginDoc> {
-        let mut all = ap::list();
+        let mut all = ap::builtin();
         let mut known: std::collections::HashSet<String> =
             all.iter().map(|p| p.id.clone()).collect();
         for plugin in pa::platform_audio_plugins() {
@@ -38,16 +38,6 @@ impl AppState {
             let a = self.ui.audio_mut();
             a.plugins = plugins;
             a.loaded = true;
-        }
-    }
-
-    fn audio_reload_plugins(&mut self) {
-        let plugins = Self::audio_list_all();
-        let a = self.ui.audio_mut();
-        a.plugins = plugins;
-        a.loaded = true;
-        if !a.active_plugin.is_empty() && !a.plugins.iter().any(|p| p.id == a.active_plugin) {
-            a.active_plugin.clear();
         }
     }
 
@@ -78,21 +68,6 @@ impl AppState {
             })
             .cloned()
             .collect()
-    }
-
-    /// 导入音源插件（.json）并刷新列表。
-    fn audio_import_plugin(&mut self, cx: &mut Context<Self>) {
-        let Some(path) = crate::settings::pick_file(&["json"], "导入音源插件") else {
-            return;
-        };
-        match ap::install_from_file(&path) {
-            Ok(doc) => {
-                self.audio_reload_plugins();
-                self.toast(format!("已安装音源：{}", doc.name), cx);
-            }
-            Err(e) => self.toast(e, cx),
-        }
-        cx.notify();
     }
 
     /// 启动搜索（后台线程并发查询已选音源，主线程定时收结果）。
@@ -306,25 +281,7 @@ impl AppState {
         } else {
             String::new()
         };
-        let acts = div()
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .child(
-                ui::pill_button(self.rt.motion(), p, "导入音源", false)
-                    .id("audio-import")
-                    .cursor_pointer()
-                    .on_click(cx.listener(|this, _, _, cx| this.audio_import_plugin(cx))),
-            )
-            .child(
-                ui::pill_button(self.rt.motion(), p, "打开插件目录", false)
-                    .id("audio-dir")
-                    .cursor_pointer()
-                    .on_click(cx.listener(|this, _, _, cx| match ap::open_dir() {
-                        Ok(dir) => this.toast(format!("已打开 {}", dir.display()), cx),
-                        Err(e) => this.toast(e, cx),
-                    })),
-            );
+        let acts = div();
         let head = ui::page_head(p, "SOURCES", "音源", &sub, acts);
         let mut root = div().flex().flex_col().w_full().child(head);
 
