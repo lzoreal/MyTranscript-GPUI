@@ -28,11 +28,22 @@ import {
   type TabId,
 } from "./store";
 import { promptForAppUpdate } from "./desktopUpdate";
+import { excerptNow, markMoment } from "./desktopActions";
+import { toggleFloatingCaptions } from "./floatingCaptions";
 
 export const desktopAvailable = isAvailable;
 
 export interface DesktopShortcut {
-  id: "toggle-window" | "play-pause" | "previous" | "next" | "seek-back" | "seek-fwd";
+  id:
+    | "toggle-window"
+    | "play-pause"
+    | "previous"
+    | "next"
+    | "seek-back"
+    | "seek-fwd"
+    | "mark-moment"
+    | "excerpt-now"
+    | "toggle-captions";
   accelerator: string;
   label: string;
 }
@@ -44,6 +55,9 @@ export const DESKTOP_SHORTCUTS: readonly DesktopShortcut[] = [
   { id: "next", accelerator: "mod+alt+right", label: "下一首" },
   { id: "seek-back", accelerator: "mod+alt+shift+left", label: "后退 15 秒" },
   { id: "seek-fwd", accelerator: "mod+alt+shift+right", label: "前进 30 秒" },
+  { id: "mark-moment", accelerator: "mod+alt+m", label: "标记此刻" },
+  { id: "excerpt-now", accelerator: "mod+alt+e", label: "摘录当前句" },
+  { id: "toggle-captions", accelerator: "mod+alt+h", label: "悬浮字幕窗" },
 ];
 
 /** Whether each global shortcut was accepted by the operating system. */
@@ -118,6 +132,10 @@ export function buildAppMenu(): MenuItem[] {
         { type: "separator" },
         { label: "后退 15 秒", onSelect: () => seekRelative(-15) },
         { label: "前进 30 秒", onSelect: () => seekRelative(30) },
+        { type: "separator" },
+        { label: "标记此刻", shortcut: "mod+alt+m", onSelect: markMoment },
+        { label: "摘录当前句", shortcut: "mod+alt+e", onSelect: excerptNow },
+        { type: "separator" },
         { label: "停止", onSelect: stopPlayback },
       ],
     },
@@ -133,6 +151,7 @@ export function buildAppMenu(): MenuItem[] {
         { label: "主题", shortcut: "mod+shift+t", onSelect: () => openAppScreen("themes") },
         { label: "插件", shortcut: "mod+shift+p", onSelect: () => openAppScreen("plugins") },
         { label: "外观", shortcut: "mod+,", onSelect: () => openAppScreen("appearance") },
+        { label: "悬浮字幕窗", shortcut: "mod+alt+h", onSelect: toggleFloatingCaptions },
         { type: "separator" },
         { role: "minimize", label: "最小化" },
         { role: "zoom", label: "缩放" },
@@ -157,6 +176,10 @@ export function buildTrayMenu(): MenuItem[] {
     { label: "播放 / 暂停", onSelect: togglePlayback },
     { label: "上一首", onSelect: prevTrack },
     { label: "下一首", onSelect: nextTrack },
+    { type: "separator" },
+    { label: "标记此刻", onSelect: markMoment },
+    { label: "摘录当前句", onSelect: excerptNow },
+    { label: "悬浮字幕窗", onSelect: toggleFloatingCaptions },
     { type: "separator" },
     { label: "首页", onSelect: () => selectTab("home") },
     { label: "电台", onSelect: () => selectTab("radio") },
@@ -250,6 +273,9 @@ export function installDesktopShell(): void {
     ["next", "mod+alt+right", nextTrack],
     ["seek-back", "mod+alt+shift+left", () => seekRelative(-15)],
     ["seek-fwd", "mod+alt+shift+right", () => seekRelative(30)],
+    ["mark-moment", "mod+alt+m", markMoment],
+    ["excerpt-now", "mod+alt+e", excerptNow],
+    ["toggle-captions", "mod+alt+h", toggleFloatingCaptions],
   ];
   for (const [id, accelerator, action] of bindings) {
     void GlobalShortcut.register(accelerator, action)

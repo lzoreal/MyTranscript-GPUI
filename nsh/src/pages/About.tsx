@@ -3,6 +3,7 @@ import { appVersionLabel, resolvedTheme } from "../store";
 import { Chip, ScreenHeader, Txt } from "../ui";
 import { platform } from "nsh";
 import { DESKTOP_SHORTCUTS, desktopAvailable, formatShortcut, shortcutStatus } from "../desktop";
+import { floatingCaptionsOpen, toggleFloatingCaptions } from "../floatingCaptions";
 import {
   checkAppUpdate,
   downloadAppUpdate,
@@ -179,6 +180,16 @@ export function AboutPage() {
                     />
                   );
                 })}
+                <View style={{ flexDirection: "row", justifyContent: "flex-end", paddingTop: 8 }}>
+                  <Chip
+                    label={floatingCaptionsOpen() ? "关闭悬浮字幕窗" : "打开悬浮字幕窗"}
+                    selected={floatingCaptionsOpen()}
+                    testID="float-window-toggle"
+                    onPress={() => {
+                      toggleFloatingCaptions();
+                    }}
+                  />
+                </View>
               </View>
             ) : null}
 

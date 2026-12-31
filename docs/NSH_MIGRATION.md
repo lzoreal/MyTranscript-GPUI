@@ -52,6 +52,8 @@ nsh/
 - 全局快捷键：`mod+alt+W` 显示隐藏、`mod+alt+Space` 播放暂停、`mod+alt+←/→` 上/下一首、`mod+alt+shift+←/→` 后退 15s / 前进 30s；快捷键注册状态在「关于」页展示。
 - 窗口标题跟随当前曲目/电台，任务栏进度跟随播放进度；`nsh.json` 开启 `singleInstance`。
 - 自动更新：`src/desktopUpdate.ts` 接入 `nsh/updater`（`checkForUpdate` / `downloadUpdate` / `installAndRestart` / `installOnQuit` / `promptForUpdate` / `shellInfo`），`nsh.json` 配置 `updater.github = lzoreal/MyTranscript-GPUI`；「关于 → 软件更新」展示检查/下载进度/安装/错误/重试，帮助与托盘菜单的「检查更新…」调用原生更新提示；未打包或未配置更新源时明确提示不可用，不伪造成功。桌面发布清单（`latest.json` / 签名 / 归档）要求见 `docs/auto-update.md`。
+- 全局快捷键补齐到 9 项：原有 6 项不变，新增「标记此刻」`mod+alt+m`（当前播放句及相邻句存入摘录本）、「摘录当前句」`mod+alt+e`（当前转写/歌词句，未播放时回落到 AI/转写稿摘录路径）、「悬浮字幕窗」`mod+alt+h`；播放/视图菜单与托盘同步提供入口，关于页列出注册状态与悬浮字幕窗开关。标记/摘录逻辑在 `src/desktopActions.ts`（`captureTrackLineExcerpt` / `markMoment` / `excerptNow`），播放器转写面板的「标记此刻」「摘录当前句」与逐句「摘录」复用同一路径（逐句摘录对带转写的任意曲目开放，不再仅限演示曲）。
+- 悬浮字幕窗：`src/floatingCaptions.tsx` 用 `nsh/desktop` 的 `Window.open(..., { kind: "overlay", ... })` 打开真实置顶字幕浮层（点击穿透、不抢焦点、不占任务栏；`nsh.json` 的 `windows` 能力授予 `normal` 与 `overlay`，`max: 4`）。内容跟随 `track()` / `playback()` 的当前转写或歌词行（有转写优先，其次歌词），无曲目/无字幕给出空态；非桌面或能力被拒时 toast 明确降级。字幕取行、摘录边界与纯函数在 `src/desktop/captions.ts`。限制：overlay 点击穿透、不可拖动，关闭只走快捷键/菜单/关于页开关，位置固定在屏幕居中；记住位置与拖动需后续 nsh 提供 overlay 命中测试/移动 API，或用普通置顶窗口 + 自绘拖拽区。
 - 非桌面目标全部 API 走 `isAvailable=false` 降级，不污染 Web/Android 包。
 
 ### 3.2 Rust 核心（`ext/myt-core`）
