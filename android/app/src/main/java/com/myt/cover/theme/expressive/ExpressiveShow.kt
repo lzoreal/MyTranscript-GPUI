@@ -146,7 +146,7 @@ fun ExShowView(
         item(key = "hero", contentType = "hero") {
             // 对齐 SimpMusic PodcastScreen：4dp 封面居中、25sp Bold 标题、14sp SemiBold 分类、13sp Normal 信息行。
             Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
             ) {
                 ExCover(
                     show = detail.show,
@@ -154,7 +154,7 @@ fun ExShowView(
                     shape = RoundedCornerShape(4.dp),
                     monoSize = 44.sp,
                 )
-                Column(Modifier.padding(horizontal = ExPageGutter, vertical = 16.dp)) {
+                Column(Modifier.padding(vertical = 16.dp)) {
                     ExText(
                         text = detail.show.name,
                         size = 25.sp,
@@ -253,7 +253,7 @@ fun ExShowView(
             val boundId = storeState.bindings[detail.id]?.takeIf { id -> storeState.themes.any { it.id == id } }
             val boundName = boundId?.let { id -> storeState.themes.firstOrNull { it.id == id }?.name ?: id }
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp, start = 32.dp, end = 32.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ExChip(
@@ -277,7 +277,7 @@ fun ExShowView(
         // 操作行紧邻节目信息：长简介折叠放在其后，避免首屏主操作被悬浮迷你条 / 底栏盖住。
         if (intro.isNotEmpty()) {
             item(key = "intro", contentType = "intro") {
-                Column(Modifier.padding(start = 32.dp, end = 32.dp)) {
+                Column(Modifier.fillMaxWidth()) {
                     ExRichShowNotes(
                         html = detail.descriptionHtml.ifBlank { intro },
                         fallback = intro,
@@ -292,7 +292,7 @@ fun ExShowView(
             item(key = "show-links", contentType = "intro") {
                 val uri = LocalUriHandler.current
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp, start = 32.dp, end = 32.dp)
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
                         .exHScrollFade(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,

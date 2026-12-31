@@ -220,6 +220,12 @@ class ExpressiveShowUiTest {
             ),
         )
         compose.onNodeWithText(longIntro).assertExists()
+        val titleLeft = compose.onNodeWithText(show0.name).fetchSemanticsNode().boundsInRoot.left
+        val introLeft = compose.onNodeWithText(longIntro).fetchSemanticsNode().boundsInRoot.left
+        assertTrue(
+            "节目简介应与标题左对齐：titleLeft=$titleLeft introLeft=$introLeft",
+            kotlin.math.abs(titleLeft - introLeft) < 1.5f,
+        )
         // 首屏操作行排在长简介之前，避免被底部悬浮迷你条 / 底栏盖住。
         val actionTop = compose.onNodeWithText("最新一集").fetchSemanticsNode().boundsInRoot.top
         val introTop = compose.onNodeWithText(longIntro).fetchSemanticsNode().boundsInRoot.top
