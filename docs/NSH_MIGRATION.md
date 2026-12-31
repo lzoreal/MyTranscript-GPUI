@@ -1,167 +1,200 @@
-# MyTranscript → nsh 迁移说明
+# MyTranscript → nsh 全量迁移说明
 
-本文记录 MyTranscript 从「Android Kotlin/Compose + Windows GPUI 两套 UI」迁移到 [nsh](https://nsh.dev)（Rust 运行时 + TSX 界面）的方案、实际落地结构、响应式编程约定、构建产物与后续路线。
+本文记录 MyTranscript 从「Android Kotlin/Compose + Windows Rust/GPUI 两套 UI」迁移到 [nsh](https://nsh.dev)（Rust 运行时 + TSX 界面）的最终架构、能力矩阵、数据迁移、全端打包方式与未完成边界。上一版“纯 TSX 子集”说明已由本文替换。
 
-## 1. 为什么迁移
+## 1. 结果摘要
 
-原工程存在两套独立前端：
+- **一份界面代码**：Windows、Android、Web 共用 `nsh/App.tsx` 与 `nsh/src/**`（TSX + TypeScript），不再维护 Kotlin Compose 与 GPUI 两套 UI。
+- **Rust 核心复用**：`nsh/ext/myt-core` 通过 nsh 原生模块（nshm）包装原 `crates/mt-core`，已接入 Hash/Text/Format/Lyrics/Color/Radio/RadioEdit/Theme/Plugin 模块，类型声明由 `nsh check` 生成到 `nsh/.nsh/types/myt-core.d.ts`。
+- **Android 原生宿主**：`nsh/android-host/` 提供 Kotlin 宿主库（AAR）+ TS 适配层 `src/platform/android.ts`，接入前台服务、MediaSession/通知播控、桌面小组件、锁屏/灵动岛/AOD 歌词桥接、深链、通知权限、文件选择与分享。
+- **桌面壳**：`src/desktop.ts` 接入原生应用菜单、托盘、全局快捷键、窗口标题、任务栏进度与单实例。
+- **业务能力**：电台目录与同步、播客 RSS/OPML、音乐首页与 provider 契约、播放队列/倍速/定时关闭、主题 schema v2 与在线样式仓库、插件平台（本地导入/权限/签名/声明式运行时）、AI/转写/学习工具全部在 nsh 端有对应模块与页面。
+- **全端产物**：Windows 安装器/便携包、Android APK、Web 静态站点均可由 `nsh package` 构建；Linux/macOS/iOS 目标 nsh CLI 支持但本轮未产出。
+- **并行方式**：本轮按 `docs/nsh-rewrite/PLAN.md` 拆成 core/plugins/content/ai/themes/android 六个独立 worktree 工作流并行开发，最终在 `nsh/integration` 汇总并解决共享文件冲突。
 
-- Android：Kotlin + Jetpack Compose（`android/`），外加前台服务、MediaSession、通知、小组件、锁屏歌词等原生能力。
-- Windows：Rust + GPUI（`src/` 桌面端），与 Android 共用 Rust 核心（`mt-core`）与主题/插件/电台目录模型，但 UI 需要各写一遍。
-
-nsh 提供单一 TSX 界面代码，由各平台宿主渲染（Windows Win32、Android、Web/WASM 等），UI 与业务状态一份代码维护；主题 `theme.json`、播放器/歌词样式、插件声明、电台目录等数据模型保持不变。
-
-## 2. 工程结构（`nsh/`）
+## 2. 工程结构
 
 ```
 nsh/
-├── nsh.json                 # 应用元数据：MyTranscript / com.myt.cover.nsh / 0.1.1 (build 2)
-├── tsconfig.json
-├── App.tsx                  # 根组件：bootstrap、深链状态同步、Sidebar/BottomTabs/MiniPlayer/Toast/MainScreen
-├── App.test.tsx             # 9 个端到端集成测试（nsh test）
-├── assets/
-│   ├── icon.svg             # 应用图标
-│   └── night-flight.mp3     # 内置试听“夜航”（0:28）
+├── nsh.json                      # 名称/ID/版本 0.1.1 (2)、单实例、myt-core 依赖、平台能力、Android 宿主 AAR
+├── nsh.lock                      # myt-core 依赖锁文件
+├── App.tsx                       # 根组件：启动、桌面/安卓宿主桥、主题同步、Sidebar/BottomTabs/MiniPlayer/Toast
+├── assets/                       # 图标与内置试听「夜航」
+├── ext/myt-core/                 # Rust nshm 扩展：包装 crates/mt-core
+│   └── src/{lib,color,plugin,radio,radio_edit,theme}.rs
+├── android-host/                 # Kotlin Android 宿主库与预构建 AAR、Gradle wrapper、构建脚本
+│   ├── host/src/main/java/com/myt/nshhost/*.kt
+│   ├── prebuilt/{nsh-android-host.aar,kotlin-stdlib.jar}
+│   └── build.ps1 / README.md
 └── src/
-    ├── store.ts             # 全局状态：导航/主题/外观/播放/AudioPlayer/MediaSession/Storage 持久化
-    ├── ui.tsx               # 基础组件：Txt、Canvas Icon、IconButton、Chip、ScreenHeader、Cover、StationRow
-    ├── plugins.ts           # 声明式插件选台与 QuickJS manifest 模拟
-    ├── data/
-    │   ├── radio.ts         # 252 个电台（Radio Browser 精选子集）
-    │   └── content.ts       # 频道分类、内置插件清单
-    ├── theme/
-    │   ├── types.ts         # theme.json schema v2 类型（与宿主 Rust 模型一致）
-    │   ├── builtin.ts       # 6 套内置主题（纸感/苹果播客/Spotify/播控台/海报墙/夜读）
-    │   ├── color.ts         # 颜色工具（alpha/lighten/对比度）
-    │   └── runtime.ts       # ThemeSpec → ResolvedTheme（调色板、播放器样式、歌词样式、效果降级）
-    └── pages/
-        ├── Home.tsx         # 首页：搜索、Hero、继续收听、插件插槽、频道、精选/最近
-        ├── Radio.tsx        # 电台：搜索、分类筛选、订阅
-        ├── Library.tsx      # 资料库：订阅/最近、内置试听、频道分类
-        ├── Me.tsx           # 我的：外观/主题/插件/关于入口
-        ├── Appearance.tsx   # 外观：显示模式、辅助显示开关、界面字号、重置
-        ├── Themes.tsx       # 我的主题：6 套内置 + 导入/导出/移除、播放器样式槽、歌词样式槽与预览
-        ├── Plugins.tsx      # 插件：启停开关、导入/移除、QuickJS 占位说明
-        ├── Player.tsx       # 播放器：电台直播/内置试听、三种进度条、歌词/转写/队列、样式原型
-        └── About.tsx        # 关于：版本、平台、协议版本
+    ├── store.ts                  # 全局状态：导航、主题/资产、播放、队列、持久化、MediaSession 所有权护栏
+    ├── desktop.ts                # 桌面菜单/托盘/全局快捷键/窗口标题/任务栏进度
+    ├── ui.tsx                    # 基础组件与图标
+    ├── pages/                    # 16 个页面（Home/Radio/Library/Me/Player/Themes/Plugins/About/Appearance/
+    │                             #   MusicHome/Podcasts + 6 个 AI/转写/学习页面）
+    ├── content/                  # 电台领域层、播客 RSS/OPML、LRC、mock provider
+    ├── contracts/media.ts        # 音乐 provider / 曲目 / 搜索契约
+    ├── theme/                    # schema v2 运行时、内置主题、资产、字体、主题包 zip/JSON
+    ├── repos/                    # 多仓库在线主题/样式画廊、缓存、镜像与校验
+    ├── plugins/                  # 插件平台（详见 src/plugins/README.md）
+    ├── ai/                       # LLM 协议、问答、概览、导图、广告/学习解析、规则、状态
+    ├── transcript/               # 转写文档、导出（docx/SRT/VTT/知识库）、翻译、词典、说话人、分享卡
+    ├── study/                    # 生词 SRS、练习、摘录、年度回顾、存储适配
+    └── platform/android.ts       # 安卓宿主 TS 适配层（含非安卓目标的无害回退）
 ```
 
-状态持久化键：`myt.nsh.state.v1`（Storage），保存外观模式、辅助显示、当前主题、独立样式槽、自定义主题、订阅、收藏、历史。
+## 3. 各工作流能力
 
-## 3. 关键架构结论：nsh 是 Solid 式细粒度响应式
+### 3.1 桌面壳（`src/desktop.ts`）
 
-nsh 0.12 的组件函数**只运行一次**，组件体内的信号读取不会自动追踪，`.map` 结果也是静态的；只有 JSX 表达式绑定、`effect` 以及渲染器跟踪的响应式函数会更新。
+- 原生应用菜单：文件（隐藏到后台/关闭/退出）、播放（播放暂停/上一首/下一首/快退 15s/快进 30s/停止）、视图（各页面）、帮助。
+- 托盘图标与动态 tooltip；主窗口显示/隐藏/聚焦。
+- 全局快捷键：`mod+alt+W` 显示隐藏、`mod+alt+Space` 播放暂停、`mod+alt+←/→` 上/下一首、`mod+alt+shift+←/→` 后退 15s / 前进 30s；快捷键注册状态在「关于」页展示。
+- 窗口标题跟随当前曲目/电台，任务栏进度跟随播放进度；`nsh.json` 开启 `singleInstance`。
+- 非桌面目标全部 API 走 `isAvailable=false` 降级，不污染 Web/Android 包。
 
-迁移中确立的约定（重要，后续新增页面必须遵守）：
+### 3.2 Rust 核心（`ext/myt-core`）
 
-1. **组件返回渲染函数**：每个组件写成
-   ```tsx
-   export function Page() {
-     return () => { /* 读取信号、返回 JSX */ };
-   }
-   ```
-   组件体内读取的信号变化时，渲染器会重跑这个函数并更新视图。
-2. **不要把输入框/滑杆放进会随输入重建的组件体**：
-   - 搜索页（Home/Radio）把 `Input` 留在只读主题的稳定外层；结果区拆成独立组件（`HomeContent` / `RadioResults` / `RadioCount`），只在里面读 `homeQuery()/radioQuery()`。否则每敲一个字符整页重建，输入框失焦丢字。
-   - 外观页的 `ToggleRow` 自行读 `a11y()[field]`，`FontScaleSlider` 仅在 JSX 绑定里读 `a11y().fontScale`，避免拖拽时整页重建打断手势。
-3. **列表用 JSX `.map` 而不是 `Each`**：当前 nsh 的 `Each` 会缓存行闭包，行内读到的值不会随信号刷新；`key` 属性不受支持（会告警且类型报错），列表更新依赖父组件渲染函数重跑。
-4. **高频状态就近订阅**：播放进度（每 250ms 更新）只让 `SeekBar`、`LiveStatus`、`ErrorBlock`、`LyricsView`、`TranscriptView`、`Controls` 等叶子组件重跑；`PlayerScreen` 本身不读 `playback()`，避免整页重建导致 Scroll 复位、封面旋转动画重启、进度条 `onLayout` 宽度丢失。
-5. **nsh/base 的 `Switch`、`Slider` 无默认尺寸**：必须显式给 `style={{ width, height }}` 以及 `trackStyle`/`thumbStyle` 宽高，否则布局树里是 0×0，无法点击也无法进入无障碍树。开关的滑块位移用 `transform: translateX(...)` 自行跟随 `checked`。
+- 真实调用原 `mt-core`，不是 TS 重写占位；当前暴露 Hash/Text/Format/Lyrics 以及 Color/Radio/RadioEdit/Theme/Plugin 模块。
+- `nsh check` 检查并构建 Rust crate，生成 TS 类型声明；`nsh test src/core-native.test.ts` 验证基础调用与新增模块。
+- 注意：Rust 扩展当前是“可调用的核心能力库”，尚未把原 Android JNI/GPUI 的所有音频解码、ASR、下载、FLAC/转码路径全部搬进 TS 主流程。
 
-## 4. 主题系统
+### 3.3 内容与播放（`src/content`、`src/pages/MusicHome.tsx`、`Podcasts.tsx`）
 
-- `theme.json schema v2` 原样保留：调色板、`style`、`player_style`、`lyric_style`、`effects`。
-- `runtime.ts` 将 `ThemeSpec` 解析为 `ResolvedTheme`：浅色/深色/跟随系统 + 高对比度、E-Ink、减少动效的降级规则。
-- 6 套内置主题与 Rust 端 `src/theme/presets.rs` 对齐（纸感、苹果播客、Spotify、播控台、海报墙/ Folia 海报、夜读）。
-- 播放器样式（archetype：cover / minimal / vinyl / poster；封面形状、控件集合、进度条 line/segmented/waveform/hidden）与歌词样式（layout/align/highlight/effect/sizes）作为**独立槽位**存在主题之外，可在「我的主题」中单独切换并实时预览；持久化在 `playerStyleSlot` / `lyricStyleSlot`。
-- 自定义主题通过「导入 JSON」走文件选择（Picker）与文本校验，导入后进入 `themeSpecs` 并可应用/导出/移除；应用重启从 Storage 恢复。
-- 所有 UI 颜色/圆角/字体/动效来自 `ResolvedTheme` token，不在页面里硬编码网络风格 hex。
+- 电台：全量目录（内置数据 + 远程增量同步）、规范化、关键词搜索、按国家/语言/分类/排序的分面筛选与分组；状态 schema 从 v1 迁移到 v2，含目录缓存上限与大目录元数据同步。
+- 播客：RSS 抓取与解析、OPML 导入导出、订阅持久化、单集列表与播放、章节/transcript 元数据；单集边界处理。
+- 音乐首页：宿主页通过 `MediaProvider` 契约搜索曲目/艺人/专辑并播放，内置 mock provider；与插件 provider 门面（`media.home`）对接。
+- 播放增强：播放队列（打开/跳转/移除/清空）、随机/顺序/循环模式、倍速（0.5×–2× 循环）、定时关闭（时长/播完当前曲）、LRC 解析、单曲/直播边界。
 
-## 5. 插件系统
+### 3.4 主题系统（`src/theme`、`src/repos`、`Themes.tsx`）
 
-当前 nsh 端是**声明式插件 + QuickJS 清单占位**：
+- 保留 `theme.json schema v2`：调色板、`style`、`player_style`、`lyric_style`、`effects`、背景图与叠加效果；主题运行时会解析为 `ResolvedTheme`，支持浅色/深色/跟随系统、高对比度、E-Ink、减少动效降级。
+- 6 套内置主题（纸感、苹果播客、Spotify、播控台、海报墙、夜读）与独立播放器样式（cover/minimal/vinyl/poster）和歌词样式槽，可单独切换并实时预览。
+- 主题包导入/导出：ZIP 与 JSON，附带资产（图片/字体）校验、大小限制、字体注册、`myt.nsh.theme-assets.v1` 持久化；导出走桌面保存对话框或剪贴板回退。
+- 多仓库画廊：`src/repos/gallery.ts` 支持仓库优先级/添加/移除/上移下移、6 小时缓存、镜像/部分失败回退、在线主题/播放器样式/歌词样式预览与下载校验、过期请求丢弃；页面仍严格只保留远程样式，不建设插件市场。
+- 页面：主题列表、当前主题与槽位选择、导入导出、在线样式（刷新/错误/空态/缓存回退）、主题仓库管理。
 
-- 声明式插件（`runtime: "declarative"`）按 `declarative.slot`（`home.headlines` / `home.picks`）与选台配置（分类/国家/标签/数量）向首页注入插槽；开关即时生效，关闭后插槽从首页消失。
-- QuickJS 插件（`runtime: "quickjs"`）在 nsh 端只显示清单信息、开关禁用并标注「需 QuickJS 运行时」，不执行脚本。
-- 支持从 JSON 文件导入插件清单、移除自定义插件；内置插件不可移除。
-- 约束保持不变：**永不建设插件市场**，只保留本地导入与扩展能力。
-- 与 Rust 端 13k 行插件体系的关系：协议字段（id/name/version/runtime/permissions/declarative）对齐；原生 JS 运行时、签名校验与宿主插槽挂载尚未移植到 nsh，需要后续以 Rust native module 或 nsh 资源 API 实现。
+### 3.5 插件平台（`src/plugins`、`Plugins.tsx`）
 
-## 6. 平台能力映射
+详见 `src/plugins/README.md`。摘要：
 
-| 能力 | 当前 nsh 工程 | 说明 |
+- 协议：`manifestVersion: 1` 新清单与旧 JSON 音源清单迁移；版本规范化/semver/apiVersion 窗口；20 项权限目录、分组、高危标记与逐项授权确认。
+- 本地导入：`.zip`（纯 TS raw DEFLATE/ZIP 解析，限额对齐 Rust）、manifest JSON、洛雪 `.js/.mjs` 头元数据包装；**没有也不建设在线插件市场/商店**。
+- 包签名：Ed25519 校验（`signature.json`，路径排序摘要），受信公钥策略；强制签名开启后未签名本地导入被拒绝。
+- 注册表：独立 `myt.nsh.plugins.v1` 持久化，旧 `myt.nsh.state.v1` 插件数组迁移；安装/更新/启停/权限撤销/移除生命周期与运行时错误展示。
+- 运行时：声明式插件由宿主直接执行（首页插槽 + 声明式音源抓取）；`PluginRuntime` 抽象预留原生 QuickJS 接入点 `registerQuickJsRuntime`；TS 侧 QuickJS 当前为降级实现（`available=false`），启用返回“需 QuickJS 运行时”。宿主桥已注册实现的 provider/source 可按契约调用（`media.home`、`sources.getStream`，仅 HTTPS）。
+- 页面：插件列表、状态/权限标签/签名状态/错误、导入、权限确认面板（`plugin-auth-dialog-*`）、移除确认面板（`plugin-remove-dialog-*`）、空态；测试覆盖迁移与交互。
+
+### 3.6 AI / 转写 / 学习（`src/ai`、`src/transcript`、`src/study` 与 6 个页面）
+
+完整能力矩阵见 `docs/nsh-rewrite/workstream-ai-capabilities.md`。摘要：
+
+- AI：7 个服务商/OpenAI·Claude·Gemini 协议、仅 HTTPS/本机 loopback 的 URL 策略、单集与跨集问答检索、概览、思维导图、广告扫描、学习 AI 解析、智能规则；设置页配置模型/Key；无 Key 时明确空态不伪造回答。
+- 转写：JSON/VTT 解析、双语合并、时间轴、说话人、翻译 4 引擎与缓存、词典、SRT/VTT/纯文本/Word(docx)/ZIP 导出、Markdown/Obsidian 知识库构建、1080 分享卡片 SVG 与保存；入口为播放器转写页与 `Transcript` 页，导入走剪贴板字幕。
+- 学习：生词 SRS 阶梯/到期队列/统计/CSV、练习判分、摘录定位与 Markdown 分组、年度回顾；存储键 `mt.nsh.*`（AI 配置/缓存/问答/历史、study、excerpts、transcript、yearReview）。
+- 页面：`Ai`、`AiSettings`、`Transcript`、`Study`、`YearEnd`、`ShareCard`；入口在「我的」与播放器。
+
+### 3.7 Android 原生宿主（`android-host/`、`src/platform/android.ts`）
+
+详见 `nsh/android-host/README.md`。摘要：
+
+- Kotlin 库 `com.myt.nshhost`（compileSdk 36、minSdk 26），连同 `kotlin-stdlib.jar` 由 `nsh.json` 的 `android.libraries` 合入 APK；资源动态 `getIdentifier` 取，不生成 R 类。
+- 组件：`HostInitProvider`、`HostFileProvider`、`PlaybackService`（前台服务 + MediaSession + 耳机键 + noisy 暂停）、`TransportReceiver`、`PlaybackWidgetProvider`（桌面小组件）、`DeepLinkActivity`（`myt://`）、`HostPermissionActivity`、`HostPickerActivity`。
+- 歌词桥接：`LyricsPublisher` + `HostLyricRules` 支持 HyperOS 焦点通知协议（legacy / focus_v3 探测）及兼容降级；状态接口返回能力与 limitations。
+- TS 桥：`App.tsx` 中 `useAndroidHostBridge()` 同步播放会话与歌词、监听 transport/深链、首次播放请求通知权限；`store.ts` 在原生宿主激活时让出 `MediaSession` 所有权，避免与原生会话冲突；非安卓目标无害回退。
+- 原生侧 JVM 单测（`HostLyricRulesTest` 等）已由 Android 工作流跑通；真机手感仍需回归。
+
+## 4. 数据与迁移
+
+| 存储键 | 内容 | 迁移 |
 | --- | --- | --- |
-| 界面/导航/主题/播放器 | 纯 TSX，全端共用 | 9 项集成测试覆盖 |
-| 音频播放 | `AudioPlayer` | 电台直播流 + 内置试听 `night-flight.mp3` |
-| MediaSession 元数据 | `store.ts` 中已接入 | 真机锁屏/通知展示需宿主验证 |
-| 本地持久化 | `Storage` | key `myt.nsh.state.v1`，已测注入恢复 |
-| 文件导入（主题/插件） | `Picker.pickFiles` | 已在页面接线，headless 未覆盖系统文件选择 |
-| 剪贴板导出 | `Clipboard` | 导出主题 JSON 已测试 |
-| Android 原生宿主能力（前台服务保活/通知/小组件/锁屏与灵动岛歌词） | 未实现 | 需 Kotlin 宿主 + NshView/AAR 桥接，见路线 |
-| Rust native module（插件运行时、mt-core 复用） | 未实现 | 当前无 NDK 工具链；后续按需接入 |
-| 响应式窗口布局 | `windowSize()` | ≥900 宽使用左侧 Sidebar，否则底部 BottomTabs；MiniPlayer 右下悬浮胶囊（宽屏 right 26 bottom 22，窄屏 right 14 bottom 74） |
+| `myt.nsh.state.v2` | 外观、辅助显示、主题与槽位、自定义主题、订阅/收藏/历史、插件旧数组、电台排序/分组/缓存版本、播客订阅、播放倍速 | 启动优先读 v2，没有则读 v1 并写回 v2；电台收藏 ID 按目录迁移表映射 |
+| `myt.nsh.theme-assets.v1` | 自定义主题资产（图片/字体） | 启动校验恢复并注册字体；损坏忽略 |
+| `myt.nsh.plugins.v1` | 插件注册表 + 信任策略 | 读取旧 state 的 plugins 数组规范化迁移；新键损坏回退内置清单 |
+| `myt.nsh.gallery.v1` / `previews.v1` / `repo.<hash>` | 仓库列表与在线样式缓存 | 6h 过期，离线/部分失败回退缓存 |
+| `mt.nsh.ai.*`、`mt.nsh.study`、`mt.nsh.excerpts`、`mt.nsh.transcript`、`mt.nsh.yearReview` | AI 配置/缓存/问答/历史、生词 SRS、摘录、转写、年度回顾 | 各自解析校验，损坏回退默认值 |
 
-## 7. 测试与验证
+## 5. 响应式约定（后续维护必读）
+
+nsh 0.12 的组件函数只运行一次，信号读取需要绑定在 JSX/effect 或返回的渲染函数中：
+
+1. 页面组件写成 `export function Page() { return () => { ... }; }`；组件体内读取的信号不会自动追踪。
+2. 输入框/滑杆不要放进会随输入重建的组件体：搜索页把 `Input` 留在稳定外层，把结果区下沉到只读查询信号的子组件，避免失焦丢字；外观字号滑杆只在 JSX 绑定里读值。
+3. 列表使用 JSX `.map` 而非 `Each`（`Each` 会缓存行闭包）；`key` 属性当前不受支持。
+4. 高频播放进度只让叶子组件（`SeekBar`、`LyricsView`、`Controls` 等）订阅，`PlayerScreen` 本身不读 `playback()`，避免整页重建复位 Scroll/封面动画。
+5. `nsh/base` 的 `Switch`/`Slider` 无默认尺寸，必须显式给宽高并验证无障碍树与点击区域。
+6. 在 effect 里写信号会产生 debug 警告（如 `syncRuntimeTheme`、`MusicHome.loadHome`），新增代码优先用 `computed` 或在事件回调中写入。
+
+## 6. 测试与验证
 
 ```powershell
 $env:Path = "$env:LOCALAPPDATA\nsh\bin;$env:Path"
 Set-Location D:\gpui-probe\nsh
 nsh check
-nsh test App.test.tsx
+nsh test                 # 全量 headless 测试
 ```
 
-`App.test.tsx` 9 项测试全部通过：
+2027-01-01 集成工程执行 `nsh test`：**126 项全部通过（0 失败，约 1m13s）**。覆盖：
 
-1. 首页启动：Hero、插件插槽、底部标签、MiniPlayer 初始隐藏、侧栏初始隐藏。
-2. 电台：计数、分类筛选、完整关键词搜索（输入不丢字）、清除筛选、订阅并出现在资料库。
-3. 电台播放：打开播放器、直播状态、`AudioPlayer open/resume`、暂停/恢复、返回后 MiniPlayer 尺寸/圆角/阴影/位置。
-4. 内置试听：歌词高亮、点击歌词 seek 到 16s、转写 tab、点击转写 seek 到 25s。
-5. 主题：6 套内置主题可见、切到播控台（minimal + 隐藏封面 + waveform）、独立播放器槽（poster/segmented/square）、独立歌词槽（夜读 glow）、导出 JSON 到剪贴板。
-6. 自定义主题：Storage 注入恢复并应用、`已导入 · v2 · user-aurora` 标记、移除后回退。
-7. 插件：声明式插件开关状态与无障碍 checked/disabled、关闭后首页插槽消失、QuickJS 插件禁用。
-8. 外观：深浅色模式切换、三个辅助开关、重置后回到跟随系统且字号 100%。
-9. 宽屏（1200×800）：侧栏替代底部标签、MiniPlayer 右下角坐标（x=854, y=722, 宽 320, 高 56）。
+- 页面/流程：`App.test.tsx`、`Themes.test.tsx`、`Content.test.tsx`、`AiFlow.test.tsx`、`PluginsPage.test.tsx`（启动/导航/播放器/主题/插件/外观/宽屏布局、主题仓库与导入导出、内容与音乐宿主、AI/转写/学习流程、插件页迁移）。
+- 领域逻辑：`Theme.test.ts`、`src/ai/ai.test.ts`、`src/study/study.test.ts`、`src/transcript/transcript.test.ts`、`src/content/radio.test.ts`、`src/content/podcast.test.ts`、`src/plugins/core.test.ts`、`packaging.test.ts`、`platform.test.ts`、`src/platform/android.test.ts`。
+- 原生：`src/core-native.test.ts` 真实调用 `myt-core` nshm 的 Hash/Text/Format/Lyrics/Color/Radio/RadioEdit/Theme/Plugin。
+- Android 宿主 Kotlin JVM 单测：`HostLyricRulesTest` 等（`nsh/android-host/build.ps1 -Tests`）。
 
-## 8. 全端打包产物（2027-01-01 构建）
+## 7. 全端打包
 
-前置：安装 nsh CLI 0.12.0 及对应平台构建包到 `%LOCALAPPDATA%\nsh`（本机因直连 GitHub 超时，经 `gh-proxy.com` 镜像下载并做 SHA-256 校验）。
+前置：nsh CLI 0.12.0；Windows 额外需要 Inno Setup 6 才生成安装器；Android 需要 JDK 21、Android SDK（platform/build-tools 36）、NDK 28.2、Rust 目标 `aarch64-linux-android` / `armv7-linux-androideabi` / `x86_64-linux-android`、libclang。
 
 ```powershell
-# Windows（portable 目录 + zip；如已安装 Inno Setup 6 会额外生成安装器 exe）
+# Windows：目录 + zip + Inno Setup 安装器
 nsh package --target windows --icon assets/icon.svg --out dist\windows
 
-# Web（静态站点，含 wasm 运行时）
+# Web：静态站点（wasm 运行时）
 nsh package --target web --icon assets/icon.svg --out dist\web
 
-# Android（需 ANDROID_HOME / ANDROID_SDK_ROOT / JAVA_HOME）
-$env:ANDROID_HOME='D:\Android\Sdk'; $env:ANDROID_SDK_ROOT='D:\Android\Sdk'
+# Android：APK（本机示例环境，见下方说明）
 $env:JAVA_HOME='C:\Program Files\Eclipse Adoptium\jdk-21.0.12.8-hotspot'
-$env:Path="$env:JAVA_HOME\bin;$env:Path"
-nsh package --target android --icon assets/icon.svg --out dist\android
+$env:ANDROID_HOME='D:\Android\Sdk'; $env:ANDROID_SDK_ROOT='D:\Android\Sdk'
+$env:ANDROID_NDK_HOME='D:\JDK\ndk\28.2.13676358'; $env:ANDROID_NDK_ROOT=$env:ANDROID_NDK_HOME
+$env:LIBCLANG_PATH='<libclang.dll 所在目录>'
+$env:RUSTC='D:\rusttc\1.100.1-x86_64-pc-windows-msvc\bin\rustc.exe'   # 本机用户名含中文，NDK lld 无法打开非 ASCII sysroot 路径
+$env:Path="$env:USERPROFILE\.cargo\bin;$env:JAVA_HOME\bin;$env:LOCALAPPDATA\nsh\bin;$env:Path"
+nsh package --target android --abi arm64-v8a,armeabi-v7a,x86_64 --out dist\android
 ```
 
-产物：
+本机 Android 打包额外踩坑记录：
+
+1. nsh 默认向 `ANDROID_HOME/ndk` 找 NDK，本机 NDK 在 `D:\JDK\ndk\28.2.13676358`，需显式设 `ANDROID_NDK_HOME`/`ANDROID_NDK_ROOT`。
+2. `mt-core` 依赖 rquickjs，Android 交叉编译需要 Rust Android targets；用 `rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android` 安装。
+3. rquickjs 的 bindgen 需要 `libclang.dll`：本机通过 `pip install libclang` 获得并设 `LIBCLANG_PATH`。
+4. 用户名含中文导致 `ld.lld` 无法打开 `C:\Users\游梦\.rustup\...` 下的 std rlib；把工具链复制到纯 ASCII 路径 `D:\rusttc\...` 并用 `RUSTC` 指向该 `rustc.exe`。
+5. 首次构建会编译 nsh Android runner 与 mt-core（含 quickjs），耗时较长；`dist/` 已 gitignore。
+
+产物位置（集成构建）：
 
 | 平台 | 路径 | 说明 |
 | --- | --- | --- |
-| Windows | `nsh/dist/windows/MyTranscript-setup.exe`（约 10.7 MB）、`nsh/dist/windows/MyTranscript.zip`（约 13.2 MB）、`nsh/dist/windows/MyTranscript/MyTranscript.exe` | 安装器由 Inno Setup 6 生成（本机已装入 `%LOCALAPPDATA%\Programs\Inno Setup 6`）；zip 与目录为免安装便携版 |
-| Web | `nsh/dist/web/MyTranscript/`（`index.html` + 带 hash 资源，约 6.9 MB） | 静态站点，任意静态服务器/CDN 可部署；如配置 CSP 需允许 `script-src 'self' 'wasm-unsafe-eval'`、`img-src 'self' blob: data:` |
-| Android | `nsh/dist/android/MyTranscript.apk`（约 20.6 MB，arm64-v8a + armeabi-v7a） | 当前使用 debug 签名；上架用 `--keystore/--key-alias/--keystore-password` 或 `--format aab` |
+| Windows | `nsh/dist/windows/MyTranscript-setup.exe`、`MyTranscript.zip`、`MyTranscript/MyTranscript.exe` | Inno Setup 安装器 + 免安装便携版 |
+| Android | `nsh/dist/android/MyTranscript.apk` | arm64-v8a + armeabi-v7a + x86_64；当前 debug key 签名 |
+| Web | `nsh/dist/web/MyTranscript/`（及 `MyTranscript-web.zip`） | 任意静态服务器/CDN；CSP 需允许 `script-src 'self' 'wasm-unsafe-eval'`、`img-src 'self' blob: data:` |
+| Android 宿主库 | `nsh/android-host/prebuilt/nsh-android-host.aar`、`kotlin-stdlib.jar` | 改动 Kotlin 后用 `pwsh -File nsh/android-host/build.ps1 -Tests` 重新导出 |
 
-`dist/` 已加入 `nsh/.gitignore`，构建产物不入库。
+## 8. 已知限制与后续路线
 
-## 9. 已知限制与后续路线
+1. **QuickJS 脚本执行**：TS 侧 `QuickJsFallbackRuntime` 不可用；洛雪/QuickJS 插件可导入、校验、授权、管理，但真正执行脚本需通过 `registerQuickJsRuntime` 接入原生 QuickJS 运行时（`mt-core` 已带 rquickjs，可做 nshm 桥）。声明式插件与宿主桥注册的 provider/source 已可用。
+2. **AI/网络外部依赖**：LLM/翻译/词典/问答需要运行时网络与用户 Key，测试只注入假传输；真实网络在 nsh 各平台的可用性需真机验证。
+3. **ASR 与音视频解码**：原 `src/asr.rs`、`audiograph.rs`、`video.rs` 等本地解码/语音识别路径未迁；转写目前通过剪贴板字幕与示例数据工作。
+4. **桌面高级特性**：原浮窗字幕、桌面壁纸 WorkerW、SMTC、Ctrl+Alt+M/E/H 等依赖未全部接入；Windows 自动更新沿用旧 GitHub Release 流程，尚未接 nsh updater 签名清单。
+5. **分享卡片**：仅 SVG/文本与文件保存，未做 PNG 光栅化；年度回顾当前显示明确标注的示例数据，真实收听历史需接入主流程聚合。
+6. **AI 纯逻辑未接 UI**：跨集问答资料库、智能规则、广告自动跳过、说话人重命名、知识库导出规则已实现并有单测，但缺对应真实数据源/界面。
+7. **宿主验证**：Android 真机（HyperOS 焦点通知/AOD 歌词、后台保活、小组件、返回手势、边到边）、Windows 安装器安装后运行、Web 真实浏览器 wasm 音频需回归验收；本轮以 headless 测试、桌面短启动与打包成功为准。
+8. **Linux/macOS/iOS**：nsh CLI 支持对应 target，但本机无各宿主工具链，未产出安装包。
+9. **性能/警告**：`syncRuntimeTheme` 与 `MusicHome.loadHome` 在 effect 内写信号会在 debug 构建产生 nsh 警告，建议后续改为 `computed`/事件写入；`LyricsView` 仍随 250ms tick 重算当前行。
 
-- **Android 原生宿主桥接**：前台服务保活、通知栏播控、桌面小组件、锁屏/灵动岛/AOD 歌词尚未迁移（当前 APK 为纯 TSX 壳 + 系统媒体会话基础能力）。
-- **Rust native module**：插件 JS 运行时、宿主私钥签名校验、mt-core 的 FLAC/转码/下载等能力尚未接入 nsh 工程；目前插件为声明式 + QuickJS 清单占位，播放仅流媒体 URL 与内置 mp3。
-- **Windows 安装器**：已在本机装入 Inno Setup 6（per-user），同一打包命令会直接产出 `MyTranscript-setup.exe`；CI 或其他机器需要先安装 Inno Setup 6。
-- **Linux / macOS / iOS**：nsh CLI 支持，但需对应宿主系统（macOS 需 Xcode 签名，Linux 需 GTK 依赖）才能打包，本轮未产出。
-- **真机验证**：headless 测试覆盖逻辑与布局坐标，Android 真机手感（音频焦点、后台保活、系统返回手势、字体缩放）仍需真机回归。
-- **性能**：已隔离播放进度高频重建；`LyricsView` 仍在每秒 4 次的 tick 上重算当前行，后续可在 store 中暴露只含「当前行索引」的派生信号进一步减少重绘。
+## 9. 迁移经验
 
-## 10. 迁移经验（给后续维护者）
-
-- 写新页面前先判断：组件体里读到的信号 = 整个组件重建。把「输入/拖动/高频动画」留在稳定外层，把「派生数据」下沉到叶子组件。
-- 不要在组件体里解构组件参数后再期望响应式更新；用 `props.xxx` 在返回的渲染函数里读取。
-- 使用 `nsh test` 的 `layoutTree()` 校验位置/尺寸（`viewStyle()` 只给出颜色/透明度/圆角/边框/阴影，不含 position/right/width 等）。
-- `Switch`/`Slider` 无默认尺寸，务必显式设置宽高并验证 `accessibility()` 与 `press()` 可用。
+- 输入框保持稳定外层，否则响应式重建会丢焦点/丢字。
+- `Switch`/`Slider` 显式尺寸，headless 测试要断言 `accessibility()` 与 `press()`。
+- 共享文件（`App.tsx`、`store.ts`、`nsh.json`）是并行工作流的主要冲突点；集成时按语义合并：屏幕路由/导入取并集、`ScreenId` 取并集、`nsh.json` 合并依赖+能力+单实例、`store.ts` 保留全部导入与持久化键。
+- 持久化键升级要保留旧键读取路径并在迁移后写回；主题测试曾硬编码 v1 键，集成统一到 `STATE_KEY` v2。
+- Android 交叉编译在 Windows 中文用户名下要注意 NDK/lld 的 ASCII 路径限制。
