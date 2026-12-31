@@ -25,6 +25,26 @@ test("AI assistant: local overview, mindmap and unconfigured ask state", async (
   expect(app.texts()).toContain("已保存");
 });
 
+test("AI settings page shows persisted config loaded after bootstrap", async () => {
+  const app = await open("./App.tsx", {
+    storage: {
+      "mt.nsh.ai.config": JSON.stringify({
+        llm: { provider: "deepseek", endpoint: "https://api.deepseek.com/v1", key: "sk-seeded", model: "deepseek-chat" },
+        translate: {},
+        lang: "简体中文",
+        studyTarget: "简体中文",
+      }),
+    },
+  });
+  await app.press("id:nav-me");
+  await app.waitFor("id:row-ai-settings");
+  await app.press("id:row-ai-settings");
+  await app.waitFor("id:ai-settings-key");
+  expect(app.value("id:ai-settings-key")).toBe("sk-seeded");
+  expect(app.value("id:ai-settings-model")).toBe("deepseek-chat");
+  expect(app.accessibility("id:ai-settings-provider-deepseek")?.selected).toBe(true);
+});
+
 test("transcript & share card pages: stats, export actions and preview", async () => {
   const app = await open("./App.tsx");
   await app.press("id:nav-me");
