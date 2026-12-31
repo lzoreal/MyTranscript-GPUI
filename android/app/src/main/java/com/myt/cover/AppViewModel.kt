@@ -280,6 +280,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val asrRepository = OfflineAsrRepository(app)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val transportSkipHandler: (Int) -> Unit = { delta -> mainHandler.post { skipFromTransport(delta) } }
+    /**
+     * 表现力主题注册的切歌解析：主题使用自己的手动队列 / 随机模式时由它接管上一首下一首；
+     * 返回 true 表示已处理。卸载或切回经典主题时由桥接层摘除。
+     */
+    var expressiveTransportSkip: ((Int) -> Boolean)? = null
     /** 宿主（MainActivity）是否处于 STARTED 可见态；驱动 500ms 播放 tick 的前台节奏。 */
     private var hostStarted = false
     private var tickJob: Job? = null
@@ -2867,7 +2872,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             playStation(next)
             return
         }
-        skipEpisode(delta)
+        resolveTransportSkip(delta, expressiveTransportSkip, ::skipEpisode)
+    }
+
+    /** 桥接层卸载时摘除自己注册的切歌解析，避免切回经典主题后仍走旧队列。 */
+    fun clearExpressiveTransportSkip(handler: (Int) -> Boolean) {
+        if (expressiveTransportSkip === handler) expressiveTransportSkip = null
     }
 
     /** 底栏展开态胶囊右侧的「下一集」：直播时切到下一家电台，点播时切到下一集。 */
@@ -3246,6 +3256,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
         fun glassQualityLabel(key: String): String = GlassQuality.fromKey(key).label
     }
+}
+
+/**
+ * 点播切歌路由：主题注册了解析（Expressive 手动队列 / 随机模式）时优先交给它；
+ * 未注册或未处理（返回 false）时退回经典单集/音乐队列语义。返回是否由主题解析接管。
+ */
+internal fun resolveTransportSkip(
+    delta: Int,
+    expressive: ((Int) -> Boolean)?,
+    fallback: (Int) -> Unit,
+): Boolean {
+    if (expressive?.invoke(delta) == true) return true
+    fallback(delta)
+    return false
 }
 
 

@@ -246,9 +246,21 @@ class ExpressiveBridge internal constructor(
     private val vm: AppViewModel,
     private val app: Context,
 ) {
+    /** 通知栏 / 蓝牙切歌键：主题激活时由表现力队列与随机模式接管。 */
+    private val transportSkip: (Int) -> Boolean = { delta ->
+        skipEpisode(delta)
+        true
+    }
+
     init {
         ExpressivePrefs.ensure(app)
         ThemeStore.ensure(app)
+        vm.expressiveTransportSkip = transportSkip
+    }
+
+    /** 主题宿主离开组合时摘除切歌接管（切回经典主题走原语义）。 */
+    fun release() {
+        vm.clearExpressiveTransportSkip(transportSkip)
     }
 
     private val dateLabel: String = SimpleDateFormat("M月d日 EEEE", Locale.CHINESE).format(Date())
@@ -3861,6 +3873,9 @@ fun ExpressiveThemeHost(
     val context = LocalContext.current
     val appContext = context.applicationContext
     val bridge = remember(vm, appContext) { ExpressiveBridge(vm, appContext) }
+    DisposableEffect(bridge) {
+        onDispose { bridge.release() }
+    }
     val sysDark = isSystemInDarkTheme()
     val state = bridge.state.copy(systemDark = sysDark)
 
