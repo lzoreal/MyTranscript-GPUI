@@ -106,7 +106,7 @@ import { nativeMediaHostActive } from "./platform/android";
 // ---------- Navigation ----------
 
 export type TabId = "home" | "radio" | "library" | "me";
-export type ScreenId = "main" | "player" | "themes" | "plugins" | "appearance" | "about" | "music" | "ai" | "transcript" | "study" | "year-end" | "share" | "ai-settings";
+export type ScreenId = "main" | "player" | "themes" | "plugins" | "appearance" | "about" | "music" | "ai" | "transcript" | "study" | "year-end" | "share" | "ai-settings" | "rules";
 export type Appearance = "system" | "light" | "dark";
 
 export const tab = signal<TabId>("home");

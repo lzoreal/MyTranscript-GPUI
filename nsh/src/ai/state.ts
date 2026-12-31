@@ -9,6 +9,7 @@ import { ExcerptStore, captureExcerpt, type Excerpt } from "../study/excerpts";
 import { parseTranscript, docFromLines, importExperiment, type Doc, type Cue } from "../transcript/document";
 import { loadTranscriptPack, saveTranscriptPack, type TranscriptMeta } from "../transcript/persist";
 import { archiveEpisode, parseArchivedList, type ArchivedEp } from "../ai/library";
+import { bootstrapRules } from "../ai/rules_state";
 import { localDate } from "../study/listening";
 import { DEMO_TRANSCRIPT } from "../data/content";
 import { playDemo, track, showToast } from "../store";
@@ -67,6 +68,9 @@ export async function bootstrapAiState(): Promise<void> {
   try {
     const rawLib = await loadJSON<any>(kv, KEYS.library, null);
     if (rawLib) archivedTranscripts.set(parseArchivedList(rawLib));
+  } catch {}
+  try {
+    await bootstrapRules();
   } catch {}
 }
 

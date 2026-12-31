@@ -39,6 +39,26 @@ test("AI library: empty state without real transcripts and entry to transcript p
   expect(app.texts("id:transcript-title")[0]).toBe("夜航");
 });
 
+test("smart rules page: list, toggle, priority and applied effect controls", async () => {
+  const app = await open("./App.tsx");
+  await app.press("id:nav-me");
+  await app.waitFor("id:row-rules");
+  await app.press("id:row-rules");
+  await app.waitFor("id:rule-row-0");
+  expect(app.texts("id:rule-name-0")[0]).toBe("最近未听");
+  expect(app.texts("id:rule-summary-0")[0]).toContain("近 30 天");
+  expect(app.texts("id:rule-applied-0")[0]).toContain("命中");
+  await app.press("id:rule-down-0");
+  expect(app.texts("id:rule-name-0")[0]).toBe("短集优先");
+  await app.press("id:rule-toggle-0");
+  expect(app.texts("id:rule-off-0")[0]).toBe("未启用");
+  await app.press("id:rule-sort-1");
+  expect(app.texts("id:rule-summary-1")[0]).toContain("最早优先");
+  await app.press("id:rules-add");
+  await app.waitFor("id:rule-row-2");
+  expect(app.texts("id:rule-name-2")[0]).toBe("规则 3");
+});
+
 test("transcript & share card pages: stats, export actions and preview", async () => {
   const app = await open("./App.tsx");
   await app.press("id:nav-me");

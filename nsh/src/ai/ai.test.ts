@@ -18,7 +18,7 @@ import { analyzeAds, applyAdEdits, mergeAdRanges, parseAiAds, promoHit, skipAllo
 import { EpisodeAcc, parseAnswer, parseChapters, parseCurrent, parseEpisode, parseQuotes, splitChunks, studyAskContext, askSuggestions } from "./study_ai";
 import { buildMindMap, mindmapMarkdown, mindmapSvg } from "./mindmap";
 import { extractMentions, parseOverview, sampleLines } from "./overview";
-import { applyRule, cycleDays, cycleLen, nextInSameShow, presetRule, ruleMatches, ruleSummary } from "./rules";
+import { applyRule, cycleDays, cycleLen, cycleLimit, defaultRuleEntries, moveRuleAt, nextSort, nextStatus, nextInSameShow, parseRuleEntries, patchRuleAt, presetRule, removeRuleAt, ruleMatches, ruleSummary, toggleRuleAt, addRuleEntry } from "./rules";
 import { archiveEpisode, hitSourceLine, isSampleEpisode, libraryCorpus, parseArchivedList, uniqueLibraryHits } from "./library";
 import { docFromLines } from "../transcript/document";
 
@@ -225,4 +225,49 @@ test("library: corpus excludes sample, archives replaced transcripts and dedupes
   expect(hitSourceLine(libAsk.hits[0])).toContain("· 0:00");
   const cite = splitLibraryCitations("讲了 Rust [硬地骇客 0:00]");
   expect(cite[cite.length - 1][1]![0]).toBe("硬地骇客");
+});
+
+test("rules: default entries, enable/priority/edit and persistence codec", () => {
+  const defs = defaultRuleEntries();
+  expect(defs.length).toBe(2);
+  expect(defs[0].rule.name).toBe("最近未听");
+  expect(defs[0].rule.days).toBe(30);
+  expect(defs[1].rule.sort).toBe("shortest");
+
+  let list = addRuleEntry(defs);
+  expect(list.length).toBe(3);
+  expect(list[2].rule.id).toBe(3);
+  expect(list[2].rule.name).toBe("规则 3");
+
+  list = moveRuleAt(list, 2, -1);
+  expect(list[1].rule.id).toBe(3);
+  expect(moveRuleAt(list, 0, -1)).toBe(list);
+
+  list = toggleRuleAt(list, 1);
+  expect(list[1].enabled).toBe(false);
+  expect(list[0].enabled).toBe(true);
+
+  list = patchRuleAt(list, 0, (r) => { r.status = nextStatus(r.status); cycleDays(r); cycleLen(r); cycleLimit(r); });
+  expect(list[0].rule.status).toBe("in_progress");
+  expect(list[0].rule.days).toBe(90);
+  expect(list[0].rule.max_min).toBe(20);
+  expect(list[0].rule.limit).toBe(10);
+  expect(ruleSummary(list[0].rule)).toContain("近 90 天");
+
+  list = removeRuleAt(list, 1);
+  expect(list.length).toBe(2);
+
+  const raw = JSON.parse(JSON.stringify(list));
+  const parsed = parseRuleEntries(raw)!;
+  expect(parsed.length).toBe(2);
+  expect(parsed[0].rule.status).toBe("in_progress");
+  expect(parsed[0].rule.limit).toBe(10);
+  expect(parsed[1].rule.name).toBe("短集优先");
+  expect(parseRuleEntries("nope")).toBeNull();
+  const sanitized = parseRuleEntries([{ rule: { id: -1, name: "", status: "bogus", sort: "bogus", days: 99999, shows: ["a", 3] }, enabled: false }, null, 42])!;
+  expect(sanitized[0].rule.status).toBe("unplayed");
+  expect(sanitized[0].rule.days).toBe(3650);
+  expect(sanitized[0].rule.shows).toEqual(["a"]);
+  expect(sanitized[0].enabled).toBe(false);
+  expect(sanitized.length).toBe(1);
 });
