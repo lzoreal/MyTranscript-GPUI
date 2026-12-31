@@ -230,13 +230,29 @@ object PluginMusicHome {
         return first(v, "lyrics", "lrc")
     }
 
-    /** 依次尝试已启用的落雪音源取播放直链。 */
+    /** 依次尝试已启用的落雪音源取播放直链；归档免费音频由音乐首页插件自身直出。 */
     fun resolveStream(context: Context, track: MusicTrack): String {
+        val client = PluginHostClient.shared(context)
+        if (track.source == "archive" || track.provider == "archive") {
+            val id = pluginId ?: error("音乐首页插件未启用")
+            val args = JSONObject()
+                .put("id", id)
+                .put("method", "sources.getStream")
+                .put("params", JSONObject().put("track", track.payload()).put("quality", "standard"))
+            val res = client.call("invoke", args, 20_000)
+            if (!res.optBoolean("ok")) error(res.optString("error", "音源没有返回可播放地址"))
+            val value = res.opt("value") as? JSONObject ?: error("音源没有返回可播放地址")
+            val url = first(value, "url", "streamUrl")
+            if (url.startsWith("https://")) {
+                Log.w("MTMusicDebug", "resolve $id archive ok track=${track.id}")
+                return url
+            }
+            error(if (url.isNotEmpty()) "音源返回的播放地址必须使用 HTTPS" else "音源没有返回可播放地址")
+        }
         if (lxIds.isEmpty()) refresh(context)
         val ids = lxIds
         if (ids.isEmpty()) error("没有启用的落雪音源插件")
         var last = "音源没有返回可播放地址"
-        val client = PluginHostClient.shared(context)
         val params = JSONObject()
             .put("track", track.payload())
             .put("quality", "standard")

@@ -2196,6 +2196,121 @@ async function qqLyrics(auth, info) {
   return { lyrics: decodeMaybeBase64(data.lyric || ""), translation: decodeMaybeBase64(data.trans || ""), provider: "qq" };
 }
 
+const ARCHIVE_COLLECTIONS = [
+  { id: "librivoxaudio", name: "有声书" },
+  { id: "opensource_audio", name: "开源音频" },
+  { id: "netlabels", name: "独立厂牌" },
+  { id: "audio_music", name: "音乐" },
+];
+
+function archiveText(value) {
+  if (Array.isArray(value)) return value.map(archiveText).filter(Boolean).join(" / ");
+  return value === undefined || value === null ? "" : String(value).trim();
+}
+
+async function archiveGetJson(url) {
+  if (!String(url).startsWith("https://")) throw new Error("音频接口必须使用 HTTPS");
+  const res = await req("GET", url, {});
+  if (res.status < 200 || res.status >= 300) throw new Error("音频接口返回 " + res.status);
+  return jsonBody(res);
+}
+
+async function archiveSearchDocs(query, sort, rows) {
+  const terms = [];
+  const q = String(query || "").trim();
+  if (q) terms.push(q);
+  if (sort === "date") terms.push("sort:date desc");
+  else if (sort === "downloads") terms.push("sort:downloads desc");
+  const fields = ["identifier", "title", "creator", "description", "year", "downloads"]
+    .map((f) => "fl[]=" + encodeURIComponent(f)).join("&");
+  const url = "https://archive.org/advancedsearch.php?q=" +
+    encodeURIComponent(terms.join(" AND ") || "*:*") + "&" + fields +
+    "&rows=" + encodeURIComponent(String(rows || 20)) + "&page=1&output=json";
+  const data = await archiveGetJson(url);
+  const docs = data && data.response && Array.isArray(data.response.docs) ? data.response.docs : [];
+  return docs.filter((doc) => archiveText(doc && doc.identifier));
+}
+
+async function archiveMetadata(identifier) {
+  const id = String(identifier || "").trim();
+  if (!id) throw new Error("缺少音频条目标识");
+  return await archiveGetJson("https://archive.org/metadata/" + encodeURIComponent(id));
+}
+
+function archiveCover(identifier) {
+  return identifier ? "https://archive.org/services/img/" + encodeURIComponent(identifier) : "";
+}
+
+function archiveWorkFromDoc(doc) {
+  const identifier = archiveText(doc && doc.identifier);
+  const title = archiveText(doc && doc.title) || identifier;
+  return {
+    id: identifier,
+    title,
+    artist: archiveText(doc && doc.creator),
+    album: archiveText(doc && doc.year),
+    cover: archiveCover(identifier),
+    stream: "",
+    duration_seconds: null,
+  };
+}
+
+function archiveAudioFiles(meta) {
+  const identifier = archiveText(meta && meta.identifier) || archiveText(meta && meta.metadata && meta.metadata.identifier);
+  const itemTitle = archiveText(meta && meta.metadata && meta.metadata.title) || identifier;
+  const creator = archiveText(meta && meta.metadata && meta.metadata.creator);
+  const files = Array.isArray(meta && meta.files) ? meta.files : [];
+  const out = [];
+  for (const file of files) {
+    const name = archiveText(file && file.name);
+    if (!/\.(mp3|m4a|ogg|opus|flac)$/i.test(name)) continue;
+    const format = archiveText(file && file.format).toLowerCase();
+    if (format.indexOf("64kbps") >= 0 || format.indexOf("64 kbps") >= 0) continue;
+    const seconds = Math.round(Number(archiveText(file && file.length)) || 0);
+    out.push({
+      identifier,
+      name,
+      title: archiveText(file && file.title) || name.replace(/\.[^.]+$/, ""),
+      artist: archiveText(file && file.artist) || creator,
+      album: itemTitle,
+      cover: archiveCover(identifier),
+      stream: "https://archive.org/download/" + encodeURIComponent(identifier) + "/" +
+        name.split("/").map(encodeURIComponent).join("/"),
+      duration_seconds: seconds > 0 ? seconds : null,
+    });
+  }
+  return out;
+}
+
+function archiveMime(name) {
+  const ext = String(name || "").toLowerCase().split(".").pop();
+  if (ext === "m4a") return "audio/mp4";
+  if (ext === "ogg" || ext === "opus") return "audio/ogg";
+  if (ext === "flac") return "audio/flac";
+  return "audio/mpeg";
+}
+
+function archivePlaylist(id, name) {
+  return { id, provider: "archive", name, coverUrl: "", trackCount: 0, creator: "Internet Archive" };
+}
+
+function archiveMusicTrack(doc) {
+  const identifier = archiveText(doc && doc.identifier);
+  const title = archiveText(doc && doc.title) || identifier;
+  const artist = archiveText(doc && doc.creator);
+  return {
+    id: "archive:" + identifier,
+    source: "archive",
+    provider: "archive",
+    info: { identifier, name: title, singer: artist, albumName: "Internet Archive", interval: "0" },
+    title,
+    artist,
+    album: "Internet Archive",
+    coverUrl: archiveCover(identifier),
+    duration: 0,
+  };
+}
+
 music.register({
   async accounts() {
     const out = [];
@@ -2215,6 +2330,14 @@ music.register({
         avatarUrl: auth ? auth.avatarUrl || "" : "",
       });
     }
+    out.push({
+      provider: "archive",
+      label: "免费音频",
+      loggedIn: true,
+      uid: "archive",
+      nickname: "Internet Archive",
+      avatarUrl: "",
+    });
     return { accounts: out };
   },
 
@@ -2242,6 +2365,9 @@ music.register({
 
   async playlists(payload) {
     const provider = String((payload && payload.provider) || "").toLowerCase();
+    if (provider === "archive") {
+      return { provider, items: ARCHIVE_COLLECTIONS.map((c) => archivePlaylist(c.id, c.name)) };
+    }
     const auth = getAuth(provider);
     if (!auth) throw new Error("请先登录" + (provider === "netease" ? "网易云音乐" : "QQ 音乐"));
     if (provider === "netease") return { provider, items: await neteasePlaylists(auth) };
@@ -2251,6 +2377,9 @@ music.register({
 
   async recommended(payload) {
     const provider = String((payload && payload.provider) || "").toLowerCase();
+    if (provider === "archive") {
+      return { provider, items: ARCHIVE_COLLECTIONS.map((c) => archivePlaylist(c.id, c.name)) };
+    }
     const auth = getAuth(provider);
     if (provider === "netease") return { provider, items: await neteaseRecommended(auth) };
     if (provider === "qq") return { provider, items: await qqRecommended(auth) };
@@ -2260,8 +2389,12 @@ music.register({
   async playlistTracks(payload) {
     const provider = String((payload && payload.provider) || "").toLowerCase();
     const id = String((payload && payload.id) || "");
-    const auth = getAuth(provider);
     if (!id) throw new Error("缺少歌单 ID");
+    if (provider === "archive") {
+      const docs = await archiveSearchDocs("collection:" + id, "", 20);
+      return { provider, items: docs.map(archiveMusicTrack) };
+    }
+    const auth = getAuth(provider);
     if (provider === "netease") return { provider, items: await neteasePlaylistTracks(auth, id) };
     if (provider === "qq") return { provider, items: await qqPlaylistTracks(auth, id) };
     throw new Error("不支持的登录平台：" + provider);
@@ -2272,6 +2405,7 @@ music.register({
     const track = payload && payload.track && typeof payload.track === "object" ? payload.track : {};
     const info = track.info && typeof track.info === "object" ? track.info : {};
     const auth = getAuth(provider);
+    if (provider === "archive") return { lyrics: "", translation: "", provider: "archive" };
     if (provider === "netease") {
       const id = String(info.id || track.id || "").replace(/^wy:/, "");
       return await neteaseLyrics(auth, id);
@@ -2284,6 +2418,10 @@ music.register({
     const query = String((payload && payload.query) || "").trim();
     const provider = String((payload && payload.provider) || "netease").toLowerCase();
     if (!query) return { provider, items: [] };
+    if (provider === "archive") {
+      const docs = await archiveSearchDocs(query, "", 20);
+      return { provider, items: docs.map(archiveMusicTrack) };
+    }
     const auth = getAuth(provider);
     if (provider === "netease") return { provider, items: await searchNetease(query, auth) };
     if (provider === "qq") return { provider, items: await searchQq(query, auth) };
@@ -2338,4 +2476,108 @@ export const __test = {
   neteaseCover,
 };
 
-export default {};
+export default {
+  async activate(ctx) {
+    ctx.sources.register({
+      async search(query, options) {
+        const q = String(query || "").trim();
+        if (!q) return { items: [] };
+        const rows = Number(options && options.limit) || 20;
+        const sort = String((options && options.sort) || "default");
+        const docs = await archiveSearchDocs(q, sort, Math.min(Math.max(rows, 1), 50));
+        return { items: docs.map(archiveWorkFromDoc) };
+      },
+
+      async getDetail(id) {
+        const identifier = String(id || "").trim();
+        const meta = await archiveMetadata(identifier);
+        const title = archiveText(meta && meta.metadata && meta.metadata.title) || identifier;
+        const creator = archiveText(meta && meta.metadata && meta.metadata.creator);
+        return {
+          id: identifier,
+          title,
+          artist: creator,
+          album: archiveText(meta && meta.metadata && meta.metadata.year),
+          cover: archiveCover(identifier),
+          stream: "",
+          tracks: archiveAudioFiles(meta).map((file) => ({
+            id: identifier + "/" + file.name,
+            work_id: identifier,
+            title: file.title,
+            artist: file.artist || creator,
+            album: title,
+            cover: archiveCover(identifier),
+            stream: file.stream,
+            duration: file.duration_seconds || 0,
+            duration_seconds: file.duration_seconds,
+          })),
+        };
+      },
+
+      async getTracks(workId) {
+        const identifier = String(workId || "").trim();
+        const meta = await archiveMetadata(identifier);
+        return {
+          items: archiveAudioFiles(meta).map((file) => ({
+            id: identifier + "/" + file.name,
+            work_id: identifier,
+            title: file.title,
+            artist: file.artist,
+            album: file.album,
+            cover: file.cover,
+            stream: file.stream,
+            duration: file.duration_seconds || 0,
+            duration_seconds: file.duration_seconds,
+          })),
+        };
+      },
+
+      async getStream(track, quality) {
+        let raw = String((track && track.id) || "");
+        if (raw.startsWith("archive:")) raw = raw.slice(8);
+        if (!raw) throw new Error("缺少音频轨道 ID");
+        if (raw.indexOf("/") >= 0) {
+          const slash = raw.indexOf("/");
+          const identifier = raw.slice(0, slash);
+          const name = raw.slice(slash + 1);
+          return {
+            url: "https://archive.org/download/" + encodeURIComponent(identifier) + "/" +
+              name.split("/").map(encodeURIComponent).join("/"),
+            mime: archiveMime(name),
+            quality: quality || "standard",
+          };
+        }
+        const meta = await archiveMetadata(raw);
+        const files = archiveAudioFiles(meta);
+        if (!files.length) throw new Error("该音频条目没有可播放文件");
+        return { url: files[0].stream, mime: archiveMime(files[0].name), quality: quality || "standard" };
+      },
+
+      async getLyrics() {
+        return null;
+      },
+
+      async getCover(track) {
+        let raw = String((track && track.id) || "");
+        if (raw.startsWith("archive:")) raw = raw.slice(8);
+        const identifier = raw.split("/")[0];
+        return { url: archiveCover(identifier) };
+      },
+
+      async getPlaylists(query) {
+        const q = String(query || "").trim();
+        const all = ARCHIVE_COLLECTIONS.map((c) => ({
+          id: "collection:" + c.id,
+          title: c.name,
+          artist: "Internet Archive",
+          album: "",
+          cover: "",
+          stream: "",
+        }));
+        if (!q) return { items: all };
+        const matched = all.filter((item) => item.title.indexOf(q) >= 0);
+        return { items: matched.length ? matched : all };
+      },
+    });
+  },
+};

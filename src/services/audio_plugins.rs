@@ -1,7 +1,7 @@
-//! 音源插件服务（Windows）：内置清单、HTTPS JSON 抓取、作品/音轨解析与播放条目构造。
+//! 音源插件服务（Windows）：历史声明式 HTTPS JSON 音源的抓取、作品/音轨解析与播放条目构造。
 //!
-//! 清单协议与 Android 共用 `assets/audio-plugins/*.json` 及 `mt-core::audio_plugins` 的纯解析；
-//! 不执行第三方 JS，网络出口统一 HTTPS + 响应大小上限。播放音源只由插件管理统一接入，不再从本地目录导入。
+//! 清单协议由 `mt-core::audio_plugins` 解析；应用不再内置任何音源，音源全部来自插件管理，
+//! 网络出口统一 HTTPS + 响应大小上限。播放音源只由插件管理统一接入，不再从本地目录导入。
 
 use std::io::Read;
 use std::time::Duration;
@@ -11,35 +11,6 @@ use mt_core::audio_plugins::{
     self as ap, AudioPluginDoc, AudioSourceSpec, AudioTrack, AudioWork, MAX_AUDIO_RESPONSE_BYTES,
 };
 use serde_json::Value;
-
-const BUILTIN_RAW: [(&str, &str); 3] = [
-    (
-        "librivox",
-        include_str!("../../assets/audio-plugins/librivox.json"),
-    ),
-    (
-        "openverse",
-        include_str!("../../assets/audio-plugins/openverse.json"),
-    ),
-    (
-        "archive-music",
-        include_str!("../../assets/audio-plugins/archive-music.json"),
-    ),
-];
-
-pub fn builtin() -> Vec<AudioPluginDoc> {
-    BUILTIN_RAW
-        .iter()
-        .filter_map(|(_, raw)| ap::parse_plugin_doc(raw).ok())
-        .collect()
-}
-
-pub fn builtin_ids() -> Vec<String> {
-    BUILTIN_RAW
-        .iter()
-        .map(|(id, _)| (*id).to_string())
-        .collect()
-}
 
 fn validate_https_url(url: &str) -> Result<(), String> {
     if !url.starts_with("https://") {
@@ -189,58 +160,4 @@ pub fn episode_for_track(
         track.duration_seconds,
         &desc,
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn builtin_manifests_load_and_cover_both_media() {
-        let list = builtin();
-        assert_eq!(list.len(), 3);
-        assert!(
-            list.iter()
-                .any(|p| p.audio_source.as_ref().unwrap().media == ap::MEDIA_MUSIC)
-        );
-        assert!(
-            list.iter()
-                .any(|p| p.audio_source.as_ref().unwrap().media == ap::MEDIA_AUDIOBOOK)
-        );
-        let ids: Vec<_> = list.iter().map(|p| p.id.as_str()).collect();
-        assert!(ids.contains(&"librivox"));
-        assert!(ids.contains(&"openverse"));
-        assert!(ids.contains(&"archive-music"));
-    }
-
-    #[test]
-    fn builtin_librivox_episode_requires_https_stream() {
-        let p = builtin().into_iter().find(|p| p.id == "librivox").unwrap();
-        let work = AudioWork {
-            plugin_id: "librivox".into(),
-            id: "1".into(),
-            title: "Book".into(),
-            artist: "Author".into(),
-            album: String::new(),
-            cover: String::new(),
-            stream: String::new(),
-            duration_seconds: None,
-        };
-        assert!(episode_for_work(&p, &work).is_none());
-        let track = AudioTrack {
-            plugin_id: "librivox".into(),
-            work_id: "1".into(),
-            id: "2".into(),
-            title: "Chapter".into(),
-            artist: "Reader".into(),
-            album: String::new(),
-            cover: String::new(),
-            stream: "https://archive.org/download/x/1.mp3".into(),
-            duration_seconds: Some(60),
-        };
-        let ep = episode_for_track(&p, &work, &track).unwrap();
-        assert_eq!(ep.audio_url, "https://archive.org/download/x/1.mp3");
-        assert_eq!(ep.seconds, 60);
-        assert!(ep.show.contains("LibriVox"));
-    }
 }

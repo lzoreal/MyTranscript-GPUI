@@ -1,6 +1,6 @@
 //! 音源页：声明式音源插件（音乐 / 有声书）的搜索、作品详情与就地播放。
 //!
-//! 与 Android `ExpressiveAudioSources` 对齐同一份插件协议与内置清单：
+//! 与 Android 对齐同一份插件协议：音源全部来自插件，不再内置任何音源；
 //! 搜索 → 作品；作品可直出音频则直接播，否则拉详情列出音轨。播放复用全局队列 / 迷你条，
 //! 合成条目只进播放队列，不写入订阅或播客库。
 
@@ -21,15 +21,7 @@ use crate::ui;
 
 impl AppState {
     fn audio_list_all() -> Vec<AudioPluginDoc> {
-        let mut all = ap::builtin();
-        let mut known: std::collections::HashSet<String> =
-            all.iter().map(|p| p.id.clone()).collect();
-        for plugin in pa::platform_audio_plugins() {
-            if known.insert(plugin.id.clone()) {
-                all.push(plugin);
-            }
-        }
-        all
+        pa::platform_audio_plugins()
     }
 
     fn audio_ensure_plugins(&mut self) {

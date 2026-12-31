@@ -1,7 +1,7 @@
 //! 桌面插件平台服务：插件宿主进程生命周期、安装 / 启用 / 权限确认与面板状态。
 //!
 //! 业务逻辑都在 `mt-plugin-manager`；这里只负责桌面端目录布局、宿主二进制定位、
-//! 内置示例插件落盘与设置页需要的临时确认状态。
+//! 内嵌音乐首页插件落盘与设置页需要的临时确认状态。
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -12,10 +12,6 @@ use mt_plugin_manager::{
     ManagerConfig, ManagerError, OverlayMount, Permission, PluginManager, PluginSummary, UiNode,
 };
 
-const SAMPLE_ID: &str = "archive-audio";
-const SAMPLE_MANIFEST: &str =
-    include_str!("../../assets/plugin-samples/archive-audio/manifest.json");
-const SAMPLE_ENTRY: &str = include_str!("../../assets/plugin-samples/archive-audio/main.mjs");
 const MUSIC_HOME_ID: &str = "music-home";
 const MUSIC_HOME_MANIFEST: &str =
     include_str!("../../assets/plugin-samples/music-home/manifest.json");
@@ -334,30 +330,6 @@ pub fn install_music_home_sample() -> Result<PluginSummary, String> {
         set_error(message.clone());
         message
     })
-}
-
-pub fn install_sample() -> Result<PluginSummary, String> {
-    clear_error();
-    let manager = start()?;
-    let staging = crate::store::dir()
-        .join("plugin-staging")
-        .join(format!("{SAMPLE_ID}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&staging);
-    std::fs::create_dir_all(&staging).map_err(|e| format!("创建示例暂存目录失败：{e}"))?;
-    let write = || -> Result<(), String> {
-        std::fs::write(staging.join("manifest.json"), SAMPLE_MANIFEST)
-            .map_err(|e| format!("写入示例清单失败：{e}"))?;
-        std::fs::write(staging.join("main.mjs"), SAMPLE_ENTRY)
-            .map_err(|e| format!("写入示例脚本失败：{e}"))?;
-        Ok(())
-    };
-    let result = write().and_then(|_| {
-        manager
-            .install_from_dir(&staging)
-            .map_err(|e| e.to_string())
-    });
-    let _ = std::fs::remove_dir_all(&staging);
-    result
 }
 
 pub fn enable(id: &str, granted: &[Permission]) -> Result<(), String> {

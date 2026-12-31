@@ -83,8 +83,8 @@ private fun exRobolectric(): Boolean =
         Build.PRODUCT?.contains("robolectric", ignoreCase = true) == true
 
 /**
- * 设置 · 插件管理：在线插件仓库 + 内置音源开关 + 插件平台宿主插件 + 历史声明式插件。
- * 播放音源只从这里管理；页面不提供外部音源文件导入入口。
+ * 设置 · 插件管理：在线插件仓库 + 已安装插件（宿主插件 + 历史声明式插件）。
+ * 音源不再单独管理，全部由插件提供。
  */
 @Composable
 internal fun ExPluginManagementSections(state: ExUiState, send: (ExIntent) -> Unit) {
@@ -272,22 +272,6 @@ internal fun ExPluginManagementSections(state: ExUiState, send: (ExIntent) -> Un
                 modifier = Modifier.padding(start = 2.dp, bottom = 8.dp).testTag("ex-plugin-repo-action-error"),
             )
         }
-    }
-
-    Spacer(Modifier.height(20.dp))
-    ExSetSection("内置音源") {
-        state.extras.builtinAudioPlugins.forEach { plugin ->
-            ExSetSwitch(
-                label = "${plugin.name} · v${plugin.version}",
-                checked = plugin.enabled,
-                onCheckedChange = { checked -> send(ExIntent.SetBuiltinAudioSourceEnabled(plugin.id, checked)) },
-            )
-        }
-        ExActionRow(
-            label = "音源页",
-            value = "打开",
-            onClick = { send(ExIntent.OpenAudioSources) },
-        )
     }
 
     Spacer(Modifier.height(20.dp))

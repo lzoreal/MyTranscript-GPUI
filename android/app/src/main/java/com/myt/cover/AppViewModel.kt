@@ -49,7 +49,6 @@ import com.myt.cover.data.ChartEntry
 import com.myt.cover.data.ChartRepository
 import com.myt.cover.data.CoverRepository
 import com.myt.cover.data.DataExports
-import com.myt.cover.data.AudioPluginEngine
 import com.myt.cover.data.AudioTrack
 import com.myt.cover.data.AudioWork
 import com.myt.cover.data.InstalledPlugin
@@ -834,7 +833,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val installedPlugins: List<InstalledPlugin> get() = pluginState.installed
 
     // ---------- 插件化音源（音乐 / 有声书）----------
-    private val builtinAudioPlugins: List<InstalledPlugin> by lazy { AudioPluginEngine.loadBuiltins(getApplication()) }
     private var platformAudioRev by mutableStateOf(0)
 
     // ---------- 应用自动更新（GitHub Releases：检查 / 下载 / 安装）----------
@@ -1051,26 +1049,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 内置音源行（全部，含停用状态），供设置页插件管理展示。 */
-    val builtinAudioSourceRows: List<InstalledPlugin>
-        get() {
-            platformAudioRev
-            return builtinAudioPlugins
-        }
-
-    /** 开关单个内置音源；立即刷新音源列表。 */
-    fun setBuiltinAudioSourceEnabled(id: String, enabled: Boolean) {
-        com.myt.cover.data.AudioSourcePrefs.setEnabled(getApplication(), id, enabled)
-        platformAudioRev += 1
-    }
-
-    /** 内置音源（已启用）+ 已启用且声明了 audioSource 的外部插件 + 插件平台 JS 音源。 */
+    /** 已启用且声明了 audioSource 的插件 + 插件平台 JS 音源；应用不再内置音源。 */
     val audioSourcePlugins: List<InstalledPlugin>
         get() {
             platformAudioRev
-            val ctx = getApplication<Application>()
-            return builtinAudioPlugins.filter { com.myt.cover.data.AudioSourcePrefs.isEnabled(ctx, it.id) } +
-                pluginState.installed.filter { it.enabled && it.audioSource != null } +
+            return pluginState.installed.filter { it.enabled && it.audioSource != null } +
                 com.myt.cover.plugin.PluginPlatformAudio.cached()
         }
     private val audioPluginShowsById = LinkedHashMap<String, Show>()

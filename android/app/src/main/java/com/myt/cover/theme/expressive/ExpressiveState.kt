@@ -1201,8 +1201,6 @@ data class ExUiExtras(
     val audioPluginFilter: String = "",
     val audioMediaFilter: String = "",
     val audioPlugins: List<ExAudioPlugin> = emptyList(),
-    /** 内置声明式音源（由插件管理统一开关）。 */
-    val builtinAudioPlugins: List<ExInstalledPlugin> = emptyList(),
     val audioLoading: Boolean = false,
     val audioSearched: Boolean = false,
     val audioError: String? = null,
@@ -2289,7 +2287,6 @@ sealed interface ExIntent {
     data object OpenPluginCards : ExIntent
     data class ToggleInstalledPlugin(val id: String) : ExIntent
     data class RemoveInstalledPlugin(val id: String) : ExIntent
-    data class SetBuiltinAudioSourceEnabled(val id: String, val enabled: Boolean) : ExIntent
     /** 插件启停/安装后刷新共享插件平台音源缓存。 */
     data object RefreshAudioSources : ExIntent
     // ---- 插件化音源（搜索 / 详情 / 播放）----

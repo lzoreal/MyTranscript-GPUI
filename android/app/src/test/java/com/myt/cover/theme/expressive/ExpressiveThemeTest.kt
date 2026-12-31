@@ -1971,22 +1971,15 @@ class ExpressiveThemeTest {
     }
 
     @Test
-    fun demo_settings_plugin_card_builtin_sources_and_installed_controls() {
+    fun demo_settings_plugin_card_installed_controls() {
         val c = ExpressiveDemoController(systemDark = { true })
-        // 初值：预置一个已安装外部插件示例与三个内置音源（与预览初始状态一致）
+        // 初值：预置一个已安装外部插件示例（与预览初始状态一致）；应用不再内置音源
         assertEquals(1, c.state.installedPlugins.size)
-        assertEquals(3, c.state.extras.builtinAudioPlugins.size)
         val plugin = c.state.installedPlugins.first()
         assertTrue(plugin.enabled)
         assertTrue(plugin.capabilities.isNotBlank())
 
         c.send(ExIntent.OpenSettings)
-        // 内置音源：开关只影响对应内置源
-        c.send(ExIntent.SetBuiltinAudioSourceEnabled("openverse", false))
-        assertFalse(c.state.extras.builtinAudioPlugins.first { it.id == "openverse" }.enabled)
-        assertTrue(c.state.extras.builtinAudioPlugins.first { it.id == "librivox" }.enabled)
-        c.send(ExIntent.SetBuiltinAudioSourceEnabled("openverse", true))
-        assertTrue(c.state.extras.builtinAudioPlugins.first { it.id == "openverse" }.enabled)
         // 刷新插件平台音源在预览里不改状态
         val before = c.state
         c.send(ExIntent.RefreshAudioSources)

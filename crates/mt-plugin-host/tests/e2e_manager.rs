@@ -339,14 +339,14 @@ fn host_process_exits_when_parent_closes_stdin() {
 }
 
 #[test]
-fn bundled_archive_audio_sample_loads_and_answers_offline_calls() {
+fn bundled_music_home_sample_answers_archive_source_offline_calls() {
     let root = temp_root("sample");
-    let pkg = root.join("sample-archive-audio");
+    let pkg = root.join("sample-music-home");
     fs::create_dir_all(&pkg).unwrap();
     fs::copy(
         concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../assets/plugin-samples/archive-audio/manifest.json"
+            "/../../assets/plugin-samples/music-home/manifest.json"
         ),
         pkg.join("manifest.json"),
     )
@@ -354,7 +354,7 @@ fn bundled_archive_audio_sample_loads_and_answers_offline_calls() {
     fs::copy(
         concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../assets/plugin-samples/archive-audio/main.mjs"
+            "/../../assets/plugin-samples/music-home/main.mjs"
         ),
         pkg.join("main.mjs"),
     )
@@ -362,22 +362,17 @@ fn bundled_archive_audio_sample_loads_and_answers_offline_calls() {
 
     let manager = new_manager(&root);
     let summary = manager.install_from_dir(&pkg).unwrap();
-    assert_eq!(summary.id, "archive-audio");
+    assert_eq!(summary.id, "music-home");
     let perms: Vec<Permission> = summary.permissions.clone();
     assert!(perms.contains(&Permission::NetworkHttp));
-    manager.enable_plugin("archive-audio", &perms).unwrap();
-    let summary = manager.summary("archive-audio").unwrap();
+    assert!(perms.contains(&Permission::AudioMusic));
+    manager.enable_plugin("music-home", &perms).unwrap();
+    let summary = manager.summary("music-home").unwrap();
     assert!(summary.enabled && summary.loaded && summary.healthy);
-
-    let commands = manager
-        .invoke("archive-audio", "commands.list", json!({}))
-        .unwrap();
-    assert_eq!(commands.as_array().unwrap().len(), 1);
-    assert_eq!(commands[0]["id"], "browse-curated");
 
     let stream = manager
         .invoke(
-            "archive-audio",
+            "music-home",
             "sources.getStream",
             json!({ "track": { "id": "demo_item/audio track.mp3", "mime": "audio/mpeg" } }),
         )
@@ -389,7 +384,7 @@ fn bundled_archive_audio_sample_loads_and_answers_offline_calls() {
 
     let cover = manager
         .invoke(
-            "archive-audio",
+            "music-home",
             "sources.getCover",
             json!({ "track": { "id": "archive:demo_item" } }),
         )
@@ -398,7 +393,7 @@ fn bundled_archive_audio_sample_loads_and_answers_offline_calls() {
 
     let playlists = manager
         .invoke(
-            "archive-audio",
+            "music-home",
             "sources.getPlaylists",
             json!({ "query": "有声书" }),
         )
@@ -407,15 +402,12 @@ fn bundled_archive_audio_sample_loads_and_answers_offline_calls() {
 
     let lyrics = manager
         .invoke(
-            "archive-audio",
+            "music-home",
             "sources.getLyrics",
             json!({ "track": { "id": "demo_item/a.mp3" } }),
         )
         .unwrap();
     assert!(lyrics.is_null());
-
-    let ui = manager.render_ui("archive-audio", json!({})).unwrap();
-    assert_eq!(ui.component, UiComponent::Page);
 
     manager.shutdown();
     let _ = fs::remove_dir_all(root);

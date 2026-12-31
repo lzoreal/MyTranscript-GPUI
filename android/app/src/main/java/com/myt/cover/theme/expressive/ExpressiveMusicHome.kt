@@ -370,7 +370,11 @@ internal fun MusicAccountSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
     val provider = controller.provider
     val account = controller.accounts.firstOrNull { it.provider == provider }
     val loggedIn = account?.loggedIn == true
-    val providerLabel = if (provider == "qq") "QQ 音乐" else "网易云音乐"
+    val providerLabel = when (provider) {
+        "qq" -> "QQ 音乐"
+        "archive" -> "免费音频"
+        else -> "网易云音乐"
+    }
     Row(
         modifier = Modifier.fillMaxWidth().padding(start = ExPageGutter, end = 6.dp, top = 4.dp).height(52.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -523,7 +527,11 @@ fun ExMusicHomeView(
     val provider = controller.provider
     val account = controller.accounts.firstOrNull { it.provider == provider }
     val loggedIn = account?.loggedIn == true
-    val providerLabel = if (provider == "qq") "QQ 音乐" else "网易云音乐"
+    val providerLabel = when (provider) {
+        "qq" -> "QQ 音乐"
+        "archive" -> "免费音频"
+        else -> "网易云音乐"
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -540,13 +548,15 @@ fun ExMusicHomeView(
                 backContentDescription = "返回",
                 onBack = if (showBack) ({ send(ExIntent.Back) }) else null,
                 trailing = {
-                    MusicAccountButton(
-                        loggedIn = loggedIn,
-                        account = account,
-                        providerLabel = providerLabel,
-                        syncing = controller.loadingHome && controller.accounts.isEmpty(),
-                        onClick = { send(ExIntent.OpenMusicAccount) },
-                    )
+                    if (provider != "archive") {
+                        MusicAccountButton(
+                            loggedIn = loggedIn,
+                            account = account,
+                            providerLabel = providerLabel,
+                            syncing = controller.loadingHome && controller.accounts.isEmpty(),
+                            onClick = { send(ExIntent.OpenMusicAccount) },
+                        )
+                    }
                 },
             )
         }
@@ -558,6 +568,7 @@ fun ExMusicHomeView(
             ) {
                 ExChip("网易云音乐", { controller.selectProvider("netease") }, selected = provider == "netease")
                 ExChip("QQ 音乐", { controller.selectProvider("qq") }, selected = provider == "qq")
+                ExChip("免费音频", { controller.selectProvider("archive") }, selected = provider == "archive")
             }
         }
         item(key = "music-search") {
@@ -579,7 +590,11 @@ fun ExMusicHomeView(
                     MpIcon(MpIconKind.Search, Modifier.size(17.dp), p.onSurfaceVariant)
                     Box(Modifier.weight(1f)) {
                         if (controller.query.isEmpty()) {
-                            ExText("搜索歌曲、歌手或专辑…", size = 14.sp, color = p.onSurfaceVariant)
+                            ExText(
+                                if (provider == "archive") "搜索免费音频、有声书或音乐…" else "搜索歌曲、歌手或专辑…",
+                                size = 14.sp,
+                                color = p.onSurfaceVariant,
+                            )
                         }
                         BasicTextField(
                             value = controller.query,
@@ -635,7 +650,7 @@ fun ExMusicHomeView(
                         ExText("搜索中…", size = 12.sp, color = p.onSurfaceVariant)
                     } else if (controller.searchResults.isNotEmpty()) {
                         ExText(
-                            text = "${controller.searchResults.size} 首",
+                            text = "${controller.searchResults.size} ${if (provider == "archive") "条" else "首"}",
                             size = 12.sp,
                             color = p.onSurfaceFaint,
                             tabularNums = true,
@@ -652,7 +667,7 @@ fun ExMusicHomeView(
                     StateLine(controller.searchError.orEmpty())
                 }
                 controller.searchResults.isEmpty() -> item(key = "music-search-empty") {
-                    StateLine("没有找到相关歌曲")
+                    StateLine("没有找到相关结果")
                 }
                 else -> itemsIndexed(
                     controller.searchResults,

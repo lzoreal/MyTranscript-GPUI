@@ -1,5 +1,5 @@
 //! 原生音乐首页数据层：账号、歌单、搜索与歌词来自音乐首页插件；
-//! 播放直链由当前启用的落雪（兼容 LX）音源插件解析，歌词使用原生播放器展示。
+//! 播放直链由音乐首页插件自身（免费音频）或已启用的落雪（兼容 LX）插件解析，歌词使用原生播放器展示。
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -252,8 +252,28 @@ pub fn track_payload(track: &MusicTrack) -> Value {
     })
 }
 
-/// 解析播放直链：依次尝试已启用的 LX 音源；返回 (插件 id, 直链)。
+/// 解析播放直链：免费音频由音乐首页插件自身直出，其余依次尝试已启用的 LX 音源；返回 (插件 id, 直链)。
 pub fn resolve_stream(track: &MusicTrack) -> Result<(String, String), String> {
+    if track.source == "archive" || track.provider == "archive" {
+        let plugin = music_plugins()
+            .into_iter()
+            .next()
+            .ok_or_else(|| "音乐首页插件未启用".to_string())?;
+        let v = invoke_music(
+            &plugin.id,
+            "sources.getStream",
+            json!({ "track": track_payload(track), "quality": "standard" }),
+        )?;
+        let url = field_str(&v, &["url", "streamUrl"]);
+        if url.starts_with("https://") {
+            return Ok((plugin.id, url));
+        }
+        return Err(if url.is_empty() {
+            "音源没有返回可播放地址".into()
+        } else {
+            "音源返回的播放地址必须使用 HTTPS".into()
+        });
+    }
     let plugins = lx_plugins();
     if plugins.is_empty() {
         return Err("没有启用的落雪音源插件".into());

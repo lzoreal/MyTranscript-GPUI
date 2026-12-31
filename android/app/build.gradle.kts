@@ -9,15 +9,6 @@ plugins {
     id("androidx.baselineprofile")
 }
 
-val sharedAndroidAssetsDir = layout.buildDirectory.dir("generated/shared-assets")
-val syncSharedAndroidAssets = tasks.register<Copy>("syncSharedAndroidAssets") {
-    // 只共享 audio-plugins 等真正需要的资产；电台目录种子与年度榜单不再打进 APK（改为线上更新）。
-    from(rootProject.file("../assets")) {
-        include("audio-plugins/**")
-    }
-    into(sharedAndroidAssetsDir)
-}
-
 // 发布 workflow 通过环境变量注入 tag 对应的版本号（versionCode = major*10000 + minor*100 + patch）；
 // 本地构建用下面默认值。自动更新按两者比较新旧，发版时不要回退 versionCode。
 val appVersionName = providers.environmentVariable("MYT_VERSION_NAME").orNull?.trim()?.takeIf { it.isNotEmpty() } ?: "0.1.1"
@@ -90,20 +81,6 @@ android {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
-    }
-
-    sourceSets {
-        getByName("main") {
-            // 多端共享的轻量资产（audio-plugins）由构建任务过滤复制；不再打包 assets/radio/* 与 year-end-lists.json。
-            assets.srcDir(sharedAndroidAssetsDir.get().asFile)
-        }
-    }
-
-    tasks.matching {
-        it.name != "syncSharedAndroidAssets" &&
-            (it.name.contains("Assets", ignoreCase = true) || it.name.contains("Lint", ignoreCase = true))
-    }.configureEach {
-        dependsOn(syncSharedAndroidAssets)
     }
 
     // Robolectric 界面测试需要合并后的资源与资产（真实目录/封面资源）。

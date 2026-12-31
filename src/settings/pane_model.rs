@@ -542,7 +542,6 @@ impl AppState {
             Ok(manager) => manager.list_plugins(),
             Err(_) => Vec::new(),
         };
-        let sample_installed = summaries.iter().any(|s| s.id == "archive-audio");
         let music_installed = summaries.iter().any(|s| s.music_home);
 
         let mut controls = div().flex().items_center().gap(px(8.)).flex_shrink_0();
@@ -551,21 +550,6 @@ impl AppState {
                 action_btn("plug-music-home".into(), "安装音乐首页", true, false).on_click(
                     cx.listener(|this, _, _, cx| {
                         match crate::services::plugins::install_music_home_sample() {
-                            Ok(s) => {
-                                this.toast(format!("已安装「{}」，启用前请确认权限", s.name), cx)
-                            }
-                            Err(e) => this.toast(e, cx),
-                        }
-                        cx.notify();
-                    }),
-                ),
-            );
-        }
-        if !sample_installed {
-            controls = controls.child(
-                action_btn("plug-sample".into(), "安装示例音源", true, false).on_click(
-                    cx.listener(|this, _, _, cx| {
-                        match crate::services::plugins::install_sample() {
                             Ok(s) => {
                                 this.toast(format!("已安装「{}」，启用前请确认权限", s.name), cx)
                             }
@@ -643,14 +627,6 @@ impl AppState {
             },
             controls,
         ));
-        let builtin_audio = crate::services::audio_plugins::builtin()
-            .into_iter()
-            .map(|doc| doc.name)
-            .collect::<Vec<_>>()
-            .join(" / ");
-        if !builtin_audio.is_empty() {
-            out = out.child(row(p, "内置音源", &builtin_audio, div()));
-        }
 
         if let Err(ref error) = start_result {
             out = out.child(
@@ -679,7 +655,7 @@ impl AppState {
                     .text_size(crate::ui::fs(11.))
                     .line_height(crate::ui::fs(17.6))
                     .text_color(p.muted)
-                    .child("尚未安装插件。可安装示例音源，或选择包含 manifest.json 的插件包目录。"),
+                    .child("尚未安装插件。可安装音乐首页，或选择包含 manifest.json 的插件包目录。"),
             );
         }
 

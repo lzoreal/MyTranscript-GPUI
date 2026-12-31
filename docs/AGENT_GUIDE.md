@@ -87,14 +87,14 @@ previews/<id>.webp       可选预览图（当前客户端不强制展示）
   "updated_at": "2026-12-31T00:00:00Z",
   "items": [
     {
-      "id": "archive-audio",
-      "name": "Internet Archive 免费音频",
-      "version": "1.0.0",
+      "id": "music-home",
+      "name": "音乐首页",
+      "version": "0.5.0",
       "author": "MyTranscript",
-      "description": "检索 Internet Archive 上的自由音频。",
-      "download": "packages/archive-audio.zip",
+      "description": "网易云 / QQ 音乐登录歌单，并整合 Internet Archive 免费音频检索播放。",
+      "download": "packages/music-home.zip",
       "preview": "",
-      "size": 3107,
+      "size": 25000,
       "sha256": "<64 位十六进制>"
     }
   ]
@@ -111,10 +111,11 @@ previews/<id>.webp       可选预览图（当前客户端不强制展示）
 - 清单示例与字段约束见 `docs/plugin-platform-design.md` 与 `assets/plugin-samples/*/manifest.json`：
   - `manifestVersion: 1`、`id`、`name`、`version`、`apiVersion: "1"`、`runtime`、`permissions`；
   - QuickJS 插件用 `entry`（如 `main.mjs`）；声明式音源用 `audioSource` 且不能有 `entry`。
+  - 默认仓库只发布整合后的 `music-home`：一个包同时注册 `music.home`（网易云 / QQ 音乐）与 `sources`（Internet Archive 免费音频，含「免费音频」平台入口与 `archive` 曲目直链解析）；不再单独发布 `archive-audio`。
   - 权限必须最小化：音源类通常只需要 `audio.music` 或 `audio.audiobook`、`network.http`；用到宿主能力再申请对应权限。
 - 安装流程：用户在插件仓库点「安装」→ 客户端下载并校验 `size` / `sha256` → 调插件宿主 `installZip` 安装 → 用户在「已安装插件」中启用并授予权限（权限在启用时确认）。
 - 安全边界：插件运行在独立 `:plugin_host` 进程的 QuickJS/声明式宿主内；仓库仅提供包，不执行目录里的任何内容；不要把令牌、私钥或用户数据写进插件包。
-- 桌面端 / Android 均**不再提供外部音源文件直接导入入口**；音频播放源只来自内置音源（由插件管理开关）和插件管理里启用的插件。
+- 桌面端 / Android 均**不再提供外部音源文件直接导入入口，也不再内置或单独管理音源**；播放音源全部来自插件管理里启用的插件。
 
 ### 3.4 生成与发布
 
@@ -141,4 +142,4 @@ python android/scripts/publish_plugin_gallery.py --owner lzoreal --repo MyTransc
 - 不绕过客户端校验：`size`、`sha256`、相对路径、id 正则必须与产物一致。
 - 主题不使用任意 CSS/HTML/JS；插件不申请与功能无关的权限、不在清单外偷偷运行原生代码。
 - 界面文案只留状态、功能标签与错误提示；不添加教程、口号和技术脚注。
-- 不新增外部音源文件导入入口；音源统一由插件管理（内置音源开关 + 插件仓库/已安装插件）控制。
+- 不新增外部音源文件导入入口；也不内置或单独管理音源，音源统一由插件管理（插件仓库 / 已安装插件）提供。

@@ -1695,11 +1695,6 @@ class ExpressiveBridge internal constructor(
                     audioPluginFilter = ui.extras.audioPluginFilter,
                     audioMediaFilter = ui.extras.audioMediaFilter,
                     audioPlugins = audioPluginsNow.map { p -> ExAudioPlugin(p.id, p.name, p.audioSource?.media.orEmpty()) },
-                    builtinAudioPlugins = vm.builtinAudioSourceRows.map { row ->
-                        ExpressiveMapping.pluginRow(row).copy(
-                            enabled = com.myt.cover.data.AudioSourcePrefs.isEnabled(app, row.id),
-                        )
-                    },
                     audioLoading = onAudio && audioCtrl.loading,
                     audioSearched = onAudio && audioCtrl.searched,
                     audioError = if (onAudio) audioCtrl.error else null,
@@ -2859,9 +2854,6 @@ class ExpressiveBridge internal constructor(
             }
             is ExIntent.ToggleInstalledPlugin -> vm.toggleInstalledPlugin(intent.id)
             is ExIntent.RemoveInstalledPlugin -> vm.removeInstalledPlugin(intent.id)
-            is ExIntent.SetBuiltinAudioSourceEnabled -> {
-                vm.setBuiltinAudioSourceEnabled(intent.id, intent.enabled)
-            }
             ExIntent.RefreshAudioSources -> vm.refreshPlatformAudioSources()
             // ---- 设置：关于（项目主页交给系统浏览器；打不开时给出与经典同口径的提示）----
             ExIntent.OpenProjectHomepage -> {

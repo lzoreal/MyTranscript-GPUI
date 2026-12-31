@@ -661,31 +661,7 @@ class ExpressiveDemoController(
                     capabilities = "读取当前单集文字稿 / 读取笔记与书签",
                 ),
             ),
-            extras = ExUiExtras(
-                builtinAudioPlugins = listOf(
-                    ExInstalledPlugin(
-                        id = "archive-music",
-                        name = "Internet Archive",
-                        version = "1.0.0",
-                        enabled = true,
-                        capabilities = "音乐音源 / 有声书音源",
-                    ),
-                    ExInstalledPlugin(
-                        id = "librivox",
-                        name = "LibriVox",
-                        version = "1.0.0",
-                        enabled = true,
-                        capabilities = "有声书音源",
-                    ),
-                    ExInstalledPlugin(
-                        id = "openverse",
-                        name = "Openverse",
-                        version = "1.0.0",
-                        enabled = true,
-                        capabilities = "音乐音源",
-                    ),
-                ),
-            ),
+            extras = ExUiExtras(),
         )
     )
         private set
@@ -2820,13 +2796,6 @@ class ExpressiveDemoController(
         )
         is ExIntent.RemoveInstalledPlugin -> s.copy(
             installedPlugins = s.installedPlugins.filterNot { it.id == intent.id },
-        )
-        is ExIntent.SetBuiltinAudioSourceEnabled -> s.copy(
-            extras = s.extras.copy(
-                builtinAudioPlugins = s.extras.builtinAudioPlugins.map {
-                    if (it.id == intent.id) it.copy(enabled = intent.enabled) else it
-                },
-            ),
         )
         ExIntent.RefreshAudioSources -> s
         else -> null

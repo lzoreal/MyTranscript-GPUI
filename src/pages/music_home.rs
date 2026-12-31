@@ -103,7 +103,11 @@ impl AppState {
 
         // 平台切换
         let mut tabs = div().flex().items_center().gap(px(6.)).pb(px(14.));
-        for (key, label) in [("netease", "网易云音乐"), ("qq", "QQ 音乐")] {
+        for (key, label) in [
+            ("netease", "网易云音乐"),
+            ("qq", "QQ 音乐"),
+            ("archive", "免费音频"),
+        ] {
             let k = key.to_string();
             tabs = tabs.child(
                 ui::pill_button(&motion, p, label, st.provider == key)
@@ -123,10 +127,10 @@ impl AppState {
             .find(|a| a.provider == st.provider)
             .cloned();
         let logged_in = account.as_ref().is_some_and(|a| a.logged_in);
-        let provider_label = if st.provider == "qq" {
-            "QQ 音乐"
-        } else {
-            "网易云音乐"
+        let provider_label = match st.provider.as_str() {
+            "qq" => "QQ 音乐",
+            "archive" => "免费音频",
+            _ => "网易云音乐",
         };
 
         let mut account_row = div().flex().items_center().gap(px(10.)).pb(px(14.));
@@ -150,8 +154,9 @@ impl AppState {
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(p.ink)
                         .child(nick),
-                )
-                .child(
+                );
+            if st.provider != "archive" {
+                account_row = account_row.child(
                     div().flex_1().child(
                         ui::pill_button(&motion, p, "退出登录", false)
                             .id("music-logout")
@@ -159,6 +164,7 @@ impl AppState {
                             .on_click(cx.listener(|this, _, _, cx| this.music_logout(cx))),
                     ),
                 );
+            }
         } else {
             account_row = account_row
                 .child(div().text_size(px(12.)).text_color(p.muted).child("未登录"))
@@ -233,7 +239,17 @@ impl AppState {
             .items_center()
             .gap(px(8.))
             .pb(px(12.))
-            .child(self.input_box_only(p, Field::AudioQ, "搜索歌曲、歌手或专辑…", 420., cx))
+            .child(self.input_box_only(
+                p,
+                Field::AudioQ,
+                if st.provider == "archive" {
+                    "搜索免费音频、有声书或音乐…"
+                } else {
+                    "搜索歌曲、歌手或专辑…"
+                },
+                420.,
+                cx,
+            ))
             .child(
                 ui::pill_button(&motion, p, "搜索", true)
                     .id("music-search")
@@ -306,7 +322,7 @@ impl AppState {
                     .pb(px(12.))
                     .text_size(px(12.5))
                     .text_color(p.muted)
-                    .child("没有找到歌曲。"),
+                    .child("没有找到相关结果。"),
             );
         }
 

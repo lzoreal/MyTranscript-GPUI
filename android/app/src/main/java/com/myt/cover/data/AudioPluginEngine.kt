@@ -1,36 +1,14 @@
 package com.myt.cover.data
 
-import android.content.Context
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * 音源插件网络与资产出口：内置清单来自共享 `assets/audio-plugins/` 下的清单文件，
- * 请求统一 HTTPS、超时与响应体上限（BoundedHttp）。
+ * 历史声明式音源插件的网络出口：请求统一 HTTPS、超时与响应体上限（BoundedHttp）。
+ * 应用不再内置任何音源清单；音源全部来自插件管理。
  */
 object AudioPluginEngine {
-    private val BUILTIN_NAMES = listOf("librivox.json", "openverse.json", "archive-music.json")
-
-    fun loadBuiltins(context: Context): List<InstalledPlugin> {
-        val assets = context.applicationContext.assets
-        val listed = runCatching {
-            assets.list("audio-plugins")?.filter { it.endsWith(".json", ignoreCase = true) }.orEmpty()
-        }.getOrDefault(emptyList())
-        val names = (listed + BUILTIN_NAMES).distinct().sorted()
-        val out = ArrayList<InstalledPlugin>()
-        for (name in names) {
-            val bytes = runCatching {
-                assets.open("audio-plugins/$name").use { BoundedHttp.readBytes(it, PluginRules.MAX_MANIFEST_BYTES.toLong()) }
-            }.getOrNull() ?: continue
-            val parsed = PluginRules.parseBytes(bytes, 0L)
-            if (parsed is PluginRules.Result.Ok && parsed.plugin.audioSource != null) {
-                out.add(parsed.plugin)
-            }
-        }
-        return out.distinctBy { it.id }
-    }
-
     fun search(plugin: InstalledPlugin, query: String): List<AudioWork> {
         val spec = plugin.audioSource ?: throw IllegalArgumentException("插件未声明音源")
         val q = query.trim()

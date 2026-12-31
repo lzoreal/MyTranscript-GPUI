@@ -11,7 +11,7 @@ function loadPlugin(httpMock, options = {}) {
   let source = fs.readFileSync(pluginPath, "utf8");
   source = source.replace(/^import\s+.*?from\s+["']mytranscript["'];?\s*$/m, "");
   source = source.replace(/export\s+const\s+__test\s*=/, "const __test =");
-  source = source.replace(/export\s+default\s*\{\s*\};?\s*$/, "");
+  source = source.replace(/export\s+default\s*\{[\s\S]*\}\s*;?\s*$/, "");
   const storageMap = options.storageMap || new Map();
   const credentialMap = options.credentialMap || new Map();
   const storage = {
