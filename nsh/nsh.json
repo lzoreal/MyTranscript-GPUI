@@ -9,6 +9,9 @@
       "path": "ext/myt-core"
     }
   },
+  "updater": {
+    "github": "lzoreal/MyTranscript-GPUI"
+  },
   "capabilities": {
     "network": { "hosts": ["*"] },
     "webview": { "hosts": ["*"] },
@@ -20,6 +23,7 @@
     "mediaSession": true,
     "audio": true,
     "application": true,
+    "windows": { "kinds": ["normal", "overlay"], "overlay": true, "max": 4 },
     "openUrl": { "schemes": ["https", "http", "mailto"] },
     "host": ["myt.android.*"]
   },

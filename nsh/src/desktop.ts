@@ -2,7 +2,7 @@
 // and window title / taskbar progress. Every API is a no-op (or returns false)
 // outside desktop targets, so web and Android builds keep the same bundle.
 
-import { effect, platform, signal } from "nsh";
+import { MediaSession, effect, platform, signal } from "nsh";
 import {
   Application,
   GlobalShortcut,
@@ -27,11 +27,24 @@ import {
   playback,
   type TabId,
 } from "./store";
+import { promptForAppUpdate } from "./desktopUpdate";
+import { excerptNow, markMoment } from "./desktopActions";
+import { toggleFloatingCaptions } from "./floatingCaptions";
+import { desktopSmtcStateFor, mediaMetadataForTrack, syncDesktopSmtc } from "./desktopNative";
 
 export const desktopAvailable = isAvailable;
 
 export interface DesktopShortcut {
-  id: "toggle-window" | "play-pause" | "previous" | "next" | "seek-back" | "seek-fwd";
+  id:
+    | "toggle-window"
+    | "play-pause"
+    | "previous"
+    | "next"
+    | "seek-back"
+    | "seek-fwd"
+    | "mark-moment"
+    | "excerpt-now"
+    | "toggle-captions";
   accelerator: string;
   label: string;
 }
@@ -43,6 +56,9 @@ export const DESKTOP_SHORTCUTS: readonly DesktopShortcut[] = [
   { id: "next", accelerator: "mod+alt+right", label: "下一首" },
   { id: "seek-back", accelerator: "mod+alt+shift+left", label: "后退 15 秒" },
   { id: "seek-fwd", accelerator: "mod+alt+shift+right", label: "前进 30 秒" },
+  { id: "mark-moment", accelerator: "mod+alt+m", label: "标记此刻" },
+  { id: "excerpt-now", accelerator: "mod+alt+e", label: "摘录当前句" },
+  { id: "toggle-captions", accelerator: "mod+alt+h", label: "悬浮字幕窗" },
 ];
 
 /** Whether each global shortcut was accepted by the operating system. */
@@ -52,6 +68,7 @@ export const desktopInstalled = signal<boolean>(false);
 let installed = false;
 let lastTrayTooltip = "";
 let lastTitle = "";
+let lastSmtcKey = "";
 
 function mainWindow() {
   const list = windows();
@@ -117,6 +134,10 @@ export function buildAppMenu(): MenuItem[] {
         { type: "separator" },
         { label: "后退 15 秒", onSelect: () => seekRelative(-15) },
         { label: "前进 30 秒", onSelect: () => seekRelative(30) },
+        { type: "separator" },
+        { label: "标记此刻", shortcut: "mod+alt+m", onSelect: markMoment },
+        { label: "摘录当前句", shortcut: "mod+alt+e", onSelect: excerptNow },
+        { type: "separator" },
         { label: "停止", onSelect: stopPlayback },
       ],
     },
@@ -132,6 +153,7 @@ export function buildAppMenu(): MenuItem[] {
         { label: "主题", shortcut: "mod+shift+t", onSelect: () => openAppScreen("themes") },
         { label: "插件", shortcut: "mod+shift+p", onSelect: () => openAppScreen("plugins") },
         { label: "外观", shortcut: "mod+,", onSelect: () => openAppScreen("appearance") },
+        { label: "悬浮字幕窗", shortcut: "mod+alt+h", onSelect: toggleFloatingCaptions },
         { type: "separator" },
         { role: "minimize", label: "最小化" },
         { role: "zoom", label: "缩放" },
@@ -140,7 +162,11 @@ export function buildAppMenu(): MenuItem[] {
     },
     {
       label: "帮助",
-      submenu: [{ label: "关于 MyTranscript", shortcut: "f1", onSelect: () => openAppScreen("about") }],
+      submenu: [
+        { label: "检查更新…", shortcut: "mod+shift+u", onSelect: promptForAppUpdate },
+        { type: "separator" },
+        { label: "关于 MyTranscript", shortcut: "f1", onSelect: () => openAppScreen("about") },
+      ],
     },
   ];
 }
@@ -153,10 +179,16 @@ export function buildTrayMenu(): MenuItem[] {
     { label: "上一首", onSelect: prevTrack },
     { label: "下一首", onSelect: nextTrack },
     { type: "separator" },
+    { label: "标记此刻", onSelect: markMoment },
+    { label: "摘录当前句", onSelect: excerptNow },
+    { label: "悬浮字幕窗", onSelect: toggleFloatingCaptions },
+    { type: "separator" },
     { label: "首页", onSelect: () => selectTab("home") },
     { label: "电台", onSelect: () => selectTab("radio") },
     { label: "资料库", onSelect: () => selectTab("library") },
     { label: "设置", onSelect: () => selectTab("me") },
+    { type: "separator" },
+    { label: "检查更新…", onSelect: promptForAppUpdate },
     { type: "separator" },
     { role: "quit", label: "退出 MyTranscript" },
   ];
@@ -225,6 +257,29 @@ function applyWindowTitleAndProgress(): void {
   }
 }
 
+/**
+ * Windows SMTC / media flyout metadata via nsh MediaSession (title + artist +
+ * play/pause/stop; the store already binds playback state and handlers).
+ * Timeline, artwork and next/previous have no nsh 0.12 API and are forwarded
+ * to the optional native bridge in `desktopNative.ts` (no-op without one).
+ */
+function applyMediaMetadata(): void {
+  if (!isAvailable) return;
+  const t = track();
+  const st = playback();
+  const metadata = mediaMetadataForTrack(t);
+  const key = metadata ? `${metadata.title}\u0000${metadata.artist ?? ""}` : "";
+  if (key !== lastSmtcKey) {
+    lastSmtcKey = key;
+    try {
+      MediaSession.metadata = metadata;
+    } catch (err) {
+      console.warn("media metadata unavailable", err);
+    }
+  }
+  syncDesktopSmtc(desktopSmtcStateFor(t, st));
+}
+
 /** Installs the desktop menu, tray and global shortcuts once. */
 export function installDesktopShell(): void {
   if (!isAvailable || installed) return;
@@ -243,6 +298,9 @@ export function installDesktopShell(): void {
     ["next", "mod+alt+right", nextTrack],
     ["seek-back", "mod+alt+shift+left", () => seekRelative(-15)],
     ["seek-fwd", "mod+alt+shift+right", () => seekRelative(30)],
+    ["mark-moment", "mod+alt+m", markMoment],
+    ["excerpt-now", "mod+alt+e", excerptNow],
+    ["toggle-captions", "mod+alt+h", toggleFloatingCaptions],
   ];
   for (const [id, accelerator, action] of bindings) {
     void GlobalShortcut.register(accelerator, action)
@@ -278,6 +336,7 @@ export function DesktopHost() {
     void windows();
     applyTray();
     applyWindowTitleAndProgress();
+    applyMediaMetadata();
   });
   return () => null;
 }

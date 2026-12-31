@@ -37,7 +37,7 @@ import { recipeTokens } from "../theme/runtime";
 import type { ResolvedTheme } from "../theme/types";
 import { Chip, Cover, Icon, IconButton, ScreenHeader, Txt, formatBitrate, formatTime, pressMotion } from "../ui";
 import type { IconName } from "../ui";
-import { captureLineExcerpt } from "../ai/state";
+import { captureTrackLineExcerpt, excerptNow, markMoment } from "../desktopActions";
 
 const sleepPanelOpen = signal<boolean>(false);
 
@@ -482,6 +482,8 @@ function TranscriptView(props: { r: ResolvedTheme; t: Track }) {
           <Chip label="摘录本" testID="transcript-open-study" onPress={() => openScreen("study")} />
           <Chip label="转写导出" testID="transcript-open-transcript" onPress={() => openScreen("transcript")} />
           <Chip label="分享卡片" testID="transcript-open-share" onPress={() => openScreen("share")} />
+          <Chip label="标记此刻" testID="transcript-mark-now" onPress={markMoment} />
+          <Chip label="摘录当前句" testID="transcript-excerpt-now" onPress={excerptNow} />
         </View>
         {lines.map((line, i) => {
           const isActive = i === active;
@@ -515,17 +517,15 @@ function TranscriptView(props: { r: ResolvedTheme; t: Track }) {
                   {line.text}
                 </Txt>
               </View>
-              {props.t.id === "demo:night-flight" ? (
-                <View
-                  role="button"
-                  accessibilityLabel="摘录这一句"
-                  testID={`transcript-excerpt-${i}`}
-                  onPress={() => captureLineExcerpt(i)}
-                  style={{ alignSelf: "flex-start", height: 26, paddingHorizontal: 10, borderRadius: 999, backgroundColor: p.panel2, alignItems: "center", justifyContent: "center" }}
-                >
-                  <Txt size={11.5} weight={600} tone="muted">摘录</Txt>
-                </View>
-              ) : null}
+              <View
+                role="button"
+                accessibilityLabel="摘录这一句"
+                testID={`transcript-excerpt-${i}`}
+                onPress={() => captureTrackLineExcerpt(props.t, i)}
+                style={{ alignSelf: "flex-start", height: 26, paddingHorizontal: 10, borderRadius: 999, backgroundColor: p.panel2, alignItems: "center", justifyContent: "center" }}
+              >
+                <Txt size={11.5} weight={600} tone="muted">摘录</Txt>
+              </View>
             </View>
           );
         })}
