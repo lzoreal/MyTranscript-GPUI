@@ -366,7 +366,7 @@ private fun MusicAccountButton(
 @Composable
 internal fun MusicAccountSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
     val p = exPalette()
-    val controller = state.extras.musicHome ?: return
+    val controller = state.extras.mediaHome ?: return
     val provider = controller.provider
     val account = controller.accounts.firstOrNull { it.provider == provider }
     val loggedIn = account?.loggedIn == true
@@ -498,7 +498,7 @@ internal fun MusicAccountSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
 
 /** 原生音乐首页：账号扫码登录（网易云 / QQ）、推荐与我的歌单、原生搜索、封面、播放队列与模式。 */
 @Composable
-fun ExMusicHomeView(
+fun ExMediaHomeView(
     controller: MediaHomeController,
     send: (ExIntent) -> Unit,
     contentPadding: PaddingValues,
@@ -567,7 +567,7 @@ fun ExMusicHomeView(
                         account = account,
                         providerLabel = providerLabel,
                         syncing = controller.loadingHome && controller.accounts.isEmpty(),
-                        onClick = { send(ExIntent.OpenMusicAccount) },
+                        onClick = { send(ExIntent.OpenMediaAccount) },
                     )
                     Spacer(Modifier.width(6.dp))
                 }

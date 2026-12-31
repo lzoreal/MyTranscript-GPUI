@@ -20,7 +20,7 @@ import com.myt.cover.reader.VocabStatus
 import java.util.Locale
 
 /** 主题内的一级画面。 */
-enum class ExView { Home, Me, Inbox, History, Stats, Radio, LocalFiles, Notes, Favorites, Downloads, Discover, YearEnd, AllShows, Library, Calendar, ShowDetail, EpisodeDetail, Search, Player, Transcript, Video, Cards, Settings, AudioSources, Music }
+enum class ExView { Home, Me, Inbox, History, Stats, Radio, LocalFiles, Notes, Favorites, Downloads, Discover, YearEnd, AllShows, Library, Calendar, ShowDetail, EpisodeDetail, Search, Player, Transcript, Video, Cards, Settings, AudioSources, Media }
 
 /** 节目详情单集筛选（对应经典 ShowScreen 的 最新/最早/未听/已下载 四枚芯片）。 */
 enum class ExShowTab(val label: String) { New("最新"), Old("最早"), Unheard("未听"), Offline("已下载") }
@@ -131,7 +131,7 @@ None, Queue, Features, Reader, Line, Word, Share, ShareLine, AddFeed, Station, A
     /** 字幕页「更多」内的本集面板子浮层（复用单集正文四面板）。 */
     ReaderAsk, ReaderAd, ReaderAsr,
     /** 音乐首页：账号管理（扫码登录 / 退出登录）。 */
-    MusicAccount,
+    MediaAccount,
 }
 
 /**
@@ -241,7 +241,7 @@ fun musicProviderLabel(provider: String): String = when (provider) {
 
 /** 音乐搜索命中一行（来自 music-home 插件的跨来源搜索；key 用于回查可播曲目）。 */
 @Immutable
-data class ExMusicHit(
+data class ExMediaHit(
     val key: String,
     val provider: String,
     val title: String,
@@ -255,7 +255,7 @@ data class ExMusicHit(
 
 /** 音乐歌手搜索结果一行：key 用于打开歌手详情并加载热门歌曲。 */
 @Immutable
-data class ExMusicArtist(
+data class ExMediaArtist(
     val provider: String,
     val id: String,
     val name: String,
@@ -277,7 +277,7 @@ data class ExMusicArtist(
 
 /** 音乐专辑搜索结果一行：key 用于打开专辑详情并加载曲目。 */
 @Immutable
-data class ExMusicAlbum(
+data class ExMediaAlbum(
     val provider: String,
     val id: String,
     val name: String,
@@ -299,14 +299,14 @@ data class ExMusicAlbum(
 
 /** 歌手 / 专辑详情页状态：已加载曲目与加载/错误态；tracks 的 key 与歌曲命中一致。 */
 @Immutable
-data class ExMusicCollectionDetail(
+data class ExMediaCollectionDetail(
     val kind: String,
     val provider: String,
     val id: String,
     val name: String,
     val coverUrl: String = "",
     val subtitle: String = "",
-    val tracks: List<ExMusicHit> = emptyList(),
+    val tracks: List<ExMediaHit> = emptyList(),
     val loading: Boolean = true,
     val error: String? = null,
 ) {
@@ -325,14 +325,14 @@ data class ExSearchOnlineState(
 
 /** 音乐搜索状态：已发出关键词（用于与当前输入对齐）、歌曲/歌手/专辑命中、加载与错误，以及详情页状态。 */
 @Immutable
-data class ExSearchMusicState(
+data class ExSearchMediaState(
     val query: String = "",
-    val hits: List<ExMusicHit> = emptyList(),
-    val artists: List<ExMusicArtist> = emptyList(),
-    val albums: List<ExMusicAlbum> = emptyList(),
+    val hits: List<ExMediaHit> = emptyList(),
+    val artists: List<ExMediaArtist> = emptyList(),
+    val albums: List<ExMediaAlbum> = emptyList(),
     val loading: Boolean = false,
     val error: String? = null,
-    val detail: ExMusicCollectionDetail? = null,
+    val detail: ExMediaCollectionDetail? = null,
 )
 
 /**
@@ -1320,10 +1320,10 @@ data class ExUiExtras(
     val audioDetailTracks: List<ExAudioTrack> = emptyList(),
     val audioDetailLoading: Boolean = false,
     val audioDetailError: String? = null,
-    val musicHomeAvailable: Boolean = false,
-    val musicHome: com.myt.cover.feature.media.MediaHomeController? = null,
+    val mediaHomeAvailable: Boolean = false,
+    val mediaHome: com.myt.cover.feature.media.MediaHomeController? = null,
     /** 正在播放音乐单集时的播放模式（顺序循环 / 随机播放 / 单曲循环）；播客单集为 null。 */
-    val musicPlayMode: com.myt.cover.feature.media.MediaPlayMode? = null,
+    val mediaPlayMode: com.myt.cover.feature.media.MediaPlayMode? = null,
     val sleepRemainingMin: Int? = null,
     val sleepFade: Boolean = true,
     val skipSilence: Boolean = false,
@@ -1442,7 +1442,7 @@ val ExUiState.showAutoDownload: Boolean get() = extras.showAutoDownload
 val ExUiState.showNotifyNew: Boolean get() = extras.showNotifyNew
 val ExUiState.showQueueFirst: Boolean get() = extras.showQueueFirst
 val ExUiState.shuffle: Boolean get() = extras.shuffle
-val ExUiState.musicPlayMode: com.myt.cover.feature.media.MediaPlayMode? get() = extras.musicPlayMode
+val ExUiState.mediaPlayMode: com.myt.cover.feature.media.MediaPlayMode? get() = extras.mediaPlayMode
 val ExUiState.searchTranscriptHits: List<ExSearchTranscriptHit> get() = extras.searchTranscriptHits
 val ExUiState.searchTranscriptLoading: Boolean get() = extras.searchTranscriptLoading
 val ExUiState.queueAutoDownload: Boolean get() = extras.queueAutoDownload
@@ -1545,7 +1545,7 @@ data class ExUiState(
     /** 在线目录搜索结果（由 vm.loadRadio("all") + vm.searchOnline 提供）：关键词对齐、命中、加载与错误。 */
     val searchOnline: ExSearchOnlineState = ExSearchOnlineState(),
     /** 音乐搜索（由 music-home 插件跨来源检索）：关键词对齐、命中、加载与错误。 */
-    val searchMusic: ExSearchMusicState = ExSearchMusicState(),
+    val searchMedia: ExSearchMediaState = ExSearchMediaState(),
     val transcriptLoading: Boolean = false,
     /** 当前单集文字稿加载失败原因；仅加载请求失败时非空，真实无稿为空。 */
     val transcriptError: String? = null,
@@ -2000,17 +2000,17 @@ data class ExUiState(
         }
 
     /** 音乐关键词是否已对齐检索（大小写不敏感）。 */
-    val searchMusicMatched: Boolean
+    val searchMediaMatched: Boolean
         get() {
             val q = searchQuery.trim()
-            return q.isNotEmpty() && searchMusic.query.equals(q, ignoreCase = true)
+            return q.isNotEmpty() && searchMedia.query.equals(q, ignoreCase = true)
         }
 
     /** 音乐结果等待态：关键词非空且尚未对齐，或已对齐但仍在加载。 */
-    val searchMusicWaiting: Boolean
+    val searchMediaWaiting: Boolean
         get() {
             val q = searchQuery.trim()
-            return q.isNotEmpty() && (!searchMusicMatched || searchMusic.loading)
+            return q.isNotEmpty() && (!searchMediaMatched || searchMedia.loading)
         }
 
     val transcript: List<ExTranscriptLine> get() {
@@ -2108,9 +2108,9 @@ sealed interface ExIntent {
     data object PrevEpisode : ExIntent
     data object NextEpisode : ExIntent
     /** 播放页音乐单集：顺序循环 → 随机播放 → 单曲循环。 */
-    data object CycleMusicMode : ExIntent
+    data object CycleMediaMode : ExIntent
     /** 音乐首页：打开账号管理浮层。 */
-    data object OpenMusicAccount : ExIntent
+    data object OpenMediaAccount : ExIntent
     data class PlayEpisode(val id: String, val openPlayer: Boolean = true) : ExIntent
     data object ToggleLiked : ExIntent
     data object CycleSpeed : ExIntent
@@ -2134,11 +2134,11 @@ sealed interface ExIntent {
     /** 输入停顿后的在线目录检索（420ms 防抖由界面层负责；桥接调 vm.loadRadio("all") + vm.searchOnline）。 */
     data class SearchOnline(val query: String) : ExIntent
     /** 输入停顿后的音乐检索（420ms 防抖由界面层负责；桥接调 music-home 插件的跨来源搜索）。 */
-    data class SearchMusic(val query: String) : ExIntent
+    data class SearchMedia(val query: String) : ExIntent
     /** 点音乐搜索结果：起播该曲目（队列 = 本次音乐搜索结果）。 */
-    data class PlayMusicSearchHit(val key: String) : ExIntent
+    data class PlayMediaSearchHit(val key: String) : ExIntent
     /** 打开歌手搜索结果：加载歌手热门歌曲。 */
-    data class OpenMusicArtist(
+    data class OpenMediaArtist(
         val provider: String,
         val id: String,
         val name: String,
@@ -2146,7 +2146,7 @@ sealed interface ExIntent {
         val subtitle: String = "",
     ) : ExIntent
     /** 打开专辑搜索结果：加载专辑曲目。 */
-    data class OpenMusicAlbum(
+    data class OpenMediaAlbum(
         val provider: String,
         val id: String,
         val name: String,
@@ -2154,9 +2154,9 @@ sealed interface ExIntent {
         val subtitle: String = "",
     ) : ExIntent
     /** 关闭歌手 / 专辑详情页，返回搜索结果。 */
-    data object CloseMusicDetail : ExIntent
+    data object CloseMediaDetail : ExIntent
     /** 起播详情页内的一首曲目（播放队列为整张详情曲目列表）。 */
-    data class PlayMusicDetailTrack(val key: String) : ExIntent
+    data class PlayMediaDetailTrack(val key: String) : ExIntent
     /** 点在线目录命中：订阅该播客（已订阅 / 订阅中由桥接忽略）。 */
     data class SubscribeOnline(val feedUrl: String) : ExIntent
     /** 底栏「播客」：从任意页回首页；已在首页则重置筛选并回到顶部。 */
@@ -2438,7 +2438,7 @@ sealed interface ExIntent {
     data object RefreshAudioSources : ExIntent
     // ---- 插件化音源（搜索 / 详情 / 播放）----
     data object OpenAudioSources : ExIntent
-    data object OpenMusic : ExIntent
+    data object OpenMedia : ExIntent
     data class SetAudioQuery(val query: String) : ExIntent
     data class SetAudioPluginFilter(val pluginId: String) : ExIntent
     data class SetAudioMediaFilter(val media: String) : ExIntent

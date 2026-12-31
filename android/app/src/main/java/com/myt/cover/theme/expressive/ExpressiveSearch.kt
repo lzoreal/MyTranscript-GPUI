@@ -79,8 +79,8 @@ import kotlinx.coroutines.delay
 private const val SEARCH_ONLINE_DEBOUNCE_MS = 420L
 
 /** 搜索输入占位与无障碍文案：音乐插件关闭时不提音乐 / 歌手 / 专辑。 */
-internal fun exSearchPlaceholder(musicAvailable: Boolean): String =
-    if (musicAvailable) "搜索音乐、歌手、专辑、节目" else "搜索节目、单集、电台"
+internal fun exSearchPlaceholder(mediaAvailable: Boolean): String =
+    if (mediaAvailable) "搜索音乐、歌手、专辑、节目" else "搜索节目、单集、电台"
 
 /**
  * 搜索页（对齐经典 SearchOverlay）：
@@ -101,12 +101,12 @@ fun ExSearchView(
     val p = exPalette()
     val motionOn = LocalExpressiveMotion.current
     val q = state.searchQuery.trim()
-    val musicAvailable = state.extras.musicHomeAvailable
-    val collectionDetail = if (musicAvailable) state.searchMusic.detail else null
-    val scopes = remember(musicAvailable) {
-        ExSearchScope.entries.filter { musicAvailable || !it.isMusicScope }
+    val mediaAvailable = state.extras.mediaHomeAvailable
+    val collectionDetail = if (mediaAvailable) state.searchMedia.detail else null
+    val scopes = remember(mediaAvailable) {
+        ExSearchScope.entries.filter { mediaAvailable || !it.isMusicScope }
     }
-    val effectiveScope = if (!musicAvailable && state.searchScope.isMusicScope) ExSearchScope.All else state.searchScope
+    val effectiveScope = if (!mediaAvailable && state.searchScope.isMusicScope) ExSearchScope.All else state.searchScope
     // 进入搜索页或再次点底栏搜索钮（tick 递增）时聚焦输入框（对齐经典 SearchOverlay 的 FocusRequester）。
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
@@ -125,10 +125,10 @@ fun ExSearchView(
         send(ExIntent.SearchOnline(q))
     }
     // 音乐走 music-home 插件跨来源检索，与在线目录同样的输入防抖；插件关闭时不发请求、不显示错误。
-    LaunchedEffect(q, state.searchMusicMatched, musicAvailable) {
-        if (!musicAvailable || q.isEmpty() || state.searchMusicMatched) return@LaunchedEffect
+    LaunchedEffect(q, state.searchMediaMatched, mediaAvailable) {
+        if (!mediaAvailable || q.isEmpty() || state.searchMediaMatched) return@LaunchedEffect
         delay(SEARCH_ONLINE_DEBOUNCE_MS)
-        send(ExIntent.SearchMusic(q))
+        send(ExIntent.SearchMedia(q))
     }
     LaunchedEffect(collectionDetail != null) {
         if (collectionDetail != null) {
@@ -137,7 +137,7 @@ fun ExSearchView(
         }
     }
     if (collectionDetail != null) {
-        MusicCollectionDetailView(
+        MediaCollectionDetailView(
             detail = collectionDetail,
             send = send,
             contentPadding = contentPadding,
@@ -179,7 +179,7 @@ fun ExSearchView(
                 Spacer(Modifier.width(10.dp))
                 Box(Modifier.weight(1f)) {
                     if (state.searchQuery.isEmpty()) {
-                        ExText(exSearchPlaceholder(musicAvailable), size = 16.sp, weight = FontWeight.Bold, color = p.onSurfaceVariant)
+                        ExText(exSearchPlaceholder(mediaAvailable), size = 16.sp, weight = FontWeight.Bold, color = p.onSurfaceVariant)
                     }
                     BasicTextField(
                         value = state.searchQuery,
@@ -192,7 +192,7 @@ fun ExSearchView(
                         modifier = Modifier
                             .fillMaxWidth()
                             .focusRequester(focusRequester)
-                            .semantics { contentDescription = exSearchPlaceholder(musicAvailable) },
+                            .semantics { contentDescription = exSearchPlaceholder(mediaAvailable) },
                     )
                 }
                 AnimatedVisibility(
@@ -361,17 +361,17 @@ private fun SearchResultList(
         }
         val transcriptVisible = if (scope == ExSearchScope.All || scope == ExSearchScope.Episodes) state.searchTranscriptHits else emptyList()
         val transcriptLoading = (scope == ExSearchScope.All || scope == ExSearchScope.Episodes) && state.searchTranscriptLoading
-        val musicAvailable = state.extras.musicHomeAvailable
-        val musicState = state.searchMusic
-        val artistsRaw = if (musicAvailable && (scope == ExSearchScope.All || scope == ExSearchScope.Artists)) musicState.artists else emptyList()
-        val albumsRaw = if (musicAvailable && (scope == ExSearchScope.All || scope == ExSearchScope.Albums)) musicState.albums else emptyList()
+        val mediaAvailable = state.extras.mediaHomeAvailable
+        val musicState = state.searchMedia
+        val artistsRaw = if (mediaAvailable && (scope == ExSearchScope.All || scope == ExSearchScope.Artists)) musicState.artists else emptyList()
+        val albumsRaw = if (mediaAvailable && (scope == ExSearchScope.All || scope == ExSearchScope.Albums)) musicState.albums else emptyList()
         // 「全部」里三类音乐结果各自限量，避免挤占播客 / 单集 / 电台结果；切到对应范围看全部。
         val artistsVisible = if (scope == ExSearchScope.All) artistsRaw.take(3) else artistsRaw
         val albumsVisible = if (scope == ExSearchScope.All) albumsRaw.take(5) else albumsRaw
-        val musicRaw = if (musicAvailable && (scope == ExSearchScope.All || scope == ExSearchScope.Music)) musicState.hits else emptyList()
+        val musicRaw = if (mediaAvailable && (scope == ExSearchScope.All || scope == ExSearchScope.Music)) musicState.hits else emptyList()
         val musicVisible = if (scope == ExSearchScope.All) musicRaw.take(5) else musicRaw
-        val musicWaiting = musicAvailable && state.searchMusicWaiting
-        val musicError = if (musicAvailable) musicState.error else null
+        val musicWaiting = mediaAvailable && state.searchMediaWaiting
+        val musicError = if (mediaAvailable) musicState.error else null
         val localEmpty = showsVisible.isEmpty() && episodesVisible.isEmpty() && stationsVisible.isEmpty()
         val onlineWaiting = state.searchOnlineWaiting
         val onlineError = state.searchOnline.error
@@ -446,7 +446,7 @@ private fun SearchResultList(
                 artist = artist,
                 onClick = {
                     send(
-                        ExIntent.OpenMusicArtist(
+                        ExIntent.OpenMediaArtist(
                             provider = artist.provider,
                             id = artist.id,
                             name = artist.name,
@@ -478,7 +478,7 @@ private fun SearchResultList(
                 album = album,
                 onClick = {
                     send(
-                        ExIntent.OpenMusicAlbum(
+                        ExIntent.OpenMediaAlbum(
                             provider = album.provider,
                             id = album.id,
                             name = album.name,
@@ -510,10 +510,10 @@ private fun SearchResultList(
         } else if (scope == ExSearchScope.Music && musicVisible.isEmpty() && musicError != null) {
             item(key = "music-error", contentType = "status") { SearchStatus(musicError) }
         }
-        items(musicVisible, key = { "music:${it.key}" }, contentType = { "music" }) { hit ->
+        items(musicVisible, key = { "media:${it.key}" }, contentType = { "music" }) { hit ->
             MusicHitRow(
                 hit = hit,
-                onClick = { send(ExIntent.PlayMusicSearchHit(hit.key)) },
+                onClick = { send(ExIntent.PlayMediaSearchHit(hit.key)) },
                 modifier = exAnimateItem(),
             )
         }
@@ -575,9 +575,9 @@ private fun SearchResultList(
                         state.searchTranscriptHits.size
                     val stationCount = state.searchStations.size
                     val onlineCount = state.searchOnline.hits.size
-                    val musicCount = if (musicAvailable) musicState.hits.size else 0
-                    val artistCount = if (musicAvailable) musicState.artists.size else 0
-                    val albumCount = if (musicAvailable) musicState.albums.size else 0
+                    val musicCount = if (mediaAvailable) musicState.hits.size else 0
+                    val artistCount = if (mediaAvailable) musicState.artists.size else 0
+                    val albumCount = if (mediaAvailable) musicState.albums.size else 0
                     if (scope != ExSearchScope.All &&
                         (showCount + episodeCount + stationCount + onlineCount + musicCount + artistCount + albumCount) > 0
                     ) {
@@ -822,7 +822,7 @@ private fun SearchHitRow(
 
 @Composable
 private fun MusicArtistRow(
-    artist: ExMusicArtist,
+    artist: ExMediaArtist,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -840,7 +840,7 @@ private fun MusicArtistRow(
 
 @Composable
 private fun MusicAlbumRow(
-    album: ExMusicAlbum,
+    album: ExMediaAlbum,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -908,8 +908,8 @@ private fun MusicMoreLink(text: String, onClick: () -> Unit) {
 
 /** 歌手 / 专辑详情页：返回搜索结果、封面标题、加载态与曲目列表；点曲目起播整张列表队列。 */
 @Composable
-private fun MusicCollectionDetailView(
-    detail: ExMusicCollectionDetail,
+private fun MediaCollectionDetailView(
+    detail: ExMediaCollectionDetail,
     send: (ExIntent) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
@@ -930,7 +930,7 @@ private fun MusicCollectionDetailView(
             ExIconButton(
                 icon = MpIconKind.Back,
                 contentDescription = "返回搜索结果",
-                onClick = { send(ExIntent.CloseMusicDetail) },
+                onClick = { send(ExIntent.CloseMediaDetail) },
                 size = 48.dp,
                 iconSize = 20.dp,
                 glass = false,
@@ -977,7 +977,7 @@ private fun MusicCollectionDetailView(
                 else -> items(detail.tracks, key = { "detail:${it.key}" }, contentType = { "music" }) { hit ->
                     MusicHitRow(
                         hit = hit,
-                        onClick = { send(ExIntent.PlayMusicDetailTrack(hit.key)) },
+                        onClick = { send(ExIntent.PlayMediaDetailTrack(hit.key)) },
                         modifier = exAnimateItem(),
                     )
                 }
@@ -989,7 +989,7 @@ private fun MusicCollectionDetailView(
 /** 音乐搜索命中行：专辑封面 + 标题 + 歌手/专辑/时长 + 来源标签；点按起播该曲。 */
 @Composable
 private fun MusicHitRow(
-    hit: ExMusicHit,
+    hit: ExMediaHit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1019,7 +1019,7 @@ private fun MusicHitRow(
 }
 
 @Composable
-private fun MusicHitArt(hit: ExMusicHit) {
+private fun MusicHitArt(hit: ExMediaHit) {
     MusicRemoteArt(coverUrl = hit.coverUrl, fallback = hit.title.take(1), circular = false)
 }
 

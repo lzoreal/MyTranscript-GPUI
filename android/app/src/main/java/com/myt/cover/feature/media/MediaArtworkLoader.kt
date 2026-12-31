@@ -1,4 +1,4 @@
-package com.myt.cover.feature.musichome
+package com.myt.cover.feature.media
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -22,7 +22,7 @@ import java.util.concurrent.ConcurrentHashMap
  * 音乐首页封面加载：内存 LruCache + 磁盘按 URL 哈希缓存。
  * 歌单封面最大显示约 160dp（xxhdpi 约 480px），按最长边 512px 下采样，避免整张 1200px 原图常驻内存。
  */
-internal object MusicArtworkLoader {
+internal object MediaArtworkLoader {
     private const val MAX_EDGE_PX = 512
     private const val MAX_INPUT_BYTES = 4L * 1024 * 1024
     private const val MAX_CACHE_BYTES = 16 * 1024 * 1024

@@ -61,9 +61,9 @@ class ExpressiveSearchUiTest {
     private val onlineA = ExOnlineHit(feedUrl = "feed:a", name = "慢速电台", artist = "Slow Radio")
     private val onlineB = ExOnlineHit(feedUrl = "feed:b", name = "每日新闻", artist = "Daily Show", subscribed = true)
     private val onlineBusy = ExOnlineHit(feedUrl = "feed:c", name = "订阅中节目", artist = "Busy Show", busy = true)
-    private val musicA = ExMusicHit(key = "netease:1", provider = "netease", title = "蓝色列车", artist = "林间", album = "夜行", duration = 215)
-    private val musicB = ExMusicHit(key = "archive:rain", provider = "archive", title = "Rain Study", artist = "Field Notes")
-    private val artistA = ExMusicArtist(
+    private val musicA = ExMediaHit(key = "netease:1", provider = "netease", title = "蓝色列车", artist = "林间", album = "夜行", duration = 215)
+    private val musicB = ExMediaHit(key = "archive:rain", provider = "archive", title = "Rain Study", artist = "Field Notes")
+    private val artistA = ExMediaArtist(
         provider = "netease",
         id = "6452",
         name = "周杰伦",
@@ -71,7 +71,7 @@ class ExpressiveSearchUiTest {
         trackCount = 591,
         albumCount = 46,
     )
-    private val albumA = ExMusicAlbum(
+    private val albumA = ExMediaAlbum(
         provider = "qq",
         id = "000I5jJB3blWeN",
         name = "范特西",
@@ -92,13 +92,13 @@ class ExpressiveSearchUiTest {
         onlineLoading: Boolean = false,
         onlineError: String? = null,
         musicQuery: String = query,
-        musicHits: List<ExMusicHit> = emptyList(),
-        musicArtists: List<ExMusicArtist> = emptyList(),
-        musicAlbums: List<ExMusicAlbum> = emptyList(),
-        musicDetail: ExMusicCollectionDetail? = null,
+        musicHits: List<ExMediaHit> = emptyList(),
+        musicArtists: List<ExMediaArtist> = emptyList(),
+        musicAlbums: List<ExMediaAlbum> = emptyList(),
+        mediaDetail: ExMediaCollectionDetail? = null,
         musicLoading: Boolean = false,
         musicError: String? = null,
-        musicAvailable: Boolean = true,
+        mediaAvailable: Boolean = true,
     ) = ExUiState(
         view = ExView.Search,
         episodes = eps,
@@ -113,21 +113,21 @@ class ExpressiveSearchUiTest {
         searchShows = shows,
         searchEpisodeHits = episodes,
         searchStations = stations,
-        extras = ExUiExtras(musicHomeAvailable = musicAvailable),
+        extras = ExUiExtras(mediaHomeAvailable = mediaAvailable),
         searchOnline = ExSearchOnlineState(
             query = onlineQuery,
             hits = onlineHits,
             loading = onlineLoading,
             error = onlineError,
         ),
-        searchMusic = ExSearchMusicState(
+        searchMedia = ExSearchMediaState(
             query = musicQuery,
             hits = musicHits,
             artists = musicArtists,
             albums = musicAlbums,
             loading = musicLoading,
             error = musicError,
-            detail = musicDetail,
+            detail = mediaDetail,
         ),
     )
 
@@ -136,15 +136,15 @@ class ExpressiveSearchUiTest {
         is ExIntent.SetSearchQuery -> s.copy(searchQuery = i.query)
         is ExIntent.SearchScope -> s.copy(searchScope = i.scope)
         is ExIntent.SearchOnline -> s.copy(searchOnline = s.searchOnline.copy(query = i.query.trim()))
-        is ExIntent.SearchMusic -> s.copy(searchMusic = s.searchMusic.copy(query = i.query.trim(), detail = null))
-        is ExIntent.CloseMusicDetail -> s.copy(searchMusic = s.searchMusic.copy(detail = null))
+        is ExIntent.SearchMedia -> s.copy(searchMedia = s.searchMedia.copy(query = i.query.trim(), detail = null))
+        is ExIntent.CloseMediaDetail -> s.copy(searchMedia = s.searchMedia.copy(detail = null))
         is ExIntent.SubmitSearch -> {
             val q = i.query.trim()
             if (q.isEmpty()) s else s.copy(
                 searchQuery = q,
                 searchScope = ExSearchScope.All,
                 searchOnline = s.searchOnline.copy(query = q),
-                searchMusic = s.searchMusic.copy(query = q),
+                searchMedia = s.searchMedia.copy(query = q),
                 searchRecent = (listOf(q) + s.searchRecent.filter { it != q }).take(8),
             )
         }
@@ -226,9 +226,9 @@ class ExpressiveSearchUiTest {
         compose.mainClock.advanceTimeBy(600)
         compose.waitForIdle()
         assertTrue(intents.contains(ExIntent.SearchOnline("算法")))
-        assertTrue(intents.contains(ExIntent.SearchMusic("算法")))
+        assertTrue(intents.contains(ExIntent.SearchMedia("算法")))
         assertTrue(state.searchOnlineMatched)
-        assertTrue(state.searchMusicMatched)
+        assertTrue(state.searchMediaMatched)
 
         // 有词后「搜索」胶囊可点 → 提交并记录最近搜索
         compose.onNodeWithTag("ex-search-pill").assertIsEnabled()
@@ -390,7 +390,7 @@ class ExpressiveSearchUiTest {
         compose.onNodeWithText("Rain Study").assertExists()
         compose.onNodeWithText("免费音频").assertExists()
         compose.onNodeWithText("蓝色列车").performClick()
-        assertEquals(ExIntent.PlayMusicSearchHit("netease:1"), intents.last())
+        assertEquals(ExIntent.PlayMediaSearchHit("netease:1"), intents.last())
 
         // 切换「音乐」范围：只显示音乐命中
         compose.onNodeWithTag("ex-search-scope-music").performClick()
@@ -420,7 +420,7 @@ class ExpressiveSearchUiTest {
                 musicArtists = listOf(artistA),
                 musicAlbums = listOf(albumA),
                 musicError = "音乐检索失败，请稍后重试",
-                musicAvailable = false,
+                mediaAvailable = false,
             ),
         )
         // 范围芯片不出现音乐/歌手/专辑，残留结果与错误文案也不渲染。
@@ -431,7 +431,7 @@ class ExpressiveSearchUiTest {
         compose.onAllNodesWithText("周杰伦").assertCountEquals(0)
         compose.onAllNodesWithText("音乐检索失败，请稍后重试").assertCountEquals(0)
 
-        compose.runOnIdle { state = base(query = "", musicAvailable = false) }
+        compose.runOnIdle { state = base(query = "", mediaAvailable = false) }
         compose.onNodeWithText("搜索节目、单集、电台").assertExists()
         compose.onAllNodesWithText("搜索音乐、歌手、专辑、节目").assertCountEquals(0)
         compose.onAllNodesWithText("歌手").assertCountEquals(0)
@@ -456,7 +456,7 @@ class ExpressiveSearchUiTest {
 
         compose.onNodeWithTag("ex-music-artist-netease:6452").performClick()
         assertEquals(
-            ExIntent.OpenMusicArtist(
+            ExIntent.OpenMediaArtist(
                 provider = "netease",
                 id = "6452",
                 name = "周杰伦",
@@ -467,7 +467,7 @@ class ExpressiveSearchUiTest {
         )
         compose.onNodeWithTag("ex-music-album-qq:000I5jJB3blWeN").performClick()
         assertEquals(
-            ExIntent.OpenMusicAlbum(
+            ExIntent.OpenMediaAlbum(
                 provider = "qq",
                 id = "000I5jJB3blWeN",
                 name = "范特西",
@@ -492,7 +492,7 @@ class ExpressiveSearchUiTest {
 
     @Test
     fun collection_detail_renders_tracks_and_back() {
-        val detail = ExMusicCollectionDetail(
+        val detail = ExMediaCollectionDetail(
             kind = "artist",
             provider = "netease",
             id = "6452",
@@ -501,28 +501,28 @@ class ExpressiveSearchUiTest {
             tracks = listOf(musicA, musicB),
             loading = false,
         )
-        launch(base(query = "周杰伦", musicQuery = "周杰伦", musicDetail = detail))
+        launch(base(query = "周杰伦", musicQuery = "周杰伦", mediaDetail = detail))
         compose.onNodeWithTag("ex-music-detail").assertExists()
         compose.onNodeWithText("热门歌曲").assertExists()
         compose.onNodeWithText("蓝色列车").assertExists()
         compose.onNodeWithText("Rain Study").assertExists()
 
         compose.onNodeWithText("蓝色列车").performClick()
-        assertEquals(ExIntent.PlayMusicDetailTrack("netease:1"), intents.last())
+        assertEquals(ExIntent.PlayMediaDetailTrack("netease:1"), intents.last())
 
         compose.onNodeWithContentDescription("返回搜索结果").performClick()
-        assertEquals(ExIntent.CloseMusicDetail, intents.last())
+        assertEquals(ExIntent.CloseMediaDetail, intents.last())
         compose.onAllNodesWithText("热门歌曲").assertCountEquals(0)
 
         // 加载 / 失败态
         state = base(
             query = "周杰伦",
-            musicDetail = detail.copy(tracks = emptyList(), loading = true),
+            mediaDetail = detail.copy(tracks = emptyList(), loading = true),
         )
         compose.onNodeWithText("正在加载歌曲…").assertExists()
         state = base(
             query = "周杰伦",
-            musicDetail = detail.copy(tracks = emptyList(), loading = false, error = "加载失败，请稍后重试"),
+            mediaDetail = detail.copy(tracks = emptyList(), loading = false, error = "加载失败，请稍后重试"),
         )
         compose.onNodeWithText("加载失败，请稍后重试").assertExists()
     }

@@ -45,7 +45,7 @@ import com.myt.cover.ui.MpIconKind
  * 底栏渲染（[ExDock]）、页面横滑顺序与设置浮层共用同一套规则，避免多处各算一遍。
  */
 internal fun exDockAvailable(state: ExUiState): Set<DockItem> =
-    DockLayoutRules.available(state.moduleDiscover, state.extras.musicHomeAvailable)
+    DockLayoutRules.available(state.moduleDiscover, state.extras.mediaHomeAvailable)
 
 internal fun exDockVisibleItems(state: ExUiState): List<DockItem> =
     DockLayoutRules.visibleOrder(state.dockOrder, state.dockHidden, exDockAvailable(state))
@@ -54,14 +54,14 @@ internal fun DockItem.exDockView(): ExView = when (this) {
     DockItem.Home -> ExView.Home
     DockItem.Radio -> ExView.Radio
     DockItem.Discover -> ExView.Discover
-    DockItem.Music -> ExView.Music
+    DockItem.Music -> ExView.Media
 }
 
 internal fun exDockItemOf(view: ExView): DockItem? = when (view) {
     ExView.Home -> DockItem.Home
     ExView.Radio -> DockItem.Radio
     ExView.Discover -> DockItem.Discover
-    ExView.Music -> DockItem.Music
+    ExView.Media -> DockItem.Music
     else -> null
 }
 
@@ -83,7 +83,7 @@ internal fun DockItem.exDockOpenIntent(): ExIntent = when (this) {
     DockItem.Home -> ExIntent.OpenHome
     DockItem.Radio -> ExIntent.OpenRadio
     DockItem.Discover -> ExIntent.OpenDiscover
-    DockItem.Music -> ExIntent.OpenMusic
+    DockItem.Music -> ExIntent.OpenMedia
 }
 
 /** 页签当前不可用的原因（UI 状态标签）；可用返回 null。音乐插件关闭时整行隐藏，不展示占位文案。 */
@@ -106,7 +106,7 @@ internal fun DockSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
     val p = exPalette()
     val fullOrder = DockLayoutRules.normalizeOrder(state.dockOrder)
     // 音乐插件关闭时，底栏配置里也不保留「音乐」行或置灰占位。
-    val order = if (state.extras.musicHomeAvailable) fullOrder else fullOrder.filterNot { it == DockItem.Music }
+    val order = if (state.extras.mediaHomeAvailable) fullOrder else fullOrder.filterNot { it == DockItem.Music }
     val changed = fullOrder != DockLayoutRules.DEFAULT_ORDER ||
         state.dockHidden != DockLayoutRules.DEFAULT_HIDDEN ||
         state.dockSearchVisible != DockLayoutRules.DEFAULT_SEARCH_VISIBLE

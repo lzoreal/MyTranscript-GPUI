@@ -67,7 +67,7 @@ class ExpressiveMusicUiTest {
             nowPlayingId = music.id,
             positionMs = 30_000L,
             dateLabel = "12月31日 星期四",
-            extras = ExUiExtras(musicPlayMode = mode),
+            extras = ExUiExtras(mediaPlayMode = mode),
         )
     }
 
@@ -76,7 +76,7 @@ class ExpressiveMusicUiTest {
         launch(musicEpisodeState(MediaPlayMode.ORDER))
         compose.onNodeWithContentDescription("播放模式：顺序循环").assertExists()
         compose.onNodeWithContentDescription("播放模式：顺序循环").performClick()
-        assertTrue(intents.contains(ExIntent.CycleMusicMode))
+        assertTrue(intents.contains(ExIntent.CycleMediaMode))
 
         intents.clear()
         compose.onNodeWithContentDescription("下一首").performClick()
@@ -118,10 +118,10 @@ class ExpressiveMusicUiTest {
             onToast = {},
             contextProvider = { context },
         )
-        val extras = ExUiExtras(musicHomeAvailable = true, musicHome = controller)
+        val extras = ExUiExtras(mediaHomeAvailable = true, mediaHome = controller)
         launch(
             ExUiState(
-                view = ExView.Music,
+                view = ExView.Media,
                 dateLabel = "12月31日 星期四",
                 extras = extras,
             ),
@@ -132,14 +132,14 @@ class ExpressiveMusicUiTest {
         compose.onNodeWithContentDescription("我的").assertExists()
         compose.onNodeWithContentDescription("设置").assertExists()
         compose.onNodeWithContentDescription("账号未登录").assertExists().performClick()
-        assertTrue(intents.contains(ExIntent.OpenMusicAccount))
+        assertTrue(intents.contains(ExIntent.OpenMediaAccount))
 
         intents.clear()
         compose.onNodeWithContentDescription("设置").performClick()
         assertTrue(intents.contains(ExIntent.OpenSettings))
 
         intents.clear()
-        state = state.copy(sheet = ExSheet.MusicAccount)
+        state = state.copy(sheet = ExSheet.MediaAccount)
         compose.waitForIdle()
         compose.onNodeWithText("账号").assertExists()
         compose.onNodeWithText("网易云音乐账号未登录").assertExists()
@@ -152,10 +152,10 @@ class ExpressiveMusicUiTest {
     fun music_view_renders_nothing_music_related_when_plugin_unavailable() {
         launch(
             ExUiState(
-                view = ExView.Music,
+                view = ExView.Media,
                 dateLabel = "12月31日 星期四",
                 extras = ExUiExtras(
-                    musicHomeAvailable = false,
+                    mediaHomeAvailable = false,
                     audioPlugins = listOf(ExAudioPlugin("internet-archive", "Internet Archive 音乐", "music")),
                 ),
             ),

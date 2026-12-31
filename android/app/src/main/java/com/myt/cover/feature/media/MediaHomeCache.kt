@@ -20,7 +20,7 @@ internal data class MediaTracksSnapshot(
  * 音乐首页元数据的磁盘缓存（SharedPreferences + JSON）：
  * - `home:<provider>` 存账号、我的歌单、推荐歌单；
  * - `tracks:<provider>:<playlistId>` 存最近打开过的歌单曲目。
- * 搜索只做内存缓存；封面由 MusicArtworkLoader 按 URL 自行落盘。
+ * 搜索只做内存缓存；封面由 MediaArtworkLoader 按 URL 自行落盘。
  */
 internal class MediaHomeCache(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

@@ -252,7 +252,7 @@ private fun PlayerSkinInfoControls(
     Column(Modifier.fillMaxWidth().padding(horizontal = ExPageGutter)) {
         PlayerProgress(state, send)
         Spacer(Modifier.height(12.dp))
-        if (state.musicPlayMode != null) {
+        if (state.mediaPlayMode != null) {
             PlayerMusicModeRow(state, send)
             Spacer(Modifier.height(10.dp))
         }
@@ -595,7 +595,7 @@ private fun PlayerChapters(state: ExUiState, send: (ExIntent) -> Unit, modifier:
 
 /**
  * 音乐单集播放页专属：当前播放模式胶囊（顺序循环 / 随机播放 / 单曲循环），点按循环切换。
- * 播客单集 [ExUiState.musicPlayMode] 为 null，整行不渲染；Apple 深色页通过颜色参数接入同一枚胶囊。
+ * 播客单集 [ExUiState.mediaPlayMode] 为 null，整行不渲染；Apple 深色页通过颜色参数接入同一枚胶囊。
  */
 @Composable
 internal fun PlayerMusicModeRow(
@@ -605,7 +605,7 @@ internal fun PlayerMusicModeRow(
     container: Color? = null,
     content: Color? = null,
 ) {
-    val mode = state.musicPlayMode ?: return
+    val mode = state.mediaPlayMode ?: return
     val p = exPalette()
     val bg = container ?: p.surfaceHigh
     val fg = content ?: p.onSurfaceVariant
@@ -618,7 +618,7 @@ internal fun PlayerMusicModeRow(
                 .height(30.dp)
                 .clip(RoundedCornerShape(15.dp))
                 .background(bg)
-                .exClick(onClick = { send(ExIntent.CycleMusicMode) }, pressScale = 0.94f, highlight = 0.05f)
+                .exClick(onClick = { send(ExIntent.CycleMediaMode) }, pressScale = 0.94f, highlight = 0.05f)
                 .semantics { contentDescription = "播放模式：${mode.label}" }
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1100,7 +1100,7 @@ private fun ExPlayerExpressive(
                     ExText("-" + ExFormat.clock(state.remainingMs), size = 13.sp, weight = FontWeight.Normal, color = p.onSurfaceVariant)
                 }
                 Spacer(Modifier.height(6.dp))
-                if (state.musicPlayMode != null) {
+                if (state.mediaPlayMode != null) {
                     PlayerMusicModeRow(state, send)
                     Spacer(Modifier.height(8.dp))
                 }
@@ -1187,7 +1187,7 @@ private fun ExPlayerClassic(
             Column(Modifier.fillMaxWidth().padding(horizontal = ExPageGutter)) {
                 PlayerProgress(state, send)
                 Spacer(Modifier.height(12.dp))
-                if (state.musicPlayMode != null) {
+                if (state.mediaPlayMode != null) {
                     PlayerMusicModeRow(state, send)
                     Spacer(Modifier.height(10.dp))
                 }
@@ -1308,7 +1308,7 @@ private fun ExPlayerCircle(
             Column(Modifier.fillMaxWidth().padding(horizontal = ExPageGutter)) {
                 PlayerProgress(state, send)
                 Spacer(Modifier.height(12.dp))
-                if (state.musicPlayMode != null) {
+                if (state.mediaPlayMode != null) {
                     PlayerMusicModeRow(state, send)
                     Spacer(Modifier.height(10.dp))
                 }
@@ -1448,7 +1448,7 @@ private fun ExPlayerImmersive(
                     showTotal = true,
                 )
                 Spacer(Modifier.height(8.dp))
-                if (state.musicPlayMode != null) {
+                if (state.mediaPlayMode != null) {
                     PlayerMusicModeRow(state, send)
                     Spacer(Modifier.height(8.dp))
                 }

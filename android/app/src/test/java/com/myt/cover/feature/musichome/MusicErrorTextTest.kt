@@ -1,4 +1,4 @@
-package com.myt.cover.feature.musichome
+package com.myt.cover.feature.media
 
 import com.myt.cover.feature.media.friendlyMusicError
 import org.junit.Assert.assertEquals

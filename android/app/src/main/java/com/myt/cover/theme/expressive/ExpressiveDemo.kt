@@ -1171,7 +1171,7 @@ class ExpressiveDemoController(
             return if (stale) {
                 s.copy(
                     searchShows = emptyList(), searchEpisodeHits = null, searchStations = emptyList(),
-                    searchOnline = ExSearchOnlineState(), searchMusic = ExSearchMusicState(), searchRecent = recentSearches,
+                    searchOnline = ExSearchOnlineState(), searchMedia = ExSearchMediaState(), searchRecent = recentSearches,
                 )
             } else {
                 s
@@ -1551,7 +1551,7 @@ class ExpressiveDemoController(
             if (q.isEmpty()) s else {
                 recentSearches = (listOf(q) + recentSearches.filter { it != q }).take(8)
                 onlineQuery = q
-                s.copy(searchQuery = q, searchScope = ExSearchScope.All, searchMusic = s.searchMusic.copy(query = q, detail = null))
+                s.copy(searchQuery = q, searchScope = ExSearchScope.All, searchMedia = s.searchMedia.copy(query = q, detail = null))
             }
         }
         is ExIntent.DeleteRecentSearch -> {
@@ -1566,14 +1566,14 @@ class ExpressiveDemoController(
                 s
             }
         }
-        is ExIntent.SearchMusic -> {
+        is ExIntent.SearchMedia -> {
             val q = intent.query.trim()
-            if (q.isEmpty()) s else s.copy(searchMusic = s.searchMusic.copy(query = q, detail = null))
+            if (q.isEmpty()) s else s.copy(searchMedia = s.searchMedia.copy(query = q, detail = null))
         }
-        is ExIntent.PlayMusicSearchHit -> s
-        is ExIntent.OpenMusicArtist -> s.copy(
-            searchMusic = s.searchMusic.copy(
-                detail = ExMusicCollectionDetail(
+        is ExIntent.PlayMediaSearchHit -> s
+        is ExIntent.OpenMediaArtist -> s.copy(
+            searchMedia = s.searchMedia.copy(
+                detail = ExMediaCollectionDetail(
                     kind = "artist",
                     provider = intent.provider,
                     id = intent.id,
@@ -1584,9 +1584,9 @@ class ExpressiveDemoController(
                 ),
             ),
         )
-        is ExIntent.OpenMusicAlbum -> s.copy(
-            searchMusic = s.searchMusic.copy(
-                detail = ExMusicCollectionDetail(
+        is ExIntent.OpenMediaAlbum -> s.copy(
+            searchMedia = s.searchMedia.copy(
+                detail = ExMediaCollectionDetail(
                     kind = "album",
                     provider = intent.provider,
                     id = intent.id,
@@ -1597,8 +1597,8 @@ class ExpressiveDemoController(
                 ),
             ),
         )
-        ExIntent.CloseMusicDetail -> s.copy(searchMusic = s.searchMusic.copy(detail = null))
-        is ExIntent.PlayMusicDetailTrack -> s
+        ExIntent.CloseMediaDetail -> s.copy(searchMedia = s.searchMedia.copy(detail = null))
+        is ExIntent.PlayMediaDetailTrack -> s
         is ExIntent.SubscribeOnline -> {
             val q = s.searchQuery.trim()
             if (q.isNotEmpty() && onlineQuery.equals(q, ignoreCase = true) && demoOnlineHits(q).any { it.feedUrl == intent.feedUrl }) {
@@ -2592,7 +2592,7 @@ class ExpressiveDemoController(
             extras = s.extras.copy(
                 dockHidden = DockLayoutRules.toggleHidden(
                     s.dockHidden,
-                    DockLayoutRules.available(s.moduleDiscover, s.extras.musicHomeAvailable),
+                    DockLayoutRules.available(s.moduleDiscover, s.extras.mediaHomeAvailable),
                     intent.item,
                 ),
             ),

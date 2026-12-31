@@ -1,4 +1,4 @@
-package com.myt.cover.feature.musichome
+package com.myt.cover.feature.media
 
 import com.myt.cover.feature.media.MediaPlayMode
 import com.myt.cover.feature.media.manualQueueStep

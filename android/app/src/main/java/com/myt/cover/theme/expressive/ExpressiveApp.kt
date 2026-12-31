@@ -384,7 +384,7 @@ fun ExpressiveApp(
                                                     ExView.Home -> send(ExIntent.OpenHome)
                                                     ExView.Radio -> send(ExIntent.OpenRadio)
                                                     ExView.Discover -> send(ExIntent.OpenDiscover)
-                                                    ExView.Music -> send(ExIntent.OpenMusic)
+                                                    ExView.Media -> send(ExIntent.OpenMedia)
                                                     else -> Unit
                                                 }
                                             }
@@ -489,17 +489,17 @@ fun ExpressiveApp(
                         ExSettingsView(state = state, send = send, contentPadding = pad)
                     }
                     ExView.AudioSources -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
-                        val mh = state.extras.musicHome
-                        if (state.extras.musicHomeAvailable && mh != null) {
-                            ExMusicHomeView(controller = mh, send = send, contentPadding = pad)
+                        val mh = state.extras.mediaHome
+                        if (state.extras.mediaHomeAvailable && mh != null) {
+                            ExMediaHomeView(controller = mh, send = send, contentPadding = pad)
                         } else {
                             Box(Modifier.fillMaxSize())
                         }
                     }
-                    ExView.Music -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
-                        val mh = state.extras.musicHome
-                        if (state.extras.musicHomeAvailable && mh != null) {
-                            ExMusicHomeView(controller = mh, send = send, contentPadding = pad, showBack = false)
+                    ExView.Media -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
+                        val mh = state.extras.mediaHome
+                        if (state.extras.mediaHomeAvailable && mh != null) {
+                            ExMediaHomeView(controller = mh, send = send, contentPadding = pad, showBack = false)
                         } else {
                             Box(Modifier.fillMaxSize())
                         }
@@ -590,7 +590,7 @@ private fun ExView.isPlayerSheetView(): Boolean = when (this) {
  * 不进底栏的「我的 / 搜索」是 1；从「我的」或发现页二级入口进去的列表页是 2；节目详情 3；单集详情 4。
  */
 private fun exPageLevel(view: ExView): Int = when (view) {
-    ExView.Home, ExView.Radio, ExView.Discover, ExView.Music -> 0
+    ExView.Home, ExView.Radio, ExView.Discover, ExView.Media -> 0
     ExView.Me, ExView.Search -> 1
     ExView.Inbox, ExView.History, ExView.Stats, ExView.Notes, ExView.Favorites, ExView.Downloads,
     ExView.YearEnd, ExView.AllShows, ExView.Library, ExView.Calendar, ExView.LocalFiles, ExView.Settings,

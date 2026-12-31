@@ -341,7 +341,7 @@ private fun settingsDirectoryEntries(state: ExUiState): List<ExSettingsEntry> {
             ExSettingsRoute.Plugins, MpIconKind.Plug, ExSettingsRoute.Plugins.title,
             when {
                 state.installedPlugins.isNotEmpty() -> "${state.installedPlugins.size} 个已安装"
-                state.extras.musicHomeAvailable -> "内置已启用"
+                state.extras.mediaHomeAvailable -> "内置已启用"
                 else -> "未加载"
             },
         ),
@@ -3872,7 +3872,7 @@ fun ExSheetHost(
                             ExSheet.ReaderAsk -> ReaderPanelSheetBody(state, send, ExSheet.ReaderAsk)
                             ExSheet.ReaderAd -> ReaderPanelSheetBody(state, send, ExSheet.ReaderAd)
                             ExSheet.ReaderAsr -> ReaderPanelSheetBody(state, send, ExSheet.ReaderAsr)
-                            ExSheet.MusicAccount -> MusicAccountSheetBody(state, send)
+                            ExSheet.MediaAccount -> MusicAccountSheetBody(state, send)
                             ExSheet.None -> Unit
                         }
                     } else {
@@ -3914,7 +3914,7 @@ fun ExSheetHost(
                                     ExSheet.ReaderAsk -> ReaderPanelSheetBody(state, send, ExSheet.ReaderAsk)
                                     ExSheet.ReaderAd -> ReaderPanelSheetBody(state, send, ExSheet.ReaderAd)
                                     ExSheet.ReaderAsr -> ReaderPanelSheetBody(state, send, ExSheet.ReaderAsr)
-                                    ExSheet.MusicAccount -> MusicAccountSheetBody(state, send)
+                                    ExSheet.MediaAccount -> MusicAccountSheetBody(state, send)
                                     ExSheet.None -> Unit
                                 }
                             }

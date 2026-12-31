@@ -290,7 +290,7 @@ fun ExTranscriptView(
     val remoteLyric = LocalExRemoteLyricStyle.current
     val effectivePlayer = effectiveExPlayerStyle(remotePlayer, state.playerStyle)
     val apple = isApplePodcastStyle(effectivePlayer)
-    val lyricPage = state.trRadioLyrics || state.musicPlayMode != null
+    val lyricPage = state.trRadioLyrics || state.mediaPlayMode != null
     // 自定义歌词样式在 Apple 播放页下仍保留暗底，但改用带主色的暗色表现力色板，
     // 让表现力 / 圆封面 / 沉浸与设置预览一样有主色强调，而不是被压成纯黑白灰。
     val accentLyric = apple && lyricPage &&
@@ -301,7 +301,7 @@ fun ExTranscriptView(
             // 电台歌词：与播客文字稿共用同一套整页版式 / 专注模式 / 行组件。
             state.trRadioLyrics -> ExRadioLyricsTranscript(state, send, bass, modifier)
             // 插件音乐歌词：同样套用歌词样式与预览页的分层，不再落回播客文字稿版式。
-            state.musicPlayMode != null -> ExMusicLyricsTranscript(state, send, bass, modifier)
+            state.mediaPlayMode != null -> ExMediaLyricsTranscript(state, send, bass, modifier)
             archetype == "paper" -> ExThemeTranscriptPaper(state, send, bass, modifier)
             archetype == "split" -> ExThemeTranscriptSplit(state, send, bass, modifier)
             archetype == "focus" || state.trFocus -> ExTranscriptFocus(state, send, bass, modifier)

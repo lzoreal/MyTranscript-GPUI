@@ -774,7 +774,7 @@ class ExpressiveUiTest {
             show = base.show.copy(name = "周杰伦"),
         )
         val musicExtras = ExUiExtras(
-            musicPlayMode = MediaPlayMode.ORDER,
+            mediaPlayMode = MediaPlayMode.ORDER,
             lyricStyle = ExLyricStyle.Classic,
         )
         launch(

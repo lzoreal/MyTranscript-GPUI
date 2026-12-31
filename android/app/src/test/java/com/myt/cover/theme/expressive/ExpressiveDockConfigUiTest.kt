@@ -59,7 +59,7 @@ class ExpressiveDockConfigUiTest {
             extras = s.extras.copy(
                 dockHidden = DockLayoutRules.toggleHidden(
                     s.dockHidden,
-                    DockLayoutRules.available(s.moduleDiscover, s.extras.musicHomeAvailable),
+                    DockLayoutRules.available(s.moduleDiscover, s.extras.mediaHomeAvailable),
                     i.item,
                 ),
             ),
@@ -120,9 +120,9 @@ class ExpressiveDockConfigUiTest {
     fun dock_renders_user_order_hidden_tabs_and_search_toggle() {
         launchDock(
             baseState().copy(
-                view = ExView.Music,
+                view = ExView.Media,
                 extras = ExUiExtras(
-                    musicHomeAvailable = true,
+                    mediaHomeAvailable = true,
                     dockOrder = listOf(DockItem.Music, DockItem.Home, DockItem.Discover, DockItem.Radio),
                     dockHidden = setOf(DockItem.Discover),
                     dockSearchVisible = false,
@@ -147,7 +147,7 @@ class ExpressiveDockConfigUiTest {
         compose.onNodeWithTag("ex-dock-podcasts").performClick()
         assertEquals(listOf<ExIntent>(ExIntent.OpenHome), intents)
         compose.onNodeWithTag("ex-dock-music").performClick()
-        assertEquals(listOf<ExIntent>(ExIntent.OpenHome, ExIntent.OpenMusic), intents)
+        assertEquals(listOf<ExIntent>(ExIntent.OpenHome, ExIntent.OpenMedia), intents)
     }
 
     @Test
@@ -155,7 +155,7 @@ class ExpressiveDockConfigUiTest {
         launchDock(
             baseState().copy(
                 extras = ExUiExtras(
-                    musicHomeAvailable = true,
+                    mediaHomeAvailable = true,
                     dockOrder = listOf(DockItem.Home, DockItem.Music, DockItem.Radio, DockItem.Discover),
                     dockHidden = emptySet(),
                     dockSearchVisible = true,
@@ -171,7 +171,7 @@ class ExpressiveDockConfigUiTest {
 
     @Test
     fun dock_sheet_toggles_reorders_search_and_resets() {
-        launchSheet(baseState().copy(extras = ExUiExtras(musicHomeAvailable = true)))
+        launchSheet(baseState().copy(extras = ExUiExtras(mediaHomeAvailable = true)))
         compose.onNodeWithTag("ex-dock-row-Home").assertExists()
         compose.onNodeWithTag("ex-dock-row-Radio").assertExists()
         compose.onNodeWithTag("ex-dock-row-Discover").assertExists()
@@ -212,7 +212,7 @@ class ExpressiveDockConfigUiTest {
 
     @Test
     fun dock_sheet_drag_handle_reorders_on_touch() {
-        launchSheet(baseState().copy(extras = ExUiExtras(musicHomeAvailable = true)))
+        launchSheet(baseState().copy(extras = ExUiExtras(mediaHomeAvailable = true)))
         val radioTop0 = bounds("ex-dock-row-Radio").top
         val discoverTop0 = bounds("ex-dock-row-Discover").top
         val stepPx = discoverTop0 - radioTop0
@@ -237,7 +237,7 @@ class ExpressiveDockConfigUiTest {
         launchSheet(
             baseState().copy(
                 moduleDiscover = false,
-                extras = ExUiExtras(musicHomeAvailable = false),
+                extras = ExUiExtras(mediaHomeAvailable = false),
             ),
         )
         compose.onNodeWithText("模块已关闭").assertExists()

@@ -929,7 +929,7 @@ private fun RadioLyricsFocus(
  * 但应用当前歌词样式（底色、对齐、非当前句降调、逐词扫亮），避免应用后与设置预览不一致。
  */
 @Composable
-internal fun ExMusicLyricsTranscript(
+internal fun ExMediaLyricsTranscript(
     state: ExUiState,
     send: (ExIntent) -> Unit,
     bass: State<Float>?,

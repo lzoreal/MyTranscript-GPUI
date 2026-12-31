@@ -260,7 +260,7 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 
 /** 全局搜索点开歌手 / 专辑后的详情曲目状态（由当前 MediaProvider 提供）。 */
-data class MusicCollectionDetail(
+data class MediaCollectionDetail(
     val kind: String,
     val provider: String,
     val id: String,
@@ -1068,7 +1068,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.Main) {
                 platformAudioRev += 1
                 mediaHomeController.onProviderRevisionChanged()
-                if (!mediaHomeController.available) clearMusicTraceState()
+                if (!mediaHomeController.available) clearMediaTraceState()
             }
         }
     }
@@ -1077,16 +1077,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * 音乐首页插件关闭后清掉所有会话痕迹：停止正在播放的音乐、移除合成单集与队列中的音乐条目，
      * 并清空全局搜索的歌曲/歌手/专辑结果与详情；保留历史日志本身，界面层按可用性过滤，重新启用后可恢复。
      */
-    private fun clearMusicTraceState() {
-        musicSearchGen += 1
-        musicDetailGen += 1
-        musicSearchQuery = ""
-        musicSearchHits = emptyList()
-        musicSearchArtists = emptyList()
-        musicSearchAlbums = emptyList()
-        musicSearchLoading = false
-        musicSearchError = null
-        musicDetail = null
+    private fun clearMediaTraceState() {
+        mediaSearchGen += 1
+        mediaDetailGen += 1
+        mediaSearchQuery = ""
+        mediaSearchHits = emptyList()
+        mediaSearchArtists = emptyList()
+        mediaSearchAlbums = emptyList()
+        mediaSearchLoading = false
+        mediaSearchError = null
+        mediaDetail = null
         if (isMediaId(playbackState.currentMediaId)) playback.stopAndClear()
         if (isMediaId(selectedEpisodeId)) selectedEpisodeId = null
         if (isMediaId(prefs.lastEpisodeId)) prefs.lastEpisodeId = null
@@ -1138,69 +1138,69 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // 全局搜索的媒体命中：由当前 MediaProvider 提供，与媒体首页自身搜索状态分开。
-    var musicSearchQuery by mutableStateOf("")
+    var mediaSearchQuery by mutableStateOf("")
         private set
-    var musicSearchHits by mutableStateOf<List<MediaTrack>>(emptyList())
+    var mediaSearchHits by mutableStateOf<List<MediaTrack>>(emptyList())
         private set
-    var musicSearchArtists by mutableStateOf<List<MediaArtist>>(emptyList())
+    var mediaSearchArtists by mutableStateOf<List<MediaArtist>>(emptyList())
         private set
-    var musicSearchAlbums by mutableStateOf<List<MediaAlbum>>(emptyList())
+    var mediaSearchAlbums by mutableStateOf<List<MediaAlbum>>(emptyList())
         private set
-    var musicSearchLoading by mutableStateOf(false)
+    var mediaSearchLoading by mutableStateOf(false)
         private set
-    var musicSearchError by mutableStateOf<String?>(null)
+    var mediaSearchError by mutableStateOf<String?>(null)
         private set
-    var musicDetail by mutableStateOf<MusicCollectionDetail?>(null)
+    var mediaDetail by mutableStateOf<MediaCollectionDetail?>(null)
         private set
-    private var musicSearchGen = 0
-    private var musicDetailGen = 0
+    private var mediaSearchGen = 0
+    private var mediaDetailGen = 0
 
-    fun searchMusic(term: String) {
+    fun searchMedia(term: String) {
         val q = term.trim()
-        val gen = ++musicSearchGen
-        musicSearchQuery = q
-        closeMusicDetail()
+        val gen = ++mediaSearchGen
+        mediaSearchQuery = q
+        closeMediaDetail()
         if (q.isEmpty()) {
-            musicSearchHits = emptyList()
-            musicSearchArtists = emptyList()
-            musicSearchAlbums = emptyList()
-            musicSearchLoading = false
-            musicSearchError = null
+            mediaSearchHits = emptyList()
+            mediaSearchArtists = emptyList()
+            mediaSearchAlbums = emptyList()
+            mediaSearchLoading = false
+            mediaSearchError = null
             return
         }
         if (!mediaProvider.available()) {
-            musicSearchQuery = ""
-            musicSearchHits = emptyList()
-            musicSearchArtists = emptyList()
-            musicSearchAlbums = emptyList()
-            musicSearchLoading = false
-            musicSearchError = null
+            mediaSearchQuery = ""
+            mediaSearchHits = emptyList()
+            mediaSearchArtists = emptyList()
+            mediaSearchAlbums = emptyList()
+            mediaSearchLoading = false
+            mediaSearchError = null
             return
         }
-        musicSearchLoading = true
-        musicSearchError = null
+        mediaSearchLoading = true
+        mediaSearchError = null
         viewModelScope.launch {
             val res = withContext(Dispatchers.IO) {
                 runCatching { mediaProvider.searchAll(getApplication(), q) }
             }
-            if (gen != musicSearchGen) return@launch
-            musicSearchLoading = false
+            if (gen != mediaSearchGen) return@launch
+            mediaSearchLoading = false
             res.onSuccess { result ->
-                musicSearchHits = result.tracks
-                musicSearchArtists = result.artists
-                musicSearchAlbums = result.albums
-                musicSearchError = null
+                mediaSearchHits = result.tracks
+                mediaSearchArtists = result.artists
+                mediaSearchAlbums = result.albums
+                mediaSearchError = null
             }.onFailure { e ->
-                musicSearchHits = emptyList()
-                musicSearchArtists = emptyList()
-                musicSearchAlbums = emptyList()
-                musicSearchError = friendlyMusicSearchError(e.message.orEmpty())
+                mediaSearchHits = emptyList()
+                mediaSearchArtists = emptyList()
+                mediaSearchAlbums = emptyList()
+                mediaSearchError = friendlyMediaSearchError(e.message.orEmpty())
             }
         }
     }
 
     /** 插件透传的底层宿主错误（域名解析/连接失败/堆栈）不直接展示给用户，只保留可行动的一句话。 */
-    private fun friendlyMusicSearchError(raw: String, fallback: String = "音乐检索失败，请稍后重试"): String {
+    private fun friendlyMediaSearchError(raw: String, fallback: String = "音乐检索失败，请稍后重试"): String {
         val text = raw.lowercase()
         return when {
             text.contains("域名解析") || text.contains("lookup") || text.contains("network") ||
@@ -1210,20 +1210,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openMusicArtist(provider: String, id: String, name: String, coverUrl: String, subtitle: String) {
-        openMusicDetail("artist", provider, id, name, coverUrl, subtitle)
+        openMediaDetail("artist", provider, id, name, coverUrl, subtitle)
     }
 
     fun openMusicAlbum(provider: String, id: String, name: String, coverUrl: String, subtitle: String) {
-        openMusicDetail("album", provider, id, name, coverUrl, subtitle)
+        openMediaDetail("album", provider, id, name, coverUrl, subtitle)
     }
 
-    private fun openMusicDetail(kind: String, provider: String, id: String, name: String, coverUrl: String, subtitle: String) {
-        val gen = ++musicDetailGen
+    private fun openMediaDetail(kind: String, provider: String, id: String, name: String, coverUrl: String, subtitle: String) {
+        val gen = ++mediaDetailGen
         if (!mediaProvider.available()) {
-            musicDetail = null
+            mediaDetail = null
             return
         }
-        musicDetail = MusicCollectionDetail(
+        mediaDetail = MediaCollectionDetail(
             kind = kind,
             provider = provider,
             id = id,
@@ -1242,27 +1242,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
             }
-            if (gen != musicDetailGen) return@launch
+            if (gen != mediaDetailGen) return@launch
             res.onSuccess { tracks ->
-                musicDetail = musicDetail?.copy(tracks = tracks, loading = false, error = null)
+                mediaDetail = mediaDetail?.copy(tracks = tracks, loading = false, error = null)
             }.onFailure { e ->
-                musicDetail = musicDetail?.copy(
+                mediaDetail = mediaDetail?.copy(
                     tracks = emptyList(),
                     loading = false,
-                    error = friendlyMusicSearchError(e.message.orEmpty(), "加载失败，请稍后重试"),
+                    error = friendlyMediaSearchError(e.message.orEmpty(), "加载失败，请稍后重试"),
                 )
             }
         }
     }
 
-    fun closeMusicDetail() {
-        musicDetailGen += 1
-        musicDetail = null
+    fun closeMediaDetail() {
+        mediaDetailGen += 1
+        mediaDetail = null
     }
 
-    fun playMusicDetailTrack(key: String) {
+    fun playMediaDetailTrack(key: String) {
         if (!mediaProvider.available()) return
-        val detail = musicDetail ?: return
+        val detail = mediaDetail ?: return
         val hits = detail.tracks
         val index = hits.indexOfFirst { mediaProvider.searchKey(it) == key }
         if (index < 0) {
@@ -1272,9 +1272,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         mediaHomeController.playFrom(hits, index)
     }
 
-    fun playMusicSearchHit(key: String) {
+    fun playMediaSearchHit(key: String) {
         if (!mediaProvider.available()) return
-        val hits = musicSearchHits
+        val hits = mediaSearchHits
         val index = hits.indexOfFirst { mediaProvider.searchKey(it) == key }
         if (index < 0) {
             toast("歌曲结果已失效，请重新搜索")
@@ -1823,7 +1823,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             runCatching { coverRepository.trimMemory() }
             runCatching { chartsGatewayRef?.trimMemory() }
             runCatching { RadioArtworkLoader.trimMemory() }
-            runCatching { com.myt.cover.feature.musichome.MusicArtworkLoader.trimMemory() }
+            runCatching { com.myt.cover.feature.media.MediaArtworkLoader.trimMemory() }
             // 电台完整目录 3.8 万台在堆上约 20MB：退后台 / 内存吃紧时释放（磁盘缓存保留，回前台按标记自动重载）；
             // 正常退后台且正在播电台时不释放，避免切回来还要重读一遍目录。未进过电台页则不创建控制器。
             runCatching {
@@ -1861,7 +1861,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 runCatching { androidx.core.content.res.ResourcesCompat.getFont(app, R.font.poppins_medium) }
                 runCatching { settingsController.initNetRoute() }
                 RadioArtworkLoader.initDisk(app.cacheDir)
-                com.myt.cover.feature.musichome.MusicArtworkLoader.initDisk(app.cacheDir)
+                com.myt.cover.feature.media.MediaArtworkLoader.initDisk(app.cacheDir)
                 // 冷启动期在 IO 线程预热共享 Rust 内核（.so 映射 + ABI 查询），主线程不等待加载。
                 @Suppress("UNUSED_EXPRESSION") runCatching { com.myt.cover.rust.RustCore.available }
                 prefs.migrateSchemaIfNeeded()
