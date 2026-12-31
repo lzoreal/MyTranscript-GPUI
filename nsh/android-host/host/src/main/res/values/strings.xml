@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_idle_title">MyTranscript</string>
+    <string name="widget_idle_status">未在播放</string>
+    <string name="widget_prev">上一首</string>
+    <string name="widget_next">下一首</string>
+    <string name="widget_toggle_play">播放</string>
+    <string name="widget_toggle_pause">暂停</string>
+    <string name="widget_playing">播放中</string>
+    <string name="widget_loading">缓冲中</string>
+    <string name="widget_live">直播中</string>
+    <string name="widget_paused">已暂停</string>
+    <string name="widget_error">连接失败</string>
+    <string name="widget_ended">已播完</string>
+    <string name="widget_info">MyTranscript 播放控制</string>
+</resources>

@@ -8,5 +8,25 @@
     "myt-core": {
       "path": "ext/myt-core"
     }
+  },
+  "capabilities": {
+    "network": { "hosts": ["*"] },
+    "webview": { "hosts": ["*"] },
+    "statusBar": true,
+    "clipboard": true,
+    "picker": true,
+    "share": true,
+    "notifications": true,
+    "mediaSession": true,
+    "audio": true,
+    "application": true,
+    "openUrl": { "schemes": ["https", "http", "mailto"] },
+    "host": ["myt.android.*"]
+  },
+  "android": {
+    "libraries": [
+      "android-host/prebuilt/nsh-android-host.aar",
+      "android-host/prebuilt/kotlin-stdlib.jar"
+    ]
   }
 }
