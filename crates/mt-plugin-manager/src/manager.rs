@@ -1144,6 +1144,26 @@ impl PluginManager {
         registry.save(&self.inner.registry_path)
     }
 
+    /// 清理旧版随包自动安装的独立落雪音源插件（`lx.*` 且声明 LX 兼容）。
+    ///
+    /// 取链内核现已并入媒体首页插件，历史安装的独立音源插件在升级媒体插件时自动卸载，
+    /// 避免插件页同时出现两个插件；返回清理数量。
+    pub fn purge_legacy_lx_plugins(&self) -> usize {
+        let ids: Vec<String> = self
+            .list_plugins()
+            .into_iter()
+            .filter(|summary| summary.lx_compat && summary.id.starts_with("lx."))
+            .map(|summary| summary.id)
+            .collect();
+        let mut removed = 0;
+        for id in ids {
+            if self.uninstall_plugin(&id, true).is_ok() {
+                removed += 1;
+            }
+        }
+        removed
+    }
+
     /// 卸载插件并删除包目录；`delete_data` 为真时同时删除该插件的存储与凭据。
     pub fn uninstall_plugin(&self, plugin_id: &str, delete_data: bool) -> Result<(), ManagerError> {
         let exists = self
@@ -2208,6 +2228,9 @@ mod tests {
         let second = manager.ensure_lx_script_bytes(bytes, "builtin").unwrap();
         assert_eq!(first.id, second.id);
         assert_eq!(manager.list_plugins().len(), 1);
+        assert_eq!(manager.purge_legacy_lx_plugins(), 1);
+        assert!(manager.list_plugins().is_empty());
+        assert_eq!(manager.purge_legacy_lx_plugins(), 0);
         let _ = fs::remove_dir_all(root);
     }
 

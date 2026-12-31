@@ -23,8 +23,6 @@ use serde_json::{Value, json};
 const MUSIC_HOME_MANIFEST: &str =
     include_str!("../../../assets/plugin-samples/music-home/manifest.json");
 const MUSIC_HOME_ENTRY: &str = include_str!("../../../assets/plugin-samples/music-home/main.mjs");
-const BUILTIN_LX_SCRIPT: &str =
-    include_str!("../../../assets/plugin-samples/lx/lx-music-source.js");
 const AGP_PLUGIN_VERSION: jint = 1;
 
 struct AndroidKeystoreProtector {
@@ -371,12 +369,14 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeList
 /// 幂等安装随 APK 打包的内置插件：按 key 选择内置包，内容随版本升级自动替换并保留用户状态。
 fn install_builtin(manager: &PluginManager, key: &str) -> Result<PluginSummary, String> {
     match key {
-        "music-home" => manager
-            .ensure_builtin_package(MUSIC_HOME_MANIFEST, "main.mjs", MUSIC_HOME_ENTRY)
-            .map_err(|err| err.to_string()),
-        "lx-music-source" => manager
-            .ensure_lx_script_bytes(BUILTIN_LX_SCRIPT.as_bytes(), "lx-music-source")
-            .map_err(|err| err.to_string()),
+        "music-home" => {
+            let summary = manager
+                .ensure_builtin_package(MUSIC_HOME_MANIFEST, "main.mjs", MUSIC_HOME_ENTRY)
+                .map_err(|err| err.to_string())?;
+            // 取链内核已并入音乐首页插件，清掉旧版随包安装的独立落雪音源插件。
+            manager.purge_legacy_lx_plugins();
+            Ok(summary)
+        }
         _ => Err(format!("未知内置插件：{key}")),
     }
 }

@@ -7,7 +7,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * 音乐首页插件（music-home）与落雪音源（lxCompat）的媒体提供者适配器。
+ * 音乐首页插件（music-home）的媒体提供者适配器。
  * 插件协议与内置脚本细节只存在于本适配器内；宿主通过 MediaProvider 契约访问媒体能力。
  */
 object PluginMusicProvider : MediaProvider {
@@ -19,9 +19,6 @@ object PluginMusicProvider : MediaProvider {
     @Volatile
     var pluginId: String? = null
         private set
-
-    @Volatile
-    private var lxIds: List<String> = emptyList()
 
     // 便于宿主观察提供者修订号变化。
     @Volatile
@@ -37,14 +34,12 @@ object PluginMusicProvider : MediaProvider {
         val client = PluginHostClient.shared(context)
         val list = callValue(client, "list") as? JSONArray ?: return
         var exists = false
-        var hasLx = false
         for (i in 0 until list.length()) {
             val obj = list.optJSONObject(i) ?: continue
             if (hasProvides(obj, "media.home")) exists = true
-            if (obj.optBoolean("lxCompat") == true) hasLx = true
         }
         // 每次启动都调用：原生侧按脚本内容判断是否需要随 APK 升级，并保留已安装插件的
-        // 启停状态、权限与登录数据；仅首次安装才自动启用。
+        // 启停状态、权限与登录数据；仅首次安装才自动启用。旧的独立落雪音源插件会在同一步清理。
         val res = client.call(
             "installBuiltin",
             JSONObject().put("key", "music-home"),
@@ -56,29 +51,12 @@ object PluginMusicProvider : MediaProvider {
             val permissions = summary?.optJSONArray("permissions") ?: JSONArray()
             client.call("enable", JSONObject().put("id", id).put("permissions", permissions))
         }
-        // 测试期随包内置洛雪脚本：已有任意洛雪音源时保留用户现有安装，不强行覆盖或重新启用。
-        if (!hasLx) {
-            val lx = client.call(
-                "installBuiltin",
-                JSONObject().put("key", "lx-music-source"),
-                30_000,
-            )
-            if (lx.optBoolean("ok")) {
-                val summary = lx.optJSONObject("value")
-                val id = summary?.optString("id")?.trim().orEmpty()
-                if (id.isNotEmpty()) {
-                    val permissions = summary?.optJSONArray("permissions") ?: JSONArray()
-                    client.call("enable", JSONObject().put("id", id).put("permissions", permissions))
-                }
-            }
-        }
     }
 
     override fun refresh(context: Context) {
         val client = PluginHostClient.shared(context)
         val list = callValue(client, "list") as? JSONArray ?: return
         var home: String? = null
-        val lx = ArrayList<String>()
         for (i in 0 until list.length()) {
             val obj = list.optJSONObject(i) ?: continue
             if (!obj.optBoolean("enabled")) continue
@@ -89,10 +67,8 @@ object PluginMusicProvider : MediaProvider {
             } ?: emptyList()
             if (!granted.contains("audio.music")) continue
             if (hasProvides(obj, "media.home")) home = id
-            if (obj.optBoolean("lxCompat")) lx.add(id)
         }
         pluginId = home
-        lxIds = lx
         revisionCounter += 1
     }
 
@@ -231,55 +207,29 @@ object PluginMusicProvider : MediaProvider {
         return first(v, "lyrics", "lrc")
     }
 
-    /** 依次尝试已启用的落雪音源取播放直链；归档免费音频由音乐首页插件自身直出。 */
+    /** 免费音频与商业曲目的取链都封装在同一个音乐首页插件内。 */
     override fun resolveStream(context: Context, track: MediaTrack): String {
+        if (pluginId == null) refresh(context)
+        val id = pluginId ?: error("音乐首页插件未启用")
         val client = PluginHostClient.shared(context)
-        if (track.source == "archive" || track.provider == "archive") {
-            val id = pluginId ?: error("音乐首页插件未启用")
-            val args = JSONObject()
-                .put("id", id)
-                .put("method", "sources.getStream")
-                .put("params", JSONObject().put("track", track.payload()).put("quality", "standard"))
-            val res = client.call("invoke", args, 20_000)
-            if (!res.optBoolean("ok")) error(res.optString("error", "音源没有返回可播放地址"))
-            val value = res.opt("value") as? JSONObject ?: error("音源没有返回可播放地址")
-            val url = first(value, "url", "streamUrl")
-            if (url.startsWith("https://")) {
-                Log.w("MTMusicDebug", "resolve $id archive ok track=${track.id}")
-                return url
-            }
+        val args = JSONObject()
+            .put("id", id)
+            .put("method", "sources.getStream")
+            .put("params", JSONObject().put("track", track.payload()).put("quality", "standard"))
+        val startedAt = System.currentTimeMillis()
+        val res = client.call("invoke", args, 20_000)
+        if (!res.optBoolean("ok")) {
+            val err = res.optString("error", "音源没有返回可播放地址")
+            Log.w("MTMusicDebug", "resolve $id elapsed=${System.currentTimeMillis() - startedAt}ms err=$err")
+            error(err)
+        }
+        val value = res.opt("value") as? JSONObject ?: error("音源没有返回可播放地址")
+        val url = first(value, "url", "streamUrl")
+        if (!url.startsWith("https://")) {
             error(if (url.isNotEmpty()) "音源返回的播放地址必须使用 HTTPS" else "音源没有返回可播放地址")
         }
-        if (lxIds.isEmpty()) refresh(context)
-        val ids = lxIds
-        if (ids.isEmpty()) error("没有启用的落雪音源插件")
-        var last = "音源没有返回可播放地址"
-        val params = JSONObject()
-            .put("track", track.payload())
-            .put("quality", "standard")
-        for (id in ids) {
-            val args = JSONObject()
-                .put("id", id)
-                .put("method", "sources.getStream")
-                .put("params", params)
-            // 洛雪脚本内部已按优先级逐个尝试多个 upstream（并带健康冷却），这里不做整轮重试：
-            // 慢网下一轮解析可能已跑十几秒，再重试一次会让切歌等待翻倍；失败直接交给上层提示/换曲。
-            val startedAt = System.currentTimeMillis()
-            val res = client.call("invoke", args, 20_000)
-            if (res.optBoolean("ok")) {
-                val value = res.opt("value") as? JSONObject ?: break
-                val url = first(value, "url", "streamUrl")
-                if (url.startsWith("https://")) {
-                    Log.w("MTMusicDebug", "resolve $id ok elapsed=${System.currentTimeMillis() - startedAt}ms track=${track.id}")
-                    return url
-                }
-                if (url.isNotEmpty()) last = "音源返回的播放地址必须使用 HTTPS"
-                break
-            }
-            last = res.optString("error", last)
-            Log.w("MTMusicDebug", "resolve $id elapsed=${System.currentTimeMillis() - startedAt}ms err=$last")
-        }
-        error(last)
+        Log.w("MTMusicDebug", "resolve $id ok elapsed=${System.currentTimeMillis() - startedAt}ms track=${track.id}")
+        return url
     }
 
     private fun invoke(context: Context, method: String, params: JSONObject, timeoutMs: Long = 15_000): Any? {

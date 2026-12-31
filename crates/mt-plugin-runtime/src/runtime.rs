@@ -1921,6 +1921,76 @@ mod tests {
         assert!(!is_known_host_method("fs.read"));
     }
     #[test]
+    fn music_home_embeds_lx_kernel_as_single_plugin() {
+        let source = include_str!("../../../assets/plugin-samples/music-home/main.mjs");
+        let mut runtime = runtime_with(RuntimeLimits::default());
+        runtime
+            .load_plugin("music-home", source, Arc::new(MockHost::default()))
+            .expect("music-home loads with embedded LX kernel");
+        let accounts = runtime
+            .invoke("media.home.accounts", json!({}))
+            .expect("media.home provider registered");
+        assert_eq!(accounts["accounts"].as_array().unwrap().len(), 3);
+        let stream = runtime
+            .invoke(
+                "sources.getStream",
+                json!({
+                    "track": { "id": "archive:demo/track.mp3", "source": "archive", "provider": "archive" },
+                    "quality": "standard"
+                }),
+            )
+            .expect("archive stream still works");
+        assert_eq!(
+            stream["url"].as_str().unwrap(),
+            "https://archive.org/download/demo/track.mp3"
+        );
+
+        struct OfflineHost;
+        impl HostBridge for OfflineHost {
+            fn call_host(
+                &self,
+                _context: &HostCallContext,
+                _method: &str,
+                _params: Value,
+            ) -> Result<Value, RpcError> {
+                Err(RpcError::new("network_offline", "offline"))
+            }
+        }
+        let mut online = runtime_with(RuntimeLimits {
+            invocation_timeout: Duration::from_secs(5),
+            ..RuntimeLimits::default()
+        });
+        online
+            .load_plugin("music-home", source, Arc::new(OfflineHost))
+            .expect("music-home loads without network");
+        let err = online
+            .invoke(
+                "sources.getStream",
+                json!({
+                    "track": {
+                        "id": "12345",
+                        "source": "wy",
+                        "provider": "netease",
+                        "info": { "id": 12345, "name": "测试", "singer": "歌手" }
+                    },
+                    "quality": "standard"
+                }),
+            )
+            .expect_err("offline LX resolution fails");
+        let RuntimeError::Plugin { message, .. } = err else {
+            panic!("expected plugin error, got {err:?}");
+        };
+        assert!(
+            !message.contains("did not register a request handler"),
+            "embedded LX kernel must register handler: {message}"
+        );
+        assert!(
+            !message.contains("未初始化"),
+            "kernel wiring failed: {message}"
+        );
+    }
+
+    #[test]
     fn lx_compat_exposes_search_stream_and_crypto_md5() {
         let lx_source = r#"
             const { EVENT_NAMES, request, on, send } = globalThis.lx;

@@ -1,6 +1,6 @@
-//! 插件平台媒体首页适配器：把提供 `media.home` 角色的插件与落雪音源适配为 `MediaProvider`。
+//! 插件平台媒体首页适配器：把提供 `media.home` 角色的插件适配为 `MediaProvider`。
 //!
-//! `media.home.*` 方法名、权限过滤、落雪取链与错误清洗都收敛在本文件；
+//! `media.home.*` 方法名、权限过滤、取链与错误清洗都收敛在本文件；
 //! 宿主页面与播放流程只依赖 `services::media` 契约。
 
 use mt_plugin_manager::{Permission, PluginSummary};
@@ -111,47 +111,22 @@ impl MediaProvider for PluginMediaProvider {
     }
 
     fn resolve_stream(&self, track: &MediaTrack) -> Result<(String, String), String> {
-        if track.source == "archive" || track.provider == "archive" {
-            let plugin = primary_plugin()?;
-            let v = invoke_music(
-                &plugin.id,
-                "sources.getStream",
-                json!({ "track": track_payload(track), "quality": "standard" }),
-            )?;
-            let url = field_str(&v, &["url", "streamUrl"]);
-            if url.starts_with("https://") {
-                return Ok((plugin.id, url));
-            }
-            return Err(if url.is_empty() {
-                "音源没有返回可播放地址".into()
-            } else {
-                "音源返回的播放地址必须使用 HTTPS".into()
-            });
+        // 免费音频与商业曲目的取链都封装在同一个媒体首页插件内，不再依赖独立音源插件。
+        let plugin = primary_plugin()?;
+        let v = invoke_music(
+            &plugin.id,
+            "sources.getStream",
+            json!({ "track": track_payload(track), "quality": "standard" }),
+        )?;
+        let url = field_str(&v, &["url", "streamUrl"]);
+        if url.starts_with("https://") {
+            return Ok((plugin.id, url));
         }
-        let plugins = lx_plugins();
-        if plugins.is_empty() {
-            return Err("没有启用的落雪音源插件".into());
-        }
-        let mut last = String::from("音源没有返回可播放地址");
-        for plugin in plugins {
-            match invoke_music(
-                &plugin.id,
-                "sources.getStream",
-                json!({ "track": track_payload(track), "quality": "standard" }),
-            ) {
-                Ok(v) => {
-                    let url = field_str(&v, &["url", "streamUrl"]);
-                    if url.starts_with("https://") {
-                        return Ok((plugin.id, url));
-                    }
-                    if !url.is_empty() {
-                        last = "音源返回的播放地址必须使用 HTTPS".into();
-                    }
-                }
-                Err(e) => last = e,
-            }
-        }
-        Err(last)
+        Err(if url.is_empty() {
+            "音源没有返回可播放地址".into()
+        } else {
+            "音源返回的播放地址必须使用 HTTPS".into()
+        })
     }
 }
 
@@ -162,6 +137,7 @@ fn primary_plugin() -> Result<PluginSummary, String> {
         .ok_or_else(|| "音乐首页插件未启用".to_string())
 }
 
+/// 已启用并声明 `media.home` 提供者角色的插件。
 fn music_plugins() -> Vec<PluginSummary> {
     crate::services::plugins::list()
         .unwrap_or_default()
@@ -170,17 +146,6 @@ fn music_plugins() -> Vec<PluginSummary> {
             s.enabled
                 && s.provides.iter().any(|role| role == "media.home")
                 && s.granted_permissions.contains(&Permission::AudioMusic)
-        })
-        .collect()
-}
-
-/// 已启用且声明兼容 LX 的音源插件（用于解析播放直链）。
-fn lx_plugins() -> Vec<PluginSummary> {
-    crate::services::plugins::list()
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|s| {
-            s.enabled && s.lx_compat && s.granted_permissions.contains(&Permission::AudioMusic)
         })
         .collect()
 }

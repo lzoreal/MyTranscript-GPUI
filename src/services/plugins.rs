@@ -317,7 +317,13 @@ pub fn install_builtin(key: &str) -> Result<PluginSummary, String> {
     let manager = start()?;
     let result = match key {
         "music-home" => {
-            manager.ensure_builtin_package(MUSIC_HOME_MANIFEST, "main.mjs", MUSIC_HOME_ENTRY)
+            let result =
+                manager.ensure_builtin_package(MUSIC_HOME_MANIFEST, "main.mjs", MUSIC_HOME_ENTRY);
+            if result.is_ok() {
+                // 旧版把落雪音源作为独立插件安装；取链内核已并入媒体首页插件，升级时顺手清掉。
+                manager.purge_legacy_lx_plugins();
+            }
+            result
         }
         _ => return Err(format!("未知内置插件：{key}")),
     };
