@@ -565,3 +565,65 @@ export const BUILTIN_THEMES: ThemeSpec[] = [
     "assets": []
   }
 ];
+
+// Runtime v2 enrichment (glass blur, recipes, effects) merged onto the six presets without
+// changing their colors, player archetypes or lyric layouts.
+const BUILTIN_EXTRAS: Record<string, Partial<ThemeSpec>> = {
+  "builtin-prototype": {
+    style: { radius: 12, card_radius: 18, shadow: 0.6, serif: true, blur: 0, border_width: 1 },
+    recipes: {
+      panel: { surface: "panel", border: "panel2", radius: 18, padding: 18, font: "body" },
+      card: { surface: "panel", border: "panel2", radius: 18, padding: 12, font: "body" },
+      chip: { surface: "panel2", text: "accent", radius: 24 },
+      button: { surface: "accent", text: "panel", radius: 24 },
+    },
+  },
+  "builtin-apple": {
+    style: { radius: 12, card_radius: 16, shadow: 0.5, serif: false, blur: 16, border_width: 1 },
+    recipes: {
+      panel: { surface: "panel", border: "panel2", radius: 16, blur: 16, padding: 20 },
+      card: { surface: "panel", border: "panel2", radius: 16, padding: 14 },
+      button: { surface: "accent", text: "panel", radius: 24 },
+    },
+    lyric_style: { layout: "scroll", align: "center", highlight: "word", effect: "glow", effect_intensity: 0.35 },
+  },
+  "builtin-spotify": {
+    style: { radius: 10, card_radius: 14, shadow: 0.5, serif: false, blur: 0, border_width: 1 },
+    recipes: {
+      card: { surface: "panel2", border: "panel2", radius: 14, padding: 14 },
+      chip: { surface: "panel2", text: "accent", radius: 24 },
+      button: { surface: "accent", text: "panel", radius: 24 },
+    },
+  },
+  "builtin-console": {
+    style: { radius: 8, card_radius: 12, shadow: 0.8, serif: false, blur: 8, border_width: 1 },
+    recipes: {
+      panel: { surface: "panel", border: "panel2", radius: 12, blur: 8, padding: 16 },
+      chip: { surface: "panel2", text: "panel", radius: 6 },
+      button: { surface: "accent", text: "panel", radius: 6 },
+      input: { surface: "panel2", border: "panel2", radius: 8 },
+    },
+    effects: { background: "scanlines", intensity: 0.3, cover_glow: false },
+  },
+  "builtin-pack-folia-poster": {
+    recipes: {
+      card: { surface: "panel", border: "panel2", radius: 16, padding: 16 },
+      overlay: { surface: "bg", text: "bg", radius: 16 },
+    },
+  },
+  "night-study": {
+    recipes: {
+      panel: { surface: "panel", border: "panel2", radius: 16, padding: 20 },
+      card: { surface: "panel2", radius: 14, padding: 12 },
+    },
+  },
+};
+
+for (const spec of BUILTIN_THEMES) {
+  const extra = BUILTIN_EXTRAS[spec.id];
+  if (!extra) continue;
+  if (extra.style) spec.style = { ...spec.style, ...extra.style };
+  if (extra.recipes) spec.recipes = extra.recipes;
+  if (extra.effects) spec.effects = { ...spec.effects, ...extra.effects };
+  if (extra.lyric_style) spec.lyric_style = { ...spec.lyric_style, ...extra.lyric_style };
+}
