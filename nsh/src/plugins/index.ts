@@ -6,3 +6,14 @@ export * from "./permissions";
 export * from "./declarative";
 export * from "./manifest";
 export * from "./builtin";
+export { bytesToBase64, base64ToBytes } from "./base64";
+export { extractPluginZip, sanitizeEntryPath } from "./zip";
+export {
+  encodeHex,
+  normalizePublicKey,
+  packageDigest,
+  parseSignatureFile,
+  verifyEd25519,
+  verifyPackageSignature,
+} from "./signature";
+export { buildLxScriptPlugin } from "./lx";
