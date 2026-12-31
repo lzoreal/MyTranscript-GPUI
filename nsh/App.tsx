@@ -1,0 +1,320 @@
+import { View, effect, mount, windowSize } from "nsh";
+import {
+  a11y,
+  appearance,
+  bootstrap,
+  navigateTab,
+  openScreen,
+  playback,
+  resolvedTheme,
+  screen,
+  syncRuntimeTheme,
+  tab,
+  toast,
+  togglePlayback,
+  track,
+} from "./src/store";
+import type { TabId } from "./src/store";
+import { Cover, Icon, IconButton, Txt, pressMotion } from "./src/ui";
+import type { IconName } from "./src/ui";
+import { HomePage } from "./src/pages/Home";
+import { RadioPage } from "./src/pages/Radio";
+import { LibraryPage } from "./src/pages/Library";
+import { MePage } from "./src/pages/Me";
+import { PlayerScreen } from "./src/pages/Player";
+import { AppearancePage } from "./src/pages/Appearance";
+import { ThemesPage } from "./src/pages/Themes";
+import { PluginsPage } from "./src/pages/Plugins";
+import { AboutPage } from "./src/pages/About";
+
+const TABS: Array<{ id: TabId; label: string; icon: IconName }> = [
+  { id: "home", label: "首页", icon: "home" },
+  { id: "radio", label: "电台", icon: "radio" },
+  { id: "library", label: "资料库", icon: "library" },
+  { id: "me", label: "我的", icon: "settings" },
+];
+
+function Sidebar() {
+  return () => {
+    const r = resolvedTheme();
+    const p = r.palette;
+    const current = tab();
+    return (
+      <View
+        style={{
+          width: 228,
+          height: "100%",
+          paddingHorizontal: 14,
+          paddingTop: 20,
+          paddingBottom: 16,
+          backgroundColor: p.nav,
+        }}
+      >
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 8, marginBottom: 20 }}>
+          <View style={{ width: 30, height: 30, borderRadius: 9, backgroundColor: "#1E3E59", alignItems: "center", justifyContent: "center" }}>
+            <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 2.5 }}>
+              <View style={{ width: 3.5, height: 10, borderRadius: 2, backgroundColor: "#FFFFFF" }} />
+              <View style={{ width: 3.5, height: 7, borderRadius: 2, backgroundColor: "#FFFFFF" }} />
+              <View style={{ width: 3.5, height: 13, borderRadius: 2, backgroundColor: "#FFFFFF" }} />
+            </View>
+            <View style={{ width: 16, height: 2.5, borderRadius: 2, backgroundColor: "#7FE5C6", marginTop: 3 }} />
+          </View>
+          <Txt font="title" size={18} weight={800} color={p.nav_in}>
+            MyTranscript
+          </Txt>
+        </View>
+
+        <View style={{ gap: 4 }}>
+          {TABS.map((item) => {
+            const active = current === item.id && screen() === "main";
+            return (
+              <View
+                role="button"
+                accessibilityLabel={item.label}
+                accessibilityState={{ selected: active }}
+                testID={`nav-${item.id}`}
+                onPress={() => navigateTab(item.id)}
+                style={
+                  {
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 12,
+                    height: 44,
+                    paddingHorizontal: 12,
+                    borderRadius: r.radius + 2,
+                    backgroundColor: active ? p.nav2 : "transparent",
+                    ...pressMotion(r),
+                  } as any
+                }
+                activeStyle={{ opacity: 0.7 } as any}
+              >
+                <Icon name={item.icon} size={20} color={active ? p.nav_in : p.nav_muted} />
+                <Txt size={15} weight={active ? 700 : 500} color={active ? p.nav_in : p.nav_muted}>
+                  {item.label}
+                </Txt>
+              </View>
+            );
+          })}
+        </View>
+
+        <View style={{ flex: 1 }} />
+
+        <View
+          role="button"
+          accessibilityLabel={`当前主题 ${r.spec.name}`}
+          testID="sidebar-theme"
+          onPress={() => openScreen("themes")}
+          style={
+            {
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 10,
+              paddingHorizontal: 12,
+              paddingVertical: 10,
+              borderRadius: r.radius + 2,
+              backgroundColor: p.nav2,
+              ...pressMotion(r),
+            } as any
+          }
+          activeStyle={{ opacity: 0.7 } as any}
+        >
+          <Icon name="theme" size={18} color={p.nav_muted} />
+          <View style={{ flex: 1, gap: 1 }}>
+            <Txt size={13.5} weight={600} color={p.nav_in} numberOfLines={1}>
+              {r.spec.name}
+            </Txt>
+            <Txt size={11.5} color={p.nav_muted} numberOfLines={1}>
+              {appearance() === "system" ? "跟随系统" : appearance() === "light" ? "浅色" : "深色"}
+            </Txt>
+          </View>
+        </View>
+      </View>
+    );
+  };
+}
+
+function BottomTabs() {
+  return () => {
+    const r = resolvedTheme();
+    const p = r.palette;
+    const current = tab();
+    return (
+      <View
+        testID="bottom-tabs"
+        style={{
+          height: 62,
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-around",
+          paddingHorizontal: 6,
+          backgroundColor: p.bg,
+        }}
+      >
+        {TABS.map((item) => {
+          const active = current === item.id && screen() === "main";
+          return (
+            <View
+              role="button"
+              accessibilityLabel={item.label}
+              accessibilityState={{ selected: active }}
+              testID={`nav-${item.id}`}
+              onPress={() => navigateTab(item.id)}
+              style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 3, height: 54, ...pressMotion(r) } as any}
+              activeStyle={{ opacity: 0.7 } as any}
+            >
+              <Icon name={item.icon} size={22} color={active ? p.accent : p.muted} />
+              <Txt size={11} weight={active ? 700 : 500} color={active ? p.accent : p.muted}>
+                {item.label}
+              </Txt>
+            </View>
+          );
+        })}
+      </View>
+    );
+  };
+}
+
+function MiniPlayer(props: { wide: boolean }) {
+  return () => {
+    const r = resolvedTheme();
+    const p = r.palette;
+    const t = track();
+    const st = playback();
+    const ws = windowSize().width;
+    if (!t) return null;
+    const playing = st.status === "playing" || st.status === "loading";
+    const status =
+      st.status === "playing"
+        ? t.isLive ? "直播中" : "播放中"
+        : st.status === "loading"
+          ? "缓冲中"
+          : st.status === "paused"
+            ? "已暂停"
+            : st.status === "error"
+              ? "连接失败"
+              : st.status === "ended"
+                ? "已播完"
+                : "";
+    const width = props.wide ? 320 : Math.min(320, Math.max(220, (ws > 0 ? ws : 400) - 28));
+    return (
+      <View
+        testID="mini-player"
+        style={{
+          position: "absolute",
+          right: props.wide ? 26 : 14,
+          bottom: props.wide ? 22 : 74,
+          width,
+          height: 56,
+          borderRadius: 999,
+          backgroundColor: p.panel,
+          flexDirection: "row",
+          alignItems: "center",
+          paddingLeft: 6,
+          paddingRight: 6,
+          gap: 6,
+          boxShadow: [{ x: 0, y: 6, blur: 16, spread: 0, color: "#0000002e" }],
+        }}
+      >
+        <View
+          role="button"
+          accessibilityLabel={`打开播放器 ${t.title}`}
+          testID="mini-open"
+          onPress={() => openScreen("player")}
+          style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 10, height: "100%", overflow: "hidden" }}
+        >
+          <Cover title={t.title} artwork={t.artwork} tone={t.tone} size={44} shape="circle" glyphSize={17} />
+          <View style={{ flex: 1, gap: 1, justifyContent: "center" }}>
+            <Txt size={14} weight={600} numberOfLines={1} testID="mini-title">
+              {t.title}
+            </Txt>
+            <Txt size={11.5} tone={st.status === "error" ? "danger" : "muted"} numberOfLines={1} testID="mini-status">
+              {status}
+            </Txt>
+          </View>
+        </View>
+        <IconButton
+          icon={playing ? "pause" : "play"}
+          label={playing ? "暂停" : "播放"}
+          testID="mini-play-toggle"
+          size={42}
+          iconSize={19}
+          color={p.on_accent}
+          style={{ backgroundColor: p.accent }}
+          onPress={togglePlayback}
+        />
+      </View>
+    );
+  };
+}
+
+function ToastOverlay(props: { wide: boolean }) {
+  return () => {
+    const r = resolvedTheme();
+    const p = r.palette;
+    const message = toast();
+    if (!message) return null;
+    return (
+      <View style={{ position: "absolute", left: 0, right: 0, bottom: props.wide ? 96 : 148, alignItems: "center", pointerEvents: "none" }}>
+        <View testID="toast" style={{ backgroundColor: p.ink, paddingHorizontal: 16, paddingVertical: 9, borderRadius: 999 }}>
+          <Txt size={13.5} weight={500} color={p.bg}>{message}</Txt>
+        </View>
+      </View>
+    );
+  };
+}
+
+function MainScreen() {
+  return () => {
+    const s = screen();
+    if (s === "player") return <PlayerScreen />;
+    if (s === "appearance") return <AppearancePage />;
+    if (s === "themes") return <ThemesPage />;
+    if (s === "plugins") return <PluginsPage />;
+    if (s === "about") return <AboutPage />;
+    const current = tab();
+    if (current === "radio") return <RadioPage />;
+    if (current === "library") return <LibraryPage />;
+    if (current === "me") return <MePage />;
+    return <HomePage />;
+  };
+}
+
+function App() {
+  void bootstrap();
+  effect(() => {
+    const theme = resolvedTheme();
+    const settings = a11y();
+    const choice = appearance();
+    syncRuntimeTheme(theme, settings, choice);
+  });
+
+  return () => {
+    const r = resolvedTheme();
+    const p = r.palette;
+    const ws = windowSize();
+    const wide = ws.width >= 900;
+
+    return (
+      <View
+        class="pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
+        style={{
+          flex: 1,
+          flexDirection: "row",
+          backgroundColor: p.bg,
+        }}
+      >
+        {wide ? <Sidebar /> : null}
+        <View style={{ flex: 1, position: "relative", overflow: "hidden" }}>
+          <View style={{ flex: 1 }}>
+            <MainScreen />
+          </View>
+          {!wide ? <BottomTabs /> : null}
+          {track() && screen() !== "player" ? <MiniPlayer wide={wide} /> : null}
+          <ToastOverlay wide={wide} />
+        </View>
+      </View>
+    );
+  };
+}
+
+mount(App);
