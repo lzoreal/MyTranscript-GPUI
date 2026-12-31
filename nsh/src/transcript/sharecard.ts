@@ -138,3 +138,109 @@ export function shareCardFilename(card: ShareCard): string {
   const stem = (card.stem || cardSpec(card.kind).pngName).replace(/[\\/:*?"<>|\s]+/g, "-");
   return `${stem}.svg`;
 }
+
+export function shareCardPngFilename(card: ShareCard): string {
+  const stem = (card.stem || cardSpec(card.kind).pngName).replace(/[\\/:*?"<>|\s]+/g, "-");
+  return `${stem}.png`;
+}
+
+/** Minimal 2D context surface shared by nsh OffscreenCanvas and test fakes. */
+export interface ShareCanvasCtx {
+  fillStyle: any;
+  font: string;
+  textBaseline: string;
+  fillRect(x: number, y: number, w: number, h: number): void;
+  fillText(text: string, x: number, y: number): void;
+  createLinearGradient(x0: number, y0: number, x1: number, y1: number): { addColorStop(offset: number, color: string): void };
+  createRadialGradient(x0: number, y0: number, r0: number, x1: number, y1: number, r1: number): { addColorStop(offset: number, color: string): void };
+}
+
+const SANS = "'Microsoft YaHei','PingFang SC',sans-serif";
+const SERIF = "Georgia,'Songti SC',serif";
+
+/** Draw the same layout as shareCardSvg onto a 2D canvas context (used for native PNG export). */
+export function drawShareCard(ctx: ShareCanvasCtx, card: ShareCard): void {
+  const { w, h } = cardSpec(card.kind);
+  ctx.textBaseline = "alphabetic";
+  if (card.kind === "share") {
+    ctx.fillStyle = "#101216";
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = "#e9c46a";
+    ctx.fillRect(80, 150, 8, 520);
+    ctx.fillStyle = "#f4f1ea";
+    ctx.font = `700 52px ${SANS}`;
+    const enLines = wrapText(card.en, 52, 840, 7);
+    let y = 220;
+    for (const l of enLines) {
+      ctx.fillText(l, 130, y);
+      y += 72;
+    }
+    if (card.zh.trim()) {
+      ctx.fillStyle = "#c9c5ba";
+      ctx.font = `400 40px ${SANS}`;
+      const zhLines = wrapText(card.zh, 40, 840, 5);
+      y += 14;
+      for (const l of zhLines) {
+        ctx.fillText(l, 130, y);
+        y += 58;
+      }
+    }
+    ctx.fillStyle = "#2c2f38";
+    ctx.fillRect(80, 860, 920, 1);
+    ctx.fillStyle = "#9aa0ad";
+    ctx.font = `400 28px ${SANS}`;
+    ctx.fillText(`${card.time}${card.show ? " · " + card.show : ""}`, 80, 930);
+    ctx.fillStyle = "#6f7583";
+    ctx.font = `400 24px ${SANS}`;
+    ctx.fillText("MyTranscript · 逐词字幕", 80, 990);
+  } else {
+    const bg = ctx.createLinearGradient(0, 0, w, h);
+    bg.addColorStop(0, "#15171d");
+    bg.addColorStop(0.55, "#231d14");
+    bg.addColorStop(1, "#3a2a12");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+    const glow = ctx.createRadialGradient(0.82 * w, 0.88 * h, 0, 0.82 * w, 0.88 * h, 0.5 * Math.max(w, h));
+    glow.addColorStop(0, "rgba(233,196,106,0.34)");
+    glow.addColorStop(1, "rgba(233,196,106,0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = "#e9c46a";
+    ctx.fillRect(104, 120, 6, 64);
+    ctx.font = `400 24px ${SANS}`;
+    ctx.fillText("MYTRANSCRIPT · 金句卡片", 130, 162);
+    ctx.fillStyle = "#f6ead0";
+    ctx.font = `400 58px ${SERIF}`;
+    const enLines = wrapText(card.en, 58, 880, 7);
+    let y = 330;
+    for (const l of enLines) {
+      ctx.fillText(l, 104, y);
+      y += 82;
+    }
+    if (card.zh.trim()) {
+      ctx.fillStyle = "#cdbf9f";
+      ctx.font = `400 36px ${SANS}`;
+      const zhLines = wrapText(card.zh, 36, 880, 4);
+      y += 18;
+      for (const l of zhLines) {
+        ctx.fillText(l, 104, y);
+        y += 56;
+      }
+    }
+    ctx.fillStyle = "#e9c46a";
+    ctx.fillRect(90, 1120, 900, 2);
+    ctx.font = `400 30px ${SANS}`;
+    ctx.fillText(card.time, 104, 1190);
+    ctx.fillStyle = "#d8d2c4";
+    ctx.font = `400 28px ${SANS}`;
+    const titleLines = wrapText(card.title || card.show, 28, 880, 2);
+    let ty = 1244;
+    for (const l of titleLines) {
+      ctx.fillText(l, 104, ty);
+      ty += 36;
+    }
+    ctx.fillStyle = "#8f8674";
+    ctx.font = `400 24px ${SANS}`;
+    ctx.fillText(Array.from("MyTranscript · 逐词字幕").slice(0, 34).join(""), 104, 1316);
+  }
+}

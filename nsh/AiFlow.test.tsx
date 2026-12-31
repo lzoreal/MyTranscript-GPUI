@@ -83,6 +83,9 @@ test("transcript & share card pages: stats, export actions and preview", async (
   await app.press("id:share-kind-quote");
   await app.waitFor("id:share-save-svg");
   expect(app.viewStyle("id:share-copy-text")).not.toBeNull();
+  await app.press("id:share-save-png");
+  await app.waitFor("id:share-png-note");
+  expect(app.texts("id:share-png-note")[0]).toContain("SVG");
 });
 
 test("study page: add vocab, practice and CSV action", async () => {

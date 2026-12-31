@@ -15,7 +15,7 @@ import {
 import { displayName, jsonSpeaker, overrideKey, resolveSpeakers, vttVoiceName } from "./speaker";
 import { TranslateCache, targetCode, translateBatch, translateOne } from "./translate";
 import { aiLookup, meaningOf, parseAiWord, parseDictionary, smartLookup, splitWordTokens, wordSystem, wordUser } from "./word";
-import { shareCardSvg, shareCardText, wrapText } from "./sharecard";
+import { drawShareCard, shareCardPngFilename, shareCardSvg, shareCardText, wrapText } from "./sharecard";
 import { buildKb, crc32, docText, kbEpisodeStem, kbFileStem, markdownExport, srt, transcriptDocx, vocabCsvLines, vtt, zipStore } from "./export";
 import { fakeTransport } from "../ai/http";
 import { newVocabItem } from "../study/srs";
@@ -271,4 +271,32 @@ test("word: splitWordTokens marks English words clickable and keeps punctuation 
   expect(zh[0].word).toBeNull();
   const mixed = splitWordTokens("用 GPUI 做 podcast 播放器");
   expect(mixed.filter((t) => t.word !== null).map((t) => t.text)).toEqual(["GPUI", "podcast"]);
+});
+
+test("sharecard: canvas draw mirrors SVG layout for PNG export", () => {
+  const calls: string[] = [];
+  const stops: Array<[number, string]> = [];
+  const ctx: any = {
+    fillStyle: "",
+    font: "",
+    textBaseline: "",
+    fillRect(x: number, y: number, w: number, h: number) { calls.push(`rect:${x},${y},${w},${h}`); },
+    fillText(text: string, x: number, y: number) { calls.push(`text:${text}@${x},${y}`); },
+    createLinearGradient() { return { addColorStop: (o: number, c: string) => stops.push([o, c]) }; },
+    createRadialGradient() { return { addColorStop: (o: number, c: string) => stops.push([o, c]) }; },
+  };
+  const share = { kind: "share" as const, show: "MyTranscript Studio", title: "夜航", en: "Good night.", zh: "晚安。", time: "0:02", stem: "share-1" };
+  drawShareCard(ctx, share);
+  expect(ctx.textBaseline).toBe("alphabetic");
+  expect(calls).toContain("rect:0,0,1080,1080");
+  expect(calls.some((c) => c.startsWith("text:晚安。@"))).toBe(true);
+  expect(calls.some((c) => c.includes("0:02 · MyTranscript Studio@80,930"))).toBe(true);
+  expect(shareCardPngFilename(share)).toBe("share-1.png");
+  calls.length = 0;
+  stops.length = 0;
+  const quote = { ...share, kind: "quote" as const };
+  drawShareCard(ctx, quote);
+  expect(calls).toContain("rect:0,0,1080,1350");
+  expect(stops.length).toBe(5);
+  expect(shareCardPngFilename(quote)).toBe("share-1.png");
 });
