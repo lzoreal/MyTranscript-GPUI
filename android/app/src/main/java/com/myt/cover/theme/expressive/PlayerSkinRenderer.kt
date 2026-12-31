@@ -1,7 +1,6 @@
 package com.myt.cover.theme.expressive
 
 import android.os.Build
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -46,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.myt.cover.model.Show
+import com.myt.cover.ui.Motion
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -162,8 +162,8 @@ private fun SkinLayerView(
     val swingProgress by animateFloatAsState(
         targetValue = if (isPlaying) 0f else 1f,
         animationSpec = tween(
-            durationMillis = if (motionOn) (swing?.durationMs ?: 300) else 0,
-            easing = FastOutSlowInEasing,
+            durationMillis = Motion.skinSwingDuration(motionOn, swing?.durationMs),
+            easing = Motion.Std,
         ),
         label = "skin-swing-${layer.id}",
     )

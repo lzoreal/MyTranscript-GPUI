@@ -126,6 +126,10 @@ object Motion {
         val DockEnergy = spring<Float>(dampingRatio = 0.58f, stiffness = 240f)
     }
 
+    /** 皮肤分层伴随动画时长：由皮肤 scene 声明；关闭动效时归零，缺省回落到 [REVEAL]。 */
+    fun skinSwingDuration(motionOn: Boolean, durationMs: Int?): Int =
+        if (motionOn) (durationMs ?: REVEAL).coerceAtLeast(0) else 0
+
     /**
      * 系统关闭动画（开发者选项动画缩放 0 / 无障碍减弱动效）时保留状态变化、去掉位移与回弹。
      * 主题也可通过 [LocalMotionEnabled] 细化为自己的「界面动效」开关（如表现力主题），
