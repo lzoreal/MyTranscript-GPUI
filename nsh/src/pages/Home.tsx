@@ -223,6 +223,22 @@ function HomeContent() {
           </View>
         </View>
 
+        <View
+          role="button"
+          accessibilityLabel="打开音乐"
+          testID="home-music-entry"
+          onPress={() => openScreen("music")}
+          style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 12, borderRadius: r.cardRadius, backgroundColor: p.panel2 }}
+        >
+          <View style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: p.panel, alignItems: "center", justifyContent: "center" }}>
+            <Icon name="disc" size={20} color={p.accent} />
+          </View>
+          <Txt font="title" size={16} weight={700} style={{ flex: 1 }}>
+            音乐
+          </Txt>
+          <Icon name="chevron-right" size={18} color={p.dim} />
+        </View>
+
         <ContinueCard />
 
         <PluginSlot slot="home.headlines" />

@@ -304,3 +304,59 @@ test("podcast rejects invalid URLs and shows network errors", async () => {
   await app.press("id:podcast-add-feed");
   await app.waitFor("text:HTTP 500");
 });
+
+test("music host page uses provider contract for playlists, lazy queue stream and lyrics", async () => {
+  const app = await open("./App.tsx");
+  await app.press("id:home-music-entry");
+  await app.waitFor("id:music-account-demo");
+  expect(app.texts()).toContain("本地试听");
+  expect(app.texts()).toContain("夜航精选");
+  expect(app.texts()).toContain("专注时段");
+
+  await app.press("id:music-playlist-pl-night");
+  await app.waitFor("id:music-track-demo-night-flight");
+  expect(app.texts()).toContain("雨窗");
+  expect(app.texts()).toContain("纸月亮");
+  await app.press("id:music-track-demo-night-flight");
+  await app.waitFor("id:player-title");
+  expect(app.texts("id:player-title")[0]).toBe("夜航");
+  expect(app.texts("id:player-subtitle")[0]).toContain("MyTranscript Studio");
+  await app.waitUntil(() => app.audio().some((c: any) => c.command === "open" && String(c.src).includes("night-flight")));
+  await app.waitFor("id:lyric-active");
+  expect(app.texts("id:lyric-active")[0]).toBe("夜色缓缓合上城市的窗");
+
+  await app.press("id:player-control-next");
+  await app.waitUntil(() => app.texts("id:player-title")[0] === "雨窗");
+  await app.waitUntil(() => app.audio().filter((c: any) => c.command === "open").length >= 2);
+  expect(app.audio().filter((c: any) => c.command === "open").every((c: any) => String(c.src).includes("night-flight"))).toBe(true);
+});
+
+test("music host page searches tracks, artists and albums through provider interface", async () => {
+  const app = await open("./App.tsx");
+  await app.press("id:home-music-entry");
+  await app.waitFor("id:music-search");
+  await app.type("id:music-search", "雨");
+  await app.press("id:music-search-submit");
+  await app.waitFor("id:music-track-demo-rain-window");
+  expect(app.texts()).toContain("雨窗");
+
+  await app.clear("id:music-search");
+  await app.type("id:music-search", "远岸");
+  await app.press("id:music-search-submit");
+  await app.waitFor(`id:music-artist-${encodeURIComponent("远岸")}`);
+  await app.press(`id:music-artist-${encodeURIComponent("远岸")}`);
+  await app.waitFor("id:music-track-demo-paper-moon");
+  expect(app.texts("id:music-view-title")[0]).toBe("远岸");
+
+  await app.press("id:music-collection-back");
+  await app.waitFor("id:music-playlist-pl-night");
+  await app.clear("id:music-search");
+  await app.type("id:music-search", "内置示例");
+  await app.press("id:music-search-submit");
+  await app.waitFor(`id:music-album-${encodeURIComponent("内置示例")}`);
+  await app.press(`id:music-album-${encodeURIComponent("内置示例")}`);
+  await app.waitFor("id:music-track-demo-night-flight");
+  await app.press("id:music-collection-back");
+  await app.press("id:header-back");
+  await app.waitFor("id:home-music-entry");
+});

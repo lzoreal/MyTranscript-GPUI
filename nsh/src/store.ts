@@ -40,6 +40,15 @@ import {
   type RssItem,
 } from "./content/podcast";
 import {
+  hasInstalledMediaProvider,
+  installMediaProvider,
+  mediaTrackKey,
+  type MediaProvider,
+  type MediaTrack,
+} from "./contracts/media";
+import { parseLrc } from "./content/lrc";
+import { mockMediaProvider } from "./content/mockMediaProvider";
+import {
   BUILTIN_PLUGINS,
   DEMO_LYRICS,
   DEMO_TRANSCRIPT,
@@ -68,7 +77,7 @@ import { validatePluginManifest } from "./plugins";
 // ---------- Navigation ----------
 
 export type TabId = "home" | "radio" | "library" | "me";
-export type ScreenId = "main" | "player" | "themes" | "plugins" | "appearance" | "about";
+export type ScreenId = "main" | "player" | "themes" | "plugins" | "appearance" | "about" | "music";
 export type Appearance = "system" | "light" | "dark";
 
 export const tab = signal<TabId>("home");
@@ -694,8 +703,7 @@ export function episodeToTrack(sub: PodcastSubscription, item: RssItem): Track |
   return podcastItemTrack(sub, item);
 }
 
-export function playEpisode(subscriptionId: string, episodeGuid: string, opts: StartOptions = {}): boolean {
-  const found = findEpisode(podcastSubscriptions(), subscriptionId, episodeGuid);
+export function playEpisode(subscriptionId: string, episodeGuid: string, opts: StartOptions = {}): boolean {  const found = findEpisode(podcastSubscriptions(), subscriptionId, episodeGuid);
   if (!found) return false;
   const { subscription, item } = found;
   const chosen = podcastItemTrack(subscription, item);
@@ -709,6 +717,56 @@ export function playEpisode(subscriptionId: string, episodeGuid: string, opts: S
     .filter((t): t is Track => Boolean(t));
   const index = Math.max(0, tracks.findIndex((t) => t.id === chosen.id));
   startTrack(chosen, { queue: tracks, index, openPlayer: opts.openPlayer ?? true });
+  return true;
+}
+
+// ---------- Music provider bridge ----------
+
+export function mediaTrackToTrack(provider: MediaProvider, media: MediaTrack): Track {
+  const key = mediaTrackKey(media);
+  return {
+    id: `music:${provider.id}:${key}`,
+    kind: "music",
+    providerId: provider.id,
+    mediaTrackId: key,
+    title: media.title || "未命名曲目",
+    subtitle: [media.artist, media.album].filter(Boolean).join(" · ") || "音乐",
+    source: "",
+    artwork: media.coverUrl || undefined,
+    isLive: false,
+    durationSec: media.duration > 0 ? media.duration : undefined,
+    tone: stationTone(`music:${key}`),
+    resolveSource: async () => {
+      const stream = await provider.resolveStream(media);
+      if (!stream) throw new Error("音源未返回播放地址");
+      return stream;
+    },
+  };
+}
+
+export function playMediaTracks(
+  provider: MediaProvider,
+  list: readonly MediaTrack[],
+  startIndex: number,
+  opts: StartOptions = {},
+): boolean {
+  if (list.length === 0) return false;
+  const index = Math.max(0, Math.min(list.length - 1, startIndex));
+  const tracks = list.map((media) => mediaTrackToTrack(provider, media));
+  const chosen = tracks[index];
+  startTrack(chosen, { queue: tracks, index, openPlayer: opts.openPlayer ?? true });
+  const media = list[index];
+  void provider
+    .lyrics(media)
+    .then((raw) => {
+      const lines = parseLrc(raw);
+      if (lines.length === 0) return;
+      if (track()?.id === chosen.id) track.update((t) => (t ? { ...t, lyrics: lines } : t));
+      queue.update((q) => q.map((t) => (t.id === chosen.id ? { ...t, lyrics: lines } : t)));
+    })
+    .catch(() => {
+      /* lyrics are optional */
+    });
   return true;
 }
 
@@ -733,6 +791,8 @@ export interface Track {
   lyrics?: LyricLine[];
   transcript?: TranscriptLine[];
   tone?: string;
+  /** Lazy plugin stream resolution used by music/queue tracks without a source yet. */
+  resolveSource?: () => Promise<string>;
 }
 
 export type PlaybackStatus = "idle" | "loading" | "playing" | "paused" | "ended" | "error";
@@ -757,6 +817,7 @@ export const playerTab = signal<"lyrics" | "transcript">("lyrics");
 let activePlayer: AudioPlayer | null = null;
 let playerUnsubs: Array<() => void> = [];
 let mediaBound = false;
+let playbackGeneration = 0;
 
 function stationTone(seed: string): string {
   // Stable hue from station id for cover placeholders.
@@ -880,6 +941,7 @@ export function startTrack(nextTrack: Track, opts: StartOptions = {}): void {
       queueIndex.set(idx);
     }
   }
+  const generation = ++playbackGeneration;
   track.set(nextTrack);
   queueOpen.set(false);
   if (!nextTrack.lyrics && playerTab() === "transcript") playerTab.set("lyrics");
@@ -893,7 +955,7 @@ export function startTrack(nextTrack: Track, opts: StartOptions = {}): void {
   setPlaybackState({
     status: "loading",
     current: 0,
-    duration: nextTrack.isLive ? Infinity : 0,
+    duration: nextTrack.isLive ? Infinity : nextTrack.durationSec ?? 0,
     buffering: false,
     error: null,
   });
@@ -907,67 +969,87 @@ export function startTrack(nextTrack: Track, opts: StartOptions = {}): void {
     /* ignore */
   }
 
-  let player: AudioPlayer;
-  try {
-    player = new AudioPlayer(nextTrack.source, { volume: 0.9, loop: false });
-  } catch (err) {
-    failPlayback(err instanceof Error ? err.message : "播放器不可用");
-    return;
-  }
-  activePlayer = player;
+  const begin = (source: string) => {
+    if (generation !== playbackGeneration) return;
+    if (!source) {
+      failPlayback("无法播放该音频源");
+      return;
+    }
+    let player: AudioPlayer;
+    try {
+      player = new AudioPlayer(source, { volume: 0.9, loop: false });
+    } catch (err) {
+      failPlayback(err instanceof Error ? err.message : "播放器不可用");
+      return;
+    }
+    activePlayer = player;
 
-  const isCurrent = () => activePlayer === player;
-  playerUnsubs = [
-    player.on("load", (ev) => {
-      if (!isCurrent()) return;
-      playback.update((p) => ({ ...p, duration: ev.duration }));
-    }),
-    player.on("progress", (ev) => {
-      if (!isCurrent()) return;
-      playback.update((p) => ({
-        ...p,
-        current: ev.currentTime,
-        duration: Number.isFinite(ev.duration) || ev.duration === Infinity ? ev.duration : p.duration,
-      }));
-    }),
-    player.on("buffer", (ev) => {
-      if (!isCurrent()) return;
-      playback.update((p) => ({ ...p, buffering: ev.buffering }));
-    }),
-    player.on("end", () => {
-      if (!isCurrent()) return;
-      if (repeat() === "one") {
-        try {
-          player.seek(0);
-          void player.play();
-        } catch {
-          /* ignore */
+    const isCurrent = () => activePlayer === player && generation === playbackGeneration;
+    playerUnsubs = [
+      player.on("load", (ev) => {
+        if (!isCurrent()) return;
+        playback.update((p) => ({ ...p, duration: ev.duration }));
+      }),
+      player.on("progress", (ev) => {
+        if (!isCurrent()) return;
+        playback.update((p) => ({
+          ...p,
+          current: ev.currentTime,
+          duration: Number.isFinite(ev.duration) || ev.duration === Infinity ? ev.duration : p.duration,
+        }));
+      }),
+      player.on("buffer", (ev) => {
+        if (!isCurrent()) return;
+        playback.update((p) => ({ ...p, buffering: ev.buffering }));
+      }),
+      player.on("end", () => {
+        if (!isCurrent()) return;
+        if (repeat() === "one") {
+          try {
+            player.seek(0);
+            void player.play();
+          } catch {
+            /* ignore */
+          }
+          return;
         }
-        return;
-      }
-      if (repeat() === "all" || queueIndex() + 1 < queue().length) {
-        advance(1, true);
-      } else {
-        setPlaybackState({ ...playback(), status: "ended", current: playback().duration || 0 });
-      }
-    }),
-    player.on("error", (err) => {
-      if (!isCurrent()) return;
-      failPlayback(err?.message || "无法播放该音频源");
-    }),
-  ];
+        if (repeat() === "all" || queueIndex() + 1 < queue().length) {
+          advance(1, true);
+        } else {
+          setPlaybackState({ ...playback(), status: "ended", current: playback().duration || 0 });
+        }
+      }),
+      player.on("error", (err) => {
+        if (!isCurrent()) return;
+        failPlayback(err?.message || "无法播放该音频源");
+      }),
+    ];
 
-  void player
-    .play()
-    .then(() => {
-      if (!isCurrent()) return;
-      setPlaybackState({ ...playback(), status: "playing", error: null });
-    })
-    .catch((err: unknown) => {
-      if (!isCurrent()) return;
-      const message = err && typeof err === "object" && "message" in err ? String((err as any).message) : "无法播放该音频源";
-      failPlayback(message);
-    });
+    void player
+      .play()
+      .then(() => {
+        if (!isCurrent()) return;
+        setPlaybackState({ ...playback(), status: "playing", error: null });
+      })
+      .catch((err: unknown) => {
+        if (!isCurrent()) return;
+        const message = err && typeof err === "object" && "message" in err ? String((err as any).message) : "无法播放该音频源";
+        failPlayback(message);
+      });
+  };
+
+  if (nextTrack.source) {
+    begin(nextTrack.source);
+  } else if (nextTrack.resolveSource) {
+    void nextTrack.resolveSource()
+      .then((source) => begin(source))
+      .catch((err) => {
+        if (generation !== playbackGeneration) return;
+        failPlayback(errorText(err, "无法播放该音频源"));
+      });
+  } else {
+    failPlayback("无法播放该音频源");
+  }
 }
 
 export function playStation(station: RadioStation, list?: RadioStation[], opts: StartOptions = {}): void {
@@ -1029,6 +1111,7 @@ export function togglePlayback(): void {
 }
 
 export function stopPlayback(): void {
+  playbackGeneration++;
   disposePlayer();
   track.set(null);
   setPlaybackState({ status: "idle", current: 0, duration: 0, buffering: false, error: null }, false);
@@ -1324,6 +1407,7 @@ export async function bootstrap(): Promise<void> {
   if (bootstrapped) return;
   bootstrapped = true;
   bindMediaSession();
+  if (!hasInstalledMediaProvider()) installMediaProvider(mockMediaProvider);
   try {
     let raw = await Storage.getItem(STATE_KEY);
     let fromLegacy = false;

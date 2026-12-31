@@ -26,6 +26,7 @@ import { AppearancePage } from "./src/pages/Appearance";
 import { ThemesPage } from "./src/pages/Themes";
 import { PluginsPage } from "./src/pages/Plugins";
 import { AboutPage } from "./src/pages/About";
+import { MusicHomePage } from "./src/pages/MusicHome";
 
 const TABS: Array<{ id: TabId; label: string; icon: IconName }> = [
   { id: "home", label: "首页", icon: "home" },
@@ -271,6 +272,7 @@ function MainScreen() {
     if (s === "themes") return <ThemesPage />;
     if (s === "plugins") return <PluginsPage />;
     if (s === "about") return <AboutPage />;
+    if (s === "music") return <MusicHomePage />;
     const current = tab();
     if (current === "radio") return <RadioPage />;
     if (current === "library") return <LibraryPage />;
